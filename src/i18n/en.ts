@@ -1918,6 +1918,8 @@ export const en = {
     'no new starts · nothing becomes a PR, delivered or merged · agents finish what they claimed · decisions continue',
   'factory.term.hosts': 'hosts · slots and load',
   'factory.term.more': '+{n} more host|+{n} more hosts',
+  'factory.st.finishing': 'finishing',
+  'factory.st.heldHalt': 'held',
   'factory.st.queueAt': 'queue · {project} #{n}',
   'factory.st.blocked': '⛔ blocked',
   'factory.st.deciding': '{who}…',

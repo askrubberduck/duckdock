@@ -1932,6 +1932,8 @@ export const ru: Record<keyof typeof en, string> = {
     'новых стартов нет · ничего не становится PR, не сдаётся и не вливается · агенты доделывают взятое · решения идут',
   'factory.term.hosts': 'хосты · слоты и нагрузка',
   'factory.term.more': 'и ещё {n} хост|и ещё {n} хоста|и ещё {n} хостов',
+  'factory.st.finishing': 'доделывает',
+  'factory.st.heldHalt': 'придержан',
   'factory.st.queueAt': 'очередь · {project} #{n}',
   'factory.st.blocked': '⛔ заблокирован',
   'factory.st.deciding': '{who}…',

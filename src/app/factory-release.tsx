@@ -5,7 +5,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { candidateFacts, candidateOf, factGlyph, HUMAN_FACTS, releaseLine, short } from '../client/lane.ts'
-import { ageOf, STAMP_MS } from '../client/motion.ts'
+import { ageOf, MOTION_MS, STAMP_MS } from '../client/motion.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
@@ -66,6 +66,17 @@ function Converge({ fresh }: { fresh: (n: number) => boolean }) {
   )
 }
 
+// One render again once ms are up (a motion that ends with no read to redraw it); dropped on unmount.
+function Expire({ ms, then }: { ms: number; then: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(then, Math.max(0, ms))
+    return () => clearTimeout(t)
+  }, [])
+  return null
+}
+// A project's tag cut within MOTION_MS (motion.ts tag): its release card stays that long, stamped.
+export const tagJust = (p: FactoryProject) =>
+  p.releases?.tags.find((x) => ageOf('tag', `${p.host}/${p.id}/${x.tag}`) < MOTION_MS)
 // A render function, not a component: the Line's tests find its elements. rows: its joined runs' cards.
 export function releaseGroup(
   p: FactoryProject,
@@ -74,6 +85,7 @@ export function releaseGroup(
   act: (p: Promise<unknown>) => Promise<void>,
   open: () => void,
   on: boolean, // its inspector open
+  redraw: () => void, // the screen rendered again: the stamp's card goes as its time is up
 ) {
   const runs = candidateOf(p.items),
     rl = p.releases,
@@ -83,6 +95,9 @@ export function releaseGroup(
     sha = rl?.sha ?? p.signoff,
     line = releaseLine(runs[0]?.releaseWait)
   const fresh = (n: number) => !!runs[n] && ageOf('join', `${p.host}/${p.id}/${runs[n].key}`) < STAMP_MS * 2
+  // a tag just cut (motion.ts tag): the card stays a while, its stamp the tag, stamped on
+  const cut = !runs.length && !p.signoff ? tagJust(p) : undefined,
+    stampAge = cut ? ageOf('tag', `${p.host}/${p.id}/${cut.tag}`) : Infinity
   return (
     <div
       key={`${p.host}/${p.id}`}
@@ -90,9 +105,18 @@ export function releaseGroup(
       data-joined={p.id}
     >
       <Converge fresh={fresh} />
+      {cut && (
+        <Expire
+          key={cut.tag}
+          ms={MOTION_MS - stampAge}
+          then={redraw}
+        />
+      )}
       <div
         className={`fac-relrow${hu ? ' hu' : ''}`}
         data-release
+        // the belt while it is a candidate (its recipe's facts being checked), with the line's (use-belt.ts)
+        data-belt={runs.length > 0 || undefined}
         role="group"
         // its inspector's anchor: a press on the card while it is open closes it, it does not open it again
         aria-haspopup="dialog"
@@ -107,11 +131,15 @@ export function releaseGroup(
               aria-expanded={on}
               onClick={open}
             >
-              {rl?.next ?? t('factory.rel.candidate')}
+              {cut?.tag ?? rl?.next ?? t('factory.rel.candidate')}
             </button>
             <span className="kind">{t('factory.rel.kind')}</span>
           </div>
-          <div className="t2">{tn('factory.rel.joined', runs.length, { sha: sha ? short(sha) : '—' })}</div>
+          <div className="t2">
+            {cut
+              ? tn('factory.rel.joined', cut.n, { sha: short(cut.sha) })
+              : tn('factory.rel.joined', runs.length, { sha: sha ? short(sha) : '—' })}
+          </div>
         </div>
         <div className="trk">
           <div className="fac-sts">
@@ -149,7 +177,13 @@ export function releaseGroup(
             )}
           </div>
         </div>
-        <span className="stamp">◉ {rl?.next ?? t('factory.rel.candidate')}</span>
+        {cut ? (
+          <span className={`stamp tagged${stampAge < STAMP_MS ? ' enter' : ''}`}>
+            ● {t('factory.rel.tag', { tag: cut.tag })}
+          </span>
+        ) : (
+          <span className="stamp">◉ {rl?.next ?? t('factory.rel.candidate')}</span>
+        )}
       </div>
       {rows}
     </div>

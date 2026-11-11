@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
-import { act, type ReactNode } from 'react'
+import { act, useState, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { factoryItem, tk } from '../client/lane-fixture.ts'
@@ -16,7 +16,7 @@ import { Facts } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
 import { Inspect, ReleaseInspect } from './factory-inspect.tsx'
-import { Legend, Stages, WaysIn } from './factory-parts.tsx'
+import { Legend, Stages, Typed, typeFrames, WaysIn } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
 import { Menu } from './ui/menu.tsx'
 
@@ -612,7 +612,7 @@ test('the line moves on a change, not on the first read (DD-130): a new step sta
     m = await mount(client)
     expect(m.card('ENG-169')!.props.className).toBe('fac-row fac-flash')
     expect(html(m.card('ENG-169'))).toMatch(
-      /<span class="fac-st work cur enter"[^>]* data-crits="true" data-pass="true"><span class="agent-glyph a-codex">◆codex/,
+      /<span class="fac-st work a-codex cur enter"[^>]* data-crits="true" data-pass="true"><span class="agent-glyph a-codex">◆codex/,
     )
   } finally {
     m.done()
@@ -635,7 +635,7 @@ test('a reviewing item shows its latest verdict: the score, its reviewer, each c
   // who reviews it, in its colour, and the seat's first that was out (DD-122); a build waiting at its provider: ⏸
   expect(html(m.card('ENG-169'))).toContain('<span class="chip">fallback · claude unavailable</span>')
   expect(html(m.card('ENG-167'))).toMatch(
-    /<span class="fac-st work paused cur" data-step="\d+" data-now="true"><span class="agent-glyph a-claude">◆claude<\/span> · waits until \d\d:\d\d<\/span>/,
+    /<span class="fac-st work paused a-claude cur" data-step="\d+" data-now="true"><span class="agent-glyph a-claude">◆claude<\/span> · waits until \d\d:\d\d<\/span>/,
   ) // its provider out: dashed, the time it waits till
 
   await m.view('needs')
@@ -858,9 +858,9 @@ test("the legend: each mark in its table's glyph and role (legend.ts), then the 
   const out = renderToStaticMarkup(<Legend close={() => {}} />)
   expect(out).toContain('<h3>What the marks mean</h3>')
   expect(out).toMatch(
-    /data-legend="pips"><span class="fac-key-m"><b class="dim" data-role="dim">●<\/b><b class="ok" data-role="ok">◉<\/b>/,
+    /data-legend="pips"><span class="fac-key-m"><b class="ok" data-role="ok">●<\/b><b class="text" data-role="text">◉<\/b><b class="accent" data-role="accent">!<\/b><b class="err" data-role="err">●<\/b><b class="dim" data-role="dim">[^<]<\/b><b class="dim" data-role="dim">[^<]<\/b>/,
   )
-  expect(out).toContain('<b class="gh-done" data-role="gh-done">◐</b>')
+  expect(out).toContain('data-legend="held"><span class="fac-key-m"><b class="dim" data-role="dim">◐</b>') // DD-139: held muted
   expect(out).toContain('<b class="accent" data-role="accent">✋</b>') // the human's fact
   expect(out).toContain('<b class="err" data-role="err">↺</b><b class="warn" data-role="warn">↺</b>')
   expect(out).toContain('<b class="err" data-role="err">⛔</b>')
@@ -1114,7 +1114,7 @@ test("a card's path: origin, linked stations, the current one always; the matter
   expect(sts('FP-1')[0]).toBe('origin: ↳ ENG-163')
   expect(sts('FP-1')[1]).toBe(': gate · defer · you')
   // the build: its builder, asks you (accent); a held merge with its days left; a needs-you question
-  expect(sts('ENG-163').at(-1)).toBe('work hu cur: ◆claude · asks you')
+  expect(sts('ENG-163').at(-1)).toBe('work hu a-claude cur: ◆claude · asks you')
   expect(sts('ENG-158')).toContain(': ◐ held 7d left')
   expect(sts('ENG-161').at(-1)).toBe('hu cur: you · waits for you')
   // the strip: in the track, its bars at the pass, a shadow answer a ghost; its tail the human's, in the accent
@@ -1325,4 +1325,135 @@ test('a rerank: the drop line by half, factory.rank before the card or the next 
     ['factory.rank', { project: 'p1', key: 'ENG-171', before: null }],
   ])
   m.done()
+})
+
+// DD-139: the line's motion as the design: nothing plays on the first read; the andon's band holds while the line is
+// stopped, sweeps in as it stops and out on resume; the belt stays (easing to a stop) while the whole line is halted;
+// the current station says finishing or held then; the doing line types in; a just-done run slides onto the shelf; a
+// tag cut stamps onto its release card.
+test('the motion: band in, held, out; the belt and the stations while halted; a tag stamped; nothing on the first read', async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const r = await mock.call('local', 'factory.list', {})
+  const at = Date.now(),
+    p1 = asProjectId('p1')
+  const working = factoryItem(p1, 'ENG-180', 'working', at, { agent: 'claude', turns: 3 })
+  let halted: typeof r.halted = {},
+    released = false // ENG-158 released: no candidate left, the tag its
+  const call = (h: string, k: string, p: any) =>
+    k === 'factory.list'
+      ? mock.call(h, k, p).then((x) =>
+          h === 'local'
+            ? {
+                ...x,
+                items: [
+                  ...x.items.map((i) =>
+                    released && i.key === 'ENG-158' ? { ...i, state: 'kept' as const, releaseWait: null } : i,
+                  ),
+                  working,
+                ],
+                halted,
+                ...(released && { signoff: {} }),
+              }
+            : {
+                ...x,
+                halted: Object.fromEntries(Object.keys(x.configured).map((id) => [id, { at, by: 'the human' }])),
+              },
+        )
+      : (mock.call as any)(h, k, p)
+  // running: no band, its belt on
+  let m = await mount({ tickets: mockTickets(), call } as never)
+  const band = () => m.find((e) => e.props.className === 'fac-listw')!.props['data-band']
+  expect(band()).toBeUndefined()
+  expect(m.card('ENG-180')!.props['data-belt']).toBe(true)
+  m.done()
+  // the whole line halted, read first so: the band holds, no sweep; the belt stays (it eases to a stop); its station
+  // says finishing
+  halted = { [p1]: { at, by: 'the human' } }
+  m = await mount({ tickets: mockTickets(), call } as never)
+  expect(band()).toBe('on')
+  expect(m.card('ENG-180')!.props['data-belt']).toBe(true)
+  expect(html(m.card('ENG-180'))).toMatch(/◆claude<\/span> · t3 · finishing<\/span>/)
+  m.done()
+  // it just stopped (motion.ts flash): the band sweeps in; resumed (motion.ts resume): it sweeps out
+  noteMotion('local', { ...r, halted: {} }, { ...r, halted: { [p1]: { at, by: 'the human' } } })
+  m = await mount({ tickets: mockTickets(), call } as never)
+  expect(band()).toBe('in')
+  // resumed here (the line went from stopped to running while shown): it sweeps out; a first read running shows none
+  halted = {}
+  await m.lineMenu('Resume all') // any act reads the list again
+  expect(band()).toBe('out')
+  m.done()
+  m = await mount({ tickets: mockTickets(), call } as never)
+  expect(band()).toBeUndefined()
+  m.done()
+  // a tag cut (motion.ts tag): its release card stays, stamped; ENG-157 just done (step): it slides onto the shelf
+  released = true
+  const rel = r.releases[p1]!
+  const before = { ...r, releases: { [p1]: { ...rel, tags: rel.tags.slice(1) } } }
+  noteMotion('local', before, r)
+  noteMotion(
+    'local',
+    { ...r, items: r.items.map((i) => (i.key === 'ENG-157' ? { ...i, state: 'merged' as const } : i)) },
+    r,
+  )
+  m = await mount({ tickets: mockTickets(), call } as never)
+  expect(html(m.find((e) => e.props['data-release'] !== undefined)!)).toContain(
+    `<span class="stamp tagged enter">● ${rel.tags[0]!.tag} tagged</span>`,
+  )
+  expect(m.find((e) => e.props['data-key'] === 'ENG-157' && e.props['data-state'])!.props.className).toContain('enter')
+  m.done()
+  noteMotion('local', before, r, Date.now() - MOTION_MS) // over, for the next tests
+})
+
+test('the doing line types in from where the old one and the new part; reduced motion or a first read: at once', () => {
+  expect(typeFrames('queued · position 2', 'queued · position 1')).toEqual(['queued · position 1'])
+  const f = typeFrames('', 'building · turn 3 · 2m')
+  expect([f.length <= 14, f.at(-1), f[0]!.length < f.at(-1)!.length]).toEqual([true, 'building · turn 3 · 2m', true])
+  // the first read: the whole text, nothing typed
+  expect(
+    html(
+      <Typed
+        k="local/p1/ENG-1"
+        text="check running · 1m"
+        fresh
+      />,
+    ),
+  ).toBe('check running · 1m')
+})
+
+test('reduced motion: the doing line changes at once, no typing', async () => {
+  const was = globalThis.matchMedia
+  const frames = async (calm: boolean) => {
+    globalThis.matchMedia = ((q: string) => ({ matches: calm && q.includes('reduce') })) as never
+    let set: (t: string) => void = () => {}
+    const seen: string[] = []
+    function Probe() {
+      const [text, setText] = useState('queued · position 1')
+      set = setText
+      return (
+        <text>
+          <Typed
+            k={`local/p1/${calm ? 'A' : 'B'}`}
+            text={text}
+            fresh
+          />
+        </text>
+      )
+    }
+    const s = await testRender(<Probe />, { width: 60, height: 2 })
+    await act(async () => set('building · turn 1 · 0s on the export writer'))
+    for (let n = 0; n < 6; n++) {
+      await act(async () => void (await Bun.sleep(16)))
+      await s.renderOnce()
+      seen.push(s.captureCharFrame().split('\n')[0]!.trim())
+    }
+    s.renderer.destroy()
+    return seen
+  }
+  const calm = await frames(true)
+  expect(calm.every((x) => x === 'building · turn 1 · 0s on the export writer')).toBe(true)
+  const moving = await frames(false)
+  expect(moving[0]!.length).toBeLessThan('building · turn 1 · 0s on the export writer'.length) // typed in
+  globalThis.matchMedia = was
 })

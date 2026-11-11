@@ -12,9 +12,9 @@ const marks = (id: string) => rows[id]!.marks.map((m) => `${m.glyph} ${m.role}`)
 
 test('the legend reads its marks from the tables that draw them', () => {
   expect(marks('pips')).toEqual((['d', 'c', 'w', 'x', 'h', ''] as const).map((p) => `${PIP_GLYPH[p]} ${PIP_ROLE[p]}`))
-  expect(marks('pips')).toEqual(['● dim', '◉ ok', '! accent', '● err', '◐ gh-done', '○ dim'])
+  expect(marks('pips')).toEqual(['● ok', '◉ text', '! accent', '● err', '◐ dim', '○ dim']) // DD-139: as the design's, ahead dim
   expect(marks('working')).toEqual(RUNNING.map((s) => `${FACTORY_LOOK[s].glyph} ${FACTORY_LOOK[s].role}`))
-  expect(marks('ahead')).toEqual([`${STATION_LOOK.f.glyph} dim`])
+  expect(marks('ahead')).toEqual([`${STATION_LOOK.f.glyph} dim`]) // an ahead pip's role
   expect(marks('merged')).toEqual([`${FACTORY_LOOK.merged.glyph} gh-done`]) // merged and kept: one mark
   expect(marks('criteria')).toEqual([
     `${CRITERION_LOOK.pass.glyph} ok`,

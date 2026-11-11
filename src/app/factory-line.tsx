@@ -6,6 +6,7 @@ import { Fragment, type Dispatch, type SetStateAction, type JSX } from 'react'
 import { journal } from '../client/factory-log.ts'
 import {
   acceptable,
+  andon,
   candidateOf,
   epicOf,
   escapable,
@@ -48,12 +49,13 @@ import {
   routeLine,
   WaysIn,
   legendBody,
+  Typed,
   Stages,
   type FactoryProject,
 } from './factory-parts.tsx'
 import { Path } from './factory-path.tsx'
 import { backlogPool, chipOf, enqueueAt, fitting } from './factory-pool.tsx'
-import { releaseGroup } from './factory-release.tsx'
+import { releaseGroup, tagJust } from './factory-release.tsx'
 import type { Enqueue, FactoryView, Lists, SetUp } from './factory.tsx'
 import { Pips } from './lane.tsx'
 import { links } from './markdown.tsx'
@@ -87,6 +89,7 @@ export type LineModel = {
   needK: Set<string>
   gateK: Set<string>
   stats: LineStats // the line's numbers over every project shown (the board's sign)
+  bandOut: boolean // the line just went from stopped to running: the andon's band sweeps out
 }
 export type LineActions = {
   go: (fv: FactoryView) => void
@@ -102,6 +105,7 @@ export type LineActions = {
   setOver: Dispatch<SetStateAction<{ k: string; after: boolean } | null>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems; k?: string } | null>>
   setInsp: Dispatch<SetStateAction<string>>
+  redraw: () => void // render again (a motion's end no read brings)
   act: (p: Promise<unknown>) => Promise<void>
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   row: (p: FactoryProject, i: FactoryItem, compact?: boolean, depth?: number) => JSX.Element
@@ -201,6 +205,11 @@ function rowActs(
   return { k, open, acts: [...acts, ...goes], items }
 }
 
+// A card's belt (use-belt.ts): under its path while it is built, no wait, no question, its line on; the whole line
+// halted (stopped), it stays and eases to a stop; one project halted alone, it goes.
+export const beltOn = (i: FactoryItem, p: Pick<FactoryProject, 'halted' | 'paused'>, stopped: boolean) =>
+  i.state === 'working' && !nowOf(i, Date.now())?.mark && !p.paused && (!p.halted || stopped)
+
 // A held run's escaped defect, told (factory.escape): its reason, required, and Send.
 const escapeForm = (
   p: FactoryProject,
@@ -294,8 +303,9 @@ export const lineRow = (
         data-state={i.state}
         data-lane={laneOf(i)}
         data-inspect={k}
-        // the belt under its path while it is built: no wait, no question, its line on (motion.ts)
-        data-belt={i.state === 'working' && !nowOf(i, Date.now())?.mark && !p.halted && !p.paused ? true : undefined}
+        // the belt under its path while it is built: no wait, no question, its line on; the whole line halted, it stays
+        // and eases to a stop (use-belt.ts), one project halted alone, it goes
+        data-belt={beltOn(i, p, andon(m.stats).stopped) || undefined}
         draggable={queued}
         onClick={(e) => !(e.target as Element).closest?.('button, a, input') && toggle()}
         // setDrag after dragstart, as work.tsx's: rendering the drop targets in it would end the drag at once
@@ -383,7 +393,11 @@ export const lineRow = (
             className={`doing ${s.tone}`}
             title={s.text}
           >
-            {s.text}
+            <Typed
+              k={k}
+              text={s.text}
+              fresh={ageOf('doing', k) < MOTION_MS}
+            />
             {link && (
               <button
                 className="link small"
@@ -449,13 +463,22 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
     // each section's rows as drawn: a follow-up under its parent, in its parent's section (across, the TUI's)
     drawn = new Map(secs.map((x) => [x.lane, nestOf(x.rows, lane, true, true)])),
     // a project's release candidate (its runs joined, or its sign-off waiting): a card at the top of held
-    groups = projects.filter((p) => rel.some((i) => pOf.get(i) === p) || p.signoff),
+    groups = projects.filter((p) => rel.some((i) => pOf.get(i) === p) || p.signoff || tagJust(p)),
     lanes =
       groups.length && !secs.some((x) => x.lane === 'held')
         ? [...secs, { lane: 'held' as const, rows: [], compact: false, note: undefined }]
         : secs,
     shelf = shelfOf(on)
-  const band = projects.some((p) => p.halted && ageOf('flash', `${p.host}/${p.id}`) < FLASH_MS)
+  // the andon's band: it sweeps in as the line stops (in), holds while it is stopped (on), sweeps out on resume (out);
+  // on the first read it holds, no sweep
+  const stopped = andon(stats).stopped,
+    band = stopped
+      ? projects.some((p) => ageOf('flash', `${p.host}/${p.id}`) < FLASH_MS)
+        ? 'in'
+        : 'on'
+      : m.bandOut
+        ? 'out'
+        : undefined
   // the held section's note: each project's merge queue, named when the line shows more than one
   const merges = projects
     .filter((p) => p.mergeQueue?.length)
@@ -469,7 +492,7 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
         )}
         <div
           className="fac-listw"
-          data-band={band || undefined}
+          data-band={band}
         >
           <div className="fac-body fac-list">
             {form && (
@@ -550,6 +573,7 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
                           act,
                           () => setInsp(`rel:${p.host}/${p.id}`),
                           insp === `rel:${p.host}/${p.id}`,
+                          a.redraw,
                         ),
                       )}
                     {(drawn.get(x.lane) ?? []).map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}
@@ -743,7 +767,8 @@ function shelfRow(p: FactoryProject, i: FactoryItem, m: LineModel, a: LineAction
   return (
     <Fragment key={k}>
       <div
-        className={`sh${m.insp === k || m.ctx?.k === k ? ' sel' : ''}`}
+        // just done: it slides onto the shelf (motion.ts step)
+        className={`sh${m.insp === k || m.ctx?.k === k ? ' sel' : ''}${ageOf('step', k) < STAMP_MS ? ' enter' : ''}`}
         data-key={i.key}
         data-state={i.state}
         data-inspect={k}
