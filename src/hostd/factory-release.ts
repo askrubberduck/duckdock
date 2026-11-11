@@ -570,6 +570,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const now = get(r.project, r.key)
     if (!cx.down && now?.state === 'pr' && now.run === r.run && now.merge_wait !== wait) {
       store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
+      if (wait) log(r, 'pr', 'pr', wait) // a note: the journal's
       status(r.project, r.key)
     }
   }
@@ -631,6 +632,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const escaped = store.escapesSince(project, since).map((l) => runOf(l.key, l.run))
     const shown = included.filter((x) => 'release' in x && !x.release) // items, not earlier runs: a ticket each
     const say = (wait: string) => {
+      if (store.lastEvent(project, 'wait')?.text !== wait) store.putEvent(project, 'wait', wait) // once a change, not an item
       const r5 = wait.startsWith('waits for R5') ? cand : undefined
       if (switches(project).awaiting !== r5) flip(project, { awaiting: r5 })
       for (const x of shown) {
@@ -651,6 +653,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       : []
     if (String(switches(project).blocking ?? []) !== String(bad)) flip(project, { blocking: bad })
     const joined = { cand: included.length ? cand : null, tags: vers.slice(0, 3) }
+    if (joined.cand && joined.cand !== switches(project).rel?.cand) store.putEvent(project, 'candidate', at)
     if (JSON.stringify(switches(project).rel) !== JSON.stringify(joined)) flip(project, { rel: joined })
     if (!included.length) return switches(project).awaiting ? flip(project, { awaiting: undefined }) : undefined // R1: nothing to show it on
     const sw = switches(project),
@@ -806,6 +809,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       release_signoff(p: Params<'factory.release_signoff'>) {
         if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
         const signed = p.sha.trim().toLowerCase()
+        store.putEvent(p.project, 'signed', signed, 'the human')
         flip(p.project, { signed, ...(switches(p.project).awaiting?.startsWith(signed) && { awaiting: undefined }) })
         setTimeout(prPoll)
         return {}

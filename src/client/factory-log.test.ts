@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
-import type { FactoryLog } from '../protocol.ts'
-import { logLine } from './factory-log.ts'
+import { asProjectId } from '../ids.ts'
+import type { FactoryEvent, FactoryLog } from '../protocol.ts'
+import { eventLine, journal, logLine } from './factory-log.ts'
 import { logRow } from './lane-fixture.ts'
 
 const text = (l: FactoryLog) =>
@@ -84,6 +85,18 @@ const CASES: [string, FactoryLog, string, string][] = [
   ],
   ['note', logRow(2, 10, 'working', 'working', 'asks human'), 'working · asks human', 'в работе · asks human'],
   ['move', logRow(1, 11, 'working', 'claimed'), 'working → claimed', 'в работе → заявлено'],
+  [
+    'merge wait',
+    logRow(1, 12, 'pr', 'pr', 'waits for M5 (checks pending)'),
+    '⏸ waits for M5 (checks pending)',
+    '⏸ ждёт M5 (checks pending)',
+  ],
+  [
+    'merge failed',
+    logRow(1, 12, 'pr', 'pr', 'failed: gh: 502'),
+    '⏸ merge waits · gh failed  gh: 502',
+    '⏸ слияние ждёт · gh не смог  gh: 502',
+  ],
 ]
 
 test.each(CASES)('logLine: %s, en and ru', (_, l, en, ru) => {
@@ -100,4 +113,58 @@ test('logLine: the time and the key, #run past the first', () => {
   const l = logRow(2, 10, 'working', 'claimed')
   expect(logLine(l)).toMatchObject({ at: l.ts, key: 'DD-29#2' })
   expect(logLine(logRow(1, 0, null, 'queued')).key).toBe('DD-29')
+})
+
+const ev = (what: FactoryEvent['what'], text: string | null = null, by: string | null = null): FactoryEvent => ({
+  project: asProjectId('p1'),
+  ts: 5,
+  what,
+  text,
+  by,
+})
+const evText = (e: FactoryEvent) =>
+  eventLine(e)
+    .segs.map((s) => s[0])
+    .join('')
+const EVENTS: [string, FactoryEvent, string, string][] = [
+  [
+    'halt',
+    ev('halt', null, 'the human'),
+    '■ line stopped by you — no new starts · decisions continue',
+    '■ линию остановил ты — новых запусков нет · решения идут',
+  ],
+  ['resume', ev('resume', null, 'the human'), '● line runs again', '● линия снова идёт'],
+  ['candidate', ev('candidate', '0123456789ab'), '◉ candidate at 0123456789ab', '◉ кандидат на 0123456789ab'],
+  ['wait', ev('wait', 'waits for R5 (sign-off)'), '⏸ waits for R5 (sign-off)', '⏸ ждёт R5 (sign-off)'],
+  ['wait, its own text', ev('wait', 'recipe running on 0123'), '⏸ recipe running on 0123', '⏸ recipe running on 0123'],
+  ['signed', ev('signed', sha, 'the human'), 'you signed 0123456789ab off', 'ты подписал 0123456789ab'],
+  ['probe', ev('probe', 'claude:a1'), '┆ probe claude:a1: still out', '┆ проба claude:a1: всё ещё недоступен'],
+  ['back by a probe', ev('back', 'claude:a1'), '● claude:a1 back', '● claude:a1 снова доступен'],
+  [
+    'back by the human',
+    ev('back', 'claude:a1', 'the human'),
+    '● claude:a1 back · by you',
+    '● claude:a1 снова доступен · решил ты',
+  ],
+]
+
+test.each(EVENTS)('eventLine: %s, en and ru', (_, e, en, ru) => {
+  expect(evText(e)).toBe(en)
+  setLang('ru')
+  try {
+    expect(evText(e)).toBe(ru)
+  } finally {
+    setLang('en')
+  }
+})
+
+test('journal: rows and events by time, an event no key', () => {
+  const late = logRow(1, 9, 'working', 'claimed'),
+    early = logRow(1, 1, null, 'queued'),
+    mid = { ...ev('halt'), ts: logRow(1, 5, null, 'queued').ts }
+  expect(journal([late, early], [mid]).map((l) => [l.at, l.key])).toEqual([
+    [early.ts, 'DD-29'],
+    [mid.ts, ''],
+    [late.ts, 'DD-29'],
+  ])
 })

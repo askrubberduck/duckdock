@@ -14,6 +14,7 @@ import {
   type FactoryAcceptor,
   type FactoryClassBy,
   type FactoryDecision,
+  type FactoryEvent,
   type FactoryItem,
   type FactoryKind,
   type FactoryLesson,
@@ -673,6 +674,19 @@ export function createFactoryStore(raw: Database) {
     )
   `,
   )
+  // Append-only: the journal's events of a project, no item's (protocol.ts FactoryEvent; its row as is).
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_events (
+      project TEXT NOT NULL,
+      ts INTEGER NOT NULL,
+      what TEXT NOT NULL,
+      text TEXT,
+      by TEXT
+    )
+  `,
+  )
   // The host's providers out (Out), and back (until null): a restart keeps both.
   table(
     raw,
@@ -1283,6 +1297,31 @@ export function createFactoryStore(raw: Database) {
       return raw
         .query<LogRow, Bind>(`
           SELECT * FROM (SELECT rowid, * FROM factory_log ${w[0]} ORDER BY rowid DESC LIMIT 500)
+          ORDER BY rowid
+        `)
+        .all(...w[1])
+    },
+
+    // factory_events: one written, the project's last of a kind, the last 200 (of a project, else all), oldest first.
+    putEvent: (project: ProjectId, what: FactoryEvent['what'], text: string | null, by: string | null = null) =>
+      raw
+        .query('INSERT INTO factory_events (project, ts, what, text, by) VALUES (?, ?, ?, ?, ?)')
+        .run(project, Date.now(), what, text, by),
+    lastEvent: (project: ProjectId, what: FactoryEvent['what']) =>
+      raw
+        .query<FactoryEvent, Bind>(`
+          SELECT * FROM factory_events
+          WHERE project = ? AND what = ?
+          ORDER BY rowid DESC
+          LIMIT 1
+        `)
+        .get(project, what),
+    listEvents: (project: string | undefined) => {
+      const w = whereOf(project)
+      return raw
+        .query<FactoryEvent, Bind>(`
+          SELECT project, ts, what, text, by
+          FROM (SELECT rowid, * FROM factory_events ${w[0]} ORDER BY rowid DESC LIMIT 200)
           ORDER BY rowid
         `)
         .all(...w[1])

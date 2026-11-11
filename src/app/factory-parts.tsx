@@ -332,6 +332,7 @@ export const projectsOf = (
       config: r.configured[id],
       items: r.items.filter((i) => i.project === id),
       log: r.log.filter((l) => l.project === id),
+      events: r.events.filter((e) => e.project === id),
       decisions: (r.decisions ?? []).filter((d) => d.project === id),
       admission: r.admission?.[id],
       signoff: r.signoff?.[id],

@@ -113,6 +113,25 @@ test("each missing fact holds the merge with its reason, in order; all met: read
   expect((await reach('ENG-1', 'merged')).heldUntil).toBeGreaterThan(Date.now()) // the held window as any merge
 }, 30_000)
 
+test('a merge wait journals a note once it changes, never once a poll', async () => {
+  const { view, waits, sha, list, db } = await atPr({}, {}, false)
+  const at = sha.slice(0, 12)
+  view()
+  await waits(`M1 (no reviewer pass on every criterion at ${at})`)
+  await Bun.sleep(1500) // several polls, the same wait
+  db.query(
+    "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, round, sha, 1, '[]', 0 FROM factory_items",
+  ).run()
+  view({ headRefOid: 'b'.repeat(40) })
+  await waits(`M2 (the PR head is bbbbbbbbbbbb, not ${at})`)
+  await Bun.sleep(1000)
+  const notes = (await list()).log.filter((l) => l.from === 'pr' && l.to === 'pr' && l.reason?.startsWith('waits'))
+  expect(notes.map((l) => l.reason)).toEqual([
+    `waits for M1 (no reviewer pass on every criterion at ${at})`,
+    `waits for M2 (the PR head is bbbbbbbbbbbb, not ${at})`,
+  ])
+}, 30_000)
+
 test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue order", async () => {
   const { c, p, view, merges, sha, db, item } = await atPr({})
   // A second PR before it: ENG-0 ranks first; its M1 never met, it holds ENG-1
