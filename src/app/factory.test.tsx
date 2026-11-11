@@ -5,10 +5,12 @@ import { act, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { tk } from '../client/lane-fixture.ts'
+import { factsOf, MERGE_FACTS } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
 import { OFF_LINE } from '../protocol.ts'
+import { Facts } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
 import { Inspect } from './factory-inspect.tsx'
@@ -645,7 +647,7 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
   } as never
   const m = await mount(client)
   expect(html(m.card('ENG-160'))).toContain('merge waits for M6 (the human&#x27;s accept on 7c41d0e2a9b8)')
-  expect(html(m.card('ENG-160'))).toContain('<span class="fac-fact c" title="M6">✋</span>') // the human's fact
+  expect(html(m.card('ENG-160'))).toContain('<span class="fac-fact c" data-role="accent" title="M6">✋</span>') // the human's fact
   expect(html(m.card('ENG-158'))).toContain('release waits for R5 (the human&#x27;s sign-off on a81f3c9e5d2b)')
   await m.press('Accept 7c41d0e2a9b8', m.card('ENG-160'))
   expect(html(m.card('ENG-160'))).toContain('accepted at 7c41d0e2a9b8')
@@ -802,4 +804,11 @@ test("the line in sections, a header each (name · rows · note); queued and blo
   state.tickets.delete('o')
   state.hosts = was
   m.done()
+})
+
+test("a fact scale's colours are factRole's, as the TUI's: met ok, the current the human's accent or else err, ahead none", () => {
+  const out = renderToStaticMarkup(<Facts facts={factsOf('waits for M3 (CI red)', MERGE_FACTS)} />)
+  expect(out).toContain('<span class="fac-fact d" data-role="ok" title="M2">✓</span>')
+  expect(out).toContain('<span class="fac-fact c" data-role="err" title="M3">✗</span>')
+  expect(out).toContain('<span class="fac-fact" data-role="dim" title="M4">·</span>')
 })
