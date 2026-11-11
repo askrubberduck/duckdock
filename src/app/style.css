@@ -5183,26 +5183,26 @@ details.plan:not([open]) > summary::after {
   gap: var(--sp-2);
 }
 /* the legend (? in the bar, legend.ts): a row's marks in their roles' colours, then what they mean */
-.fac-legend-at {
+.fac-key-at {
   position: relative;
 }
-.fac-legend {
+.fac-key {
   width: 460px;
   max-width: calc(100vw - 16px);
   padding: var(--sp-3);
   font-size: var(--text-xs);
 }
-.fac-legend h3 {
+.fac-key h3 {
   margin: 0 0 var(--sp-2);
   font-size: var(--text-md);
 }
-.fac-legend-r {
+.fac-key-r {
   display: grid;
   grid-template-columns: 72px 1fr;
   gap: var(--sp-2);
   padding: 1px 0;
 }
-.fac-legend-m {
+.fac-key-m {
   display: flex;
   gap: var(--sp-1);
   font-family: var(--font-mono);

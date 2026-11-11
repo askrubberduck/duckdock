@@ -825,7 +825,7 @@ test("the legend: each mark in its table's glyph and role (legend.ts), then the 
   const out = renderToStaticMarkup(<Legend close={() => {}} />)
   expect(out).toContain('<h3>What the marks mean</h3>')
   expect(out).toMatch(
-    /data-legend="pips"><span class="fac-legend-m"><b class="dim" data-role="dim">●<\/b><b class="ok" data-role="ok">◉<\/b>/,
+    /data-legend="pips"><span class="fac-key-m"><b class="dim" data-role="dim">●<\/b><b class="ok" data-role="ok">◉<\/b>/,
   )
   expect(out).toContain('<b class="gh-done" data-role="gh-done">◐</b>')
   expect(out).toContain('<b class="accent" data-role="accent">✋</b>') // the human's fact

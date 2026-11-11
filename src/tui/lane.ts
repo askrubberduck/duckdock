@@ -1,5 +1,4 @@
 import {
-  AHEAD_GLYPH,
   blockersOf,
   checklistOf,
   critsOf,
@@ -10,6 +9,7 @@ import {
   railOf,
   reviewLine,
   runsOf,
+  STATION_LOOK,
   type NeedKind,
   type Pip,
   type Station,
@@ -85,7 +85,7 @@ export const roundsFor = (
 }
 
 const PIP = (p: Pip): Seg => [PIP_GLYPH[p], PIP_ROLE[p]]
-const MARK = (m: Station['mark']): Seg => (m === 'f' ? [AHEAD_GLYPH, PIP_ROLE['']] : PIP(m))
+const MARK = (m: Station['mark']): Seg => [STATION_LOOK[m].glyph, STATION_LOOK[m].role]
 // cut to w columns (… at the cut), padded to w with pad
 export function fit(l: Line, w: number, pad = false): Line {
   const out: Line = []

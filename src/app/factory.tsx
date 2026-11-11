@@ -49,7 +49,7 @@ import { Decisions } from './factory-decisions.tsx'
 import { factoryGate, type GateModel, type GateActions } from './factory-gate.tsx'
 import { lineRow, factoryLine, type LineModel, type LineActions } from './factory-line.tsx'
 import { inboxOf, factoryNeeds, type NeedsModel, type NeedsActions } from './factory-needs.tsx'
-import { Legend, LineStats, projectsOf, type FactoryProject } from './factory-parts.tsx'
+import { GATE_KEYS, Legend, LineStats, projectsOf, type FactoryProject } from './factory-parts.tsx'
 import { keyOf, letter } from './keys.ts'
 import type { Client } from './modals.tsx'
 import { usePhone } from './phone.tsx'
@@ -72,13 +72,6 @@ export interface FactoryCounts {
   gate: number
   first?: { host: string; id: string }
 }
-const GATE_KEYS: Record<string, 'kill' | 'defer' | 'clarify' | 'research'> = {
-  k: 'kill',
-  d: 'defer',
-  c: 'clarify',
-  r: 'research',
-}
-
 export function Factory({
   client,
   pre,
@@ -260,7 +253,7 @@ export function Factory({
       if (e.metaKey || e.ctrlKey || e.altKey || el?.isContentEditable || el?.matches?.('input, textarea, select'))
         return
       const k = letter(e)
-      if (keyOf(e) === '?') setLegend((v) => !v)
+      if (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash')) setLegend((v) => !v)
       else if (fv === 'line' && k === 'n') go('needs')
       else if (fv === 'line' && k === 'g') setForm((f) => !f)
       else if (fv === 'needs' && (k === 'j' || k === 'k') && cur)
@@ -404,7 +397,7 @@ export function Factory({
             <kbd>K</kbd> {t('factory.nextPrev')}
           </span>
         )}
-        <span className="fac-legend-at">
+        <span className="fac-key-at">
           <button
             className="sm ghost"
             title={t('factory.legend.title')}

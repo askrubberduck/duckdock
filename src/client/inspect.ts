@@ -15,7 +15,6 @@ import {
 } from '../protocol.ts'
 import {
   acceptorText,
-  AHEAD_GLYPH,
   blockersOf,
   classTip,
   critsOf,
@@ -28,13 +27,11 @@ import {
   nowOf,
   pathOf,
   pathText,
-  PIP_GLYPH,
-  PIP_ROLE,
+  STATION_LOOK,
   RELEASE_FACTS,
   reviewLine,
   stagesOf,
   standing,
-  type Station,
   usdOf,
 } from './lane.ts'
 import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role, WAIT_GLYPH } from './look.ts'
@@ -83,15 +80,6 @@ export interface InspectData {
 // A scale of facts (factsOf) as rows, each its glyph and role.
 const scale = (fs: ReturnType<typeof factsOf>): InspectRow[] =>
   fs.map((f) => ({ label: f.id, text: '', mark: factGlyph(f), tone: factRole(f) }))
-// A path step's glyph (the pips') and role by its mark; f (ahead) pathOf never gives.
-const PATH_LOOK: Record<Station['mark'], { glyph: string; role: Role }> = {
-  d: { glyph: PIP_GLYPH.d, role: PIP_ROLE.d },
-  c: { glyph: PIP_GLYPH.c, role: PIP_ROLE.c },
-  w: { glyph: PIP_GLYPH.w, role: PIP_ROLE.w },
-  x: { glyph: PIP_GLYPH.x, role: PIP_ROLE.x },
-  h: { glyph: PIP_GLYPH.h, role: PIP_ROLE.h },
-  f: { glyph: AHEAD_GLYPH, role: PIP_ROLE[''] },
-}
 
 export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
   const st = standing(i, d.items, d.config, d.now)
@@ -224,8 +212,8 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       rows: pathOf(i, d.log).map((s) => ({
         ...(s.ts ? { label: fmtTime(s.ts, d.now) } : {}),
         text: [`${s.back ? `${REWORK_GLYPH} ` : ''}${pathText(s)}`, ...(isCurrent(s) ? here : [])].join(' · '),
-        mark: PATH_LOOK[s.mark].glyph,
-        tone: PATH_LOOK[s.mark].role,
+        mark: STATION_LOOK[s.mark].glyph,
+        tone: STATION_LOOK[s.mark].role,
         ...(s.agent && { agent: s.agent }),
       })),
       ...((stages.fast.length > 0 || stages.product) && { stages: { s: stages, config: d.config } }),

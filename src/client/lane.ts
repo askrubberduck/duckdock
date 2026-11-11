@@ -71,10 +71,18 @@ export function pipsOf(i: FactoryItem): Pip[] {
 }
 // Their glyphs, every client's.
 export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '!', x: '●', h: '◐', '': '○' }
-// A station ahead of the path (its mark f), dashed.
-export const AHEAD_GLYPH = '◌'
 // Their colours, every client's: done and ahead dim, current ok, waiting for you the accent, failed err, held merged's.
 export const PIP_ROLE: Record<Pip, Role> = { d: 'dim', c: 'ok', w: 'accent', x: 'err', h: 'gh-done', '': 'dim' }
+const pipLook = (p: Pip) => ({ glyph: PIP_GLYPH[p], role: PIP_ROLE[p] })
+// A station's look by its mark: its pip's, or f, ahead of the path: ◌ (dashed).
+export const STATION_LOOK: Record<Station['mark'], { glyph: string; role: Role }> = {
+  d: pipLook('d'),
+  c: pipLook('c'),
+  w: pipLook('w'),
+  x: pipLook('x'),
+  h: pipLook('h'),
+  f: { glyph: '◌', role: PIP_ROLE[''] },
+}
 export const pipText = (i: FactoryItem) =>
   pipsOf(i)
     .map((p) => PIP_GLYPH[p])
