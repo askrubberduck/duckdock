@@ -296,6 +296,9 @@ export const lineRow = (
         style={indent}
         role="group"
         aria-label={`${i.key} ${titleOf(i)}`}
+        // its inspector's anchor: a press on the card while it is open closes it, it does not open it again
+        aria-haspopup="dialog"
+        aria-expanded={insp === k}
         title={queued ? t('factory.dragHint') : undefined}
         data-key={i.key}
         data-state={i.state}
@@ -516,7 +519,7 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
               const runs = rel.filter((i) => pOf.get(i) === p)
               return (
                 <Fragment key={`${p.host}/${p.id}`}>
-                  {releaseRow(p, client, act, () => setInsp(`rel:${p.host}/${p.id}`))}
+                  {releaseRow(p, client, act, () => setInsp(`rel:${p.host}/${p.id}`), insp === `rel:${p.host}/${p.id}`)}
                   {runs.length > 0 && (
                     <div
                       className="fac-q fac-relg"
@@ -889,4 +892,4 @@ const Agent = ({ a }: { a: AgentKind }) => <span className={`agent-glyph a-${a}`
 
 // Its first field takes the focus as it opens (a stable ref: called on mount, not on each render).
 const focusFirst = (el: HTMLElement | null) =>
-  el?.querySelector<HTMLElement>('input, textarea, select, button')?.focus()
+  (el?.querySelector<HTMLElement>('input, textarea, select') ?? el?.querySelector<HTMLElement>('button'))?.focus()

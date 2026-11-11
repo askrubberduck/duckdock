@@ -5043,7 +5043,7 @@ details.plan:not([open]) > summary::after {
 .fac-row:hover {
   background-image: linear-gradient(var(--hover), var(--hover));
 }
-.fac-row:focus-visible {
+.fac-row .ttl:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }

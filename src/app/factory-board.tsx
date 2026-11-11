@@ -267,6 +267,7 @@ export function releaseRow(
   client: Client,
   act: (p: Promise<unknown>) => Promise<void>,
   open: () => void,
+  on: boolean, // its inspector open
 ) {
   const runs = candidateOf(p.items),
     rl = p.releases,
@@ -283,11 +284,15 @@ export function releaseRow(
           className={`fac-rel${hu ? ' hu' : ''}`}
           data-release
           role="group"
+          // its inspector's anchor: a press on the row while it is open closes it, it does not open it again
+          aria-haspopup="dialog"
+          aria-expanded={on}
           onClick={(e) => !(e.target as Element).closest?.('button') && open()}
         >
           <button
             className="fac-rel-open"
             aria-haspopup="dialog"
+            aria-expanded={on}
             onClick={open}
           >
             ◉ {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}
