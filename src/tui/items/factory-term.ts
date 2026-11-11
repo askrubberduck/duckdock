@@ -2,6 +2,7 @@ import { journal } from '../../client/factory-log.ts'
 import {
   acceptorText,
   andon,
+  decidingOf,
   rulesText,
   backlogOf,
   byText,
@@ -20,7 +21,7 @@ import {
   mergeLine,
   needsHuman,
   nowOf,
-  pathOf,
+  stepsOf,
   pathText,
   type Station,
   spark,
@@ -129,15 +130,6 @@ export type PathAt = {
 const critCell = (m: keyof typeof CRITERION_LOOK): Cell =>
   m === 'none' ? ['·', C.faint] : [CRITERION_LOOK[m].glyph, C[CRITERION_LOOK[m].role]]
 const SOURCES = ['agent', 'chat', 'human'] as const
-const NOW_KIND: Partial<Record<FactoryItem['state'], Station['kind']>> = {
-  working: 'run',
-  claimed: 'check',
-  reviewing: 'reviewers',
-  delivered: 'review',
-  pr: 'pr',
-  merged: 'merge',
-  'waiting-human': 'human',
-}
 // A ticket's path in cells, in the line's words: its origin (○ agent, ○ you queued), the steps it passed, each linked by
 // ─ (↺ in its rework's colour), a failed one red, its builder and reviewer by name in their colours; then, with cur,
 // where it stands: the gate deciding (⠋ product), its place in the queue or its blockers, its builder at work (⠋ at
@@ -288,21 +280,8 @@ export function pathSegs(
   }
   const link = (s?: Station): Cell =>
     s?.back ? [short ? REWORK_GLYPH : ` ${REWORK_GLYPH} `, C[REWORK_ROLE[s.back.kind]]] : sep
-  // where it stands, when its journal has not said it yet (a run not started in it, say)
-  const path = pathOf(i, log),
-    kind = NOW_KIND[i.state]
-  if (path[0]?.kind !== 'in') path.unshift({ kind: 'in', mark: 'd' }) // its origin always leads
-  // its end: kept, escaped, accepted or applied
-  if (['kept', 'escaped', 'accepted', 'applied'].includes(i.state) && !path.some((s) => s.kind === 'release'))
-    path.push({ kind: 'release', mark: i.state === 'escaped' ? 'x' : 'd' })
-  if (cur && kind && !path.some(isCurrent))
-    path.push({
-      kind,
-      mark: needs ? 'w' : 'c',
-      run: i.run,
-      agent: (i.state === 'working' ? i.agent : i.state === 'reviewing' ? i.reviewerAgent : null) ?? undefined,
-    })
-  const steps = path
+  // its origin first, its end last, where it stands now (stepsOf); without cur, no current step
+  const steps = stepsOf(i, log)
     .filter((s) => cur || !isCurrent(s))
     .map((s, n, all): { link: Cell; cells: Cell[] } => {
       // the current step: a blocked one's queue (marked failed) too
@@ -389,7 +368,8 @@ export function stageRungs(
   const at = (k: number) => (typeAt === undefined ? undefined : typeAt + k * 150)
   const d = s.product,
     w = d?.watch
-  const deciding = d?.outcome === 'asked' || (!d && s.fast.some((x) => x.outcome === 'unsure'))
+  const who = decidingOf(s),
+    deciding = who === 'product'
   const rungs: (Rung | false)[] = [
     s.fast.length > 0 && {
       kind: 'decide',
@@ -420,6 +400,8 @@ export function stageRungs(
               : []),
           ],
     },
+    // the watch on the product's decision: … till it answers
+    who === 'watch' && !w && { kind: 'watch', cells: [[`${t('factory.stage.watch')} …`, C.faint]] },
     !!w && {
       kind: 'watch',
       cells: [

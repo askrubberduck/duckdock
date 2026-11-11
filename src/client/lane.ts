@@ -920,6 +920,20 @@ export function stagesOf(ds: readonly FactoryDecision[], i: Pick<FactoryItem, 'p
     .sort((a, b) => DECIDE_QUESTIONS.indexOf(a.question) - DECIDE_QUESTIONS.indexOf(b.question))
   return { fast, product: mine.find((d) => !d.question) }
 }
+// Who decides a matter now (stagesOf): you (pending the human), the product (asked of it, or a decide answer unsure
+// with no decision of its yet), the watch (on the product's decision), decide (its answers alone); null: no one.
+export const decidingOf = (s: ReturnType<typeof stagesOf>): 'you' | 'product' | 'watch' | 'decide' | null => {
+  const d = s.product
+  return d?.pending
+    ? 'you'
+    : d?.outcome === 'asked' || (!d && s.fast.some((x) => x.outcome === 'unsure'))
+      ? 'product'
+      : d?.outcome === 'watching'
+        ? 'watch'
+        : !d && s.fast.length
+          ? 'decide'
+          : null
+}
 // A decide answer as its rung says it: a yes/no/none is its bar alone, a choice (class, route) its word.
 export const answerWord = (v: string | null) => (v && !['yes', 'no', 'none'].includes(v) ? v : '')
 
@@ -978,6 +992,38 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
     if (kind && s) s.back ??= { kind, why: r.reason }
   }
   return all
+}
+// Where it stands, as both screens draw its path: its origin always first, its end (kept, escaped, accepted, applied)
+// last, and its current station when the journal has not said it yet (a run not started in it, say): its builder or
+// its reviewer on it, w while it waits for the human.
+const NOW_KIND: Partial<Record<FactoryState, StationKind>> = {
+  working: 'run',
+  claimed: 'check',
+  reviewing: 'reviewers',
+  delivered: 'review',
+  pr: 'pr',
+  merged: 'merge',
+  'waiting-human': 'human',
+}
+export function stepsOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
+  const path = pathOf(i, log),
+    kind = NOW_KIND[i.state]
+  if (path[0]?.kind !== 'in') path.unshift({ kind: 'in', mark: 'd' })
+  if (
+    ENDS.includes(i.state)
+    && i.state !== 'closed'
+    && i.state !== 'dropped'
+    && !path.some((s) => s.kind === 'release')
+  )
+    path.push({ kind: 'release', mark: i.state === 'escaped' ? 'x' : 'd' })
+  if (kind && !path.some(isCurrent))
+    path.push({
+      kind,
+      mark: needsHuman(i) ? 'w' : 'c',
+      run: i.run,
+      agent: (i.state === 'working' ? i.agent : i.state === 'reviewing' ? i.reviewerAgent : null) ?? undefined,
+    })
+  return path
 }
 // The moves that send an item back (↺): its check or review failed, or the human rejected it (built again); its
 // builder stopped short (retry); its PR's head moved past the reviewed commit (reviewed again); the human requeued it.

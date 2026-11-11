@@ -29,6 +29,7 @@ import {
   shelfOf,
   short,
   stagesOf,
+  decidingOf,
   standing,
   titleOf,
   toPrOk,
@@ -456,13 +457,11 @@ export function factoryItems(
               : i.blocked
                 ? [`${BLOCKED_GLYPH} ${openBlockers(i, items).join(' ')}`, C.err]
                 : [t('factory.term.st.inProject', { n: queueIn(items, id).indexOf(i) + 1, project: name }), C.text]
-          // the product deciding it now (asked), or the watch on its decision
-          const deciding = sg.product?.outcome,
+          // the product deciding it now, or the watch on its decision (decidingOf)
+          const deciding = decidingOf(sg),
             hw = heldWindow(i, c, now)
           const at: PathAt = {
-            ...((deciding === 'asked' || deciding === 'watching') && {
-              live: t(deciding === 'asked' ? 'factory.stage.product' : 'factory.stage.watch'),
-            }),
+            ...((deciding === 'product' || deciding === 'watch') && { live: t(`factory.stage.${deciding}`) }),
             ...(pos && { queue: pos }),
             host,
             mergeAt: (r.mergeQueue[id] ?? []).indexOf(i.key) + 1,

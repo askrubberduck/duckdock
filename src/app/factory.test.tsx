@@ -9,13 +9,14 @@ import { factsOf, MERGE_FACTS } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { MOTION_MS, noteMotion } from '../client/motion.ts'
 import { state } from '../client/store.ts'
+import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
-import { OFF_LINE } from '../protocol.ts'
+import { OFF_LINE, type FactoryDecision } from '../protocol.ts'
 import { Facts } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
 import { Inspect, ReleaseInspect } from './factory-inspect.tsx'
-import { Legend, WaysIn } from './factory-parts.tsx'
+import { Legend, Stages, WaysIn } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
 import { Menu } from './ui/menu.tsx'
 
@@ -610,8 +611,8 @@ test('the line moves on a change, not on the first read (DD-130): a new step sta
     noteMotion('local', was, r)
     m = await mount(client)
     expect(m.card('ENG-169')!.props.className).toBe('fac-row fac-flash')
-    expect(html(m.card('ENG-169'))).toContain(
-      '<span class="fac-st cur enter" data-crits="true" data-pass="true">Review',
+    expect(html(m.card('ENG-169'))).toMatch(
+      /<span class="fac-st work cur enter"[^>]* data-crits="true" data-pass="true"><span class="agent-glyph a-codex">◆codex/,
     )
   } finally {
     m.done()
@@ -627,17 +628,15 @@ test('a reviewing item shows its latest verdict: the score, its reviewer, each c
   expect(m.stateOf('ENG-169')).toBe('reviewing')
   expect(m.card('ENG-169')!.props['data-lane']).toBe('running')
   // its path passed, then the current inspection's criteria one by one
-  expect(html(m.card('ENG-169'))).toContain(
-    '<span class="fac-st cur" data-crits="true" data-pass="true">Review <span class="fac-crit pass" title="the export writes the v1 CSV columns">✓</span><span class="fac-crit fail" title="the export runs under 1 s for 10k rows">✗</span>',
+  expect(html(m.card('ENG-169'))).toMatch(
+    /data-crits="true" data-pass="true"><span class="agent-glyph a-codex">◆codex<\/span> <span class="fac-crit pass" title="the export writes the v1 CSV columns">✓<\/span><span class="fac-crit fail" title="the export runs under 1 s for 10k rows">✗<\/span>/,
   )
   expect(html(m.card('ENG-169'))).toContain('data-pips="') // line 2
   // who reviews it, in its colour, and the seat's first that was out (DD-122); a build waiting at its provider: ⏸
-  expect(html(m.card('ENG-169'))).toContain(
-    '<span class="agent-glyph a-codex"> codex</span><span class="badge fac-halted">fallback · claude unavailable</span>',
-  )
+  expect(html(m.card('ENG-169'))).toContain('<span class="chip">fallback · claude unavailable</span>')
   expect(html(m.card('ENG-167'))).toMatch(
-    /data-now="true">Run 1<span class="agent-glyph a-claude"> claude<\/span><span title="[^"]+"> ⏸<\/span>/,
-  )
+    /<span class="fac-st work paused cur" data-step="\d+" data-now="true"><span class="agent-glyph a-claude">◆claude<\/span> · waits until \d\d:\d\d<\/span>/,
+  ) // its provider out: dashed, the time it waits till
 
   await m.view('needs')
   await m.pick('need:ENG-161')
@@ -821,7 +820,7 @@ test("the line in sections, a header each (name · rows · note); queued and blo
   expect(html(m.find((e) => e.props['data-shelf'] !== undefined)!)).toContain('Done · kept · documents · releases · 2')
   expect(m.card('ENG-162')!.props.className).toContain('compact')
   expect(html(m.card('ENG-169'))).toContain('fac-sts') // a full row: its path
-  expect(html(m.card('ENG-162'))).not.toContain('fac-sts')
+  expect(html(m.card('ENG-162'))).toContain('>queue · demo #1</span>') // a compact one keeps its stations
   const bl = m.find((e) => e.props['data-backlog'] === 'p1')!
   expect(html(bl).replace(/<[^>]+>/g, '|')).toContain('Backlog · 1 in the tracker · newest 1')
   expect(
@@ -1038,4 +1037,123 @@ test("a row is a card, its inspector its facts and acts; the release row's inspe
     ['factory.release_signoff', { project: 'p1', sha: 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19' }],
   ])
   m.done()
+})
+
+// DD-137: the path as the design (factory-motion/2-line.html .sts): the origin dashed, the stations linked, lowercase,
+// the current one always drawn; the decision stages a strip in the card's track, its tail where the matter goes on.
+test("a card's path: origin, linked stations, the current one always; the matter's strip in its track", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const at = Date.now() - 3_600_000
+  const row = (key: string, from: string | null, to: string, n: number, o: object = {}) => ({
+    project: asProjectId('p1'),
+    key,
+    run: 1,
+    ts: at + n * 1000,
+    from,
+    to,
+    reason: null,
+    by: null,
+    p: null,
+    ...o,
+  })
+  const mine = ['ENG-162', 'ENG-160', 'FP-1']
+  const call = (h: string, k: string, p: any) =>
+    k === 'factory.list' && h === 'local'
+      ? mock.call(h, k, p).then((r) => ({
+          ...r,
+          items: r.items.map((i) =>
+            i.key === 'ENG-165' ? { ...i, notReady: true as const, reason: 'not ready: criteria: add one' } : i,
+          ),
+          log: [
+            ...r.log.filter((l) => !mine.includes(l.key)),
+            row('ENG-162', null, 'proposed', 1),
+            row('ENG-162', 'proposed', 'queued', 2, { by: 'decide:typesafe', p: 0.96 }),
+            row('ENG-160', null, 'queued', 1),
+            row('ENG-160', 'queued', 'working', 2),
+            row('ENG-160', 'working', 'claimed', 3),
+            row('ENG-160', 'claimed', 'reviewing', 4),
+            row('ENG-160', 'reviewing', 'pr', 5, { reason: 'https://github.com/me/demo/pull/48' }),
+            row('FP-1', null, 'proposed', 1),
+            row('FP-1', 'proposed', 'deferred', 2, { by: 'the human' }),
+            row('FP-1', 'deferred', 'proposed', 3),
+          ],
+        }))
+      : (mock.call as any)(h, k, p)
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  // a station's words, in order, a link between two
+  const sts = (k: string) => {
+    const x = /<div class="fac-sts[^"]*">(.*?)<\/div>/.exec(html(m.card(k)))![1]!
+    expect(x.split('<i class="link"></i>').length).toBe(x.split('class="fac-st').length - 1) // one between two
+    return [...x.matchAll(/<span class="fac-st([^"]*)"[^>]*>(.*?)<\/span>(?=<i class="link">|$)/g)].map(
+      (y) => `${y[1]!.trim()}: ${y[2]!.replace(/<[^>]+>/g, '')}`,
+    )
+  }
+  // the gate one step (who decided, its p, the class and who set it), then the queue with its place
+  expect(sts('ENG-162')).toEqual(['origin: you', ': gate · go · decide .96standard · default', 'cur: queue · demo #1'])
+  // blocked: red; a fact of its ticket failed: not ready, hostd's reason as it is
+  expect(sts('ENG-165')).toEqual(['origin: you', 'bad: not ready: criteria: add one', 'blk cur: ⛔ blocked'])
+  // a PR's path: its builder, the check, the reviewers ✓, the draft PR and its merge, its place in the merge queue
+  expect(sts('ENG-160')).toEqual([
+    'origin: you',
+    ': ◆claude',
+    ': check',
+    ': review ✓',
+    'ok: draft PR #48',
+    'hu cur: merge ✓✓✓✓✓✋··· · next',
+  ])
+  // a proposal: its origin the item that proposed it; deferred by you, then at the gate again, waiting for you
+  expect(sts('FP-1')[0]).toBe('origin: ↳ ENG-163')
+  expect(sts('FP-1')[1]).toBe(': gate · defer · you')
+  // the build: its builder, asks you (accent); a held merge with its days left; a needs-you question
+  expect(sts('ENG-163').at(-1)).toBe('work hu cur: ◆claude · asks you')
+  expect(sts('ENG-158')).toContain(': ◐ held 7d left')
+  expect(sts('ENG-161').at(-1)).toBe('hu cur: you · waits for you')
+  // the strip: in the track, its bars at the pass, a shadow answer a ghost; its tail the human's, in the accent
+  const strip = (k: string) =>
+    /<div class="fac-stages-in strip"[^>]*>(.*?)<\/div><div class="doing/.exec(html(m.card(k)))
+  expect(strip('ENG-162')).toBeNull() // no matter live
+  const fp3 = strip('FP-3')![1]!
+  expect(fp3).toMatch(/<span class="fac-stage shadow" data-q="duplicate">/)
+  expect(fp3).toMatch(
+    /<span class="fac-lb fac-pb"><i style="width:96%;animation-delay:0ms"><\/i><b style="left:\d+%"><\/b><\/span>/,
+  )
+  expect(fp3).toMatch(/<span class="hu" data-tail="true">→ you: Cache the session lookup<\/span>$/)
+  m.done()
+})
+
+test("the strip's tail: the product deciding, the human's answer, settled with its verdict and who", () => {
+  const d = (o: Partial<FactoryDecision>): FactoryDecision => ({
+    id: 1,
+    project: asProjectId('p1'),
+    key: 'FP-9',
+    run: 1,
+    subject: 'gate',
+    matter: 'm',
+    verdict: 'go',
+    reason: null,
+    text: null,
+    by: 'product:pm',
+    watch: null,
+    outcome: 'applied',
+    pending: false,
+    watchUsd: 0,
+    ts: 0,
+    updatedAt: 0,
+    revises: null,
+    ...o,
+  })
+  const tail = (o: Partial<FactoryDecision>) =>
+    /data-tail="true">([^<]*)</.exec(
+      html(
+        <Stages
+          s={{ fast: [], product: d(o) }}
+          config={undefined}
+          tail
+        />,
+      ),
+    )![1]
+  expect(tail({ outcome: 'asked', verdict: null })).toBe('→ product…')
+  expect(tail({ outcome: 'confirmed' })).toBe(`→ you «${t('factory.outcome.confirmed')}»`)
+  expect(tail({})).toMatch(/^settled · go · /)
 })

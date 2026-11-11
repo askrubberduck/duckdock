@@ -736,6 +736,17 @@ test('/factory from 172 columns: the gate deciding, a document to accept, kept',
     '○ you queued ─ ● kept',
   ])
   expect(rows.find((x) => x.id === 'box/p1/DD-4')!.lines![0]!.at(-1)).toEqual(['● kept', C['gh-done']])
+  // DD-137 decidingOf: a decide answer unsure with no decision of the product's yet: the product decides it (⠋ product);
+  // the watch on the product's decision: ⠋ watch
+  const now = (ds: FactoryDecision[]) =>
+    txt(
+      factoryItems({ fac: { box: { ...fac.box, decisions: ds } }, cols: 200, now: 0 }, acts([], [])).find(
+        (x) => x.id === 'box/p1/FP-1',
+      )!.lines![0]!,
+    ).slice(33)
+  const unsure = { ...asked, by: 'decide', outcome: 'unsure' as const, question: 'clear' as const, p: 0.6 }
+  expect(now([unsure])).toBe('○ agent ─ gate ⠋ product')
+  expect(now([{ ...asked, outcome: 'watching' as const }])).toBe('○ agent ─ gate ⠋ watch')
 })
 
 test('/factory from 100 to 171 columns: passed steps short, the current one whole; below 100 a row a line', () => {
@@ -1164,6 +1175,16 @@ test("stageSegs: the matter's rungs as the design", () => {
     d({ id: 4, question: 'clear', verdict: 'yes', p: 0.71, outcome: 'shadow' }),
   ] as (FactoryDecision & { question: DecideQuestion })[]
   const asked = txt(stageSegs({ fast, product: d({ id: 5, by: 'product:pm', outcome: 'asked' }) }, undefined, 200))
+  // the watch on the product's decision, before it answers (DD-137 decidingOf): watch …
+  expect(
+    txt(
+      stageSegs(
+        { fast: [], product: d({ id: 5, by: 'product:pm', verdict: 'go', outcome: 'watching' }) },
+        undefined,
+        200,
+      ),
+    ),
+  ).toBe('product «go»  ▸ watch …')
   // the pass per question: one_task at .95 marks after the fifth cell's half, .96 still ok
   expect(
     txt(stageSegs({ fast: fast.slice(0, 1), product: undefined }, { decide: { pass: { one_task: 0.7 } } }, 200)),

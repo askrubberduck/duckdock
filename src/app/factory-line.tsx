@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Factory › Line: the Andon board, one list of every project's rows by lane (lane.ts) with their acts, the right
 // column (ways in, the done shelf, the legend) and each project's outcomes, lessons and log.
-import { Fragment, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type JSX } from 'react'
+import { Fragment, type Dispatch, type SetStateAction, type JSX } from 'react'
 
 import { journal } from '../client/factory-log.ts'
 import {
@@ -16,20 +16,10 @@ import {
   classable,
   classTip,
   classNames,
-  critsOf,
-  factsOf,
-  HUMAN_FACTS,
-  MERGE_FACTS,
   nestOf,
   nowOf,
-  pathOf,
   pipsOf,
-  isCurrent,
-  loopOf,
-  type Station,
-  pathText,
   queueIn,
-  RELEASE_FACTS,
   sectionsOf,
   mergeLine,
   shelfLine,
@@ -40,21 +30,13 @@ import {
   titleOf,
   unowned,
 } from '../client/lane.ts'
-import { CRITERION_LOOK, fmtTime, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '../client/look.ts'
-import { ageOf, FLASH_MS, litOf, MOTION_MS, STAMP_MS } from '../client/motion.ts'
+import { fmtTime } from '../client/look.ts'
+import { ageOf, FLASH_MS, MOTION_MS, STAMP_MS } from '../client/motion.ts'
 import { ago, state } from '../client/store.ts'
-import { pulsing, type Loads } from '../client/system.ts'
+import type { Loads } from '../client/system.ts'
 import { kindName, t } from '../i18n/index.ts'
-import {
-  type AgentKind,
-  RUNNING,
-  type FactoryItem,
-  type Project,
-  type Result,
-  type Session,
-  type SessionId,
-} from '../protocol.ts'
-import { Facts, hostBoard, releaseRow } from './factory-board.tsx'
+import { RUNNING, type FactoryItem, type Project, type Result, type Session, type SessionId } from '../protocol.ts'
+import { hostBoard, releaseRow } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { Inspect, ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
 import { Lessons } from './factory-lessons.tsx'
@@ -71,6 +53,7 @@ import {
   Stages,
   type FactoryProject,
 } from './factory-parts.tsx'
+import { Path } from './factory-path.tsx'
 import type { Enqueue, FactoryView, Lists, SetUp } from './factory.tsx'
 import { Pips } from './lane.tsx'
 import { links } from './markdown.tsx'
@@ -247,9 +230,9 @@ const escapeForm = (
 )
 
 // A row of the line, a card: line 1 its key, kind and title; line 2 its stage pips, its builder → its inspector, host,
-// class and epic; then its stations (Path, a compact row's off: queued, blocked, the release it shipped in) and what
-// it does now under them (standing), the human's in the accent, blocked red. A click or Enter opens its inspector
-// (its acts and $ there); its acts in its menu too (right-click or ⋯). A queued row drags to a new place in its
+// class and epic; then its stations (factory-path.tsx Path, a compact row's lower), its matter's strip while one is
+// live, and what it does now under them (standing), the human's in the accent, blocked red. A click on it or its
+// title's button opens its inspector (its acts and $ there); its acts in its menu too (right-click or ⋯). A queued row drags to a new place in its
 // project's queue (factory.rank): dropped on another's top half, before it; on its bottom half, before the next one.
 // depth: a follow-up's under its parent (nestOf), indented, └ outside it. Its Needs you entry opens under it, answered
 // in place (the same call: gone everywhere). With its entry, its menu or its inspector open it is ringed; a halted
@@ -367,12 +350,16 @@ export const lineRow = (
           </div>
         </div>
         <div className="trk">
-          {compact ? (
-            i.release && <span className="mono dim">{i.release}</span>
-          ) : (
-            <Path
-              p={p}
-              i={i}
+          <Path
+            p={p}
+            i={i}
+          />
+          {stages && (stages.fast.length > 0 || stages.product) && (
+            <Stages
+              s={stages}
+              config={p.config}
+              fresh={ageOf('decide', k) < MOTION_MS}
+              tail
             />
           )}
           <div
@@ -402,19 +389,6 @@ export const lineRow = (
           onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items(), k })}
         />
       </div>
-      {stages && (stages.fast.length > 0 || stages.product) && (
-        <div
-          className="fac-stages"
-          data-stages={i.key}
-          style={under}
-        >
-          <Stages
-            s={stages}
-            config={p.config}
-            fresh={ageOf('decide', k) < MOTION_MS}
-          />
-        </div>
-      )}
       {open && (
         <div
           className="fac-ans"
@@ -763,132 +737,6 @@ function shelfRow(p: FactoryProject, i: FactoryItem, m: LineModel, a: LineAction
     </Fragment>
   )
 }
-
-// A row's path: the steps it passed (pathOf, the current one aside: standing() says it), each its agent in its colour,
-// the newest at the right edge; then, where it stands now (nowOf): its build, its agent and ⏸ or ? you; the current
-// inspection's criteria one by one, its reviewer and the fallback; or its merge's or release's facts as a scale. A
-// rework's step starts with ↺, its arc (loopOf) dashed under the steps from where it went back, measured after layout.
-function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
-  const path = pathOf(i, p.log),
-    steps = path.filter((s) => !isCurrent(s)),
-    cur = path.find(isCurrent)
-  const wait = i.state === 'pr' ? i.mergeWait : i.state === 'merged' ? i.releaseWait : null
-  const facts = wait ? factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS) : []
-  const human = facts.some((f) => f.mark === 'c' && HUMAN_FACTS.includes(f.id))
-  const w = nowOf(i, Date.now())
-  // motion (motion.ts): the newest step enters; a station worked on (no wait, no question, its line on) a pass; its
-  // scale changed: a beam over it, the glyphs that did pop; a check just started on its host: its last step pulses
-  const k = `${p.host}/${p.id}/${i.key}`,
-    stamp = ageOf('step', k) < STAMP_MS,
-    pass = !w?.mark && !p.halted && !p.paused ? true : undefined,
-    beam = ageOf('beam', k) < STAMP_MS ? true : undefined,
-    lit = beam ? litOf(k) : [],
-    pulse = i.state === 'claimed' && pulsing(p.host)
-  const who = w && (
-    <>
-      {w.agent && <Agent a={w.agent} />}
-      {w.mark === 'wait' && <span title={t('factory.path.waitTip', { at: fmtTime(i.waitUntil!) })}> {WAIT_GLYPH}</span>}
-      {w.mark === 'ask' && <b className="you"> ? {t('factory.path.you')}</b>}
-      {w.fallback && <span className="badge fac-halted">{t('factory.fallback', { agent: w.fallback })}</span>}
-    </>
-  )
-  const back = (s?: Station) =>
-    s?.back && (
-      <span
-        className={`fac-back ${REWORK_ROLE[s.back.kind]}`}
-        title={[t(`factory.path.back.${s.back.kind}`), s.back.why].filter(Boolean).join(' · ')}
-      >
-        {`${REWORK_GLYPH} `}
-      </span>
-    )
-  const now =
-    i.state === 'working' && (w?.agent || w?.mark) ? (
-      <span
-        className={`fac-st cur${stamp ? ' enter' : ''}`}
-        data-now
-        data-pass={pass}
-      >
-        {back(cur)}
-        {t('page.st.run', { n: i.run })}
-        {who}
-      </span>
-    ) : i.state === 'reviewing' ? (
-      <span
-        className={`fac-st cur${stamp ? ' enter' : ''}`}
-        data-crits
-        data-pass={pass}
-        data-beam={beam}
-      >
-        {back(cur)}
-        {t('page.st.review')}{' '}
-        {critsOf(i.prompt, i.verdict).map((c, n) => (
-          <span
-            key={n}
-            className={`fac-crit ${c.mark}${lit.includes(n) ? ' lit' : ''}`}
-            title={c.text}
-          >
-            {CRITERION_LOOK[c.mark].glyph}
-          </span>
-        ))}
-        {who}
-      </span>
-    ) : facts.length > 0 ? (
-      <span
-        className={`fac-st cur${human ? ' hu' : ''}${stamp ? ' enter' : ''}`}
-        title={wait ?? undefined}
-        data-facts={i.state}
-        data-beam={beam}
-      >
-        {back(cur)}
-        {t(i.state === 'pr' ? 'page.st.merge' : 'factory.rel.release')}{' '}
-        <Facts
-          facts={facts}
-          lit={lit}
-        />
-      </span>
-    ) : null
-  const shown = now && cur ? [...steps, cur] : steps
-  const loops = shown.flatMap((s, n) => {
-    const at = loopOf(shown, n)
-    return at == null ? [] : [{ at, to: n - 1, role: REWORK_ROLE[s.back!.kind] }]
-  })
-  const box = useRef<HTMLDivElement>(null)
-  const [arcs, setArcs] = useState<{ left: number; width: number; role: string; to: number }[]>([])
-  useLayoutEffect(() => {
-    const els = box.current ? [...box.current.querySelectorAll<HTMLElement>(':scope > .fac-st')] : []
-    const mid = (n: number) => (els[n] ? els[n].offsetLeft + els[n].offsetWidth / 2 : 0)
-    const next = loops.map((l) => ({ left: mid(l.at), width: mid(l.to) - mid(l.at), role: l.role, to: l.to }))
-    setArcs((a) => (JSON.stringify(a) === JSON.stringify(next) ? a : next))
-  })
-  return (
-    <div
-      className="fac-sts"
-      ref={box}
-    >
-      {steps.map((s, n) => (
-        <span
-          key={n}
-          className={`fac-st${s.mark === 'x' ? ' bad' : ''}${!now && n === steps.length - 1 ? `${stamp ? ' enter' : ''}${pulse ? ' pulse' : ''}` : ''}`}
-          title={s.reason ?? undefined}
-        >
-          {back(s)}
-          {pathText(s)}
-          {s.agent && <Agent a={s.agent} />}
-        </span>
-      ))}
-      {now}
-      {arcs.map((a, n) => (
-        <i
-          key={n}
-          className={`fac-loop ${a.role}${stamp && a.to === shown.length - 2 ? ' enter' : ''}`}
-          style={{ left: a.left, width: a.width }}
-        />
-      ))}
-    </div>
-  )
-}
-// An agent's name in its colour, after a step's text.
-const Agent = ({ a }: { a: AgentKind }) => <span className={`agent-glyph a-${a}`}>{` ${a}`}</span>
 
 // Its first field takes the focus as it opens (a stable ref: called on mount, not on each render).
 const focusFirst = (el: HTMLElement | null) =>
