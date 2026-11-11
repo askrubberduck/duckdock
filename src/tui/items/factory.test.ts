@@ -11,10 +11,11 @@ import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import type { FactoryItem, FactoryLog, HostSystem, Result } from '../../protocol.ts'
 import { connectedHosts, findProject } from '../nav.ts'
+import { typing } from '../popup.tsx'
 import { viewsLab } from '../views-lab.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
-import { factoryHosts, hostPanel, segW, termPanel } from './factory-term.ts'
+import { factoryHosts, hostPanel, pathSegs, segW, termPanel } from './factory-term.ts'
 import { factoryItems, type FactoryActions } from './factory.ts'
 import type { Item, Pop, Cell } from './pop.ts'
 
@@ -724,4 +725,14 @@ test("the inspector's merge scale fits the side panel, all nine facts", () => {
   const text = ls.map((l) => l.map((c) => (c === 'spin' ? '' : c[0])).join('')).join('\n')
   expect(text).toContain('✋ M6')
   expect(text).toContain('· M9')
+})
+
+test("a row's newest step types in from when it changed, then stands (DD-130)", () => {
+  const i = factoryItem(asProjectId('p1'), 'DD-9', 'reviewing', 0)
+  const cells = pathSegs(i, [], false, 200, true, 0, 1000)
+  const head = cells.find((c): c is Exclude<Cell, 'spin'> => c !== 'spin' && c[2] === 'type')!
+  expect(head[0]).toBe(t('page.st.review'))
+  expect(typing(cells, 1000)).toBe(true)
+  expect(typing(cells, 1000 + (1000 * head[0].length) / 70)).toBe(false)
+  expect(pathSegs(i, [], false, 200, true, 0).some((c) => c !== 'spin' && c[2] === 'type')).toBe(false)
 })

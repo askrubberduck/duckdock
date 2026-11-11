@@ -34,6 +34,7 @@ import {
 } from '../../client/lane.ts'
 import { PROBE, providerOut, spent } from '../../client/look.ts'
 import { decisionModels, type Slot } from '../../client/models.ts'
+import { STEP_MS, stepAge } from '../../client/motion.ts'
 import { ago, key, notify, state, type Key } from '../../client/store.ts'
 import { hot, hotLine, type Loads } from '../../client/system.ts'
 import type { Client } from '../../client/types.ts'
@@ -470,6 +471,8 @@ export function factoryItems(
                   [kk, fg ?? C.text],
                 ]
           // a gate row's line 2: its matter's rungs (decide, product, watch) in place of where it stands
+          const age = stepAge(`${host}/${id}/${i.key}`, now),
+            typeAt = age < STEP_MS ? now - age : undefined // its newest step types in (DD-130)
           const line2 = room - segW(lead) - width(vtag) - width(sp) - 2,
             stages = gate && mid && !compact ? stageSegs(stagesOf(r.decisions ?? [], i), c, line2) : []
           // compact (queued, blocked, the shelf): one line, as below 100
@@ -477,9 +480,9 @@ export function factoryItems(
             !mid || compact
               ? undefined
               : join !== undefined
-                ? [[...lead, ...pathSegs(i, r.log, true, room - segW(lead), false, now)]]
+                ? [[...lead, ...pathSegs(i, r.log, true, room - segW(lead), false, now, typeAt)]]
                 : [
-                    [...lead, ...pathSegs(i, r.log, !wide, room - segW(lead), true, now)],
+                    [...lead, ...pathSegs(i, r.log, !wide, room - segW(lead), true, now, typeAt)],
                     [
                       [' '.repeat(segW(lead)), C.text],
                       ...(running ? (['spin', [' ', C.text]] satisfies Cell[]) : []),

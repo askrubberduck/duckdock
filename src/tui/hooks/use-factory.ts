@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 
 import { inspectData, inspectDone, inspectOf, type InspectData } from '../../client/inspect.ts'
 import { lineProjects } from '../../client/lane.ts'
+import { noteMotion } from '../../client/motion.ts'
 import { loadTickets, state } from '../../client/store.ts'
 import { notePulses, pollLoads, type Loads } from '../../client/system.ts'
 import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
@@ -52,7 +53,7 @@ export function useFactory(m: FactoryModel) {
         (r) => {
           if (!live) return
           feed(h, r.items)
-          setFac((m) => (notePulses(h, m[h]?.items, r.items), { ...m, [h]: r }))
+          setFac((m) => (notePulses(h, m[h]?.items, r.items), noteMotion(h, m[h], r), { ...m, [h]: r }))
           for (const id of lineProjects(r)) {
             const o = findProject(h, id)?.origin
             if (o) ticketsOf(o)

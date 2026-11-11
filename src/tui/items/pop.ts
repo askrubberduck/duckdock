@@ -85,9 +85,10 @@ export type Pop = { up?: Pop } & (
 // A menu row; keep: running it leaves the menu open (effort, fast). id: a live list's row, which the selection
 // follows (the menu's sel) as rows come and go; a selected row gone selects nothing. shift: shift+↑↓ moves the row
 // (d: up -1, down 1), as /factory's queued ones in their queue. lines: the row drawn as these coloured lines in place of
-// left and right (still its filter text); a Cell is text, its colour and bold, or 'spin', the shared ticker's frame.
+// left and right (still its filter text); a Cell is text, its colour and bold, or typed in from at (a new step, ms;
+// STEP_CPS), or 'spin', the shared ticker's frame.
 // insp: a /factory item's row, its inspector's (i).
-export type Cell = [string, string] | [string, string, 'b'] | 'spin'
+export type Cell = [string, string] | [string, string, 'b'] | [string, string, 'type', number] | 'spin'
 export type Item = {
   lines?: Cell[][]
   left: string

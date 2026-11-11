@@ -5112,6 +5112,36 @@ details.plan:not([open]) > summary::after {
   color: var(--fg);
   border-color: var(--border-strong);
 }
+/* the line's motion (client/motion.ts): a new step stamps in; a station worked on has a pass along its foot; a row
+   flashes on a verdict, an acceptance, a question or a stop, a project's strip as its line stops. Reduced motion:
+   none (ui.css) */
+.fac-st.enter {
+  animation: fac-stamp 380ms var(--ease) backwards;
+}
+@keyframes fac-stamp {
+  from {
+    opacity: 0;
+    transform: scale(1.8) rotate(-6deg);
+  }
+}
+.fac-st.cur[data-pass] {
+  position: relative;
+  overflow: hidden;
+}
+.fac-st.cur[data-pass]::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 30%;
+  height: 2px;
+  background: var(--fg-muted);
+  animation: tab-sweep 1.4s ease-in-out infinite;
+}
+.fac-q tr.fac-flash td,
+.fac-strip.fac-flash {
+  animation: flash 1.6s ease-out;
+}
 .fac-st.hu,
 .fac-rel.hu {
   color: var(--accent-text);

@@ -17,6 +17,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { type ChangedFile, fileNote as note } from '../client/changes.ts'
 import { t, tn } from '../i18n/index.ts'
 import { BaseChip, type Changes, FileName, type LineRange, rangeLabel } from './changes.tsx'
+import { reduced } from './hooks/use-flip.ts'
 import { MOD } from './keys.ts'
 import { usePhone } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -38,7 +39,6 @@ interface Acts {
 const CHANGE = { A: 'new', D: 'deleted', M: 'change', R: 'rename-pure' } as const
 const THEME = { dark: 'pierre-dark', light: 'pierre-light' } as const
 const POOL = { workerFactory: () => new Worker(worker as string), poolSize: 2 }
-const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // A file's diff as CodeView takes it; one with no hunks (binary, a pure rename, cut) an empty one, its note in the header.
 function toDiff(f: ChangedFile): FileDiffMetadata {
