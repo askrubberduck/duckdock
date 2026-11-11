@@ -6132,9 +6132,6 @@ html.phone .fac-stages-in.strip {
 .pips i[data-role="text"] {
   --c: var(--fg);
 }
-.pips i[data-role="faint"] {
-  --c: var(--fg-faint);
-}
 .pips i.d,
 .pips i.c,
 .pips i.w,

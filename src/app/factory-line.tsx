@@ -89,6 +89,7 @@ export type LineModel = {
   needK: Set<string>
   gateK: Set<string>
   stats: LineStats // the line's numbers over every project shown (the board's sign)
+  bandOut: boolean // the line just went from stopped to running: the andon's band sweeps out
 }
 export type LineActions = {
   go: (fv: FactoryView) => void
@@ -104,6 +105,7 @@ export type LineActions = {
   setOver: Dispatch<SetStateAction<{ k: string; after: boolean } | null>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems; k?: string } | null>>
   setInsp: Dispatch<SetStateAction<string>>
+  redraw: () => void // render again (a motion's end no read brings)
   act: (p: Promise<unknown>) => Promise<void>
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   row: (p: FactoryProject, i: FactoryItem, compact?: boolean, depth?: number) => JSX.Element
@@ -203,6 +205,11 @@ function rowActs(
   return { k, open, acts: [...acts, ...goes], items }
 }
 
+// A card's belt (use-belt.ts): under its path while it is built, no wait, no question, its line on; the whole line
+// halted (stopped), it stays and eases to a stop; one project halted alone, it goes.
+export const beltOn = (i: FactoryItem, p: Pick<FactoryProject, 'halted' | 'paused'>, stopped: boolean) =>
+  i.state === 'working' && !nowOf(i, Date.now())?.mark && !p.paused && (!p.halted || stopped)
+
 // A held run's escaped defect, told (factory.escape): its reason, required, and Send.
 const escapeForm = (
   p: FactoryProject,
@@ -298,11 +305,7 @@ export const lineRow = (
         data-inspect={k}
         // the belt under its path while it is built: no wait, no question, its line on; the whole line halted, it stays
         // and eases to a stop (use-belt.ts), one project halted alone, it goes
-        data-belt={
-          i.state === 'working' && !nowOf(i, Date.now())?.mark && !p.paused && (!p.halted || andon(m.stats).stopped)
-            ? true
-            : undefined
-        }
+        data-belt={beltOn(i, p, andon(m.stats).stopped) || undefined}
         draggable={queued}
         onClick={(e) => !(e.target as Element).closest?.('button, a, input') && toggle()}
         // setDrag after dragstart, as work.tsx's: rendering the drop targets in it would end the drag at once
@@ -391,6 +394,7 @@ export const lineRow = (
             title={s.text}
           >
             <Typed
+              k={k}
               text={s.text}
               fresh={ageOf('doing', k) < MOTION_MS}
             />
@@ -472,7 +476,7 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
       ? projects.some((p) => ageOf('flash', `${p.host}/${p.id}`) < FLASH_MS)
         ? 'in'
         : 'on'
-      : projects.some((p) => ageOf('resume', `${p.host}/${p.id}`) < FLASH_MS)
+      : m.bandOut
         ? 'out'
         : undefined
   // the held section's note: each project's merge queue, named when the line shows more than one
@@ -569,6 +573,7 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
                           act,
                           () => setInsp(`rel:${p.host}/${p.id}`),
                           insp === `rel:${p.host}/${p.id}`,
+                          a.redraw,
                         ),
                       )}
                     {(drawn.get(x.lane) ?? []).map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}

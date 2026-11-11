@@ -13,7 +13,7 @@ import { candidateOf, critsOf, factsOf, MERGE_FACTS, RELEASE_FACTS, standing } f
 // merge or release facts) changed, lit the glyphs that did; decide: a decision came for its run; arrive: on the line,
 // not on the last read; drop: dropped; join: joined the release candidate; probe: a provider out failed a probe again;
 // tag: a release tagged; doing: where it stands said otherwise; log: a journal line (factory-log.ts journal, its id)
-// new to this read; resume: a project's line halted no more.
+// new to this read.
 export type Motion =
   | 'step'
   | 'flash'
@@ -26,7 +26,6 @@ export type Motion =
   | 'tag'
   | 'doing'
   | 'log'
-  | 'resume'
 export const MOTION_MS = 2000 // the longest any motion is drawn
 export const FLASH_MS = 1600
 export const STAMP_MS = 400 // the app's: a class while this new, a later render drops it (its CSS runs once)
@@ -84,7 +83,6 @@ export function noteMotion(host: string, prev: List | undefined, next: List, now
     if (!joined.has(`${i.project}/${i.key}`)) note('join', `${host}/${i.project}/${i.key}`)
   for (const d of next.decisions) if (!decided.has(d.id)) note('decide', `${host}/${d.project}/${d.key}`)
   for (const p of Object.keys(next.halted)) if (!(p in prev.halted)) note('flash', `${host}/${p}`)
-  for (const p of Object.keys(prev.halted)) if (!(p in next.halted)) note('resume', `${host}/${p}`)
   const waits = new Map(prev.providers.map((x) => [x.key, x.waits]))
   for (const x of next.providers) if ((waits.get(x.key) ?? Infinity) < x.waits) note('probe', `${host}/${x.key}`)
   const read = new Set([...(prev.log ?? []).map(logId), ...(prev.events ?? []).map(eventId)])

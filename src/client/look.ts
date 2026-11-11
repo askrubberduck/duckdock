@@ -23,8 +23,8 @@ import { fmtDuration, type Mark } from './store.ts'
 import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
-// text: the foreground (bold where a screen marks it); faint: fainter than dim.
-export type Role = 'accent' | 'ok' | 'warn' | 'err' | 'dim' | 'text' | 'faint' | GhRole
+// text: the foreground (bold where a screen marks it).
+export type Role = 'accent' | 'ok' | 'warn' | 'err' | 'dim' | 'text' | GhRole
 
 // A chat's mark (store.ts MARKS): its text glyph (the TUI's; working and bg spin in both) and role.
 export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {

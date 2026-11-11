@@ -606,7 +606,7 @@ test('/factory from 172 columns: a ticket on two lines, its path in cells and wh
   expect(r.glyph).toBeUndefined()
   expect(r.left).toStartWith('DD-7      ●●●◉○○○○ standard · fix it') // still the filter's text
   // the key in the text's colour, each pip its own (PIP_ROLE, DD-139 the design's: done green, the current the
-  // text's bold, ahead faint), the kind faint; the agents in theirs
+  // text's bold; ahead dim, the TUI's faint under the glyph floor), the kind faint; the agents in theirs
   expect(r.lines![0]!.slice(1, 13)).toEqual([
     ['   ', C.dim],
     [' ', C.dim],
@@ -615,10 +615,10 @@ test('/factory from 172 columns: a ticket on two lines, its path in cells and wh
     ['●', C.ok],
     ['●', C.ok],
     ['◉', C.text, 'b'],
-    ['○', C.faint],
-    ['○', C.faint],
-    ['○', C.faint],
-    ['○', C.faint],
+    ['○', C.dim],
+    ['○', C.dim],
+    ['○', C.dim],
+    ['○', C.dim],
     [' ', C.dim],
   ])
   expect(r.lines![0]![13]).toEqual(['code      ', C.faint])

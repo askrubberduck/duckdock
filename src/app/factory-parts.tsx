@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: its lines (summary, outcomes, kinds, router), item chips, view buttons, the
 // projects it shows and its legend.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 
+import { ttlCache } from '../cache.ts'
 import {
   andon,
   answerWord,
@@ -48,13 +49,14 @@ export function typeFrames(was: string, text: string): string[] {
   for (let n = i + step; n < text.length; n += step) out.push(text.slice(0, n))
   return [...out, text]
 }
-export function Typed({ text, fresh }: { text: string; fresh: boolean }) {
-  const [shown, setShown] = useState(text),
-    was = useRef(text)
+// k: its item's: the text it last showed kept a while by it, a card moved to another section (a new element) types too.
+const last = ttlCache<string>(60_000)
+export function Typed({ k, text, fresh }: { k: string; text: string; fresh: boolean }) {
+  const [shown, setShown] = useState(() => (fresh && last.get(k)) || text)
   useEffect(() => {
-    const from = was.current
-    was.current = text
-    if (from === text) return
+    const from = last.get(k) ?? text
+    last.set(k, text)
+    if (from === text) return setShown(text)
     const frames = fresh && !reduced() ? typeFrames(from, text) : [text] // calm or not fresh: at once
     let n = 0
     setShown(frames[0]!)

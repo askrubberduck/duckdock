@@ -66,6 +66,14 @@ function Converge({ fresh }: { fresh: (n: number) => boolean }) {
   )
 }
 
+// One render again once ms are up (a motion that ends with no read to redraw it); dropped on unmount.
+function Expire({ ms, then }: { ms: number; then: () => void }) {
+  useEffect(() => {
+    const t = setTimeout(then, Math.max(0, ms))
+    return () => clearTimeout(t)
+  }, [])
+  return null
+}
 // A project's tag cut within MOTION_MS (motion.ts tag): its release card stays that long, stamped.
 export const tagJust = (p: FactoryProject) =>
   p.releases?.tags.find((x) => ageOf('tag', `${p.host}/${p.id}/${x.tag}`) < MOTION_MS)
@@ -77,6 +85,7 @@ export function releaseGroup(
   act: (p: Promise<unknown>) => Promise<void>,
   open: () => void,
   on: boolean, // its inspector open
+  redraw: () => void, // the screen rendered again: the stamp's card goes as its time is up
 ) {
   const runs = candidateOf(p.items),
     rl = p.releases,
@@ -96,6 +105,12 @@ export function releaseGroup(
       data-joined={p.id}
     >
       <Converge fresh={fresh} />
+      {cut && (
+        <Expire
+          ms={MOTION_MS - stampAge}
+          then={redraw}
+        />
+      )}
       <div
         className={`fac-relrow${hu ? ' hu' : ''}`}
         data-release

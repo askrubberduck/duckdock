@@ -858,7 +858,7 @@ test("the legend: each mark in its table's glyph and role (legend.ts), then the 
   const out = renderToStaticMarkup(<Legend close={() => {}} />)
   expect(out).toContain('<h3>What the marks mean</h3>')
   expect(out).toMatch(
-    /data-legend="pips"><span class="fac-key-m"><b class="ok" data-role="ok">●<\/b><b class="text" data-role="text">◉<\/b><b class="accent" data-role="accent">!<\/b><b class="err" data-role="err">●<\/b><b class="dim" data-role="dim">[^<]<\/b><b class="faint" data-role="faint">[^<]<\/b>/,
+    /data-legend="pips"><span class="fac-key-m"><b class="ok" data-role="ok">●<\/b><b class="text" data-role="text">◉<\/b><b class="accent" data-role="accent">!<\/b><b class="err" data-role="err">●<\/b><b class="dim" data-role="dim">[^<]<\/b><b class="dim" data-role="dim">[^<]<\/b>/,
   )
   expect(out).toContain('data-legend="held"><span class="fac-key-m"><b class="dim" data-role="dim">◐</b>') // DD-139: held muted
   expect(out).toContain('<b class="accent" data-role="accent">✋</b>') // the human's fact
@@ -1379,11 +1379,13 @@ test('the motion: band in, held, out; the belt and the stations while halted; a 
   noteMotion('local', { ...r, halted: {} }, { ...r, halted: { [p1]: { at, by: 'the human' } } })
   m = await mount({ tickets: mockTickets(), call } as never)
   expect(band()).toBe('in')
-  m.done()
+  // resumed here (the line went from stopped to running while shown): it sweeps out; a first read running shows none
   halted = {}
-  noteMotion('local', { ...r, halted: { [p1]: { at, by: 'the human' } } }, { ...r, halted: {} })
-  m = await mount({ tickets: mockTickets(), call } as never)
+  await m.lineMenu('Resume all') // any act reads the list again
   expect(band()).toBe('out')
+  m.done()
+  m = await mount({ tickets: mockTickets(), call } as never)
+  expect(band()).toBeUndefined()
   m.done()
   // a tag cut (motion.ts tag): its release card stays, stamped; ENG-157 just done (step): it slides onto the shelf
   released = true
@@ -1402,7 +1404,6 @@ test('the motion: band in, held, out; the belt and the stations while halted; a 
   expect(m.find((e) => e.props['data-key'] === 'ENG-157' && e.props['data-state'])!.props.className).toContain('enter')
   m.done()
   noteMotion('local', before, r, Date.now() - MOTION_MS) // over, for the next tests
-  noteMotion('local', { ...r, halted: { [p1]: { at, by: 'the human' } } }, { ...r, halted: {} }, Date.now() - MOTION_MS)
 })
 
 test('the doing line types in from where the old one and the new part; reduced motion or a first read: at once', () => {
@@ -1413,6 +1414,7 @@ test('the doing line types in from where the old one and the new part; reduced m
   expect(
     html(
       <Typed
+        k="local/p1/ENG-1"
         text="check running · 1m"
         fresh
       />,
@@ -1432,6 +1434,7 @@ test('reduced motion: the doing line changes at once, no typing', async () => {
       return (
         <text>
           <Typed
+            k={`local/p1/${calm ? 'A' : 'B'}`}
             text={text}
             fresh
           />

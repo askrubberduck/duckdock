@@ -27,12 +27,12 @@
 // Merge and release by rule: a pr row's Accept <sha> (factory.accept, M5, M6), an escaped row's Settle while it blocks a
 // release (factory.settle), the queue head's Sign off release <sha> while R5 waits (factory.release_signoff); the waits
 // themselves in where the row stands (lane.ts standing).
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 
 import { decisionValue } from '../client/factory-keys.ts'
-import { andon, lineStats, needsHuman } from '../client/lane.ts'
+import { andon, candidateOf, lineStats, needsHuman } from '../client/lane.ts'
 import { decisionModels } from '../client/models.ts'
-import { noteMotion } from '../client/motion.ts'
+import { FLASH_MS, noteMotion } from '../client/motion.ts'
 import { state, msg } from '../client/store.ts'
 import { heldOf, notePulses, pollLoads, type Loads } from '../client/system.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
@@ -50,7 +50,7 @@ import {
 } from '../protocol.ts'
 import { Decisions } from './factory-decisions.tsx'
 import { factoryGate, type GateModel, type GateActions } from './factory-gate.tsx'
-import { lineRow, factoryLine, type LineModel, type LineActions } from './factory-line.tsx'
+import { beltOn, lineRow, factoryLine, type LineModel, type LineActions } from './factory-line.tsx'
 import { inboxOf, factoryNeeds, type NeedsModel, type NeedsActions } from './factory-needs.tsx'
 import { GATE_KEYS, Legend, LineHead, projectsOf, type FactoryProject } from './factory-parts.tsx'
 import { useBelt } from './hooks/use-belt.ts'
@@ -291,7 +291,24 @@ export function Factory({
     shown.map(([, r]) => r),
     shown.flatMap(([h]) => metrics[h] ?? []),
   )
-  useBelt(box, !andon(stats).stopped) // the belt runs with the line (use-belt.ts)
+  // the belt runs with the line, while the Line shows one (its cards' and the release candidates')
+  const stopped = andon(stats).stopped
+  // the andon's band sweeps out only as the line goes from stopped to running here (it was showing), not on a first read
+  const wasStopped = useRef(stopped),
+    [outAt, setOutAt] = useState(0)
+  useEffect(() => {
+    if (wasStopped.current && !stopped) setOutAt(Date.now())
+    wasStopped.current = stopped
+  }, [stopped])
+  const [, redraw] = useReducer((n: number) => n + 1, 0) // a motion's end with no read to redraw it (a stamp's)
+  useBelt(
+    box,
+    !stopped,
+    fv === 'line'
+      ? projects.reduce((n, p) => n + p.items.filter((i) => beltOn(i, p, stopped)).length, 0)
+          + projects.filter((p) => candidateOf(p.items).length).length
+      : 0,
+  )
   // The Line's menu (⋯ in its bar): the acts its bar and the projects' header rows had.
   const halt = (ps: FactoryProject[], on: boolean) =>
     act(Promise.all(ps.map((p) => client.call(p.host, 'factory.halt', { project: p.id, on }))))
@@ -339,6 +356,7 @@ export function Factory({
     needK,
     gateK,
     stats,
+    bandOut: !stopped && Date.now() - outAt < FLASH_MS,
   })
   const lineActs = (): LineActions => ({
     go,
@@ -354,6 +372,7 @@ export function Factory({
     setOver,
     setCtx,
     setInsp,
+    redraw,
     act,
     chatOf,
     row,

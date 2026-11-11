@@ -19,6 +19,7 @@ import {
   needsHuman,
   openBlockers,
   PIP_GLYPH,
+  PIP_BOLD,
   PIP_ROLE,
   pipsOf,
   pipText,
@@ -412,11 +413,7 @@ export function factoryItems(
           // each pip its own colour (PIP_ROLE), the current one and the one waiting for you bold; then its kind, faint, from 172 columns
           const pips: Cell[] = [
             ...pipsOf(i).map((x): Cell =>
-              x === 'w'
-                ? [PIP_GLYPH[x], C.accent, 'b']
-                : x === 'c'
-                  ? [PIP_GLYPH[x], C[PIP_ROLE[x]], 'b']
-                  : [PIP_GLYPH[x], C[PIP_ROLE[x]]],
+              PIP_BOLD[x] ? [PIP_GLYPH[x], C[PIP_ROLE[x]], 'b'] : [PIP_GLYPH[x], C[PIP_ROLE[x]]],
             ),
             [' ', C.dim],
             ...(wide ? [[cut(i.kind, 9).padEnd(10), C.faint] satisfies Cell] : []),

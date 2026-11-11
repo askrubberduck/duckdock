@@ -4,7 +4,7 @@
 // (main.tsx laneAnswer).
 import type { ReactNode } from 'react'
 
-import { PIP_GLYPH, PIP_ROLE } from '../client/lane.ts'
+import { PIP_BOLD, PIP_GLYPH, PIP_ROLE } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, needText, opens } from '../client/ticket-lane.ts'
@@ -34,7 +34,7 @@ export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
           key={n}
           fg={C[PIP_ROLE[x]]}
         >
-          {PIP_GLYPH[x]}
+          {PIP_BOLD[x] ? <b>{PIP_GLYPH[x]}</b> : PIP_GLYPH[x]}
         </span>
       ))}
       {p.criteria && <span fg={C.text}>{`  ${p.criteria.pass}/${p.criteria.n}`}</span>}
