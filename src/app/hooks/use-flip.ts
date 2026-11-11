@@ -55,7 +55,8 @@ export function useFlip(box: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
     const body = box.current?.querySelector<HTMLElement>('.fac-body')
     if (!body) return
-    const at = body.getBoundingClientRect().top - body.scrollTop,
+    const view = body.getBoundingClientRect(),
+      at = view.top - body.scrollTop,
       next = new Map<string, Row>(),
       chipsNow = new Map<string, Chip>()
     for (const c of body.querySelectorAll<HTMLElement>('[data-project] .fac-blrow[data-key]')) {
@@ -80,7 +81,7 @@ export function useFlip(box: RefObject<HTMLElement | null>) {
     const fresh = (m: Motion, k: string) => ageOf(m, k) < MOTION_MS
     for (const m of flipMoves(last.current, next, chips.current, chipsNow, reduced(), fresh)) {
       if (m.move === 'leave') {
-        ghost(last.current.get(m.k)!, m.to)
+        ghost(last.current.get(m.k)!, m.to, at, view)
         continue
       }
       const from: Keyframe =
@@ -102,13 +103,15 @@ export function useFlip(box: RefObject<HTMLElement | null>) {
 
 const LEAVE = { up: 'translateY(-40px)', down: 'translateY(18px)', right: 'translateX(120px)' }
 // A row gone from the line, drawn once more where it stood, sent off and taken away (the line's own row is React's);
-// one dropped greys as it falls.
-function ghost(s: Row, to: keyof typeof LEAVE) {
+// one dropped greys as it falls. at: the line's top now (a scroll since moves it); one scrolled out of view goes as it is.
+function ghost(s: Row, to: keyof typeof LEAVE, at: number, view: DOMRect) {
+  const y = at + s.top
+  if (y + s.rect.height < view.top || y > view.bottom) return
   const t = document.createElement('table'),
     tr = s.el.cloneNode(true)
   if (!(tr instanceof HTMLElement)) return
   t.className = 'fac-q fac-ghost'
-  Object.assign(t.style, { left: `${s.rect.left}px`, top: `${s.rect.top}px`, width: `${s.rect.width}px` })
+  Object.assign(t.style, { left: `${s.rect.left}px`, top: `${y}px`, width: `${s.rect.width}px` })
   tr.querySelectorAll<HTMLElement>(':scope > td').forEach((td, n) => (td.style.width = `${s.cells[n]}px`))
   t.append(tr)
   document.body.append(t)

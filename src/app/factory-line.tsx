@@ -985,7 +985,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
       {steps.map((s, n) => (
         <span
           key={n}
-          className={`fac-st${s.mark === 'x' ? ' bad' : ''}${(stamp || pulse) && !now && n === steps.length - 1 ? (pulse ? ' pulse' : ' enter') : ''}`}
+          className={`fac-st${s.mark === 'x' ? ' bad' : ''}${!now && n === steps.length - 1 ? `${stamp ? ' enter' : ''}${pulse ? ' pulse' : ''}` : ''}`}
           title={s.reason ?? undefined}
         >
           {back(s)}

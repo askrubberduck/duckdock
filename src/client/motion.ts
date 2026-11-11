@@ -16,7 +16,7 @@ export type Motion = 'step' | 'flash' | 'beam' | 'decide' | 'arrive' | 'drop' | 
 export const MOTION_MS = 2000 // the longest any motion is drawn
 export const FLASH_MS = 1600
 export const STAMP_MS = 400 // the app's: a class while this new, a later render drops it (its CSS runs once)
-const marks = ttlCache<{ at: number; lit: number[] }>(MOTION_MS)
+const marks = ttlCache<number[]>(MOTION_MS) // its lit glyphs (a beam's), else []
 
 const flashOn = (o: FactoryItem, i: FactoryItem) =>
   (!!i.verdict && (o.verdict?.run !== i.verdict.run || o.verdict.round !== i.verdict.round))
@@ -37,16 +37,18 @@ const scaleOf = (i: FactoryItem): string[] =>
 type List = Pick<Result<'factory.list'>, 'items' | 'halted' | 'decisions' | 'providers' | 'releases' | 'configured'>
 export function noteMotion(host: string, prev: List | undefined, next: List, now = Date.now()) {
   if (!prev) return
-  const note = (m: Motion, k: string, lit: number[] = []) => marks.set(`${m}:${k}`, { at: now, lit }, now)
+  const note = (m: Motion, k: string, lit: number[] = []) => marks.set(`${m}:${k}`, lit, now)
   const was = new Map(prev.items.map((i) => [`${i.project}/${i.key}`, i])),
     joined = new Set(candidateOf(prev.items).map((i) => `${i.project}/${i.key}`)),
-    decided = new Set(prev.decisions.map((d) => d.id))
+    decided = new Set(prev.decisions.map((d) => d.id)),
+    // a project the last read had: a row new to it arrives; a project new to the host (or the screen) just shows
+    known = new Set([...prev.items.map((i) => i.project), ...Object.keys(prev.configured)])
   for (const i of next.items) {
     const ik = `${i.project}/${i.key}`,
       k = `${host}/${ik}`,
       o = was.get(ik)
     if (!o) {
-      note('arrive', k)
+      if (known.has(i.project)) note('arrive', k)
       continue
     }
     if (o.state !== i.state || o.run !== i.run) note('step', k)
@@ -56,9 +58,11 @@ export function noteMotion(host: string, prev: List | undefined, next: List, now
       const a = scaleOf(o),
         b = scaleOf(i),
         lit = b.flatMap((m, n) => (m !== a[n] ? [n] : []))
-      if (lit.length) note('beam', k, lit)
+      if (a.length && lit.length) note('beam', k, lit) // a scale that just showed lights nothing
     }
-    const doing = (x: FactoryItem, l: List) => standing(x, l.items, l.configured[x.project], now).text
+    // where it stands, its counts aside (turns, ago, its place in the queue): a healthy build's turns retype nothing
+    const doing = (x: FactoryItem, l: List) =>
+      standing(x, l.items, l.configured[x.project], now).text.replace(/\d+/g, '#')
     if (doing(o, prev) !== doing(i, next)) note('doing', k)
   }
   for (const i of candidateOf(next.items))
@@ -73,8 +77,5 @@ export function noteMotion(host: string, prev: List | undefined, next: List, now
   }
 }
 // ms since the motion was noted for k; Infinity: none within MOTION_MS. litOf: the glyphs a beam lit.
-export const ageOf = (m: Motion, k: string, now = Date.now()) => {
-  const e = marks.get(`${m}:${k}`, now)
-  return e ? now - e.at : Infinity
-}
-export const litOf = (k: string, now = Date.now()) => marks.get(`beam:${k}`, now)?.lit ?? []
+export const ageOf = (m: Motion, k: string, now = Date.now()) => marks.age(`${m}:${k}`, now) ?? Infinity
+export const litOf = (k: string, now = Date.now()) => marks.get(`beam:${k}`, now) ?? []
