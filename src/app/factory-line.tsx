@@ -13,6 +13,7 @@ import {
   laneOf,
   type LineStats,
   classable,
+  classTip,
   classNames,
   critsOf,
   factsOf,
@@ -21,6 +22,7 @@ import {
   nestOf,
   nowOf,
   pathOf,
+  pipsOf,
   isCurrent,
   loopOf,
   type Station,
@@ -41,7 +43,7 @@ import { CRITERION_LOOK, fmtTime, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '
 import { ageOf, FLASH_MS, litOf, MOTION_MS, STAMP_MS } from '../client/motion.ts'
 import { ago, state } from '../client/store.ts'
 import { pulsing, type Loads } from '../client/system.ts'
-import { t } from '../i18n/index.ts'
+import { kindName, t } from '../i18n/index.ts'
 import {
   type AgentKind,
   RUNNING,
@@ -51,17 +53,14 @@ import {
   type Session,
   type SessionId,
 } from '../protocol.ts'
-import { Spent, StatePip } from './chat-cards.tsx'
 import { Facts, hostBoard, releaseRow } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
-import { Inspect } from './factory-inspect.tsx'
+import { Inspect, ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
 import { Lessons } from './factory-lessons.tsx'
 import type { NeedEntry } from './factory-needs.tsx'
 import {
   viewTip,
   openView,
-  Kind,
-  Cls,
   summary,
   outcomes,
   kindsLine,
@@ -72,6 +71,7 @@ import {
   type FactoryProject,
 } from './factory-parts.tsx'
 import type { Enqueue, FactoryView, Lists, SetUp } from './factory.tsx'
+import { Pips } from './lane.tsx'
 import { links } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { isRemote } from './tauri.ts'
@@ -91,7 +91,7 @@ export type LineModel = {
   escaping: { k: string; why: string }
   drag: string // the queued row being dragged to a new place in its project's queue, its k
   ctx: { at: Anchor; items: MenuItems; k?: string } | null
-  insp: { at: Anchor; k: string } | null // the row whose inspector is open, its k
+  insp: string // the inspector open: a row's k, a release's rel:<host>/<project>; '' none
   shown: [string, Result<'factory.list'>][]
   loads: Loads
   projects: FactoryProject[]
@@ -114,14 +114,15 @@ export type LineActions = {
   setEscaping: Dispatch<SetStateAction<{ k: string; why: string }>>
   setDrag: Dispatch<SetStateAction<string>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems; k?: string } | null>>
-  setInsp: Dispatch<SetStateAction<{ at: Anchor; k: string } | null>>
+  setInsp: Dispatch<SetStateAction<string>>
   act: (p: Promise<unknown>) => Promise<void>
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   row: (p: FactoryProject, i: FactoryItem, compact?: boolean, depth?: number) => JSX.Element
 }
 
-// A row's acts (lineRow's, a shelf line's): all in its menu (right-click or ⋯); the first one with attr is its button
-// too (inline), primary unless quiet. open: its Needs you entry, open under it; opens: its ticket page (the Gate).
+// A row's acts (lineRow's, a shelf line's): all in its menu (right-click or ⋯) and its inspector's buttons, there
+// with its ticket and its chat. open: its Needs you entry, open under it (opening it closes the inspector, as the
+// escape's reason does); opens: its ticket page (the Gate).
 function rowActs(
   p: FactoryProject,
   i: FactoryItem,
@@ -139,26 +140,17 @@ function rowActs(
     () =>
       act(client.call(p.host, m, { project: p.id, key: i.key, ...rest } as never))
   const chat = chatOf(p.host, i)
-  const acts: {
-    label: string
-    act: () => unknown
-    attr?: Record<string, string | boolean>
-    quiet?: boolean
-    title?: string
-    danger?: boolean
-    disabled?: boolean
-  }[] = [
+  const acts: InspectAct[] = [
     ...(needK.has(k)
       ? [
           {
             label: t('factory.lane.answer'),
-            act: () => setAnswering(open ? '' : k),
-            attr: { 'aria-expanded': !!open },
+            act: () => (setAnswering(open ? '' : k), setInsp('')),
           },
         ]
       : []),
     ...(gateK.has(k) && !i.writes
-      ? [{ label: t('factory.enqueue'), act: call('factory.gate', { verdict: 'go' }), attr: { 'data-go': i.key } }]
+      ? [{ label: t('factory.enqueue'), act: call('factory.gate', { verdict: 'go' }) }]
       : []), // a write batch: its rows are the Gate's
     ...(acceptable(i, p.config)
       ? [
@@ -166,13 +158,10 @@ function rowActs(
             label: t('factory.accept.sha', { sha: short(i.sha!) }),
             title: i.sha!,
             act: call('factory.accept', { verdict: 'accept' }),
-            attr: {},
           },
         ]
       : []),
-    ...(RUNNING.includes(i.state)
-      ? [{ label: t('factory.stop'), act: call('factory.stop'), attr: {}, quiet: true }]
-      : []),
+    ...(RUNNING.includes(i.state) ? [{ label: t('factory.stop'), act: call('factory.stop') }] : []),
     ...(gateK.has(k) && !i.writes
       ? [{ label: t('factory.kill'), act: call('factory.gate', { verdict: 'kill' }), danger: true }]
       : []),
@@ -200,21 +189,19 @@ function rowActs(
       ? [
           {
             label: t('factory.escape'),
-            act: () => setEscaping(escaping.k === k ? { k: '', why: '' } : { k, why: '' }),
+            act: () => (setEscaping(escaping.k === k ? { k: '', why: '' } : { k, why: '' }), setInsp('')),
           },
         ]
       : []),
   ]
-  const inline = acts[0]?.attr ? acts[0] : undefined
   const goes = [
     ...(opens ? [{ label: t('work.menu.openTicket'), act: opens }] : []),
     ...(chat ? [{ label: t('work.openChat'), act: () => openChat(p.host, chat) }] : []),
   ]
-  // Inspect: from the row's key, focused (the closing menu's row is gone), as a click on it
+  // Inspect: as a click on the row, focused (the closing menu's row is gone)
   const inspect = () => {
-    const key = globalThis.document?.querySelector<HTMLElement>(`[data-inspect="${CSS.escape(k)}"]`)
-    key?.focus()
-    setInsp({ at: key?.getBoundingClientRect() ?? { x: 0, y: 0 }, k })
+    globalThis.document?.querySelector<HTMLElement>(`[data-inspect="${CSS.escape(k)}"]`)?.focus()
+    setInsp(k)
   }
   const items = (): MenuItems => [
     ...acts.map(({ label, title, danger, disabled, act }) => ({ label, title, danger, disabled, act })),
@@ -222,7 +209,7 @@ function rowActs(
     { label: t('factory.insp.open'), act: inspect },
     ...goes,
   ]
-  return { k, open, opens, inline, items }
+  return { k, open, acts: [...acts, ...goes], items }
 }
 
 // A held run's escaped defect, told (factory.escape): its reason, required, and Send.
@@ -255,13 +242,14 @@ const escapeForm = (
   </div>
 )
 
-// A row of the line: its title opens the ticket page (a proposal, no ticket yet: the Gate); Answer opens its Needs
-// you entry under it, answered in place (the same call: gone everywhere). A queued row drags to a new place in its
+// A row of the line, a card: line 1 its key, kind and title; line 2 its stage pips, its builder → its inspector, host,
+// class and epic; then its stations (Path, a compact row's off: queued, blocked, the release it shipped in) and what
+// it does now under them (standing), the human's in the accent, blocked red. A click or Enter opens its inspector
+// (its acts and $ there); its acts in its menu too (right-click or ⋯). A queued row drags to a new place in its
 // project's queue (factory.rank): dropped on another's top half, before it; on its bottom half, before the next one.
-// A compact row (queued, blocked: sectionsOf) is one line, its path off, the release it shipped in there. depth: a
-// follow-up's under its parent (nestOf), └ in its key cell. Its key opens its inspector (its menu too). A row with its
-// entry, its menu or its inspector open is ringed; a halted project's goes grey (andon). With more than one project
-// on the line, its row names its own.
+// depth: a follow-up's under its parent (nestOf), indented, └ outside it. Its Needs you entry opens under it, answered
+// in place (the same call: gone everywhere). With its entry, its menu or its inspector open it is ringed; a halted
+// project's goes grey (andon). With more than one project on the line, it names its own.
 export const lineRow = (
   p: FactoryProject,
   i: FactoryItem,
@@ -272,7 +260,7 @@ export const lineRow = (
 ) => {
   const { client, escaping, drag, ctx, insp, projects } = m,
     { setDrag, setCtx, setInsp, act } = a
-  const { k, open, opens, inline, items } = rowActs(p, i, m, a),
+  const { k, open, items } = rowActs(p, i, m, a),
     pk = `${p.host}/${p.id}/`,
     queued = i.state === 'queued' && !i.blocked,
     dragged = drag.startsWith(pk) ? drag.slice(pk.length) : '',
@@ -280,27 +268,41 @@ export const lineRow = (
     s = standing(i, p.items, p.config),
     link = url(i.reason),
     stages = compact ? null : stagesOf(p.decisions, i)
+  const toggle = () => setInsp(insp === k ? '' : k)
   return (
-    <Fragment key={`${p.host}/${p.id}/${i.key}`}>
-      <tr
+    <Fragment key={k}>
+      <div
         className={[
+          'row',
           s.tone,
           compact && 'compact',
+          depth > 0 && 'child',
           drag === k && 'dragging',
           target && 'drop-ok',
-          (open || ctx?.k === k || insp?.k === k) && 'sel',
+          (open || ctx?.k === k || insp === k) && 'sel',
           p.halted && 'andon',
           ageOf('flash', k) < FLASH_MS && 'fac-flash',
           ageOf('join', k) < STAMP_MS * 2 && 'fac-joining',
         ]
           .filter(Boolean)
           .join(' ')}
+        style={depth > 1 ? { marginLeft: depth * 26 } : undefined}
+        role="button"
+        tabIndex={0}
+        aria-haspopup="dialog"
+        aria-expanded={insp === k}
+        title={queued ? t('factory.dragHint') : undefined}
         data-key={i.key}
         data-state={i.state}
         data-lane={laneOf(i)}
+        data-inspect={k}
         // the belt under its path while it is built: no wait, no question, its line on (motion.ts)
         data-belt={i.state === 'working' && !nowOf(i, Date.now())?.mark && !p.halted && !p.paused ? true : undefined}
         draggable={queued}
+        onClick={(e) => !(e.target as Element).closest?.('button, a, input') && toggle()}
+        onKeyDown={(e) =>
+          e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle())
+        }
         // setDrag after dragstart, as work.tsx's: rendering the drop targets in it would end the drag at once
         onDragStart={(e) =>
           queued
@@ -322,54 +324,37 @@ export const lineRow = (
         onMouseDown={(e) => e.button === 2 && e.preventDefault()}
         onContextMenu={(e) => (e.preventDefault(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items(), k }))}
       >
-        <td
-          className="mono"
-          title={queued ? t('factory.dragHint') : undefined}
-        >
-          {depth > 0 && (
-            <span
-              className="dim"
-              style={{ paddingLeft: (depth - 1) * 12 }}
-            >
-              {'└ '}
+        <div className="meta">
+          <div className="t1">
+            <span className="key">
+              {i.key}
+              {i.run > 1 ? <span className="dim">#{i.run}</span> : null}
             </span>
-          )}
-          <button
-            className="fac-open mono"
-            aria-haspopup="dialog"
-            aria-expanded={insp?.k === k}
-            data-inspect={k}
-            onClick={(e) => setInsp(insp?.k === k ? null : { at: e.currentTarget.getBoundingClientRect(), k })}
-          >
-            {i.key}
-            {i.run > 1 ? <span className="dim">#{i.run}</span> : null}
-          </button>
-        </td>
-        <td>
-          {i.kind !== 'code' && (
-            <>
-              <Kind i={i} />{' '}
-            </>
-          )}
-          {i.class && (
-            <>
-              <Cls i={i} />{' '}
-            </>
-          )}
-          {opens ? (
-            <button
-              className="fac-open"
-              onClick={opens}
-            >
-              {titleOf(i)}
-            </button>
-          ) : (
-            titleOf(i)
-          )}
-          {i.parent && <span className="dim"> · {epicOf(i)}</span>}
-          {projects.length > 1 && <span className="dim"> · {p.name}</span>}
-        </td>
-        <td>
+            <span className="kind">{kindName(i.kind)}</span>
+            <span className="ttl">{titleOf(i)}</span>
+          </div>
+          <div className="t2">
+            <Pips ps={pipsOf(i)} />
+            {i.agent && (
+              <span className={`agent-glyph a-${i.agent}`}>
+                {'◆'}
+                {i.agent}
+              </span>
+            )}
+            {i.reviewerAgent && <span>→ {i.reviewerAgent}</span>}
+            <span>{projects.length > 1 ? `${p.name} · ${p.host}` : p.host}</span>
+            {i.class && (
+              <span
+                data-class={i.class}
+                title={classTip(i)}
+              >
+                {i.class}
+              </span>
+            )}
+            {i.parent && <span>↳ {epicOf(i)}</span>}
+          </div>
+        </div>
+        <div className="trk">
           {compact ? (
             i.release && <span className="mono dim">{i.release}</span>
           ) : (
@@ -378,86 +363,61 @@ export const lineRow = (
               i={i}
             />
           )}
-        </td>
-        <td title={s.text}>
-          <StatePip state={i.state} /> <span className={`fac-why ${s.tone}`}>{s.text}</span>
-          {link && (
-            <button
-              className="link small"
-              title={link}
-              onClick={() => links.open(link)}
-            >
-              {' '}
-              <Icon
-                name="arrowUpRight"
-                size={12}
-              />
-            </button>
-          )}
-        </td>
-        <td>
-          {i.turns || i.costUsd ? (
-            <Spent
-              turns={i.turns}
-              cost={i.costUsd}
-            />
-          ) : (
-            <span className="spent">—</span>
-          )}
-        </td>
-        <td className="fac-rowacts">
-          {inline && (
-            <button
-              className={inline.quiet ? 'sm' : 'sm primary'}
-              title={inline.title}
-              {...inline.attr}
-              onClick={inline.act}
-            >
-              {inline.label}
-            </button>
-          )}
-          <IconButton
-            icon="more"
-            className="dots reveal"
-            label={t('menu.more')}
-            onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items(), k })}
-          />
-        </td>
-      </tr>
+          <div
+            className={`doing ${s.tone}`}
+            title={s.text}
+          >
+            {s.text}
+            {link && (
+              <button
+                className="link small"
+                title={link}
+                onClick={() => links.open(link)}
+              >
+                {' '}
+                <Icon
+                  name="arrowUpRight"
+                  size={12}
+                />
+              </button>
+            )}
+          </div>
+        </div>
+        <IconButton
+          icon="more"
+          className="dots reveal"
+          label={t('menu.more')}
+          onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items(), k })}
+        />
+      </div>
       {stages && (stages.fast.length > 0 || stages.product) && (
-        <tr
+        <div
           className="fac-stages"
           data-stages={i.key}
         >
-          <td colSpan={6}>
-            <Stages
-              s={stages}
-              config={p.config}
-              fresh={ageOf('decide', k) < MOTION_MS}
-            />
-          </td>
-        </tr>
+          <Stages
+            s={stages}
+            config={p.config}
+            fresh={ageOf('decide', k) < MOTION_MS}
+          />
+        </div>
       )}
       {open && (
-        <tr data-answer={i.key}>
-          <td
-            className="fac-ans"
-            colSpan={6}
-            {...open.attr}
-          >
-            {open.body()}
-          </td>
-        </tr>
+        <div
+          className="fac-ans"
+          data-answer={i.key}
+          {...open.attr}
+        >
+          {open.body()}
+        </div>
       )}
       {escaping.k === k && (
-        <tr data-escape={i.key}>
-          <td
-            className="fac-ans"
-            colSpan={6}
-          >
-            {escapeForm(p, i, m, a)}
-          </td>
-        </tr>
+        <div
+          className="fac-ans"
+          data-escape={i.key}
+        >
+          {escapeForm(p, i, m, a)}
+        </div>
       )}
     </Fragment>
   )
@@ -481,16 +441,6 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
     lane = secs.flatMap((x) => x.rows),
     shelf = shelfOf(on)
   const band = projects.some((p) => p.halted && ageOf('flash', `${p.host}/${p.id}`) < FLASH_MS)
-  const cols = (
-    <colgroup>
-      <col style={{ width: 96 }} />
-      <col />
-      <col style={{ width: '28%' }} />
-      <col />
-      <col style={{ width: 64 }} />
-      <col style={{ width: 160 }} />
-    </colgroup>
-  )
   // the held section's note: each project's merge queue, named when the line shows more than one
   const merges = projects
     .filter((p) => p.mergeQueue?.length)
@@ -551,51 +501,48 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
               const runs = rel.filter((i) => pOf.get(i) === p)
               return (
                 <Fragment key={`${p.host}/${p.id}`}>
-                  {releaseRow(p, client, act)}
+                  {releaseRow(p, client, act, () => setInsp(`rel:${p.host}/${p.id}`))}
                   {runs.length > 0 && (
-                    <table className="fac-q">
-                      {cols}
-                      <tbody
-                        className="fac-relg"
-                        data-joined={p.id}
-                      >
-                        {runs.map((i) => row(p, i))}
-                      </tbody>
-                    </table>
+                    <div
+                      className="fac-q fac-relg"
+                      data-joined={p.id}
+                    >
+                      {runs.map((i) => row(p, i))}
+                    </div>
                   )}
                 </Fragment>
               )
             })}
             {projects.length > 0 && (
-              <table className="fac-q">
-                {cols}
+              <div className="fac-q">
                 {secs.map((x) => (
-                  <tbody key={x.lane}>
-                    <tr
+                  <div
+                    key={x.lane}
+                    className="fac-lane"
+                  >
+                    <div
                       className="fac-sec"
                       data-sec={x.lane}
                     >
-                      <th colSpan={6}>
-                        <span className="lbl">
-                          {x.lane === 'queued' || x.lane === 'held'
-                            ? `${t(`factory.sec.${x.lane}`)} · ${t(`factory.secSub.${x.lane}`)}`
-                            : t(`factory.sec.${x.lane}`)}
+                      <span className="lbl">
+                        {x.lane === 'queued' || x.lane === 'held'
+                          ? `${t(`factory.sec.${x.lane}`)} · ${t(`factory.secSub.${x.lane}`)}`
+                          : t(`factory.sec.${x.lane}`)}
+                      </span>
+                      <span className="n">{x.rows.length || ''}</span>
+                      {x.note && (
+                        <span className="q">
+                          {'· '}
+                          {x.note === 'merge'
+                            ? t('factory.sec.mergeNote', { q: merges })
+                            : t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.dragNote')}
                         </span>
-                        <span className="n">{x.rows.length || ''}</span>
-                        {x.note && (
-                          <span className="q">
-                            {'· '}
-                            {x.note === 'merge'
-                              ? t('factory.sec.mergeNote', { q: merges })
-                              : t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.dragNote')}
-                          </span>
-                        )}
-                      </th>
-                    </tr>
-                    {nestOf(x.rows, lane, true).map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}
-                  </tbody>
+                      )}
+                    </div>
+                    {nestOf(x.rows, lane, true, true).map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}
+                  </div>
                 ))}
-              </table>
+              </div>
             )}
             {projects.map((p) => {
               const origin = state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.origin,
@@ -722,21 +669,41 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
           close={() => setCtx(null)}
         />
       )}
-      {insp
-        && projects.flatMap((p) =>
-          p.items
-            .filter((i) => `${p.host}/${p.id}/${i.key}` === insp.k)
-            .map((i) => (
-              <Inspect
-                key={insp.k}
-                client={client}
+      {projects.flatMap((p) =>
+        insp === `rel:${p.host}/${p.id}`
+          ? [
+              <ReleaseInspect
+                key={insp}
                 p={p}
-                i={i}
-                at={insp.at}
-                close={() => setInsp(null)}
-              />
-            )),
-        )}
+                acts={
+                  p.signoff
+                    ? [
+                        {
+                          label: t('factory.signoff', { sha: short(p.signoff) }),
+                          title: p.signoff,
+                          act: () =>
+                            act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
+                        },
+                      ]
+                    : []
+                }
+                close={() => setInsp('')}
+              />,
+            ]
+          : p.items
+              .filter((i) => `${p.host}/${p.id}/${i.key}` === insp)
+              .map((i) => (
+                <Inspect
+                  key={insp}
+                  client={client}
+                  p={p}
+                  i={i}
+                  model={a.chatOf(p.host, i)?.model}
+                  acts={rowActs(p, i, m, a).acts}
+                  close={() => setInsp('')}
+                />
+              )),
+      )}
     </>
   )
 }
@@ -750,7 +717,7 @@ function shelfRow(p: FactoryProject, i: FactoryItem, m: LineModel, a: LineAction
   return (
     <Fragment key={k}>
       <div
-        className={`sh${m.insp?.k === k || m.ctx?.k === k ? ' sel' : ''}`}
+        className={`sh${m.insp === k || m.ctx?.k === k ? ' sel' : ''}`}
         data-key={i.key}
         data-state={i.state}
         onMouseDown={(e) => e.button === 2 && e.preventDefault()}
@@ -759,9 +726,9 @@ function shelfRow(p: FactoryProject, i: FactoryItem, m: LineModel, a: LineAction
         <button
           className="sh-open"
           aria-haspopup="dialog"
-          aria-expanded={m.insp?.k === k}
+          aria-expanded={m.insp === k}
           data-inspect={k}
-          onClick={(e) => a.setInsp(m.insp?.k === k ? null : { at: e.currentTarget.getBoundingClientRect(), k })}
+          onClick={() => a.setInsp(m.insp === k ? '' : k)}
         >
           <span className="key">{i.key}</span>
           <span className="o">{l.out}</span>

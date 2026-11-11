@@ -6,7 +6,7 @@ import { reduced } from '../prefs.ts'
 const EASE = 'cubic-bezier(.2,0,0,1)'
 // A row as one read saw it: its top in the line, its group (its lane, or the release candidate's), where it stood.
 export type Seen = { top: number; group: string; left: number; y: number }
-type Row = Seen & { el: HTMLElement; rect: DOMRect; cells: number[] }
+type Row = Seen & { el: HTMLElement; rect: DOMRect }
 type Chip = { left: number; y: number } // a backlog row, where it stood
 export type Move =
   | { k: string; move: 'slide'; dy: number }
@@ -47,8 +47,7 @@ export function flipMoves(
 }
 
 // Each render reads every row's top in the scrolled .fac-body (its scroll added: a scroll between two reads moves no
-// row) and the backlog's rows, then draws flipMoves. Cells move, not rows: WebKit (the Tauri app) does not transform a
-// table row.
+// row) and the backlog's rows, then draws flipMoves on the row's card.
 export function useFlip(box: RefObject<HTMLElement | null>) {
   const last = useRef(new Map<string, Row>()),
     chips = useRef(new Map<string, Chip>())
@@ -59,23 +58,22 @@ export function useFlip(box: RefObject<HTMLElement | null>) {
       at = view.top - body.scrollTop,
       next = new Map<string, Row>(),
       chipsNow = new Map<string, Chip>()
-    for (const c of body.querySelectorAll<HTMLElement>('[data-project] .fac-blrow[data-key]')) {
+    for (const c of body.querySelectorAll<HTMLElement>('[data-backlog] .fac-blrow[data-key]')) {
       const r = c.getBoundingClientRect()
-      chipsNow.set(`${c.closest<HTMLElement>('[data-project]')!.dataset.project}/${c.dataset.key}`, {
+      chipsNow.set(`${c.closest<HTMLElement>('[data-backlog]')!.dataset.backlog}/${c.dataset.key}`, {
         left: r.left,
         y: r.top,
       })
     }
-    for (const el of body.querySelectorAll<HTMLElement>('tr[data-lane]')) {
+    for (const el of body.querySelectorAll<HTMLElement>('.row[data-lane]')) {
       const rect = el.getBoundingClientRect()
-      next.set(el.querySelector<HTMLElement>('[data-inspect]')?.dataset.inspect ?? '', {
+      next.set(el.dataset.inspect ?? '', {
         top: rect.top - at,
         group: el.closest('[data-joined]') ? 'joined' : el.dataset.lane!,
         left: rect.left,
         y: rect.top,
         el,
         rect,
-        cells: [...el.children].map((td) => td.getBoundingClientRect().width),
       })
     }
     const fresh = (m: Motion, k: string) => ageOf(m, k) < MOTION_MS
@@ -90,11 +88,10 @@ export function useFlip(box: RefObject<HTMLElement | null>) {
           : m.move === 'grow'
             ? { transform: `translate(${m.dx}px, ${m.dy}px)`, opacity: 0.4 }
             : { transform: 'translateY(-6px)', opacity: 0 }
-      for (const td of next.get(m.k)!.el.children)
-        td.animate?.([from, { transform: 'none', opacity: 1 }], {
-          duration: m.move === 'slide' ? 450 : m.move === 'grow' ? 650 : 300,
-          easing: EASE,
-        })
+      next.get(m.k)!.el.animate?.([from, { transform: 'none', opacity: 1 }], {
+        duration: m.move === 'slide' ? 450 : m.move === 'grow' ? 650 : 300,
+        easing: EASE,
+      })
     }
     last.current = next
     chips.current = chipsNow
@@ -107,13 +104,10 @@ const LEAVE = { up: 'translateY(-40px)', down: 'translateY(18px)', right: 'trans
 function ghost(s: Row, to: keyof typeof LEAVE, at: number, view: DOMRect) {
   const y = at + s.top
   if (y + s.rect.height < view.top || y > view.bottom) return
-  const t = document.createElement('table'),
-    tr = s.el.cloneNode(true)
-  if (!(tr instanceof HTMLElement)) return
-  t.className = 'fac-q fac-ghost'
-  Object.assign(t.style, { left: `${s.rect.left}px`, top: `${y}px`, width: `${s.rect.width}px` })
-  tr.querySelectorAll<HTMLElement>(':scope > td').forEach((td, n) => (td.style.width = `${s.cells[n]}px`))
-  t.append(tr)
+  const t = s.el.cloneNode(true)
+  if (!(t instanceof HTMLElement)) return
+  t.classList.add('fac-ghost')
+  Object.assign(t.style, { left: `${s.rect.left}px`, top: `${y}px`, width: `${s.rect.width}px`, margin: '0' })
   document.body.append(t)
   const a = t.animate?.(
     [

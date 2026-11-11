@@ -5,6 +5,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import { Inspect, type InspectAct } from './factory-inspect.tsx'
 import { Factory, type Enqueue, type FactoryCounts, type FactoryView } from './factory.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 
@@ -108,6 +109,15 @@ export async function mount(
         await settle()
       }
       return items
+    },
+    // A Line row's inspector, opened by a click on its card: its acts' labels, or the one named run.
+    inspAct: async (k: string, pick?: string) => {
+      const card = find((e) => e.props['data-key'] === k && e.props['data-lane'])!
+      if (!find((e) => e.type === Inspect && e.props.i.key === k))
+        (await act(async () => card.props.onClick({ target: {} })), await settle())
+      const acts: InspectAct[] = find((e) => e.type === Inspect && e.props.i.key === k)!.props.acts
+      if (pick) (await act(async () => void acts.find((x) => x.label === pick)!.act()), await settle())
+      return acts.map((x) => x.label)
     },
     stateOf: (k: string) => find((e) => e.props['data-key'] === k)?.props['data-state'],
     log: () => html(find((e) => e.props.className === 'fac-log')!),

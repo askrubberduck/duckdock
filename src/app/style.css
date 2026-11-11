@@ -5026,76 +5026,148 @@ details.plan:not([open]) > summary::after {
 .fac-body > .empty-note {
   margin: var(--sp-4);
 }
-.fac-q {
-  width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: fixed;
-}
-.fac-q th {
-  text-align: left;
-  font: 500 var(--text-2xs)/1 var(--font-mono);
-  color: var(--fg-muted);
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: 1px solid var(--border);
-  position: sticky;
-  top: 0;
-  background: var(--bg);
-}
-.fac-q td {
+/* Line: a row a card (factory-line.tsx lineRow): its key, kind and title, its pips and who works it, then its
+   stations and what it does now; a needs card in the accent whole, a follow-up indented, └ outside it */
+.fac-q .row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr) auto;
+  gap: 12px;
+  margin-bottom: 4px;
   padding: 6px 10px;
-  border-bottom: 1px solid var(--border);
-  vertical-align: middle;
-  font-size: var(--text-xs);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+  cursor: pointer;
 }
-.fac-q tr.compact td {
+.fac-q .row:hover {
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+.fac-q .row:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.fac-q .row.sel {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.fac-q .row.need {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+.fac-q .row.child {
+  margin-left: 26px;
+}
+.fac-q .row.child::before {
+  content: "└";
+  position: absolute;
+  left: -18px;
+  top: 8px;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--fg-faint);
+}
+.fac-q .row.compact {
   padding-block: 4px;
 }
-.fac-q tr.need td:first-child {
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-.fac-q tr[draggable="true"] {
+.fac-q .row[draggable="true"] {
   cursor: grab;
 }
-.fac-q tr.dragging {
+.fac-q .row.dragging {
   opacity: 0.35;
 }
-.fac-q tr.drop-ok td {
-  box-shadow: inset 0 1px 0 var(--border-strong);
+.fac-q .row.drop-ok {
+  box-shadow: 0 -2px 0 var(--border-strong);
 }
-.fac-q tr.blocked td {
+.fac-q .meta {
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+.fac-q .t1 {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.fac-q .t1 .key {
+  font: 600 var(--text-xs) var(--font-mono);
+}
+.fac-q .t1 .kind {
+  color: var(--fg-faint);
+}
+.fac-q .t1 .ttl {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fac-q .t2 {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font: var(--text-2xs) var(--font-mono);
   color: var(--fg-muted);
-}
-/* a lane's section over every project: its label, rows and note; needs you in the accent, blocked red */
-.fac-q tr.fac-sec th {
-  position: static;
-  height: 24px;
-  padding: 0 2px 4px;
-  border: 0;
-  vertical-align: bottom;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.fac-q tr.fac-sec th > * + * {
-  margin-left: 8px;
+.fac-q .trk {
+  min-width: 0;
 }
-.fac-q tr.fac-sec .n,
-.fac-q tr.fac-sec .q {
+.fac-q .doing {
+  min-height: 15px;
+  font: var(--text-2xs)/15px var(--font-mono);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fac-q .doing.need {
+  color: var(--accent-text);
+}
+.fac-q .doing.blocked {
+  color: var(--err);
+}
+.fac-q .row > .dots {
+  align-self: start;
+}
+.fac-q .row:hover > .reveal,
+.fac-q .row:focus-within > .reveal {
+  visibility: visible;
+}
+/* what hangs under a card: its matter's rungs, its Needs you entry, the escape's reason */
+.fac-q .fac-stages,
+.fac-q .fac-ans {
+  margin: -2px 0 6px 10px;
+}
+.fac-q .fac-ans {
+  padding: var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-1);
+}
+/* a lane's section over every project: its label, rows and note; needs you in the accent, blocked red */
+.fac-sec {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  height: 24px;
+  padding: 0 2px 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fac-sec .n,
+.fac-sec .q {
   font: var(--text-2xs) var(--font-mono);
   color: var(--fg-faint);
 }
-.fac-q tr.fac-sec .q {
+.fac-sec .q {
   color: var(--fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.fac-q tr.fac-sec[data-sec="needs"] .lbl {
+.fac-sec[data-sec="needs"] .lbl {
   color: var(--accent-text);
 }
-.fac-q tr.fac-sec[data-sec="blocked"] .lbl {
+.fac-sec[data-sec="blocked"] .lbl {
   color: var(--err);
 }
 /* the backlog: a line a ticket under the line, dim */
@@ -5129,47 +5201,7 @@ details.plan:not([open]) > summary::after {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.fac-q td.fac-ans {
-  white-space: normal;
-  background: var(--surface-1);
-}
-.fac-q td.fac-rowacts {
-  text-align: right;
-}
-.fac-q td.fac-rowacts .dots {
-  vertical-align: middle;
-}
-.fac-q tr:hover .reveal,
-.fac-q tr:focus-within .reveal {
-  visibility: visible;
-}
-.fac-open {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  text-align: left;
-  font-weight: 400;
-  color: var(--fg);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  justify-content: normal;
-}
-.fac-why {
-  font-size: var(--text-xs);
-  color: var(--fg-muted);
-}
-.fac-why.need {
-  color: var(--accent-text);
-}
-.fac-why.blocked {
-  color: var(--err);
-}
 /* a matter's rungs under its row (factory-parts.tsx Stages): decide's answers, the product's, the watch's */
-.fac-stages td {
-  padding-top: 0;
-}
 .fac-stages-in {
   display: flex;
   align-items: center;
@@ -5331,7 +5363,7 @@ details.plan:not([open]) > summary::after {
   }
 }
 /* the belt under a row's path while it is built (data-belt) */
-.fac-q tr[data-belt] .fac-sts {
+.fac-q .row[data-belt] .fac-sts {
   background-image: repeating-linear-gradient(90deg, var(--border-strong) 0 1px, transparent 1px 9px);
   background-size: 100% 3px;
   background-repeat: repeat-x;
@@ -5353,7 +5385,7 @@ details.plan:not([open]) > summary::after {
   }
 }
 /* a run just joined the release candidate: its rail draws up into the release row */
-.fac-relg > tr.fac-joining > td:first-child::before {
+.fac-relg > .row.fac-joining::after {
   animation: fac-rail 700ms var(--ease) backwards;
 }
 @keyframes fac-rail {
@@ -5400,7 +5432,6 @@ details.plan:not([open]) > summary::after {
   position: fixed;
   z-index: var(--z-modal);
   pointer-events: none;
-  table-layout: fixed;
 }
 .fac-st.cur[data-pass]::after {
   content: "";
@@ -5417,7 +5448,7 @@ details.plan:not([open]) > summary::after {
     display: none;
   }
 }
-.fac-q tr.fac-flash td {
+.fac-q .row.fac-flash {
   animation: flash 1.6s ease-out;
 }
 .fac-st.hu,
@@ -5455,15 +5486,46 @@ details.plan:not([open]) > summary::after {
 .fac-st .badge {
   margin-left: var(--sp-1);
 }
-.fac-q tr.sel {
-  box-shadow: inset 0 0 0 2px var(--ring);
-}
 /* a row's inspector (factory-inspect.tsx): a section a row, its label in a column; a fact scale on one line */
 .fac-insp {
-  width: 560px;
-  max-width: calc(100vw - 16px);
-  padding: var(--sp-3);
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 110px);
+  overflow: auto;
+  padding: 14px 16px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-dialog);
   font-size: var(--text-xs);
+}
+.fac-insp-x {
+  position: absolute;
+  right: 10px;
+  top: 8px;
+  font-size: var(--text-2xs);
+  color: var(--fg-faint);
+}
+/* its facts: a label column, then the fact */
+.fac-insp-kv {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 3px 8px;
+  margin: 10px 0;
+}
+.fac-insp-kv .accent {
+  color: var(--accent-text);
+}
+.fac-insp-kv .err {
+  color: var(--err);
+}
+.fac-insp-kv .warn {
+  color: var(--warn);
+}
+.fac-insp-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  margin: 0 0 10px;
 }
 .fac-insp h3 {
   margin: 0 0 var(--sp-2);
@@ -5760,30 +5822,29 @@ details.plan:not([open]) > summary::after {
   color: var(--fg);
   font-weight: 500;
 }
-/* the candidate's runs: each a rail on its left, curving up into the release row; the rails of the rows below run on */
-.fac-relg > tr[data-key] > td:first-child {
-  position: relative;
-  padding-left: calc(var(--sp-3) + 14px);
+/* the candidate's runs: each a rail on its left, curving up into the release row; the rails of the cards below run on */
+.fac-relg {
+  padding-left: 18px;
 }
-.fac-relg > tr[data-key] > td:first-child::before,
-.fac-relg > tr[data-key]:not(:last-child) > td:first-child::after {
+.fac-relg > .row::after,
+.fac-relg > .row:not(:last-child)::before {
   content: "";
   position: absolute;
-  left: var(--sp-3);
-  top: 0;
+  left: -12px;
+  top: -5px;
   border-left: 2px solid var(--ok);
 }
-.fac-relg > tr[data-key] > td:first-child::before {
-  bottom: 50%;
-  width: 8px;
+.fac-relg > .row::after {
+  height: calc(50% + 5px);
+  width: 10px;
   border-bottom: 2px solid var(--ok);
   border-bottom-left-radius: 6px;
 }
-.fac-relg > tr[data-key]:not(:last-child) > td:first-child::after {
-  bottom: 0;
+.fac-relg > .row:not(:last-child)::before {
+  bottom: -5px;
 }
 /* Andon: a halted project's rows go grey; what needs you and the row's acts keep their colour (decisions go on) */
-.fac-q tr.andon:not(.need) td:not(.fac-rowacts) {
+.fac-q .row.andon:not(.need) > :not(.dots) {
   filter: grayscale(1);
   transition: filter var(--dur) var(--ease);
 }
@@ -7502,50 +7563,13 @@ html.phone .fac-hdr {
   white-space: normal;
   row-gap: var(--sp-1);
 }
-/* the line: each queue row a card (key and title, then stage and standing, then $ and its acts), not a table's columns */
-html.phone table.fac-q,
-html.phone .fac-q tbody {
-  display: block;
+/* the line's cards: one column, its meta over its stations */
+html.phone .fac-q .row {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
-html.phone .fac-q colgroup,
-html.phone .fac-q thead {
-  display: none;
-}
-html.phone .fac-q tr {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-1) var(--sp-2);
-  padding: var(--sp-2) var(--sp-3);
-  border-bottom: 1px solid var(--border);
-}
-html.phone .fac-q td {
-  display: block;
-  padding: 0;
-  border: 0;
-  white-space: normal;
-}
-html.phone .fac-q td:nth-child(2) {
-  flex: 1 1 calc(100% - 110px);
-  min-width: 0;
-}
-html.phone .fac-q td:nth-child(4) {
-  flex: 1 0 100%;
-}
-html.phone .fac-q td:nth-child(6) {
-  margin-left: auto;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1);
-}
-html.phone .fac-q tr.need {
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-html.phone .fac-q tr.need td:first-child {
-  box-shadow: none;
-}
-html.phone .fac-q td.fac-ans {
-  flex: 1 0 100%;
+html.phone .fac-q .row > .trk {
+  grid-column: 1 / -1;
+  grid-row: 2;
 }
 html.phone .fac-ans input {
   flex: 1;

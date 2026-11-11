@@ -122,7 +122,7 @@ export function Factory({
   const [escaping, setEscaping] = useState({ k: '', why: '' })
   const [drag, setDrag] = useState('') // Line: the queued row being dragged, its k
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems; k?: string } | null>(null) // Line: a row's acts, by right-click or ⋯ (k: the row's)
-  const [insp, setInsp] = useState<{ at: Anchor; k: string } | null>(null) // Line: the row whose inspector is open
+  const [insp, setInsp] = useState('') // Line: the inspector open, a row's k or a release's rel:<host>/<project>
   const connected = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
   const up = connected()
   const [typesafe, setTypesafe] = useState<Record<string, string | undefined>>({}) // each host's TypeSafe model (HostSettings.typesafe), for the pickers; read with each poll
@@ -179,8 +179,10 @@ export function Factory({
   const shown = Object.entries(lists).filter(([host]) => up.includes(host))
   const projects = projectsOf(shown, metrics, routes)
   // the inspected item gone from the line (dropped, its host down): its inspector closes
-  const inspOn = !!insp && projects.some((p) => p.items.some((i) => `${p.host}/${p.id}/${i.key}` === insp.k))
-  useEffect(() => void (insp && !inspOn && setInsp(null)), [insp, inspOn])
+  const inspOn = projects.some(
+    (p) => insp === `rel:${p.host}/${p.id}` || p.items.some((i) => `${p.host}/${p.id}/${i.key}` === insp),
+  )
+  useEffect(() => void (insp && !inspOn && setInsp('')), [insp, inspOn])
   const candidates = state.hosts
     .filter((h) => h.connected)
     .flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })))

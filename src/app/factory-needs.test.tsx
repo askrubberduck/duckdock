@@ -230,7 +230,7 @@ test("Needs you: a delivered document, rendered as markdown; Accept and Reject (
     ['factory.accept', { project: 'p1', key: 'ENG-164', verdict: 'reject', note: 'cite the profile' }],
   ])
   await m.view('line')
-  expect(html(m.card('ENG-164'))).toContain('fac-kind')
+  expect(html(m.card('ENG-164'))).toContain('<span class="kind">research</span>') // line 1: its kind, faint
   // the card: the ticket's Kind line is a fact, the form has no kind of its own; its key alone goes
   const form = () => m.v.extra
   const change = async (f: (e: ReactElement<any>) => boolean, value: string) => {

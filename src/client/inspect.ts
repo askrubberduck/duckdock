@@ -26,6 +26,8 @@ import {
   MERGE_FACTS,
   nowOf,
   pathOf,
+  pipText,
+  short,
   pathText,
   STATION_LOOK,
   RELEASE_FACTS,
@@ -233,6 +235,89 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
     },
   ]
   return all.filter((x) => x.rows.length || x.note || x.stages)
+}
+
+// The inspector's head (the app's): its key · kind → state · its pips, why it exists (its epic, the project's goal),
+// then a fact a row: where it stands now, its class with its limits, who builds it (model: its chat's), who inspects
+// it (read-only) and the reviewers' pool with its fallback, where it runs, its attempts and $, where it came in, what
+// blocks it, who accepts it (its PR, its sha) and its release; a row without data left out.
+export function inspectHead(
+  i: FactoryItem,
+  d: InspectData & { where: string; goal?: string; model?: string | null },
+): { line: string; why: string; kv: InspectRow[] } {
+  const st = standing(i, d.items, d.config, d.now)
+  const src =
+    i.source === 'agent' || i.source === 'chat' || i.source === 'human'
+      ? t(`factory.ways.${i.source}`)
+      : `${t('factory.ways.tracker')} · ${i.source.slice('tracker:'.length)}`
+  const pool = (d.config?.reviewers?.pool ?? [])
+    .filter((x) => !x.off)
+    .map((x) => [x.agent, x.model].filter(Boolean).join(' '))
+  const bl = blockersOf(undefined, i).list
+  const pr = /^https:\/\/\S+\/pull\/\d+$/.test(i.reason ?? '') ? i.reason : null
+  const kv: (InspectRow | false)[] = [
+    { label: t('factory.insp.now'), text: st.text, ...(st.tone && { tone: st.tone === 'need' ? 'accent' : 'err' }) },
+    {
+      label: t('factory.insp.class'),
+      text: i.class ? classTip(i) : t('factory.insp.noClass'),
+      ...(!i.class && { tone: 'dim' }),
+    },
+    !!i.agent && { label: t('factory.insp.agent'), text: d.model ?? '', agent: i.agent },
+    !!i.reviewerAgent && {
+      label: t('factory.insp.inspector'),
+      text: t('factory.insp.readOnly'),
+      agent: i.reviewerAgent,
+    },
+    (pool.length > 0 || !!i.fallback) && {
+      label: t('factory.insp.reviewer'),
+      text: [
+        pool.length && t('factory.insp.pool', { pool: pool.join(' → ') }),
+        i.fallback && t('factory.fallback', { agent: i.fallback }),
+      ]
+        .filter(Boolean)
+        .join(' · '),
+      ...(i.fallback && { tone: 'warn' as const }),
+    },
+    { label: t('factory.insp.host'), text: d.where },
+    {
+      label: t('factory.insp.spent'),
+      text: t('factory.insp.spend', {
+        attempts: i.attempts,
+        turns: i.turns,
+        maxTurns: i.limits.maxTurns,
+        usd: usdOf(i.costUsd),
+        max: usdOf(i.limits.maxUsd),
+      }),
+    },
+    {
+      label: t('factory.insp.came'),
+      text: [src, i.spawnedFrom && t('factory.insp.from', { key: i.spawnedFrom })].filter(Boolean).join(' · '),
+    },
+    bl.length > 0 && {
+      label: t('factory.insp.blockedBy'),
+      text: bl.map((b) => `${b.key} ${t(b.open ? 'factory.insp.isOpen' : 'factory.insp.cleared')}`).join(' · '),
+      ...(bl.some((b) => b.open) && { tone: 'err' as const }),
+    },
+    {
+      label: t('factory.insp.acceptor'),
+      text: [acceptorText(i.acceptor), pr, i.sha && short(i.sha)].filter(Boolean).join(' · '),
+    },
+    (!!i.release || !!i.releaseWait) && {
+      label: t('factory.insp.release'),
+      text: i.release
+        ? t('factory.insp.released', { tag: i.release })
+        : t('factory.lane.releaseWait', { wait: i.releaseWait ?? '' }),
+    },
+  ]
+  return {
+    line: `${i.key} · ${kindName(i.kind)} → ${t(`factory.state.${i.state}`)} · ${pipText(i)}`,
+    why: t('factory.insp.whyExists', {
+      why: [epicOf(i) || t('factory.noInitiative'), d.goal && t('factory.insp.goal', { goal: d.goal })]
+        .filter(Boolean)
+        .join(' · '),
+    }),
+    kv: kv.filter((x) => x !== false),
+  }
 }
 
 // Its readiness facts (factory.ready, its own row) and its run's review rounds (factory.reviews), read in parallel,

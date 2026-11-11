@@ -1,55 +1,127 @@
 /** @jsxImportSource react */
-// Factory › Line: a row's inspector (client/inspect.ts) in a popover from its key: why, kind, class, who works it,
-// its facts, blockers, criteria, reviews, merge and release, its path with its matter's rungs. Its facts and review
-// rounds are read while it is open.
+// Factory › Line: the inspector (client/inspect.ts), fixed at the top right: a row's head (key · kind → state · pips,
+// why it exists), its facts a row each (inspectHead), its acts (the row's, its $ among the facts), then its sections
+// (views, readiness, criteria, reviews, merge, release, path); a release candidate's (rel:): its R1–R5 and the runs it
+// joins. A row's facts and review rounds are read while it is open.
 import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
-import { inspectData, inspectDone, inspectOf } from '../client/inspect.ts'
-import { titleOf } from '../client/lane.ts'
+import { inspectData, inspectDone, inspectHead, inspectOf, type InspectRow } from '../client/inspect.ts'
+import { candidateFacts, candidateOf, factGlyph, factRole, releaseLine, short, titleOf } from '../client/lane.ts'
 import { usePolled } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryItem } from '../protocol.ts'
 import { Stages, type FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
-import { Popover, type Anchor } from './ui/menu.tsx'
+import { Popover } from './ui/menu.tsx'
+
+// An inspector act: a row's menu item as a button (primary: the one its card used to show).
+export type InspectAct = { label: string; act: () => unknown; title?: string; danger?: boolean; disabled?: boolean }
+
+// the sections the head's facts already say
+const IN_HEAD = new Set(['why', 'kind', 'class', 'agent', 'reviewer', 'blockers'])
+
+// Fixed at the top right, 420 wide, in body as Menu's (an ancestor's mask or transform clips even a fixed popover); no
+// document: a server render (tests).
+function Panel({ label, close, children, ...rest }: { label: string; close: () => void; children: ReactNode }) {
+  const portal = (x: ReactNode) => (globalThis.document ? createPortal(x, document.body) : x)
+  return portal(
+    <Popover
+      anchor={(el) => ({ x: innerWidth - 16 - el.offsetWidth, y: 52 })}
+      close={close}
+      role="dialog"
+      aria-label={label}
+      className="fac-insp"
+      {...rest}
+    >
+      <span className="fac-insp-x mono">{t('factory.insp.esc')}</span>
+      {children}
+    </Popover>,
+  )
+}
+const Row = ({ r }: { r: InspectRow }) => (
+  <>
+    <span className="dim">{r.label}</span>
+    <span className={r.tone}>
+      {r.mark && <b>{r.mark} </b>}
+      {r.agent && <span className={`agent-glyph a-${r.agent}`}>{`◆ ${r.agent} `}</span>}
+      {r.text}
+    </span>
+  </>
+)
+const Acts = ({ acts }: { acts: InspectAct[] }) =>
+  acts.length > 0 && (
+    <div
+      className="fac-insp-acts"
+      data-acts
+    >
+      {acts.map((x, n) => (
+        <button
+          key={x.label}
+          className={`sm${n === 0 ? ' primary' : ''}${x.danger ? ' danger' : ''}`}
+          title={x.title}
+          disabled={x.disabled}
+          onClick={() => x.act()}
+        >
+          {x.label}
+        </button>
+      ))}
+    </div>
+  )
 
 export function Inspect({
   client,
   p,
   i,
-  at,
+  model,
+  acts,
   close,
 }: {
   client: Client
   p: FactoryProject
   i: FactoryItem
-  at: Anchor
+  model?: string | null // its builder chat's
+  acts: InspectAct[]
   close: () => void
 }) {
   useEffect(() => () => inspectDone(p.host, i), [`${p.host}/${p.id}/${i.key}/${i.run}`]) // closed: read afresh next time
   const [got] = usePolled(() => inspectData(client.call, p.host, i), `${p.host}/${p.id}/${i.key}/${i.run}`)
-  const secs = inspectOf(i, {
+  const d = {
     items: p.items,
     log: p.log,
     decisions: p.decisions,
     config: p.config,
     ...got,
     now: Date.now(),
-  })
-  // in body, as Menu's: an ancestor's mask or transform clips even a fixed popover; no document: a server render (tests)
-  const portal = (x: ReactNode) => (globalThis.document ? createPortal(x, document.body) : x)
-  return portal(
-    <Popover
-      anchor={at}
+  }
+  const head = inspectHead(i, {
+      ...d,
+      where: t('factory.insp.where', { project: p.name, host: p.host }),
+      ...(p.config?.product?.goal && { goal: p.config.product.goal }),
+      model,
+    }),
+    secs = inspectOf(i, d).filter((s) => !IN_HEAD.has(s.id))
+  return (
+    <Panel
+      label={`${t('factory.insp.title')} · ${i.key}`}
       close={close}
-      role="dialog"
-      aria-label={`${t('factory.insp.title')} · ${i.key}`}
-      className="fac-insp"
       data-insp={i.key}
     >
-      <div className="mono dim small">{i.key}</div>
+      <div className="mono dim small">{head.line}</div>
       <h3>{titleOf(i)}</h3>
+      <div className="dim small">{head.why}</div>
+      <div
+        className="fac-insp-kv"
+        data-kv
+      >
+        {head.kv.map((r) => (
+          <Row
+            key={r.label}
+            r={r}
+          />
+        ))}
+      </div>
+      <Acts acts={acts} />
       {secs.map((s) => (
         <div
           key={s.id}
@@ -94,6 +166,68 @@ export function Inspect({
           </div>
         </div>
       ))}
-    </Popover>,
+    </Panel>
+  )
+}
+
+// A project's release candidate: its tag and sha, what it waits for, R1–R5 a row each, then the runs it joins; Sign
+// off while R5 waits for the human. A fact's words are its wait's, hostd's, on the line above.
+export function ReleaseInspect({ p, acts, close }: { p: FactoryProject; acts: InspectAct[]; close: () => void }) {
+  const runs = candidateOf(p.items),
+    rl = p.releases,
+    sha = rl?.sha ?? p.signoff,
+    line = releaseLine(runs[0]?.releaseWait)
+  return (
+    <Panel
+      label={`${t('factory.insp.title')} · ${rl?.next ?? t('factory.rel.candidate')}`}
+      close={close}
+      data-insp-rel={p.id}
+    >
+      <div className="mono dim small">
+        [factory.release] · {p.name} · {p.host}
+      </div>
+      <h3>
+        {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}
+        {sha && ` · ${short(sha)}`}
+      </h3>
+      {line && <div className="dim small">{line === 'hold' ? t('factory.rel.hold') : line}</div>}
+      <Acts acts={acts} />
+      <div
+        className="fac-insp-sec"
+        data-sec="facts"
+      >
+        <div className="fac-insp-l dim">{t('factory.rel.facts')}</div>
+        <div className="fac-insp-v">
+          {candidateFacts(runs, p.signoff).map((f) => (
+            <div
+              key={f.id}
+              className={`fac-insp-r ${factRole(f)}`}
+            >
+              <b>{factGlyph(f)}</b>
+              <span>{f.id}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <div
+        className="fac-insp-sec"
+        data-sec="runs"
+      >
+        <div className="fac-insp-l dim">{t('factory.rel.runs')}</div>
+        <div className="fac-insp-v">
+          {runs.map((i) => (
+            <div
+              key={i.key}
+              className="fac-insp-r"
+            >
+              <span className="dim">{i.key}</span>
+              <span>
+                {titleOf(i)} · {t(`factory.state.${i.state}`)}
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </Panel>
   )
 }
