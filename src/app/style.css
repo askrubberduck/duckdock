@@ -5132,8 +5132,13 @@ details.plan:not([open]) > summary::after {
   color: var(--err);
 }
 .fac-fact.c {
-  color: inherit;
   font-weight: 600;
+}
+.fac-fact[data-role="err"] {
+  color: var(--err);
+}
+.fac-fact[data-role="accent"] {
+  color: var(--accent-text);
 }
 /* who works it (Path): ? you in the accent, the fallback a chip; a row with its entry or menu open ringed */
 .fac-st .you {
