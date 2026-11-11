@@ -51,6 +51,7 @@ export type Pop = { up?: Pop } & (
       pick?: { agents: AgentKind[]; set: (agent: AgentKind, model: string) => Promise<unknown> }
       insp?: true // /factory's i: the selected row's inspector, in the host panel's place (a popup below 172 columns)
       hostP?: string // /factory's H: this host's panel, in the inspector's place (the inspector closes)
+      legend?: true // /factory's L: the legend, in the inspector's place (the inspector and the host panel close)
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

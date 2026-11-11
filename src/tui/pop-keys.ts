@@ -97,8 +97,8 @@ export function popKeys(m: PopKeysModel) {
       const r = pop.kind === 'add' ? listed(pop) : undefined,
         up = r && parentDir(r.path, r.home)
       if (id === 'escape')
-        pop.hostP
-          ? setPop({ ...pop, hostP: undefined })
+        pop.hostP || pop.legend
+          ? setPop({ ...pop, hostP: undefined, legend: undefined })
           : pop.insp && it?.insp
             ? setPop({ ...pop, insp: undefined })
             : popBack(pop) // one shown: it closes
@@ -117,12 +117,17 @@ export function popKeys(m: PopKeysModel) {
         haltLine(k.sequence === 'A') // the whole line; while a filter is typed, the filter's letters
       else if (pop.kind === 'factory' && !pop.q && k.sequence === 'i')
         // the selected row's inspector (an item's row: its id the one it follows), and back
-        (pop.insp || it?.insp) && setPop({ ...pop, insp: pop.insp ? undefined : true, hostP: undefined, sel: it?.id })
+        (pop.insp || it?.insp)
+          && setPop({ ...pop, insp: pop.insp ? undefined : true, hostP: undefined, legend: undefined, sel: it?.id })
       else if (pop.kind === 'factory' && !pop.q && k.sequence === 'H') {
         // the selected row's host's panel (a row's id starts with its host), else the first host's; and back
         const host = it?.id?.split('/')[0] ?? connectedHosts()[0]
-        if (pop.hostP || host) setPop({ ...pop, hostP: pop.hostP ? undefined : host, insp: undefined })
-      } else if (pop.kind === 'add' && id === 'backspace' && !pathParts(pop.q).tail && up)
+        if (pop.hostP || host)
+          setPop({ ...pop, hostP: pop.hostP ? undefined : host, insp: undefined, legend: undefined })
+      } else if (pop.kind === 'factory' && !pop.q && k.sequence === 'L')
+        // the legend, and back
+        setPop({ ...pop, legend: pop.legend ? undefined : true, insp: undefined, hostP: undefined })
+      else if (pop.kind === 'add' && id === 'backspace' && !pathParts(pop.q).tail && up)
         setPop({ ...pop, q: up, idx: 0, sel: undefined })
       else if (pop.kind === 'add' && (id === 'left' || id === 'right')) {
         const hosts = connectedHosts()

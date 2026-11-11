@@ -12,7 +12,7 @@ import {
   type Station,
   stationLabel,
 } from '../client/lane.ts'
-import { REVIEW_ROLE, spent } from '../client/look.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, spent } from '../client/look.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import type { Card } from '../client/work.ts'
@@ -196,7 +196,10 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     head.push([
       ...bl.list.flatMap((b): Seg[] =>
         b.open
-          ? [[`⛔ ${b.key} ${b.ticket?.state ?? t('page.open')}`, 'err'], [` ${b.ticket?.title ?? ''}   `]]
+          ? [
+              [`${BLOCKED_GLYPH} ${b.key} ${b.ticket?.state ?? t('page.open')}`, 'err'],
+              [` ${b.ticket?.title ?? ''}   `],
+            ]
           : [[`✓ ${b.key} ${b.ticket?.state ?? t('page.done')}   `, 'dim']],
       ),
       ...(bl.holds
@@ -231,8 +234,8 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       ...crits.flatMap((y): Line[] => [
         [
           [
-            ` ${y.mark === 'pass' ? '✓' : y.mark === 'fail' ? '✗' : '○'} `,
-            y.mark === 'pass' ? 'ok' : y.mark === 'fail' ? 'err' : 'dim',
+            ` ${y.mark === 'none' ? '○' : CRITERION_LOOK[y.mark].glyph} `,
+            y.mark === 'none' ? 'dim' : CRITERION_LOOK[y.mark].role,
           ],
           [y.text],
         ],

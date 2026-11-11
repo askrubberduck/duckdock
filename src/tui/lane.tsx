@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react'
 
 import { PIP_GLYPH, PIP_ROLE } from '../client/lane.ts'
-import { CRITERION_LOOK, fmtTime } from '../client/look.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, needText, opens } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
@@ -42,7 +42,7 @@ export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
         <span
           key={b}
           fg={C.err}
-        >{`  ⛔${b}`}</span>
+        >{`  ${BLOCKED_GLYPH}${b}`}</span>
       ))}
       {need && <span fg={C.accentText}>{`   ${need}`}</span>}
     </text>

@@ -38,7 +38,7 @@ import {
   unowned,
   unownedOf,
 } from '../client/lane.ts'
-import { fmtTime, PROBE, providerOut, REWORK_ROLE } from '../client/look.ts'
+import { CRITERION_LOOK, fmtTime, PROBE, providerOut, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
 import { ago, state } from '../client/store.ts'
 import type { Loads } from '../client/system.ts'
@@ -881,7 +881,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
   const who = w && (
     <>
       {w.agent && <Agent a={w.agent} />}
-      {w.mark === 'wait' && <span title={t('factory.path.waitTip', { at: fmtTime(i.waitUntil!) })}> ⏸</span>}
+      {w.mark === 'wait' && <span title={t('factory.path.waitTip', { at: fmtTime(i.waitUntil!) })}> {WAIT_GLYPH}</span>}
       {w.mark === 'ask' && <b className="you"> ? {t('factory.path.you')}</b>}
       {w.fallback && <span className="badge fac-halted">{t('factory.fallback', { agent: w.fallback })}</span>}
     </>
@@ -892,7 +892,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
         className={`fac-back ${REWORK_ROLE[s.back.kind]}`}
         title={[t(`factory.path.back.${s.back.kind}`), s.back.why].filter(Boolean).join(' · ')}
       >
-        {'↺ '}
+        {`${REWORK_GLYPH} `}
       </span>
     )
   const now =
@@ -918,7 +918,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
             className={`fac-crit ${c.mark}`}
             title={c.text}
           >
-            {c.mark === 'pass' ? '✓' : c.mark === 'fail' ? '✗' : '·'}
+            {c.mark === 'none' ? '·' : CRITERION_LOOK[c.mark].glyph}
           </span>
         ))}
         {who}

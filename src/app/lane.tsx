@@ -6,7 +6,7 @@
 import { type ReactNode, useState } from 'react'
 
 import { classTip, needsHuman, type Pip, PIP_ROLE, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
-import { CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
 import { notifyError } from '../client/store.ts'
 import {
   briefOf,
@@ -122,7 +122,7 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
           key={b}
           className="lane-tag err"
         >
-          ⛔ {b}
+          {BLOCKED_GLYPH} {b}
         </span>
       ))}
       <span className="grow" />
@@ -566,7 +566,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
               key={b}
               className="lane-tag err"
             >
-              ⛔ {b}
+              {BLOCKED_GLYPH} {b}
             </span>
           ))}
         </div>

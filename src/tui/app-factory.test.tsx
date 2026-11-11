@@ -325,6 +325,29 @@ test("/factory: i the selected row's inspector, beside the list or over it; in a
   expect(await h.settled()).not.toContain('Inspector · ')
 })
 
+// DD-129: L (its filter empty) the legend in the hosts' place at 172+, else a popup over the list; L again hides it.
+test('/factory: L the legend, beside the list or over it, and back', async () => {
+  const wide = await line({ width: 230 })
+  await wide.until('the hosts beside', (s) => s.includes('Hosts · slots and load'))
+  await wide.type('L')
+  await wide.until(
+    'the legend in their place',
+    (s) =>
+      !s.includes('Hosts · slots and load')
+      && s.includes('What the marks mean')
+      && /│● ◉ ! ✕ ◐ ○ +stage pips/.test(s)
+      && /│↺ ↺ ↺ +a step again/.test(s)
+      && s.includes('L or esc close'),
+  )
+  await wide.type('L')
+  await wide.until('the hosts again', (s) => s.includes('Hosts · slots and load') && !s.includes('What the marks mean'))
+  const h = await line({ width: 90 })
+  await h.type('L')
+  await h.until('its popup', (s) => s.includes('What the marks mean') && /⛔ +blocked on another ticket/.test(s))
+  await h.type('L')
+  await h.until('the line', (s) => !s.includes('What the marks mean') && /── demo · local/.test(s))
+})
+
 // DD-119: A halts the whole line (each project of each connected host), R resumes it; stopped, the popup's frame is red
 // and the Terminal view opens on the banner: who, when and what the halt holds.
 test('/factory: A halts the whole line, R resumes it; stopped, a red frame and the banner', async () => {

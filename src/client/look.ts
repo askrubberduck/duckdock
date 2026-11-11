@@ -68,6 +68,10 @@ export const CRITERION_LOOK = {
 } as const satisfies Record<string, { glyph: string; role: Role }>
 // A dispute's mark, on its card and block.
 export const DISPUTE_GLYPH = '⚖'
+// A build waiting at its provider (its seat out), a ticket blocked on another, the stopped line's band (Andon).
+export const WAIT_GLYPH = '⏸'
+export const BLOCKED_GLYPH = '⛔'
+export const ANDON_GLYPH = '■'
 // What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".
 export const spent = (turns: number, cost: number, short = false) =>
   `${short ? t('count.turnsShort', { n: turns }) : tn('count.turns', turns)} · $${cost.toFixed(2)}`
@@ -101,6 +105,7 @@ export const REVIEW_ROLE = {
   comment: 'warn',
 } as const satisfies Record<NonNullable<PullRequest['review']> | FactoryReview['verdict'], Role>
 // A path's rework ↺ (lane.ts reworkOf): built again red, reviewed again yellow, requeued dim.
+export const REWORK_GLYPH = '↺'
 export const REWORK_ROLE = {
   fail: 'err',
   retry: 'err',

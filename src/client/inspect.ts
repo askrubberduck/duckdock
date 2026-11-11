@@ -36,7 +36,7 @@ import {
   type Station,
   usdOf,
 } from './lane.ts'
-import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
+import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role, WAIT_GLYPH } from './look.ts'
 import { factMark, factText } from './ready.ts'
 import type { Client } from './types.ts'
 
@@ -100,7 +100,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       : `${t('factory.ways.tracker')} · ${i.source.slice('tracker:'.length)}`
   const w = nowOf(i, d.now)
   const here = [
-    w?.mark === 'wait' && '⏸',
+    w?.mark === 'wait' && WAIT_GLYPH,
     w?.mark === 'ask' && `? ${t('factory.path.you')}`,
     w?.fallback && t('factory.fallback', { agent: w.fallback }),
   ].filter(Boolean)
@@ -222,7 +222,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       id: 'path',
       rows: pathOf(i, d.log).map((s) => ({
         ...(s.ts ? { label: fmtTime(s.ts, d.now) } : {}),
-        text: [`${s.back ? '↺ ' : ''}${pathText(s)}`, ...(isCurrent(s) ? here : [])].join(' · '),
+        text: [`${s.back ? `${REWORK_GLYPH} ` : ''}${pathText(s)}`, ...(isCurrent(s) ? here : [])].join(' · '),
         mark: PATH_LOOK[s.mark].glyph,
         tone: PATH_LOOK[s.mark].role,
         ...(s.agent && { agent: s.agent }),
