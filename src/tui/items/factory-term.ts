@@ -5,7 +5,7 @@ import {
   factsOf,
   answerWord,
   fp,
-  HUMAN_FACTS,
+  factRole,
   isCurrent,
   type LineStats,
   MERGE_FACTS,
@@ -43,15 +43,11 @@ export const termPanel = (cols: number) => (cols >= 172 ? Math.min(64, Math.floo
 export const segW = (l: Cell[]) => l.reduce((n, s) => n + (s === 'spin' ? 1 : width(s[0])), 0)
 // A passed step short (100–171 columns): gate·go·d.96.
 const abbr = (x: string) => cut(x.replace(/ · /g, '·').replace(/([^\s·])[^\s·]* (\.\d\d|1\.0)$/, '$1$2'), 12)
-// A scale of facts, as the app's (factGlyph): met ✓, the current ✋ (the human's, accent) or ✗, ahead ·.
+// A scale of facts, as the app's (factGlyph): met ✓, the current ✋ (the human's, accent) or ✗, ahead ·; FACT_FG: a
+// fact's colour by its factRole (the inspector's scale too).
+export const FACT_FG = { ok: C.ok, accent: C.accentText, err: C.err, dim: C.faint } as const
 export const factCells = (facts: ReturnType<typeof factsOf>): Cell[] =>
-  facts.map((f) =>
-    f.mark === 'd'
-      ? ['✓', C.ok]
-      : f.mark === 'c'
-        ? [factGlyph(f), HUMAN_FACTS.includes(f.id) ? C.accentText : C.err, 'b']
-        : ['·', C.faint],
-  )
+  facts.map((f) => (f.mark === 'c' ? [factGlyph(f), FACT_FG[factRole(f)], 'b'] : [factGlyph(f), FACT_FG[factRole(f)]]))
 const agentCell = (a: AgentKind): Cell => [` ${a}`, C[`agent-${a}`]]
 // A ticket's path in cells (the app's Path): the steps it passed, a failed one red, each its agent in its colour, the
 // oldest dropped behind … while it is wider than max; then, with cur, where it stands (nowOf at at): its build, its

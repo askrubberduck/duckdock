@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 
+import { inspectOf } from '../../client/inspect.ts'
 import { factoryItem, tk } from '../../client/lane-fixture.ts'
 import { FACTORY_LOOK } from '../../client/look.ts'
 import { createMockClient } from '../../client/mock.ts'
@@ -12,7 +13,8 @@ import type { FactoryItem, FactoryLog, HostSystem, Result } from '../../protocol
 import { connectedHosts, findProject } from '../nav.ts'
 import { viewsLab } from '../views-lab.ts'
 import { C } from '../views.tsx'
-import { factoryHosts } from './factory-term.ts'
+import { inspectLines } from './factory-inspect.ts'
+import { factoryHosts, segW, termPanel } from './factory-term.ts'
 import { factoryItems, type FactoryActions } from './factory.ts'
 import type { Item, Pop, Cell } from './pop.ts'
 
@@ -666,4 +668,15 @@ test("DD-131: /factory's held section says hostd's merge queue", () => {
   }
   const held = factoryItems({ fac, cols: 90, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/sec/held')!
   expect(held.left).toBe('── held · 2 · merge queue: 1 DD-2 → 2 DD-1')
+})
+
+// DD-125: the inspector's merge scale wraps to the side panel's width (termPanel at 172 columns): M1–M9 all shown.
+test("the inspector's merge scale fits the side panel, all nine facts", () => {
+  const i = factoryItem(asProjectId('p1'), 'DD-1', 'pr', 0, { mergeWait: 'waits for M6 (your accept)' })
+  const w = termPanel(172) - 2,
+    ls = inspectLines(inspectOf(i, { items: [i], log: [], decisions: [], now: 0 }), w)
+  expect(Math.max(...ls.map(segW))).toBeLessThanOrEqual(w)
+  const text = ls.map((l) => l.map((c) => (c === 'spin' ? '' : c[0])).join('')).join('\n')
+  expect(text).toContain('✋ M6')
+  expect(text).toContain('· M9')
 })

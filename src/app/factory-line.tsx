@@ -54,6 +54,7 @@ import {
 import { Spent, StatePip } from './chat-cards.tsx'
 import { Facts, hostBoard, releaseRow } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
+import { Inspect } from './factory-inspect.tsx'
 import { Lessons } from './factory-lessons.tsx'
 import type { NeedEntry } from './factory-needs.tsx'
 import {
@@ -91,6 +92,7 @@ export type LineModel = {
   escaping: { k: string; why: string }
   drag: string // the queued row being dragged to a new place in its project's queue, its k
   ctx: { at: Anchor; items: MenuItems; k?: string } | null
+  insp: { at: Anchor; k: string } | null // the row whose inspector is open, its k
   typesafe: Record<string, string | undefined>
   shown: [string, Result<'factory.list'>][]
   loads: Loads
@@ -114,6 +116,7 @@ export type LineActions = {
   setEscaping: Dispatch<SetStateAction<{ k: string; why: string }>>
   setDrag: Dispatch<SetStateAction<string>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems; k?: string } | null>>
+  setInsp: Dispatch<SetStateAction<{ at: Anchor; k: string } | null>>
   act: (p: Promise<unknown>) => Promise<void>
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
   row: (p: FactoryProject, i: FactoryItem, compact?: boolean, depth?: number) => JSX.Element
@@ -123,12 +126,13 @@ export type LineActions = {
 // you entry under it, answered in place (the same call: gone everywhere). A queued row drags to a new place in its
 // project's queue (factory.rank): dropped on another's top half, before it; on its bottom half, before the next one.
 // A compact row (queued, blocked: sectionsOf; the done shelf) is one line, its path off, the release it shipped in there.
-// depth: a follow-up's under its parent (nestOf), └ in its key cell. A row with its entry or its menu open is ringed.
+// depth: a follow-up's under its parent (nestOf), └ in its key cell. Its key opens its inspector (its menu too). A row
+// with its entry, its menu or its inspector open is ringed.
 export const lineRow = (
   p: FactoryProject,
   i: FactoryItem,
-  { client, answering, escaping, drag, inbox, needK, gateK, ctx }: LineModel,
-  { go, openChat, openTicket, setGsel, setAnswering, setEscaping, setDrag, setCtx, act, chatOf }: LineActions,
+  { client, answering, escaping, drag, inbox, needK, gateK, ctx, insp }: LineModel,
+  { go, openChat, openTicket, setGsel, setAnswering, setEscaping, setDrag, setCtx, setInsp, act, chatOf }: LineActions,
   compact = false,
   depth = 0,
 ) => {
@@ -222,12 +226,18 @@ export const lineRow = (
     ...(opens ? [{ label: t('work.menu.openTicket'), act: opens }] : []),
     ...(chat ? [{ label: t('work.openChat'), act: () => openChat(p.host, chat) }] : []),
   ]
+  // Inspect: from the row's key, focused (the closing menu's row is gone), as a click on it
+  const inspect = () => {
+    const key = globalThis.document?.querySelector<HTMLElement>(`[data-inspect="${CSS.escape(k)}"]`)
+    key?.focus()
+    setInsp({ at: key?.getBoundingClientRect() ?? { x: 0, y: 0 }, k })
+  }
   const items = (): MenuItems => [
     ...acts.map(({ label, title, danger, disabled, act }) => ({ label, title, danger, disabled, act })),
-    ...(acts.length && goes.length ? [null] : []),
+    ...(acts.length ? [null] : []),
+    { label: t('factory.insp.open'), act: inspect },
     ...goes,
   ]
-  const more = acts.length + goes.length > (inline ? 1 : 0)
   return (
     <Fragment key={i.key}>
       <tr
@@ -236,7 +246,7 @@ export const lineRow = (
           compact && 'compact',
           drag === k && 'dragging',
           target && 'drop-ok',
-          (open || ctx?.k === k) && 'sel',
+          (open || ctx?.k === k || insp?.k === k) && 'sel',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -277,8 +287,16 @@ export const lineRow = (
               {'└ '}
             </span>
           )}
-          {i.key}
-          {i.run > 1 ? <span className="dim">#{i.run}</span> : null}
+          <button
+            className="fac-open mono"
+            aria-haspopup="dialog"
+            aria-expanded={insp?.k === k}
+            data-inspect={k}
+            onClick={(e) => setInsp(insp?.k === k ? null : { at: e.currentTarget.getBoundingClientRect(), k })}
+          >
+            {i.key}
+            {i.run > 1 ? <span className="dim">#{i.run}</span> : null}
+          </button>
         </td>
         <td>
           {i.kind !== 'code' && (
@@ -350,14 +368,12 @@ export const lineRow = (
               {inline.label}
             </button>
           )}
-          {more && (
-            <IconButton
-              icon="more"
-              className="dots reveal"
-              label={t('menu.more')}
-              onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items(), k })}
-            />
-          )}
+          <IconButton
+            icon="more"
+            className="dots reveal"
+            label={t('menu.more')}
+            onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items(), k })}
+          />
         </td>
       </tr>
       {stages && (stages.fast.length > 0 || stages.product) && (
@@ -428,6 +444,7 @@ export const factoryLine = (
     form,
     bare,
     ctx,
+    insp,
     typesafe,
     shown,
     loads,
@@ -436,7 +453,7 @@ export const factoryLine = (
     first,
     banner,
   }: LineModel,
-  { openTicket, setUp, setTick, setBare, setCtx, act, row }: LineActions,
+  { openTicket, setUp, setTick, setBare, setCtx, setInsp, act, row }: LineActions,
 ) => (
   <>
     {banner && (
@@ -808,6 +825,21 @@ export const factoryLine = (
         close={() => setCtx(null)}
       />
     )}
+    {insp
+      && projects.flatMap((p) =>
+        p.items
+          .filter((i) => `${p.host}/${p.id}/${i.key}` === insp.k)
+          .map((i) => (
+            <Inspect
+              key={insp.k}
+              client={client}
+              p={p}
+              i={i}
+              at={insp.at}
+              close={() => setInsp(null)}
+            />
+          )),
+      )}
   </>
 )
 

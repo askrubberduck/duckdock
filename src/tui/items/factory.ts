@@ -29,6 +29,7 @@ import {
   toPrOk,
   unownedOf,
   waysIn,
+  roleName,
 } from '../../client/lane.ts'
 import { providerOut, spent } from '../../client/look.ts'
 import { decisionModels, type Slot } from '../../client/models.ts'
@@ -303,7 +304,6 @@ export function factoryItems(
           const toPr = waiting && toPrOk(i, r.configured[id]) // the human's, over the reviewer
           // Its question (answered in its chat) or watchdog note first: what needs the human now.
           // Its links (blocked: its reason names what it waits for); who waits for it is the app's card alone (a PR's URL fills the row).
-          const role = (a: string) => a.replace(/^role(\+report)?:/, '')
           // The product's decision on it: with the product (or under watch), or the human's to confirm (y / n on a gate row).
           const d = (r.decisions ?? []).find((x) => x.project === id && x.key === i.key && !x.question),
             ruling = d?.pending && d.outcome !== 'escalated' ? d : undefined
@@ -315,8 +315,8 @@ export function factoryItems(
             i.ask && `? ${i.ask.questions[0]?.text ?? ''}`,
             i.dispute && t('factory.disputes', { id: i.dispute.criterion }),
             i.asking && t('factory.asksTo', { to: i.asking.to === 'human' ? t('factory.human') : i.asking.to }),
-            delivered && i.acceptor !== 'human' && t('factory.roleAccepts', { role: role(i.acceptor) }),
-            i.acceptedBy?.startsWith('role:') && t('factory.acceptedBy', { who: role(i.acceptedBy) }),
+            delivered && i.acceptor !== 'human' && t('factory.roleAccepts', { role: roleName(i.acceptor) }),
+            i.acceptedBy?.startsWith('role:') && t('factory.acceptedBy', { who: roleName(i.acceptedBy) }),
             i.watch,
             ...(i.blocked ? [] : i.blockedBy.map((k) => t('factory.after', { key: k }))),
             i.spawnedFrom && t('factory.from', { key: i.spawnedFrom }),
@@ -483,6 +483,7 @@ export function factoryItems(
           return {
             ...(lines && { lines }),
             id: `${host}/${id}/${i.key}`,
+            insp: true,
             ...(i.state === 'queued' && !i.blocked && { shift: (d: -1 | 1) => shift(i, d) }),
             view: () =>
               run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })),
@@ -506,7 +507,7 @@ export function factoryItems(
                     pop({
                       k: 'choose',
                       at: now,
-                      text: `${i.key}: ${t('factory.report', { role: role(i.acceptedBy ?? '') })}${i.reason ? ` (${i.reason})` : ''}`,
+                      text: `${i.key}: ${t('factory.report', { role: roleName(i.acceptedBy ?? '') })}${i.reason ? ` (${i.reason})` : ''}`,
                       card: titleOf(i),
                       doc: i.result ?? '',
                       hint: `↑↓ ${t('factory.scroll')} · s ${t('factory.seen')}`,

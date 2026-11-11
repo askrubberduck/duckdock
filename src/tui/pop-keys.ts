@@ -96,7 +96,7 @@ export function popKeys(m: PopKeysModel) {
         it = items[at]
       const r = pop.kind === 'add' ? listed(pop) : undefined,
         up = r && parentDir(r.path, r.home)
-      if (id === 'escape') popBack(pop)
+      if (id === 'escape') pop.insp && it?.insp ? setPop({ ...pop, insp: undefined }) : popBack(pop) // one shown: it closes
       else if (k.shift && it?.shift && (id === 'down' || id === 'up')) it.shift(id === 'up' ? -1 : 1)
       else if (id === 'down' || id === 'up') {
         const idx = Math.max(0, Math.min(items.length - 1, at + (id === 'up' ? -1 : 1)))
@@ -110,6 +110,9 @@ export function popKeys(m: PopKeysModel) {
       } else if (pop.kind === 'views' && k.sequence === 'R') (setPop(pop.back ?? null), it?.add?.())
       else if (pop.kind === 'factory' && !pop.q && (k.sequence === 'A' || k.sequence === 'R'))
         haltLine(k.sequence === 'A') // the whole line; while a filter is typed, the filter's letters
+      else if (pop.kind === 'factory' && !pop.q && k.sequence === 'i')
+        // the selected row's inspector (an item's row: its id the one it follows), and back
+        (pop.insp || it?.insp) && setPop({ ...pop, insp: pop.insp ? undefined : true, sel: it?.id })
       else if (pop.kind === 'add' && id === 'backspace' && !pathParts(pop.q).tail && up)
         setPop({ ...pop, q: up, idx: 0, sel: undefined })
       else if (pop.kind === 'add' && (id === 'left' || id === 'right')) {
@@ -125,10 +128,10 @@ export function popKeys(m: PopKeysModel) {
           opener.current = null
         }
       } else if (id === 'backspace')
-        setPop((m) => (m?.k === 'menu' ? { ...m, q: m.q.slice(0, -1), idx: 0, sel: undefined } : m))
+        setPop((m) => (m?.k === 'menu' ? { ...m, q: m.q.slice(0, -1), idx: 0, sel: undefined, insp: undefined } : m))
       // Functional: keys typed in one burst arrive before the next render.
       else if (k.sequence.length === 1 && k.sequence >= ' ' && !k.ctrl && !k.meta)
-        setPop((m) => (m?.k === 'menu' ? { ...m, q: m.q + k.sequence, idx: 0, sel: undefined } : m))
+        setPop((m) => (m?.k === 'menu' ? { ...m, q: m.q + k.sequence, idx: 0, sel: undefined, insp: undefined } : m))
       return true
     }
     if (pop.k === 'rename') {

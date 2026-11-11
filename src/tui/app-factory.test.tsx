@@ -284,6 +284,47 @@ test('/factory on 230 columns: the hosts beside the list, the sparks on the stat
   )
 })
 
+// DD-125: i (its filter empty) swaps the hosts for the selected row's inspector beside the list at 172+, and back; below
+// 172 it is a popup over the list, esc closes it and the line stays; typed into a filter, i is a letter.
+test("/factory: i the selected row's inspector, beside the list or over it; in a filter a letter", async () => {
+  const wide = await line({ width: 230 })
+  await wide.until('the hosts beside', (s) => s.includes('Hosts · slots and load'))
+  await wide.keys('Down', 'Down') // past the project's row and its needs-you header
+  await wide.type('i')
+  await wide.until(
+    'the inspector in their place',
+    (s) => !s.includes('Hosts · slots and load') && /│why +/.test(s) && /│path +/.test(s),
+  )
+  await wide.type('i')
+  await wide.until('the hosts again', (s) => s.includes('Hosts · slots and load') && !/│why +/.test(s))
+  // on, then ↑ to the needs-you header: none shown, the hosts back; esc goes back, as with none open
+  await wide.type('i')
+  await wide.until('it again', (s) => /│why +/.test(s))
+  await wide.keys('Up')
+  await wide.until('on the header', (s) => s.includes('Hosts · slots and load') && !/│why +/.test(s))
+  await wide.keys('Escape')
+  await wide.until('back from the line', (s) => !/── demo · local/.test(s))
+  const h = await line({ width: 140 })
+  await h.type('i') // the project's row: no item, nothing to inspect
+  expect(await h.settled()).toContain('A halt all')
+  await h.keys('Down', 'Down')
+  await h.type('i')
+  await h.until('its popup', (s) => s.includes('Inspector · ') && /│why +/.test(s) && s.includes('i or esc close'))
+  await h.keys('Escape')
+  await h.until('the line', (s) => !s.includes('Inspector · ') && /── demo · local/.test(s))
+  await h.type('xi')
+  await h.until('filtered', (s) => s.includes('xi'))
+  expect(await h.frame()).not.toContain('Inspector · ')
+  // open, then a filter typed: it closes with it, and stays closed once the filter is gone
+  await h.keys('BSpace', 'BSpace', 'Down', 'Down')
+  await h.type('i')
+  await h.until('its popup again', (s) => s.includes('Inspector · '))
+  await h.type('x')
+  await h.until('closed by the filter', (s) => !s.includes('Inspector · ') && s.includes('A halt all'))
+  await h.keys('BSpace', 'Down')
+  expect(await h.settled()).not.toContain('Inspector · ')
+})
+
 // DD-119: A halts the whole line (each project of each connected host), R resumes it; stopped, the popup's frame is red
 // and the Terminal view opens on the banner: who, when and what the halt holds.
 test('/factory: A halts the whole line, R resumes it; stopped, a red frame and the banner', async () => {
