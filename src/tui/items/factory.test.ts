@@ -200,7 +200,7 @@ test('/factory: the line by project, the head and models rows; a waiting item qu
     '  Ways in · agent 3 · chat 0 · tracker 0 · you queued 13 · no auto rule: each proposal waits for you · 3 at the gate · 0 deferred · 0 dropped',
   )
   expect(s).toMatch(
-    /── demo[^\n]*\n── needs you · 6\n! ENG-161\s+●!○✕○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/,
+    /── demo[^\n]*\n── needs you · 6\n! ENG-161\s+●!○●○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/,
   )
   expect(s).toMatch(/ENG-169\s+●●●◉○○○○ fix it · ENG-150 Webhooks you can trust .*reviewers reading/)
   expect(s).toMatch(/ENG-160\s+●●●●●◉○○ .*PR open/)
@@ -452,7 +452,7 @@ test('/factory from 172 columns: a ticket on two lines, its path in cells and wh
   const fac = { box: { ...list(reviewed.items), log: reviewed.log } }
   const r = factoryItems({ fac, cols: 200, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/DD-7')!
   expect(r.lines!.map(txt)).toEqual([
-    'DD-7      ●●●◉○○○○ code      In ─ Gate · go · decide .96 · standard ─ Run 1 claude ─ Check ─ Review ✓✗· codex',
+    'DD-7      ●●●◉○○○○ code      In ─ Gate · go · decide .96 · standard ─ Run 1 claude ─ Check ─ Review ✓✗○ codex',
     expect.stringMatching(/^ {29}⠋ reviewers reading · .*  0t · \$0\.00$/),
   ])
   expect(r.lines![1]).toContain('spin')
@@ -489,7 +489,7 @@ test('/factory from 100 to 171 columns: passed steps short, the current one whol
   const at = (cols: number) =>
     factoryItems({ fac, cols, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/DD-7')!
   expect(txt(at(120).lines![0]!)).toBe(
-    'DD-7      ●●●◉○○○○ code      In─Gate·go·d.96─Run 1 claude─Check─Review ✓✗· codex',
+    'DD-7      ●●●◉○○○○ code      In─Gate·go·d.96─Run 1 claude─Check─Review ✓✗○ codex',
   )
   expect(at(99).lines).toBeUndefined()
 })

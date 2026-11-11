@@ -36,7 +36,7 @@ import {
   RECIPE_RUNNING,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
-import { fmtTime, REVIEW_ROLE } from './look.ts'
+import { ANDON_GLYPH, BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
 import { ago, state } from './store.ts'
 import type { Card, WorkWs } from './work.ts'
 
@@ -69,8 +69,20 @@ export function pipsOf(i: FactoryItem): Pip[] {
   if (i.verdict && !i.verdict.pass && at < 3) ps[3] = 'x' // its latest review failed: built again, or waiting
   return ps
 }
-// The TUI's glyphs for them (its palette has one colour per row).
-export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '!', x: '✕', h: '◐', '': '○' }
+// Their glyphs, every client's.
+export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '!', x: '●', h: '◐', '': '○' }
+// Their colours, every client's: done and ahead dim, current ok, waiting for you the accent, failed err, held merged's.
+export const PIP_ROLE: Record<Pip, Role> = { d: 'dim', c: 'ok', w: 'accent', x: 'err', h: 'gh-done', '': 'dim' }
+const pipLook = (p: Pip) => ({ glyph: PIP_GLYPH[p], role: PIP_ROLE[p] })
+// A station's look by its mark: its pip's, or f, ahead of the path: ◌ (dashed).
+export const STATION_LOOK: Record<Station['mark'], { glyph: string; role: Role }> = {
+  d: pipLook('d'),
+  c: pipLook('c'),
+  w: pipLook('w'),
+  x: pipLook('x'),
+  h: pipLook('h'),
+  f: { glyph: '◌', role: PIP_ROLE[''] },
+}
 export const pipText = (i: FactoryItem) =>
   pipsOf(i)
     .map((p) => PIP_GLYPH[p])
@@ -195,7 +207,9 @@ export const andon = (s: LineStats) => {
       ? `${t('factory.stats.stopped')}${who}`
       : `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: s.running })} · ${next}${s.stopped ? ` · ${t('factory.stats.nStopped', { n: s.stopped })}` : ''}`,
     // the stopped line's band: what the halt holds
-    banner: stopped ? `■ ${t('factory.stats.stopped').toLocaleUpperCase()}${who} — ${t('factory.stopRules')}` : '',
+    banner: stopped
+      ? `${ANDON_GLYPH} ${t('factory.stats.stopped').toLocaleUpperCase()}${who} — ${t('factory.stopRules')}`
+      : '',
   }
 }
 
@@ -340,7 +354,10 @@ export function standing(
       tone: 'need',
     }
   if (lane === 'blocked')
-    return { text: t('factory.lane.waits', { keys: openBlockers(i, items).join(' · ') }), tone: 'blocked' }
+    return {
+      text: `${BLOCKED_GLYPH} ${t('factory.lane.waits', { keys: openBlockers(i, items).join(' · ') })}`,
+      tone: 'blocked',
+    }
   const text =
     i.state === 'working'
       ? t('factory.lane.building', { turns: i.turns, ago: since })

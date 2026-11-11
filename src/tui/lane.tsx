@@ -4,8 +4,8 @@
 // (main.tsx laneAnswer).
 import type { ReactNode } from 'react'
 
-import { PIP_GLYPH, type Pip } from '../client/lane.ts'
-import { CRITERION_LOOK, fmtTime } from '../client/look.ts'
+import { PIP_GLYPH, PIP_ROLE } from '../client/lane.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, needText, opens } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
@@ -13,8 +13,6 @@ import type { TodoItem } from '../protocol.ts'
 import { Verdict } from './cards.tsx'
 import { cut } from './keys.ts'
 import { C, Click } from './views.tsx'
-
-const PIP_FG: Record<Pip, string> = { d: C.ok, c: C.ok, w: C.accent, x: C.err, h: C.ok, '': C.dim }
 
 export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
   const p = lane.pin,
@@ -34,7 +32,7 @@ export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
       {p.pips?.map((x, n) => (
         <span
           key={n}
-          fg={PIP_FG[x]}
+          fg={C[PIP_ROLE[x]]}
         >
           {PIP_GLYPH[x]}
         </span>
@@ -44,7 +42,7 @@ export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
         <span
           key={b}
           fg={C.err}
-        >{`  ⛔${b}`}</span>
+        >{`  ${BLOCKED_GLYPH}${b}`}</span>
       ))}
       {need && <span fg={C.accentText}>{`   ${need}`}</span>}
     </text>
@@ -59,10 +57,10 @@ const bodyLines = (body: string) => {
   const xs = (at < 0 ? ls : ls.slice(0, at)).map((l) => l.trim()).filter(Boolean)
   return xs.length > BODY_LINES ? [...xs.slice(0, BODY_LINES), '…'] : xs
 }
-// A criterion's mark (look.ts CRITERION_LOOK); none yet: ○.
+// A criterion's mark (look.ts CRITERION_LOOK).
 const mark = (pass?: boolean) => {
-  const m = pass === undefined ? undefined : CRITERION_LOOK[pass ? 'pass' : 'fail']
-  return <span fg={m ? C[m.role] : C.dim}>{m?.glyph ?? '○'}</span>
+  const m = CRITERION_LOOK[pass === undefined ? 'none' : pass ? 'pass' : 'fail']
+  return <span fg={C[m.role]}>{m.glyph}</span>
 }
 export function TaskBox({ lane, width }: { lane: LaneData; width: number }) {
   const k = lane.task!

@@ -5,8 +5,8 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from 'react'
 
-import { classTip, needsHuman, type Pip, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
-import { CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
+import { classTip, needsHuman, type Pip, PIP_ROLE, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
 import { notifyError } from '../client/store.ts'
 import {
   briefOf,
@@ -86,6 +86,7 @@ export const Pips = ({ ps }: { ps: Pip[] }) => (
       <i
         key={n}
         className={p}
+        data-role={PIP_ROLE[p]}
       />
     ))}
   </span>
@@ -121,7 +122,7 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
           key={b}
           className="lane-tag err"
         >
-          ⛔ {b}
+          {BLOCKED_GLYPH} {b}
         </span>
       ))}
       <span className="grow" />
@@ -142,10 +143,10 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
   )
 }
 
-// A criterion's mark (look.ts CRITERION_LOOK); none yet: ○.
+// A criterion's mark (look.ts CRITERION_LOOK); none yet: CRITERION_LOOK.none.
 const Mark = ({ pass }: { pass?: boolean }) => {
   const m = pass === undefined ? undefined : CRITERION_LOOK[pass ? 'pass' : 'fail']
-  return <b className={m?.role ?? 'un'}>{m?.glyph ?? '○'}</b>
+  return <b className={m?.role ?? 'un'}>{(m ?? CRITERION_LOOK.none).glyph}</b>
 }
 
 export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
@@ -565,7 +566,7 @@ export function LaneSide({ lane, page }: { lane: Lane; page?: () => void }) {
               key={b}
               className="lane-tag err"
             >
-              ⛔ {b}
+              {BLOCKED_GLYPH} {b}
             </span>
           ))}
         </div>

@@ -35,7 +35,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
     facHosts: () => Cell[][]
-    facInsp: () => { title: string; lines: (w: number) => Cell[][] } | null // /factory's i: the selected row's inspector; H: a host's panel
+    facInsp: () => { title: string; lines: (w: number) => Cell[][] } | null // /factory's i: the selected row's inspector; H: a host's panel; L: the legend
     facStats: (max: number) => Cell[]
     facBanner: () => string // the stopped line's (andon), '' while it runs
     slashRows: (max: number, w: number) => ReactNode
@@ -163,7 +163,7 @@ export function popupView(m: PopupViewModel) {
         : [...all.slice(0, shown * 2), ...(rest ? [[[t('factory.term.more', { n: rest }), C.dim] satisfies Cell]] : [])]
     const over = hosts.length && !side ? hosts.length + 2 : 0
     // i: the selected row's inspector, in the host panel's place at 172+, else a popup over the list
-    const insp = pop.kind === 'factory' && (pop.insp || pop.hostP) ? facInsp() : null
+    const insp = pop.kind === 'factory' && (pop.insp || pop.hostP || pop.legend) ? facInsp() : null
     const banner = pop.kind === 'factory' ? facBanner() : ''
     // its lines that fit n rows, then +N for the rest
     const upTo = (ls: Cell[][], n: number): Cell[][] =>
@@ -183,7 +183,15 @@ export function popupView(m: PopupViewModel) {
             : pop.kind === 'tickets'
               ? t('tui.ticketKeys')
               : pop.kind === 'factory'
-                ? t(pop.hostP && insp ? 'factory.host.keys' : insp ? 'factory.insp.keys' : 'tui.factoryKeys')
+                ? t(
+                    pop.legend && insp
+                      ? 'factory.legend.keys'
+                      : pop.hostP && insp
+                        ? 'factory.host.keys'
+                        : insp
+                          ? 'factory.insp.keys'
+                          : 'tui.factoryKeys',
+                  )
                 : pop.kind === 'facSettings'
                   ? t('factorySettings.tui.keys')
                   : t('tui.menuKeys')
@@ -226,7 +234,7 @@ export function popupView(m: PopupViewModel) {
       )
     const inspPop = insp && !side && (
       <Popup
-        title={pop.hostP ? insp.title : `${t('factory.insp.title')} · ${insp.title}`}
+        title={pop.hostP || pop.legend ? insp.title : `${t('factory.insp.title')} · ${insp.title}`}
         cols={cols}
         rows={lines}
         height={inspAll.length + 3}

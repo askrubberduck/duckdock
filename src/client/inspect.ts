@@ -27,15 +27,14 @@ import {
   nowOf,
   pathOf,
   pathText,
-  PIP_GLYPH,
+  STATION_LOOK,
   RELEASE_FACTS,
   reviewLine,
   stagesOf,
   standing,
-  type Station,
   usdOf,
 } from './lane.ts'
-import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
+import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role, WAIT_GLYPH } from './look.ts'
 import { factMark, factText } from './ready.ts'
 import type { Client } from './types.ts'
 
@@ -81,15 +80,6 @@ export interface InspectData {
 // A scale of facts (factsOf) as rows, each its glyph and role.
 const scale = (fs: ReturnType<typeof factsOf>): InspectRow[] =>
   fs.map((f) => ({ label: f.id, text: '', mark: factGlyph(f), tone: factRole(f) }))
-// A path step's glyph (the pips') and role by its mark; f (ahead) pathOf never gives.
-const PATH_LOOK: Record<Station['mark'], { glyph: string; role: Role }> = {
-  d: { glyph: PIP_GLYPH.d, role: 'dim' },
-  c: { glyph: PIP_GLYPH.c, role: 'ok' },
-  w: { glyph: PIP_GLYPH.w, role: 'accent' },
-  x: { glyph: PIP_GLYPH.x, role: 'err' },
-  h: { glyph: PIP_GLYPH.h, role: 'gh-done' },
-  f: { glyph: PIP_GLYPH[''], role: 'dim' },
-}
 
 export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
   const st = standing(i, d.items, d.config, d.now)
@@ -99,7 +89,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       : `${t('factory.ways.tracker')} · ${i.source.slice('tracker:'.length)}`
   const w = nowOf(i, d.now)
   const here = [
-    w?.mark === 'wait' && '⏸',
+    w?.mark === 'wait' && WAIT_GLYPH,
     w?.mark === 'ask' && `? ${t('factory.path.you')}`,
     w?.fallback && t('factory.fallback', { agent: w.fallback }),
   ].filter(Boolean)
@@ -189,8 +179,8 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       rows: crits.map((c) => ({
         ...(c.id ? { label: c.id } : {}),
         text: c.text,
-        mark: c.mark === 'none' ? '·' : CRITERION_LOOK[c.mark].glyph,
-        tone: c.mark === 'none' ? 'dim' : CRITERION_LOOK[c.mark].role,
+        mark: CRITERION_LOOK[c.mark].glyph,
+        tone: CRITERION_LOOK[c.mark].role,
       })),
     },
     {
@@ -221,9 +211,9 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       id: 'path',
       rows: pathOf(i, d.log).map((s) => ({
         ...(s.ts ? { label: fmtTime(s.ts, d.now) } : {}),
-        text: [`${s.back ? '↺ ' : ''}${pathText(s)}`, ...(isCurrent(s) ? here : [])].join(' · '),
-        mark: PATH_LOOK[s.mark].glyph,
-        tone: PATH_LOOK[s.mark].role,
+        text: [`${s.back ? `${REWORK_GLYPH} ` : ''}${pathText(s)}`, ...(isCurrent(s) ? here : [])].join(' · '),
+        mark: STATION_LOOK[s.mark].glyph,
+        tone: STATION_LOOK[s.mark].role,
         ...(s.agent && { agent: s.agent }),
       })),
       ...((stages.fast.length > 0 || stages.product) && { stages: { s: stages, config: d.config } }),

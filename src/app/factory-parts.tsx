@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// The Factory screen's small pieces: its lines (summary, outcomes, kinds, router), item chips, view buttons and the
-// projects it shows.
+// The Factory screen's small pieces: its lines (summary, outcomes, kinds, router), item chips, view buttons, the
+// projects it shows and its legend.
 import {
   andon,
   answerWord,
@@ -12,6 +12,7 @@ import {
   type stagesOf,
   waysIn,
 } from '../client/lane.ts'
+import { factoryLegend } from '../client/legend.ts'
 import { state } from '../client/store.ts'
 import { kindName, t } from '../i18n/index.ts'
 import {
@@ -30,6 +31,7 @@ import { Verdict } from './chat-cards.tsx'
 import { links } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { isRemote } from './tauri.ts'
+import { Popover } from './ui/menu.tsx'
 
 export const summary = (c: FactorySettings) =>
   t('factory.summary', {
@@ -325,3 +327,88 @@ export const projectsOf = (
     }))
   })
 export type FactoryProject = ReturnType<typeof projectsOf>[number]
+
+// The Gate view's verdict keys (factory.tsx binds them; the legend lists them).
+export const GATE_KEYS: Record<string, 'kill' | 'defer' | 'clarify' | 'research'> = {
+  k: 'kill',
+  d: 'defer',
+  c: 'clarify',
+  r: 'research',
+}
+
+// The legend (? in the bar): each mark the line draws in its role's colour (legend.ts), then the view's keys.
+export const Legend = ({ close }: { close: () => void }) => (
+  <Popover
+    anchor={(el) => el.parentElement!.getBoundingClientRect()}
+    close={close}
+    role="dialog"
+    aria-label={t('factory.legend.title')}
+    className="fac-key"
+  >
+    <h3>{t('factory.legend.title')}</h3>
+    {factoryLegend().map((r) => (
+      <div
+        key={r.id}
+        className="fac-key-r"
+        data-legend={r.id}
+      >
+        <span className="fac-key-m">
+          {r.marks.map((m, n) => (
+            <b
+              key={n}
+              className={m.role}
+              data-role={m.role}
+            >
+              {m.glyph}
+            </b>
+          ))}
+        </span>
+        <span>{r.text}</span>
+      </div>
+    ))}
+    <div className="fac-key-r dim">
+      <span className="fac-key-m">
+        <kbd>N</kbd>
+      </span>
+      <span>{t('factory.view.needs')}</span>
+    </div>
+    <div className="fac-key-r dim">
+      <span className="fac-key-m">
+        <kbd>G</kbd>
+      </span>
+      <span>{t('factory.putOnGate')}</span>
+    </div>
+    <div className="fac-key-r dim">
+      <span className="fac-key-m">
+        <kbd>J</kbd>
+        <kbd>K</kbd>
+      </span>
+      <span>
+        {t('factory.view.needs')}: {t('factory.nextPrev')}
+      </span>
+    </div>
+    <div className="fac-key-r dim">
+      <span className="fac-key-m">
+        {Object.keys(GATE_KEYS).map((k) => (
+          <kbd key={k}>{k.toUpperCase()}</kbd>
+        ))}
+      </span>
+      <span>
+        {t('factory.view.gate')}:{' '}
+        {Object.values(GATE_KEYS)
+          .map((v) => t(`factory.path.${v}`))
+          .join(', ')}
+      </span>
+    </div>
+    <div className="fac-key-r dim">
+      <span className="fac-key-m" />
+      <span>{t('factory.sec.dragNote')}</span>
+    </div>
+    <div className="fac-key-r dim">
+      <span className="fac-key-m">
+        <kbd>?</kbd>
+      </span>
+      <span>{t('factory.legend.title')}</span>
+    </div>
+  </Popover>
+)

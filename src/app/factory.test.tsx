@@ -14,7 +14,7 @@ import { Facts } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
 import { Inspect } from './factory-inspect.tsx'
-import { WaysIn } from './factory-parts.tsx'
+import { Legend, WaysIn } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
 
 test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a ticket put on the line from its key', async () => {
@@ -819,4 +819,17 @@ test("a fact scale's colours are factRole's, as the TUI's: met ok, the current t
   expect(out).toContain('<span class="fac-fact d" data-role="ok" title="M2">✓</span>')
   expect(out).toContain('<span class="fac-fact c" data-role="err" title="M3">✗</span>')
   expect(out).toContain('<span class="fac-fact" data-role="dim" title="M4">·</span>')
+})
+
+test("the legend: each mark in its table's glyph and role (legend.ts), then the view's keys", () => {
+  const out = renderToStaticMarkup(<Legend close={() => {}} />)
+  expect(out).toContain('<h3>What the marks mean</h3>')
+  expect(out).toMatch(
+    /data-legend="pips"><span class="fac-key-m"><b class="dim" data-role="dim">●<\/b><b class="ok" data-role="ok">◉<\/b>/,
+  )
+  expect(out).toContain('<b class="gh-done" data-role="gh-done">◐</b>')
+  expect(out).toContain('<b class="accent" data-role="accent">✋</b>') // the human's fact
+  expect(out).toContain('<b class="err" data-role="err">↺</b><b class="warn" data-role="warn">↺</b>')
+  expect(out).toContain('<b class="err" data-role="err">⛔</b>')
+  expect(out).toContain('<kbd>J</kbd><kbd>K</kbd>')
 })

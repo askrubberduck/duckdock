@@ -4,15 +4,18 @@ import {
   critsOf,
   needKind,
   pagePips,
+  PIP_GLYPH,
+  PIP_ROLE,
   railOf,
   reviewLine,
   runsOf,
+  STATION_LOOK,
   type NeedKind,
   type Pip,
   type Station,
   stationLabel,
 } from '../client/lane.ts'
-import { REVIEW_ROLE, spent } from '../client/look.ts'
+import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent } from '../client/look.ts'
 import { hasPr } from '../client/ticket-lane.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import type { Card } from '../client/work.ts'
@@ -48,7 +51,7 @@ export const writesDoc = (ws: FactoryWrite[], off: number[]) =>
 export const optionLine = (o: AskOption, k: number) =>
   `${k + 1}. ${o.label}${o.description ? ` — ${o.description}` : ''}`
 
-export type Tone = 'text' | 'dim' | 'ok' | 'err' | 'warn' | 'accent'
+export type Tone = 'text' | Role
 export type Seg = [string, Tone?]
 export type Line = Seg[]
 // c: the key's card (work.ts), a bare one off the board; i, log: its factory item and its host's journal; kids: a
@@ -81,22 +84,8 @@ export const roundsFor = (
   return f && hasPr(f.i, f.log) ? get(f.h, { project: f.i.project, key: k }).catch(() => []) : Promise.resolve([])
 }
 
-const PIP: Record<Pip, Seg> = {
-  d: ['●', 'ok'],
-  c: ['◉', 'ok'],
-  w: ['!', 'accent'],
-  x: ['●', 'err'],
-  h: ['◐', 'ok'],
-  '': ['○', 'dim'],
-}
-const MARK: Record<Station['mark'], Seg> = {
-  d: ['●', 'ok'],
-  c: ['◉', 'ok'],
-  w: ['!', 'accent'],
-  x: ['●', 'err'],
-  h: ['◐', 'ok'],
-  f: ['◌', 'dim'],
-} // f: ahead, dashed
+const PIP = (p: Pip): Seg => [PIP_GLYPH[p], PIP_ROLE[p]]
+const MARK = (m: Station['mark']): Seg => [STATION_LOOK[m].glyph, STATION_LOOK[m].role]
 // cut to w columns (… at the cut), padded to w with pad
 export function fit(l: Line, w: number, pad = false): Line {
   const out: Line = []
@@ -110,7 +99,7 @@ export function fit(l: Line, w: number, pad = false): Line {
   }
   return pad && n < w ? [...out, [' '.repeat(w - n)]] : out
 }
-const pips = (p: Pip[]): Line => p.map((x) => PIP[x])
+const pips = (p: Pip[]): Line => p.map(PIP)
 const when = (ms?: number) =>
   ms
     ? new Date(ms).toLocaleString(locale(), { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -196,7 +185,10 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     head.push([
       ...bl.list.flatMap((b): Seg[] =>
         b.open
-          ? [[`⛔ ${b.key} ${b.ticket?.state ?? t('page.open')}`, 'err'], [` ${b.ticket?.title ?? ''}   `]]
+          ? [
+              [`${BLOCKED_GLYPH} ${b.key} ${b.ticket?.state ?? t('page.open')}`, 'err'],
+              [` ${b.ticket?.title ?? ''}   `],
+            ]
           : [[`✓ ${b.key} ${b.ticket?.state ?? t('page.done')}   `, 'dim']],
       ),
       ...(bl.holds
@@ -229,13 +221,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
       [],
       [[t('page.criteriaTitle').toUpperCase(), 'dim']],
       ...crits.flatMap((y): Line[] => [
-        [
-          [
-            ` ${y.mark === 'pass' ? '✓' : y.mark === 'fail' ? '✗' : '○'} `,
-            y.mark === 'pass' ? 'ok' : y.mark === 'fail' ? 'err' : 'dim',
-          ],
-          [y.text],
-        ],
+        [[` ${CRITERION_LOOK[y.mark].glyph} `, CRITERION_LOOK[y.mark].role], [y.text]],
         ...(y.mark === 'fail' && y.evidence ? [[[`   ${y.evidence.replace(/\s+/g, ' ')}`, 'err']] as Line] : []),
       ]),
     )
@@ -302,7 +288,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
                     ? s.reason
                     : ''
     const l: Line = [
-      MARK[s.mark],
+      MARK(s.mark),
       [` ${label.padEnd(10)} `, 'text'],
       [detail, s.mark === 'x' ? 'err' : 'dim'],
       ...(s.kind === 'run' && s.item && need ? [[`  ${t('page.needsYou')}`, 'warn'] as Seg] : []),
@@ -348,7 +334,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
           ]),
       )
   }
-  exec.push(...ahead.map((s): Line => [MARK.f, [` ${t(`page.st.${s.kind}`)}`, 'dim']])) // one a line, as the stations behind
+  exec.push(...ahead.map((s): Line => [MARK('f'), [` ${t(`page.st.${s.kind}`)}`, 'dim']])) // one a line, as the stations behind
 
   const fitx = (l: Line, w: number): Line =>
     timed.has(l) && l.at(-1)![0].length < w ? [...fit(l.slice(0, -1), w - l.at(-1)![0].length), l.at(-1)!] : fit(l, w)

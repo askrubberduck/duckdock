@@ -49,8 +49,8 @@ import { Decisions } from './factory-decisions.tsx'
 import { factoryGate, type GateModel, type GateActions } from './factory-gate.tsx'
 import { lineRow, factoryLine, type LineModel, type LineActions } from './factory-line.tsx'
 import { inboxOf, factoryNeeds, type NeedsModel, type NeedsActions } from './factory-needs.tsx'
-import { LineStats, projectsOf, type FactoryProject } from './factory-parts.tsx'
-import { letter } from './keys.ts'
+import { GATE_KEYS, Legend, LineStats, projectsOf, type FactoryProject } from './factory-parts.tsx'
+import { keyOf, letter } from './keys.ts'
 import type { Client } from './modals.tsx'
 import { usePhone } from './phone.tsx'
 import type { Anchor, MenuItems } from './ui/menu.tsx'
@@ -72,13 +72,6 @@ export interface FactoryCounts {
   gate: number
   first?: { host: string; id: string }
 }
-const GATE_KEYS: Record<string, 'kill' | 'defer' | 'clarify' | 'research'> = {
-  k: 'kill',
-  d: 'defer',
-  c: 'clarify',
-  r: 'research',
-}
-
 export function Factory({
   client,
   pre,
@@ -111,6 +104,7 @@ export function Factory({
   const [off, setOff] = useState<Record<string, number[]>>({}) // a write batch's rows the human unchecked, by host/project/key
   const [form, setForm] = useState(!!pre) // Put a ticket on the gate: the enqueue form under the bar
   const [sel, setSel] = useState('') // Needs you: the picked entry's k
+  const [legend, setLegend] = useState(false) // the legend popover (? in the bar)
   const [gsel, setGsel] = useState('') // the Gate: the picked proposal's k
   const [answering, setAnswering] = useState('') // Line: the row whose Needs you entry is open under it, its k
   const [bare, setBare] = useState('') // Line: the project (host/id) showing only its runs with no initiative
@@ -244,7 +238,7 @@ export function Factory({
       }),
     [inbox.length, gate.length, firstK],
   )
-  // The view's keys, never while typing (⌘↵ there too): Line N, G; Needs you J, K; the Gate K, D, C, R.
+  // The view's keys, never while typing (⌘↵ there too): ? the legend; Line N, G; Needs you J, K; the Gate K, D, C, R.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
@@ -259,7 +253,8 @@ export function Factory({
       if (e.metaKey || e.ctrlKey || e.altKey || el?.isContentEditable || el?.matches?.('input, textarea, select'))
         return
       const k = letter(e)
-      if (fv === 'line' && k === 'n') go('needs')
+      if (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash')) setLegend((v) => !v)
+      else if (fv === 'line' && k === 'n') go('needs')
       else if (fv === 'line' && k === 'g') setForm((f) => !f)
       else if (fv === 'needs' && (k === 'j' || k === 'k') && cur)
         setSel(inbox[Math.max(0, Math.min(inbox.length - 1, inbox.indexOf(cur) + (k === 'j' ? 1 : -1)))]!.k)
@@ -402,6 +397,19 @@ export function Factory({
             <kbd>K</kbd> {t('factory.nextPrev')}
           </span>
         )}
+        <span className="fac-key-at">
+          <button
+            className="sm ghost"
+            title={t('factory.legend.title')}
+            aria-label={t('factory.legend.open')}
+            aria-haspopup="dialog"
+            aria-expanded={legend}
+            onClick={() => setLegend((v) => !v)}
+          >
+            ?
+          </button>
+          {legend && <Legend close={() => setLegend(false)} />}
+        </span>
         <IconButton
           icon="x"
           label={`${t('settings.close')} (esc)`}

@@ -17,7 +17,8 @@ import {
   spark,
   type stagesOf,
 } from '../../client/lane.ts'
-import { REWORK_ROLE } from '../../client/look.ts'
+import { factoryLegend } from '../../client/legend.ts'
+import { CRITERION_LOOK, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '../../client/look.ts'
 import {
   heldOf,
   hot,
@@ -83,7 +84,7 @@ export function pathSegs(
     : [
         ...(w.agent ? [agentCell(w.agent)] : []),
         ...(w.mark === 'wait'
-          ? [[' ⏸', C.warn] satisfies Cell]
+          ? [[` ${WAIT_GLYPH}`, C.warn] satisfies Cell]
           : w.mark === 'ask'
             ? [[` ? ${t('factory.path.you')}`, C.accentText, 'b'] satisfies Cell]
             : []),
@@ -96,9 +97,7 @@ export function pathSegs(
       : i.state === 'reviewing'
         ? [
             [`${t('page.st.review')}${crits.length ? ' ' : ''}`, C.text],
-            ...crits.map((c): Cell =>
-              c.mark === 'pass' ? ['✓', C.ok] : c.mark === 'fail' ? ['✗', C.err] : ['·', C.faint],
-            ),
+            ...crits.map((c): Cell => [CRITERION_LOOK[c.mark].glyph, C[CRITERION_LOOK[c.mark].role]]),
             ...who,
           ]
         : wait
@@ -109,7 +108,8 @@ export function pathSegs(
           : []
   // each step with the link before it: ↺ in its rework's colour (REWORK_ROLE), else ─
   const path = pathOf(i, log)
-  const link = (s?: Station): Cell => (s?.back ? [short ? '↺' : ' ↺ ', C[REWORK_ROLE[s.back.kind]]] : sep)
+  const link = (s?: Station): Cell =>
+    s?.back ? [short ? REWORK_GLYPH : ` ${REWORK_GLYPH} `, C[REWORK_ROLE[s.back.kind]]] : sep
   const steps = path
     .filter((s) => !isCurrent(s))
     .map((s): { link: Cell; cells: Cell[] } => ({
@@ -368,4 +368,24 @@ export function factoryStats(s: LineStats, max: number): Cell[] {
     else dropped.add(drop)
   }
   return line()
+}
+
+// /factory's L: the legend, a row a mark set (legend.ts): its marks in their roles' colours, what they mean (cut to w);
+// then the list's keys (tui.factoryKeys), as many a line as fit.
+export function factoryLegendLines(w: number): Cell[][] {
+  const rows = factoryLegend(),
+    marksW = (r: (typeof rows)[number]) => width(r.marks.map((m) => `${m.glyph} `).join(''))
+  const mw = Math.max(...rows.map(marksW)) + 1
+  const keys: string[] = []
+  for (const k of t('tui.factoryKeys').split(/ {2,}/))
+    keys.length && width(`${keys.at(-1)}  ${k}`) <= w ? (keys[keys.length - 1] += `  ${k}`) : keys.push(k)
+  return [
+    ...rows.map((r): Cell[] => [
+      ...r.marks.map((m): Cell => [`${m.glyph} `, C[m.role]]),
+      [' '.repeat(mw - marksW(r)), C.dim],
+      [cut(r.text, Math.max(1, w - mw)), C.text],
+    ]),
+    [],
+    ...keys.map((k): Cell[] => [[k, C.dim]]),
+  ]
 }

@@ -580,9 +580,7 @@ export function Item({
                           key={j}
                           data-crit={x.mark}
                         >
-                          <span className={`m ${x.mark}`}>
-                            {x.mark === 'none' ? '○' : CRITERION_LOOK[x.mark].glyph}
-                          </span>
+                          <span className={`m ${x.mark}`}>{CRITERION_LOOK[x.mark].glyph}</span>
                           <span>
                             {x.text}
                             {x.mark === 'fail' && x.evidence && <span className="why">{x.evidence}</span>}
