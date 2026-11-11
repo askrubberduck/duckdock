@@ -11,6 +11,10 @@ test('an entry lives ms from its insert; peek sees it stale', () => {
   t = 100
   expect(c.get('a')).toBeUndefined()
   expect(c.peek('a')).toBe('x')
+  expect(c.age('a')).toBeUndefined()
+  c.set('b', 'y')
+  t = 130
+  expect(c.age('b')).toBe(30)
 })
 
 test('once: one run per key while live, refresh runs again', async () => {

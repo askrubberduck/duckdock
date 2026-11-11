@@ -229,17 +229,20 @@ export function Popup({
   )
 }
 
-// A 'type' cell (a new step, DD-130) types in at STEP_CPS from its at, the rest blank till then; typing: one of l's
-// still does (its drawer calls useTick).
+// A timed cell (DD-130, DD-133): 'type' types in at STEP_CPS from its at, the rest blank till then; 'lit' flashes
+// (bold, on the selection's ground) till its at. live: one of l's still moves (its drawer calls useTick).
 const STEP_CPS = 70
+type Timed = [string, string, 'type' | 'lit', number]
+const isTimed = (c: Cell): c is Timed => c !== 'spin' && (c[2] === 'type' || c[2] === 'lit')
 const typed = (c: Exclude<Cell, 'spin'>, now = Date.now()) => {
-  if (!isTyped(c)) return c[0]
+  if (!isTimed(c) || c[2] !== 'type') return c[0]
   const [text, , , at] = c,
     n = Math.floor(((now - at) * STEP_CPS) / 1000)
   return n >= text.length ? text : text.slice(0, Math.max(0, n)).padEnd(text.length)
 }
-const isTyped = (c: Cell): c is [string, string, 'type', number] => c !== 'spin' && c[2] === 'type'
-export const typing = (l: Cell[], now = Date.now()) => l.some((c) => c !== 'spin' && typed(c, now) !== c[0])
+const lit = (c: Cell, now = Date.now()) => isTimed(c) && c[2] === 'lit' && now < c[3]
+export const live = (l: Cell[], now = Date.now()) =>
+  l.some((c) => c !== 'spin' && (typed(c, now) !== c[0] || lit(c, now)))
 // A row of coloured segments; 'spin' draws the shared ticker's frame (its drawer calls useTick).
 export const segsText = (l: Cell[], pre = '', key?: number) => (
   <text
@@ -261,8 +264,9 @@ export const segsText = (l: Cell[], pre = '', key?: number) => (
         <span
           key={n}
           fg={s[1]}
+          bg={lit(s) ? C.selBg : undefined}
         >
-          {s[2] === 'b' ? <b>{s[0]}</b> : typed(s)}
+          {s[2] === 'b' || lit(s) ? <b>{s[0]}</b> : typed(s)}
         </span>
       ),
     )}
@@ -300,7 +304,7 @@ export function MenuList({
     if (used && used + tall(n) > height) break
     shown.push(n)
   }
-  useTick(shown.some((n) => items[n]!.lines?.some((l) => l.includes('spin') || typing(l))))
+  useTick(shown.some((n) => items[n]!.lines?.some((l) => l.includes('spin') || live(l))))
   return (
     <>
       <text

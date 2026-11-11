@@ -12,6 +12,7 @@ import {
   short,
   spark,
 } from '../client/lane.ts'
+import { ageOf, STAMP_MS } from '../client/motion.ts'
 import { heldOf, hot, hotLine, loadOf, type Loads, pulsing, seriesOf, trendOf } from '../client/system.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { HostSystem, Result } from '../protocol.ts'
@@ -19,13 +20,21 @@ import type { FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
 
 // A scale of facts (factGlyph): met ✓, the current ✋ (the human's) or ✗, ahead ·; each its id in its title, or before
-// it (ids: R1 ✓ R2 ✗ …), its colour factRole's (the TUI's too).
-export const Facts = ({ facts, ids }: { facts: ReturnType<typeof factsOf>; ids?: boolean }) => (
+// it (ids: R1 ✓ R2 ✗ …), its colour factRole's (the TUI's too); lit: those that just changed (motion.ts litOf), a pop.
+export const Facts = ({
+  facts,
+  ids,
+  lit = [],
+}: {
+  facts: ReturnType<typeof factsOf>
+  ids?: boolean
+  lit?: number[]
+}) => (
   <span className="fac-facts">
-    {facts.map((f) => (
+    {facts.map((f, n) => (
       <span
         key={f.id}
-        className={`fac-fact${f.mark ? ` ${f.mark}` : ''}`}
+        className={`fac-fact${f.mark ? ` ${f.mark}` : ''}${lit.includes(n) ? ' lit' : ''}`}
         data-role={factRole(f)}
         title={f.id}
       >
@@ -200,7 +209,9 @@ export function releaseRow(p: FactoryProject, client: Client, act: (p: Promise<u
           className="fac-tag"
           data-tag={x.tag}
         >
-          ● <b>{x.tag}</b> <span title={x.sha}>{short(x.sha)}</span> · {tn('factory.rel.tagged', x.n)}
+          {/* a tag just cut: stamped on (motion.ts tag) */}●{' '}
+          <b className={ageOf('tag', `${p.host}/${p.id}/${x.tag}`) < STAMP_MS ? 'enter' : undefined}>{x.tag}</b>{' '}
+          <span title={x.sha}>{short(x.sha)}</span> · {tn('factory.rel.tagged', x.n)}
         </div>
       ))}
     </>
