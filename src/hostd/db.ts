@@ -541,7 +541,8 @@ type SessionOpts = {
 // product's verdicts taking effect by themselves), after blocks blocked decisions in a row (factory.resume).
 // signed, tested, cut: [factory.release]'s (cut): the human's sign-off (a sha's prefix), the test's outcome on a
 // candidate (why: the fact it failed, null a pass), the recipe's (out: what its tickets show); blocking: the escaped
-// keys R2 waits on (FactoryItem.unsettled); awaiting: the candidate R5 waits on (factory.list signoff).
+// keys R2 waits on (FactoryItem.unsettled); awaiting: the candidate R5 waits on (factory.list signoff); rel: the
+// candidate line runs join (null: none) and the last version tags (factory.list releases).
 export type FactorySwitches = {
   halted?: FactoryHalt
   paused?: boolean
@@ -551,6 +552,7 @@ export type FactorySwitches = {
   awaiting?: string
   tested?: { sha: string; why: string | null }
   cut?: { sha: string; out: string }
+  rel?: { cand: string | null; tags: { tag: string; sha: string }[] }
 }
 // The settings table's json by scope (openDb's comment); a scope with no row reads as {}.
 type Scopes = { host: HostSettings; trackers: SyncedTrackers } & Record<`local:${string}`, ProjectSettings>

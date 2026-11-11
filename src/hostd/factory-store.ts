@@ -776,6 +776,13 @@ export function createFactoryStore(raw: Database) {
           WHERE project = ? AND key = ? AND run = ? AND release IS NULL
         `)
         .run(made, project, key, run).changes,
+    // The keys released in tag (factory.list releases).
+    releasedIn: (project: string, tag: string) =>
+      raw
+        .query<{ n: number }, Bind>(
+          'SELECT count(DISTINCT key) AS n FROM factory_items WHERE project = ? AND release = ?',
+        )
+        .get(project, tag)!.n,
     // factory_providers: the out ones (by until), one's row out or back, put out, back at a time.
     providersOut: () =>
       raw

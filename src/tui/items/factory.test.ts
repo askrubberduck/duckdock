@@ -32,6 +32,7 @@ const list = (items: FactoryItem[]): Result<'factory.list'> => ({
   slots: { wip: null, held: {} },
   week: {},
   mergeQueue: {},
+  releases: {},
 })
 const none = () => {}
 function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
@@ -525,6 +526,9 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
     box: {
       ...list([run('DD-5'), factoryItem(p1, 'DD-4', 'working', 0), run('DD-6')]),
       signoff: { p1: 'a81f3c9e5d2b77' },
+      releases: {
+        p1: { next: 'v0.4.13', sha: 'a81f3c9e5d2b77', tags: [{ tag: 'v0.4.12', sha: '9c4e2a7f1b3d5e', n: 7 }] },
+      },
     },
   }
   const rows = factoryItems({ fac, cols: 200, slots: [], now: 0 }, acts([], calls))
@@ -536,19 +540,22 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
     'box/p1/DD-5',
     'box/p1/DD-6',
     'box/p1/signoff',
+    'box/p1/tag/v0.4.12',
   ])
   expect(rows.slice(4, 6).map((x) => txt(x.lines![0]!).slice(0, 15))).toEqual(['●   DD-5      ●', '│ ● DD-6      ●'])
   expect(rows[4]!.glyph).toBeUndefined() // the rail leads the row
   const rel = rows[6]!
   expect(rel.lines!.map(txt)).toEqual([
     '├─┘',
-    'Release candidate a81f3c9e5d2b ✓✓✓✓✋  Sign off release a81f3c9e5d2b'.replace(/^/, '◉ '),
+    '◉ v0.4.13 candidate a81f3c9e5d2b · R1 ✓ R2 ✓ R3 ✓ R4 ✓ R5 ✋  Sign off release a81f3c9e5d2b',
   ])
+  expect(rows[7]!.left).toBe('  ● v0.4.12 9c4e2a7f1b3d · 7 tickets') // the last tags under it, dim
   expect(rel.lines![1]!.find((x) => x !== 'spin' && x[0] === '✋')).toEqual(['✋', C.accentText, 'b'])
   rel.run!()
   expect(calls).toEqual([['box', 'factory.release_signoff', { project: 'p1', sha: 'a81f3c9e5d2b77' }]])
-  // below 100: the rows in their lanes, the sign-off its own row
-  expect(factoryItems({ fac, cols: 90, slots: [], now: 0 }, acts([], [])).map((x) => [x.id, !!x.lines])).toEqual([
+  // below 100: the rows in their lanes, the candidate's line its own row, no rails
+  const narrow = factoryItems({ fac, cols: 90, slots: [], now: 0 }, acts([], []))
+  expect(narrow.map((x) => [x.id, !!x.lines])).toEqual([
     ['box/p1', false],
     ['box/p1/sec/running', false],
     ['box/p1/DD-4', false],
@@ -556,8 +563,25 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
     ['box/p1/sec/held', false],
     ['box/p1/DD-5', false],
     ['box/p1/DD-6', false],
-    ['box/p1/signoff', false],
+    ['box/p1/signoff', true],
+    ['box/p1/tag/v0.4.12', false],
   ])
+  expect(narrow[7]!.lines!.map(txt)).toEqual([txt(rel.lines![1]!)])
+  // no sign-off pending: the wait after the facts, or all of them holding while the recipe runs
+  const line = (w: string) =>
+    txt(
+      factoryItems(
+        {
+          fac: { box: list([factoryItem(p1, 'DD-5', 'merged', 0, { releaseWait: w })]) },
+          cols: 200,
+          slots: [],
+          now: 0,
+        },
+        acts([], []),
+      ).find((x) => x.id === 'box/p1/signoff')!.lines![1]!,
+    )
+  expect(line('waits for R3 (dirty)')).toBe('◉ Release candidate · R1 ✓ R2 ✓ R3 ✗ R4 · R5 ·  waits for R3 (dirty)')
+  expect(line('recipe running on a81f3c9e5d2b')).toEndWith('R5 ✓  all facts hold · tag on the next tick')
 })
 
 test('factoryHosts: a host on two lines, its slots and what runs there, then cpu and memory bars with their way and sparks; hot in warn', () => {

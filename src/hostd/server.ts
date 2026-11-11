@@ -852,6 +852,7 @@ export async function startServer(
           l.configured[id],
           l.admission[id],
           l.signoff?.[id],
+          l.releases[id],
           l.halted[id],
           l.paused.includes(id),
           l.providers,

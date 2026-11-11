@@ -8,7 +8,7 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
-import { byKind, overReason, routeFrom } from './factory-policy.ts'
+import { byKind, nextTag, overReason, routeFrom } from './factory-policy.ts'
 import { askingOf, type LogRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
@@ -57,6 +57,23 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           signoff: Object.fromEntries(
             ps.flatMap((x) =>
               ((a) => (a && config(x.id)?.release?.signoff ? [[x.id, a]] : []))(switches(x.id).awaiting),
+            ),
+          ),
+          releases: Object.fromEntries(
+            ps.flatMap((x) =>
+              ((r) =>
+                r && config(x.id)?.release
+                  ? [
+                      [
+                        x.id,
+                        {
+                          next: nextTag(r.tags[0]?.tag ?? null),
+                          sha: r.cand,
+                          tags: r.tags.map((t) => ({ ...t, n: store.releasedIn(x.id, t.tag) })),
+                        },
+                      ],
+                    ]
+                  : [])(switches(x.id).rel),
             ),
           ),
           providers: store.providersOut().map(({ project: _, ...x }) => x),

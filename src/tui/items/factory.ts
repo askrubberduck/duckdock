@@ -18,6 +18,7 @@ import {
   needsHuman,
   pipText,
   rankBefore,
+  releaseLine,
   sectionsOf,
   mergeLine,
   SHELF_N,
@@ -36,7 +37,7 @@ import { decisionModels, type Slot } from '../../client/models.ts'
 import { ago, key, notify, state, type Key } from '../../client/store.ts'
 import { hot, hotLine, type Loads } from '../../client/system.ts'
 import type { Client } from '../../client/types.ts'
-import { t } from '../../i18n/index.ts'
+import { t, tn } from '../../i18n/index.ts'
 import {
   GATE,
   RUNNING,
@@ -207,27 +208,17 @@ export function factoryItems(
               waysRow(`${host}/${id}`, waysIn(items, c, r.week[id])),
             ]
           : []
-        // [factory.release] signoff: the candidate R5 waits on, the human's sign-off (factory.release_signoff), under its rows
+        // [factory.release]: the candidate's runs, the human's sign-off R5 waits on (factory.release_signoff), the last tags
         const so = r.signoff?.[id],
-          signoff: Item[] = so
-            ? [
-                {
-                  id: `${host}/${id}/signoff`,
-                  left: `  ${t('factory.signoff', { sha: short(so) })}`,
-                  right: '',
-                  fg: C.accentText,
-                  keep: true,
-                  run: () => run(call(host, 'factory.release_signoff', { project: id, sha: so }).then(reload)),
-                },
-              ]
-            : []
+          rl = r.releases?.[id],
+          runs = candidateOf(items)
         // The line in sections (sectionsOf), a header each; done off it, to the shelf. From 100 columns: the release
         // candidate's runs out of the lanes, under the sections as git log --graph joins them; a follow-up (spawnedFrom)
         // right under its parent in its section, unless it needs you or is queued (its place there is its rank, which
         // shift+↑↓ moves).
         const mid = cols >= 100,
           wide = cols >= 172,
-          rel = mid ? candidateOf(items) : [],
+          rel = mid ? runs : [],
           secs = sectionsOf(
             items.filter((i) => !rel.includes(i)),
             undefined,
@@ -246,38 +237,56 @@ export function factoryItems(
           origin = findProject(host, id)?.origin ?? undefined,
           backlog = backlogOf((origin && state.tickets.get(origin)?.tickets) || [], items)
         const room = cols - 6 - (termPanel(cols) && termPanel(cols) + 1) - 4 // the list's width (less the panel and its gap) less the mark and the glyph
-        // The candidate's line (R1–R5 from its runs' wait), under the rails it closes; enter signs off as the row below 100.
+        // The candidate's line: the tag it gets, its sha, R1–R5 from its runs' wait, then the wait (releaseLine) or the
+        // sign-off, enter's; from 100 columns under the rails it closes. Under it the last tags, the tickets each shipped.
+        const wait = releaseLine(runs[0]?.releaseWait),
+          sha = rl?.sha ?? so
         const candidate: Item[] =
-          mid && (rel.length || so)
+          runs.length || so
             ? [
                 {
                   id: `${host}/${id}/signoff`,
                   left: `  ${so ? t('factory.signoff', { sha: short(so) }) : t('factory.rel.candidate')}`,
                   right: '',
                   keep: true,
-                  ...(so && { run: signoff[0]!.run }),
+                  ...(so && {
+                    fg: C.accentText,
+                    run: () => run(call(host, 'factory.release_signoff', { project: id, sha: so }).then(reload)),
+                  }),
                   lines: [
                     ...(rel.length
                       ? [[[rel.length > 1 ? `├${'─┴'.repeat(rel.length - 2)}─┘` : '│', C.text] satisfies Cell]]
                       : []),
                     [
                       ['◉ ', so ? C.accentText : C.text, 'b'],
-                      [`${t('factory.rel.candidate')} `, C.text, 'b'],
-                      ...(so ? [[`${short(so)} `, C.dim] satisfies Cell] : []),
-                      ...factCells(candidateFacts(rel, so)),
+                      [
+                        `${rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')} `,
+                        C.text,
+                        'b',
+                      ],
+                      ...(sha ? [[`${short(sha)} `, C.dim] satisfies Cell] : []),
+                      ['· ', C.faint],
+                      ...factCells(candidateFacts(runs, so), true),
                       ...(so
                         ? [
                             ['  ', C.text] satisfies Cell,
                             [t('factory.signoff', { sha: short(so) }), C.accentText, 'b'] satisfies Cell,
                           ]
-                        : rel[0]?.releaseWait
-                          ? [[`  ${rel[0].releaseWait}`, C.dim] satisfies Cell]
+                        : wait
+                          ? [[`  ${wait === 'hold' ? t('factory.rel.hold') : wait}`, C.dim] satisfies Cell]
                           : []),
                     ],
                   ],
                 },
               ]
-            : signoff
+            : []
+        const tags: Item[] = (rl?.tags ?? []).map((x) => ({
+          id: `${host}/${id}/tag/${x.tag}`,
+          left: `  ● ${x.tag} ${short(x.sha)} · ${tn('factory.rel.tagged', x.n)}`,
+          right: '',
+          fg: C.dim,
+          keep: true,
+        }))
         // shift+↑↓ on a queued row: past its neighbour in the project's queue (factory.rank).
         const shift = (i: FactoryItem, d: -1 | 1) => {
           const before = rankBefore(items, i, d)
@@ -646,6 +655,7 @@ export function factoryItems(
           ]),
           ...rel.map((i, join) => rowOf({ i, depth: 0, join })),
           ...candidate,
+          ...tags,
           ...(shelf.of
             ? [
                 {

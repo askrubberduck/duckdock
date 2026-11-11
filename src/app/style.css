@@ -5319,6 +5319,46 @@ details.plan:not([open]) > summary::after {
 .fac-rel .grow {
   flex: 1;
 }
+/* its facts by id (R1 ✓ R2 ✗ …), the id faint; the last tags under it, dim */
+.fac-rel .fac-fact {
+  margin-left: var(--sp-2);
+}
+.fac-fid {
+  color: var(--fg-faint);
+  font-weight: 400;
+}
+.fac-tag {
+  margin: 0 var(--sp-3) var(--sp-1);
+  padding: 0 var(--sp-3);
+  font: var(--text-xs) var(--font-mono);
+  color: var(--fg-muted);
+}
+.fac-tag b {
+  color: var(--fg);
+  font-weight: 500;
+}
+/* the candidate's runs: each a rail on its left, curving up into the release row; the rails of the rows below run on */
+.fac-relg > tr[data-key] > td:first-child {
+  position: relative;
+  padding-left: calc(var(--sp-3) + 14px);
+}
+.fac-relg > tr[data-key] > td:first-child::before,
+.fac-relg > tr[data-key]:not(:last-child) > td:first-child::after {
+  content: "";
+  position: absolute;
+  left: var(--sp-3);
+  top: 0;
+  border-left: 2px solid var(--ok);
+}
+.fac-relg > tr[data-key] > td:first-child::before {
+  bottom: 50%;
+  width: 8px;
+  border-bottom: 2px solid var(--ok);
+  border-bottom-left-radius: 6px;
+}
+.fac-relg > tr[data-key]:not(:last-child) > td:first-child::after {
+  bottom: 0;
+}
 /* Andon: a halted project's line goes grey; what needs you and the row's acts keep their colour (decisions go on) */
 .fac-queue.andon .fac-q tr:not(.need) td:not(.fac-rowacts) {
   filter: grayscale(1);

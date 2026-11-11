@@ -7,6 +7,7 @@ import { decisionValue } from '../client/factory-keys.ts'
 import {
   acceptable,
   backlogOf,
+  candidateOf,
   epicOf,
   escapable,
   headOf,
@@ -573,7 +574,12 @@ export const factoryLine = (
             const pk = `${p.host}/${p.id}`,
               un = unownedOf(p.items),
               on = p.items.filter((i) => bare !== pk || unowned(i)),
-              secs = sectionsOf(on, p.items, p.mergeQueue),
+              rel = candidateOf(on), // the release candidate's runs: out of their lanes, joined under its row
+              secs = sectionsOf(
+                on.filter((i) => !rel.includes(i)),
+                p.items,
+                p.mergeQueue,
+              ),
               lane = secs.flatMap((x) => x.rows),
               shelf = shelfOf(on),
               origin = state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.origin,
@@ -679,7 +685,7 @@ export const factoryLine = (
                   )}
                 </div>
                 {releaseRow(p, client, act)}
-                {(shelf.of > 0 || secs.some((x) => x.rows.length)) && (
+                {(shelf.of > 0 || rel.length > 0 || secs.some((x) => x.rows.length)) && (
                   <table className="fac-q">
                     <colgroup>
                       <col style={{ width: 96 }} />
@@ -699,6 +705,14 @@ export const factoryLine = (
                         <th />
                       </tr>
                     </thead>
+                    {rel.length > 0 && (
+                      <tbody
+                        className="fac-relg"
+                        data-joined
+                      >
+                        {rel.map((i) => row(p, i))}
+                      </tbody>
+                    )}
                     {secs.map((x) => (
                       <tbody key={x.lane}>
                         <tr

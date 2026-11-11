@@ -36,6 +36,7 @@ import {
   openBlockers,
   overOf,
   readOf,
+  nextTag,
   releaseHeldOf,
   releaseNext,
   retryLeft,
@@ -543,6 +544,14 @@ describe('release', () => {
     expect(releaseNext({ ...rel, signoff: false, recipe: undefined }, { tested }, cand)).toEqual({
       wait: 'ready at aaaaaaaaaaaa',
     })
+  })
+  test('the next tag: the last number +1', () => {
+    expect([nextTag('v0.4.12'), nextTag('1.2'), nextTag('v1.0.0-rc1'), nextTag(null)]).toEqual([
+      'v0.4.13',
+      '1.3',
+      null,
+      null,
+    ])
   })
 })
 

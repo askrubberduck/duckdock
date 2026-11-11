@@ -319,6 +319,7 @@ export const projectsOf = (
       decisions: (r.decisions ?? []).filter((d) => d.project === id),
       admission: r.admission?.[id],
       signoff: r.signoff?.[id],
+      releases: r.releases?.[id],
       week: r.week[id] ?? 0,
       mergeQueue: r.mergeQueue[id],
     }))
