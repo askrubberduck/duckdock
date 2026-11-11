@@ -838,7 +838,8 @@ export function App({ deps }: { deps: AppDeps }) {
           ? {
               title: hostP,
               host: true,
-              lines: () => hostPanel(hostP, { r: factory.fac[hostP], loads: factory.loads }, findProject),
+              lines: () =>
+                hostPanel(hostP, { r: factory.fac[hostP], loads: factory.loads, now: Date.now() }, findProject),
               ...(factory.loads[hostP]?.at(-1) && hot(factory.loads[hostP].at(-1)!) && { tone: C.warn }),
             }
           : factory.insp

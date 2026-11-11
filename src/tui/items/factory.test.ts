@@ -914,12 +914,17 @@ test('factoryHosts: a host on two lines, its slots and what runs there, then cpu
   // over the history (a poll each), hot, what runs there
   const panel = hostPanel(
     'box',
-    { r: fac.box, loads: { box: [sys(4, 8 * 2 ** 30), sys(12, 8 * 2 ** 30)] } },
+    { r: fac.box, loads: { box: [sys(4, 8 * 2 ** 30), sys(12, 8 * 2 ** 30)] }, now: 0 },
     () => undefined,
   ).map(txt)
   expect(panel[0]).toMatch(/^slots +host 1\/2 shared · p1 1\/1$/)
   expect(panel).toContainEqual(expect.stringMatching(/^CPU +8 × cpu$/))
   expect(panel).toContainEqual(expect.stringMatching(/^load \(1 · 5 · 15 min\) +12\.00 \/ 0\.00 \/ 0\.00$/))
+  // the load past its cores in warn
+  const load = hostPanel('box', { r: fac.box, loads: { box: [sys(12, 8 * 2 ** 30)] }, now: 0 }, () => undefined).find(
+    (l) => txt(l).startsWith('load'),
+  )!
+  expect(load.at(-1)).toEqual(['12.00 / 0.00 / 0.00', C.warn])
   expect(panel).toContainEqual(expect.stringMatching(/^memory +8\.0 GB available of 16\.0 GB$/))
   expect(panel).toContainEqual(expect.stringMatching(/^cpu 2t +▅█ ↑$/))
   expect(panel).toContainEqual(expect.stringMatching(/^mem 2t +/))
@@ -928,7 +933,7 @@ test('factoryHosts: a host on two lines, its slots and what runs there, then cpu
   )
   expect(panel.at(-1)).toMatch(/^runs here +DD-1 working$/)
   expect(
-    hostPanel('cool', { r: fac.cool }, () => undefined)
+    hostPanel('cool', { r: fac.cool, now: 0 }, () => undefined)
       .map(txt)
       .at(-1),
   ).toMatch(/^runs here +nothing$/)

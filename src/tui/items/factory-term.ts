@@ -49,7 +49,7 @@ import {
   PULSE_MS,
   pulsing,
   seriesOf,
-  systemRows,
+  systemFacts,
   trendOf,
 } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
@@ -582,7 +582,7 @@ export function factoryLog(
 // within its means, what runs there.
 export function hostPanel(
   h: string,
-  { r, loads = {} }: { r: Result<'factory.list'> | undefined; loads?: Loads },
+  { r, loads = {}, now }: { r: Result<'factory.list'> | undefined; loads?: Loads; now: number },
   findProject: (host: string, id: ProjectId) => Project | undefined,
 ): Cell[][] {
   const s = loads[h]?.at(-1),
@@ -609,8 +609,8 @@ export function hostPanel(
       : []),
     ...(s
       ? [
-          // its machine as the host popup's (systemRows), load over its minutes, memory as available
-          ...systemRows(s, Date.now(), true).map(([k, v]): [string, Cell[]] => [k, [[v, C.text]]]),
+          // its machine as the host popup's (systemFacts), its load warn past its cores, memory as available
+          ...systemFacts(s, now, true).map((f): [string, Cell[]] => [f.label, [[f.value, f.warn ? C.warn : C.text]]]),
           [
             t('factory.host.cpuSeries', { n: xs.cpu.length }),
             [[spark(xs.cpu, [0, 1]), loadOf(s).cpu.hot ? C.warn : C.ok], [' ', C.dim], trendCell(xs.cpu)],

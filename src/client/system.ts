@@ -10,32 +10,47 @@ function since(s: number) {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
 }
 
-// host.system as label/value rows, for the app's System section and the TUI's host popup; panel (/factory's host
-// panel): its load a / b / c, its memory as what is available of it.
-export function systemRows(s: HostSystem, now = Date.now(), panel = false): [string, string][] {
+// host.system as facts, each its key, its label and value; panel (/factory's host panel): its load a / b / c, its
+// memory as what is available of it. warn: the load past its cores.
+type SystemKey = 'host' | 'ip' | 'os' | 'cpu' | 'load' | 'mem' | 'uptime' | 'hostd'
+export function systemFacts(s: HostSystem, now = Date.now(), panel = false) {
   const used = s.memTotal - s.memAvailable
-  if (panel)
-    return systemRows(s, now).map(([k, v]): [string, string] =>
-      k === t('settings.sys.load')
-        ? [k, s.load.map((x) => x.toFixed(2)).join(' / ')]
-        : k === t('settings.sys.mem')
-          ? [t('factory.host.memory'), t('factory.host.available', { n: gb(s.memAvailable), of: gb(s.memTotal) })]
-          : [k, v],
-    )
-  return [
-    [t('settings.sys.host'), s.hostname],
-    ...s.ips.map(({ iface, address }): [string, string] => [`IP · ${iface}`, address]),
-    [t('settings.sys.os'), `${s.os} · ${s.arch} · ${s.kernel}`],
-    [t('settings.sys.cpu'), `${s.cpus} × ${s.cpuModel}`],
-    [
-      t('settings.sys.load'),
-      `${s.load.map((x) => x.toFixed(2)).join(' · ')}  (${Math.round((s.load[0] / s.cpus) * 100)}%)`,
-    ],
-    [t('settings.sys.mem'), `${gb(used)} / ${gb(s.memTotal)}  (${Math.round((used / s.memTotal) * 100)}%)`],
-    [t('settings.sys.uptime'), since(s.uptimeS)],
-    ['hostd', `${s.hostd.version} · pid ${s.hostd.pid} · ${since((now - s.hostd.startedAt) / 1000)}`],
+  const facts: { key: SystemKey; label: string; value: string; warn?: boolean }[] = [
+    { key: 'host', label: t('settings.sys.host'), value: s.hostname },
+    ...s.ips.map(({ iface, address }) => ({ key: 'ip' as const, label: `IP · ${iface}`, value: address })),
+    { key: 'os', label: t('settings.sys.os'), value: `${s.os} · ${s.arch} · ${s.kernel}` },
+    { key: 'cpu', label: t('settings.sys.cpu'), value: `${s.cpus} × ${s.cpuModel}` },
+    {
+      key: 'load',
+      label: t('settings.sys.load'),
+      value: panel
+        ? s.load.map((x) => x.toFixed(2)).join(' / ')
+        : `${s.load.map((x) => x.toFixed(2)).join(' · ')}  (${Math.round((s.load[0] / s.cpus) * 100)}%)`,
+      warn: s.load[0] > s.cpus,
+    },
+    panel
+      ? {
+          key: 'mem',
+          label: t('factory.host.memory'),
+          value: t('factory.host.available', { n: gb(s.memAvailable), of: gb(s.memTotal) }),
+        }
+      : {
+          key: 'mem',
+          label: t('settings.sys.mem'),
+          value: `${gb(used)} / ${gb(s.memTotal)}  (${Math.round((used / s.memTotal) * 100)}%)`,
+        },
+    { key: 'uptime', label: t('settings.sys.uptime'), value: since(s.uptimeS) },
+    {
+      key: 'hostd',
+      label: 'hostd',
+      value: `${s.hostd.version} · pid ${s.hostd.pid} · ${since((now - s.hostd.startedAt) / 1000)}`,
+    },
   ]
+  return facts
 }
+// host.system as label/value rows, for the app's System section and the TUI's host popup.
+export const systemRows = (s: HostSystem, now = Date.now()): [string, string][] =>
+  systemFacts(s, now).map((f) => [f.label, f.value])
 
 // A host's cpu and memory as the factory's host boards draw them: each a share (1 full), its text and whether it is
 // hot: the 1 min load past its cores, more than 90% of its memory taken.
