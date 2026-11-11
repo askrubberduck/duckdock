@@ -5075,7 +5075,7 @@ details.plan:not([open]) > summary::after {
   opacity: 0.35;
 }
 .fac-row.drop-ok {
-  box-shadow: 0 -2px 0 var(--border-strong);
+  border-style: dashed;
 }
 .fac-row .meta {
   min-width: 0;
@@ -5177,37 +5177,6 @@ details.plan:not([open]) > summary::after {
 }
 .fac-sec[data-sec="blocked"] .lbl {
   color: var(--err);
-}
-/* the backlog: a line a ticket under the line, dim */
-.fac-backlog {
-  display: flex;
-  flex-direction: column;
-}
-.fac-sech {
-  font: 500 var(--text-2xs)/1 var(--font-mono);
-  color: var(--fg-muted);
-  padding: var(--sp-3) var(--sp-3) var(--sp-2);
-  border-bottom: 1px solid var(--border);
-}
-.fac-blrow {
-  display: flex;
-  gap: var(--sp-3);
-  min-height: 0;
-  padding: var(--sp-1) var(--sp-3);
-  border: 0;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  background: none;
-  color: var(--fg-muted);
-  font-size: var(--text-sm);
-  text-align: left;
-  white-space: nowrap;
-}
-.fac-blrow .grow {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 /* a matter's rungs under its row (factory-parts.tsx Stages): decide's answers, the product's, the watch's */
 .fac-stages-in {
@@ -5479,15 +5448,6 @@ html.phone .fac-stages-in.strip {
     width: 0;
   }
 }
-/* a run just joined the release candidate: its rail draws up into the release row */
-.fac-relg > .fac-row.fac-joining::after {
-  animation: fac-rail 700ms var(--ease) backwards;
-}
-@keyframes fac-rail {
-  from {
-    clip-path: inset(100% 0 0 0);
-  }
-}
 /* a tag just cut: stamped on */
 .fac-tag b.enter {
   display: inline-block;
@@ -5546,8 +5506,7 @@ html.phone .fac-stages-in.strip {
 .fac-row.fac-flash {
   animation: flash 1.6s ease-out;
 }
-.fac-st.hu,
-.fac-rel.hu {
+.fac-st.hu {
   color: var(--accent-text);
   border-color: var(--accent);
   background: var(--accent-soft);
@@ -5881,44 +5840,6 @@ html.phone .fac-stages-in.strip {
 .fac-board.stop .fac-sign small {
   color: var(--fg-muted);
 }
-/* a project's release candidate: its runs joined and R1–R5; R5 (the human's sign-off) orange */
-.fac-rel-open {
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: inherit;
-}
-.fac-rel {
-  cursor: pointer;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sp-2);
-  margin: var(--sp-2) var(--sp-3);
-  padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--fg-muted);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  font: var(--text-xs) var(--font-mono);
-  transition:
-    color var(--dur) var(--ease),
-    border-color var(--dur) var(--ease),
-    background var(--dur) var(--ease);
-}
-.fac-rel .grow {
-  flex: 1;
-}
-/* its facts by id (R1 ✓ R2 ✗ …), the id faint; the last tags under it, dim */
-.fac-rel .fac-fact {
-  margin-left: var(--sp-2);
-}
-.fac-fid {
-  color: var(--fg-faint);
-  font-weight: 400;
-}
 .fac-tag {
   margin: 0 var(--sp-3) var(--sp-1);
   padding: 0 var(--sp-3);
@@ -5929,26 +5850,194 @@ html.phone .fac-stages-in.strip {
   color: var(--fg);
   font-weight: 500;
 }
-/* the candidate's runs: each a rail on its left, curving up into the release row; the rails of the cards below run on */
+/* a project's release candidate (factory-release.tsx): its card at the top of held, its joined runs' cards under
+   it, a line from each one's last station into its stamp */
 .fac-relg {
-  padding-left: 18px;
+  position: relative;
+  margin: 0 0 8px;
+  padding-right: 30px;
 }
-.fac-relg > .fac-row::after,
-.fac-relg > .fac-row:not(:last-child)::before {
-  content: "";
+.fac-relg > svg {
   position: absolute;
-  left: -12px;
-  top: -5px;
-  border-left: 2px solid var(--ok);
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 2;
 }
-.fac-relg > .fac-row::after {
-  height: calc(50% + 5px);
-  width: 10px;
-  border-bottom: 2px solid var(--ok);
-  border-bottom-left-radius: 6px;
+.fac-relg > svg path {
+  fill: none;
+  stroke: var(--fg-muted);
+  stroke-width: 1.25;
 }
-.fac-relg > .fac-row:not(:last-child)::before {
-  bottom: -5px;
+.fac-relg > svg path.enter {
+  stroke-dasharray: 600;
+  animation: fac-draw 700ms var(--ease) backwards;
+}
+@keyframes fac-draw {
+  from {
+    stroke-dashoffset: 600;
+  }
+}
+.fac-relrow {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--fg-muted);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  cursor: pointer;
+}
+.fac-relrow.hu {
+  border-color: var(--accent);
+}
+.fac-relrow .meta {
+  min-width: 0;
+  font-size: var(--text-xs);
+  line-height: 16px;
+}
+.fac-relrow .t1 {
+  display: flex;
+  gap: 6px;
+  align-items: baseline;
+  white-space: nowrap;
+}
+.fac-relrow .t1 .key {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: 600 var(--text-sm) var(--font-mono);
+  color: var(--fg);
+}
+.fac-relrow .t1 .kind,
+.fac-relrow .t2 {
+  color: var(--fg-faint);
+}
+.fac-relrow .t2 {
+  font: var(--text-2xs) var(--font-mono);
+}
+.fac-relrow .trk {
+  min-width: 0;
+}
+.fac-relrow .doing {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  font: var(--text-2xs)/15px var(--font-mono);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.fac-relrow .doing.need {
+  color: var(--accent-text);
+}
+.stamp {
+  padding: 2px 8px;
+  border: 1px solid var(--fg-muted);
+  border-radius: var(--r-sm);
+  font: 600 var(--text-xs) var(--font-mono);
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+/* a joined run's card: under its release, a little in */
+.fac-relg > .fac-row {
+  margin-left: 18px;
+}
+/* the backlog pool (factory-pool.tsx): its count, the newest chips dashed (a ticket sent back solid), how they came */
+.fac-pool {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin-bottom: 8px;
+  padding: 6px 10px;
+}
+.fac-pool .hd {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  width: 128px;
+  white-space: nowrap;
+}
+.fac-pool .hd .c {
+  font: 600 var(--text-sm) var(--font-mono);
+  color: var(--fg);
+}
+.fac-pool .chips {
+  display: flex;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.fac-pool .bk {
+  flex: none;
+  max-width: 200px;
+  min-height: 0;
+  display: inline-flex;
+  gap: 5px;
+  align-items: baseline;
+  padding: 2px 7px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-sm);
+  background: none;
+  font: var(--text-2xs)/16px var(--font-mono);
+  color: var(--fg-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: grab;
+}
+.fac-pool .bk b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.fac-pool .bk.back {
+  border-style: solid;
+}
+.fac-pool .bk .nr {
+  color: var(--err);
+}
+.fac-pool .bk.dragging {
+  opacity: 0.35;
+}
+.fac-pool .bk.more {
+  cursor: default;
+}
+.fac-pool .outs {
+  flex: none;
+  display: grid;
+  gap: 1px;
+  font: var(--text-2xs)/14px var(--font-mono);
+  color: var(--fg-muted);
+  text-align: right;
+}
+/* a chip dragged: where it drops last in a queue of its tracker's project */
+.fac-drop {
+  margin: 0 0 4px;
+  padding: 6px 10px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+  font: var(--text-2xs) var(--font-mono);
+  color: var(--fg-muted);
+}
+.fac-drop.over {
+  border-color: var(--ring);
+  color: var(--fg);
+}
+/* a drag over a queued card: the line where it drops, over its top half before it, its bottom half after */
+.fac-row.drop-before {
+  box-shadow: 0 -3px 0 -1px var(--ring);
+}
+.fac-row.drop-after {
+  box-shadow: 0 3px 0 -1px var(--ring);
 }
 /* Andon: a halted project's rows go grey; what needs you and the row's acts keep their colour (decisions go on) */
 .fac-row.andon:not(.need) > :not(.dots) {
@@ -7669,6 +7758,20 @@ html.phone .fac-hdr {
   flex-wrap: wrap;
   white-space: normal;
   row-gap: var(--sp-1);
+}
+/* the backlog pool and the release card: their parts stacked */
+html.phone .fac-pool {
+  flex-wrap: wrap;
+}
+html.phone .fac-pool .outs {
+  text-align: left;
+}
+html.phone .fac-relrow {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+html.phone .fac-relrow > .trk {
+  grid-column: 1 / -1;
+  grid-row: 2;
 }
 /* the line's cards: one column, its meta over its stations */
 html.phone .fac-row {

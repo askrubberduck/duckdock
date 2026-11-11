@@ -6,7 +6,6 @@ import { Fragment, type Dispatch, type SetStateAction, type JSX } from 'react'
 import { journal } from '../client/factory-log.ts'
 import {
   acceptable,
-  backlogOf,
   candidateOf,
   epicOf,
   escapable,
@@ -32,11 +31,10 @@ import {
 } from '../client/lane.ts'
 import { fmtTime } from '../client/look.ts'
 import { ageOf, FLASH_MS, MOTION_MS, STAMP_MS } from '../client/motion.ts'
-import { ago, state } from '../client/store.ts'
 import type { Loads } from '../client/system.ts'
-import { kindName, t } from '../i18n/index.ts'
+import { kindName, t, tn } from '../i18n/index.ts'
 import { RUNNING, type FactoryItem, type Project, type Result, type Session, type SessionId } from '../protocol.ts'
-import { hostBoard, releaseRow } from './factory-board.tsx'
+import { hostBoard } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { Inspect, ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
 import { Lessons } from './factory-lessons.tsx'
@@ -54,6 +52,8 @@ import {
   type FactoryProject,
 } from './factory-parts.tsx'
 import { Path } from './factory-path.tsx'
+import { backlogPool, chipOf, originOf } from './factory-pool.tsx'
+import { releaseGroup } from './factory-release.tsx'
 import type { Enqueue, FactoryView, Lists, SetUp } from './factory.tsx'
 import { Pips } from './lane.tsx'
 import { links } from './markdown.tsx'
@@ -73,7 +73,8 @@ export type LineModel = {
   answering: string
   bare: string
   escaping: { k: string; why: string }
-  drag: string // the queued row being dragged to a new place in its project's queue, its k
+  drag: string // what is dragged: a queued row to a new place in its project's queue, its k; a backlog chip (chipDrag)
+  over: { k: string; after: boolean } | null // the queued row a drag is over, and over which half (the drop line)
   ctx: { at: Anchor; items: MenuItems; k?: string } | null
   insp: string // the inspector open: a row's k, a release's rel:<host>/<project>; '' none
   shown: [string, Result<'factory.list'>][]
@@ -97,6 +98,7 @@ export type LineActions = {
   setBare: Dispatch<SetStateAction<string>>
   setEscaping: Dispatch<SetStateAction<{ k: string; why: string }>>
   setDrag: Dispatch<SetStateAction<string>>
+  setOver: Dispatch<SetStateAction<{ k: string; after: boolean } | null>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems; k?: string } | null>>
   setInsp: Dispatch<SetStateAction<string>>
   act: (p: Promise<unknown>) => Promise<void>
@@ -245,13 +247,17 @@ export const lineRow = (
   compact = false,
   depth = 0,
 ) => {
-  const { client, escaping, drag, ctx, insp, projects } = m,
-    { setDrag, setCtx, setInsp, act } = a
+  const { client, escaping, drag, over, ctx, insp, projects } = m,
+    { setDrag, setOver, setCtx, setInsp, act } = a
   const { k, open, items } = rowActs(p, i, m, a),
     pk = `${p.host}/${p.id}/`,
     queued = i.state === 'queued' && !i.blocked,
     dragged = drag.startsWith(pk) ? drag.slice(pk.length) : '',
-    target = queued && !!dragged && dragged !== i.key,
+    // a backlog chip: into a queue of a project of its tracker, its ticket not on this one's line
+    chip = chipOf(drag),
+    fits = !!chip && chip.origin === originOf(p) && !p.items.some((x) => x.key === chip.key && x.state !== 'dropped'),
+    target = queued && ((!!dragged && dragged !== i.key) || fits),
+    line = target && over?.k === k ? (over.after ? 'drop-after' : 'drop-before') : undefined,
     s = standing(i, p.items, p.config),
     link = linkOf(i.reason),
     stages = compact ? null : stagesOf(p.decisions, i)
@@ -269,10 +275,10 @@ export const lineRow = (
           depth > 0 && 'child',
           drag === k && 'dragging',
           target && 'drop-ok',
+          line,
           (open || ctx?.k === k || insp === k) && 'sel',
           p.halted && 'andon',
           ageOf('flash', k) < FLASH_MS && 'fac-flash',
-          ageOf('join', k) < STAMP_MS * 2 && 'fac-joining',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -298,16 +304,28 @@ export const lineRow = (
           e.dataTransfer.setData('text/x-dd-rank', k),
           setTimeout(() => setDrag(k)))
         }
-        onDragEnd={() => setDrag('')}
-        onDragOver={(e) => target && e.preventDefault()}
+        onDragEnd={() => (setDrag(''), setOver(null))}
+        // the drop line: over its top half, before it; its bottom half, after it
+        onDragOver={(e) => {
+          if (!target) return
+          e.preventDefault()
+          const r = e.currentTarget.getBoundingClientRect(),
+            after = e.clientY > r.top + r.height / 2
+          if (over?.k !== k || over.after !== after) setOver({ k, after })
+        }}
+        onDragLeave={(e) => over?.k === k && !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(null)}
         onDrop={(e) => {
           if (!target) return
           e.preventDefault()
-          setDrag('')
+          ;(setDrag(''), setOver(null))
           const r = e.currentTarget.getBoundingClientRect(),
             qs = queueIn(p.items, p.id).filter((x) => x.key !== dragged),
             before = e.clientY < r.top + r.height / 2 ? i.key : (qs[qs.indexOf(i) + 1]?.key ?? null)
-          void act(client.call(p.host, 'factory.rank', { project: p.id, key: dragged, before }))
+          void act(
+            chip
+              ? client.call(p.host, 'factory.enqueue', { project: p.id, key: chip.key, before })
+              : client.call(p.host, 'factory.rank', { project: p.id, key: dragged, before }),
+          )
         }}
         onMouseDown={(e) => e.button === 2 && e.preventDefault()}
         onContextMenu={(e) => (e.preventDefault(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items(), k }))}
@@ -418,7 +436,7 @@ export const lineRow = (
 // each project's numbers, lessons and log folded; the right column: the ways in, the done shelf, the legend.
 export const factoryLine = (m: LineModel, a: LineActions) => {
   const { client, pre, lists, err, tick, form, bare, ctx, insp, shown, loads, projects, candidates, first, stats } = m
-  const { openTicket, setUp, setTick, setCtx, setInsp, act, row } = a
+  const { setUp, setTick, setCtx, setInsp, act, row } = a
   const pOf = new Map<FactoryItem, FactoryProject>()
   for (const p of projects) for (const i of p.items) if (bare !== `${p.host}/${p.id}` || unowned(i)) pOf.set(i, p)
   const on = [...pOf.keys()],
@@ -431,6 +449,12 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
     lane = secs.flatMap((x) => x.rows),
     // each section's rows as drawn: a follow-up under its parent, in its parent's section (across, the TUI's)
     drawn = new Map(secs.map((x) => [x.lane, nestOf(x.rows, lane, true, true)])),
+    // a project's release candidate (its runs joined, or its sign-off waiting): a card at the top of held
+    groups = projects.filter((p) => rel.some((i) => pOf.get(i) === p) || p.signoff),
+    lanes =
+      groups.length && !secs.some((x) => x.lane === 'held')
+        ? [...secs, { lane: 'held' as const, rows: [], compact: false, note: undefined }]
+        : secs,
     shelf = shelfOf(on)
   const band = projects.some((p) => p.halted && ageOf('flash', `${p.host}/${p.id}`) < FLASH_MS)
   // the held section's note: each project's merge queue, named when the line shows more than one
@@ -489,25 +513,10 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
                 ))}
               </div>
             )}
-            {projects.map((p) => {
-              const runs = rel.filter((i) => pOf.get(i) === p)
-              return (
-                <Fragment key={`${p.host}/${p.id}`}>
-                  {releaseRow(p, client, act, () => setInsp(`rel:${p.host}/${p.id}`), insp === `rel:${p.host}/${p.id}`)}
-                  {runs.length > 0 && (
-                    <div
-                      className="fac-q fac-relg"
-                      data-joined={p.id}
-                    >
-                      {runs.map((i) => row(p, i))}
-                    </div>
-                  )}
-                </Fragment>
-              )
-            })}
+            {backlogPool(m, a)}
             {projects.length > 0 && (
               <div className="fac-q">
-                {secs.map((x) => (
+                {lanes.map((x) => (
                   <div
                     key={x.lane}
                     className="fac-lane"
@@ -521,7 +530,9 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
                           ? `${t(`factory.sec.${x.lane}`)} · ${t(`factory.secSub.${x.lane}`)}`
                           : t(`factory.sec.${x.lane}`)}
                       </span>
-                      <span className="n">{drawn.get(x.lane)!.length || ''}</span>
+                      <span className="n">
+                        {(drawn.get(x.lane) ?? []).length + (x.lane === 'held' ? rel.length : 0) || ''}
+                      </span>
                       {x.note && (
                         <span className="q">
                           {'· '}
@@ -531,43 +542,23 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
                         </span>
                       )}
                     </div>
-                    {drawn.get(x.lane)!.map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}
+                    {x.lane === 'held'
+                      && groups.map((p) =>
+                        releaseGroup(
+                          p,
+                          rel.filter((i) => pOf.get(i) === p).map((i) => row(p, i)),
+                          client,
+                          act,
+                          () => setInsp(`rel:${p.host}/${p.id}`),
+                          insp === `rel:${p.host}/${p.id}`,
+                        ),
+                      )}
+                    {(drawn.get(x.lane) ?? []).map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}
+                    {x.lane === 'queued' && dropZones(m, a)}
                   </div>
                 ))}
               </div>
             )}
-            {projects.map((p) => {
-              const origin = state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.origin,
-                tl = origin ? state.tickets.get(origin) : undefined,
-                backlog = backlogOf(tl?.tickets ?? [], p.items)
-              return (
-                backlog.of > 0 && (
-                  <div
-                    key={`${p.host}/${p.id}`}
-                    className="fac-backlog"
-                    data-backlog={p.id}
-                  >
-                    <div className="fac-sech">
-                      {projects.length > 1 && `${p.name} · `}
-                      {t('work.col.backlog')} · {t('factory.backlogOf', { of: backlog.of, n: backlog.rows.length })}
-                    </div>
-                    {backlog.rows.map((x) => (
-                      <button
-                        key={x.key}
-                        className="fac-blrow"
-                        data-key={x.key}
-                        disabled={!openTicket}
-                        onClick={() => openTicket?.(x.key)}
-                      >
-                        <span className="mono">{x.key}</span>
-                        <span className="grow">{x.title}</span>
-                        <span className="dim">{ago(Date.now() - Date.parse(x.createdAt ?? x.updatedAt))}</span>
-                      </button>
-                    ))}
-                  </div>
-                )
-              )
-            })}
             {projects.map((p) => (
               <details
                 key={`${p.host}/${p.id}`}
@@ -642,6 +633,24 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
               {t('factory.shelf')}
               {shelf.of ? ` · ${shelf.of}` : ''}
             </span>
+            {projects.flatMap((p) =>
+              (p.releases?.tags ?? []).map((x) => (
+                <div
+                  key={`${p.host}/${p.id}/${x.tag}`}
+                  className="sh rel"
+                  data-tag={x.tag}
+                  title={x.sha}
+                >
+                  {/* a tag just cut: stamped on (motion.ts tag) */}
+                  <span className={`key${ageOf('tag', `${p.host}/${p.id}/${x.tag}`) < STAMP_MS ? ' enter' : ''}`}>
+                    ● {t('factory.rel.tag', { tag: x.tag })}
+                  </span>
+                  <span className="o">
+                    {tn('factory.rel.tagged', x.n)} · {short(x.sha)}
+                  </span>
+                </div>
+              )),
+            )}
             {shelf.rows.map((i) => shelfRow(pOf.get(i)!, i, m, a))}
           </div>
           <div
@@ -698,6 +707,34 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
       )}
     </>
   )
+}
+
+// While a backlog chip is dragged: a zone at the foot of the queued section for each project of its tracker without
+// the ticket on its line, its queue empty or not: dropped there, last in that queue (factory.enqueue before null).
+function dropZones({ drag, over, projects, client }: LineModel, { setDrag, setOver, act }: LineActions) {
+  const chip = chipOf(drag)
+  if (!chip) return null
+  return projects
+    .filter((p) => originOf(p) === chip.origin && !p.items.some((x) => x.key === chip.key && x.state !== 'dropped'))
+    .map((p) => {
+      const k = `zone:${p.host}/${p.id}`
+      return (
+        <div
+          key={k}
+          className={`fac-drop${over?.k === k ? ' over' : ''}`}
+          data-drop={p.id}
+          onDragOver={(e) => (e.preventDefault(), over?.k !== k && setOver({ k, after: true }))}
+          onDragLeave={() => over?.k === k && setOver(null)}
+          onDrop={(e) => {
+            e.preventDefault()
+            ;(setDrag(''), setOver(null))
+            void act(client.call(p.host, 'factory.enqueue', { project: p.id, key: chip.key, before: null }))
+          }}
+        >
+          {t('factory.pool.dropInto', { key: chip.key, project: p.name })}
+        </div>
+      )
+    })
 }
 
 // A done shelf's line (shelfLine): its key, what it put out, how it ended; a click its inspector, its acts (a held

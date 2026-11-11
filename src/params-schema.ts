@@ -481,6 +481,7 @@ export const PARAMS = {
     ).optional(),
     agent: agent.optional(),
     model: chars(1, 200).optional(),
+    before: ticketKey.nullable().optional(), // its place in its project's queue: before this queued key, null last (factory.rank's)
   }),
   'factory.ready': P({ ...project, key: ticketKey }),
   'factory.list': P({ project: projectId.optional() }),

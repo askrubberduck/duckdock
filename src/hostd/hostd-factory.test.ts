@@ -7,6 +7,7 @@ import {
   canMove,
   type FactoryItem,
   type Project,
+  queueOf,
   type Session,
   type SessionEvent,
   type SettingsView,
@@ -539,4 +540,31 @@ test("the host's wip is its projects' shared places, taken in turn; the human's 
   expect((await item('ENG-3')).state).toBe('queued')
   await done(p.id, 'ENG-4')
   expect(await enqueue('ENG-4')).toMatchObject({ run: 2, rank: 4 })
+}, 30_000)
+
+// DD-138: a ticket dropped into its project's queue (factory.enqueue before): it goes there, the queue's other ranks
+// as factory.rank moves them; before a key that is not queued: refused, nothing enqueued; without: as before.
+test('enqueue before a queued key places it there; a key not queued is refused first; without it, its own rank', async () => {
+  const { c, p, enqueue, list, tk } = await line('hang')
+  await c.call('factory.halt', { project: p.id, on: true }) // the queue holds: nothing starts
+  for (const k of ['ENG-1', 'ENG-2', 'ENG-3']) await enqueue(k)
+  const order = async () => queueOf((await list()).items, (x) => x.createdAt).map((x) => x.key)
+  expect(await order()).toEqual(['ENG-1', 'ENG-2', 'ENG-3'])
+  expect(await enqueue('ENG-4', undefined, undefined, { before: 'eng-2' })).toMatchObject({
+    key: 'ENG-4',
+    state: 'queued',
+  })
+  expect(await order()).toEqual(['ENG-1', 'ENG-4', 'ENG-2', 'ENG-3'])
+  tk.put('ENG-5')
+  await expect(c.call('factory.enqueue', { project: p.id, key: 'ENG-5', before: 'ENG-9' })).rejects.toThrow(
+    'ENG-9 is not queued in this project',
+  )
+  expect((await list()).items.some((x) => x.key === 'ENG-5')).toBe(false)
+  // without before: its ticket's own rank (rankOf), as ENG-1's: after it, as put on, before the ranks moved up
+  const five = await enqueue('ENG-5')
+  expect(five.rank).toBe((await list()).items.find((x) => x.key === 'ENG-1')!.rank)
+  expect(await order()).toEqual(['ENG-1', 'ENG-5', 'ENG-4', 'ENG-2', 'ENG-3'])
+  // before null: last
+  await enqueue('ENG-6', undefined, undefined, { before: null })
+  expect((await order()).at(-1)).toBe('ENG-6')
 }, 30_000)

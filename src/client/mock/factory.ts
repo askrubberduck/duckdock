@@ -613,6 +613,19 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     'factory.enqueue': (host, p) => {
       if (!cx.call(host, 'settings.get', { project: p.project }).effective.factory)
         throw new Error('this project has no factory settings')
+      // before: hostd's, a queued key of this project checked first; each one queued goes before it (rerank)
+      const before = p.before === null ? null : p.before?.toUpperCase(),
+        queue = () =>
+          queueOf(
+            fItems.filter((x) => x.project === p.project),
+            (x) => x.createdAt,
+          )
+      if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
+      const place = (i: FactoryItem) => {
+        if (before === undefined || i.state !== 'queued' || i.blocked || i.key === before) return i
+        for (const x of rerank(queue(), i.key, before) ?? []) queue().find((y) => y.key === x.key)!.rank = x.rank
+        return i
+      }
       const v = mockView(p.key),
         open = v.children?.filter((x) => x.category === 'todo' || x.category === 'started')
       if (open) {
@@ -634,7 +647,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const old = fItems.find((i) => i.key === p.key)
       // at the gate: the human's go (hostd's put, gated)
       if (old && GATE.includes(old.state))
-        return (fMove(old, 'queued', 'by the human', 'the human'), { items: [old], skipped: [] })
+        return (fMove(old, 'queued', 'by the human', 'the human'), { items: [place(old)], skipped: [] })
       if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
       if (old?.report)
         throw new Error(
@@ -666,7 +679,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         by: 'the human',
         p: null,
       })
-      return { items: [i], skipped: [] }
+      return { items: [place(i)], skipped: [] }
     },
     'factory.resolve': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)

@@ -26,6 +26,8 @@ import {
   type TrackerArgs,
   type TrackerOp,
   reviewerNames,
+  queueOf,
+  rerank,
   type ProjectId,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
@@ -850,9 +852,22 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (!config(proj.id))
           throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`)
         const pick = p.agent ?? (p.model !== undefined ? (config(proj.id)!.agent ?? 'claude') : null) // the human's builder: over the kind's and the router's
-        const key = p.key.toUpperCase()
+        const key = p.key.toUpperCase(),
+          before = p.before === null ? null : p.before?.toUpperCase()
+        const queue = () => queueOf(store.queuedRanks(proj.id), (x) => x.created_at)
+        // before: a queued key of this project, checked first (nothing enqueued on a wrong one)
+        if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
         const v = await readTicket(proj.id, key)
-        return v.children?.length ? split(proj.id, v, p, pick) : { items: [put(proj.id, key, v, p, pick)], skipped: [] }
+        const out = v.children?.length
+          ? await split(proj.id, v, p, pick)
+          : { items: [put(proj.id, key, v, p, pick)], skipped: [] }
+        // each one that went to the queue, in order, before it, or last (one transaction a move, as factory.rank's)
+        if (before !== undefined)
+          for (const i of out.items.filter((x) => x.state === 'queued' && !x.blocked && x.key !== before)) {
+            const ranks = rerank(queue(), i.key, before)
+            if (ranks) raw.transaction(() => ranks.forEach((x) => store.setRank(proj.id, x.key, x.rank)))()
+          }
+        return before !== undefined ? { ...out, items: out.items.map((i) => mods().view(must(proj.id, i.key))) } : out
       },
       // The readiness card (protocol.ts factory.ready): each row's facts as readOf and put check them, from the ticket now.
       // E1 and E8 are facts too: an unread ticket is a row with them alone; no [factory]: the line shows the defaults.

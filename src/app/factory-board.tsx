@@ -1,37 +1,17 @@
 /** @jsxImportSource react */
 // Factory › Line: the Andon board (each host's wip slots by project, its CPU and memory, the providers out, the sign)
 // and a project's release row (its candidate's runs and the R1–R5 facts).
-import {
-  andon,
-  candidateFacts,
-  candidateOf,
-  factGlyph,
-  factRole,
-  type factsOf,
-  type LineStats,
-  needsHuman,
-  releaseLine,
-  short,
-} from '../client/lane.ts'
+import { andon, factGlyph, factRole, type factsOf, type LineStats, needsHuman } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { ageOf, STAMP_MS } from '../client/motion.ts'
 import { heldOf, hot, hotLine, LOAD_HISTORY, loadOf, type Loads, pulsing, seriesOf, trendOf } from '../client/system.ts'
-import { t, tn } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { RUNNING, type HostSystem, type Result } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
-import type { Client } from './modals.tsx'
 
-// A scale of facts (factGlyph): met ✓, the current ✋ (the human's) or ✗, ahead ·; each its id in its title, or before
-// it (ids: R1 ✓ R2 ✗ …), its colour factRole's (the TUI's too); lit: those that just changed (motion.ts litOf), a pop.
-export const Facts = ({
-  facts,
-  ids,
-  lit = [],
-}: {
-  facts: ReturnType<typeof factsOf>
-  ids?: boolean
-  lit?: number[]
-}) => (
+// A scale of facts (factGlyph): met ✓, the current ✋ (the human's) or ✗, ahead ·; each its id in its title, its
+// colour factRole's (the TUI's too); lit: those that just changed (motion.ts litOf), a pop.
+export const Facts = ({ facts, lit = [] }: { facts: ReturnType<typeof factsOf>; lit?: number[] }) => (
   <span className="fac-facts">
     {facts.map((f, n) => (
       <span
@@ -40,7 +20,6 @@ export const Facts = ({
         data-role={factRole(f)}
         title={f.id}
       >
-        {ids && <span className="fac-fid">{f.id} </span>}
         {factGlyph(f)}
       </span>
     ))}
@@ -256,83 +235,5 @@ export function hostBoard(
         <small>{a.sub}</small>
       </div>
     </div>
-  )
-}
-
-// A project's release line: its candidate (the merged runs that join it, drawn under it), the tag it gets, R1–R5
-// from their wait, then what it waits for; R5 (the human's sign-off) orange, its button here. A click or Enter opens
-// its inspector (open), its title a button for the keyboard. Under it the last tags, the tickets each shipped.
-export function releaseRow(
-  p: FactoryProject,
-  client: Client,
-  act: (p: Promise<unknown>) => Promise<void>,
-  open: () => void,
-  on: boolean, // its inspector open
-) {
-  const runs = candidateOf(p.items),
-    rl = p.releases,
-    tags = rl?.tags ?? []
-  if (!runs.length && !p.signoff && !tags.length) return null
-  const facts = candidateFacts(runs, p.signoff),
-    hu = facts.some((f) => f.id === 'R5' && f.mark === 'c'),
-    sha = rl?.sha ?? p.signoff,
-    line = releaseLine(runs[0]?.releaseWait)
-  return (
-    <>
-      {(runs.length > 0 || p.signoff) && (
-        <div
-          className={`fac-rel${hu ? ' hu' : ''}`}
-          data-release
-          role="group"
-          // its inspector's anchor: a press on the row while it is open closes it, it does not open it again
-          aria-haspopup="dialog"
-          aria-expanded={on}
-          onClick={(e) => !(e.target as Element).closest?.('button') && open()}
-        >
-          <button
-            className="fac-rel-open"
-            aria-haspopup="dialog"
-            aria-expanded={on}
-            onClick={open}
-          >
-            ◉ {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}
-          </button>
-          <span className="mono dim">{sha ? short(sha) : ''}</span>
-          <Facts
-            facts={facts}
-            ids
-          />
-          {line && (
-            <span
-              className="dim small"
-              title={runs[0]?.releaseWait ?? undefined}
-            >
-              {line === 'hold' ? t('factory.rel.hold') : line}
-            </span>
-          )}
-          <span className="grow" />
-          {p.signoff && (
-            <button
-              className="sm primary"
-              title={p.signoff}
-              onClick={() => act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }))}
-            >
-              {t('factory.signoff', { sha: short(p.signoff) })}
-            </button>
-          )}
-        </div>
-      )}
-      {tags.map((x) => (
-        <div
-          key={x.tag}
-          className="fac-tag"
-          data-tag={x.tag}
-        >
-          {/* a tag just cut: stamped on (motion.ts tag) */}●{' '}
-          <b className={ageOf('tag', `${p.host}/${p.id}/${x.tag}`) < STAMP_MS ? 'enter' : undefined}>{x.tag}</b>{' '}
-          <span title={x.sha}>{short(x.sha)}</span> · {tn('factory.rel.tagged', x.n)}
-        </div>
-      ))}
-    </>
   )
 }
