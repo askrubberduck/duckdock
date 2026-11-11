@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { mockOut } from '../client/mock.ts'
 import { appHarness, PREFS_DIR } from './app-harness.tsx'
 import { C } from './views.tsx'
 
@@ -22,7 +23,7 @@ async function line(o: { width?: number; labs?: string[] } = {}) {
 async function to(h: H, re: RegExp) {
   for (let i = 0; i < 30 && !re.test(await h.frame()); i++) await h.keys('Down')
   await h.until('its row picked', (s) => re.test(s))
-  await h.keys('Enter')
+  await h.keys('Enter', 'Enter')
 }
 // A choice's letter right after it opened is ignored (CONFIRM_DELAY): pressed then, nothing changes and no factory
 // action is called; then it counts. Only factory.* writes: the live demo's reads go on (pr.list after a turn's end,
@@ -45,7 +46,7 @@ test("/factory: a disputing item's row and a role-accepted one's", async () => {
     'the dispute and report rows',
     (s) => /ENG-167 .*needs you: disputes c2/.test(s) && /ENG-168 .*needs you: Accepted by architect/.test(s),
   )
-  await h.keys(...Array(5).fill('Down'), 'Enter') // past its needs-you header and four needing you
+  await h.keys(...Array(5).fill('Down'), 'Enter', 'Enter') // past its needs-you header and four needing you
   await h.until(
     "the dispute's facts",
     (s) =>
@@ -69,7 +70,7 @@ test("/factory: a disputing item's row and a role-accepted one's", async () => {
 // Its lab turned off elsewhere (the app writes the same prefs file): the open line, and a popup it opened, close.
 test('/factory closes once its lab is turned off elsewhere', async () => {
   const h = await line()
-  await h.keys('Down', 'Enter') // past its needs-you header
+  await h.keys('Down', 'Enter', 'Enter') // past its needs-you header
   await h.until('its question', (s) => s.includes('q Queue again · p To PR · d Drop'))
   writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ labs: [] }))
   await h.until('closed', (s) => !s.includes('q Queue again') && !/─ needs you/.test(s))
@@ -131,7 +132,7 @@ test("a ticket's f: the readiness card; p puts it on the line, open blockers alo
 test("/factory: a delivered research item's document with its untrusted note; a accepts it, back to the line", async () => {
   const h = await line()
   await h.until('the document', (s) => s.includes('needs you: Document delivered'))
-  await h.keys('Down', 'Down', 'Down', 'Enter') // past its needs-you header and two needing you
+  await h.keys('Down', 'Down', 'Down', 'Enter', 'Enter') // past its needs-you header and two needing you
   await h.until(
     'its document and verdicts',
     (s) =>
@@ -157,7 +158,7 @@ test('/factory on 90 columns: key, pips and spend whole, where it stands cut', a
 test('/factory: c on a queued item sets its class, back to its item', async () => {
   const h = await line()
   await h.until('the queued row', (s) => /ENG-162 .*queued · position 1/.test(s))
-  await h.keys(...Array(10).fill('Down'), 'Enter') // past the seven that need you or run, three headers
+  await h.keys(...Array(10).fill('Down'), 'Enter', 'Enter') // past the seven that need you or run, three headers
   await h.until('its ticket', (s) => s.includes('ENG-162: fix it') && s.includes('c Class: standard'))
   await pick(h, 'c', 'c Class: standard')
   await h.until(
@@ -197,7 +198,7 @@ test("/factory: a merged item's escaped defect, its reason typed, back to its it
 test('views: v with several views a chooser, its keys; esc closes it', async () => {
   const h = await line({ labs: ['factory', 'views'] })
   await h.until("ENG-160's views", (s) => /ENG-160 .*◆ floorplan  ◌ graphify/.test(s))
-  await h.keys('Down', 'Enter') // past its needs-you header: ENG-161, no view built yet
+  await h.keys('Down', 'Enter', 'Enter') // past its needs-you header: ENG-161, no view built yet
   await h.until('its popup', (s) => s.includes('v view'))
   h.later(400)
   await h.keys('v')
@@ -264,7 +265,7 @@ test('/factory on 100 columns: the frame, the prompt and numbers, the line box o
       && row(s, /│ +cpu ▕/)
       && row(s, /│provider all up +merge queue 1 ENG-160 +release v0\.4\.13 candidate · 1 joined/)
       && row(s, /│reviewers — +backlog 4 · blocked 1 +no auto rule/)
-      && row(s, /┌─ runs ─+ type to filter · ↑↓ move · shift\+↑↓ reorder the queue · enter run · [^─]*… ─┐/)
+      && row(s, /┌─ runs ─+ j\/k ↑↓ move · shift\+↑↓ reorder the queue · enter inspect · [^─]*… ─┐/)
       && row(s, /└─+ 1–\d+ of \d+ ─┘/)
       && row(s, /┌─ log ─+ moves · questions · decisions · merge · release ─┐/)
       && !s.includes('what the marks mean')
@@ -312,69 +313,64 @@ test('/factory on 200 columns: the runs, beside them the line box, the log and t
       && row(s, /┌─ what the marks mean ─+┐/)
       && row(s, /│● ◉ ! ● ◐ ○ +stage pips: done, current, waits for you, failed,│/)
       && row(s, /│ {13}held, ahead · in · build · check · reviewers · +│/) // wrapped, not cut
-      && row(s, /│type to filter {2}↑↓ move {2}shift\+↑↓ reorder the queue {2}enter run│/)
-      && row(s, /│esc back +│/)
+      && row(s, /│j\/k ↑↓ move {2}shift\+↑↓ reorder the queue {2}enter inspect {2}→ read│/)
+      && row(s, /│R resume providers {2}esc back +│/)
     )
   })
 })
 
-// DD-125: i (its filter empty) swaps the hosts for the selected row's inspector beside the list at 172+, and back; below
-// 172 it is a popup over the list, esc closes it and the line stays; typed into a filter, i is a letter.
-test("/factory: i the selected row's inspector, beside the list or over it; in a filter a letter", async () => {
+// DD-125, DD-142: enter on a ticket's row (or i) its inspector, a panel centred over the screen, esc on its title; enter
+// again its row's actions; i or esc closes it. Below 100 a popup over the list. No filter here: letters are keys.
+test("/factory: enter or i the selected row's inspector, a centred panel; enter again its actions; no filter", async () => {
   const wide = await line({ width: 230 })
   await wide.until('the line box beside', (s) => s.includes('line · host slots'))
-  await wide.keys('Down') // past its needs-you header
-  await wide.type('i')
+  await wide.keys('j') // past its needs-you header
+  await wide.keys('Enter')
   await wide.until(
-    'the inspector in their place',
-    (s) => !s.includes('line · host slots') && /│why +/.test(s) && /│path +/.test(s) && s.includes('i or esc close'),
+    'the inspector over the screen',
+    (s) =>
+      /┌─ ENG-161 · fix it ─+ esc ─┐/.test(s)
+      && /│ why +/.test(s)
+      && /│ path +/.test(s)
+      && s.includes('enter its actions')
+      && s.includes('line · host slots'), // the column stays under it
   )
-  await wide.type('i')
-  await wide.until('the line box again', (s) => s.includes('line · host slots') && !/│why +/.test(s))
-  // on, then ↑ to the needs-you header: none shown, the hosts back; esc goes back, as with none open
-  await wide.type('i')
-  await wide.until('it again', (s) => /│why +/.test(s))
-  await wide.keys('Up')
-  await wide.until('on the header', (s) => s.includes('line · host slots') && !/│why +/.test(s))
+  await wide.keys('Enter')
+  await wide.until('its actions', (s) => s.includes('q Queue again · p To PR · d Drop'))
   await wide.keys('Escape')
-  await wide.until('back from the line', (s) => !/─ needs you/.test(s))
   const h = await line({ width: 140 })
   await h.type('i') // its needs-you header: no item, nothing to inspect
-  expect(await h.settled()).toContain('type to filter · ↑↓ move')
-  await h.keys('Down')
+  expect(await h.settled()).not.toContain('esc ─┐')
+  await h.keys('j')
   await h.type('i')
-  await h.until('its popup', (s) => s.includes('Inspector · ') && /│why +/.test(s) && s.includes('i or esc close'))
-  await h.keys('Escape')
-  await h.until('the line', (s) => !s.includes('Inspector · ') && /─ needs you/.test(s))
-  await h.type('xi')
-  await h.until('filtered', (s) => s.includes('xi'))
-  expect(await h.frame()).not.toContain('Inspector · ')
-  // open, then a filter typed: it closes with it, and stays closed once the filter is gone
-  await h.keys('BSpace', 'BSpace', 'Down')
+  await h.until('its panel', (s) => /ENG-161 · fix it ─+ esc ─┐/.test(s))
   await h.type('i')
-  await h.until('its popup again', (s) => s.includes('Inspector · '))
-  await h.type('x')
-  await h.until('closed by the filter', (s) => !s.includes('Inspector · ') && s.includes('type to filter · ↑↓ move'))
-  await h.keys('BSpace', 'Down')
-  expect(await h.settled()).not.toContain('Inspector · ')
+  await h.until('closed', (s) => !/ENG-161 · fix it ─+ esc/.test(s))
+  // k moves back up; letters are keys, never a filter
+  await h.keys('k')
+  await h.type('xyz')
+  expect(await h.settled()).not.toContain('xyz')
+  const small = await line({ width: 90 })
+  await small.keys('Down', 'Enter')
+  await small.until('its popup', (s) => s.includes('Inspector · ') && /│why +/.test(s))
 })
 
-// DD-129: L (its filter empty) the legend, the whole column at 172+, else a popup over the list; L again hides it.
-test('/factory: L the legend, beside the list or over it, and back', async () => {
+// DD-129: L the legend, a panel centred over the screen (at 172+ it shows in its column too), else a popup over the
+// list; L again hides it.
+test('/factory: L the legend, over the screen or the list, and back', async () => {
   const wide = await line({ width: 230 })
   await wide.until('the line box beside', (s) => s.includes('line · host slots'))
   await wide.type('L')
   await wide.until(
-    'the legend in their place',
+    'the legend over it',
     (s) =>
-      !s.includes('line · host slots')
-      && s.includes('What the marks mean')
-      && /│● ◉ ! ● ◐ ○ +stage pips/.test(s)
-      && /│↺ ↺ ↺ +a step again/.test(s)
+      /┌─ What the marks mean ─+ esc ─┐/.test(s)
+      && /│ ● ◉ ! ● ◐ ○ +stage pips/.test(s)
+      && /│ ↺ ↺ ↺ +a step again/.test(s)
       && s.includes('L or esc close'),
   )
   await wide.type('L')
-  await wide.until('the line box again', (s) => s.includes('line · host slots') && !s.includes('What the marks mean'))
+  await wide.until('the line box again', (s) => !s.includes('What the marks mean'))
   const h = await line({ width: 90 })
   await h.type('L')
   await h.until('its popup', (s) => s.includes('What the marks mean') && /⛔ +blocked on another ticket/.test(s))
@@ -382,30 +378,50 @@ test('/factory: L the legend, beside the list or over it, and back', async () =>
   await h.until('the line', (s) => !s.includes('What the marks mean') && /─ needs you/.test(s))
 })
 
-// DD-119, DD-140: A halts the whole line (each project of each connected host), R resumes it; stopped, the frame is red,
-// the status row says halted and the andon's row is the red band: who, when and what the halt holds.
-test('/factory: A halts the whole line, R resumes it; stopped, a red frame and the band', async () => {
-  const h = await line({ width: 100 })
-  await h.until('running', (s) => /● running │\n│─+│/.test(s))
-  const red = async () =>
-    (await h.spans()).lines[0]!.spans.some((c) => c.fg.toInts().slice(0, 3).join() === hex(C.err).join()) // the top border
-  expect(await red()).toBe(false)
-  const halts = () => h.calls.filter(([, m]) => m === 'factory.halt')
-  const all = (on: boolean): [string, string, unknown][] => [
-    ['local', 'factory.halt', { project: 'p1', on }],
-    ['server-1', 'factory.halt', { project: 'p2', on }],
-  ]
-  await h.type('A')
-  await h.until('the band', (s) => /■ halted │\n│ ■ LINE STOPPED by you \d\d:\d\d — no new starts/.test(s))
-  expect(halts()).toEqual(all(true)) // each project of each host
-  expect(await red()).toBe(true)
-  await h.type('R')
-  await h.until('running again', (s) => !s.includes('LINE STOPPED') && /● running │/.test(s))
-  expect(halts().slice(2)).toEqual(all(false))
-  expect(await red()).toBe(false)
-  // A filter typed: A and R are its letters
-  await h.type('xAR')
-  await h.until('filtered', (s) => s.includes('xAR'))
-  expect(halts()).toHaveLength(4)
+// DD-119, DD-140, DD-142: A halts the whole line (each project of each connected host), A again resumes it; stopped,
+// the frame is red, the status row says halted and the andon's row is the red band: who, when and what the halt holds.
+// R brings the out providers back (factory.providerResume).
+test('/factory: A halts and resumes the whole line; stopped, a red frame and the band; R resumes a provider', async () => {
+  mockOut.push({
+    host: 'local',
+    out: { key: 'claude:me', agent: 'claude', account: 'me', until: Date.now() + 600_000, reason: '529', waits: 1 },
+  })
+  try {
+    const h = await line({ width: 100 })
+    await h.until('the provider out', (s) => s.includes('⚠ claude me out on local until'))
+    const red = async () =>
+      (await h.spans()).lines[0]!.spans.some((c) => c.fg.toInts().slice(0, 3).join() === hex(C.err).join()) // the top border
+    expect(await red()).toBe(false)
+    const halts = () => h.calls.filter(([, m]) => m === 'factory.halt')
+    const all = (on: boolean): [string, string, unknown][] => [
+      ['local', 'factory.halt', { project: 'p1', on }],
+      ['server-1', 'factory.halt', { project: 'p2', on }],
+    ]
+    await h.type('A')
+    await h.until('the band', (s) => /■ halted │\n│ ■ LINE STOPPED by you \d\d:\d\d — no new starts/.test(s))
+    expect(halts()).toEqual(all(true)) // each project of each host
+    expect(await red()).toBe(true)
+    await h.type('A')
+    await h.until('running again', (s) => !s.includes('LINE STOPPED') && /● running │/.test(s))
+    expect(halts().slice(2)).toEqual(all(false))
+    expect(await red()).toBe(false)
+    await h.type('R')
+    await h.until('the provider back', (s) => !s.includes('⚠ claude me out'))
+    expect(h.calls.filter(([, m]) => m === 'factory.providerResume')).toEqual([
+      ['local', 'factory.providerResume', { key: 'claude:me' }],
+    ])
+  } finally {
+    mockOut.length = 0
+  }
+})
+
+// DD-142: a host's row in the line box opens its panel (as H), centred over the screen, its rows as the design.
+test("/factory: H a host's panel, centred over the screen, esc on its title", async () => {
+  const h = await line({ width: 140 })
+  await h.type('H')
+  await h.until(
+    'its panel',
+    (s) => /┌─ local ─+ esc ─┐/.test(s) && /│ slots +host 4\/– shared · demo 4\/1/.test(s), // its machine's rows: factory.test.ts hostPanel
+  )
 })
 const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))

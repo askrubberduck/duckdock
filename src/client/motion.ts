@@ -5,14 +5,27 @@
 import { ttlCache } from '../cache.ts'
 import type { FactoryItem, ProjectId, Result } from '../protocol.ts'
 import { RUNNING } from '../protocol.ts'
+import { eventId, logId } from './factory-log.ts'
 import { candidateOf, critsOf, factsOf, MERGE_FACTS, RELEASE_FACTS, standing } from './lane.ts'
 
 // step: its state or run changed (the newest station enters, the TUI types it); flash: a verdict, an acceptance, a
 // question, a stop (it leaves running for the human), a project's line halted; beam: its station's scale (criteria,
 // merge or release facts) changed, lit the glyphs that did; decide: a decision came for its run; arrive: on the line,
 // not on the last read; drop: dropped; join: joined the release candidate; probe: a provider out failed a probe again;
-// tag: a release tagged; doing: where it stands said otherwise.
-export type Motion = 'step' | 'flash' | 'beam' | 'decide' | 'arrive' | 'drop' | 'join' | 'probe' | 'tag' | 'doing'
+// tag: a release tagged; doing: where it stands said otherwise; log: a journal line (factory-log.ts journal, its id)
+// new to this read.
+export type Motion =
+  | 'step'
+  | 'flash'
+  | 'beam'
+  | 'decide'
+  | 'arrive'
+  | 'drop'
+  | 'join'
+  | 'probe'
+  | 'tag'
+  | 'doing'
+  | 'log'
 export const MOTION_MS = 2000 // the longest any motion is drawn
 export const FLASH_MS = 1600
 export const STAMP_MS = 400 // the app's: a class while this new, a later render drops it (its CSS runs once)
@@ -35,6 +48,7 @@ const scaleOf = (i: FactoryItem): string[] =>
         : []
 
 type List = Pick<Result<'factory.list'>, 'items' | 'halted' | 'decisions' | 'providers' | 'releases' | 'configured'>
+  & Partial<Pick<Result<'factory.list'>, 'log' | 'events'>>
 export function noteMotion(host: string, prev: List | undefined, next: List, now = Date.now()) {
   if (!prev) return
   const note = (m: Motion, k: string, lit: number[] = []) => marks.set(`${m}:${k}`, lit, now)
@@ -71,6 +85,9 @@ export function noteMotion(host: string, prev: List | undefined, next: List, now
   for (const p of Object.keys(next.halted)) if (!(p in prev.halted)) note('flash', `${host}/${p}`)
   const waits = new Map(prev.providers.map((x) => [x.key, x.waits]))
   for (const x of next.providers) if ((waits.get(x.key) ?? Infinity) < x.waits) note('probe', `${host}/${x.key}`)
+  const read = new Set([...(prev.log ?? []).map(logId), ...(prev.events ?? []).map(eventId)])
+  for (const id of [...(next.log ?? []).map(logId), ...(next.events ?? []).map(eventId)])
+    if (!read.has(id)) note('log', `${host}/${id}`)
   for (const [p, r] of Object.entries(next.releases)) {
     const had = new Set((prev.releases[p as ProjectId]?.tags ?? []).map((x) => x.tag))
     for (const x of r?.tags ?? []) if (!had.has(x.tag)) note('tag', `${host}/${p}/${x.tag}`)

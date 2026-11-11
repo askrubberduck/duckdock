@@ -23,7 +23,8 @@ type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' |
   & Pick<ChatForm, 'defaultWs' | 'formFields' | 'formPrompt' | 'submitForm'>
   & Pick<Slash, 'slashKey'> & {
     call: Client['call']
-    haltLine: (on: boolean) => unknown
+    toggleLine: () => unknown // /factory's A: the line halted, or resumed when stopped
+    resumeProviders: () => unknown // /factory's R: its out providers back
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
   }
@@ -41,8 +42,9 @@ export function popKeys(m: PopKeysModel) {
     focusOn,
     formFields,
     formPrompt,
-    haltLine,
     lines,
+    resumeProviders,
+    toggleLine,
     listed,
     menuItems,
     mode,
@@ -96,6 +98,9 @@ export function popKeys(m: PopKeysModel) {
         it = items[at]
       const r = pop.kind === 'add' ? listed(pop) : undefined,
         up = r && parentDir(r.path, r.home)
+      // /factory: its letters are its keys (no filter typed here): j/k move, enter inspects a ticket's row
+      const fac = pop.kind === 'factory',
+        dir = id === 'down' || (fac && k.sequence === 'j') ? 1 : id === 'up' || (fac && k.sequence === 'k') ? -1 : 0
       if (id === 'escape')
         pop.hostP || pop.legend
           ? setPop({ ...pop, hostP: undefined, legend: undefined })
@@ -103,8 +108,8 @@ export function popKeys(m: PopKeysModel) {
             ? setPop({ ...pop, insp: undefined })
             : popBack(pop) // one shown: it closes
       else if (k.shift && it?.shift && (id === 'down' || id === 'up')) it.shift(id === 'up' ? -1 : 1)
-      else if (id === 'down' || id === 'up') {
-        const idx = Math.max(0, Math.min(items.length - 1, at + (id === 'up' ? -1 : 1)))
+      else if (dir) {
+        const idx = Math.max(0, Math.min(items.length - 1, at + dir))
         setPop({ ...pop, idx, sel: items[idx]?.id })
       } else if (pop.kind === 'add' && id === 'return') it ? it.run?.() : listed(pop) && addProject(pop) // a typed path nothing matched
       else if ((pop.kind === 'add' || pop.kind === 'tickets') && id === 'tab') it?.add?.()
@@ -113,18 +118,22 @@ export function popKeys(m: PopKeysModel) {
         const idx = items.findIndex((x, n) => n > at && x.id?.startsWith('group/'))
         if (idx >= 0) setPop({ ...pop, idx, sel: items[idx]!.id })
       } else if (pop.kind === 'views' && k.sequence === 'R') (setPop(pop.back ?? null), it?.add?.())
-      else if (pop.kind === 'factory' && !pop.q && (k.sequence === 'A' || k.sequence === 'R'))
-        haltLine(k.sequence === 'A') // the whole line; while a filter is typed, the filter's letters
-      else if (pop.kind === 'factory' && !pop.q && k.sequence === 'i')
+      else if (fac && k.sequence === 'A') toggleLine()
+      else if (fac && k.sequence === 'R') resumeProviders()
+      // a ticket's row: enter its inspector, enter again its actions (the row's choice)
+      else if (fac && id === 'return' && it?.insp && !pop.insp)
+        setPop({ ...pop, insp: true, hostP: undefined, legend: undefined, sel: it.id })
+      else if (fac && k.sequence === 'i')
         // the selected row's inspector (an item's row: its id the one it follows), and back
         (pop.insp || it?.insp)
           && setPop({ ...pop, insp: pop.insp ? undefined : true, hostP: undefined, legend: undefined, sel: it?.id })
-      else if (pop.kind === 'factory' && !pop.q && k.sequence === 'H') {
+      else if (fac && k.sequence === 'H') {
         // the selected row's host's panel (a row's id starts with its host), else the first host's; and back
-        const host = it?.id?.split('/')[0] ?? connectedHosts()[0]
+        const row = it?.id?.split('/')[0],
+          host = row && connectedHosts().includes(row) ? row : connectedHosts()[0] // a section's row: the first's
         if (pop.hostP || host)
           setPop({ ...pop, hostP: pop.hostP ? undefined : host, insp: undefined, legend: undefined })
-      } else if (pop.kind === 'factory' && !pop.q && k.sequence === 'L')
+      } else if (fac && k.sequence === 'L')
         // the legend, and back
         setPop({ ...pop, legend: pop.legend ? undefined : true, insp: undefined, hostP: undefined })
       else if (pop.kind === 'add' && id === 'backspace' && !pathParts(pop.q).tail && up)
@@ -141,7 +150,8 @@ export function popKeys(m: PopKeysModel) {
         } finally {
           opener.current = null
         }
-      } else if (id === 'backspace')
+      } else if (fac) return true // no filter here
+      else if (id === 'backspace')
         setPop((m) => (m?.k === 'menu' ? { ...m, q: m.q.slice(0, -1), idx: 0, sel: undefined, insp: undefined } : m))
       // Functional: keys typed in one burst arrive before the next render.
       else if (k.sequence.length === 1 && k.sequence >= ' ' && !k.ctrl && !k.meta)

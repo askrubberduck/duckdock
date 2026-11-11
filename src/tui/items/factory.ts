@@ -56,7 +56,7 @@ import { statePip } from '../cards.tsx'
 import { cut, width } from '../keys.ts'
 import { writesDoc } from '../lane.ts'
 import { C } from '../views.tsx'
-import { factCells, type PathAt, pathSegs, segW, stageSegs, termPanel } from './factory-term.ts'
+import { cutCells, factCells, type PathAt, pathSegs, segW, stageSegs, termPanel } from './factory-term.ts'
 import type { Item, Pop, Run, Cell, SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
@@ -183,25 +183,39 @@ export function factoryItems(
                       ...(sha ? [[`${short(sha)} `, C.dim] satisfies Cell] : []),
                       ['· ', C.faint],
                       ...factCells(candidateFacts(runs, so), true),
+                      // the human's sign-off a badge; all held, ok, its recipe running (a spinner: it ends)
                       ...(so
-                        ? [
-                            ['  ', C.text] satisfies Cell,
-                            [t('factory.signoff', { sha: short(so) }), C.accentText, 'b'] satisfies Cell,
-                          ]
-                        : wait
-                          ? [[`  ${wait === 'hold' ? t('factory.rel.hold') : wait}`, C.dim] satisfies Cell]
-                          : []),
+                        ? ([
+                            ['  ', C.text],
+                            [' ! ', C.accent, 'rev'],
+                            [` ${t('factory.rel.youSignOff', { sha: short(so) })}`, C.accentText, 'b'],
+                          ] satisfies Cell[])
+                        : wait === 'hold'
+                          ? ([[`  ${t('factory.rel.hold')}`, C.ok], [' ', C.dim], 'spin'] satisfies Cell[])
+                          : wait
+                            ? [[`  ${wait}`, C.dim] satisfies Cell]
+                            : []),
                     ],
                   ],
                 },
               ]
             : []
+        // the last tags: ● the tag tagged, its sha and how many tickets shipped, merged's colour
         const tags: Item[] = (rl?.tags ?? []).map((x) => ({
           id: `${host}/${id}/tag/${x.tag}`,
           left: `  ● ${x.tag} ${short(x.sha)} · ${tn('factory.rel.tagged', x.n)}`,
           right: '',
           fg: C.dim,
           keep: true,
+          ...(mid && {
+            lines: [
+              [
+                ['● ', C['gh-done'], 'b'],
+                [t('factory.rel.tag', { tag: x.tag }), C['gh-done'], 'b'],
+                [` ${short(x.sha)} · ${tn('factory.rel.tagged', x.n)}`, C.faint],
+              ],
+            ],
+          }),
         }))
         // shift+↑↓ on a queued row: past its neighbour in the project's queue (factory.rank).
         const shift = (i: FactoryItem, d: -1 | 1) => {
@@ -454,12 +468,22 @@ export function factoryItems(
             mergeAt: (r.mergeQueue[id] ?? []).indexOf(i.key) + 1,
             ...(hw && { held: t('factory.term.st.held', { left: Math.ceil(hw.left / 86_400_000), days: hw.days }) }),
             fg: kf,
+            stopped: !!halt,
           }
           // below 100: one line (left, right)
           const lines: Cell[][] | undefined = !mid
             ? undefined
             : join !== undefined
-              ? [[...lead, ...pathSegs(i, r.log, true, room - segW(lead), false, now, typeAt, at)]]
+              ? [
+                  cutCells(
+                    [
+                      ...lead,
+                      ...pathSegs(i, r.log, true, room - segW(lead), false, now, typeAt, { ...at, last: 6 }),
+                      [`   ${st.text}`, C.faint],
+                    ],
+                    room,
+                  ),
+                ]
               : [
                   [...lead, ...pathSegs(i, r.log, !wide, room - segW(lead), true, now, typeAt, at)],
                   [

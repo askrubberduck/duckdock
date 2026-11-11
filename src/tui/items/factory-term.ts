@@ -38,6 +38,7 @@ import {
   REWORK_ROLE,
   WAIT_GLYPH,
 } from '../../client/look.ts'
+import { ageOf } from '../../client/motion.ts'
 import { state } from '../../client/store.ts'
 import {
   heldOf,
@@ -48,7 +49,7 @@ import {
   PULSE_MS,
   pulsing,
   seriesOf,
-  systemRows,
+  systemFacts,
   trendOf,
 } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
@@ -56,9 +57,9 @@ import { asProjectId } from '../../ids.ts'
 import {
   type AgentKind,
   decidePass,
-  RUNNING,
   watchPass,
   type FactorySettings,
+  RUNNING,
   type FactoryItem,
   type FactoryLog,
   type Project,
@@ -67,7 +68,7 @@ import {
 } from '../../protocol.ts'
 import { cut, cutStart, width } from '../keys.ts'
 import { C } from '../views.tsx'
-import type { Cell } from './pop.ts'
+import { type Cell, FILL_MS, LOG_CPS } from './pop.ts'
 
 // The Terminal view (screen/factory.tsx lays it out): from 100 columns a ticket takes two lines (its path in cells, then
 // where it stands); from 172 (wide) the line box, the log and the legend sit in a column beside the runs, termPanel wide.
@@ -82,6 +83,7 @@ export const frameTitle = (left: string, right: string, w: number) => {
   return r ? `${l}${'─'.repeat(w - 4 - width(l) - width(r))}${r}` : cut(l, Math.max(1, w - 4))
 }
 type Lists = Record<string, Result<'factory.list'>>
+const SPIN_STILL = '⠿' // a stopped line's spinner: one frame, no tick
 // A line of cells cut to w columns: the cell that does not fit ends in … and the rest go.
 export const cutCells = (l: Cell[], w: number): Cell[] => {
   let room = w
@@ -111,7 +113,17 @@ export const factCells = (facts: ReturnType<typeof factsOf>, ids = false, fg: st
 // Where a path stands, past its steps (the row's builder knows them): live, the gate's rung deciding now (product,
 // watch); queue, the queue step's place (#1 in the project, or ⛔ its open blockers); host, a check's; mergeAt, its
 // place in the merge queue (0: none); held, a merged one's window (held 3d/7d); fg, the row's colour.
-export type PathAt = { live?: string; queue?: Cell; host?: string; mergeAt?: number; held?: string; fg?: string }
+// stopped: its line is (its spinner dims); last: only its last steps (a release run's rail row).
+export type PathAt = {
+  live?: string
+  queue?: Cell
+  host?: string
+  mergeAt?: number
+  held?: string
+  fg?: string
+  stopped?: boolean
+  last?: number
+}
 // A criterion's glyph on the path: ahead · (the app's ○ is its own).
 const critCell = (m: keyof typeof CRITERION_LOOK): Cell =>
   m === 'none' ? ['·', C.faint] : [CRITERION_LOOK[m].glyph, C[CRITERION_LOOK[m].role]]
@@ -163,7 +175,8 @@ export function pathSegs(
     v?: Record<string, string | number>,
   ) => t(`factory.term.st.${k}`, v)
   const needs = needsHuman(i),
-    w = nowOf(i, at)
+    w = nowOf(i, at),
+    spin: Cell = o.stopped ? [SPIN_STILL, C.dim] : 'spin' // the line stopped: it finishes, its spinner dim and still
   const who: Cell[] = !w
     ? []
     : w.mark === 'wait'
@@ -173,7 +186,7 @@ export function pathSegs(
         : [
             ...(w.fallback ? [[` ${t('factory.fallback', { agent: w.fallback })}`, C.warn] satisfies Cell] : []),
             [' ', C.dim],
-            'spin',
+            spin,
           ]
   const badge = (x: string): Cell[] => [
     [' ! ', C.accent, 'rev'],
@@ -189,10 +202,7 @@ export function pathSegs(
         return [[`○ ${t(`factory.ways.${src}`)}`, C.dim]]
       case 'gate':
         return now
-          ? [
-              [word('gate'), C.text],
-              ...(o.live ? ([[' ', C.dim], 'spin', [` ${o.live}`, C.dim]] satisfies Cell[]) : []),
-            ]
+          ? [[word('gate'), C.text], ...(o.live ? ([[' ', C.dim], spin, [` ${o.live}`, C.dim]] satisfies Cell[]) : [])]
           : [
               [pathText({ ...s, cls: undefined }, () => word('gate')), fg], // its class after, in its colour
               ...(s.cls
@@ -211,7 +221,7 @@ export function pathSegs(
       case 'check':
         return [
           [word('check'), fg],
-          ...(now ? ([[' ', C.dim], 'spin', [` → ${o.host ?? ''}`, C.faint]] satisfies Cell[]) : []),
+          ...(now ? ([[' ', C.dim], spin, [` → ${o.host ?? ''}`, C.faint]] satisfies Cell[]) : []),
         ]
       case 'reviewers': {
         const crits = critsOf(i.prompt, i.verdict).map((c) => critCell(c.mark))
@@ -310,70 +320,144 @@ export function pathSegs(
     ...(skip ? ([...(keep ? [sep] : []), ['…', C.faint]] satisfies Cell[]) : []),
     ...steps.slice(keep + skip).flatMap((p, n) => (n || skip || keep ? [p.link, ...p.cells] : p.cells)),
   ]
+  if (o.last) return steps.slice(-o.last).flatMap((p, n) => (n ? [p.link, ...p.cells] : p.cells))
   let skip = 0
   while (skip < steps.length - keep - 1 && segW(from(skip)) > max) skip++
   return from(skip)
 }
 
-// A gate row's line 2 (the app's Stages): decide's answers, each its question, a 5-cell bar of p with the pass cell
-// marked (┊), p and the answer when not yes/no/none, in effect ok, unsure warn, shadow dim; then → product «verdict»
-// and its reason, cut to fit; then → watch, its answer, bar and p. Too wide: the answers lose their bars, then the
-// last answers go behind …
-// typeAt: when a decision came (motion.ts decide), the bars type in one after another, 150 ms apart.
+// A decision's bar: p on 0.5…1 in five cells of eighth blocks, ┃ the pass mark (the configured pass, decidePass or
+// watchPass) between the cells it falls between; a shadow answer (not admitted) a ghost, ▓ ░ and ┆. Its colour: ok at
+// its pass and up, else warn; a shadow faint. at: it fills from then (FILL_MS), the cells past the mark after it.
+const EIGHTH = '▏▎▍▌▋▊▉█'
+export function decisionBar(p: number, admitted: boolean, pass: number, at?: number): Cell[] {
+  const v = Math.max(0, (p - 0.5) / 0.1),
+    fg = !admitted ? C.faint : p >= pass ? C.ok : C.warn,
+    mark = Math.max(0, Math.min(5, Math.round((pass - 0.5) / 0.1)))
+  const cells = Array.from({ length: 5 }, (_, k) => {
+    const f = v - k
+    return f >= 1
+      ? admitted
+        ? '█'
+        : '▓'
+      : f > 0.05
+        ? admitted
+          ? EIGHTH[Math.max(0, Math.min(7, Math.ceil(f * 8) - 1))]!
+          : '░'
+        : '·'
+  })
+  // a run of cells: its filled part filling in from at (plus its offset), the rest faint
+  const run = (xs: string[], off: number): Cell[] => {
+    const x = xs.join(''),
+      n = x.replace(/·+$/, '').length
+    return [
+      ...(n ? ([at === undefined ? [x.slice(0, n), fg] : [x.slice(0, n), fg, 'fill', at + off]] satisfies Cell[]) : []),
+      ...(n < x.length ? [[x.slice(n), C.faint] satisfies Cell] : []),
+    ]
+  }
+  return [
+    ...run(cells.slice(0, mark), 0),
+    [admitted ? '┃' : '┆', C.dim],
+    ...run(cells.slice(mark), (FILL_MS * mark) / 5),
+  ]
+}
+// a decide answer's mark: ✓ (yes, no, none as they should be), ✗ when it is the odd one (injected yes, a duplicate,
+// any other no), a choice its word
+const answerMark = (q: string, v: string | null): Cell => {
+  const odd = q === 'injected' ? v === 'yes' : q === 'duplicate' ? !!v && v !== 'none' : v === 'no'
+  return odd
+    ? [`✗${q === 'duplicate' ? v : ''}`, C.warn]
+    : v && answerWord(v) && q !== 'injected'
+      ? [` ${v}`, C.ok]
+      : ['✓', C.ok]
+}
+// The matter's rungs, each its kind: decide's answers, each its question, its bar (decisionBar at its configured pass),
+// p and its mark, a shadow one «shadow · not admitted» (bars: with their bars; n: the first n answers, the rest …); the
+// product's «verdict» and reason, or … while it decides; the watch, its answer, bar and p → its outcome; the human's,
+// … while it waits for them, or their answer. typeAt: when a decision came (motion.ts decide), the bars fill one
+// after another, 150 ms apart.
+export type Rung = { kind: 'decide' | 'product' | 'watch' | 'human'; cells: Cell[] }
+export function stageRungs(
+  s: ReturnType<typeof stagesOf>,
+  c: FactorySettings | undefined,
+  typeAt?: number,
+  bars = true,
+  n = s.fast.length,
+  reason = Infinity,
+): Rung[] {
+  const at = (k: number) => (typeAt === undefined ? undefined : typeAt + k * 150)
+  const d = s.product,
+    w = d?.watch
+  const deciding = d?.outcome === 'asked' || (!d && s.fast.some((x) => x.outcome === 'unsure'))
+  const rungs: (Rung | false)[] = [
+    s.fast.length > 0 && {
+      kind: 'decide',
+      cells: [
+        [`${t('factory.by.decide')} `, C.dim],
+        ...s.fast.slice(0, n).flatMap((x, k): Cell[] => {
+          const admitted = x.outcome !== 'shadow',
+            p = x.p ?? 0
+          return [
+            [`${k ? '  ' : ''}${x.question}${bars ? ' ' : ''}`, admitted ? C.dim : C.faint],
+            ...(bars ? decisionBar(p, admitted, decidePass(c, x.question), at(k)) : []),
+            [`${bars ? '' : ' '}${fp(p)}`, admitted ? C.text : C.faint],
+            admitted ? answerMark(x.question, x.verdict) : [` ${t('factory.stage.notAdmitted')}`, C.faint],
+          ]
+        }),
+        ...(n < s.fast.length ? [['  …', C.faint] satisfies Cell] : []),
+      ],
+    },
+    (deciding || !!d) && {
+      kind: 'product',
+      cells: deciding
+        ? [[`${t('factory.stage.product')} …`, C.faint]]
+        : [
+            [`${t('factory.stage.product')} `, C.dim],
+            [d!.verdict ? `«${d!.verdict}»` : t(`factory.outcome.${d!.outcome}`), C.text, 'b'],
+            ...(d!.reason && reason > 3
+              ? [[` ${cut(d!.reason.replace(/\s+/g, ' '), reason)}`, C.dim] satisfies Cell]
+              : []),
+          ],
+    },
+    !!w && {
+      kind: 'watch',
+      cells: [
+        [`${t('factory.stage.watch')} `, C.dim],
+        [`${w!.answer} `, w!.answer === 'ok' ? C.ok : C.warn, 'b'],
+        ...decisionBar(w!.p, true, watchPass(c), at(s.fast.length)),
+        [` ${fp(w!.p)} → ${t(`factory.outcome.${d!.outcome}`)}`, C.text],
+      ],
+    },
+    // the human's rung: … while it waits for them; their answer once given
+    (!!d?.pending || d?.outcome === 'confirmed' || d?.outcome === 'rejected') && {
+      kind: 'human',
+      cells: d!.pending
+        ? [[`${t('factory.term.st.you')} …`, C.accentText, 'b']]
+        : [[`${t('factory.term.st.you')} «${t(`factory.outcome.${d!.outcome}`)}»`, C.text, 'b']],
+    },
+  ]
+  return rungs.filter((r): r is Rung => !!r)
+}
+// A gate row's line 2 (the app's Stages): the matter's rungs (stageRungs), each after ▸, in max. Too wide: the answers
+// lose their bars, then the last answers go behind …, then the watch goes; the product's reason is cut to what is left.
 export function stageSegs(
   s: ReturnType<typeof stagesOf>,
   c: FactorySettings | undefined,
   max: number,
   typeAt?: number,
 ): Cell[] {
-  const timed = (x: [string, string], k: number): Cell =>
-    typeAt === undefined ? x : [x[0], x[1], 'type', typeAt + k * 150]
-  const pbar = (p: number, pass: number, fg: string): [string, string] => {
-    const on = Math.round(p * 5),
-      at = Math.min(4, Math.floor(pass * 5))
-    return [Array.from({ length: 5 }, (_, k) => (k < on ? '█' : k === at ? '┊' : '·')).join(''), fg]
-  }
-  const d = s.product,
-    w = d?.watch
-  let watch: Cell[] = w
-    ? [
-        [` → ${t('factory.stage.watch')} `, C.faint],
-        [`${w.answer} `, w.answer === 'ok' ? C.ok : C.warn],
-        timed(pbar(w.p, watchPass(c), w.answer === 'ok' ? C.ok : C.warn), s.fast.length),
-        [` ${fp(w.p)}`, C.dim],
-      ]
-    : []
-  const verdict: Cell[] = d
-    ? [
-        [`${s.fast.length ? ' → ' : ''}${t('factory.stage.product')} `, C.faint],
-        [d.verdict ? `«${d.verdict}»` : t(`factory.outcome.${d.outcome}`), C.text],
-      ]
-    : []
-  const fastOf = (bars: boolean, n: number): Cell[] => [
-    ...s.fast.slice(0, n).flatMap((x, k): Cell[] => {
-      const fg = x.outcome === 'applied' ? C.ok : x.outcome === 'shadow' ? C.dim : C.warn,
-        p = x.p ?? 0
-      return [
-        [`${k ? '  ' : `${t('factory.by.decide')} `}${x.question}${bars ? ' ' : ''}`, fg],
-        ...(bars ? [timed(pbar(p, decidePass(c, x.question), fg), k)] : []),
-        [` ${fp(p)}${answerWord(x.verdict) && ` ${x.verdict}`}`, fg],
-        ...(x.outcome === 'shadow' ? [[` ${t('factory.outcome.shadow')}`, C.faint] satisfies Cell] : []),
-      ]
-    }),
-    ...(n < s.fast.length ? [['  …', C.faint] satisfies Cell] : []),
-  ]
-  let rest = segW(verdict) + segW(watch)
-  let fast = fastOf(true, s.fast.length)
-  if (segW(fast) + rest > max) fast = fastOf(false, s.fast.length)
-  for (let n = s.fast.length - 1; n > 0 && segW(fast) + rest > max; n--) fast = fastOf(false, n)
-  if (segW(fast) + rest > max) ((watch = []), (rest = segW(verdict)))
-  const room = max - segW(fast) - rest - 1
-  return [
-    ...fast,
-    ...verdict,
-    ...(d?.reason && room > 3 ? [[` ${cut(d.reason.replace(/\s+/g, ' '), room)}`, C.dim] satisfies Cell] : []),
-    ...watch,
-  ]
+  const join = (rs: Rung[]): Cell[] =>
+    rs.flatMap((r, k) => (k ? [['  ▸ ', C.faint] satisfies Cell, ...r.cells] : r.cells))
+  const of = (bars: boolean, n: number, watch: boolean, reason = 0) =>
+    stageRungs(s, c, typeAt, bars, n, reason).filter((r) => watch || r.kind !== 'watch')
+  let bars = true,
+    n = s.fast.length,
+    watch = true
+  const fits = () => segW(join(of(bars, n, watch))) <= max
+  if (!fits()) bars = false
+  while (!fits() && n > 1) n--
+  if (!fits()) watch = false
+  return join(of(bars, n, watch, max - segW(join(of(bars, n, watch))) - 1))
 }
 
 // A block bar w cells wide between ▕ ▏, 1 full; over 1, ▸ at its end. litTill: flashed till then (a check just started
@@ -395,6 +479,9 @@ const trendCell = (xs: number[]): Cell => {
   const w = trendOf(xs)
   return [w, w === '↑' ? C.warn : w === '↓' ? C.ok : C.faint]
 }
+// The hosts the line box shows, in its order: the connected ones /factory read (its rows' clicks map by it).
+export const hostOrder = (fac: Lists, connectedHosts: () => string[]) =>
+  Object.keys(fac).filter((h) => connectedHosts().includes(h))
 // The host panel (from 100 columns), the app's host board: each connected host on two lines, its slots (the host's
 // held/wip, each project's of its ceiling, bold when full), what runs there, hot in warn; then its cpu and memory,
 // each with its way and, roomy, its last sparks; the cpu bar lit while a check just started there (pulsing at now).
@@ -413,8 +500,8 @@ export function factoryHosts(
   const roomy = (termPanel(cols) || cols - 4) - 2 >= 90
   const count = (n: number, of: number | null | undefined): Cell =>
     of != null && n >= of ? [`${n}/${of}`, C.text, 'b'] : [`${n}/${of ?? '–'}`, C.text]
-  return Object.entries(fac)
-    .filter(([h]) => connectedHosts().includes(h))
+  return hostOrder(fac, connectedHosts)
+    .map((h) => [h, fac[h]!] as const)
     .flatMap(([h, r]) => {
       const s = loads[h]?.at(-1),
         held = heldOf(r.slots),
@@ -455,30 +542,47 @@ export function factoryHosts(
     })
 }
 
-// The log box (172+, under the hosts): the connected hosts' journals, every project's, by time, the last n rows, newest
-// at the bottom, each its words (factory-log.ts journal) cut to w.
+// The log box: the connected hosts' journals, every project's, by time, the last n rows, newest at the bottom, each its
+// words (factory-log.ts journal) cut to w. A line new to the last read (motion.ts log; none on the first read or a
+// poll that changed nothing) types in at LOG_CPS, a ▌ at its end till it is done.
 export function factoryLog(
   fac: Record<string, Result<'factory.list'>>,
   hosts: string[],
   w: number,
   n: number,
+  now = Date.now(),
 ): Cell[][] {
   if (n < 1) return []
-  return journal(
-    hosts.flatMap((h) => fac[h]?.log ?? []),
-    hosts.flatMap((h) => fac[h]?.events ?? []),
-  )
+  return hosts
+    .flatMap((h) => journal(fac[h]?.log ?? [], fac[h]?.events ?? []).map((x) => ({ ...x, host: h })))
+    .sort((a, b) => a.at - b.at)
     .slice(-n)
-    .map(({ at, key, segs }) =>
-      cutCells([[`${fmtTime(at)} `, C.faint], [`${key} `, C.text], ...segs.map(([s, r]): Cell => [s, C[r]])], w),
-    )
+    .map(({ at, key, segs, id, host }) => {
+      const cells = (room: number) =>
+        cutCells([[`${fmtTime(at)} `, C.faint], [`${key} `, C.text], ...segs.map(([s, r]): Cell => [s, C[r]])], room)
+      // typing in while its own columns take at LOG_CPS (none past motion.ts's window); its ▌ takes the last column
+      const age = ageOf('log', `${host}/${id}`, now),
+        line = cells(w - 1)
+      if (age >= (segW(line) * 1000) / LOG_CPS) return cells(w)
+      let done = now - age
+      return [
+        ...line.map((c): Cell => {
+          if (c === 'spin') return c
+          const from = done
+          done += (width(c[0]) * 1000) / LOG_CPS
+          return [c[0], c[1], 'log', from]
+        }),
+        ['▌', C.accent, 'till', done],
+      ]
+    })
 }
 
-// /factory's H: a host's panel, label · value lines: its slots, its machine (systemRows), its cpu and memory over the
-// history (sparks 0–1), hot or within its means, what runs there.
+// /factory's H: a host's panel, label · value lines: its slots (the host's shared, each project's), its machine, its
+// load (1 / 5 / 15 min), its memory available, its cpu and memory over the history (sparks 0–1, a poll each), hot or
+// within its means, what runs there.
 export function hostPanel(
   h: string,
-  { r, loads = {} }: { r: Result<'factory.list'> | undefined; loads?: Loads },
+  { r, loads = {}, now }: { r: Result<'factory.list'> | undefined; loads?: Loads; now: number },
   findProject: (host: string, id: ProjectId) => Project | undefined,
 ): Cell[][] {
   const s = loads[h]?.at(-1),
@@ -491,7 +595,7 @@ export function hostPanel(
             [
               [
                 [
-                  `${t('factory.board.host')} ${heldOf(r.slots)}/${r.slots.wip ?? '–'}`,
+                  t('factory.host.shared', { n: heldOf(r.slots), of: r.slots.wip ?? '–' }),
                   ...Object.keys(r.configured).map(
                     (id) =>
                       `${findProject(h, asProjectId(id))?.name ?? id} ${r.slots.held[asProjectId(id)] ?? 0}/${r.configured[id]?.wip ?? '–'}`,
@@ -505,13 +609,14 @@ export function hostPanel(
       : []),
     ...(s
       ? [
-          ...systemRows(s).map(([k, v]): [string, Cell[]] => [k, [[v, C.text]]]),
+          // its machine as the host popup's (systemFacts), its load warn past its cores, memory as available
+          ...systemFacts(s, now, true).map((f): [string, Cell[]] => [f.label, [[f.value, f.warn ? C.warn : C.text]]]),
           [
-            t('factory.board.cpu'),
+            t('factory.host.cpuSeries', { n: xs.cpu.length }),
             [[spark(xs.cpu, [0, 1]), loadOf(s).cpu.hot ? C.warn : C.ok], [' ', C.dim], trendCell(xs.cpu)],
           ] satisfies [string, Cell[]],
           [
-            t('factory.board.mem'),
+            t('factory.host.memSeries', { n: xs.mem.length }),
             [[spark(xs.mem, [0, 1]), loadOf(s).mem.hot ? C.warn : C.dim], [' ', C.dim], trendCell(xs.mem)],
           ] satisfies [string, Cell[]],
           [t('factory.host.state'), [hot(s) ? [hotLine(h, s), C.warn, 'b'] : [t('factory.host.ok'), C.ok]]] satisfies [

@@ -14,6 +14,7 @@ import type {
   PullRequest,
   Result,
   Session,
+  ProviderOut,
   SessionEvent,
   SessionStatus,
   UsageReport,
@@ -324,6 +325,8 @@ export function session(
 
 // speed: the scripted steps' pace, divided into their delays (tests set it to reach the demo's late steps sooner).
 export const mockLimits = { speed: 1 }
+// out: providers a test puts out on the mock's hosts (none in the demo); factory.providerResume brings one back.
+export const mockOut: { host: string; out: ProviderOut }[] = []
 
 // A few weeks of made-up usage, the same on every call: two accounts, three projects (one removed), some work outside.
 const MOCK_ACCOUNTS: Account[] = [

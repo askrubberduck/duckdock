@@ -41,6 +41,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     facBand: (w: number) => Cell[] // the andon's row (factoryBand)
     facLine: (narrow: boolean) => Cell[][] // the line box under the hosts (factoryLine)
     facStopped: () => boolean // the line stopped (andon): the frame red
+    facHostNames: () => string[] // the line box's hosts, in facHosts' order
     slashRows: (max: number, w: number) => ReactNode
     syntax: SyntaxStyle
   }
@@ -60,6 +61,7 @@ export function popupView(m: PopupViewModel) {
     facLine,
     facLog,
     facStopped,
+    facHostNames,
     formFields,
     formPrompt,
     lines,
@@ -155,12 +157,12 @@ export function popupView(m: PopupViewModel) {
         1,
       ) + 4,
     )
-    // i: the selected row's inspector, in the line box's column at 172+, else a popup over the list
+    // i, enter, H, L: the selected row's inspector, a host's panel, the legend: from 100 the screen's centred panel,
+    // below a popup over the list
     const insp = pop.kind === 'factory' && (pop.insp || pop.hostP || pop.legend) ? facInsp() : null
     const stopped = pop.kind === 'factory' && facStopped()
-    const wide = term && cols >= 172
     const inspW = Math.min(cols - 4, 100) - 2,
-      inspAll = insp && !wide ? insp.lines(inspW) : []
+      inspAll = insp && !term ? insp.lines(inspW) : []
     const title = popTitle(pop)
     keysHint =
       pop.kind === 'views'
@@ -185,7 +187,8 @@ export function popupView(m: PopupViewModel) {
                   ? t('factorySettings.tui.keys')
                   : t('tui.menuKeys')
     const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press('return'))
-    const inspPop = insp && !wide && (
+    // below 100 a popup over the list; from 100 the screen's centred panel
+    const inspPop = insp && !term && (
       <Popup
         title={pop.hostP || pop.legend ? insp.title : `${t('factory.insp.title')} · ${insp.title}`}
         cols={cols}
@@ -215,8 +218,9 @@ export function popupView(m: PopupViewModel) {
           line: facLine,
           log: facLog,
           insp: insp && { ...insp, hint: keysHint },
+          hostNames: facHostNames(),
+          openHost: (h) => setPop({ ...pop, hostP: h, insp: undefined, legend: undefined }),
         })}
-        {inspPop}
       </>
     ) : (
       <>
@@ -233,8 +237,9 @@ export function popupView(m: PopupViewModel) {
             q={pop.q}
             items={items}
             idx={selAt(pop, items)}
-            height={h - 4}
+            height={h - 4 + (pop.kind === 'factory' ? 1 : 0)}
             prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
+            noFilter={pop.kind === 'factory'} // its letters are keys (pop-keys.ts)
             pick={pick}
           />
         </Popup>
