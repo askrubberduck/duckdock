@@ -5225,6 +5225,20 @@ details.plan:not([open]) > summary::after {
   font: var(--text-2xs)/16px var(--font-mono);
   white-space: nowrap;
 }
+.fac-stages-in.strip > * {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* where the matter goes on: always shown, the rungs before it give way */
+.fac-stages-in.strip > [data-tail] {
+  flex: none;
+}
+html.phone .fac-stages-in.strip {
+  flex-wrap: wrap;
+  white-space: normal;
+}
 .fac-stages-in .hu {
   color: var(--accent-text);
 }

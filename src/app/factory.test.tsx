@@ -1091,8 +1091,8 @@ test("a card's path: origin, linked stations, the current one always; the matter
   }
   // the gate one step (who decided, its p, the class and who set it), then the queue with its place
   expect(sts('ENG-162')).toEqual(['origin: you', ': gate · go · decide .96standard · default', 'cur: queue · demo #1'])
-  // blocked: red; a fact of its ticket failed: not ready, its reason
-  expect(sts('ENG-165')).toEqual(['origin: you', 'bad: not ready · criteria: add one', 'blk cur: ⛔ blocked'])
+  // blocked: red; a fact of its ticket failed: not ready, hostd's reason as it is
+  expect(sts('ENG-165')).toEqual(['origin: you', 'bad: not ready: criteria: add one', 'blk cur: ⛔ blocked'])
   // a PR's path: its builder, the check, the reviewers ✓, the draft PR and its merge, its place in the merge queue
   expect(sts('ENG-160')).toEqual([
     'origin: you',

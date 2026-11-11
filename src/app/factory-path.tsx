@@ -6,6 +6,7 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 
 import {
   critsOf,
+  decidingOf,
   factsOf,
   heldWindow,
   HUMAN_FACTS,
@@ -56,18 +57,15 @@ export function Path({ p, i, now = Date.now() }: { p: FactoryProject; i: Factory
     lit = beam ? litOf(k) : [],
     pass = !w?.mark && !p.halted && !p.paused ? true : undefined,
     pulse = i.state === 'claimed' && pulsing(p.host)
-  const stages = stagesOf(p.decisions, i),
-    d = stages.product
-  // the gate deciding it now, by its matter's rung
-  const deciding = d?.pending
-    ? t('factory.st.waitsYou', { what: t('factory.term.st.gate') })
-    : d?.outcome === 'asked' || (!d && stages.fast.some((x) => x.outcome === 'unsure'))
-      ? `${t('factory.term.st.gate')} · ${t('factory.st.deciding', { who: t('factory.stage.product') })}`
-      : d?.outcome === 'watching'
-        ? `${t('factory.term.st.gate')} · ${t('factory.st.deciding', { who: t('factory.stage.watch') })}`
-        : stages.fast.length
-          ? `${t('factory.term.st.gate')} · ${t('factory.st.deciding', { who: t('factory.by.decide') })}`
-          : t('factory.term.st.gate')
+  // the gate deciding it now, by its matter's rung (decidingOf)
+  const who = decidingOf(stagesOf(p.decisions, i)),
+    WHO = { product: 'factory.stage.product', watch: 'factory.stage.watch', decide: 'factory.by.decide' } as const
+  const deciding =
+    who === 'you'
+      ? t('factory.st.waitsYou', { what: t('factory.term.st.gate') })
+      : who
+        ? `${t('factory.term.st.gate')} · ${t('factory.st.deciding', { who: t(WHO[who]) })}`
+        : t('factory.term.st.gate')
   const steps = stepsOf(i, p.log)
   // a fact of its ticket failed: not ready, before where it stands
   if (i.notReady) {
@@ -112,8 +110,8 @@ export function Path({ p, i, now = Date.now() }: { p: FactoryProject; i: Factory
       case 'gate': {
         if (s.mark === 'x' && !s.gate)
           // not ready (above)
-          return [{ cls: 'bad', body: t('factory.st.notReady', { why: (s.reason ?? '').replace(/^not ready: /, '') }) }]
-        if (cur) return [{ cls: d?.pending ? 'hu' : '', body: deciding }]
+          return [{ cls: 'bad', body: s.reason ?? '' }] // hostd's words: "not ready: <fact>: <what to fix>"
+        if (cur) return [{ cls: who === 'you' ? 'hu' : '', body: deciding }]
         if (s.gate === 'clarify') return [{ cls: 'bad', body: t('factory.st.backlog', { why: s.reason ?? '' }) }]
         return [
           {
@@ -162,7 +160,7 @@ export function Path({ p, i, now = Date.now() }: { p: FactoryProject; i: Factory
         return [
           {
             cls: s.mark === 'x' ? 'bad' : '',
-            body: cur ? t('factory.st.checking') : t('factory.term.st.check'),
+            body: cur ? t('factory.board.checking') : t('factory.term.st.check'),
           },
         ]
       case 'reviewers':
@@ -240,7 +238,7 @@ export function Path({ p, i, now = Date.now() }: { p: FactoryProject; i: Factory
         const hw = heldWindow(i, p.config, now)
         const held: Drawn = {
           cls: cur ? '' : 'ok',
-          body: cur && hw ? t('factory.st.held', { left: Math.ceil(hw.left / DAY) }) : t('factory.st.merged'),
+          body: cur && hw ? t('factory.st.held', { left: Math.ceil(hw.left / DAY) }) : t('factory.state.merged'),
         }
         if (!cur || !i.releaseWait) return [held]
         const facts = factsOf(i.releaseWait, RELEASE_FACTS)
@@ -302,11 +300,13 @@ export function Path({ p, i, now = Date.now() }: { p: FactoryProject; i: Factory
     cut: false,
     arcs: [],
   })
-  // scrolled to its end; cut: something left of the view; an arc under the stations from where it went back
+  // scrolled to its end when a station comes (not on every render: a reader's scroll stays); cut: something left of
+  // the view; an arc under the stations from where it went back
+  const seen = useRef(0)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    el.scrollLeft = el.scrollWidth
+    if (seen.current !== drawn.length) ((el.scrollLeft = el.scrollWidth), (seen.current = drawn.length))
     const els = [...el.querySelectorAll<HTMLElement>(':scope > .fac-st[data-step]')]
     const mid = (n: number) => {
       const x = els.find((e) => e.dataset.step === String(n))

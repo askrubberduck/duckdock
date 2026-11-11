@@ -53,6 +53,7 @@ import {
   reworkOf,
   runsOf,
   sectionsOf,
+  decidingOf,
   mergeLine,
   shelfLine,
   shelfOf,
@@ -995,4 +996,38 @@ test('a shelf line: its kind, ↺ the times it went back, its release; then how 
   expect(shelfLine(item('E1', 'escaped'))).toMatchObject({ end: `✕ ${t('factory.state.escaped')}`, role: 'err' })
   expect(shelfLine(item('A1', 'accepted', { acceptedBy: 'role:pm' }))).toMatchObject({ end: '✓ pm', role: 'ok' })
   expect(shelfLine(item('C1', 'closed'))).toMatchObject({ end: t('factory.state.closed'), role: 'dim' })
+})
+
+test('decidingOf: who decides a matter now: you, the product, the watch, decide; none once settled', () => {
+  const d = (o: Partial<FactoryDecision>): FactoryDecision => ({
+    id: 1,
+    project: asProjectId('p'),
+    key: 'K',
+    run: 1,
+    subject: 'gate',
+    matter: 'm',
+    verdict: null,
+    reason: null,
+    text: null,
+    by: 'product:pm',
+    watch: null,
+    outcome: 'applied',
+    pending: false,
+    watchUsd: 0,
+    ts: 0,
+    updatedAt: 0,
+    revises: null,
+    ...o,
+  })
+  const q = (outcome: FactoryDecision['outcome']) => ({ ...d({ outcome, by: 'decide' }), question: 'clear' as const })
+  expect(
+    [
+      { fast: [], product: d({ pending: true }) },
+      { fast: [], product: d({ outcome: 'asked' }) },
+      { fast: [q('unsure')], product: undefined },
+      { fast: [], product: d({ outcome: 'watching' }) },
+      { fast: [q('applied')], product: undefined },
+      { fast: [], product: d({}) },
+    ].map(decidingOf),
+  ).toEqual(['you', 'product', 'product', 'watch', 'decide', null])
 })

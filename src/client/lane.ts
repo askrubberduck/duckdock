@@ -920,6 +920,20 @@ export function stagesOf(ds: readonly FactoryDecision[], i: Pick<FactoryItem, 'p
     .sort((a, b) => DECIDE_QUESTIONS.indexOf(a.question) - DECIDE_QUESTIONS.indexOf(b.question))
   return { fast, product: mine.find((d) => !d.question) }
 }
+// Who decides a matter now (stagesOf): you (pending the human), the product (asked of it, or a decide answer unsure
+// with no decision of its yet), the watch (on the product's decision), decide (its answers alone); null: no one.
+export const decidingOf = (s: ReturnType<typeof stagesOf>): 'you' | 'product' | 'watch' | 'decide' | null => {
+  const d = s.product
+  return d?.pending
+    ? 'you'
+    : d?.outcome === 'asked' || (!d && s.fast.some((x) => x.outcome === 'unsure'))
+      ? 'product'
+      : d?.outcome === 'watching'
+        ? 'watch'
+        : !d && s.fast.length
+          ? 'decide'
+          : null
+}
 // A decide answer as its rung says it: a yes/no/none is its bar alone, a choice (class, route) its word.
 export const answerWord = (v: string | null) => (v && !['yes', 'no', 'none'].includes(v) ? v : '')
 

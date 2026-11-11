@@ -5,6 +5,7 @@ import {
   andon,
   answerWord,
   byText,
+  decidingOf,
   classTip,
   fp,
   lineProjects,
@@ -69,30 +70,29 @@ export function Stages({
 }) {
   const d = s.product,
     w = d?.watch
+  const who = decidingOf(s)
   const end = !tail
     ? null
-    : d?.pending
-      ? { hu: true, text: `→ ${t('factory.term.st.you')}: ${d.text ?? d.matter}` }
+    : who === 'you'
+      ? { hu: true, text: `→ ${t('factory.term.st.you')}: ${d?.text ?? d?.matter}` }
       : d?.outcome === 'confirmed' || d?.outcome === 'rejected'
         ? { text: `→ ${t('factory.term.st.you')} «${t(`factory.outcome.${d.outcome}`)}»` }
-        : d?.outcome === 'asked' || (!d && s.fast.some((x) => x.outcome === 'unsure'))
-          ? { text: `→ ${t('factory.st.deciding', { who: t('factory.stage.product') })}` }
-          : d?.outcome === 'watching'
-            ? { text: `→ ${t('factory.st.deciding', { who: t('factory.stage.watch') })}` }
-            : {
-                settled: true,
-                text: t('factory.st.settled', {
-                  what: [
-                    d?.verdict ?? s.fast.find((x) => answerWord(x.verdict))?.verdict,
-                    d ? byText(d.by, null) : t('factory.by.decide'),
-                  ]
-                    .filter(Boolean)
-                    .join(' · '),
-                }),
-              }
+        : who === 'product' || who === 'watch'
+          ? { text: `→ ${t('factory.st.deciding', { who: t(`factory.stage.${who}`) })}` }
+          : {
+              settled: true,
+              text: t('factory.st.settled', {
+                what: [
+                  d?.verdict ?? s.fast.find((x) => answerWord(x.verdict))?.verdict,
+                  d ? byText(d.by, null) : t('factory.by.decide'),
+                ]
+                  .filter(Boolean)
+                  .join(' · '),
+              }),
+            }
   return (
     <div
-      className="fac-stages-in strip"
+      className={tail ? 'fac-stages-in strip' : 'fac-stages-in small'}
       data-fresh={fresh || undefined}
       data-stages
     >

@@ -230,9 +230,9 @@ const escapeForm = (
 )
 
 // A row of the line, a card: line 1 its key, kind and title; line 2 its stage pips, its builder → its inspector, host,
-// class and epic; then its stations (Path, a compact row's off: queued, blocked, the release it shipped in) and what
-// it does now under them (standing), the human's in the accent, blocked red. A click or Enter opens its inspector
-// (its acts and $ there); its acts in its menu too (right-click or ⋯). A queued row drags to a new place in its
+// class and epic; then its stations (factory-path.tsx Path, a compact row's lower), its matter's strip while one is
+// live, and what it does now under them (standing), the human's in the accent, blocked red. A click on it or its
+// title's button opens its inspector (its acts and $ there); its acts in its menu too (right-click or ⋯). A queued row drags to a new place in its
 // project's queue (factory.rank): dropped on another's top half, before it; on its bottom half, before the next one.
 // depth: a follow-up's under its parent (nestOf), indented, └ outside it. Its Needs you entry opens under it, answered
 // in place (the same call: gone everywhere). With its entry, its menu or its inspector open it is ringed; a halted

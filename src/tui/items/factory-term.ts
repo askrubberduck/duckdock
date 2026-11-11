@@ -2,6 +2,7 @@ import { journal } from '../../client/factory-log.ts'
 import {
   acceptorText,
   andon,
+  decidingOf,
   rulesText,
   backlogOf,
   byText,
@@ -367,7 +368,8 @@ export function stageRungs(
   const at = (k: number) => (typeAt === undefined ? undefined : typeAt + k * 150)
   const d = s.product,
     w = d?.watch
-  const deciding = d?.outcome === 'asked' || (!d && s.fast.some((x) => x.outcome === 'unsure'))
+  const who = decidingOf(s),
+    deciding = who === 'product'
   const rungs: (Rung | false)[] = [
     s.fast.length > 0 && {
       kind: 'decide',
@@ -398,6 +400,8 @@ export function stageRungs(
               : []),
           ],
     },
+    // the watch on the product's decision: … till it answers
+    who === 'watch' && !w && { kind: 'watch', cells: [[`${t('factory.stage.watch')} …`, C.faint]] },
     !!w && {
       kind: 'watch',
       cells: [
