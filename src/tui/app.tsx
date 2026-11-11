@@ -47,7 +47,7 @@ import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
 import { inspectLines } from './items/factory-inspect.ts'
 import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
-import { factoryHosts, factoryLegendLines, factoryStats, hostPanel } from './items/factory-term.ts'
+import { factoryHosts, factoryLegendLines, factoryLog, factoryStats, hostPanel } from './items/factory-term.ts'
 import { factoryItems } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
@@ -819,6 +819,7 @@ export function App({ deps }: { deps: AppDeps }) {
     cols,
     menuItems,
     facHosts: () => factoryHosts({ fac: factory.fac, loads: factory.loads, cols }, { connectedHosts, findProject }),
+    facLog: (w: number, n: number) => factoryLog(factory.fac, connectedHosts(), w, n),
     facInsp: () =>
       legendOn
         ? { title: t('factory.legend.title'), lines: factoryLegendLines }

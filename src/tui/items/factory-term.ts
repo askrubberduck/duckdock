@@ -1,3 +1,4 @@
+import { logLine } from '../../client/factory-log.ts'
 import {
   andon,
   critsOf,
@@ -18,7 +19,7 @@ import {
   type stagesOf,
 } from '../../client/lane.ts'
 import { factoryLegend } from '../../client/legend.ts'
-import { CRITERION_LOOK, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '../../client/look.ts'
+import { CRITERION_LOOK, fmtTime, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '../../client/look.ts'
 import {
   heldOf,
   hot,
@@ -264,6 +265,34 @@ export function factoryHosts(
           ...sp(xs.mem, mem.hot ? C.warn : C.dim),
         ],
       ]
+    })
+}
+
+// The log box (172+, under the hosts): the connected hosts' journals, every project's, by time, the last n rows, newest
+// at the bottom, each its words (factory-log.ts logLine) cut to w.
+export function factoryLog(
+  fac: Record<string, Result<'factory.list'>>,
+  hosts: string[],
+  w: number,
+  n: number,
+): Cell[][] {
+  if (n < 1) return []
+  return hosts
+    .flatMap((h) => fac[h]?.log ?? [])
+    .sort((a, b) => a.ts - b.ts)
+    .slice(-n)
+    .map((l) => {
+      const { at, key, segs } = logLine(l)
+      let room = w
+      return [
+        [`${fmtTime(at)} `, C.faint] as const,
+        [`${key} `, C.text] as const,
+        ...segs.map(([s, r]) => [s, C[r]] as const),
+      ].flatMap(([s, fg]): Cell[] => {
+        const x = cut(s, room)
+        room -= width(x)
+        return x ? [[x, fg]] : []
+      })
     })
 }
 

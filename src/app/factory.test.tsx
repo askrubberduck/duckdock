@@ -40,7 +40,7 @@ test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
 
   await m.menu('ENG-160', 'Drop') // a pr item: its PR taken over outside the line
   expect(m.stateOf('ENG-160')).toBeUndefined() // dropped: off the queue, in the log
-  expect(m.log()).toContain('pr → dropped')
+  expect(m.log().replace(/<[^>]+>/g, '')).toContain('draft PR → dropped') // the log's words (factory-log.ts logLine)
 
   // the host board: its wip slots by project
   expect(html(m.find((e) => e.props['data-host'] === 'local'))).toMatch(/data-slots="true">host <b>\d+\/–<\/b>/)

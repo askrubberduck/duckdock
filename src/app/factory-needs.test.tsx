@@ -42,8 +42,9 @@ test('Needs you: a waiting and an asking item, each with why; the question is an
   await m.press('Queue again', det())
   await m.view('line')
   expect(m.stateOf('ENG-161')).toBe('queued')
-  expect(m.log().indexOf('waiting-human → queued')).toBeGreaterThan(-1)
-  expect(m.log().indexOf('waiting-human → queued')).toBeLessThan(m.log().indexOf('· → pr')) // newest first
+  const log = m.log().replace(/<[^>]+>/g, '') // the log's words (factory-log.ts logLine)
+  expect(log.indexOf('↺ requeued')).toBeGreaterThan(-1)
+  expect(log.indexOf('↺ requeued')).toBeLessThan(log.indexOf('in → draft PR')) // newest first
   await m.menu('ENG-163', 'Stop')
   expect(sent).toEqual([
     ['session.answer', { session: 'a3f9', id: 'q1', answers: [['Yes']] }],

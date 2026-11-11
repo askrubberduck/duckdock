@@ -1,0 +1,103 @@
+import { expect, test } from 'bun:test'
+
+import { setLang } from '../i18n/index.ts'
+import type { FactoryLog } from '../protocol.ts'
+import { logLine } from './factory-log.ts'
+import { logRow } from './lane-fixture.ts'
+
+const text = (l: FactoryLog) =>
+  logLine(l)
+    .segs.map((s) => s[0])
+    .join('')
+const sha = '0123456789abcdef0123456789abcdef01234567'
+// one row a class, its en and ru words
+const CASES: [string, FactoryLog, string, string][] = [
+  [
+    'entry',
+    { ...logRow(1, 0, null, 'proposed'), by: 'the human' },
+    'in → proposed · by you',
+    'вход → предложена · решил ты',
+  ],
+  [
+    'gate',
+    { ...logRow(1, 1, 'proposed', 'queued'), by: 'decide:x', p: 0.96 },
+    '✓ Gate · go · decide .96',
+    '✓ Гейт · пустить · decide .96',
+  ],
+  ['gate kill', logRow(1, 1, 'proposed', 'dropped'), '✗ Gate · kill', '✗ Гейт · снять'],
+  [
+    'rework',
+    logRow(1, 2, 'working', 'working', 'retry: no commit'),
+    '↺ retried  retry: no commit',
+    '↺ повтор  retry: no commit',
+  ],
+  [
+    'review failed',
+    logRow(1, 3, 'reviewing', 'working', 'review failed: c3'),
+    '✗ review failed  c3',
+    '✗ ревью не прошло  c3',
+  ],
+  [
+    'check failed',
+    logRow(1, 3, 'reviewing', 'working', 'check failed: exit 1'),
+    '✗ check failed  exit 1',
+    '✗ проверка не прошла  exit 1',
+  ],
+  [
+    'pr',
+    logRow(1, 4, 'reviewing', 'pr', 'https://gh/pr/1'),
+    '⎇ PR opened  https://gh/pr/1',
+    '⎇ PR открыт  https://gh/pr/1',
+  ],
+  ['merged', logRow(1, 5, 'pr', 'merged', sha), '✓ merged 0123456789ab', '✓ влита 0123456789ab'],
+  [
+    'merged by rule',
+    { ...logRow(1, 5, 'pr', 'pr', `merged by rule at ${sha}`), by: 'rule merge' },
+    '✓ merged 0123456789ab · by rule merge',
+    '✓ влита 0123456789ab · решил rule merge',
+  ],
+  [
+    'escaped',
+    logRow(1, 6, 'merged', 'escaped', 'revert abc'),
+    'merged → escaped  revert abc',
+    'влита → откачена  revert abc',
+  ],
+  ['released', logRow(1, 7, 'merged', 'merged', 'released in v0.2.9'), '● released in v0.2.9', '● выпущена в v0.2.9'],
+  [
+    'out',
+    logRow(1, 8, 'working', 'working', 'provider claude out'),
+    '⚠ claude out · no new starts',
+    '⚠ claude недоступен · новых запусков нет',
+  ],
+  [
+    'wait',
+    logRow(1, 8, 'working', 'working', 'provider: 529\noverloaded; waiting'),
+    '⏸ provider error · waits  529 overloaded',
+    '⏸ ошибка провайдера · ждёт  529 overloaded',
+  ],
+  ['asked', logRow(1, 9, 'working', 'working', 'question asked'), '? question asked', '? задан вопрос'],
+  [
+    'answered',
+    logRow(1, 9, 'working', 'working', 'question answered after 4m'),
+    'question answered after 4m',
+    'ответ на вопрос через 4 мин',
+  ],
+  ['note', logRow(2, 10, 'working', 'working', 'asks human'), 'working · asks human', 'в работе · asks human'],
+  ['move', logRow(1, 11, 'working', 'claimed'), 'working → claimed', 'в работе → заявлено'],
+]
+
+test.each(CASES)('logLine: %s, en and ru', (_, l, en, ru) => {
+  expect(text(l)).toBe(en)
+  setLang('ru')
+  try {
+    expect(text(l)).toBe(ru)
+  } finally {
+    setLang('en')
+  }
+})
+
+test('logLine: the time and the key, #run past the first', () => {
+  const l = logRow(2, 10, 'working', 'claimed')
+  expect(logLine(l)).toMatchObject({ at: l.ts, key: 'DD-29#2' })
+  expect(logLine(logRow(1, 0, null, 'queued')).key).toBe('DD-29')
+})
