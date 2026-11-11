@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { t } from '../i18n/index.ts'
+import { kindName, t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import {
   canMove,
@@ -54,6 +54,7 @@ import {
   runsOf,
   sectionsOf,
   mergeLine,
+  shelfLine,
   shelfOf,
   spark,
   stagesOf,
@@ -113,10 +114,15 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
         by('rule 1'),
         by(null),
       ],
-      configured: { p: {}, q: {} },
+      configured: { p: { merge: {} }, q: {} },
       halted: { q: { at: 1, by: 'the human' } },
       paused: [asProjectId('q')],
       next: 'full',
+      slots: { wip: 3, held: { p: 1, q: 1 } },
+      decisions: [
+        { project: 'p', key: 'N1', matter: 'gate' },
+        { project: 'p', key: 'N1', matter: 'gate' }, // one matter, two answers
+      ],
     },
     {
       items: [],
@@ -125,6 +131,7 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
       halted: {},
       paused: [asProjectId('r')],
       next: 'empty',
+      slots: { wip: 2, held: {} },
     },
   ] as never
   const metrics = [
@@ -158,6 +165,10 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
     humanMin: 15,
     by: { decide: 2, product: 1, human: 1 },
     autonomy: 0.75,
+    wip: { n: 2, max: 5 },
+    live: 1,
+    merge: true,
+    release: false,
     merged: 3,
     kept: 4,
     escaped: 1,
@@ -181,26 +192,43 @@ test("the line's numbers: summed over hosts, $ of the days over kept, decisions 
 
 test("the andon: running, its items, the next start (a host's key, else full, else empty); stopped: who and when", () => {
   const stats = (halted: Record<string, { at: number; by: string }>, next: unknown, items: FactoryItem[] = []) =>
-    lineStats([{ items, log: [], configured: { p: {}, q: {} }, halted, paused: [], next }] as never, [])
+    lineStats(
+      [
+        { items, log: [], configured: { p: {}, q: {} }, halted, paused: [], next, slots: { wip: null, held: {} } },
+      ] as never,
+      [],
+    )
   const at = Date.now()
-  expect(andon(stats({}, { project: 'p', key: 'DD-7' }, [item('W1', 'working')]))).toEqual({
+  expect(andon(stats({}, { project: 'p', key: 'DD-7' }, [item('W1', 'working')]), 'mini')).toEqual({
     stopped: false,
-    text: `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: 1 })} · ${t('factory.stats.next', { key: 'DD-7', project: 'p' })}`,
-    banner: '',
+    head: `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: 1 })}`,
+    sub: `${t('factory.stats.next', { key: 'DD-7', project: 'p' })} → mini · ${t('factory.term.none')}`,
   })
-  expect(andon(stats({}, 'full')).text).toEndWith(t('factory.stats.full'))
-  expect(andon(stats({ q: { at, by: 'the human' } }, 'empty')).text).toEndWith(
+  expect(andon(stats({}, 'full')).sub).toStartWith(t('factory.stats.full'))
+  expect(andon(stats({ q: { at, by: 'the human' } }, 'empty')).sub).toStartWith(
     `${t('factory.stats.empty')} · ${t('factory.stats.nStopped', { n: 1 })}`,
   )
   const stopped = andon(stats({ p: { at: at - 60_000, by: 'the human' }, q: { at, by: 'the human' } }, 'full'))
   expect(stopped.stopped).toBe(true)
-  expect(stopped.text).toBe(`${t('factory.stats.stopped')} · ${t('factory.by.human')} · ${fmtTime(at)}`) // the newest
-  expect(stopped.banner).toStartWith(`■ ${t('factory.stats.stopped').toLocaleUpperCase()} · ${t('factory.by.human')}`)
-  expect(stopped.banner).toEndWith(`— ${t('factory.stopRules')}`)
+  // the sign: who halted it and when (the newest), what the halt holds
+  expect([stopped.head, stopped.sub]).toEqual([
+    `${t('factory.stats.stopped')} · ${t('factory.by.human')} · ${fmtTime(at)}`,
+    t('factory.stopRules'),
+  ])
   // lineStats merges the hosts' next: the first key, else full, else empty
   const next = (...ns: unknown[]) =>
-    lineStats(ns.map((next) => ({ items: [], log: [], configured: {}, halted: {}, paused: [], next })) as never, [])
-      .next
+    lineStats(
+      ns.map((next) => ({
+        items: [],
+        log: [],
+        configured: {},
+        halted: {},
+        paused: [],
+        next,
+        slots: { wip: 1, held: {} },
+      })) as never,
+      [],
+    ).next
   expect(next('empty', 'full', { project: 'p', key: 'A' }, { project: 'q', key: 'B' })).toEqual({
     project: asProjectId('p'),
     key: 'A',
@@ -820,6 +848,10 @@ test('the line in sections: lanes in order, done off it; running and queued alwa
   ])
   expect(sectionsOf([]).map((s) => s.lane)).toEqual(['running', 'queued'])
   expect(sectionsOf([item('Q1', 'queued'), item('Q2', 'queued')])[1]).toMatchObject({ lane: 'queued', note: 'rank' })
+  // over projects: one with more than one queued row is enough, wherever its rows stand in the section
+  const q2 = (key: string) => factoryItem(asProjectId('p2'), key, 'queued', now)
+  expect(sectionsOf([item('Q1', 'queued'), q2('R1'), q2('R2')])[1]).toMatchObject({ lane: 'queued', note: 'rank' })
+  expect(sectionsOf([item('Q1', 'queued'), q2('R1')])[1]!.note).toBeUndefined()
 })
 
 test("DD-131: the merge queue: a project's PRs by rank, then as put on; held's note is hostd's order", () => {
@@ -873,11 +905,7 @@ test('waysIn: items by source (tracker:<status> the tracker), the auto rules und
   ]
   const w = waysIn(items, { weekUsd: 20, auto: [{ from: 'agent', maxUsd: 3 }, { from: 'tracker' }] }, 6.5)
   expect(w).toMatchObject({ src: { agent: 2, chat: 1, tracker: 1, human: 1 }, gate: { p: 2, d: 1, x: 1 }, pct: 0.325 })
-  expect([w.srcText, w.autoText, w.gateText]).toEqual([
-    'agent 2 · chat 1 · tracker 1 · you queued 1',
-    'auto rule agent ≤ $3, tracker · $6.5 of $20 this week',
-    '2 at the gate · 1 deferred · 1 dropped',
-  ])
+  expect(w.autoText).toBe('auto rule agent ≤ $3, tracker · $6.5 of $20 this week')
   // no rule: every proposal waits; weekUsd false: no meter; 0: nothing passes, the meter full; unset: the default
   expect(waysIn([], { weekUsd: false })).toMatchObject({
     pct: null,
@@ -958,4 +986,13 @@ test('nestOf: same lane by default, across lanes on asking; queued and needs nev
     ),
   ).toEqual([]) // drawn under DD-1
   expect(keys(nestOf(running, items, false, true))).toEqual(['DD-1:0', 'DD-3:0', 'DD-5:0', 'DD-6:0'])
+})
+
+test('a shelf line: its kind, ↺ the times it went back, its release; then how it ended, in its role', () => {
+  expect(
+    shelfLine(item('K1', 'kept', { attempts: 2, release: 'v1.2.0', reason: 'https://github.com/o/r/pull/41' })),
+  ).toEqual({ out: `${kindName('code')} · ↺2 · v1.2.0`, end: `✓ ${t('factory.state.kept')} #41`, role: 'ok' })
+  expect(shelfLine(item('E1', 'escaped'))).toMatchObject({ end: `✕ ${t('factory.state.escaped')}`, role: 'err' })
+  expect(shelfLine(item('A1', 'accepted', { acceptedBy: 'role:pm' }))).toMatchObject({ end: '✓ pm', role: 'ok' })
+  expect(shelfLine(item('C1', 'closed'))).toMatchObject({ end: t('factory.state.closed'), role: 'dim' })
 })

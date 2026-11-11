@@ -1,9 +1,8 @@
 /** @jsxImportSource react */
-// Factory › Line: each project's queue, one row per ticket (lane.ts) with its acts, the strips over it and the
-// project's outcomes, lessons and log.
+// Factory › Line: the Andon board, one list of every project's rows by lane (lane.ts) with their acts, the right
+// column (ways in, the done shelf, the legend) and each project's outcomes, lessons and log.
 import { Fragment, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type JSX } from 'react'
 
-import { decisionValue } from '../client/factory-keys.ts'
 import { journal } from '../client/factory-log.ts'
 import {
   acceptable,
@@ -11,13 +10,12 @@ import {
   candidateOf,
   epicOf,
   escapable,
-  headOf,
   laneOf,
+  type LineStats,
   classable,
   classNames,
   critsOf,
   factsOf,
-  haltText,
   HUMAN_FACTS,
   MERGE_FACTS,
   nestOf,
@@ -31,16 +29,15 @@ import {
   RELEASE_FACTS,
   sectionsOf,
   mergeLine,
+  shelfLine,
   shelfOf,
   short,
   stagesOf,
   standing,
   titleOf,
   unowned,
-  unownedOf,
 } from '../client/lane.ts'
-import { CRITERION_LOOK, fmtTime, PROBE, providerOut, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '../client/look.ts'
-import { decisionModels } from '../client/models.ts'
+import { CRITERION_LOOK, fmtTime, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '../client/look.ts'
 import { ageOf, FLASH_MS, litOf, MOTION_MS, STAMP_MS } from '../client/motion.ts'
 import { ago, state } from '../client/store.ts'
 import { pulsing, type Loads } from '../client/system.ts'
@@ -65,22 +62,21 @@ import {
   openView,
   Kind,
   Cls,
-  sameFamily,
   summary,
   outcomes,
   kindsLine,
   routeLine,
   WaysIn,
+  legendBody,
   Stages,
   type FactoryProject,
 } from './factory-parts.tsx'
 import type { Enqueue, FactoryView, Lists, SetUp } from './factory.tsx'
 import { links } from './markdown.tsx'
 import type { Client } from './modals.tsx'
-import { loadout } from './models.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
-import { Chip, Menu, type Anchor, type MenuItems } from './ui/menu.tsx'
+import { Menu, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 export type LineModel = {
@@ -96,7 +92,6 @@ export type LineModel = {
   drag: string // the queued row being dragged to a new place in its project's queue, its k
   ctx: { at: Anchor; items: MenuItems; k?: string } | null
   insp: { at: Anchor; k: string } | null // the row whose inspector is open, its k
-  typesafe: Record<string, string | undefined>
   shown: [string, Result<'factory.list'>][]
   loads: Loads
   projects: FactoryProject[]
@@ -105,7 +100,7 @@ export type LineModel = {
   inbox: NeedEntry[]
   needK: Set<string>
   gateK: Set<string>
-  banner: string // the stopped line's (andon), '' while it runs
+  stats: LineStats // the line's numbers over every project shown (the board's sign)
 }
 export type LineActions = {
   go: (fv: FactoryView) => void
@@ -125,29 +120,16 @@ export type LineActions = {
   row: (p: FactoryProject, i: FactoryItem, compact?: boolean, depth?: number) => JSX.Element
 }
 
-// A row of the queue: its title opens the ticket page (a proposal, no ticket yet: the Gate); Answer opens its Needs
-// you entry under it, answered in place (the same call: gone everywhere). A queued row drags to a new place in its
-// project's queue (factory.rank): dropped on another's top half, before it; on its bottom half, before the next one.
-// A compact row (queued, blocked: sectionsOf; the done shelf) is one line, its path off, the release it shipped in there.
-// depth: a follow-up's under its parent (nestOf), └ in its key cell. Its key opens its inspector (its menu too). A row
-// with its entry, its menu or its inspector open is ringed.
-export const lineRow = (
+// A row's acts (lineRow's, a shelf line's): all in its menu (right-click or ⋯); the first one with attr is its button
+// too (inline), primary unless quiet. open: its Needs you entry, open under it; opens: its ticket page (the Gate).
+function rowActs(
   p: FactoryProject,
   i: FactoryItem,
-  { client, answering, escaping, drag, inbox, needK, gateK, ctx, insp }: LineModel,
-  { go, openChat, openTicket, setGsel, setAnswering, setEscaping, setDrag, setCtx, setInsp, act, chatOf }: LineActions,
-  compact = false,
-  depth = 0,
-) => {
+  { client, answering, escaping, inbox, needK, gateK }: LineModel,
+  { go, openChat, openTicket, setGsel, setAnswering, setEscaping, setInsp, act, chatOf }: LineActions,
+) {
   const k = `${p.host}/${p.id}/${i.key}`,
-    pk = `${p.host}/${p.id}/`,
-    queued = i.state === 'queued' && !i.blocked,
-    dragged = drag.startsWith(pk) ? drag.slice(pk.length) : '',
-    target = queued && !!dragged && dragged !== i.key,
-    s = standing(i, p.items, p.config),
-    link = url(i.reason),
-    open = answering === k && inbox.find((x) => x.k === k),
-    stages = compact ? null : stagesOf(p.decisions, i)
+    open = answering === k && inbox.find((x) => x.k === k)
   const opens = gateK.has(k) ? () => (setGsel(k), go('gate')) : openTicket && (() => openTicket(i.key))
   const call =
     (
@@ -157,7 +139,6 @@ export const lineRow = (
     () =>
       act(client.call(p.host, m, { project: p.id, key: i.key, ...rest } as never))
   const chat = chatOf(p.host, i)
-  // The row's acts, all in its menu (right-click or ⋯); the first one with attr is its button too, primary unless quiet.
   const acts: {
     label: string
     act: () => unknown
@@ -241,8 +222,66 @@ export const lineRow = (
     { label: t('factory.insp.open'), act: inspect },
     ...goes,
   ]
+  return { k, open, opens, inline, items }
+}
+
+// A held run's escaped defect, told (factory.escape): its reason, required, and Send.
+const escapeForm = (
+  p: FactoryProject,
+  i: FactoryItem,
+  { client, escaping }: LineModel,
+  { setEscaping, act }: LineActions,
+) => (
+  <div className="fac-acts">
+    <input
+      aria-label={t('factory.escapeWhy')}
+      placeholder={t('factory.escapeWhy')}
+      value={escaping.why}
+      onChange={(e) => setEscaping({ k: `${p.host}/${p.id}/${i.key}`, why: e.target.value })}
+    />
+    <button
+      className="sm primary"
+      disabled={!escaping.why.trim()}
+      onClick={() =>
+        act(
+          client
+            .call(p.host, 'factory.escape', { project: p.id, key: i.key, reason: escaping.why.trim() })
+            .then(() => setEscaping({ k: '', why: '' })),
+        )
+      }
+    >
+      {t('factory.escapeSend')}
+    </button>
+  </div>
+)
+
+// A row of the line: its title opens the ticket page (a proposal, no ticket yet: the Gate); Answer opens its Needs
+// you entry under it, answered in place (the same call: gone everywhere). A queued row drags to a new place in its
+// project's queue (factory.rank): dropped on another's top half, before it; on its bottom half, before the next one.
+// A compact row (queued, blocked: sectionsOf) is one line, its path off, the release it shipped in there. depth: a
+// follow-up's under its parent (nestOf), └ in its key cell. Its key opens its inspector (its menu too). A row with its
+// entry, its menu or its inspector open is ringed; a halted project's goes grey (andon). With more than one project
+// on the line, its row names its own.
+export const lineRow = (
+  p: FactoryProject,
+  i: FactoryItem,
+  m: LineModel,
+  a: LineActions,
+  compact = false,
+  depth = 0,
+) => {
+  const { client, escaping, drag, ctx, insp, projects } = m,
+    { setDrag, setCtx, setInsp, act } = a
+  const { k, open, opens, inline, items } = rowActs(p, i, m, a),
+    pk = `${p.host}/${p.id}/`,
+    queued = i.state === 'queued' && !i.blocked,
+    dragged = drag.startsWith(pk) ? drag.slice(pk.length) : '',
+    target = queued && !!dragged && dragged !== i.key,
+    s = standing(i, p.items, p.config),
+    link = url(i.reason),
+    stages = compact ? null : stagesOf(p.decisions, i)
   return (
-    <Fragment key={i.key}>
+    <Fragment key={`${p.host}/${p.id}/${i.key}`}>
       <tr
         className={[
           s.tone,
@@ -250,6 +289,7 @@ export const lineRow = (
           drag === k && 'dragging',
           target && 'drop-ok',
           (open || ctx?.k === k || insp?.k === k) && 'sel',
+          p.halted && 'andon',
           ageOf('flash', k) < FLASH_MS && 'fac-flash',
           ageOf('join', k) < STAMP_MS * 2 && 'fac-joining',
         ]
@@ -327,6 +367,7 @@ export const lineRow = (
             titleOf(i)
           )}
           {i.parent && <span className="dim"> · {epicOf(i)}</span>}
+          {projects.length > 1 && <span className="dim"> · {p.name}</span>}
         </td>
         <td>
           {compact ? (
@@ -414,27 +455,7 @@ export const lineRow = (
             className="fac-ans"
             colSpan={6}
           >
-            <div className="fac-acts">
-              <input
-                aria-label={t('factory.escapeWhy')}
-                placeholder={t('factory.escapeWhy')}
-                value={escaping.why}
-                onChange={(e) => setEscaping({ k, why: e.target.value })}
-              />
-              <button
-                className="sm primary"
-                disabled={!escaping.why.trim()}
-                onClick={() =>
-                  act(
-                    client
-                      .call(p.host, 'factory.escape', { project: p.id, key: i.key, reason: escaping.why.trim() })
-                      .then(() => setEscaping({ k: '', why: '' })),
-                  )
-                }
-              >
-                {t('factory.escapeSend')}
-              </button>
-            </div>
+            {escapeForm(p, i, m, a)}
           </td>
         </tr>
       )}
@@ -442,336 +463,153 @@ export const lineRow = (
   )
 }
 
-export const factoryLine = (
-  {
-    client,
-    pre,
-    lists,
-    err,
-    tick,
-    form,
-    bare,
-    ctx,
-    insp,
-    typesafe,
-    shown,
-    loads,
-    projects,
-    candidates,
-    first,
-    banner,
-  }: LineModel,
-  { openTicket, setUp, setTick, setBare, setCtx, setInsp, act, row }: LineActions,
-) => (
-  <>
-    {banner && (
-      <div
-        className="fac-strip stop"
-        data-andon
-      >
-        {banner}
-      </div>
-    )}
-    {shown.flatMap(([host, r]) =>
-      r.providers.map((x) => (
+// The Line: the Andon board over the list and the right column. The list: every project's rows in one table, by lane
+// (sectionsOf over them all; the release candidates' runs joined on top), each project's release row and backlog, then
+// each project's numbers, lessons and log folded; the right column: the ways in, the done shelf, the legend.
+export const factoryLine = (m: LineModel, a: LineActions) => {
+  const { client, pre, lists, err, tick, form, bare, ctx, insp, shown, loads, projects, candidates, first, stats } = m
+  const { openTicket, setUp, setTick, setCtx, setInsp, act, row } = a
+  const pOf = new Map<FactoryItem, FactoryProject>()
+  for (const p of projects) for (const i of p.items) if (bare !== `${p.host}/${p.id}` || unowned(i)) pOf.set(i, p)
+  const on = [...pOf.keys()],
+    rel = candidateOf(on), // the release candidates' runs: out of their lanes, joined under their project's row
+    secs = sectionsOf(
+      on.filter((i) => !rel.includes(i)),
+      projects.flatMap((p) => p.items),
+      projects.flatMap((p) => p.mergeQueue ?? []),
+    ),
+    lane = secs.flatMap((x) => x.rows),
+    shelf = shelfOf(on)
+  const band = projects.some((p) => p.halted && ageOf('flash', `${p.host}/${p.id}`) < FLASH_MS)
+  const cols = (
+    <colgroup>
+      <col style={{ width: 96 }} />
+      <col />
+      <col style={{ width: '28%' }} />
+      <col />
+      <col style={{ width: 64 }} />
+      <col style={{ width: 160 }} />
+    </colgroup>
+  )
+  // the held section's note: each project's merge queue, named when the line shows more than one
+  const merges = projects
+    .filter((p) => p.mergeQueue?.length)
+    .map((p) => `${projects.length > 1 ? `${p.name}: ` : ''}${mergeLine(p.mergeQueue!)}`)
+    .join(' · ')
+  return (
+    <>
+      <div className="fac-frame">
+        {hostBoard(shown, projects, loads, stats, (host, key) =>
+          act(client.call(host, 'factory.providerResume', { key })),
+        )}
         <div
-          key={`${host}/${x.key}`}
-          className="fac-strip"
-          data-provider={x.key}
+          className="fac-listw"
+          data-band={band || undefined}
         >
-          <span className={`mark ${providerOut(x).role}`} />
-          <span>{providerOut(x).text}</span>
-          {providerOut(x).probes > 0 && (
-            <span
-              className="fac-probes"
-              data-probes
-              title={x.reason}
-            >
-              {/* the newest probe's mark: in as it failed (motion.ts probe) */}
-              {ageOf('probe', `${host}/${x.key}`) < STAMP_MS ? (
-                <>
-                  {PROBE.repeat(providerOut(x).probes - 1)}
-                  <span className="enter">{PROBE}</span>
-                </>
-              ) : (
-                PROBE.repeat(providerOut(x).probes)
-              )}
-            </span>
-          )}
-          <span className="grow" />
-          <button
-            className="sm"
-            onClick={() => act(client.call(host, 'factory.providerResume', { key: x.key }))}
-          >
-            {t('factory.providerResume')}
-          </button>
-        </div>
-      )),
-    )}
-    {projects
-      .filter((p) => p.halted || p.paused)
-      .map((p) => (
-        <div
-          key={`${p.host}/${p.id}`}
-          className={`fac-strip${ageOf('flash', `${p.host}/${p.id}`) < FLASH_MS ? ' fac-flash' : ''}`}
-        >
-          <span className="mark" />
-          <span>
-            <b>{p.name}:</b>{' '}
-            {[p.halted && `${t('factory.halted')} · ${haltText(p.halted)}`, p.paused && t('factory.paused')]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-          <span className="grow" />
-          {p.paused && (
-            <button
-              className="sm"
-              onClick={() => act(client.call(p.host, 'factory.resume', { project: p.id }))}
-            >
-              {t('factory.resumeAuto')}
-            </button>
-          )}
-          {p.halted && (
-            <button
-              className="sm"
-              onClick={() => act(client.call(p.host, 'factory.halt', { project: p.id, on: false }))}
-            >
-              {t('factory.resume')}
-            </button>
-          )}
-        </div>
-      ))}
-    <div className="fac-body">
-      {hostBoard(shown, projects, loads, !!banner)}
-      {form && (
-        <EnqueueForm
-          client={client}
-          pre={pre}
-          lists={lists}
-          setUp={setUp}
-          done={() => setTick((n) => n + 1)}
-        />
-      )}
-      {err && (
-        <div
-          className="err small"
-          role="alert"
-        >
-          {err}
-        </div>
-      )}
-      {shown.length > 0 && !first && (
-        <div className="sec fac-setup">
-          <Empty>{t('factory.empty')}</Empty>
-          {candidates.map(({ host, p }) => (
-            <div
-              key={`${host}/${p.id}`}
-              className="wsb-h"
-            >
-              <b>{p.name}</b>
-              <span className="dim">{host}</span>
-              <span className="grow" />
-              {!isRemote && (
-                <button
-                  className="sm"
-                  onClick={() => setUp(host, p.id)}
-                >
-                  {t('factory.setUp')}
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-      {projects.length > 0 && (
-        <>
-          {projects.map((p) => {
-            const pk = `${p.host}/${p.id}`,
-              un = unownedOf(p.items),
-              on = p.items.filter((i) => bare !== pk || unowned(i)),
-              rel = candidateOf(on), // the release candidate's runs: out of their lanes, joined under its row
-              secs = sectionsOf(
-                on.filter((i) => !rel.includes(i)),
-                p.items,
-                p.mergeQueue,
-              ),
-              lane = secs.flatMap((x) => x.rows),
-              shelf = shelfOf(on),
-              origin = state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.origin,
-              tl = origin ? state.tickets.get(origin) : undefined,
-              backlog = backlogOf(tl?.tickets ?? [], p.items),
-              hd = p.config && headOf(p.items, p.config)
-            return (
+          <div className="fac-body fac-list">
+            {form && (
+              <EnqueueForm
+                client={client}
+                pre={pre}
+                lists={lists}
+                setUp={setUp}
+                done={() => setTick((n) => n + 1)}
+              />
+            )}
+            {err && (
               <div
-                key={`${p.host}/${p.id}`}
-                className={`fac-queue${p.halted ? ' andon' : ''}`}
-                data-band={(p.halted && ageOf('flash', pk) < FLASH_MS) || undefined}
-                data-project={p.id}
+                className="err small"
+                role="alert"
               >
-                <div className={`fac-qh${p.halted || p.paused ? ' stopped' : ''}`}>
-                  <b>{p.name}</b>
-                  <span className="dim small">{p.host}</span>
-                  {hd ? (
-                    <>
-                      <span className="dim small">{hd.wip}</span>
-                      <span
-                        className="dim small"
-                        data-week
+                {err}
+              </div>
+            )}
+            {shown.length > 0 && !first && (
+              <div className="sec fac-setup">
+                <Empty>{t('factory.empty')}</Empty>
+                {candidates.map(({ host, p }) => (
+                  <div
+                    key={`${host}/${p.id}`}
+                    className="wsb-h"
+                  >
+                    <b>{p.name}</b>
+                    <span className="dim">{host}</span>
+                    <span className="grow" />
+                    {!isRemote && (
+                      <button
+                        className="sm"
+                        onClick={() => setUp(host, p.id)}
                       >
-                        {hd.week}
-                      </span>
-                    </>
-                  ) : (
-                    <span className="badge fac-halted">{t('factory.notSetUp')}</span>
-                  )}
-                  {un.n > 0 && (
-                    <button
-                      className="chip"
-                      data-unowned
-                      aria-pressed={bare === pk}
-                      title={t('factory.unownedWhy')}
-                      onClick={() => setBare(bare === pk ? '' : pk)}
-                    >
-                      {t('factory.unowned', un)}
-                    </button>
-                  )}
-                  {p.metrics?.usdPerKept != null && (
-                    <span className="dim small">
-                      {t('factory.usdPerKept', { usd: `$${p.metrics.usdPerKept.toFixed(2)}` })}
-                    </span>
-                  )}
-                  {p.halted && <span className="badge fac-halted">{t('factory.halted')}</span>}
-                  {p.paused && <span className="badge fac-halted">{t('factory.paused')}</span>}
-                  {p.config
-                    && (['watch', 'decide'] as const).map((k) => (
-                      <Fragment key={k}>
-                        {isRemote ? ( // a paired device may not write settings (REMOTE_METHODS): the model shown, not picked
-                          <span className="dim small">
-                            {t(k === 'watch' ? 'factory.watchModel' : 'factory.decideModel')}{' '}
-                            {
-                              decisionModels(loadout(), p.config![k]?.model, typesafe[p.host]).find(
-                                (o) => o.value === (p.config![k]?.model ?? ''),
-                              )?.label
-                            }
-                          </span>
-                        ) : (
-                          <Chip
-                            prefix={`${t(k === 'watch' ? 'factory.watchModel' : 'factory.decideModel')} `}
-                            title={t(k === 'watch' ? 'factory.watchModel' : 'factory.decideModel')}
-                            value={p.config![k]?.model ?? ''}
-                            options={decisionModels(loadout(), p.config![k]?.model, typesafe[p.host])}
-                            onChange={(model) =>
-                              act(
-                                client.call(p.host, 'settings.setLocal', {
-                                  project: p.id,
-                                  patch: { factory: { [k]: { model: decisionValue(false, model) } } },
-                                }),
-                              )
-                            }
-                          />
-                        )}
-                        {k === 'watch' && p.admission && (
-                          <span
-                            className={`badge${p.admission.admitted ? '' : ' fac-halted'}`}
-                            data-admitted={p.admission.admitted}
-                          >
-                            {p.admission.admitted
-                              ? t('factory.admitted', { agree: p.admission.eval!.agree, n: p.admission.eval!.n })
-                              : t('factory.shadow')}
-                          </span>
-                        )}
-                      </Fragment>
-                    ))}
-                  {sameFamily(p.config) && <span className="badge fac-halted">{t('factory.sameFamily')}</span>}
-                  <span className="grow" />
-                  {!p.halted && (
-                    <button
-                      className="sm"
-                      onClick={() => act(client.call(p.host, 'factory.halt', { project: p.id, on: true }))}
-                    >
-                      {t('factory.halt')}
-                    </button>
-                  )}
-                  {!isRemote && (
-                    <IconButton
-                      icon="settings"
-                      label={t('factory.settings')}
-                      onClick={() => setUp(p.host, p.id)}
-                    />
-                  )}
-                </div>
-                {releaseRow(p, client, act)}
-                {(shelf.of > 0 || rel.length > 0 || secs.some((x) => x.rows.length)) && (
-                  <table className="fac-q">
-                    <colgroup>
-                      <col style={{ width: 96 }} />
-                      <col />
-                      <col style={{ width: '28%' }} />
-                      <col />
-                      <col style={{ width: 120 }} />
-                      <col style={{ width: 196 }} />
-                    </colgroup>
-                    <thead>
-                      <tr>
-                        <th>{t('factory.lane.ticket')}</th>
-                        <th>{t('factory.lane.task')}</th>
-                        <th>{t('factory.lane.path')}</th>
-                        <th>{t('factory.lane.where')}</th>
-                        <th>$</th>
-                        <th />
-                      </tr>
-                    </thead>
-                    {rel.length > 0 && (
+                        {t('factory.setUp')}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            {projects.map((p) => {
+              const runs = rel.filter((i) => pOf.get(i) === p)
+              return (
+                <Fragment key={`${p.host}/${p.id}`}>
+                  {releaseRow(p, client, act)}
+                  {runs.length > 0 && (
+                    <table className="fac-q">
+                      {cols}
                       <tbody
                         className="fac-relg"
-                        data-joined
+                        data-joined={p.id}
                       >
-                        {rel.map((i) => row(p, i))}
+                        {runs.map((i) => row(p, i))}
                       </tbody>
-                    )}
-                    {secs.map((x) => (
-                      <tbody key={x.lane}>
-                        <tr
-                          className="fac-sec"
-                          data-sec={x.lane}
-                        >
-                          <th colSpan={6}>
-                            {[
-                              t(`factory.sec.${x.lane}`),
-                              x.rows.length,
-                              x.note
-                                && (x.note === 'merge'
-                                  ? t('factory.sec.mergeNote', { q: mergeLine(p.mergeQueue ?? []) })
-                                  : t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.dragNote')),
-                            ]
-                              .filter((v) => v !== undefined)
-                              .join(' · ')}
-                          </th>
-                        </tr>
-                        {nestOf(x.rows, lane, true).map(({ i, depth }) => row(p, i, x.compact, depth))}
-                      </tbody>
-                    ))}
-                    {shelf.of > 0 && (
-                      <tbody>
-                        <tr
-                          className="fac-sec"
-                          data-sec="done"
-                        >
-                          <th colSpan={6}>
-                            {t('factory.shelf')} · {shelf.of}
-                          </th>
-                        </tr>
-                        {shelf.rows.map((i) => row(p, i, true))}
-                      </tbody>
-                    )}
-                  </table>
-                )}
-                {backlog.of > 0 && (
+                    </table>
+                  )}
+                </Fragment>
+              )
+            })}
+            {projects.length > 0 && (
+              <table className="fac-q">
+                {cols}
+                {secs.map((x) => (
+                  <tbody key={x.lane}>
+                    <tr
+                      className="fac-sec"
+                      data-sec={x.lane}
+                    >
+                      <th colSpan={6}>
+                        <span className="lbl">
+                          {x.lane === 'queued' || x.lane === 'held'
+                            ? `${t(`factory.sec.${x.lane}`)} · ${t(`factory.secSub.${x.lane}`)}`
+                            : t(`factory.sec.${x.lane}`)}
+                        </span>
+                        <span className="n">{x.rows.length || ''}</span>
+                        {x.note && (
+                          <span className="q">
+                            {'· '}
+                            {x.note === 'merge'
+                              ? t('factory.sec.mergeNote', { q: merges })
+                              : t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.dragNote')}
+                          </span>
+                        )}
+                      </th>
+                    </tr>
+                    {nestOf(x.rows, lane, true).map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}
+                  </tbody>
+                ))}
+              </table>
+            )}
+            {projects.map((p) => {
+              const origin = state.hosts.find((h) => h.name === p.host)?.projects.find((x) => x.id === p.id)?.origin,
+                tl = origin ? state.tickets.get(origin) : undefined,
+                backlog = backlogOf(tl?.tickets ?? [], p.items)
+              return (
+                backlog.of > 0 && (
                   <div
+                    key={`${p.host}/${p.id}`}
                     className="fac-backlog"
-                    data-backlog
+                    data-backlog={p.id}
                   >
                     <div className="fac-sech">
+                      {projects.length > 1 && `${p.name} · `}
                       {t('work.col.backlog')} · {t('factory.backlogOf', { of: backlog.of, n: backlog.rows.length })}
                     </div>
                     {backlog.rows.map((x) => (
@@ -788,60 +626,52 @@ export const factoryLine = (
                       </button>
                     ))}
                   </div>
+                )
+              )
+            })}
+            {projects.map((p) => (
+              <details
+                key={`${p.host}/${p.id}`}
+                className="fac-proj"
+                data-project={p.id}
+              >
+                <summary>
+                  {p.name} · {p.host}
+                </summary>
+                {p.config && <div className="dim small fac-metrics">{summary(p.config)}</div>}
+                {p.metrics && <div className="dim small fac-metrics">{outcomes(p.metrics)}</div>}
+                {p.metrics?.kinds?.length ? <div className="dim small fac-metrics">{kindsLine(p.metrics)}</div> : null}
+                {p.route?.kinds.length ? (
+                  <div
+                    className="dim small fac-metrics"
+                    data-route
+                  >
+                    {routeLine(p.route)}
+                  </div>
+                ) : null}
+                {p.metrics?.watchUsd ? (
+                  <div className="dim small fac-metrics">
+                    {t('factory.watchUsd', { usd: `$${p.metrics.watchUsd.toFixed(3)}` })}
+                  </div>
+                ) : null}
+                {p.config && !p.items.length && <Empty>{t('factory.lineEmpty')}</Empty>}
+                {p.config && (
+                  <Lessons
+                    client={client}
+                    host={p.host}
+                    project={p.id}
+                    tick={tick}
+                    act={act}
+                  />
                 )}
-              </div>
-            )
-          })}
-          {projects.map((p) => (
-            <div
-              key={`${p.host}/${p.id}`}
-              className="sec fac-proj"
-            >
-              <h4>
-                {p.name} · {p.host}
-              </h4>
-              {p.config && <div className="dim small fac-metrics">{summary(p.config)}</div>}
-              {p.config && (
-                <WaysIn
-                  items={p.items}
-                  config={p.config}
-                  week={p.week}
-                />
-              )}
-              {p.metrics && <div className="dim small fac-metrics">{outcomes(p.metrics)}</div>}
-              {p.metrics?.kinds?.length ? <div className="dim small fac-metrics">{kindsLine(p.metrics)}</div> : null}
-              {p.route?.kinds.length ? (
-                <div
-                  className="dim small fac-metrics"
-                  data-route
-                >
-                  {routeLine(p.route)}
-                </div>
-              ) : null}
-              {p.metrics?.watchUsd ? (
-                <div className="dim small fac-metrics">
-                  {t('factory.watchUsd', { usd: `$${p.metrics.watchUsd.toFixed(3)}` })}
-                </div>
-              ) : null}
-              {p.config && !p.items.length && <Empty>{t('factory.lineEmpty')}</Empty>}
-              {p.config && (
-                <Lessons
-                  client={client}
-                  host={p.host}
-                  project={p.id}
-                  tick={tick}
-                  act={act}
-                />
-              )}
-              {p.log.length + p.events.length > 0 && (
-                <details className="fac-log">
-                  <summary className="dim small">{t('factory.log')}</summary>
-                  {journal(p.log, p.events)
-                    .slice(-50)
-                    .reverse()
-                    .map((w) => {
-                      // oldest first: the newest 50, newest first; a segment's role is its colour class
-                      return (
+                {p.log.length + p.events.length > 0 && (
+                  <details className="fac-log">
+                    <summary className="dim small">{t('factory.log')}</summary>
+                    {journal(p.log, p.events)
+                      .slice(-50)
+                      .reverse()
+                      .map((w) => (
+                        // oldest first: the newest 50, newest first; a segment's role is its colour class
                         <div
                           key={w.id}
                           className="small mono"
@@ -856,39 +686,98 @@ export const factoryLine = (
                             </span>
                           ))}
                         </div>
-                      )
-                    })}
-                </details>
-              )}
-            </div>
-          ))}
-        </>
+                      ))}
+                  </details>
+                )}
+              </details>
+            ))}
+          </div>
+        </div>
+        <aside className="fac-right">
+          <WaysIn projects={projects} />
+          <div
+            className="fac-box fac-shelf"
+            data-shelf
+          >
+            <span className="lbl">
+              {t('factory.shelf')}
+              {shelf.of ? ` · ${shelf.of}` : ''}
+            </span>
+            {shelf.rows.map((i) => shelfRow(pOf.get(i)!, i, m, a))}
+          </div>
+          <div
+            className="fac-box fac-keys"
+            data-legend-box
+            tabIndex={-1}
+          >
+            <span className="lbl">{t('factory.legend.title')}</span>
+            {legendBody()}
+          </div>
+        </aside>
+      </div>
+      {ctx && (
+        <Menu
+          anchor={ctx.at}
+          items={ctx.items}
+          close={() => setCtx(null)}
+        />
       )}
-    </div>
-    {ctx && (
-      <Menu
-        anchor={ctx.at}
-        items={ctx.items}
-        close={() => setCtx(null)}
-      />
-    )}
-    {insp
-      && projects.flatMap((p) =>
-        p.items
-          .filter((i) => `${p.host}/${p.id}/${i.key}` === insp.k)
-          .map((i) => (
-            <Inspect
-              key={insp.k}
-              client={client}
-              p={p}
-              i={i}
-              at={insp.at}
-              close={() => setInsp(null)}
-            />
-          )),
-      )}
-  </>
-)
+      {insp
+        && projects.flatMap((p) =>
+          p.items
+            .filter((i) => `${p.host}/${p.id}/${i.key}` === insp.k)
+            .map((i) => (
+              <Inspect
+                key={insp.k}
+                client={client}
+                p={p}
+                i={i}
+                at={insp.at}
+                close={() => setInsp(null)}
+              />
+            )),
+        )}
+    </>
+  )
+}
+
+// A done shelf's line (shelfLine): its key, what it put out, how it ended; a click its inspector, its acts (a held
+// document's escape, an escaped run's settle) on right-click or ⋯ (always shown on a phone), the escape's reason
+// under it while told.
+function shelfRow(p: FactoryProject, i: FactoryItem, m: LineModel, a: LineActions) {
+  const { k, items } = rowActs(p, i, m, a),
+    l = shelfLine(i)
+  return (
+    <Fragment key={k}>
+      <div
+        className={`sh${m.insp?.k === k || m.ctx?.k === k ? ' sel' : ''}`}
+        data-key={i.key}
+        data-state={i.state}
+        onMouseDown={(e) => e.button === 2 && e.preventDefault()}
+        onContextMenu={(e) => (e.preventDefault(), a.setCtx({ at: { x: e.clientX, y: e.clientY }, items: items(), k }))}
+      >
+        <button
+          className="sh-open"
+          aria-haspopup="dialog"
+          aria-expanded={m.insp?.k === k}
+          data-inspect={k}
+          onClick={(e) => a.setInsp(m.insp?.k === k ? null : { at: e.currentTarget.getBoundingClientRect(), k })}
+        >
+          <span className="key">{i.key}</span>
+          <span className="o">{l.out}</span>
+          <span className={`r ${l.role}`}>{l.end}</span>
+        </button>
+        <IconButton
+          icon="more"
+          className="dots reveal"
+          label={t('menu.more')}
+          onClick={(e) => a.setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items(), k })}
+        />
+      </div>
+      {m.escaping.k === k && escapeForm(p, i, m, a)}
+    </Fragment>
+  )
+}
 
 // A row's path: the steps it passed (pathOf, the current one aside: standing() says it), each its agent in its colour,
 // the newest at the right edge; then, where it stands now (nowOf): its build, its agent and ⏸ or ? you; the current

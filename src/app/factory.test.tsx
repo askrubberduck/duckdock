@@ -4,7 +4,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { tk } from '../client/lane-fixture.ts'
+import { factoryItem, tk } from '../client/lane-fixture.ts'
 import { factsOf, MERGE_FACTS } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { MOTION_MS, noteMotion } from '../client/motion.ts'
@@ -17,6 +17,7 @@ import { all, html, key, mount } from './factory-harness.tsx'
 import { Inspect } from './factory-inspect.tsx'
 import { Legend, WaysIn } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
+import { Menu } from './ui/menu.tsx'
 
 test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a ticket put on the line from its key', async () => {
   const mock = createMockClient()
@@ -44,20 +45,25 @@ test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
 
   // the host board: its wip slots by project
   expect(html(m.find((e) => e.props['data-host'] === 'local'))).toMatch(/data-slots="true">host <b>\d+\/–<\/b>/)
-  await m.press('Halt all')
-  expect(html(m.v.el)).toContain('>halted<')
-  // Andon: the line grey, the host's light stopped; what needs you stays answerable
-  expect(m.find((e) => e.props['data-project'] === 'p1')!.props.className).toBe('fac-queue andon')
+  await m.lineMenu('Halt all')
+  // Andon: its rows grey, the host's light stopped; what needs you stays answerable
+  expect(m.card('ENG-162')!.props.className).toContain('andon')
   expect(m.find((e) => e.props['data-host'] === 'local')!.props['data-s']).toBe('stop')
-  // the whole line stopped: a red band above the list, who and when, and the board in a red frame (DD-119)
-  expect(html(m.find((e) => e.props['data-andon']))).toMatch(/■ LINE STOPPED · you · \d\d:\d\d — no new starts/)
+  // the whole line stopped: the sign says who and when and what the halt holds, the pill red, the board in a red frame
+  expect(html(m.find((e) => e.props['data-sign']))).toMatch(/line stopped · you · \d\d:\d\d<small>no new starts/)
+  const pill = () => /class="(andon[^"]*)" data-andon="true">([^<]*)</.exec(html(m.v.el))!.slice(1)
+  expect(pill()).toEqual(['andon stop', expect.stringMatching(/^line stopped · you · \d\d:\d\d$/)])
   expect(m.find((e) => e.props.className?.startsWith?.('fac-board'))!.props.className).toBe('fac-board stop')
-  expect(html(m.v.el)).toMatch(/halted · you · \d\d:\d\d/) // each project's strip
+  // each project's submenu: Resume, who halted it and when
+  expect((await m.lineMenu()).at(-1)!.sub![0]).toMatchObject({
+    label: 'Resume',
+    hint: expect.stringMatching(/^you · \d\d:\d\d$/),
+  })
   const answer = all(m.card('ENG-161')).find((e) => e.type === 'button' && e.props.children === 'Answer')!
   expect(answer.props.disabled).toBeFalsy()
-  while (m.find((e) => e.type === 'button' && e.props.children === 'Resume')) await m.press('Resume') // each halted project's strip
-  expect(html(m.v.el)).not.toContain('>halted<')
-  expect(m.find((e) => e.props['data-andon'])).toBeUndefined()
+  await m.lineMenu('Resume all')
+  expect(m.card('ENG-162')!.props.className).not.toContain('andon')
+  expect(pill()).toEqual(['andon', 'line running'])
   expect(m.find((e) => e.props.className?.startsWith?.('fac-board'))!.props.className).toBe('fac-board')
 
   // pre: the card read ENG-142 by its host: its facts, the brief the builder gets, the line; Put on the line sends the key
@@ -183,13 +189,17 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
     'FP-3:queued',
     'ENG-165:blocked',
     'ENG-160:held',
-    'ENG-157:done',
-    'ENG-159:done',
   ])
-  expect(html(m.find((e) => e.props['data-week'] !== undefined)!)).toMatch(/>\$\d+\.\d\d this week</) // no cap: the cap is on what passed without you
+  // done: on the shelf in the right column, the newest first; the ways in over it, the legend under it
+  expect(
+    all(m.find((e) => e.props['data-shelf'] !== undefined))
+      .filter((e) => e.props['data-key'])
+      .map((e) => `${e.props['data-key']}:${e.props['data-state']}`),
+  ).toEqual(['ENG-157:kept', 'ENG-159:escaped'])
   expect(html(m.find((e) => e.type === WaysIn)!)).toMatch(
-    /Ways in.*agent \d+ · chat \d+ · tracker \d+ · you queued \d+.*\d+ at the gate/,
+    /Ways in.*<b>\d+<\/b>agent.*<b>\d+<\/b>chat.*<b>\d+<\/b>tracker.*<b>\d+<\/b>you queued.*\d+ at the gate/,
   )
+  expect(m.find((e) => e.props['data-legend-box'] !== undefined)).toBeDefined()
   expect(html(m.card('ENG-169'))).toContain(' · ENG-150 Webhooks you can trust') // its epic, key and title
   // the acts: the first one inline and ⋯; all of them in the row's menu, the ticket after them
   expect(
@@ -236,7 +246,7 @@ test('Put a ticket on the line: the form under the bar, open by itself with pre,
   const m = await mount(client, { onCounts: (n) => counts.push(n) })
   const form = () => m.find((e) => e.type === EnqueueForm)
   expect(form()).toBeUndefined()
-  await m.press('To the line…')
+  await m.lineMenu('Put on the gate…')
   expect(form()).toBeDefined()
   ;(await key('g'), await m.settle())
   expect(form()).toBeUndefined()
@@ -463,21 +473,23 @@ test("no initiative: the line's chip counts its runs with no epic and their $, a
       && !(i.key.startsWith('FP-') && (i.state === 'proposed' || i.state === 'deferred')),
   )
   const usd = bare.reduce((n, i) => n + i.costUsd, 0).toFixed(2)
-  const chip = () => m.find((e) => e.props['data-unowned'] !== undefined)!
+  // the filter: in the project's submenu of the Line's menu, checked while on
+  const item = `No initiative: ${bare.length} · $${usd}`,
+    filter = async () =>
+      (await m.lineMenu()).find((x) => x?.label === 'demo · local')!.sub!.find((x) => x?.label === item)
   expect(bare.length).toBeGreaterThan(0)
-  expect(html(chip())).toContain(`No initiative: ${bare.length} · $${usd}`)
+  expect((await filter())?.checked).toBe(false)
+  const p1 = new Set((await list('local')).items.filter((i) => i.project === 'p1').map((i) => i.key))
   const rows = () =>
-    all(m.find((e) => e.props['data-project'] === 'p1'))
-      .filter((e) => e.type === 'tr' && e.props['data-lane'])
+    all(m.v.el)
+      .filter((e) => e.type === 'tr' && e.props['data-lane'] && p1.has(e.props['data-key']))
       .map((e) => e.props['data-key'])
   expect(rows()).toContain('ENG-169')
-  await act(async () => chip().props.onClick())
-  await m.settle()
+  await m.lineMenu(`demo · local › ${item}`)
   expect(rows().sort()).toEqual(bare.map((i) => i.key).sort()) // the epic's runs (ENG-163, ENG-169), the gate's FP-<n>, ENG-998 out
   expect(rows()).not.toContain('ENG-998')
-  expect(chip().props['aria-pressed']).toBe(true)
-  await act(async () => chip().props.onClick())
-  await m.settle()
+  expect((await filter())?.checked).toBe(true)
+  await m.lineMenu(`demo · local › ${item}`)
   expect(rows()).toContain('ENG-169')
   await m.view('needs')
   await m.pick('need:ENG-163')
@@ -555,12 +567,8 @@ test("the outcomes line and the line's numbers: no kept yet, no dollars per kept
       : mock.call(h, m as never, a as never)
   const m = await mount({ tickets: mockTickets(), call } as never)
   expect(html(m.v.el)).toContain('7d: held 0/1 [0–79%] · —/kept · 0 in window')
-  // the line's numbers under the bar: none kept, no $; fpy 0 of 1
-  expect(html(m.v.el)).toMatch(/fac-stats[^]*\$\/result <b>—<\/b>[^]*fpy <b>0%<\/b>/)
-  // its days' sparks: no $ kept either day, fpy only the second, the human's minutes high then low
-  expect(html(m.v.el)).toMatch(
-    /fpy <b>0%<\/b><span class="spark ok"[^>]*> ▁<\/span>[^]*<span class="spark"[^>]*>█▁<\/span>/,
-  )
+  // the line's numbers in the bar: none kept, no $; fpy 0 of 1
+  expect(html(m.v.el)).toMatch(/fac-hdr[^]*\$\/result <b>—<\/b>[^]*fpy <b>0%<\/b>/)
   m.done()
 })
 
@@ -753,30 +761,29 @@ test('Watch and Decide pickers write factory.<k>.model to the local settings', a
     (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
   )
   const m = await mount({ tickets: mockTickets(), call } as never)
-  const watch = () => all(m.find((e) => e.props['data-project'] === 'p1')).find((e) => e.props.prefix === 'Watch ')!
-  const decide = () => all(m.find((e) => e.props['data-project'] === 'p1')).find((e) => e.props.prefix === 'Decide ')!
-  expect(watch().props.options).toEqual([
-    { value: '', label: 'Off' },
-    { value: 'typesafe', label: 'TypeSafe (jev-9)' },
-    ...['opus', 'sonnet', 'haiku'].map((x) => ({ value: `claude:${x}`, label: `claude ${x}` })),
+  // in the project's submenu of the Line's menu: each a submenu of its options, the one set checked
+  const picker = async (k: 'Watch' | 'Decide') =>
+    (await m.lineMenu()).find((x) => x?.label === 'demo · local')!.sub!.find((x) => x?.label === k)!.sub!
+  const set = async (k: 'Watch' | 'Decide') => (await picker(k)).find((x) => x?.checked)!.label
+  expect((await picker('Watch')).map((x) => x!.label)).toEqual([
+    'Off',
+    'TypeSafe (jev-9)',
+    ...['opus', 'sonnet', 'haiku'].map((x) => `claude ${x}`),
   ])
-  await act(async () => decide().props.onChange('typesafe'))
-  await m.settle()
-  expect(decide().props.value).toBe('typesafe')
-  await act(async () => watch().props.onChange('claude:haiku'))
-  await act(async () => decide().props.onChange(''))
-  await m.settle()
+  await m.lineMenu('demo · local › Decide › TypeSafe (jev-9)')
+  expect(await set('Decide')).toBe('TypeSafe (jev-9)')
+  await m.lineMenu('demo · local › Watch › claude haiku')
+  await m.lineMenu('demo · local › Decide › Off')
   expect(calls).toEqual([
     ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: 'typesafe' } } } }],
     ['settings.setLocal', { project: 'p1', patch: { factory: { watch: { model: 'claude:haiku' } } } }],
     ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: 'off' } } } }],
   ])
-  expect([watch().props.value, decide().props.value]).toEqual(['claude:haiku', ''])
+  expect([await set('Watch'), await set('Decide')]).toEqual(['claude haiku', 'Off'])
   // the host's TypeSafe model changed in Settings › Agents: the next poll (here an act's) shows it
   await mock.call('local', 'settings.setHost', { patch: { typesafe: { model: 'jev-10' } } })
-  await act(async () => watch().props.onChange('typesafe'))
-  await m.settle()
-  expect(watch().props.options[1]).toEqual({ value: 'typesafe', label: 'TypeSafe (jev-10)' })
+  await m.lineMenu('demo · local › Watch › TypeSafe (jev-9)')
+  expect((await picker('Watch'))[1]!.label).toBe('TypeSafe (jev-10)')
   m.done()
 })
 
@@ -808,23 +815,27 @@ test("the line in sections, a header each (name · rows · note); queued and blo
   })
   const opened: string[] = []
   const m = await mount({ tickets: mockTickets(), call: mock.call } as never, { openTicket: (k) => opened.push(k) })
-  const p1 = m.find((e) => e.props['data-project'] === 'p1')!
   expect(
-    all(p1)
+    all(m.v.el)
       .filter((e) => e.type === 'tr' && e.props['data-sec'])
-      .map((e) => html(e).replace(/<[^>]+>/g, '')),
+      .map((e) =>
+        html(e)
+          .replace(/<[^>]+>/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim(),
+      ),
   ).toEqual([
-    'needs you · 6',
-    'running · 1',
-    'queued · 4', // one of them queued, three at the gate: none to rerank
-    'blocked · 1 · waits on open blockers, holds no WIP place',
-    'held · 1 · merge queue: 1 ENG-160', // ENG-158 joined under the release row
-    'Done · kept · documents · releases · 2',
-  ])
+    'needs you 6',
+    'running 1',
+    'queued · gate · queue 4', // one of them queued, three at the gate: none to rerank
+    'blocked 1 · waits on open blockers, holds no WIP place',
+    'held · pr · merge · window 1 · merge queue: demo: 1 ENG-160', // each project's queue, named; ENG-158 joined under the release row
+  ]) // done: on the shelf, in the right column
+  expect(html(m.find((e) => e.props['data-shelf'] !== undefined)!)).toContain('Done · kept · documents · releases · 2')
   expect(m.card('ENG-162')!.props.className).toContain('compact')
   expect(html(m.card('ENG-169'))).toContain('fac-sts') // a full row: its path
   expect(html(m.card('ENG-162'))).not.toContain('fac-sts')
-  const bl = m.find((e) => e.props['data-backlog'] !== undefined, p1)!
+  const bl = m.find((e) => e.props['data-backlog'] === 'p1')!
   expect(html(bl).replace(/<[^>]+>/g, '|')).toContain('Backlog · 1 in the tracker · newest 1')
   expect(
     all(bl)
@@ -860,4 +871,89 @@ test("the legend: each mark in its table's glyph and role (legend.ts), then the 
   expect(out).toContain('<b class="err" data-role="err">↺</b><b class="warn" data-role="warn">↺</b>')
   expect(out).toContain('<b class="err" data-role="err">⛔</b>')
   expect(out).toContain('<kbd>J</kbd><kbd>K</kbd>')
+})
+
+// DD-135: the Line's frame as the design (factory-motion/2-line.html): the header's numbers in the bar with the Andon
+// pill, the board's sign, one list of every project's rows by lane, the right column (ways in, shelf, legend).
+test("the Line's frame: one list across two projects, the bar's numbers, the Andon sign, the right column", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const p2 = asProjectId('p2')
+  const call = (h: string, m: string, a: any) =>
+    m === 'factory.list' && h === 'server-1'
+      ? mock.call(h, m, a).then((r) => ({
+          ...r,
+          items: [factoryItem(p2, 'APP-7', 'queued', Date.now())],
+          slots: { wip: 2, held: {} },
+        }))
+      : mock.call(h, m as never, a as never)
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  // one table of sections; the queued section holds both projects' rows, each row naming its project
+  expect(all(m.v.el).filter((e) => e.type === 'table' && all(e).some((x) => x.props['data-sec'])).length).toBe(1)
+  // a release candidate's runs right under its project's release row
+  const order = all(m.v.el)
+    .filter((e) => e.props['data-release'] !== undefined || e.props['data-joined'] !== undefined)
+    .map((e) => (e.props['data-release'] !== undefined ? 'release' : `joined:${e.props['data-joined']}`))
+  expect(order).toEqual(['release', 'joined:p1'])
+  const queued = all(m.v.el).find((e) => e.type === 'tbody' && all(e).some((x) => x.props['data-sec'] === 'queued'))!
+  const keys = all(queued)
+    .filter((e) => e.type === 'tr' && e.props['data-key'])
+    .map((e) => e.props['data-key'])
+  expect(keys).toEqual(expect.arrayContaining(['ENG-162', 'APP-7']))
+  expect(html(m.card('APP-7'))).toContain(' · app</span>')
+  expect(html(m.card('ENG-162'))).toContain(' · demo</span>')
+  // the bar: Line, the projects, WIP, $/result, fpy, autonomy, decided by, merged · kept, blocked and needs you lit
+  const bar = html(m.v.el)
+    .match(/<div class="fac-hdr">.*?<\/div>/)![0]
+    .replace(/<[^>]+>/g, '|')
+  expect(bar.split('|').filter(Boolean)).toEqual([
+    'Line',
+    'all projects ',
+    '2',
+    'wip ',
+    '4/–', // local's host has no cap: no sum of caps
+    '$/result ',
+    '$2.10',
+    'fpy ',
+    '50%',
+    'autonomy ',
+    '—', // nothing decided in the days
+    'decided by ',
+    'decide 0 · product 0 · you 0',
+    'merged · kept ',
+    '1 · 1 · ✕1',
+    'blocked ',
+    '1',
+    'Needs you ',
+    '10',
+    'line running',
+  ])
+  expect(html(m.v.el)).toContain('<span class="m blk on">')
+  // the Andon board: its label, a light a host, the sign with the next start and its host
+  const board = m.find((e) => e.props.className?.startsWith?.('fac-board'))!
+  expect(board.props.style.gridTemplateColumns).toBe('64px repeat(2, minmax(0, 268px)) minmax(0, 1fr)')
+  expect(html(m.find((e) => e.props['data-sign']))).toMatch(
+    /^<div class="fac-sign" data-sign="true">line running · \d+ running<small>next start ENG-162 \(demo\) → local · /,
+  )
+  expect(html(m.find((e) => e.props['data-host'] === 'local'))).toContain('<span class="bulb">')
+  // the right column: the ways in, the done shelf, the legend with its motion and keys
+  const right = all(m.v.el).find((e) => e.type === 'aside' && e.props.className === 'fac-right')!
+  expect(
+    all(right).filter((e) => e.props['data-shelf'] !== undefined || e.props['data-legend-box'] !== undefined),
+  ).toHaveLength(2)
+  expect(all(right).some((e) => e.type === WaysIn)).toBe(true)
+  expect(all(right).filter((e) => e.props['data-motion']).length).toBe(10)
+  expect(html(right)).toContain('<kbd>G</kbd></span><span>Put on the gate…</span>')
+  // a shelf line's acts by its ⋯ too (a phone has no right-click): an escaped run's Settle
+  const dots = all(m.find((e) => e.props['data-key'] === 'ENG-159' && e.props['data-state'])).find(
+    (e) => e.props.icon === 'more',
+  )!
+  await act(async () => dots.props.onClick({ currentTarget: { getBoundingClientRect: () => ({}) } }))
+  await m.settle()
+  expect(m.find((e) => e.type === Menu)!.props.items.map((x: { label: string } | null) => x?.label)).toEqual([
+    'Settle',
+    undefined,
+    'Inspect',
+  ])
+  m.done()
 })

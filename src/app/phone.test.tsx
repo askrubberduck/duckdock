@@ -24,6 +24,7 @@ import { Settings } from './settings.tsx'
 import { Sidebar } from './side.tsx'
 import { asRemote } from './tauri.ts'
 import { ctrled } from './term.tsx'
+import type { MenuItems } from './ui/menu.tsx'
 import { TicketActs } from './work-ticket.tsx'
 
 afterEach(() => (width(1280), asRemote(false)))
@@ -156,17 +157,20 @@ test('the factory at 390 px on a paired phone: no line settings, no set up, no e
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const client = { tickets: mockTickets(), call: mock.call } as never
-  const gear = (m: Awaited<ReturnType<typeof mount>>) =>
-    all(m.v.el).filter((e) => e.props.label === t('factory.settings')).length
+  // Line settings: in each project's submenu of the Line's menu
+  const gear = async (m: Awaited<ReturnType<typeof mount>>) => {
+    const items: MenuItems = await m.lineMenu()
+    return items.flatMap((x) => x?.sub ?? []).filter((x) => x?.label === t('factory.settings')).length
+  }
   const desk = await mount(client)
-  expect(gear(desk)).toBeGreaterThan(0)
+  expect(await gear(desk)).toBeGreaterThan(0)
   desk.done()
   ;(width(390), asRemote(true))
   const m = await mount(client)
-  expect(gear(m)).toBe(0)
+  expect(await gear(m)).toBe(0)
   const out = html(m.v.el)
   for (const k of ['factory.setUp', 'factory.evalAgain'] as const) expect(out).not.toContain(`>${t(k)}<`)
-  expect(out).toContain(t('factory.haltAll'))
+  expect((await m.lineMenu()).map((x) => x?.label)).toContain(t('factory.haltAll'))
   m.done()
 })
 

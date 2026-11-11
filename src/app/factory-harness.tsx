@@ -6,7 +6,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { Factory, type Enqueue, type FactoryCounts, type FactoryView } from './factory.tsx'
-import { Menu } from './ui/menu.tsx'
+import { Menu, type MenuItems } from './ui/menu.tsx'
 
 // Every element in the tree: it walks every prop of each, not only children (a card's foot, head and aside too).
 export function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -90,6 +90,24 @@ export async function mount(
       await act(async () => menu.props.close()) // as a pick closes it: a portal renders in no server markup
       if (pick) (await act(async () => items.find((x) => x.label === pick)!.act!()), await settle())
       return items.map((x) => x.label)
+    },
+    // The Line's menu (⋯ in its bar): its items, or the one named picked (in a submenu: "project · host › label › …").
+    lineMenu: async (pick?: string) => {
+      await act(async () =>
+        find((e) => e.props['data-line-menu'])!.props.onClick({ currentTarget: { getBoundingClientRect: () => ({}) } }),
+      )
+      await settle()
+      const menu = find((e) => e.type === Menu)!,
+        items: MenuItems = menu.props.items
+      await act(async () => menu.props.close())
+      if (pick) {
+        const it = pick
+          .split(' › ')
+          .reduce<MenuItems[number]>((at, l) => (at?.sub ?? items).find((x) => x?.label === l)!, null)
+        await act(async () => it!.act!())
+        await settle()
+      }
+      return items
     },
     stateOf: (k: string) => find((e) => e.props['data-key'] === k)?.props['data-state'],
     log: () => html(find((e) => e.props.className === 'fac-log')!),

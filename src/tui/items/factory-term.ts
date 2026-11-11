@@ -2,6 +2,7 @@ import { journal } from '../../client/factory-log.ts'
 import {
   acceptorText,
   andon,
+  rulesText,
   backlogOf,
   byText,
   candidateOf,
@@ -653,9 +654,7 @@ export function factoryHead(
   w: number,
 ): { pre: Cell[]; post: Cell[] } {
   const rs = connectedHosts().flatMap((h) => (fac[h] ? [[h, fac[h]] as const] : []))
-  const wips = rs.map(([h, r]) => [h, heldOf(r.slots), r.slots.wip ?? null] as const),
-    conf = rs.flatMap(([, r]) => Object.values(r.configured)),
-    on = { merge: conf.some((c) => !!c.merge), release: conf.some((c) => !!c.release) }
+  const wips = rs.map(([h, r]) => [h, heldOf(r.slots), r.slots.wip ?? null] as const)
   const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)}%`)
   const count = (n: number, of: number | null): Cell =>
     of !== null && n >= of ? [`${n}/${of}`, C.text, 'b'] : [`${n}/${of ?? '–'}`, C.text]
@@ -667,12 +666,7 @@ export function factoryHead(
   const right = (): Cell[] => [
     [`${t('factory.stats.wip')} `, C.dim],
     ...(short
-      ? [
-          count(
-            wips.reduce((n, [, x]) => n + x, 0),
-            wips.every(([, , c]) => c !== null) ? wips.reduce((n, [, , c]) => n + (c ?? 0), 0) : null,
-          ),
-        ]
+      ? [count(s.wip.n, s.wip.max)]
       : wips.flatMap(([h, x, c], n): Cell[] => [[`${n ? '·' : ''}${h} `, C.dim], count(x, c)])),
     gap,
     [`${t(short ? 'factory.stats.usdShort' : 'factory.stats.usd')} `, C.dim],
@@ -717,15 +711,7 @@ export function factoryHead(
     else short = true
   }
   const r = right()
-  const sw = t(
-    on.merge && on.release
-      ? 'factory.term.both'
-      : on.merge
-        ? 'factory.term.mergeOn'
-        : on.release
-          ? 'factory.term.releaseOn'
-          : 'factory.term.none',
-  )
+  const sw = rulesText(s)
   const pre: Cell[] = q
     ? [
         ['> ', C.accent, 'b'],
