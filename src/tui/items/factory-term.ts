@@ -67,7 +67,7 @@ const agentCell = (a: AgentKind): Cell => [` ${a}`, C[`agent-${a}`]]
 // A ticket's path in cells (the app's Path): the steps it passed, a failed one red, each its agent in its colour, the
 // oldest dropped behind … while it is wider than max; then, with cur, where it stands (nowOf at at): its build, its
 // agent and ⏸ or ? you; the review's criteria, its reviewer and the fallback; or its merge's or release's facts.
-// typeAt: when its step changed (motion.ts stepAge), the newest station's text types in from then.
+// typeAt: when its step changed (motion.ts ageOf step), the newest station's text types in from then.
 export function pathSegs(
   i: FactoryItem,
   log: FactoryLog[],
@@ -138,8 +138,16 @@ export function pathSegs(
 // marked (┊), p and the answer when not yes/no/none, in effect ok, unsure warn, shadow dim; then → product «verdict»
 // and its reason, cut to fit; then → watch, its answer, bar and p. Too wide: the answers lose their bars, then the
 // last answers go behind …
-export function stageSegs(s: ReturnType<typeof stagesOf>, c: FactorySettings | undefined, max: number): Cell[] {
-  const pbar = (p: number, pass: number, fg: string): Cell => {
+// typeAt: when a decision came (motion.ts decide), the bars type in one after another, 150 ms apart.
+export function stageSegs(
+  s: ReturnType<typeof stagesOf>,
+  c: FactorySettings | undefined,
+  max: number,
+  typeAt?: number,
+): Cell[] {
+  const timed = (x: [string, string], k: number): Cell =>
+    typeAt === undefined ? x : [x[0], x[1], 'type', typeAt + k * 150]
+  const pbar = (p: number, pass: number, fg: string): [string, string] => {
     const on = Math.round(p * 5),
       at = Math.min(4, Math.floor(pass * 5))
     return [Array.from({ length: 5 }, (_, k) => (k < on ? '█' : k === at ? '┊' : '·')).join(''), fg]
@@ -150,7 +158,7 @@ export function stageSegs(s: ReturnType<typeof stagesOf>, c: FactorySettings | u
     ? [
         [` → ${t('factory.stage.watch')} `, C.faint],
         [`${w.answer} `, w.answer === 'ok' ? C.ok : C.warn],
-        pbar(w.p, watchPass(c), w.answer === 'ok' ? C.ok : C.warn),
+        timed(pbar(w.p, watchPass(c), w.answer === 'ok' ? C.ok : C.warn), s.fast.length),
         [` ${fp(w.p)}`, C.dim],
       ]
     : []
@@ -166,7 +174,7 @@ export function stageSegs(s: ReturnType<typeof stagesOf>, c: FactorySettings | u
         p = x.p ?? 0
       return [
         [`${k ? '  ' : `${t('factory.by.decide')} `}${x.question}${bars ? ' ' : ''}`, fg],
-        ...(bars ? [pbar(p, decidePass(c, x.question), fg)] : []),
+        ...(bars ? [timed(pbar(p, decidePass(c, x.question), fg), k)] : []),
         [` ${fp(p)}${answerWord(x.verdict) && ` ${x.verdict}`}`, fg],
         ...(x.outcome === 'shadow' ? [[` ${t('factory.outcome.shadow')}`, C.faint] satisfies Cell] : []),
       ]

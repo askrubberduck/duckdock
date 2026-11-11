@@ -5116,6 +5116,111 @@ details.plan:not([open]) > summary::after {
    flashes on a verdict, an acceptance, a question or a stop, a project's strip as its line stops. Reduced motion:
    none (ui.css) */
 .fac-st.enter {
+  animation: fac-st-in 380ms var(--ease) backwards;
+}
+@keyframes fac-st-in {
+  from {
+    opacity: 0;
+    transform: translateX(-14px);
+  }
+}
+.fac-st.cur[data-pass],
+.fac-st.cur[data-beam] {
+  position: relative;
+  overflow: hidden;
+}
+/* its scale changed: a beam crosses the station once, the glyphs that changed pop */
+.fac-st.cur::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 22px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in srgb, var(--fg-muted) 45%, transparent) 70%,
+    var(--fg-muted)
+  );
+}
+.fac-st.cur[data-beam]::before {
+  animation: fac-beam 650ms ease-in-out;
+}
+@keyframes fac-beam {
+  from {
+    left: -22px;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  to {
+    left: 100%;
+    opacity: 0;
+  }
+}
+.fac-crit.lit,
+.fac-fact.lit {
+  display: inline-block;
+  animation: fac-pop 300ms var(--ease);
+}
+@keyframes fac-pop {
+  from {
+    transform: scale(1.8);
+  }
+}
+/* a check just started on its host: its last step pulses with the host's bar (fac-lb-pulse) */
+.fac-st.pulse {
+  animation: fac-lb-pulse 700ms var(--ease);
+}
+/* a rework's arc: drawn from where it went back */
+.fac-loop.enter {
+  transform-origin: right;
+  animation: fac-loop-in 500ms var(--ease) backwards;
+}
+@keyframes fac-loop-in {
+  from {
+    transform: scaleX(0);
+  }
+}
+/* the belt under a row's path while it is built (data-belt) */
+.fac-q tr[data-belt] .fac-sts {
+  background-image: repeating-linear-gradient(90deg, var(--border-strong) 0 1px, transparent 1px 9px);
+  background-size: 100% 3px;
+  background-repeat: repeat-x;
+  background-position: 0 100%;
+  animation: fac-belt 0.6s linear infinite;
+}
+@keyframes fac-belt {
+  to {
+    background-position: 9px 100%;
+  }
+}
+/* a decision just came: its bars grow one after another (PBar's delay) */
+.fac-stages-in[data-fresh] .fac-pb i {
+  animation: fac-grow 520ms var(--ease) backwards;
+}
+@keyframes fac-grow {
+  from {
+    width: 0;
+  }
+}
+/* a run just joined the release candidate: its rail draws up into the release row */
+.fac-relg > tr.fac-joining > td:first-child::before {
+  animation: fac-rail 700ms var(--ease) backwards;
+}
+@keyframes fac-rail {
+  from {
+    clip-path: inset(100% 0 0 0);
+  }
+}
+/* a tag just cut: stamped on */
+.fac-tag b.enter {
+  display: inline-block;
   animation: fac-stamp 380ms var(--ease) backwards;
 }
 @keyframes fac-stamp {
@@ -5124,9 +5229,37 @@ details.plan:not([open]) > summary::after {
     transform: scale(1.8) rotate(-6deg);
   }
 }
-.fac-st.cur[data-pass] {
+/* a line just halted: a red band sweeps over its queue */
+.fac-queue[data-band] {
   position: relative;
-  overflow: hidden;
+  overflow: clip;
+}
+.fac-queue[data-band]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--err) 7%, transparent);
+  border-right: 3px solid var(--err);
+  transform: translateX(101%);
+  animation: fac-band 650ms var(--ease);
+}
+@keyframes fac-band {
+  from {
+    transform: translateX(-101%);
+  }
+}
+/* a provider's newest failed probe */
+.fac-probes .enter {
+  display: inline-block;
+  animation: fac-st-in 300ms var(--ease) backwards;
+}
+/* a row gone from the line, sent off once more where it stood (use-flip.ts ghost) */
+.fac-ghost {
+  position: fixed;
+  z-index: var(--z-modal);
+  pointer-events: none;
+  table-layout: fixed;
 }
 .fac-st.cur[data-pass]::after {
   content: "";

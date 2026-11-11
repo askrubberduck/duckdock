@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { tk } from '../client/lane-fixture.ts'
 import { factsOf, MERGE_FACTS } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
-import { noteMotion, STEP_MS } from '../client/motion.ts'
+import { MOTION_MS, noteMotion } from '../client/motion.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
 import { OFF_LINE } from '../protocol.ts'
@@ -614,7 +614,7 @@ test('the line moves on a change, not on the first read (DD-130): a new step sta
     )
   } finally {
     m.done()
-    noteMotion('local', was, r, Date.now() - STEP_MS) // over, for the next tests: as noted long ago
+    noteMotion('local', was, r, Date.now() - MOTION_MS) // over, for the next tests: as noted long ago
   }
 })
 

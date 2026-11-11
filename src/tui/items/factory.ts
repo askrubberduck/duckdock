@@ -34,9 +34,9 @@ import {
 } from '../../client/lane.ts'
 import { PROBE, providerOut, spent } from '../../client/look.ts'
 import { decisionModels, type Slot } from '../../client/models.ts'
-import { STEP_MS, stepAge } from '../../client/motion.ts'
+import { ageOf, FLASH_MS, MOTION_MS, type Motion } from '../../client/motion.ts'
 import { ago, key, notify, state, type Key } from '../../client/store.ts'
-import { hot, hotLine, type Loads } from '../../client/system.ts'
+import { hot, hotLine, PULSE_MS, pulsing, type Loads } from '../../client/system.ts'
 import type { Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
@@ -457,6 +457,22 @@ export function factoryItems(
             st.tone === 'need' ? C.accentText : st.tone === 'blocked' ? C.err : laneOf(i) === 'done' ? C.dim : undefined
           // 100+: a candidate's run one line on its rail (its last steps); another ticket its path, then where it stands
           // (a running one's spinner first) with its views and spend.
+          // motion (motion.ts): its newest step and where it stands type in, its decide bars one after another; its key
+          // flashes on a verdict, a question, an acceptance or a stop, and while a check just started on its host
+          const mk = `${host}/${id}/${i.key}`,
+            since = (m: Motion) => {
+              const a = ageOf(m, mk, now)
+              return a < MOTION_MS ? now - a : undefined
+            },
+            typeAt = since('step'),
+            flashAt = since('flash'),
+            doingAt = since('doing')
+          const keyCell = (f: string): Cell =>
+            flashAt !== undefined
+              ? [kk, f, 'lit', flashAt + FLASH_MS]
+              : i.state === 'claimed' && pulsing(host, now)
+                ? [kk, f, 'lit', now + PULSE_MS]
+                : [kk, f]
           const lead: Cell[] =
             join !== undefined
               ? [
@@ -464,17 +480,12 @@ export function factoryItems(
                     `${k < join ? '│' : k === join ? '●' : ' '} `,
                     k === join ? C.ok : C.faint,
                   ]),
-                  [kk, C.text],
+                  keyCell(C.text),
                 ]
-              : [
-                  [depth ? `${'   '.repeat(depth - 1)}└─ ` : '', C.faint],
-                  [kk, fg ?? C.text],
-                ]
+              : [[depth ? `${'   '.repeat(depth - 1)}└─ ` : '', C.faint], keyCell(fg ?? C.text)]
           // a gate row's line 2: its matter's rungs (decide, product, watch) in place of where it stands
-          const age = stepAge(`${host}/${id}/${i.key}`, now),
-            typeAt = age < STEP_MS ? now - age : undefined // its newest step types in (DD-130)
           const line2 = room - segW(lead) - width(vtag) - width(sp) - 2,
-            stages = gate && mid && !compact ? stageSegs(stagesOf(r.decisions ?? [], i), c, line2) : []
+            stages = gate && mid && !compact ? stageSegs(stagesOf(r.decisions ?? [], i), c, line2, since('decide')) : []
           // compact (queued, blocked, the shelf): one line, as below 100
           const lines: Cell[][] | undefined =
             !mid || compact
@@ -488,7 +499,11 @@ export function factoryItems(
                       ...(running ? (['spin', [' ', C.text]] satisfies Cell[]) : []),
                       ...(stages.length
                         ? stages
-                        : [[cut(st.text, Math.max(8, line2 - (running ? 2 : 0))), fg ?? C.text] satisfies Cell]),
+                        : ([
+                            doingAt === undefined
+                              ? [cut(st.text, Math.max(8, line2 - (running ? 2 : 0))), fg ?? C.text]
+                              : [cut(st.text, Math.max(8, line2 - (running ? 2 : 0))), fg ?? C.text, 'type', doingAt],
+                          ] satisfies Cell[])),
                       [`  ${vtag}${sp}`, C.dim],
                     ],
                   ]

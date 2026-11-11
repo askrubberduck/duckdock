@@ -40,9 +40,9 @@ import {
 } from '../client/lane.ts'
 import { CRITERION_LOOK, fmtTime, PROBE, providerOut, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
-import { FLASH_MS, flashAge, STAMP_MS, stepAge } from '../client/motion.ts'
+import { ageOf, FLASH_MS, litOf, MOTION_MS, STAMP_MS } from '../client/motion.ts'
 import { ago, state } from '../client/store.ts'
-import type { Loads } from '../client/system.ts'
+import { pulsing, type Loads } from '../client/system.ts'
 import { t } from '../i18n/index.ts'
 import {
   type AgentKind,
@@ -249,13 +249,16 @@ export const lineRow = (
           drag === k && 'dragging',
           target && 'drop-ok',
           (open || ctx?.k === k || insp?.k === k) && 'sel',
-          flashAge(k) < FLASH_MS && 'fac-flash',
+          ageOf('flash', k) < FLASH_MS && 'fac-flash',
+          ageOf('join', k) < STAMP_MS * 2 && 'fac-joining',
         ]
           .filter(Boolean)
           .join(' ')}
         data-key={i.key}
         data-state={i.state}
         data-lane={laneOf(i)}
+        // the belt under its path while it is built: no wait, no question, its line on (motion.ts)
+        data-belt={i.state === 'working' && !nowOf(i, Date.now())?.mark && !p.halted && !p.paused ? true : undefined}
         draggable={queued}
         // setDrag after dragstart, as work.tsx's: rendering the drop targets in it would end the drag at once
         onDragStart={(e) =>
@@ -388,6 +391,7 @@ export const lineRow = (
             <Stages
               s={stages}
               config={p.config}
+              fresh={ageOf('decide', k) < MOTION_MS}
             />
           </td>
         </tr>
@@ -482,7 +486,15 @@ export const factoryLine = (
               data-probes
               title={x.reason}
             >
-              {PROBE.repeat(providerOut(x).probes)}
+              {/* the newest probe's mark: in as it failed (motion.ts probe) */}
+              {ageOf('probe', `${host}/${x.key}`) < STAMP_MS ? (
+                <>
+                  {PROBE.repeat(providerOut(x).probes - 1)}
+                  <span className="enter">{PROBE}</span>
+                </>
+              ) : (
+                PROBE.repeat(providerOut(x).probes)
+              )}
             </span>
           )}
           <span className="grow" />
@@ -500,7 +512,7 @@ export const factoryLine = (
       .map((p) => (
         <div
           key={`${p.host}/${p.id}`}
-          className={`fac-strip${flashAge(`${p.host}/${p.id}`) < FLASH_MS ? ' fac-flash' : ''}`}
+          className={`fac-strip${ageOf('flash', `${p.host}/${p.id}`) < FLASH_MS ? ' fac-flash' : ''}`}
         >
           <span className="mark" />
           <span>
@@ -592,6 +604,7 @@ export const factoryLine = (
               <div
                 key={`${p.host}/${p.id}`}
                 className={`fac-queue${p.halted ? ' andon' : ''}`}
+                data-band={(p.halted && ageOf('flash', pk) < FLASH_MS) || undefined}
                 data-project={p.id}
               >
                 <div className={`fac-qh${p.halted || p.paused ? ' stopped' : ''}`}>
@@ -880,10 +893,14 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
   const facts = wait ? factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS) : []
   const human = facts.some((f) => f.mark === 'c' && HUMAN_FACTS.includes(f.id))
   const w = nowOf(i, Date.now())
-  // motion (motion.ts): the newest step stamps in; a station worked on (no wait, no question, its line on) a pass
+  // motion (motion.ts): the newest step enters; a station worked on (no wait, no question, its line on) a pass; its
+  // scale changed: a beam over it, the glyphs that did pop; a check just started on its host: its last step pulses
   const k = `${p.host}/${p.id}/${i.key}`,
-    stamp = stepAge(k) < STAMP_MS,
-    pass = !w?.mark && !p.halted && !p.paused ? true : undefined
+    stamp = ageOf('step', k) < STAMP_MS,
+    pass = !w?.mark && !p.halted && !p.paused ? true : undefined,
+    beam = ageOf('beam', k) < STAMP_MS ? true : undefined,
+    lit = beam ? litOf(k) : [],
+    pulse = i.state === 'claimed' && pulsing(p.host)
   const who = w && (
     <>
       {w.agent && <Agent a={w.agent} />}
@@ -917,13 +934,14 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
         className={`fac-st cur${stamp ? ' enter' : ''}`}
         data-crits
         data-pass={pass}
+        data-beam={beam}
       >
         {back(cur)}
         {t('page.st.review')}{' '}
         {critsOf(i.prompt, i.verdict).map((c, n) => (
           <span
             key={n}
-            className={`fac-crit ${c.mark}`}
+            className={`fac-crit ${c.mark}${lit.includes(n) ? ' lit' : ''}`}
             title={c.text}
           >
             {CRITERION_LOOK[c.mark].glyph}
@@ -936,9 +954,14 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
         className={`fac-st cur${human ? ' hu' : ''}${stamp ? ' enter' : ''}`}
         title={wait ?? undefined}
         data-facts={i.state}
+        data-beam={beam}
       >
         {back(cur)}
-        {t(i.state === 'pr' ? 'page.st.merge' : 'factory.rel.release')} <Facts facts={facts} />
+        {t(i.state === 'pr' ? 'page.st.merge' : 'factory.rel.release')}{' '}
+        <Facts
+          facts={facts}
+          lit={lit}
+        />
       </span>
     ) : null
   const shown = now && cur ? [...steps, cur] : steps
@@ -947,11 +970,11 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
     return at == null ? [] : [{ at, to: n - 1, role: REWORK_ROLE[s.back!.kind] }]
   })
   const box = useRef<HTMLDivElement>(null)
-  const [arcs, setArcs] = useState<{ left: number; width: number; role: string }[]>([])
+  const [arcs, setArcs] = useState<{ left: number; width: number; role: string; to: number }[]>([])
   useLayoutEffect(() => {
     const els = box.current ? [...box.current.querySelectorAll<HTMLElement>(':scope > .fac-st')] : []
     const mid = (n: number) => (els[n] ? els[n].offsetLeft + els[n].offsetWidth / 2 : 0)
-    const next = loops.map((l) => ({ left: mid(l.at), width: mid(l.to) - mid(l.at), role: l.role }))
+    const next = loops.map((l) => ({ left: mid(l.at), width: mid(l.to) - mid(l.at), role: l.role, to: l.to }))
     setArcs((a) => (JSON.stringify(a) === JSON.stringify(next) ? a : next))
   })
   return (
@@ -962,7 +985,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
       {steps.map((s, n) => (
         <span
           key={n}
-          className={`fac-st${s.mark === 'x' ? ' bad' : ''}${stamp && !now && n === steps.length - 1 ? ' enter' : ''}`}
+          className={`fac-st${s.mark === 'x' ? ' bad' : ''}${(stamp || pulse) && !now && n === steps.length - 1 ? (pulse ? ' pulse' : ' enter') : ''}`}
           title={s.reason ?? undefined}
         >
           {back(s)}
@@ -974,7 +997,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
       {arcs.map((a, n) => (
         <i
           key={n}
-          className={`fac-loop ${a.role}`}
+          className={`fac-loop ${a.role}${stamp && a.to === shown.length - 2 ? ' enter' : ''}`}
           style={{ left: a.left, width: a.width }}
         />
       ))}

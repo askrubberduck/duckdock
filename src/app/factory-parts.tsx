@@ -44,22 +44,34 @@ export const summary = (c: FactorySettings) =>
 export const pct = (x: number) => Math.round(x * 100)
 
 // A bar of p with a tick at the pass mark (the app's stage strip).
-const PBar = ({ p, pass }: { p: number; pass: number }) => (
+// n: its place among the answers, its grow's delay (Stages fresh).
+const PBar = ({ p, pass, n = 0 }: { p: number; pass: number; n?: number }) => (
   <span className="fac-lb fac-pb">
-    <i style={{ width: `${pct(p)}%` }} />
+    <i style={{ width: `${pct(p)}%`, animationDelay: `${n * 100}ms` }} />
     <b style={{ left: `${pct(pass)}%` }} />
   </span>
 )
 // A matter's rungs under its row (the TUI's stageSegs): decide's answers, each its question, a bar of p with the pass
 // marked, p and the answer when not yes/no/none (a shadow one dimmed, said so); → product «verdict» and its reason;
-// → watch, its answer, bar and p.
-export function Stages({ s, config }: { s: ReturnType<typeof stagesOf>; config: FactorySettings | undefined }) {
+// → watch, its answer, bar and p. fresh: a decision just came (motion.ts decide), its bars grow one after another.
+export function Stages({
+  s,
+  config,
+  fresh,
+}: {
+  s: ReturnType<typeof stagesOf>
+  config: FactorySettings | undefined
+  fresh?: boolean
+}) {
   const d = s.product,
     w = d?.watch
   return (
-    <div className="fac-stages-in small">
+    <div
+      className="fac-stages-in small"
+      data-fresh={fresh || undefined}
+    >
       {s.fast.length > 0 && <span className="dim">{t('factory.by.decide')}</span>}
-      {s.fast.map((x) => (
+      {s.fast.map((x, n) => (
         <span
           key={x.question}
           className={`fac-stage ${x.outcome}`}
@@ -69,6 +81,7 @@ export function Stages({ s, config }: { s: ReturnType<typeof stagesOf>; config: 
           <PBar
             p={x.p ?? 0}
             pass={decidePass(config, x.question)}
+            n={n}
           />
           <span className="mono">{fp(x.p ?? 0)}</span>
           {answerWord(x.verdict) && <span>{x.verdict}</span>}
@@ -95,6 +108,7 @@ export function Stages({ s, config }: { s: ReturnType<typeof stagesOf>; config: 
           <PBar
             p={w.p}
             pass={watchPass(config)}
+            n={s.fast.length}
           />
           <span className="mono">{fp(w.p)}</span>
         </span>

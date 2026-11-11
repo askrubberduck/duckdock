@@ -11,11 +11,11 @@ import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import type { FactoryItem, FactoryLog, HostSystem, Result } from '../../protocol.ts'
 import { connectedHosts, findProject } from '../nav.ts'
-import { typing } from '../popup.tsx'
+import { live } from '../popup.tsx'
 import { viewsLab } from '../views-lab.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
-import { factoryHosts, hostPanel, pathSegs, segW, termPanel } from './factory-term.ts'
+import { factoryHosts, hostPanel, pathSegs, segW, stageSegs, termPanel } from './factory-term.ts'
 import { factoryItems, type FactoryActions } from './factory.ts'
 import type { Item, Pop, Cell } from './pop.ts'
 
@@ -732,7 +732,38 @@ test("a row's newest step types in from when it changed, then stands (DD-130)", 
   const cells = pathSegs(i, [], false, 200, true, 0, 1000)
   const head = cells.find((c): c is Exclude<Cell, 'spin'> => c !== 'spin' && c[2] === 'type')!
   expect(head[0]).toBe(t('page.st.review'))
-  expect(typing(cells, 1000)).toBe(true)
-  expect(typing(cells, 1000 + (1000 * head[0].length) / 70)).toBe(false)
+  expect(live(cells, 1000)).toBe(true)
+  expect(live(cells, 1000 + (1000 * head[0].length) / 70)).toBe(false)
   expect(pathSegs(i, [], false, 200, true, 0).some((c) => c !== 'spin' && c[2] === 'type')).toBe(false)
+})
+
+test('a flash lights its cell till its end; a decision types its bars in one after another (DD-133)', () => {
+  const flash: Cell[] = [['DD-9', C.text, 'lit', 2000]]
+  expect(live(flash, 1999)).toBe(true)
+  expect(live(flash, 2000)).toBe(false)
+  const d = (question: 'class' | 'injected', id: number) => ({
+    id,
+    project: asProjectId('p1'),
+    key: 'DD-9',
+    run: 1,
+    subject: 'gate' as const,
+    matter: 'm',
+    verdict: 'no',
+    reason: null,
+    text: null,
+    by: 'decide',
+    watch: null,
+    outcome: 'applied' as const,
+    pending: false,
+    watchUsd: 0,
+    ts: 0,
+    updatedAt: 0,
+    revises: null,
+    question,
+    p: 0.95,
+  })
+  const s = { fast: [d('class', 1), d('injected', 2)], product: undefined }
+  const at = (l: Cell[]) => l.flatMap((c) => (c !== 'spin' && c[2] === 'type' ? [c[3]] : []))
+  expect(at(stageSegs(s, undefined, 120, 1000))).toEqual([1000, 1150])
+  expect(at(stageSegs(s, undefined, 120))).toEqual([])
 })
