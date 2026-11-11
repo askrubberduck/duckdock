@@ -11,6 +11,7 @@ import {
   epicOf,
   escapable,
   laneOf,
+  linkOf,
   type LineStats,
   classable,
   classTip,
@@ -146,11 +147,12 @@ function rowActs(
           {
             label: t('factory.lane.answer'),
             act: () => (setAnswering(open ? '' : k), setInsp('')),
+            primary: true,
           },
         ]
       : []),
     ...(gateK.has(k) && !i.writes
-      ? [{ label: t('factory.enqueue'), act: call('factory.gate', { verdict: 'go' }) }]
+      ? [{ label: t('factory.enqueue'), act: call('factory.gate', { verdict: 'go' }), primary: true }]
       : []), // a write batch: its rows are the Gate's
     ...(acceptable(i, p.config)
       ? [
@@ -158,6 +160,7 @@ function rowActs(
             label: t('factory.accept.sha', { sha: short(i.sha!) }),
             title: i.sha!,
             act: call('factory.accept', { verdict: 'accept' }),
+            primary: true,
           },
         ]
       : []),
@@ -200,7 +203,7 @@ function rowActs(
   ]
   // Inspect: as a click on the row, focused (the closing menu's row is gone)
   const inspect = () => {
-    globalThis.document?.querySelector<HTMLElement>(`[data-inspect="${CSS.escape(k)}"]`)?.focus()
+    globalThis.document?.querySelector<HTMLElement>(`[data-inspect="${CSS.escape(k)}"] button`)?.focus()
     setInsp(k)
   }
   const items = (): MenuItems => [
@@ -221,6 +224,7 @@ const escapeForm = (
 ) => (
   <div className="fac-acts">
     <input
+      autoFocus
       aria-label={t('factory.escapeWhy')}
       placeholder={t('factory.escapeWhy')}
       value={escaping.why}
@@ -266,14 +270,17 @@ export const lineRow = (
     dragged = drag.startsWith(pk) ? drag.slice(pk.length) : '',
     target = queued && !!dragged && dragged !== i.key,
     s = standing(i, p.items, p.config),
-    link = url(i.reason),
+    link = linkOf(i.reason),
     stages = compact ? null : stagesOf(p.decisions, i)
-  const toggle = () => setInsp(insp === k ? '' : k)
+  const toggle = () => setInsp(insp === k ? '' : k),
+    // a follow-up's: the card and what hangs under it, its depth's indent (the first level's is .child's)
+    indent = depth > 1 ? { marginLeft: depth * 26 } : undefined,
+    under = depth > 0 ? { marginLeft: depth * 26 + 10 } : undefined
   return (
     <Fragment key={k}>
       <div
         className={[
-          'row',
+          'fac-row',
           s.tone,
           compact && 'compact',
           depth > 0 && 'child',
@@ -286,11 +293,9 @@ export const lineRow = (
         ]
           .filter(Boolean)
           .join(' ')}
-        style={depth > 1 ? { marginLeft: depth * 26 } : undefined}
-        role="button"
-        tabIndex={0}
-        aria-haspopup="dialog"
-        aria-expanded={insp === k}
+        style={indent}
+        role="group"
+        aria-label={`${i.key} ${titleOf(i)}`}
         title={queued ? t('factory.dragHint') : undefined}
         data-key={i.key}
         data-state={i.state}
@@ -300,9 +305,6 @@ export const lineRow = (
         data-belt={i.state === 'working' && !nowOf(i, Date.now())?.mark && !p.halted && !p.paused ? true : undefined}
         draggable={queued}
         onClick={(e) => !(e.target as Element).closest?.('button, a, input') && toggle()}
-        onKeyDown={(e) =>
-          e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), toggle())
-        }
         // setDrag after dragstart, as work.tsx's: rendering the drop targets in it would end the drag at once
         onDragStart={(e) =>
           queued
@@ -331,7 +333,14 @@ export const lineRow = (
               {i.run > 1 ? <span className="dim">#{i.run}</span> : null}
             </span>
             <span className="kind">{kindName(i.kind)}</span>
-            <span className="ttl">{titleOf(i)}</span>
+            <button
+              className="ttl"
+              aria-haspopup="dialog"
+              aria-expanded={insp === k}
+              onClick={toggle}
+            >
+              {titleOf(i)}
+            </button>
           </div>
           <div className="t2">
             <Pips ps={pipsOf(i)} />
@@ -394,6 +403,7 @@ export const lineRow = (
         <div
           className="fac-stages"
           data-stages={i.key}
+          style={under}
         >
           <Stages
             s={stages}
@@ -406,6 +416,8 @@ export const lineRow = (
         <div
           className="fac-ans"
           data-answer={i.key}
+          style={under}
+          ref={focusFirst}
           {...open.attr}
         >
           {open.body()}
@@ -415,6 +427,7 @@ export const lineRow = (
         <div
           className="fac-ans"
           data-escape={i.key}
+          style={under}
         >
           {escapeForm(p, i, m, a)}
         </div>
@@ -439,6 +452,8 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
       projects.flatMap((p) => p.mergeQueue ?? []),
     ),
     lane = secs.flatMap((x) => x.rows),
+    // each section's rows as drawn: a follow-up under its parent, in its parent's section (across, the TUI's)
+    drawn = new Map(secs.map((x) => [x.lane, nestOf(x.rows, lane, true, true)])),
     shelf = shelfOf(on)
   const band = projects.some((p) => p.halted && ageOf('flash', `${p.host}/${p.id}`) < FLASH_MS)
   // the held section's note: each project's merge queue, named when the line shows more than one
@@ -529,7 +544,7 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
                           ? `${t(`factory.sec.${x.lane}`)} · ${t(`factory.secSub.${x.lane}`)}`
                           : t(`factory.sec.${x.lane}`)}
                       </span>
-                      <span className="n">{x.rows.length || ''}</span>
+                      <span className="n">{drawn.get(x.lane)!.length || ''}</span>
                       {x.note && (
                         <span className="q">
                           {'· '}
@@ -539,7 +554,7 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
                         </span>
                       )}
                     </div>
-                    {nestOf(x.rows, lane, true, true).map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}
+                    {drawn.get(x.lane)!.map(({ i, depth }) => row(pOf.get(i)!, i, x.compact, depth))}
                   </div>
                 ))}
               </div>
@@ -720,6 +735,7 @@ function shelfRow(p: FactoryProject, i: FactoryItem, m: LineModel, a: LineAction
         className={`sh${m.insp === k || m.ctx?.k === k ? ' sel' : ''}`}
         data-key={i.key}
         data-state={i.state}
+        data-inspect={k}
         onMouseDown={(e) => e.button === 2 && e.preventDefault()}
         onContextMenu={(e) => (e.preventDefault(), a.setCtx({ at: { x: e.clientX, y: e.clientY }, items: items(), k }))}
       >
@@ -727,7 +743,6 @@ function shelfRow(p: FactoryProject, i: FactoryItem, m: LineModel, a: LineAction
           className="sh-open"
           aria-haspopup="dialog"
           aria-expanded={m.insp === k}
-          data-inspect={k}
           onClick={() => a.setInsp(m.insp === k ? '' : k)}
         >
           <span className="key">{i.key}</span>
@@ -872,4 +887,6 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
 // An agent's name in its colour, after a step's text.
 const Agent = ({ a }: { a: AgentKind }) => <span className={`agent-glyph a-${a}`}>{` ${a}`}</span>
 
-const url = (s: string | null) => (s && /^https:\/\/\S+$/.test(s) ? s : undefined)
+// Its first field takes the focus as it opens (a stable ref: called on mount, not on each render).
+const focusFirst = (el: HTMLElement | null) =>
+  el?.querySelector<HTMLElement>('input, textarea, select, button')?.focus()

@@ -261,7 +261,7 @@ export function hostBoard(
 
 // A project's release line: its candidate (the merged runs that join it, drawn under it), the tag it gets, R1–R5
 // from their wait, then what it waits for; R5 (the human's sign-off) orange, its button here. A click or Enter opens
-// its inspector (open). Under it the last tags, the tickets each shipped.
+// its inspector (open), its title a button for the keyboard. Under it the last tags, the tickets each shipped.
 export function releaseRow(
   p: FactoryProject,
   client: Client,
@@ -282,13 +282,16 @@ export function releaseRow(
         <div
           className={`fac-rel${hu ? ' hu' : ''}`}
           data-release
-          role="button"
-          tabIndex={0}
-          aria-haspopup="dialog"
+          role="group"
           onClick={(e) => !(e.target as Element).closest?.('button') && open()}
-          onKeyDown={(e) => e.target === e.currentTarget && e.key === 'Enter' && (e.preventDefault(), open())}
         >
-          <b>◉ {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}</b>
+          <button
+            className="fac-rel-open"
+            aria-haspopup="dialog"
+            onClick={open}
+          >
+            ◉ {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}
+          </button>
           <span className="mono dim">{sha ? short(sha) : ''}</span>
           <Facts
             facts={facts}

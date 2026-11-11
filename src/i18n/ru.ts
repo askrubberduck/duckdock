@@ -2181,7 +2181,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.insp.readOnly': '(только чтение)',
   'factory.insp.where': '{project} · {host}',
   'factory.insp.now': 'сейчас',
-  'factory.insp.host': 'хост · проект',
+  'factory.insp.host': 'проект · хост',
   'factory.insp.spent': 'попытки · $',
   'factory.insp.came': 'откуда',
   'factory.insp.blockedBy': 'заблокирован',

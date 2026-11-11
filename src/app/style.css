@@ -5028,7 +5028,7 @@ details.plan:not([open]) > summary::after {
 }
 /* Line: a row a card (factory-line.tsx lineRow): its key, kind and title, its pips and who works it, then its
    stations and what it does now; a needs card in the accent whole, a follow-up indented, └ outside it */
-.fac-q .row {
+.fac-row {
   position: relative;
   display: grid;
   grid-template-columns: 250px minmax(0, 1fr) auto;
@@ -5040,24 +5040,24 @@ details.plan:not([open]) > summary::after {
   background: var(--surface-1);
   cursor: pointer;
 }
-.fac-q .row:hover {
+.fac-row:hover {
   background-image: linear-gradient(var(--hover), var(--hover));
 }
-.fac-q .row:focus-visible {
+.fac-row:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
-.fac-q .row.sel {
+.fac-row.sel {
   box-shadow: 0 0 0 2px var(--ring);
 }
-.fac-q .row.need {
+.fac-row.need {
   border-color: var(--accent);
   background-color: var(--accent-soft);
 }
-.fac-q .row.child {
+.fac-row.child {
   margin-left: 26px;
 }
-.fac-q .row.child::before {
+.fac-row.child::before {
   content: "└";
   position: absolute;
   left: -18px;
@@ -5065,40 +5065,49 @@ details.plan:not([open]) > summary::after {
   font: var(--text-sm) var(--font-mono);
   color: var(--fg-faint);
 }
-.fac-q .row.compact {
+.fac-row.compact {
   padding-block: 4px;
 }
-.fac-q .row[draggable="true"] {
+.fac-row[draggable="true"] {
   cursor: grab;
 }
-.fac-q .row.dragging {
+.fac-row.dragging {
   opacity: 0.35;
 }
-.fac-q .row.drop-ok {
+.fac-row.drop-ok {
   box-shadow: 0 -2px 0 var(--border-strong);
 }
-.fac-q .meta {
+.fac-row .meta {
   min-width: 0;
   font-size: var(--text-xs);
   line-height: 16px;
 }
-.fac-q .t1 {
+.fac-row .t1 {
   display: flex;
   gap: 6px;
   align-items: baseline;
   white-space: nowrap;
 }
-.fac-q .t1 .key {
+.fac-row .t1 .key {
   font: 600 var(--text-xs) var(--font-mono);
 }
-.fac-q .t1 .kind {
+.fac-row .t1 .kind {
   color: var(--fg-faint);
 }
-.fac-q .t1 .ttl {
+.fac-row .t1 .ttl {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
   overflow: hidden;
   text-overflow: ellipsis;
+  justify-content: normal;
 }
-.fac-q .t2 {
+.fac-row .t2 {
   display: flex;
   gap: 5px;
   align-items: center;
@@ -5108,10 +5117,10 @@ details.plan:not([open]) > summary::after {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.fac-q .trk {
+.fac-row .trk {
   min-width: 0;
 }
-.fac-q .doing {
+.fac-row .doing {
   min-height: 15px;
   font: var(--text-2xs)/15px var(--font-mono);
   color: var(--fg-muted);
@@ -5119,17 +5128,17 @@ details.plan:not([open]) > summary::after {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.fac-q .doing.need {
+.fac-row .doing.need {
   color: var(--accent-text);
 }
-.fac-q .doing.blocked {
+.fac-row .doing.blocked {
   color: var(--err);
 }
-.fac-q .row > .dots {
+.fac-row > .dots {
   align-self: start;
 }
-.fac-q .row:hover > .reveal,
-.fac-q .row:focus-within > .reveal {
+.fac-row:hover > .reveal,
+.fac-row:focus-within > .reveal {
   visibility: visible;
 }
 /* what hangs under a card: its matter's rungs, its Needs you entry, the escape's reason */
@@ -5363,7 +5372,7 @@ details.plan:not([open]) > summary::after {
   }
 }
 /* the belt under a row's path while it is built (data-belt) */
-.fac-q .row[data-belt] .fac-sts {
+.fac-row[data-belt] .fac-sts {
   background-image: repeating-linear-gradient(90deg, var(--border-strong) 0 1px, transparent 1px 9px);
   background-size: 100% 3px;
   background-repeat: repeat-x;
@@ -5385,7 +5394,7 @@ details.plan:not([open]) > summary::after {
   }
 }
 /* a run just joined the release candidate: its rail draws up into the release row */
-.fac-relg > .row.fac-joining::after {
+.fac-relg > .fac-row.fac-joining::after {
   animation: fac-rail 700ms var(--ease) backwards;
 }
 @keyframes fac-rail {
@@ -5448,7 +5457,7 @@ details.plan:not([open]) > summary::after {
     display: none;
   }
 }
-.fac-q .row.fac-flash {
+.fac-row.fac-flash {
   animation: flash 1.6s ease-out;
 }
 .fac-st.hu,
@@ -5502,6 +5511,10 @@ details.plan:not([open]) > summary::after {
   position: absolute;
   right: 10px;
   top: 8px;
+  min-height: 0;
+  padding: 0 4px;
+  border: 0;
+  background: none;
   font-size: var(--text-2xs);
   color: var(--fg-faint);
 }
@@ -5785,7 +5798,17 @@ details.plan:not([open]) > summary::after {
   color: var(--fg-muted);
 }
 /* a project's release candidate: its runs joined and R1–R5; R5 (the human's sign-off) orange */
+.fac-rel-open {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+}
 .fac-rel {
+  cursor: pointer;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -5826,25 +5849,25 @@ details.plan:not([open]) > summary::after {
 .fac-relg {
   padding-left: 18px;
 }
-.fac-relg > .row::after,
-.fac-relg > .row:not(:last-child)::before {
+.fac-relg > .fac-row::after,
+.fac-relg > .fac-row:not(:last-child)::before {
   content: "";
   position: absolute;
   left: -12px;
   top: -5px;
   border-left: 2px solid var(--ok);
 }
-.fac-relg > .row::after {
+.fac-relg > .fac-row::after {
   height: calc(50% + 5px);
   width: 10px;
   border-bottom: 2px solid var(--ok);
   border-bottom-left-radius: 6px;
 }
-.fac-relg > .row:not(:last-child)::before {
+.fac-relg > .fac-row:not(:last-child)::before {
   bottom: -5px;
 }
 /* Andon: a halted project's rows go grey; what needs you and the row's acts keep their colour (decisions go on) */
-.fac-q .row.andon:not(.need) > :not(.dots) {
+.fac-row.andon:not(.need) > :not(.dots) {
   filter: grayscale(1);
   transition: filter var(--dur) var(--ease);
 }
@@ -7564,10 +7587,10 @@ html.phone .fac-hdr {
   row-gap: var(--sp-1);
 }
 /* the line's cards: one column, its meta over its stations */
-html.phone .fac-q .row {
+html.phone .fac-row {
   grid-template-columns: minmax(0, 1fr) auto;
 }
-html.phone .fac-q .row > .trk {
+html.phone .fac-row > .trk {
   grid-column: 1 / -1;
   grid-row: 2;
 }

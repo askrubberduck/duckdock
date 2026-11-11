@@ -16,7 +16,14 @@ import type { Client } from './modals.tsx'
 import { Popover } from './ui/menu.tsx'
 
 // An inspector act: a row's menu item as a button (primary: the one its card used to show).
-export type InspectAct = { label: string; act: () => unknown; title?: string; danger?: boolean; disabled?: boolean }
+export type InspectAct = {
+  label: string
+  act: () => unknown
+  title?: string
+  danger?: boolean
+  disabled?: boolean
+  primary?: boolean // the act the row is waiting for
+}
 
 // the sections the head's facts already say
 const IN_HEAD = new Set(['why', 'kind', 'class', 'agent', 'reviewer', 'blockers'])
@@ -34,7 +41,13 @@ function Panel({ label, close, children, ...rest }: { label: string; close: () =
       className="fac-insp"
       {...rest}
     >
-      <span className="fac-insp-x mono">{t('factory.insp.esc')}</span>
+      <button
+        className="fac-insp-x mono"
+        aria-label={t('settings.close')}
+        onClick={close}
+      >
+        {t('factory.insp.esc')}
+      </button>
       {children}
     </Popover>,
   )
@@ -53,12 +66,14 @@ const Acts = ({ acts }: { acts: InspectAct[] }) =>
   acts.length > 0 && (
     <div
       className="fac-insp-acts"
+      role="group"
+      aria-label={t('factory.insp.acts')}
       data-acts
     >
-      {acts.map((x, n) => (
+      {acts.map((x) => (
         <button
           key={x.label}
-          className={`sm${n === 0 ? ' primary' : ''}${x.danger ? ' danger' : ''}`}
+          className={`sm${x.primary ? ' primary' : ''}${x.danger ? ' danger' : ''}`}
           title={x.title}
           disabled={x.disabled}
           onClick={() => x.act()}

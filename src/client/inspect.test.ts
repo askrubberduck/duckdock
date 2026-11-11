@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 
+import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import type { FactoryDecision, FactoryFact, FactoryItem, FactoryReview } from '../protocol.ts'
-import { inspectOf, type InspectData } from './inspect.ts'
+import { inspectHead, inspectOf, type InspectData } from './inspect.ts'
 import { factoryItem, item, log } from './lane-fixture.ts'
 
 const p = asProjectId('p1'),
@@ -105,4 +106,47 @@ test('a reviewed item: its criteria by the verdict, its review rounds, its path 
   expect(s.find((x) => x.id === 'reviewer')!.rows[0]).toMatchObject({ agent: 'codex', tone: 'warn' })
   const path = s.find((x) => x.id === 'path')!.rows
   expect(path.find((r) => r.mark === '!')).toMatchObject({ text: '↺ Run 2 · ? you', tone: 'accent' }) // its builder asks the human
+})
+
+test('the head: key · kind → state · pips, why it exists; its facts a row each, those with no data left out', () => {
+  const i = factoryItem(p, 'ENG-1', 'pr', now, {
+    agent: 'claude',
+    reviewerAgent: 'codex',
+    parent: 'ENG-9',
+    parentTitle: 'Logins',
+    reason: 'https://github.com/o/r/pull/41',
+    sha: 'a81f3c9e5d2b7046',
+    blockedBy: ['ENG-2'],
+    blocked: true,
+  })
+  const h = inspectHead(i, {
+    ...data({ config: { reviewers: { pool: [{ agent: 'codex' }, { agent: 'claude', model: 'opus', off: true }] } } }),
+    where: 'demo · local',
+    goal: 'Fast logins',
+    model: 'sonnet',
+  })
+  expect(h.line).toMatch(/^ENG-1 · code → draft PR · \S+$/)
+  expect(h.why).toBe('why it exists: ENG-9 Logins · goal: Fast logins')
+  const K = {
+    now: t('factory.insp.now'),
+    class: t('factory.insp.class'),
+    agent: t('factory.insp.agent'),
+    inspector: t('factory.insp.inspector'),
+    reviewer: t('factory.insp.reviewer'),
+    host: t('factory.insp.host'),
+    spent: t('factory.insp.spent'),
+    came: t('factory.insp.came'),
+    blockedBy: t('factory.insp.blockedBy'),
+    acceptor: t('factory.insp.acceptor'),
+  }
+  expect(h.kv.map((r) => r.label)).toEqual(Object.values(K))
+  const v = (k: keyof typeof K) => h.kv.find((r) => r.label === K[k])!
+  expect([v('agent').text, v('agent').agent, v('inspector').agent]).toEqual(['sonnet', 'claude', 'codex'])
+  expect(v('reviewer').text).toBe(t('factory.insp.pool', { pool: 'codex' })) // the off one left out
+  expect(v('blockedBy')).toMatchObject({ text: `ENG-2 ${t('factory.insp.isOpen')}`, tone: 'err' })
+  expect(v('acceptor').text).toBe(`${t('factory.human')} · https://github.com/o/r/pull/41 · a81f3c9e5d2b`)
+  // a bare one: no builder, inspector, pool, blockers or release
+  const b = inspectHead(factoryItem(p, 'ENG-2', 'queued', now), { ...data(), where: 'demo · local' })
+  expect(b.kv.map((r) => r.label)).toEqual([K.now, K.class, K.host, K.spent, K.came, K.acceptor])
+  expect(b.why).toBe(`why it exists: ${t('factory.noInitiative')}`)
 })

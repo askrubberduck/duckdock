@@ -2167,7 +2167,7 @@ export const en = {
   'factory.insp.readOnly': '(read-only)',
   'factory.insp.where': '{project} · {host}',
   'factory.insp.now': 'now',
-  'factory.insp.host': 'host · project',
+  'factory.insp.host': 'project · host',
   'factory.insp.spent': 'attempts · $',
   'factory.insp.came': 'came from',
   'factory.insp.blockedBy': 'blocked by',

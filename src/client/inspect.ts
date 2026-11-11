@@ -27,6 +27,7 @@ import {
   nowOf,
   pathOf,
   pipText,
+  prOf,
   short,
   pathText,
   STATION_LOOK,
@@ -254,7 +255,7 @@ export function inspectHead(
     .filter((x) => !x.off)
     .map((x) => [x.agent, x.model].filter(Boolean).join(' '))
   const bl = blockersOf(undefined, i).list
-  const pr = /^https:\/\/\S+\/pull\/\d+$/.test(i.reason ?? '') ? i.reason : null
+  const pr = prOf(i.reason)?.url
   const kv: (InspectRow | false)[] = [
     { label: t('factory.insp.now'), text: st.text, ...(st.tone && { tone: st.tone === 'need' ? 'accent' : 'err' }) },
     {

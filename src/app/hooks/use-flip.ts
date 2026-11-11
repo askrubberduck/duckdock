@@ -65,7 +65,7 @@ export function useFlip(box: RefObject<HTMLElement | null>) {
         y: r.top,
       })
     }
-    for (const el of body.querySelectorAll<HTMLElement>('.row[data-lane]')) {
+    for (const el of body.querySelectorAll<HTMLElement>('.fac-row[data-lane]')) {
       const rect = el.getBoundingClientRect()
       next.set(el.dataset.inspect ?? '', {
         top: rect.top - at,

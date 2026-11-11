@@ -604,12 +604,12 @@ test('the line moves on a change, not on the first read (DD-130): a new step sta
   }
   let m = await mount(client)
   try {
-    expect(m.card('ENG-169')!.props.className).toBe('row')
+    expect(m.card('ENG-169')!.props.className).toBe('fac-row')
     expect(html(m.card('ENG-169'))).not.toContain('enter')
     m.done()
     noteMotion('local', was, r)
     m = await mount(client)
-    expect(m.card('ENG-169')!.props.className).toBe('row fac-flash')
+    expect(m.card('ENG-169')!.props.className).toBe('fac-row fac-flash')
     expect(html(m.card('ENG-169'))).toContain(
       '<span class="fac-st cur enter" data-crits="true" data-pass="true">Review',
     )
@@ -812,9 +812,9 @@ test("the line in sections, a header each (name · rows · note); queued and blo
           .trim(),
       ),
   ).toEqual([
-    'needs you 6',
+    'needs you 9', // the rows drawn there: FP-1..3 under the rows that proposed them, as the TUI counts
     'running 1',
-    'queued · gate · queue 4', // one of them queued, three at the gate: none to rerank
+    'queued · gate · queue 1', // ENG-162 alone: none to rerank
     'blocked 1 · waits on open blockers, holds no WIP place',
     'held · pr · merge · window 1 · merge queue: demo: 1 ENG-160', // each project's queue, named; ENG-158 joined under the release row
   ]) // done: on the shelf, in the right column
@@ -968,10 +968,10 @@ test("a row is a card, its inspector its facts and acts; the release row's inspe
   )
   const m = await mount({ tickets: mockTickets(), call } as never)
   const card = m.card('ENG-169')!
-  expect([card.type, card.props.className, card.props.role, card.props.tabIndex]).toEqual(['div', 'row', 'button', 0])
+  expect([card.type, card.props.className, card.props.role]).toEqual(['div', 'fac-row', 'group'])
   const out = html(card)
   expect(out).toMatch(
-    /<div class="t1"><span class="key">ENG-169<\/span><span class="kind">code<\/span><span class="ttl">/,
+    /<div class="t1"><span class="key">ENG-169<\/span><span class="kind">code<\/span><button class="ttl" aria-haspopup="dialog" aria-expanded="false">/, // its title: the card's one button to its inspector
   )
   expect(out).toMatch(
     /<div class="t2"><span class="pips"[^>]*data-pips="dddc----">.*?<\/span><span class="agent-glyph a-codex">◆codex<\/span><span>→ codex<\/span><span>demo · local<\/span><span>↳ ENG-150 Webhooks you can trust<\/span><\/div>/,
@@ -980,7 +980,7 @@ test("a row is a card, its inspector its facts and acts; the release row's inspe
     /<span data-class="standard" title="standard \(default\)[^"]*">standard<\/span>/,
   )
   expect(out).toMatch(/<div class="doing " title="reviewers reading/) // under the stations, no column of its own
-  expect(html(m.card('ENG-161'))).toMatch(/^<div class="row need[ "]/) // needs you: the card in the accent
+  expect(html(m.card('ENG-161'))).toMatch(/^<div class="fac-row need[ "]/) // needs you: the card in the accent
   expect(html(m.card('ENG-161'))).toContain('<div class="doing need"')
   expect(html(m.card('ENG-165'))).toContain('<div class="doing blocked"')
   // ENG-160 right under ENG-169, a child card, not in held
@@ -989,9 +989,11 @@ test("a row is a card, its inspector its facts and acts; the release row's inspe
     .map((e) => e.props['data-key'])
   expect(keys.slice(keys.indexOf('ENG-169'), keys.indexOf('ENG-169') + 2)).toEqual(['ENG-169', 'ENG-160'])
   expect(m.card('ENG-160')!.props.className).toContain('child')
-  // Enter on the card opens its inspector, ringed; its head, why it exists and its facts
+  // its title's button opens its inspector, ringed; its head, why it exists and its facts
   await act(async () =>
-    card.props.onKeyDown({ key: 'Enter', target: 1, currentTarget: 1, preventDefault() {} } as never),
+    all(card)
+      .find((e) => e.type === 'button' && e.props.className === 'ttl')!
+      .props.onClick(),
   )
   await m.settle()
   expect(m.card('ENG-169')!.props.className).toContain('sel')
@@ -1004,7 +1006,7 @@ test("a row is a card, its inspector its facts and acts; the release row's inspe
   }
   const s = await act(() => testRender(<Probe />, { width: 20, height: 2 }))
   const insp = html(tree)
-  expect(insp).toContain('<span class="fac-insp-x mono">esc</span>')
+  expect(insp).toContain('<button class="fac-insp-x mono" aria-label="Close">esc</button>')
   expect(insp).toMatch(/<div class="mono dim small">ENG-169 · code → reviewing · [^<]+<\/div>/)
   expect(insp).toContain('why it exists: ENG-150 Webhooks you can trust')
   expect([...insp.matchAll(/<span class="dim">([^<]+)<\/span><span/g)].map((x) => x[1]).slice(0, 9)).toEqual([
@@ -1013,13 +1015,15 @@ test("a row is a card, its inspector its facts and acts; the release row's inspe
     'agent',
     'inspector',
     'reviewer', // its seat's fallback
-    'host · project',
+    'project · host',
     'attempts · $',
     'came from',
     'acceptor',
   ])
   expect(insp).toContain('demo · local')
-  expect(insp).toMatch(/<div class="fac-insp-acts" data-acts="true"><button class="sm primary">Stop<\/button>/)
+  expect(insp).toMatch(
+    /<div class="fac-insp-acts" role="group" aria-label="acts" data-acts="true"><button class="sm">Stop<\/button>/,
+  ) // Stop is quiet: no act waits on it
   s.renderer.destroy()
   // the release row: a click opens its inspector, its R1–R5 and the runs it joins; Sign off from it
   await act(async () => m.find((e) => e.props['data-release'] !== undefined)!.props.onClick({ target: {} }))

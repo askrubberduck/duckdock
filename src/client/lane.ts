@@ -347,10 +347,17 @@ export const shelfOf = (items: FactoryItem[], n = Infinity) => {
     .sort((a, b) => b.updatedAt - a.updatedAt)
   return { rows: done.slice(0, n), of: done.length }
 }
+// An item's reason as a link (an https URL alone: a PR's, the tracker's); prOf: a PR's, its URL and number.
+export const linkOf = (reason: string | null) => (reason && /^https:\/\/\S+$/.test(reason) ? reason : undefined)
+export const prOf = (reason: string | null) => {
+  const url = linkOf(reason),
+    n = url && /\/pull\/(\d+)$/.exec(url)?.[1]
+  return url && n ? { url, n } : null
+}
 // A shelf row as the app's right column says it: its kind, ↺ the times it went back, its PR (from reason) and release;
 // then how it ended, its colour's role.
 export const shelfLine = (i: FactoryItem) => {
-  const pr = /\/pull\/(\d+)/.exec(i.reason ?? '')?.[1]
+  const pr = prOf(i.reason)?.n
   return {
     out: [kindName(i.kind), i.attempts && `${REWORK_GLYPH}${i.attempts}`, i.release].filter(Boolean).join(' · '),
     end:

@@ -260,7 +260,7 @@ export function Factory({
       if (
         e.defaultPrevented
         || el?.closest?.('.menu, .modal, .q-card')
-        || (el?.closest && el.tagName !== 'BODY' && !el.closest('.factory'))
+        || (el?.closest && el.tagName !== 'BODY' && !el.closest('.factory, .fac-insp')) // the inspector: in body
       )
         return
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') return primary && (e.preventDefault(), void primary())
