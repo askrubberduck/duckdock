@@ -1,10 +1,11 @@
+import { membersOf } from '../../client/hub.ts'
 import { type Installable } from '../../client/install.ts'
 import { LOGINS, loginName } from '../../client/native.ts'
-import { state } from '../../client/store.ts'
+import { dockHub, hubOf, state } from '../../client/store.ts'
 import { systemRows } from '../../client/system.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { VERSION, STYLES } from '../../protocol.ts'
+import { VERSION, STYLES, type HostSettings } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettings } from '../hooks/use-factory-settings.ts'
 import { type HostInfo } from '../hooks/use-host-info.ts'
@@ -20,10 +21,81 @@ export function verItems({ host }: { host?: string }): Item[] {
     ...(host ? [{ left: `hostd ${v || '?'}`, right: host, fg: C.dim, keep: true }] : []),
   ]
 }
+// The host popup's hub row: this host the hub (its members, ⏎ stops it), a member (its hub), else ⏎ makes it one: a
+// first ⏎ names the members, a second sets it up (setHub: client/hub.ts moveHub).
+function hubItems(
+  { host, mcp, hubArm }: { host: string } & Pick<HostInfo, 'mcp' | 'hubArm'>,
+  {
+    run,
+    setHub,
+    setHubArm,
+  }: { run: Run; setHub: (hub: string | null) => Promise<unknown> } & Pick<HostInfo, 'setHubArm'>,
+): Item[] {
+  const me = state.hosts.find((h) => h.name === host)
+  // A first ⏎ arms the row (keep: the popup stays), a second one acts.
+  const two = (left: string, right: string, armed: string, act: () => unknown): Item =>
+    hubArm ? { left: armed, right: '⏎', run: act } : { left, right, keep: true, run: () => setHubArm(true) }
+  if (me?.hub?.length) {
+    const ms = (mcp?.host === host && mcp.members) || me.hub.map((name) => ({ name, connected: false }))
+    const mark = (m: { connected: boolean; error?: string }) => (m.connected ? '●' : m.error ? '✕' : '○')
+    const left = t('tui.hub.this', { members: ms.map((m) => `${m.name} ${mark(m)}`).join(' ') })
+    return [two(left, `⏎ ${t('tui.hub.stop')}`, `${left} · ${t('tui.hub.stop')}?`, () => run(setHub(null)))]
+  }
+  const hub = hubOf(host)
+  if (hub) return [{ left: t('tui.hub.member', { hub }), right: '', keep: true }]
+  const old = dockHub()
+  const what = [membersOf(state.hosts, host).join(', '), ...(old ? [`(${t('tui.hub.stops', { hub: old })})`] : [])]
+  return [two(t('tui.hub.make'), '⏎', `${t('tui.hub.make')}: ${what.join(' ')}?`, () => run(setHub(host)))]
+}
+// The host popup's MCP row (⏎ lists them below it): its own servers, and its hub's.
+function mcpItems(
+  { host, mcp, mcpOpen }: { host: string } & Pick<HostInfo, 'mcp' | 'mcpOpen'>,
+  { setMcpOpen }: Pick<HostInfo, 'setMcpOpen'>,
+): Item[] {
+  if (mcp?.host !== host) return []
+  const hub = hubOf(host)
+  const own = Object.keys(mcp.own ?? {}),
+    theirs = Object.keys(mcp.fromHub ?? {})
+  const names = [
+    ...(own.length ? [own.join(', ')] : []),
+    ...(hub && theirs.length ? [t('tui.mcp.fromHub', { names: theirs.join(', '), hub })] : []),
+  ]
+  const line = ([n, d]: [string, NonNullable<HostSettings['mcp']>[string]]) => ({
+    left: `  ${n.padEnd(10)} ${[d.command, ...(d.args ?? [])].join(' ')}  ${d.repos.join(' ')}`,
+    right: '',
+    fg: C.dim,
+    keep: true,
+  })
+  return [
+    {
+      left: t('tui.mcp.row', { names: names.join(' · ') || t('tui.mcp.none') }),
+      right: `⏎ ${t('tui.mcp.list')}`,
+      keep: true,
+      run: () => setMcpOpen(!mcpOpen),
+    },
+    ...(mcpOpen
+      ? [
+          ...Object.entries(mcp.own ?? {}).map(line),
+          ...Object.entries(hub ? (mcp.fromHub ?? {}) : {}).map(line),
+          { left: `  ${t('tui.mcp.editHint', { host: hub ?? host })}`, right: '', fg: C.dim, keep: true },
+        ]
+      : []),
+  ]
+}
+
 // The host popup's rows: log in each agent and GitHub (codex by device code too, remote), install what is missing, update what is old,
-// its factory settings (the factory's lab on), then the machine's facts.
+// its hub and MCP servers, its factory settings (the factory's lab on), then the machine's facts.
 export function hostItems(
-  { host, sys, style, missing, lab }: { host: string; lab?: boolean } & Pick<HostInfo, 'sys' | 'style' | 'missing'>,
+  {
+    host,
+    sys,
+    style,
+    missing,
+    lab,
+    mcp,
+    mcpOpen,
+    hubArm,
+  }: { host: string; lab?: boolean } & Pick<HostInfo, 'sys' | 'style' | 'missing' | 'mcp' | 'mcpOpen' | 'hubArm'>,
   {
     call,
     run,
@@ -31,8 +103,17 @@ export function hostItems(
     install,
     setStyle,
     openFacSettings,
-  }: { call: Client['call']; run: Run; setStyle: HostInfo['setStyle'] } & Pick<Away, 'login' | 'install'>
-    & Pick<FactorySettings, 'openFacSettings'>,
+    setHub,
+    setHubArm,
+    setMcpOpen,
+  }: {
+    call: Client['call']
+    run: Run
+    setStyle: HostInfo['setStyle']
+    setHub: (hub: string | null) => Promise<unknown>
+  } & Pick<Away, 'login' | 'install'>
+    & Pick<FactorySettings, 'openFacSettings'>
+    & Pick<HostInfo, 'setHubArm' | 'setMcpOpen'>,
 ): Item[] {
   const facts: [string, string][] =
     sys?.host !== host ? [[t('common.loading'), '']] : sys.err ? [[sys.err, '']] : systemRows(sys.s!)
@@ -62,6 +143,8 @@ export function hostItems(
           },
         ]
       : []),
+    ...hubItems({ host, mcp, hubArm }, { run, setHub, setHubArm }),
+    ...mcpItems({ host, mcp, mcpOpen }, { setMcpOpen }),
     ...(lab ? [{ left: t('factorySettings.open'), right: '', run: () => openFacSettings(host) }] : []),
     ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) => ({
       left: t('tui.installRow', { tool }),

@@ -16,6 +16,7 @@ import {
   type Relay,
 } from '../client/hostlogin.ts'
 import { addAlias, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
+import { checkMembers, membersOf, moveHub } from '../client/hub.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
 import { mockSsh } from '../client/mock.ts'
@@ -383,6 +384,13 @@ export async function main() {
       case 'ticket.edit':
       case 'ticket.link':
         return ticketOp(tickets, m)
+      case 'hub.check':
+        known(client, m.hub)
+        return { members: await checkMembers(membersOf(client.hosts(), m.hub)) }
+      case 'hub.set':
+        if (m.hub !== null) known(client, m.hub)
+        await moveHub((h, method, p) => client.call(h, method, p), client.hosts(), m.hub)
+        return {}
       case 'devices.pair':
         return remotePanel.pair(typeof m.name === 'string' ? m.name : '')
       case 'devices.list':

@@ -171,10 +171,12 @@ export async function main([cmd, alias]: string[]) {
       while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(100)
       if (!c.hosts()[0]?.connected) throw new Error(`host ${alias} is not connected`)
       const members = cmd === 'hub' ? hosts.filter((h) => h !== alias) : []
-      await setHub(c.call, alias, members)
+      const failed = await setHub(c.call, alias, members)
       await c.trackersChanged?.() // a hub gets the tracker tokens: done before this exits
-      console.log(members.length ? `${alias} is the hub of ${members.join(', ')}` : `${alias} is no hub`)
-      return process.exit(0) // the client's reconnect timers would keep it running
+      const set = members.filter((m) => !failed.some((f) => f.startsWith(`${m}: `)))
+      console.log(cmd === 'hub' ? `${alias} is the hub of ${set.join(', ') || 'no host yet'}` : `${alias} is no hub`)
+      if (failed.length) console.error(`hub members not set up: ${failed.join('; ')}`)
+      return process.exit(failed.length ? 1 : 0) // exit: the client's reconnect timers would keep it running
     }
     if (!alias || !validAlias(alias) || (cmd !== 'add' && cmd !== 'rm'))
       throw new Error('usage: duckdock host add|rm|hub|unhub <ssh-alias> | host ls')

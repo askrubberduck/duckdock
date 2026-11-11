@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { runFile } from '../hostd/proc.ts'
-import { ADD_KEY } from './hub.ts'
+import { ADD_KEY, moveHub } from './hub.ts'
 
 let home = ''
 afterEach(() => rm(home, { recursive: true, force: true }))
@@ -28,4 +28,25 @@ test('the hub key makes ~/.ssh and the file when there are none', async () => {
   home = await mkdtemp(join(tmpdir(), 'dd-hub-'))
   expect((await add()).code).toBe(0)
   expect(keys()).toBe(`${LINE}\n`)
+})
+
+test('moveHub: the new hub first; an old one that cannot stop is named, the new one stays', async () => {
+  const calls: string[] = []
+  const call = (async (host: string, _m: string, p: { members: unknown[] }) => {
+    calls.push(`${host}:${p.members.length}`)
+    if (host === 'old') throw new Error('disconnected')
+    return { key: 'x' }
+  }) as never
+  const hosts = [{ name: 'old', hub: ['b'] }, { name: 'b' }, { name: 'local' }]
+  const was = process.env.DUCKDOCK_SSH
+  process.env.DUCKDOCK_SSH = 'false' // no ssh resolves "old": it cannot be a member
+  try {
+    await expect(moveHub(call, hosts, 'b')).rejects.toThrow(
+      'hub members not set up: old: ssh cannot resolve it. still a hub: old: disconnected',
+    )
+  } finally {
+    if (was === undefined) delete process.env.DUCKDOCK_SSH
+    else process.env.DUCKDOCK_SSH = was
+  }
+  expect(calls).toEqual(['b:0', 'old:0']) // old cannot be a member here (no ssh): the hub is set without it
 })

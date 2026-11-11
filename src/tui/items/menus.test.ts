@@ -44,8 +44,18 @@ test("the host popup's writing style: askrubberduck by default, enter turns it t
   })
   const rows = (s: { host: string; v: Style }, setStyle: HostInfo['setStyle'] = none) =>
     hostItems(
-      { host: 'local', sys: null, style: s, missing: null },
-      { call: d.call, run: d.run, login: async () => {}, install: async () => {}, setStyle, openFacSettings: none },
+      { host: 'local', sys: null, style: s, missing: null, mcp: null, mcpOpen: false, hubArm: false },
+      {
+        call: d.call,
+        run: d.run,
+        login: async () => {},
+        install: async () => {},
+        setStyle,
+        openFacSettings: none,
+        setHub: async () => {},
+        setHubArm: none,
+        setMcpOpen: none,
+      },
     )
   const set: unknown[] = []
   const r = by(
@@ -144,8 +154,21 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       sys: { host: 'local', s: await d.mock.call('local', 'host.system', {}) },
       style: null,
       missing: null,
+      mcp: null,
+      mcpOpen: false,
+      hubArm: false,
     },
-    { call: d.call, run: d.run, login: async () => {}, install: async () => {}, setStyle: none, openFacSettings: none },
+    {
+      call: d.call,
+      run: d.run,
+      login: async () => {},
+      install: async () => {},
+      setStyle: none,
+      openFacSettings: none,
+      setHub: async () => {},
+      setHubArm: none,
+      setMcpOpen: none,
+    },
   )
   const runs = host.filter((r) => r.run).map((r) => r.left)
   expect(runs[0]).toBe('log in claude') // the first a row selects
@@ -189,4 +212,65 @@ test("the PR's checks (pr.view): a row each, its glyph and its time or skipped",
   expect(rows).toContain('✓ Validate PR title 6s')
   expect(rows.find((r) => r.startsWith('… test'))).toBeDefined() // running
   expect(rows).toContain('– deploy preview skipped')
+})
+
+test("the host popup's hub row: a hub's members and stop, a member's hub, else make it one in two ⏎; MCP listed on ⏎", () => {
+  const d = demo()
+  const h = state.hosts[0]!
+  state.hosts = [
+    { ...h, name: 'a', hub: ['b', 'c'] },
+    { ...h, name: 'b' },
+    { ...h, name: 'c' },
+  ]
+  const hubs: (string | null)[] = [],
+    armed: boolean[] = [],
+    opened: boolean[] = []
+  const mcp = {
+    host: 'b',
+    own: {},
+    fromHub: { figma: { command: 'npx', args: ['figma-mcp'], repos: ['github.com/acme/app'] } },
+  }
+  const rows = (host: string, o: { hubArm?: boolean; mcpOpen?: boolean } = {}) =>
+    hostItems(
+      { host, sys: null, style: null, missing: null, mcp: { ...mcp, host }, mcpOpen: !!o.mcpOpen, hubArm: !!o.hubArm },
+      {
+        call: d.call,
+        run: (p) => p,
+        login: async () => {},
+        install: async () => {},
+        setStyle: none,
+        openFacSettings: none,
+        setHub: async (x) => void hubs.push(x),
+        setHubArm: (x) => void armed.push(x as boolean),
+        setMcpOpen: (x) => void opened.push(x as boolean),
+      },
+    )
+  const hubRow = (host: string, o?: { hubArm?: boolean }) => rows(host, o).find((r) => r.left.startsWith('Hub'))!
+  const a = hubRow('a')
+  expect(a.left).toBe('Hub: this host · b ○ c ○')
+  a.run!()
+  expect([armed, hubs]).toEqual([[true], []]) // armed only: a stray ⏎ stops nothing
+  hubRow('a', { hubArm: true }).run!()
+  expect(hubs).toEqual([null])
+  expect(hubRow('b')).toMatchObject({ left: 'Hub: a · this host is a member', keep: true })
+  state.hosts = [
+    { ...h, name: 'a' },
+    { ...h, name: 'b' },
+  ]
+  const make = rows('a').find((r) => r.left === 'Make this host the hub')!
+  make.run!()
+  expect([armed, hubs]).toEqual([[true, true], [null]]) // armed only
+  rows('a', { hubArm: true }).find((r) => r.left === 'Make this host the hub: b?')!.run!()
+  expect(hubs).toEqual([null, 'a'])
+  state.hosts = [
+    { ...h, name: 'a', hub: ['b'] },
+    { ...h, name: 'b' },
+  ]
+  const m = rows('b').find((r) => r.left.startsWith('MCP servers'))!
+  expect(m.left).toBe('MCP servers: figma from a')
+  m.run!()
+  expect(opened).toEqual([true])
+  expect(
+    rows('b', { mcpOpen: true }).some((r) => r.left.includes('figma      npx figma-mcp  github.com/acme/app')),
+  ).toBe(true)
 })

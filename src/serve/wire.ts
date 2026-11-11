@@ -126,6 +126,10 @@ export type ToServe =
   | { id: number; op: 'devices.pair'; name: string }
   | { id: number; op: 'devices.list' }
   | { id: number; op: 'devices.revoke'; device: string }
+  // The dock's hub (client/hub.ts), over serve's ssh; never REMOTE_OPS. check: whether each other host can be a member of
+  // hub, {members: {name, ok, why?}[]}; set: hub (null: none), {} once set up, else an error naming the members left out.
+  | { id: number; op: 'hub.check'; hub: string }
+  | { id: number; op: 'hub.set'; hub: string | null }
   // Remote access on serve's machine (remote-cli.ts): its RemoteStatus; set turns it on or off, then answers the same.
   | { id: number; op: 'remote.status' }
   | { id: number; op: 'remote.set'; on: boolean }

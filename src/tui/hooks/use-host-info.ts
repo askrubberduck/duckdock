@@ -1,9 +1,17 @@
 import { useState, useEffect } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { msg, loadUpdates } from '../../client/store.ts'
+import { hubOf, msg, loadUpdates, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
-import { type AgentUsage, type HostSystem, type Result, type Style, isV1 } from '../../protocol.ts'
+import {
+  type AgentUsage,
+  type HostInfo as Info,
+  type HostSettings,
+  type HostSystem,
+  type Result,
+  type Style,
+  isV1,
+} from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
 
 type HostInfoModel = Pick<Nav, 'cur' | 'pop'> & { call: Client['call']; client: Client }
@@ -27,15 +35,41 @@ export function useHostInfo(m: HostInfoModel) {
   const [sys, setSys] = useState<{ host: string; s?: HostSystem; err?: string } | null>(null)
   const [missing, setMissing] = useState<{ host: string; tools: string[]; st: Result<'host.status'> } | null>(null) // the host popup's install and update rows
   const [style, setStyle] = useState<{ host: string; v: Style } | null>(null) // the host popup's writing style row
+  // The host popup's hub and MCP rows: its own servers, a hub's members, a member's hub's servers; the list shown,
+  // the hub action armed (a first ⏎ shows what it does, a second one does it).
+  const [mcp, setMcp] = useState<{
+    host: string
+    own?: HostSettings['mcp']
+    fromHub?: HostSettings['mcp']
+    members?: NonNullable<Info['hub']>
+  } | null>(null)
+  const [mcpOpen, setMcpOpen] = useState(false)
+  const [hubArm, setHubArm] = useState(false)
   const sysHost = pop?.k === 'menu' && pop.kind === 'host' ? pop.host : undefined
   useEffect(() => {
-    if (!sysHost) return void setSys(null)
-    let on = true
-    const load = () =>
+    setMcpOpen(false)
+    setHubArm(false)
+    if (!sysHost) return void (setSys(null), setMcp(null))
+    const put = (x: Omit<NonNullable<typeof mcp>, 'host'>) =>
+      setMcp((m) => ({ ...(m?.host === sysHost ? m : {}), host: sysHost, ...x }))
+    let on = true // a reply after the popup closed or moved on is dropped
+    const hub = hubOf(sysHost)
+    if (hub)
+      void call(hub, 'settings.get', {}).then(
+        (v) => on && put({ fromHub: v.host.mcp ?? {} }),
+        () => {},
+      )
+    const load = () => (
+      state.hosts.find((h) => h.name === sysHost)?.hub?.length
+        && void call(sysHost, 'host.info', {}).then(
+          (i) => on && put({ members: i.hub ?? [] }),
+          () => {},
+        ),
       call(sysHost, 'host.system', {}).then(
         (s) => on && setSys({ host: sysHost, s }),
         (e) => on && setSys({ host: sysHost, err: msg(e) }),
       )
+    )
     void load()
     const id = setInterval(load, 5000)
     void call(sysHost, 'host.status', {}).then(
@@ -54,7 +88,7 @@ export function useHostInfo(m: HostInfoModel) {
     )
     void loadUpdates(client, sysHost)
     void call(sysHost, 'settings.get', {}).then(
-      (v) => on && setStyle({ host: sysHost, v: v.host.style ?? 'askrubberduck' }),
+      (v) => on && (setStyle({ host: sysHost, v: v.host.style ?? 'askrubberduck' }), put({ own: v.host.mcp ?? {} })),
       () => {},
     )
     return () => ((on = false), clearInterval(id))
@@ -64,6 +98,6 @@ export function useHostInfo(m: HostInfoModel) {
     [],
   )
 
-  return { usage, setUsage, uKey, sys, missing, style, setStyle }
+  return { usage, setUsage, uKey, sys, missing, style, setStyle, mcp, mcpOpen, setMcpOpen, hubArm, setHubArm }
 }
 export type HostInfo = ReturnType<typeof useHostInfo>
