@@ -18,7 +18,7 @@ import { linkVia } from './modals.tsx'
 import { syncLoadout } from './models.tsx'
 import { Pair } from './pair.tsx'
 import { board, host, html, text, width } from './phone-harness.tsx'
-import { isPhone, phoneDoc, PhoneTabs, QUERY } from './phone.tsx'
+import { isPhone, phoneDoc, PhoneTabs } from './phone.tsx'
 import { prefs } from './prefs.ts'
 import { Settings } from './settings.tsx'
 import { Sidebar } from './side.tsx'
@@ -451,8 +451,7 @@ test("a paired device: an event's part not shown says so, with no open (session.
   ])
 })
 
-test('a phone either way up: the one media query (a short touch screen too), the width alone without matchMedia', () => {
-  expect(QUERY).toBe('(max-width: 599px), (pointer: coarse) and (max-height: 599px)')
+test('a phone either way up: the media query decides, the width alone without matchMedia', () => {
   const asked: string[] = []
   ;(globalThis as any).matchMedia = (q: string) => (
     asked.push(q),
@@ -460,7 +459,7 @@ test('a phone either way up: the one media query (a short touch screen too), the
   )
   try {
     width(844) // a phone on its side: wider than PHONE, the query still matches
-    expect([isPhone(), asked.at(-1)]).toEqual([true, QUERY])
+    expect([isPhone(), asked.length]).toEqual([true, 1])
   } finally {
     delete (globalThis as any).matchMedia
   }

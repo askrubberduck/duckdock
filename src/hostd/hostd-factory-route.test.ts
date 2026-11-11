@@ -9,10 +9,9 @@ import { routeReport } from '../client/factory-cli.ts'
 import type { AdapterFactory, FactoryItem, FactoryMetrics, FactoryRoute, Project, SettingsView } from '../protocol.ts'
 import { wilson } from '../stats.ts'
 import { openDb } from './db.ts'
-import { agent, cleanup, client, line, moveRig, start, temp, tracker, until, seats } from './hostd-harness.ts'
+import { agent, cleanup, client, line, moveRig, start, temp, tracker, until, seats, ids } from './hostd-harness.ts'
 
 afterEach(cleanup)
-const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 const DAY = 86_400_000
 
 test("1: a configured document kind takes the document path, its criteria in the review; an unknown kind is refused; a built-in kind's done is fixed", async () => {

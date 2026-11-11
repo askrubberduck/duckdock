@@ -12,7 +12,7 @@ import { lessonIds } from './factory-lessons.ts'
 import { CLOSE, closeness, wordsOf } from './factory-policy.ts'
 import { createFactoryStore } from './factory-store.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, until, type Reviewer, seats } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, line, until, type Reviewer, seats, ids } from './hostd-harness.ts'
 type Line = Awaited<ReturnType<typeof line>>
 
 afterEach(cleanup)
@@ -34,7 +34,6 @@ void mock.module('../adapters/claude.ts', () => ({
 }))
 afterEach(() => void ((says = () => ''), (bodies = [])))
 
-const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 // The reviewer's latest brief answered, fail failing, and its turn ended.
 const verdict = async (l: Line, i: Reviewer, fail: string, evidence: string) => {
   await l.c.call('factory.verdict', {

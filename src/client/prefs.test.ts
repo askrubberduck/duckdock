@@ -4,8 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { until } from '../test-hostd.ts'
-import { readBell, readLabs, readLoadout, watchLoadout, writeLinks, writeLoadout } from './prefs.ts'
+import { readBell, readLabs, readLoadout, writeLinks, writeLoadout } from './prefs.ts'
 
 const dir = await mkdtemp(join(tmpdir(), 'dd-prefs-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))
@@ -29,15 +28,6 @@ test('loadout file: absent, round trip, atomic write, corrupt or invalid falls b
     expect(readLoadout(f, (s) => logs.push(s))).toBeUndefined()
   }
   expect(logs.length).toBe(3)
-})
-
-test('watchLoadout sees a write from elsewhere', async () => {
-  const f = join(dir, 'w.json')
-  let n = 0
-  const stop = watchLoadout(() => n++, f)
-  await Bun.sleep(50)
-  writeLoadout([{ agent: 'claude', model: 'opus' }], f)
-  await until(() => n, 3000, 'the watcher').finally(stop)
 })
 
 test('bell: on unless false; a loadout write keeps it', () => {

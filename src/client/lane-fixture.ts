@@ -51,9 +51,10 @@ export const logRow = (
   from: FactoryState | null,
   to: FactoryState,
   reason: string | null = null,
+  key = 'DD-29',
 ): FactoryLog => ({
   project: asProjectId('p1'),
-  key: 'DD-29',
+  key,
   run,
   ts: T0 + m * 60_000,
   from,

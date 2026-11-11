@@ -3,6 +3,8 @@ import { expect, test } from 'bun:test'
 import type { Session } from '../protocol.ts'
 import {
   answerPlan,
+  askChanges,
+  askNetwork,
   changeOf,
   DUCKDOCK_ASK,
   diffChange,
@@ -158,4 +160,15 @@ test("a plan's steps are its top-level numbered items, else its top-level bullet
   expect(planSteps('## Plan\n\n1. a\n   - detail\n2) b\n10. c')).toBe(3)
   expect(planSteps('- a\n  - nested\n* b')).toBe(2)
   expect(planSteps('Just do it.')).toBe(0)
+})
+
+test('codex approval extras: a rename shows both paths, a network ask its URL', () => {
+  const cs = askChanges('Edit', {
+    changes: [{ path: 'a.ts', kind: { type: 'update', move_path: 'b.ts' }, diff: '@@ -1 +1 @@\n-x\n+y' }],
+  })
+  expect(cs.map((c) => c.path)).toEqual(['a.ts → b.ts'])
+  expect(askNetwork({ command: 'curl x', network: { host: 'example.com', protocol: 'https' } })).toBe(
+    'https://example.com',
+  )
+  expect(askNetwork({ command: 'ls' })).toBeUndefined()
 })

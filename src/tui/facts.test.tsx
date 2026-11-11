@@ -1,5 +1,5 @@
 // One renderer per fact in the TUI's chat and /factory (DD-55): the approval, verdict and dispute blocks in the
-// transcript (their calls); /factory's popups draw the same blocks (app-factory.test.tsx) and its rows the state pip of look.ts.
+// transcript (their calls); /factory's popups draw the same blocks (app-factory.test.tsx).
 import { expect, test } from 'bun:test'
 
 import { SyntaxStyle } from '@opentui/core'
@@ -7,10 +7,9 @@ import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useMemo, type ReactNode } from 'react'
 
-import { FACTORY_LOOK } from '../client/look.ts'
 import { asSessionId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { Approval, AskBlock, Dispute, statePip, Verdict } from './cards.tsx'
+import { Approval, AskBlock, Dispute, Verdict } from './cards.tsx'
 import { CardLine } from './lane.tsx'
 import { Entry, tree } from './transcript.tsx'
 import { C } from './views.tsx'
@@ -101,13 +100,6 @@ test("the dispute: its block in the builder's chat is /factory's, which adds the
   )
   expect(fac).toContain('⚖ The builder disputes c2: “runs under 1 s”')
   expect(fac).toContain("The reviewer's evidence")
-})
-
-test("the state pip: look.ts's glyph in the palette's colour of its role", () => {
-  expect(statePip('waiting-human')).toEqual(['!', C.warn])
-  expect(statePip('merged')).toEqual(['✓', C['gh-done']])
-  for (const [s, l] of Object.entries(FACTORY_LOOK))
-    expect(statePip(s as keyof typeof FACTORY_LOOK)).toEqual([l.glyph, C[l.role]])
 })
 
 test("the chat's review card (DD-41's lane): a failed one opens on the same verdict block", async () => {

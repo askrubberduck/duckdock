@@ -44,9 +44,10 @@ const live = new Set<() => Promise<void>>()
 afterEach(async () => {
   for (const done of live) await done()
 })
-// prefs: the mock's prefs.json for this mount (labs, remote); last: the chat the last-open store remembers.
+// prefs: the mock's prefs.json for this mount (labs, remote); last: the chat the last-open store remembers; client: a
+// real one (a hostd of the test's own) in the mock's place.
 export async function appHarness(
-  o: { width?: number; height?: number; speed?: number; prefs?: object; last?: LastOpen } = {},
+  o: { width?: number; height?: number; speed?: number; prefs?: object; last?: LastOpen; client?: Client } = {},
 ) {
   const [
     { testRender },
@@ -82,7 +83,7 @@ export async function appHarness(
   mkdirSync(PREFS_DIR, { recursive: true })
   if (o.prefs) writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify(o.prefs))
   mock.mockLimits.speed = o.speed ?? 10
-  const base = mock.createMockClient(),
+  const base = o.client ?? mock.createMockClient(),
     rpc = base.call.bind(base),
     offs: (() => void)[] = []
   // As main.tsx's: /log's activity, the client's calls logged there. Each call also lands in calls.

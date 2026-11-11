@@ -16,7 +16,16 @@ import type { Project, PullRequest, Result, Session, SessionEvent, Workspace, Wo
 import { checksOf, listPrs } from './gh.ts'
 import * as gitModule from './git.ts'
 import { git } from './git.ts'
-import { cleanup, client, repo as baseRepo, start, temp as baseTemp, until } from './hostd-harness.ts'
+import {
+  cleanup,
+  client,
+  commit,
+  repo as baseRepo,
+  start,
+  temp as baseTemp,
+  until,
+  waitStatus,
+} from './hostd-harness.ts'
 import { limits } from './server.ts'
 
 const env = {
@@ -191,10 +200,10 @@ test('pr.list: gh missing or logged out is an error result, never a throw', asyn
   await expect(call('pr.list', { project: 'nope' })).rejects.toThrow(/no project/)
 })
 
-const commit = async (d: string, file: string) => {
+const addCommit = async (d: string, file: string) => {
   writeFileSync(join(d, file), `${file}\n`)
   await git(d, ['add', file])
-  await git(d, [...ident, 'commit', '-qm', file])
+  await commit(d, file)
 }
 // A bare origin with main, feat-a, feat-b (on feat-a), feat-r, and PR refs pull/7/head (feat-b) and
 // pull/8/head (a fork's commit); src is a clone of it with only main local.
@@ -205,13 +214,13 @@ async function withOrigin() {
   await git(seed, ['remote', 'add', 'origin', origin])
   await git(seed, ['push', '-q', 'origin', 'main'])
   await git(seed, ['checkout', '-qb', 'feat-a'])
-  await commit(seed, 'a.txt')
+  await addCommit(seed, 'a.txt')
   await git(seed, ['checkout', '-qb', 'feat-b'])
-  await commit(seed, 'b.txt')
+  await addCommit(seed, 'b.txt')
   await git(seed, ['checkout', '-qb', 'feat-r', 'main'])
-  await commit(seed, 'r.txt')
+  await addCommit(seed, 'r.txt')
   await git(seed, ['checkout', '-qb', 'fork', 'main'])
-  await commit(seed, 'f.txt')
+  await addCommit(seed, 'f.txt')
   await git(seed, [
     'push',
     '-q',
@@ -308,7 +317,7 @@ test("project.branches: local and origin's; fetch picks up new ones; a failed fe
   expect(r.local).toEqual(['main'])
   expect(r.remote.sort()).toEqual(['feat-a', 'feat-b', 'feat-r', 'main'])
   await git(seed, ['checkout', '-qb', 'late', 'main'])
-  await commit(seed, 'late.txt')
+  await addCommit(seed, 'late.txt')
   await git(seed, ['push', '-q', 'origin', 'late'])
   const f = await call<Result<'project.branches'>>('project.branches', { project: p.id, fetch: true })
   expect(f.error).toBeUndefined()
@@ -338,8 +347,8 @@ async function scripted(call: Hostd['call'], src: string) {
 
 test('archive keeps branch, chats and uncommitted work; restore brings them back in the same dir', async () => {
   const src = await repo()
-  await commit(src, 'keep.txt')
-  await commit(src, 'gone.txt')
+  await addCommit(src, 'keep.txt')
+  await addCommit(src, 'gone.txt')
   const { call } = await hostd()
   const { p, marks } = await scripted(call, src)
   const w = await call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
@@ -350,7 +359,7 @@ test('archive keeps branch, chats and uncommitted work; restore brings them back
     permission: 'bypass',
     prompt: 'one',
   })
-  await until(async () => (await statusOf(call, s.id)) === 'idle', 5000, 'turn done')
+  await waitStatus({ call }, s.id, 'idle', 5000)
   writeFileSync(join(w.dir, 'keep.txt'), 'edited\n')
   rmSync(join(w.dir, 'gone.txt'))
   writeFileSync(join(w.dir, 'new.txt'), 'new\n')
@@ -395,7 +404,7 @@ test('archive keeps branch, chats and uncommitted work; restore brings them back
 
 test('restore finishes a restore that died half way: worktree added, or saved work already put back', async () => {
   const src = await repo()
-  await commit(src, 'keep.txt')
+  await addCommit(src, 'keep.txt')
   const { call } = await hostd()
   const p = await call<Project>('project.add', { path: src })
   const w = await call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
@@ -424,7 +433,7 @@ test('archive: busy refused unless force; restore of a deleted branch; folder re
     permission: 'ask',
     prompt: 'wait',
   })
-  await until(async () => (await statusOf(call, s.id)) === 'needs-approval', 5000, 'approval asked')
+  await waitStatus({ call }, s.id, 'needs-approval', 5000)
   await expect(call('workspace.archive', { id: w.id })).rejects.toThrow(
     'workspace busy: 1 chat(s) working; pass force to archive anyway',
   )
@@ -461,9 +470,9 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
     permission: 'bypass',
     prompt: 'one',
   })
-  await until(async () => (await statusOf(call, s.id)) === 'idle', 5000, 'turn done')
+  await waitStatus({ call }, s.id, 'idle', 5000)
   await git(w.dir, ['add', '-A'])
-  await git(w.dir, [...ident, 'commit', '-qm', "A's work"])
+  await commit(w.dir, "A's work")
 
   const sw = await call<Workspace>('workspace.switch', { id: w.id, pr: 7 })
   expect(sw).toMatchObject({ id: w.id, branch: 'feat-b', dir: w.dir, baseBranch: 'feat-a' })
@@ -475,7 +484,7 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   expect(await call('workspace.switch', { id: w.id, pr: 7 })).toMatchObject({ id: w.id, branch: 'feat-b' }) // already there
 
   await call('session.send', { session: s.id, text: 'two' })
-  await until(async () => (await statusOf(call, s.id)) === 'idle', 5000, 'second turn')
+  await waitStatus({ call }, s.id, 'idle', 5000)
   const told = (await call<SessionEvent[]>('session.events', { session: s.id, since: evs.length })).filter(
     (e) => e.type === 'assistant_text' || e.type === 'user',
   )
@@ -485,7 +494,7 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
   ])
   await git(w.dir, ['checkout', '-q', '--', '.'])
   await call('session.send', { session: s.id, text: 'three' })
-  await until(async () => (await statusOf(call, s.id)) === 'idle', 5000, 'third turn')
+  await waitStatus({ call }, s.id, 'idle', 5000)
   expect(
     (await call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
       (e) => e.type === 'assistant_text',
@@ -525,7 +534,7 @@ test("workspace.switch: checks out a PR's head in place; chats are told; refusal
     permission: 'ask',
     prompt: 'wait',
   })
-  await until(async () => (await statusOf(call, asking.id)) === 'needs-approval', 5000, 'approval asked')
+  await waitStatus({ call }, asking.id, 'needs-approval', 5000)
   await expect(call('workspace.switch', { id: other.id, branch: 'feat-a' })).rejects.toThrow(
     'workspace busy: 1 chat(s) working',
   )
@@ -785,16 +794,16 @@ test("workspace.diff pr: a merged PR's own changes, squashed or merged, its bran
   const { src, seed } = await withOrigin()
   const sha = async (r: string) => (await git(seed, ['rev-parse', r])).trim()
   // #20 squashed onto main, #21 merged with a merge commit after main moved on; neither branch on origin.
-  ;(await git(seed, ['checkout', '-qb', 's', 'main']), await commit(seed, 's.txt'))
-  ;(await git(seed, ['checkout', '-qb', 'm', 'main']), await commit(seed, 'm.txt'))
+  ;(await git(seed, ['checkout', '-qb', 's', 'main']), await addCommit(seed, 's.txt'))
+  ;(await git(seed, ['checkout', '-qb', 'm', 'main']), await addCommit(seed, 'm.txt'))
   ;(await git(seed, ['checkout', '-q', 'main']),
     await git(seed, ['merge', '-q', '--squash', 's']),
-    await git(seed, [...ident, 'commit', '-qm', 's (#20)']))
+    await commit(seed, 's (#20)'))
   const squash = await sha('HEAD')
-  await commit(seed, 'c.txt')
+  await addCommit(seed, 'c.txt')
   await git(seed, [...ident, 'merge', '-q', '--no-ff', '-m', 'merge #21', 'm'])
   const merge = await sha('HEAD')
-  await commit(seed, 'release.txt')
+  await addCommit(seed, 'release.txt')
   await git(seed, ['push', '-q', 'origin', 'main', 's:refs/pull/20/head', 'm:refs/pull/21/head'])
   const merged = (head: string, oid: string) => ({
     state: 'MERGED',
@@ -824,8 +833,8 @@ test('workspace.diff pr: a merged PR whose base branch is gone from origin, its 
   const { src, seed } = await withOrigin()
   const sha = async (r: string) => (await git(seed, ['rev-parse', r])).trim()
   // #22 merged into rel, then rel deleted on origin; the objects stay there, served by sha as GitHub does.
-  ;(await git(seed, ['checkout', '-qb', 'rel', 'main']), await commit(seed, 'rel.txt'))
-  ;(await git(seed, ['checkout', '-qb', 'x', 'rel']), await commit(seed, 'x.txt'))
+  ;(await git(seed, ['checkout', '-qb', 'rel', 'main']), await addCommit(seed, 'rel.txt'))
+  ;(await git(seed, ['checkout', '-qb', 'x', 'rel']), await addCommit(seed, 'x.txt'))
   ;(await git(seed, ['checkout', '-q', 'rel']),
     await git(seed, [...ident, 'merge', '-q', '--no-ff', '-m', 'merge #22', 'x']))
   ;(await git(seed, ['push', '-q', 'origin', 'rel', 'x:refs/pull/22/head']),
@@ -850,9 +859,7 @@ test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's
   const p = await call<Project>('project.add', { path: src })
   const w = await call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', branch: 'dd-c' })
   for (const f of ['one', 'two'])
-    (writeFileSync(join(w.dir, `${f}.txt`), `${f}\n`),
-      await git(w.dir, ['add', '.']),
-      await git(w.dir, [...ident, 'commit', '-qm', `add ${f}`]))
+    (writeFileSync(join(w.dir, `${f}.txt`), `${f}\n`), await git(w.dir, ['add', '.']), await commit(w.dir, `add ${f}`))
   writeFileSync(join(w.dir, 'README.md'), 'edited\n')
   const paths = async (o: object) =>
     (await call<Result<'workspace.diff'>>('workspace.diff', { id: w.id, ...o })).stat.map((d) => d.path)
@@ -879,9 +886,7 @@ test("workspace.diff: the whole branch, uncommitted, or one commit; the branch's
   const fd = async (o: object = {}) => call<Result<'workspace.diff'>>('workspace.diff', { id: f.id, ...o })
   expect((await fd()).stat.map((d) => d.path)).toEqual(['x.txt'])
   expect((await fd()).commits.map((c) => c.subject)).toEqual(['init'])
-  ;(await git(src, ['checkout', '-qb', 'topic']),
-    await git(src, ['add', '.']),
-    await git(src, [...ident, 'commit', '-qm', 'add x']))
+  ;(await git(src, ['checkout', '-qb', 'topic']), await git(src, ['add', '.']), await commit(src, 'add x'))
   writeFileSync(join(src, 'y.txt'), 'y\n')
   expect((await fd()).stat.map((d) => d.path)).toEqual(['x.txt', 'y.txt'])
   expect((await fd()).commits.map((c) => c.subject)).toEqual(['add x'])
@@ -898,7 +903,7 @@ test('workspace.revert: tracked paths only, through git restore (written, or rem
   writeFileSync(outside, 'keep\n')
   symlinkSync(outside, join(w.dir, 'link')) // tracked, not in the base
   await git(w.dir, ['add', 'link'])
-  await git(w.dir, [...ident, 'commit', '-qm', 'link'])
+  await commit(w.dir, 'link')
   writeFileSync(join(w.dir, 'README.md'), 'changed\n')
   rmSync(join(w.dir, 'a.txt'))
   writeFileSync(join(w.dir, 'new.txt'), 'n\n')
@@ -1010,7 +1015,7 @@ for (const inBase of [false, true]) {
       mkdirSync(join(src, 'parent'))
       writeFileSync(join(src, 'parent', 'victim'), 'base\n')
       await git(src, ['add', '.'])
-      await git(src, [...ident, 'commit', '-qm', 'base'])
+      await commit(src, 'base')
     }
     const { call } = await hostd()
     const p = await call<Project>('project.add', { path: src })
@@ -1018,7 +1023,7 @@ for (const inBase of [false, true]) {
     mkdirSync(join(w.dir, 'parent'), { recursive: true })
     writeFileSync(join(w.dir, 'parent', 'victim'), 'inside\n')
     await git(w.dir, ['add', '.'])
-    await git(w.dir, [...ident, 'commit', '-qm', 'victim'])
+    await commit(w.dir, 'victim')
     const outside = await temp()
     writeFileSync(join(outside, 'victim'), 'outside\n')
     const real = gitModule.checkpoint
@@ -1091,7 +1096,7 @@ test('workspace.revert: an ignored file in place of a base-tracked one is never 
   const old = (await call<Result<'workspace.diff'>>('workspace.diff', { id: w.id })).at!
   writeFileSync(join(w.dir, 'c.txt'), 'c\n')
   await git(w.dir, ['add', 'c.txt'])
-  await git(w.dir, [...ident, 'commit', '-qm', 'c'])
+  await commit(w.dir, 'c')
   await expect(call('workspace.revert', { id: w.id, path: 'c.txt', at: old })).rejects.toThrow(
     'the changes list is out of date; refresh',
   )
@@ -1116,7 +1121,7 @@ test('workspace.revert: a file or link where a parent directory goes is refused,
   mkdirSync(join(src, 'parent'))
   writeFileSync(join(src, 'parent', 'victim'), 'base\n')
   await git(src, ['add', '.'])
-  await git(src, [...ident, 'commit', '-qm', 'base'])
+  await commit(src, 'base')
   const { call } = await hostd()
   const p = await call<Project>('project.add', { path: src })
   const w = await call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
@@ -1139,7 +1144,7 @@ test('workspace.revert {from}: a rename pair goes back whole or not at all; neit
   writeFileSync(join(src, 'd', 'b'), 'deep\n')
   writeFileSync(join(src, 'Foo.txt'), 'foo\n')
   await git(src, ['add', '.'])
-  await git(src, [...ident, 'commit', '-qm', 'base'])
+  await commit(src, 'base')
   const { call } = await hostd()
   const p = await call<Project>('project.add', { path: src })
   const w = await call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
@@ -1196,7 +1201,7 @@ test('workspace.diff: a file where the base has a directory is not revertable wh
   mkdirSync(join(src, 'p'))
   writeFileSync(join(src, 'p', 'f'), 'one\ntwo\nthree\n')
   await git(src, ['add', '.'])
-  await git(src, [...ident, 'commit', '-qm', 'base'])
+  await commit(src, 'base')
   const { call } = await hostd()
   const pr = await call<Project>('project.add', { path: src })
   const w = await call<Workspace>('workspace.create', { project: pr.id, mode: 'worktree' })
@@ -1217,7 +1222,7 @@ test('workspace.revert: a rename whose restore fails midway is put back as it wa
   writeFileSync(join(src, 'z-old'), 'old\n')
   writeFileSync(join(src, '.gitattributes'), 'z-old filter=bad\n')
   await git(src, ['add', '.'])
-  await git(src, [...ident, 'commit', '-qm', 'base'])
+  await commit(src, 'base')
   const { call } = await hostd()
   const p = await call<Project>('project.add', { path: src })
   const w = await call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })

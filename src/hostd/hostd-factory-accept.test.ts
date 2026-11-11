@@ -15,7 +15,7 @@ import {
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { agent, cleanup, client, commit, line, start, until, seats } from './hostd-harness.ts'
+import { agent, cleanup, client, commit, line, start, until, seats, ids } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -23,7 +23,6 @@ const ARCHITECT = { architect: { agent: 'claude', brief: 'You own the module bou
 const PROMPT =
   'ENG-1: the v2 export\n\n## Acceptance criteria\n- the CSV keeps the v1 columns\n- the export runs under 1 s for 10k rows'
 const DOC = '# Findings\n\nThe session lookup runs twice per request.'
-const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 
 // ENG-1 working (kind, its prompt), its builder's token in hand; roles and settings set first. envs: each agent's MCP env.
 async function on(

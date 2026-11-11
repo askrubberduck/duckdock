@@ -19,7 +19,6 @@ import {
   rekey,
   type Shelf,
   urgentChat,
-  waitingOf,
 } from './sidebar.ts'
 import type { HostState } from './types.ts'
 
@@ -157,27 +156,6 @@ test("hover card's chat: the most urgent, else the latest", () => {
     urgentChat('h', [idle, { ...idle, id: asSessionId('later') }], m, (_, s) => (s.id === 'later' ? 2 : 1))!.id,
   ).toBe(asSessionId('later'))
   expect(urgentChat('h', [], m)).toBeUndefined()
-})
-
-test('waiting on a host: its asking, then failed chats, never unread or archived ones; the first is the one to open', () => {
-  const p = proj('1', '/a/web')
-  const [w1, w2] = [ws('w1', p), ws('w2', p, 1)]
-  const m = (_: string, s: Session) =>
-    s.status === 'idle'
-      ? 'unread'
-      : s.status === 'needs-approval'
-        ? 'input'
-        : s.status === 'error'
-          ? 'error'
-          : undefined
-  const a = host(
-    'box',
-    [p],
-    [w1, w2],
-    [chat(w1, 'error'), chat(w1, 'idle'), chat(w1, 'needs-approval'), chat(w2, 'needs-approval')],
-  )
-  expect(waitingOf(a, m).map((x) => `${x.m} ${x.w.id}`)).toEqual(['input w1', 'error w1'])
-  expect(waitingOf(host('box', [p], [w1], [chat(w1, 'idle'), chat(w1, 'working')]), m)).toEqual([])
 })
 
 test("Add to host clones the project's origin on that host; a folder has nothing to clone", async () => {

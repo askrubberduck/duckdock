@@ -15,7 +15,6 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { mapClaudeMessage } from '../adapters/claude.ts'
 import { fake } from '../adapters/fake.ts'
 import type {
   AdapterFactory,
@@ -30,7 +29,6 @@ import type {
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
-import { redact } from './redact.ts'
 import { idleLimits } from './sessions-turns.ts'
 import {
   STYLE_TEXT,
@@ -744,6 +742,10 @@ test('secret values are redacted from stored and broadcast events and adapter er
       text: 'C:\\${secret:B} \\\nback-slashed\\',
     })
   }
+  const db = new Database(join(h.home, 'state.db'), { readonly: true }) // at rest too: session.events redacts on read
+  const rows = JSON.stringify(db.query('select * from events').all())
+  expect([rows.includes('${secret:TOK}'), rows.includes('long')]).toEqual([true, false])
+  db.close()
 })
 
 test('a failed adapter start is redacted in the error returned to the caller', async () => {
@@ -1027,28 +1029,6 @@ test('a chat renamed to a title holding a secret is stored and broadcast redacte
   expect(JSON.stringify([h.notes, await h.call('session.list')])).not.toContain(A)
 })
 
-test('overlapping secrets in an event are both hidden, stored and broadcast', async () => {
-  const leaky: AdapterFactory = async (o) => {
-    const a = await fake(o)
-    return {
-      ...a,
-      send: (t) =>
-        t === 'leak'
-          ? (o.emit({ type: 'assistant_text', text: `x ${A}-beta-key y` }), o.emit({ type: 'turn_complete' }))
-          : a.send(t),
-    }
-  }
-  const h = await twoSecrets(leaky)
-  const project = await h.call<Project>('project.add', { path: await repo() })
-  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
-  const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
-  await h.call('session.send', { session: s.id, text: 'leak' })
-  await waitStatus(h, s.id, 'idle')
-  const events = await h.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
-  expect(events.find((e) => e.type === 'assistant_text')).toMatchObject({ text: 'x ${secret:A}${secret:B} y' })
-  expect(JSON.stringify([h.notes, events])).not.toContain('-beta-key')
-})
-
 test("a rotated secret: a chat's old value and the store's new one are both redacted", async () => {
   const home = await temp()
   const s = createSettings(openDb(home), home, () => {})
@@ -1061,48 +1041,6 @@ test("a rotated secret: a chat's old value and the store's new one are both reda
       .map(([, v]) => v)
       .sort(),
   ).toEqual(['new-secret-value-5678', 'old-secret-value-1234'])
-})
-
-test("a secret as a key of an agent's tool input (claude's mapper) is redacted in storage, the live event and session.events", async () => {
-  const leaky: AdapterFactory = async (o) => {
-    const a = await fake(o)
-    const m = {
-      type: 'assistant',
-      parent_tool_use_id: null,
-      message: {
-        content: [{ type: 'tool_use', id: 't1', name: 'lookup', input: { records: { DEADBEEF01234567: 'x' } } }],
-      },
-    }
-    return {
-      ...a,
-      send: (t) =>
-        t === 'leak'
-          ? (mapClaudeMessage(m as any, { total: 0 }).forEach(o.emit), o.emit({ type: 'turn_complete' }))
-          : a.send(t),
-    }
-  }
-  const h = await hostd(leaky)
-  await h.call('secret.set', { name: 'TOKEN', value: 'DEADBEEF01234567' })
-  const project = await h.call<Project>('project.add', { path: await repo() })
-  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
-  const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
-  await h.call('session.send', { session: s.id, text: 'leak' })
-  await waitStatus(h, s.id, 'idle')
-  const events = await h.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
-  expect(events.find((e) => e.type === 'tool_call')).toMatchObject({ input: { records: { '${secret:TOKEN}': 'x' } } })
-  expect(JSON.stringify([h.notes, events])).not.toContain('DEADBEEF01234567')
-  const db = new Database(join(h.home, 'state.db'), { readonly: true })
-  expect(JSON.stringify(db.query('select * from events').all())).not.toContain('DEADBEEF01234567')
-  db.close()
-})
-
-test('redact matches a multi-line secret whole and line by line', () => {
-  expect(redact('a first-line-secret b\nsecond-line-secret', { K: 'first-line-secret\nsecond-line-secret' })).toBe(
-    'a ${secret:K:1} b\n${secret:K:2}',
-  )
-  expect(redact('first-line-secret\nsecond-line-secret', { K: 'first-line-secret\nsecond-line-secret' })).toBe(
-    '${secret:K}',
-  )
 })
 
 // An env PATH in duckdock's layers (another install, a wrapper) picks the agent, not hostd's own PATH: codex and

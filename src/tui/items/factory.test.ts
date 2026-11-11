@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { inspectOf } from '../../client/inspect.ts'
-import { factoryItem, tk } from '../../client/lane-fixture.ts'
+import { factoryItem, logRow, tk } from '../../client/lane-fixture.ts'
 import { lineStats } from '../../client/lane.ts'
 import { FACTORY_LOOK } from '../../client/look.ts'
 import { createMockClient } from '../../client/mock.ts'
@@ -559,14 +559,6 @@ test("/factory: shift+↑↓ on a queued row moves it past its neighbour in its 
 // The Terminal view (100+ columns): a line as it reads, the spinner a frame; a segment's colour and bold.
 const txt = (l: Cell[]) => l.map((x) => (x === 'spin' ? '⠋' : x[0])).join('')
 const p1 = asProjectId('p1')
-const move = (
-  key: string,
-  ts: number,
-  from: FactoryLog['from'],
-  to: FactoryLog['to'],
-  by: string | null = null,
-  p: number | null = null,
-): FactoryLog => ({ project: p1, key, run: 1, ts, from, to, reason: null, by, p })
 // DD-7 under review: in, the gate's go by decide at .96 (its class), its run by claude and check passed; its three
 // criteria, one failed, codex reviewing.
 const reviewed = {
@@ -592,11 +584,11 @@ const reviewed = {
     }),
   ],
   log: [
-    move('DD-7', 1, null, 'proposed'),
-    move('DD-7', 2, 'proposed', 'queued', 'decide:claude', 0.96),
-    move('DD-7', 3, 'queued', 'working'),
-    move('DD-7', 4, 'working', 'claimed'),
-    move('DD-7', 5, 'claimed', 'reviewing'),
+    logRow(1, 1, null, 'proposed', null, 'DD-7'),
+    { ...logRow(1, 2, 'proposed', 'queued', null, 'DD-7'), by: 'decide:claude', p: 0.96 },
+    logRow(1, 3, 'queued', 'working', null, 'DD-7'),
+    logRow(1, 4, 'working', 'claimed', null, 'DD-7'),
+    logRow(1, 5, 'claimed', 'reviewing', null, 'DD-7'),
   ],
 }
 
@@ -1192,7 +1184,7 @@ test("stageSegs: the matter's rungs as the design", () => {
 // DD-142: a log line new to this read (motion.ts log) types in at 110 chars/s, ▌ at its end till it is done; none on
 // the first read, none on a poll that changed nothing.
 test('factoryLog: a new line types in with its cursor; the first read and an unchanged poll do not', () => {
-  const row = (ts: number, to: FactoryLog['to']): FactoryLog => ({ ...move('DD-1', ts, 'working', to), reason: null })
+  const row = (ts: number, to: FactoryLog['to']): FactoryLog => logRow(1, ts, 'working', to, null, 'DD-1')
   const a = { ...list([]), log: [row(1, 'claimed')] },
     b = { ...list([]), log: [row(1, 'claimed'), row(2, 'reviewing')] }
   const kinds = (fac: Record<string, Result<'factory.list'>>, now: number) =>

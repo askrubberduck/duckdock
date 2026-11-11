@@ -16,7 +16,7 @@ import {
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-line.ts'
-import { agent, cleanup, client, fakeGh, line, start, tracker, until, seats } from './hostd-harness.ts'
+import { agent, cleanup, client, fakeGh, line, start, tracker, until, seats, ids } from './hostd-harness.ts'
 
 afterEach(cleanup)
 const { ghCalls, ghReset } = fakeGh()
@@ -58,7 +58,6 @@ afterEach(() => void ((calls = []), (commentFails = false)))
 const isDocComment = (x: any) =>
   x.query.includes('commentCreate') && x.variables.input.body.includes("'s result, accepted")
 const DOC = '# Findings\n\nThe session lookup runs twice per request.'
-const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 
 // ENG-1 of kind on the line, working, its builder's token in hand; envs: each agent start's MCP env.
 async function doc(factory: object = {}, kind = 'research') {

@@ -1,36 +1,11 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { beforeAll, expect, test } from 'bun:test'
 import { mkdirSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
-import { fake } from '../adapters/fake.ts'
-import { createClient } from '../client/conn.ts'
-import { startServer } from '../hostd/server.ts'
-import { stopHostd, testHome } from '../test-hostd.ts'
-import { tuiHarness } from './tui-harness.ts'
+import { onOwnHostd } from './tui-harness.ts'
 
-// The real TUI against a hostd of the test's own (fake agents), in a tmux server on a private socket; its client
-// config (last.json) in a temp XDG_CONFIG_HOME.
-const home = await testHome('dd-last-')
-const cfg = join(home, 'cfg')
-const server = (await startServer(home, () => fake))!
-const was = process.env.DUCKDOCK_HOME
-process.env.DUCKDOCK_HOME = home // this client's local; put back after
-const client = createClient(['local'])
-const { tmux, until, keys, launch } = tuiHarness()
-afterAll(async () => {
-  tmux('kill-server')
-  await client.removeHost('local')
-  if (was === undefined) delete process.env.DUCKDOCK_HOME
-  else process.env.DUCKDOCK_HOME = was
-  await server.stop()
-  await stopHostd(home)
-  await rm(home, { recursive: true, force: true })
-})
-const start = () =>
-  launch(
-    `DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, 'main.tsx')}`,
-  )
+// The real TUI against a hostd of the test's own (tui-harness.ts onOwnHostd); its last.json in cfg.
+const { tmux, until, keys, home, client, start } = await onOwnHostd('dd-last-')
 // The open chat's transcript: its first message echoed.
 const open = (s: string) => s.match(/echo: (alpha|bravo)/g)?.join() ?? ''
 // ^c ^c, then the TUI's exit ends its tmux session.

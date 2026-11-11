@@ -126,7 +126,7 @@ export async function client(path: string) {
 }
 type Client = Awaited<ReturnType<typeof client>>
 
-export async function waitStatus(c: Client, id: string, status: string, ms = 3000) {
+export async function waitStatus(c: Pick<Client, 'call'>, id: string, status: string, ms = 3000) {
   for (let i = 0; i < ms / 10; i++) {
     const s = (await c.call<Session[]>('session.list')).find((x) => x.id === id)
     if (s?.status === status) return s
@@ -134,6 +134,9 @@ export async function waitStatus(c: Client, id: string, status: string, ms = 300
   }
   throw new Error(`session ${id} never became ${status}`)
 }
+
+// The criterion ids (c1, c2…) a reviewer's prompt lists.
+export const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 
 // Past the factory line's next tick and the one after (one may be under way): its decisions are made. I/O it
 // started (git, gh, a judgment) may still run: wait for that first.
