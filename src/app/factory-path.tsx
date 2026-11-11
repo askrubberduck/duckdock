@@ -2,7 +2,7 @@
 // Factory › Line: a card's path (factory-motion/2-line.html .sts): a station a step it took (stepsOf, its origin
 // dashed), linked, the newest at the right end, scrolled to it and faded at the left only when cut; the current one
 // always drawn, where it stands now. Its rework's ↺ and the dashed arc back under the stations it went over.
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import {
   critsOf,
@@ -42,11 +42,7 @@ type Drawn = {
   body: ReactNode
   title?: string
   attrs?: Record<string, true | undefined>
-  style?: CSSProperties
 }
-// the current station's agent: an inset edge in its colour, never a ring (a ring means needs you)
-const edge = (a: AgentKind | null | undefined): CSSProperties | undefined =>
-  a ? { boxShadow: `0 0 0 1px var(--border-strong), inset 3px 0 0 var(--agent-${a})` } : undefined
 
 export function Path({ p, i, now = Date.now() }: { p: FactoryProject; i: FactoryItem; now?: number }) {
   const k = `${p.host}/${p.id}/${i.key}`,
@@ -143,13 +139,15 @@ export function Path({ p, i, now = Date.now() }: { p: FactoryProject; i: Factory
       case 'run':
         return [
           {
-            cls: cur ? `work${w?.mark === 'ask' ? ' hu' : w?.mark === 'wait' ? ' paused' : ''}` : '',
-            ...(cur && !w?.mark && { style: edge(s.agent) }),
+            cls: cur
+              ? `work${w?.mark === 'ask' ? ' hu' : w?.mark === 'wait' ? ' paused' : ''}${s.agent ? ` a-${s.agent}` : ''}`
+              : '',
             attrs: { 'data-now': cur || undefined, 'data-pass': (cur && pass) || undefined },
             body: (
               <>
                 {s.agent ? <Agent a={s.agent} /> : t('factory.term.st.run', { n: s.run ?? 1 })}
                 {cur && !w?.mark && ` · ${t('factory.st.turn', { n: i.turns })}`}
+                {cur && p.halted && ` · ${t('factory.st.finishing')}`}
                 {cur && w?.mark === 'wait' && ` · ${t('factory.st.waitsUntil', { at: fmtTime(i.waitUntil!) })}`}
                 {cur && w?.mark === 'ask' && ` · ${t('factory.st.asksYou')}`}
               </>
@@ -160,20 +158,24 @@ export function Path({ p, i, now = Date.now() }: { p: FactoryProject; i: Factory
         return [
           {
             cls: s.mark === 'x' ? 'bad' : '',
-            body: cur ? t('factory.board.checking') : t('factory.term.st.check'),
+            body: cur
+              ? `${t('factory.board.checking')}${p.halted ? ` · ${t('factory.st.finishing')}` : ''}`
+              : t('factory.term.st.check'),
           },
         ]
       case 'reviewers':
         return cur
           ? [
               {
-                cls: 'work',
-                style: edge(s.agent),
+                cls: `work${s.agent ? ` a-${s.agent}` : ''}`,
                 attrs: { 'data-crits': true, 'data-pass': pass, 'data-beam': beam },
                 body: (
                   <>
                     {s.agent ? <Agent a={s.agent} /> : t('factory.term.st.review')} {crits()}
                     {w?.fallback && <span className="chip">{t('factory.fallback', { agent: w.fallback })}</span>}
+                    {/* the line halted: its review finishes; all met, it is held there (no PR while stopped) */}
+                    {p.halted
+                      && ` · ${t(critsOf(i.prompt, i.verdict).every((c) => c.mark === 'pass') ? 'factory.st.heldHalt' : 'factory.st.finishing')}`}
                   </>
                 ),
               },
@@ -338,7 +340,6 @@ export function Path({ p, i, now = Date.now() }: { p: FactoryProject; i: Factory
               .join(' ')}
             title={x.title ?? x.s.reason ?? undefined}
             data-step={x.first ? steps.indexOf(x.s) : undefined}
-            style={x.style}
             {...x.attrs}
           >
             {x.first && back(x.s)}

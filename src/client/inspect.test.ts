@@ -38,7 +38,7 @@ test('a gate item: why, kind, class, criteria, its path at the gate and its matt
   }
   expect(ids(i, { decisions: [d] })).toEqual(['why', 'kind', 'class', 'criteria', 'path'])
   const path = sec(i, 'path', { decisions: [d] })!
-  expect(path.rows.at(-1)).toMatchObject({ text: 'Gate', mark: '◉', tone: 'ok' })
+  expect(path.rows.at(-1)).toMatchObject({ text: 'Gate', mark: '◉', tone: 'text' }) // the current: PIP_ROLE c (DD-139)
   expect(path.stages?.s.fast.map((x) => x.question)).toEqual(['clear'])
   expect(sec(i, 'class')!.rows[0]).toMatchObject({ text: 'not set yet', tone: 'dim' })
 })

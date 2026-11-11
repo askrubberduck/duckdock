@@ -73,7 +73,9 @@ export function pipsOf(i: FactoryItem): Pip[] {
 // Their glyphs, every client's.
 export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '!', x: '●', h: '◐', '': '○' }
 // Their colours, every client's: done and ahead dim, current ok, waiting for you the accent, failed err, held merged's.
-export const PIP_ROLE: Record<Pip, Role> = { d: 'dim', c: 'ok', w: 'accent', x: 'err', h: 'gh-done', '': 'dim' }
+// As the design's (factory-motion PIPC): done green, the current the foreground (bold), waiting for you accent, failed
+// red, held muted, ahead faint.
+export const PIP_ROLE: Record<Pip, Role> = { d: 'ok', c: 'text', w: 'accent', x: 'err', h: 'dim', '': 'faint' }
 const pipLook = (p: Pip) => ({ glyph: PIP_GLYPH[p], role: PIP_ROLE[p] })
 // A station's look by its mark: its pip's, or f, ahead of the path: ◌ (dashed).
 export const STATION_LOOK: Record<Station['mark'], { glyph: string; role: Role }> = {

@@ -30,7 +30,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { decisionValue } from '../client/factory-keys.ts'
-import { lineStats, needsHuman } from '../client/lane.ts'
+import { andon, lineStats, needsHuman } from '../client/lane.ts'
 import { decisionModels } from '../client/models.ts'
 import { noteMotion } from '../client/motion.ts'
 import { state, msg } from '../client/store.ts'
@@ -53,6 +53,7 @@ import { factoryGate, type GateModel, type GateActions } from './factory-gate.ts
 import { lineRow, factoryLine, type LineModel, type LineActions } from './factory-line.tsx'
 import { inboxOf, factoryNeeds, type NeedsModel, type NeedsActions } from './factory-needs.tsx'
 import { GATE_KEYS, Legend, LineHead, projectsOf, type FactoryProject } from './factory-parts.tsx'
+import { useBelt } from './hooks/use-belt.ts'
 import { useFlip } from './hooks/use-flip.ts'
 import { lineMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
@@ -290,6 +291,7 @@ export function Factory({
     shown.map(([, r]) => r),
     shown.flatMap(([h]) => metrics[h] ?? []),
   )
+  useBelt(box, !andon(stats).stopped) // the belt runs with the line (use-belt.ts)
   // The Line's menu (⋯ in its bar): the acts its bar and the projects' header rows had.
   const halt = (ps: FactoryProject[], on: boolean) =>
     act(Promise.all(ps.map((p) => client.call(p.host, 'factory.halt', { project: p.id, on }))))

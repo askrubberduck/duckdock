@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
 // The Factory screen's small pieces: its lines (summary, outcomes, kinds, router), item chips, view buttons, the
 // projects it shows and its legend.
+import { useEffect, useRef, useState } from 'react'
+
 import {
   andon,
   answerWord,
@@ -31,8 +33,36 @@ import {
 import { Verdict } from './chat-cards.tsx'
 import { links } from './markdown.tsx'
 import { lab } from './models.tsx'
+import { reduced } from './prefs.ts'
 import { isRemote } from './tauri.ts'
 import { Popover } from './ui/menu.tsx'
+
+// A text typed in (DD-139, the design's doing line): from where the old one and it part, 14 frames at most; typeFrames
+// the steps. Typed: so while fresh (motion.ts doing: said otherwise, not on the first read or an unchanged poll), at
+// once with reduced motion.
+export function typeFrames(was: string, text: string): string[] {
+  let i = 0
+  while (i < was.length && was[i] === text[i]) i++
+  const step = Math.max(1, Math.ceil((text.length - i) / 14)),
+    out: string[] = []
+  for (let n = i + step; n < text.length; n += step) out.push(text.slice(0, n))
+  return [...out, text]
+}
+export function Typed({ text, fresh }: { text: string; fresh: boolean }) {
+  const [shown, setShown] = useState(text),
+    was = useRef(text)
+  useEffect(() => {
+    const from = was.current
+    was.current = text
+    if (from === text) return
+    const frames = fresh && !reduced() ? typeFrames(from, text) : [text] // calm or not fresh: at once
+    let n = 0
+    setShown(frames[0]!)
+    const iv = setInterval(() => (++n < frames.length ? setShown(frames[n]!) : clearInterval(iv)), 16)
+    return () => clearInterval(iv)
+  }, [text])
+  return <>{shown}</>
+}
 
 export const summary = (c: FactorySettings) =>
   t('factory.summary', {
