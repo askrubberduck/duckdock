@@ -31,7 +31,7 @@ import { useEffect, useState } from 'react'
 
 import { andon, lineStats, needsHuman } from '../client/lane.ts'
 import { state, msg } from '../client/store.ts'
-import { pollLoads, type Loads } from '../client/system.ts'
+import { notePulses, pollLoads, type Loads } from '../client/system.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
 import { feed } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
@@ -135,7 +135,7 @@ export function Factory({
     void Promise.all(
       up.flatMap((h) => [
         client.call(h, 'factory.list', {}).then(
-          (r) => live && (feed(h, r.items), setLists((m) => ({ ...m, [h]: r }))),
+          (r) => live && (feed(h, r.items), setLists((m) => (notePulses(h, m[h]?.items, r.items), { ...m, [h]: r }))),
           () => {},
         ),
         client.call(h, 'factory.metrics', {}).then(

@@ -37,7 +37,7 @@ import {
   unowned,
   unownedOf,
 } from '../client/lane.ts'
-import { fmtTime, providerOut, REWORK_ROLE } from '../client/look.ts'
+import { fmtTime, PROBE, providerOut, REWORK_ROLE } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
 import { ago, state } from '../client/store.ts'
 import type { Loads } from '../client/system.ts'
@@ -473,6 +473,15 @@ export const factoryLine = (
         >
           <span className={`mark ${providerOut(x).role}`} />
           <span>{providerOut(x).text}</span>
+          {providerOut(x).probes > 0 && (
+            <span
+              className="fac-probes"
+              data-probes
+              title={x.reason}
+            >
+              {PROBE.repeat(providerOut(x).probes)}
+            </span>
+          )}
           <span className="grow" />
           <button
             className="sm"

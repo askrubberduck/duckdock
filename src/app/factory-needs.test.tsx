@@ -632,7 +632,16 @@ test("an out provider shows in the line's strip, till when; Resume brings it bac
           ...r,
           providers:
             h === 'local' && !calls.some(([x]) => x === 'factory.providerResume')
-              ? [{ key: 'claude:me@x.io', agent: 'claude', account: 'me@x.io', until, reason: '529 overloaded' }]
+              ? [
+                  {
+                    key: 'claude:me@x.io',
+                    agent: 'claude',
+                    account: 'me@x.io',
+                    until,
+                    reason: '529 overloaded',
+                    waits: 2,
+                  },
+                ]
               : [],
         }))
       : m === 'factory.providerResume'
@@ -641,7 +650,12 @@ test("an out provider shows in the line's strip, till when; Resume brings it bac
   )
   const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'line' })
   const strip = () => m.find((e) => e.props['data-provider'] === 'claude:me@x.io')
-  expect(html(strip()!)).toContain('claude me@x.io out until')
+  expect(html(strip()!)).toContain('claude me@x.io out · next probe')
+  expect(
+    strip()!
+      .props.children.flat()
+      .find((e: any) => e?.props?.['data-probes'])?.props.children,
+  ).toBe('┆')
   await m.press('Resume', strip())
   expect(calls.find(([x]) => x === 'factory.providerResume')![1]).toEqual({ key: 'claude:me@x.io' })
   m.done()

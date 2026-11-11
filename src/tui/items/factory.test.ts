@@ -14,7 +14,7 @@ import { connectedHosts, findProject } from '../nav.ts'
 import { viewsLab } from '../views-lab.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
-import { factoryHosts, segW, termPanel } from './factory-term.ts'
+import { factoryHosts, hostPanel, segW, termPanel } from './factory-term.ts'
 import { factoryItems, type FactoryActions } from './factory.ts'
 import type { Item, Pop, Cell } from './pop.ts'
 
@@ -118,7 +118,7 @@ test('/factory with no line read yet says loading; read and empty, empty', () =>
   )
 })
 
-test('/factory: an out provider first, with till when; enter brings it back (factory.providerResume)', () => {
+test('/factory: an out provider first, with its next probe and a mark a failed probe; enter brings it back (factory.providerResume)', () => {
   const calls: unknown[][] = []
   const p = {
     key: 'claude:me@x.io',
@@ -127,13 +127,15 @@ test('/factory: an out provider first, with till when; enter brings it back (fac
     label: 'me@x.io',
     until: 0,
     reason: '529',
+    waits: 3, // the outage, then two failed probes
   }
   const rows = factoryItems(
     { fac: { box: { ...list([]), providers: [p] } }, cols: 120, slots: [], now: 0 },
     acts([], calls),
   )
   expect(rows[0]).toMatchObject({ id: 'box/provider/claude:me@x.io', right: t('factory.providerResume') })
-  expect(rows[0]!.left).toStartWith('claude me@x.io out until ')
+  expect(rows[0]!.left).toStartWith('claude me@x.io out · next probe ')
+  expect(rows[0]!.left).toEndWith(' ┆┆ · box')
   expect(rows[1]!.left).toBe(t('factory.empty'))
   rows[0]!.run!()
   expect(calls).toEqual([['box', 'factory.providerResume', { key: 'claude:me@x.io' }]])
@@ -558,7 +560,7 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
   ])
 })
 
-test('factoryHosts: a host on two lines, its slots and what runs there, then cpu and memory bars; hot in warn', () => {
+test('factoryHosts: a host on two lines, its slots and what runs there, then cpu and memory bars with their way and sparks; hot in warn', () => {
   const sys = (load1: number, memAvailable: number): HostSystem => ({
     hostname: 'h',
     os: 'os',
@@ -582,18 +584,37 @@ test('factoryHosts: a host on two lines, its slots and what runs there, then cpu
     cool: list([]),
   }
   const lines = factoryHosts(
-    { fac, loads: { box: [sys(12, 8 * 2 ** 30)], cool: [sys(2, 12 * 2 ** 30)] }, cols: 120 },
+    { fac, loads: { box: [sys(4, 8 * 2 ** 30), sys(12, 8 * 2 ** 30)], cool: [sys(2, 12 * 2 ** 30)] }, cols: 120 },
     { connectedHosts: () => ['box', 'cool'], findProject: () => undefined },
   )
   expect(lines.map(txt)).toEqual([
     `box      host 1/2 · p1 1/1  DD-1  ${hotLine('box', sys(12, 8 * 2 ** 30))}`,
-    '         cpu ▕████████▸ 12.0/8  mem ▕██▌  ▏ 8.0/16G',
+    '         cpu ▕████████▸ 12.0/8 ↑ ▅█  mem ▕██▌  ▏ 8.0/16G → ▅▅',
     'cool     host 0/–  idle',
-    '         cpu ▕██      ▏ 2.0/8  mem ▕█▎   ▏ 4.0/16G',
+    '         cpu ▕██      ▏ 2.0/8 → ▃  mem ▕█▎   ▏ 4.0/16G → ▃',
   ])
   expect(lines[0]![0]).toEqual(['box      ', C.warn, 'b'])
   expect(lines[0]!.find((x) => x !== 'spin' && x[0] === '1/1')).toEqual(['1/1', C.text, 'b']) // full
   expect(lines[2]![0]).toEqual(['cool     ', C.text, 'b'])
+  expect(lines[1]!.find((x) => x !== 'spin' && x[0] === '↑')).toEqual(['↑', C.warn])
+
+  // H: the host's panel: slots, the machine (systemRows), cpu and memory over the history, hot, what runs there
+  const panel = hostPanel(
+    'box',
+    { r: fac.box, loads: { box: [sys(4, 8 * 2 ** 30), sys(12, 8 * 2 ** 30)] } },
+    () => undefined,
+  ).map(txt)
+  expect(panel[0]).toMatch(/^slots +host 1\/2 · p1 1\/1$/)
+  expect(panel).toContainEqual(expect.stringMatching(/^cpu +▅█ ↑$/))
+  expect(panel).toContainEqual(
+    expect.stringMatching(new RegExp(`^state +${hotLine('box', sys(12, 8 * 2 ** 30)).replace(/[.()]/g, '\\$&')}$`)),
+  )
+  expect(panel.at(-1)).toMatch(/^runs here +DD-1 working$/)
+  expect(
+    hostPanel('cool', { r: fac.cool }, () => undefined)
+      .map(txt)
+      .at(-1),
+  ).toMatch(/^runs here +nothing$/)
 })
 
 // Its place in the queue is its rank: a queued follow-up stays there, so shift+↑↓ moves it where it shows.

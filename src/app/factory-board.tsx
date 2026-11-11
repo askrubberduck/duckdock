@@ -1,10 +1,19 @@
 /** @jsxImportSource react */
 // Factory › Line: the host board (each host's wip slots by project, its CPU and memory) and a project's release row
 // (its candidate's runs and the R1–R5 facts).
-import { candidateFacts, candidateOf, factGlyph, factRole, type factsOf, needsHuman, short } from '../client/lane.ts'
-import { heldOf, hot, hotLine, loadOf, type Loads } from '../client/system.ts'
+import {
+  candidateFacts,
+  candidateOf,
+  factGlyph,
+  factRole,
+  type factsOf,
+  needsHuman,
+  short,
+  spark,
+} from '../client/lane.ts'
+import { heldOf, hot, hotLine, loadOf, type Loads, pulsing, seriesOf, trendOf } from '../client/system.ts'
 import { t } from '../i18n/index.ts'
-import type { Result } from '../protocol.ts'
+import type { HostSystem, Result } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
 
@@ -25,15 +34,43 @@ export const Facts = ({ facts }: { facts: ReturnType<typeof factsOf> }) => (
   </span>
 )
 
-const Bar = ({ label, v, text, hot }: { label: string; v: number; text: string; hot: boolean }) => (
-  <div className={`fac-ldr${hot ? ' hot' : ''}`}>
+// A bar: its share now, its text and way (trendOf), its history's spark (0–1); pulse: a check just started there.
+const Bar = ({
+  label,
+  v,
+  text,
+  hot,
+  xs,
+  pulse = false,
+}: {
+  label: string
+  v: number
+  text: string
+  hot: boolean
+  xs: number[]
+  pulse?: boolean
+}) => (
+  <div
+    className={`fac-ldr${hot ? ' hot' : ''}${pulse ? ' pulse' : ''}`}
+    data-bar={label}
+  >
     <span>{label}</span>
     <span className="fac-lb">
       <i style={{ width: `${Math.min(v, 1) * 100}%` }} />
     </span>
-    <span className="v">{text}</span>
+    <span className="v">
+      {text} {trendOf(xs)}
+    </span>
+    <span className="spark">{spark(xs, [0, 1])}</span>
   </div>
 )
+// A host's light's title: its machine, its load averages, then why it is hot.
+const titleOf = (host: string, s: HostSystem) =>
+  [
+    `${host} · ${s.cpuModel} · ${s.cpus} cpus · ${Math.round(s.memTotal / 2 ** 30)} GB · ${s.os}`,
+    `${t('settings.sys.load')} ${s.load.map((x) => x.toFixed(2)).join(' / ')}`,
+    ...(hot(s) ? [hotLine(host, s)] : []),
+  ].join('\n')
 
 // A host's light: stopped (all its lines halted or paused), needs you, a provider out, running (a slot held), else idle. Hot
 // (load over its cores, memory over 90%) is yellow; orange is only "needs you". Both are render functions, not
@@ -62,14 +99,15 @@ export function hostBoard(
                 : held
                   ? 'run'
                   : 'idle'
-        const l = s && loadOf(s)
+        const l = s && loadOf(s),
+          xs = seriesOf(loads[host])
         return (
           <div
             key={host}
             className={`fac-light${s && hot(s) ? ' hot' : ''}`}
             data-host={host}
             data-s={state}
-            title={s ? hotLine(host, s) : undefined}
+            title={s ? titleOf(host, s) : undefined}
           >
             <span className="bulb" />
             <div className="h">
@@ -92,10 +130,13 @@ export function hostBoard(
                 <Bar
                   label={t('factory.board.cpu')}
                   {...l.cpu}
+                  xs={xs.cpu}
+                  pulse={pulsing(host)}
                 />
                 <Bar
                   label={t('factory.board.mem')}
                   {...l.mem}
+                  xs={xs.mem}
                 />
               </>
             )}

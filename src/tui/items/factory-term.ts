@@ -18,7 +18,17 @@ import {
   type stagesOf,
 } from '../../client/lane.ts'
 import { REWORK_ROLE } from '../../client/look.ts'
-import { heldOf, hot, hotLine, loadOf, type Loads } from '../../client/system.ts'
+import {
+  heldOf,
+  hot,
+  hotLine,
+  loadOf,
+  type Loads,
+  pulsing,
+  seriesOf,
+  systemRows,
+  trendOf,
+} from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import {
@@ -181,8 +191,14 @@ const bar = (v: number, w: number, fg: string): Cell[] => {
     [v > 1 ? '▸' : '▏', v > 1 ? C.warn : C.faint],
   ]
 }
+// A series' way (trendOf) as a cell: rising warn, falling ok, flat faint.
+const trendCell = (xs: number[]): Cell => {
+  const w = trendOf(xs)
+  return [w, w === '↑' ? C.warn : w === '↓' ? C.ok : C.faint]
+}
 // The host panel (from 100 columns), the app's host board: each connected host on two lines, its slots (the host's
-// held/wip, each project's of its ceiling, bold when full), what runs there, hot in warn; then its cpu and memory.
+// held/wip, each project's of its ceiling, bold when full), what runs there, hot in warn; then its cpu and memory,
+// each with its way and, roomy, its last sparks; the cpu bar lit while a check just started there (pulsing).
 export function factoryHosts(
   { fac, loads = {}, cols }: { fac: Record<string, Result<'factory.list'>>; loads?: Loads; cols: number },
   {
@@ -213,19 +229,88 @@ export function factoryHosts(
         ...(s && hot(s) ? [[`  ${hotLine(h, s)}`, C.warn] satisfies Cell] : []),
       ]
       if (!s) return [top, [[`${' '.repeat(9)}…`, C.dim]]]
-      const { cpu, mem } = loadOf(s)
+      const { cpu, mem } = loadOf(s),
+        xs = seriesOf(loads[h])
+      const sp = (v: number[], fg: string): Cell[] => (roomy ? [[` ${spark(v.slice(-6), [0, 1])}`, fg]] : [])
       return [
         top,
         [
           [`${' '.repeat(9)}${t('factory.board.cpu')} `, C.dim],
-          ...bar(cpu.v, roomy ? 8 : 5, cpu.hot ? C.warn : C.ok),
-          [` ${cpu.text}  `, cpu.hot ? C.warn : C.text],
-          [`${t('factory.board.mem')} `, C.dim],
+          ...bar(cpu.v, roomy ? 8 : 5, pulsing(h) ? C.accentText : cpu.hot ? C.warn : C.ok),
+          [` ${cpu.text} `, cpu.hot ? C.warn : C.text],
+          trendCell(xs.cpu),
+          ...sp(xs.cpu, cpu.hot ? C.warn : C.dim),
+          [`  ${t('factory.board.mem')} `, C.dim],
           ...bar(mem.v, roomy ? 5 : 3, mem.hot ? C.warn : C.ok),
-          [` ${mem.text}`, mem.hot ? C.warn : C.text],
+          [` ${mem.text} `, mem.hot ? C.warn : C.text],
+          trendCell(xs.mem),
+          ...sp(xs.mem, mem.hot ? C.warn : C.dim),
         ],
       ]
     })
+}
+
+// /factory's H: a host's panel, label · value lines: its slots, its machine (systemRows), its cpu and memory over the
+// history (sparks 0–1), hot or within its means, what runs there.
+export function hostPanel(
+  h: string,
+  { r, loads = {} }: { r: Result<'factory.list'> | undefined; loads?: Loads },
+  findProject: (host: string, id: ProjectId) => Project | undefined,
+): Cell[][] {
+  const s = loads[h]?.at(-1),
+    xs = seriesOf(loads[h])
+  const rows: [string, Cell[]][] = [
+    ...(r
+      ? [
+          [
+            t('factory.host.slots'),
+            [
+              [
+                [
+                  `${t('factory.board.host')} ${heldOf(r.slots)}/${r.slots.wip ?? '–'}`,
+                  ...Object.keys(r.configured).map(
+                    (id) =>
+                      `${findProject(h, asProjectId(id))?.name ?? id} ${r.slots.held[asProjectId(id)] ?? 0}/${r.configured[id]?.wip ?? '–'}`,
+                  ),
+                ].join(' · '),
+                C.text,
+              ],
+            ],
+          ] satisfies [string, Cell[]],
+        ]
+      : []),
+    ...(s
+      ? [
+          ...systemRows(s).map(([k, v]): [string, Cell[]] => [k, [[v, C.text]]]),
+          [
+            t('factory.board.cpu'),
+            [[spark(xs.cpu, [0, 1]), loadOf(s).cpu.hot ? C.warn : C.ok], [' ', C.dim], trendCell(xs.cpu)],
+          ] satisfies [string, Cell[]],
+          [
+            t('factory.board.mem'),
+            [[spark(xs.mem, [0, 1]), loadOf(s).mem.hot ? C.warn : C.dim], [' ', C.dim], trendCell(xs.mem)],
+          ] satisfies [string, Cell[]],
+          [t('factory.host.state'), [hot(s) ? [hotLine(h, s), C.warn, 'b'] : [t('factory.host.ok'), C.ok]]] satisfies [
+            string,
+            Cell[],
+          ],
+        ]
+      : [[t('factory.host.state'), [[t('common.loading'), C.dim]]] satisfies [string, Cell[]]]),
+    [
+      t('factory.host.runs'),
+      [
+        [
+          r?.items
+            .filter((i) => RUNNING.includes(i.state))
+            .map((i) => `${i.key} ${i.state}`)
+            .join(' · ') || t('factory.host.nothing'),
+          C.text,
+        ],
+      ],
+    ],
+  ]
+  const pad = Math.max(...rows.map(([k]) => width(k))) + 2
+  return rows.map(([k, v]) => [[k.padEnd(pad), C.dim], ...v])
 }
 
 // The status line (the app's Line header): the line's numbers over every project, $/result, fpy and the human's time

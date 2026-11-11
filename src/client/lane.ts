@@ -152,14 +152,17 @@ export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetri
 }
 export type LineStats = ReturnType<typeof lineStats>
 
-// A series as a spark, a block a value from its lowest to its highest (all equal: the lowest); null a blank.
+// A series as a spark, a block a value from its lowest to its highest (all equal: the lowest); null a blank. range: a
+// fixed scale instead, a value past it clamped.
 const SPARK = '▁▂▃▄▅▆▇█'
-export const spark = (v: (number | null)[]) => {
+export const spark = (v: (number | null)[], range?: [number, number]) => {
   const xs = v.filter((x) => x !== null)
-  const lo = Math.min(...xs),
-    span = Math.max(...xs) - lo
+  const [lo, hi] = range ?? [Math.min(...xs), Math.max(...xs)],
+    span = hi - lo
   return v
-    .map((x) => (x === null ? ' ' : SPARK[span ? Math.round(((x - lo) / span) * (SPARK.length - 1)) : 0]))
+    .map((x) =>
+      x === null ? ' ' : SPARK[span ? Math.round(Math.max(0, Math.min(1, (x - lo) / span)) * (SPARK.length - 1)) : 0],
+    )
     .join('')
 }
 
