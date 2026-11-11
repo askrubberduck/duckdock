@@ -5141,8 +5141,7 @@ details.plan:not([open]) > summary::after {
 .fac-row:focus-within > .reveal {
   visibility: visible;
 }
-/* what hangs under a card: its matter's rungs, its Needs you entry, the escape's reason */
-.fac-q .fac-stages,
+/* what hangs under a card: its Needs you entry, the escape's reason */
 .fac-q .fac-ans {
   margin: -2px 0 6px 10px;
 }
@@ -5214,9 +5213,24 @@ details.plan:not([open]) > summary::after {
 .fac-stages-in {
   display: flex;
   align-items: center;
-  gap: var(--sp-1) var(--sp-3);
+  gap: 4px 14px;
   flex-wrap: wrap;
   color: var(--fg-muted);
+}
+/* in a card's track: one line under its stations, 2xs mono */
+.fac-stages-in.strip {
+  flex-wrap: nowrap;
+  margin-top: 3px;
+  overflow: hidden;
+  font: var(--text-2xs)/16px var(--font-mono);
+  white-space: nowrap;
+}
+.fac-stages-in .hu {
+  color: var(--accent-text);
+}
+.fac-stages-in .rg {
+  color: var(--fg);
+  font-weight: 600;
 }
 .fac-stage {
   display: inline-flex;
@@ -5230,11 +5244,21 @@ details.plan:not([open]) > summary::after {
   background: var(--warn);
 }
 .fac-stage.shadow {
-  opacity: 0.6;
+  opacity: 0.55;
+}
+/* a shadow answer (not admitted): its bar a dashed ghost */
+.fac-stage.shadow .fac-pb {
+  background: none;
+  outline: 1px dashed var(--border-strong);
+}
+.fac-stage.shadow .fac-pb i {
+  background: none;
+  border: 1px dashed var(--fg-muted);
 }
 .fac-pb {
   display: inline-block;
-  width: 40px;
+  width: 38px;
+  height: 6px;
   overflow: visible;
 }
 .fac-pb b {
@@ -5251,25 +5275,43 @@ details.plan:not([open]) > summary::after {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-/* a row's path (factory-line.tsx Path): the steps it passed, the newest at the right edge, the older cut at the left */
+/* a card's path (factory-path.tsx): its stations left to right, linked, scrolled to the newest; faded at the left only
+   while cut */
 .fac-sts {
   position: relative;
   display: flex;
-  justify-content: flex-end;
-  gap: var(--sp-1);
-  padding-bottom: 8px;
+  align-items: center;
+  height: 30px;
+  padding: 0 2px 6px;
   overflow: hidden;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px);
-  mask-image: linear-gradient(90deg, transparent, #000 24px);
+}
+.fac-row.compact .fac-sts {
+  height: 24px;
+  padding-bottom: 0;
+}
+.fac-sts.cut {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px);
+  mask-image: linear-gradient(90deg, transparent, #000 40px);
+}
+.fac-sts > .link {
+  flex: none;
+  width: 14px;
+  height: 1px;
+  background: var(--border-strong);
 }
 .fac-st {
   flex: none;
-  padding: 0 6px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   background: var(--surface-2);
-  font: var(--text-2xs)/18px var(--font-mono);
+  font: var(--text-2xs) var(--font-mono);
   color: var(--fg-muted);
+  white-space: nowrap;
   transition:
     color var(--dur) var(--ease),
     border-color var(--dur) var(--ease),
@@ -5278,7 +5320,7 @@ details.plan:not([open]) > summary::after {
 /* a rework (Path, look.ts REWORK_ROLE): ↺ before its step, a dashed arc under the steps from where it went back */
 .fac-loop {
   position: absolute;
-  top: 20px;
+  top: 22px;
   height: 7px;
   border: 1px dashed currentColor;
   border-top: 0;
@@ -5292,6 +5334,36 @@ details.plan:not([open]) > summary::after {
 .fac-st.cur {
   color: var(--fg);
   border-color: var(--border-strong);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+.fac-st.origin {
+  border-style: dashed;
+}
+.fac-st.ok {
+  color: var(--ok);
+  border-color: color-mix(in srgb, var(--ok) 50%, var(--border));
+}
+.fac-st.cur.blk {
+  color: var(--err);
+  border-color: var(--err);
+  box-shadow: none;
+}
+/* waiting at its provider: dashed, no ring */
+.fac-st.cur.paused {
+  border-style: dashed;
+  box-shadow: none;
+}
+.fac-st .chip {
+  padding: 0 3px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  color: var(--fg-muted);
+}
+.fac-st .x {
+  color: var(--err);
+}
+.fac-st .y {
+  color: var(--ok);
 }
 /* the line's motion (client/motion.ts): a new step stamps in; a station worked on has a pass along its foot; a row
    flashes on a verdict, an acceptance, a question or a stop, a project's strip as its line stops. Reduced motion:
@@ -5466,6 +5538,10 @@ details.plan:not([open]) > summary::after {
   border-color: var(--accent);
   background: var(--accent-soft);
 }
+/* waits for you: the accent ring */
+.fac-st.cur.hu {
+  box-shadow: 0 0 0 1px var(--accent);
+}
 .fac-crit,
 .fac-fact {
   margin-left: 2px;
@@ -5489,12 +5565,6 @@ details.plan:not([open]) > summary::after {
   color: var(--accent-text);
 }
 /* who works it (Path): ? you in the accent, the fallback a chip; a row with its entry or menu open ringed */
-.fac-st .you {
-  color: var(--accent-text);
-}
-.fac-st .badge {
-  margin-left: var(--sp-1);
-}
 /* a row's inspector (factory-inspect.tsx): a section a row, its label in a column; a fact scale on one line */
 .fac-insp {
   width: 420px;

@@ -4,6 +4,7 @@
 import {
   andon,
   answerWord,
+  byText,
   classTip,
   fp,
   lineProjects,
@@ -50,24 +51,50 @@ const PBar = ({ p, pass, n = 0 }: { p: number; pass: number; n?: number }) => (
     <b style={{ left: `${pct(pass)}%` }} />
   </span>
 )
-// A matter's rungs under its row (the TUI's stageSegs): decide's answers, each its question, a bar of p with the pass
-// marked, p and the answer when not yes/no/none (a shadow one dimmed, said so); → product «verdict» and its reason;
-// → watch, its answer, bar and p. fresh: a decision just came (motion.ts decide), its bars grow one after another.
+// A matter's rungs (the TUI's stageSegs), the card's strip in its track (its matter is live: factory.list's decisions
+// are its open matters'): decide's answers, each its question, a bar of p with the pass marked, p and the answer when
+// not yes/no/none (a shadow one a dashed ghost, said so); → product «verdict» and its reason; → watch, its answer, bar
+// and p. tail: where it goes on: → you: why (the human's, accent), → you «their answer», → product… or watch… while
+// it decides, else settled · verdict · who. fresh: a decision just came (motion.ts decide), its bars grow in turn.
 export function Stages({
   s,
   config,
   fresh,
+  tail,
 }: {
   s: ReturnType<typeof stagesOf>
   config: FactorySettings | undefined
   fresh?: boolean
+  tail?: boolean
 }) {
   const d = s.product,
     w = d?.watch
+  const end = !tail
+    ? null
+    : d?.pending
+      ? { hu: true, text: `→ ${t('factory.term.st.you')}: ${d.text ?? d.matter}` }
+      : d?.outcome === 'confirmed' || d?.outcome === 'rejected'
+        ? { text: `→ ${t('factory.term.st.you')} «${t(`factory.outcome.${d.outcome}`)}»` }
+        : d?.outcome === 'asked' || (!d && s.fast.some((x) => x.outcome === 'unsure'))
+          ? { text: `→ ${t('factory.st.deciding', { who: t('factory.stage.product') })}` }
+          : d?.outcome === 'watching'
+            ? { text: `→ ${t('factory.st.deciding', { who: t('factory.stage.watch') })}` }
+            : {
+                settled: true,
+                text: t('factory.st.settled', {
+                  what: [
+                    d?.verdict ?? s.fast.find((x) => answerWord(x.verdict))?.verdict,
+                    d ? byText(d.by, null) : t('factory.by.decide'),
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                }),
+              }
   return (
     <div
-      className="fac-stages-in small"
+      className="fac-stages-in strip"
       data-fresh={fresh || undefined}
+      data-stages
     >
       {s.fast.length > 0 && <span className="dim">{t('factory.by.decide')}</span>}
       {s.fast.map((x, n) => (
@@ -110,6 +137,14 @@ export function Stages({
             n={s.fast.length}
           />
           <span className="mono">{fp(w.p)}</span>
+        </span>
+      )}
+      {end && (
+        <span
+          className={end.hu ? 'hu' : end.settled ? 'rg' : undefined}
+          data-tail
+        >
+          {end.text}
         </span>
       )}
     </div>

@@ -979,6 +979,38 @@ export function pathOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
   }
   return all
 }
+// Where it stands, as both screens draw its path: its origin always first, its end (kept, escaped, accepted, applied)
+// last, and its current station when the journal has not said it yet (a run not started in it, say): its builder or
+// its reviewer on it, w while it waits for the human.
+const NOW_KIND: Partial<Record<FactoryState, StationKind>> = {
+  working: 'run',
+  claimed: 'check',
+  reviewing: 'reviewers',
+  delivered: 'review',
+  pr: 'pr',
+  merged: 'merge',
+  'waiting-human': 'human',
+}
+export function stepsOf(i: FactoryItem, log: FactoryLog[] = []): Station[] {
+  const path = pathOf(i, log),
+    kind = NOW_KIND[i.state]
+  if (path[0]?.kind !== 'in') path.unshift({ kind: 'in', mark: 'd' })
+  if (
+    ENDS.includes(i.state)
+    && i.state !== 'closed'
+    && i.state !== 'dropped'
+    && !path.some((s) => s.kind === 'release')
+  )
+    path.push({ kind: 'release', mark: i.state === 'escaped' ? 'x' : 'd' })
+  if (kind && !path.some(isCurrent))
+    path.push({
+      kind,
+      mark: needsHuman(i) ? 'w' : 'c',
+      run: i.run,
+      agent: (i.state === 'working' ? i.agent : i.state === 'reviewing' ? i.reviewerAgent : null) ?? undefined,
+    })
+  return path
+}
 // The moves that send an item back (↺): its check or review failed, or the human rejected it (built again); its
 // builder stopped short (retry); its PR's head moved past the reviewed commit (reviewed again); the human requeued it.
 export type Rework = 'fail' | 'retry' | 'rereview' | 'requeue'
