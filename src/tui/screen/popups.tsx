@@ -35,6 +35,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
     facHosts: () => Cell[][]
+    facLog: (w: number, n: number) => Cell[][] // the log box's last n rows, each cut to w (factoryLog)
     facInsp: () => { title: string; lines: (w: number) => Cell[][] } | null // /factory's i: the selected row's inspector; H: a host's panel; L: the legend
     facStats: (max: number) => Cell[]
     facBanner: () => string // the stopped line's (andon), '' while it runs
@@ -53,6 +54,7 @@ export function popupView(m: PopupViewModel) {
     facBanner,
     facHosts,
     facInsp,
+    facLog,
     facStats,
     formFields,
     formPrompt,
@@ -205,6 +207,21 @@ export function popupView(m: PopupViewModel) {
         pick={(idx) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press('return'))}
       />
     )
+    const hostBox = hosts.length > 0 && (
+      <box
+        border
+        borderColor={C.dim}
+        title={t('factory.term.hosts')}
+        flexDirection="column"
+        flexShrink={0}
+        {...(!side && { height: over })}
+      >
+        {hosts.map((l, n) => segsText(l, '', n))}
+      </box>
+    )
+    // the log's rows: the column's (as the inspector's) less the hosts' box
+    const logRows =
+      term && side && !insp ? facLog(side - 2, h - 6 - (banner ? 1 : 0) - (hosts.length ? hosts.length + 2 : 0)) : []
     const panel =
       side && insp ? (
         <box
@@ -218,19 +235,31 @@ export function popupView(m: PopupViewModel) {
         >
           {upTo(insp.lines(side - 2), h - 6 - (banner ? 1 : 0)).map((l, n) => segsText(l, '', n))}
         </box>
-      ) : (
-        hosts.length > 0 && (
+      ) : side ? (
+        // 172+: the hosts, then the log in the rest of the column
+        (hostBox || logRows.length > 0) && (
           <box
-            border
-            borderColor={C.dim}
-            title={t('factory.term.hosts')}
             flexDirection="column"
             flexShrink={0}
-            {...(side ? { width: side, marginLeft: 1 } : { height: over })}
+            width={side}
+            marginLeft={1}
           >
-            {hosts.map((l, n) => segsText(l, '', n))}
+            {hostBox}
+            {logRows.length > 0 && (
+              <box
+                border
+                borderColor={C.dim}
+                title={t('factory.log')}
+                flexDirection="column"
+                flexGrow={1}
+              >
+                {logRows.map((l, n) => segsText(l, '', n))}
+              </box>
+            )}
           </box>
         )
+      ) : (
+        hostBox
       )
     const inspPop = insp && !side && (
       <Popup

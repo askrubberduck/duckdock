@@ -45,7 +45,7 @@ export const view: TicketView = {
   related: [tk('DD-26', 'Red main', 'Done', 'done')],
 }
 
-const row = (
+export const logRow = (
   run: number,
   m: number,
   from: FactoryState | null,
@@ -63,18 +63,18 @@ const row = (
   p: null,
 })
 export const log: FactoryLog[] = [
-  row(1, 0, null, 'queued'),
-  row(1, 2, 'queued', 'working'),
-  row(1, 30, 'working', 'claimed'),
-  row(1, 31, 'claimed', 'reviewing'),
-  row(1, 40, 'reviewing', 'working', 'review failed c3'),
-  row(1, 45, 'working', 'dropped', 'by the human'),
-  row(2, 60, null, 'queued'),
-  row(2, 62, 'queued', 'working'),
-  row(2, 80, 'working', 'claimed'),
-  row(2, 81, 'claimed', 'reviewing'),
-  row(2, 90, 'reviewing', 'working', 'review failed c3'),
-  row(2, 91, 'working', 'working', 'asks human'),
+  logRow(1, 0, null, 'queued'),
+  logRow(1, 2, 'queued', 'working'),
+  logRow(1, 30, 'working', 'claimed'),
+  logRow(1, 31, 'claimed', 'reviewing'),
+  logRow(1, 40, 'reviewing', 'working', 'review failed c3'),
+  logRow(1, 45, 'working', 'dropped', 'by the human'),
+  logRow(2, 60, null, 'queued'),
+  logRow(2, 62, 'queued', 'working'),
+  logRow(2, 80, 'working', 'claimed'),
+  logRow(2, 81, 'claimed', 'reviewing'),
+  logRow(2, 90, 'reviewing', 'working', 'review failed c3'),
+  logRow(2, 91, 'working', 'working', 'asks human'),
 ]
 
 // A fresh run's item, nothing spent or asked (the mock's, the lane tests'); o sets the rest.

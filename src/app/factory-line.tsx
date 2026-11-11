@@ -4,6 +4,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type JSX } from 'react'
 
 import { decisionValue } from '../client/factory-keys.ts'
+import { logLine } from '../client/factory-log.ts'
 import {
   acceptable,
   backlogOf,
@@ -838,17 +839,26 @@ export const factoryLine = (
                   {p.log
                     .slice(-50)
                     .reverse()
-                    .map((l) => (
-                      // oldest first from hostd: the newest 50, newest first
-                      <div
-                        key={`${l.key}/${l.run}/${l.ts}/${l.to}`}
-                        className="small mono"
-                      >
-                        <span className="dim">{new Date(l.ts).toLocaleString()}</span> {l.key}
-                        {l.run > 1 ? `#${l.run}` : ''} {l.from ?? '·'} → {l.to}
-                        {l.reason ? <span className="dim"> {l.reason}</span> : null}
-                      </div>
-                    ))}
+                    .map((l) => {
+                      // oldest first from hostd: the newest 50, newest first; a segment's role is its colour class
+                      const w = logLine(l)
+                      return (
+                        <div
+                          key={`${l.key}/${l.run}/${l.ts}/${l.to}`}
+                          className="small mono"
+                        >
+                          <span className="dim">{fmtTime(w.at)}</span> {w.key}{' '}
+                          {w.segs.map(([s, role], n) => (
+                            <span
+                              key={n}
+                              className={role === 'text' ? undefined : role}
+                            >
+                              {s}
+                            </span>
+                          ))}
+                        </div>
+                      )
+                    })}
                 </details>
               )}
             </div>

@@ -868,7 +868,7 @@ export const answerWord = (v: string | null) => (v && !['yes', 'no', 'none'].inc
 // dropped item, a kill of a queued one); research (deferred "after <its FP key>", or logged where it stands); a clarify
 // (it stays proposed); an epic's go (it leaves, split into its tickets).
 const VERDICT: Partial<Record<FactoryState, GateVerdict>> = { queued: 'go', deferred: 'defer', dropped: 'kill' }
-function verdictOf(r: FactoryLog): GateVerdict | undefined {
+export function verdictOf(r: FactoryLog): GateVerdict | undefined {
   if (!r.from) return undefined
   if (r.from === 'dropped' && r.to === 'queued') return 'go'
   if (r.from === 'queued' && r.to === 'dropped') return 'kill'
