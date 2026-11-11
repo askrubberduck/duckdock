@@ -35,7 +35,15 @@ export function useFactory(m: FactoryModel) {
   // app or by `duckdock factory answer`. A builder's dispute of a
   // criterion: keep or drop it, in the running item's choice; a document a role accepted under role+report: seen.
   // Each shown project's tickets too, for its backlog (tickets.ts caches them).
-  const [fac, setFac] = useState<Record<string, Result<'factory.list'>>>({})
+  const [fac, setList] = useState<Record<string, Result<'factory.list'>>>({})
+  // every list read, a poll's or an act's reload, set against the host's last: its pulses and motion (DD-130)
+  const setFac = (f: (m: Record<string, Result<'factory.list'>>) => Record<string, Result<'factory.list'>>) =>
+    setList((m) => {
+      const n = f(m)
+      for (const [h, r] of Object.entries(n))
+        if (r !== m[h]) (notePulses(h, m[h]?.items, r.items), noteMotion(h, m[h], r))
+      return n
+    })
   const [metrics, setMetrics] = useState<Record<string, FactoryMetrics[]>>({}) // by host, for the status line
   const facOpen = pop?.k === 'menu' && pop.kind === 'factory'
   useEffect(() => {
@@ -53,7 +61,7 @@ export function useFactory(m: FactoryModel) {
         (r) => {
           if (!live) return
           feed(h, r.items)
-          setFac((m) => (notePulses(h, m[h]?.items, r.items), noteMotion(h, m[h], r), { ...m, [h]: r }))
+          setFac((m) => ({ ...m, [h]: r }))
           for (const id of lineProjects(r)) {
             const o = findProject(h, id)?.origin
             if (o) ticketsOf(o)

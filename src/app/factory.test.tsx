@@ -596,22 +596,26 @@ test('the line moves on a change, not on the first read (DD-130): a new step sta
   state.hosts = mock.hosts()
   const client = { tickets: mockTickets(), call: mock.call } as never
   const r = await mock.call('local', 'factory.list', {})
-  noteMotion('local', undefined, r)
-  let m = await mount(client)
-  expect(m.card('ENG-169')!.props.className).toBe('')
-  expect(html(m.card('ENG-169'))).not.toContain('enter')
-  m.done()
   // the last read had it building, with no verdict: now reviewing with one
   const was = {
     ...r,
     items: r.items.map((i) => (i.key === 'ENG-169' ? { ...i, state: 'working' as const, verdict: undefined } : i)),
   }
-  noteMotion('local', was, r)
-  m = await mount(client)
-  expect(m.card('ENG-169')!.props.className).toBe('fac-flash')
-  expect(html(m.card('ENG-169'))).toContain('<span class="fac-st cur enter" data-crits="true" data-pass="true">Review')
-  m.done()
-  noteMotion('local', was, r, Date.now() - STEP_MS) // over, for the next tests: as noted long ago
+  let m = await mount(client)
+  try {
+    expect(m.card('ENG-169')!.props.className).toBe('')
+    expect(html(m.card('ENG-169'))).not.toContain('enter')
+    m.done()
+    noteMotion('local', was, r)
+    m = await mount(client)
+    expect(m.card('ENG-169')!.props.className).toBe('fac-flash')
+    expect(html(m.card('ENG-169'))).toContain(
+      '<span class="fac-st cur enter" data-crits="true" data-pass="true">Review',
+    )
+  } finally {
+    m.done()
+    noteMotion('local', was, r, Date.now() - STEP_MS) // over, for the next tests: as noted long ago
+  }
 })
 
 test('a reviewing item shows its latest verdict: the score, its reviewer, each criterion with its evidence; To PR overrides it', async () => {

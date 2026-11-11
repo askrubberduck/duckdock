@@ -105,3 +105,6 @@ function apply(p: Prefs) {
   return p
 }
 prefs() // the language and theme are set before the first render
+
+// The system's prefers-reduced-motion: ui.css stops the CSS motion, script motion (diff.tsx, use-flip.ts) asks this.
+export const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches

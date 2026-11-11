@@ -1,19 +1,19 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 
-// prefers-reduced-motion: CSS motion is off by ui.css; motion in script asks this.
-export const reduced = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+import { reduced } from '../prefs.ts'
 
 // Factory › Line (DD-130): a row that changed lanes slides from where it stood (FLIP). Each render reads every row's
-// top in box and its lane, by project/key; a row it saw in another lane is moved back by the difference and let go.
+// top in the scrolled .fac-body (its scroll added: a scroll between two reads moves no row) and its lane, by its
+// host/project/key (its key button's data-inspect); a row it saw in another lane is moved back by the difference.
 export function useFlip(box: RefObject<HTMLElement | null>) {
   const last = useRef(new Map<string, { top: number; lane: string }>())
   useLayoutEffect(() => {
-    const root = box.current
-    if (!root) return
-    const at = root.getBoundingClientRect().top,
+    const body = box.current?.querySelector<HTMLElement>('.fac-body')
+    if (!body) return
+    const at = body.getBoundingClientRect().top - body.scrollTop,
       next = new Map<string, { top: number; lane: string }>()
-    for (const el of root.querySelectorAll<HTMLElement>('tr[data-lane]')) {
-      const k = `${el.closest<HTMLElement>('[data-project]')?.dataset.project}/${el.dataset.key}`,
+    for (const el of body.querySelectorAll<HTMLElement>('tr[data-lane]')) {
+      const k = el.querySelector<HTMLElement>('[data-inspect]')?.dataset.inspect ?? '',
         now = { top: el.getBoundingClientRect().top - at, lane: el.dataset.lane! },
         was = last.current.get(k)
       next.set(k, now)

@@ -5138,6 +5138,11 @@ details.plan:not([open]) > summary::after {
   background: var(--fg-muted);
   animation: tab-sweep 1.4s ease-in-out infinite;
 }
+@media (prefers-reduced-motion: reduce) {
+  .fac-st.cur[data-pass]::after {
+    display: none;
+  }
+}
 .fac-q tr.fac-flash td,
 .fac-strip.fac-flash {
   animation: flash 1.6s ease-out;
