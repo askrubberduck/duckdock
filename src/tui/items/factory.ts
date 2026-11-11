@@ -29,10 +29,10 @@ import {
   unownedOf,
   roleName,
 } from '../../client/lane.ts'
-import { spent } from '../../client/look.ts'
+import { PROBE, providerOut, spent } from '../../client/look.ts'
 import { ageOf, FLASH_MS, MOTION_MS, type Motion } from '../../client/motion.ts'
 import { ago, key, notify, state, type Key } from '../../client/store.ts'
-import { PULSE_MS, pulsing } from '../../client/system.ts'
+import { hot, hotLine, type Loads, PULSE_MS, pulsing } from '../../client/system.ts'
 import type { Client } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
 import {
@@ -55,7 +55,7 @@ import type { Item, Pop, Run, Cell, SetPop } from './pop.ts'
 type Lists = Record<string, Result<'factory.list'>>
 // fac: each connected host's factory.list, as /factory last read it.
 // now: the time the rows are built (a row's run opens its choice then); clock: the time a later popup opens.
-export type FactoryModel = { fac: Lists; cols: number; now: number }
+export type FactoryModel = { fac: Lists; loads?: Loads; cols: number; now: number }
 export type FactoryActions = {
   clock: () => number
   setFac: (f: (m: Lists) => Lists) => void
@@ -83,7 +83,7 @@ export type FactoryActions = {
 // /factory's rows (see App's fac): each connected host's line by project, its items and their choices; the project's
 // facts (name, host, no initiative, halted or paused, its watch and decide models) right on its first section's header.
 export function factoryItems(
-  { fac, cols, now }: FactoryModel,
+  { fac, loads = {}, cols, now }: FactoryModel,
   {
     clock,
     setFac,
@@ -148,9 +148,13 @@ export function factoryItems(
         const secHead = (x: (typeof secs)[number], n: number): Item => ({
           id: `${host}/${id}/sec/${x.lane}`,
           left: `── ${[t(`factory.sec.${x.lane}`), x.rows.length, x.note && (x.note === 'merge' ? t('factory.sec.mergeNote', { q: mergeLine(r.mergeQueue[id] ?? []) }) : t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.shiftNote'))].filter((v) => v !== undefined).join(' · ')}`,
-          right: n ? '' : cut(label, Math.max(10, Math.floor(room / 2))),
+          right: n
+            ? ''
+            : `${cut(label, Math.max(10, Math.floor(room / 2)))} · ${t(halt ? 'factory.resume' : 'factory.halt')}`,
           fg: x.lane === 'needs' ? C.accentText : x.lane === 'blocked' ? C.err : x.lane === 'running' ? C.text : C.dim,
           keep: true,
+          // the project's label: enter halts or resumes it, as its head row did
+          ...(!n && { run: () => run(call(host, 'factory.halt', { project: id, on: !halt }).then(reload)) }),
         })
         // The done shelf, its last SHELF_N; the backlog: the tracker's newest open tickets off the line, enter its page.
         const shelf = shelfOf(items, SHELF_N),
@@ -625,7 +629,34 @@ export function factoryItems(
         ]
       })
     })
+  // Below 100 columns (no band, no line box): each host's out providers first, enter brings one back
+  // (factory.providerResume); then a hot host (host.system, polled while /factory is open).
+  const narrow = cols < 100 ? connectedHosts().filter((h) => fac[h]) : []
+  const outs = narrow.flatMap((host) =>
+    fac[host]!.providers.map((x): Item => {
+      const o = providerOut(x)
+      return {
+        id: `${host}/provider/${x.key}`,
+        left: `${o.text}${o.probes ? ` ${PROBE.repeat(o.probes)}` : ''} · ${host}`,
+        right: t('factory.providerResume'),
+        fg: C[o.role],
+        keep: true,
+        run: () =>
+          run(
+            call(host, 'factory.providerResume', { key: x.key }).then(() =>
+              call(host, 'factory.list', {}).then((y) => setFac((m) => ({ ...m, [host]: y }))),
+            ),
+          ),
+      }
+    }),
+  )
+  const hots = narrow.flatMap((h): Item[] => {
+    const s = loads[h]?.at(-1)
+    return s && hot(s) ? [{ id: `${h}/hot`, left: hotLine(h, s), right: '', fg: C.warn }] : []
+  })
   return [
+    ...hots,
+    ...outs,
     ...(rows.length
       ? rows
       : [{ left: Object.keys(fac).length ? t('factory.empty') : t('common.loading'), right: '', fg: C.dim }]),

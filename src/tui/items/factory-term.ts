@@ -63,7 +63,7 @@ import {
   type ProjectId,
   type Result,
 } from '../../protocol.ts'
-import { cut, width } from '../keys.ts'
+import { cut, cutStart, width } from '../keys.ts'
 import { C } from '../views.tsx'
 import type { Cell } from './pop.ts'
 
@@ -71,22 +71,23 @@ import type { Cell } from './pop.ts'
 // where it stands); from 172 (wide) the line box, the log and the legend sit in a column beside the runs, termPanel wide.
 export const termPanel = (cols: number) => (cols >= 172 ? Math.min(64, Math.floor((cols - 4) * 0.36)) : 0)
 export const segW = (l: Cell[]) => l.reduce((n, s) => n + (s === 'spin' ? 1 : width(s[0])), 0)
-// A box's top border text w wide: its title on the left, right at its right end, ─ between (right dropped when it does
-// not fit).
+// A box's top border text w wide: its title on the left, right at its right end, ─ between; right cut to what is left
+// (dropped below 8 columns).
 export const frameTitle = (left: string, right: string, w: number) => {
   const l = ` ${left} `,
-    r = ` ${right} `,
-    fill = w - 4 - width(l) - width(r)
-  return right && fill >= 1 ? `${l}${'─'.repeat(fill)}${r}` : cut(l, Math.max(1, w - 4))
+    room = w - 4 - width(l) - 3,
+    r = right && room >= 8 ? ` ${cut(right, room)} ` : ''
+  return r ? `${l}${'─'.repeat(w - 4 - width(l) - width(r))}${r}` : cut(l, Math.max(1, w - 4))
 }
 type Lists = Record<string, Result<'factory.list'>>
-// A line of cells cut to w columns, its last shown cell ending in … when cut.
+// A line of cells cut to w columns: the cell that does not fit ends in … and the rest go.
 export const cutCells = (l: Cell[], w: number): Cell[] => {
   let room = w
   return l.flatMap((c): Cell[] => {
-    if (c === 'spin') return room-- > 0 ? [c] : []
+    if (room <= 0) return []
+    if (c === 'spin') return (room--, [c])
     const x = cut(c[0], room)
-    room -= width(x)
+    room = x === c[0] ? room - width(x) : 0
     return !x ? [] : c.length === 2 ? [[x, c[1]]] : c.length === 3 ? [[x, c[1], c[2]]] : [[x, c[1], c[2], c[3]]]
   })
 }
@@ -233,16 +234,17 @@ export function stageSegs(
   ]
 }
 
-// A block bar w cells wide between ▕ ▏, 1 full; over 1, ▸ at its end. lit: flashed (a check just started there).
+// A block bar w cells wide between ▕ ▏, 1 full; over 1, ▸ at its end. litTill: flashed till then (a check just started
+// there).
 const BLK = '▏▎▍▌▋▊▉█'
-const bar = (v: number, w: number, fg: string, lit = false): Cell[] => {
+const bar = (v: number, w: number, fg: string, litTill?: number): Cell[] => {
   const f = Math.max(0, Math.min(1, v)) * w
   const cells = Array.from({ length: w }, (_, k) =>
     f - k >= 1 ? '█' : f - k > 0.06 ? BLK[Math.max(0, Math.round((f - k) * 8) - 1)] : ' ',
   ).join('')
   return [
     ['▕', C.faint],
-    lit ? [cells, fg, 'lit', Date.now() + PULSE_MS] : [cells, fg],
+    litTill === undefined ? [cells, fg] : [cells, fg, 'lit', litTill],
     [v > 1 ? '▸' : '▏', v > 1 ? C.warn : C.faint],
   ]
 }
@@ -253,9 +255,14 @@ const trendCell = (xs: number[]): Cell => {
 }
 // The host panel (from 100 columns), the app's host board: each connected host on two lines, its slots (the host's
 // held/wip, each project's of its ceiling, bold when full), what runs there, hot in warn; then its cpu and memory,
-// each with its way and, roomy, its last sparks; the cpu bar lit while a check just started there (pulsing).
+// each with its way and, roomy, its last sparks; the cpu bar lit while a check just started there (pulsing at now).
 export function factoryHosts(
-  { fac, loads = {}, cols }: { fac: Record<string, Result<'factory.list'>>; loads?: Loads; cols: number },
+  {
+    fac,
+    loads = {},
+    cols,
+    now,
+  }: { fac: Record<string, Result<'factory.list'>>; loads?: Loads; cols: number; now: number },
   {
     connectedHosts,
     findProject,
@@ -292,7 +299,7 @@ export function factoryHosts(
         top,
         [
           [`${' '.repeat(9)}${t('factory.board.cpu')} `, C.dim],
-          ...bar(cpu.v, roomy ? 8 : 5, cpu.hot ? C.warn : C.ok, pulsing(h)),
+          ...bar(cpu.v, roomy ? 8 : 5, cpu.hot ? C.warn : C.ok, pulsing(h, now) ? now + PULSE_MS : undefined),
           [` ${cpu.text} `, cpu.hot ? C.warn : C.text],
           trendCell(xs.cpu),
           ...sp(xs.cpu, cpu.hot ? C.warn : C.dim),
@@ -388,20 +395,20 @@ export function hostPanel(
   return rows.map(([k, v]) => [[k.padEnd(pad), C.dim], ...v])
 }
 
-// The prompt and status row: the duck's prompt >_ (blink: its _ shown), then the factory and its merge and release
-// switches (only whole), or the filter typed; at the right the line's numbers over every project: each host's wip
-// (bold full), $/result, fpy and autonomy with their days' sparks, who decided, needs you (a badge), running or halted.
-// While wider than w: the sparks, then who decided drop, then the labels shorten and the hosts' wip sums.
+// The prompt and status row, w wide, around the duck's blinking cursor (one column between pre and post): > and the
+// cursor, then the factory and its merge and release switches (only whole); or > the filter typed (cut from its start)
+// and the cursor. At the right the line's numbers over the connected hosts' projects: each host's wip (bold full),
+// $/result, fpy and autonomy with their days' sparks, who decided, needs you (a badge), running or halted. While wider
+// than w: the sparks, then who decided drop, then the labels shorten and the hosts' wip sums.
 export function factoryHead(
-  {
-    s,
-    wips,
-    on,
-    q,
-  }: { s: LineStats; wips: [string, number, number | null][]; on: { merge: boolean; release: boolean }; q: string },
+  { fac, s, q }: { fac: Lists; s: LineStats; q: string },
+  { connectedHosts }: { connectedHosts: () => string[] },
   w: number,
-  blink: boolean,
-): Cell[] {
+): { pre: Cell[]; post: Cell[] } {
+  const rs = connectedHosts().flatMap((h) => (fac[h] ? [[h, fac[h]] as const] : []))
+  const wips = rs.map(([h, r]) => [h, heldOf(r.slots), r.slots.wip ?? null] as const),
+    conf = rs.flatMap(([, r]) => Object.values(r.configured)),
+    on = { merge: conf.some((c) => !!c.merge), release: conf.some((c) => !!c.release) }
   const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)}%`)
   const count = (n: number, of: number | null): Cell =>
     of !== null && n >= of ? [`${n}/${of}`, C.text, 'b'] : [`${n}/${of ?? '–'}`, C.text]
@@ -450,18 +457,14 @@ export function factoryHead(
       ? [`${ANDON_GLYPH} ${t('factory.stats.halted')}`, C.err, 'b']
       : [`● ${t('factory.stats.on')}${s.stopped ? ` · ${t('factory.stats.nStopped', { n: s.stopped })}` : ''}`, C.ok],
   ]
-  const prompt: Cell[] = [
-    ['>', C.accent, 'b'],
-    [blink ? '_' : ' ', C.accent, 'b'],
-    ...(q
-      ? ([[` ${q}`, C.text]] satisfies Cell[])
-      : ([
-          [' duckdock', C.text, 'b'],
-          [` ${t('factory.term.frame')}`, C.dim],
-        ] satisfies Cell[])),
+  const name: Cell[] = [
+    [' duckdock', C.text, 'b'],
+    [` ${t('factory.term.frame')}`, C.dim],
   ]
+  // the numbers make room for the prompt with the factory's name (a filter: as wide, the rest of it cut away)
+  const base = 2 + segW(name)
   for (const drop of ['sparks', 'by', 'short']) {
-    if (segW(prompt) + 1 + segW(right()) <= w) break
+    if (base + 1 + segW(right()) <= w) break
     if (drop === 'sparks') sparks = false
     else if (drop === 'by') by = false
     else short = true
@@ -476,18 +479,29 @@ export function factoryHead(
           ? 'factory.term.releaseOn'
           : 'factory.term.none',
   )
-  const mt: Cell[] = q ? [] : [[` · ${sw}`, C.faint]]
-  const left = segW(prompt) + segW(mt) + 1 + segW(r) <= w ? [...prompt, ...mt] : prompt
-  return [...left, [' '.repeat(Math.max(1, w - segW(left) - segW(r))), C.dim], ...r]
+  const pre: Cell[] = q
+    ? [
+        ['> ', C.accent, 'b'],
+        [cutStart(q, Math.max(1, w - 4 - segW(r))), C.text],
+      ]
+    : [['>', C.accent, 'b']]
+  const mt: Cell[] = [[` · ${sw}`, C.faint]]
+  const text = q ? [] : segW(pre) + 1 + segW(name) + segW(mt) + 1 + segW(r) <= w ? [...name, ...mt] : name
+  const room = w - segW(pre) - 1
+  return {
+    pre,
+    post: cutCells([...text, [' '.repeat(Math.max(1, room - segW(text) - segW(r))), C.dim], ...r], room),
+  }
 }
 
 // The row under it, w wide: the stopped line's red band (who stopped it and when, what the halt holds), else an out
-// provider's warn band (the first: until when, what waits, R resumes), else a faint rule.
+// provider's warn band (the connected hosts' first: until when, what waits), else a faint rule.
 export function factoryBand(
-  s: LineStats,
-  outs: { host: string; p: Result<'factory.list'>['providers'][number] }[],
+  { fac, s }: { fac: Lists; s: LineStats },
+  { connectedHosts }: { connectedHosts: () => string[] },
   w: number,
 ): Cell[] {
+  const outs = connectedHosts().flatMap((host) => (fac[host]?.providers ?? []).map((p) => ({ host, p })))
   const band = (x: string, fg: string): Cell[] => {
     const c = cut(x, w)
     return [[c + ' '.repeat(Math.max(0, w - width(c))), fg, 'rev']]
@@ -509,7 +523,7 @@ export function factoryBand(
 // The line box under the hosts: the line's ways in and stations over every project of the connected hosts, a line
 // each (narrow: two lines, provider · merge · release, then reviewers · backlog · auto rule): what came in by which way
 // and the human's time; the auto rules' week (its meter); the backlog and the blocked; the merge queue; the release
-// candidate and what merged and was kept; the reviewers' pool; the providers (out: its probes, R resumes).
+// candidate and what merged and was kept; the reviewers' pool; the providers (out: its probes).
 export function factoryLine(
   { fac, s, narrow }: { fac: Lists; s: LineStats; narrow: boolean },
   {
@@ -631,11 +645,7 @@ export function factoryLine(
           return [`${n ? ' · ' : ''}${o.text}${o.probes ? ` ${PROBE.repeat(o.probes)}` : ''} · ${h}`, C.warn]
         })
       : ([[t('factory.term.allUp'), C.faint]] satisfies Cell[])),
-    ...(outs.length
-      ? ([[`  [R ${t('factory.term.resume')}]`, C.warn, 'b']] satisfies Cell[])
-      : narrow
-        ? []
-        : ([[` · ${t('factory.term.carriesOn')}`, C.faint]] satisfies Cell[])),
+    ...(outs.length || narrow ? [] : ([[` · ${t('factory.term.carriesOn')}`, C.faint]] satisfies Cell[])),
   ]
   const sep: Cell = ['   ', C.dim]
   return narrow

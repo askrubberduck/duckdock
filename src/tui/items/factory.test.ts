@@ -16,7 +16,9 @@ import { viewsLab } from '../views-lab.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import {
+  cutCells,
   factoryBand,
+  factoryHead,
   factoryHosts,
   factoryLine,
   hostPanel,
@@ -74,7 +76,7 @@ test("/factory: a project's sections, then its items; a gate item's choice goes 
   const rows = factoryItems({ fac, cols: 120, now: 0 }, acts(pops, calls))
   // a host not connected: none of its rows; running and queued sections always, the first says its project
   expect(rows.map((x) => x.id)).toEqual(['box/p1/sec/running', 'box/p1/sec/queued', 'box/p1/DD-7'])
-  expect([rows[0]!.right, rows[1]!.right]).toEqual(['p1 · box · No initiative: 1 · $0.00', ''])
+  expect([rows[0]!.right, rows[1]!.right]).toEqual([`p1 · box · No initiative: 1 · $0.00 · ${t('factory.halt')}`, ''])
   rows[2]!.run!()
   const c = pops[0]!
   if (c.k !== 'choose') throw new Error(`a choice, not ${c.k}`)
@@ -84,19 +86,28 @@ test("/factory: a project's sections, then its items; a gate item's choice goes 
 })
 
 // DD-140: the project's facts on its first section's header, its halt or pause among them (the frame goes red:
-// screen/factory.tsx); work is ok, the accent only waits for you (DD-117).
-test("/factory: a project's halt or pause on its first section's header; work is ok, the accent only waits for you", () => {
-  const right = (r: Partial<Result<'factory.list'>>) =>
+// screen/factory.tsx), then Halt or Resume: enter there halts or resumes the project (factory.halt), as its head row
+// did; work is ok, the accent only waits for you (DD-117).
+test("/factory: a project's halt or pause on its first section's header, enter halts or resumes it; work is ok, the accent only waits for you", () => {
+  const head = (r: Partial<Result<'factory.list'>>, calls: unknown[][] = []) =>
     factoryItems(
       { fac: { box: { ...list([factoryItem(asProjectId('p1'), 'DD-1', 'queued', 0)]), ...r } }, cols: 120, now: 0 },
-      acts([], []),
-    )[0]!.right
+      acts([], calls),
+    )[0]!
   const un = `p1 · box · ${t('factory.unowned', { n: 1, usd: '$0.00' })}`
-  expect(right({})).toBe(un)
-  expect(right({ halted: { [asProjectId('p1')]: { at: 0, by: 'the human' } } })).toStartWith(
-    `${un} · ${t('factory.halted')} · you · `,
-  )
-  expect(right({ paused: [asProjectId('p1')] })).toBe(`${un} · ${t('factory.paused')}`)
+  const halted = { halted: { [asProjectId('p1')]: { at: 0, by: 'the human' } } }
+  expect(head({}).right).toBe(`${un} · ${t('factory.halt')}`)
+  expect(head(halted).right).toStartWith(`${un} · ${t('factory.halted')} · you · `)
+  expect(head(halted).right).toEndWith(` · ${t('factory.resume')}`)
+  expect(head({ paused: [asProjectId('p1')] }).right).toBe(`${un} · ${t('factory.paused')} · ${t('factory.halt')}`)
+  const calls: unknown[][] = []
+  head({}, calls).run!()
+  head(halted, calls).run!()
+  expect(calls).toEqual([
+    ['box', 'factory.halt', { project: 'p1', on: true }],
+    ['box', 'factory.halt', { project: 'p1', on: false }],
+  ])
+  expect(head({}).keep).toBe(true) // the line stays open
   expect((['claimed', 'working', 'reviewing'] as const).map((s) => FACTORY_LOOK[s].role)).toEqual(['ok', 'ok', 'ok'])
 })
 
@@ -105,8 +116,55 @@ test('/factory with no line read yet says loading; read and empty, empty', () =>
   expect(factoryItems({ fac: { box: list([]) }, cols: 120, now: 0 }, acts([], []))[0]!.left).toBe(t('factory.empty'))
 })
 
-// DD-140: an out provider is no row of the list: the band under the status row says it (R resumes), the line box its
-// probes; the line stopped, the red band says who stopped it and what the halt holds; else a faint rule.
+// Below 100 columns (no band, no line box): a hot connected host first, in warn; a cool one and one not connected, none.
+test('/factory below 100 columns: a hot connected host first, in warn; a cool one and one not connected, none', () => {
+  const s = (load1: number): HostSystem => ({
+    hostname: 'h',
+    os: 'os',
+    kernel: 'k',
+    arch: 'arm64',
+    cpus: 8,
+    cpuModel: 'cpu',
+    load: [load1, 0, 0],
+    memTotal: 100,
+    memAvailable: 50,
+    uptimeS: 1,
+    ips: [],
+    hostd: { version: 'v', pid: 1, startedAt: 0 },
+  })
+  const rows = (load1: number, cols = 90) =>
+    factoryItems(
+      { fac: { box: list([]) }, loads: { box: [s(0), s(load1)], gone: [s(99)] }, cols, now: 0 },
+      acts([], []),
+    )
+  expect(rows(9)[0]!.left).toBe(hotLine('box', s(9)))
+  expect(rows(2).map((x) => x.left)).toEqual([t('factory.empty')])
+  expect(rows(9, 100).map((x) => x.left)).toEqual([t('factory.empty')]) // from 100: the line box says it
+})
+
+// Below 100 columns: an out provider first, its next probe and a mark a failed probe; enter brings it back.
+test('/factory below 100 columns: an out provider first; enter brings it back (factory.providerResume)', () => {
+  const calls: unknown[][] = []
+  const p = {
+    key: 'claude:me@x.io',
+    agent: 'claude' as const,
+    account: 'me',
+    label: 'me@x.io',
+    until: 0,
+    reason: '529',
+    waits: 3, // the outage, then two failed probes
+  }
+  const rows = factoryItems({ fac: { box: { ...list([]), providers: [p] } }, cols: 90, now: 0 }, acts([], calls))
+  expect(rows[0]).toMatchObject({ id: 'box/provider/claude:me@x.io', right: t('factory.providerResume') })
+  expect(rows[0]!.left).toStartWith('claude me@x.io out · next probe ')
+  expect(rows[0]!.left).toEndWith(' ┆┆ · box')
+  expect(rows[1]!.left).toBe(t('factory.empty'))
+  rows[0]!.run!()
+  expect(calls).toEqual([['box', 'factory.providerResume', { key: 'claude:me@x.io' }]])
+})
+
+// DD-140: from 100 columns an out provider is no row of the list: the band under the status row says it, the line box
+// its probes; the line stopped, the red band says who stopped it and what the halt holds; else a faint rule.
 test('factoryBand and factoryLine: an out provider, the stopped line', () => {
   const p = {
     key: 'claude:me@x.io',
@@ -121,27 +179,85 @@ test('factoryBand and factoryLine: an out provider, the stopped line', () => {
   expect(factoryItems({ fac, cols: 120, now: 0 }, acts([], [])).map((x) => x.left)).toEqual([t('factory.empty')])
   const s = lineStats([fac.box], [])
   const text = (l: Cell[]) => l.map((c) => (c === 'spin' ? '' : c[0])).join('')
-  const out = factoryBand(s, [{ host: 'box', p }], 160)
+  const hosts = { connectedHosts: () => ['box'] }
+  const out = factoryBand({ fac, s }, hosts, 160)
   expect(out.map((c) => c !== 'spin' && [c[1], c[2]])).toEqual([[C.warn, 'rev']])
-  expect(text(out)).toMatch(/^ ⚠ claude me@x\.io out on box until \S+ — its runs wait, [^\n]* · R resumes +$/)
+  expect(text(out)).toMatch(/^ ⚠ claude me@x\.io out on box until \S+ — its runs wait, [^\n]*fallback +$/)
   expect(segW(out)).toBe(160)
-  expect(text(factoryBand(s, [], 50))).toBe('─'.repeat(50))
-  const halted = lineStats(
-    [
-      {
-        ...fac.box,
-        configured: { [asProjectId('p1')]: {} },
-        halted: { [asProjectId('p1')]: { at: Date.now(), by: 'the human' } },
-      },
-    ],
-    [],
-  )
-  const stop = factoryBand(halted, [{ host: 'box', p }], 150)
+  expect(text(factoryBand({ fac: { box: list([]) }, s }, hosts, 50))).toBe('─'.repeat(50))
+  const box = {
+    ...fac.box,
+    configured: { [asProjectId('p1')]: {} },
+    halted: { [asProjectId('p1')]: { at: Date.now(), by: 'the human' } },
+  }
+  const stop = factoryBand({ fac: { box }, s: lineStats([box], []) }, hosts, 150)
   expect(stop.map((c) => c !== 'spin' && [c[1], c[2]])).toEqual([[C.err, 'rev']])
   expect(text(stop)).toMatch(/^ ■ LINE STOPPED by you \S+ — no new starts · nothing becomes a PR/)
-  // the line box's provider line: who, its next probe and a mark a failed probe, the host, R
-  const lines = factoryLine({ fac, s, narrow: false }, { connectedHosts: () => ['box'], findProject: () => undefined })
-  expect(text(lines.at(-1)!)).toMatch(/^provider claude me@x\.io out · next probe \S+ ┆┆ · box {2}\[R resume\]$/)
+  // the line box's provider line: who, its next probe and a mark a failed probe, the host
+  const lines = factoryLine({ fac, s, narrow: false }, { ...hosts, findProject: () => undefined })
+  expect(text(lines.at(-1)!)).toMatch(/^provider claude me@x\.io out · next probe \S+ ┆┆ · box$/)
+})
+
+// The status row around the cursor: > and the cursor, the factory's name and its switches, the numbers at the right,
+// all of it w wide; a typed filter after >, the cursor after it, a long one cut from its start.
+test('factoryHead: the prompt, the cursor after it or after the filter, w wide', () => {
+  const fac = {
+    box: { ...list([]), configured: { [asProjectId('p1')]: { merge: { signoff: 'protected' as const } } } },
+  }
+  const s = lineStats([fac.box], [])
+  const hosts = { connectedHosts: () => ['box'] }
+  const text = (l: Cell[]) => l.map((c) => (c === 'spin' ? '' : c[0])).join('')
+  const head = (q: string, w: number) => factoryHead({ fac, s, q }, hosts, w)
+  const h = head('', 140)
+  expect(text(h.pre)).toBe('>')
+  expect(text(h.post)).toMatch(/^ duckdock factory · merge on +wip box 0\/– .* ● running$/)
+  expect(segW(h.pre) + 1 + segW(h.post)).toBe(140)
+  const f = head('abc', 120)
+  expect([text(f.pre), segW(f.pre) + 1 + segW(f.post)]).toEqual(['> abc', 120])
+  const long = head('x'.repeat(200) + 'tail', 100)
+  expect(text(long.pre)).toEndWith('xtail')
+  expect(segW(long.pre) + 1 + segW(long.post)).toBeLessThanOrEqual(100)
+  expect(segW(head('', 40).pre) + 1 + segW(head('', 40).post)).toBeLessThanOrEqual(40)
+})
+
+// cutCells: the cell that does not fit ends in …, the rest go; wide graphemes never leave two ….
+test('cutCells: cut once, one …', () => {
+  const text = (l: Cell[]) => l.map((c) => (c === 'spin' ? '' : c[0])).join('')
+  expect(
+    text(
+      cutCells(
+        [
+          ['abc', C.text],
+          ['def', C.dim],
+        ],
+        4,
+      ),
+    ),
+  ).toBe('abc…')
+  expect(
+    text(
+      cutCells(
+        [
+          ['ab', C.text],
+          ['界界界', C.dim],
+          ['x', C.dim],
+        ],
+        5,
+      ),
+    ),
+  ).toBe('ab界…')
+  expect(
+    cutCells(
+      [
+        ['ab', C.text],
+        ['cd', C.dim],
+      ],
+      4,
+    ),
+  ).toEqual([
+    ['ab', C.text],
+    ['cd', C.dim],
+  ])
 })
 
 // The demo's line (mock: local's demo project) as /factory reads it, the TUI's loadout seeded from its hosts:
@@ -569,7 +685,12 @@ test('factoryHosts: a host on two lines, its slots and what runs there, then cpu
     cool: list([]),
   }
   const lines = factoryHosts(
-    { fac, loads: { box: [sys(4, 8 * 2 ** 30), sys(12, 8 * 2 ** 30)], cool: [sys(2, 12 * 2 ** 30)] }, cols: 120 },
+    {
+      fac,
+      loads: { box: [sys(4, 8 * 2 ** 30), sys(12, 8 * 2 ** 30)], cool: [sys(2, 12 * 2 ** 30)] },
+      cols: 120,
+      now: 0,
+    },
     { connectedHosts: () => ['box', 'cool'], findProject: () => undefined },
   )
   expect(lines.map(txt)).toEqual([

@@ -7,7 +7,7 @@ import { andon, lineStats, needsHuman, titleOf } from '../client/lane.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readLabs } from '../client/prefs.ts'
 import { subscribe, getVersion, fuzzy } from '../client/store.ts'
-import { heldOf, hot } from '../client/system.ts'
+import { hot } from '../client/system.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type panel } from '../serve/panel.ts'
@@ -501,6 +501,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                 ? factoryItems(
                                     {
                                       fac: factory.fac,
+                                      loads: factory.loads,
                                       cols,
                                       now: Date.now(),
                                     },
@@ -822,13 +823,11 @@ export function App({ deps }: { deps: AppDeps }) {
     )
   const hostP = nav.pop?.k === 'menu' ? nav.pop.hostP : undefined,
     legendOn = nav.pop?.k === 'menu' && nav.pop.legend
-  // the connected hosts' lists, and what the line's status row reads of them: each host's wip, its projects' switches
-  const facLists = () => connectedHosts().flatMap((h) => (factory.fac[h] ? [[h, factory.fac[h]] as const] : []))
-  const facConf = () => facLists().flatMap(([, r]) => Object.values(r.configured))
   const { popup, keysHint } = popupView({
     cols,
     menuItems,
-    facHosts: () => factoryHosts({ fac: factory.fac, loads: factory.loads, cols }, { connectedHosts, findProject }),
+    facHosts: () =>
+      factoryHosts({ fac: factory.fac, loads: factory.loads, cols, now: Date.now() }, { connectedHosts, findProject }),
     facLog: (w: number, n: number) => factoryLog(factory.fac, connectedHosts(), w, n),
     facInsp: () =>
       legendOn
@@ -846,23 +845,9 @@ export function App({ deps }: { deps: AppDeps }) {
                 ...(needsHuman(factory.insp.item) && { tone: C.accent }),
               }
             : null,
-    facHead: (w: number, blink: boolean) =>
-      factoryHead(
-        {
-          s: facLine(),
-          wips: facLists().map(([h, r]) => [h, heldOf(r.slots), r.slots.wip ?? null]),
-          on: { merge: facConf().some((c) => !!c.merge), release: facConf().some((c) => !!c.release) },
-          q: nav.pop?.k === 'menu' ? nav.pop.q : '',
-        },
-        w,
-        blink,
-      ),
-    facBand: (w: number) =>
-      factoryBand(
-        facLine(),
-        facLists().flatMap(([host, r]) => r.providers.map((p) => ({ host, p }))),
-        w,
-      ),
+    facHead: (w: number) =>
+      factoryHead({ fac: factory.fac, s: facLine(), q: nav.pop?.k === 'menu' ? nav.pop.q : '' }, { connectedHosts }, w),
+    facBand: (w: number) => factoryBand({ fac: factory.fac, s: facLine() }, { connectedHosts }, w),
     facLine: (narrow: boolean) =>
       factoryLine({ fac: factory.fac, s: facLine(), narrow }, { connectedHosts, findProject }),
     facStopped: () => andon(facLine()).stopped,

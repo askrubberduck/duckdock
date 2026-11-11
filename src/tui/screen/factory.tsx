@@ -1,10 +1,10 @@
-import { type ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 
 import { t } from '../../i18n/index.ts'
 import { cutCells, factoryLegendLines, frameTitle, legendKeys, termPanel } from '../items/factory-term.ts'
 import { type Cell, type Item } from '../items/pop.ts'
-import { MenuList, menuWindow, segsText } from '../popup.tsx'
-import { C, useTick } from '../views.tsx'
+import { MenuList, menuWindow, segsText, spans } from '../popup.tsx'
+import { C } from '../views.tsx'
 
 // insp: the inspector, a host's panel or the legend (i, H, L) with its border's colour (accent: it waits for the human,
 // warn: a hot host) and its keys.
@@ -17,7 +17,7 @@ type FactoryScreenModel = {
   items: Item[]
   idx: number
   pick: (idx: number) => void
-  head: (w: number, blink: boolean) => Cell[] // the prompt and status row (factoryHead)
+  head: (w: number) => { pre: Cell[]; post: Cell[] } // the prompt and status row (factoryHead)
   band: (w: number) => Cell[] // the andon's row (factoryBand)
   hosts: () => Cell[][] // two lines a host (factoryHosts)
   line: (narrow: boolean) => Cell[][] // the line box's lines under the hosts (factoryLine)
@@ -25,10 +25,19 @@ type FactoryScreenModel = {
   insp: FactoryInsp | null // wide: in the right column's place; narrow: popups.tsx's popup over the runs
 }
 
-// The duck's prompt blinks: its row redrawn on the shared tick.
-function Blinking({ draw }: { draw: (on: boolean) => ReactNode }) {
-  useTick(true)
-  return <>{draw(Math.floor(Date.now() / 530) % 2 === 0)}</>
+// The duck's cursor: it alone blinks, on its own timer.
+const BLINK_MS = 530
+function Cursor() {
+  const [on, set] = useState(true)
+  useEffect(() => {
+    const id = setInterval(() => set((x) => !x), BLINK_MS)
+    return () => clearInterval(id)
+  }, [])
+  return (
+    <span fg={C.accent}>
+      <b>{on ? '_' : ' '}</b>
+    </span>
+  )
 }
 
 // its lines that fit n rows, then +N for the rest
@@ -45,7 +54,7 @@ export function factoryScreen(m: FactoryScreenModel) {
   const { cols, lines } = m
   const wide = cols >= 172,
     rw = termPanel(cols),
-    body = lines - 4 // under the frame's top, the prompt and the band; over its bottom
+    body = lines - 5 // under the frame's top, the prompt and the band; over its bottom and the TUI's status row
   const all = m.hosts(),
     more = m.line(!wide)
   const logH = wide ? 0 : Math.max(5, Math.min(9, Math.floor(lines * 0.18)))
@@ -61,7 +70,8 @@ export function factoryScreen(m: FactoryScreenModel) {
   const runsW = wide ? cols - 5 - rw : cols - 4,
     runsH = wide ? body : body - lineH - logH,
     listH = Math.max(1, runsH - 2)
-  const win = menuWindow(m.items, m.idx, listH)
+  const win = menuWindow(m.items, m.idx, listH),
+    head = m.head(cols - 4)
   const box = (title: string, w: number, ls: Cell[][], h: number) => (
     <box
       border
@@ -101,7 +111,7 @@ export function factoryScreen(m: FactoryScreenModel) {
       borderColor={C.faint}
       title={frameTitle(
         t(wide ? 'factory.term.runsWide' : 'factory.term.runs'),
-        t(wide ? 'factory.term.lanes' : 'factory.term.keys'),
+        wide ? t('factory.term.lanes') : t('tui.factoryKeys').split(/ {2,}/).join(' · '),
         runsW,
       )}
       titleColor={C.dim}
@@ -159,7 +169,7 @@ export function factoryScreen(m: FactoryScreenModel) {
       left={0}
       top={0}
       width={cols}
-      height={lines}
+      height={lines - 1}
       zIndex={10}
       border
       borderColor={m.stopped ? C.err : C.faint}
@@ -172,7 +182,16 @@ export function factoryScreen(m: FactoryScreenModel) {
       backgroundColor={C.bg}
       flexDirection="column"
     >
-      <Blinking draw={(on) => segsText(m.head(cols - 4, on), ' ')} />
+      <text
+        height={1}
+        flexShrink={0}
+        wrapMode="none"
+      >
+        {' '}
+        {spans(head.pre)}
+        <Cursor />
+        {spans(head.post)}
+      </text>
       {segsText(m.band(cols - 2))}
       <box
         flexDirection={wide ? 'row' : 'column'}

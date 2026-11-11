@@ -185,6 +185,7 @@ export function Popup({
   width = 100,
   hint,
   border = C.accent,
+  z = 10,
   children,
 }: {
   title: string
@@ -194,6 +195,7 @@ export function Popup({
   width?: number
   hint: string
   border?: string
+  z?: number // over another popup: higher
   children: ReactNode
 }) {
   const w = Math.max(3, Math.min(cols - 4, width))
@@ -205,7 +207,7 @@ export function Popup({
       top={Math.max(0, Math.floor((rows - h) / 2))}
       width={w}
       height={h}
-      zIndex={10}
+      zIndex={z}
       border
       borderColor={border}
       backgroundColor={C.bg}
@@ -243,7 +245,27 @@ const typed = (c: Exclude<Cell, 'spin'>, now = Date.now()) => {
 const lit = (c: Cell, now = Date.now()) => isTimed(c) && c[2] === 'lit' && now < c[3]
 export const live = (l: Cell[], now = Date.now()) =>
   l.some((c) => c !== 'spin' && (typed(c, now) !== c[0] || lit(c, now)))
-// A row of coloured segments; 'spin' draws the shared ticker's frame (its drawer calls useTick).
+// Coloured segments as spans; 'spin' draws the shared ticker's frame (its drawer calls useTick).
+export const spans = (l: Cell[]) =>
+  l.map((s, n) =>
+    s === 'spin' ? (
+      <span
+        key={n}
+        fg={C.ok}
+      >
+        {spinFrame()}
+      </span>
+    ) : (
+      <span
+        key={n}
+        fg={s[2] === 'rev' ? C.bg : s[1]}
+        bg={s[2] === 'rev' ? s[1] : lit(s) ? C.selBg : undefined}
+      >
+        {s[2] === 'b' || s[2] === 'rev' || lit(s) ? <b>{s[0]}</b> : typed(s)}
+      </span>
+    ),
+  )
+// A row of coloured segments (spans).
 export const segsText = (l: Cell[], pre = '', key?: number) => (
   <text
     key={key}
@@ -252,24 +274,7 @@ export const segsText = (l: Cell[], pre = '', key?: number) => (
     wrapMode="none"
   >
     {pre}
-    {l.map((s, n) =>
-      s === 'spin' ? (
-        <span
-          key={n}
-          fg={C.ok}
-        >
-          {spinFrame()}
-        </span>
-      ) : (
-        <span
-          key={n}
-          fg={s[2] === 'rev' ? C.bg : s[1]}
-          bg={s[2] === 'rev' ? s[1] : lit(s) ? C.selBg : undefined}
-        >
-          {s[2] === 'b' || s[2] === 'rev' || lit(s) ? <b>{s[0]}</b> : typed(s)}
-        </span>
-      ),
-    )}
+    {spans(l)}
   </text>
 )
 

@@ -128,7 +128,8 @@ export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetri
       { kept: 0, usd: 0, k: 0, n: 0, min: 0 },
     ),
   )
-  const since = now - (metrics[0]?.days ?? 7) * 86_400_000,
+  const n = Math.ceil(metrics[0]?.days ?? 7),
+    since = now - (metrics[0]?.days ?? 7) * 86_400_000,
     by = { decide: 0, product: 0, human: 0 },
     byDay = days.map(() => ({ decide: 0, product: 0, human: 0 }))
   for (const l of lists.flatMap((r) => r.log))
@@ -142,7 +143,8 @@ export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetri
             : null
       if (!k) continue
       by[k]++
-      const d = byDay[len - 1 - Math.floor((now - l.ts) / 86_400_000)]
+      // its day as hostd's daily (factory-metrics.ts): from since, a day each, the last one open; aligned on today
+      const d = byDay[Math.min(n - 1, Math.floor((l.ts - since) / 86_400_000)) - n + len]
       if (d) d[k]++
     }
   // autonomy: the moves decided without the human, of all decided (null: none decided)

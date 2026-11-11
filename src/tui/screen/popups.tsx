@@ -37,7 +37,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     facHosts: () => Cell[][]
     facLog: (w: number, n: number) => Cell[][] // the log box's last n rows, each cut to w (factoryLog)
     facInsp: () => Omit<FactoryInsp, 'hint'> | null // /factory's i: the selected row's inspector; H: a host's panel; L: the legend
-    facHead: (w: number, blink: boolean) => Cell[] // the prompt and status row (factoryHead)
+    facHead: (w: number) => { pre: Cell[]; post: Cell[] } // the prompt and status row (factoryHead)
     facBand: (w: number) => Cell[] // the andon's row (factoryBand)
     facLine: (narrow: boolean) => Cell[][] // the line box under the hosts (factoryLine)
     facStopped: () => boolean // the line stopped (andon): the frame red
@@ -194,6 +194,7 @@ export function popupView(m: PopupViewModel) {
         width={100}
         hint={keysHint}
         border={insp.tone ?? C.dim}
+        z={11}
       >
         {upTo(inspAll, lines - 5).map((l, n) => segsText(l, '', n))}
       </Popup>

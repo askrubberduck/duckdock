@@ -103,8 +103,8 @@ export function useFactory(m: FactoryModel) {
     return () => void (onViewEnd(null), clearInterval(timer), off())
   }, [facOpen, viewsOn()])
 
-  // /factory's A and R: the whole line halted (resumed), each project of each connected host not so already; R brings
-  // each out provider back too (factory.providerResume, the provider band's R); then each host's list again.
+  // /factory's A and R: the whole line halted (resumed), each project of each connected host not so already; then
+  // each host's list again.
   const haltLine = (on: boolean) =>
     run(
       Promise.all(
@@ -112,12 +112,11 @@ export function useFactory(m: FactoryModel) {
           const r = fac[h]
           return r
             ? [
-                Promise.all([
-                  ...lineProjects(r)
+                Promise.all(
+                  lineProjects(r)
                     .filter((id) => !!r.halted[id] !== on)
                     .map((id) => call(h, 'factory.halt', { project: id, on })),
-                  ...(on ? [] : r.providers.map((x) => call(h, 'factory.providerResume', { key: x.key }))),
-                ])
+                )
                   .then(() => call(h, 'factory.list', {}))
                   .then((x) => setFac((m) => ({ ...m, [h]: x }))),
               ]
