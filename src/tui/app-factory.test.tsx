@@ -15,7 +15,7 @@ async function line(o: { width?: number; labs?: string[] } = {}) {
   await h.type('factory')
   await h.until('the palette row', (s) => s.includes('/factory'))
   await h.keys('Enter')
-  await h.until('the line', (s) => /── demo · local/.test(s))
+  await h.until('the line', (s) => /── needs you · \d+ +demo · local/.test(s))
   return h
 }
 // The row the pattern finds, picked and opened.
@@ -45,7 +45,7 @@ test("/factory: a disputing item's row and a role-accepted one's", async () => {
     'the dispute and report rows',
     (s) => /ENG-167 .*needs you: disputes c2/.test(s) && /ENG-168 .*needs you: Accepted by architect/.test(s),
   )
-  await h.keys(...Array(6).fill('Down'), 'Enter') // past the project's row, its needs-you header and four needing you
+  await h.keys(...Array(5).fill('Down'), 'Enter') // past its needs-you header and four needing you
   await h.until(
     "the dispute's facts",
     (s) =>
@@ -69,11 +69,10 @@ test("/factory: a disputing item's row and a role-accepted one's", async () => {
 // Its lab turned off elsewhere (the app writes the same prefs file): the open line, and a popup it opened, close.
 test('/factory closes once its lab is turned off elsewhere', async () => {
   const h = await line()
-  await h.until('the line, whole', (s) => /── demo · local[^─]* ──\s+Halt/.test(s))
-  await h.keys('Down', 'Down', 'Enter') // past the project's row and its needs-you header
+  await h.keys('Down', 'Enter') // past its needs-you header
   await h.until('its question', (s) => s.includes('q Queue again · p To PR · d Drop'))
   writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ labs: [] }))
-  await h.until('closed', (s) => !s.includes('q Queue again') && !/── demo · local[^─]* ──\s+Halt/.test(s))
+  await h.until('closed', (s) => !s.includes('q Queue again') && !/── needs you · \d+ +demo · local/.test(s))
 })
 
 // f on a ticket: its readiness card, as the app's; p puts a ready one on the line by key, open blockers alone still
@@ -132,7 +131,7 @@ test("a ticket's f: the readiness card; p puts it on the line, open blockers alo
 test("/factory: a delivered research item's document with its untrusted note; a accepts it, back to the line", async () => {
   const h = await line()
   await h.until('the document', (s) => s.includes('needs you: Document delivered'))
-  await h.keys('Down', 'Down', 'Down', 'Down', 'Enter') // past the project's row, its needs-you header and two needing you
+  await h.keys('Down', 'Down', 'Down', 'Enter') // past its needs-you header and two needing you
   await h.until(
     'its document and verdicts',
     (s) =>
@@ -158,7 +157,7 @@ test('/factory on 90 columns: key, pips and spend whole, where it stands cut', a
 test('/factory: c on a queued item sets its class, back to its item', async () => {
   const h = await line()
   await h.until('the queued row', (s) => /ENG-162 .*queued · position 1/.test(s))
-  await h.keys(...Array(11).fill('Down'), 'Enter') // past the project's row, the seven that need you or run, three headers
+  await h.keys(...Array(10).fill('Down'), 'Enter') // past the seven that need you or run, three headers
   await h.until('its ticket', (s) => s.includes('ENG-162: fix it') && s.includes('c Class: standard'))
   await pick(h, 'c', 'c Class: standard')
   await h.until(
@@ -194,29 +193,11 @@ test("/factory: a merged item's escaped defect, its reason typed, back to its it
   await h.until('escaped', (s) => /ENG-158#2\s+\S+ .*escaped/.test(s))
 })
 
-// The project's watch and decide: enter on its models row picks one, then its model; t goes back to that choice.
-test("/factory: decide's model set from the project's models row, back to its choice", async () => {
-  const h = await line()
-  await to(h, /›\s+watch off \(admitted 9\/10\) · decide off/)
-  await h.until('which', (s) => s.includes('w Watch · d Decide'))
-  h.later(400)
-  await h.keys('d')
-  await h.until(
-    'the models',
-    (s) => s.includes('o Off · t TypeSafe (jev-latest) · 1 claude opus') && !s.includes('2 claude'),
-  )
-  h.later(400)
-  await h.keys('t')
-  await h.until('back to its choice', (s) => s.includes('w Watch · d Decide') && !s.includes('o Off · t TypeSafe'))
-  await h.keys('Escape') // the line
-  await h.until('set', (s) => s.includes('watch off (admitted 9/10) · decide typesafe'))
-})
-
 // The mock's demo has two views: v in a row's popup chooses between them, its hint names its keys; esc closes it.
 test('views: v with several views a chooser, its keys; esc closes it', async () => {
   const h = await line({ labs: ['factory', 'views'] })
   await h.until("ENG-160's views", (s) => /ENG-160 .*◆ floorplan  ◌ graphify/.test(s))
-  await h.keys('Down', 'Down', 'Enter') // past the project's row and its needs-you header: ENG-161, no view built yet
+  await h.keys('Down', 'Enter') // past its needs-you header: ENG-161, no view built yet
   await h.until('its popup', (s) => s.includes('v view'))
   h.later(400)
   await h.keys('v')
@@ -262,99 +243,153 @@ test("factory settings from the host popup: a project value set, then reset to t
   ])
 })
 
-// The Terminal view: from 100 columns the host panel above the list and a ticket on two lines; from 172 beside it.
-test("/factory on 100 columns: the line's numbers, the hosts above the list, a ticket on two lines, a queued one on one", async () => {
+// DD-140: the Terminal view, the whole screen in a faint frame titled factory, its width and layout on the right; the
+// duck's prompt with the merge and release switches, the line's numbers on its right; a faint rule while the line runs.
+// Narrow (100–171): the line box on top (the hosts, two lines of the ways in and stations), the runs with the keys and
+// its window on their frame, the log at the bottom; wide (172+): the runs, beside them the line box (a line each), the
+// log and the legend with the keys.
+const row = (s: string, re: RegExp) => s.split('\n').some((l) => re.test(l))
+test('/factory on 100 columns: the frame, the prompt and numbers, the line box on top, the runs, the log', async () => {
   const h = await line({ width: 100 })
-  await h.until(
-    'the panel and the rows',
-    (s) =>
-      /Hosts · slots and load[^]*local +host 4\/– · demo 4\/1[^]*\n[^\n]*cpu ▕[^]*── demo · local/.test(s)
+  await h.until('the frame', (s) => {
+    const ls = s.split('\n')
+    return (
+      /^┌─ factory ─+ all projects · 100 cols · narrow ─┐$/.test(ls[0]!)
+      && /^│ >[_ ] duckdock factory +wip \d+\/– +\$\/r \S+ +fpy \S+ +auto \S+ +! +10 needs you +● running │$/.test(
+        ls[1]!,
+      )
+      && /^│─{98}│$/.test(ls[2]!)
+      && /^│ ┌─ hosts · slots and load ─+┐ │$/.test(ls[3]!)
+      && row(s, /│local +host 4\/– · demo 4\/1 /)
+      && row(s, /│ +cpu ▕/)
+      && row(s, /│provider all up +merge queue 1 ENG-160 +release v0\.4\.13 candidate · 1 joined/)
+      && row(s, /│reviewers — +backlog 4 · blocked 1 +no auto rule/)
+      && row(s, /┌─ runs ─+ ↑↓ · shift\+↑↓ rerank · enter run · A andon · R resume ─┐/)
+      && row(s, /└─+ 1–\d+ of \d+ ─┘/)
+      && row(s, /┌─ log ─+ moves · questions · decisions · merge · release ─┐/)
+      && !s.includes('what the marks mean')
       && /ENG-167 [^\n]*\n[^\n]*needs you: disputes c2/.test(s)
-      && /ENG-163 [^\n]*\n[^\n]*needs you: asks you/.test(s)
       && /── queued · 4[^\n]*\n[^\n]*ENG-162 [^\n]*queued · position 1/.test(s)
-      && /\$\/result \S+ +fpy \S+ +[^\n]*Needs you \d+ +● line running/.test(s),
+    )
+  })
+})
+
+test('/factory on 140 columns: the log at the bottom, the numbers whole', async () => {
+  const h = await line({ width: 140 })
+  await h.until(
+    'the frame',
+    (s) =>
+      row(s, /^┌─ factory ─+ all projects · 140 cols · narrow ─┐$/)
+      && row(
+        s,
+        /^│ >[_ ] duckdock factory · merge \+ release on +wip local 4\/–·server-1 4\/– +\$\/result \S+ +fpy \S+ +autonomy \S+ +! +10 needs you +● running │$/,
+      )
+      && row(s, /│\d\d:\d\d ENG-163 working · asked architect: Keep the old \/login route/)
+      && row(s, /┌─ log ─+ moves · questions · decisions · merge · release ─┐/),
   )
 })
 
-test('/factory on 230 columns: the hosts beside the list, the sparks on the status line', async () => {
-  const h = await line({ width: 230 })
-  await h.until(
-    'the panel beside, the numbers with their sparks',
-    (s) => /── demo · local[^\n]*Halt[^\n]*│local +host 4\/–/.test(s) && /your time 0 min ▁{7} /.test(s),
-  )
+test('/factory on 200 columns: the runs, beside them the line box, the log and the legend with the keys', async () => {
+  const h = await line({ width: 200 })
+  await h.until('the frame', (s) => {
+    const ls = s.split('\n')
+    return (
+      /^┌─ factory ─+ all projects · 200 cols · wide ─┐$/.test(ls[0]!)
+      && /^│ >[_ ] duckdock factory · merge \+ release on +wip local 4\/–·server-1 4\/– +\$\/result \$\d\.\d\d +\S* +fpy \d+% +\S* +autonomy \S+ +decide 0·product 0·you 0 +! +10 needs you +● running │$/.test(
+        ls[1]!,
+      )
+      && /^│─{198}│$/.test(ls[2]!)
+      && /^│ ┌─ runs · each ticket by the path it took ─+ needs · running · queued · blocked · held · release · backlog · done ─┐ ┌─ line · host slots, load and ways in ─+┐ │$/.test(
+        ls[3]!,
+      )
+      && row(s, /│you queued 13 skips the gate · agent 3 · chat 0 · tracker 0 ·/)
+      && row(s, /│no auto rule: each proposal waits for you · \$0 of \$40 this w/)
+      && row(s, /│backlog 4 · blocked 1 · open in the tracker +│/)
+      && row(s, /│merge queue 1 ENG-160 · in order, M1–M9 first +│/)
+      && row(s, /│release v0\.4\.13 candidate · 1 joined · merged 1 · kept 1/)
+      && row(s, /│reviewers — +│/)
+      && row(s, /│provider all up · a failed turn waits ⏸ and carries on +│/)
+      && row(s, /┌─ log ─+ moves · questions · decisions · merge · release ─┐/)
+      && row(s, /┌─ what the marks mean ─+┐/)
+      && row(s, /│● ◉ ! ● ◐ ○ +stage pips: done, current, waits for you, failed,│/)
+      && row(s, /│ {13}held, ahead · in · build · check · reviewers · +│/) // wrapped, not cut
+      && row(s, /│type to filter {2}↑↓ move {2}shift\+↑↓ reorder the queue {2}enter run│/)
+      && row(s, /│esc back +│/)
+    )
+  })
 })
 
 // DD-125: i (its filter empty) swaps the hosts for the selected row's inspector beside the list at 172+, and back; below
 // 172 it is a popup over the list, esc closes it and the line stays; typed into a filter, i is a letter.
 test("/factory: i the selected row's inspector, beside the list or over it; in a filter a letter", async () => {
   const wide = await line({ width: 230 })
-  await wide.until('the hosts beside', (s) => s.includes('Hosts · slots and load'))
-  await wide.keys('Down', 'Down') // past the project's row and its needs-you header
+  await wide.until('the line box beside', (s) => s.includes('line · host slots'))
+  await wide.keys('Down') // past its needs-you header
   await wide.type('i')
   await wide.until(
     'the inspector in their place',
-    (s) => !s.includes('Hosts · slots and load') && /│why +/.test(s) && /│path +/.test(s),
+    (s) => !s.includes('line · host slots') && /│why +/.test(s) && /│path +/.test(s) && s.includes('i or esc close'),
   )
   await wide.type('i')
-  await wide.until('the hosts again', (s) => s.includes('Hosts · slots and load') && !/│why +/.test(s))
+  await wide.until('the line box again', (s) => s.includes('line · host slots') && !/│why +/.test(s))
   // on, then ↑ to the needs-you header: none shown, the hosts back; esc goes back, as with none open
   await wide.type('i')
   await wide.until('it again', (s) => /│why +/.test(s))
   await wide.keys('Up')
-  await wide.until('on the header', (s) => s.includes('Hosts · slots and load') && !/│why +/.test(s))
+  await wide.until('on the header', (s) => s.includes('line · host slots') && !/│why +/.test(s))
   await wide.keys('Escape')
-  await wide.until('back from the line', (s) => !/── demo · local/.test(s))
+  await wide.until('back from the line', (s) => !/── needs you/.test(s))
   const h = await line({ width: 140 })
-  await h.type('i') // the project's row: no item, nothing to inspect
-  expect(await h.settled()).toContain('A halt all')
-  await h.keys('Down', 'Down')
+  await h.type('i') // its needs-you header: no item, nothing to inspect
+  expect(await h.settled()).toContain('A andon')
+  await h.keys('Down')
   await h.type('i')
   await h.until('its popup', (s) => s.includes('Inspector · ') && /│why +/.test(s) && s.includes('i or esc close'))
   await h.keys('Escape')
-  await h.until('the line', (s) => !s.includes('Inspector · ') && /── demo · local/.test(s))
+  await h.until('the line', (s) => !s.includes('Inspector · ') && /── needs you/.test(s))
   await h.type('xi')
   await h.until('filtered', (s) => s.includes('xi'))
   expect(await h.frame()).not.toContain('Inspector · ')
   // open, then a filter typed: it closes with it, and stays closed once the filter is gone
-  await h.keys('BSpace', 'BSpace', 'Down', 'Down')
+  await h.keys('BSpace', 'BSpace', 'Down')
   await h.type('i')
   await h.until('its popup again', (s) => s.includes('Inspector · '))
   await h.type('x')
-  await h.until('closed by the filter', (s) => !s.includes('Inspector · ') && s.includes('A halt all'))
+  await h.until('closed by the filter', (s) => !s.includes('Inspector · ') && s.includes('A andon'))
   await h.keys('BSpace', 'Down')
   expect(await h.settled()).not.toContain('Inspector · ')
 })
 
-// DD-129: L (its filter empty) the legend in the hosts' place at 172+, else a popup over the list; L again hides it.
+// DD-129: L (its filter empty) the legend, the whole column at 172+, else a popup over the list; L again hides it.
 test('/factory: L the legend, beside the list or over it, and back', async () => {
   const wide = await line({ width: 230 })
-  await wide.until('the hosts beside', (s) => s.includes('Hosts · slots and load'))
+  await wide.until('the line box beside', (s) => s.includes('line · host slots'))
   await wide.type('L')
   await wide.until(
     'the legend in their place',
     (s) =>
-      !s.includes('Hosts · slots and load')
+      !s.includes('line · host slots')
       && s.includes('What the marks mean')
       && /│● ◉ ! ● ◐ ○ +stage pips/.test(s)
       && /│↺ ↺ ↺ +a step again/.test(s)
       && s.includes('L or esc close'),
   )
   await wide.type('L')
-  await wide.until('the hosts again', (s) => s.includes('Hosts · slots and load') && !s.includes('What the marks mean'))
+  await wide.until('the line box again', (s) => s.includes('line · host slots') && !s.includes('What the marks mean'))
   const h = await line({ width: 90 })
   await h.type('L')
   await h.until('its popup', (s) => s.includes('What the marks mean') && /⛔ +blocked on another ticket/.test(s))
   await h.type('L')
-  await h.until('the line', (s) => !s.includes('What the marks mean') && /── demo · local/.test(s))
+  await h.until('the line', (s) => !s.includes('What the marks mean') && /── needs you/.test(s))
 })
 
-// DD-119: A halts the whole line (each project of each connected host), R resumes it; stopped, the popup's frame is red
-// and the Terminal view opens on the banner: who, when and what the halt holds.
-test('/factory: A halts the whole line, R resumes it; stopped, a red frame and the banner', async () => {
+// DD-119, DD-140: A halts the whole line (each project of each connected host), R resumes it; stopped, the frame is red,
+// the status row says halted and the andon's row is the red band: who, when and what the halt holds.
+test('/factory: A halts the whole line, R resumes it; stopped, a red frame and the band', async () => {
   const h = await line({ width: 100 })
-  await h.until('running', (s) => /● line running · \d+ running · /.test(s))
+  await h.until('running', (s) => /● running │\n│─+│/.test(s))
   const red = async () =>
-    (await h.spans()).lines[1]!.spans.some((c) => c.fg.toInts().slice(0, 3).join() === hex(C.err).join()) // the top border
+    (await h.spans()).lines[0]!.spans.some((c) => c.fg.toInts().slice(0, 3).join() === hex(C.err).join()) // the top border
   expect(await red()).toBe(false)
   const halts = () => h.calls.filter(([, m]) => m === 'factory.halt')
   const all = (on: boolean): [string, string, unknown][] => [
@@ -362,11 +397,11 @@ test('/factory: A halts the whole line, R resumes it; stopped, a red frame and t
     ['server-1', 'factory.halt', { project: 'p2', on }],
   ]
   await h.type('A')
-  await h.until('the banner', (s) => /■ LINE STOPPED · you · \d\d:\d\d — no new starts/.test(s))
+  await h.until('the band', (s) => /■ halted │\n│ ■ LINE STOPPED by you \d\d:\d\d — no new starts/.test(s))
   expect(halts()).toEqual(all(true)) // each project of each host
   expect(await red()).toBe(true)
   await h.type('R')
-  await h.until('running again', (s) => !s.includes('LINE STOPPED') && /● line running/.test(s))
+  await h.until('running again', (s) => !s.includes('LINE STOPPED') && /● running │/.test(s))
   expect(halts().slice(2)).toEqual(all(false))
   expect(await red()).toBe(false)
   // A filter typed: A and R are its letters

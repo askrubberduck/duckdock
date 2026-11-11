@@ -263,24 +263,42 @@ export const segsText = (l: Cell[], pre = '', key?: number) => (
       ) : (
         <span
           key={n}
-          fg={s[1]}
-          bg={lit(s) ? C.selBg : undefined}
+          fg={s[2] === 'rev' ? C.bg : s[1]}
+          bg={s[2] === 'rev' ? s[1] : lit(s) ? C.selBg : undefined}
         >
-          {s[2] === 'b' || lit(s) ? <b>{s[0]}</b> : typed(s)}
+          {s[2] === 'b' || s[2] === 'rev' || lit(s) ? <b>{s[0]}</b> : typed(s)}
         </span>
       ),
     )}
   </text>
 )
 
-// Menu body: a filter (or path) line, then the matching items with the selection in view. An item with lines takes
-// as many rows: the window counts rows, and shows whole items from the one its start falls in.
+// The rows of items shown in height with the selection in view. An item with lines takes as many rows: the window
+// counts rows, and shows whole items from the one its start falls in. from, to: their rows (1-based), of: all.
+export function menuWindow(items: { lines?: Cell[][] }[], idx: number, height: number) {
+  const tall = (n: number) => items[n]?.lines?.length ?? 1
+  let total = 0
+  const tops = items.map((_, n) => ((total += tall(n)), total - tall(n)))
+  const from = windowStart(tops[idx] ?? 0, total, height),
+    first = tops.findIndex((x) => x >= from),
+    shown: number[] = []
+  let used = 0
+  for (let n = first < 0 ? Math.max(0, idx) : Math.min(first, Math.max(0, idx)); n < items.length; used += tall(n++)) {
+    if (used && used + tall(n) > height) break
+    shown.push(n)
+  }
+  const top = tops[shown[0] ?? 0] ?? 0
+  return { shown, from: top + 1, to: top + used, of: total }
+}
+
+// Menu body: a filter (or path) line (none: noFilter), then the matching items with the selection in view (menuWindow).
 export function MenuList({
   q,
   items,
   idx,
   height,
   prompt = '/',
+  noFilter,
   pick,
 }: {
   q: string
@@ -288,32 +306,22 @@ export function MenuList({
   idx: number
   height: number
   prompt?: string
+  noFilter?: boolean
   pick: (i: number) => void
 }) {
-  const tall = (n: number) => items[n]?.lines?.length ?? 1
-  let total = 0
-  const tops = items.map((_, n) => ((total += tall(n)), total - tall(n)))
-  const from = windowStart(tops[idx] ?? 0, total, height),
-    first = tops.findIndex((x) => x >= from),
-    shown: number[] = []
-  for (
-    let n = first < 0 ? Math.max(0, idx) : Math.min(first, Math.max(0, idx)), used = 0;
-    n < items.length;
-    used += tall(n++)
-  ) {
-    if (used && used + tall(n) > height) break
-    shown.push(n)
-  }
+  const { shown } = menuWindow(items, idx, height)
   useTick(shown.some((n) => items[n]!.lines?.some((l) => l.includes('spin') || live(l))))
   return (
     <>
-      <text
-        fg={q ? C.text : C.dim}
-        flexShrink={0}
-        wrapMode="none"
-      >
-        {prompt} {q}
-      </text>
+      {!noFilter && (
+        <text
+          fg={q ? C.text : C.dim}
+          flexShrink={0}
+          wrapMode="none"
+        >
+          {prompt} {q}
+        </text>
+      )}
       {items.length ? (
         shown.map((n) => {
           const it = items[n]!,

@@ -2,9 +2,9 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { inspectOf } from '../../client/inspect.ts'
 import { factoryItem, tk } from '../../client/lane-fixture.ts'
+import { lineStats } from '../../client/lane.ts'
 import { FACTORY_LOOK } from '../../client/look.ts'
 import { createMockClient } from '../../client/mock.ts'
-import { seedLoadout } from '../../client/models.ts'
 import { state } from '../../client/store.ts'
 import { hotLine } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
@@ -15,7 +15,16 @@ import { live } from '../popup.tsx'
 import { viewsLab } from '../views-lab.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
-import { factoryHosts, hostPanel, pathSegs, segW, stageSegs, termPanel } from './factory-term.ts'
+import {
+  factoryBand,
+  factoryHosts,
+  factoryLine,
+  hostPanel,
+  pathSegs,
+  segW,
+  stageSegs,
+  termPanel,
+} from './factory-term.ts'
 import { factoryItems, type FactoryActions } from './factory.ts'
 import type { Item, Pop, Cell } from './pop.ts'
 
@@ -55,17 +64,18 @@ function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
   }
 }
 
-test("/factory: a project's head row, then its items; a gate item's choice goes or kills it", () => {
+test("/factory: a project's sections, then its items; a gate item's choice goes or kills it", () => {
   const pops: Pop[] = [],
     calls: unknown[][] = []
   const fac = {
     box: list([factoryItem(asProjectId('p1'), 'DD-7', 'proposed', 0)]),
     gone: list([factoryItem(asProjectId('p2'), 'DD-8', 'queued', 0)]),
   }
-  const rows = factoryItems({ fac, cols: 120, slots: [], now: 0 }, acts(pops, calls))
-  // a host not connected: none of its rows; running and queued sections always
-  expect(rows.map((x) => x.id)).toEqual(['box/p1', 'box/p1/sec/running', 'box/p1/sec/queued', 'box/p1/DD-7'])
-  rows[3]!.run!()
+  const rows = factoryItems({ fac, cols: 120, now: 0 }, acts(pops, calls))
+  // a host not connected: none of its rows; running and queued sections always, the first says its project
+  expect(rows.map((x) => x.id)).toEqual(['box/p1/sec/running', 'box/p1/sec/queued', 'box/p1/DD-7'])
+  expect([rows[0]!.right, rows[1]!.right]).toEqual(['p1 · box · No initiative: 1 · $0.00', ''])
+  rows[2]!.run!()
   const c = pops[0]!
   if (c.k !== 'choose') throw new Error(`a choice, not ${c.k}`)
   expect(Object.keys(c.opts)).toEqual(expect.arrayContaining(['g', 'k']))
@@ -73,75 +83,65 @@ test("/factory: a project's head row, then its items; a gate item's choice goes 
   expect(calls).toEqual([['box', 'factory.gate', { project: 'p1', key: 'DD-7', verdict: 'go' }]])
 })
 
-test('/factory: a stopped line is red (halted or paused); work is ok, the accent only waits for you (DD-117)', () => {
-  const row = (r: Partial<Result<'factory.list'>>) =>
+// DD-140: the project's facts on its first section's header, its halt or pause among them (the frame goes red:
+// screen/factory.tsx); work is ok, the accent only waits for you (DD-117).
+test("/factory: a project's halt or pause on its first section's header; work is ok, the accent only waits for you", () => {
+  const right = (r: Partial<Result<'factory.list'>>) =>
     factoryItems(
-      {
-        fac: { box: { ...list([factoryItem(asProjectId('p1'), 'DD-1', 'queued', 0)]), ...r } },
-        cols: 120,
-        slots: [],
-        now: 0,
-      },
+      { fac: { box: { ...list([factoryItem(asProjectId('p1'), 'DD-1', 'queued', 0)]), ...r } }, cols: 120, now: 0 },
       acts([], []),
-    )[0]!.fg
-  expect(row({})).toBe(C.text)
-  expect(row({ halted: { [asProjectId('p1')]: { at: 0, by: 'the human' } } })).toBe(C.err)
-  expect(row({ paused: [asProjectId('p1')] })).toBe(C.err)
+    )[0]!.right
+  const un = `p1 · box · ${t('factory.unowned', { n: 1, usd: '$0.00' })}`
+  expect(right({})).toBe(un)
+  expect(right({ halted: { [asProjectId('p1')]: { at: 0, by: 'the human' } } })).toStartWith(
+    `${un} · ${t('factory.halted')} · you · `,
+  )
+  expect(right({ paused: [asProjectId('p1')] })).toBe(`${un} · ${t('factory.paused')}`)
   expect((['claimed', 'working', 'reviewing'] as const).map((s) => FACTORY_LOOK[s].role)).toEqual(['ok', 'ok', 'ok'])
 })
 
-test('/factory: a hot connected host first, in warn; a cool one and one not connected, none', () => {
-  const s = (load1: number): HostSystem => ({
-    hostname: 'h',
-    os: 'os',
-    kernel: 'k',
-    arch: 'arm64',
-    cpus: 8,
-    cpuModel: 'cpu',
-    load: [load1, 0, 0],
-    memTotal: 100,
-    memAvailable: 50,
-    uptimeS: 1,
-    ips: [],
-    hostd: { version: 'v', pid: 1, startedAt: 0 },
-  })
-  const rows = (load1: number) =>
-    factoryItems(
-      { fac: { box: list([]) }, loads: { box: [s(0), s(load1)], gone: [s(99)] }, cols: 120, slots: [], now: 0 },
-      acts([], []),
-    )
-  expect(rows(9)[0]!.left).toBe(hotLine('box', s(9)))
-  expect(rows(2).map((x) => x.left)).toEqual([t('factory.empty')])
-})
-
 test('/factory with no line read yet says loading; read and empty, empty', () => {
-  expect(factoryItems({ fac: {}, cols: 120, slots: [], now: 0 }, acts([], []))[0]!.left).toBe(t('common.loading'))
-  expect(factoryItems({ fac: { box: list([]) }, cols: 120, slots: [], now: 0 }, acts([], []))[0]!.left).toBe(
-    t('factory.empty'),
-  )
+  expect(factoryItems({ fac: {}, cols: 120, now: 0 }, acts([], []))[0]!.left).toBe(t('common.loading'))
+  expect(factoryItems({ fac: { box: list([]) }, cols: 120, now: 0 }, acts([], []))[0]!.left).toBe(t('factory.empty'))
 })
 
-test('/factory: an out provider first, with its next probe and a mark a failed probe; enter brings it back (factory.providerResume)', () => {
-  const calls: unknown[][] = []
+// DD-140: an out provider is no row of the list: the band under the status row says it (R resumes), the line box its
+// probes; the line stopped, the red band says who stopped it and what the halt holds; else a faint rule.
+test('factoryBand and factoryLine: an out provider, the stopped line', () => {
   const p = {
     key: 'claude:me@x.io',
     agent: 'claude' as const,
     account: 'me',
     label: 'me@x.io',
-    until: 0,
+    until: Date.now() + 600_000, // today: its time alone
     reason: '529',
     waits: 3, // the outage, then two failed probes
   }
-  const rows = factoryItems(
-    { fac: { box: { ...list([]), providers: [p] } }, cols: 120, slots: [], now: 0 },
-    acts([], calls),
+  const fac = { box: { ...list([]), providers: [p] } }
+  expect(factoryItems({ fac, cols: 120, now: 0 }, acts([], [])).map((x) => x.left)).toEqual([t('factory.empty')])
+  const s = lineStats([fac.box], [])
+  const text = (l: Cell[]) => l.map((c) => (c === 'spin' ? '' : c[0])).join('')
+  const out = factoryBand(s, [{ host: 'box', p }], 160)
+  expect(out.map((c) => c !== 'spin' && [c[1], c[2]])).toEqual([[C.warn, 'rev']])
+  expect(text(out)).toMatch(/^ ⚠ claude me@x\.io out on box until \S+ — its runs wait, [^\n]* · R resumes +$/)
+  expect(segW(out)).toBe(160)
+  expect(text(factoryBand(s, [], 50))).toBe('─'.repeat(50))
+  const halted = lineStats(
+    [
+      {
+        ...fac.box,
+        configured: { [asProjectId('p1')]: {} },
+        halted: { [asProjectId('p1')]: { at: Date.now(), by: 'the human' } },
+      },
+    ],
+    [],
   )
-  expect(rows[0]).toMatchObject({ id: 'box/provider/claude:me@x.io', right: t('factory.providerResume') })
-  expect(rows[0]!.left).toStartWith('claude me@x.io out · next probe ')
-  expect(rows[0]!.left).toEndWith(' ┆┆ · box')
-  expect(rows[1]!.left).toBe(t('factory.empty'))
-  rows[0]!.run!()
-  expect(calls).toEqual([['box', 'factory.providerResume', { key: 'claude:me@x.io' }]])
+  const stop = factoryBand(halted, [{ host: 'box', p }], 150)
+  expect(stop.map((c) => c !== 'spin' && [c[1], c[2]])).toEqual([[C.err, 'rev']])
+  expect(text(stop)).toMatch(/^ ■ LINE STOPPED by you \S+ — no new starts · nothing becomes a PR/)
+  // the line box's provider line: who, its next probe and a mark a failed probe, the host, R
+  const lines = factoryLine({ fac, s, narrow: false }, { connectedHosts: () => ['box'], findProject: () => undefined })
+  expect(text(lines.at(-1)!)).toMatch(/^provider claude me@x\.io out · next probe \S+ ┆┆ · box {2}\[R resume\]$/)
 })
 
 // The demo's line (mock: local's demo project) as /factory reads it, the TUI's loadout seeded from its hosts:
@@ -158,11 +158,6 @@ async function demo(cols = 160, viewsOf: FactoryActions['viewsOf'] = () => []) {
     )
   let fac = await lists(),
     top: Pop | null = null
-  const slots = seedLoadout(
-    await Promise.all(
-      connectedHosts().map(async (name) => ({ name, settings: (await mock.call(name, 'settings.get', {})).host })),
-    ),
-  )
   const calls: unknown[][] = []
   const a: FactoryActions = {
     ...acts([], []),
@@ -175,7 +170,7 @@ async function demo(cols = 160, viewsOf: FactoryActions['viewsOf'] = () => []) {
     viewsOf,
     viewsPop: viewsLab({ call: mock.call, cur: undefined, setPop: (p) => void (top = p as Pop) }).viewsPop,
   }
-  const rows = () => factoryItems({ fac, cols, slots, now: Date.now() }, a)
+  const rows = () => factoryItems({ fac, cols, now: Date.now() }, a)
   const row = (k: string) => rows().find((r) => r.id === `local/p1/${k}`)!
   const shown = (r: Item) => [r.glyph?.[0], r.left, r.right].filter(Boolean).join(' ')
   const text = () => rows().map(shown).join('\n')
@@ -192,17 +187,12 @@ async function demo(cols = 160, viewsOf: FactoryActions['viewsOf'] = () => []) {
   return { rows, row, shown, text, open, choice, top: () => top, calls, again: async () => void (fac = await lists()) }
 }
 
-test('/factory: the line by project, the head and models rows; a waiting item queued again, a running one stopped', async () => {
+test('/factory: the line by project, its facts on its first section; a waiting item queued again, a running one stopped', async () => {
   const d = await demo()
   const s = d.text()
-  // the head's runs with no epic, and their $; the watch's admission; a row under an epic names it, key and title
-  expect(s).toMatch(/── demo · local · wip 4 \/ 1 · \$\d+\.\d\d this week · No initiative: \d+ · \$\d+\.\d\d ── Halt/)
-  // its ways in: sources, no auto rule, the gate
-  expect(s).toContain(
-    '  Ways in · agent 3 · chat 0 · tracker 0 · you queued 13 · no auto rule: each proposal waits for you · 3 at the gate · 0 deferred · 0 dropped',
-  )
+  // the project's runs with no epic, and their $; the watch's admission; a row under an epic names it, key and title
   expect(s).toMatch(
-    /── demo[^\n]*\n── needs you · 6\n! ENG-161\s+●!○●○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/,
+    /^── needs you · 6 demo · local · No initiative: \d+ · \$\d+\.\d\d · watch off \(admitted 9\/10\)[^\n]*\n! ENG-161\s+●!○●○○○○ fix.*needs you: no commits after 2 retries\s+12t · \$3\.10/,
   )
   expect(s).toMatch(/ENG-169\s+●●●◉○○○○ fix it · ENG-150 Webhooks you can trust .*reviewers reading/)
   expect(s).toMatch(/ENG-160\s+●●●●●◉○○ .*PR open/)
@@ -212,7 +202,6 @@ test('/factory: the line by project, the head and models rows; a waiting item qu
   expect(s).toMatch(/ENG-162\s+●○{7} .*queued · position 1/)
   expect(s).toMatch(/ENG-165\s+○{8} .*⛔ waits on ENG-160/)
   expect(s).toMatch(/ENG-166\s+●!○{6} .*needs you: asks you/)
-  expect(d.row('models').left).toBe('  watch off (admitted 9/10) · decide off')
   // its latest verdict in the choice, the block its reviewer's chat shows (tui-facts.test: Verdict)
   const q = await d.open('ENG-161')
   expect(q.text).toContain('ENG-161: no commits after 2 retries')
@@ -229,8 +218,8 @@ test('/factory: the line by project, the head and models rows; a waiting item qu
   await d.again()
   expect(d.shown(d.row('ENG-161'))).toMatch(/ENG-161 .*queued · position \d\s+12t · \$3\.10/)
   // a running item shows its question; s stops it
-  expect(d.rows()[2]!.id).toBe('local/p1/ENG-163')
-  expect(d.shown(d.rows()[2]!)).toMatch(/ENG-163 .*needs you: asks you/)
+  expect(d.rows()[1]!.id).toBe('local/p1/ENG-163')
+  expect(d.shown(d.rows()[1]!)).toMatch(/ENG-163 .*needs you: asks you/)
   const st = await d.open('ENG-163')
   expect(st.text).toContain('ENG-163: ? Keep the old')
   expect(st.hint).toContain('s Stop')
@@ -353,25 +342,6 @@ test("/factory: Accept a pr row's sha, Settle an escaped one, Sign off the relea
   expect(d.shown(d.row('ENG-158'))).toMatch(/ENG-158#2\s+\S+ .*release ready at a81f3c9e5d2b/)
 })
 
-// The project's watch and decide, a row under its items; enter on it picks one, then its model (Off, TypeSafe, the
-// loadout's claude), as the app's pickers (settings.setLocal).
-test("/factory: enter on a project's models row sets its decide model", async () => {
-  const d = await demo()
-  await d.row('models').run!()
-  const w = d.choice()
-  expect(w.hint).toBe('w Watch · d Decide')
-  w.opts.d!()
-  const m = d.choice()
-  expect(m.hint).toContain('o Off · t TypeSafe (jev-latest) · 1 claude opus')
-  expect(m.hint).not.toContain('2 claude')
-  await m.opts.t!()
-  expect(d.calls.slice(-2)).toEqual([
-    ['local', 'settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: 'typesafe' } } } }],
-    ['local', 'factory.list', {}],
-  ])
-  expect(d.row('models').left).toBe('  watch off (admitted 9/10) · decide typesafe')
-})
-
 // Views on (the lab): ENG-160's row shows its views' builds; v in a row's popup chooses between them.
 test("views: a row's glyphs; v with several views a chooser, its rows", async () => {
   const d = await demo(160, (h, id) => findProject(h, id)?.views ?? [])
@@ -394,7 +364,7 @@ test("/factory: shift+↑↓ on a queued row moves it past its neighbour in its 
   const fac = {
     box: list([q('DD-1', 1), q('DD-2', 2), q('DD-3', 3), factoryItem(asProjectId('p1'), 'DD-4', 'working', 0)]),
   }
-  const rows = factoryItems({ fac, cols: 120, slots: [], now: 0 }, acts([], calls)),
+  const rows = factoryItems({ fac, cols: 120, now: 0 }, acts([], calls)),
     row = (k: string) => rows.find((x) => x.id === `box/p1/${k}`)!
   row('DD-2').shift!(-1)
   row('DD-2').shift!(1)
@@ -452,7 +422,7 @@ const reviewed = {
 
 test('/factory from 172 columns: a ticket on two lines, its path in cells and where it stands, a spinner while it runs', () => {
   const fac = { box: { ...list(reviewed.items), log: reviewed.log } }
-  const r = factoryItems({ fac, cols: 200, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/DD-7')!
+  const r = factoryItems({ fac, cols: 200, now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/DD-7')!
   expect(r.lines!.map(txt)).toEqual([
     'DD-7      ●●●◉○○○○ code      In ─ Gate · go · decide .96 · standard ─ Run 1 claude ─ Check ─ Review ✓✗○ codex',
     expect.stringMatching(/^ {29}⠋ reviewers reading · .*  0t · \$0\.00$/),
@@ -476,7 +446,7 @@ test('/factory from 172 columns: where it stands, its build waiting (⏸) or ask
       factoryItem(p1, 'DD-4', 'pr', 0, { mergeWait: "waits for M6 (the human's accept on 7c41d0e2a9b8)" }),
     ]),
   }
-  const rows = factoryItems({ fac, cols: 200, slots: [], now: 5 }, acts([], []))
+  const rows = factoryItems({ fac, cols: 200, now: 5 }, acts([], []))
   const path = (k: string) => txt(rows.find((x) => x.id === `box/p1/${k}`)!.lines![0]!).slice(29)
   expect(['DD-1', 'DD-2', 'DD-3', 'DD-4'].map(path)).toEqual([
     'Run 1 claude ⏸',
@@ -488,8 +458,7 @@ test('/factory from 172 columns: where it stands, its build waiting (⏸) or ask
 
 test('/factory from 100 to 171 columns: passed steps short, the current one whole; below 100 a row a line', () => {
   const fac = { box: { ...list(reviewed.items), log: reviewed.log } }
-  const at = (cols: number) =>
-    factoryItems({ fac, cols, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/DD-7')!
+  const at = (cols: number) => factoryItems({ fac, cols, now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/DD-7')!
   expect(txt(at(120).lines![0]!)).toBe(
     'DD-7      ●●●◉○○○○ code      In─Gate·go·d.96─Run 1 claude─Check─Review ✓✗○ codex',
   )
@@ -505,18 +474,11 @@ test("/factory from 100 columns: a follow-up right under its parent in its secti
       factoryItem(p1, 'DD-4', 'merged', 3, { spawnedFrom: 'DD-1' }), // another section: not under it
     ]),
   }
-  const ids = (cols: number) => factoryItems({ fac, cols, slots: [], now: 0 }, acts([], [])).map((x) => x.id)
-  const secs = (...k: string[]) => [
-    'box/p1',
-    'box/p1/sec/running',
-    ...k,
-    'box/p1/sec/queued',
-    'box/p1/sec/held',
-    'box/p1/DD-4',
-  ]
+  const ids = (cols: number) => factoryItems({ fac, cols, now: 0 }, acts([], [])).map((x) => x.id)
+  const secs = (...k: string[]) => ['box/p1/sec/running', ...k, 'box/p1/sec/queued', 'box/p1/sec/held', 'box/p1/DD-4']
   expect(ids(120)).toEqual(secs('box/p1/DD-1', 'box/p1/DD-2', 'box/p1/DD-3'))
   expect(ids(90)).toEqual(secs('box/p1/DD-1', 'box/p1/DD-3', 'box/p1/DD-2'))
-  const kid = factoryItems({ fac, cols: 120, slots: [], now: 0 }, acts([], []))[3]!
+  const kid = factoryItems({ fac, cols: 120, now: 0 }, acts([], []))[2]!
   expect(txt(kid.lines![0]!)).toStartWith('└─ DD-2 ')
 })
 
@@ -533,9 +495,8 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
       },
     },
   }
-  const rows = factoryItems({ fac, cols: 200, slots: [], now: 0 }, acts([], calls))
+  const rows = factoryItems({ fac, cols: 200, now: 0 }, acts([], calls))
   expect(rows.map((x) => x.id)).toEqual([
-    'box/p1',
     'box/p1/sec/running',
     'box/p1/DD-4',
     'box/p1/sec/queued',
@@ -544,21 +505,20 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
     'box/p1/signoff',
     'box/p1/tag/v0.4.12',
   ])
-  expect(rows.slice(4, 6).map((x) => txt(x.lines![0]!).slice(0, 15))).toEqual(['●   DD-5      ●', '│ ● DD-6      ●'])
-  expect(rows[4]!.glyph).toBeUndefined() // the rail leads the row
-  const rel = rows[6]!
+  expect(rows.slice(3, 5).map((x) => txt(x.lines![0]!).slice(0, 15))).toEqual(['●   DD-5      ●', '│ ● DD-6      ●'])
+  expect(rows[3]!.glyph).toBeUndefined() // the rail leads the row
+  const rel = rows[5]!
   expect(rel.lines!.map(txt)).toEqual([
     '├─┘',
     '◉ v0.4.13 candidate a81f3c9e5d2b · R1 ✓ R2 ✓ R3 ✓ R4 ✓ R5 ✋  Sign off release a81f3c9e5d2b',
   ])
-  expect(rows[7]!.left).toBe('  ● v0.4.12 9c4e2a7f1b3d · 7 tickets') // the last tags under it, dim
+  expect(rows[6]!.left).toBe('  ● v0.4.12 9c4e2a7f1b3d · 7 tickets') // the last tags under it, dim
   expect(rel.lines![1]!.find((x) => x !== 'spin' && x[0] === '✋')).toEqual(['✋', C.accentText, 'b'])
   rel.run!()
   expect(calls).toEqual([['box', 'factory.release_signoff', { project: 'p1', sha: 'a81f3c9e5d2b77' }]])
   // below 100: the rows in their lanes, the candidate's line its own row, no rails
-  const narrow = factoryItems({ fac, cols: 90, slots: [], now: 0 }, acts([], []))
+  const narrow = factoryItems({ fac, cols: 90, now: 0 }, acts([], []))
   expect(narrow.map((x) => [x.id, !!x.lines])).toEqual([
-    ['box/p1', false],
     ['box/p1/sec/running', false],
     ['box/p1/DD-4', false],
     ['box/p1/sec/queued', false],
@@ -568,7 +528,7 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
     ['box/p1/signoff', true],
     ['box/p1/tag/v0.4.12', false],
   ])
-  expect(narrow[7]!.lines!.map(txt)).toEqual([txt(rel.lines![1]!)])
+  expect(narrow[6]!.lines!.map(txt)).toEqual([txt(rel.lines![1]!)])
   // no sign-off pending: the wait after the facts, or all of them holding while the recipe runs
   const line = (w: string) =>
     txt(
@@ -576,7 +536,6 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
         {
           fac: { box: list([factoryItem(p1, 'DD-5', 'merged', 0, { releaseWait: w })]) },
           cols: 200,
-          slots: [],
           now: 0,
         },
         acts([], []),
@@ -653,19 +612,18 @@ test('/factory from 100 columns: a queued follow-up of a queued parent stays in 
       factoryItem(p1, 'DD-2', 'queued', 3, { rank: 3, spawnedFrom: 'DD-1' }),
     ]),
   }
-  const rows = factoryItems({ fac, cols: 120, slots: [], now: 0 }, acts([], calls))
+  const rows = factoryItems({ fac, cols: 120, now: 0 }, acts([], calls))
   expect(rows.map((x) => x.id)).toEqual([
-    'box/p1',
     'box/p1/sec/running',
     'box/p1/sec/queued',
     'box/p1/DD-1',
     'box/p1/DD-3',
     'box/p1/DD-2',
   ])
-  expect(rows[2]!.left).toBe(`── queued · 3 · ${t('factory.sec.shiftNote')}`)
-  expect(rows[5]!.left).toStartWith('DD-2 ') // compact: one line, not under its parent
-  expect(rows[5]!.lines).toBeUndefined()
-  rows[5]!.shift!(-1)
+  expect(rows[1]!.left).toBe(`── queued · 3 · ${t('factory.sec.shiftNote')}`)
+  expect(rows[4]!.left).toStartWith('DD-2 ') // compact: one line, not under its parent
+  expect(rows[4]!.lines).toBeUndefined()
+  rows[4]!.shift!(-1)
   expect(calls).toEqual([['box', 'factory.rank', { project: 'p1', key: 'DD-2', before: 'DD-3' }]])
 })
 
@@ -683,7 +641,7 @@ test('/factory: done goes to the shelf, its last SHELF_N; the backlog the tracke
   })
   try {
     const rows = factoryItems(
-      { fac, cols: 120, slots: [], now: Date.parse('2026-11-03T11:00:00.000Z') },
+      { fac, cols: 120, now: Date.parse('2026-11-03T11:00:00.000Z') },
       {
         ...acts([], []),
         findProject: () => ({ origin: 'o' }) as never,
@@ -713,7 +671,7 @@ test("DD-131: /factory's held section says hostd's merge queue", () => {
       mergeQueue: { [p1]: ['DD-2', 'DD-1'] },
     },
   }
-  const held = factoryItems({ fac, cols: 90, slots: [], now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/sec/held')!
+  const held = factoryItems({ fac, cols: 90, now: 0 }, acts([], [])).find((x) => x.id === 'box/p1/sec/held')!
   expect(held.left).toBe('── held · 2 · merge queue: 1 DD-2 → 2 DD-1')
 })
 

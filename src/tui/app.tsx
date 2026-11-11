@@ -3,10 +3,11 @@ import { useRenderer, useTerminalDimensions } from '@opentui/react'
 import pierreDark from '@pierre/theme/themes/pierre-dark.json'
 import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
-import { andon, lineStats, titleOf } from '../client/lane.ts'
+import { andon, lineStats, needsHuman, titleOf } from '../client/lane.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readLabs } from '../client/prefs.ts'
 import { subscribe, getVersion, fuzzy } from '../client/store.ts'
+import { heldOf, hot } from '../client/system.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type panel } from '../serve/panel.ts'
@@ -47,7 +48,15 @@ import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
 import { inspectLines } from './items/factory-inspect.ts'
 import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
-import { factoryHosts, factoryLegendLines, factoryLog, factoryStats, hostPanel } from './items/factory-term.ts'
+import {
+  factoryBand,
+  factoryHead,
+  factoryHosts,
+  factoryLegendLines,
+  factoryLine,
+  factoryLog,
+  hostPanel,
+} from './items/factory-term.ts'
 import { factoryItems } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
@@ -492,9 +501,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                 ? factoryItems(
                                     {
                                       fac: factory.fac,
-                                      loads: factory.loads,
                                       cols,
-                                      slots: loadout.slots,
                                       now: Date.now(),
                                     },
                                     {
@@ -815,6 +822,9 @@ export function App({ deps }: { deps: AppDeps }) {
     )
   const hostP = nav.pop?.k === 'menu' ? nav.pop.hostP : undefined,
     legendOn = nav.pop?.k === 'menu' && nav.pop.legend
+  // the connected hosts' lists, and what the line's status row reads of them: each host's wip, its projects' switches
+  const facLists = () => connectedHosts().flatMap((h) => (factory.fac[h] ? [[h, factory.fac[h]] as const] : []))
+  const facConf = () => facLists().flatMap(([, r]) => Object.values(r.configured))
   const { popup, keysHint } = popupView({
     cols,
     menuItems,
@@ -822,20 +832,40 @@ export function App({ deps }: { deps: AppDeps }) {
     facLog: (w: number, n: number) => factoryLog(factory.fac, connectedHosts(), w, n),
     facInsp: () =>
       legendOn
-        ? { title: t('factory.legend.title'), lines: factoryLegendLines }
+        ? { title: t('factory.legend.title'), lines: (w: number) => factoryLegendLines(w) }
         : hostP
           ? {
               title: hostP,
               lines: () => hostPanel(hostP, { r: factory.fac[hostP], loads: factory.loads }, findProject),
+              ...(factory.loads[hostP]?.at(-1) && hot(factory.loads[hostP].at(-1)!) && { tone: C.warn }),
             }
           : factory.insp
             ? {
                 title: `${factory.insp.item.key} · ${titleOf(factory.insp.item)}`,
                 lines: (w: number) => inspectLines(factory.insp!.sections, w),
+                ...(needsHuman(factory.insp.item) && { tone: C.accent }),
               }
             : null,
-    facStats: (max: number) => factoryStats(facLine(), max),
-    facBanner: () => andon(facLine()).banner,
+    facHead: (w: number, blink: boolean) =>
+      factoryHead(
+        {
+          s: facLine(),
+          wips: facLists().map(([h, r]) => [h, heldOf(r.slots), r.slots.wip ?? null]),
+          on: { merge: facConf().some((c) => !!c.merge), release: facConf().some((c) => !!c.release) },
+          q: nav.pop?.k === 'menu' ? nav.pop.q : '',
+        },
+        w,
+        blink,
+      ),
+    facBand: (w: number) =>
+      factoryBand(
+        facLine(),
+        facLists().flatMap(([host, r]) => r.providers.map((p) => ({ host, p }))),
+        w,
+      ),
+    facLine: (narrow: boolean) =>
+      factoryLine({ fac: factory.fac, s: facLine(), narrow }, { connectedHosts, findProject }),
+    facStopped: () => andon(facLine()).stopped,
     lines,
     syntax,
     slashRows: slashMenu,

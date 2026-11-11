@@ -1,6 +1,9 @@
 import { journal } from '../../client/factory-log.ts'
 import {
   andon,
+  backlogOf,
+  byText,
+  candidateOf,
   critsOf,
   factGlyph,
   factsOf,
@@ -8,8 +11,10 @@ import {
   fp,
   factRole,
   isCurrent,
+  lineProjects,
   type LineStats,
   MERGE_FACTS,
+  mergeLine,
   nowOf,
   pathOf,
   pathText,
@@ -17,15 +22,28 @@ import {
   type Station,
   spark,
   type stagesOf,
+  usdOf,
+  waysIn,
 } from '../../client/lane.ts'
 import { factoryLegend } from '../../client/legend.ts'
-import { CRITERION_LOOK, fmtTime, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '../../client/look.ts'
+import {
+  ANDON_GLYPH,
+  CRITERION_LOOK,
+  fmtTime,
+  PROBE,
+  providerOut,
+  REWORK_GLYPH,
+  REWORK_ROLE,
+  WAIT_GLYPH,
+} from '../../client/look.ts'
+import { state } from '../../client/store.ts'
 import {
   heldOf,
   hot,
   hotLine,
   loadOf,
   type Loads,
+  PULSE_MS,
   pulsing,
   seriesOf,
   systemRows,
@@ -49,10 +67,29 @@ import { cut, width } from '../keys.ts'
 import { C } from '../views.tsx'
 import type { Cell } from './pop.ts'
 
-// The Terminal view: from 100 columns a ticket takes two lines (its path in cells, then where it stands), from 172 the
-// host panel sits beside the list, termPanel wide (popups.tsx lays it out).
+// The Terminal view (screen/factory.tsx lays it out): from 100 columns a ticket takes two lines (its path in cells, then
+// where it stands); from 172 (wide) the line box, the log and the legend sit in a column beside the runs, termPanel wide.
 export const termPanel = (cols: number) => (cols >= 172 ? Math.min(64, Math.floor((cols - 4) * 0.36)) : 0)
 export const segW = (l: Cell[]) => l.reduce((n, s) => n + (s === 'spin' ? 1 : width(s[0])), 0)
+// A box's top border text w wide: its title on the left, right at its right end, ─ between (right dropped when it does
+// not fit).
+export const frameTitle = (left: string, right: string, w: number) => {
+  const l = ` ${left} `,
+    r = ` ${right} `,
+    fill = w - 4 - width(l) - width(r)
+  return right && fill >= 1 ? `${l}${'─'.repeat(fill)}${r}` : cut(l, Math.max(1, w - 4))
+}
+type Lists = Record<string, Result<'factory.list'>>
+// A line of cells cut to w columns, its last shown cell ending in … when cut.
+export const cutCells = (l: Cell[], w: number): Cell[] => {
+  let room = w
+  return l.flatMap((c): Cell[] => {
+    if (c === 'spin') return room-- > 0 ? [c] : []
+    const x = cut(c[0], room)
+    room -= width(x)
+    return !x ? [] : c.length === 2 ? [[x, c[1]]] : c.length === 3 ? [[x, c[1], c[2]]] : [[x, c[1], c[2], c[3]]]
+  })
+}
 // A passed step short (100–171 columns): gate·go·d.96.
 const abbr = (x: string) => cut(x.replace(/ · /g, '·').replace(/([^\s·])[^\s·]* (\.\d\d|1\.0)$/, '$1$2'), 12)
 // A scale of facts, as the app's (factGlyph): met ✓, the current ✋ (the human's, accent) or ✗, ahead ·; FACT_FG: a
@@ -196,16 +233,16 @@ export function stageSegs(
   ]
 }
 
-// A block bar w cells wide between ▕ ▏, 1 full; over 1, ▸ at its end.
+// A block bar w cells wide between ▕ ▏, 1 full; over 1, ▸ at its end. lit: flashed (a check just started there).
 const BLK = '▏▎▍▌▋▊▉█'
-const bar = (v: number, w: number, fg: string): Cell[] => {
+const bar = (v: number, w: number, fg: string, lit = false): Cell[] => {
   const f = Math.max(0, Math.min(1, v)) * w
   const cells = Array.from({ length: w }, (_, k) =>
     f - k >= 1 ? '█' : f - k > 0.06 ? BLK[Math.max(0, Math.round((f - k) * 8) - 1)] : ' ',
   ).join('')
   return [
     ['▕', C.faint],
-    [cells, fg],
+    lit ? [cells, fg, 'lit', Date.now() + PULSE_MS] : [cells, fg],
     [v > 1 ? '▸' : '▏', v > 1 ? C.warn : C.faint],
   ]
 }
@@ -244,6 +281,7 @@ export function factoryHosts(
             count(r.slots.held[id] ?? 0, r.configured[id]?.wip),
           ]),
         [`  ${keys.join(' ') || t('factory.board.idle')}`, C.dim],
+        ...r.providers.map((p): Cell => [`  ⚠ ${p.agent} ${t('factory.term.out')}`, C.warn, 'b']),
         ...(s && hot(s) ? [[`  ${hotLine(h, s)}`, C.warn] satisfies Cell] : []),
       ]
       if (!s) return [top, [[`${' '.repeat(9)}…`, C.dim]]]
@@ -254,7 +292,7 @@ export function factoryHosts(
         top,
         [
           [`${' '.repeat(9)}${t('factory.board.cpu')} `, C.dim],
-          ...bar(cpu.v, roomy ? 8 : 5, pulsing(h) ? C.accentText : cpu.hot ? C.warn : C.ok),
+          ...bar(cpu.v, roomy ? 8 : 5, cpu.hot ? C.warn : C.ok, pulsing(h)),
           [` ${cpu.text} `, cpu.hot ? C.warn : C.text],
           trendCell(xs.cpu),
           ...sp(xs.cpu, cpu.hot ? C.warn : C.dim),
@@ -282,18 +320,9 @@ export function factoryLog(
     hosts.flatMap((h) => fac[h]?.events ?? []),
   )
     .slice(-n)
-    .map(({ at, key, segs }) => {
-      let room = w
-      return [
-        [`${fmtTime(at)} `, C.faint] as const,
-        [`${key} `, C.text] as const,
-        ...segs.map(([s, r]) => [s, C[r]] as const),
-      ].flatMap(([s, fg]): Cell[] => {
-        const x = cut(s, room)
-        room -= width(x)
-        return x ? [[x, fg]] : []
-      })
-    })
+    .map(({ at, key, segs }) =>
+      cutCells([[`${fmtTime(at)} `, C.faint], [`${key} `, C.text], ...segs.map(([s, r]): Cell => [s, C[r]])], w),
+    )
 }
 
 // /factory's H: a host's panel, label · value lines: its slots, its machine (systemRows), its cpu and memory over the
@@ -359,75 +388,292 @@ export function hostPanel(
   return rows.map(([k, v]) => [[k.padEnd(pad), C.dim], ...v])
 }
 
-// The status line (the app's Line header): the line's numbers over every project, $/result, fpy and the human's time
-// with their days' sparks, the andon at the end. While wider than max, the sparks, then the decisions, the human's
-// time and merged · kept drop.
-export function factoryStats(s: LineStats, max: number): Cell[] {
-  const val = (label: string, v: string, fg = C.text, b = false): Cell[] => [
-    [`${label} `, C.dim],
-    b ? [v, fg, 'b'] : [v, fg],
-  ]
-  let sparks = true
+// The prompt and status row: the duck's prompt >_ (blink: its _ shown), then the factory and its merge and release
+// switches (only whole), or the filter typed; at the right the line's numbers over every project: each host's wip
+// (bold full), $/result, fpy and autonomy with their days' sparks, who decided, needs you (a badge), running or halted.
+// While wider than w: the sparks, then who decided drop, then the labels shorten and the hosts' wip sums.
+export function factoryHead(
+  {
+    s,
+    wips,
+    on,
+    q,
+  }: { s: LineStats; wips: [string, number, number | null][]; on: { merge: boolean; release: boolean }; q: string },
+  w: number,
+  blink: boolean,
+): Cell[] {
+  const pct = (v: number | null) => (v === null ? '—' : `${Math.round(v * 100)}%`)
+  const count = (n: number, of: number | null): Cell =>
+    of !== null && n >= of ? [`${n}/${of}`, C.text, 'b'] : [`${n}/${of ?? '–'}`, C.text]
+  let sparks = true,
+    by = true,
+    short = false
   const sp = (v: (number | null)[], fg: string): Cell[] => (sparks && v.length > 1 ? [[` ${spark(v)}`, fg]] : [])
-  const groups = (): [string, Cell[]][] => [
-    [
-      'usd',
-      [
-        ...val(t('factory.stats.usd'), s.usdPerKept === null ? '—' : `$${s.usdPerKept.toFixed(2)}`),
-        ...sp(s.trend.usd, C.dim),
-      ],
-    ],
-    [
-      'fpy',
-      [...val(t('factory.stats.fpy'), s.fpy === null ? '—' : `${Math.round(s.fpy * 100)}%`), ...sp(s.trend.fpy, C.ok)],
-    ],
-    [
-      'human',
-      [
-        ...val(t('factory.stats.human'), t('factory.stats.min', { n: Math.round(s.humanMin) })),
-        ...sp(s.trend.human, C.dim),
-      ],
-    ],
-    ['by', val(t('factory.stats.by'), t('factory.stats.byValue', { d: s.by.decide, p: s.by.product, h: s.by.human }))],
-    ['mk', val(t('factory.stats.mk'), `${s.merged} · ${s.kept}${s.escaped ? ` · ✕${s.escaped}` : ''}`)],
-    ['blocked', val(t('factory.stats.blocked'), String(s.blocked), s.blocked ? C.warn : C.text)],
-    ['needs', val(t('factory.view.needs'), String(s.needs), s.needs ? C.accentText : C.text, s.needs > 0)],
-  ]
-  const a = andon(s),
-    end: Cell = [a.stopped ? `■ ${a.text}` : `● ${a.text}`, a.stopped ? C.err : C.ok]
   const gap: Cell = ['  ', C.dim]
-  const dropped = new Set<string>()
-  const line = (): Cell[] => [
-    ...groups()
-      .filter(([k]) => !dropped.has(k))
-      .flatMap(([, c], n) => (n ? [gap, ...c] : c)),
+  const right = (): Cell[] => [
+    [`${t('factory.stats.wip')} `, C.dim],
+    ...(short
+      ? [
+          count(
+            wips.reduce((n, [, x]) => n + x, 0),
+            wips.every(([, , c]) => c !== null) ? wips.reduce((n, [, , c]) => n + (c ?? 0), 0) : null,
+          ),
+        ]
+      : wips.flatMap(([h, x, c], n): Cell[] => [[`${n ? '·' : ''}${h} `, C.dim], count(x, c)])),
     gap,
-    end,
+    [`${t(short ? 'factory.stats.usdShort' : 'factory.stats.usd')} `, C.dim],
+    [s.usdPerKept === null ? '—' : `$${s.usdPerKept.toFixed(2)}`, C.text],
+    ...sp(s.trend.usd, C.dim),
+    gap,
+    [`${t('factory.stats.fpy')} `, C.dim],
+    [pct(s.fpy), C.text],
+    ...sp(s.trend.fpy, C.ok),
+    gap,
+    [`${t(short ? 'factory.stats.autoShort' : 'factory.stats.autonomy')} `, C.dim],
+    [pct(s.autonomy), C.text, 'b'],
+    ...sp(s.trend.auto, C.ok),
+    ...(by
+      ? ([
+          gap,
+          [t('factory.stats.byShort', { d: s.by.decide, p: s.by.product, h: s.by.human }), C.dim],
+        ] satisfies Cell[])
+      : []),
+    gap,
+    ...(s.needs
+      ? ([
+          [' ! ', C.accent, 'rev'],
+          [` ${t('factory.stats.needsN', { n: s.needs })}`, C.accentText, 'b'],
+        ] satisfies Cell[])
+      : ([[t('factory.stats.needsN', { n: 0 }), C.faint]] satisfies Cell[])),
+    gap,
+    andon(s).stopped
+      ? [`${ANDON_GLYPH} ${t('factory.stats.halted')}`, C.err, 'b']
+      : [`● ${t('factory.stats.on')}${s.stopped ? ` · ${t('factory.stats.nStopped', { n: s.stopped })}` : ''}`, C.ok],
   ]
-  for (const drop of ['sparks', 'by', 'human', 'mk']) {
-    if (segW(line()) <= max) break
+  const prompt: Cell[] = [
+    ['>', C.accent, 'b'],
+    [blink ? '_' : ' ', C.accent, 'b'],
+    ...(q
+      ? ([[` ${q}`, C.text]] satisfies Cell[])
+      : ([
+          [' duckdock', C.text, 'b'],
+          [` ${t('factory.term.frame')}`, C.dim],
+        ] satisfies Cell[])),
+  ]
+  for (const drop of ['sparks', 'by', 'short']) {
+    if (segW(prompt) + 1 + segW(right()) <= w) break
     if (drop === 'sparks') sparks = false
-    else dropped.add(drop)
+    else if (drop === 'by') by = false
+    else short = true
   }
-  return line()
+  const r = right()
+  const sw = t(
+    on.merge && on.release
+      ? 'factory.term.both'
+      : on.merge
+        ? 'factory.term.mergeOn'
+        : on.release
+          ? 'factory.term.releaseOn'
+          : 'factory.term.none',
+  )
+  const mt: Cell[] = q ? [] : [[` · ${sw}`, C.faint]]
+  const left = segW(prompt) + segW(mt) + 1 + segW(r) <= w ? [...prompt, ...mt] : prompt
+  return [...left, [' '.repeat(Math.max(1, w - segW(left) - segW(r))), C.dim], ...r]
 }
 
-// /factory's L: the legend, a row a mark set (legend.ts): its marks in their roles' colours, what they mean (cut to w);
-// then the list's keys (tui.factoryKeys), as many a line as fit.
-export function factoryLegendLines(w: number): Cell[][] {
-  const rows = factoryLegend(),
-    marksW = (r: (typeof rows)[number]) => width(r.marks.map((m) => `${m.glyph} `).join(''))
-  const mw = Math.max(...rows.map(marksW)) + 1
+// The row under it, w wide: the stopped line's red band (who stopped it and when, what the halt holds), else an out
+// provider's warn band (the first: until when, what waits, R resumes), else a faint rule.
+export function factoryBand(
+  s: LineStats,
+  outs: { host: string; p: Result<'factory.list'>['providers'][number] }[],
+  w: number,
+): Cell[] {
+  const band = (x: string, fg: string): Cell[] => {
+    const c = cut(x, w)
+    return [[c + ' '.repeat(Math.max(0, w - width(c))), fg, 'rev']]
+  }
+  const o = outs[0]
+  return andon(s).stopped
+    ? band(
+        ` ${ANDON_GLYPH} ${t('factory.band.stopped')}${s.halt ? ` ${t('factory.band.by', { by: byText(s.halt.by, null), at: fmtTime(s.halt.at) })}` : ''} — ${t('factory.stopRules')}`,
+        C.err,
+      )
+    : o
+      ? band(
+          ` ⚠ ${t('factory.band.out', { who: `${o.p.agent} ${o.p.label ?? o.p.account}`, host: o.host, at: fmtTime(o.p.until) })}`,
+          C.warn,
+        )
+      : [['─'.repeat(Math.max(0, w)), C.faint]]
+}
+
+// The line box under the hosts: the line's ways in and stations over every project of the connected hosts, a line
+// each (narrow: two lines, provider · merge · release, then reviewers · backlog · auto rule): what came in by which way
+// and the human's time; the auto rules' week (its meter); the backlog and the blocked; the merge queue; the release
+// candidate and what merged and was kept; the reviewers' pool; the providers (out: its probes, R resumes).
+export function factoryLine(
+  { fac, s, narrow }: { fac: Lists; s: LineStats; narrow: boolean },
+  {
+    connectedHosts,
+    findProject,
+  }: { connectedHosts: () => string[]; findProject: (host: string, id: ProjectId) => Project | undefined },
+): Cell[][] {
+  const hs = connectedHosts().filter((h) => fac[h])
+  const per = hs.flatMap((h) => {
+    const r = fac[h]!
+    return lineProjects(r).map((id) => ({
+      h,
+      r,
+      id,
+      c: r.configured[id],
+      items: r.items.filter((i) => i.project === id),
+    }))
+  })
+  const conf = per.flatMap((x) => (x.c ? [{ ...x, c: x.c }] : []))
+  const ways = conf.map((x) => waysIn(x.items, x.c, x.r.week[x.id]))
+  const src = (k: 'agent' | 'chat' | 'tracker' | 'human') => ways.reduce((n, w) => n + w.src[k], 0)
+  const capped = ways.flatMap((w) => (w.cap === false ? [] : [w.cap])),
+    spent = ways.reduce((n, w) => n + w.spent, 0),
+    cap = capped.reduce((n, c) => n + c, 0),
+    used = !capped.length ? 0 : Math.round((cap > 0 ? Math.min(1, spent / cap) : 1) * 10)
+  const waysCells: Cell[] = [
+    [`${t('factory.ways.human')} ${src('human')}`, C.text],
+    [` ${t('factory.term.skips')} · `, C.faint],
+    [(['agent', 'chat', 'tracker'] as const).map((k) => `${t(`factory.ways.${k}`)} ${src(k)}`).join(' · '), C.text],
+    [` · ${t('factory.stats.human')} ${t('factory.stats.min', { n: Math.round(s.humanMin) })}`, C.dim],
+  ]
+  const week = capped.length
+    ? t('factory.lane.week', { usd: usdOf(spent), cap: usdOf(cap) })
+    : t('factory.lane.weekNoCap', { usd: usdOf(spent) })
+  const autoCells: Cell[] = conf.some((x) => x.c.auto?.length)
+    ? [
+        [`${t('factory.ways.auto')} `, C.dim],
+        ...(capped.length
+          ? ([
+              ['[', C.dim],
+              ['■'.repeat(used), C.ok],
+              ['□'.repeat(10 - used), C.faint],
+              ['] ', C.dim],
+            ] satisfies Cell[])
+          : []),
+        [week, C.dim],
+      ]
+    : [[`${t('factory.ways.noRule')} · ${week}`, C.dim]]
+  const backlog = per.reduce((n, x) => {
+    const origin = findProject(x.h, x.id)?.origin
+    return n + backlogOf((origin && state.tickets.get(origin)?.tickets) || [], x.items).of
+  }, 0)
+  const backlogCells: Cell[] = [
+    [`${t('factory.term.backlog')} `, C.dim],
+    [String(backlog), C.text],
+    [` · ${t('factory.term.blocked')} `, C.dim],
+    [String(s.blocked), s.blocked ? C.err : C.faint],
+    ...(narrow ? [] : ([[` · ${t('factory.term.inTracker')}`, C.faint]] satisfies Cell[])),
+  ]
+  const merging = conf.filter((x) => x.c.merge),
+    queue = merging.flatMap((x) => x.r.mergeQueue[x.id] ?? [])
+  const mergeCells: Cell[] = merging.length
+    ? [
+        [`${t('factory.term.mergeQueue')} `, C.dim],
+        [queue.length ? mergeLine(queue) : t('factory.term.empty'), queue.length ? C.text : C.faint],
+        ...(narrow ? [] : ([[` · ${t('factory.term.inOrder')}`, C.faint]] satisfies Cell[])),
+      ]
+    : [[t('factory.term.mergeOff'), C.faint]]
+  const cands = conf
+    .filter((x) => x.c.release)
+    .map((x) => ({ runs: candidateOf(x.items), next: x.r.releases?.[x.id]?.next, so: x.r.signoff?.[x.id] }))
+  const open = cands.filter((x) => x.runs.length || x.so)
+  const releaseCells: Cell[] = [
+    [`${t('factory.term.release')} `, C.dim],
+    !cands.length
+      ? [t('factory.term.off'), C.faint]
+      : open.length
+        ? [
+            open
+              .map((x) => `${x.next ? `${x.next} ` : ''}${t('factory.term.joined', { n: x.runs.length })}`)
+              .join(' · '),
+            C.text,
+          ]
+        : [t('factory.term.noCandidate'), C.faint],
+    ...(narrow
+      ? []
+      : ([
+          [
+            ` · ${t('factory.term.mergedKept', { m: s.merged, k: s.kept })}${s.escaped ? ` · ✕${s.escaped}` : ''}`,
+            C.dim,
+          ],
+        ] satisfies Cell[])),
+  ]
+  const pool = [
+    ...new Map(
+      conf.flatMap((x) =>
+        (x.c.reviewers?.pool ?? [])
+          .filter((e) => !e.off)
+          .map((e) => [`${e.agent}${e.model ? ` ${e.model}` : ''}`, e.agent] as const),
+      ),
+    ),
+  ]
+  const reviewCells: Cell[] = [
+    [`${t('factory.term.reviewers')} `, C.dim],
+    ...(pool.length
+      ? pool.flatMap(([name, a], n): Cell[] => [
+          ...(n ? ([[' → ', C.faint]] satisfies Cell[]) : []),
+          [name, C[`agent-${a}`]],
+        ])
+      : ([['—', C.faint]] satisfies Cell[])),
+    ...(pool.length > 1 ? ([[` · ${t('factory.term.fallback')}`, C.faint]] satisfies Cell[]) : []),
+  ]
+  const outs = hs.flatMap((h) => fac[h]!.providers.map((p) => ({ h, p })))
+  const providerCells: Cell[] = [
+    [`${t('factory.term.provider')} `, C.dim],
+    ...(outs.length
+      ? outs.map(({ h, p }, n): Cell => {
+          const o = providerOut(p)
+          return [`${n ? ' · ' : ''}${o.text}${o.probes ? ` ${PROBE.repeat(o.probes)}` : ''} · ${h}`, C.warn]
+        })
+      : ([[t('factory.term.allUp'), C.faint]] satisfies Cell[])),
+    ...(outs.length
+      ? ([[`  [R ${t('factory.term.resume')}]`, C.warn, 'b']] satisfies Cell[])
+      : narrow
+        ? []
+        : ([[` · ${t('factory.term.carriesOn')}`, C.faint]] satisfies Cell[])),
+  ]
+  const sep: Cell = ['   ', C.dim]
+  return narrow
+    ? [
+        [...providerCells, sep, ...mergeCells, sep, ...releaseCells],
+        [...reviewCells, sep, ...backlogCells, sep, ...autoCells],
+      ]
+    : [waysCells, autoCells, backlogCells, mergeCells, releaseCells, reviewCells, providerCells]
+}
+// The list's keys (tui.factoryKeys), as many a line w wide as fit.
+export function legendKeys(w: number): Cell[][] {
   const keys: string[] = []
   for (const k of t('tui.factoryKeys').split(/ {2,}/))
     keys.length && width(`${keys.at(-1)}  ${k}`) <= w ? (keys[keys.length - 1] += `  ${k}`) : keys.push(k)
+  return keys.map((k): Cell[] => [[k, C.dim]])
+}
+// /factory's legend, a row a mark set (legend.ts): its marks in their roles' colours, what they mean wrapped at w under
+// the marks' column; then, with keys, the list's keys (legendKeys).
+export function factoryLegendLines(w: number, keys = true): Cell[][] {
+  const rows = factoryLegend(),
+    marksW = (r: (typeof rows)[number]) => width(r.marks.map((m) => `${m.glyph} `).join(''))
+  const mw = Math.max(...rows.map(marksW)) + 1,
+    room = Math.max(8, w - mw)
+  const wrap = (x: string) =>
+    x.split(' ').reduce<string[]>((ls, word) => {
+      const last = ls.at(-1)
+      if (last !== undefined && width(`${last} ${word}`) <= room) ls[ls.length - 1] = `${last} ${word}`
+      else ls.push(cut(word, room))
+      return ls
+    }, [])
   return [
-    ...rows.map((r): Cell[] => [
-      ...r.marks.map((m): Cell => [`${m.glyph} `, C[m.role]]),
-      [' '.repeat(mw - marksW(r)), C.dim],
-      [cut(r.text, Math.max(1, w - mw)), C.text],
-    ]),
-    [],
-    ...keys.map((k): Cell[] => [[k, C.dim]]),
+    ...rows.flatMap((r): Cell[][] =>
+      wrap(r.text).map((x, n): Cell[] => [
+        ...(n ? [] : r.marks.map((m): Cell => [`${m.glyph} `, C[m.role]])),
+        [' '.repeat(n ? mw : mw - marksW(r)), C.dim],
+        [x, C.text],
+      ]),
+    ),
+    ...(keys ? [[], ...legendKeys(w)] : []),
   ]
 }
