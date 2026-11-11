@@ -2006,6 +2006,9 @@ export const en = {
   'factory.rel.kind': 'release candidate',
   'factory.rel.joined': '{sha} · {n} run joined|{sha} · {n} runs joined',
   'factory.pool.dropInto': 'drop {key} here: last in the {project} queue',
+  'factory.pool.putIn': "Put in {project}'s queue",
+  'factory.pool.window':
+    "The tickets on the line now (dropped ones left out), by how they came; ↩ clarify: the tickets the gate sent back, in the line's journal",
   'factory.pool.title': 'Backlog · tracker',
   'factory.pool.open': '{n} open',
   'factory.pool.more': '+{n}',

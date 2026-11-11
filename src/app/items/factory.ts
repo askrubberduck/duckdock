@@ -87,3 +87,11 @@ export const lineMenu = (
     }),
   ]
 }
+
+// A backlog chip's menu (right-click, ⋯ on a phone): put it last in the queue of each project of its tracker that
+// does not have it on its line (the drop's, by keys).
+export const chipMenu = (
+  { key, projects }: { key: string; projects: FactoryProject[] },
+  { put }: { put: (p: FactoryProject) => void },
+): MenuItems =>
+  projects.map((p) => ({ label: t('factory.pool.putIn', { project: p.name }), title: key, act: () => put(p) }))

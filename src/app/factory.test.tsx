@@ -1187,7 +1187,11 @@ test('a backlog chip drops into its tracker’s queue at the line; another track
           .call(h, k, p)
           .then((r) => ({ ...r, items: [factoryItem(asProjectId('p2'), 'APP-7', 'queued', Date.now())] }))
       : k === 'factory.enqueue' || k === 'factory.rank'
-        ? Promise.resolve({ items: [], skipped: [] })
+        ? Promise.resolve({
+            items: [],
+            skipped: [],
+            notes: [{ key: 'ENG-301', note: 'ENG-301 waits at the gate; place not kept' }],
+          })
         : (mock.call as any)(h, k, p)
   )
   const m = await mount({ tickets: mockTickets(), call } as never)
@@ -1215,6 +1219,17 @@ test('a backlog chip drops into its tracker’s queue at the line; another track
   await act(async () => m.card('ENG-162')!.props.onDrop(ev(5))) // its top half: before it
   await m.settle()
   expect(sent).toEqual([['factory.enqueue', { project: 'p1', key: 'ENG-301', before: 'ENG-162' }]])
+  // the place it did not take: said (the result's notes, a notice)
+  expect(state.notices.at(-1)?.text).toBe('ENG-301 waits at the gate; place not kept')
+  // its menu (right-click, ⋯ on a phone): last in the queue of each project of its tracker
+  const wrap = m.find((e) => e.props.className === 'bkw')!
+  await act(async () => wrap.props.onContextMenu({ preventDefault() {}, clientX: 0, clientY: 0 }))
+  await m.settle()
+  const items = m.find((e) => e.type === Menu)!.props.items
+  expect(items.map((x: { label: string }) => x.label)).toEqual(["Put in demo's queue"])
+  sent.length = 0
+  await act(async () => items[0].act())
+  expect(sent).toEqual([['factory.enqueue', { project: 'p1', key: 'ENG-301', before: null }]])
   expect(m.card('ENG-162')!.props.className).not.toContain('drop-')
   // while it is dragged: a zone at the foot of the queued section for each project of its tracker (not APP-7's)
   expect(m.find((e) => e.props['data-drop'])).toBeUndefined() // no drag

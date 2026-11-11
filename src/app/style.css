@@ -5872,12 +5872,17 @@ html.phone .fac-stages-in.strip {
   stroke-width: 1.25;
 }
 .fac-relg > svg path.enter {
-  stroke-dasharray: 600;
+  stroke-dasharray: var(--len, 600);
   animation: fac-draw 700ms var(--ease) backwards;
 }
 @keyframes fac-draw {
   from {
-    stroke-dashoffset: 600;
+    stroke-dashoffset: var(--len, 600);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fac-relg > svg path.enter {
+    animation: none;
   }
 }
 .fac-relrow {

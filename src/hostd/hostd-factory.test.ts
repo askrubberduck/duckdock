@@ -8,6 +8,7 @@ import {
   type FactoryItem,
   type Project,
   queueOf,
+  type Result,
   type Session,
   type SessionEvent,
   type SettingsView,
@@ -567,4 +568,30 @@ test('enqueue before a queued key places it there; a key not queued is refused f
   // before null: last
   await enqueue('ENG-6', undefined, undefined, { before: null })
   expect((await order()).at(-1)).toBe('ENG-6')
+}, 30_000)
+
+// DD-138: the key to go before checked again at the placement (the ticket's read awaited between): gone from the queue
+// meanwhile (claimed), the ticket goes last and the result says so; one that waits at the gate keeps no place, said so.
+test('enqueue before: its key claimed during the read, last and said so; one waiting at the gate, said so', async () => {
+  const { c, p, enqueue, item, list, tk } = await line('hang', { wip: 1 })
+  await c.call('factory.halt', { project: p.id, on: true })
+  for (const k of ['ENG-1', 'ENG-2']) await enqueue(k)
+  tk.put('ENG-3')
+  tk.onGet = async (k) => {
+    if (k !== 'ENG-3') return
+    await c.call('factory.halt', { project: p.id, on: false }) // ENG-1, the queue's first, is claimed meanwhile
+    await until(async () => ((await item('ENG-1')).state !== 'queued' ? true : null), 10_000, 'ENG-1 claimed')
+  }
+  const r = await c.call<Result<'factory.enqueue'>>('factory.enqueue', { project: p.id, key: 'ENG-3', before: 'ENG-1' })
+  tk.onGet = null
+  expect(r.notes).toEqual([{ key: 'ENG-3', note: 'ENG-1 is no longer queued: ENG-3 went last' }])
+  const queued = queueOf((await list()).items, (x) => x.createdAt).map((x) => x.key)
+  expect(queued.at(-1)).toBe('ENG-3')
+  // a ticket not ready: it waits at the gate, no place in the queue
+  tk.put('ENG-4', 'no kind here', { kind: null })
+  const g = await c.call<Result<'factory.enqueue'>>('factory.enqueue', { project: p.id, key: 'ENG-4', before: 'ENG-2' })
+  expect([g.items[0]!.state, g.notes]).toEqual([
+    'proposed',
+    [{ key: 'ENG-4', note: 'ENG-4 waits at the gate; place not kept' }],
+  ])
 }, 30_000)

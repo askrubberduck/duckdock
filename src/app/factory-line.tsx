@@ -52,7 +52,7 @@ import {
   type FactoryProject,
 } from './factory-parts.tsx'
 import { Path } from './factory-path.tsx'
-import { backlogPool, chipOf, originOf } from './factory-pool.tsx'
+import { backlogPool, chipOf, enqueueAt, fitting } from './factory-pool.tsx'
 import { releaseGroup } from './factory-release.tsx'
 import type { Enqueue, FactoryView, Lists, SetUp } from './factory.tsx'
 import { Pips } from './lane.tsx'
@@ -255,7 +255,7 @@ export const lineRow = (
     dragged = drag.startsWith(pk) ? drag.slice(pk.length) : '',
     // a backlog chip: into a queue of a project of its tracker, its ticket not on this one's line
     chip = chipOf(drag),
-    fits = !!chip && chip.origin === originOf(p) && !p.items.some((x) => x.key === chip.key && x.state !== 'dropped'),
+    fits = !!chip && fitting([p], chip.origin, chip.key).length > 0,
     target = queued && ((!!dragged && dragged !== i.key) || fits),
     line = target && over?.k === k ? (over.after ? 'drop-after' : 'drop-before') : undefined,
     s = standing(i, p.items, p.config),
@@ -321,11 +321,9 @@ export const lineRow = (
           const r = e.currentTarget.getBoundingClientRect(),
             qs = queueIn(p.items, p.id).filter((x) => x.key !== dragged),
             before = e.clientY < r.top + r.height / 2 ? i.key : (qs[qs.indexOf(i) + 1]?.key ?? null)
-          void act(
-            chip
-              ? client.call(p.host, 'factory.enqueue', { project: p.id, key: chip.key, before })
-              : client.call(p.host, 'factory.rank', { project: p.id, key: dragged, before }),
-          )
+          void (chip
+            ? enqueueAt(client, act, p, chip.key, before)
+            : act(client.call(p.host, 'factory.rank', { project: p.id, key: dragged, before })))
         }}
         onMouseDown={(e) => e.button === 2 && e.preventDefault()}
         onContextMenu={(e) => (e.preventDefault(), setCtx({ at: { x: e.clientX, y: e.clientY }, items: items(), k }))}
@@ -714,27 +712,25 @@ export const factoryLine = (m: LineModel, a: LineActions) => {
 function dropZones({ drag, over, projects, client }: LineModel, { setDrag, setOver, act }: LineActions) {
   const chip = chipOf(drag)
   if (!chip) return null
-  return projects
-    .filter((p) => originOf(p) === chip.origin && !p.items.some((x) => x.key === chip.key && x.state !== 'dropped'))
-    .map((p) => {
-      const k = `zone:${p.host}/${p.id}`
-      return (
-        <div
-          key={k}
-          className={`fac-drop${over?.k === k ? ' over' : ''}`}
-          data-drop={p.id}
-          onDragOver={(e) => (e.preventDefault(), over?.k !== k && setOver({ k, after: true }))}
-          onDragLeave={() => over?.k === k && setOver(null)}
-          onDrop={(e) => {
-            e.preventDefault()
-            ;(setDrag(''), setOver(null))
-            void act(client.call(p.host, 'factory.enqueue', { project: p.id, key: chip.key, before: null }))
-          }}
-        >
-          {t('factory.pool.dropInto', { key: chip.key, project: p.name })}
-        </div>
-      )
-    })
+  return fitting(projects, chip.origin, chip.key).map((p) => {
+    const k = `zone:${p.host}/${p.id}`
+    return (
+      <div
+        key={k}
+        className={`fac-drop${over?.k === k ? ' over' : ''}`}
+        data-drop={p.id}
+        onDragOver={(e) => (e.preventDefault(), over?.k !== k && setOver({ k, after: true }))}
+        onDragLeave={(e) => over?.k === k && !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(null)}
+        onDrop={(e) => {
+          e.preventDefault()
+          ;(setDrag(''), setOver(null))
+          void enqueueAt(client, act, p, chip.key, null)
+        }}
+      >
+        {t('factory.pool.dropInto', { key: chip.key, project: p.name })}
+      </div>
+    )
+  })
 }
 
 // A done shelf's line (shelfLine): its key, what it put out, how it ended; a click its inspector, its acts (a held

@@ -26,6 +26,7 @@ import {
   type TrackerArgs,
   type TrackerOp,
   reviewerNames,
+  placeNote,
   queueOf,
   rerank,
   type ProjectId,
@@ -861,13 +862,29 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const out = v.children?.length
           ? await split(proj.id, v, p, pick)
           : { items: [put(proj.id, key, v, p, pick)], skipped: [] }
-        // each one that went to the queue, in order, before it, or last (one transaction a move, as factory.rank's)
-        if (before !== undefined)
-          for (const i of out.items.filter((x) => x.state === 'queued' && !x.blocked && x.key !== before)) {
-            const ranks = rerank(queue(), i.key, before)
-            if (ranks) raw.transaction(() => ranks.forEach((x) => store.setRank(proj.id, x.key, x.rank)))()
+        if (before === undefined) return out
+        // each one that went to the queue, in order, before it, or last (one transaction a move, as factory.rank's);
+        // before checked again here, no await between (read and split awaited): gone from the queue, last, said so.
+        // One at the gate or on its blockers has no place in the queue: said so too.
+        const notes: { key: string; note: string }[] = []
+        for (const i of out.items) {
+          const r = must(proj.id, i.key)
+          if (r.state !== 'queued' || r.blocked) {
+            notes.push({ key: r.key, note: placeNote(r.key, r.blocked ? 'blocked' : 'gate') })
+            continue
           }
-        return before !== undefined ? { ...out, items: out.items.map((i) => mods().view(must(proj.id, i.key))) } : out
+          if (r.key === before) continue
+          const q = queue(),
+            here = before === null || q.some((x) => x.key === before)
+          if (!here) notes.push({ key: r.key, note: placeNote(r.key, 'gone', before) })
+          const ranks = rerank(q, r.key, here ? before : null)
+          if (ranks) raw.transaction(() => ranks.forEach((x) => store.setRank(proj.id, x.key, x.rank)))()
+        }
+        return {
+          ...out,
+          items: out.items.map((i) => mods().view(must(proj.id, i.key))),
+          ...(notes.length && { notes }),
+        }
       },
       // The readiness card (protocol.ts factory.ready): each row's facts as readOf and put check them, from the ticket now.
       // E1 and E8 are facts too: an unread ticket is a row with them alone; no [factory]: the line shows the defaults.

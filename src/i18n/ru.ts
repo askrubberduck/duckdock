@@ -2020,6 +2020,9 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.rel.kind': 'кандидат в релиз',
   'factory.rel.joined': '{sha} · {n} прогон|{sha} · {n} прогона|{sha} · {n} прогонов',
   'factory.pool.dropInto': 'брось {key} сюда: последним в очередь {project}',
+  'factory.pool.putIn': 'В очередь {project}',
+  'factory.pool.window':
+    'Билеты на линии сейчас (снятые не считаются), по тому, откуда пришли; ↩ уточнить: билеты, которые гейт вернул, по журналу линии',
   'factory.pool.title': 'Бэклог · трекер',
   'factory.pool.open': 'открыто {n}',
   'factory.pool.more': '+{n}',

@@ -2,19 +2,33 @@
 // Factory › Line: a project's release candidate as a card in the held section (factory-motion/2-line.html .relrow):
 // its tag, its sha and the runs it joins, R1–R5 as stations, what it waits for, a stamp at the right; its joined runs'
 // cards under it, a line from each one's last station converging into the stamp. A click or Enter opens its inspector.
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { candidateFacts, candidateOf, factGlyph, HUMAN_FACTS, releaseLine, short } from '../client/lane.ts'
 import { ageOf, STAMP_MS } from '../client/motion.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
+import { reduced } from './prefs.ts'
 
 // The lines from each joined card's last station into the stamp: right to the group's edge, then into the card's
-// middle; measured after layout, in the group (the svg's parent). fresh: a run's that just joined draws in.
+// middle; measured after layout, in the group (the svg's parent), again as it resizes. fresh: a run's that just joined
+// draws in, its dash its path's length (none with reduced motion).
 function Converge({ fresh }: { fresh: (n: number) => boolean }) {
   const ref = useRef<SVGSVGElement>(null)
-  const [paths, setPaths] = useState<string[]>([])
+  const [paths, setPaths] = useState<string[]>([]),
+    [, resized] = useState(0)
+  useEffect(() => {
+    const g = ref.current?.parentElement
+    if (!g || typeof ResizeObserver === 'undefined') return
+    const o = new ResizeObserver(() => resized((n) => n + 1))
+    o.observe(g)
+    return () => o.disconnect()
+  }, [])
+  useLayoutEffect(() => {
+    for (const el of ref.current?.querySelectorAll<SVGPathElement>('path.enter') ?? [])
+      el.style.setProperty('--len', String(el.getTotalLength()))
+  })
   useLayoutEffect(() => {
     const g = ref.current?.parentElement
     if (!g) return
@@ -45,7 +59,7 @@ function Converge({ fresh }: { fresh: (n: number) => boolean }) {
         <path
           key={n}
           d={d}
-          className={fresh(n) ? 'enter' : undefined}
+          className={fresh(n) && !reduced() ? 'enter' : undefined}
         />
       ))}
     </svg>

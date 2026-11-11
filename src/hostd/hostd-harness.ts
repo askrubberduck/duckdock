@@ -516,6 +516,8 @@ export async function tracker(c: Client) {
     strict: false,
     create: null as null | ((items: TicketDraft[]) => unknown),
     write: null as null | ((op: string, args: TrackerArgs) => unknown),
+    // a ticket read held till it resolves: the test's hand between hostd's ask and the tracker's answer
+    onGet: null as null | ((key: string) => Promise<unknown>),
     put(key: string, body = 'x', o: TicketOpts = {}) {
       const rel = (xs?: (string | Partial<Ticket>)[]) =>
         xs?.map((x) => (typeof x === 'string' ? ticketOf(x) : ticketOf(x.key!, x)))
@@ -559,7 +561,10 @@ export async function tracker(c: Client) {
             : a.op === 'create' && tk.create
               ? tk.create(a.args.items!)
               : null)
-    void c.call('tracker.answer', { id: a.id, ...(error ? { error } : { result }) }).catch(() => {}) // a hostd stopped meanwhile
+    const answer = () =>
+      void c.call('tracker.answer', { id: a.id, ...(error ? { error } : { result }) }).catch(() => {}) // a hostd stopped meanwhile
+    if (a.op === 'get' && tk.onGet) void tk.onGet(a.args.key!).then(answer, answer)
+    else answer()
   })
   await c.call('tracker.offer', { on: true })
   return tk

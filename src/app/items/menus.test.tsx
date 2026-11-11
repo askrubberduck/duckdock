@@ -9,7 +9,7 @@ import { asProjectId } from '../../ids.ts'
 import { projectsOf } from '../factory-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
-import { lineMenu, type LineMenuActions } from './factory.ts'
+import { chipMenu, lineMenu, type LineMenuActions } from './factory.ts'
 import { sidebarMenus, type SidebarMenuDeps } from './sidebar.tsx'
 
 const labels = (items: MenuItems) => items.map((x) => x?.label ?? null)
@@ -173,4 +173,15 @@ test("the Line's menu: its acts by their keys, then a submenu a project with its
     remote.find((x) => x?.label === t('factory.watchModel'))!.disabled,
     labels(remote).includes(t('factory.settings')),
   ]).toEqual([true, false])
+})
+
+test("a backlog chip's menu: last in the queue of each project of its tracker", async () => {
+  const r = await mock.call('local', 'factory.list', {})
+  state.hosts = hosts
+  const ps = projectsOf([['local', r]], {}, {})
+  const put: string[] = []
+  const items = chipMenu({ key: 'ENG-301', projects: ps }, { put: (p) => void put.push(p.id) })
+  expect(labels(items)).toEqual(ps.map((p) => t('factory.pool.putIn', { project: p.name })))
+  items[0]!.act!()
+  expect(put).toEqual([ps[0]!.id])
 })

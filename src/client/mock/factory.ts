@@ -6,6 +6,8 @@ import {
   canMove,
   queueOf,
   mergeQueueOf,
+  placeNote,
+  type Result,
   rerank,
   classLimits,
   factoryOf,
@@ -621,33 +623,44 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
             (x) => x.createdAt,
           )
       if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
-      const place = (i: FactoryItem) => {
-        if (before === undefined || i.state !== 'queued' || i.blocked || i.key === before) return i
-        for (const x of rerank(queue(), i.key, before) ?? []) queue().find((y) => y.key === x.key)!.rank = x.rank
-        return i
+      // hostd's: at its place, before checked again; gone, last; one at the gate or blocked keeps none (notes)
+      const place = (i: FactoryItem): Result<'factory.enqueue'> => {
+        if (before === undefined || i.key === before) return { items: [i], skipped: [] }
+        if (i.state !== 'queued' || i.blocked)
+          return {
+            items: [i],
+            skipped: [],
+            notes: [{ key: i.key, note: placeNote(i.key, i.blocked ? 'blocked' : 'gate') }],
+          }
+        const here = before === null || queue().some((x) => x.key === before)
+        for (const x of rerank(queue(), i.key, here ? before : null) ?? [])
+          queue().find((y) => y.key === x.key)!.rank = x.rank
+        return {
+          items: [i],
+          skipped: [],
+          ...(!here && { notes: [{ key: i.key, note: placeNote(i.key, 'gone', before) }] }),
+        }
       }
       const v = mockView(p.key),
         open = v.children?.filter((x) => x.category === 'todo' || x.category === 'started')
       if (open) {
         // an epic: its open children, each as its own enqueue
         const items: FactoryItem[] = [],
-          skipped: { key: string; reason: string }[] = []
+          skipped: { key: string; reason: string }[] = [],
+          notes: { key: string; note: string }[] = []
         for (const x of open)
           try {
-            items.push(
-              ...cx
-                .call(host, 'factory.enqueue', { ...p, key: x.key })
-                .items.map((i) => Object.assign(i, { parent: i.parent ?? p.key })),
-            )
+            const r = cx.call(host, 'factory.enqueue', { ...p, key: x.key })
+            items.push(...r.items.map((i) => Object.assign(i, { parent: i.parent ?? p.key })))
+            notes.push(...(r.notes ?? []))
           } catch (e) {
             skipped.push({ key: x.key, reason: (e as Error).message })
           }
-        return { items, skipped }
+        return { items, skipped, ...(notes.length && { notes }) }
       }
       const old = fItems.find((i) => i.key === p.key)
       // at the gate: the human's go (hostd's put, gated)
-      if (old && GATE.includes(old.state))
-        return (fMove(old, 'queued', 'by the human', 'the human'), { items: [place(old)], skipped: [] })
+      if (old && GATE.includes(old.state)) return (fMove(old, 'queued', 'by the human', 'the human'), place(old))
       if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
       if (old?.report)
         throw new Error(
@@ -679,7 +692,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         by: 'the human',
         p: null,
       })
-      return { items: [place(i)], skipped: [] }
+      return place(i)
     },
     'factory.resolve': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
