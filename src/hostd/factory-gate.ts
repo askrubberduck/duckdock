@@ -26,6 +26,9 @@ import {
   type TrackerArgs,
   type TrackerOp,
   reviewerNames,
+  type PlaceNote,
+  queueOf,
+  rerank,
   type ProjectId,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
@@ -850,9 +853,38 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (!config(proj.id))
           throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`)
         const pick = p.agent ?? (p.model !== undefined ? (config(proj.id)!.agent ?? 'claude') : null) // the human's builder: over the kind's and the router's
-        const key = p.key.toUpperCase()
+        const key = p.key.toUpperCase(),
+          before = p.before === null ? null : p.before?.toUpperCase()
+        const queue = () => queueOf(store.queuedRanks(proj.id), (x) => x.created_at)
+        // before: a queued key of this project, checked first (nothing enqueued on a wrong one)
+        if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
         const v = await readTicket(proj.id, key)
-        return v.children?.length ? split(proj.id, v, p, pick) : { items: [put(proj.id, key, v, p, pick)], skipped: [] }
+        const out = v.children?.length
+          ? await split(proj.id, v, p, pick)
+          : { items: [put(proj.id, key, v, p, pick)], skipped: [] }
+        if (before === undefined) return out
+        // each one that went to the queue, in order, before it, or last (one transaction a move, as factory.rank's);
+        // before checked again here, no await between (read and split awaited): gone from the queue, last, said so.
+        // One at the gate or on its blockers has no place in the queue: said so too.
+        const notes: PlaceNote[] = []
+        for (const i of out.items) {
+          const r = must(proj.id, i.key)
+          if (r.state !== 'queued' || r.blocked) {
+            notes.push({ key: r.key, why: r.blocked ? 'blocked' : 'gate' })
+            continue
+          }
+          if (r.key === before) continue
+          const q = queue(),
+            here = before === null || q.some((x) => x.key === before)
+          if (!here && before) notes.push({ key: r.key, why: 'gone', before })
+          const ranks = rerank(q, r.key, here ? before : null)
+          if (ranks) raw.transaction(() => ranks.forEach((x) => store.setRank(proj.id, x.key, x.rank)))()
+        }
+        return {
+          ...out,
+          items: out.items.map((i) => mods().view(must(proj.id, i.key))),
+          ...(notes.length && { notes }),
+        }
       },
       // The readiness card (protocol.ts factory.ready): each row's facts as readOf and put check them, from the ticket now.
       // E1 and E8 are facts too: an unread ticket is a row with them alone; no [factory]: the line shows the defaults.

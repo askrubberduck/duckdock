@@ -66,6 +66,29 @@ test("the mock's factory.rank orders a project's queue (queued, not blocked), as
   )
 })
 
+test("DD-138: the mock's factory.enqueue before a queued key places it there; one not queued refused first, as hostd's", async () => {
+  const c = createMockClient(),
+    project = asProjectId('p1')
+  const order = async () =>
+    (await c.call('local', 'factory.list', { project })).items
+      .filter((i) => i.state === 'queued' && !i.blocked)
+      .sort((a, b) => a.rank - b.rank)
+      .map((i) => i.key)
+  expect(await order()).toEqual(['ENG-162'])
+  await expect(c.call('local', 'factory.enqueue', { project, key: 'ENG-142', before: 'ENG-165' })).rejects.toThrow(
+    'ENG-165 is not queued in this project', // blocked: no place in the queue
+  )
+  expect((await c.call('local', 'factory.list', { project })).items.some((i) => i.key === 'ENG-142')).toBe(false)
+  await c.call('local', 'factory.enqueue', { project, key: 'ENG-142', before: null }) // null: last (priority 2: else first)
+  expect(await order()).toEqual(['ENG-162', 'ENG-142'])
+  await c.call('local', 'factory.enqueue', { project, key: 'API-88', before: 'eng-142' }) // no priority: else last
+  expect(await order()).toEqual(['ENG-162', 'API-88', 'ENG-142'])
+  // one on its blockers keeps no place: said so, as hostd's notes
+  expect((await c.call('local', 'factory.enqueue', { project, key: 'ENG-151', before: 'ENG-162' })).notes).toEqual([
+    { key: 'ENG-151', why: 'blocked' },
+  ])
+})
+
 test("DD-131: the mock's factory.list carries the merge queue as hostd's: [factory.merge] projects' PRs, in order", async () => {
   const l = await createMockClient().call('local', 'factory.list', {})
   const prs = (p: string) => l.items.filter((i) => i.project === p && i.state === 'pr').map((i) => i.key)

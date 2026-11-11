@@ -58,12 +58,10 @@ export function useFlip(box: RefObject<HTMLElement | null>) {
       at = view.top - body.scrollTop,
       next = new Map<string, Row>(),
       chipsNow = new Map<string, Chip>()
-    for (const c of body.querySelectorAll<HTMLElement>('[data-backlog] .fac-blrow[data-key]')) {
+    // a chip under each project of its tracker: a drop into any of them grows from it
+    for (const c of body.querySelectorAll<HTMLElement>('.bk[data-backlog][data-key]')) {
       const r = c.getBoundingClientRect()
-      chipsNow.set(`${c.closest<HTMLElement>('[data-backlog]')!.dataset.backlog}/${c.dataset.key}`, {
-        left: r.left,
-        y: r.top,
-      })
+      for (const id of c.dataset.backlog!.split(' ')) chipsNow.set(`${id}/${c.dataset.key}`, { left: r.left, y: r.top })
     }
     for (const el of body.querySelectorAll<HTMLElement>('.fac-row[data-lane]')) {
       const rect = el.getBoundingClientRect()

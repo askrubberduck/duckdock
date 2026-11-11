@@ -120,7 +120,9 @@ export function Factory({
   useFlip(box)
   // Line: a held row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
   const [escaping, setEscaping] = useState({ k: '', why: '' })
-  const [drag, setDrag] = useState('') // Line: the queued row being dragged, its k
+  const [drag, setDrag] = useState('') // Line: what is dragged, a queued row's k or a backlog chip
+  const [over, setOver] = useState<{ k: string; after: boolean } | null>(null) // Line: the row a drag is over
+  const dragTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined) // Line: a chip's drag, set after dragstart
   const [ctx, setCtx] = useState<{ at: Anchor; items: MenuItems; k?: string } | null>(null) // Line: a row's acts, by right-click or ⋯ (k: the row's)
   const [insp, setInsp] = useState('') // Line: the inspector open, a row's k or a release's rel:<host>/<project>
   const connected = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
@@ -322,6 +324,8 @@ export function Factory({
     bare,
     escaping,
     drag,
+    over,
+    dragTimer,
     ctx,
     insp,
     shown,
@@ -345,6 +349,7 @@ export function Factory({
     setBare,
     setEscaping,
     setDrag,
+    setOver,
     setCtx,
     setInsp,
     act,

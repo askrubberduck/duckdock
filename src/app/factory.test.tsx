@@ -175,7 +175,6 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
       .filter((e) => e.props['data-lane'])
       .map((e) => `${e.props['data-key']}:${e.props['data-lane']}`)
   expect(rows()).toEqual([
-    'ENG-158:held', // the release candidate's run: joined under its row, before the lanes
     'ENG-161:needs',
     'ENG-163:needs',
     'FP-1:queued', // the gate's proposals under the rows that proposed them, across lanes (nestOf across, the TUI's)
@@ -188,6 +187,7 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
     'ENG-169:running',
     'ENG-162:queued',
     'ENG-165:blocked',
+    'ENG-158:held', // the release candidate's run: under its card, at the top of held
     'ENG-160:held',
   ])
   // done: on the shelf in the right column, the newest first; the ways in over it, the legend under it
@@ -682,20 +682,24 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
   expect(await m.inspAct('ENG-160')).not.toContain('Accept 7c41d0e2a9b8')
   await m.menu('ENG-159', 'Settle')
   expect(await m.menu('ENG-159')).not.toContain('Settle')
-  // the release row: the tag its candidate gets, R1–R5 by id, R5 (the human's sign-off) orange till signed; its runs
-  // joined under it, out of their lanes; the last tags, the tickets each shipped
+  // the release card in held: the tag its candidate gets, its stamp, R1–R5 as stations, R5 (the human's sign-off)
+  // orange till signed; its runs' cards under it, out of their lanes; the last tags on the shelf, the tickets each shipped
   const rel = () => m.find((e) => e.props['data-release'] !== undefined)!
-  expect(rel().props.className).toBe('fac-rel hu')
-  expect(html(rel())).toContain('◉ v0.4.13 candidate')
-  expect([...html(rel()).matchAll(/fac-fid">(R\d) /g)].map((x) => x[1])).toEqual(['R1', 'R2', 'R3', 'R4', 'R5'])
+  expect(rel().props.className).toBe('fac-relrow hu')
+  expect(html(rel())).toContain('<span class="stamp">◉ v0.4.13</span>')
+  expect(html(rel())).toContain('<span class="kind">release candidate</span>')
+  expect([...html(rel()).matchAll(/data-fact="(R\d)">/g)].map((x) => x[1])).toEqual(['R1', 'R2', 'R3', 'R4', 'R5'])
+  expect(html(rel())).toContain('<span class="fac-st cur hu" data-fact="R5">R5 ✋</span>')
   const joined = m.find((e) => e.props['data-joined'] !== undefined)!
   expect([joined.props.className, all(joined).some((e) => e.props['data-key'] === 'ENG-158')]).toEqual([
     'fac-q fac-relg',
     true,
   ])
-  expect(html(m.find((e) => e.props['data-tag'] === 'v0.4.12')!)).toContain('9c4e2a7f1b3d</span> · 1 ticket')
+  expect(html(m.find((e) => e.props['data-tag'] === 'v0.4.12')!)).toContain(
+    '● v0.4.12 tagged</span><span class="o">1 ticket · 9c4e2a7f1b3d',
+  )
   await m.press('Sign off release a81f3c9e5d2b')
-  expect(rel().props.className).toBe('fac-rel')
+  expect(rel().props.className).toBe('fac-relrow')
   expect(m.find((e) => e.type === 'button' && e.props.children === 'Sign off release a81f3c9e5d2b')).toBeUndefined()
   expect(html(m.card('ENG-158'))).toContain('release ready at a81f3c9e5d2b')
   expect(sent.filter(([k]) => k !== 'factory.metrics' && k !== 'factory.route')).toEqual([
@@ -815,19 +819,23 @@ test("the line in sections, a header each (name · rows · note); queued and blo
     'running 1',
     'queued · gate · queue 1', // ENG-162 alone: none to rerank
     'blocked 1 · waits on open blockers, holds no WIP place',
-    'held · pr · merge · window 1 · merge queue: demo: 1 ENG-160', // each project's queue, named; ENG-158 joined under the release row
+    'held · pr · merge · window 2 · merge queue: demo: 1 ENG-160', // each project's queue, named; ENG-158 under the release card, counted
   ]) // done: on the shelf, in the right column
   expect(html(m.find((e) => e.props['data-shelf'] !== undefined)!)).toContain('Done · kept · documents · releases · 2')
   expect(m.card('ENG-162')!.props.className).toContain('compact')
   expect(html(m.card('ENG-169'))).toContain('fac-sts') // a full row: its path
   expect(html(m.card('ENG-162'))).toContain('>queue · demo #1</span>') // a compact one keeps its stations
-  const bl = m.find((e) => e.props['data-backlog'] === 'p1')!
-  expect(html(bl).replace(/<[^>]+>/g, '|')).toContain('Backlog · 1 in the tracker · newest 1')
+  // the backlog: a pool at the top of the list, its tracker's open tickets not on the line as chips, how they came
+  const bl = m.find((e) => e.props['data-pool'] !== undefined)!
+  expect(html(bl).replace(/<[^>]+>/g, '|')).toMatch(/Backlog · tracker\|\|1 open\|/)
+  expect(html(bl)).toMatch(
+    /you queued → queue \d+ · intake → gate \d+<\/span><span>chat → gate \d+ · not ready \d+<\/span><span>↩ clarify \d+</,
+  )
   expect(
     all(bl)
       .filter((e) => e.type === 'button')
-      .map((e) => e.props['data-key']),
-  ).toEqual(['ENG-301']) // ENG-162 on the line
+      .map((e) => [e.props['data-key'], e.props.className, e.props.draggable]),
+  ).toEqual([['ENG-301', 'bk', true]]) // ENG-162 on the line
   await act(async () =>
     all(bl)
       .find((e) => e.type === 'button')!
@@ -882,7 +890,7 @@ test("the Line's frame: one list across two projects, the bar's numbers, the And
   const order = all(m.v.el)
     .filter((e) => e.props['data-release'] !== undefined || e.props['data-joined'] !== undefined)
     .map((e) => (e.props['data-release'] !== undefined ? 'release' : `joined:${e.props['data-joined']}`))
-  expect(order).toEqual(['release', 'joined:p1'])
+  expect(order).toEqual(['joined:p1', 'release']) // the group, its card first in it
   const queued = all(m.v.el).find(
     (e) => e.props.className === 'fac-lane' && all(e).some((x) => x.props['data-sec'] === 'queued'),
   )!
@@ -1156,4 +1164,165 @@ test("the strip's tail: the product deciding, the human's answer, settled with i
   expect(tail({ outcome: 'asked', verdict: null })).toBe('→ product…')
   expect(tail({ outcome: 'confirmed' })).toBe(`→ you «${t('factory.outcome.confirmed')}»`)
   expect(tail({})).toMatch(/^settled · go · /)
+})
+
+// DD-138: a backlog chip dragged into a queue of its tracker's project: the drop line over the half it is on, dropped
+// there (factory.enqueue before: this card, or the next one, or last); a project of another tracker takes none. A
+// queued card dragged: the same line, factory.rank.
+test('a backlog chip drops into its tracker’s queue at the line; another tracker’s queue takes none; a rerank shows the line', async () => {
+  const mock = createMockClient(),
+    was = state.hosts
+  state.hosts = mock.hosts().map((h) => ({
+    ...h,
+    projects: h.projects.map((p) =>
+      p.id === 'p1' ? { ...p, origin: 'o' } : p.id === 'p2' ? { ...p, origin: 'o2' } : p,
+    ),
+  }))
+  state.tickets.set('o', { fetchedAt: 0, tickets: [{ ...tk('ENG-301', 'next up', 'To Do', 'todo') }] })
+  const sent: [string, unknown][] = []
+  const call = (h: string, k: string, p: any) => (
+    (k === 'factory.enqueue' || k === 'factory.rank') && sent.push([k, p]),
+    k === 'factory.list' && h === 'server-1'
+      ? mock
+          .call(h, k, p)
+          .then((r) => ({ ...r, items: [factoryItem(asProjectId('p2'), 'APP-7', 'queued', Date.now())] }))
+      : k === 'factory.enqueue' || k === 'factory.rank'
+        ? Promise.resolve({
+            items: [],
+            skipped: [],
+            notes: [{ key: 'ENG-301', why: 'gate' }],
+          })
+        : (mock.call as any)(h, k, p)
+  )
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  const chip = () => m.find((e) => e.type === 'button' && e.props['data-key'] === 'ENG-301')!
+  const ev = (y: number) => ({
+    preventDefault() {
+      ev.prevented = true
+    },
+    clientY: y,
+    currentTarget: { getBoundingClientRect: () => ({ top: 0, height: 20 }), contains: () => false },
+    relatedTarget: null,
+    dataTransfer: { setData() {}, effectAllowed: '' },
+  })
+  ev.prevented = false
+  await act(async () => chip().props.onDragStart(ev(0)))
+  await act(async () => void (await Bun.sleep(5))) // its drag set after dragstart
+  await m.settle()
+  // over ENG-162's bottom half: the line after it; APP-7 (another tracker's project) takes no drop
+  await act(async () => m.card('ENG-162')!.props.onDragOver(ev(15)))
+  await m.settle()
+  expect(m.card('ENG-162')!.props.className).toContain('drop-after')
+  ev.prevented = false
+  m.card('APP-7')!.props.onDragOver(ev(5))
+  expect(ev.prevented).toBe(false)
+  await act(async () => m.card('ENG-162')!.props.onDrop(ev(5))) // its top half: before it
+  await m.settle()
+  expect(sent).toEqual([['factory.enqueue', { project: 'p1', key: 'ENG-301', before: 'ENG-162' }]])
+  // the place it did not take: said in the UI's words (the result's notes, a notice)
+  expect(state.notices.at(-1)?.text).toBe('ENG-301 waits at the gate; place not kept')
+  // its menu (right-click, ⋯ on a phone): last in the queue of each project of its tracker
+  const wrap = m.find((e) => e.props.className === 'bkw')!
+  await act(async () => wrap.props.onContextMenu({ preventDefault() {}, clientX: 0, clientY: 0 }))
+  await m.settle()
+  const items = m.find((e) => e.type === Menu)!.props.items
+  expect(items.map((x: { label: string }) => x.label)).toEqual(["Put in demo's queue"])
+  sent.length = 0
+  await act(async () => items[0].act())
+  expect(sent).toEqual([['factory.enqueue', { project: 'p1', key: 'ENG-301', before: null }]])
+  expect(m.card('ENG-162')!.props.className).not.toContain('drop-')
+  // while it is dragged: a zone at the foot of the queued section for each project of its tracker (not APP-7's)
+  expect(m.find((e) => e.props['data-drop'])).toBeUndefined() // no drag
+  await act(async () => chip().props.onDragStart(ev(0)))
+  await act(async () => void (await Bun.sleep(5)))
+  await m.settle()
+  expect(
+    all(m.v.el)
+      .filter((e) => e.props['data-drop'])
+      .map((e) => e.props['data-drop']),
+  ).toEqual(['p1'])
+  m.done()
+  // a project of its tracker with an empty queue: its zone takes it, last (before null)
+  state.hosts = state.hosts.map((h) => ({
+    ...h,
+    projects: h.projects.map((p) => (p.id === 'p2' ? { ...p, origin: 'o' } : p)),
+  }))
+  sent.length = 0
+  const call2 = (h: string, k: string, p: any) =>
+    k === 'factory.list' && h === 'server-1' ? mock.call(h, k, p).then((r) => ({ ...r, items: [] })) : call(h, k, p)
+  const e = await mount({ tickets: mockTickets(), call: call2 } as never)
+  const chip2 = () => e.find((x) => x.type === 'button' && x.props['data-key'] === 'ENG-301')!
+  await act(async () => chip2().props.onDragStart(ev(0)))
+  await act(async () => void (await Bun.sleep(5)))
+  await e.settle()
+  const zone = () => e.find((x) => x.props['data-drop'] === 'p2')!
+  expect(html(zone())).toContain('drop ENG-301 here: last in the app queue')
+  await act(async () => zone().props.onDragOver(ev(5)))
+  await e.settle()
+  expect(zone().props.className).toBe('fac-drop over')
+  await act(async () => zone().props.onDrop(ev(5)))
+  await e.settle()
+  expect(sent).toEqual([['factory.enqueue', { project: 'p2', key: 'ENG-301', before: null }]])
+  expect(e.find((x) => x.props['data-drop'])).toBeUndefined() // the drag over
+  state.tickets.delete('o')
+  state.hosts = was
+  e.done()
+})
+
+// DD-138: a queued card dragged within its project's queue: over a card's top half the line before it, its bottom half
+// after it; dropped, factory.rank before that card, or before the next one (null: last).
+test('a rerank: the drop line by half, factory.rank before the card or the next one', async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const sent: [string, unknown][] = []
+  const p1 = asProjectId('p1'),
+    at = Date.now()
+  const call = (h: string, k: string, p: any) =>
+    k === 'factory.rank'
+      ? (sent.push([k, p]), Promise.resolve({}))
+      : k === 'factory.list' && h === 'local'
+        ? mock.call(h, k, p).then((r) => ({
+            ...r,
+            items: [
+              ...r.items.filter((i) => i.state !== 'queued' || i.blocked),
+              factoryItem(p1, 'ENG-171', 'queued', at, { rank: 1 }),
+              factoryItem(p1, 'ENG-172', 'queued', at, { rank: 2 }),
+              factoryItem(p1, 'ENG-173', 'queued', at, { rank: 3 }),
+            ],
+          }))
+        : (mock.call as any)(h, k, p)
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  const ev = (y: number) => ({
+    preventDefault() {},
+    clientY: y,
+    currentTarget: { getBoundingClientRect: () => ({ top: 0, height: 20 }), contains: () => false },
+    relatedTarget: null,
+    dataTransfer: { setData() {}, effectAllowed: '' },
+  })
+  await act(async () => m.card('ENG-173')!.props.onDragStart(ev(0)))
+  await act(async () => void (await Bun.sleep(5)))
+  await m.settle()
+  expect(m.card('ENG-173')!.props.className).toContain('dragging')
+  expect(m.card('ENG-171')!.props.className).toContain('drop-ok') // a place it can go
+  await act(async () => m.card('ENG-171')!.props.onDragOver(ev(5)))
+  await m.settle()
+  expect(m.card('ENG-171')!.props.className).toContain('drop-before')
+  await act(async () => m.card('ENG-171')!.props.onDragOver(ev(15)))
+  await m.settle()
+  expect(m.card('ENG-171')!.props.className).toContain('drop-after')
+  await act(async () => m.card('ENG-171')!.props.onDrop(ev(15))) // its bottom half: before the next one
+  await act(async () => m.card('ENG-173')!.props.onDragStart(ev(0)))
+  await act(async () => void (await Bun.sleep(5)))
+  await m.settle()
+  await act(async () => m.card('ENG-172')!.props.onDrop(ev(5))) // its top half: before it
+  await act(async () => m.card('ENG-171')!.props.onDragStart(ev(0)))
+  await act(async () => void (await Bun.sleep(5)))
+  await m.settle()
+  await act(async () => m.card('ENG-173')!.props.onDrop(ev(15))) // the last one's bottom half: last
+  expect(sent).toEqual([
+    ['factory.rank', { project: 'p1', key: 'ENG-173', before: 'ENG-172' }],
+    ['factory.rank', { project: 'p1', key: 'ENG-173', before: 'ENG-172' }],
+    ['factory.rank', { project: 'p1', key: 'ENG-171', before: null }],
+  ])
+  m.done()
 })
