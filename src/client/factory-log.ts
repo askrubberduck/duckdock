@@ -27,10 +27,17 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
     if (r === 'question asked') return [[`? ${t('factory.journal.asked')}`, 'warn'], ...tail('')]
     if ((m = /^question (answered|declined) after (\d+)m$/.exec(r)))
       return [[t(`factory.journal.${m[1] as 'answered' | 'declined'}`, { m: m[2]! }), 'dim'], ...tail('')]
-    if (l.from === 'pr' && l.to === 'pr' && (m = /^waits for ([\s\S]*)$|^(?:waits|failed): ([\s\S]*)$/.exec(r)))
+    // a merge wait (factory-release mergeStep): its fact, gh's merge failed, or its facts unread (a ticket, reviews)
+    if (l.from === 'pr' && l.to === 'pr' && (m = /^waits for ([\s\S]*)$|^(failed|waits): ([\s\S]*)$/.exec(r)))
       return m[1] !== undefined
         ? [[`${WAIT_GLYPH} ${t('factory.journal.waitsFor', { what: m[1] })}`, 'warn'], ...tail('')]
-        : [[`${WAIT_GLYPH} ${t('factory.journal.mergeFailed')}`, 'warn'], ...tail(m[2]!)]
+        : [
+            [
+              `${WAIT_GLYPH} ${t(m[2] === 'failed' ? 'factory.journal.mergeFailed' : 'factory.journal.mergeWaits')}`,
+              'warn',
+            ],
+            ...tail(m[3]!),
+          ]
     if ((m = /^released in (\S+)/.exec(r)))
       return [[`● ${t('factory.journal.released', { tag: m[1]! })}`, 'gh-done'], ...tail('')]
     const sha =
@@ -93,6 +100,8 @@ export function eventLine(e: FactoryEvent): Line {
       }
       case 'signed':
         return [[t('factory.journal.signed', { sha: x.slice(0, 12) }), 'text']]
+      case 'signed-other':
+        return [[t('factory.journal.signedOther', { sha: x.slice(0, 12) }), 'warn']]
       case 'probe':
         return [[`┆ ${t('factory.journal.probe', { who: x })}`, 'warn']]
       case 'back':
@@ -104,6 +113,9 @@ export function eventLine(e: FactoryEvent): Line {
   })()
   return { at: e.ts, key: '', segs }
 }
-// A journal's rows and events as lines, oldest first (the app and the TUI both read it so).
-export const journal = (log: FactoryLog[], events: FactoryEvent[]): Line[] =>
-  [...log.map(logLine), ...events.map(eventLine)].sort((a, b) => a.at - b.at)
+// A journal's rows and events as lines, oldest first (the app and the TUI both read it so); id: the row's own, a key.
+export const journal = (log: FactoryLog[], events: FactoryEvent[]): (Line & { id: string })[] =>
+  [
+    ...log.map((l) => ({ ...logLine(l), id: `${l.key}/${l.run}/${l.ts}/${l.to}/${l.reason ?? ''}` })),
+    ...events.map((e) => ({ ...eventLine(e), id: `${e.project}/${e.ts}/${e.what}/${e.text ?? ''}` })),
+  ].sort((a, b) => a.at - b.at)

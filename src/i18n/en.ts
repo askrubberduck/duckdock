@@ -2182,6 +2182,8 @@ export const en = {
   'factory.journal.resume': 'line runs again',
   'factory.journal.candidate': 'candidate at {sha}',
   'factory.journal.waitsFor': 'waits for {what}',
+  'factory.journal.mergeWaits': 'merge waits · its facts unread',
+  'factory.journal.signedOther': 'you signed {sha} off, not the candidate',
   'factory.journal.mergeFailed': 'merge waits · gh failed',
   'factory.journal.signed': 'you signed {sha} off',
   'factory.journal.probe': 'probe {who}: still out',

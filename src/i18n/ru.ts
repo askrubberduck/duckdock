@@ -2196,6 +2196,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.journal.resume': 'линия снова идёт',
   'factory.journal.candidate': 'кандидат на {sha}',
   'factory.journal.waitsFor': 'ждёт {what}',
+  'factory.journal.mergeWaits': 'слияние ждёт · факты не прочитаны',
+  'factory.journal.signedOther': 'ты подписал {sha}, но это не кандидат',
   'factory.journal.mergeFailed': 'слияние ждёт · gh не смог',
   'factory.journal.signed': 'ты подписал {sha}',
   'factory.journal.probe': 'проба {who}: всё ещё недоступен',

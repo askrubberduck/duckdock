@@ -111,9 +111,9 @@ test("signoff: waits for the human's sign-off on the candidate (R5), a wrong sha
   // the journal's: one candidate, each sign-off, a wait once a change (never once a poll, nor once an item)
   const ev = (await list()).events
   expect(ev.filter((e) => e.what === 'candidate').map((e) => e.text)).toEqual([at])
-  expect(ev.filter((e) => e.what === 'signed').map((e) => [e.text, e.by])).toEqual([
-    ['0000000', 'the human'],
-    [at, 'the human'],
+  expect(ev.filter((e) => e.what.startsWith('signed')).map((e) => [e.what, e.text, e.by])).toEqual([
+    ['signed-other', '0000000', 'the human'],
+    ['signed', at, 'the human'],
   ])
   const waits = ev.filter((e) => e.what === 'wait').map((e) => e.text)
   expect(waits[0]).toBe(`waits for R5 (the human's sign-off on ${at})`)

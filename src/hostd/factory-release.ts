@@ -566,11 +566,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     setWait(r, wait)
   }
+  // A merge wait's code: its fact (M1–M9), or a failure's kind (failed, waits:); else its text (the merge queue's).
+  const waitCode = (w: string | null) => w && (/^waits for (M\d+)/.exec(w)?.[1] ?? /^(failed|waits):/.exec(w)?.[1] ?? w)
   const setWait = (r: ItemRow, wait: string | null) => {
     const now = get(r.project, r.key)
     if (!cx.down && now?.state === 'pr' && now.run === r.run && now.merge_wait !== wait) {
       store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
-      if (wait) log(r, 'pr', 'pr', wait) // a note: the journal's
+      // a note of the journal's once its code changes: an error's text differs every poll
+      if (wait && waitCode(wait) !== waitCode(now.merge_wait)) log(r, 'pr', 'pr', wait)
       status(r.project, r.key)
     }
   }
@@ -632,7 +635,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const escaped = store.escapesSince(project, since).map((l) => runOf(l.key, l.run))
     const shown = included.filter((x) => 'release' in x && !x.release) // items, not earlier runs: a ticket each
     const say = (wait: string) => {
-      if (store.lastEvent(project, 'wait')?.text !== wait) store.putEvent(project, 'wait', wait) // once a change, not an item
+      if (store.candidateWait(project) !== wait) store.putEvent(project, 'wait', wait) // once a change, not an item
       const r5 = wait.startsWith('waits for R5') ? cand : undefined
       if (switches(project).awaiting !== r5) flip(project, { awaiting: r5 })
       for (const x of shown) {
@@ -809,7 +812,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       release_signoff(p: Params<'factory.release_signoff'>) {
         if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
         const signed = p.sha.trim().toLowerCase()
-        store.putEvent(p.project, 'signed', signed, 'the human')
+        const cand = switches(p.project).rel?.cand
+        store.putEvent(p.project, cand?.startsWith(signed) ? 'signed' : 'signed-other', signed, 'the human')
         flip(p.project, { signed, ...(switches(p.project).awaiting?.startsWith(signed) && { awaiting: undefined }) })
         setTimeout(prPoll)
         return {}

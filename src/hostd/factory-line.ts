@@ -867,7 +867,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             const next = probed(now, u, Date.now())
             if (!next) return clearOut(p.key)
             store.putOut({ ...now, ...next })
-            store.putEvent(now.project, 'probe', p.key)
+            if (store.providerEvent(p.key) !== 'probe') store.putEvent(now.project, 'probe', p.key) // the outage's first
             return hold({ ...now, ...next })
           })
           .catch(() => {})

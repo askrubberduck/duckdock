@@ -1366,9 +1366,11 @@ export interface FactoryLog {
 }
 // A project's or a provider's journal event, no item's (FactoryLog has those): the line halted (halt) and run again
 // (resume), by "the human"; a new release candidate (candidate, text: its short sha), the candidate's wait changed
-// (wait, text: the R1–R5 wait), the human's sign-off (signed, text: the sha); a probe found a provider still out
-// (probe, text: its key) and it came back (back, text: its key; by: "the human", null: a probe).
-export const FACTORY_EVENTS = ['halt', 'resume', 'candidate', 'wait', 'signed', 'probe', 'back'] as const
+// (wait, text: the R1–R5 wait), the human's sign-off (signed, text: the sha; signed-other: a sha not the candidate's,
+// which signs nothing); a provider's first probe of an outage found it still out (probe, text: its key) and it came
+// back (back, text: its key; by: "the human", null: a probe). A provider is the host's: its events go under the project
+// that first saw the outage (Out.project), and a host's clients show them all.
+const FACTORY_EVENTS = ['halt', 'resume', 'candidate', 'wait', 'signed', 'signed-other', 'probe', 'back'] as const
 export interface FactoryEvent {
   project: ProjectId
   ts: number

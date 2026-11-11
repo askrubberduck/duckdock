@@ -280,6 +280,30 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         by: null,
         p: null,
       })
+    // hostd's journal of what the demo starts with: its merge waits (setWait's notes), the candidate and its wait (cut)
+    for (const i of fItems)
+      if (i.mergeWait)
+        fLog.push({
+          project: i.project,
+          key: i.key,
+          run: i.run,
+          ts: at,
+          from: 'pr',
+          to: 'pr',
+          reason: i.mergeWait,
+          by: null,
+          p: null,
+        })
+    fEvents.push(
+      { project: asProjectId('p1'), ts: at, what: 'candidate', text: fCandidate.slice(0, 12), by: null },
+      {
+        project: asProjectId('p1'),
+        ts: at,
+        what: 'wait',
+        text: `waits for R5 (the human's sign-off on ${fCandidate.slice(0, 12)})`,
+        by: null,
+      },
+    )
     const dec = (
       o: Partial<FactoryDecision> & Pick<FactoryDecision, 'key' | 'subject' | 'outcome'>,
     ): FactoryDecision => ({
@@ -702,14 +726,17 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       return i
     },
     'factory.release_signoff': (host, p) => {
+      if (!H(host).projects.some((x) => x.id === p.project)) throw new Error(`no project ${p.project}`)
+      const signed = p.sha.trim().toLowerCase(),
+        cand = p.project === 'p1' && fCandidate.startsWith(signed)
       fEvents.push({
         project: p.project,
         ts: Date.now(),
-        what: 'signed',
-        text: p.sha.trim().toLowerCase(),
+        what: cand ? 'signed' : 'signed-other',
+        text: signed,
         by: 'the human',
       })
-      if (p.project === 'p1' && fCandidate.startsWith(p.sha)) {
+      if (cand) {
         fSigned = true
         for (const i of fItems)
           if (i.releaseWait?.startsWith('waits for R5')) i.releaseWait = `ready at ${fCandidate.slice(0, 12)}`

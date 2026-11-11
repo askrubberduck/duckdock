@@ -92,6 +92,12 @@ const CASES: [string, FactoryLog, string, string][] = [
     '⏸ ждёт M5 (checks pending)',
   ],
   [
+    'merge facts unread',
+    logRow(1, 12, 'pr', 'pr', 'waits: tracker: 503'),
+    '⏸ merge waits · its facts unread  tracker: 503',
+    '⏸ слияние ждёт · факты не прочитаны  tracker: 503',
+  ],
+  [
     'merge failed',
     logRow(1, 12, 'pr', 'pr', 'failed: gh: 502'),
     '⏸ merge waits · gh failed  gh: 502',
@@ -138,6 +144,12 @@ const EVENTS: [string, FactoryEvent, string, string][] = [
   ['wait', ev('wait', 'waits for R5 (sign-off)'), '⏸ waits for R5 (sign-off)', '⏸ ждёт R5 (sign-off)'],
   ['wait, its own text', ev('wait', 'recipe running on 0123'), '⏸ recipe running on 0123', '⏸ recipe running on 0123'],
   ['signed', ev('signed', sha, 'the human'), 'you signed 0123456789ab off', 'ты подписал 0123456789ab'],
+  [
+    'signed, not the candidate',
+    ev('signed-other', '0000000', 'the human'),
+    'you signed 0000000 off, not the candidate',
+    'ты подписал 0000000, но это не кандидат',
+  ],
   ['probe', ev('probe', 'claude:a1'), '┆ probe claude:a1: still out', '┆ проба claude:a1: всё ещё недоступен'],
   ['back by a probe', ev('back', 'claude:a1'), '● claude:a1 back', '● claude:a1 снова доступен'],
   [

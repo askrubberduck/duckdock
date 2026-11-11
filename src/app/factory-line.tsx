@@ -839,11 +839,11 @@ export const factoryLine = (
                   {journal(p.log, p.events)
                     .slice(-50)
                     .reverse()
-                    .map((w, n) => {
+                    .map((w) => {
                       // oldest first: the newest 50, newest first; a segment's role is its colour class
                       return (
                         <div
-                          key={`${w.at}/${w.key}/${n}`}
+                          key={w.id}
                           className="small mono"
                         >
                           <span className="dim">{fmtTime(w.at)}</span> {w.key}{' '}
