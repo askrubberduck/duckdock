@@ -12,6 +12,7 @@ import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { Chat } from './chat.tsx'
 import { html, mount } from './factory-harness.tsx'
+import { Inspect } from './factory-inspect.tsx'
 
 const evs = (...es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
@@ -145,14 +146,12 @@ test("an approval request: the chat's tool approval and Needs you's document and
   m.done()
 })
 
-test("the state pip and cost and turns: look.ts's glyph, role and words on the Line's queue row, the Gate and Needs you", async () => {
+test("the state, cost and turns: the Line's inspector (its head and its attempts · $), the Gate and Needs you", async () => {
   const m = await factory()
-  const card = html(m.card('ENG-161'))
-  expect(card).toContain('<span class="badge fac-state warn" data-state="waiting-human">! needs you</span>')
-  expect(card).toContain('<span class="spent">12 turns · $3.10</span>') // the queue row's $ column
-  expect(html(m.card('ENG-158'))).toContain(
-    '<span class="badge fac-state gh-label gh-done" data-state="merged">✓ merged</span>',
-  )
+  await m.inspAct('ENG-161') // the card's $ and its state moved into its inspector (DD-136)
+  const insp = html(m.find((e) => e.type === Inspect)!)
+  expect(insp).toMatch(/ENG-161 · code → needs you · /)
+  expect(insp).toContain('<span class="dim">attempts · $</span><span>2 attempts · 12/30 turns · $3.1 of $10</span>')
   await m.view('gate')
   expect(html(m.v.el)).toContain('data-state="proposed">◇ proposed</span>')
   await m.view('needs')

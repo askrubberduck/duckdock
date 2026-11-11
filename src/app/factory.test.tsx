@@ -14,7 +14,7 @@ import { OFF_LINE } from '../protocol.ts'
 import { Facts } from './factory-board.tsx'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
-import { Inspect } from './factory-inspect.tsx'
+import { Inspect, ReleaseInspect } from './factory-inspect.tsx'
 import { Legend, WaysIn } from './factory-parts.tsx'
 import type { FactoryCounts } from './factory.tsx'
 import { Menu } from './ui/menu.tsx'
@@ -34,7 +34,7 @@ test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
     'merged',
   ])
   expect(m.card('ENG-158')!.props['data-lane']).toBe('held')
-  expect(html(m.v.el)).toContain(`data-state="merged">✓ merged</span>`) // look.ts FACTORY_LOOK
+  expect(html(m.card('ENG-158'))).toContain('data-pips="') // line 2: its stage pips
   expect(html(m.v.el)).toContain('https://github.com/me/demo/pull/48')
   expect(html(m.v.el)).toContain('7d: held 1/2 [9–91%] · $2.10/kept · 1 in window') // a sample of two: as wide as it is
   expect(m.stateOf('ENG-157')).toBe('kept')
@@ -59,8 +59,7 @@ test('the line on the mock: rows by state; Drop a PR; halt all, resume each; a t
     label: 'Resume',
     hint: expect.stringMatching(/^you · \d\d:\d\d$/),
   })
-  const answer = all(m.card('ENG-161')).find((e) => e.type === 'button' && e.props.children === 'Answer')!
-  expect(answer.props.disabled).toBeFalsy()
+  expect(await m.inspAct('ENG-161')).toContain('Answer') // in its inspector
   await m.lineMenu('Resume all')
   expect(m.card('ENG-162')!.props.className).not.toContain('andon')
   expect(pill()).toEqual(['andon', 'line running'])
@@ -172,21 +171,21 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
   const m = await mount(client, { onCounts: (n) => counts.push(n), openTicket: (k) => opened.push(k) })
   const rows = () =>
     all(m.v.el)
-      .filter((e) => e.type === 'tr' && e.props['data-lane'])
+      .filter((e) => e.props['data-lane'])
       .map((e) => `${e.props['data-key']}:${e.props['data-lane']}`)
   expect(rows()).toEqual([
     'ENG-158:held', // the release candidate's run: joined under its row, before the lanes
     'ENG-161:needs',
     'ENG-163:needs',
+    'FP-1:queued', // the gate's proposals under the rows that proposed them, across lanes (nestOf across, the TUI's)
+    'FP-2:queued',
     'ENG-164:needs',
     'ENG-166:needs',
+    'FP-3:queued',
     'ENG-167:needs',
     'ENG-168:needs',
     'ENG-169:running',
     'ENG-162:queued',
-    'FP-1:queued',
-    'FP-2:queued',
-    'FP-3:queued',
     'ENG-165:blocked',
     'ENG-160:held',
   ])
@@ -200,13 +199,9 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
     /Ways in.*<b>\d+<\/b>agent.*<b>\d+<\/b>chat.*<b>\d+<\/b>tracker.*<b>\d+<\/b>you queued.*\d+ at the gate/,
   )
   expect(m.find((e) => e.props['data-legend-box'] !== undefined)).toBeDefined()
-  expect(html(m.card('ENG-169'))).toContain(' · ENG-150 Webhooks you can trust') // its epic, key and title
-  // the acts: the first one inline and ⋯; all of them in the row's menu, the ticket after them
-  expect(
-    all(m.find((e) => e.props.className === 'fac-rowacts', m.card('ENG-169')))
-      .filter((e) => e.type === 'button')
-      .map((e) => e.props.children),
-  ).toEqual(['Stop'])
+  expect(html(m.card('ENG-169'))).toContain('↳ ENG-150 Webhooks you can trust') // its epic, key and title
+  // the acts: in its inspector (a click on the card), the ticket and its chat after them; all of them in its menu
+  expect(await m.inspAct('ENG-169')).toEqual(['Stop', 'Class: light', 'Class: standard', 'Class: deep', 'Open ticket'])
   expect(await m.menu('ENG-169')).toEqual([
     'Stop',
     'Class: light',
@@ -215,16 +210,14 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
     'Inspect',
     'Open ticket',
   ])
-  // the title opens the ticket page; a proposal's, the gate
-  await act(async () =>
-    all(m.card('ENG-169'))
-      .find((e) => e.type === 'button' && e.props.className === 'fac-open')! // the key before it: its inspector
-      .props.onClick(),
-  )
+  // Open ticket: the ticket page; a proposal's, the gate
+  await m.inspAct('ENG-169', 'Open ticket')
   expect(opened).toEqual(['ENG-169'])
-  // Answer: ENG-161's Needs you entry under its row; Queue again there clears it here and in Needs you
+  // Answer, from its inspector: ENG-161's Needs you entry under its row, the inspector closed; Queue again there
+  // clears it here and in Needs you
   const before = counts.at(-1)!.needs
-  await m.press('Answer', m.card('ENG-161'))
+  await m.inspAct('ENG-161', 'Answer')
+  expect(m.find((e) => e.type === Inspect)).toBeUndefined()
   expect(m.find((e) => e.props['data-answer'] === 'ENG-161')).toBeDefined()
   await m.press(
     'Queue again',
@@ -430,7 +423,7 @@ test('links: a ticket put on from its epic keeps the epic as parent; a blocked r
   const m = await mount(client)
   const why = (k: string) =>
     renderToStaticMarkup(m.card(k))
-      .match(/<span class="fac-why ([a-z]*)">([^<]*)</)!
+      .match(/<div class="doing ([a-z]*)" title="[^"]*">([^<]*)</)!
       .slice(1)
       .join(' ')
   expect(why('ENG-165')).toBe('blocked ⛔ waits on ENG-160')
@@ -482,7 +475,7 @@ test("no initiative: the line's chip counts its runs with no epic and their $, a
   const p1 = new Set((await list('local')).items.filter((i) => i.project === 'p1').map((i) => i.key))
   const rows = () =>
     all(m.v.el)
-      .filter((e) => e.type === 'tr' && e.props['data-lane'] && p1.has(e.props['data-key']))
+      .filter((e) => e.props['data-lane'] && p1.has(e.props['data-key']))
       .map((e) => e.props['data-key'])
   expect(rows()).toContain('ENG-169')
   await m.lineMenu(`demo · local › ${item}`)
@@ -611,12 +604,12 @@ test('the line moves on a change, not on the first read (DD-130): a new step sta
   }
   let m = await mount(client)
   try {
-    expect(m.card('ENG-169')!.props.className).toBe('')
+    expect(m.card('ENG-169')!.props.className).toBe('fac-row')
     expect(html(m.card('ENG-169'))).not.toContain('enter')
     m.done()
     noteMotion('local', was, r)
     m = await mount(client)
-    expect(m.card('ENG-169')!.props.className).toBe('fac-flash')
+    expect(m.card('ENG-169')!.props.className).toBe('fac-row fac-flash')
     expect(html(m.card('ENG-169'))).toContain(
       '<span class="fac-st cur enter" data-crits="true" data-pass="true">Review',
     )
@@ -637,7 +630,7 @@ test('a reviewing item shows its latest verdict: the score, its reviewer, each c
   expect(html(m.card('ENG-169'))).toContain(
     '<span class="fac-st cur" data-crits="true" data-pass="true">Review <span class="fac-crit pass" title="the export writes the v1 CSV columns">✓</span><span class="fac-crit fail" title="the export runs under 1 s for 10k rows">✗</span>',
   )
-  expect(html(m.card('ENG-169'))).not.toContain('data-pips')
+  expect(html(m.card('ENG-169'))).toContain('data-pips="') // line 2
   // who reviews it, in its colour, and the seat's first that was out (DD-122); a build waiting at its provider: ⏸
   expect(html(m.card('ENG-169'))).toContain(
     '<span class="agent-glyph a-codex"> codex</span><span class="badge fac-halted">fallback · claude unavailable</span>',
@@ -685,11 +678,9 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
   expect(html(m.card('ENG-160'))).toContain('merge waits for M6 (the human&#x27;s accept on 7c41d0e2a9b8)')
   expect(html(m.card('ENG-160'))).toContain('<span class="fac-fact c" data-role="accent" title="M6">✋</span>') // the human's fact
   expect(html(m.card('ENG-158'))).toContain('release waits for R5 (the human&#x27;s sign-off on a81f3c9e5d2b)')
-  await m.press('Accept 7c41d0e2a9b8', m.card('ENG-160'))
+  await m.inspAct('ENG-160', 'Accept 7c41d0e2a9b8') // from its inspector
   expect(html(m.card('ENG-160'))).toContain('accepted at 7c41d0e2a9b8')
-  expect(all(m.card('ENG-160')).some((e) => e.type === 'button' && e.props.children === 'Accept 7c41d0e2a9b8')).toBe(
-    false,
-  )
+  expect(await m.inspAct('ENG-160')).not.toContain('Accept 7c41d0e2a9b8')
   await m.menu('ENG-159', 'Settle')
   expect(await m.menu('ENG-159')).not.toContain('Settle')
   // the release row: the tag its candidate gets, R1–R5 by id, R5 (the human's sign-off) orange till signed; its runs
@@ -700,7 +691,7 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
   expect([...html(rel()).matchAll(/fac-fid">(R\d) /g)].map((x) => x[1])).toEqual(['R1', 'R2', 'R3', 'R4', 'R5'])
   const joined = m.find((e) => e.props['data-joined'] !== undefined)!
   expect([joined.props.className, all(joined).some((e) => e.props['data-key'] === 'ENG-158')]).toEqual([
-    'fac-relg',
+    'fac-q fac-relg',
     true,
   ])
   expect(html(m.find((e) => e.props['data-tag'] === 'v0.4.12')!)).toContain('9c4e2a7f1b3d</span> · 1 ticket')
@@ -723,11 +714,7 @@ test("a row's key opens its inspector: ENG-160's merge waits on M6 ✋, its two 
   state.hosts = mock.hosts()
   const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
   expect(await m.menu('ENG-160')).toContain('Inspect')
-  await act(async () =>
-    m
-      .find((e) => e.props['data-inspect'] === 'local/p1/ENG-160')!
-      .props.onClick({ currentTarget: { getBoundingClientRect: () => ({ x: 0, y: 0 }) } }),
-  )
+  await act(async () => m.find((e) => e.props['data-inspect'] === 'local/p1/ENG-160')!.props.onClick({ target: {} }))
   await m.settle()
   expect(m.card('ENG-160')!.props.className).toContain('sel')
   const el = m.find((e) => e.type === Inspect)!
@@ -792,7 +779,7 @@ test("a row's class: its chip with its limits as the tip; the row's menu sets an
   state.hosts = mock.hosts()
   const m = await mount({ tickets: mockTickets(), call: mock.call } as never)
   const chip = () => html(m.card('ENG-162'))
-  expect(chip()).toContain('title="standard (default): up to $10 and 30 turns, 1 reviewer(s)">standard</span>')
+  expect(chip()).toContain('title="standard (default): up to $10 and 30 turns, 1 reviewer(s)">standard</span>') // line 2
   expect(await m.menu('ENG-162')).toEqual(expect.arrayContaining(['Class: light', 'Class: deep']))
   await m.menu('ENG-162', 'Class: deep')
   expect(chip()).toContain('title="deep (yours): up to $25 and 60 turns, 3 reviewer(s)">deep</span>')
@@ -817,7 +804,7 @@ test("the line in sections, a header each (name · rows · note); queued and blo
   const m = await mount({ tickets: mockTickets(), call: mock.call } as never, { openTicket: (k) => opened.push(k) })
   expect(
     all(m.v.el)
-      .filter((e) => e.type === 'tr' && e.props['data-sec'])
+      .filter((e) => e.props['data-sec'])
       .map((e) =>
         html(e)
           .replace(/<[^>]+>/g, ' ')
@@ -825,9 +812,9 @@ test("the line in sections, a header each (name · rows · note); queued and blo
           .trim(),
       ),
   ).toEqual([
-    'needs you 6',
+    'needs you 9', // the rows drawn there: FP-1..3 under the rows that proposed them, as the TUI counts
     'running 1',
-    'queued · gate · queue 4', // one of them queued, three at the gate: none to rerank
+    'queued · gate · queue 1', // ENG-162 alone: none to rerank
     'blocked 1 · waits on open blockers, holds no WIP place',
     'held · pr · merge · window 1 · merge queue: demo: 1 ENG-160', // each project's queue, named; ENG-158 joined under the release row
   ]) // done: on the shelf, in the right column
@@ -889,19 +876,23 @@ test("the Line's frame: one list across two projects, the bar's numbers, the And
       : mock.call(h, m as never, a as never)
   const m = await mount({ tickets: mockTickets(), call } as never)
   // one table of sections; the queued section holds both projects' rows, each row naming its project
-  expect(all(m.v.el).filter((e) => e.type === 'table' && all(e).some((x) => x.props['data-sec'])).length).toBe(1)
+  expect(
+    all(m.v.el).filter((e) => e.props.className === 'fac-q' && all(e).some((x) => x.props['data-sec'])).length,
+  ).toBe(1)
   // a release candidate's runs right under its project's release row
   const order = all(m.v.el)
     .filter((e) => e.props['data-release'] !== undefined || e.props['data-joined'] !== undefined)
     .map((e) => (e.props['data-release'] !== undefined ? 'release' : `joined:${e.props['data-joined']}`))
   expect(order).toEqual(['release', 'joined:p1'])
-  const queued = all(m.v.el).find((e) => e.type === 'tbody' && all(e).some((x) => x.props['data-sec'] === 'queued'))!
+  const queued = all(m.v.el).find(
+    (e) => e.props.className === 'fac-lane' && all(e).some((x) => x.props['data-sec'] === 'queued'),
+  )!
   const keys = all(queued)
-    .filter((e) => e.type === 'tr' && e.props['data-key'])
+    .filter((e) => e.props['data-key'] && e.props['data-lane'])
     .map((e) => e.props['data-key'])
   expect(keys).toEqual(expect.arrayContaining(['ENG-162', 'APP-7']))
-  expect(html(m.card('APP-7'))).toContain(' · app</span>')
-  expect(html(m.card('ENG-162'))).toContain(' · demo</span>')
+  expect(html(m.card('APP-7'))).toContain('<span>app · server-1</span>') // line 2: its project and host
+  expect(html(m.card('ENG-162'))).toContain('<span>demo · local</span>')
   // the bar: Line, the projects, WIP, $/result, fpy, autonomy, decided by, merged · kept, blocked and needs you lit
   const bar = html(m.v.el)
     .match(/<div class="fac-hdr">.*?<\/div>/)![0]
@@ -954,6 +945,97 @@ test("the Line's frame: one list across two projects, the bar's numbers, the And
     'Settle',
     undefined,
     'Inspect',
+  ])
+  m.done()
+})
+
+// DD-136: a row is a card (factory-motion/2-line.html .row): line 1 its key, kind and title, line 2 its pips, who builds
+// and inspects it, host, class and epic; the doing line under its stations; a click or Enter its inspector, fixed at the
+// top right, with its facts and its acts; the release row's inspector its R1–R5 and runs.
+test("a row is a card, its inspector its facts and acts; the release row's inspector R1–R5 and its runs", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const sent: [string, unknown][] = []
+  // ENG-160 (a PR, held) a follow-up of ENG-169 (reviewing, running): nested under it across lanes, as the TUI's
+  const call = (h: string, k: string, p: any) => (
+    k.startsWith('factory.') && !['factory.list', 'factory.metrics', 'factory.route'].includes(k) && sent.push([k, p]),
+    k === 'factory.list'
+      ? mock.call(h, k, p).then((r) => ({
+          ...r,
+          items: r.items.map((i) => (i.key === 'ENG-160' ? { ...i, spawnedFrom: 'ENG-169' } : i)),
+        }))
+      : (mock.call as any)(h, k, p)
+  )
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  const card = m.card('ENG-169')!
+  expect([card.type, card.props.className, card.props.role]).toEqual(['div', 'fac-row', 'group'])
+  const out = html(card)
+  expect(out).toMatch(
+    /<div class="t1"><span class="key">ENG-169<\/span><span class="kind">code<\/span><button class="ttl" aria-haspopup="dialog" aria-expanded="false">/, // its title: the card's one button to its inspector
+  )
+  expect(out).toMatch(
+    /<div class="t2"><span class="pips"[^>]*data-pips="dddc----">.*?<\/span><span class="agent-glyph a-codex">◆codex<\/span><span>→ codex<\/span><span>demo · local<\/span><span>↳ ENG-150 Webhooks you can trust<\/span><\/div>/,
+  )
+  expect(html(m.card('ENG-162'))).toMatch(
+    /<span data-class="standard" title="standard \(default\)[^"]*">standard<\/span>/,
+  )
+  expect(out).toMatch(/<div class="doing " title="reviewers reading/) // under the stations, no column of its own
+  expect(html(m.card('ENG-161'))).toMatch(/^<div class="fac-row need[ "]/) // needs you: the card in the accent
+  expect(html(m.card('ENG-161'))).toContain('<div class="doing need"')
+  expect(html(m.card('ENG-165'))).toContain('<div class="doing blocked"')
+  // ENG-160 right under ENG-169, a child card, not in held
+  const keys = all(m.v.el)
+    .filter((e) => e.props['data-lane'])
+    .map((e) => e.props['data-key'])
+  expect(keys.slice(keys.indexOf('ENG-169'), keys.indexOf('ENG-169') + 2)).toEqual(['ENG-169', 'ENG-160'])
+  expect(m.card('ENG-160')!.props.className).toContain('child')
+  // its title's button opens its inspector, ringed; its head, why it exists and its facts
+  await act(async () =>
+    all(card)
+      .find((e) => e.type === 'button' && e.props.className === 'ttl')!
+      .props.onClick(),
+  )
+  await m.settle()
+  expect(m.card('ENG-169')!.props.className).toContain('sel')
+  const el = m.find((e) => e.type === Inspect)!
+  expect(el.props.acts.map((x: { label: string }) => x.label)).toContain('Stop')
+  let tree: ReactNode = null
+  function Probe() {
+    tree = Inspect(el.props)
+    return <text>i</text>
+  }
+  const s = await act(() => testRender(<Probe />, { width: 20, height: 2 }))
+  const insp = html(tree)
+  expect(insp).toContain('<button class="fac-insp-x mono" aria-label="Close">esc</button>')
+  expect(insp).toMatch(/<div class="mono dim small">ENG-169 · code → reviewing · [^<]+<\/div>/)
+  expect(insp).toContain('why it exists: ENG-150 Webhooks you can trust')
+  expect([...insp.matchAll(/<span class="dim">([^<]+)<\/span><span/g)].map((x) => x[1]).slice(0, 9)).toEqual([
+    'now',
+    'class',
+    'agent',
+    'inspector',
+    'reviewer', // its seat's fallback
+    'project · host',
+    'attempts · $',
+    'came from',
+    'acceptor',
+  ])
+  expect(insp).toContain('demo · local')
+  expect(insp).toMatch(
+    /<div class="fac-insp-acts" role="group" aria-label="acts" data-acts="true"><button class="sm">Stop<\/button>/,
+  ) // Stop is quiet: no act waits on it
+  s.renderer.destroy()
+  // the release row: a click opens its inspector, its R1–R5 and the runs it joins; Sign off from it
+  await act(async () => m.find((e) => e.props['data-release'] !== undefined)!.props.onClick({ target: {} }))
+  await m.settle()
+  const rel = m.find((e) => e.type === ReleaseInspect)!
+  const r = html(ReleaseInspect(rel.props))
+  expect([...r.matchAll(/<b>.<\/b><span>(R\d)<\/span>/g)].map((x) => x[1])).toEqual(['R1', 'R2', 'R3', 'R4', 'R5'])
+  expect(r).toMatch(/<span class="dim">ENG-158<\/span><span>[^<]+ · merged<\/span>/)
+  await act(async () => void rel.props.acts[0].act())
+  await m.settle()
+  expect(sent.filter(([k]) => k === 'factory.release_signoff')).toEqual([
+    ['factory.release_signoff', { project: 'p1', sha: 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19' }],
   ])
   m.done()
 })

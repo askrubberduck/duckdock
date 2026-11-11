@@ -259,10 +259,16 @@ export function hostBoard(
   )
 }
 
-// A project's release line: its candidate (the merged runs that join it, drawn under it in the lane table), the tag
-// it gets, R1–R5 from their wait, then what it waits for; R5 (the human's sign-off) orange, its button here. Under
-// it the last tags, the tickets each shipped.
-export function releaseRow(p: FactoryProject, client: Client, act: (p: Promise<unknown>) => Promise<void>) {
+// A project's release line: its candidate (the merged runs that join it, drawn under it), the tag it gets, R1–R5
+// from their wait, then what it waits for; R5 (the human's sign-off) orange, its button here. A click or Enter opens
+// its inspector (open), its title a button for the keyboard. Under it the last tags, the tickets each shipped.
+export function releaseRow(
+  p: FactoryProject,
+  client: Client,
+  act: (p: Promise<unknown>) => Promise<void>,
+  open: () => void,
+  on: boolean, // its inspector open
+) {
   const runs = candidateOf(p.items),
     rl = p.releases,
     tags = rl?.tags ?? []
@@ -277,8 +283,20 @@ export function releaseRow(p: FactoryProject, client: Client, act: (p: Promise<u
         <div
           className={`fac-rel${hu ? ' hu' : ''}`}
           data-release
+          role="group"
+          // its inspector's anchor: a press on the row while it is open closes it, it does not open it again
+          aria-haspopup="dialog"
+          aria-expanded={on}
+          onClick={(e) => !(e.target as Element).closest?.('button') && open()}
         >
-          <b>◉ {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}</b>
+          <button
+            className="fac-rel-open"
+            aria-haspopup="dialog"
+            aria-expanded={on}
+            onClick={open}
+          >
+            ◉ {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}
+          </button>
           <span className="mono dim">{sha ? short(sha) : ''}</span>
           <Facts
             facts={facts}

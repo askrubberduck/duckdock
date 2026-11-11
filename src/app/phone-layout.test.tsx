@@ -32,8 +32,9 @@ const SELECTORS = [
   '.wi-tacts',
   '.wi-tacts textarea',
   '.wi-tacts select',
-  '.fac-q td:nth-child(2)',
-  '.fac-q td:nth-child(4)',
+  '.fac-q .fac-row',
+  '.fac-q .fac-row .meta',
+  '.fac-q .fac-row .doing',
   '.fac-inbox',
   '.fac-inbox > *',
   '.fac-gatev',
@@ -238,7 +239,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   const b = (k: string, sel: string) => L[k]!.boxes[sel]!.filter((x) => x.display !== 'none') // display: none, as hidden
   // what the checks below measure is there to measure
   for (const [k, sel] of [
-    ['line', '.fac-q td:nth-child(2)'],
+    ['line', '.fac-q .fac-row'],
     ['needs', '.fac-inbox > *'],
     ['gate', '.fac-gatev'],
     ['decisions', '.fac-jr'],
@@ -279,8 +280,8 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     true,
     true,
   ])
-  // the line: each row's task and standing readable, not squeezed to nothing
-  for (const sel of ['.fac-q td:nth-child(2)', '.fac-q td:nth-child(4)'])
+  // the line: each card's task and what it does readable, not squeezed to nothing
+  for (const sel of ['.fac-q .fac-row .meta', '.fac-q .fac-row .doing'])
     for (const c of b('line', sel)) expect(c.w).toBeGreaterThan(200)
   // Needs you and the gate: list over detail; decisions: one track
   for (const [k, sel] of [
