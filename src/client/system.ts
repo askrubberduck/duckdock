@@ -10,9 +10,18 @@ function since(s: number) {
   return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`
 }
 
-// host.system as label/value rows, for the app's System section and the TUI's host popup.
-export function systemRows(s: HostSystem, now = Date.now()): [string, string][] {
+// host.system as label/value rows, for the app's System section and the TUI's host popup; panel (/factory's host
+// panel): its load a / b / c, its memory as what is available of it.
+export function systemRows(s: HostSystem, now = Date.now(), panel = false): [string, string][] {
   const used = s.memTotal - s.memAvailable
+  if (panel)
+    return systemRows(s, now).map(([k, v]): [string, string] =>
+      k === t('settings.sys.load')
+        ? [k, s.load.map((x) => x.toFixed(2)).join(' / ')]
+        : k === t('settings.sys.mem')
+          ? [t('factory.host.memory'), t('factory.host.available', { n: gb(s.memAvailable), of: gb(s.memTotal) })]
+          : [k, v],
+    )
   return [
     [t('settings.sys.host'), s.hostname],
     ...s.ips.map(({ iface, address }): [string, string] => [`IP · ${iface}`, address]),

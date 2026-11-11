@@ -10,7 +10,15 @@ import { state } from '../../client/store.ts'
 import { hotLine } from '../../client/system.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
-import type { DecideQuestion, FactoryDecision, FactoryItem, FactoryLog, HostSystem, Result } from '../../protocol.ts'
+import {
+  type DecideQuestion,
+  type FactoryDecision,
+  type FactoryItem,
+  type FactoryLog,
+  type HostSystem,
+  RECIPE_RUNNING,
+  type Result,
+} from '../../protocol.ts'
 import { connectedHosts, findProject } from '../nav.ts'
 import { live } from '../popup.tsx'
 import { viewsLab } from '../views-lab.ts'
@@ -856,7 +864,7 @@ test('/factory from 100 columns: the merged runs join the release line as git lo
     ).find((x) => x.id === 'box/p1/signoff')!.lines![1]!
   expect(txt(line('waits for R3 (dirty)'))).toBe('◉ Release candidate · R1 ✓ R2 ✓ R3 ✗ R4 · R5 ·  waits for R3 (dirty)')
   expect(line('waits for R3 (dirty)').find((x) => x !== 'spin' && x[0] === '✗')).toEqual(['✗', C.text, 'b'])
-  expect(txt(line('recipe running on a81f3c9e5d2b'))).toEndWith('R5 ✓  all facts hold · tag on the next tick')
+  expect(txt(line('recipe running on a81f3c9e5d2b'))).toEndWith('R5 ✓  all facts hold · tag on the next tick ⠋')
 })
 
 test('factoryHosts: a host on two lines, its slots and what runs there, then cpu and memory bars with their way and sparks; hot in warn', () => {
@@ -910,9 +918,9 @@ test('factoryHosts: a host on two lines, its slots and what runs there, then cpu
     () => undefined,
   ).map(txt)
   expect(panel[0]).toMatch(/^slots +host 1\/2 shared · p1 1\/1$/)
-  expect(panel).toContainEqual(expect.stringMatching(/^system +cpu · 8 cpus · 16\.0 GB · os$/))
-  expect(panel).toContainEqual(expect.stringMatching(/^load +12\.00 \/ 0\.00 \/ 0\.00 {2}\(1 \/ 5 \/ 15 min\)$/))
-  expect(panel).toContainEqual(expect.stringMatching(/^memory +8\.0 GB available of 16\.0$/))
+  expect(panel).toContainEqual(expect.stringMatching(/^CPU +8 × cpu$/))
+  expect(panel).toContainEqual(expect.stringMatching(/^load \(1 · 5 · 15 min\) +12\.00 \/ 0\.00 \/ 0\.00$/))
+  expect(panel).toContainEqual(expect.stringMatching(/^memory +8\.0 GB available of 16\.0 GB$/))
   expect(panel).toContainEqual(expect.stringMatching(/^cpu 2t +▅█ ↑$/))
   expect(panel).toContainEqual(expect.stringMatching(/^mem 2t +/))
   expect(panel).toContainEqual(
@@ -1099,24 +1107,34 @@ test('a flash lights its cell till its end; a decision types its bars in one aft
   })
   const s = { fast: [d('class', 1), d('injected', 2)], product: undefined }
   const at = (l: Cell[]) => l.flatMap((c) => (c !== 'spin' && c[2] === 'fill' ? [c[3]] : []))
-  expect(at(stageSegs(s, 120, 1000))).toEqual([1000, 1150])
+  expect(at(stageSegs(s, undefined, 120, 1000))).toEqual([1000, 1192, 1150, 1342]) // a bar's fifth cell after its four
   // each bar fills over 240 ms: · then its blocks
-  const bar = stageSegs(s, 120, 1000).find((c): c is Exclude<Cell, 'spin'> => c !== 'spin' && c[2] === 'fill')!
+  const bar = stageSegs(s, undefined, 120, 1000).find(
+    (c): c is Exclude<Cell, 'spin'> => c !== 'spin' && c[2] === 'fill',
+  )!
   expect(live([bar], 1100)).toBe(true)
   expect(live([bar], 1240)).toBe(false)
-  expect(at(stageSegs(s, 120))).toEqual([])
+  expect(at(stageSegs(s, undefined, 120))).toEqual([])
 })
 // DD-142: a decision's bar: 0.5–1 in five cells of eighth blocks, ┃ the 0.9 threshold between the fourth and the
 // fifth; ok at .9 and up, else warn; a shadow answer a ghost (▓ ░, ┆), faint.
 test('decisionBar: 0.5–1, the 0.9 threshold ┃, eighth blocks; a shadow a ghost', () => {
-  expect(txt(decisionBar(0.96, true))).toBe('████┃▋')
-  expect(decisionBar(0.96, true)[0]).toEqual(['████', C.ok])
-  expect(txt(decisionBar(0.75, true))).toBe('██▌·┃·')
-  expect(decisionBar(0.75, true)[0]).toEqual(['██▌', C.warn])
-  expect(txt(decisionBar(0.8, false))).toBe('▓▓▓·┆·')
-  expect(decisionBar(0.8, false)[0]).toEqual(['▓▓▓', C.faint])
-  expect(txt(decisionBar(0.4, true))).toBe('····┃·')
-  expect(decisionBar(0.96, true, 500)[0]).toEqual(['████', C.ok, 'fill', 500]) // it fills from then
+  expect(txt(decisionBar(0.96, true, 0.9))).toBe('████┃▋')
+  expect(decisionBar(0.96, true, 0.9)[0]).toEqual(['████', C.ok])
+  expect(txt(decisionBar(0.75, true, 0.9))).toBe('██▌·┃·')
+  expect(decisionBar(0.75, true, 0.9)[0]).toEqual(['██▌', C.warn])
+  expect(txt(decisionBar(0.8, false, 0.9))).toBe('▓▓▓·┆·')
+  expect(decisionBar(0.8, false, 0.9)[0]).toEqual(['▓▓▓', C.faint])
+  expect(txt(decisionBar(0.4, true, 0.9))).toBe('····┃·')
+  // the mark and the colour at the configured pass: .8 ┃ after the third cell, .85 ok there
+  expect(txt(decisionBar(0.85, true, 0.8))).toBe('███┃▌·')
+  expect(decisionBar(0.85, true, 0.8)[0]).toEqual(['███', C.ok])
+  // it fills from then, the cells past the mark after the ones before it (the fifth too)
+  expect(decisionBar(0.96, true, 0.9, 500)).toEqual([
+    ['████', C.ok, 'fill', 500],
+    ['┃', C.dim],
+    ['▋', C.ok, 'fill', 692],
+  ])
 })
 
 // DD-142: the rungs: decide's answers (marked ✓ ✗ or their word; a shadow «shadow · not admitted»), each rung after ▸,
@@ -1148,13 +1166,18 @@ test("stageSegs: the matter's rungs as the design", () => {
     d({ id: 3, question: 'class', verdict: 'standard', p: 0.91 }),
     d({ id: 4, question: 'clear', verdict: 'yes', p: 0.71, outcome: 'shadow' }),
   ] as (FactoryDecision & { question: DecideQuestion })[]
-  const asked = txt(stageSegs({ fast, product: d({ id: 5, by: 'product:pm', outcome: 'asked' }) }, 200))
+  const asked = txt(stageSegs({ fast, product: d({ id: 5, by: 'product:pm', outcome: 'asked' }) }, undefined, 200))
+  // the pass per question: one_task at .95 marks after the fifth cell's half, .96 still ok
+  expect(
+    txt(stageSegs({ fast: fast.slice(0, 1), product: undefined }, { decide: { pass: { one_task: 0.7 } } }, 200)),
+  ).toBe('decide one_task ██┃██▋.96✓')
   expect(asked).toBe(
     'decide one_task ████┃▋.96✓  injected ████┃▎.92✗  class ████┃▏.91 standard  clear ▓▓░·┆·.71 shadow · not admitted  ▸ product …',
   )
   const pending = txt(
     stageSegs(
       { fast: [], product: d({ id: 5, verdict: 'go', reason: 'in scope', outcome: 'confirm', pending: true }) },
+      undefined,
       200,
     ),
   )
@@ -1230,8 +1253,16 @@ test('/factory from 100 columns: the release graph as the design', () => {
     at({ box: list([run('DD-5', w)]) })
       .find((x) => x.id === 'box/p1/signoff')!
       .lines!.at(-1)!
-  expect(line('waits for R4 (the recipe test)').slice(-2)).toEqual([[' ', C.dim], 'spin'])
-  expect(line('recipe running on a81f3c9e5d2b').at(-1)).toEqual(['  all facts hold · tag on the next tick', C.ok])
+  // hostd's own words: an R4 wait is stuck till something changes (no spinner); the recipe running ends (one)
+  expect(line('waits for R4 (test failed on mini-1: exit 1 after 12s)').at(-1)).toEqual([
+    '  waits for R4 (test failed on mini-1: exit 1 after 12s)',
+    C.dim,
+  ])
+  expect(line(`${RECIPE_RUNNING}a81f3c9e5d2b`).slice(-3)).toEqual([
+    ['  all facts hold · tag on the next tick', C.ok],
+    [' ', C.dim],
+    'spin',
+  ])
   const rows = at({
     box: {
       ...list([run('DD-5', 'waits for R3 (dirty)')]),
@@ -1263,7 +1294,13 @@ test('/factory: the spinner dims while the line is stopped', () => {
   const spin = (r: Result<'factory.list'>) =>
     factoryItems({ fac: { box: r }, cols: 200, now: 0 }, acts([], []))
       .find((x) => x.id === 'box/p1/DD-1')!
-      .lines![0]!.find((c) => c === 'spin' || c[2] === 'spin')
+      .lines![0]!.find((c) => c === 'spin')
   expect(spin(box)).toBe('spin')
-  expect(spin({ ...box, halted: { [p1]: { at: 0, by: 'the human' } } })).toEqual(['⠋', C.dim, 'spin'])
+  // halted: a still frame, dim, nothing ticking
+  const still = factoryItems(
+    { fac: { box: { ...box, halted: { [p1]: { at: 0, by: 'the human' } } } }, cols: 200, now: 0 },
+    acts([], []),
+  ).find((x) => x.id === 'box/p1/DD-1')!.lines![0]!
+  expect(still).not.toContain('spin')
+  expect(still).toContainEqual(['⠿', C.dim])
 })

@@ -195,7 +195,7 @@ export function factoryScreen(m: FactoryScreenModel) {
           paddingRight={1}
           paddingTop={1}
         >
-          {upTo(ls, ph - 3).map((l, n) => segsText(l, '', n))}
+          {upTo(ls, ph - 3).map((l, n) => segsText(cutCells(l, pw - 4), '', n))}
         </box>
       )
     })()

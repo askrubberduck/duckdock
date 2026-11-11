@@ -157,7 +157,8 @@ export function popupView(m: PopupViewModel) {
         1,
       ) + 4,
     )
-    // i: the selected row's inspector, in the line box's column at 172+, else a popup over the list
+    // i, enter, H, L: the selected row's inspector, a host's panel, the legend: from 100 the screen's centred panel,
+    // below a popup over the list
     const insp = pop.kind === 'factory' && (pop.insp || pop.hostP || pop.legend) ? facInsp() : null
     const stopped = pop.kind === 'factory' && facStopped()
     const inspW = Math.min(cols - 4, 100) - 2,
@@ -236,8 +237,9 @@ export function popupView(m: PopupViewModel) {
             q={pop.q}
             items={items}
             idx={selAt(pop, items)}
-            height={h - 4}
+            height={h - 4 + (pop.kind === 'factory' ? 1 : 0)}
             prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
+            noFilter={pop.kind === 'factory'} // its letters are keys (pop-keys.ts)
             pick={pick}
           />
         </Popup>

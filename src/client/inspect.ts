@@ -54,6 +54,7 @@ const INSPECT = [
   'path',
 ] as const
 export interface InspectRow {
+  id?: 'source' // a row a client places by (the kind's source: where it came in)
   label?: string
   text: string
   tone?: Role
@@ -117,7 +118,10 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
         {
           text: `${kindName(i.kind)} · ${i.doc ? t('factory.insp.doc', { acceptor: acceptorText(i.acceptor) }) : t('factory.insp.commits')}`,
         },
-        { text: [src, i.spawnedFrom && t('factory.insp.from', { key: i.spawnedFrom })].filter(Boolean).join(' · ') },
+        {
+          id: 'source',
+          text: [src, i.spawnedFrom && t('factory.insp.from', { key: i.spawnedFrom })].filter(Boolean).join(' · '),
+        },
       ],
     },
     {

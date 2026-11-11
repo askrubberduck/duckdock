@@ -183,7 +183,7 @@ export function factoryItems(
                       ...(sha ? [[`${short(sha)} `, C.dim] satisfies Cell] : []),
                       ['· ', C.faint],
                       ...factCells(candidateFacts(runs, so), true),
-                      // the human's sign-off a badge; the recipe's test (R4) spinning; all held, ok
+                      // the human's sign-off a badge; all held, ok, its recipe running (a spinner: it ends)
                       ...(so
                         ? ([
                             ['  ', C.text],
@@ -191,12 +191,9 @@ export function factoryItems(
                             [` ${t('factory.rel.youSignOff', { sha: short(so) })}`, C.accentText, 'b'],
                           ] satisfies Cell[])
                         : wait === 'hold'
-                          ? [[`  ${t('factory.rel.hold')}`, C.ok] satisfies Cell]
+                          ? ([[`  ${t('factory.rel.hold')}`, C.ok], [' ', C.dim], 'spin'] satisfies Cell[])
                           : wait
-                            ? ([
-                                [`  ${wait}`, C.dim],
-                                ...(wait.startsWith('waits for R4') ? ([[' ', C.dim], 'spin'] satisfies Cell[]) : []),
-                              ] satisfies Cell[])
+                            ? [[`  ${wait}`, C.dim] satisfies Cell]
                             : []),
                     ],
                   ],
@@ -438,7 +435,7 @@ export function factoryItems(
           // warn while its build waits at its provider, red blocked; needs you: the accent, the matter's text after it
           const line2 = room - segW(lead) - 2,
             sg = stagesOf(r.decisions ?? [], i),
-            stages = gate && mid ? stageSegs(sg, line2, since('decide')) : []
+            stages = gate && mid ? stageSegs(sg, c, line2, since('decide')) : []
           const matter = needs
             ? (i.ask?.questions[0]?.text ?? i.asking?.question ?? i.dispute?.text ?? ruling?.matter)
             : undefined

@@ -5,7 +5,7 @@
 import { ttlCache } from '../cache.ts'
 import type { FactoryItem, ProjectId, Result } from '../protocol.ts'
 import { RUNNING } from '../protocol.ts'
-import { journal } from './factory-log.ts'
+import { eventId, logId } from './factory-log.ts'
 import { candidateOf, critsOf, factsOf, MERGE_FACTS, RELEASE_FACTS, standing } from './lane.ts'
 
 // step: its state or run changed (the newest station enters, the TUI types it); flash: a verdict, an acceptance, a
@@ -85,8 +85,9 @@ export function noteMotion(host: string, prev: List | undefined, next: List, now
   for (const p of Object.keys(next.halted)) if (!(p in prev.halted)) note('flash', `${host}/${p}`)
   const waits = new Map(prev.providers.map((x) => [x.key, x.waits]))
   for (const x of next.providers) if ((waits.get(x.key) ?? Infinity) < x.waits) note('probe', `${host}/${x.key}`)
-  const read = new Set(journal(prev.log ?? [], prev.events ?? []).map((x) => x.id))
-  for (const x of journal(next.log ?? [], next.events ?? [])) if (!read.has(x.id)) note('log', `${host}/${x.id}`)
+  const read = new Set([...(prev.log ?? []).map(logId), ...(prev.events ?? []).map(eventId)])
+  for (const id of [...(next.log ?? []).map(logId), ...(next.events ?? []).map(eventId)])
+    if (!read.has(id)) note('log', `${host}/${id}`)
   for (const [p, r] of Object.entries(next.releases)) {
     const had = new Set((prev.releases[p as ProjectId]?.tags ?? []).map((x) => x.tag))
     for (const x of r?.tags ?? []) if (!had.has(x.tag)) note('tag', `${host}/${p}/${x.tag}`)

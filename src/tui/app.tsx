@@ -50,6 +50,7 @@ import { inspectLines } from './items/factory-inspect.ts'
 import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
 import {
   factoryBand,
+  hostOrder,
   factoryHead,
   factoryHosts,
   factoryLegendLines,
@@ -581,7 +582,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const popk = popKeys({
     menuItems,
     call,
-    toggleLine: factory.toggleLine,
+    toggleLine: () => factory.toggleLine(andon(facLine()).stopped),
     resumeProviders: factory.resumeProviders,
     lines,
     cur: nav.cur,
@@ -829,7 +830,7 @@ export function App({ deps }: { deps: AppDeps }) {
     menuItems,
     facHosts: () =>
       factoryHosts({ fac: factory.fac, loads: factory.loads, cols, now: Date.now() }, { connectedHosts, findProject }),
-    facLog: (w: number, n: number) => factoryLog(factory.fac, connectedHosts(), w, n),
+    facLog: (w: number, n: number) => factoryLog(factory.fac, connectedHosts(), w, n, Date.now()),
     facInsp: () =>
       legendOn
         ? { title: t('factory.legend.title'), lines: (w: number) => factoryLegendLines(w) }
@@ -865,7 +866,7 @@ export function App({ deps }: { deps: AppDeps }) {
     facLine: (narrow: boolean) =>
       factoryLine({ fac: factory.fac, s: facLine(), narrow }, { connectedHosts, findProject }),
     facStopped: () => andon(facLine()).stopped,
-    facHostNames: () => Object.keys(factory.fac).filter((h) => connectedHosts().includes(h)),
+    facHostNames: () => hostOrder(factory.fac, connectedHosts),
     lines,
     syntax,
     slashRows: slashMenu,

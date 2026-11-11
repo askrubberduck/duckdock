@@ -131,9 +131,12 @@ export function eventLine(e: FactoryEvent): Line {
   })()
   return { at: e.ts, key: '', segs }
 }
+// A journal row's and an event's own id (a key: what changed between two reads, motion.ts).
+export const logId = (l: FactoryLog) => `${l.key}/${l.run}/${l.ts}/${l.to}/${l.reason ?? ''}`
+export const eventId = (e: FactoryEvent) => `${e.project}/${e.ts}/${e.what}/${e.text ?? ''}`
 // A journal's rows and events as lines, oldest first (the app and the TUI both read it so); id: the row's own, a key.
 export const journal = (log: FactoryLog[], events: FactoryEvent[]): (Line & { id: string })[] =>
   [
-    ...log.map((l) => ({ ...logLine(l), id: `${l.key}/${l.run}/${l.ts}/${l.to}/${l.reason ?? ''}` })),
-    ...events.map((e) => ({ ...eventLine(e), id: `${e.project}/${e.ts}/${e.what}/${e.text ?? ''}` })),
+    ...log.map((l) => ({ ...logLine(l), id: logId(l) })),
+    ...events.map((e) => ({ ...eventLine(e), id: eventId(e) })),
   ].sort((a, b) => a.at - b.at)
