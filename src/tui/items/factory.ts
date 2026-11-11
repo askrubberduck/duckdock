@@ -1,5 +1,6 @@
 import {
   acceptable,
+  BACKLOG_N,
   candidateFacts,
   candidateOf,
   chainOf,
@@ -10,15 +11,20 @@ import {
   escapable,
   haltText,
   laneOf,
+  heldWindow,
+  laneOrder,
   lineProjects,
   nestOf,
   backlogOf,
   needsHuman,
+  openBlockers,
+  PIP_GLYPH,
+  PIP_ROLE,
+  pipsOf,
   pipText,
+  queueIn,
   rankBefore,
   releaseLine,
-  sectionsOf,
-  mergeLine,
   SHELF_N,
   shelfOf,
   short,
@@ -29,7 +35,7 @@ import {
   unownedOf,
   roleName,
 } from '../../client/lane.ts'
-import { PROBE, providerOut, spent } from '../../client/look.ts'
+import { BLOCKED_GLYPH, PROBE, providerOut, spent, VIEW_LOOK } from '../../client/look.ts'
 import { ageOf, FLASH_MS, MOTION_MS, type Motion } from '../../client/motion.ts'
 import { ago, key, notify, state, type Key } from '../../client/store.ts'
 import { hot, hotLine, type Loads, PULSE_MS, pulsing } from '../../client/system.ts'
@@ -45,14 +51,17 @@ import {
   type ViewState,
   type ProjectId,
 } from '../../protocol.ts'
+import type { Ticket } from '../../tickets-shared.ts'
 import { statePip } from '../cards.tsx'
 import { cut, width } from '../keys.ts'
 import { writesDoc } from '../lane.ts'
 import { C } from '../views.tsx'
-import { factCells, pathSegs, segW, stageSegs, termPanel } from './factory-term.ts'
+import { factCells, type PathAt, pathSegs, segW, stageSegs, termPanel } from './factory-term.ts'
 import type { Item, Pop, Run, Cell, SetPop } from './pop.ts'
 
 type Lists = Record<string, Result<'factory.list'>>
+// A follow-up's rails down to it: │ where that level's follow-up has one after it.
+const railText = (rail: boolean[]) => rail.map((on) => (on ? '│  ' : '   ')).join('')
 // fac: each connected host's factory.list, as /factory last read it.
 // now: the time the rows are built (a row's run opens its choice then); clock: the time a later popup opens.
 export type FactoryModel = { fac: Lists; loads?: Loads; cols: number; now: number }
@@ -80,8 +89,12 @@ export type FactoryActions = {
   rebuildView: (host: string, p: Params<'view.run'>, key: string) => unknown
 }
 
-// /factory's rows (see App's fac): each connected host's line by project, its items and their choices; the project's
-// facts (name, host, no initiative, halted or paused, its watch and decide models) right on its first section's header.
+// /factory's rows (see App's fac): one set of sections over every connected host's projects, in the line's order:
+// needs you (none: nothing needs you), running, queued, blocked (only with rows), held, release (from 100 columns the
+// candidates' runs on their rails, the candidate, the last tags), backlog, done (the last SHELF_N); then the projects,
+// a row each with its facts (name, host, no initiative, halted or paused, its watch and decide models): enter halts or
+// resumes it. From 100 columns a ticket takes two lines and a follow-up (spawnedFrom) sits under its parent, wherever
+// its parent's section, unless it needs you or its parent is in the release.
 export function factoryItems(
   { fac, loads = {}, cols, now }: FactoryModel,
   {
@@ -100,10 +113,10 @@ export function factoryItems(
     rebuildView,
   }: FactoryActions,
 ): Item[] {
-  const rows = Object.entries(fac)
+  const projects = Object.entries(fac)
     .filter(([h]) => connectedHosts().includes(h))
     .flatMap(([host, r]) => {
-      return lineProjects(r).flatMap((id): Item[] => {
+      return lineProjects(r).map((id) => {
         const halt = r.halted[id],
           paused = (r.paused ?? []).includes(id),
           name = findProject(host, id)?.name ?? id,
@@ -132,35 +145,14 @@ export function factoryItems(
         const so = r.signoff?.[id],
           rl = r.releases?.[id],
           runs = candidateOf(items)
-        // The line in sections (sectionsOf), a header each; done off it, to the shelf. From 100 columns: the release
-        // candidate's runs out of the lanes, under the sections as git log --graph joins them; a follow-up (spawnedFrom)
-        // right under its parent in its section, unless it needs you or is queued (its place there is its rank, which
-        // shift+↑↓ moves).
+        // From 100 columns: the release candidate's runs out of the lanes, under the release header as git log --graph
+        // joins them.
         const mid = cols >= 100,
           wide = cols >= 172,
-          rel = mid ? runs : [],
-          secs = sectionsOf(
-            items.filter((i) => !rel.includes(i)),
-            undefined,
-            r.mergeQueue[id],
-          ),
-          lane = secs.flatMap((x) => x.rows)
-        const secHead = (x: (typeof secs)[number], n: number): Item => ({
-          id: `${host}/${id}/sec/${x.lane}`,
-          left: `── ${[t(`factory.sec.${x.lane}`), x.rows.length, x.note && (x.note === 'merge' ? t('factory.sec.mergeNote', { q: mergeLine(r.mergeQueue[id] ?? []) }) : t(x.note === 'blocked' ? 'factory.sec.blockedNote' : 'factory.sec.shiftNote'))].filter((v) => v !== undefined).join(' · ')}`,
-          right: n
-            ? ''
-            : `${cut(label, Math.max(10, Math.floor(room / 2)))} · ${t(halt ? 'factory.resume' : 'factory.halt')}`,
-          fg: x.lane === 'needs' ? C.accentText : x.lane === 'blocked' ? C.err : x.lane === 'running' ? C.text : C.dim,
-          keep: true,
-          // the project's label: enter halts or resumes it, as its head row did
-          ...(!n && { run: () => run(call(host, 'factory.halt', { project: id, on: !halt }).then(reload)) }),
-        })
-        // The done shelf, its last SHELF_N; the backlog: the tracker's newest open tickets off the line, enter its page.
-        const shelf = shelfOf(items, SHELF_N),
-          origin = findProject(host, id)?.origin ?? undefined,
-          backlog = backlogOf((origin && state.tickets.get(origin)?.tickets) || [], items)
-        const room = cols - 6 - (termPanel(cols) && termPanel(cols) + 1) - 4 // the list's width (less the panel and its gap) less the mark and the glyph
+          rel = mid ? runs : []
+        const origin = findProject(host, id)?.origin ?? undefined
+        // the list's width (less the panel and its gap) less the mark; below 100 the state glyph too
+        const room = cols - 6 - (termPanel(cols) && termPanel(cols) + 1) - (mid ? 2 : 4)
         // The candidate's line: the tag it gets, its sha, R1–R5 from its runs' wait, then the wait (releaseLine) or the
         // sign-off, enter's; from 100 columns under the rails it closes. Under it the last tags, the tickets each shipped.
         const wait = releaseLine(runs[0]?.releaseWait),
@@ -220,12 +212,14 @@ export function factoryItems(
           i,
           depth,
           join,
-          compact,
+          kids = 0,
+          rail = [],
         }: {
           i: FactoryItem
           depth: number
           join?: number
-          compact?: boolean
+          kids?: number
+          rail?: boolean[]
         }): Item => {
           const chat = state.hosts.find((h) => h.name === host)?.sessions.find((x) => x.id === i.session)
           const open = chat ? () => tabTo(key(host, chat.id)) : undefined
@@ -324,7 +318,7 @@ export function factoryItems(
             vstate = (name: string) => i.views?.find((x) => x.name === name)?.state
           const vtag = vns
             .filter(vstate)
-            .map((n) => `${{ ready: '◆', building: '◌', failed: '✕' }[vstate(n)!]} ${n}  `)
+            .map((n) => `${VIEW_LOOK[vstate(n)!].glyph} ${n}  `)
             .join('')
           const vopen = (name: string) => openView(host, { project: id, key: i.key, name })
           const v = () =>
@@ -373,13 +367,12 @@ export function factoryItems(
                 : x,
             )
           }
-          const kp = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} `,
-            kk = `${kp}${i.kind.padEnd(9)} ` // the lines' (100 columns and up): its kind too
+          const kp = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} ${pipText(i)} `
           const left = `${kp}${i.class ? `${i.class} · ` : ''}${titleOf(i)}${i.parent ? ` · ${epicOf(i)}` : ''}`
-          const fg =
-            st.tone === 'need' ? C.accentText : st.tone === 'blocked' ? C.err : laneOf(i) === 'done' ? C.dim : undefined
-          // 100+: a candidate's run one line on its rail (its last steps); another ticket its path, then where it stands
-          // (a running one's spinner first) with its views and spend.
+          const needs = st.tone === 'need',
+            ended = laneOf(i) === 'done'
+          const fg = needs ? C.accentText : st.tone === 'blocked' ? C.err : ended ? C.dim : undefined
+          // 100+: a candidate's run one line on its rail (its last steps); another ticket its path, then where it stands.
           // motion (motion.ts): its newest step and where it stands type in, its decide bars one after another; its key
           // flashes on a verdict, a question, an acceptance or a stop, and while a check just started on its host
           const mk = `${host}/${id}/${i.key}`,
@@ -390,46 +383,103 @@ export function factoryItems(
             typeAt = since('step'),
             flashAt = since('flash'),
             doingAt = since('doing')
-          const keyCell = (f: string): Cell =>
+          // its key in the text's colour: the accent, bold, when it needs you; dim once ended
+          const kt = `${(i.run > 1 ? `${i.key}#${i.run}` : i.key).padEnd(9)} `,
+            kf = needs ? C.accentText : ended ? C.dim : C.text
+          const keyCell: Cell =
             flashAt !== undefined
-              ? [kk, f, 'lit', flashAt + FLASH_MS]
+              ? [kt, kf, 'lit', flashAt + FLASH_MS]
               : i.state === 'claimed' && pulsing(host, now)
-                ? [kk, f, 'lit', now + PULSE_MS]
-                : [kk, f]
+                ? [kt, kf, 'lit', now + PULSE_MS]
+                : needs
+                  ? [kt, kf, 'b']
+                  : [kt, kf]
+          // each pip its own colour (PIP_ROLE), the one waiting for you bold; then its kind, faint, from 172 columns
+          const pips: Cell[] = [
+            ...pipsOf(i).map((x): Cell => (x === 'w' ? [PIP_GLYPH[x], C.accent, 'b'] : [PIP_GLYPH[x], C[PIP_ROLE[x]]])),
+            [' ', C.dim],
+            ...(wide ? [[cut(i.kind, 9).padEnd(10), C.faint] satisfies Cell] : []),
+          ]
           const lead: Cell[] =
             join !== undefined
               ? [
                   ...rel.map((_, k): Cell => [
                     `${k < join ? '│' : k === join ? '●' : ' '} `,
-                    k === join ? C.ok : C.faint,
+                    k === join ? C['gh-done'] : C.faint,
                   ]),
-                  keyCell(C.text),
+                  keyCell,
+                  ...pips,
                 ]
-              : [[depth ? `${'   '.repeat(depth - 1)}└─ ` : '', C.faint], keyCell(fg ?? C.text)]
-          // a gate row's line 2: its matter's rungs (decide, product, watch) in place of where it stands
-          const line2 = room - segW(lead) - width(vtag) - width(sp) - 2,
-            stages = gate && mid && !compact ? stageSegs(stagesOf(r.decisions ?? [], i), c, line2, since('decide')) : []
-          // compact (queued, blocked, the shelf): one line, as below 100
-          const lines: Cell[][] | undefined =
-            !mid || compact
+              : [
+                  [`${railText(rail.slice(0, -1))}${depth ? (rail.at(-1) ? '├─ ' : '└─ ') : ''}`, C.faint],
+                  needs ? [' ! ', C.accent, 'rev'] : ['   ', C.dim],
+                  [' ', C.dim],
+                  keyCell,
+                  ...pips,
+                ]
+          // where it stands, line 2: a gate row's matter's rungs (decide, product, watch); else muted, faint once ended,
+          // warn while its build waits at its provider, red blocked; needs you: the accent, the matter's text after it
+          const line2 = room - segW(lead) - 2,
+            sg = stagesOf(r.decisions ?? [], i),
+            stages = gate && mid ? stageSegs(sg, c, line2, since('decide')) : []
+          const matter = needs
+            ? (i.ask?.questions[0]?.text ?? i.asking?.question ?? i.dispute?.text ?? ruling?.matter)
+            : undefined
+          const tone = needs
+            ? C.accentText
+            : st.tone === 'blocked'
+              ? C.err
+              : i.waitUntil && i.waitUntil > now
+                ? C.warn
+                : ended
+                  ? C.faint
+                  : C.dim
+          const doing = cut(st.text, Math.max(8, line2))
+          // its place in its project's queue, or its open blockers; its place in the merge queue; a merged one's window
+          const pos: Cell | undefined =
+            i.state !== 'queued'
               ? undefined
-              : join !== undefined
-                ? [[...lead, ...pathSegs(i, r.log, true, room - segW(lead), false, now, typeAt)]]
-                : [
-                    [...lead, ...pathSegs(i, r.log, !wide, room - segW(lead), true, now, typeAt)],
-                    [
-                      [' '.repeat(segW(lead)), C.text],
-                      ...(running ? (['spin', [' ', C.text]] satisfies Cell[]) : []),
-                      ...(stages.length
-                        ? stages
-                        : ([
-                            doingAt === undefined
-                              ? [cut(st.text, Math.max(8, line2 - (running ? 2 : 0))), fg ?? C.text]
-                              : [cut(st.text, Math.max(8, line2 - (running ? 2 : 0))), fg ?? C.text, 'type', doingAt],
-                          ] satisfies Cell[])),
-                      [`  ${vtag}${sp}`, C.dim],
-                    ],
-                  ]
+              : i.blocked
+                ? [`${BLOCKED_GLYPH} ${openBlockers(i, items).join(' ')}`, C.err]
+                : [t('factory.term.st.inProject', { n: queueIn(items, id).indexOf(i) + 1, project: name }), C.text]
+          // the product deciding it now (asked), or the watch on its decision
+          const deciding = sg.product?.outcome,
+            hw = heldWindow(i, c, now)
+          const at: PathAt = {
+            ...((deciding === 'asked' || deciding === 'watching') && {
+              live: t(deciding === 'asked' ? 'factory.stage.product' : 'factory.stage.watch'),
+            }),
+            ...(pos && { queue: pos }),
+            host,
+            mergeAt: (r.mergeQueue[id] ?? []).indexOf(i.key) + 1,
+            ...(hw && { held: t('factory.term.st.held', { left: Math.ceil(hw.left / 86_400_000), days: hw.days }) }),
+            fg: kf,
+          }
+          // below 100: one line (left, right)
+          const lines: Cell[][] | undefined = !mid
+            ? undefined
+            : join !== undefined
+              ? [[...lead, ...pathSegs(i, r.log, true, room - segW(lead), false, now, typeAt, at)]]
+              : [
+                  [...lead, ...pathSegs(i, r.log, !wide, room - segW(lead), true, now, typeAt, at)],
+                  [
+                    // the rails go on: │ under a follow-up with one after it, and under the └ of its own
+                    [`${railText(rail)}${kids ? '│' : ''}`.padEnd(segW(lead)), C.faint],
+                    ...(stages.length
+                      ? stages
+                      : ([
+                          doingAt === undefined ? [doing, tone] : [doing, tone, 'type', doingAt],
+                          ...(matter && line2 - width(doing) > 6
+                            ? [
+                                [
+                                  `  «${cut(matter.replace(/\s+/g, ' '), line2 - width(doing) - 4)}»`,
+                                  C.dim,
+                                ] satisfies Cell,
+                              ]
+                            : []),
+                        ] satisfies Cell[])),
+                  ],
+                ]
           return {
             ...(lines && { lines }),
             id: `${host}/${id}/${i.key}`,
@@ -437,7 +487,7 @@ export function factoryItems(
             ...(i.state === 'queued' && !i.blocked && { shift: (d: -1 | 1) => shift(i, d) }),
             view: () =>
               run(showTicket(i.key, findProject(host, id)?.origin ?? undefined, undefined, { host, project: id })),
-            ...(join === undefined && { glyph: statePip(i.state) }), // a run's rail leads its row
+            ...(!mid && { glyph: statePip(i.state) }), // below 100 its state's glyph leads its row
             left,
             right: `${vtag}${cut(st.text, Math.max(8, Math.min(cols - 4, 100) - 4 - 5 - Math.min(width(left), 20) - width(sp) - width(vtag) - 2))}  ${sp}`,
             fg,
@@ -588,50 +638,136 @@ export function factoryItems(
                                   }),
           }
         }
-        return [
-          ...secs.flatMap((x, n) => [
-            secHead(x, n),
-            ...nestOf(x.rows, lane, mid).map((o) => rowOf({ ...o, compact: x.compact })),
-          ]),
-          ...rel.map((i, join) => rowOf({ i, depth: 0, join })),
-          ...candidate,
-          ...tags,
-          ...(shelf.of
-            ? [
-                {
-                  id: `${host}/${id}/shelf`,
-                  left: `── ${t('factory.shelf')} · ${t('factory.shelfOf', { n: shelf.rows.length, of: shelf.of })}`,
-                  right: '',
-                  fg: C.dim,
-                  keep: true,
-                },
-                ...shelf.rows.map((i) => rowOf({ i, depth: 0, compact: true })),
-              ]
-            : []),
-          ...(backlog.of
-            ? [
-                {
-                  id: `${host}/${id}/backlog`,
-                  left: `── ${t('work.col.backlog')} · ${t('factory.backlogOf', { of: backlog.of, n: backlog.rows.length })}`,
-                  right: '',
-                  fg: C.dim,
-                  keep: true,
-                },
-                ...backlog.rows.map((x): Item => ({
-                  id: `${host}/${id}/backlog/${x.key}`,
-                  left: `${x.key.padEnd(9)} ${x.title}`,
-                  right: ago(now - Date.parse(x.createdAt ?? x.updatedAt)),
-                  fg: C.dim,
-                  run: () => run(showTicket(x.key, origin, undefined, { host, project: id })),
-                })),
-              ]
-            : []),
-        ]
+        // the release's rows: the candidate's runs on their rails, the candidate, the last tags
+        const release = [...rel.map((i, join) => rowOf({ i, depth: 0, join })), ...candidate, ...tags]
+        const ticketRow = (x: Ticket): Item => ({
+          id: `${host}/${id}/backlog/${x.key}`,
+          left: `${x.key.padEnd(9)} ${x.title}`,
+          right: ago(now - Date.parse(x.createdAt ?? x.updatedAt)),
+          fg: C.dim,
+          run: () => run(showTicket(x.key, origin, undefined, { host, project: id })),
+        })
+        const project: Item = {
+          id: `${host}/${id}`,
+          left: label,
+          right: t(halt ? 'factory.resume' : 'factory.halt'),
+          fg: halt || paused ? C.err : C.text,
+          keep: true,
+          run: () => run(call(host, 'factory.halt', { project: id, on: !halt }).then(reload)),
+        }
+        return {
+          host,
+          all: items,
+          items: items.filter((i) => !rel.includes(i)),
+          rowOf,
+          release,
+          candidate: rl?.next && (runs.length || so) ? { tag: rl.next, n: runs.length } : undefined,
+          queue: r.mergeQueue[id] ?? [],
+          origin,
+          ticketRow,
+          project,
+        }
       })
     })
+  // one set of sections over all of them: each item its project's row builder
+  const mid = cols >= 100
+  const of = new Map(projects.flatMap((p) => p.items.map((i) => [i, p] as const)))
+  const onLine = laneOrder([...of.keys()]).filter((i) => laneOf(i) !== 'done')
+  const proj = (i: FactoryItem) => of.get(i)!
+  const room = cols - 6 - (termPanel(cols) && termPanel(cols) + 1) - 2
+  // a section's header: ─ its label in its colour, its count and note faint, ─ to the frame's edge (below 100 its words)
+  // ids in a namespace no host takes (a host's begin with its name)
+  const head = (k: string, label: string, n: string, fg: string): Item => {
+    const left = `── ${label} · ${n}`
+    return {
+      id: `#sec/${k}`,
+      left,
+      right: '',
+      fg,
+      keep: true,
+      ...(mid && {
+        lines: [
+          [
+            ['─ ', C.faint],
+            fg === C.accentText ? [label, fg, 'b'] : [label, fg],
+            [` ${n} `, C.faint],
+            ['─'.repeat(Math.max(0, room - width(label) - width(n) - 4)), C.faint],
+          ],
+        ],
+      }),
+    }
+  }
+  // each section's rows as drawn (nestOf, across lanes from 100 columns): a follow-up under its parent wherever that
+  // is, counted there; a section left empty so hides (but needs you), blocked hides empty
+  const sections = (['needs', 'running', 'queued', 'blocked', 'held'] as const).flatMap((l): Item[] => {
+    const rs = onLine.filter((i) => laneOf(i) === l),
+      drawn = nestOf(rs, onLine, mid, true)
+    if ((l === 'blocked' || rs.length) && !drawn.length && l !== 'needs') return []
+    const rank = l === 'queued' && drawn.length > 1 ? ` · ${t('factory.sec.shiftNote')}` : ''
+    return [
+      head(
+        l,
+        t(`factory.sec.${l}`),
+        `${drawn.length}${rank}`,
+        l === 'needs'
+          ? drawn.length
+            ? C.accentText
+            : C.dim
+          : l === 'blocked'
+            ? C.err
+            : l === 'running'
+              ? C.text
+              : C.dim,
+      ),
+      ...drawn.map((x) => proj(x.i).rowOf(x)),
+      ...(l === 'needs' && !drawn.length
+        ? [{ id: '#sec/needs/none', left: `    ${t('factory.sec.noNeeds')}`, right: '', fg: C.faint, keep: true }]
+        : []),
+    ]
+  })
+  const cands = projects.flatMap((p) => (p.candidate ? [p.candidate] : []))
+  const shelf = shelfOf([...of.keys()], SHELF_N)
+  // the backlog: each tracker's open tickets off the line of all its projects, the newest updated first over them all
+  const origins = [...new Set(projects.flatMap((p) => (p.origin ? [p.origin] : [])))]
+  const open = origins.map((o) => {
+    const ps = projects.filter((p) => p.origin === o)
+    return {
+      first: ps[0]!,
+      b: backlogOf(
+        state.tickets.get(o)?.tickets ?? [],
+        ps.flatMap((p) => p.all),
+        Infinity,
+      ),
+    }
+  })
+  const backlog = open
+    .flatMap(({ first, b }) => b.rows.map((x) => ({ x, row: first.ticketRow })))
+    .sort((a, b) => b.x.updatedAt.localeCompare(a.x.updatedAt))
+    .slice(0, BACKLOG_N)
+  const backlogN = open.reduce((n, x) => n + x.b.of, 0)
+  const rows = projects.length
+    ? [
+        ...sections,
+        head(
+          'release',
+          t('factory.term.release'),
+          cands.length
+            ? cands.map((x) => `${x.tag} ${t('factory.term.joined', { n: x.n })}`).join(' · ')
+            : t('factory.term.noCandidate'),
+          C.text,
+        ),
+        ...projects.flatMap((p) => p.release),
+        head('backlog', t('factory.term.backlog'), t('factory.backlogOf', { of: backlogN, n: backlog.length }), C.dim),
+        ...backlog.map(({ x, row }) => row(x)),
+        head('done', t('factory.sec.done'), t('factory.shelfOf', { n: shelf.rows.length, of: shelf.of }), C.dim),
+        ...shelf.rows.map((i) => proj(i).rowOf({ i, depth: 0 })),
+        head('projects', t('factory.sec.projects'), String(projects.length), C.dim),
+        ...projects.map((p) => p.project),
+      ]
+    : []
   // Below 100 columns (no band, no line box): each host's out providers first, enter brings one back
   // (factory.providerResume); then a hot host (host.system, polled while /factory is open).
-  const narrow = cols < 100 ? connectedHosts().filter((h) => fac[h]) : []
+  const narrow = !mid ? connectedHosts().filter((h) => fac[h]) : []
   const outs = narrow.flatMap((host) =>
     fac[host]!.providers.map((x): Item => {
       const o = providerOut(x)

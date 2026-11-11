@@ -928,3 +928,34 @@ test("stagesOf: the run's decide answers in question order, the latest a questio
   expect(s.product?.verdict).toBe('kill')
   expect(stagesOf([], i)).toEqual({ fast: [], product: undefined })
 })
+
+const P1 = asProjectId('p1')
+// nestOf: one owner of the tree; same-lane (the app's) by default, across lanes (the TUI's) on asking. Both: a queued
+// row or one that needs you never under a parent; a cycle of follow-ups still drawn.
+test('nestOf: same lane by default, across lanes on asking; queued and needs never nested', () => {
+  const items = [
+    factoryItem(P1, 'DD-1', 'working', 0),
+    factoryItem(P1, 'DD-2', 'merged', 1, { spawnedFrom: 'DD-1' }),
+    factoryItem(P1, 'DD-3', 'working', 2, { spawnedFrom: 'DD-1' }),
+    factoryItem(P1, 'DD-4', 'queued', 3, { spawnedFrom: 'DD-1' }),
+    factoryItem(P1, 'DD-5', 'working', 4, { spawnedFrom: 'DD-6' }),
+    factoryItem(P1, 'DD-6', 'working', 5, { spawnedFrom: 'DD-5' }),
+  ]
+  const running = items.filter((i) => i.state === 'working')
+  const keys = (xs: ReturnType<typeof nestOf>) => xs.map((x) => `${x.i.key}:${x.depth}`)
+  expect(keys(nestOf(running, items, true))).toEqual(['DD-1:0', 'DD-3:1', 'DD-5:0', 'DD-6:1'])
+  expect(keys(nestOf(running, items, true, true))).toEqual(['DD-1:0', 'DD-2:1', 'DD-3:1', 'DD-5:0', 'DD-6:1'])
+  expect(nestOf(running, items, true, true)[1]!).toMatchObject({ rail: [true] }) // DD-2: DD-3 after it
+  expect(nestOf(running, items, true, true)[2]!).toMatchObject({ rail: [false] })
+  expect(
+    keys(
+      nestOf(
+        items.filter((i) => i.state === 'merged'),
+        items,
+        true,
+        true,
+      ),
+    ),
+  ).toEqual([]) // drawn under DD-1
+  expect(keys(nestOf(running, items, false, true))).toEqual(['DD-1:0', 'DD-3:0', 'DD-5:0', 'DD-6:0'])
+})

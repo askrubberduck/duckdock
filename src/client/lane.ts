@@ -358,6 +358,9 @@ export const needWhy = (i: FactoryItem, now = Date.now()) =>
       ? t('factory.report', { role: roleName(i.acceptedBy ?? '') })
       : whyNow(i, now)
 
+// A merged run's window: what is left of it (ms) and how long it is (days); null without one.
+export const heldWindow = (i: FactoryItem, c?: FactorySettings, now = Date.now()) =>
+  i.heldUntil ? { left: Math.max(0, i.heldUntil - now), days: c?.heldDays ?? FACTORY_DEFAULTS.heldDays } : null
 // Where it stands, in one sentence; tone: need (the human's: accent), blocked (red, naming its open blockers).
 export function standing(
   i: FactoryItem,
@@ -366,7 +369,8 @@ export function standing(
   now = Date.now(),
 ): { text: string; tone: 'need' | 'blocked' | '' } {
   const lane = laneOf(i),
-    since = ago(now - i.updatedAt)
+    since = ago(now - i.updatedAt),
+    held = heldWindow(i, c, now)
   if (lane === 'needs')
     return {
       text: t('factory.lane.needs', { why: needWhy(i, now) || t('factory.state.waiting-human') }),
@@ -393,11 +397,8 @@ export function standing(
                 : i.state === 'delivered'
                   ? t('factory.roleAccepts', { role: roleName(i.acceptor) })
                   : i.state === 'merged'
-                    ? i.heldUntil
-                      ? t('factory.lane.held', {
-                          left: ago(Math.max(0, i.heldUntil - now)),
-                          days: c?.heldDays ?? FACTORY_DEFAULTS.heldDays,
-                        })
+                    ? held
+                      ? t('factory.lane.held', { left: ago(held.left), days: held.days })
                       : t('factory.state.merged')
                     : i.state === 'kept'
                       ? t('factory.lane.kept')
@@ -974,11 +975,9 @@ export function loopOf(steps: Station[], n: number): number | null {
 }
 // A path step as one line: a gate step gate · go · decide .96 · its class, another its station and who moved it. Its
 // agent is not in it: the screens draw it in its colour after.
-export const pathText = (s: Station) =>
-  (s.kind === 'gate'
-    ? [t('page.st.gate'), s.gate && t(`factory.path.${s.gate}`), s.by, s.cls]
-    : [stationLabel(s), s.by]
-  )
+// label: a station's word (a screen's own words; the app's stationLabel).
+export const pathText = (s: Station, label: (s: Station) => string = stationLabel) =>
+  (s.kind === 'gate' ? [label(s), s.gate && t(`factory.path.${s.gate}`), s.by, s.cls] : [label(s), s.by])
     .filter(Boolean)
     .join(' · ')
 // The step a running item is at, the same on both screens: building, its builder and wait (its last turn failed at the
@@ -995,21 +994,45 @@ export const nowOf = (
       ? { agent: i.reviewerAgent, ...wait, fallback: i.fallback }
       : null
 }
-// A section's rows as a tree (on: from the screens' wide layout): a follow-up (spawnedFrom) right under its parent in
-// its lane (all its section's rows), unless it needs you or is queued (its place there is its rank); depth its level.
-export function nestOf(rows: FactoryItem[], lane: FactoryItem[], on: boolean) {
+// A section's rows as a tree (on: from the screens' wide layout): a follow-up (spawnedFrom) right under its parent of
+// its project in its lane (all the sections' rows), unless it needs you or is queued (its place there is its rank);
+// across: under its parent in any lane (the TUI's), drawn there and not in its own section. depth its level; kids its
+// follow-ups drawn under it; rail, a level each down to it: that level's follow-up has one after it (│ goes on).
+export function nestOf(rows: FactoryItem[], lane: FactoryItem[], on: boolean, across = false) {
+  const byKey = new Map<string, FactoryItem[]>()
+  for (const p of lane) byKey.set(p.key, [...(byKey.get(p.key) ?? []), p])
   const parentOf = (i: FactoryItem) =>
-    on && laneOf(i) !== 'needs' && i.state !== 'queued'
-      ? lane.find((p) => p !== i && p.key === i.spawnedFrom && laneOf(p) === laneOf(i))
+    on && laneOf(i) !== 'needs' && i.state !== 'queued' && i.spawnedFrom
+      ? byKey.get(i.spawnedFrom)?.find((p) => p !== i && p.project === i.project && (across || laneOf(p) === laneOf(i)))
       : undefined
+  const kids = new Map<FactoryItem, FactoryItem[]>()
+  for (const k of lane) {
+    const p = parentOf(k)
+    if (p) kids.set(p, [...(kids.get(p) ?? []), k])
+  }
+  // a follow-up whose parents lead back to it: no root to hang under
+  const cyclic = (i: FactoryItem) => {
+    const up = new Set<FactoryItem>()
+    for (let p = parentOf(i); p; p = parentOf(p)) {
+      if (up.has(p) || p === i) return true
+      up.add(p)
+    }
+    return false
+  }
   const seen = new Set<FactoryItem>()
-  const under = (i: FactoryItem, depth: number): { i: FactoryItem; depth: number }[] =>
-    seen.has(i)
-      ? []
-      : (seen.add(i), [{ i, depth }, ...lane.filter((k) => parentOf(k) === i).flatMap((k) => under(k, depth + 1))])
+  type Node = { i: FactoryItem; depth: number; kids: number; rail: boolean[] }
+  const under = (i: FactoryItem, depth: number, rail: boolean[]): Node[] => {
+    if (seen.has(i)) return []
+    seen.add(i)
+    const ks = (kids.get(i) ?? []).filter((k) => !seen.has(k))
+    return [
+      { i, depth, kids: ks.length, rail },
+      ...ks.flatMap((k, n) => under(k, depth + 1, [...rail, n < ks.length - 1])),
+    ]
+  }
   return [
-    ...rows.filter((i) => !parentOf(i)).flatMap((i) => under(i, 0)),
-    ...rows.filter((i) => !seen.has(i)).flatMap((i) => under(i, 0)), // a cycle of follow-ups
+    ...rows.filter((i) => !parentOf(i)).flatMap((i) => under(i, 0, [])),
+    ...rows.filter((i) => !seen.has(i) && cyclic(i)).flatMap((i) => under(i, 0, [])), // a cycle of follow-ups
   ]
 }
 
