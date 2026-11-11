@@ -1,8 +1,9 @@
 // A factory journal row (FactoryLog) in words, the same in the app's log and the TUI's log box: its time, its key (#run
 // past the first), then segments, each its text and role ('text': the plain colour). The words read hostd's reasons
-// (factory-line, factory-release); a reason none of them names reads as a move: from → to  reason · by who.
+// (factory-line, factory-release); a reason none of them names reads as a move: from → to  reason · by who. A project's
+// events (FactoryEvent: halt, release, provider) read the same, no key; journal merges both by time for either client.
 import { t } from '../i18n/index.ts'
-import type { FactoryLog, FactoryState } from '../protocol.ts'
+import type { FactoryEvent, FactoryLog, FactoryState } from '../protocol.ts'
 import { byText, pathText, reworkOf, verdictOf } from './lane.ts'
 import { CRITERION_LOOK, FACTORY_LOOK, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH, type Role } from './look.ts'
 
@@ -26,6 +27,17 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
     if (r === 'question asked') return [[`? ${t('factory.journal.asked')}`, 'warn'], ...tail('')]
     if ((m = /^question (answered|declined) after (\d+)m$/.exec(r)))
       return [[t(`factory.journal.${m[1] as 'answered' | 'declined'}`, { m: m[2]! }), 'dim'], ...tail('')]
+    // a merge wait (factory-release mergeStep): its fact, gh's merge failed, or its facts unread (a ticket, reviews)
+    if (l.from === 'pr' && l.to === 'pr' && (m = /^waits for ([\s\S]*)$|^(failed|waits): ([\s\S]*)$/.exec(r)))
+      return m[1] !== undefined
+        ? [[`${WAIT_GLYPH} ${t('factory.journal.waitsFor', { what: m[1] })}`, 'warn'], ...tail('')]
+        : [
+            [
+              `${WAIT_GLYPH} ${t(m[2] === 'failed' ? 'factory.journal.mergeFailed' : 'factory.journal.mergeWaits')}`,
+              'warn',
+            ],
+            ...tail(m[3]!),
+          ]
     if ((m = /^released in (\S+)/.exec(r)))
       return [[`● ${t('factory.journal.released', { tag: m[1]! })}`, 'gh-done'], ...tail('')]
     const sha =
@@ -64,3 +76,46 @@ export function logLine(l: FactoryLog): { at: number; key: string; segs: Seg[] }
   })()
   return { at: l.ts, key: l.run > 1 ? `${l.key}#${l.run}` : l.key, segs }
 }
+
+type Line = ReturnType<typeof logLine>
+export function eventLine(e: FactoryEvent): Line {
+  const x = e.text ?? '',
+    by = byText(e.by, null)
+  const segs = ((): Seg[] => {
+    switch (e.what) {
+      case 'halt':
+        return [[`■ ${t('factory.journal.halt', { who: by })}`, 'err']]
+      case 'resume':
+        return [[`● ${t('factory.journal.resume')}`, 'ok']]
+      case 'candidate':
+        return [[`◉ ${t('factory.journal.candidate', { sha: x })}`, 'text']]
+      case 'wait': {
+        const w = /^waits for ([\s\S]*)$/.exec(x)?.[1]
+        return [
+          [
+            `${WAIT_GLYPH} ${w ? t('factory.journal.waitsFor', { what: w }) : x}`,
+            w?.startsWith('R5') ? 'gh-attention' : 'dim',
+          ],
+        ]
+      }
+      case 'signed':
+        return [[t('factory.journal.signed', { sha: x.slice(0, 12) }), 'text']]
+      case 'signed-other':
+        return [[t('factory.journal.signedOther', { sha: x.slice(0, 12) }), 'warn']]
+      case 'probe':
+        return [[`┆ ${t('factory.journal.probe', { who: x })}`, 'warn']]
+      case 'back':
+        return [
+          [`● ${t('factory.journal.back', { who: x })}`, 'ok'],
+          ...(by ? [[` · ${t('factory.journal.by', { who: by })}`, 'dim'] satisfies Seg] : []),
+        ]
+    }
+  })()
+  return { at: e.ts, key: '', segs }
+}
+// A journal's rows and events as lines, oldest first (the app and the TUI both read it so); id: the row's own, a key.
+export const journal = (log: FactoryLog[], events: FactoryEvent[]): (Line & { id: string })[] =>
+  [
+    ...log.map((l) => ({ ...logLine(l), id: `${l.key}/${l.run}/${l.ts}/${l.to}/${l.reason ?? ''}` })),
+    ...events.map((e) => ({ ...eventLine(e), id: `${e.project}/${e.ts}/${e.what}/${e.text ?? ''}` })),
+  ].sort((a, b) => a.at - b.at)

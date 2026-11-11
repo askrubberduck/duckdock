@@ -45,6 +45,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         return {
           items,
           log,
+          events: store.listEvents(p.project).map((e) => ({ ...e, text: e.text && settings.redactStored(e.text) })),
           halted: Object.fromEntries(ps.flatMap((x) => ((h) => (h ? [[x.id, h]] : []))(switches(x.id).halted))),
           next: mods().next(),
           paused: ps.filter((x) => paused(x.id)).map((x) => x.id),

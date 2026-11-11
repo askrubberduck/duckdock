@@ -841,10 +841,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (e) await hold(e)
   }
   // Back (a probe, the human): at once; its waiting items carry on (resume, step), unless it is out again meanwhile.
-  const clearOut = async (key: string) => {
+  const clearOut = async (key: string, by: string | null = null) => {
     const e = store.providerOut(key)
     if (!e) return
     store.providerBack(key, Date.now())
+    store.putEvent(e.project, 'back', key, by)
     for (const { r } of await riding(e)) {
       const now = !cx.down && !store.providerOut(key) && get(r.project, r.key)
       if (now && now.wait_until) set(now, { wait_until: 1 })
@@ -866,6 +867,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             const next = probed(now, u, Date.now())
             if (!next) return clearOut(p.key)
             store.putOut({ ...now, ...next })
+            if (store.providerEvent(p.key) !== 'probe') store.putEvent(now.project, 'probe', p.key) // the outage's first
             return hold({ ...now, ...next })
           })
           .catch(() => {})
@@ -1136,6 +1138,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       },
       halt(p: Params<'factory.halt'>) {
         if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+        if (p.on !== halted(p.project)) store.putEvent(p.project, p.on ? 'halt' : 'resume', null, 'the human')
         flip(p.project, { halted: p.on ? { at: Date.now(), by: 'the human' } : undefined })
         if (!p.on) setTimeout(tick)
         return {}
@@ -1211,7 +1214,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       },
       async providerResume(p: Params<'factory.providerResume'>) {
         if (!store.providerOut(p.key)) throw new Error(`no provider ${p.key.slice(0, 100)} out`)
-        await clearOut(p.key)
+        await clearOut(p.key, 'the human')
         return {}
       },
       // Parked first: the interrupted turns' ends find no working item to judge.

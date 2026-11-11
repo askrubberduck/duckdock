@@ -113,6 +113,28 @@ test("each missing fact holds the merge with its reason, in order; all met: read
   expect((await reach('ENG-1', 'merged')).heldUntil).toBeGreaterThan(Date.now()) // the held window as any merge
 }, 30_000)
 
+test("a merge wait journals a note once its code changes: not once a poll, nor once its text's details", async () => {
+  const { view, waits, sha, list, db } = await atPr({}, {}, false)
+  const at = sha.slice(0, 12)
+  view()
+  await waits(`M1 (no reviewer pass on every criterion at ${at})`)
+  db.query(
+    "INSERT INTO factory_verdicts (project, key, run, round, sha, pass, criteria, ts) SELECT project, key, 1, round, sha, 1, '[]', 0 FROM factory_items",
+  ).run()
+  view({ statusCheckRollup: [] })
+  await waits(`M3 (CI: no checks on ${at} yet)`)
+  view({ statusCheckRollup: [...GREEN, { name: 'e2e', status: 'IN_PROGRESS' }] })
+  await waits(`M3 (CI: 1 pending on ${at})`) // M3 still: its new text, no note
+  view({ mergeable: 'CONFLICTING' })
+  await waits('M9 (GitHub: conflicting)')
+  const notes = (await list()).log.filter((l) => l.from === 'pr' && l.to === 'pr' && l.reason?.startsWith('waits'))
+  expect(notes.map((l) => l.reason)).toEqual([
+    `waits for M1 (no reviewer pass on every criterion at ${at})`,
+    `waits for M3 (CI: no checks on ${at} yet)`,
+    'waits for M9 (GitHub: conflicting)',
+  ])
+}, 30_000)
+
 test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue order", async () => {
   const { c, p, view, merges, sha, db, item } = await atPr({})
   // A second PR before it: ENG-0 ranks first; its M1 never met, it holds ENG-1

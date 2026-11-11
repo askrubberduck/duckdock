@@ -14,6 +14,7 @@ import {
   type FactoryAcceptor,
   type FactoryClassBy,
   type FactoryDecision,
+  type FactoryEvent,
   type FactoryItem,
   type FactoryKind,
   type FactoryLesson,
@@ -673,6 +674,19 @@ export function createFactoryStore(raw: Database) {
     )
   `,
   )
+  // Append-only: the journal's events of a project, no item's (protocol.ts FactoryEvent; its row as is).
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS factory_events (
+      project TEXT NOT NULL,
+      ts INTEGER NOT NULL,
+      what TEXT NOT NULL,
+      text TEXT,
+      by TEXT
+    )
+  `,
+  )
   // The host's providers out (Out), and back (until null): a restart keeps both.
   table(
     raw,
@@ -1283,6 +1297,44 @@ export function createFactoryStore(raw: Database) {
       return raw
         .query<LogRow, Bind>(`
           SELECT * FROM (SELECT rowid, * FROM factory_log ${w[0]} ORDER BY rowid DESC LIMIT 500)
+          ORDER BY rowid
+        `)
+        .all(...w[1])
+    },
+
+    // factory_events: one written, the waits and probes already written, the last 200 (of a project, else all), oldest first.
+    putEvent: (project: ProjectId, what: FactoryEvent['what'], text: string | null, by: string | null = null) =>
+      raw
+        .query('INSERT INTO factory_events (project, ts, what, text, by) VALUES (?, ?, ?, ?, ?)')
+        .run(project, Date.now(), what, text, by),
+    // The wait last written since the project's latest candidate: a new candidate's first wait is written again.
+    candidateWait: (project: ProjectId) =>
+      raw
+        .query<Pick<FactoryEvent, 'text'>, Bind>(`
+          SELECT text FROM factory_events
+          WHERE project = ?1
+            AND what = 'wait'
+            AND rowid > coalesce((SELECT max(rowid) FROM factory_events WHERE project = ?1 AND what = 'candidate'), 0)
+          ORDER BY rowid DESC
+          LIMIT 1
+        `)
+        .get(project)?.text,
+    // A provider's last probe or back event (any project's): a probe is written once an outage, its first still out.
+    providerEvent: (key: string) =>
+      raw
+        .query<Pick<FactoryEvent, 'what'>, Bind>(`
+          SELECT what FROM factory_events
+          WHERE what IN ('probe', 'back') AND text = ?
+          ORDER BY rowid DESC
+          LIMIT 1
+        `)
+        .get(key)?.what,
+    listEvents: (project: string | undefined) => {
+      const w = whereOf(project)
+      return raw
+        .query<FactoryEvent, Bind>(`
+          SELECT project, ts, what, text, by
+          FROM (SELECT rowid, * FROM factory_events ${w[0]} ORDER BY rowid DESC LIMIT 200)
           ORDER BY rowid
         `)
         .all(...w[1])

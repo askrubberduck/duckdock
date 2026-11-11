@@ -22,6 +22,7 @@ import type { Item, Pop, Cell } from './pop.ts'
 const list = (items: FactoryItem[]): Result<'factory.list'> => ({
   items,
   log: [],
+  events: [],
   halted: {},
   next: 'empty',
   paused: [],

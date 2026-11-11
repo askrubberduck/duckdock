@@ -4,7 +4,7 @@
 import { Fragment, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction, type JSX } from 'react'
 
 import { decisionValue } from '../client/factory-keys.ts'
-import { logLine } from '../client/factory-log.ts'
+import { journal } from '../client/factory-log.ts'
 import {
   acceptable,
   backlogOf,
@@ -833,18 +833,17 @@ export const factoryLine = (
                   act={act}
                 />
               )}
-              {p.log.length > 0 && (
+              {p.log.length + p.events.length > 0 && (
                 <details className="fac-log">
                   <summary className="dim small">{t('factory.log')}</summary>
-                  {p.log
+                  {journal(p.log, p.events)
                     .slice(-50)
                     .reverse()
-                    .map((l) => {
-                      // oldest first from hostd: the newest 50, newest first; a segment's role is its colour class
-                      const w = logLine(l)
+                    .map((w) => {
+                      // oldest first: the newest 50, newest first; a segment's role is its colour class
                       return (
                         <div
-                          key={`${l.key}/${l.run}/${l.ts}/${l.to}`}
+                          key={w.id}
                           className="small mono"
                         >
                           <span className="dim">{fmtTime(w.at)}</span> {w.key}{' '}

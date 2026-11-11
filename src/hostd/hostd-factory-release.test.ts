@@ -108,6 +108,16 @@ test("signoff: waits for the human's sign-off on the candidate (R5), a wrong sha
   await c.call('factory.release_signoff', { project: p.id, sha: at })
   expect((await list()).signoff?.[p.id]).toBeUndefined()
   await shows('v0.2.0')
+  // the journal's: one candidate, each sign-off, a wait once a change (never once a poll, nor once an item)
+  const ev = (await list()).events
+  expect(ev.filter((e) => e.what === 'candidate').map((e) => e.text)).toEqual([at])
+  expect(ev.filter((e) => e.what.startsWith('signed')).map((e) => [e.what, e.text, e.by])).toEqual([
+    ['signed-other', '0000000', 'the human'],
+    ['signed', at, 'the human'],
+  ])
+  const waits = ev.filter((e) => e.what === 'wait').map((e) => e.text)
+  expect(waits[0]).toBe(`waits for R5 (the human's sign-off on ${at})`)
+  expect(waits.filter((w, n) => w === waits[n - 1])).toEqual([])
 }, 30_000)
 
 test('factory.list releases: the candidate with its next tag while runs join it, then the tag it shipped in', async () => {

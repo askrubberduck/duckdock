@@ -566,10 +566,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     setWait(r, wait)
   }
+  // A merge wait's code: its fact (M1–M9), or a failure's kind (failed, waits:); else its text (the merge queue's).
+  const waitCode = (w: string | null) => w && (/^waits for (M\d+)/.exec(w)?.[1] ?? /^(failed|waits):/.exec(w)?.[1] ?? w)
   const setWait = (r: ItemRow, wait: string | null) => {
     const now = get(r.project, r.key)
     if (!cx.down && now?.state === 'pr' && now.run === r.run && now.merge_wait !== wait) {
       store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
+      // a note of the journal's once its code changes: an error's text differs every poll
+      if (wait && waitCode(wait) !== waitCode(now.merge_wait)) log(r, 'pr', 'pr', wait)
       status(r.project, r.key)
     }
   }
@@ -631,6 +635,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const escaped = store.escapesSince(project, since).map((l) => runOf(l.key, l.run))
     const shown = included.filter((x) => 'release' in x && !x.release) // items, not earlier runs: a ticket each
     const say = (wait: string) => {
+      if (store.candidateWait(project) !== wait) store.putEvent(project, 'wait', wait) // once a change, not an item
       const r5 = wait.startsWith('waits for R5') ? cand : undefined
       if (switches(project).awaiting !== r5) flip(project, { awaiting: r5 })
       for (const x of shown) {
@@ -651,6 +656,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       : []
     if (String(switches(project).blocking ?? []) !== String(bad)) flip(project, { blocking: bad })
     const joined = { cand: included.length ? cand : null, tags: vers.slice(0, 3) }
+    if (joined.cand && joined.cand !== switches(project).rel?.cand) store.putEvent(project, 'candidate', at)
     if (JSON.stringify(switches(project).rel) !== JSON.stringify(joined)) flip(project, { rel: joined })
     if (!included.length) return switches(project).awaiting ? flip(project, { awaiting: undefined }) : undefined // R1: nothing to show it on
     const sw = switches(project),
@@ -806,6 +812,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       release_signoff(p: Params<'factory.release_signoff'>) {
         if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
         const signed = p.sha.trim().toLowerCase()
+        const cand = switches(p.project).rel?.cand
+        store.putEvent(p.project, cand?.startsWith(signed) ? 'signed' : 'signed-other', signed, 'the human')
         flip(p.project, { signed, ...(switches(p.project).awaiting?.startsWith(signed) && { awaiting: undefined }) })
         setTimeout(prPoll)
         return {}

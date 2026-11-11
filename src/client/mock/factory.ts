@@ -23,6 +23,7 @@ import {
 import type {
   FactoryAdmission,
   FactoryDecision,
+  FactoryEvent,
   FactoryHalt,
   FactoryItem,
   FactoryLesson,
@@ -44,6 +45,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   const { H } = cx
   const fItems: FactoryItem[] = [],
     fLog: FactoryLog[] = [],
+    fEvents: FactoryEvent[] = [],
     fHalted = new Map<ProjectId, FactoryHalt>(),
     fPaused = new Set<ProjectId>(),
     fDecisions: FactoryDecision[] = [],
@@ -278,6 +280,30 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         by: null,
         p: null,
       })
+    // hostd's journal of what the demo starts with: its merge waits (setWait's notes), the candidate and its wait (cut)
+    for (const i of fItems)
+      if (i.mergeWait)
+        fLog.push({
+          project: i.project,
+          key: i.key,
+          run: i.run,
+          ts: at,
+          from: 'pr',
+          to: 'pr',
+          reason: i.mergeWait,
+          by: null,
+          p: null,
+        })
+    fEvents.push(
+      { project: asProjectId('p1'), ts: at, what: 'candidate', text: fCandidate.slice(0, 12), by: null },
+      {
+        project: asProjectId('p1'),
+        ts: at,
+        what: 'wait',
+        text: `waits for R5 (the human's sign-off on ${fCandidate.slice(0, 12)})`,
+        by: null,
+      },
+    )
     const dec = (
       o: Partial<FactoryDecision> & Pick<FactoryDecision, 'key' | 'subject' | 'outcome'>,
     ): FactoryDecision => ({
@@ -454,6 +480,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       return {
         items: mine,
         log: fLog.filter((l) => ids.includes(l.project)),
+        events: fEvents.filter((e) => ids.includes(e.project)),
         halted: Object.fromEntries([...fHalted].filter(([id]) => ids.includes(id))),
         next: first
           ? { project: first.project, key: first.key }
@@ -528,10 +555,19 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         ),
       }
     },
-    'factory.halt': (host, p) => (
-      p.on ? fHalted.set(p.project, { at: Date.now(), by: 'the human' }) : fHalted.delete(p.project),
-      {}
-    ),
+    'factory.halt': (host, p) => {
+      if (p.on !== fHalted.has(p.project))
+        fEvents.push({
+          project: p.project,
+          ts: Date.now(),
+          what: p.on ? 'halt' : 'resume',
+          text: null,
+          by: 'the human',
+        })
+      if (p.on) fHalted.set(p.project, { at: Date.now(), by: 'the human' })
+      else fHalted.delete(p.project)
+      return {}
+    },
     'factory.ready': (host, p) => {
       const f = cx.call(host, 'settings.get', { project: p.project }).effective.factory ?? {},
         no = cx.call(host, 'settings.get', { project: p.project }).effective.factory
@@ -690,7 +726,17 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       return i
     },
     'factory.release_signoff': (host, p) => {
-      if (p.project === 'p1' && fCandidate.startsWith(p.sha)) {
+      if (!H(host).projects.some((x) => x.id === p.project)) throw new Error(`no project ${p.project}`)
+      const signed = p.sha.trim().toLowerCase(),
+        cand = p.project === 'p1' && fCandidate.startsWith(signed)
+      fEvents.push({
+        project: p.project,
+        ts: Date.now(),
+        what: cand ? 'signed' : 'signed-other',
+        text: signed,
+        by: 'the human',
+      })
+      if (cand) {
         fSigned = true
         for (const i of fItems)
           if (i.releaseWait?.startsWith('waits for R5')) i.releaseWait = `ready at ${fCandidate.slice(0, 12)}`

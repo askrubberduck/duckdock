@@ -1364,6 +1364,20 @@ export interface FactoryLog {
   by: string | null
   p: number | null
 }
+// A project's or a provider's journal event, no item's (FactoryLog has those): the line halted (halt) and run again
+// (resume), by "the human"; a new release candidate (candidate, text: its short sha), the candidate's wait changed
+// (wait, text: the R1–R5 wait), the human's sign-off (signed, text: the sha; signed-other: a sha not the candidate's,
+// which signs nothing); a provider's first probe of an outage found it still out (probe, text: its key) and it came
+// back (back, text: its key; by: "the human", null: a probe). A provider is the host's: its events go under the project
+// that first saw the outage (Out.project), and a host's clients show them all.
+const FACTORY_EVENTS = ['halt', 'resume', 'candidate', 'wait', 'signed', 'signed-other', 'probe', 'back'] as const
+export interface FactoryEvent {
+  project: ProjectId
+  ts: number
+  what: (typeof FACTORY_EVENTS)[number]
+  text: string | null
+  by: string | null
+}
 // A project's line halted (factory.halt on): when, and by whom (as FactoryLog.by: "the human").
 export type FactoryHalt = { at: number; by: string }
 // A project's [factory.release] line (cut): next, the tag its candidate gets (the last version tag's last number +1;
@@ -1840,6 +1854,7 @@ export interface Methods {
     {
       items: FactoryItem[]
       log: FactoryLog[]
+      events: FactoryEvent[]
       halted: Record<ProjectId, FactoryHalt>
       next: FactoryNext
       paused: ProjectId[]
@@ -1854,7 +1869,7 @@ export interface Methods {
       mergeQueue: Partial<Record<ProjectId, string[]>>
       releases: Partial<Record<ProjectId, FactoryReleases>>
     },
-  ] // releases: by project with a [factory.release] rule, its candidate and last tags (FactoryReleases); mergeQueue: by project with a [factory.merge] rule and a PR, its pr keys in merge order (mergeQueueOf); halted: by project, its halt; week: by configured project, the spent of the runs let go without the human in the last 7 days (an auto rule, the product, decide: the week cap's); next: the host's next start (FactoryNext), over all its projects; slots: the host's wip places (wip: its cap, null none) and those held by project, over all its projects; providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: of the matters still open, those pending (the human's), under way, or decide's answers (listed); admission: by project with a watch model
+  ] // events: the last 200 (FactoryEvent), oldest first; releases: by project with a [factory.release] rule, its candidate and last tags (FactoryReleases); mergeQueue: by project with a [factory.merge] rule and a PR, its pr keys in merge order (mergeQueueOf); halted: by project, its halt; week: by configured project, the spent of the runs let go without the human in the last 7 days (an auto rule, the product, decide: the week cap's); next: the host's next start (FactoryNext), over all its projects; slots: the host's wip places (wip: its cap, null none) and those held by project, over all its projects; providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: of the matters still open, those pending (the human's), under way, or decide's answers (listed); admission: by project with a watch model
   'factory.halt': [ParamsOf['factory.halt'], {}]
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
   'factory.reviews': [ParamsOf['factory.reviews'], FactoryReview[]]

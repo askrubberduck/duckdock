@@ -151,8 +151,13 @@ test('wip: one chat at a time; halt holds the queue, when and by whom; the next 
   expect(l.halted[p.id]!.at).toBeGreaterThanOrEqual(at)
   expect(l.next).toBe('full') // queued, none can start
   await c.call('factory.halt', { project: p.id, on: false })
+  await c.call('factory.halt', { project: p.id, on: false }) // no change: no event
   expect((await list()).halted).toEqual({})
   expect((await list()).next).toEqual({ project: p.id, key: 'ENG-8' })
+  expect((await list()).events.map((e) => [e.what, e.by])).toEqual([
+    ['halt', 'the human'],
+    ['resume', 'the human'],
+  ]) // the journal's
 })
 
 test('an item waiting for the human holds its wip place', async () => {

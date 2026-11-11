@@ -1,4 +1,4 @@
-import { logLine } from '../../client/factory-log.ts'
+import { journal } from '../../client/factory-log.ts'
 import {
   andon,
   critsOf,
@@ -269,7 +269,7 @@ export function factoryHosts(
 }
 
 // The log box (172+, under the hosts): the connected hosts' journals, every project's, by time, the last n rows, newest
-// at the bottom, each its words (factory-log.ts logLine) cut to w.
+// at the bottom, each its words (factory-log.ts journal) cut to w.
 export function factoryLog(
   fac: Record<string, Result<'factory.list'>>,
   hosts: string[],
@@ -277,12 +277,12 @@ export function factoryLog(
   n: number,
 ): Cell[][] {
   if (n < 1) return []
-  return hosts
-    .flatMap((h) => fac[h]?.log ?? [])
-    .sort((a, b) => a.ts - b.ts)
+  return journal(
+    hosts.flatMap((h) => fac[h]?.log ?? []),
+    hosts.flatMap((h) => fac[h]?.events ?? []),
+  )
     .slice(-n)
-    .map((l) => {
-      const { at, key, segs } = logLine(l)
+    .map(({ at, key, segs }) => {
       let room = w
       return [
         [`${fmtTime(at)} `, C.faint] as const,
