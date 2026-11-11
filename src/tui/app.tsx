@@ -47,7 +47,7 @@ import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
 import { inspectLines } from './items/factory-inspect.ts'
 import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
-import { factoryHosts, factoryStats } from './items/factory-term.ts'
+import { factoryHosts, factoryStats, hostPanel } from './items/factory-term.ts'
 import { factoryItems } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
@@ -813,17 +813,20 @@ export function App({ deps }: { deps: AppDeps }) {
       connectedHosts().flatMap((h) => factory.fac[h] ?? []),
       connectedHosts().flatMap((h) => factory.metrics[h] ?? []),
     )
+  const hostP = nav.pop?.k === 'menu' ? nav.pop.hostP : undefined
   const { popup, keysHint } = popupView({
     cols,
     menuItems,
     facHosts: () => factoryHosts({ fac: factory.fac, loads: factory.loads, cols }, { connectedHosts, findProject }),
     facInsp: () =>
-      factory.insp
-        ? {
-            title: `${factory.insp.item.key} · ${titleOf(factory.insp.item)}`,
-            lines: (w: number) => inspectLines(factory.insp!.sections, w),
-          }
-        : null,
+      hostP
+        ? { title: hostP, lines: () => hostPanel(hostP, { r: factory.fac[hostP], loads: factory.loads }, findProject) }
+        : factory.insp
+          ? {
+              title: `${factory.insp.item.key} · ${titleOf(factory.insp.item)}`,
+              lines: (w: number) => inspectLines(factory.insp!.sections, w),
+            }
+          : null,
     facStats: (max: number) => factoryStats(facLine(), max),
     facBanner: () => andon(facLine()).banner,
     lines,

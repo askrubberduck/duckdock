@@ -31,7 +31,7 @@ import {
   waysIn,
   roleName,
 } from '../../client/lane.ts'
-import { providerOut, spent } from '../../client/look.ts'
+import { PROBE, providerOut, spent } from '../../client/look.ts'
 import { decisionModels, type Slot } from '../../client/models.ts'
 import { ago, key, notify, state, type Key } from '../../client/store.ts'
 import { hot, hotLine, type Loads } from '../../client/system.ts'
@@ -684,19 +684,22 @@ export function factoryItems(
   const outs = Object.entries(fac)
     .filter(([h]) => connectedHosts().includes(h))
     .flatMap(([host, r]) =>
-      r.providers.map((x): Item => ({
-        id: `${host}/provider/${x.key}`,
-        left: `${providerOut(x).text} · ${host}`,
-        right: t('factory.providerResume'),
-        fg: C[providerOut(x).role],
-        keep: true,
-        run: () =>
-          run(
-            call(host, 'factory.providerResume', { key: x.key }).then(() =>
-              call(host, 'factory.list', {}).then((y) => setFac((m) => ({ ...m, [host]: y }))),
+      r.providers.map((x): Item => {
+        const o = providerOut(x)
+        return {
+          id: `${host}/provider/${x.key}`,
+          left: `${o.text}${o.probes ? ` ${PROBE.repeat(o.probes)}` : ''} · ${host}`,
+          right: t('factory.providerResume'),
+          fg: C[o.role],
+          keep: true,
+          run: () =>
+            run(
+              call(host, 'factory.providerResume', { key: x.key }).then(() =>
+                call(host, 'factory.list', {}).then((y) => setFac((m) => ({ ...m, [host]: y }))),
+              ),
             ),
-          ),
-      })),
+        }
+      }),
     )
   // A hot host first (host.system, polled while /factory is open).
   const hots = connectedHosts().flatMap((h): Item[] => {

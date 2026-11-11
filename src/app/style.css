@@ -5248,7 +5248,7 @@ details.plan:not([open]) > summary::after {
 }
 .fac-ldr {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 64px;
+  grid-template-columns: 40px minmax(0, 1fr) 76px auto;
   gap: var(--sp-1);
   align-items: center;
 }
@@ -5275,6 +5275,28 @@ details.plan:not([open]) > summary::after {
   background: var(--warn);
 }
 .fac-ldr.hot .v {
+  color: var(--warn);
+}
+/* the bar's history (last 30 host.system reads) as a spark; pulse: a check just started on the host */
+.fac-ldr .spark {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  white-space: pre;
+  color: var(--fg-faint);
+}
+.fac-ldr.hot .spark {
+  color: var(--warn);
+}
+.fac-ldr.pulse .fac-lb {
+  animation: fac-lb-pulse 700ms var(--ease);
+}
+@keyframes fac-lb-pulse {
+  30% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--fg-muted) 40%, transparent);
+  }
+}
+.fac-probes {
+  font-family: var(--font-mono);
   color: var(--warn);
 }
 /* a project's release candidate: its runs joined and R1–R5; R5 (the human's sign-off) orange */

@@ -248,9 +248,8 @@ type SearchRow = {
   more: string
 }
 type SeqRow = { project: ProjectId; n: number }
-// A provider out for the host (ProviderOut; waits: outages and failed probes in a row; project: the one it went out
-// in, whose env the probe reads).
-export type Out = ProviderOut & { waits: number; project: ProjectId }
+// A provider out for the host (ProviderOut; project: the one it went out in, whose env the probe reads).
+export type Out = ProviderOut & { project: ProjectId }
 // Its row, kept once back (until null, back_at then): one out again soon backs off from its waits.
 type ProviderRow = Omit<Out, 'label' | 'until'> & { label: string | null; until: number | null; back_at: number | null }
 export type ProviderWas = Pick<ProviderRow, 'until' | 'waits' | 'back_at'>

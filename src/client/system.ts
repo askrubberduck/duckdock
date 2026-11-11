@@ -1,5 +1,6 @@
+import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
-import type { HostSystem, Params } from '../protocol.ts'
+import type { FactoryItem, HostSystem, Params } from '../protocol.ts'
 
 const gb = (n: number) => `${(n / 2 ** 30).toFixed(1)} GB`
 function since(s: number) {
@@ -54,6 +55,27 @@ export const hotLine = (host: string, s: HostSystem) =>
     cpus: s.cpus,
     mem: s.memTotal ? Math.round(((s.memTotal - s.memAvailable) / s.memTotal) * 100) : 0,
   })
+
+// A host's history as its boards draw it: cpu and memory shares (loadOf), oldest first.
+export const seriesOf = (h: HostSystem[] = []) => {
+  const ls = h.map(loadOf)
+  return { cpu: ls.map((l) => l.cpu.v), mem: ls.map((l) => l.mem.v) }
+}
+// A series' way: its last share against its first, ±0.05; under two values, flat.
+export const trendOf = (xs: number[]): '↑' | '↓' | '→' => {
+  const d = xs.length > 1 ? xs.at(-1)! - xs[0]! : 0
+  return d > 0.05 ? '↑' : d < -0.05 ? '↓' : '→'
+}
+// A check started on a host (one of its items newly claimed): its cpu bar pulses for PULSE_MS. prev: the host's last
+// list (none: the first read, no pulse).
+export const PULSE_MS = 1500
+const pulses = ttlCache<true>(PULSE_MS)
+export function notePulses(host: string, prev: FactoryItem[] | undefined, next: FactoryItem[], now = Date.now()) {
+  if (!prev) return
+  const was = new Set(prev.filter((i) => i.state === 'claimed').map((i) => `${i.project}/${i.key}`))
+  if (next.some((i) => i.state === 'claimed' && !was.has(`${i.project}/${i.key}`))) pulses.set(host, true, now)
+}
+export const pulsing = (host: string, now = Date.now()) => pulses.get(host, now) === true
 
 export const LOAD_HISTORY = 30
 export type Loads = Record<string, HostSystem[]> // by host, its last LOAD_HISTORY host.system answers, oldest first

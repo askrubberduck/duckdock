@@ -59,7 +59,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
               ((a) => (a && config(x.id)?.release?.signoff ? [[x.id, a]] : []))(switches(x.id).awaiting),
             ),
           ),
-          providers: store.providersOut().map(({ waits: _, project: __, ...x }) => x),
+          providers: store.providersOut().map(({ project: _, ...x }) => x),
           slots: { wip: db.settings('host').factory?.wip ?? null, held: mods().held() },
         }
       },

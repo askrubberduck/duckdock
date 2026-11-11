@@ -1096,7 +1096,7 @@ export type FactoryClassBy = 'decide' | 'default' | 'kind' | 'protected' | 'huma
 export const otherAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].anthropic ? 'codex' : 'claude')
 // A provider (agent + account, key "agent:account") out for the whole host after an outage: its items wait till a
 // probe or the human (factory.providerResume) brings it back. until: the next probe (a backoff, or
-// the full usage window's reset); account: the account's id.
+// the full usage window's reset); account: the account's id; waits: its outages and failed probes in a row.
 export interface ProviderOut {
   key: string
   agent: AgentKind
@@ -1104,6 +1104,7 @@ export interface ProviderOut {
   label?: string // the account's email, else its plan or key provider
   until: number
   reason: string
+  waits: number
 }
 export interface FactoryItem {
   project: ProjectId
