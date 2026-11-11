@@ -36,16 +36,16 @@ export const enqueueAt = (
   act(
     client
       .call(p.host, 'factory.enqueue', { project: p.id, key, before })
-      .then((r) => r.notes?.forEach((x) => notify(x.note, 'info'))),
+      .then((r) =>
+        r.notes?.forEach((x) => notify(t(`factory.place.${x.why}`, { key: x.key, before: x.before ?? '' }), 'info')),
+      ),
   )
 // The projects a chip may go to: its tracker's, its ticket not on their line.
 export const fitting = (projects: FactoryProject[], origin: string, key: string) =>
   projects.filter((p) => originOf(p) === origin && !p.items.some((x) => x.key === key && x.state !== 'dropped'))
-// a chip's drag set after dragstart: its timer, dropped when the drag ends first
-let pending: ReturnType<typeof setTimeout> | undefined
 
 export function backlogPool(
-  { projects, drag, client }: Pick<LineModel, 'projects' | 'drag' | 'client'>,
+  { projects, drag, client, dragTimer }: Pick<LineModel, 'projects' | 'drag' | 'client' | 'dragTimer'>,
   a: Pick<LineActions, 'openTicket' | 'setDrag' | 'setOver' | 'setCtx' | 'act'>,
 ) {
   const origins = [...new Set(projects.map(originOf).filter((o): o is string => !!o))]
@@ -110,9 +110,9 @@ export function backlogPool(
                 onDragStart={(e) => (
                   (e.dataTransfer.effectAllowed = 'copy'),
                   e.dataTransfer.setData('text/x-dd-enqueue', x.key),
-                  (pending = setTimeout(() => a.setDrag(chipDrag(origin, x.key))))
+                  (dragTimer.current = setTimeout(() => a.setDrag(chipDrag(origin, x.key))))
                 )}
-                onDragEnd={() => (clearTimeout(pending), a.setDrag(''), a.setOver(null))}
+                onDragEnd={() => (clearTimeout(dragTimer.current), a.setDrag(''), a.setOver(null))}
               >
                 <b>{x.key}</b>
                 {why ? <span className="nr">✕ {why}</span> : back ? '↩ ' : null}

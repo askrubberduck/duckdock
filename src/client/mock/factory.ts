@@ -6,7 +6,7 @@ import {
   canMove,
   queueOf,
   mergeQueueOf,
-  placeNote,
+  type PlaceNote,
   type Result,
   rerank,
   classLimits,
@@ -630,7 +630,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           return {
             items: [i],
             skipped: [],
-            notes: [{ key: i.key, note: placeNote(i.key, i.blocked ? 'blocked' : 'gate') }],
+            notes: [{ key: i.key, why: i.blocked ? 'blocked' : 'gate' }],
           }
         const here = before === null || queue().some((x) => x.key === before)
         for (const x of rerank(queue(), i.key, here ? before : null) ?? [])
@@ -638,7 +638,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         return {
           items: [i],
           skipped: [],
-          ...(!here && { notes: [{ key: i.key, note: placeNote(i.key, 'gone', before) }] }),
+          ...(!here && before && { notes: [{ key: i.key, why: 'gone' as const, before }] }),
         }
       }
       const v = mockView(p.key),
@@ -647,7 +647,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         // an epic: its open children, each as its own enqueue
         const items: FactoryItem[] = [],
           skipped: { key: string; reason: string }[] = [],
-          notes: { key: string; note: string }[] = []
+          notes: PlaceNote[] = []
         for (const x of open)
           try {
             const r = cx.call(host, 'factory.enqueue', { ...p, key: x.key })

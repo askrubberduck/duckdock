@@ -2009,6 +2009,9 @@ export const en = {
   'factory.pool.putIn': "Put in {project}'s queue",
   'factory.pool.window':
     "The tickets on the line now (dropped ones left out), by how they came; ↩ clarify: the tickets the gate sent back, in the line's journal",
+  'factory.place.gone': '{before} is no longer queued: {key} went last',
+  'factory.place.gate': '{key} waits at the gate; place not kept',
+  'factory.place.blocked': '{key} waits on its blockers; place not kept',
   'factory.pool.title': 'Backlog · tracker',
   'factory.pool.open': '{n} open',
   'factory.pool.more': '+{n}',

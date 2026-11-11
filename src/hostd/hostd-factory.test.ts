@@ -584,14 +584,11 @@ test('enqueue before: its key claimed during the read, last and said so; one wai
   }
   const r = await c.call<Result<'factory.enqueue'>>('factory.enqueue', { project: p.id, key: 'ENG-3', before: 'ENG-1' })
   tk.onGet = null
-  expect(r.notes).toEqual([{ key: 'ENG-3', note: 'ENG-1 is no longer queued: ENG-3 went last' }])
+  expect(r.notes).toEqual([{ key: 'ENG-3', why: 'gone', before: 'ENG-1' }])
   const queued = queueOf((await list()).items, (x) => x.createdAt).map((x) => x.key)
   expect(queued.at(-1)).toBe('ENG-3')
   // a ticket not ready: it waits at the gate, no place in the queue
   tk.put('ENG-4', 'no kind here', { kind: null })
   const g = await c.call<Result<'factory.enqueue'>>('factory.enqueue', { project: p.id, key: 'ENG-4', before: 'ENG-2' })
-  expect([g.items[0]!.state, g.notes]).toEqual([
-    'proposed',
-    [{ key: 'ENG-4', note: 'ENG-4 waits at the gate; place not kept' }],
-  ])
+  expect([g.items[0]!.state, g.notes]).toEqual(['proposed', [{ key: 'ENG-4', why: 'gate' }]])
 }, 30_000)

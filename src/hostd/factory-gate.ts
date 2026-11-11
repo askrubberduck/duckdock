@@ -26,7 +26,7 @@ import {
   type TrackerArgs,
   type TrackerOp,
   reviewerNames,
-  placeNote,
+  type PlaceNote,
   queueOf,
   rerank,
   type ProjectId,
@@ -866,17 +866,17 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         // each one that went to the queue, in order, before it, or last (one transaction a move, as factory.rank's);
         // before checked again here, no await between (read and split awaited): gone from the queue, last, said so.
         // One at the gate or on its blockers has no place in the queue: said so too.
-        const notes: { key: string; note: string }[] = []
+        const notes: PlaceNote[] = []
         for (const i of out.items) {
           const r = must(proj.id, i.key)
           if (r.state !== 'queued' || r.blocked) {
-            notes.push({ key: r.key, note: placeNote(r.key, r.blocked ? 'blocked' : 'gate') })
+            notes.push({ key: r.key, why: r.blocked ? 'blocked' : 'gate' })
             continue
           }
           if (r.key === before) continue
           const q = queue(),
             here = before === null || q.some((x) => x.key === before)
-          if (!here) notes.push({ key: r.key, note: placeNote(r.key, 'gone', before) })
+          if (!here && before) notes.push({ key: r.key, why: 'gone', before })
           const ranks = rerank(q, r.key, here ? before : null)
           if (ranks) raw.transaction(() => ranks.forEach((x) => store.setRank(proj.id, x.key, x.rank)))()
         }

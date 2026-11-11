@@ -1020,14 +1020,10 @@ export const mergeQueueOf = <T extends { project: ProjectId; key: string; state:
 // factory.rank's new ranks: queue, a project's (queueOf); key goes before the one keyed before (null: last). Between
 // two ranks: the middle; two of one rank: those of it from there on go halfway to the next rank, key halfway to them.
 // Ranks too close to split (a float's end): the whole queue renumbered 1..n. null: before is not in the queue.
-// factory.enqueue before: why a ticket did not take the place asked (its result's notes): the key it was to go before
-// left the queue meanwhile (it went last), or it waits at the gate or on its blockers (no place in the queue kept).
-export const placeNote = (key: string, why: 'gone' | 'gate' | 'blocked', before?: string | null) =>
-  why === 'gone'
-    ? `${before} is no longer queued: ${key} went last`
-    : why === 'gate'
-      ? `${key} waits at the gate; place not kept`
-      : `${key} waits on its blockers; place not kept`
+// factory.enqueue before: a ticket that did not take the place asked, and why: the key it was to go before left the
+// queue meanwhile (it went last), or it waits at the gate or on its blockers (no place in the queue kept). The clients
+// word it.
+export type PlaceNote = { key: string; why: 'gone' | 'gate' | 'blocked'; before?: string }
 export const rerank = (queue: readonly { key: string; rank: number }[], key: string, before: string | null) => {
   if (before === key) return []
   const q = queue.filter((x) => x.key !== key),
@@ -1853,10 +1849,10 @@ export interface Methods {
   // human's go on that item, its ticket read and checked again). A fact failed: the item proposed with reason "not ready:
   // <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes, queued once ready. acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
   // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
-  // notes: with before, each ticket that did not take the place asked, and why (placeNote)
+  // notes: with before, each ticket that did not take the place asked, and why (PlaceNote)
   'factory.enqueue': [
     ParamsOf['factory.enqueue'],
-    { items: FactoryItem[]; skipped: { key: string; reason: string }[]; notes?: { key: string; note: string }[] },
+    { items: FactoryItem[]; skipped: { key: string; reason: string }[]; notes?: PlaceNote[] },
   ]
   // The readiness card for a key (FactoryReady): its facts as enqueue checks them, read from the mapped tracker now
   // (none, or unreadable: E1 red; no trusted [factory] or no git repo: E8 red; neither refuses the card). An epic (a ticket with children): a row for each open child, the epic itself none.

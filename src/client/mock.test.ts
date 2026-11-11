@@ -85,7 +85,7 @@ test("DD-138: the mock's factory.enqueue before a queued key places it there; on
   expect(await order()).toEqual(['ENG-162', 'API-88', 'ENG-142'])
   // one on its blockers keeps no place: said so, as hostd's notes
   expect((await c.call('local', 'factory.enqueue', { project, key: 'ENG-151', before: 'ENG-162' })).notes).toEqual([
-    { key: 'ENG-151', note: 'ENG-151 waits on its blockers; place not kept' },
+    { key: 'ENG-151', why: 'blocked' },
   ])
 })
 

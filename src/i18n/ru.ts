@@ -2023,6 +2023,9 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.pool.putIn': 'В очередь {project}',
   'factory.pool.window':
     'Билеты на линии сейчас (снятые не считаются), по тому, откуда пришли; ↩ уточнить: билеты, которые гейт вернул, по журналу линии',
+  'factory.place.gone': '{before} уже не в очереди: {key} встал последним',
+  'factory.place.gate': '{key} ждёт на гейте; место не сохранено',
+  'factory.place.blocked': '{key} ждёт своих блокеров; место не сохранено',
   'factory.pool.title': 'Бэклог · трекер',
   'factory.pool.open': 'открыто {n}',
   'factory.pool.more': '+{n}',

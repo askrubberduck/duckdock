@@ -1190,7 +1190,7 @@ test('a backlog chip drops into its tracker’s queue at the line; another track
         ? Promise.resolve({
             items: [],
             skipped: [],
-            notes: [{ key: 'ENG-301', note: 'ENG-301 waits at the gate; place not kept' }],
+            notes: [{ key: 'ENG-301', why: 'gate' }],
           })
         : (mock.call as any)(h, k, p)
   )
@@ -1219,7 +1219,7 @@ test('a backlog chip drops into its tracker’s queue at the line; another track
   await act(async () => m.card('ENG-162')!.props.onDrop(ev(5))) // its top half: before it
   await m.settle()
   expect(sent).toEqual([['factory.enqueue', { project: 'p1', key: 'ENG-301', before: 'ENG-162' }]])
-  // the place it did not take: said (the result's notes, a notice)
+  // the place it did not take: said in the UI's words (the result's notes, a notice)
   expect(state.notices.at(-1)?.text).toBe('ENG-301 waits at the gate; place not kept')
   // its menu (right-click, ⋯ on a phone): last in the queue of each project of its tracker
   const wrap = m.find((e) => e.props.className === 'bkw')!

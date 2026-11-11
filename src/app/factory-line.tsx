@@ -75,6 +75,7 @@ export type LineModel = {
   escaping: { k: string; why: string }
   drag: string // what is dragged: a queued row to a new place in its project's queue, its k; a backlog chip (chipDrag)
   over: { k: string; after: boolean } | null // the queued row a drag is over, and over which half (the drop line)
+  dragTimer: { current: ReturnType<typeof setTimeout> | undefined } // a chip's drag set after dragstart, its timer
   ctx: { at: Anchor; items: MenuItems; k?: string } | null
   insp: string // the inspector open: a row's k, a release's rel:<host>/<project>; '' none
   shown: [string, Result<'factory.list'>][]
