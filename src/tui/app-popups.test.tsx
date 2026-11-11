@@ -234,7 +234,7 @@ test('the ticket page: the needs-you bar answered in place, gone after the answe
   await h.until('the palette row', (s) => s.includes('/factory'))
   await h.keys('Enter')
   await h.until('the line', (s) => s.includes('ENG-166'))
-  const picked = (s: string) => /› (?:[^\s─] )?((?:ENG|FP)-\d+|── )/.exec(s)?.[1] // past its state pip
+  const picked = (s: string) => /› (?:[^\s─] )?[ !]*((?:ENG|FP)-\d+|── )/.exec(s)?.[1] // past its state pip or ` ! `
   for (let n = 0; n < 30 && picked(await h.frame()) !== 'ENG-166'; n++) await h.keys('Down')
   await h.until('its row picked', (s) => picked(s) === 'ENG-166')
   await h.keys('Right')

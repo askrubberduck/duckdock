@@ -15,7 +15,7 @@ async function line(o: { width?: number; labs?: string[] } = {}) {
   await h.type('factory')
   await h.until('the palette row', (s) => s.includes('/factory'))
   await h.keys('Enter')
-  await h.until('the line', (s) => /── needs you · \d+ +demo · local/.test(s))
+  await h.until('the line', (s) => /─ needs you/.test(s))
   return h
 }
 // The row the pattern finds, picked and opened.
@@ -72,7 +72,7 @@ test('/factory closes once its lab is turned off elsewhere', async () => {
   await h.keys('Down', 'Enter') // past its needs-you header
   await h.until('its question', (s) => s.includes('q Queue again · p To PR · d Drop'))
   writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ labs: [] }))
-  await h.until('closed', (s) => !s.includes('q Queue again') && !/── needs you · \d+ +demo · local/.test(s))
+  await h.until('closed', (s) => !s.includes('q Queue again') && !/─ needs you/.test(s))
 })
 
 // f on a ticket: its readiness card, as the app's; p puts a ready one on the line by key, open blockers alone still
@@ -269,7 +269,6 @@ test('/factory on 100 columns: the frame, the prompt and numbers, the line box o
       && row(s, /┌─ log ─+ moves · questions · decisions · merge · release ─┐/)
       && !s.includes('what the marks mean')
       && /ENG-167 [^\n]*\n[^\n]*needs you: disputes c2/.test(s)
-      && /── queued · 4[^\n]*\n[^\n]*ENG-162 [^\n]*queued · position 1/.test(s)
     )
   })
 })
@@ -338,7 +337,7 @@ test("/factory: i the selected row's inspector, beside the list or over it; in a
   await wide.keys('Up')
   await wide.until('on the header', (s) => s.includes('line · host slots') && !/│why +/.test(s))
   await wide.keys('Escape')
-  await wide.until('back from the line', (s) => !/── needs you/.test(s))
+  await wide.until('back from the line', (s) => !/─ needs you/.test(s))
   const h = await line({ width: 140 })
   await h.type('i') // its needs-you header: no item, nothing to inspect
   expect(await h.settled()).toContain('type to filter · ↑↓ move')
@@ -346,7 +345,7 @@ test("/factory: i the selected row's inspector, beside the list or over it; in a
   await h.type('i')
   await h.until('its popup', (s) => s.includes('Inspector · ') && /│why +/.test(s) && s.includes('i or esc close'))
   await h.keys('Escape')
-  await h.until('the line', (s) => !s.includes('Inspector · ') && /── needs you/.test(s))
+  await h.until('the line', (s) => !s.includes('Inspector · ') && /─ needs you/.test(s))
   await h.type('xi')
   await h.until('filtered', (s) => s.includes('xi'))
   expect(await h.frame()).not.toContain('Inspector · ')
@@ -380,7 +379,7 @@ test('/factory: L the legend, beside the list or over it, and back', async () =>
   await h.type('L')
   await h.until('its popup', (s) => s.includes('What the marks mean') && /⛔ +blocked on another ticket/.test(s))
   await h.type('L')
-  await h.until('the line', (s) => !s.includes('What the marks mean') && /── needs you/.test(s))
+  await h.until('the line', (s) => !s.includes('What the marks mean') && /─ needs you/.test(s))
 })
 
 // DD-119, DD-140: A halts the whole line (each project of each connected host), R resumes it; stopped, the frame is red,

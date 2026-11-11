@@ -1,5 +1,6 @@
 import { journal } from '../../client/factory-log.ts'
 import {
+  acceptorText,
   andon,
   backlogOf,
   byText,
@@ -9,16 +10,17 @@ import {
   factsOf,
   answerWord,
   fp,
+  HUMAN_FACTS,
   factRole,
   isCurrent,
   lineProjects,
   type LineStats,
   MERGE_FACTS,
   mergeLine,
+  needsHuman,
   nowOf,
   pathOf,
   pathText,
-  RELEASE_FACTS,
   type Station,
   spark,
   type stagesOf,
@@ -96,17 +98,40 @@ const abbr = (x: string) => cut(x.replace(/ · /g, '·').replace(/([^\s·])[^\s�
 // A scale of facts, as the app's (factGlyph): met ✓, the current ✋ (the human's, accent) or ✗, ahead ·; FACT_FG: a
 // fact's colour by its factRole (the inspector's scale too).
 export const FACT_FG = { ok: C.ok, accent: C.accentText, err: C.err, dim: C.faint } as const
-// ids: each with its id before it (R1 ✓ R2 ✗ …).
-export const factCells = (facts: ReturnType<typeof factsOf>, ids = false): Cell[] =>
+// ids: each with its id before it (R1 ✓ R2 ✗ …); fg: the row's colour, a current fact not the human's takes it.
+export const factCells = (facts: ReturnType<typeof factsOf>, ids = false, fg: string = C.text): Cell[] =>
   facts.flatMap((f, n): Cell[] => [
     ...(ids ? [[`${n ? ' ' : ''}${f.id} `, C.faint] satisfies Cell] : []),
-    f.mark === 'c' ? [factGlyph(f), FACT_FG[factRole(f)], 'b'] : [factGlyph(f), FACT_FG[factRole(f)]],
+    f.mark !== 'c'
+      ? [factGlyph(f), FACT_FG[factRole(f)]]
+      : HUMAN_FACTS.includes(f.id)
+        ? [factGlyph(f), FACT_FG.accent, 'b']
+        : [factGlyph(f), fg, 'b'],
   ])
-const agentCell = (a: AgentKind): Cell => [` ${a}`, C[`agent-${a}`]]
-// A ticket's path in cells (the app's Path): the steps it passed, a failed one red, each its agent in its colour, the
-// oldest dropped behind … while it is wider than max; then, with cur, where it stands (nowOf at at): its build, its
-// agent and ⏸ or ? you; the review's criteria, its reviewer and the fallback; or its merge's or release's facts.
-// typeAt: when its step changed (motion.ts ageOf step), the newest station's text types in from then.
+// Where a path stands, past its steps (the row's builder knows them): live, the gate's rung deciding now (product,
+// watch); queue, the queue step's place (#1 in the project, or ⛔ its open blockers); host, a check's; mergeAt, its
+// place in the merge queue (0: none); held, a merged one's window (held 3d/7d); fg, the row's colour.
+export type PathAt = { live?: string; queue?: Cell; host?: string; mergeAt?: number; held?: string; fg?: string }
+// A criterion's glyph on the path: ahead · (the app's ○ is its own).
+const critCell = (m: keyof typeof CRITERION_LOOK): Cell =>
+  m === 'none' ? ['·', C.faint] : [CRITERION_LOOK[m].glyph, C[CRITERION_LOOK[m].role]]
+const SOURCES = ['agent', 'chat', 'human'] as const
+const NOW_KIND: Partial<Record<FactoryItem['state'], Station['kind']>> = {
+  working: 'run',
+  claimed: 'check',
+  reviewing: 'reviewers',
+  delivered: 'review',
+  pr: 'pr',
+  merged: 'merge',
+  'waiting-human': 'human',
+}
+// A ticket's path in cells, in the line's words: its origin (○ agent, ○ you queued), the steps it passed, each linked by
+// ─ (↺ in its rework's colour), a failed one red, its builder and reviewer by name in their colours; then, with cur,
+// where it stands: the gate deciding (⠋ product), its place in the queue or its blockers, its builder at work (⠋ at
+// the end, ⏸ waiting at its provider, ? you), the check on its host, its reviewer and the criteria (✓ ✗ ·), the PR with
+// its review and merge facts (! you accept, #2 in queue), merged and held, kept, a document to accept (◇ doc ⧗ who).
+// short (100–171 columns): a passed step short (gate·go·d.96). While wider than max, the oldest steps after the origin
+// go behind ─ …. typeAt: when its step changed (motion.ts ageOf step), the newest step's text types in from then.
 export function pathSegs(
   i: FactoryItem,
   log: FactoryLog[],
@@ -115,61 +140,177 @@ export function pathSegs(
   cur: boolean,
   at: number,
   typeAt?: number,
+  o: PathAt = {},
 ): Cell[] {
   const sep: Cell = [short ? '─' : ' ─ ', C.faint]
-  const wait = i.state === 'pr' ? i.mergeWait : i.state === 'merged' ? i.releaseWait : null
-  const w = nowOf(i, at),
-    crits = critsOf(i.prompt, i.verdict)
+  const word = (
+    k:
+      | 'gate'
+      | 'queue'
+      | 'run'
+      | 'check'
+      | 'review'
+      | 'pr'
+      | 'merge'
+      | 'merged'
+      | 'kept'
+      | 'escaped'
+      | 'release'
+      | 'you'
+      | 'youAccept'
+      | 'inQueue',
+    v?: Record<string, string | number>,
+  ) => t(`factory.term.st.${k}`, v)
+  const needs = needsHuman(i),
+    w = nowOf(i, at)
   const who: Cell[] = !w
     ? []
-    : [
-        ...(w.agent ? [agentCell(w.agent)] : []),
-        ...(w.mark === 'wait'
-          ? [[` ${WAIT_GLYPH}`, C.warn] satisfies Cell]
-          : w.mark === 'ask'
-            ? [[` ? ${t('factory.path.you')}`, C.accentText, 'b'] satisfies Cell]
-            : []),
-        ...(w.fallback ? [[` ${t('factory.fallback', { agent: w.fallback })}`, C.warn] satisfies Cell] : []),
-      ]
-  const now: Cell[] = !cur
-    ? []
-    : i.state === 'working' && who.length
-      ? [[t('page.st.run', { n: i.run }), C.text], ...who]
-      : i.state === 'reviewing'
-        ? [
-            [`${t('page.st.review')}${crits.length ? ' ' : ''}`, C.text],
-            ...crits.map((c): Cell => [CRITERION_LOOK[c.mark].glyph, C[CRITERION_LOOK[c.mark].role]]),
-            ...who,
+    : w.mark === 'wait'
+      ? [[` ${WAIT_GLYPH}`, C.warn, 'b']]
+      : w.mark === 'ask'
+        ? [[` ? ${word('you')}`, C.accentText, 'b']]
+        : [
+            ...(w.fallback ? [[` ${t('factory.fallback', { agent: w.fallback })}`, C.warn] satisfies Cell] : []),
+            [' ', C.dim],
+            'spin',
           ]
-        : wait
+  const badge = (x: string): Cell[] => [
+    [' ! ', C.accent, 'rev'],
+    [` ${x}`, C.accentText, 'b'],
+  ]
+  const agent = (a: AgentKind | null | undefined, fallback: string, fg: string): Cell =>
+    a ? [a, C[`agent-${a}`]] : [fallback, fg]
+  const src = SOURCES.find((x) => x === i.source) ?? 'tracker'
+  const stepOf = (s: Station, now: boolean): Cell[] => {
+    const fg = s.mark === 'x' ? C.err : now ? C.text : C.dim
+    switch (s.kind) {
+      case 'in':
+        return [[`○ ${t(`factory.ways.${src}`)}`, C.dim]]
+      case 'gate':
+        return now
           ? [
-              [`${t(i.state === 'pr' ? 'page.st.merge' : 'factory.rel.release')} `, C.text],
-              ...factCells(factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS)),
+              [word('gate'), C.text],
+              ...(o.live ? ([[' ', C.dim], 'spin', [` ${o.live}`, C.dim]] satisfies Cell[]) : []),
             ]
-          : []
-  // each step with the link before it: ↺ in its rework's colour (REWORK_ROLE), else ─
-  const path = pathOf(i, log)
+          : [
+              [[word('gate'), s.gate && t(`factory.path.${s.gate}`), s.by].filter(Boolean).join(' · '), fg],
+              ...(s.cls
+                ? [
+                    [
+                      ` [${[s.cls, i.classBy].filter(Boolean).join(' · ')}]`,
+                      i.classBy === 'protected' ? C.warn : C.faint,
+                    ] satisfies Cell,
+                  ]
+                : []),
+            ]
+      case 'queue':
+        return [[word('queue'), fg], ...(now && o.queue ? ([[' ', C.dim], o.queue] satisfies Cell[]) : [])]
+      case 'run':
+        return [agent(s.agent, word('run', { n: s.run ?? 1 }), fg), ...(now ? who : [])]
+      case 'check':
+        return [
+          [word('check'), fg],
+          ...(now ? ([[' ', C.dim], 'spin', [` → ${o.host ?? ''}`, C.faint]] satisfies Cell[]) : []),
+        ]
+      case 'reviewers': {
+        const crits = critsOf(i.prompt, i.verdict).map((c) => critCell(c.mark))
+        return now
+          ? [
+              agent(s.agent, word('review'), C.text),
+              ...(crits.length ? [[' ', C.dim] satisfies Cell] : []),
+              ...crits,
+              ...who,
+            ]
+          : [agent(s.agent, word('review'), fg), s.mark === 'x' ? [' ✗', C.err, 'b'] : [' ✓', C.ok]]
+      }
+      case 'review':
+        if (s.review || s.pr)
+          return [
+            [`${word('review')} `, C.dim],
+            s.mark === 'x' ? ['✗', C.warn, 'b'] : s.mark === 'd' ? ['✓', C.ok] : ['·', C.dim],
+          ]
+        // a delivered document: its acceptor's to take, or the human's (! you accept)
+        return now && needs
+          ? badge(`${i.kind} · ${word('youAccept')}`)
+          : [[`◇ ${i.kind}${now ? ` ⧗ ${acceptorText(i.acceptor)}` : ''}`, now ? C.text : C.dim]]
+      case 'pr': {
+        const n = /\/pull\/(\d+)/.exec(s.reason ?? i.url ?? '')?.[1]
+        return [
+          [`◆ ${word('pr')}${n ? ` #${n}` : ''}`, fg],
+          ...(now && i.mergeWait
+            ? ([
+                sep,
+                [`${word('merge')} `, C.dim],
+                ...factCells(factsOf(i.mergeWait, MERGE_FACTS), false, o.fg),
+                ...(needs
+                  ? [[' ', C.dim] satisfies Cell, ...badge(word('youAccept'))]
+                  : o.mergeAt
+                    ? [[` ${word('inQueue', { n: o.mergeAt })}`, C.dim] satisfies Cell]
+                    : []),
+              ] satisfies Cell[])
+            : []),
+        ]
+      }
+      case 'merge':
+        return [[`◐ ${word('merged')}`, fg], ...(now && o.held ? ([[` · ${o.held}`, C.dim]] satisfies Cell[]) : [])]
+      case 'release':
+        return i.state === 'kept'
+          ? [[`● ${word('kept')}`, C['gh-done']]]
+          : i.state === 'escaped'
+            ? [[`✕ ${word('escaped')}`, C.err, 'b']]
+            : i.state === 'accepted' || i.state === 'applied'
+              ? [[`✓ ${i.kind}${i.acceptedBy ? ` · ${acceptorText(i.acceptedBy)}` : ''}`, C['gh-done']]]
+              : [[word('release'), fg]]
+      case 'human':
+        return now && needs ? badge(word('you')) : [[word('you'), C.dim]]
+      default:
+        return [[pathText(s).toLowerCase(), fg]]
+    }
+  }
+  // short: a passed step its first cell short (gate·go·d.96, no class), its trailing ✓ ✗ kept
+  const shortOf = (cells: Cell[]): Cell[] => {
+    const head = cells[0],
+      tail = cells.at(-1),
+      mark = tail !== 'spin' && tail && cells.length > 1 && /^ ?[✓✗]$/.test(tail[0]) ? tail : undefined
+    return head && head !== 'spin' ? [[abbr(head[0]), head[1]], ...(mark ? [mark] : [])] : cells
+  }
   const link = (s?: Station): Cell =>
     s?.back ? [short ? REWORK_GLYPH : ` ${REWORK_GLYPH} `, C[REWORK_ROLE[s.back.kind]]] : sep
+  // where it stands, when its journal has not said it yet (a run not started in it, say)
+  const path = pathOf(i, log),
+    kind = NOW_KIND[i.state]
+  if (path[0]?.kind !== 'in') path.unshift({ kind: 'in', mark: 'd' }) // its origin always leads
+  // its end: kept, escaped, accepted or applied
+  if (['kept', 'escaped', 'accepted', 'applied'].includes(i.state) && !path.some((s) => s.kind === 'release'))
+    path.push({ kind: 'release', mark: i.state === 'escaped' ? 'x' : 'd' })
+  if (cur && kind && !path.some(isCurrent))
+    path.push({
+      kind,
+      mark: needs ? 'w' : 'c',
+      run: i.run,
+      agent: (i.state === 'working' ? i.agent : i.state === 'reviewing' ? i.reviewerAgent : null) ?? undefined,
+    })
   const steps = path
-    .filter((s) => !isCurrent(s))
-    .map((s): { link: Cell; cells: Cell[] } => ({
-      link: link(s),
-      cells: [
-        [short ? abbr(pathText({ ...s, cls: undefined })) : pathText(s), s.mark === 'x' ? C.err : C.dim], // short: no class
-        ...(s.agent ? [agentCell(s.agent)] : []),
-      ],
-    }))
-  if (now.length) steps.push({ link: link(path.find(isCurrent)), cells: now })
+    .filter((s) => cur || !isCurrent(s))
+    .map((s, n, all): { link: Cell; cells: Cell[] } => {
+      // the current step: a blocked one's queue (marked failed) too
+      const now = cur && (isCurrent(s) || (s.kind === 'queue' && n === all.length - 1)),
+        cells = stepOf(s, now)
+      return { link: link(s), cells: short && !now && s.kind !== 'in' ? shortOf(cells) : cells }
+    })
   const last = steps.at(-1)?.cells,
     head = last?.[0]
-  if (typeAt !== undefined && last && head && head !== 'spin') last[0] = [head[0], head[1], 'type', typeAt]
+  if (typeAt !== undefined && last && head && head !== 'spin' && head[2] === undefined)
+    last[0] = [head[0], head[1], 'type', typeAt]
+  // the origin stays; the oldest steps after it go behind ─ …
+  const keep = 1
   const from = (skip: number): Cell[] => [
-    ...(skip ? [['…', C.faint] satisfies Cell] : []),
-    ...steps.slice(skip).flatMap((p, n) => (n || skip ? [p.link, ...p.cells] : p.cells)),
+    ...steps.slice(0, keep).flatMap((p) => p.cells),
+    ...(skip ? ([...(keep ? [sep] : []), ['…', C.faint]] satisfies Cell[]) : []),
+    ...steps.slice(keep + skip).flatMap((p, n) => (n || skip || keep ? [p.link, ...p.cells] : p.cells)),
   ]
   let skip = 0
-  while (skip < steps.length - 1 && segW(from(skip)) > max) skip++
+  while (skip < steps.length - keep - 1 && segW(from(skip)) > max) skip++
   return from(skip)
 }
 
