@@ -107,6 +107,7 @@ export function releaseGroup(
       <Converge fresh={fresh} />
       {cut && (
         <Expire
+          key={cut.tag}
           ms={MOTION_MS - stampAge}
           then={redraw}
         />
