@@ -264,7 +264,7 @@ export function pathSegs(
               : [[word('release'), fg]]
       case 'human':
         return now && needs ? badge(word('you')) : [[word('you'), C.dim]]
-      default:
+      case 'ws':
         return [[pathText(s, () => word('ws')), fg]]
     }
   }
