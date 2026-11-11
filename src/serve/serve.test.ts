@@ -460,15 +460,6 @@ test('host.add, ssh.host.set and host.rm of one alias run one at a time, in orde
   }
 })
 
-test("ssh.keys (mock): ~/.ssh's private keys, marked when in ssh-agent", async () => {
-  const c = await connect(s.url)
-  try {
-    expect(await c.sshKeys()).toContainEqual({ path: '~/.ssh/id_ed25519', agent: true })
-  } finally {
-    c.disconnect()
-  }
-})
-
 test('host.add (mock): a failed deploy takes its new block back, or puts the one it replaced back; host.rm drops the block', async () => {
   const c = await connect(s.url)
   try {

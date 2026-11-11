@@ -7,7 +7,7 @@ import { join } from 'node:path'
 
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, temp, until, seats } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, line, temp, until, seats, ids } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -15,7 +15,6 @@ const { ghCalls, ghReset, prIs } = fakeGh()
 const URL = 'https://github.com/o/r/pull/7'
 const GREEN = [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }]
 const BRANCH = 'duckdock/eng-1'
-const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 
 async function atPr() {
   ghReset()

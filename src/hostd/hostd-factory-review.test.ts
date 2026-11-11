@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { FactoryItem, Session } from '../protocol.ts'
+import { AGENT_METHODS, type FactoryItem, type Session } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-line.ts'
@@ -23,6 +23,7 @@ import {
   until,
   waitStatus,
   seats,
+  ids,
 } from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof client>>
 
@@ -33,7 +34,6 @@ const ON = { ...seats(1) }
 const BODY =
   '## Goal\nfix\n\n## Acceptance criteria\n- the login works\n- a test covers it\n\n## Out of scope\nthe rest' // a ticket's description
 
-const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 // The reviewer's verdict on its latest prompt: every id but skip, failing those in fail.
 const answer = (c: Client, i: Reviewer, fail: string[] = [], skip?: string) =>
   c.call('factory.verdict', {
@@ -122,6 +122,7 @@ test("factory.verdict from the builder chat and from another item's reviewer is 
   await Bun.sleep(300)
   const now = await item('ENG-3')
   expect([now.state, now.verdict, now.attempts]).toEqual(['reviewing', undefined, 0])
+  expect(AGENT_METHODS).toContain('factory.verdict') // an agent process may call it: one of the MCP token methods
 })
 
 test('a reviewer that commits, then passes: void, waiting-human, no PR', async () => {
@@ -312,20 +313,6 @@ test('a pass while halted is kept; the PR comes only once the halt ends', async 
   await until(() => (prs().length === 2 ? true : null), 10_000, 'the comment') // not left to land in the next test's gh calls
 }, 20_000)
 
-test('reviewers = 0: claimed goes straight to pr, no reviewer chat', async () => {
-  ghReset()
-  const { c, p, a, reach, list } = await line('commit', { ...seats(0) })
-  await c.call('factory.enqueue', { project: p.id, key: 'ENG-9' })
-  const it = await reach('ENG-9', 'pr')
-  expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'working', 'claimed', 'pr'])
-  expect([it.reviewer, a.revs.length, (await c.call<Session[]>('session.list')).length, prs()]).toEqual([
-    null,
-    0,
-    1,
-    ['pr create --draft --fill --head duckdock/eng-9'],
-  ])
-})
-
 test('a kept pass does not outlive its reviewer chat: removed, the item waits for the human', async () => {
   const { c, p, a, reach, item } = await line('commit', ON)
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-10' })
@@ -337,11 +324,6 @@ test('a kept pass does not outlive its reviewer chat: removed, the item waits fo
   await waitStatus(c, it.reviewer!, 'idle', 10_000) // its turn over
   await c.call('session.remove', { session: it.reviewer })
   expect((await reach('ENG-10', 'waiting-human')).reason).toBe('its reviewer chat was removed')
-})
-
-test('an agent process may call factory.verdict: it is one of the MCP token methods', async () => {
-  const { AGENT_METHODS } = await import('../protocol.ts')
-  expect(AGENT_METHODS).toContain('factory.verdict')
 })
 
 // Stops one's hostd mid-review, lets edit change its db, starts another on the same home.

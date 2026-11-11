@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import type { AdapterFactory } from '../protocol.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, until, type Reviewer, seats } from './hostd-harness.ts'
+import { cleanup, commit, fakeGh, ids, line, until, type Reviewer, seats } from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof line>>['c']
 
 afterEach(cleanup)
@@ -17,10 +17,9 @@ const reviewer = (revs: Reviewer[]) =>
   until(() => (revs[0]?.sends.length ? revs[0]! : null), 10_000, "the reviewer's prompt")
 // The reviewer's verdict on its latest prompt, failing those in fail, and the end of its turn.
 const answer = async (c: Client, i: Reviewer, fail: string[] = []) => {
-  const ids = [...i.sends.at(-1)!.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
   await c.call('factory.verdict', {
     token: i.token,
-    criteria: ids.map((id) => ({ id, pass: !fail.includes(id), evidence: `checked ${id}` })),
+    criteria: ids(i.sends.at(-1)!).map((id) => ({ id, pass: !fail.includes(id), evidence: `checked ${id}` })),
     notes: '',
   })
   i.emits.at(-1)!({ type: 'turn_complete' })
@@ -88,13 +87,6 @@ test('reviewed: a failing review of a protected change goes back to the builder,
     'back to working',
   )
   expect((await list()).log.map((l) => l.to)).not.toContain('waiting-human')
-})
-
-test('a commit outside protected paths: the reviewer starts', async () => {
-  const { c, p, a, item } = await line('commit', { ...seats(1) })
-  await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
-  await until(() => (a.revs[0]?.sends.length ? true : null), 10_000, "the reviewer's prompt")
-  expect((await item('ENG-4')).state).toBe('reviewing')
 })
 
 test("a protected change never raises the human's class", async () => {

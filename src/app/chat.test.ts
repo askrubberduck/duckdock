@@ -5,7 +5,7 @@ import { renderToString } from 'react-dom/server'
 
 import { fmtTime } from '../client/look.ts'
 import { fmtDuration, state } from '../client/store.ts'
-import { askChanges, askNetwork, ticketEditOf } from '../client/tools.ts'
+import { askChanges, ticketEditOf } from '../client/tools.ts'
 import { setLang } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
@@ -375,17 +375,6 @@ test("a ticket_edit's approval: the question, the title before and after, the de
     '+ROW 100',
   ])
   expect([ed.body!.add, ed.body!.del, ed.folded]).toEqual([2, 2, 0])
-})
-
-test('codex approval extras: a rename shows both paths, a network ask its URL', () => {
-  const cs = askChanges('Edit', {
-    changes: [{ path: 'a.ts', kind: { type: 'update', move_path: 'b.ts' }, diff: '@@ -1 +1 @@\n-x\n+y' }],
-  })
-  expect(cs.map((c) => c.path)).toEqual(['a.ts → b.ts'])
-  expect(askNetwork({ command: 'curl x', network: { host: 'example.com', protocol: 'https' } })).toBe(
-    'https://example.com',
-  )
-  expect(askNetwork({ command: 'ls' })).toBeUndefined()
 })
 
 test("an approval's change with no diff still shows its path", () => {

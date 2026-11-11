@@ -41,6 +41,7 @@ test('a chat that commits gets a draft PR; the log has the whole path', async ()
   await c.call('factory.enqueue', { project: p.id, key: 'eng-1' })
   const it = await reach('ENG-1', 'pr')
   expect(it.reason).toBe('https://github.com/o/r/pull/7')
+  expect([it.reviewer, a.revs.length]).toEqual([null, 0]) // no reviewers: no reviewer chat
   expect(a.sends[0]).toStartWith('duckdock factory: do the task below in this worktree.') // the instruction first, the task after it (P10)
   expect(a.sends[0]).toEndWith(
     '---\nENG-1: fix it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nthe body\n\n## Acceptance criteria\n- ok',

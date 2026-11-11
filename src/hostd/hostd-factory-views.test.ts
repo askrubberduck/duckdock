@@ -5,7 +5,7 @@ import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { AdapterFactory, AdapterStart, FactoryItem, Workspace } from '../protocol.ts'
-import { cleanup, fakeGh, line, until, seats } from './hostd-harness.ts'
+import { cleanup, fakeGh, line, until, seats, ids } from './hostd-harness.ts'
 
 afterEach(cleanup)
 fakeGh()
@@ -36,7 +36,6 @@ const viewing =
                   )),
           }
         ))({ ...o } as AdapterStart & { text?: string })
-const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 
 test('accept: views run as the item enters reviewing; a failed one leaves its path as it was', async () => {
   const seen: (AdapterStart & { text?: string })[] = []

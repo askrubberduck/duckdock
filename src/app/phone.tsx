@@ -9,7 +9,7 @@ import { Icon, type IconName } from './ui/icons.tsx'
 
 export const PHONE = 600
 // narrow, or a touch screen this short: a phone on its side (844×390) is wider than PHONE
-export const QUERY = `(max-width: ${PHONE - 1}px), (pointer: coarse) and (max-height: ${PHONE - 1}px)`
+const QUERY = `(max-width: ${PHONE - 1}px), (pointer: coarse) and (max-height: ${PHONE - 1}px)`
 const mq = () => globalThis.matchMedia?.(QUERY) // none in tests: the width alone
 const onChange = (f: () => void) => {
   const m = mq()

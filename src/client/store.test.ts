@@ -512,6 +512,13 @@ test('notices: levels, errors stay until dismissed, info and ok expire after 6 s
   }
 })
 
+test('a notice with an action of its own (Undo) keeps its own id: repeats do not count up into one', () => {
+  const a = notify('Archived w', 'ok', true),
+    b = notify('Archived w', 'ok', true)
+  expect(a).not.toBe(b)
+  ;[a, b].forEach(dismiss)
+})
+
 test('notices: serve down is one standing notice, gone when it is back', async () => {
   let online = true
   const fns = new Set<(u: ClientUpdate) => void>()

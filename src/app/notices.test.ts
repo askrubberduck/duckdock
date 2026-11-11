@@ -42,13 +42,3 @@ test("a notice is in the log at once, not only after the store's next frame (a r
   expect(shown(notices()).map((x) => x.text)).toContain('login failed')
   dismiss(id) // the store is shared with the other test files
 })
-
-test('notices with an action of their own (Undo) never count up into one: each keeps its id', async () => {
-  const { dismiss, notify } = await import('../client/store.ts')
-  const a = notify('Archived w', 'ok', true),
-    b = notify('Archived w', 'ok', true)
-  expect(a).not.toBe(b)
-  const c = notify('plain', 'ok')
-  expect(notify('plain', 'ok')).toBe(c)
-  ;[a, b, c].forEach(dismiss)
-})

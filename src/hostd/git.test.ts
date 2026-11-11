@@ -11,11 +11,15 @@ afterEach(() => {
   for (const d of temps.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
+const gitIn =
+  (cwd: string) =>
+  (...a: string[]) =>
+    Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd })
+
 test('diff stat: renames name the new path; spaces and untracked files survive', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dd-git-'))
   temps.push(dir)
-  const git = (...a: string[]) =>
-    Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir })
+  const git = gitIn(dir)
   git('init', '-q')
   writeFileSync(join(dir, 'old.txt'), 'a\nb\nc\n')
   writeFileSync(join(dir, 'sp ace.txt'), 'x\n')
@@ -37,8 +41,7 @@ test('diff stat: renames name the new path; spaces and untracked files survive',
 test('diff stat: a tab in a name is kept whole', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dd-git-'))
   temps.push(dir)
-  const git = (...a: string[]) =>
-    Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir })
+  const git = gitIn(dir)
   git('init', '-q')
   writeFileSync(join(dir, 'tab\tname'), 'x\n')
   git('add', '.')
@@ -57,8 +60,7 @@ test('diff stat: a tab in a name is kept whole', async () => {
 test('diff: a file past diffFileBytes, and files past diffBytes, are sent as their header alone', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dd-git-'))
   temps.push(dir)
-  const git = (...a: string[]) =>
-    Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: dir })
+  const git = gitIn(dir)
   git('init', '-q')
   for (const f of ['a.txt', 'big.lock', 'c.txt', 'd.txt']) writeFileSync(join(dir, f), 'x\n')
   git('add', '.')

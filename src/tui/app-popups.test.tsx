@@ -119,9 +119,9 @@ test('→ in the tickets list reads the ticket; t without a ticket key says so',
   )
 })
 
-// The ticket page's own acts (DD-62): m a comment, v a move to one of the tracker's statuses (a menu, every one), t a new
-// ticket (title, description, epic: this one by default); each said on the notice line.
-test('the ticket page comments, moves and creates', async () => {
+// The ticket page's own acts (DD-62): m a comment, v a move to one of the tracker's statuses (a menu, every one), l a
+// link, t a new ticket (title, description, epic: this one by default); each said on the notice line.
+test('the ticket page comments, moves, links and creates', async () => {
   const h = await onPr42('T')
   await h.until('the tickets list', (s) => s.includes('ENG-142 Fix the login redirect loop'))
   await h.keys('Right')
@@ -145,6 +145,16 @@ test('the ticket page comments, moves and creates', async () => {
   await h.keys('Enter')
   await h.until('the move said', (s) => s.includes('ENG-142 → Done'))
   await h.until('the page again', (s) => s.includes('ENG-142 · In Progress')) // the mock's view stays
+  h.later(450)
+  await h.keys('l')
+  await h.until('the links menu', (s) => s.includes('Links of ENG-142') && s.includes('+ blocked by…'))
+  await h.type('+ blocked')
+  await h.keys('Enter')
+  await h.until('the key prompt', (s) => s.includes('ENG-142: Blocked by'))
+  await h.type('ENG-151')
+  await h.keys('Enter')
+  await h.until('the link said', (s) => s.includes('Saved ENG-142'))
+  await h.until('the page again', (s) => s.includes('ENG-142 · In Progress'))
   h.later(450)
   await h.keys('t')
   await h.until('the title prompt', (s) => s.includes('New ticket: title'))

@@ -15,6 +15,7 @@ import {
   until,
   waitStatus,
   type Reviewer,
+  ids,
 } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -42,7 +43,6 @@ async function rig() {
 }
 const reviewer = (revs: Reviewer[], n: number) =>
   until(() => (revs[n]?.sends.length ? revs[n]! : null), 10_000, "the reviewer's prompt")
-const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)
 const pass = (prompt: string, fail: string[] = []) =>
   ids(prompt).map((id) => ({ id, pass: !fail.includes(id), evidence: `read ${id}` }))
 

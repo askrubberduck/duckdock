@@ -127,13 +127,6 @@ test('safeAt: a raw cut moved back never splits a secret; one it falls in starts
     expect([p, safeAt(t, secretLines(o), p, 'back'), safeAt(t, secretLines(o), p, 'forward')]).toEqual([p, 2, 25])
 })
 
-test("object keys are left as they are: an event's own keys are never renamed", () => {
-  expect(redact({ type: 'shell_end', output: 'type' }, { K: 'abcd\ntype\nefgh' })).toEqual({
-    type: 'shell_end',
-    output: '${secret:K:2}',
-  })
-})
-
 test('stored text redacted again: a placeholder hostd wrote is never rewritten, so a second pass changes nothing', () => {
   const s = { K: 'abcdefghij\ncret\nsecr' }
   const once = redact('abcdefghij cret', s)

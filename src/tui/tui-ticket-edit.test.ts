@@ -46,9 +46,9 @@ async function press(k: string, what: string, ok: (s: string) => boolean) {
 }
 
 // e (DD-77): the ticket as one file in $VISUAL on the host, the title first; saved, it is written; an empty file
-// cancels; a ticket changed in the tracker meanwhile is not written, what changed said. l: a link added.
+// cancels; a ticket changed in the tracker meanwhile is not written, what changed said.
 test.skipIf(!Bun.which('tmux'))(
-  'the ticket page edits in $VISUAL: saves, cancels on an empty file, stops on a tracker change; l links',
+  'the ticket page edits in $VISUAL: saves, cancels on an empty file, stops on a tracker change',
   async () => {
     mode('empty')
     await onPr42('T', `VISUAL=${editor}`)
@@ -61,11 +61,6 @@ test.skipIf(!Bun.which('tmux'))(
     await press('e', 'the stop said', (s) =>
       s.includes('ENG-142 changed in the tracker since you opened it, nothing was written: title'),
     )
-    await press('l', 'the links menu', (s) => s.includes('Links of ENG-142') && s.includes('+ blocked by…'))
-    await keys('+ blocked', 'Enter')
-    await until('the key prompt', (s) => s.includes('ENG-142: Blocked by'))
-    await keys('ENG-151', 'Enter')
-    await until('the link said', (s) => s.includes('Saved ENG-142'))
   },
   45_000,
 )

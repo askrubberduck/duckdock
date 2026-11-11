@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { MouseButton, SyntaxStyle, type RGBA } from '@opentui/core'
+import { MouseButton, SyntaxStyle, rgbToHex } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
 import { testRender } from '@opentui/react/test-utils'
 import { act, useMemo, useState } from 'react'
@@ -774,14 +774,8 @@ test("host rows: hostd's version dim, a warn badge when it differs (* if only th
   const spans = s.captureSpans().lines.map((l) => l.spans)
   s.renderer.destroy()
   state.hosts = was
-  const hex = (c: RGBA) =>
-    `#${c
-      .toInts()
-      .slice(0, 3)
-      .map((x) => x.toString(16).padStart(2, '0'))
-      .join('')}`
   const bgOf = (c: string) => (y: number) =>
-    spans[y]!.filter((x) => hex(x.bg) === c)
+    spans[y]!.filter((x) => rgbToHex(x.bg) === c)
       .map((x) => x.text)
       .join('')
   const warnBg = bgOf(C.warn)

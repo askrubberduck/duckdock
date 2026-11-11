@@ -1,5 +1,6 @@
-import { afterAll, expect } from 'bun:test'
+import { afterAll } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -47,43 +48,6 @@ export function tuiHarness() {
     await keys('Tab', key)
   }
 
-  // A fresh TUI on the demo: its server-1 chat "clean build dir" asks to run rm -rf build; the TUI opens on another chat.
-  async function fresh(env = '') {
-    launch(tuiCmd(env))
-    return until("the other chat's approval", (s) =>
-      s.includes('clean build dir: Claude wants to run: rm -rf build — M-! answers it'),
-    )
-  }
-  // The waiting chat, opened as its ask line says; its prompt then takes the keys.
-  async function toApproval() {
-    await fresh()
-    await keys('C-k', 'Enter')
-    const s = await until('the approval prompt', (s) => / 1 ! clean build dir │/.test(s) && s.includes('1 yes'))
-    await Bun.sleep(400) // a key right after the prompt shows is ignored (CONFIRM_DELAY)
-    return s
-  }
-  const count = (s: string, x: string) => s.split(x).length - 1
-
-  // The prompt's keys in one burst (one write: they run before the next render).
-  const burst = (...k: string[]) => tmux('send-keys', '-t', 'tui', ...k)
-
-  // Only a deliberate key answers: neither a bare or held enter nor a paste.
-  const unanswered = async () => {
-    await Bun.sleep(1000)
-    const s = screen()
-    expect(s).toContain('1 yes')
-    expect(s).not.toMatch(/⎿  (always allowed|allowed|denied)/)
-  }
-
-  // One burst: open another chat from the palette, then run a chat action from it at once.
-  async function burstFrom(action: string) {
-    await fresh()
-    await keys('C-k')
-    tmux('send-keys', '-t', 'tui', '-l', 'clean build dir')
-    await until('the waiting chat in the palette', (s) => /│› ! app › clean build dir/.test(s))
-    burst('Enter', 'C-k', ...[...action].map((c) => (c === ' ' ? 'Space' : c)), 'Enter')
-  }
-
   // A stalled TUI (DUCKDOCK_TEST_STALL, F12) still quits on ^c ^c; the shell after it shows the exit code and the tty.
   async function stalled(how: 'queue' | 'loop' | 'away') {
     launch(`sh -c '${tuiCmd(`DUCKDOCK_TEST_STALL=${how}`)}; echo EXIT=$?; stty -a; sleep 60'`)
@@ -99,12 +63,38 @@ export function tuiHarness() {
     tuiCmd,
     launch,
     onPr42,
-    fresh,
-    toApproval,
-    count,
-    burst,
-    unanswered,
-    burstFrom,
     stalled,
   }
+}
+
+// The real TUI against a hostd of the test's own (fake agents), in tuiHarness's tmux; its client config (state.db,
+// last.json) in a temp XDG_CONFIG_HOME. client: this test's own, on that hostd. start: a fresh TUI on it.
+export async function onOwnHostd(prefix: string) {
+  const [{ fake }, { createClient }, { startServer }, { stopHostd, testHome }] = await Promise.all([
+    import('../adapters/fake.ts'),
+    import('../client/conn.ts'),
+    import('../hostd/server.ts'),
+    import('../test-hostd.ts'),
+  ])
+  const home = await testHome(prefix)
+  const cfg = join(home, 'cfg')
+  const server = (await startServer(home, () => fake))!
+  const was = process.env.DUCKDOCK_HOME
+  process.env.DUCKDOCK_HOME = home // this client's local; put back after
+  const client = createClient(['local'])
+  const h = tuiHarness()
+  afterAll(async () => {
+    h.tmux('kill-server')
+    await client.removeHost('local')
+    if (was === undefined) delete process.env.DUCKDOCK_HOME
+    else process.env.DUCKDOCK_HOME = was
+    await server.stop()
+    await stopHostd(home)
+    await rm(home, { recursive: true, force: true })
+  })
+  const start = () =>
+    h.launch(
+      `DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, 'main.tsx')}`,
+    )
+  return { ...h, home, cfg, client, start }
 }

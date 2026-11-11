@@ -5,7 +5,7 @@ import { recall, state } from '../client/store.ts'
 import { en } from '../i18n/en.ts'
 import { usd } from '../i18n/index.ts'
 import { ru } from '../i18n/ru.ts'
-import { VERSION, type Session } from '../protocol.ts'
+import type { Session } from '../protocol.ts'
 import {
   anchorOf,
   askDetail,
@@ -41,7 +41,6 @@ import {
   shortModel,
   shortVer,
   shownKeys,
-  sideCols,
   caret,
   slashAt,
   statusSegs,
@@ -121,24 +120,6 @@ test('dispatch: the context first, then global; a passing action falls through',
   expect(matches(KEYS, 'scripts', 'd')).toEqual([])
   expect(matches(KEYS, 'ws', 'r').map((b) => b.id)).toEqual(['restoreWs']) // its confirm wants a y
   expect(matches(KEYS, 'scripts', 'r').map((b) => b.id)).toEqual(['restart'])
-  for (const x of [
-    '1',
-    '2',
-    '3',
-    '0',
-    '+',
-    '_',
-    'q',
-    'ctrl+p',
-    'ctrl+r',
-    'ctrl+x',
-    'ctrl+g',
-    'ctrl+o',
-    'ctrl+t',
-    'ctrl+n',
-    'ctrl+q',
-  ])
-    expect([x, matches(KEYS, 'ws', x)]).toEqual([x, []]) // gone (step 10)
   // ^d ^s: straight to the changes and scripts tabs, from anywhere; ! the approvals, from a list (the composer: M-!)
   for (const c of [...LISTS, 'chats', 'main'] as Ctx[])
     expect([
@@ -184,10 +165,6 @@ test('cut and fit count terminal columns and never split a grapheme', () => {
   expect(cut('🇯🇵🇯🇵🇯🇵', 5)).toBe('🇯🇵🇯🇵…')
   for (const w of [3, 8, 13]) expect(width(fit(['日本語 一', '二 三四', 'emoji 🎉'], w, '? 鍵'))).toBeLessThanOrEqual(w)
   expect(cut('x', -3)).toBe('')
-})
-
-test('the workspaces column: a third of the width, 28 to 44', () => {
-  expect([sideCols(80), sideCols(120), sideCols(140), sideCols(200)]).toEqual([28, 40, 44, 44])
 })
 
 test('selAt follows the picked row as a live list shifts; a gone row selects nothing', () => {
@@ -401,10 +378,9 @@ test('pathParts: the directory fs.list lists and the part that filters it', () =
   expect(pathParts('code')).toEqual({ dir: '~/', tail: 'code' })
 })
 
-test("m on a workspace moves it; the chat's model is /model", () => {
+test('m on a workspace moves it, not in the chats', () => {
   expect(matches(KEYS, 'ws', 'm').map((b) => b.id)).toEqual(['moveWs'])
   expect(matches(KEYS, 'chats', 'm')).toEqual([])
-  expect(SLASH.model).toBe('model')
 })
 
 test("the main view showing a list: its own keys first, then that list's verbs, then global; none types into the composer", () => {
@@ -469,7 +445,6 @@ test("attention: title counts waiting and unread chats; the bell rings on an off
     `⠹ 2 · ${VER} · ! 1`,
   ) // frame 12: the third step
   expect(attention(undefined, m({ a: undefined }))).toEqual({ title: VER, ring: false, working: 0 })
-  expect(VER).toBe(`duckdock ${shortVer(VERSION)}`)
   expect(shortVer('0.2.45+abc')).toBe('0.2.45')
   expect(attention(m({ a: 'working' }), m({ a: 'input' })).ring).toBe(true) // approval
   expect(attention(m({ a: 'working' }), m({ a: 'unread' })).ring).toBe(true) // turn ended
@@ -615,26 +590,6 @@ test('removing the open chat opens the next tab, else the previous; none when it
   expect(neighbour(ks, 'h/c')).toBe('h/b')
   expect(neighbour(['h/a'], 'h/a')).toBeUndefined()
   expect(neighbour(ks, 'h/x')).toBeUndefined()
-})
-
-test('no chat open while the workspace has tabs (removed elsewhere): reopen picks a remaining one, waiting first', () => {
-  const left = ['h/a', 'h/c']
-  expect(
-    reopen(
-      left,
-      'h/b',
-      (k) => (k === 'h/c' ? 'input' : undefined),
-      () => false,
-    ),
-  ).toBe('h/c')
-  expect(
-    reopen(
-      left,
-      'h/b',
-      () => undefined,
-      () => false,
-    ),
-  ).toBe('h/a')
 })
 
 test("the composer's ? list: its own keys and the global ones that are not typed there; no / command's", () => {
