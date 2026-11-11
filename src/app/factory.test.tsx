@@ -7,6 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { tk } from '../client/lane-fixture.ts'
 import { factsOf, MERGE_FACTS } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
+import { noteMotion, STEP_MS } from '../client/motion.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
 import { OFF_LINE } from '../protocol.ts'
@@ -590,6 +591,33 @@ test('the router: each project shows its router line', async () => {
   m.done()
 })
 
+test('the line moves on a change, not on the first read (DD-130): a new step stamps in, a verdict flashes its row', async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const client = { tickets: mockTickets(), call: mock.call } as never
+  const r = await mock.call('local', 'factory.list', {})
+  // the last read had it building, with no verdict: now reviewing with one
+  const was = {
+    ...r,
+    items: r.items.map((i) => (i.key === 'ENG-169' ? { ...i, state: 'working' as const, verdict: undefined } : i)),
+  }
+  let m = await mount(client)
+  try {
+    expect(m.card('ENG-169')!.props.className).toBe('')
+    expect(html(m.card('ENG-169'))).not.toContain('enter')
+    m.done()
+    noteMotion('local', was, r)
+    m = await mount(client)
+    expect(m.card('ENG-169')!.props.className).toBe('fac-flash')
+    expect(html(m.card('ENG-169'))).toContain(
+      '<span class="fac-st cur enter" data-crits="true" data-pass="true">Review',
+    )
+  } finally {
+    m.done()
+    noteMotion('local', was, r, Date.now() - STEP_MS) // over, for the next tests: as noted long ago
+  }
+})
+
 test('a reviewing item shows its latest verdict: the score, its reviewer, each criterion with its evidence; To PR overrides it', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
@@ -599,7 +627,7 @@ test('a reviewing item shows its latest verdict: the score, its reviewer, each c
   expect(m.card('ENG-169')!.props['data-lane']).toBe('running')
   // its path passed, then the current inspection's criteria one by one
   expect(html(m.card('ENG-169'))).toContain(
-    '<span class="fac-st cur" data-crits="true">Review <span class="fac-crit pass" title="the export writes the v1 CSV columns">✓</span><span class="fac-crit fail" title="the export runs under 1 s for 10k rows">✗</span>',
+    '<span class="fac-st cur" data-crits="true" data-pass="true">Review <span class="fac-crit pass" title="the export writes the v1 CSV columns">✓</span><span class="fac-crit fail" title="the export runs under 1 s for 10k rows">✗</span>',
   )
   expect(html(m.card('ENG-169'))).not.toContain('data-pips')
   // who reviews it, in its colour, and the seat's first that was out (DD-122); a build waiting at its provider: ⏸

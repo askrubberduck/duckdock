@@ -40,6 +40,7 @@ import {
 } from '../client/lane.ts'
 import { CRITERION_LOOK, fmtTime, PROBE, providerOut, REWORK_GLYPH, REWORK_ROLE, WAIT_GLYPH } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
+import { FLASH_MS, flashAge, STAMP_MS, stepAge } from '../client/motion.ts'
 import { ago, state } from '../client/store.ts'
 import type { Loads } from '../client/system.ts'
 import { t } from '../i18n/index.ts'
@@ -248,6 +249,7 @@ export const lineRow = (
           drag === k && 'dragging',
           target && 'drop-ok',
           (open || ctx?.k === k || insp?.k === k) && 'sel',
+          flashAge(k) < FLASH_MS && 'fac-flash',
         ]
           .filter(Boolean)
           .join(' ')}
@@ -498,7 +500,7 @@ export const factoryLine = (
       .map((p) => (
         <div
           key={`${p.host}/${p.id}`}
-          className="fac-strip"
+          className={`fac-strip${flashAge(`${p.host}/${p.id}`) < FLASH_MS ? ' fac-flash' : ''}`}
         >
           <span className="mark" />
           <span>
@@ -878,6 +880,10 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
   const facts = wait ? factsOf(wait, i.state === 'pr' ? MERGE_FACTS : RELEASE_FACTS) : []
   const human = facts.some((f) => f.mark === 'c' && HUMAN_FACTS.includes(f.id))
   const w = nowOf(i, Date.now())
+  // motion (motion.ts): the newest step stamps in; a station worked on (no wait, no question, its line on) a pass
+  const k = `${p.host}/${p.id}/${i.key}`,
+    stamp = stepAge(k) < STAMP_MS,
+    pass = !w?.mark && !p.halted && !p.paused ? true : undefined
   const who = w && (
     <>
       {w.agent && <Agent a={w.agent} />}
@@ -898,8 +904,9 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
   const now =
     i.state === 'working' && (w?.agent || w?.mark) ? (
       <span
-        className="fac-st cur"
+        className={`fac-st cur${stamp ? ' enter' : ''}`}
         data-now
+        data-pass={pass}
       >
         {back(cur)}
         {t('page.st.run', { n: i.run })}
@@ -907,8 +914,9 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
       </span>
     ) : i.state === 'reviewing' ? (
       <span
-        className="fac-st cur"
+        className={`fac-st cur${stamp ? ' enter' : ''}`}
         data-crits
+        data-pass={pass}
       >
         {back(cur)}
         {t('page.st.review')}{' '}
@@ -925,7 +933,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
       </span>
     ) : facts.length > 0 ? (
       <span
-        className={`fac-st cur${human ? ' hu' : ''}`}
+        className={`fac-st cur${human ? ' hu' : ''}${stamp ? ' enter' : ''}`}
         title={wait ?? undefined}
         data-facts={i.state}
       >
@@ -954,7 +962,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
       {steps.map((s, n) => (
         <span
           key={n}
-          className={`fac-st${s.mark === 'x' ? ' bad' : ''}`}
+          className={`fac-st${s.mark === 'x' ? ' bad' : ''}${stamp && !now && n === steps.length - 1 ? ' enter' : ''}`}
           title={s.reason ?? undefined}
         >
           {back(s)}

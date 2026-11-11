@@ -229,6 +229,17 @@ export function Popup({
   )
 }
 
+// A 'type' cell (a new step, DD-130) types in at STEP_CPS from its at, the rest blank till then; typing: one of l's
+// still does (its drawer calls useTick).
+const STEP_CPS = 70
+const typed = (c: Exclude<Cell, 'spin'>, now = Date.now()) => {
+  if (!isTyped(c)) return c[0]
+  const [text, , , at] = c,
+    n = Math.floor(((now - at) * STEP_CPS) / 1000)
+  return n >= text.length ? text : text.slice(0, Math.max(0, n)).padEnd(text.length)
+}
+const isTyped = (c: Cell): c is [string, string, 'type', number] => c !== 'spin' && c[2] === 'type'
+export const typing = (l: Cell[], now = Date.now()) => l.some((c) => c !== 'spin' && typed(c, now) !== c[0])
 // A row of coloured segments; 'spin' draws the shared ticker's frame (its drawer calls useTick).
 export const segsText = (l: Cell[], pre = '', key?: number) => (
   <text
@@ -251,7 +262,7 @@ export const segsText = (l: Cell[], pre = '', key?: number) => (
           key={n}
           fg={s[1]}
         >
-          {s[2] ? <b>{s[0]}</b> : s[0]}
+          {s[2] === 'b' ? <b>{s[0]}</b> : typed(s)}
         </span>
       ),
     )}
@@ -289,7 +300,7 @@ export function MenuList({
     if (used && used + tall(n) > height) break
     shown.push(n)
   }
-  useTick(shown.some((n) => items[n]!.lines?.some((l) => l.includes('spin'))))
+  useTick(shown.some((n) => items[n]!.lines?.some((l) => l.includes('spin') || typing(l))))
   return (
     <>
       <text

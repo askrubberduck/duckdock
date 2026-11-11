@@ -67,6 +67,7 @@ const agentCell = (a: AgentKind): Cell => [` ${a}`, C[`agent-${a}`]]
 // A ticket's path in cells (the app's Path): the steps it passed, a failed one red, each its agent in its colour, the
 // oldest dropped behind … while it is wider than max; then, with cur, where it stands (nowOf at at): its build, its
 // agent and ⏸ or ? you; the review's criteria, its reviewer and the fallback; or its merge's or release's facts.
+// typeAt: when its step changed (motion.ts stepAge), the newest station's text types in from then.
 export function pathSegs(
   i: FactoryItem,
   log: FactoryLog[],
@@ -74,6 +75,7 @@ export function pathSegs(
   max: number,
   cur: boolean,
   at: number,
+  typeAt?: number,
 ): Cell[] {
   const sep: Cell = [short ? '─' : ' ─ ', C.faint]
   const wait = i.state === 'pr' ? i.mergeWait : i.state === 'merged' ? i.releaseWait : null
@@ -120,6 +122,9 @@ export function pathSegs(
       ],
     }))
   if (now.length) steps.push({ link: link(path.find(isCurrent)), cells: now })
+  const last = steps.at(-1)?.cells,
+    head = last?.[0]
+  if (typeAt !== undefined && last && head && head !== 'spin') last[0] = [head[0], head[1], 'type', typeAt]
   const from = (skip: number): Cell[] => [
     ...(skip ? [['…', C.faint] satisfies Cell] : []),
     ...steps.slice(skip).flatMap((p, n) => (n || skip ? [p.link, ...p.cells] : p.cells)),

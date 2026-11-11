@@ -27,9 +27,10 @@
 // Merge and release by rule: a pr row's Accept <sha> (factory.accept, M5, M6), an escaped row's Settle while it blocks a
 // release (factory.settle), the queue head's Sign off release <sha> while R5 waits (factory.release_signoff); the waits
 // themselves in where the row stands (lane.ts standing).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { andon, lineStats, needsHuman } from '../client/lane.ts'
+import { noteMotion } from '../client/motion.ts'
 import { state, msg } from '../client/store.ts'
 import { notePulses, pollLoads, type Loads } from '../client/system.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../client/ticket-lane.ts'
@@ -50,6 +51,7 @@ import { factoryGate, type GateModel, type GateActions } from './factory-gate.ts
 import { lineRow, factoryLine, type LineModel, type LineActions } from './factory-line.tsx'
 import { inboxOf, factoryNeeds, type NeedsModel, type NeedsActions } from './factory-needs.tsx'
 import { GATE_KEYS, Legend, LineStats, projectsOf, type FactoryProject } from './factory-parts.tsx'
+import { useFlip } from './hooks/use-flip.ts'
 import { keyOf, letter } from './keys.ts'
 import type { Client } from './modals.tsx'
 import { usePhone } from './phone.tsx'
@@ -109,6 +111,8 @@ export function Factory({
   const [answering, setAnswering] = useState('') // Line: the row whose Needs you entry is open under it, its k
   const [bare, setBare] = useState('') // Line: the project (host/id) showing only its runs with no initiative
   const phone = usePhone() // the sidebar's view rows are not there: chips under the bar (Needs you is a tab of its own)
+  const box = useRef<HTMLElement>(null)
+  useFlip(box)
   // Line: a held row whose escaped defect is being told (factory.escape), its k, and the reason typed (required)
   const [escaping, setEscaping] = useState({ k: '', why: '' })
   const [drag, setDrag] = useState('') // Line: the queued row being dragged, its k
@@ -129,7 +133,10 @@ export function Factory({
     void Promise.all(
       up.flatMap((h) => [
         client.call(h, 'factory.list', {}).then(
-          (r) => live && (feed(h, r.items), setLists((m) => (notePulses(h, m[h]?.items, r.items), { ...m, [h]: r }))),
+          (r) =>
+            live
+            && (feed(h, r.items),
+            setLists((m) => (notePulses(h, m[h]?.items, r.items), noteMotion(h, m[h], r), { ...m, [h]: r }))),
           () => {},
         ),
         client.call(h, 'factory.metrics', {}).then(
@@ -340,6 +347,7 @@ export function Factory({
   const count = fv === 'needs' ? inbox.length : fv === 'gate' ? gate.length : 0
   return (
     <section
+      ref={box}
       className="work factory"
       aria-label={t('factory.title')}
     >
