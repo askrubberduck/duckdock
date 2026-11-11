@@ -28,6 +28,7 @@ import {
   pathOf,
   pathText,
   PIP_GLYPH,
+  PIP_ROLE,
   RELEASE_FACTS,
   reviewLine,
   stagesOf,
@@ -83,12 +84,12 @@ const scale = (fs: ReturnType<typeof factsOf>): InspectRow[] =>
   fs.map((f) => ({ label: f.id, text: '', mark: factGlyph(f), tone: factRole(f) }))
 // A path step's glyph (the pips') and role by its mark; f (ahead) pathOf never gives.
 const PATH_LOOK: Record<Station['mark'], { glyph: string; role: Role }> = {
-  d: { glyph: PIP_GLYPH.d, role: 'dim' },
-  c: { glyph: PIP_GLYPH.c, role: 'ok' },
-  w: { glyph: PIP_GLYPH.w, role: 'accent' },
-  x: { glyph: PIP_GLYPH.x, role: 'err' },
-  h: { glyph: PIP_GLYPH.h, role: 'gh-done' },
-  f: { glyph: PIP_GLYPH[''], role: 'dim' },
+  d: { glyph: PIP_GLYPH.d, role: PIP_ROLE.d },
+  c: { glyph: PIP_GLYPH.c, role: PIP_ROLE.c },
+  w: { glyph: PIP_GLYPH.w, role: PIP_ROLE.w },
+  x: { glyph: PIP_GLYPH.x, role: PIP_ROLE.x },
+  h: { glyph: PIP_GLYPH.h, role: PIP_ROLE.h },
+  f: { glyph: PIP_GLYPH[''], role: PIP_ROLE[''] },
 }
 
 export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {

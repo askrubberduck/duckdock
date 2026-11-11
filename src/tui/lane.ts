@@ -82,7 +82,7 @@ export const roundsFor = (
 }
 
 const PIP: Record<Pip, Seg> = {
-  d: ['●', 'ok'],
+  d: ['●', 'dim'],
   c: ['◉', 'ok'],
   w: ['!', 'accent'],
   x: ['●', 'err'],
@@ -90,7 +90,7 @@ const PIP: Record<Pip, Seg> = {
   '': ['○', 'dim'],
 }
 const MARK: Record<Station['mark'], Seg> = {
-  d: ['●', 'ok'],
+  d: ['●', 'dim'],
   c: ['◉', 'ok'],
   w: ['!', 'accent'],
   x: ['●', 'err'],

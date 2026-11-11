@@ -4,7 +4,7 @@
 // (main.tsx laneAnswer).
 import type { ReactNode } from 'react'
 
-import { PIP_GLYPH, type Pip } from '../client/lane.ts'
+import { PIP_GLYPH, PIP_ROLE } from '../client/lane.ts'
 import { CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, needText, opens } from '../client/ticket-lane.ts'
@@ -13,8 +13,6 @@ import type { TodoItem } from '../protocol.ts'
 import { Verdict } from './cards.tsx'
 import { cut } from './keys.ts'
 import { C, Click } from './views.tsx'
-
-const PIP_FG: Record<Pip, string> = { d: C.ok, c: C.ok, w: C.accent, x: C.err, h: C.ok, '': C.dim }
 
 export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
   const p = lane.pin,
@@ -34,7 +32,7 @@ export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
       {p.pips?.map((x, n) => (
         <span
           key={n}
-          fg={PIP_FG[x]}
+          fg={C[PIP_ROLE[x]]}
         >
           {PIP_GLYPH[x]}
         </span>

@@ -5364,40 +5364,48 @@ details.plan:not([open]) > summary::after {
   filter: grayscale(1);
   transition: filter var(--dur) var(--ease);
 }
-/* the stage pips, the ticket page's: done, current, failed, held, ahead */
+/* the stage pips, the ticket page's: done, current, failed, held, ahead; each its colour PIP_ROLE's (lane.ts) */
 .pips {
   display: inline-flex;
   gap: 3px;
   align-items: center;
 }
 .pips i {
+  --c: var(--fg-muted);
   width: 8px;
   height: 8px;
   border-radius: 50%;
   border: 1px solid var(--border-strong);
   display: inline-block;
 }
-.pips i.d {
-  background: var(--ok);
-  border-color: var(--ok);
+.pips i[data-role="ok"] {
+  --c: var(--ok);
+}
+.pips i[data-role="accent"] {
+  --c: var(--accent);
+}
+.pips i[data-role="err"] {
+  --c: var(--err);
+}
+.pips i[data-role="gh-done"] {
+  --c: var(--gh-done);
+}
+.pips i.d,
+.pips i.c,
+.pips i.w,
+.pips i.x {
+  background: var(--c);
+  border-color: var(--c);
 }
 .pips i.c {
-  background: var(--ok);
-  border-color: var(--ok);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 25%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 25%, transparent);
 }
 .pips i.w {
-  background: var(--accent);
-  border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--accent-soft);
-}
-.pips i.x {
-  background: var(--err);
-  border-color: var(--err);
 }
 .pips i.h {
   background: transparent;
-  border-color: var(--ok);
+  border-color: var(--c);
 }
 .fac-ii .h {
   display: flex;

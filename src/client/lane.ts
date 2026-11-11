@@ -36,7 +36,7 @@ import {
   RECIPE_RUNNING,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
-import { fmtTime, REVIEW_ROLE } from './look.ts'
+import { fmtTime, REVIEW_ROLE, type Role } from './look.ts'
 import { ago, state } from './store.ts'
 import type { Card, WorkWs } from './work.ts'
 
@@ -71,6 +71,8 @@ export function pipsOf(i: FactoryItem): Pip[] {
 }
 // The TUI's glyphs for them (its palette has one colour per row).
 export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '!', x: '✕', h: '◐', '': '○' }
+// Their colours, every client's: done and ahead dim, current ok, waiting for you the accent, failed err, held merged's.
+export const PIP_ROLE: Record<Pip, Role> = { d: 'dim', c: 'ok', w: 'accent', x: 'err', h: 'gh-done', '': 'dim' }
 export const pipText = (i: FactoryItem) =>
   pipsOf(i)
     .map((p) => PIP_GLYPH[p])

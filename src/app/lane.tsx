@@ -5,7 +5,7 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from 'react'
 
-import { classTip, needsHuman, type Pip, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
+import { classTip, needsHuman, type Pip, PIP_ROLE, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
 import { CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
 import { notifyError } from '../client/store.ts'
 import {
@@ -86,6 +86,7 @@ export const Pips = ({ ps }: { ps: Pip[] }) => (
       <i
         key={n}
         className={p}
+        data-role={PIP_ROLE[p]}
       />
     ))}
   </span>
