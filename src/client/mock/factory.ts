@@ -159,7 +159,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ],
         },
       }),
-      item('ENG-157', 'kept', { turns: 5, costUsd: 1.2, reason: null }),
+      item('ENG-157', 'kept', { turns: 5, costUsd: 1.2, reason: null, release: 'v0.4.12' }),
       // reverted in its window: it blocks the release (R2) till settled
       item('ENG-159', 'escaped', { turns: 4, costUsd: 0.9, reason: 'reverted in 5d1e0a9c', unsettled: true }),
       // the gate: a builder's proposal, untrusted text for the human to read
@@ -498,6 +498,22 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ]),
         ),
         ...(!fSigned && ids.includes(asProjectId('p1')) && { signoff: { p1: fCandidate } }),
+        // hostd's releases: by project with a [factory.release] rule (p1's), the candidate and its last tags
+        releases: ids.includes(asProjectId('p1'))
+          ? {
+              p1: {
+                next: 'v0.4.13',
+                sha: fCandidate,
+                tags: [
+                  { tag: 'v0.4.12', sha: '9c4e2a7f1b3d5e8a0c6f9b2d4e7a1c3f5b8d0e2a' },
+                  { tag: 'v0.4.11', sha: '2b7d9f1a3c5e7b9d1f3a5c7e9b1d3f5a7c9e1b3d' },
+                ].map((x) => ({
+                  ...x,
+                  n: new Set(fItems.filter((i) => i.project === 'p1' && i.release === x.tag).map((i) => i.key)).size,
+                })),
+              },
+            }
+          : {},
         // hostd's mergeQueue: by project with a [factory.merge] rule
         mergeQueue: Object.fromEntries(
           Object.entries(mergeQueueOf(mine, (x) => x.createdAt)).filter(

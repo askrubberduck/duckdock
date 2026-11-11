@@ -168,6 +168,7 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
       .filter((e) => e.type === 'tr' && e.props['data-lane'])
       .map((e) => `${e.props['data-key']}:${e.props['data-lane']}`)
   expect(rows()).toEqual([
+    'ENG-158:held', // the release candidate's run: joined under its row, before the lanes
     'ENG-161:needs',
     'ENG-163:needs',
     'ENG-164:needs',
@@ -181,7 +182,6 @@ test('the queue: one row per ticket, needs you first, then running, queued, bloc
     'FP-3:queued',
     'ENG-165:blocked',
     'ENG-160:held',
-    'ENG-158:held',
     'ENG-157:done',
     'ENG-159:done',
   ])
@@ -656,10 +656,18 @@ test("merge and release by rule: Accept on a pr row's sha, Settle an escaped one
   )
   await m.menu('ENG-159', 'Settle')
   expect(await m.menu('ENG-159')).not.toContain('Settle')
-  // the release row: the candidate's runs joined, R5 (the human's sign-off) orange till signed
+  // the release row: the tag its candidate gets, R1–R5 by id, R5 (the human's sign-off) orange till signed; its runs
+  // joined under it, out of their lanes; the last tags, the tickets each shipped
   const rel = () => m.find((e) => e.props['data-release'] !== undefined)!
   expect(rel().props.className).toBe('fac-rel hu')
-  expect(html(rel())).toContain('ENG-158')
+  expect(html(rel())).toContain('◉ v0.4.13 candidate')
+  expect([...html(rel()).matchAll(/fac-fid">(R\d) /g)].map((x) => x[1])).toEqual(['R1', 'R2', 'R3', 'R4', 'R5'])
+  const joined = m.find((e) => e.props['data-joined'] !== undefined)!
+  expect([joined.props.className, all(joined).some((e) => e.props['data-key'] === 'ENG-158')]).toEqual([
+    'fac-relg',
+    true,
+  ])
+  expect(html(m.find((e) => e.props['data-tag'] === 'v0.4.12')!)).toContain('9c4e2a7f1b3d</span> · 1 ticket')
   await m.press('Sign off release a81f3c9e5d2b')
   expect(rel().props.className).toBe('fac-rel')
   expect(m.find((e) => e.type === 'button' && e.props.children === 'Sign off release a81f3c9e5d2b')).toBeUndefined()
@@ -782,7 +790,7 @@ test("the line in sections, a header each (name · rows · note); queued and blo
     'running · 1',
     'queued · 4', // one of them queued, three at the gate: none to rerank
     'blocked · 1 · waits on open blockers, holds no WIP place',
-    'held · 2 · merge queue: 1 ENG-160',
+    'held · 1 · merge queue: 1 ENG-160', // ENG-158 joined under the release row
     'Done · kept · documents · releases · 2',
   ])
   expect(m.card('ENG-162')!.props.className).toContain('compact')

@@ -33,6 +33,7 @@ import {
   STARTED,
   type Result,
   type TodoItem,
+  RECIPE_RUNNING,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { fmtTime, REVIEW_ROLE } from './look.ts'
@@ -999,3 +1000,7 @@ export const candidateOf = (items: FactoryItem[]) => items.filter((i) => i.state
 // Its R1–R5: from its runs' wait; none left but the human's sign-off (signoff, its sha) pending, R5 the current one.
 export const candidateFacts = (runs: FactoryItem[], signoff?: string) =>
   factsOf(runs[0]?.releaseWait ?? (signoff ? 'waits for R5' : null), RELEASE_FACTS)
+// The candidate's line after its facts: hold when all hold and the recipe runs in this tick (hostd's "recipe running
+// on …"), else its runs' wait as hostd wrote it, or null.
+export const releaseLine = (wait: string | null | undefined) =>
+  wait?.startsWith(RECIPE_RUNNING) ? 'hold' : (wait ?? null)

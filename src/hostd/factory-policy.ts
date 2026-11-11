@@ -434,6 +434,10 @@ export const heldOf = (
   return until <= now ? { to: 'kept' } : null
 }
 
+// The tag a release after tag gets, its last number +1 (scripts/release.sh's): null with no tag or a tail not a number.
+export const nextTag = (tag: string | null): string | null =>
+  ((m) => (m ? `${m[1]}${Number(m[2]) + 1}` : null))(tag?.match(/^(v?\d+(?:\.\d+)*\.)(\d+)$/))
+
 // [factory.release]'s facts on the candidate cand (protocol.ts FactoryRelease) past R1, before the rule's own: bad,
 // the escaped runs not settled (R2), then a recorded cut of cand (sw.cut, its outcome). The wait each included item's
 // ticket shows, else null.

@@ -8,18 +8,19 @@ import {
   factRole,
   type factsOf,
   needsHuman,
+  releaseLine,
   short,
   spark,
 } from '../client/lane.ts'
 import { heldOf, hot, hotLine, loadOf, type Loads, pulsing, seriesOf, trendOf } from '../client/system.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import type { HostSystem, Result } from '../protocol.ts'
 import type { FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
 
-// A scale of facts (factGlyph): met ✓, the current ✋ (the human's) or ✗, ahead ·; each its id in its title, its colour
-// factRole's (the TUI's too).
-export const Facts = ({ facts }: { facts: ReturnType<typeof factsOf> }) => (
+// A scale of facts (factGlyph): met ✓, the current ✋ (the human's) or ✗, ahead ·; each its id in its title, or before
+// it (ids: R1 ✓ R2 ✗ …), its colour factRole's (the TUI's too).
+export const Facts = ({ facts, ids }: { facts: ReturnType<typeof factsOf>; ids?: boolean }) => (
   <span className="fac-facts">
     {facts.map((f) => (
       <span
@@ -28,6 +29,7 @@ export const Facts = ({ facts }: { facts: ReturnType<typeof factsOf> }) => (
         data-role={factRole(f)}
         title={f.id}
       >
+        {ids && <span className="fac-fid">{f.id} </span>}
         {factGlyph(f)}
       </span>
     ))}
@@ -147,37 +149,60 @@ export function hostBoard(
   )
 }
 
-// A project's release candidate: the merged runs it joins, R1–R5 from their wait; R5 (the human's sign-off) orange,
-// its button here.
+// A project's release line: its candidate (the merged runs that join it, drawn under it in the lane table), the tag
+// it gets, R1–R5 from their wait, then what it waits for; R5 (the human's sign-off) orange, its button here. Under
+// it the last tags, the tickets each shipped.
 export function releaseRow(p: FactoryProject, client: Client, act: (p: Promise<unknown>) => Promise<void>) {
-  const runs = candidateOf(p.items)
-  if (!runs.length && !p.signoff) return null
+  const runs = candidateOf(p.items),
+    rl = p.releases,
+    tags = rl?.tags ?? []
+  if (!runs.length && !p.signoff && !tags.length) return null
   const facts = candidateFacts(runs, p.signoff),
-    hu = facts.some((f) => f.id === 'R5' && f.mark === 'c')
+    hu = facts.some((f) => f.id === 'R5' && f.mark === 'c'),
+    sha = rl?.sha ?? p.signoff,
+    line = releaseLine(runs[0]?.releaseWait)
   return (
-    <div
-      className={`fac-rel${hu ? ' hu' : ''}`}
-      data-release
-    >
-      <b>{t('factory.rel.candidate')}</b>
-      <span className="mono dim">{p.signoff ? short(p.signoff) : ''}</span>
-      <Facts facts={facts} />
-      <span
-        className="dim small"
-        title={runs[0]?.releaseWait ?? undefined}
-      >
-        {t('factory.rel.joined', { n: runs.length })} {runs.map((i) => i.key).join(' · ')}
-      </span>
-      <span className="grow" />
-      {p.signoff && (
-        <button
-          className="sm primary"
-          title={p.signoff}
-          onClick={() => act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }))}
+    <>
+      {(runs.length > 0 || p.signoff) && (
+        <div
+          className={`fac-rel${hu ? ' hu' : ''}`}
+          data-release
         >
-          {t('factory.signoff', { sha: short(p.signoff) })}
-        </button>
+          <b>◉ {rl?.next ? t('factory.rel.candidateOf', { tag: rl.next }) : t('factory.rel.candidate')}</b>
+          <span className="mono dim">{sha ? short(sha) : ''}</span>
+          <Facts
+            facts={facts}
+            ids
+          />
+          {line && (
+            <span
+              className="dim small"
+              title={runs[0]?.releaseWait ?? undefined}
+            >
+              {line === 'hold' ? t('factory.rel.hold') : line}
+            </span>
+          )}
+          <span className="grow" />
+          {p.signoff && (
+            <button
+              className="sm primary"
+              title={p.signoff}
+              onClick={() => act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! }))}
+            >
+              {t('factory.signoff', { sha: short(p.signoff) })}
+            </button>
+          )}
+        </div>
       )}
-    </div>
+      {tags.map((x) => (
+        <div
+          key={x.tag}
+          className="fac-tag"
+          data-tag={x.tag}
+        >
+          ● <b>{x.tag}</b> <span title={x.sha}>{short(x.sha)}</span> · {tn('factory.rel.tagged', x.n)}
+        </div>
+      ))}
+    </>
   )
 }

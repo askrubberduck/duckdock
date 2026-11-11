@@ -19,6 +19,8 @@ import {
   backlogOf,
   blockersOf,
   byText,
+  candidateFacts,
+  candidateOf,
   checklistOf,
   critsOf,
   escapable,
@@ -47,6 +49,7 @@ import {
   type Station,
   rankBefore,
   RELEASE_FACTS,
+  releaseLine,
   reworkOf,
   runsOf,
   sectionsOf,
@@ -784,6 +787,19 @@ test('the merge and release scales from the wait hostd wrote: met before it, cur
   expect(marks("waits for R5 (the human's sign-off on 3f2a9c1e7b5d)", RELEASE_FACTS)).toBe('ddddc')
   expect(marks('ready at 3f2a9c1e7b5d', RELEASE_FACTS)).toBe('ddddd')
   expect(marks(null, MERGE_FACTS)).toBe('ddddddddd')
+})
+
+test('the release candidate: its runs, its R1–R5 by id from their wait or the sign-off, and the line after them', () => {
+  const wait = "waits for R3 (the candidate's tree at 3f2a9c1e7b5d is not clean)"
+  const runs = candidateOf([item('A1', 'merged', { releaseWait: wait }), item('A2', 'merged'), item('A3', 'kept')])
+  expect(runs.map((i) => i.key)).toEqual(['A1'])
+  expect(candidateFacts(runs).map((f) => `${f.id} ${factGlyph(f)}`)).toEqual(['R1 ✓', 'R2 ✓', 'R3 ✗', 'R4 ·', 'R5 ·'])
+  expect(candidateFacts([], 'a81f3c9e').map(factGlyph).join('')).toBe('✓✓✓✓✋') // only the sign-off left
+  expect([releaseLine(wait), releaseLine('recipe running on 3f2a9c1e7b5d'), releaseLine(null)]).toEqual([
+    wait,
+    'hold',
+    null,
+  ])
 })
 
 test('the line in sections: lanes in order, done off it; running and queued always, the rest with rows', () => {

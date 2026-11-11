@@ -72,3 +72,13 @@ test("DD-131: the mock's factory.list carries the merge queue as hostd's: [facto
   expect(l.mergeQueue[asProjectId('p1')]).toEqual(prs('p1')) // p1 has a rule
   expect(Object.keys(l.mergeQueue)).toEqual(['p1'])
 })
+
+test("DD-126: the mock's factory.list carries p1's release line as hostd's: its next tag, candidate and last tags", async () => {
+  const l = await createMockClient().call('local', 'factory.list', {})
+  expect(Object.keys(l.releases)).toEqual(['p1']) // p1 has a rule
+  expect(l.releases[asProjectId('p1')]).toMatchObject({ next: 'v0.4.13', sha: l.signoff?.p1 })
+  expect(l.releases[asProjectId('p1')]?.tags.map((x) => [x.tag, x.n])).toEqual([
+    ['v0.4.12', 1],
+    ['v0.4.11', 0],
+  ])
+})

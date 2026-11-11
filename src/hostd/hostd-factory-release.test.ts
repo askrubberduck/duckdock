@@ -110,6 +110,23 @@ test("signoff: waits for the human's sign-off on the candidate (R5), a wrong sha
   await shows('v0.2.0')
 }, 30_000)
 
+test('factory.list releases: the candidate with its next tag while runs join it, then the tag it shipped in', async () => {
+  const { c, p, shows, head, list, src } = await landed({
+    test: 'true',
+    recipe: 'git tag -a -m rel v0.2.0',
+    signoff: true,
+  })
+  await shows(`waits for R5 (the human's sign-off on ${await head()})`)
+  const sha = async (ref: string) => (await git(src, ['rev-parse', `${ref}^{commit}`])).trim()
+  const first = { tag: 'v0.1.0', sha: await sha('v0.1.0'), n: 0 }
+  expect((await list()).releases[p.id]).toEqual({ next: 'v0.1.1', sha: await sha('HEAD'), tags: [first] })
+  await c.call('factory.release_signoff', { project: p.id, sha: await head() })
+  await shows('v0.2.0')
+  const shipped = { tag: 'v0.2.0', sha: await sha('v0.2.0'), n: 1 } // an annotated tag: its commit
+  await until(async () => ((await list()).releases[p.id]?.tags[0]?.n === 1 ? true : null), 15_000, 'v0.2.0 in releases')
+  expect((await list()).releases[p.id]).toEqual({ next: 'v0.2.1', sha: null, tags: [shipped, first] })
+}, 30_000)
+
 test('a revert in the held window escapes the item and blocks the release (R2) till it is settled', async () => {
   const { c, p, shows, push, sha, reach, item } = await landed({ test: 'true', recipe: 'git tag v0.2.0' })
   await push(`Revert "x"\n\nThis reverts commit ${sha}.`)
@@ -124,10 +141,10 @@ test('a failing git read decides nothing: no recipe till the last tag reads agai
   const marks = await temp(),
     bin = await temp(),
     path = process.env.PATH
-  // git tag --merged fails while marks/fail exists: the last tag unknown, the range since it is too.
+  // git for-each-ref (the tags merged) fails while marks/fail exists: the last tag unknown, the range since it is too.
   writeFileSync(
     join(bin, 'git'),
-    `#!/bin/sh\nif [ "$1 $2" = "tag --merged" ] && [ -e ${marks}/fail ]; then echo boom >&2; exit 1; fi\nexec ${Bun.which('git')} "$@"\n`,
+    `#!/bin/sh\nif [ "$1 $2" = "for-each-ref refs/tags" ] && [ -e ${marks}/fail ]; then echo boom >&2; exit 1; fi\nexec ${Bun.which('git')} "$@"\n`,
   )
   chmodSync(join(bin, 'git'), 0o755)
   writeFileSync(join(marks, 'fail'), '')

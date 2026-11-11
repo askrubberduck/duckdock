@@ -17,6 +17,7 @@ import {
   type Params,
   type FactoryReview,
   type ProjectId,
+  RECIPE_RUNNING,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acceptanceOf, blockerCleared, kindOfBody, type Ticket } from '../tickets.ts'
@@ -597,9 +598,22 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const base = await headOf(dir, heads, env),
       cand = await read(['rev-parse', '-q', '--verify', `refs/remotes/origin/${base}^{commit}`])
     if (!cand || !SHA.test(cand)) return
-    const tags = await read(['tag', '--merged', cand, '--sort=-version:refname'])
-    if (tags === null) return
-    const tag = tags.split('\n').find(isVersion) ?? null
+    // Each tag merged into cand, newest first: its name, its commit (an annotated tag's peeled, a light one's own).
+    const refs = await read([
+      'for-each-ref',
+      'refs/tags',
+      '--merged',
+      cand,
+      '--sort=-version:refname',
+      '--format=%(refname:strip=2) %(*objectname) %(objectname)',
+    ])
+    if (refs === null) return
+    const vers = refs
+      .split('\n')
+      .map((l) => l.split(' '))
+      .filter(([t = '']) => isVersion(t))
+      .map(([t = '', peeled, own = '']) => ({ tag: t, sha: peeled || own }))
+    const tag = vers[0]?.tag ?? null
     const revs = await read(['rev-list', tag ? `${tag}..${cand}` : cand]),
       tagged = tag ? await read(['log', '-1', '--format=%ct', tag]) : '0'
     if (revs === null || tagged === null) return
@@ -636,6 +650,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         ]
       : []
     if (String(switches(project).blocking ?? []) !== String(bad)) flip(project, { blocking: bad })
+    const joined = { cand: included.length ? cand : null, tags: vers.slice(0, 3) }
+    if (JSON.stringify(switches(project).rel) !== JSON.stringify(joined)) flip(project, { rel: joined })
     if (!included.length) return switches(project).awaiting ? flip(project, { awaiting: undefined }) : undefined // R1: nothing to show it on
     const sw = switches(project),
       held = releaseHeldOf(sw, cand, bad)
@@ -672,8 +688,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if ('wait' in next) return say(next.wait)
     }
     if ((await read(['ls-remote', '--exit-code', 'origin', `refs/heads/${base}`]))?.split(/\s/)[0] !== cand) return // moved on: the next poll's candidate
-    flip(project, { cut: { sha: cand, out: `recipe running on ${at}` } })
-    say(`recipe running on ${at}`)
+    flip(project, { cut: { sha: cand, out: `${RECIPE_RUNNING}${at}` } })
+    say(`${RECIPE_RUNNING}${at}`)
     const ms = limits.factoryReleaseMs
     const out = await fresh(async (wt) => ((await clean(wt)) ? sh(rel.recipe!, wt, ms) : null))
     if (cx.down) return
