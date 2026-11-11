@@ -43,7 +43,7 @@ const ROWS = {
   ...(Object.fromEntries(
     Object.entries(STATES).map(([id, ss]) => [id, once(ss.map((s) => FACTORY_LOOK[s]))]),
   ) as Record<keyof typeof STATES, LegendMark[]>),
-  criteria: [CRITERION_LOOK.pass, CRITERION_LOOK.fail],
+  criteria: [CRITERION_LOOK.pass, CRITERION_LOOK.fail, CRITERION_LOOK.none],
   facts: [fact(MERGE_FACTS[0], 'd'), fact(MERGE_FACTS[0], 'c'), fact(HUMAN_FACTS[0]!, 'c'), fact(MERGE_FACTS[0], '')],
   rework: once(Object.values(REWORK_ROLE).map((role) => ({ glyph: REWORK_GLYPH, role }))),
   held: [{ glyph: PIP_GLYPH.h, role: PIP_ROLE.h }],

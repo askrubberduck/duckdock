@@ -918,7 +918,7 @@ function Path({ p, i }: { p: FactoryProject; i: FactoryItem }) {
             className={`fac-crit ${c.mark}`}
             title={c.text}
           >
-            {c.mark === 'none' ? '·' : CRITERION_LOOK[c.mark].glyph}
+            {CRITERION_LOOK[c.mark].glyph}
           </span>
         ))}
         {who}

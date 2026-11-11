@@ -143,10 +143,10 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
   )
 }
 
-// A criterion's mark (look.ts CRITERION_LOOK); none yet: ○.
+// A criterion's mark (look.ts CRITERION_LOOK); none yet: CRITERION_LOOK.none.
 const Mark = ({ pass }: { pass?: boolean }) => {
   const m = pass === undefined ? undefined : CRITERION_LOOK[pass ? 'pass' : 'fail']
-  return <b className={m?.role ?? 'un'}>{m?.glyph ?? '○'}</b>
+  return <b className={m?.role ?? 'un'}>{(m ?? CRITERION_LOOK.none).glyph}</b>
 }
 
 export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {

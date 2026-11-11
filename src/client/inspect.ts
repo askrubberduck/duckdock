@@ -15,6 +15,7 @@ import {
 } from '../protocol.ts'
 import {
   acceptorText,
+  AHEAD_GLYPH,
   blockersOf,
   classTip,
   critsOf,
@@ -89,7 +90,7 @@ const PATH_LOOK: Record<Station['mark'], { glyph: string; role: Role }> = {
   w: { glyph: PIP_GLYPH.w, role: PIP_ROLE.w },
   x: { glyph: PIP_GLYPH.x, role: PIP_ROLE.x },
   h: { glyph: PIP_GLYPH.h, role: PIP_ROLE.h },
-  f: { glyph: PIP_GLYPH[''], role: PIP_ROLE[''] },
+  f: { glyph: AHEAD_GLYPH, role: PIP_ROLE[''] },
 }
 
 export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
@@ -190,8 +191,8 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
       rows: crits.map((c) => ({
         ...(c.id ? { label: c.id } : {}),
         text: c.text,
-        mark: c.mark === 'none' ? '·' : CRITERION_LOOK[c.mark].glyph,
-        tone: c.mark === 'none' ? 'dim' : CRITERION_LOOK[c.mark].role,
+        mark: CRITERION_LOOK[c.mark].glyph,
+        tone: CRITERION_LOOK[c.mark].role,
       })),
     },
     {

@@ -11,12 +11,16 @@ const marks = (id: string) => rows[id]!.marks.map((m) => `${m.glyph} ${m.role}`)
 
 test('the legend reads its marks from the tables that draw them', () => {
   expect(marks('pips')).toEqual((['d', 'c', 'w', 'x', 'h', ''] as const).map((p) => `${PIP_GLYPH[p]} ${PIP_ROLE[p]}`))
-  expect(marks('pips')).toEqual(['● dim', '◉ ok', '! accent', '✕ err', '◐ gh-done', '○ dim'])
+  expect(marks('pips')).toEqual(['● dim', '◉ ok', '! accent', '● err', '◐ gh-done', '○ dim'])
   expect(marks('working')).toEqual(
     (['claimed', 'working', 'reviewing'] as const).map((s) => `${FACTORY_LOOK[s].glyph} ${FACTORY_LOOK[s].role}`),
   )
   expect(marks('merged')).toEqual([`${FACTORY_LOOK.merged.glyph} gh-done`]) // merged and kept: one mark
-  expect(marks('criteria')).toEqual([`${CRITERION_LOOK.pass.glyph} ok`, `${CRITERION_LOOK.fail.glyph} err`])
+  expect(marks('criteria')).toEqual([
+    `${CRITERION_LOOK.pass.glyph} ok`,
+    `${CRITERION_LOOK.fail.glyph} err`,
+    `${CRITERION_LOOK.none.glyph} dim`,
+  ])
   expect(marks('facts')).toEqual(['✓ ok', '✗ err', '✋ accent', '· dim'])
   expect(marks('rework')).toEqual([`${REWORK_GLYPH} err`, `${REWORK_GLYPH} warn`, `${REWORK_GLYPH} dim`])
   expect(marks('blocked')).toEqual([`${BLOCKED_GLYPH} err`])

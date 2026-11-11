@@ -335,7 +335,7 @@ test('/factory: L the legend, beside the list or over it, and back', async () =>
     (s) =>
       !s.includes('Hosts · slots and load')
       && s.includes('What the marks mean')
-      && /│● ◉ ! ✕ ◐ ○ +stage pips/.test(s)
+      && /│● ◉ ! ● ◐ ○ +stage pips/.test(s)
       && /│↺ ↺ ↺ +a step again/.test(s)
       && s.includes('L or esc close'),
   )

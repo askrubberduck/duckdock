@@ -97,9 +97,7 @@ export function pathSegs(
       : i.state === 'reviewing'
         ? [
             [`${t('page.st.review')}${crits.length ? ' ' : ''}`, C.text],
-            ...crits.map((c): Cell =>
-              c.mark === 'none' ? ['·', C.faint] : [CRITERION_LOOK[c.mark].glyph, C[CRITERION_LOOK[c.mark].role]],
-            ),
+            ...crits.map((c): Cell => [CRITERION_LOOK[c.mark].glyph, C[CRITERION_LOOK[c.mark].role]]),
             ...who,
           ]
         : wait

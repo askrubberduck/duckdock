@@ -1967,7 +1967,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.legend.merged': 'смёржен, затем оставлен после выдержки',
   'factory.legend.escaped': 'сбежал: откачен после мёржа',
   'factory.legend.closed': 'закрыт или снят',
-  'factory.legend.criteria': 'критерий выполнен или провален',
+  'factory.legend.criteria': 'критерий выполнен, провален или ещё не проверен',
   'factory.legend.facts': 'факты мёржа M1–M9 и релиза R1–R5: выполнен, провален, ждёт тебя, впереди',
   'factory.legend.rework': 'шаг заново: пересборка, повторное ревью, снова в очередь',
   'factory.legend.held': 'на выдержке: смёржен, ждёт окна, прежде чем остаться',

@@ -1953,7 +1953,7 @@ export const en = {
   'factory.legend.merged': 'merged, then kept after its window',
   'factory.legend.escaped': 'escaped: reverted after the merge',
   'factory.legend.closed': 'closed or dropped',
-  'factory.legend.criteria': 'a criterion met or failed',
+  'factory.legend.criteria': 'a criterion met, failed or not yet checked',
   'factory.legend.facts': 'merge M1–M9 and release R1–R5 facts: met, failed, waits for you, ahead',
   'factory.legend.rework': 'a step again: built again, reviewed again, requeued',
   'factory.legend.held': 'held: merged, in its window before kept',

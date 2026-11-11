@@ -61,10 +61,11 @@ export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> =
   closed: { glyph: '✕', role: 'gh-danger' },
   dropped: { glyph: '–', role: 'dim' },
 }
-// A reviewer's criterion, passed or not.
+// A reviewer's criterion: passed, failed, or not yet checked.
 export const CRITERION_LOOK = {
   pass: { glyph: '✓', role: 'ok' },
   fail: { glyph: '✗', role: 'err' },
+  none: { glyph: '○', role: 'dim' },
 } as const satisfies Record<string, { glyph: string; role: Role }>
 // A dispute's mark, on its card and block.
 export const DISPUTE_GLYPH = '⚖'

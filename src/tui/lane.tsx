@@ -57,10 +57,10 @@ const bodyLines = (body: string) => {
   const xs = (at < 0 ? ls : ls.slice(0, at)).map((l) => l.trim()).filter(Boolean)
   return xs.length > BODY_LINES ? [...xs.slice(0, BODY_LINES), '…'] : xs
 }
-// A criterion's mark (look.ts CRITERION_LOOK); none yet: ○.
+// A criterion's mark (look.ts CRITERION_LOOK).
 const mark = (pass?: boolean) => {
-  const m = pass === undefined ? undefined : CRITERION_LOOK[pass ? 'pass' : 'fail']
-  return <span fg={m ? C[m.role] : C.dim}>{m?.glyph ?? '○'}</span>
+  const m = CRITERION_LOOK[pass === undefined ? 'none' : pass ? 'pass' : 'fail']
+  return <span fg={C[m.role]}>{m.glyph}</span>
 }
 export function TaskBox({ lane, width }: { lane: LaneData; width: number }) {
   const k = lane.task!

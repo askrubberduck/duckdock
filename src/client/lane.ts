@@ -69,8 +69,10 @@ export function pipsOf(i: FactoryItem): Pip[] {
   if (i.verdict && !i.verdict.pass && at < 3) ps[3] = 'x' // its latest review failed: built again, or waiting
   return ps
 }
-// The TUI's glyphs for them (its palette has one colour per row).
-export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '!', x: '✕', h: '◐', '': '○' }
+// Their glyphs, every client's.
+export const PIP_GLYPH: Record<Pip, string> = { d: '●', c: '◉', w: '!', x: '●', h: '◐', '': '○' }
+// A station ahead of the path (its mark f), dashed.
+export const AHEAD_GLYPH = '◌'
 // Their colours, every client's: done and ahead dim, current ok, waiting for you the accent, failed err, held merged's.
 export const PIP_ROLE: Record<Pip, Role> = { d: 'dim', c: 'ok', w: 'accent', x: 'err', h: 'gh-done', '': 'dim' }
 export const pipText = (i: FactoryItem) =>
