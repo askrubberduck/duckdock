@@ -1,28 +1,27 @@
 // `duckdock usage`: the report of every host as a table (or JSON). Apart from usage.ts, which the app bundles:
 // its host connections are no browser code.
-import { fetchReport, table, type By } from './usage.ts'
+import { langOf, setLang, t } from '../i18n/index.ts'
+import { fetchReport, notes, table, type By } from './usage.ts'
 
 const day = (s: string, flag: string, plus = 0) => {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) (console.error(`${flag}: want YYYY-MM-DD`), process.exit(2))
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) (console.error(t('report.cli.day', { flag })), process.exit(2))
   return new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8) + plus).getTime() // local midnight
 }
 
 export async function main(argv: string[]) {
+  const env = process.env
+  setLang(langOf(env.DUCKDOCK_LANG || env.LC_ALL || env.LC_MESSAGES || env.LANG)) // as the TUI picks it
   const a: Record<string, string> = {}
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i]!
     if (k === '--json') a.json = '1'
     else if (k.startsWith('--') && argv[i + 1] !== undefined) a[k.slice(2)] = argv[++i]!
-    else
-      (console.error(
-        `usage: duckdock usage [--from D] [--to D] [--by day|week] [--group project|account|model|provider] [--project N] [--account A] [--host H] [--json]`,
-      ),
-        process.exit(2))
+    else (console.error(t('report.cli.usage')), process.exit(2))
   }
   const by = a.by ?? 'day',
     group = a.group ?? 'project'
   if ((by !== 'day' && by !== 'week') || !['project', 'account', 'model', 'provider'].includes(group))
-    (console.error('bad --by or --group'), process.exit(2))
+    (console.error(t('report.cli.by')), process.exit(2))
   const start = new Date()
   start.setHours(0, 0, 0, 0)
   const from = a.from ? day(a.from, '--from') : new Date(start).setDate(start.getDate() - 30)
@@ -42,9 +41,6 @@ export async function main(argv: string[]) {
       (!a.project || r.project.name === a.project) && (!a.account || r.account === a.account || ids.has(r.account)),
   )
   console.log(a.json ? JSON.stringify(m) : table(m, { by: group as By }))
-  if (m.offline.length) console.error(`offline: ${m.offline.join(', ')}`)
-  if (m.outdated.length) console.error(`needs a newer hostd: ${m.outdated.join(', ')}`)
-  if (m.scanning.length) console.error(`still scanning transcripts: ${m.scanning.join(', ')}`)
-  if (m.missing) console.error(`${m.missing} transcript(s) missing`)
+  for (const x of notes(m)) console.error(x)
   process.exit(0)
 }

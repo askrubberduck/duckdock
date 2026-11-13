@@ -449,6 +449,8 @@ export interface Account {
   email?: string
   name?: string
 } // label: the plan or key provider; name: the user's, from HostSettings.accounts
+// A live usage row's account while its adapter's is still resolving; hostd's settleAccount sets it.
+export const PENDING_ACCOUNT = 'pending'
 export type UsageState = 'live' | 'archived' | 'removed' | 'external'
 export interface UsageRow {
   period: string // YYYY-MM-DD: the day, or the week's Monday, in the asked tz

@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test'
 
+import { setLang } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import { type Account, HostError, type UsageReport, type UsageRow } from '../protocol.ts'
 import type { Client } from './types.ts'
-import { fetchReport, table, totals } from './usage.ts'
+import { fetchReport, notes, table, totals } from './usage.ts'
 
 const row = (o: Partial<UsageRow> = {}): UsageRow => ({
   period: '2026-10-26',
@@ -87,7 +88,8 @@ test('two logins on the same plan stay two rows, shown by email; a name from any
     { from: 0, to: 1, by: 'week', tz: 'UTC' },
   )
   const t = table(m, { by: 'account' })
-  expect([t.includes('Work'), t.includes('b@x'), t.includes('max')]).toEqual([true, true, false])
+  expect(t).toContain('claude · Work · max')
+  expect(t).toContain('claude · b@x · max')
   expect(t.split('\n').length).toBe(4) // header, two accounts, total
 })
 
@@ -98,4 +100,36 @@ test('totals count a session in several rows once', () => {
     row({ period: '2026-11-02', sessionIds: ['s1', 's3'], sessions: 2 }),
   ])
   expect([t.sessions, t.messages]).toEqual([2, 4])
+})
+
+test('a pending account reads as words; claude and codex on one email differ by agent and plan; ru text', () => {
+  const m = {
+    rows: [
+      { ...row({ account: 'pending' }), host: 'local' },
+      { ...row(), host: 'local' },
+      { ...row({ agent: 'codex' }), host: 'local' },
+    ],
+    accounts: [
+      { ...acc, label: 'max', email: 'a@x' },
+      { id: 'a@x', agent: 'codex', kind: 'subscription', label: 'pro', email: 'a@x' } as Account,
+    ],
+    offline: ['box'],
+    outdated: [],
+    missing: 2,
+    scanning: [],
+  }
+  const en = table(m, { by: 'account' })
+  expect(en).toContain('claude · account not known yet')
+  expect(en).not.toContain('· pending')
+  expect([en.includes('claude · a@x · max'), en.includes('codex · a@x · pro')]).toEqual([true, true])
+  setLang('ru')
+  try {
+    const ru = table(m, { by: 'account' })
+    expect(ru.split('\n')[0]).toStartWith('Шаг')
+    expect(ru).toContain('claude · аккаунт ещё не известен')
+    expect(ru.split('\n').at(-1)).toStartWith('Итого')
+    expect(notes(m)).toEqual(['Не в сети, не учтены: box', expect.stringContaining('2')])
+  } finally {
+    setLang('en')
+  }
 })

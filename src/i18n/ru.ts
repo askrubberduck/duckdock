@@ -1754,6 +1754,11 @@ export const ru: Record<keyof typeof en, string> = {
   'report.scanningHint': 'Цифры вырастут, когда чтение закончится',
   'report.plansHint': 'сейчас, без учёта фильтров отчёта',
   'report.emptyHint': 'Расширьте период или сбросьте фильтры',
+  'report.pendingAccount': 'аккаунт ещё не известен',
+  'report.cli.usage':
+    'использование: duckdock usage [--from D] [--to D] [--by day|week] [--group project|account|model|provider] [--project N] [--account A] [--host H] [--json]',
+  'report.cli.day': '{flag}: нужна дата в виде YYYY-MM-DD',
+  'report.cli.by': '--by принимает day или week; --group — project, account, model или provider',
   'report.total': 'Итого',
   'report.isolate': 'Нажмите, чтобы выделить · ещё раз — вернуть все',
   'work.title': 'Работа',

@@ -3556,6 +3556,11 @@ button.thumb {
   max-width: 1200px;
   padding: var(--sp-3) var(--sp-4) var(--sp-4);
 }
+.report.stale .report-tiles,
+.report.stale .report-chart,
+.report.stale .report-table {
+  opacity: 0.5;
+}
 .report-filters,
 .report-chart-bar {
   display: flex;

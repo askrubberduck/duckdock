@@ -1742,6 +1742,11 @@ export const en = {
   'report.scanningHint': 'Numbers grow as the scan finishes',
   'report.plansHint': "current, independent of the report's filters",
   'report.emptyHint': 'Widen the range or clear filters',
+  'report.pendingAccount': 'account not known yet',
+  'report.cli.usage':
+    'usage: duckdock usage [--from D] [--to D] [--by day|week] [--group project|account|model|provider] [--project N] [--account A] [--host H] [--json]',
+  'report.cli.day': '{flag}: want a date as YYYY-MM-DD',
+  'report.cli.by': '--by takes day or week; --group takes project, account, model or provider',
   'report.total': 'Total',
   'report.isolate': 'Click to isolate · click again to restore',
   'work.title': 'Work',

@@ -30,6 +30,7 @@ import {
   type Question,
   type Result,
   type Session,
+  PENDING_ACCOUNT,
   type SessionEvent,
   type SessionStatus,
   type StopReason,
@@ -51,7 +52,7 @@ import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redac
 import { once } from './sessions-workspaces.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { checkSessionOpts } from './settings.ts'
-import { PENDING, recordUsage, settleAccount } from './usage.ts'
+import { recordUsage, settleAccount } from './usage.ts'
 
 const BUSY_EDIT =
   'another ticket_edit of this ticket waits for the user or for its call; edit it again once that one is done'
@@ -542,7 +543,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       p = db.project(ws.projectId),
       turn = l.turn,
       agentSession = s.agentSessionId ?? id
-    // The row is written with the turn's end; an account still resolving (claude's status runs a process) is PENDING
+    // The row is written with the turn's end; an account still resolving (claude's status runs a process) is PENDING_ACCOUNT
     // there until it is known (a hostd stopped first: its next start resolves it).
     const unknown: Account = { id: 'unknown', agent, kind: 'other' }
     const known = accP && knownAccounts.get(accP)
@@ -561,7 +562,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         title: s.title,
         cwd: ws.dir,
         branch: ws.branch,
-        account: known || (accP ? { id: PENDING, agent, kind: 'other' } : unknown),
+        account: known || (accP ? { id: PENDING_ACCOUNT, agent, kind: 'other' } : unknown),
         assumed: false,
         source: 'live',
         usage: rows,

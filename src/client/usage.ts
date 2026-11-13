@@ -1,4 +1,13 @@
-import { type Account, isKind, type Params, type TokenCounts, type UsageAgent, type UsageRow } from '../protocol.ts'
+import { t, tn } from '../i18n/index.ts'
+import {
+  type Account,
+  isKind,
+  PENDING_ACCOUNT,
+  type Params,
+  type TokenCounts,
+  type UsageAgent,
+  type UsageRow,
+} from '../protocol.ts'
 import type { Client } from './types.ts'
 
 export type HostRow = UsageRow & { host: string }
@@ -14,7 +23,13 @@ export type By = 'project' | 'account' | 'model' | 'provider'
 
 export const accountKey = (agent: UsageAgent, id: string) => `${agent}:${id}`
 // The user's name for the account, else its login; the plan (label) is no name: two Max logins are two accounts.
-export const accountName = (a: Account | undefined, id: string) => a?.name ?? a?.email ?? id
+export const accountName = (a: Account | undefined, id: string) =>
+  a?.name ?? a?.email ?? (id === PENDING_ACCOUNT ? t('report.pendingAccount') : id)
+// An account's row: agent, name and plan, so claude and codex logins with one email differ.
+export const accountLabel = (accounts: Account[], agent: string, id: string) => {
+  const a = accounts.find((x) => x.id === id && x.agent === agent)
+  return [agent, accountName(a, id), a?.label].filter(Boolean).join(' · ')
+}
 
 export async function fetchReport(c: Pick<Client, 'call' | 'hosts'>, q: Params<'usage.report'>): Promise<Merged> {
   const m: Merged = { rows: [], accounts: [], offline: [], outdated: [], missing: 0, scanning: [] }
@@ -85,13 +100,7 @@ export function pivot(
           : by === 'provider'
             ? r.agent
             : r.model
-    const name =
-      by === 'account'
-        ? `${r.agent} · ${accountName(
-            accounts.find((x) => x.id === r.account && x.agent === r.agent),
-            r.account,
-          )}`
-        : key
+    const name = by === 'account' ? accountLabel(accounts, r.agent, r.account) : key
     const e = g.get(key) ?? g.set(key, { key, name, rows: [] }).get(key)!
     e.rows.push(r)
   }
@@ -130,8 +139,20 @@ export function table(m: Merged, o: { by: By }): string {
         .map((g) => line([period, g.name, ...cells(g.rows)])),
     )
   return [
-    line(['period', o.by, 'sessions', 'messages', 'in', 'out', 'cache', 'cost']),
+    line([
+      t('report.period'),
+      t(`report.${o.by}`),
+      ...(['sessions', 'messages', 'in', 'out', 'cache', 'cost'] as const).map((c) => t(`report.col.${c}`)),
+    ]),
     ...body,
-    line(['total', '', ...cells(m.rows)]),
+    line([t('report.total'), '', ...cells(m.rows)]),
   ].join('\n')
 }
+
+// The report's notes for stderr: hosts left out, scans still running, transcripts gone.
+export const notes = (m: Merged) => [
+  ...(m.offline.length ? [t('report.offline', { hosts: m.offline.join(', ') })] : []),
+  ...(m.outdated.length ? [t('report.outdated', { hosts: m.outdated.join(', ') })] : []),
+  ...(m.scanning.length ? [t('report.scanning', { hosts: m.scanning.join(', ') })] : []),
+  ...(m.missing ? [tn('report.missing', m.missing)] : []),
+]

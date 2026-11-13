@@ -8,6 +8,7 @@ import { windowLabel } from '../client/models.ts'
 import { msg } from '../client/store.ts'
 import {
   accountKey,
+  accountLabel,
   accountName,
   cost,
   fetchReport,
@@ -62,6 +63,13 @@ export function series(rows: HostRow[], by: By, metric: Metric) {
     }))
 }
 
+// The chart's keys ranked over the fetched range: the filters do not move a key to another colour slot.
+function ranked(rows: HostRow[], by: By, metric: Metric) {
+  const rank = new Map<string, number>()
+  for (const s of series(rows, by, metric)) for (const p of s.parts) rank.set(p.key, (rank.get(p.key) ?? 0) + p.value)
+  return [...rank].sort((a, b) => b[1] - a[1]).map(([k]) => k)
+}
+
 // The plan limits' collapsed line: each window's fullest reading over every host and agent ("5-hour 78% · Week 92%").
 export function planSummary(us: (AgentUsage | null)[]) {
   const top = new Map<string, number>()
@@ -111,6 +119,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
   const [group, setGroup] = useState<By>('project')
   const [sort, setSort] = useState<{ c: Col; desc: boolean }>({ c: 'cost', desc: true })
   const [m, setM] = useState<Merged | null>(null)
+  const [got, setGot] = useState('') // the range m answers: another one is still loading
   const [err, setErr] = useState('')
   const [renameErr, setRenameErr] = useState('') // kept apart: a refetch clears err
   const [tick, setTick] = useState(0) // a refetch: scanning, or a rename
@@ -123,6 +132,7 @@ export function Report({ client, close }: { client: Client; close: () => void })
   const from = range === 'custom' ? midnight(custom.from) : days(today, 1 - +range)
   const to = days(range === 'custom' ? midnight(custom.to) : today, 1) // the last day included
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+  const asked = `${from}/${to}/${by}`
   useEffect(() => {
     let live = true,
       timer: Timer | undefined
@@ -130,11 +140,11 @@ export function Report({ client, close }: { client: Client; close: () => void })
     fetchReport(client, { from, to, by, tz }).then(
       (x) => {
         if (!live) return
-        ;(setM(x), setErr(''))
+        ;(setM(x), setGot(asked), setErr(''))
         // A host's first history scan fills in while we look.
         if (x.scanning.length) timer = setTimeout(() => setTick((n) => n + 1), 3000)
       },
-      (e) => live && setErr(msg(e)),
+      (e) => live && (setGot(asked), setErr(msg(e))),
     )
     return () => void ((live = false), clearTimeout(timer))
   }, [from, to, by, tick])
@@ -151,30 +161,30 @@ export function Report({ client, close }: { client: Client; close: () => void })
   )
   const uniq = (xs: string[]) => [...new Set(xs)].sort()
   const sum = totals(rows)
+  const stale = !!m && got !== asked // the old range's numbers stay, dimmed, until the new one comes
 
-  // Chart: keys ranked over the range; the top ones keep a palette slot each.
-  // ponytail: a color follows the key's rank, so a filter can repaint a key; pin colors per key if that confuses.
+  // Chart: keys ranked over the unfiltered range; the top ones keep a palette slot each.
+  // ponytail: a new range or metric can still reorder the slots; pin them per key if that confuses.
   const ser = series(rows, stack, metric)
-  const rank = new Map<string, number>()
-  for (const s of ser) for (const p of s.parts) rank.set(p.key, (rank.get(p.key) ?? 0) + p.value)
-  const top = [...rank].sort((a, b) => b[1] - a[1]).map(([k]) => k)
+  const top = ranked(all, stack, metric)
+  const shown = new Set(ser.flatMap((s) => s.parts.map((p) => p.key)))
   const slot = (k: string) => {
     const i = top.indexOf(k)
     return i < SERIES ? i + 1 : 0
   }
+  const other = [...shown].some((k) => !slot(k))
   const name = (k: string) =>
     stack !== 'account'
       ? k
       : (() => {
           const [agent, ...id] = k.split(':')
-          return `${agent} · ${accountName(acct(agent!, id.join(':')), id.join(':'))}`
+          return accountLabel(m?.accounts ?? [], agent!, id.join(':'))
         })()
   const fmt = (v: number) => (metric === 'cost' ? usd(v) : short(v))
   // Dimmed: all but the isolated legend key's slot, else the selected row's when the table groups as the chart stacks;
   // nothing when that key left the chart (a filter).
   const litKey = iso ?? (sel !== null && group === stack ? sel : null)
-  const lit =
-    litKey === null ? null : litKey === '' ? (top.length > SERIES ? 0 : null) : rank.has(litKey) ? slot(litKey) : null
+  const lit = litKey === null ? null : litKey === '' ? (other ? 0 : null) : shown.has(litKey) ? slot(litKey) : null
   const ps = periods(from, to, by, tz)
   const bars = ps.map((period) => {
     const parts = ser.find((s) => s.period === period)?.parts ?? []
@@ -244,8 +254,9 @@ export function Report({ client, close }: { client: Client; close: () => void })
 
   return (
     <section
-      className="work report"
+      className={`work report${stale ? ' stale' : ''}`}
       aria-label={t('report.title')}
+      aria-busy={stale}
     >
       <div
         className="bar work-bar"
@@ -362,6 +373,14 @@ export function Report({ client, close }: { client: Client; close: () => void })
               </option>
             ))}
           </select>
+          {stale && (
+            <span
+              className="dim small"
+              role="status"
+            >
+              {t('common.loading')}
+            </span>
+          )}
         </div>
         {chips.length > 0 && (
           <div className="chips">
@@ -608,8 +627,8 @@ export function Report({ client, close }: { client: Client; close: () => void })
                 )}
                 <div className="report-legend">
                   {[
-                    ...top.slice(0, SERIES).map((k, i) => ({ k, s: i + 1, label: name(k) })),
-                    ...(top.length > SERIES ? [{ k: '', s: 0, label: t('report.other') }] : []),
+                    ...top.slice(0, SERIES).flatMap((k, i) => (shown.has(k) ? [{ k, s: i + 1, label: name(k) }] : [])),
+                    ...(other ? [{ k: '', s: 0, label: t('report.other') }] : []),
                   ].map(({ k, s, label }) => (
                     <button
                       key={s}
@@ -693,7 +712,6 @@ export function Report({ client, close }: { client: Client; close: () => void })
                             ) : (
                               <span className={group === 'account' ? 'mono' : undefined}>{g.name}</span>
                             )}
-                            {a?.label && <span className="badge">{a.label}</span>}
                             {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
                             {group === 'project'
                               && states.map((s) => (
