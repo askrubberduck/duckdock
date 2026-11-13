@@ -33,7 +33,7 @@ for (const name of process.argv[2] ? [process.argv[2]] : ['claude', 'codex']) {
     },
     beforeTool: async () => void beforeTool++,
   })
-  a.send('Run the shell command `touch hello.txt`, then reply with exactly: done')
+  void a.send('Run the shell command `touch hello.txt`, then reply with exactly: done')
   await done
   console.log(
     name,

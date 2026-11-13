@@ -2532,7 +2532,10 @@ export interface AdapterImage {
 }
 export interface Adapter {
   readonly agentSessionId: string | null
-  send(text: string, images?: AdapterImage[]): void
+  // Resolves once the agent itself took the text (claude: handed to its CLI; codex: turn/start or turn/steer
+  // answered; opencode: the prompt posted; antigravity: the turn started), rejects if it never will (a stop, a
+  // failure: those are also reported as events); void: taken at once. session.deliver resolves a message on it.
+  send(text: string, images?: AdapterImage[]): void | Promise<void>
   interrupt(): Promise<void>
   // stop: the turn stops next (session.approve's stop); the message goes as it is
   approve(id: string, decision: ApprovalDecision, message?: string, stop?: boolean): void

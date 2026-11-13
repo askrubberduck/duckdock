@@ -62,6 +62,21 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     })()
     broadcast('session', must(id))
   }
+  // hostd stopped (or was killed) mid-deliver: the relay stored, its agent's receipt not. The human chose deliver, so
+  // the next start finishes it, and the message ends sent, never left for the human to resolve again. ponytail: a
+  // kill after the agent took it but before the resolution was written sends it twice; an agent-side id would dedupe.
+  const relayed = (id: SessionId, m: Msg) => db.events(id, m.seq).some((e) => e.type === 'user' && e.relay === m.id)
+  const redrive = () => {
+    for (const s of db.list())
+      if (s.pending)
+        for (const m of db.waiting(s.id))
+          if (relayed(s.id, m))
+            void api
+              .deliver({ session: s.id, id: m.id, deliver: true })
+              .catch((e: Error) =>
+                console.warn(`duckdock hostd: message ${m.id} in ${s.id} not delivered: ${e.message}`),
+              )
+  }
   // A chat an agent may see and write to: one outside an archived workspace.
   const peer = (id: SessionId) => {
     const s = typeof id === 'string' ? db.get(id) : undefined
@@ -226,7 +241,8 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
           // The agent started first, quietly: a failure leaves no user event and the message pending, for a retry.
           mods().notReleased(s)
           await mods().adapterFor(s, true)
-          // Resolved in the tick the agent gets it: a stop after that finds it sent, one before finds it pending.
+          // Resolved once its agent took it (Adapter.send): a stop before that leaves it pending with its relay stored,
+          // and the next start delivers it (redrive).
           await mods().api.send(
             {
               session: s.id,
@@ -241,5 +257,5 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       return {}
     },
   }
-  return { notDelivering, api }
+  return { notDelivering, redrive, api }
 }

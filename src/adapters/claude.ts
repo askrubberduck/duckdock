@@ -789,16 +789,23 @@ export function claudeOptions(
 export const claude: AdapterFactory = async (opts) => {
   const exe = mustExe(opts)
 
-  const queue: SDKUserMessage['message']['content'][] = []
+  // took: a send's, settled as the SDK takes it to the CLI, or as the adapter ends with it still queued
+  const queue: { content: SDKUserMessage['message']['content']; took?: PromiseWithResolvers<void> }[] = []
   let wake: (() => void) | null = null
   let closed = false
   async function* input(): AsyncGenerator<SDKUserMessage> {
     await unagent // before the first message
     while (!closed) {
-      const content = queue.shift()
-      if (content === undefined) await new Promise<void>((r) => (wake = r))
-      else yield { type: 'user', message: { role: 'user', content }, parent_tool_use_id: null }
+      const x = queue.shift()
+      if (x === undefined) await new Promise<void>((r) => (wake = r))
+      else {
+        x.took?.resolve()
+        yield { type: 'user', message: { role: 'user', content: x.content }, parent_tool_use_id: null }
+      }
     }
+  }
+  const lose = (why: string) => {
+    for (const x of queue.splice(0)) x.took?.reject(new Error(`claude: ${why} before the CLI took the text`))
   }
   const push = () => {
     wake?.()
@@ -849,8 +856,10 @@ export const claude: AdapterFactory = async (opts) => {
   let heard = false,
     gone = false,
     sizing = false
-  const exit = (message: string, resume = opts.resume && !heard) =>
+  const exit = (message: string, resume = opts.resume && !heard) => (
+    lose('exited'),
     !closed && !gone && ((gone = true), opts.emit({ type: 'exit', message, ...(resume && { resume: true as const }) }))
+  )
   void (async () => {
     try {
       for await (const m of q) {
@@ -923,8 +932,12 @@ export const claude: AdapterFactory = async (opts) => {
     },
     send(text, images) {
       if (!cost.inTurn) cost.stopped = false // an interrupt of an idle chat stops nothing: no later error is its
-      queue.push(claudeContent(text, images))
+      if (closed || gone) return Promise.reject(new Error('claude: stopped before the CLI took the text'))
+      const took = Promise.withResolvers<void>()
+      took.promise.catch(() => {}) // the caller's to observe
+      queue.push({ content: claudeContent(text, images), took })
       push()
+      return took.promise
     },
     async interrupt() {
       cost.stopped = true
@@ -939,7 +952,7 @@ export const claude: AdapterFactory = async (opts) => {
     },
     // A slash command the SDK takes as input; it ends with a compact_boundary and a result.
     compact() {
-      queue.push('/compact')
+      queue.push({ content: '/compact' })
       push()
     },
     // Tracks the CLI's commands_changed pushes.
@@ -969,6 +982,7 @@ export const claude: AdapterFactory = async (opts) => {
     },
     async stop() {
       closed = true
+      lose('stopped')
       push()
       q.close()
     },

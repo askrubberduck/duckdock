@@ -1190,8 +1190,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await adapterFor(s)
       return must(id)
     },
-    // relay: hostd's own delivery of a message event (deliver), never a client's: sent runs in the tick the agent gets
-    // the text, so no stop falls between the two. still: the factory's fence, asked after the awaits below, right
+    // relay: hostd's own delivery of a message event (deliver), never a client's: sent runs once the agent took the
+    // text (Adapter.send), and a send it never took rejects. still: the factory's fence, asked after the awaits below, right
     // before the message is stored; false drops it.
     async send(p: Params<'session.send'>, relay?: Relay, still?: () => boolean) {
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
@@ -1263,13 +1263,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       l.ctxSince = undefined
       const steers = AGENT_TRAITS[s.agent].steersCommand
       if (!(cmd && ctx && !steers)) l.ran = l.ran!.slice(took) // that one holds the context for the next send
-      if (!cmd || !ctx) a.send(!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`, imgs.length ? imgs : undefined)
-      // codex steers it into the command's turn. opencode runs a command fire-and-forget (a steer could overtake it
-      // and open the turn itself) and claude would queue it as a turn of its own, with no user message: the
-      // context waits for the next plain send. ponytail: held in memory; a hostd restart drops it.
-      else if (!steers) ((l.ctxSince = lastTurn), a.send(p.text))
-      else (a.send(p.text), a.send(ctx))
-      relay?.sent()
+      // got: the agent took the text (Adapter.send); a failure is the adapter's to report, a relay's to wait on.
+      const got =
+        !cmd || !ctx
+          ? a.send(!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`, imgs.length ? imgs : undefined)
+          : // codex steers it into the command's turn. opencode runs a command fire-and-forget (a steer could overtake
+            // it and open the turn itself) and claude would queue it as a turn of its own, with no user message: the
+            // context waits for the next plain send. ponytail: held in memory; a hostd restart drops it.
+            !steers
+            ? ((l.ctxSince = lastTurn), a.send(p.text))
+            : Promise.all([a.send(p.text), a.send(ctx)])
+      if (relay) (await got, relay.sent())
+      else void Promise.resolve(got).catch(() => {})
       return {}
     },
 

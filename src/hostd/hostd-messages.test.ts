@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import { fake, fakeSends } from '../adapters/fake.ts'
 import type { AdapterStart, Project, Session, SessionEvent, Workspace } from '../protocol.ts'
+import { openDb } from './db.ts'
 import { cleanup, client, repo, servers, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -15,7 +16,9 @@ const framedSends = () => fakeSends.filter((s) => FRAME.test(s.text)).map((s) =>
 async function rig(toPermission = 'bypass', home?: string) {
   home ??= await temp()
   const starts: AdapterStart[] = [],
-    agent: { fails: boolean; hold?: Promise<void>; dies?: boolean; onSend?: () => void } = { fails: false }
+    agent: { fails: boolean; hold?: Promise<void>; dies?: boolean; onSend?: () => void; taking?: Promise<void> } = {
+      fails: false,
+    }
   const c = await client(
     (
       await start(home, (o) => {
@@ -23,13 +26,14 @@ async function rig(toPermission = 'bypass', home?: string) {
         starts.push(o)
         const a = agent.hold ? agent.hold.then(() => fake(o)) : fake(o) // hold: a slow start
         // dies: the agent is gone by the time send hands it the text, after the relay is stored;
-        // onSend: called as the agent gets a text
+        // onSend: called as the agent gets a text; taking: its receipt, as a real adapter's queue answers later
         return a.then((x) => ({
           ...x,
           send: (...args: Parameters<typeof x.send>) => {
             if (agent.dies) throw new Error('agent stopped')
-            x.send(...args)
+            void x.send(...args)
             agent.onSend?.()
+            return agent.taking
           },
         }))
       })
@@ -382,4 +386,39 @@ test('a send that fails once the relay is stored leaves the message pending, and
   await x.c.call('session.deliver', { session: x.to.id, id, deliver: true })
   expect((await x.msgs(x.to.id)).at(-1)).toEqual({ type: 'message_resolved', id, delivered: true })
   expect(framedSends()).toHaveLength(1)
+})
+
+test('a stop while the agent has not taken the text yet: the mark stays, and the next start delivers it', async () => {
+  const x = await rig()
+  const { id } = await x.c.call('session.message', { token: x.token, session: x.to.id, text: 'queued' })
+  x.agent.taking = new Promise(() => {}) // the agent's queue holds it
+  void x.c.call('session.deliver', { session: x.to.id, id, deliver: true }).catch(() => {})
+  await until(() => framedSends().length === 1)
+  expect(await pendingOf(x.c, x.to.id)).toBe(1) // handed to the adapter, not taken: still waiting, still marked
+  x.c.close()
+  for (const s of servers.splice(0)) await s.stop()
+  x.agent.taking = undefined
+  const c = await client((await start(x.home)).path)
+  await until(async () => (await pendingOf(c, x.to.id)) === undefined)
+  const evs = await c.call<SessionEvent[]>('session.events', { session: x.to.id, since: 0 })
+  expect(evs.findLast((e) => e.type === 'message_resolved')).toMatchObject({ id, delivered: true })
+  expect(framedSends()).toHaveLength(2) // the first never reached the agent
+})
+
+test('a kill between send and resolve: the next start delivers the message, which ends sent', async () => {
+  const x = await rig()
+  const { id } = await x.c.call('session.message', { token: x.token, session: x.to.id, text: 'killed' })
+  x.c.close()
+  for (const s of servers.splice(0)) await s.stop()
+  // what a kill leaves once send stored the relay: its user event, no resolution
+  const db = openDb(x.home)
+  db.appendEvent(x.to.id, { type: 'user', text: 'relayed', relay: id })
+  db.close()
+  const c = await client((await start(x.home)).path)
+  await until(async () => (await pendingOf(c, x.to.id)) === undefined)
+  const evs = await c.call<SessionEvent[]>('session.events', { session: x.to.id, since: 0 })
+  expect(evs.findLast((e) => e.type === 'message_resolved')).toMatchObject({ id, delivered: true })
+  expect(framedSends()).toEqual([expect.stringContaining('\nkilled\n</duckdock-message>')])
+  const from = await c.call<SessionEvent[]>('session.events', { session: x.from.id, since: 0 })
+  expect(from.findLast((e) => e.type === 'message_resolved')).toMatchObject({ id, delivered: true })
 })

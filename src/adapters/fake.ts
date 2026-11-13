@@ -164,6 +164,7 @@ export const fake: AdapterFactory = async ({
     send(text, images) {
       fakeSends.push({ text, ...(images && { images }) })
       queue = queue.then(() => turn(text)).catch((e) => emit({ type: 'error', message: String(e) }))
+      return Promise.resolve()
     },
     async interrupt() {
       for (const r of pending.values()) r('deny')

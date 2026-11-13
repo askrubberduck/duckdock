@@ -81,7 +81,7 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
           () => ((out += `timed out after ${viewLimits.buildMs / 60_000} min\n`), end(false)),
           viewLimits.buildMs,
         )
-        if (!stopped) a.send(prompt)
+        if (!stopped) void a.send(prompt)
         const ok = !stopped && (await ended)
         clearTimeout(timer)
         await a.stop().catch(() => {})

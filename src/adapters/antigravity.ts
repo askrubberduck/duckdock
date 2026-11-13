@@ -216,17 +216,21 @@ export const antigravity: AdapterFactory = async (opts) => {
       const e = epoch
       // No pre-tool hook: the start checkpoint precedes the whole turn.
       const live = () => e === epoch && !stopped
+      const took = Promise.withResolvers<void>()
+      took.promise.catch(() => {}) // the caller's to observe; reported as events too
       queue = queue
         .then(() => turn)
         .then(() => (live() ? opts.beforeTool() : undefined))
         .then(() => {
-          if (!live()) return
+          if (!live()) return took.reject(new Error('antigravity: interrupted before the text was sent'))
           proc ??= start()
           turn = new Promise((r) => (endTurn = r))
           void proc.p.stdin.write(JSON.stringify({ event: 'user', message: { role: 'user', content: text } }) + '\n')
           void proc.p.stdin.flush()
+          took.resolve()
         })
         .catch((err) => {
+          took.reject(err)
           // No result will follow a line that was not written.
           endTurn()
           if (!live()) return
@@ -234,6 +238,7 @@ export const antigravity: AdapterFactory = async (opts) => {
           opts.emit({ type: 'error', message: `antigravity: ${err.message}` })
           opts.emit({ type: 'turn_complete', ...(model && { model }) })
         })
+      return took.promise
     },
     // ponytail: agy has no interrupt over stream-json; the process is killed and the next send resumes the
     // conversation (--conversation) in a new one. Queued lines go with it, and sends still waiting on their checkpoint.
