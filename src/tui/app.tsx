@@ -44,6 +44,7 @@ import { todoItems, findingItems, turnItems } from './items/chat.ts'
 import { checkItems } from './items/checks.ts'
 import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
+import { metricsLines, metricsOf } from './items/factory-metrics.ts'
 import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
 import { factoryItems, factoryLayout, factoryOf, paint } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
@@ -817,6 +818,7 @@ export function App({ deps }: { deps: AppDeps }) {
         )
       return { rows: l.rows.map((x) => paint(x, l.order[sel]?.id)), stopped: l.stopped }
     },
+    facMetrics: () => metricsLines(metricsOf(factory.fac, factory.met, (h, id) => findProject(h, id)?.name ?? id)),
     lines,
     syntax,
     slashRows: slashMenu,

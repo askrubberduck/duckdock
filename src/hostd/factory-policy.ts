@@ -17,6 +17,7 @@ import {
   landed,
   OFF_LINE,
   queueOf,
+  rankRoute,
   type AgentKind,
   type AgentUsage,
   type FactoryAcceptor,
@@ -33,7 +34,6 @@ import {
   type ProjectId,
   type SessionEvent,
 } from '../protocol.ts'
-import { wilson } from '../stats.ts'
 import {
   blockerCleared,
   acceptanceOf,
@@ -337,22 +337,18 @@ export const routeFrom = (
       k: m.k + (to === (r.done === 'document' ? 'accepted' : 'kept') ? 1 : 0),
     })
   }
-  const cost = (m: { usdPerOk: number | null }) => m.usdPerOk ?? Number.MAX_VALUE
   return {
     project,
     days: FACTORY_ROUTE.days,
     minN,
     auto: !!c?.route?.auto,
-    kinds: [...new Set([...by.values()].map((m) => m.kind))].sort(byKind).map((kind) => {
-      const models = [...by.values()]
-        .filter((m) => m.kind === kind)
-        .map(({ kind: _, usd, ...m }) => {
-          const [lo, hi] = wilson(m.k, m.n)
-          return { ...m, lo, hi, usdPerOk: m.k ? usd / m.k : null }
-        })
-        .sort((a, b) => b.lo - a.lo || cost(a) - cost(b))
-      return { kind, models, best: models.find((m) => m.n >= minN && m.k > 0) ?? null } // none ok: no best
-    }),
+    kinds: [...new Set([...by.values()].map((m) => m.kind))].sort(byKind).map((kind) => ({
+      kind,
+      ...rankRoute(
+        [...by.values()].filter((m) => m.kind === kind).map(({ kind: _, ...m }) => m),
+        minN,
+      ),
+    })),
   }
 }
 

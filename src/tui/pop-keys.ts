@@ -101,7 +101,8 @@ export function popKeys(m: PopKeysModel) {
       // /factory: its letters are its keys (no filter typed here): j/k move, enter a ticket's card
       const fac = pop.kind === 'factory',
         dir = id === 'down' || (fac && k.sequence === 'j') ? 1 : id === 'up' || (fac && k.sequence === 'k') ? -1 : 0
-      if (id === 'escape') pop.legend ? setPop({ ...pop, legend: undefined }) : popBack(pop) // the legend shown: it closes
+      if (id === 'escape')
+        pop.legend || pop.metrics ? setPop({ ...pop, legend: undefined, metrics: undefined }) : popBack(pop) // the legend or the numbers shown: they close
       else if (k.shift && it?.shift && (id === 'down' || id === 'up')) it.shift(id === 'up' ? -1 : 1)
       else if (dir) {
         const idx = Math.max(0, Math.min(items.length - 1, at + dir))
@@ -117,7 +118,8 @@ export function popKeys(m: PopKeysModel) {
       else if (fac && k.sequence === 'R') resumeProviders()
       else if (fac && (id === 'tab' || k.sequence === 'v'))
         setPop({ ...pop, fv: pop.fv === 'board' ? 'floor' : 'board', idx: 0, sel: undefined })
-      else if (fac && k.sequence === '?') setPop({ ...pop, legend: pop.legend ? undefined : true })
+      else if (fac && k.sequence === '?') setPop({ ...pop, legend: pop.legend ? undefined : true, metrics: undefined })
+      else if (fac && k.sequence === 'm') setPop({ ...pop, metrics: pop.metrics ? undefined : true, legend: undefined })
       else if (pop.kind === 'add' && id === 'backspace' && !pathParts(pop.q).tail && up)
         setPop({ ...pop, q: up, idx: 0, sel: undefined })
       else if (pop.kind === 'add' && (id === 'left' || id === 'right')) {

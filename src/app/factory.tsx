@@ -2,7 +2,8 @@
 // The Factory screen (overlay "factory", design-factory-floor §2–§5): every connected host's line (factory.list, polled
 // while open, again when hostd says it changed) as one screen. On top the board's cells (fmt.ts board: LINE, WORK,
 // YOU, WAIT, FAIL, a provider out), the project switcher (All or one: it filters everything below), the views [Floor]
-// [Board] and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its settings). Then
+// [Board] and ? (the vocabulary), ⋯ (halt, resume, the enqueue form, a project's models) and ⚙ (its numbers and
+// settings, factory-metrics.tsx; M too). Then
 // the YOU strip: one entry per thing the human owes (a gate proposal, an agent's question, a document, a dispute, a
 // merge's accept M5/M6, a release's sign-off R5, a decision, a lesson, a lost admission), a line of its question and
 // one button. A chip, a card or an entry opens the ticket card (factory-card.tsx) with its answer form on top: the
@@ -19,11 +20,11 @@ import {
   classable,
   classNames,
   escapable,
-  lineStats,
   needsHuman,
   short,
   titleOf,
   whyLine,
+  wipMax,
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
@@ -47,9 +48,11 @@ import { EnqueueForm } from './factory-enqueue.tsx'
 import { board as boardView, BOARD_UI, floor, useMoves, type Back, type BoardUi, type Tok } from './factory-floor.tsx'
 import { gateForm, type GateEntry } from './factory-gate.tsx'
 import { ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
+import { metricsPanel } from './factory-metrics.tsx'
 import { inboxOf, type NeedEntry } from './factory-needs.tsx'
 import { GATE_KEYS, openView, projectsOf, viewTip, type FactoryProject } from './factory-parts.tsx'
 import { enqueueAt, fitting, originOf } from './factory-pool.ts'
+import { useMetrics } from './hooks/use-metrics.ts'
 import { chipMenu, lineMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
 import type { Client } from './modals.tsx'
@@ -121,6 +124,7 @@ export function Factory({
   const [off, setOff] = useState<Record<string, number[]>>({}) // a write batch's rows the human unchecked, by k
   const [form, setForm] = useState(!!pre) // the enqueue form under the bar
   const [legend, setLegend] = useState(false) // ? the vocabulary
+  const [met, setMet] = useState(false) // ⚙ the numbers
   const [proj, setProj] = useState('') // the project picked (host/id), '' All
   const [open, setOpen] = useState('') // the card open: an item's host/project/key, else a strip entry's k
   const [rel, setRel] = useState('') // the release panel open: host/project
@@ -493,16 +497,12 @@ export function Factory({
   const outs = [...new Set(projects.map((p) => p.host))].flatMap((host) =>
     (lists[host]?.providers ?? []).map((p) => ({ ...p, host })),
   )
-  const stats = lineStats(
-    projects.map((p) => ({ ...lists[p.host]!, items: p.items })),
-    [],
-  )
   const stopped = !!projects.length && projects.every((p) => p.halted),
     cells: Cell[] = board(
       toks.map((x) => x.f),
       {
         work: toks.filter((x) => RUNNING.includes(x.i.state)).length,
-        wip: stats.wip.max,
+        wip: wipMax(projects.map((p) => lists[p.host]!)),
         stopped,
         providers: outs,
         you: yous.length - toks.filter((x) => x.f.cond === 'YOU').length,
@@ -516,7 +516,8 @@ export function Factory({
       void onCounts?.({ needs: yous.length, gate: gateN, ...(first && { first: { host: first.host, id: first.id } }) }),
     [yous.length, gateN, firstK],
   )
-  // ? the vocabulary; G the enqueue form; F, B the views; ⌘↵ the open card's primary act; never while typing.
+  // ? the vocabulary; M the numbers; G the enqueue form; F, B the views; ⌘↵ the open card's primary act; never while
+  // typing.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
@@ -527,12 +528,14 @@ export function Factory({
       )
         return
       if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') return primary && (e.preventDefault(), void primary())
+      if (e.key === 'Escape' && met) return (e.preventDefault(), setMet(false))
       if (e.key === 'Escape' && open) return (e.preventDefault(), setOpen(''))
       if (e.metaKey || e.ctrlKey || e.altKey || el?.isContentEditable || el?.matches?.('input, textarea, select'))
         return
       const k = letter(e),
         cur = toks.find((x) => x.k === open)
       if (keyOf(e) === '?' || (e.shiftKey && e.code === 'Slash')) setLegend((v) => !v)
+      else if (k === 'm' && !open) setMet((v) => !v)
       else if (k === 'g' && !open) setForm((f) => !f)
       else if ((k === 'f' || k === 'b') && !open) go(k === 'f' ? 'floor' : 'board')
       else if (cur && GATE.includes(cur.i.state) && k && GATE_KEYS[k] && verdicts(cur).includes(GATE_KEYS[k]))
@@ -580,6 +583,7 @@ export function Factory({
     entry = !cur ? inbox.find((e) => e.k === open) : undefined
   useEffect(() => void (open && !cur && !entry && setOpen('')), [open, !!cur, !!entry])
   const relP = every.find((p) => `${p.host}/${p.id}` === rel)
+  const metrics = useMetrics(client, [...new Set(projects.map((p) => p.host))], met)
   return (
     <section
       ref={box}
@@ -691,13 +695,14 @@ export function Factory({
             data-line-menu
             onClick={(e) => setCtx({ at: e.currentTarget.getBoundingClientRect(), items: lineItems() })}
           />
-          {settingsOf && !isRemote && (
-            <IconButton
-              icon="settings"
-              label={t('factory.settings')}
-              onClick={() => setUp(settingsOf.host, settingsOf.id)}
-            />
-          )}
+          <IconButton
+            icon="settings"
+            label={t('factory.met.open')}
+            aria-haspopup="dialog"
+            aria-expanded={met}
+            data-met-open
+            onClick={() => setMet((v) => !v)}
+          />
           <IconButton
             icon="x"
             label={`${t('settings.close')} (esc)`}
@@ -887,6 +892,16 @@ export function Factory({
           close={() => setRel('')}
         />
       )}
+      {met
+        && metricsPanel({
+          data: metrics,
+          projects: projects.map((p) => ({ ...p, pc: pc.get(p)! })),
+          title: `${t('factory.met.title')} · ${proj ? (projects[0]?.name ?? '') : t('factory.projects.all')}`,
+          pc: proj && projects[0] ? pc.get(projects[0]) : undefined,
+          checks: Object.fromEntries(shown.map(([h, r]) => [h, r.items.find((i) => i.state === 'claimed')?.key])),
+          settings: settingsOf && !isRemote ? () => setUp(settingsOf.host, settingsOf.id) : undefined,
+          close: () => setMet(false),
+        })}
       {ctx && (
         <Menu
           anchor={ctx.at}

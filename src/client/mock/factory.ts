@@ -12,8 +12,10 @@ import {
   type Result,
   rerank,
   classLimits,
+  ENDS,
   factoryOf,
   FACTORY_DEFAULTS,
+  FACTORY_ROUTE,
   FACTORY_JUDGMENTS,
   FACTORY_KINDS,
   FACTORY_PROTECTED,
@@ -21,6 +23,7 @@ import {
   HELD,
   listed,
   OFF_LINE,
+  rankRoute,
   reviewerNames,
   RUNNING,
 } from '../../protocol.ts'
@@ -806,6 +809,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => {
         const its = fItems.filter((i) => i.project === project),
           n = (s: FactoryState) => its.filter((i) => i.state === s).length
+        const ds = fDecisions.filter((d) => d.project === project),
+          fast = ds.filter((d) => d.question)
         const k = n('kept'),
           all = k + n('escaped'),
           [lo, hi] = wilson(k, all),
@@ -827,16 +832,48 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
               ? { kept: k, usd, fpy: { k, n: all }, humanMin: 0 }
               : { kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 0 },
           ),
+          released: its.filter((i) => i.release).length,
+          reinspects: 0,
+          rounds: { prs: n('pr'), n: n('pr') },
+          // as hostd's journalSince, the demo's without advice or evals
+          decisions: {
+            decide: new Set(
+              fast.filter((d) => d.outcome === 'applied').map((d) => `${d.key} ${d.run} ${d.subject} ${d.matter}`),
+            ).size,
+            product: ds.filter((d) => d.by.startsWith('product:') && d.outcome === 'applied').length,
+            you: ds.filter((d) => d.by === 'human' || d.outcome === 'confirmed' || d.outcome === 'rejected').length,
+            shadow: fast.filter((d) => d.outcome === 'shadow').length,
+            usd: fast.reduce((t, d) => t + d.watchUsd, 0),
+          },
         }
       }),
+    // From the items ended now, by kind and builder agent (the default model): the demo has no history.
     'factory.route': (host, p) =>
-      [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => ({
-        project,
-        days: 30,
-        minN: 5,
-        auto: false,
-        kinds: [],
-      })), // no history
+      [...new Set(cx.call(host, 'factory.list', p).items.map((i) => i.project))].map((project) => {
+        const ended = fItems.filter((i) => i.project === project && i.agent && ENDS.includes(i.state))
+        return {
+          project,
+          days: FACTORY_ROUTE.days,
+          minN: FACTORY_ROUTE.minN,
+          auto: false,
+          kinds: [...new Set(ended.map((i) => i.kind))].map((kind) => ({
+            kind,
+            ...rankRoute(
+              [...new Set(ended.filter((i) => i.kind === kind).map((i) => i.agent!))].map((agent) => {
+                const of = ended.filter((i) => i.kind === kind && i.agent === agent)
+                return {
+                  agent,
+                  model: null,
+                  k: of.filter((i) => i.state === 'kept' || i.state === 'accepted').length,
+                  n: of.length,
+                  usd: of.reduce((t, i) => t + i.costUsd, 0),
+                }
+              }),
+              FACTORY_ROUTE.minN,
+            ),
+          })),
+        }
+      }),
     'factory.verdict': () => {
       throw new Error('no reviewer chats in the demo')
     },

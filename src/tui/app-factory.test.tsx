@@ -88,6 +88,30 @@ test('/factory: ? the legend of the vocabulary, esc closes it', async () => {
   await h.until('closed', (s) => !s.includes('What the marks mean') && s.includes('LINE RUN'))
 })
 
+// m: the numbers over the screen, read only while they show (factory.metrics, factory.route, host.system), the same
+// sections and codes as the app's ⚙; esc closes them. Saved as the design's snapshot.
+test('/factory: m the numbers, the sections in their order; esc closes them', async () => {
+  const h = await line({ width: 160, height: 48 })
+  const read = () => h.calls.filter(([, m]) => m === 'factory.metrics').length
+  expect(read()).toBe(0)
+  await h.keys('m')
+  const s = await h.until(
+    'the numbers',
+    (x) => /Factory ─+ esc/.test(x) && x.includes('HOSTS') && /cpu \d+\.\d\/\d+/.test(x),
+  )
+  expect(read()).toBeGreaterThan(0)
+  const at = (w: string) => s.indexOf(w)
+  expect(['OUTCOMES', 'SPEND', 'QUALITY', 'AUTONOMY', 'ROUTER', 'HOSTS'].map(at)).toEqual(
+    ['OUTCOMES', 'SPEND', 'QUALITY', 'AUTONOMY', 'ROUTER', 'HOSTS'].map(at).sort((a, b) => a - b),
+  )
+  expect(s).toMatch(/kept \d+\/\d+ · \d+–\d+%/) // k/n and its interval, never a bare percent
+  expect(s).toMatch(/week \$[\d.]+ \/ \$[\d.]+ [█░]+/)
+  expect(s).toContain('[not in host.info yet]')
+  writeFileSync('/tmp/metrics-tui.txt', s)
+  await h.keys('Escape')
+  await h.until('closed', (x) => !x.includes('OUTCOMES') && x.includes('LINE RUN'))
+})
+
 // A: the whole line halted (each project of each connected host), the frame red and LINE STOP; A again resumes it. R
 // brings the out providers back (factory.providerResume); out, the board says it.
 test('/factory: A halts and resumes the whole line, a red frame; R resumes a provider', async () => {

@@ -225,6 +225,7 @@ test("metrics from the line's tables: held rate with its interval, $/kept, first
       ['queued', 'working', null, 25 * m],
       ['working', 'waiting-human', 'over $10', 20 * m],
     ])) // parked now
+  log('A-1', [['kept', 'kept', 'released in v1.2.0', m / 2]])
   const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
   const [lo, hi] = wilson(2, 3)
   // fpy: of A, B, C, E merged then, A kept clean (B sent back by its review, C escaped, E still held); limited: D and G of the six that moved
@@ -243,9 +244,36 @@ test("metrics from the line's tables: held rate with its interval, $/kept, first
       ...Array.from({ length: 6 }, () => ({ kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 0 })),
       { kept: 2, usd: 10, fpy: { k: 1, n: 4 }, humanMin: 35 },
     ],
+    // A released then; B inspected again; A, B, C and E went to pr then, B's two inspections
+    released: 1,
+    reinspects: 1,
+    rounds: { prs: 4, n: 5 },
+    decisions: { decide: 0, product: 0, you: 0, shadow: 0, usd: 0 },
   })
   expect((await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id, days: 60 }))[0]!.closed.kept).toBe(3)
   await expect(c.call('factory.metrics', { days: 0 })).rejects.toThrow('days must be a number over 0')
+})
+
+test("autonomy from the journal, a decision each: decide's one ask, shadow but advice, the evals' dollars", async () => {
+  const { c, p, home } = await line('hang')
+  const db = openDb(home).raw,
+    now = Date.now()
+  const d = (key: string, by: string, outcome: string, q: string | null, advice = 0, usd = 0, ago = 0) =>
+    db
+      .query(
+        "INSERT INTO factory_decisions (project, key, run, subject, at, matter, by, outcome, question, advice, watch_usd, ts, updated_at) VALUES (?, ?, 1, 'gate', 0, 'm', ?, ?, ?, ?, ?, ?, ?)",
+      )
+      .run(p.id, key, by, outcome, q, advice, usd, now - ago, now - ago)
+  ;(d('A', 'decide:x', 'applied', 'one_task', 0, 0.01), d('A', 'decide:x', 'applied', 'clear', 0, 0.01)) // one matter
+  d('B', 'decide:x', 'shadow', 'one_task', 0, 0.01) // not admitted
+  d('C', 'decide:x', 'shadow', 'one_task', 1, 0.01) // advice on the human's go: no shadow, its dollars still decide's
+  ;(d('D', 'product:p', 'applied', null), d('E', 'product:p', 'confirmed', null), d('F', 'human', 'applied', null))
+  d('G', 'decide:x', 'applied', 'clear', 0, 1, 30 * DAY) // before the period
+  db.query(
+    "INSERT INTO factory_watch_evals (project, model, n, agree, at, watch_usd, done, question) VALUES (?, 'x', 10, 9, ?, 0.5, 1, 'clear')",
+  ).run(p.id, now)
+  const [x] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
+  expect(x!.decisions).toEqual({ decide: 1, product: 1, you: 2, shadow: 1, usd: expect.closeTo(0.54, 6) })
 })
 
 test('human minutes are those within the period: a long wait clipped, a question still pending counted up to now', async () => {

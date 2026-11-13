@@ -51,6 +51,7 @@ export type Pop = { up?: Pop } & (
       pick?: { agents: AgentKind[]; set: (agent: AgentKind, model: string) => Promise<unknown> }
       fv?: 'floor' | 'board' // /factory's view (tab or v)
       legend?: true // /factory's ?: the vocabulary over the screen
+      metrics?: true // /factory's m: the numbers over the screen
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

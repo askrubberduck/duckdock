@@ -36,6 +36,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
     facScreen: (p: Extract<Pop, { k: 'menu' }>) => { rows: Cell[][]; stopped: boolean } // /factory's (items/factory.ts)
+    facMetrics: () => Cell[][] // /factory's m (items/factory-metrics.ts)
     slashRows: (max: number, w: number) => ReactNode
     syntax: SyntaxStyle
   }
@@ -49,6 +50,7 @@ export function popupView(m: PopupViewModel) {
     details,
     docRef,
     facScreen,
+    facMetrics,
     formFields,
     formPrompt,
     lines,
@@ -154,13 +156,19 @@ export function popupView(m: PopupViewModel) {
             : pop.kind === 'tickets'
               ? t('tui.ticketKeys')
               : fac
-                ? t(pop.legend ? 'factory.legend.keys' : 'tui.factoryKeys')
+                ? t(pop.legend ? 'factory.legend.keys' : pop.metrics ? 'factory.met.keys' : 'tui.factoryKeys')
                 : pop.kind === 'facSettings'
                   ? t('factorySettings.tui.keys')
                   : t('tui.menuKeys')
     const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press('return'))
     popup = fac ? (
-      factoryScreen({ cols, lines, ...facScreen(pop), ...(pop.legend && { legend: legendLines() }) })
+      factoryScreen({
+        cols,
+        lines,
+        ...facScreen(pop),
+        ...(pop.legend && { panel: { title: t('factory.legend.title'), lines: legendLines(), w: 72 } }),
+        ...(pop.metrics && { panel: { title: t('factory.met.title'), lines: facMetrics(), w: 132 } }),
+      })
     ) : (
       <Popup
         title={title}

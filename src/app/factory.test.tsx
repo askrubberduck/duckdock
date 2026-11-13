@@ -411,6 +411,39 @@ test('the vocabulary: ? opens every code and what it means', async () => {
   m.done()
 })
 
+test('⚙ the numbers: read while open, a row a project, the router and hosts factory-wide, settings; Esc and M close', async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const calls: string[] = [],
+    set: string[] = []
+  const call = (h: string, method: string, p: never) => (calls.push(method), mock.call(h, method as never, p))
+  const m = await mount({ tickets: mockTickets(), call } as never, { setUp: (h, p) => set.push(`${h}/${p}`) })
+  const panel = () => m.find((e) => e.props['data-metrics'])
+  expect(calls).not.toContain('factory.metrics') // read only while open
+  await act(async () => m.find((e) => e.props['data-met-open'])!.props.onClick())
+  await m.settle()
+  expect(calls).toEqual(expect.arrayContaining(['factory.metrics', 'factory.route', 'host.system']))
+  const secs = all(panel())
+    .filter((e) => e.props['data-sec'])
+    .map((e) => e.props['data-sec'])
+  expect(secs).toEqual(['out', 'usd', 'q', 'auto', 'rt', 'host'])
+  const text = html(panel())
+  expect(text).toContain(t('factory.met.out'))
+  expect(text).toMatch(/kept<\/span><b>\d+\/\d+<\/b>/) // k/n, never a bare percent
+  expect(text).not.toContain('class="mr tot"') // one project shown: no all row
+  expect(text).toContain(t('factory.met.noGpu'))
+  expect(text).not.toContain('var(--accent)')
+  await m.press(t('factory.settings'), panel())
+  expect(set).toHaveLength(1)
+  ;(await key('Escape'), await m.settle())
+  expect(panel()).toBeUndefined()
+  ;(await key('m'), await m.settle())
+  expect(panel()).toBeDefined()
+  ;(await key('m'), await m.settle())
+  expect(panel()).toBeUndefined()
+  m.done()
+})
+
 test('the motion: a change moves, not a first read; a YOU just raised lifts its chip; a ticket dropped outside says so', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
