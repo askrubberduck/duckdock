@@ -646,6 +646,32 @@ test("a claude --fork-session transcript's copies of its source's turns are coun
   s.close()
 })
 
+test("a fork's copy of a chat's live turn, read before the chat's transcript, is dropped once that shows", async () => {
+  const home = await temp()
+  await withClaudeDir(home, async () => {
+    const m = manual()
+    const c = await client((await start(home, m.factory)).path)
+    const s = await chat(c, await temp(), 'folder', { agent: 'claude' })
+    const t0 = Date.now()
+    await liveTurn(c, m, s.id)
+    const src = [at(said1, t0), replied('a', 10, 1)]
+    // The fork keeps the source's lines (uuids and times) under its own id, then runs a turn of its own.
+    const copy = [0, 1].map((i) => ({
+      ...src[i]!,
+      uuid: `${M1.slice(-8)}-0000-4000-8000-${String(i).padStart(12, '0')}`,
+    }))
+    claudeTranscript(home, 'f0000000-0000-4000-8000-000000000001', join(home, 'elsewhere'), [
+      ...copy,
+      said2,
+      replied('c', 7, 1),
+    ])
+    expect(sum(await report(c))).toEqual([3, 22])
+    claudeTranscript(home, M1, s.workspace.dir, src)
+    expect(sum(await report(c))).toEqual([2, 12])
+    c.close()
+  })
+})
+
 test('a chat whose session settings set its own CLAUDE_CONFIG_DIR has its transcript read there, under the chat', async () => {
   const home = await temp(),
     own = await temp()

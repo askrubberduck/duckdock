@@ -509,9 +509,16 @@ export function createScanner(o: {
         OR s.id = (SELECT session_id FROM agent_sessions a WHERE a.agent = ?1 AND a.agent_session = ?2)
       )
   `)
-  // A turn another agent session's transcript gave already: a fork's (claude --fork-session) copy of its source's
-  // turns, which keeps their lines' uuids under the fork's session id.
-  const copied = db.query('SELECT 1 FROM usage WHERE prompt = ?3 AND agent = ?1 AND agent_session <> ?2 LIMIT 1')
+  // A prompt's first transcript: a fork's (claude --fork-session) copies of its source's turns keep their lines' uuids
+  // under the fork's session id, so a prompt another agent session claimed is a copy.
+  const claim = db.query<{ agent_session: string; turn: number }, Bind>(
+    'SELECT agent_session, turn FROM usage_prompt WHERE agent = ? AND prompt = ?',
+  )
+  const setClaim = db.query(`
+    INSERT INTO usage_prompt (agent, prompt, agent_session, turn) VALUES (?, ?, ?, ?)
+    ON CONFLICT (agent, prompt) DO UPDATE SET agent_session = excluded.agent_session, turn = excluded.turn
+  `)
+  const dropCopy = db.query("DELETE FROM usage WHERE agent = ? AND agent_session = ? AND turn = ? AND source <> 'live'")
   const cursor = db.query<Cursor, Bind>('SELECT mtime, offset, head, state FROM usage_cursor WHERE path = ?')
   const setCursor = db.query(`
     INSERT INTO usage_cursor (path, mtime, offset, head, state) VALUES (?, ?, ?, ?, ?)
@@ -610,14 +617,18 @@ export function createScanner(o: {
       await pace()
       if (stopped) return left
       if (t.ts >= open) left.push(t)
-      if (
-        (s && t.ts < (s.moved ?? 0))
-        || t.ts >= open
-        || covered.get(agent, p.agentSession, t.ts)
-        // ponytail: the first of the two scanned keeps the turn; a fork scanned before its source takes the source's.
-        || (t.prompt && copied.get(agent, p.agentSession, t.prompt))
-      )
-        continue
+      const live = !!covered.get(agent, p.agentSession, t.ts)
+      if (t.prompt) {
+        const c = claim.get(agent, t.prompt)
+        if (c && c.agent_session !== p.agentSession) {
+          // A live row's turn is the source's: the copy taken before goes. ponytail: else the first scanned keeps it,
+          // so a fork read before its transcript-only source takes the source's turn.
+          if (!live) continue
+          dropCopy.run(agent, c.agent_session, c.turn)
+        }
+        setClaim.run(agent, t.prompt, p.agentSession, -t.turn)
+      }
+      if ((s && t.ts < (s.moved ?? 0)) || t.ts >= open || live) continue
       // Negative: live rows number turns from 1 on, and transcript and duckdock counts may drift; they never collide.
       recordUsage(db, {
         ...base,
@@ -626,7 +637,6 @@ export function createScanner(o: {
         turn: -t.turn,
         ts: t.ts,
         branch: t.branch ?? null,
-        ...(t.prompt && { prompt: t.prompt }),
         account: acc,
         assumed,
         usage: t.usage,
