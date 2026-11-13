@@ -33,7 +33,7 @@ function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
   return {
     setFac: none,
     setPop: (p) => void (p && typeof p !== 'function' && pops.push(p)),
-    call: (...a) => (calls.push(a), Promise.resolve({}) as never),
+    call: (...a) => (calls.push(a), Promise.resolve(a[1] === 'workspace.list' ? [] : { id: 'w1' }) as never),
     run: (p) => p.catch(none),
     tabTo: none,
     connectedHosts: () => ['box'],
@@ -208,6 +208,18 @@ test("the card's merge accept (M5, M6) and the release's sign-off (R5)", async (
   expect(txt(r.c.fmt!)).toBe('RELEASE  YOU  sign off v1.3.0')
   await pick(r.c, 'l')
   expect(r.calls[0]).toEqual(['box', 'factory.release_signoff', { project: p1, sha: 'def5678' }])
+})
+test("the card's refine: a ticket held for its text gets a chat that fixes it, in the project's folder", async () => {
+  const { c, calls } = card(
+    factoryItem(p1, 'DD-132', 'waiting-human', 0, { why: because('unfit', { text: 'no criteria' }) }),
+  )
+  await pick(c, 'f')
+  expect(calls.map((x) => x[1])).toEqual(['workspace.list', 'workspace.create', 'session.create'])
+  expect(calls[1]![2]).toEqual({ project: p1, mode: 'folder' })
+  const s = calls[2]![2] as { workspace: string; prompt: string }
+  expect(s.workspace).toBe('w1')
+  expect(s.prompt).toContain('DD-132: ticket not ready: no criteria')
+  expect(Object.keys(card(factoryItem(p1, 'DD-1', 'waiting-human', 0)).c.opts)).not.toContain('f')
 })
 test("the card's dispute: keep or drop the criterion", async () => {
   const { c, calls } = card(

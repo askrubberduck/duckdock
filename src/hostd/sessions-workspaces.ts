@@ -853,6 +853,20 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       removeWorkspace(p.id, p.undoImport === true, p.force === true).then(() => ({})),
     workspaceArchive: (p: Params<'workspace.archive'>) => archiveWorkspace(p),
     workspaceRestore: restoreWorkspace,
+    // A live worktree's dir deleted by hand: put back at the same dir on its branch (agents resume by cwd). false: a
+    // folder workspace, or its branch gone too: nothing to put back. An archived one throws.
+    // ponytail: prune runs outside worktreeAdd's per-repo queue, as restoreWorkspace's does.
+    workspaceRevive: async (id: WorkspaceId) =>
+      existsSync(mustWs(id).dir) // the common case: no lock, no wait behind the workspace's ops
+      || serial(id, async () => {
+        const w = mustWs(id) // not liveWs: this serial itself counts as blocking
+        if (existsSync(w.dir)) return true
+        if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
+        if (w.mode !== 'worktree' || !w.branch || !(await hasRef(w.repoPath, `refs/heads/${w.branch}`))) return false
+        await tryGit(w.repoPath, ['worktree', 'prune'])
+        await worktreeAdd(w.repoPath, w.dir, w.branch)
+        return true
+      }),
     workspaceSwitch: switchWorkspace,
     autoArchive,
     // script.run under the workspace's exclusion: never during an archive, switch or revert; one queued after it

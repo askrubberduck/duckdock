@@ -2010,6 +2010,8 @@ export const en = {
   'factory.metrics': '{days}d: held {k}/{n} [{lo}–{hi}%] · {usd}/kept · {win} in window',
   'factory.requeue': 'Queue again',
   'factory.toPr': 'To PR',
+  'factory.refine': 'Refine with agent',
+  'factory.refineTip': 'Opens a chat that fixes the ticket with you; it asks before it writes',
   'factory.verdict': 'verdict {k}/{n}',
   'factory.reviewedBy': 'reviewer {who}',
   'factory.drop': 'Drop',

@@ -283,6 +283,17 @@ export const fmtText = (i: FactoryItem, x?: FmtCtx) => {
   return [f.phase.padEnd(8), f.cond && [f.cond, f.obj].filter(Boolean).join(' '), f.detail].filter(Boolean).join('  ')
 }
 
+// A release's sign-off is its project's (factory.release_signoff) though every held ticket asks it: of a YOU list
+// (k: host/project/key) the first of a project keeps it, the rest go.
+export const oneSignoff = <X extends { k: string; f: Fmt }>(xs: X[], signoff: (x: X) => string | undefined) => {
+  const seen = new Set<string>()
+  return xs.filter((x) => {
+    if (x.f.phase !== 'RELEASE' || !signoff(x)) return true
+    const p = x.k.slice(0, x.k.lastIndexOf('/'))
+    return !seen.has(p) && !!seen.add(p)
+  })
+}
+
 // The header's cells, always in this order: LINE RUN|STOP · WORK n/wip · YOU n · WAIT n · FAIL n, then <PROVIDER> OUT
 // for each provider out (only then). lit: shown at full strength (a zero is dim, never hidden). you: YOUs not on an item
 // (a lesson, an admission) counted in.

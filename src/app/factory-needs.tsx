@@ -3,7 +3,7 @@
 // form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode, Dispatch, SetStateAction } from 'react'
 
-import { chainOf, needWhy, titleOf, toPrOk } from '../client/lane.ts'
+import { chainOf, needWhy, refinable, refine, titleOf, toPrOk } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryDecision, FactoryItem, FactoryLesson, ProjectId, Session, SessionId } from '../protocol.ts'
 import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
@@ -305,6 +305,15 @@ export const inboxOf = (
                   >
                     {t('factory.requeue')}
                   </button>
+                  {refinable(i) && (
+                    <button
+                      className="sm"
+                      title={t('factory.refineTip')}
+                      onClick={() => act(refine(client.call, p.host, i).then((s) => openChat(p.host, s)))}
+                    >
+                      {t('factory.refine')}
+                    </button>
+                  )}
                   {toPrOk(i, p.config) && (
                     <button
                       className="sm"

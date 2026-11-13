@@ -13,7 +13,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { decisionValue } from '../client/factory-keys.ts'
-import { board, fmt, type Cell, type FmtCtx, PHASES, CONDS } from '../client/fmt.ts'
+import { board, fmt, type Cell, type FmtCtx, oneSignoff, PHASES, CONDS } from '../client/fmt.ts'
 import {
   acceptable,
   backlogOf,
@@ -21,6 +21,8 @@ import {
   classNames,
   escapable,
   needsHuman,
+  refinable,
+  refine,
   short,
   titleOf,
   whyLine,
@@ -300,6 +302,15 @@ export function Factory({
             },
           ]
         : []),
+      ...(i.state === 'proposed' && refinable(i) // a waiting-human one's: its Needs you card
+        ? [
+            {
+              label: t('factory.refine'),
+              title: t('factory.refineTip'),
+              act: () => act(refine(client.call, p.host, i).then((s) => openChat(p.host, s))),
+            },
+          ]
+        : []),
       ...(RUNNING.includes(i.state) ? [{ label: t('factory.stop'), act: call(x, 'factory.stop') }] : []),
       ...(i.state === 'pr'
         ? [{ label: t('factory.drop'), act: call(x, 'factory.resolve', { to: 'dropped' }), danger: true }]
@@ -442,45 +453,46 @@ export function Factory({
                 : (e?.why ?? (whyLine(i.why) || titleOf(i)))
   }
   const answer = (k: string) => ({ label: t('factory.you.open'), act: () => setOpen(k) })
+  const mine = oneSignoff(
+    toks.filter((x) => x.f.cond === 'YOU'),
+    (x) => x.p.signoff,
+  )
   const yous: You[] = [
-    ...toks
-      .filter((x) => x.f.cond === 'YOU')
-      .map((x): You => {
-        const { p, i } = x,
-          d = p.decisions.find((d) => d.pending && d.key === i.key)
-        const btn =
-          x.f.detail === 'confirm' && d
-            ? {
-                label: t('factory.confirm'),
-                act: () => act(client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
-              }
-            : i.state === 'proposed' && !i.writes && !i.notReady
-              ? { label: t('factory.enqueue'), act: () => verdict(x, 'go') }
-              : i.state === 'pr' && acceptable(i, p.config)
+    ...mine.map((x): You => {
+      const { p, i } = x,
+        d = p.decisions.find((d) => d.pending && d.key === i.key)
+      const btn =
+        x.f.detail === 'confirm' && d
+          ? {
+              label: t('factory.confirm'),
+              act: () => act(client.call(p.host, 'factory.confirm', { project: p.id, decision: d.id, ok: true })),
+            }
+          : i.state === 'proposed' && !i.writes && !i.notReady
+            ? { label: t('factory.enqueue'), act: () => verdict(x, 'go') }
+            : i.state === 'pr' && acceptable(i, p.config)
+              ? {
+                  label: t('factory.accept.sha', { sha: short(i.sha!) }),
+                  act: call(x, 'factory.accept', { verdict: 'accept' }),
+                }
+              : x.f.phase === 'RELEASE' && p.signoff
                 ? {
-                    label: t('factory.accept.sha', { sha: short(i.sha!) }),
-                    act: call(x, 'factory.accept', { verdict: 'accept' }),
+                    label: t('factory.signoff', { sha: short(p.signoff) }),
+                    act: () => act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
                   }
-                : x.f.phase === 'RELEASE' && p.signoff
-                  ? {
-                      label: t('factory.signoff', { sha: short(p.signoff) }),
-                      act: () =>
-                        act(client.call(p.host, 'factory.release_signoff', { project: p.id, sha: p.signoff! })),
-                    }
-                  : i.report
-                    ? { label: t('factory.seen'), act: call(x, 'factory.accept', { verdict: 'seen' }) }
-                    : answer(x.k)
-        return {
-          k: x.k,
-          key: i.key,
-          pc: x.pc,
-          action: x.f.detail,
-          q: question(x),
-          btn,
-          fail: (!!i.verdict && !i.verdict.pass) || !!i.dispute || i.state === 'waiting-human',
-          ts: i.updatedAt,
-        }
-      }),
+                : i.report
+                  ? { label: t('factory.seen'), act: call(x, 'factory.accept', { verdict: 'seen' }) }
+                  : answer(x.k)
+      return {
+        k: x.k,
+        key: i.key,
+        pc: x.pc,
+        action: x.f.detail,
+        q: question(x),
+        btn,
+        fail: (!!i.verdict && !i.verdict.pass) || !!i.dispute || i.state === 'waiting-human',
+        ts: i.updatedAt,
+      }
+    }),
     ...inbox
       .filter((e) => !tokOf(e))
       .map((e): You => ({
@@ -499,13 +511,13 @@ export function Factory({
   )
   const stopped = !!projects.length && projects.every((p) => p.halted),
     cells: Cell[] = board(
-      toks.map((x) => x.f),
+      toks.filter((x) => x.f.cond !== 'YOU' || mine.includes(x)).map((x) => x.f), // YOU as the strip counts it
       {
         work: toks.filter((x) => RUNNING.includes(x.i.state)).length,
         wip: wipMax(projects.map((p) => lists[p.host]!)),
         stopped,
         providers: outs,
-        you: yous.length - toks.filter((x) => x.f.cond === 'YOU').length,
+        you: yous.length - mine.length,
       },
     )
   const gateN = every.reduce((n, p) => n + p.items.filter((i) => GATE.includes(i.state)).length, 0)

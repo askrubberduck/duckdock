@@ -33,10 +33,12 @@ import {
   STARTED,
   type Result,
   type TodoItem,
+  whyText,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
 import { ago } from './store.ts'
+import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
 
 // The line's stations in order; a pip each: d done, c current, w current and waiting for you, x failed, h held
@@ -154,6 +156,26 @@ export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
 export const toPrOk = (i: FactoryItem, c?: FactorySettings) =>
   !!i.workspace && (i.kind === 'code' || c?.kinds?.[i.kind]?.done === 'commits')
 export const short = (sha: string) => sha.slice(0, 12)
+// An item held for its ticket's text (not ready at the gate, unfit or its kind changed at its start): an agent can
+// fix the ticket with the human (refine). Its chat works in the project's folder workspace, with ticket_get and
+// ticket_edit, which asks the human before it writes.
+const UNFIT: readonly string[] = ['notReady', 'clarify', 'clarifyBy', 'unfit', 'kindChanged']
+export const refinable = (i: FactoryItem) =>
+  (i.state === 'waiting-human' || i.state === 'proposed') && UNFIT.includes(i.why?.code ?? '')
+export const refinePrompt = (i: FactoryItem) =>
+  [
+    `The duckdock factory holds ticket ${i.key}: ${i.why ? whyText(i.why) : 'its ticket is not ready'}.`,
+    `Read it with ticket_get. Propose a fix of its description to me (its \`Kind:\` line, its \`## Acceptance criteria\` list), ask me what you cannot tell from the ticket and the code, then write it with ticket_edit.`,
+    i.state === 'waiting-human'
+      ? 'Then tell me to press Queue again on its card.'
+      : 'The gate reads it again once it changes.',
+  ].join('\n\n')
+export async function refine(call: Client['call'], host: string, i: FactoryItem) {
+  const ws =
+    (await call(host, 'workspace.list', { project: i.project })).find((w) => w.mode === 'folder' && !w.archivedAt)
+    ?? (await call(host, 'workspace.create', { project: i.project, mode: 'folder' }))
+  return call(host, 'session.create', { workspace: ws.id, agent: 'claude', plan: false, prompt: refinePrompt(i) })
+}
 // A why (FactoryItem.why, mergeWhy, releaseWhy) as the screens say it: its code's phrase with its args, those hostd
 // words by a fixed set in the language too (by the human, how done or canceled).
 export const whyLine = (w: FactoryWhy | null | undefined) =>

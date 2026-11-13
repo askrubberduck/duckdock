@@ -9,7 +9,7 @@ import {
   type FactoryWhy,
   type FactoryWhyCode,
 } from '../protocol.ts'
-import { board, boardText, CONDS, fmt, fmtText, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
+import { board, boardText, CONDS, fmt, fmtText, oneSignoff, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
 import { factoryItem } from './lane-fixture.ts'
 import { whyLine } from './lane.ts'
 
@@ -172,4 +172,23 @@ test("review fixes: a not-ready proposal is its author's, a To PR under way GitH
       waitUntil: NOW + 60_000,
     }),
   ).toMatch(/^QUEUE WAIT tracker retry \d\d:\d\d$/)
+})
+
+test("a project's release sign-off is one YOU entry, whatever its held tickets", () => {
+  const f = (phase: Fmt['phase']): Fmt => ({ phase, cond: 'YOU', detail: '' })
+  const xs = [
+    { k: 'h/p1/DD-81', f: f('RELEASE'), so: 'abc' },
+    { k: 'h/p1/DD-115', f: f('RELEASE'), so: 'abc' },
+    { k: 'h/p2/X-1', f: f('RELEASE'), so: 'def' },
+    { k: 'h/p1/DD-9', f: f('REVIEW'), so: 'abc' },
+    { k: 'h/p3/Y-1', f: f('RELEASE'), so: undefined },
+    { k: 'h/p3/Y-2', f: f('RELEASE'), so: undefined },
+  ]
+  expect(oneSignoff(xs, (x) => x.so).map((x) => x.k)).toEqual([
+    'h/p1/DD-81',
+    'h/p2/X-1',
+    'h/p1/DD-9',
+    'h/p3/Y-1',
+    'h/p3/Y-2',
+  ])
 })
