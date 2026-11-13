@@ -1,6 +1,6 @@
 import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
-import type { FactoryItem, HostSystem, Params } from '../protocol.ts'
+import type { FactoryItem, HostSystem } from '../protocol.ts'
 
 const gb = (n: number) => `${(n / 2 ** 30).toFixed(1)} GB`
 function since(s: number) {
@@ -72,24 +72,7 @@ export const hot = (s: HostSystem) => {
 }
 // The slots a host's factory holds, over all its projects.
 export const heldOf = (slots: { held: Record<string, number> }) => Object.values(slots.held).reduce((a, b) => a + b, 0)
-export const hotLine = (host: string, s: HostSystem) =>
-  t('factory.hot', {
-    host,
-    load: s.load[0].toFixed(1),
-    cpus: s.cpus,
-    mem: s.memTotal ? Math.round(((s.memTotal - s.memAvailable) / s.memTotal) * 100) : 0,
-  })
 
-// A host's history as its boards draw it: cpu and memory shares (loadOf), oldest first.
-export const seriesOf = (h: HostSystem[] = []) => {
-  const ls = h.map(loadOf)
-  return { cpu: ls.map((l) => l.cpu.v), mem: ls.map((l) => l.mem.v) }
-}
-// A series' way: its last share against its first, ±0.05; under two values, flat.
-export const trendOf = (xs: number[]): '↑' | '↓' | '→' => {
-  const d = xs.length > 1 ? xs.at(-1)! - xs[0]! : 0
-  return d > 0.05 ? '↑' : d < -0.05 ? '↓' : '→'
-}
 // A check started on a host (one of its items newly claimed): its cpu bar pulses for PULSE_MS. prev: the host's last
 // list (none: the first read, no pulse).
 export const PULSE_MS = 1500
@@ -103,30 +86,3 @@ export const pulsing = (host: string, now = Date.now()) => pulses.get(host, now)
 
 export const LOAD_HISTORY = 30
 export type Loads = Record<string, HostSystem[]> // by host, its last LOAD_HISTORY host.system answers, oldest first
-
-// host.system of each of hosts(), now and every ms, till the returned stop; a host still answering is skipped, so one
-// call per host at a time. Each answer goes to its host's history, the whole to on.
-export function pollLoads(
-  call: (host: string, method: 'host.system', params: Params<'host.system'>) => Promise<HostSystem>,
-  hosts: () => string[],
-  on: (l: Loads) => void,
-  ms = 5000,
-) {
-  let loads: Loads = {},
-    live = true
-  const busy = new Set<string>()
-  const one = (h: string) => {
-    if (busy.has(h)) return
-    busy.add(h)
-    void call(h, 'host.system', {})
-      .then(
-        (s) => live && ((loads = { ...loads, [h]: [...(loads[h] ?? []), s].slice(-LOAD_HISTORY) }), on(loads)),
-        () => {},
-      )
-      .finally(() => busy.delete(h))
-  }
-  const tick = () => hosts().forEach(one)
-  tick()
-  const id = setInterval(tick, ms)
-  return () => ((live = false), clearInterval(id))
-}

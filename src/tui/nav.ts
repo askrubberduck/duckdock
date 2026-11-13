@@ -14,7 +14,7 @@ export type Tab = 'chats' | 'changes' | 'scripts' // the main view's tab
 // The popup esc goes back to: up, or the new-chat form a model menu fills.
 export const parentOf = (p: Pop) => p.up ?? (p.k === 'menu' ? p.back : undefined)
 // A choice that scrolls (↑↓ and page keys): its doc, dispute or verdict in a scrollbox (docRef).
-export const scrolls = (p: Pop) => p.k === 'choose' && (p.doc !== undefined || !!p.dispute || !!p.verdict)
+export const scrolls = (p: Pop) => p.k === 'choose' && (p.doc !== undefined || !!p.dispute || !!p.verdict || !!p.story)
 
 // "p:host/projectId" or "w:host/workspaceId" (a workspaces panel row) -> what it points at.
 export function place(id: string | undefined) {

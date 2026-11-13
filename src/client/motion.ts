@@ -28,7 +28,6 @@ export type Motion =
   | 'log'
 export const MOTION_MS = 2000 // the longest any motion is drawn
 export const FLASH_MS = 1600
-export const STAMP_MS = 400 // the app's: a class while this new, a later render drops it (its CSS runs once)
 const marks = ttlCache<number[]>(MOTION_MS) // its lit glyphs (a beam's), else []
 
 const flashOn = (o: FactoryItem, i: FactoryItem) =>

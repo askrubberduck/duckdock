@@ -53,10 +53,10 @@ export function phoneDoc(phone: boolean) {
   }
 }
 
-export type PhoneTab = 'needs' | 'factory' | 'work' | 'chats'
-const ICON: Record<PhoneTab, IconName> = { needs: 'bell', factory: 'layers', work: 'listChecks', chats: 'mail' }
+export type PhoneTab = 'factory' | 'work' | 'chats'
+const ICON: Record<PhoneTab, IconName> = { factory: 'layers', work: 'listChecks', chats: 'mail' }
 
-// factory: the "factory" lab's two tabs; needs: Needs you's count, in accent.
+// factory: the "factory" lab's tab; needs: what waits for the human there (its YOU strip), in accent.
 export function PhoneTabs({
   on,
   go,
@@ -68,7 +68,7 @@ export function PhoneTabs({
   needs: number
   factory: boolean
 }) {
-  const tabs: PhoneTab[] = factory ? ['needs', 'factory', 'work', 'chats'] : ['work', 'chats']
+  const tabs: PhoneTab[] = factory ? ['factory', 'work', 'chats'] : ['work', 'chats']
   return (
     <nav
       className="tabbar"
@@ -83,7 +83,7 @@ export function PhoneTabs({
         >
           <Icon name={ICON[x]} />
           {t(`phone.tab.${x}`)}
-          {x === 'needs' && needs > 0 && <span className="badge solid">{needs}</span>}
+          {x === 'factory' && needs > 0 && <span className="badge solid">{needs}</span>}
         </button>
       ))}
     </nav>

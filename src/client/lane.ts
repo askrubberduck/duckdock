@@ -1,6 +1,6 @@
 // The ticket lane, as both clients read a factory item: its stage pips (the ticket page's and the queue's), its place
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
-import { kindName, t, tn } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import {
   AFTER_MERGE,
@@ -28,7 +28,6 @@ import {
   type ProjectId,
   type PullRequest,
   queueOf,
-  rankThen,
   RUNNING,
   STARTED,
   type Result,
@@ -36,7 +35,7 @@ import {
   RECIPE_RUNNING,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
-import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role } from './look.ts'
+import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
 import { ago, state } from './store.ts'
 import { heldOf } from './system.ts'
 import type { Card, WorkWs } from './work.ts'
@@ -295,7 +294,6 @@ export function laneOf(i: FactoryItem): Lane {
   if (i.state === 'pr' || i.state === 'delivered' || i.state === 'merged') return 'held'
   return 'done'
 }
-const byRank = rankThen((i: FactoryItem) => i.createdAt)
 // A project's queue (protocol.ts queueOf), as hostd starts and ranks it: where its rows move to (factory.rank).
 export const queueIn = (items: FactoryItem[], project: ProjectId) =>
   queueOf(
@@ -310,47 +308,7 @@ export const rankBefore = (items: FactoryItem[], i: FactoryItem, d: -1 | 1) => {
   if (j < 0 || j + d < 0 || j + d >= q.length) return undefined
   return q[j + (d < 0 ? -1 : 2)]?.key ?? null
 }
-// The queue's rows: one per ticket on the line (a dropped one is off it, in the log), by lane, then rank (the order
-// hostd starts them in), then as put on.
-export const laneOrder = (items: FactoryItem[]) =>
-  items
-    .filter((i) => i.state !== 'dropped')
-    .map((i) => ({ i, n: LANES.indexOf(laneOf(i)) }))
-    .sort((a, b) => a.n - b.n || byRank(a.i, b.i))
-    .map((x) => x.i)
 
-// The shelf's and the backlog's rows a client shows at most (the app's shelf: all of it).
-export const SHELF_N = 6,
-  BACKLOG_N = 6
-// A project's line in sections, a lane each in LANES order, done off it (the shelf's): one shows with rows, running
-// and queued always. compact: one line a row; note: blocked's (holds no WIP place), queued's rank while it has more
-// than one row to rerank, held's the merge queue (each client its own words). all: the project's items, as hostd ranks
-// them (items: a filter's); queue: its merge queue (factory.list mergeQueue), its keys in merge order.
-export const sectionsOf = (items: FactoryItem[], all = items, queue: string[] = []) => {
-  const rows = laneOrder(items)
-  return LANES.filter((l): l is Exclude<Lane, 'done'> => l !== 'done').flatMap((lane) => {
-    const rs = rows.filter((i) => laneOf(i) === lane)
-    if (!rs.length && lane !== 'running' && lane !== 'queued') return []
-    const note =
-      lane === 'blocked'
-        ? ('blocked' as const)
-        : lane === 'queued' && [...new Set(rs.map((i) => i.project))].some((p) => queueIn(all, p).length > 1)
-          ? ('rank' as const)
-          : lane === 'held' && queue.length
-            ? ('merge' as const)
-            : undefined
-    return [{ lane, rows: rs, compact: lane === 'queued' || lane === 'blocked', note }]
-  })
-}
-// The merge queue as the held section's note shows it: "1 DD-1 → 2 DD-2".
-export const mergeLine = (queue: readonly string[]) => queue.map((k, i) => `${i + 1} ${k}`).join(' → ')
-// The done shelf: what left the line (not dropped), the newest first; rows the first n of them.
-export const shelfOf = (items: FactoryItem[], n = Infinity) => {
-  const done = items
-    .filter((i) => i.state !== 'dropped' && laneOf(i) === 'done')
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-  return { rows: done.slice(0, n), of: done.length }
-}
 // An item's reason as a link (an https URL alone: a PR's, the tracker's); prOf: a PR's, its URL and number.
 export const linkOf = (reason: string | null) => (reason && /^https:\/\/\S+$/.test(reason) ? reason : undefined)
 export const prOf = (reason: string | null) => {
@@ -358,24 +316,8 @@ export const prOf = (reason: string | null) => {
     n = url && /\/pull\/(\d+)$/.exec(url)?.[1]
   return url && n ? { url, n } : null
 }
-// A shelf row as the app's right column says it: its kind, ↺ the times it went back, its PR (from reason) and release;
-// then how it ended, its colour's role.
-export const shelfLine = (i: FactoryItem) => {
-  const pr = prOf(i.reason)?.n
-  return {
-    out: [kindName(i.kind), i.attempts && `${REWORK_GLYPH}${i.attempts}`, i.release].filter(Boolean).join(' · '),
-    end:
-      i.state === 'kept'
-        ? `✓ ${t('factory.state.kept')}${pr ? ` #${pr}` : ''}`
-        : i.state === 'escaped'
-          ? `✕ ${t('factory.state.escaped')}`
-          : i.state === 'accepted'
-            ? `✓ ${acceptorText(i.acceptedBy ?? 'human')}`
-            : t(`factory.state.${i.state}`),
-    role: (i.state === 'kept' || i.state === 'accepted' ? 'ok' : i.state === 'escaped' ? 'err' : 'dim') as Role,
-  }
-}
 // The backlog: the tracker's open tickets not started that have no item on the line, the newest updated first.
+const BACKLOG_N = 6 // its rows a client shows at most
 export const backlogOf = (tickets: Ticket[], items: FactoryItem[], n = BACKLOG_N) => {
   const on = new Set(items.filter((i) => i.state !== 'dropped').map((i) => i.key))
   const ts = tickets
@@ -398,7 +340,7 @@ export const roleName = (a: string) => a.replace(/^role(\+report)?:/, '')
 export const acceptorText = (a: string) => (a === 'human' ? t('factory.human') : roleName(a))
 const askee = (i: FactoryItem) => (i.asking?.to === 'human' ? t('factory.human') : (i.asking?.to ?? ''))
 // Why it waits for the human now, in a few words.
-export const whyNow = (i: FactoryItem, now = Date.now()) =>
+const whyNow = (i: FactoryItem, now = Date.now()) =>
   [
     i.ask && t('factory.asks', { ago: ago(now - i.ask.ts) }),
     i.dispute && t('factory.disputes', { id: i.dispute.criterion }),
@@ -468,30 +410,6 @@ export function standing(
 }
 
 export const usdOf = (n: number) => `$${+n.toFixed(2)}`
-// A project's ways in to the line: its items by source (a tracker:<status> one the tracker's), its auto rules with
-// the week cap (spent: factory.list's week, hostd's; pct of the cap, null with none) and its gate.
-export function waysIn(items: FactoryItem[], c: FactorySettings, spent = 0) {
-  const src = { agent: 0, chat: 0, tracker: 0, human: 0 }
-  for (const { source: s } of items) src[s === 'agent' || s === 'chat' || s === 'human' ? s : 'tracker']++
-  const n = (s: FactoryState) => items.filter((i) => i.state === s).length,
-    gate = { p: n('proposed'), d: n('deferred'), x: n('dropped') }
-  const cap = c.weekUsd ?? FACTORY_DEFAULTS.weekUsd,
-    rules = (c.auto ?? []).map(
-      (r) => `${t(`factory.ways.${r.from}`)}${r.maxUsd === undefined ? '' : ` ≤ ${usdOf(r.maxUsd)}`}`,
-    )
-  const week =
-    cap === false
-      ? t('factory.lane.weekNoCap', { usd: usdOf(spent) })
-      : t('factory.lane.week', { usd: usdOf(spent), cap: usdOf(cap) })
-  return {
-    src,
-    gate,
-    spent,
-    cap,
-    pct: cap === false ? null : cap > 0 ? Math.min(1, spent / cap) : 1,
-    autoText: rules.length ? `${t('factory.ways.auto')} ${rules.join(', ')} · ${week}` : t('factory.ways.noRule'),
-  }
-}
 // Its epic as the row names it: key and title.
 export const epicOf = (i: FactoryItem) => [i.parent, i.parentTitle].filter(Boolean).join(' ')
 // Why it runs: its key, its epic, the project's goal; no epic, "no initiative" in its place.
@@ -507,15 +425,11 @@ export const chainOf = (i: FactoryItem, goal?: string) =>
 // agent's proposal at the gate (FP-<n>, no ticket yet) aside. The line's "no initiative" chip counts them with their spend.
 export const unowned = (i: FactoryItem) =>
   !i.parent && !OFF_LINE.includes(i.state) && !(/^FP-\d+$/.test(i.key) && GATE.includes(i.state))
-export const unownedOf = (items: FactoryItem[]) => {
-  const xs = items.filter(unowned)
-  return { n: xs.length, usd: `$${xs.reduce((n, i) => n + i.costUsd, 0).toFixed(2)}` }
-}
 // The ticket page (app work.tsx Item, TUI lane.ts): the ticket, its factory item and the item's journal (factory.list's
 // log, the events DD-36's status comment is made of) as one lane.
 
 // A ticket the line has no item for: its pips by its tracker category.
-export const ticketPips = (x?: Pick<Ticket, 'category'>): Pip[] => {
+const ticketPips = (x?: Pick<Ticket, 'category'>): Pip[] => {
   const n = x?.category === 'done' ? STAGES.length : x?.category === 'started' ? 1 : -1
   return STAGES.map((_, k) => (k < n ? 'd' : k === n ? 'c' : ''))
 }
@@ -1042,24 +956,6 @@ export const reworkOf = (r: Pick<FactoryLog, 'from' | 'to' | 'reason'>): Rework 
   r.from === 'working' && r.to === 'working' && r.reason?.startsWith('retry: ')
     ? 'retry'
     : (r.from && REWORK[`${r.from}>${r.to}`]) || null
-// Where a shown step's rework arc starts (the app draws it under the steps): reviewed again, at the last reviewers;
-// requeued, at the last run; built again, at its run's head or its last rebuild. null: none, or the step right before
-// (no arc, the ↺ alone).
-export function loopOf(steps: Station[], n: number): number | null {
-  const s = steps[n]
-  if (!s?.back) return null
-  const k = s.back.kind
-  const at = steps
-    .slice(0, n)
-    .findLastIndex((x) =>
-      k === 'rereview'
-        ? x.kind === 'reviewers'
-        : k === 'requeue'
-          ? x.kind === 'run'
-          : x.run === s.run && (x.kind === 'run' || x.back?.kind === 'fail' || x.back?.kind === 'retry'),
-    )
-  return at >= 0 && at < n - 1 ? at : null
-}
 // A path step as one line: a gate step gate · go · decide .96 · its class, another its station and who moved it. Its
 // agent is not in it: the screens draw it in its colour after.
 // label: a station's word (a screen's own words; the app's stationLabel).
@@ -1080,47 +976,6 @@ export const nowOf = (
     : i.state === 'reviewing'
       ? { agent: i.reviewerAgent, ...wait, fallback: i.fallback }
       : null
-}
-// A section's rows as a tree (on: from the screens' wide layout): a follow-up (spawnedFrom) right under its parent of
-// its project in its lane (all the sections' rows), unless it needs you or is queued (its place there is its rank);
-// across: under its parent in any lane (the TUI's), drawn there and not in its own section. depth its level; kids its
-// follow-ups drawn under it; rail, a level each down to it: that level's follow-up has one after it (│ goes on).
-export function nestOf(rows: FactoryItem[], lane: FactoryItem[], on: boolean, across = false) {
-  const byKey = new Map<string, FactoryItem[]>()
-  for (const p of lane) byKey.set(p.key, [...(byKey.get(p.key) ?? []), p])
-  const parentOf = (i: FactoryItem) =>
-    on && laneOf(i) !== 'needs' && i.state !== 'queued' && i.spawnedFrom
-      ? byKey.get(i.spawnedFrom)?.find((p) => p !== i && p.project === i.project && (across || laneOf(p) === laneOf(i)))
-      : undefined
-  const kids = new Map<FactoryItem, FactoryItem[]>()
-  for (const k of lane) {
-    const p = parentOf(k)
-    if (p) kids.set(p, [...(kids.get(p) ?? []), k])
-  }
-  // a follow-up whose parents lead back to it: no root to hang under
-  const cyclic = (i: FactoryItem) => {
-    const up = new Set<FactoryItem>()
-    for (let p = parentOf(i); p; p = parentOf(p)) {
-      if (up.has(p) || p === i) return true
-      up.add(p)
-    }
-    return false
-  }
-  const seen = new Set<FactoryItem>()
-  type Node = { i: FactoryItem; depth: number; kids: number; rail: boolean[] }
-  const under = (i: FactoryItem, depth: number, rail: boolean[]): Node[] => {
-    if (seen.has(i)) return []
-    seen.add(i)
-    const ks = (kids.get(i) ?? []).filter((k) => !seen.has(k))
-    return [
-      { i, depth, kids: ks.length, rail },
-      ...ks.flatMap((k, n) => under(k, depth + 1, [...rail, n < ks.length - 1])),
-    ]
-  }
-  return [
-    ...rows.filter((i) => !parentOf(i)).flatMap((i) => under(i, 0, [])),
-    ...rows.filter((i) => !seen.has(i) && cyclic(i)).flatMap((i) => under(i, 0, [])), // a cycle of follow-ups
-  ]
 }
 
 // [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries ("waits for

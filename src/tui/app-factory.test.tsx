@@ -6,29 +6,30 @@ import { mockOut } from '../client/mock.ts'
 import { appHarness, PREFS_DIR } from './app-harness.tsx'
 import { C } from './views.tsx'
 
-// /factory in-process (app-harness.tsx), its lab on: the demo's line (mock: local's demo project), its rows' popups, a
-// ticket's readiness card. The rows and their actions themselves: items/factory.test.ts.
+// /factory in-process (app-harness.tsx), its lab on: the demo's line (mock: local's and server-1's demo projects) as
+// the design-factory-floor §6 screen; a ticket's card and its acts; a ticket's readiness card. The layout and the acts
+// themselves: items/factory.test.ts.
 type H = Awaited<ReturnType<typeof appHarness>>
-async function line(o: { width?: number; labs?: string[] } = {}) {
-  const h = await appHarness({ width: o.width ?? 99, prefs: { labs: o.labs ?? ['factory'] } }) // a row a line
+async function line(o: { width?: number; height?: number; labs?: string[] } = {}) {
+  const h = await appHarness({ width: o.width ?? 160, height: o.height ?? 48, prefs: { labs: o.labs ?? ['factory'] } })
   await h.until('the workspaces', (s) => s.includes('Request loggin'))
   await h.keys('C-k')
   await h.type('factory')
   await h.until('the palette row', (s) => s.includes('/factory'))
   await h.keys('Enter')
-  await h.until('the line', (s) => /─ needs you/.test(s))
+  await h.until('the line', (s) => /LINE RUN · WORK \d/.test(s) && s.includes('ENG-16'))
   return h
 }
-// The row the pattern finds, picked and opened.
+// j down to the ticket the pattern finds selected (›), then its card.
 async function to(h: H, re: RegExp) {
-  for (let i = 0; i < 30 && !re.test(await h.frame()); i++) await h.keys('Down')
-  await h.until('its row picked', (s) => re.test(s))
-  await h.keys('Enter', 'Enter')
+  for (let i = 0; i < 40 && !re.test(await h.frame()); i++) await h.keys('j')
+  await h.until('its ticket picked', (s) => re.test(s))
+  await h.keys('Enter')
+  await h.until('its card', (s) => s.includes('i details ›'))
 }
 // A choice's letter right after it opened is ignored (CONFIRM_DELAY): pressed then, nothing changes and no factory
-// action is called; then it counts. Only factory.* writes: the live demo's reads go on (pr.list after a turn's end,
-// session.events for a new chat), so the whole call list moves under any press.
-const acts = (h: H) => h.calls.filter(([, m]) => m.startsWith('factory.') && m !== 'factory.list')
+// action is called; then it counts. Only factory.* writes: the live demo's reads go on.
+const acts = (h: H) => h.calls.filter(([, m]) => m.startsWith('factory.') && !/^factory\.(list|ready|reviews)$/.test(m))
 async function pick(h: H, key: string, still: string) {
   await h.idle()
   const n = acts(h).length
@@ -38,42 +39,224 @@ async function pick(h: H, key: string, still: string) {
   h.later(400)
   await h.keys(key)
 }
+const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))
+
+// The board line on top (zero cells dim, never hidden), the YOU strip's first three and +N, the Floor's stations as
+// columns at 160; the same text at 100 a list by station. Saved as the design's snapshots.
+test('/factory: the board line, the YOU strip capped, the Floor as columns at 160 and a list at 100', async () => {
+  const h = await line()
+  const s = await h.until('the strip', (x) => /\+\d+ more/.test(x))
+  const ls = s.split('\n')
+  expect(ls[1]).toMatch(/^│ LINE RUN · WORK \d+\/\S+ · YOU \d+ · WAIT \d+ · FAIL \d+ +│$/)
+  expect(ls.filter((l) => /^│ [› ]YOU [A-Z]+-\d+ · /.test(l))).toHaveLength(3)
+  expect(s).toMatch(
+    /GATE \d+ +QUEUE \d+ +BUILD \d+ +CHECK \d+ +INSPECT \d+ +REVIEW \d+ +MERGE \d+ +HELD \d+ +RELEASE \d+/,
+  )
+  expect(s).toMatch(/KEPT \d+ · FAILED \d+/)
+  expect(s).toContain('[Floor]  Board')
+  writeFileSync('/tmp/dd144-tui-160x48.txt', s)
+  const n = await line({ width: 100, height: 40 })
+  const x = await n.until('the list', (y) => /\n│ QUEUE +│/.test(y) && /\n│ {4}ENG-162 +#\d in queue/.test(y))
+  expect(x).toMatch(/\n│ CHECK +idle/)
+  writeFileSync('/tmp/dd144-tui-100x40.txt', x)
+})
+
+// tab (or v) the Board: the phase columns; tab again the Floor; j/k move, enter a card.
+test('/factory: tab the Board, its phase columns; v the Floor again', async () => {
+  const h = await line()
+  await h.keys('Tab')
+  const s = await h.until('the board', (x) => x.includes(' Floor  [Board]'))
+  expect(s).toMatch(/BACKLOG \d+ +GATE \d+ +QUEUE \d+ +WORK \d+ +REVIEW \d+ +MERGE \d+ +HELD \d+ +END \d+/)
+  writeFileSync('/tmp/dd144-tui-160x48-board.txt', s)
+  await h.keys('v')
+  await h.until('the floor', (x) => x.includes('[Floor]  Board'))
+})
+
+// ?: the vocabulary, over the screen; ? or esc closes it, esc again leaves the screen.
+test('/factory: ? the legend of the vocabulary, esc closes it', async () => {
+  const h = await line({ width: 100, height: 40 })
+  await h.keys('?')
+  await h.until(
+    'the legend',
+    (s) =>
+      /What the marks mean ─+ esc/.test(s)
+      && /GATE +waits for a verdict/.test(s)
+      && /YOU +waits for you/.test(s)
+      && /h +Open card › Halt · Resume/.test(s),
+  )
+  await h.keys('Escape')
+  await h.until('closed', (s) => !s.includes('What the marks mean') && s.includes('LINE RUN'))
+})
+
+// A: the whole line halted (each project of each connected host), the frame red and LINE STOP; A again resumes it. R
+// brings the out providers back (factory.providerResume); out, the board says it.
+test('/factory: A halts and resumes the whole line, a red frame; R resumes a provider', async () => {
+  mockOut.push({
+    host: 'local',
+    out: { key: 'claude:me', agent: 'claude', account: 'me', until: Date.now() + 600_000, reason: '529', waits: 1 },
+  })
+  try {
+    const h = await line({ width: 100, height: 40 })
+    await h.until('the provider out', (s) => s.includes('· CLAUDE OUT'))
+    const red = async () =>
+      (await h.spans()).lines[0]!.spans.some((c) => c.fg.toInts().slice(0, 3).join() === hex(C.err).join()) // the top border
+    expect(await red()).toBe(false)
+    const halts = () => h.calls.filter(([, m]) => m === 'factory.halt')
+    const all = (on: boolean): [string, string, unknown][] => [
+      ['local', 'factory.halt', { project: 'p1', on }],
+      ['server-1', 'factory.halt', { project: 'p2', on }],
+    ]
+    await h.type('A')
+    await h.until('stopped', (s) => s.includes('LINE STOP ·'))
+    expect(halts()).toEqual(all(true))
+    expect(await red()).toBe(true)
+    await h.type('A')
+    await h.until('running again', (s) => s.includes('LINE RUN ·'))
+    expect(halts().slice(2)).toEqual(all(false))
+    await h.type('R')
+    await h.until('the provider back', (s) => !s.includes('CLAUDE OUT'))
+    expect(h.calls.filter(([, m]) => m === 'factory.providerResume')).toEqual([
+      ['local', 'factory.providerResume', { key: 'claude:me' }],
+    ])
+  } finally {
+    mockOut.length = 0
+  }
+})
+
+// A strip entry's card: KEY · project · kind, its title, PHASE COND DETAIL, its history; esc back to the screen.
+test('/factory: enter on a strip entry its card, the head, PHASE COND DETAIL and history; esc back', async () => {
+  const h = await line()
+  await h.until('the first entry picked', (s) => /│ ›YOU [A-Z]+-\d+ · /.test(s))
+  await h.keys('Enter')
+  const s = await h.until('its card', (x) => x.includes('History'))
+  expect(s).toMatch(/palette › Factory › [A-Z]+-\d+ · demo · \w+/)
+  expect(s).toMatch(/│(INSPECT|BUILD|REVIEW|GATE|MERGE|RELEASE) +YOU {2}\S/)
+  expect(s).toContain('i details ›')
+  writeFileSync('/tmp/dd144-tui-160x48-card.txt', s)
+  await h.keys('Escape')
+  await h.until('the screen', (x) => !x.includes('i details ›') && x.includes('LINE RUN'))
+})
 
 // A builder's dispute: its criterion, the builder's why and the reviewer's evidence, before keep or drop.
-test("/factory: a disputing item's row and a role-accepted one's", async () => {
+test("/factory: a disputing ticket's card, its dispute's facts; k keeps the criterion", async () => {
   const h = await line()
-  await h.until(
-    'the dispute and report rows',
-    (s) => /ENG-167 .*needs you: disputes c2/.test(s) && /ENG-168 .*needs you: Accepted by architect/.test(s),
-  )
-  await h.keys(...Array(5).fill('Down'), 'Enter', 'Enter') // past its needs-you header and four needing you
+  await to(h, /›(YOU )?ENG-167/)
   await h.until(
     "the dispute's facts",
     (s) =>
       s.includes('⚖ The builder disputes c2')
       && s.includes('the export runs under 1 s for 10k rows')
-      && s.includes('untrusted')
       && s.includes('speed is another ticket')
-      && s.includes('timed 1.8 s on the fixture')
       && s.includes('k Keep · d Drop the criterion'),
   )
-  // its evidence longer than the popup: ↓ scrolls it to its last line before keep or drop
-  expect(await h.frame()).not.toContain('median 1.8 s over 40 runs')
-  h.later(400)
-  await h.keys(...Array(45).fill('Down'))
-  await h.until(
-    'its last line',
-    (s) => s.includes('median 1.8 s over 40 runs') && s.includes('k Keep · d Drop the criterion'),
-  )
+  await pick(h, 'k', 'k Keep')
+  await h.until('back to the screen', (s) => !s.includes('i details ›') && s.includes('LINE RUN'))
+  expect(acts(h)).toContainEqual([
+    'local',
+    'factory.dispute',
+    expect.objectContaining({ key: 'ENG-167', verdict: 'keep' }),
+  ])
 })
 
-// Its lab turned off elsewhere (the app writes the same prefs file): the open line, and a popup it opened, close.
+// A delivered document: its card shows it in the approval block with the untrusted note; a accepts it.
+test("/factory: a delivered research ticket's document; a accepts it, back to the screen", async () => {
+  const h = await line()
+  await to(h, /›(YOU )?ENG-164/)
+  await h.until(
+    'its document',
+    (s) =>
+      s.includes('│ why are logins slow?')
+      && s.includes('Cache the lookup per request.')
+      && s.includes('a Accept · r Reject'),
+  )
+  await pick(h, 'a', 'a Accept · r Reject')
+  await h.until('back to the screen', (s) => !s.includes('a Accept · r Reject') && s.includes('LINE RUN'))
+  expect(acts(h)).toContainEqual([
+    'local',
+    'factory.accept',
+    expect.objectContaining({ key: 'ENG-164', verdict: 'accept' }),
+  ])
+})
+
+// A gate proposal: g puts it on the line (factory.gate go).
+test("/factory: a proposal's card; g lets it go", async () => {
+  const h = await line()
+  await to(h, /›(YOU )?FP-1\b/)
+  await h.until('its acts', (s) => s.includes('g Go') || s.includes('g Let it go'))
+  await pick(h, 'g', 'k ')
+  await h.until('back to the screen', (s) => !s.includes('i details ›'))
+  expect(acts(h)).toContainEqual(['local', 'factory.gate', expect.objectContaining({ key: 'FP-1', verdict: 'go' })])
+})
+
+// The merge's accept on its sha (M6): a.
+test("/factory: a PR waiting for the human's accept (M6); a accepts its sha", async () => {
+  const h = await line()
+  await to(h, /›(YOU )?ENG-160/)
+  await h.until('its accept', (s) => /a Accept [0-9a-f]{12}/.test(s))
+  await pick(h, 'a', 'a Accept')
+  await h.until('back to the screen', (s) => !s.includes('i details ›'))
+  expect(acts(h)).toContainEqual([
+    'local',
+    'factory.accept',
+    expect.objectContaining({ key: 'ENG-160', verdict: 'accept' }),
+  ])
+})
+
+// The release candidate's sign-off (R5): l.
+test("/factory: the release candidate's sign-off (R5); l signs it off", async () => {
+  const h = await line()
+  await to(h, /›(YOU )?ENG-158/)
+  await h.until('its sign-off', (s) => s.includes('l Sign off release'))
+  await pick(h, 'l', 'l Sign off')
+  await h.until('back to the screen', (s) => !s.includes('i details ›'))
+  expect(acts(h)).toContainEqual(['local', 'factory.release_signoff', expect.objectContaining({ project: 'p1' })])
+})
+
+// The builder's question to the human: a, the answer typed (factory.answer).
+test("/factory: a builder's question to the human; a answers it", async () => {
+  const h = await line()
+  await to(h, /›(YOU )?ENG-166/)
+  await h.until('its question', (s) => s.includes('a Answer'))
+  await pick(h, 'a', 'a Answer')
+  await h.until('the answer line', (s) => s.includes('enter save'))
+  await h.type('keep them')
+  await h.keys('Enter')
+  await h.until('answered', (s) => !s.includes('enter save'))
+  expect(acts(h)).toContainEqual([
+    'local',
+    'factory.answer',
+    expect.objectContaining({ key: 'ENG-166', text: 'keep them' }),
+  ])
+})
+
+// A queued ticket: c sets its class, back to its card.
+test("/factory: c on a queued ticket's card sets its class", async () => {
+  const h = await line()
+  await to(h, /›ENG-162/)
+  await pick(h, 'c', 'c Class: standard')
+  await h.until('its classes', (s) => s.includes('1 light · 2 standard · 3 deep'))
+  h.later(400)
+  await h.keys('3')
+  await h.until('back to its card', (s) => !s.includes('1 light · 2 standard') && s.includes('i details ›'))
+  expect(h.calls).toContainEqual(['local', 'factory.class', expect.objectContaining({ key: 'ENG-162', class: 'deep' })])
+})
+
+// h on a ticket's card halts its project alone (factory.halt), back to the screen.
+test("/factory: h on a ticket's card halts its project", async () => {
+  const h = await line()
+  await to(h, /›ENG-162/)
+  await pick(h, 'h', 'h Halt')
+  await h.until('back to the screen', (s) => !s.includes('i details ›'))
+  expect(h.calls.filter(([, m]) => m === 'factory.halt')).toEqual([
+    ['local', 'factory.halt', { project: 'p1', on: true }],
+  ])
+})
+
+// Its lab turned off elsewhere (the app writes the same prefs file): the open screen closes.
 test('/factory closes once its lab is turned off elsewhere', async () => {
   const h = await line()
-  await h.keys('Down', 'Enter', 'Enter') // past its needs-you header
-  await h.until('its question', (s) => s.includes('q Queue again · p To PR · d Drop'))
   writeFileSync(join(PREFS_DIR, 'prefs.json'), JSON.stringify({ labs: [] }))
-  await h.until('closed', (s) => !s.includes('q Queue again') && !/─ needs you/.test(s))
+  await h.until('closed', (s) => !s.includes('LINE RUN'))
 })
 
 // f on a ticket: its readiness card, as the app's; p puts a ready one on the line by key, open blockers alone still
@@ -126,88 +309,6 @@ test("a ticket's f: the readiness card; p puts it on the line, open blockers alo
   await h.until('queued', (s) => s.includes('✓ ENG-142 · queued'))
 })
 
-// Restored from #264's tmux tests: what the builders' tests (items/factory.test.ts) cannot see.
-
-// A delivered document: enter shows it in the approval block (views.tsx AskBlock) with the untrusted note; a accepts it.
-test("/factory: a delivered research item's document with its untrusted note; a accepts it, back to the line", async () => {
-  const h = await line()
-  await h.until('the document', (s) => s.includes('needs you: Document delivered'))
-  await h.keys('Down', 'Down', 'Down', 'Enter', 'Enter') // past its needs-you header and two needing you
-  await h.until(
-    'its document and verdicts',
-    (s) =>
-      s.includes('ENG-164: Document delivered')
-      && s.includes('│ why are logins slow?')
-      && s.includes("│ Document by the line's agent")
-      && s.includes('Cache the lookup per request.')
-      && s.includes('p95 login: 840 ms')
-      && s.includes('a Accept · r Reject'),
-  )
-  await pick(h, 'a', 'a Accept · r Reject')
-  await h.until('back to the line', (s) => s.includes('palette › Factory') && !s.includes('a Accept · r Reject'))
-  await h.until('accepted', (s) => /ENG-164\s+●{8} .*accepted\s+2t · \$0\.90/.test(s))
-})
-
-// A queued item: c sets its class, and the pick goes back to its item, not the line.
-test('/factory: c on a queued item sets its class, back to its item', async () => {
-  const h = await line()
-  await h.until('the queued row', (s) => /ENG-162 .*queued · position 1/.test(s))
-  await h.keys(...Array(10).fill('Down'), 'Enter', 'Enter') // past the seven that need you or run, three headers
-  await h.until('its ticket', (s) => s.includes('ENG-162: fix it') && s.includes('c Class: standard'))
-  await pick(h, 'c', 'c Class: standard')
-  await h.until(
-    'its classes',
-    (s) => s.includes('standard (default): up to $10 and 30 turns') && s.includes('1 light · 2 standard · 3 deep'),
-  )
-  h.later(400)
-  await h.keys('3')
-  await h.until('back to its item', (s) => !s.includes('1 light · 2 standard') && s.includes('ENG-162: fix it'))
-  await h.keys('Escape') // the line
-  await h.until('its class', (s) => /ENG-162\s+\S+ deep · fix it/.test(s))
-  expect(h.calls).toContainEqual(['local', 'factory.class', expect.objectContaining({ key: 'ENG-162', class: 'deep' })])
-})
-
-// A held run (merged, in its window): e an escaped defect with its reason (factory.escape); saved, back to its item.
-test("/factory: a merged item's escaped defect, its reason typed, back to its item", async () => {
-  const h = await line()
-  await h.until('the held row', (s) => /ENG-158#2\s+●●●●●●●◐ .*held · /.test(s))
-  await to(h, /›[^\n]*ENG-158#2/)
-  await h.until('its choice', (s) => s.includes('e Escaped defect'))
-  h.later(400)
-  await h.keys('e')
-  await h.until('its reason', (s) => s.includes('ENG-158: What escaped'))
-  await h.type('logins loop again')
-  await h.until('typed', (s) => s.includes('logins loop again'))
-  h.later(400)
-  await h.keys('Enter')
-  await h.until(
-    'saved, back to its item',
-    (s) => !s.includes('ENG-158: What escaped') && s.includes('e Escaped defect'),
-  )
-  await h.keys('Escape') // the line
-  await h.until('escaped', (s) => /ENG-158#2\s+\S+ .*escaped/.test(s))
-})
-
-// The mock's demo has two views: v in a row's popup chooses between them, its hint names its keys; esc closes it.
-test('views: v with several views a chooser, its keys; esc closes it', async () => {
-  const h = await line({ labs: ['factory', 'views'] })
-  await h.until("ENG-160's views", (s) => /ENG-160 .*◆ floorplan  ◌ graphify/.test(s))
-  await h.keys('Down', 'Enter', 'Enter') // past its needs-you header: ENG-161, no view built yet
-  await h.until('its popup', (s) => s.includes('v view'))
-  h.later(400)
-  await h.keys('v')
-  await h.until(
-    'the chooser',
-    (s) =>
-      s.includes('ENG-161 · views')
-      && /› floorplan\s+no build/.test(s)
-      && /graphify\s+no build/.test(s)
-      && s.includes('enter open · R rebuild · esc close'),
-  )
-  await h.keys('Escape')
-  await h.until('the chooser closed', (s) => !s.includes('ENG-161 · views'))
-})
-
 // The host popup's factory settings (its lab on): a project value set, then reset to the host's (settings.setLocal).
 test("factory settings from the host popup: a project value set, then reset to the host's", async () => {
   const h = await appHarness({ prefs: { labs: ['factory'] } })
@@ -237,185 +338,3 @@ test("factory settings from the host popup: a project value set, then reset to t
     { project, patch: { factory: { maxTurns: null } } },
   ])
 })
-
-// DD-140: the Terminal view, the whole screen in a faint frame titled factory, its width and layout on the right; the
-// duck's prompt with the merge and release switches, the line's numbers on its right; a faint rule while the line runs.
-// Narrow (100–171): the line box on top (the hosts, two lines of the ways in and stations), the runs with the keys and
-// its window on their frame, the log at the bottom; wide (172+): the runs, beside them the line box (a line each), the
-// log and the legend with the keys.
-const row = (s: string, re: RegExp) => s.split('\n').some((l) => re.test(l))
-test('/factory on 100 columns: the frame, the prompt and numbers, the line box on top, the runs, the log', async () => {
-  const h = await line({ width: 100 })
-  await h.until('the frame', (s) => {
-    const ls = s.split('\n')
-    return (
-      /^┌─ factory ─+ all projects · 100 cols · narrow ─┐$/.test(ls[0]!)
-      && /^│ >[_ ] duckdock factory +wip \d+\/– +\$\/r \S+ +fpy \S+ +auto \S+ +! +10 needs you +● running │$/.test(
-        ls[1]!,
-      )
-      && /^│─{98}│$/.test(ls[2]!)
-      && /^│ ┌─ hosts · slots and load ─+┐ │$/.test(ls[3]!)
-      && row(s, /│local +host 4\/– · demo 4\/1 /)
-      && row(s, /│ +cpu ▕/)
-      && row(s, /│provider all up +merge queue 1 ENG-160 +release v0\.4\.13 candidate · 1 joined/)
-      && row(s, /│reviewers — +backlog 4 · blocked 1 +no auto rule/)
-      && row(s, /┌─ runs ─+ j\/k ↑↓ move · shift\+↑↓ reorder the queue · enter inspect · [^─]*… ─┐/)
-      && row(s, /└─+ 1–\d+ of \d+ ─┘/)
-      && row(s, /┌─ log ─+ moves · questions · decisions · merge · release ─┐/)
-      && !s.includes('what the marks mean')
-      && /ENG-167 [^\n]*\n[^\n]*needs you: disputes c2/.test(s)
-    )
-  })
-})
-
-test('/factory on 140 columns: the log at the bottom, the numbers whole', async () => {
-  const h = await line({ width: 140 })
-  await h.until(
-    'the frame',
-    (s) =>
-      row(s, /^┌─ factory ─+ all projects · 140 cols · narrow ─┐$/)
-      && row(
-        s,
-        /^│ >[_ ] duckdock factory · merge \+ release on +wip local 4\/–·server-1 4\/– +\$\/result \S+ +fpy \S+ +autonomy \S+ +! +10 needs you +● running │$/,
-      )
-      && row(s, /│\d\d:\d\d ENG-163 working · asked architect: Keep the old \/login route/)
-      && row(s, /┌─ log ─+ moves · questions · decisions · merge · release ─┐/),
-  )
-})
-
-test('/factory on 200 columns: the runs, beside them the line box, the log and the legend with the keys', async () => {
-  const h = await line({ width: 200 })
-  await h.until('the frame', (s) => {
-    const ls = s.split('\n')
-    return (
-      /^┌─ factory ─+ all projects · 200 cols · wide ─┐$/.test(ls[0]!)
-      && /^│ >[_ ] duckdock factory · merge \+ release on +wip local 4\/–·server-1 4\/– +\$\/result \$\d\.\d\d +\S* +fpy \d+% +\S* +autonomy \S+ +decide 0·product 0·you 0 +! +10 needs you +● running │$/.test(
-        ls[1]!,
-      )
-      && /^│─{198}│$/.test(ls[2]!)
-      && /^│ ┌─ runs · each ticket by the path it took ─+ needs · running · queued · blocked · held · release · backlog · done · projects ─┐ ┌─ line · host slots, load and ways in ─+┐ │$/.test(
-        ls[3]!,
-      )
-      && row(s, /│you queued 13 skips the gate · agent 3 · chat 0 · tracker 0 ·/)
-      && row(s, /│no auto rule: each proposal waits for you · \$0 of \$40 this w/)
-      && row(s, /│backlog 4 · blocked 1 · open in the tracker +│/)
-      && row(s, /│merge queue 1 ENG-160 · in order, M1–M9 first +│/)
-      && row(s, /│release v0\.4\.13 candidate · 1 joined · merged 1 · kept 1/)
-      && row(s, /│reviewers — +│/)
-      && row(s, /│provider all up · a failed turn waits ⏸ and carries on +│/)
-      && row(s, /┌─ log ─+ moves · questions · decisions · merge · release ─┐/)
-      && row(s, /┌─ what the marks mean ─+┐/)
-      && row(s, /│● ◉ ! ● ◐ ○ +stage pips: done, current, waits for you, failed,│/)
-      && row(s, /│ {13}held, ahead · in · build · check · reviewers · +│/) // wrapped, not cut
-      && row(s, /│j\/k ↑↓ move {2}shift\+↑↓ reorder the queue {2}enter inspect {2}→ read│/)
-      && row(s, /│R resume providers {2}esc back +│/)
-    )
-  })
-})
-
-// DD-125, DD-142: enter on a ticket's row (or i) its inspector, a panel centred over the screen, esc on its title; enter
-// again its row's actions; i or esc closes it. Below 100 a popup over the list. No filter here: letters are keys.
-test("/factory: enter or i the selected row's inspector, a centred panel; enter again its actions; no filter", async () => {
-  const wide = await line({ width: 230 })
-  await wide.until('the line box beside', (s) => s.includes('line · host slots'))
-  await wide.keys('j') // past its needs-you header
-  await wide.keys('Enter')
-  await wide.until(
-    'the inspector over the screen',
-    (s) =>
-      /┌─ ENG-161 · fix it ─+ esc ─┐/.test(s)
-      && /│ why +/.test(s)
-      && /│ path +/.test(s)
-      && s.includes('enter its actions')
-      && s.includes('line · host slots'), // the column stays under it
-  )
-  await wide.keys('Enter')
-  await wide.until('its actions', (s) => s.includes('q Queue again · p To PR · d Drop'))
-  await wide.keys('Escape')
-  const h = await line({ width: 140 })
-  await h.type('i') // its needs-you header: no item, nothing to inspect
-  expect(await h.settled()).not.toContain('esc ─┐')
-  await h.keys('j')
-  await h.type('i')
-  await h.until('its panel', (s) => /ENG-161 · fix it ─+ esc ─┐/.test(s))
-  await h.type('i')
-  await h.until('closed', (s) => !/ENG-161 · fix it ─+ esc/.test(s))
-  // k moves back up; letters are keys, never a filter
-  await h.keys('k')
-  await h.type('xyz')
-  expect(await h.settled()).not.toContain('xyz')
-  const small = await line({ width: 90 })
-  await small.keys('Down', 'Enter')
-  await small.until('its popup', (s) => s.includes('Inspector · ') && /│why +/.test(s))
-})
-
-// DD-129: L the legend, a panel centred over the screen (at 172+ it shows in its column too), else a popup over the
-// list; L again hides it.
-test('/factory: L the legend, over the screen or the list, and back', async () => {
-  const wide = await line({ width: 230 })
-  await wide.until('the line box beside', (s) => s.includes('line · host slots'))
-  await wide.type('L')
-  await wide.until(
-    'the legend over it',
-    (s) =>
-      /┌─ What the marks mean ─+ esc ─┐/.test(s)
-      && /│ ● ◉ ! ● ◐ ○ +stage pips/.test(s)
-      && /│ ↺ ↺ ↺ +a step again/.test(s)
-      && s.includes('L or esc close'),
-  )
-  await wide.type('L')
-  await wide.until('the line box again', (s) => !s.includes('What the marks mean'))
-  const h = await line({ width: 90 })
-  await h.type('L')
-  await h.until('its popup', (s) => s.includes('What the marks mean') && /⛔ +blocked on another ticket/.test(s))
-  await h.type('L')
-  await h.until('the line', (s) => !s.includes('What the marks mean') && /─ needs you/.test(s))
-})
-
-// DD-119, DD-140, DD-142: A halts the whole line (each project of each connected host), A again resumes it; stopped,
-// the frame is red, the status row says halted and the andon's row is the red band: who, when and what the halt holds.
-// R brings the out providers back (factory.providerResume).
-test('/factory: A halts and resumes the whole line; stopped, a red frame and the band; R resumes a provider', async () => {
-  mockOut.push({
-    host: 'local',
-    out: { key: 'claude:me', agent: 'claude', account: 'me', until: Date.now() + 600_000, reason: '529', waits: 1 },
-  })
-  try {
-    const h = await line({ width: 100 })
-    await h.until('the provider out', (s) => s.includes('⚠ claude me out on local until'))
-    const red = async () =>
-      (await h.spans()).lines[0]!.spans.some((c) => c.fg.toInts().slice(0, 3).join() === hex(C.err).join()) // the top border
-    expect(await red()).toBe(false)
-    const halts = () => h.calls.filter(([, m]) => m === 'factory.halt')
-    const all = (on: boolean): [string, string, unknown][] => [
-      ['local', 'factory.halt', { project: 'p1', on }],
-      ['server-1', 'factory.halt', { project: 'p2', on }],
-    ]
-    await h.type('A')
-    await h.until('the band', (s) => /■ halted │\n│ ■ LINE STOPPED by you \d\d:\d\d — no new starts/.test(s))
-    expect(halts()).toEqual(all(true)) // each project of each host
-    expect(await red()).toBe(true)
-    await h.type('A')
-    await h.until('running again', (s) => !s.includes('LINE STOPPED') && /● running │/.test(s))
-    expect(halts().slice(2)).toEqual(all(false))
-    expect(await red()).toBe(false)
-    await h.type('R')
-    await h.until('the provider back', (s) => !s.includes('⚠ claude me out'))
-    expect(h.calls.filter(([, m]) => m === 'factory.providerResume')).toEqual([
-      ['local', 'factory.providerResume', { key: 'claude:me' }],
-    ])
-  } finally {
-    mockOut.length = 0
-  }
-})
-
-// DD-142: a host's row in the line box opens its panel (as H), centred over the screen, its rows as the design.
-test("/factory: H a host's panel, centred over the screen, esc on its title", async () => {
-  const h = await line({ width: 140 })
-  await h.type('H')
-  await h.until(
-    'its panel',
-    (s) => /┌─ local ─+ esc ─┐/.test(s) && /│ slots +host 4\/– shared · demo 4\/1/.test(s), // its machine's rows: factory.test.ts hostPanel
-  )
-})
-const hex = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16))

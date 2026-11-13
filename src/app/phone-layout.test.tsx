@@ -11,7 +11,6 @@ import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
 import { Chat } from './chat.tsx'
 import { Side } from './dock.tsx'
-import { Decisions } from './factory-decisions.tsx'
 import { mount } from './factory-harness.tsx'
 import { Pair } from './pair.tsx'
 import { board, host, html, layout, misfits, width } from './phone-harness.tsx'
@@ -32,13 +31,10 @@ const SELECTORS = [
   '.wi-tacts',
   '.wi-tacts textarea',
   '.wi-tacts select',
-  '.fac-q .fac-row',
-  '.fac-q .fac-row .meta',
-  '.fac-q .fac-row .doing',
-  '.fac-inbox',
-  '.fac-inbox > *',
-  '.fac-gatev',
-  '.fac-jr',
+  '.ff-stn',
+  '.ff-stn .ff-col',
+  '.ff-needs .need',
+  '.bcell',
   '.settings-nav',
   '.settings-main',
   'aside.right',
@@ -52,7 +48,7 @@ afterAll(() => (asRemote(false), width(1280)))
 
 const evs = (...es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
-const tabs = (on: 'needs' | 'factory' | 'work' | 'chats') => html(PhoneTabs({ on, go() {}, needs: 3, factory: true }))
+const tabs = (on: 'factory' | 'work' | 'chats') => html(PhoneTabs({ on, go() {}, needs: 3, factory: true }))
 const shell = (cls: string, side: string, main: string, over = '') =>
   `<div class="app phone ${cls}">${side || '<aside class="side"></aside>'}<main class="main">${main}</main>${over}</div>`
 
@@ -65,7 +61,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   const a = new Proxy(
     {
       wsAt: () => [],
-      factory: { on: false, fv: 'line', n: { needs: 0, gate: 0 }, open() {} },
+      factory: { on: false, fv: 'floor', n: { needs: 0, gate: 0 }, open() {} },
       work: { n: 3, on: false, open() {} },
       report: { on: false, open() {} },
     } as any,
@@ -160,17 +156,10 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     itemLong = html(il.el()) // DD-70's long title, branch and code block
   il.done()
   const f = await mount(client),
-    line = html(f.v.el)
-  await f.view('needs')
-  const needs = html(f.v.el)
-  await f.view('gate')
-  const gate = html(f.v.el)
+    floor = html(f.v.el)
+  await f.view('board')
+  const boardView = html(f.v.el)
   f.done()
-  // the journal's rows (loaded after a debounce) from its own live tree, in the factory's screen
-  const j = await host(() => Decisions({ client, projects: [{ host: 'local', id: 'p1', name: 'demo' }], tick: 0 }))
-  for (let i = 0; i < 60 && !j.find((e) => e.props['data-journal']).length; i++) await j.settle()
-  const decisions = `<section class="work factory">${html(j.el())}</section>`
-  j.done()
   const s = await host(() =>
     Settings({
       client: { call: mock.call } as never,
@@ -226,10 +215,8 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     work: shell('on-work', '', '', workHtml) + tabs('work'),
     ticket: shell('on-work', '', '', itemHtml) + tabs('work'),
     ticketLong: shell('on-work', '', '', itemLong) + tabs('work'),
-    line: shell('on-work', '', '', line) + tabs('factory'),
-    needs: shell('on-work', '', '', needs) + tabs('needs'),
-    gate: shell('on-work', '', '', gate) + tabs('factory'),
-    decisions: shell('on-work', '', '', decisions) + tabs('factory'),
+    floor: shell('on-work', '', '', floor) + tabs('factory'),
+    board: shell('on-work', '', '', boardView) + tabs('factory'),
     settings: settings + tabs('chats'),
     side: shell('pane-side', side, '<div class="bar"></div>', right) + tabs('chats'),
     pair,
@@ -239,10 +226,9 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   const b = (k: string, sel: string) => L[k]!.boxes[sel]!.filter((x) => x.display !== 'none') // display: none, as hidden
   // what the checks below measure is there to measure
   for (const [k, sel] of [
-    ['line', '.fac-q .fac-row'],
-    ['needs', '.fac-inbox > *'],
-    ['gate', '.fac-gatev'],
-    ['decisions', '.fac-jr'],
+    ['floor', '.ff-stn'],
+    ['floor', '.ff-needs .need'],
+    ['board', '.bcell'],
     ['work', '.wcard'],
     ['ticket', '.wi-grid > *'],
   ] as const)
@@ -251,7 +237,7 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
   for (const k of ['ticket', 'ticketLong']) expect(misfits(k, L[k]!)).toEqual([])
 
   // the tab bar: full width at the very bottom
-  for (const k of ['chats', 'chat', 'work', 'line', 'settings'])
+  for (const k of ['chats', 'chat', 'work', 'floor', 'settings'])
     expect(b(k, '.tabbar').map((x) => [x.w, x.y + x.h])).toEqual([[390, 844]])
   // chats: the list alone, full width; a chat: the chat alone, its approval's main answer full width at the bottom
   expect([b('chats', '.side').map((x) => x.w), b('chats', '.main').length]).toEqual([[390], 0])
@@ -280,17 +266,13 @@ test("every screen group at 390×844: one column, nothing wider than the phone, 
     true,
     true,
   ])
-  // the line: each card's task and what it does readable, not squeezed to nothing
-  for (const sel of ['.fac-q .fac-row .meta', '.fac-q .fac-row .doing'])
-    for (const c of b('line', sel)) expect(c.w).toBeGreaterThan(200)
-  // Needs you and the gate: list over detail; decisions: one track
-  for (const [k, sel] of [
-    ['needs', '.fac-inbox'],
-    ['gate', '.fac-gatev'],
-    ['decisions', '.fac-jr'],
-  ] as const)
-    for (const c of b(k, sel)) expect([k, c.cols.split(' ').length]).toEqual([k, 1])
-  for (const c of b('needs', '.fac-inbox > *')) expect(c.w).toBe(390)
+  // the floor: the line runs down, a station a row across the phone, its chips readable; the YOU strip's entries
+  // across it; the board one column at a time
+  for (const c of b('floor', '.ff-stn')) expect(c.w).toBeGreaterThan(340)
+  for (const c of b('floor', '.ff-stn .ff-col')) expect(c.w).toBeGreaterThan(200)
+  for (const c of b('floor', '.ff-needs .need')) expect(c.w).toBeGreaterThan(340)
+  expect(new Set(b('board', '.bcell').map((c) => c.x)).size).toBe(1)
+  for (const c of b('board', '.bcell')) expect(c.w).toBeGreaterThan(340)
   // settings: the nav over the page
   const [nav, page] = [b('settings', '.settings-nav')[0]!, b('settings', '.settings-main')[0]!]
   expect([nav.w, page.w, nav.y + nav.h <= page.y]).toEqual([390, 390, true])

@@ -234,7 +234,7 @@ test("/devices (remote lab): access off, then on; pair shows the code and the ad
   db.close()
 })
 
-// → on a /factory row opens its ticket page; the builder's question to the human is the needs-you bar, a answers it in
+// → on a /factory ticket opens its ticket page; the builder's question to the human is the needs-you bar, a answers it in
 // place, and the bar goes once the line has the answer.
 test('the ticket page: the needs-you bar answered in place, gone after the answer', async () => {
   const h = await appHarness({ prefs: { labs: ['factory'] } })
@@ -244,9 +244,9 @@ test('the ticket page: the needs-you bar answered in place, gone after the answe
   await h.until('the palette row', (s) => s.includes('/factory'))
   await h.keys('Enter')
   await h.until('the line', (s) => s.includes('ENG-166'))
-  const picked = (s: string) => /› (?:[^\s─] )?[ !]*((?:ENG|FP)-\d+|── )/.exec(s)?.[1] // past its state pip or ` ! `
-  for (let n = 0; n < 30 && picked(await h.frame()) !== 'ENG-166'; n++) await h.keys('Down')
-  await h.until('its row picked', (s) => picked(s) === 'ENG-166')
+  const picked = (s: string) => /›(?:YOU )?ENG-166/.test(s)
+  for (let n = 0; n < 30 && !picked(await h.frame()); n++) await h.keys('Down')
+  await h.until('its ticket picked', picked)
   await h.keys('Right')
   await h.until(
     'its page',

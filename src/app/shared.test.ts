@@ -653,7 +653,7 @@ test("F8: the sidebar's pin button reads and toggles the shared shelf, not the p
   setLinks({ labs: [] })
 })
 
-test("the open Factory's sidebar rows: its views, Needs you and the Gate with their counts, its first project's settings", async () => {
+test('the open Factory is one sidebar row: no view rows, the row opens it', async () => {
   const { createElement, isValidElement } = await import('react')
   const { testRender } = await import('@opentui/react/test-utils')
   const { Sidebar } = await import('./side.tsx')
@@ -662,7 +662,7 @@ test("the open Factory's sidebar rows: its views, Needs you and the Gate with th
   const opened: unknown[] = []
   const factory = {
     on: true,
-    fv: 'needs',
+    fv: 'floor',
     n: { needs: 3, gate: 1, first: { host: 'local', id: 'p1' } },
     open: (v?: string) => opened.push(v),
   }
@@ -697,24 +697,14 @@ test("the open Factory's sidebar rows: its views, Needs you and the Gate with th
       : isValidElement(n) && (out.push(n), all((n.props as any).children, out)),
     out
   )
-  const rows = all(el).filter((x) => x.props['data-fv'])
-  const count = (x: any) => all(x.props.children).find((c) => typeof c.props.children === 'number')?.props.children
-  expect(rows.map((x) => [x.props['data-fv'], x.props.className.endsWith(' sel'), count(x)])).toEqual([
-    ['line', false, undefined],
-    ['needs', true, 3],
-    ['gate', false, 1],
-    ['decisions', false, undefined],
-    ['settings', false, undefined],
-  ])
-  expect(all(rows[1]).some((x) => x.props.className === 'badge solid')).toBe(true) // Needs you in the need accent
-  ;(rows[2].props.onClick(), rows[4].props.onClick())
+  expect(all(el).some((x) => x.props['data-fv'])).toBe(false) // one menu item: Floor and Board are its tabs
   all(el)
     .find(
       (x) =>
-        x.props.className === 'row work-row'
+        x.props.className?.startsWith('row work-row')
         && all(x.props.children).some((c) => c.props.children === t('factory.title')),
     )!
     .props.onClick()
-  expect(opened).toEqual(['gate', 'settings', undefined])
+  expect(opened).toEqual([undefined])
   setLinks({ labs: [] })
 })

@@ -5,7 +5,6 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { Inspect, type InspectAct } from './factory-inspect.tsx'
 import { Factory, type Enqueue, type FactoryCounts, type FactoryView } from './factory.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 
@@ -37,7 +36,7 @@ export async function mount(
   const v: V = { el: null, extra: null, redraw: () => {} }
   let go: (f: FactoryView) => void = () => {}
   function Host() {
-    const [fv, setFv] = useState<FactoryView>(o.fv ?? 'line')
+    const [fv, setFv] = useState<FactoryView>(o.fv ?? 'floor')
     const [, bump] = useState(0) // state.hosts is no React state: redraw after changing it
     ;((go = setFv), (v.redraw = () => bump((n) => n + 1)))
     v.el = Factory({
@@ -68,6 +67,20 @@ export async function mount(
     ),
     await settle()
   )
+  // The YOU strip opened past its first entries (its +N), once.
+  const expand = async () => {
+    const more = find((e) => e.props['data-you-more'])
+    if (more && !more.props['aria-expanded']) (await act(async () => more.props.onClick()), await settle())
+  }
+  // Its ticket card opened (a click on its chip, card or strip entry).
+  const open = async (k: string) => {
+    await expand()
+    const el =
+      find((e) => e.props['data-key'] === k && !!e.props['data-tok']) ?? find((e) => e.props['data-you'] === k)!
+    const btn = el.props.onClick ? el : all(el.props.children).find((e) => e.type === 'button')!
+    await act(async () => btn.props.onClick())
+    await settle()
+  }
   return {
     v,
     settle,
@@ -75,16 +88,29 @@ export async function mount(
     press,
     done: () => s.renderer.destroy(),
     view: async (f: FactoryView) => (await act(async () => go(f)), await settle()),
-    pick: async (row: string) => (
-      await act(async () => find((e) => e.props['data-row'] === row)!.props.onClick()),
-      await settle()
-    ),
-    card: (k: string) => find((e) => e.props['data-key'] === k),
-    // A Line row's menu (right-click): its items' labels, or the one named picked.
+    // A ticket's chip (the Floor) or card (the Board), and its state.
+    card: (k: string) => find((e) => e.props['data-key'] === k && !!e.props['data-tok']),
+    stateOf: (k: string) => find((e) => e.props['data-key'] === k && !!e.props['data-tok'])?.props['data-state'],
+    // Its ticket card opened (a click on its chip, card or strip entry); the card open now, its markup.
+    open,
+    drawer: () => find((e) => e.props.className === 'ff-drawer'),
+    // The YOU strip, opened: its entries' keys, or the one named's button pressed.
+    you: async (k?: string) => {
+      await expand()
+      if (k) {
+        const go = all(find((e) => e.props['data-you'] === k)).find((e) => e.props.className === 'go')!
+        await act(async () => go.props.onClick())
+        await settle()
+      }
+      return all(v.el)
+        .filter((e) => e.props['data-you'])
+        .map((e) => e.props['data-you'] as string)
+    },
+    // A ticket's menu (right-click on its chip or card): its items' labels, or the one named picked.
     menu: async (k: string, pick?: string) => {
-      await act(async () =>
-        find((e) => e.props['data-key'] === k)!.props.onContextMenu({ preventDefault() {}, clientX: 0, clientY: 0 }),
-      )
+      const el = find((e) => e.props['data-key'] === k && !!e.props['data-tok'])!,
+        on = el.props.onContextMenu ? el : all(el.props.children).find((e) => e.props.onContextMenu)!
+      await act(async () => on.props.onContextMenu({ preventDefault() {}, clientX: 0, clientY: 0 }))
       await settle()
       const menu = find((e) => e.type === Menu)!,
         items: { label: string; act?: () => void }[] = menu.props.items.filter(Boolean)
@@ -92,7 +118,7 @@ export async function mount(
       if (pick) (await act(async () => items.find((x) => x.label === pick)!.act!()), await settle())
       return items.map((x) => x.label)
     },
-    // The Line's menu (⋯ in its bar): its items, or the one named picked (in a submenu: "project · host › label › …").
+    // The Factory's menu (⋯ in its bar): its items, or the one named picked (in a submenu: "project · host › label › …").
     lineMenu: async (pick?: string) => {
       await act(async () =>
         find((e) => e.props['data-line-menu'])!.props.onClick({ currentTarget: { getBoundingClientRect: () => ({}) } }),
@@ -110,17 +136,13 @@ export async function mount(
       }
       return items
     },
-    // A Line row's inspector, opened by a click on its card: its acts' labels, or the one named run.
-    inspAct: async (k: string, pick?: string) => {
-      const card = find((e) => e.props['data-key'] === k && e.props['data-lane'])!
-      if (!find((e) => e.type === Inspect && e.props.i.key === k))
-        (await act(async () => card.props.onClick({ target: {} })), await settle())
-      const acts: InspectAct[] = find((e) => e.type === Inspect && e.props.i.key === k)!.props.acts
-      if (pick) (await act(async () => void acts.find((x) => x.label === pick)!.act()), await settle())
-      return acts.map((x) => x.label)
+    // A ticket card's acts (opened first): their labels, or the one named run.
+    acts: async (k: string, pick?: string) => {
+      if (find((e) => e.props.className === 'ff-drawer')?.props['data-card'] !== k) await open(k)
+      const acts = all(find((e) => e.props['data-acts'])).filter((e) => e.type === 'button')
+      if (pick) (await act(async () => void acts.find((x) => label(x) === pick)!.props.onClick()), await settle())
+      return acts.map(label)
     },
-    stateOf: (k: string) => find((e) => e.props['data-key'] === k)?.props['data-state'],
-    log: () => html(find((e) => e.props.className === 'fac-log')!),
   }
 }
 export const key = (k: string, mods: object = {}) =>

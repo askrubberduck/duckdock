@@ -34,6 +34,7 @@ import {
 import { parse } from '../settings-schema.ts'
 import {
   acceptanceOf,
+  blockerCleared,
   draftOf,
   drafts,
   editOf,
@@ -62,6 +63,7 @@ import {
 import { keysOf, writesOf, type By, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
+export const SYNCED: readonly string[] = ['proposed', 'deferred', 'queued'] // sync's: not started
 export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 const PROPOSALS = 3 // a run's at most
 export const COMMENT_MAX = 30_000 // a tracker comment's characters (tickets.ts runOp)
@@ -661,6 +663,19 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       if (v && !get(project, key) && !cx.down && config(project)?.intake?.status === status) intake(project, v, status)
     }
   }
+  // The line kept as the tracker has it (prPoll): an item not started (proposed, deferred, queued) read again each
+  // poll, its ticket done or canceled there: dropped, done outside (its dependents' blocks() read it from the
+  // tracker, cleared); open, a stale unreadable reason and its wait gone. A listing cannot say it: it holds open
+  // tickets only. One in an unreadable wait: left to it; one queued again after it started (its worktree, chat, maybe
+  // a PR): the human's (factory.resolve), never dropped behind them.
+  async function sync(r: ItemRow) {
+    if (FP.test(r.key) || r.wait_until! > Date.now() || store.startedRun(r)) return
+    const v = await ticketOf(r.project, r.key).catch(() => null),
+      now = get(r.project, r.key)
+    if (cx.down || !v || !now || now.run !== r.run || !SYNCED.includes(now.state)) return
+    if (blockerCleared(v.ticket)) move(now, 'dropped', `${v.ticket.category === 'done' ? 'done' : 'canceled'} outside`)
+    else if (now.reason?.startsWith('ticket unreadable: ')) set(now, { reason: null, wait_until: null, waits: 0 })
+  }
   // A proposed ticket not ready (a fact, or the gate's clarify) whose ticket changed since the gate read it: its facts
   // again; ready now, to the line if the human's last verdict on it was go (an enqueue), else back to the gate. A
   // clarify returns only for an edit of its title or description (the line's own status comment moves updatedAt too).
@@ -1132,6 +1147,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     cycleOf,
     intakePoll,
     recheck,
+    sync,
     mine,
   }
 }

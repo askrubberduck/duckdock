@@ -100,31 +100,25 @@ test("a project group's menu on one host is its project's, with add-to-host and 
   expect(did).toEqual([['setRenaming', `p${g.key}`]])
 })
 
-test("the Line's menu: its acts by their keys, then a submenu a project with its header row's acts", async () => {
+test("the Factory's menu: its acts by their keys, then a submenu a project", async () => {
   const did: unknown[][] = []
   const id = asProjectId('p1'),
-    run = factoryItem(id, 'ENG-1', 'working', 0, { costUsd: 2 }) // no epic: no initiative
+    run = factoryItem(id, 'ENG-1', 'working', 0, { costUsd: 2 })
   const r = await mock.call('local', 'factory.list', {})
   const was = state.hosts
   state.hosts = hosts // the project's name, its host's; put back once read
-  const [p] = projectsOf(
+  const [p] = projectsOf([
     [
-      [
-        'local',
-        { ...r, items: [run], halted: {}, paused: [id], admission: {}, configured: { p1: { watch: { model: 'm1' } } } },
-      ],
+      'local',
+      { ...r, items: [run], halted: {}, paused: [id], admission: {}, configured: { p1: { watch: { model: 'm1' } } } },
     ],
-    {},
-    {},
-  )
+  ])
   state.hosts = was
   if (!p) throw new Error('no project')
   const acts: LineMenuActions = {
-    go: (v) => void did.push(['go', v]),
     toggleForm: () => void did.push(['form']),
     halt: (ps, on) => void did.push(['halt', ps.map((x) => x.name), on]),
     resumeAuto: (x) => void did.push(['resumeAuto', x.name]),
-    setBare: (pk) => void did.push(['bare', pk]),
     setUp: (h, x) => void did.push(['setUp', h, x]),
     models: () => [
       { value: '', label: 'Off' },
@@ -132,24 +126,22 @@ test("the Line's menu: its acts by their keys, then a submenu a project with its
     ],
     setModel: (x, k, m) => void did.push(['model', x.name, k, m]),
   }
-  const items = lineMenu({ projects: [p], needs: 0, form: true, bare: '', remote: false }, acts)
+  const items = lineMenu({ projects: [p], form: true, remote: false }, acts)
   expect(labels(items)).toEqual([
-    t('factory.view.needs'),
     t('factory.putOnGate'),
     t('factory.haltAll'),
     t('factory.resumeAll'),
     null,
     'demo · local',
   ])
-  expect(items.slice(0, 4).map((x) => x!.disabled ?? false)).toEqual([true, false, false, true]) // nothing needs you, none halted
-  expect(items[1]!.checked).toBe(true) // the form open
+  expect(items.slice(0, 3).map((x) => x!.disabled ?? false)).toEqual([false, false, true]) // none halted
+  expect(items[0]!.checked).toBe(true) // the form open
   press(items, t('factory.putOnGate'))
   press(items, t('factory.haltAll'))
   const sub = items.at(-1)!.sub!
   expect(labels(sub)).toEqual([
     t('factory.halt'),
     t('factory.resumeAuto'),
-    t('factory.unowned', { n: 1, usd: '$2.00' }),
     t('factory.watchModel'),
     t('factory.decideModel'),
     null,
@@ -158,17 +150,10 @@ test("the Line's menu: its acts by their keys, then a submenu a project with its
   const watch = sub.find((x) => x?.label === t('factory.watchModel'))!
   expect([watch.hint, watch.sub!.map((x) => x?.checked)]).toEqual(['M1', [false, true]])
   watch.sub![0]!.act!()
-  press(sub, t('factory.unowned', { n: 1, usd: '$2.00' }))
   press(sub, t('factory.settings'))
-  expect(did).toEqual([
-    ['form'],
-    ['halt', ['demo'], true],
-    ['model', 'demo', 'watch', ''],
-    ['bare', 'local/p1'],
-    ['setUp', 'local', 'p1'],
-  ])
+  expect(did).toEqual([['form'], ['halt', ['demo'], true], ['model', 'demo', 'watch', ''], ['setUp', 'local', 'p1']])
   // a paired device: the models shown, not picked; no settings
-  const remote = lineMenu({ projects: [p], needs: 2, form: false, bare: '', remote: true }, acts).at(-1)!.sub!
+  const remote = lineMenu({ projects: [p], form: false, remote: true }, acts).at(-1)!.sub!
   expect([
     remote.find((x) => x?.label === t('factory.watchModel'))!.disabled,
     labels(remote).includes(t('factory.settings')),
@@ -178,7 +163,7 @@ test("the Line's menu: its acts by their keys, then a submenu a project with its
 test("a backlog chip's menu: last in the queue of each project of its tracker", async () => {
   const r = await mock.call('local', 'factory.list', {})
   state.hosts = hosts
-  const ps = projectsOf([['local', r]], {}, {})
+  const ps = projectsOf([['local', r]])
   const put: string[] = []
   const items = chipMenu({ key: 'ENG-301', projects: ps }, { put: (p) => void put.push(p.id) })
   expect(labels(items)).toEqual(ps.map((p) => t('factory.pool.putIn', { project: p.name })))

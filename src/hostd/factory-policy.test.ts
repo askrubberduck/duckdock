@@ -151,6 +151,25 @@ describe('wip room', () => {
     expect(holds(at('C', 'waiting-human'), new Set())).toBe(false)
     expect(holds(at('C', 'waiting-human', asSessionId('s1')), new Set())).toBe(true)
   })
+  test("a queued write item in busy (its file step, its project halted) holds no place: the host's one goes on", () => {
+    const items = [
+      { ...at('F', 'queued', null, 'q'), file: 1 },
+      { ...at('B', 'queued'), file: 0 },
+    ]
+    expect(holds(items[0]!, new Set(['q\nF']))).toBe(false)
+    expect(
+      keys(
+        picks(
+          items,
+          new Set(['q\nF']),
+          (r) => !r.file,
+          () => 1,
+          1,
+          null,
+        ),
+      ),
+    ).toEqual(['B'])
+  })
   const keys = (rs: { key: string }[]) => rs.map((r) => r.key)
   const pick = (
     items: ReturnType<typeof at>[],

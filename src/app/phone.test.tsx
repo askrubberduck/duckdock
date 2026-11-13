@@ -29,7 +29,7 @@ import { TicketActs } from './work-ticket.tsx'
 
 afterEach(() => (width(1280), asRemote(false)))
 
-test("the tab bar: under 600 px; Needs you first with its count, the factory's two only with its lab", () => {
+test('the tab bar: under 600 px; the factory first with what waits for you, only with its lab', () => {
   width(390)
   expect(isPhone()).toBe(true)
   width(600)
@@ -38,13 +38,12 @@ test("the tab bar: under 600 px; Needs you first with its count, the factory's t
   const bar = PhoneTabs({ on: 'work', go: (x) => void went.push(x), needs: 3, factory: true })
   const tabs = all(bar).filter((e) => e.type === 'button')
   expect(tabs.map((b) => text(b.props.children))).toEqual([
-    `${t('phone.tab.needs')}3`,
-    t('phone.tab.factory'),
+    `${t('phone.tab.factory')}3`,
     t('phone.tab.work'),
     t('phone.tab.chats'),
   ])
-  expect(tabs.map((b) => b.props['aria-current'])).toEqual([undefined, undefined, 'page', undefined])
-  tabs[3]!.props.onClick()
+  expect(tabs.map((b) => b.props['aria-current'])).toEqual([undefined, 'page', undefined])
+  tabs[2]!.props.onClick()
   expect(went).toEqual(['chats'])
   expect(
     all(PhoneTabs({ on: 'chats', go() {}, needs: 0, factory: false }))
@@ -179,7 +178,7 @@ test("chats at 390 px on a paired phone: the sidebar adds no project; its chat's
   const a = new Proxy(
     {
       wsAt: () => [],
-      factory: { on: false, fv: 'line', n: { needs: 0, gate: 0 }, open() {} },
+      factory: { on: false, fv: 'floor', n: { needs: 0, gate: 0 }, open() {} },
       work: { n: 0, on: false, open() {} },
       report: { on: false, open() {} },
     } as any,
@@ -318,30 +317,30 @@ test('pairing at 390 px: the code cells, the Mac and the login, Pair at the bott
   p.done()
 })
 
-test("the factory's views at 390 px: chips for Line, Gate and Decisions (the sidebar's rows are hidden); Needs you is its own tab", async () => {
+test('the factory at 390 px: its views as tabs, the YOU strip on top; the board a column at a time', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const client = { tickets: mockTickets(), call: mock.call } as never
   ;(width(390), asRemote(true))
   const m = await mount(client)
-  const chips = () =>
-    all(m.v.el)
-      .filter((e) => e.props.className === 'work-chips')
-      .flatMap((bar) => all(bar).filter((e) => e.type === 'button'))
-      .map((e) => [text(e.props.children), e.props['aria-pressed']])
-  expect(chips()).toEqual([
-    [t('factory.view.line'), true],
-    [t('factory.view.gate'), false],
-    [t('factory.view.decisions'), false],
+  const tabs = () =>
+    all(m.find((e) => e.props.className === 'tabs'))
+      .filter((e) => e.props.role === 'tab')
+      .map((e) => [text(e.props.children), e.props['aria-selected']])
+  expect(tabs()).toEqual([
+    [t('factory.tab.floor'), true],
+    [t('factory.tab.board'), false],
   ])
-  await m.press(t('factory.view.gate'))
-  expect(chips()[1]).toEqual([t('factory.view.gate'), true])
-  expect(html(m.v.el)).toContain(t('factory.untrusted')) // the proposal, its verdicts
-  await m.press(t('factory.view.decisions'))
-  expect(chips()[2]).toEqual([t('factory.view.decisions'), true])
-  await m.view('needs')
-  expect(chips()).toEqual([])
-  expect(all(m.v.el).filter((e) => e.props.role === 'option').length).toBeGreaterThan(0)
+  expect(all(m.v.el).some((e) => e.props['data-you'])).toBe(true)
+  await m.press(t('factory.tab.board'))
+  expect(m.find((e) => e.props.className === 'bgrid')!.props['data-col']).toBe('QUEUE') // the phone's column
+  await act(async () =>
+    all(m.find((e) => e.props.className === 'ptabs'))
+      .find((e) => e.type === 'button' && e.props.children[0] === 'WORK')!
+      .props.onClick(),
+  )
+  await m.settle()
+  expect(m.find((e) => e.props.className === 'bgrid')!.props['data-col']).toBe('WORK')
   m.done()
 })
 
@@ -356,6 +355,7 @@ test("an escaped defect: a held row's own action (a kept one's window is over), 
   ;(width(390), asRemote(true))
   const m = await mount(client)
   const action = async (k: string) => (await m.menu(k)).includes(t('factory.escape'))
+  await m.view('board') // the kept one at its end
   expect([m.stateOf('ENG-158'), await action('ENG-158'), m.stateOf('ENG-157'), await action('ENG-157')]).toEqual([
     'merged',
     true,

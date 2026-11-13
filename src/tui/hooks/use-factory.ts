@@ -1,14 +1,13 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 
-import { inspectData, inspectDone, inspectOf, type InspectData } from '../../client/inspect.ts'
 import { lineProjects } from '../../client/lane.ts'
 import { noteMotion } from '../../client/motion.ts'
 import { loadTickets, state } from '../../client/store.ts'
-import { notePulses, pollLoads, type Loads } from '../../client/system.ts'
+import { notePulses } from '../../client/system.ts'
 import { FACTORY_FALLBACK_MS } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
 import { feed, onViewEnd, buildingIn } from '../../client/views.ts'
-import { type FactoryItem, type FactoryMetrics, type Result, type ProjectId } from '../../protocol.ts'
+import { type Result, type ProjectId } from '../../protocol.ts'
 import { type Tickets } from '../../tickets.ts'
 import { connectedHosts, findProject, run } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
@@ -21,7 +20,6 @@ type FactoryModel = Pick<Nav, 'pop'>
     tickets: Tickets
   }
 
-const INSPECT_MS = 150 // the inspector's selection at rest: read then, not on each ↑↓
 export function useFactory(m: FactoryModel) {
   const { call, client, pop, tickets, viewSaid, viewsOn } = m
 
@@ -44,7 +42,6 @@ export function useFactory(m: FactoryModel) {
         if (r !== m[h]) (notePulses(h, m[h]?.items, r.items), noteMotion(h, m[h], r))
       return n
     })
-  const [metrics, setMetrics] = useState<Record<string, FactoryMetrics[]>>({}) // by host, for the status line
   const facOpen = pop?.k === 'menu' && pop.kind === 'factory'
   useEffect(() => {
     if (!facOpen) return
@@ -69,10 +66,6 @@ export function useFactory(m: FactoryModel) {
         },
         () => {},
       )
-      void call(h, 'factory.metrics', {}).then(
-        (r) => live && setMetrics((m) => ({ ...m, [h]: r })),
-        () => {},
-      )
     }
     // a host gone: its list too, so its reconnect is a first read (nothing moves, motion.ts)
     const load = () => {
@@ -90,9 +83,6 @@ export function useFactory(m: FactoryModel) {
     // closed: the lists go, its reopen a first read
     return () => void ((live = false), clearInterval(timer), off(), setList({}))
   }, [facOpen])
-  // Each connected host's machine while /factory is open, for its hot rows.
-  const [loads, setLoads] = useState<Loads>({})
-  useEffect(() => (facOpen ? pollLoads(call, connectedHosts, setLoads) : void setLoads({})), [facOpen])
   // The views lab: a build's end said (as the app's toast), from every list read; while one is under way as last seen
   // and /factory is closed, its project's line read again as it changes till it ends.
   useEffect(() => {
@@ -143,53 +133,6 @@ export function useFactory(m: FactoryModel) {
   const resumeProviders = () =>
     eachHost((h, r) => r.providers.map((x) => call(h, 'factory.providerResume', { key: x.key })))
 
-  // /factory's inspector (i): the selected row's item (i keeps sel on it, ↑↓ move it, a filter typed closes it), its
-  // facts and reviews read once the selection rests (INSPECT_MS) and again with its host's list (inspectData keeps
-  // them a few seconds, dropped as the inspector closes or moves on).
-  const sel = pop?.k === 'menu' && pop.kind === 'factory' && pop.insp ? pop.sel : undefined
-  const on = sel
-    ? Object.entries(fac)
-        .flatMap(([host, r]) =>
-          r.items.filter((i) => `${host}/${i.project}/${i.key}` === sel).map((item) => ({ host, r, item })),
-        )
-        .at(0)
-    : undefined
-  const ik = on ? `${on.host}/${on.item.project}/${on.item.key}/${on.item.run}` : ''
-  const [got, setGot] = useState<{ k: string; v: Pick<InspectData, 'facts' | 'reviews'> } | null>(null)
-  useEffect(() => {
-    if (!on) return
-    let live = true
-    const timer = setTimeout(
-      () => void inspectData(call, on.host, on.item).then((v) => live && setGot({ k: ik, v })),
-      INSPECT_MS,
-    )
-    return () => void ((live = false), clearTimeout(timer))
-  }, [ik, on?.r])
-  const seen = useRef(new Map<string, { host: string; item: FactoryItem }>()) // the items it read since it opened
-  if (on) seen.current.set(ik, on)
-  useEffect(() => {
-    if (sel) return
-    for (const x of seen.current.values()) inspectDone(x.host, x.item)
-    seen.current.clear()
-  }, [!!sel])
-  // its host, its project's goal, when it came in (its journal's first row of its key)
-  const insp = on && {
-    item: on.item,
-    host: on.host,
-    goal: on.r.configured[on.item.project]?.product?.goal,
-    came: on.r.log
-      .filter((l) => l.key === on.item.key && l.project === on.item.project && !l.from)
-      .reduce<number | undefined>((a, l) => (a === undefined || l.ts < a ? l.ts : a), undefined),
-    sections: inspectOf(on.item, {
-      items: on.r.items,
-      log: on.r.log,
-      decisions: on.r.decisions ?? [],
-      config: on.r.configured[on.item.project],
-      ...(got?.k === ik && got.v),
-      now: Date.now(),
-    }),
-  }
-
-  return { fac, setFac, loads, metrics, toggleLine, resumeProviders, insp }
+  return { fac, setFac, toggleLine, resumeProviders }
 }
 export type Factory = ReturnType<typeof useFactory>

@@ -21,7 +21,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acceptanceOf, blockerCleared, kindOfBody, type Ticket } from '../tickets.ts'
-import { COMMENT_MAX, FP } from './factory-gate.ts'
+import { COMMENT_MAX, FP, SYNCED } from './factory-gate.ts'
 import { tableOf } from './factory-line.ts'
 import {
   blockerWhy,
@@ -428,7 +428,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (!v || typeof v === 'string') {
         const now = get(r.project, r.key),
           reason = `ticket unreadable: ${v ?? "not in the repo's mapped tracker here"}`
-        if (now && now.reason !== reason) store.setReason(now.project, now.key, reason)
+        if (now?.state === 'queued' && now.run === r.run && now.reason !== reason)
+          store.setReason(now.project, now.key, reason) // one dropped meanwhile (sync) keeps its reason
         return
       }
       links = new Map((v.blockedBy ?? []).map((x) => [x.key.toUpperCase(), x]))
@@ -727,6 +728,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (st) once(`intake\n${x.id}`, () => mods().intakePoll(x.id, st)) // a tracker outage: nothing enters
     }
     for (const r of store.unready()) if (!FP.test(r.key)) once(`regate\n${runKey(r)}`, () => mods().recheck(r))
+    for (const x of db.projects())
+      if (x.git && config(x.id))
+        for (const r of store.itemsIn(x.id))
+          if (SYNCED.includes(r.state)) once(`sync\n${runKey(r)}`, () => mods().sync(r))
     const fetched: Fetched = new Map(),
       heads = new Map<string, Promise<string>>() // a project's origin, once a poll
     for (const r of store.queuedBlocked()) once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched))

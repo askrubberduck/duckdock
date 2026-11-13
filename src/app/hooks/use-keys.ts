@@ -105,10 +105,10 @@ export function useAppKeys(
         e.key === 'Escape'
         && ov
         && ov.k !== 'settings'
-        && !document.querySelector('.modal[aria-busy=true]')
+        && !document.querySelector('.modal[aria-busy=true], .ff-drawer')
         && !t.closest?.('.report-table input, .q-card')
       )
-        return setOverlay(null) // a question card's Esc declines it
+        return setOverlay(null) // a question card's Esc declines it; the Factory's ticket card closes itself
       if (ov || inTerm) return
       if (e.key === 'F2' && !editable && !cmd('rename').off) return (e.preventDefault(), cmd('rename').run())
       if (e.key === 'Escape' && view !== 'chat' && !(view === 'changes' && editable)) return toChat() // a comment box's Esc is its own
