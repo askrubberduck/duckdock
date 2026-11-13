@@ -38,6 +38,7 @@ interface ParsedTurn {
   turn: number
   ts: number
   branch?: string
+  prompt?: string // claude's prompt line uuid
   usage: TurnUsage[]
 }
 export interface Parsed {
@@ -77,13 +78,13 @@ interface ClaudeState {
   session?: string
   cwd?: string
   n: number // turns so far
-  last?: { ts: number; branch?: string; seen: ClaudeSeen }
+  last?: { ts: number; branch?: string; prompt?: string; seen: ClaudeSeen }
 }
 function claudeFold(st: ClaudeState = { n: 0 }): Fold {
   let { session, cwd } = st
   const first = st.last ? st.n : 1 // turns[0]'s number
-  const turns: { ts: number; branch?: string; acc: ReturnType<typeof claudeAcc> }[] = st.last
-    ? [{ ts: st.last.ts, branch: st.last.branch, acc: claudeAcc(st.last.seen) }]
+  const turns: { ts: number; branch?: string; prompt?: string; acc: ReturnType<typeof claudeAcc> }[] = st.last
+    ? [{ ts: st.last.ts, branch: st.last.branch, prompt: st.last.prompt, acc: claudeAcc(st.last.seen) }]
     : []
   return {
     line(l) {
@@ -92,7 +93,12 @@ function claudeFold(st: ClaudeState = { n: 0 }): Fold {
       session ??= j.sessionId ?? undefined
       cwd ??= j.cwd ?? undefined
       if (j.type === 'user' && !j.isMeta && !j.isSidechain && !j.isCompactSummary && prompt(j.message?.content))
-        turns.push({ ts: time(j.timestamp), branch: j.gitBranch || undefined, acc: claudeAcc() })
+        turns.push({
+          ts: time(j.timestamp),
+          branch: j.gitBranch || undefined,
+          prompt: j.uuid || undefined,
+          acc: claudeAcc(),
+        })
       else if (j.type === 'assistant') turns.at(-1)?.acc.add(j)
     },
     // A subagent's message: to the turn running when it was written.
@@ -110,7 +116,7 @@ function claudeFold(st: ClaudeState = { n: 0 }): Fold {
         session,
         cwd,
         n: first - 1 + turns.length,
-        last: t && { ts: t.ts, branch: t.branch, seen: t.acc.entries() },
+        last: t && { ts: t.ts, branch: t.branch, prompt: t.prompt, seen: t.acc.entries() },
       }
     },
     parsed() {
@@ -122,6 +128,7 @@ function claudeFold(st: ClaudeState = { n: 0 }): Fold {
           turn: first + i,
           ts: t.ts,
           ...(t.branch && { branch: t.branch }),
+          ...(t.prompt && { prompt: t.prompt }),
           usage: t.acc.sum(),
         })),
       }
@@ -496,8 +503,15 @@ export function createScanner(o: {
     FROM sessions s
     JOIN workspaces w ON w.id = s.workspace_id
     LEFT JOIN projects p ON p.id = w.project_id
-    WHERE s.agent = ? AND s.agent_session_id = ?
+    WHERE s.agent = ?1
+      AND (
+        s.agent_session_id = ?2
+        OR s.id = (SELECT session_id FROM agent_sessions a WHERE a.agent = ?1 AND a.agent_session = ?2)
+      )
   `)
+  // A turn another agent session's transcript gave already: a fork's (claude --fork-session) copy of its source's
+  // turns, which keeps their lines' uuids under the fork's session id.
+  const copied = db.query('SELECT 1 FROM usage WHERE prompt = ?3 AND agent = ?1 AND agent_session <> ?2 LIMIT 1')
   const cursor = db.query<Cursor, Bind>('SELECT mtime, offset, head, state FROM usage_cursor WHERE path = ?')
   const setCursor = db.query(`
     INSERT INTO usage_cursor (path, mtime, offset, head, state) VALUES (?, ?, ?, ?, ?)
@@ -596,7 +610,14 @@ export function createScanner(o: {
       await pace()
       if (stopped) return left
       if (t.ts >= open) left.push(t)
-      if ((s && t.ts < (s.moved ?? 0)) || t.ts >= open || covered.get(agent, p.agentSession, t.ts)) continue
+      if (
+        (s && t.ts < (s.moved ?? 0))
+        || t.ts >= open
+        || covered.get(agent, p.agentSession, t.ts)
+        // ponytail: the first of the two scanned keeps the turn; a fork scanned before its source takes the source's.
+        || (t.prompt && copied.get(agent, p.agentSession, t.prompt))
+      )
+        continue
       // Negative: live rows number turns from 1 on, and transcript and duckdock counts may drift; they never collide.
       recordUsage(db, {
         ...base,
@@ -605,6 +626,7 @@ export function createScanner(o: {
         turn: -t.turn,
         ts: t.ts,
         branch: t.branch ?? null,
+        ...(t.prompt && { prompt: t.prompt }),
         account: acc,
         assumed,
         usage: t.usage,

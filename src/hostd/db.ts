@@ -178,6 +178,18 @@ export function openDb(home: string) {
     )
   `,
   )
+  // A chat's earlier agent sessions (one a /clear replaced): their transcripts' turns are still the chat's (usage-scan).
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS agent_sessions (
+      agent TEXT NOT NULL,
+      agent_session TEXT NOT NULL,
+      session_id TEXT NOT NULL,
+      PRIMARY KEY (agent, agent_session)
+    )
+  `,
+  )
   // scope: "host", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json: HostSettings /
   // SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
   table(db, 'CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)')
@@ -302,8 +314,13 @@ export function openDb(home: string) {
       db.query('UPDATE sessions SET context = ? WHERE id = ?').run(JSON.stringify(c), id),
     setTodos: (id: SessionId, items: TodoItem[] | null) =>
       db.query('UPDATE sessions SET todos = ? WHERE id = ?').run(items && JSON.stringify(items), id),
-    setAgentSessionId: (id: SessionId, a: string) =>
-      db.query('UPDATE sessions SET agent_session_id = ? WHERE id = ?').run(a, id),
+    setAgentSessionId: db.transaction((id: SessionId, a: string) => {
+      db.query(`
+        INSERT OR IGNORE INTO agent_sessions (agent, agent_session, session_id)
+        SELECT agent, agent_session_id, id FROM sessions WHERE id = ? AND agent_session_id <> ?
+      `).run(id, a)
+      db.query('UPDATE sessions SET agent_session_id = ? WHERE id = ?').run(a, id)
+    }),
     // Renamed in duckdock and not yet on the agent's side: its own names wait until it has this one (sessions.ts).
     renamed: (id: SessionId) =>
       !!db.query<Pick<SessionRow, 'renamed'>, Bind>('SELECT renamed FROM sessions WHERE id = ?').get(id)?.renamed,
@@ -324,6 +341,7 @@ export function openDb(home: string) {
     remove(id: SessionId) {
       db.transaction(() => {
         db.query('DELETE FROM events WHERE session_id = ?').run(id)
+        db.query('DELETE FROM agent_sessions WHERE session_id = ?').run(id)
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },

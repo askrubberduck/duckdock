@@ -619,6 +619,33 @@ test("a duckdock chat's turns from before usage are backfilled under its project
   })
 })
 
+test("a chat's turns under the agent session a /clear replaced are the chat's", async () => {
+  const home = await temp()
+  await withClaudeDir(home, async () => {
+    const { s, c } = await oldChat(home, manual(), 'claude', (db, id) => db.setAgentSessionId(id, 'after-clear'))
+    transcript(home, s.workspace.dir)
+    const r = await report(c)
+    expect(r.rows.map((x) => [x.state, x.project.id, x.messages, x.tokens.in])).toEqual([
+      ['live', s.workspace.projectId, 2, 30],
+    ])
+    c.close()
+  })
+})
+
+test("a claude --fork-session transcript's copies of its source's turns are counted once", async () => {
+  // Real transcripts, trimmed to their turns' lines: `claude -p` (one turn), then `--resume <it> --fork-session` (one).
+  const home = await temp()
+  mkdirSync(join(home, 'claude/p'), { recursive: true })
+  for (const f of ['source', 'fork']) {
+    const text = await Bun.file(join(import.meta.dir, 'fixtures/claude-fork', `${f}.jsonl`)).text()
+    writeFileSync(join(home, 'claude/p', `${JSON.parse(text.split('\n')[0]!).sessionId}.jsonl`), text)
+  }
+  const s = scanner(home)
+  await s.scan()
+  expect((s.rows() as { tokens_out: number }[]).map((r) => r.tokens_out).sort()).toEqual([3, 36])
+  s.close()
+})
+
 test('a chat whose session settings set its own CLAUDE_CONFIG_DIR has its transcript read there, under the chat', async () => {
   const home = await temp(),
     own = await temp()

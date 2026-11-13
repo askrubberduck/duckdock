@@ -171,7 +171,7 @@ export async function withClaudeDir<T>(home: string, f: () => Promise<T>) {
 // A claude transcript in home's config dir: entries chained by parentUuid in order, unless one names its parent
 // (at: an earlier entry's index), a rewind. Entries without a type are written as given (metadata, bad lines).
 export function claudeTranscript(home: string, id: string, cwd: string, entries: (object | string)[], folder = '-x') {
-  const uuid = (i: number) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`
+  const uuid = (i: number) => `${id.slice(-8)}-0000-4000-8000-${String(i).padStart(12, '0')}` // a fork's copies keep them
   let prev: string | null = null
   const lines = entries.map((e, i) => {
     if (typeof e === 'string' || !('type' in e) || !['user', 'assistant'].includes((e as { type: string }).type))

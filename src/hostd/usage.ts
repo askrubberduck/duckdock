@@ -33,7 +33,8 @@ export function usageTables(db: Database): void {
   )
   // Append-only, one row per turn x model (claude's subagents run other models). Context is copied into the row so a
   // report needs no JOIN and survives session, workspace and project removal. branch: the workspace's at that turn.
-  // started: a live turn's turn_start; its span tells the transcript turns it covers (usage-scan).
+  // started: a live turn's turn_start; its span tells the transcript turns it covers (usage-scan). prompt: a claude
+  // transcript turn's prompt line uuid, which a fork's copy of that turn keeps (usage-scan).
   table(
     db,
     `
@@ -61,11 +62,13 @@ export function usageTables(db: Database): void {
       source TEXT NOT NULL,
       account_assumed INTEGER NOT NULL DEFAULT 0,
       started INTEGER,
+      prompt TEXT,
       PRIMARY KEY (agent, agent_session, turn, model)
     )
   `,
   )
   db.run('CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts)')
+  db.run('CREATE INDEX IF NOT EXISTS usage_prompt ON usage (prompt) WHERE prompt IS NOT NULL')
   table(
     db,
     `
@@ -96,6 +99,7 @@ export interface UsageInsert {
   source: 'live' | 'backfill' | 'transcript'
   usage: TurnUsage[]
   started?: number // live: the turn's start
+  prompt?: string
 }
 
 const saveAccount = (db: Database, a: Account) =>
@@ -160,9 +164,9 @@ export function recordUsage(db: Database, u: UsageInsert): void {
     INSERT INTO usage (
       agent, agent_session, turn, ts, session_id, project_id, project_name, project_path, workspace_name, title, cwd,
       branch, account, model, tokens_in, tokens_out, cache_read, cache_write, cost_usd, cost_estimated, source,
-      account_assumed, started
+      account_assumed, started, prompt
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (agent, agent_session, turn, model) DO ${onConflict}
   `)
   for (const m of u.usage) {
@@ -192,6 +196,7 @@ export function recordUsage(db: Database, u: UsageInsert): void {
       u.source,
       u.assumed ? 1 : 0,
       u.started ?? null,
+      u.prompt ?? null,
     )
   }
 }

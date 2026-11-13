@@ -596,6 +596,7 @@ const claudeUsage = obj({
 export type ClaudeUsage = z.infer<typeof claudeUsage>
 export const claudeLine = obj({
   type: s.nullish(),
+  uuid: s.nullish(),
   sessionId: s.nullish(),
   cwd: s.nullish(),
   timestamp: s.nullish(),
