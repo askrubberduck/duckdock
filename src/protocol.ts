@@ -688,6 +688,7 @@ export type {
   WorkspaceId,
 } from './params-schema.ts'
 export type * from './settings-schema.ts'
+import type { HostGpu } from './external-schema.ts'
 // Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ['askrubberduck', 'none'] as const
 export type Style = (typeof STYLES)[number]
@@ -1730,15 +1731,9 @@ export interface HostSystem {
   uptimeS: number
   ips: { iface: string; address: string }[] // non-loopback, IPv4 first
   hostd: { version: string; pid: number; startedAt: number }
-  gpu: HostGpu | null // Linux with nvidia-smi only
+  gpu?: HostGpu | null // Linux with nvidia-smi only; its GPUs as one: model "2 × A100", util their mean, memory summed
 }
-// The host's NVIDIA GPUs as one: model "2 × A100" when several, util their mean share (1 full), memory summed.
-export interface HostGpu {
-  model: string
-  util: number
-  memUsed: number // bytes
-  memTotal: number // bytes
-}
+export type { HostGpu } from './external-schema.ts'
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
 // user.signingkey (null: git picks the key itself).
 export interface GitSigning {

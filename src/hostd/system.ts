@@ -11,7 +11,10 @@ import {
   uptime,
 } from 'node:os'
 
-import { type HostGpu, type HostSystem, VERSION } from '../protocol.ts'
+import { z } from 'zod'
+
+import { type HostGpu, nvidiaSmiGpu } from '../external-schema.ts'
+import { type HostSystem, VERSION } from '../protocol.ts'
 import { runFile } from './proc.ts'
 
 const startedAt = Date.now()
@@ -53,24 +56,17 @@ const ips = () =>
     .sort((a, b) => Number(b.v4) - Number(a.v4))
     .map(({ iface, address }) => ({ iface, address }))
 
-// nvidia-smi's CSV (noheader, nounits: name, util %, used MiB, total MiB), a line a GPU. null: no GPU, or a field
-// it can't read ([N/A]).
+// nvidia-smi's CSV, a line a GPU, as one. null: no GPU, or a line it can't read ([N/A]).
 export function parseNvidiaSmi(out: string): HostGpu | null {
-  const gs = out
-    .trim()
-    .split('\n')
-    .filter(Boolean)
-    .map((l) => l.split(',').map((x) => x.trim()))
-  if (!gs.length) return null
-  const nums = gs.map(([, ...ns]) => ns.map(Number))
-  if (nums.some((ns) => ns.length !== 3 || ns.some((n) => !Number.isFinite(n)))) return null
-  const sum = (i: number) => nums.reduce((a, ns) => a + ns[i]!, 0)
-  const name = gs[0]![0]!
+  const lines = out.trim().split('\n').filter(Boolean)
+  const gs = z.array(nvidiaSmiGpu).safeParse(lines.map((l) => l.split(',').map((x) => x.trim()))).data
+  if (!gs?.length) return null
+  const sum = (k: 'util' | 'memUsed' | 'memTotal') => gs.reduce((a, g) => a + g[k], 0)
   return {
-    model: gs.length > 1 ? `${gs.length} × ${name}` : name,
-    util: sum(0) / gs.length / 100,
-    memUsed: sum(1) * 2 ** 20,
-    memTotal: sum(2) * 2 ** 20,
+    model: gs.length > 1 ? `${gs.length} × ${gs[0]!.model}` : gs[0]!.model,
+    util: sum('util') / gs.length,
+    memUsed: sum('memUsed'),
+    memTotal: sum('memTotal'),
   }
 }
 

@@ -667,3 +667,16 @@ export const systemoneAnswer = obj({
 export type Systemone = z.infer<typeof systemone>
 // GET <base>/models (with the key): the model ids typesafe:<model> takes (fixtures/systemone-models.json).
 export const systemoneModels = obj({ models: list(obj({ name: s })) })
+
+// nvidia-smi --query-gpu=name,utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits, a line a GPU
+// split at its commas: util a share (1 full), memory in bytes. [N/A] fails the line.
+const csvNum = z.coerce.number({ error: 'a number' })
+export const nvidiaSmiGpu = z
+  .tuple([s, csvNum, csvNum, csvNum], { error: 'name, util, used, total' })
+  .transform(([model, util, used, total]) => ({
+    model,
+    util: util / 100,
+    memUsed: used * 2 ** 20,
+    memTotal: total * 2 ** 20,
+  }))
+export type HostGpu = z.output<typeof nvidiaSmiGpu>
