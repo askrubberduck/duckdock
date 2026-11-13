@@ -3,7 +3,8 @@
 // verdict, a dispute, an approval request (AskCard), the state pip and cost and turns. The question is line-ask.test's.
 import { expect, test } from 'bun:test'
 
-import { createElement } from 'react'
+import { testRender } from '@opentui/react/test-utils'
+import { act, createElement, type ReactNode } from 'react'
 import { renderToString } from 'react-dom/server'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
@@ -11,8 +12,8 @@ import { state } from '../client/store.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { Chat } from './chat.tsx'
-import { html, mount } from './factory-harness.tsx'
-import { Inspect } from './factory-inspect.tsx'
+import { all, html, mount } from './factory-harness.tsx'
+import { InspectBody } from './factory-inspect.tsx'
 
 const evs = (...es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
@@ -84,8 +85,7 @@ test("the verdict: in the reviewer's chat (its factory_verdict) and in Needs you
   expect(asking).not.toContain('fac-verdict')
   expect(asking).toContain('<div class="ask" role="region"')
   const m = await factory()
-  await m.view('needs')
-  await m.pick('need:ENG-161')
+  await m.open('ENG-161')
   const card = html(m.find((e) => e.props['data-need'] === 'ENG-161')!)
   expect(card).toContain('class="fac-verdict" data-verdict="4/5" data-pass="false" open=""')
   expect(card).toContain('<b class="err">✗</b> the export runs under 1 s for 10k rows')
@@ -101,8 +101,7 @@ test("the dispute: in the builder's chat (its factory_dispute) and in Needs you,
   expect(c).toContain('speed is another ticket')
   expect(c).toContain('The builder&#x27;s reason: untrusted text.')
   const m = await factory()
-  await m.view('needs')
-  await m.pick('need:ENG-167')
+  await m.open('ENG-167')
   const h = html(m.find((e) => e.props['data-need'] === 'ENG-167')!)
   expect(h).toContain('class="ask fac-dispute" role="region" aria-label="disputes c2"')
   expect(h).toContain('⚖ The builder disputes c2')
@@ -127,8 +126,7 @@ test("an approval request: the chat's tool approval and Needs you's document and
   )
   expect(strip).toContain('<div class="ask-foot"><div class="actions">')
   const m = await factory()
-  await m.view('needs')
-  await m.pick('need:ENG-164')
+  await m.open('ENG-164')
   const doc = html(m.find((e) => e.props['data-need'] === 'ENG-164')!)
   expect(doc).toContain(
     '<div class="ask fac-doc-card" role="region" aria-label="why are logins slow?"><div class="ask-q"><span class="grow">why are logins slow?</span>',
@@ -138,26 +136,35 @@ test("an approval request: the chat's tool approval and Needs you's document and
   ) // DocCard's: the chat lane's and the ticket page's (lane.test, work.test)
   expect(doc).toContain('Cache the lookup per request.')
   expect(doc).toContain('<div class="ask-foot"><input')
-  const row = m.find((e) => e.props['data-row']?.startsWith('decision:'))!.props['data-row'] as string
-  await m.pick(row)
-  const dec = html(m.find((e) => e.props['data-decision'] === +row.slice(9))!)
+  await m.open('FP-2') // its pending decision, on its card
+  const dec = html(m.find((e) => e.props['data-decision'])!)
   expect(dec).toMatch(/<div class="ask" role="region" aria-label="[^"]*"><div class="ask-q"><span class="grow">/)
   expect(dec).toContain('>Confirm</button>')
   m.done()
 })
 
-test("the state, cost and turns: the Line's inspector (its head and its attempts · $), the Gate and Needs you", async () => {
+test("the state, cost and turns: the card's details (its head and its attempts · $), its board words", async () => {
   const m = await factory()
-  await m.inspAct('ENG-161') // the card's $ and its state moved into its inspector (DD-136)
-  const insp = html(m.find((e) => e.type === Inspect)!)
+  await m.open('ENG-161')
+  await act(async () =>
+    all(m.drawer())
+      .find((e) => e.type === 'details')!
+      .props.onToggle({ currentTarget: { open: true } }),
+  )
+  await m.settle()
+  // its body, rendered with its reads (factory.ready, factory.reviews)
+  const el = m.find((e) => e.type === InspectBody)!
+  let tree: ReactNode = null
+  function Probe() {
+    tree = InspectBody(el.props)
+    return <text>i</text>
+  }
+  const s = await act(() => testRender(<Probe />, { width: 20, height: 2 }))
+  await act(() => Bun.sleep(50))
+  const insp = html(tree)
   expect(insp).toMatch(/ENG-161 · code → needs you · /)
   expect(insp).toContain('<span class="dim">attempts · $</span><span>2 attempts · 12/30 turns · $3.1 of $10</span>')
-  await m.view('gate')
-  expect(html(m.v.el)).toContain('data-state="proposed">◇ proposed</span>')
-  await m.view('needs')
-  await m.pick('need:ENG-161')
-  const det = html(m.find((e) => e.props['data-need'] === 'ENG-161')!)
-  expect(det).toContain('data-state="waiting-human">! needs you</span>')
-  expect(det).toContain('12 turns · $3.10')
+  s.renderer.destroy()
+  expect(html(m.drawer())).toContain('<span class="an ph INSPECT">INSPECT</span><span class="an YOU">YOU</span>')
   m.done()
 })

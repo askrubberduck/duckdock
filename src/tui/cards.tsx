@@ -3,7 +3,6 @@ import { type ReactNode } from 'react'
 import {
   CRITERION_LOOK,
   DISPUTE_GLYPH,
-  FACTORY_LOOK,
   FINDING_GLYPH,
   findingNote,
   MARK_LOOK,
@@ -22,7 +21,6 @@ import {
 import { t, tn } from '../i18n/index.ts'
 import {
   type AskOption,
-  type FactoryState,
   type Question,
   type Review,
   type ReviewRound,
@@ -293,8 +291,6 @@ export function LineQuestion({
 // The human's typed answer to a factory_ask: a bare 1–N is that option's label, else the text as typed.
 export const askAnswer = (text: string, options?: AskOption[]) =>
   (/^\d+$/.test(text.trim()) && options?.[+text.trim() - 1]?.label) || text.trim()
-// A factory item's state as its pip (look.ts FACTORY_LOOK, as the app's badge): its glyph and colour.
-export const statePip = (s: FactoryState): [string, string] => [FACTORY_LOOK[s].glyph, C[FACTORY_LOOK[s].role]]
 // A review's verdict, in the reviewer's chat (its factory_verdict) and in /factory alike, as the app's: its score
 // and reviewer, each criterion (its text when known) with its evidence dim under it, then the notes (agents' text).
 export function Verdict({

@@ -1,20 +1,17 @@
 /** @jsxImportSource react */
-// Factory › Needs you: one entry per lost admission, proposed lesson, pending decision and waiting item, and the
-// picked entry's detail.
+// Factory's answer forms: one entry per lost admission, proposed lesson, pending decision and waiting item, its body the
+// form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode, Dispatch, SetStateAction } from 'react'
 
 import { chainOf, needWhy, titleOf, toPrOk } from '../client/lane.ts'
-import { ago } from '../client/store.ts'
-import { kindName, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import type { FactoryDecision, FactoryItem, FactoryLesson, ProjectId, Session, SessionId } from '../protocol.ts'
-import { AskCard, Dispute, DocCard, LineQuestion, Spent, StatePip } from './chat-cards.tsx'
+import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
-import { watchLine } from './factory-decisions.tsx'
 import { lessonActs } from './factory-lessons.tsx'
-import { ItemVerdict, ViewButtons, Cls, type FactoryProject } from './factory-parts.tsx'
+import { ItemVerdict, pct, ViewButtons, type FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
 import { isRemote } from './tauri.ts'
-import { Empty } from './ui/ui.tsx'
 
 // A Needs you entry: why it is here, where, and its body.
 export type NeedEntry = {
@@ -31,20 +28,16 @@ export type NeedEntry = {
 }
 export type NeedsModel = {
   client: Client
-  err: string
   notes: Record<string, string>
   going: string
   needs: { p: FactoryProject; i: FactoryItem; k: string }[]
   ruling: { p: FactoryProject; d: FactoryDecision }[]
   lost: FactoryProject[]
   proposed: { p: FactoryProject; l: FactoryLesson }[]
-  inbox: NeedEntry[]
-  cur: NeedEntry | undefined
 }
 export type NeedsActions = {
   openChat: (host: string, s: Session) => void
   setNotes: Dispatch<SetStateAction<Record<string, string>>>
-  setSel: Dispatch<SetStateAction<string>>
   act: (p: Promise<unknown>) => Promise<void>
   resolve: (host: string, k: string, project: ProjectId, key: string, to: 'queued' | 'pr' | 'dropped') => Promise<void>
   chatOf: (host: string, i: FactoryItem, id?: SessionId | null) => Session | undefined
@@ -55,26 +48,8 @@ export type NeedsActions = {
 }
 
 export const inboxOf = (
-  {
-    client,
-    notes,
-    going,
-    needs,
-    ruling,
-    lost,
-    proposed,
-  }: Pick<NeedsModel, 'client' | 'notes' | 'going' | 'needs' | 'ruling' | 'lost' | 'proposed'>,
-  {
-    openChat,
-    setNotes,
-    act,
-    resolve,
-    chatOf,
-    prim,
-    note,
-    clear,
-    where,
-  }: Pick<NeedsActions, 'openChat' | 'setNotes' | 'act' | 'resolve' | 'chatOf' | 'prim' | 'note' | 'clear' | 'where'>,
+  { client, notes, going, needs, ruling, lost, proposed }: NeedsModel,
+  { openChat, setNotes, act, resolve, chatOf, prim, note, clear, where }: NeedsActions,
 ): NeedEntry[] => [
   ...lost.map((p) => ({
     k: `${p.host}/${p.id}/admission`,
@@ -366,66 +341,12 @@ export const inboxOf = (
   })),
 ]
 
-export const factoryNeeds = ({ err, inbox, cur }: NeedsModel, { setSel }: NeedsActions) => (
-  <div className="fac-inbox">
-    <div
-      className="fac-ilist"
-      role="listbox"
-      aria-label={t('factory.view.needs')}
-    >
-      {inbox.map((x) => (
-        <button
-          key={x.k}
-          role="option"
-          aria-selected={x === cur}
-          className="fac-ii"
-          data-row={x.row}
-          onClick={() => setSel(x.k)}
-        >
-          <span className="h">
-            <b className="mono">{x.key}</b>
-            {x.kind && <span className="fac-kind">{kindName(x.kind)}</span>}
-            {x.ts ? <span className="age">{ago(Date.now() - x.ts)}</span> : null}
-          </span>
-          <span className="why">{x.why}</span>
-          <span className="w">{x.where}</span>
-        </button>
-      ))}
-    </div>
-    {cur ? (
-      <div
-        className="fac-det"
-        {...cur.attr}
-      >
-        <div className="dim small fac-dhead">
-          {cur.where} · {cur.key}
-          {cur.kind ? ` · ${kindName(cur.kind)}` : ''}
-          {cur.item && (
-            <>
-              {' '}
-              <Cls i={cur.item} /> <StatePip state={cur.item.state} />{' '}
-              <Spent
-                turns={cur.item.turns}
-                cost={cur.item.costUsd}
-              />
-            </>
-          )}
-        </div>
-        <h3>{cur.why}</h3>
-        {err && (
-          <div
-            className="err small"
-            role="alert"
-          >
-            {err}
-          </div>
-        )}
-        {cur.body()}
-      </div>
-    ) : (
-      <div className="fac-det">
-        <Empty>{t('factory.needsEmpty')}</Empty>
-      </div>
-    )}
-  </div>
-)
+// The watch's answer on a decision, in a line.
+export const watchLine = (d: FactoryDecision) =>
+  d.watch
+  && t('factory.watchSaid', {
+    answer: d.watch.answer,
+    p: pct(d.watch.p),
+    point: t(`factory.point.${d.watch.point as 'journal' | 'goal' | 'limits' | 'loop'}`),
+    reason: d.watch.reason,
+  })

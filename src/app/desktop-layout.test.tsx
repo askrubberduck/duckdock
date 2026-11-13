@@ -3,10 +3,9 @@
 // code block). Nothing scrolls sideways; the ticket page's columns neither overlap nor leave their tracks.
 import { afterAll, expect, test } from 'bun:test'
 
-import { Decisions } from './factory-decisions.tsx'
 import { mount } from './factory-harness.tsx'
 import { setLinks } from './models.tsx'
-import { board, host, html, layout, misfits, mockClient, width } from './phone-harness.tsx'
+import { board, html, layout, misfits, mockClient, width } from './phone-harness.tsx'
 
 afterAll(() => (width(1280), setLinks({ labs: [] })))
 const shell = (over: string) =>
@@ -34,13 +33,10 @@ test('the ticket page, the board and the factory at 1280 and 1440 px: long text 
     const c = mockClient(long),
       client = { tickets: c.tickets, call: c.call } as never
     const f = await mount(client)
-    screens[`line${s}`] = shell(html(f.v.el))
-    for (const v of ['needs', 'gate'] as const) (await f.view(v), (screens[`${v}${s}`] = shell(html(f.v.el))))
+    screens[`floor${s}`] = shell(html(f.v.el))
+    await f.view('board')
+    screens[`board${s}`] = shell(html(f.v.el))
     f.done()
-    const j = await host(() => Decisions({ client, projects: [{ host: 'local', id: 'p1', name: 'demo' }], tick: 0 }))
-    for (let i = 0; i < 60 && !j.find((e) => e.props['data-journal']).length; i++) await j.settle()
-    screens[`decisions${s}`] = shell(`<section class="work factory">${html(j.el())}</section>`)
-    j.done()
   }
   for (const w of [1280, 1440]) {
     const L = await layout(['.wi-grid', '.wi-grid > *', '.lane .ev b', '.lane .ev .tm', '.work .sub .t'], screens, {

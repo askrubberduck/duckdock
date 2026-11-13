@@ -667,35 +667,6 @@ export function Sidebar({
                 </span>
               )}
             </div>
-            {/* open: its views, Needs you and the Gate with their counts, and its settings */}
-            {factory.on
-              && (
-                [
-                  ['line', 0],
-                  ['needs', factory.n.needs],
-                  ['gate', factory.n.gate],
-                  ['decisions', 0],
-                  ...(factory.n.first ? [['settings', 0] as const] : []),
-                ] as const
-              ).map(([v, n]) => (
-                <div
-                  key={v}
-                  className={`row work-row fac-sub${factory.fv === v ? ' sel' : ''}`}
-                  data-fv={v}
-                  onClick={() => factory.open(v)}
-                  {...pressKeys(() => factory.open(v))}
-                >
-                  <span className="name">{t(`factory.view.${v}`)}</span>
-                  {n > 0
-                    && (v === 'needs' ? (
-                      <span className="need-n">
-                        <span className="badge solid">{n}</span>
-                      </span>
-                    ) : (
-                      <span className="dim small">{n}</span>
-                    ))}
-                </div>
-              ))}
           </>
         )}
         {needs.length + others.length > 0 && (

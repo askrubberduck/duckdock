@@ -3,11 +3,9 @@ import { useRenderer, useTerminalDimensions } from '@opentui/react'
 import pierreDark from '@pierre/theme/themes/pierre-dark.json'
 import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
-import { andon, lineStats, needsHuman, standing, titleOf } from '../client/lane.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readLabs } from '../client/prefs.ts'
 import { subscribe, getVersion, fuzzy } from '../client/store.ts'
-import { hot } from '../client/system.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type panel } from '../serve/panel.ts'
@@ -46,19 +44,8 @@ import { todoItems, findingItems, turnItems } from './items/chat.ts'
 import { checkItems } from './items/checks.ts'
 import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
-import { inspectLines } from './items/factory-inspect.ts'
 import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
-import {
-  factoryBand,
-  hostOrder,
-  factoryHead,
-  factoryHosts,
-  factoryLegendLines,
-  factoryLine,
-  factoryLog,
-  hostPanel,
-} from './items/factory-term.ts'
-import { factoryItems } from './items/factory.ts'
+import { factoryItems, factoryLayout, factoryOf, paint } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
 import { paletteItems } from './items/palette.ts'
@@ -66,7 +53,7 @@ import { type Pop, type Item } from './items/pop.ts'
 import { ticketItems } from './items/tickets.ts'
 import { trustItems } from './items/trust.ts'
 import { usageItems } from './items/usage.ts'
-import { sideCols, footBorder } from './keys.ts'
+import { sideCols, footBorder, selAt } from './keys.ts'
 import { wsId, run, connectedHosts, findProject } from './nav.ts'
 import { pasteActs } from './paste.ts'
 import { popKeys } from './pop-keys.ts'
@@ -502,12 +489,13 @@ export function App({ deps }: { deps: AppDeps }) {
                                 ? factoryItems(
                                     {
                                       fac: factory.fac,
-                                      loads: factory.loads,
+                                      fv: m.fv,
                                       cols,
+                                      lines,
                                       now: Date.now(),
+                                      sel: m.sel,
                                     },
                                     {
-                                      clock: Date.now,
                                       setFac: factory.setFac,
                                       setPop,
                                       call,
@@ -582,7 +570,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const popk = popKeys({
     menuItems,
     call,
-    toggleLine: () => factory.toggleLine(andon(facLine()).stopped),
+    toggleLine: () => factory.toggleLine(factoryOf(factory.fac, { connectedHosts, findProject }, Date.now()).stopped),
     resumeProviders: factory.resumeProviders,
     lines,
     cur: nav.cur,
@@ -818,56 +806,17 @@ export function App({ deps }: { deps: AppDeps }) {
   )
   const head = mainOn ? '» ' : '',
     info = shown.title
-  const facLine = () =>
-    lineStats(
-      connectedHosts().flatMap((h) => factory.fac[h] ?? []),
-      connectedHosts().flatMap((h) => factory.metrics[h] ?? []),
-    )
-  const hostP = nav.pop?.k === 'menu' ? nav.pop.hostP : undefined,
-    legendOn = nav.pop?.k === 'menu' && nav.pop.legend
   const { popup, keysHint } = popupView({
     cols,
     menuItems,
-    facHosts: () =>
-      factoryHosts({ fac: factory.fac, loads: factory.loads, cols, now: Date.now() }, { connectedHosts, findProject }),
-    facLog: (w: number, n: number) => factoryLog(factory.fac, connectedHosts(), w, n, Date.now()),
-    facInsp: () =>
-      legendOn
-        ? { title: t('factory.legend.title'), lines: (w: number) => factoryLegendLines(w) }
-        : hostP
-          ? {
-              title: hostP,
-              host: true,
-              lines: () =>
-                hostPanel(hostP, { r: factory.fac[hostP], loads: factory.loads, now: Date.now() }, findProject),
-              ...(factory.loads[hostP]?.at(-1) && hot(factory.loads[hostP].at(-1)!) && { tone: C.warn }),
-            }
-          : factory.insp
-            ? {
-                title: `${factory.insp.item.key} · ${titleOf(factory.insp.item)}`,
-                lines: (w: number) => {
-                  const x = factory.insp!
-                  return inspectLines(x.sections, w, {
-                    ...(x.goal && { goal: x.goal }),
-                    where: t('factory.insp.where', {
-                      project: findProject(x.host, x.item.project)?.name ?? x.item.project,
-                      host: x.host,
-                    }),
-                    ...(x.came && { came: x.came }),
-                    doing: standing(x.item, factory.fac[x.host]?.items ?? []).text,
-                    needs: needsHuman(x.item),
-                  })
-                },
-                ...(needsHuman(factory.insp.item) && { tone: C.accent }),
-              }
-            : null,
-    facHead: (w: number) =>
-      factoryHead({ fac: factory.fac, s: facLine(), q: nav.pop?.k === 'menu' ? nav.pop.q : '' }, { connectedHosts }, w),
-    facBand: (w: number) => factoryBand({ fac: factory.fac, s: facLine() }, { connectedHosts }, w),
-    facLine: (narrow: boolean) =>
-      factoryLine({ fac: factory.fac, s: facLine(), narrow }, { connectedHosts, findProject }),
-    facStopped: () => andon(facLine()).stopped,
-    facHostNames: () => hostOrder(factory.fac, connectedHosts),
+    facScreen: (p) => {
+      const sel = selAt(p, menuItems(p)),
+        l = factoryLayout(
+          { fac: factory.fac, fv: p.fv, cols, lines, now: Date.now(), sel: menuItems(p)[sel]?.id },
+          { connectedHosts, findProject },
+        )
+      return { rows: l.rows.map((x) => paint(x, l.order[sel]?.id)), stopped: l.stopped }
+    },
     lines,
     syntax,
     slashRows: slashMenu,

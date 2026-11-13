@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { kindName, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import {
   canMove,
@@ -28,19 +28,15 @@ import {
   factoryCounts,
   factsOf,
   HUMAN_FACTS,
-  laneOf,
-  laneOrder,
   lineStats,
   MERGE_FACTS,
   needKind,
   needOf,
   needsHuman,
-  nestOf,
   nowOf,
   openBlockers,
   pagePips,
   isCurrent,
-  loopOf,
   pathOf,
   pathText,
   pipsOf,
@@ -52,16 +48,11 @@ import {
   releaseLine,
   reworkOf,
   runsOf,
-  sectionsOf,
   decidingOf,
-  mergeLine,
-  shelfLine,
-  shelfOf,
   spark,
   stagesOf,
   standing,
   toPrOk,
-  waysIn,
 } from './lane.ts'
 import { fmtTime } from './look.ts'
 
@@ -246,36 +237,6 @@ test('a spark: a block a value, lowest to highest; all equal the lowest; null a 
   expect(spark([])).toBe('')
 })
 
-test("the queue's order: needs you, running, queued, blocked, held, done; dropped off it; as put on within a lane", () => {
-  const items = [
-    item('D1', 'kept'),
-    item('H1', 'merged', { heldUntil: now + 86_400_000 }),
-    item('B1', 'queued', { blocked: true, blockedBy: ['X-1'] }),
-    item('Q2', 'queued', { createdAt: now + 1 }),
-    item('Q1', 'queued'),
-    item('R1', 'reviewing'),
-    item('N1', 'waiting-human', { reason: 'no commits' }),
-    item('DR', 'dropped'),
-    item('N2', 'working', { asking: { to: 'human', question: '?', ts: now } }),
-    item('P1', 'pr'),
-    item('G1', 'proposed'),
-    item('A1', 'accepted'),
-  ]
-  expect(laneOrder(items).map((i) => `${i.key}:${laneOf(i)}`)).toEqual([
-    'N1:needs',
-    'N2:needs',
-    'R1:running',
-    'Q1:queued',
-    'G1:queued',
-    'Q2:queued',
-    'B1:blocked',
-    'H1:held',
-    'P1:held',
-    'D1:done',
-    'A1:done',
-  ])
-})
-
 test("within a lane by rank, then as put on; a queued row's position and moves follow its project's queue", () => {
   const items = [
     item('Q1', 'queued', { rank: 6 }),
@@ -283,7 +244,6 @@ test("within a lane by rank, then as put on; a queued row's position and moves f
     item('B1', 'queued', { blocked: true, blockedBy: ['X-1'], createdAt: now - 1 }),
     item('Q3', 'queued'),
   ]
-  expect(laneOrder(items).map((i) => i.key)).toEqual(['Q3', 'Q2', 'Q1', 'B1'])
   const [q1, q2, b1, q3] = items as [FactoryItem, FactoryItem, FactoryItem, FactoryItem]
   expect([q3, q2, q1].map((i) => standing(i, items, undefined, now).text)).toEqual(
     [1, 2, 3].map((n) => t('factory.lane.queued', { n })),
@@ -627,7 +587,7 @@ test("a queue row's path: who works it, the builder on its run, the reviewer on 
   expect(pathText(ps[1]!)).toBe('Gate · go · decide .96 · standard')
 })
 
-test("a path's reworks ↺ (DD-123): the moves that send an item back, on the step after them; the arcs (loopOf)", () => {
+test("a path's reworks ↺ (DD-123): the moves that send an item back, on the step after them", () => {
   const rw = (from: FactoryState, to: FactoryState, reason: string | null = null) => reworkOf({ from, to, reason })
   expect([
     rw('reviewing', 'working'),
@@ -671,8 +631,6 @@ test("a path's reworks ↺ (DD-123): the moves that send an item back, on the st
     'reviewers ↺rereview',
   ])
   expect(ps[5]!.back!.why).toBe('check failed: exit 1')
-  // built again from the run, then from the last rebuild; reviewed again from the last reviewers
-  expect(ps.map((_, n) => loopOf(ps, n))).toEqual([null, null, null, null, null, 2, null, 5, null, null, 8])
   // built again now: the ↺ on its current step, the run's head; requeued: on the next run
   const now = pathOf(item('Q1', 'working'), built.slice(0, 6))
   expect(now.find(isCurrent)?.back?.kind).toBe('fail')
@@ -709,19 +667,6 @@ test("a fact's glyph: met ✓, the current ✋ when it is the human's, else ✗,
   expect(g('waits for M6 (accept)')).toBe('✓✓✓✓✓✋···')
   expect(g('waits for M3 (CI)')).toBe('✓✓✗······')
   expect(HUMAN_FACTS).toEqual(['M5', 'M6', 'R5'])
-})
-
-test('a section as a tree (nestOf): a follow-up under its parent in its lane, none off or queued; a cycle kept', () => {
-  const a = item('A', 'working'),
-    b = item('B', 'working', { spawnedFrom: 'A' }),
-    c = item('C', 'working', { spawnedFrom: 'B' }),
-    q = item('Q', 'queued', { spawnedFrom: 'A' }),
-    x = item('X', 'working', { spawnedFrom: 'Y' }),
-    y = item('Y', 'working', { spawnedFrom: 'X' })
-  const rows = [c, b, a, x, y]
-  const tree = (on: boolean) => nestOf(rows, [...rows, q], on).map(({ i, depth }) => `${i.key}${depth}`)
-  expect(tree(true)).toEqual(['A0', 'B1', 'C2', 'X0', 'Y1'])
-  expect(tree(false)).toEqual(['C0', 'B0', 'A0', 'X0', 'Y0'])
 })
 
 test("a queue row's path: an item that waits for you stands at w; the path keeps it current (DD-117)", () => {
@@ -832,30 +777,7 @@ test('the release candidate: its runs, its R1–R5 by id from their wait or the 
   ])
 })
 
-test('the line in sections: lanes in order, done off it; running and queued always, the rest with rows', () => {
-  const items = [
-    item('H1', 'merged'),
-    item('B1', 'queued', { blocked: true, blockedBy: ['X-1'] }),
-    item('Q1', 'queued'),
-    item('N1', 'waiting-human', { reason: 'no commits' }),
-    item('D1', 'kept'),
-  ]
-  expect(sectionsOf(items).map((s) => [s.lane, s.rows.map((i) => i.key), s.compact, s.note])).toEqual([
-    ['needs', ['N1'], false, undefined],
-    ['running', [], false, undefined],
-    ['queued', ['Q1'], true, undefined], // one row: nothing to rerank
-    ['blocked', ['B1'], true, 'blocked'],
-    ['held', ['H1'], false, undefined],
-  ])
-  expect(sectionsOf([]).map((s) => s.lane)).toEqual(['running', 'queued'])
-  expect(sectionsOf([item('Q1', 'queued'), item('Q2', 'queued')])[1]).toMatchObject({ lane: 'queued', note: 'rank' })
-  // over projects: one with more than one queued row is enough, wherever its rows stand in the section
-  const q2 = (key: string) => factoryItem(asProjectId('p2'), key, 'queued', now)
-  expect(sectionsOf([item('Q1', 'queued'), q2('R1'), q2('R2')])[1]).toMatchObject({ lane: 'queued', note: 'rank' })
-  expect(sectionsOf([item('Q1', 'queued'), q2('R1')])[1]!.note).toBeUndefined()
-})
-
-test("DD-131: the merge queue: a project's PRs by rank, then as put on; held's note is hostd's order", () => {
+test("DD-131: the merge queue: a project's PRs by rank, then as put on; its line is hostd's order", () => {
   const prs = [
     item('P3', 'pr', { rank: 2, createdAt: 1 }),
     item('P2', 'pr', { rank: 1, createdAt: 2 }),
@@ -864,22 +786,6 @@ test("DD-131: the merge queue: a project's PRs by rank, then as put on; held's n
   ]
   const q = mergeQueueOf(prs, (x) => x.createdAt)[prs[0]!.project]!
   expect(q).toEqual(['P1', 'P2', 'P3'])
-  expect(mergeLine(q)).toBe('1 P1 → 2 P2 → 3 P3')
-  expect(sectionsOf(prs, prs, q).find((s) => s.lane === 'held')?.note).toBe('merge')
-  expect(sectionsOf(prs).find((s) => s.lane === 'held')?.note).toBeUndefined() // no rule: no queue
-})
-
-test('the done shelf: off the line but dropped, the newest first, the first n of all', () => {
-  const items = [
-    item('K1', 'kept', { updatedAt: now - 3 }),
-    item('A1', 'accepted', { updatedAt: now - 1 }),
-    item('DR', 'dropped', { updatedAt: now }),
-    item('E1', 'escaped', { updatedAt: now - 2 }),
-    item('W1', 'working'),
-  ]
-  expect(shelfOf(items).rows.map((i) => i.key)).toEqual(['A1', 'E1', 'K1'])
-  const s = shelfOf(items, 2)
-  expect([s.rows.map((i) => i.key), s.of]).toEqual([['A1', 'E1'], 3])
 })
 
 test("the backlog: the tracker's todo tickets not on the line (a dropped item's back), newest updated first, n of all", () => {
@@ -892,28 +798,6 @@ test("the backlog: the tracker's todo tickets not on the line (a dropped item's 
   expect(backlogOf(tickets, items).rows.map((x) => x.key)).toEqual(['DD-6', 'DD-2', 'DD-3', 'DD-1'])
   const b = backlogOf(tickets, items, 2)
   expect([b.rows.map((x) => x.key), b.of]).toEqual([['DD-6', 'DD-2'], 4])
-})
-
-test('waysIn: items by source (tracker:<status> the tracker), the auto rules under the week cap, the gate', () => {
-  const p = asProjectId('p1'),
-    at = Date.now()
-  const items = [
-    factoryItem(p, 'FP-1', 'proposed', at, { source: 'agent' }),
-    factoryItem(p, 'FP-2', 'deferred', at, { source: 'agent' }),
-    factoryItem(p, 'ENG-1', 'proposed', at, { source: 'tracker:Ready' }),
-    factoryItem(p, 'ENG-2', 'dropped', at, { source: 'chat' }),
-    factoryItem(p, 'ENG-3', 'queued', at, { source: 'human' }),
-  ]
-  const w = waysIn(items, { weekUsd: 20, auto: [{ from: 'agent', maxUsd: 3 }, { from: 'tracker' }] }, 6.5)
-  expect(w).toMatchObject({ src: { agent: 2, chat: 1, tracker: 1, human: 1 }, gate: { p: 2, d: 1, x: 1 }, pct: 0.325 })
-  expect(w.autoText).toBe('auto rule agent ≤ $3, tracker · $6.5 of $20 this week')
-  // no rule: every proposal waits; weekUsd false: no meter; 0: nothing passes, the meter full; unset: the default
-  expect(waysIn([], { weekUsd: false })).toMatchObject({
-    pct: null,
-    autoText: 'no auto rule: each proposal waits for you',
-  })
-  expect(waysIn([], { weekUsd: 0 }, 0).pct).toBe(1)
-  expect(waysIn([], {}, 5).pct).toBe(0.25) // FACTORY_DEFAULTS.weekUsd: $20
 })
 
 test("stagesOf: the run's decide answers in question order, the latest a question, and the product's latest", () => {
@@ -956,46 +840,6 @@ test("stagesOf: the run's decide answers in question order, the latest a questio
   ])
   expect(s.product?.verdict).toBe('kill')
   expect(stagesOf([], i)).toEqual({ fast: [], product: undefined })
-})
-
-const P1 = asProjectId('p1')
-// nestOf: one owner of the tree; same-lane (the app's) by default, across lanes (the TUI's) on asking. Both: a queued
-// row or one that needs you never under a parent; a cycle of follow-ups still drawn.
-test('nestOf: same lane by default, across lanes on asking; queued and needs never nested', () => {
-  const items = [
-    factoryItem(P1, 'DD-1', 'working', 0),
-    factoryItem(P1, 'DD-2', 'merged', 1, { spawnedFrom: 'DD-1' }),
-    factoryItem(P1, 'DD-3', 'working', 2, { spawnedFrom: 'DD-1' }),
-    factoryItem(P1, 'DD-4', 'queued', 3, { spawnedFrom: 'DD-1' }),
-    factoryItem(P1, 'DD-5', 'working', 4, { spawnedFrom: 'DD-6' }),
-    factoryItem(P1, 'DD-6', 'working', 5, { spawnedFrom: 'DD-5' }),
-  ]
-  const running = items.filter((i) => i.state === 'working')
-  const keys = (xs: ReturnType<typeof nestOf>) => xs.map((x) => `${x.i.key}:${x.depth}`)
-  expect(keys(nestOf(running, items, true))).toEqual(['DD-1:0', 'DD-3:1', 'DD-5:0', 'DD-6:1'])
-  expect(keys(nestOf(running, items, true, true))).toEqual(['DD-1:0', 'DD-2:1', 'DD-3:1', 'DD-5:0', 'DD-6:1'])
-  expect(nestOf(running, items, true, true)[1]!).toMatchObject({ rail: [true] }) // DD-2: DD-3 after it
-  expect(nestOf(running, items, true, true)[2]!).toMatchObject({ rail: [false] })
-  expect(
-    keys(
-      nestOf(
-        items.filter((i) => i.state === 'merged'),
-        items,
-        true,
-        true,
-      ),
-    ),
-  ).toEqual([]) // drawn under DD-1
-  expect(keys(nestOf(running, items, false, true))).toEqual(['DD-1:0', 'DD-3:0', 'DD-5:0', 'DD-6:0'])
-})
-
-test('a shelf line: its kind, ↺ the times it went back, its release; then how it ended, in its role', () => {
-  expect(
-    shelfLine(item('K1', 'kept', { attempts: 2, release: 'v1.2.0', reason: 'https://github.com/o/r/pull/41' })),
-  ).toEqual({ out: `${kindName('code')} · ↺2 · v1.2.0`, end: `✓ ${t('factory.state.kept')} #41`, role: 'ok' })
-  expect(shelfLine(item('E1', 'escaped'))).toMatchObject({ end: `✕ ${t('factory.state.escaped')}`, role: 'err' })
-  expect(shelfLine(item('A1', 'accepted', { acceptedBy: 'role:pm' }))).toMatchObject({ end: '✓ pm', role: 'ok' })
-  expect(shelfLine(item('C1', 'closed'))).toMatchObject({ end: t('factory.state.closed'), role: 'dim' })
 })
 
 test('decidingOf: who decides a matter now: you, the product, the watch, decide; none once settled', () => {

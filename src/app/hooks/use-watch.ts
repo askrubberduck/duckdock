@@ -95,7 +95,7 @@ export function useWatch({
   // A push tapped (serve --remote's sw.js): Needs you, by /?needs on a page it opened, else its message to this one.
   useEffect(() => {
     if (!isRemote) return
-    const needs = () => setOverlay({ k: 'factory', fv: 'needs' })
+    const needs = () => setOverlay({ k: 'factory' })
     if (new URLSearchParams(location.search).has('needs')) (history.replaceState(null, '', '/'), needs())
     const on = (e: MessageEvent) => e.data === 'needs' && needs()
     navigator.serviceWorker?.addEventListener('message', on)

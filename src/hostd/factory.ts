@@ -188,6 +188,7 @@ export type Ctx = Deps & {
   sameAs(project: ProjectId, prompt: string, but?: string): Pick<ItemRow, 'key' | 'prompt' | 'state'> | undefined
   intakePoll(project: ProjectId, status: string): Promise<void>
   recheck(r: ItemRow): Promise<void>
+  sync(r: ItemRow): Promise<void>
   // factory-product.ts: the product's decisions and its journal, the watch on them, the decide model's fast answers.
   productOf(project: ProjectId): (NonNullable<FactoryConfig['product']> & { brief: string }) | null
   wants(project: ProjectId, subject: FactorySubject): boolean

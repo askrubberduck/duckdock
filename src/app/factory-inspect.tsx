@@ -1,8 +1,6 @@
 /** @jsxImportSource react */
-// Factory › Line: the inspector (client/inspect.ts), fixed at the top right: a row's head (key · kind → state · pips,
-// why it exists), its facts a row each (inspectHead), its acts (the row's, its $ among the facts), then its sections
-// (views, readiness, criteria, reviews, merge, release, path); a release candidate's (rel:): its R1–R5 and the runs it
-// joins. A row's facts and review rounds are read while it is open.
+// Factory's inspector (client/inspect.ts): a ticket card's details, and a release candidate's panel, fixed at the top
+// right: its R1–R5 and the runs it joins.
 import { useEffect, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
@@ -15,7 +13,7 @@ import { Stages, type FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
 import { Popover } from './ui/menu.tsx'
 
-// An inspector act: a row's menu item as a button (primary: the one its card used to show).
+// An act on a ticket (its card's buttons, its chip's menu) or a release (its panel's).
 export type InspectAct = {
   label: string
   act: () => unknown
@@ -84,20 +82,18 @@ const Acts = ({ acts }: { acts: InspectAct[] }) =>
     </div>
   )
 
-export function Inspect({
+// A ticket card's details (its details ›): its facts a row each (inspectHead), then its sections (views, readiness,
+// criteria, reviews, merge, release, path), read while it is open.
+export function InspectBody({
   client,
   p,
   i,
   model,
-  acts,
-  close,
 }: {
   client: Client
   p: FactoryProject
   i: FactoryItem
   model?: string | null // its builder chat's
-  acts: InspectAct[]
-  close: () => void
 }) {
   useEffect(() => () => inspectDone(p.host, i), [`${p.host}/${p.id}/${i.key}/${i.run}`]) // closed: read afresh next time
   const [got] = usePolled(() => inspectData(client.call, p.host, i), `${p.host}/${p.id}/${i.key}/${i.run}`)
@@ -117,13 +113,8 @@ export function Inspect({
     }),
     secs = inspectOf(i, d).filter((s) => !IN_HEAD.has(s.id))
   return (
-    <Panel
-      label={`${t('factory.insp.title')} · ${i.key}`}
-      close={close}
-      data-insp={i.key}
-    >
+    <div data-insp={i.key}>
       <div className="mono dim small">{head.line}</div>
-      <h3>{titleOf(i)}</h3>
       <div className="dim small">{head.why}</div>
       <div
         className="fac-insp-kv"
@@ -136,7 +127,6 @@ export function Inspect({
           />
         ))}
       </div>
-      <Acts acts={acts} />
       {secs.map((s) => (
         <div
           key={s.id}
@@ -181,7 +171,7 @@ export function Inspect({
           </div>
         </div>
       ))}
-    </Panel>
+    </div>
   )
 }
 

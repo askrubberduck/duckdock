@@ -14,13 +14,14 @@ import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Running } from '../hooks/use-running.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type WsOps } from '../hooks/use-ws-ops.ts'
+import { legendLines } from '../items/factory.ts'
 import { type Pop, type Item, type Cell } from '../items/pop.ts'
 import { width, selAt, windowStart, cut, fit } from '../keys.ts'
 import { laneLines, optionLine } from '../lane.ts'
 import { findProject, parentOf, scrolls, SLASH_MAX, run } from '../nav.ts'
 import { Popup, MenuList, Form, segsText } from '../popup.tsx'
 import { C, Click } from '../views.tsx'
-import { factoryScreen, type FactoryInsp, upTo } from './factory.tsx'
+import { factoryScreen } from './factory.tsx'
 
 type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
   & Pick<Nav, 'ctx' | 'cur' | 'docRef' | 'pop' | 'setPop'>
@@ -34,14 +35,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
     cols: number
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
-    facHosts: () => Cell[][]
-    facLog: (w: number, n: number) => Cell[][] // the log box's last n rows, each cut to w (factoryLog)
-    facInsp: () => Omit<FactoryInsp, 'hint'> | null // /factory's i: the selected row's inspector; H: a host's panel; L: the legend
-    facHead: (w: number) => { pre: Cell[]; post: Cell[] } // the prompt and status row (factoryHead)
-    facBand: (w: number) => Cell[] // the andon's row (factoryBand)
-    facLine: (narrow: boolean) => Cell[][] // the line box under the hosts (factoryLine)
-    facStopped: () => boolean // the line stopped (andon): the frame red
-    facHostNames: () => string[] // the line box's hosts, in facHosts' order
+    facScreen: (p: Extract<Pop, { k: 'menu' }>) => { rows: Cell[][]; stopped: boolean } // /factory's (items/factory.ts)
     slashRows: (max: number, w: number) => ReactNode
     syntax: SyntaxStyle
   }
@@ -54,14 +48,7 @@ export function popupView(m: PopupViewModel) {
     cur,
     details,
     docRef,
-    facBand,
-    facHead,
-    facHosts,
-    facInsp,
-    facLine,
-    facLog,
-    facStopped,
-    facHostNames,
+    facScreen,
     formFields,
     formPrompt,
     lines,
@@ -148,8 +135,7 @@ export function popupView(m: PopupViewModel) {
   const popTitle = (p: Pop) => trail(parentOf(p)) + popName(p)
   if (pop?.k === 'menu') {
     const items = menuItems(pop)
-    // /factory from 100 columns: the Terminal view, the whole screen (screen/factory.tsx)
-    const term = pop.kind === 'factory' && cols >= 100
+    const fac = pop.kind === 'factory'
     const h = Math.min(
       lines - 2,
       Math.max(
@@ -157,12 +143,6 @@ export function popupView(m: PopupViewModel) {
         1,
       ) + 4,
     )
-    // i, enter, H, L: the selected row's inspector, a host's panel, the legend: from 100 the screen's centred panel,
-    // below a popup over the list
-    const insp = pop.kind === 'factory' && (pop.insp || pop.hostP || pop.legend) ? facInsp() : null
-    const stopped = pop.kind === 'factory' && facStopped()
-    const inspW = Math.min(cols - 4, 100) - 2,
-      inspAll = insp && !term ? insp.lines(inspW) : []
     const title = popTitle(pop)
     keysHint =
       pop.kind === 'views'
@@ -173,78 +153,32 @@ export function popupView(m: PopupViewModel) {
             ? t('tui.helpKeys')
             : pop.kind === 'tickets'
               ? t('tui.ticketKeys')
-              : pop.kind === 'factory'
-                ? t(
-                    pop.legend && insp
-                      ? 'factory.legend.keys'
-                      : pop.hostP && insp
-                        ? 'factory.host.keys'
-                        : insp
-                          ? 'factory.insp.keys'
-                          : 'tui.factoryKeys',
-                  )
+              : fac
+                ? t(pop.legend ? 'factory.legend.keys' : 'tui.factoryKeys')
                 : pop.kind === 'facSettings'
                   ? t('factorySettings.tui.keys')
                   : t('tui.menuKeys')
     const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press('return'))
-    // below 100 a popup over the list; from 100 the screen's centred panel
-    const inspPop = insp && !term && (
+    popup = fac ? (
+      factoryScreen({ cols, lines, ...facScreen(pop), ...(pop.legend && { legend: legendLines() }) })
+    ) : (
       <Popup
-        title={pop.hostP || pop.legend ? insp.title : `${t('factory.insp.title')} · ${insp.title}`}
+        title={title}
         cols={cols}
         rows={lines}
-        height={inspAll.length + 3}
-        width={100}
+        height={h}
+        width={pop.kind === 'log' || pop.kind === 'facSettings' ? 100 : 72}
         hint={keysHint}
-        border={insp.tone ?? C.dim}
-        z={11}
       >
-        {upTo(inspAll, lines - 5).map((l, n) => segsText(l, '', n))}
+        <MenuList
+          q={pop.q}
+          items={items}
+          idx={selAt(pop, items)}
+          height={h - 4}
+          prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
+          pick={pick}
+        />
       </Popup>
-    )
-    popup = term ? (
-      <>
-        {factoryScreen({
-          cols,
-          lines,
-          q: pop.q,
-          stopped,
-          items,
-          idx: selAt(pop, items),
-          pick,
-          head: facHead,
-          band: facBand,
-          hosts: facHosts,
-          line: facLine,
-          log: facLog,
-          insp: insp && { ...insp, hint: keysHint },
-          hostNames: facHostNames(),
-          openHost: (h) => setPop({ ...pop, hostP: h, insp: undefined, legend: undefined }),
-        })}
-      </>
-    ) : (
-      <>
-        <Popup
-          title={title}
-          cols={cols}
-          rows={lines}
-          height={h}
-          width={pop.kind === 'log' || pop.kind === 'factory' || pop.kind === 'facSettings' ? 100 : 72}
-          hint={keysHint}
-          border={stopped ? C.err : pop.kind === 'factory' ? C.dim : undefined}
-        >
-          <MenuList
-            q={pop.q}
-            items={items}
-            idx={selAt(pop, items)}
-            height={h - 4 + (pop.kind === 'factory' ? 1 : 0)}
-            prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
-            noFilter={pop.kind === 'factory'} // its letters are keys (pop-keys.ts)
-            pick={pick}
-          />
-        </Popup>
-        {inspPop}
-      </>
     )
   } else if (pop?.k === 'tasks' && cur) {
     const n = details.length,
@@ -385,6 +319,7 @@ export function popupView(m: PopupViewModel) {
         >
           {pop.text}
         </text>
+        {pop.fmt && segsText(pop.fmt)}
         {pop.doc !== undefined && !pop.card && (
           <text
             fg={C.dim}
@@ -461,6 +396,7 @@ export function popupView(m: PopupViewModel) {
                     fg={C.text}
                   />
                 ))}
+              {pop.story?.map((l, n) => segsText(l, '', n))}
             </>
           )}
         </scrollbox>

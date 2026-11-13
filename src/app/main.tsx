@@ -397,7 +397,7 @@ function App({ client }: { client: Client }) {
     setOverlay({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
   const projectSettings = (host: string, p: Project) => settings('project', { host, project: key(host, p.id) })
   const facSetUp = (host: string, id: string) => settings('factory', { host, project: key(host, id) })
-  // The Factory in a view; its Settings row: the host's Factory page on the first set-up project.
+  // The Factory in a view; settings: the host's Factory page on the first set-up project.
   const openFactory: OpenFactory = (fv, pre) =>
     fv === 'settings' ? facN.first && facSetUp(facN.first.host, facN.first.id) : setOverlay({ k: 'factory', fv, pre })
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
@@ -657,15 +657,10 @@ function App({ client }: { client: Client }) {
       settings,
     },
   )
-  // The phone's tabs are the overlays: Factory's Needs you and line, Work; Chats is none, at the list.
-  const phoneTab: PhoneTab =
-    overlay?.k === 'factory' ? (overlay.fv === 'needs' ? 'needs' : 'factory') : overlay?.k === 'work' ? 'work' : 'chats'
+  // The phone's tabs are the overlays: Factory, Work; Chats is none, at the list.
+  const phoneTab: PhoneTab = overlay?.k === 'factory' ? 'factory' : overlay?.k === 'work' ? 'work' : 'chats'
   const goTab = (x: PhoneTab) =>
-    x === 'chats'
-      ? (setOverlay(null), setPane('list'))
-      : x === 'work'
-        ? setOverlay({ k: 'work' })
-        : openFactory(x === 'needs' ? 'needs' : 'line')
+    x === 'chats' ? (setOverlay(null), setPane('list')) : x === 'work' ? setOverlay({ k: 'work' }) : openFactory()
   const { editorItems, fileMenu } = fileMenus({ ...workspace, ...git, openEditor })
   const { groupMenu, userGroupMenu, wsMenu } = sidebarMenus({
     ...workspace,
@@ -746,7 +741,7 @@ function App({ client }: { client: Client }) {
     report: { on: overlay?.k === 'report', open: () => setOverlay({ k: 'report' }) },
     factory: {
       on: overlay?.k === 'factory',
-      fv: overlay?.k === 'factory' ? (overlay.fv ?? 'line') : 'line',
+      fv: overlay?.k === 'factory' ? (overlay.fv ?? 'floor') : 'floor',
       n: facN,
       open: openFactory,
     },

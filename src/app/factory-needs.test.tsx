@@ -1,20 +1,17 @@
 import { expect, test } from 'bun:test'
 
-import { testRender } from '@opentui/react/test-utils'
-import { act, type ReactElement, type ReactNode } from 'react'
-import { renderToStaticMarkup } from 'react-dom/server'
+import { act, type ReactElement } from 'react'
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
 import { DocCard, LineQuestion } from './chat-cards.tsx'
 import { QuestionCard } from './chat-composer.tsx'
-import { Decisions } from './factory-decisions.tsx'
 import { EnqueueForm, WriteRows } from './factory-enqueue.tsx'
 import { all, html, key, label, mount } from './factory-harness.tsx'
 import { Lessons } from './factory-lessons.tsx'
 
-test('Needs you: a waiting and an asking item, each with why; the question is answered through session.answer; Queue again; Stop on a running one', async () => {
+test('the YOU strip: a waiting and an asking item, each with why; the question is answered through session.answer; Queue again; Stop on a running one', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const sent: unknown[] = []
@@ -23,28 +20,22 @@ test('Needs you: a waiting and an asking item, each with why; the question is an
       ? (sent.push([m, a]), Promise.resolve({}))
       : mock.call(h, m as never, a as never)
   const client = { tickets: mockTickets(), call } as never
-  const m = await mount(client, { fv: 'needs' })
-  const rows = () =>
-    all(m.v.el)
-      .filter((e) => e.props['data-row']?.startsWith('need:'))
-      .map((e) => e.props['data-row'].slice(5))
-  expect(rows()).toEqual(['ENG-161', 'ENG-163', 'ENG-164', 'ENG-166', 'ENG-167', 'ENG-168'])
+  const m = await mount(client)
+  expect(await m.you()).toEqual(
+    expect.arrayContaining(['ENG-161', 'ENG-163', 'ENG-164', 'ENG-166', 'ENG-167', 'ENG-168']),
+  )
   const det = () => m.find((e) => e.props['data-need'])!
-  await m.pick('need:ENG-161')
+  await m.open('ENG-161')
   expect(html(det())).toContain('no commits after 2 retries')
-  await m.pick('need:ENG-163')
+  await m.open('ENG-163')
   expect(html(det())).toContain('asks you · ')
   const card = all(det().props.children).find((e) => e.type === QuestionCard)!
   expect(card.props.q.questions[0].text).toBe('Keep the old /login route as a redirect?')
   await act(async () => card.props.answer([['Yes']]))
   expect(all(det()).some((e) => e.type === 'button' && e.props.children === 'Queue again')).toBe(false) // only a waiting item
-  await m.pick('need:ENG-161')
+  await m.open('ENG-161')
   await m.press('Queue again', det())
-  await m.view('line')
   expect(m.stateOf('ENG-161')).toBe('queued')
-  const log = m.log().replace(/<[^>]+>/g, '') // the log's words (factory-log.ts logLine)
-  expect(log.indexOf('↺ requeued')).toBeGreaterThan(-1)
-  expect(log.indexOf('↺ requeued')).toBeLessThan(log.indexOf('in → draft PR')) // newest first
   await m.menu('ENG-163', 'Stop')
   expect(sent).toEqual([
     ['session.answer', { session: 'a3f9', id: 'q1', answers: [['Yes']] }],
@@ -54,7 +45,7 @@ test('Needs you: a waiting and an asking item, each with why; the question is an
   m.done()
 })
 
-test("Needs you's keys: J and K move the pick, ⌘↵ its primary act", async () => {
+test("⌘↵: the open card's primary act, never from a field outside the Factory; Esc closes the card", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const calls: [string, any][] = []
@@ -65,13 +56,8 @@ test("Needs you's keys: J and K move the pick, ⌘↵ its primary act", async ()
       (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
     ),
   } as never
-  const m = await mount(client, { fv: 'needs' })
-  const picked = () => m.find((e) => e.props.role === 'option' && e.props['aria-selected'])!.props['data-row']
-  expect(picked()).toBe('lesson:3')
-  ;(await key('j'), await m.settle())
-  expect(picked()).toBe('lesson:4')
-  ;(await key('k'), await key('k'), await m.settle())
-  expect(picked()).toBe('lesson:3') // the first stays the first
+  const m = await mount(client)
+  await m.open('L3')
   // ⌘↵ in a field outside the Factory (a sidebar rename) is not the Factory's
   const outside = { tagName: 'INPUT', closest: () => null, matches: () => true }
   await act(
@@ -86,6 +72,10 @@ test("Needs you's keys: J and K move the pick, ⌘↵ its primary act", async ()
   expect(calls.some(([x]) => x === 'factory.lesson')).toBe(false)
   ;(await key('Enter', { metaKey: true }), await m.settle())
   expect(calls.find(([x]) => x === 'factory.lesson')![1]).toEqual({ project: 'p1', id: 3, verdict: 'approve' })
+  await m.open('ENG-161')
+  expect(m.drawer()).toBeDefined()
+  ;(await key('Escape'), await m.settle())
+  expect(m.drawer()).toBeUndefined()
   m.done()
 })
 
@@ -100,7 +90,8 @@ test('the Gate: a proposal with its source, its text and why it waits; Put on th
       (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
     ),
   } as never
-  const m = await mount(client, { fv: 'gate' })
+  const m = await mount(client)
+  await m.open('FP-1')
   const row = () => m.find((e) => e.props['data-gate'] === 'FP-1')
   for (const x of [
     'from ENG-163',
@@ -140,7 +131,7 @@ test('the Gate: a proposal with its source, its text and why it waits; Put on th
     { project: 'p1', key: 'FP-1', verdict: 'go' },
   ])
   expect(row()).toBeUndefined() // off the gate: queued
-  await m.view('line')
+  await m.view('board') // the queue's cards all there (the floor's a stack)
   expect(m.stateOf('FP-1')).toBe('queued')
   m.done()
 })
@@ -168,7 +159,8 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
             ? { ...r, items: r.items.map((i: any) => (i.key === 'FP-1' ? { ...i, writes } : i)) }
             : r,
         )
-  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'gate' })
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  await m.open('FP-1')
   const row = () => m.find((e) => e.props['data-gate'] === 'FP-1')
   expect(
     all(m.find((e) => e.props['data-verdicts'], row()))
@@ -198,7 +190,7 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
   m.done()
 })
 
-test("Needs you: a delivered document, rendered as markdown; Accept and Reject (with the note) call factory.accept; a kind chip; the form's kind is the ticket's", async () => {
+test("the YOU strip: a delivered document, rendered as markdown; Accept and Reject (with the note) call factory.accept; the card names its kind; the form's kind is the ticket's", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const sent: [string, any][] = []
@@ -208,14 +200,13 @@ test("Needs you: a delivered document, rendered as markdown; Accept and Reject (
       : mock.call(h, m as never, a as never)
   const client = { tickets: mockTickets(), call } as never
   const m = await mount(client, {
-    fv: 'needs',
     extra: () => EnqueueForm({ client, lists: {}, setUp() {}, done() {} }),
   })
-  await m.pick('need:ENG-164')
+  await m.open('ENG-164')
   const need = () => m.find((e) => e.props['data-need'] === 'ENG-164')!
   const h = html(need())
   expect(h).toContain('<strong>twice</strong>') // markdown, as a chat renders it
-  expect(h).toContain('research')
+  expect(html(m.drawer())).toContain('ENG-164 · demo · research') // its card's head: key, project, kind
   expect(h).toContain('untrusted text')
   await m.press('Accept', need())
   await act(async () =>
@@ -229,8 +220,6 @@ test("Needs you: a delivered document, rendered as markdown; Accept and Reject (
     ['factory.accept', { project: 'p1', key: 'ENG-164', verdict: 'accept' }],
     ['factory.accept', { project: 'p1', key: 'ENG-164', verdict: 'reject', note: 'cite the profile' }],
   ])
-  await m.view('line')
-  expect(html(m.card('ENG-164'))).toContain('<span class="kind">research</span>') // line 1: its kind, faint
   // the card: the ticket's Kind line is a fact, the form has no kind of its own; its key alone goes
   const form = () => m.v.extra
   const change = async (f: (e: ReactElement<any>) => boolean, value: string) => {
@@ -253,7 +242,7 @@ test("Needs you: a delivered document, rendered as markdown; Accept and Reject (
   m.done()
 })
 
-test("a builder's question to the human waits in Needs you with an answer field (factory.answer); a role's Q and A are in the log", async () => {
+test("a builder's question to the human waits in the YOU strip, its card an answer field (factory.answer)", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const sent: [string, any][] = []
@@ -262,9 +251,8 @@ test("a builder's question to the human waits in Needs you with an answer field 
     mock.call(h, m as never, a as never)
   )
   const m = await mount({ tickets: mockTickets(), call } as never)
-  expect(html(m.card('ENG-166'))).toContain('asks you')
-  await m.view('needs')
-  await m.pick('need:ENG-166')
+  expect(html(m.card('ENG-166'))).toContain('answer')
+  await m.open('ENG-166')
   const need = () => m.find((e) => e.props['data-need'] === 'ENG-166')
   const h = html(need()!)
   expect(h).toContain('asks you · ')
@@ -277,10 +265,7 @@ test("a builder's question to the human waits in Needs you with an answer field 
   await m.settle()
   expect(sent).toEqual([['factory.answer', { project: 'p1', key: 'ENG-166', text: 'Drop legacy_id.' }]])
   expect(need()).toBeUndefined() // answered: it needs the human no more
-  await m.view('line')
-  expect(m.log()).toContain('asked architect: Keep the old /login route')
-  expect(m.log()).toContain('answered by architect after 3m: Keep it one release')
-  expect(m.log()).toContain('answered by human after')
+  expect(await m.you()).not.toContain('ENG-166')
   m.done()
 })
 
@@ -291,8 +276,8 @@ test("a refused answer: the card's send fails (its text stays), the error shown"
     m === 'factory.answer'
       ? Promise.reject(new Error('ENG-166 asks the human nothing now'))
       : mock.call(h, m as never, a as never)
-  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'needs' })
-  await m.pick('need:ENG-166')
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  await m.open('ENG-166')
   const card = all(m.find((e) => e.props['data-need'] === 'ENG-166')!).find((e) => e.type === LineQuestion)!
   await act(async () => expect(card.props.answer('Drop legacy_id.')).rejects.toThrow('asks the human nothing now'))
   await m.settle()
@@ -300,7 +285,7 @@ test("a refused answer: the card's send fails (its text stays), the error shown"
   m.done()
 })
 
-test('answered, not yet with the builder (its turn still runs): off Needs you and its count', async () => {
+test('answered, not yet with the builder (its turn still runs): off the YOU strip and its count', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const call = (h: string, m: string, a: any) =>
@@ -310,14 +295,14 @@ test('answered, not yet with the builder (its turn still runs): off Needs you an
           items: r.items.map((i: any) => (i.key === 'ENG-166' ? { ...i, asking: { ...i.asking, answered: true } } : i)),
         }))
       : mock.call(h, m as never, a as never)
-  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'needs' })
-  expect(m.find((e) => String(e.props['data-row']).startsWith('need:'))).toBeDefined() // the other needs stay
-  expect(m.find((e) => e.props['data-row'] === 'need:ENG-166')).toBeUndefined()
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  expect(await m.you()).toContain('ENG-161') // the other needs stay
+  expect(await m.you()).not.toContain('ENG-166')
   expect(html(m.v.el)).not.toContain('answer sent')
   m.done()
 })
 
-test("a builder's dispute waits in Needs you with the criterion, its why and the evidence; Keep with a note, or Drop (factory.dispute)", async () => {
+test("a builder's dispute waits in the YOU strip with the criterion, its why and the evidence; Keep with a note, or Drop (factory.dispute)", async () => {
   for (const v of ['keep', 'drop'] as const) {
     const mock = createMockClient()
     state.hosts = mock.hosts()
@@ -327,9 +312,8 @@ test("a builder's dispute waits in Needs you with the criterion, its why and the
       mock.call(h, m as never, a as never)
     )
     const m = await mount({ tickets: mockTickets(), call } as never)
-    expect(html(m.card('ENG-167'))).toContain('disputes c2')
-    await m.view('needs')
-    await m.pick('need:ENG-167')
+    expect(html(m.card('ENG-167'))).toContain('keep c2?')
+    await m.open('ENG-167')
     const need = () => m.find((e) => e.props['data-need'] === 'ENG-167')
     const h = html(need()!)
     expect(h).toContain('disputes c2')
@@ -353,15 +337,12 @@ test("a builder's dispute waits in Needs you with the criterion, its why and the
       ],
     ])
     expect(need()).toBeUndefined()
-    await m.view('line')
-    expect(m.log()).toContain(
-      v === 'keep' ? 'dispute kept by the human: It is in the ticket.' : 'criterion dropped: the export runs under 1 s',
-    )
+    expect(await m.you()).not.toContain('ENG-167')
     m.done()
   }
 })
 
-test('a document a role accepted under role+report waits in Needs you with it till Seen; its card says who accepted it', async () => {
+test('a document a role accepted under role+report waits in the YOU strip till Seen; then done, by its role', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const sent: [string, any][] = []
@@ -369,20 +350,20 @@ test('a document a role accepted under role+report waits in Needs you with it ti
     m === 'factory.accept' && sent.push([m, a]),
     mock.call(h, m as never, a as never)
   )
-  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'needs' })
-  await m.pick('need:ENG-168')
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  await m.open('ENG-168')
   const need = () => m.find((e) => e.props['data-need'] === 'ENG-168')
   expect(html(need()!)).toContain('Accepted by architect: take a look')
   expect(all(need()!).some((e) => e.type === DocCard && e.props.doc?.includes('Add the v2 writer'))).toBe(true) // the document, DocCard's (facts.test)
   await m.press('Seen', need())
   expect(sent).toEqual([['factory.accept', { project: 'p1', key: 'ENG-168', verdict: 'seen' }]])
   expect(need()).toBeUndefined()
-  await m.view('line')
-  expect(html(m.card('ENG-168'))).toContain('✓ architect') // its shelf line
+  await m.view('board') // done: at the board's end
+  expect(html(m.card('ENG-168'))).toContain('by architect')
   m.done()
 })
 
-test('the product: its decision to confirm and one the watch blocked wait in Needs you (factory.confirm); a paused autopass resumes', async () => {
+test('the product: its decision to confirm and one the watch blocked wait in the YOU strip (factory.confirm); a paused autopass resumes', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const calls: [string, any][] = []
@@ -392,93 +373,32 @@ test('the product: its decision to confirm and one the watch blocked wait in Nee
       ? mock.call(h, m as never, p as never).then((r: any) => ({ ...r, paused: h === 'local' ? ['p1'] : [] }))
       : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
   )
-  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'needs' })
-  const rows = () => all(m.v.el).filter((e) => e.props['data-row']?.startsWith('decision:'))
-  expect(rows().map((e) => html(e))).toEqual([
-    expect.stringContaining('pm suggests go: confirm?'),
-    expect.stringContaining('the watch blocked pm&#x27;s go'),
-  ])
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  const entry = (k: string) => html(m.find((e) => e.props['data-you'] === k)!)
+  await m.you() // the strip opened past its first three
+  expect(entry('FP-2')).toContain('confirm')
+  expect(entry('FP-2')).toContain('>Confirm</button>')
+  // its card: the decision's form (factory.confirm) with the gate's
   const det = () => m.find((e) => e.props['data-decision'])!
-  await m.pick(rows()[1]!.props['data-row'])
+  await m.open('FP-3')
+  expect(html(det())).toContain('the watch blocked pm&#x27;s go')
   expect(html(det())).toContain('watch: no (96%) on the journal: FP-0, the same task, was killed as done in ENG-164')
-  await m.pick(rows()[0]!.props['data-row'])
-  await m.press('Confirm', det())
-  expect(calls.find(([x]) => x === 'factory.confirm')![1]).toEqual({ project: 'p1', decision: 3, ok: true })
-  expect(rows()).toHaveLength(1) // confirmed: off Needs you
-  await m.pick(rows()[0]!.props['data-row'])
   await m.press('No', det())
-  expect(rows()).toHaveLength(0)
-  await m.view('line')
+  await m.you('FP-2') // the strip's one button: Confirm
+  expect(calls.filter(([x]) => x === 'factory.confirm').map(([, p]) => p)).toEqual([
+    { project: 'p1', decision: 4, ok: false },
+    { project: 'p1', decision: 3, ok: true },
+  ])
+  await m.view('board')
   expect(m.stateOf('FP-2')).toBe('queued')
-  // the paused autopass: its badge and Resume in its project's submenu of the Line's menu
+  // the paused autopass: its badge and Resume in its project's submenu of the menu
   expect((await m.lineMenu()).find((x) => x?.label === 'demo · local')!.hint).toBe('autopass paused')
   await m.lineMenu('demo · local › Resume autopass')
   expect(calls.some(([x, p]) => x === 'factory.resume' && p.project === 'p1')).toBe(true)
   m.done()
 })
 
-test('Decisions: the journal, newest first, with who, why and the watch; the search and the project filter go to factory.decisions', async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const calls: any[] = []
-  const call = (h: string, m: string, p: any) => (
-    m === 'factory.decisions' && calls.push([h, p]),
-    (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
-  )
-  const client = { tickets: mockTickets(), call } as never
-  let el: ReactNode
-  function Host() {
-    el = Decisions({
-      client,
-      projects: [
-        { host: 'local', id: 'p1', name: 'demo' },
-        { host: 'server-1', id: 'p2', name: 'app' },
-      ],
-      tick: 0,
-    })
-    return <text>decisions</text>
-  }
-  const s = await testRender(<Host />, { width: 20, height: 2 })
-  // A 200ms debounce, then the replies: wait for the effect, not a fixed time (a loaded machine runs late).
-  const settle = async (done: () => boolean) => {
-    for (let i = 0; i < 60 && !done(); i++)
-      await act(async () => {
-        await Bun.sleep(50)
-        await s.renderOnce()
-      })
-  }
-  await settle(() => calls.length >= 2 && all(el).some((e) => e.props['data-journal']))
-  expect(calls.map(([h]) => h).sort()).toEqual(['local', 'server-1'])
-  const rows = () =>
-    all(el)
-      .filter((e) => e.props['data-journal'])
-      .map((e) => renderToStaticMarkup(e))
-  expect(rows()).toHaveLength(8) // FP-3 has three of decide's answers too
-  expect(rows()[0]).toContain('FP-3')
-  expect(rows().find((r) => r.includes('>FP-0<') && r.includes('<b>kill</b>'))).toContain(
-    'watch: ok (97%) on a loop of spawned work',
-  )
-  expect(rows().find((r) => r.includes('>ENG-150<'))).toContain('you')
-  calls.length = 0
-  await act(async () =>
-    all(el)
-      .find((e) => e.type === 'input')!
-      .props.onChange({ target: { value: 'duplicate' } }),
-  )
-  await act(async () =>
-    all(el)
-      .find((e) => e.type === 'select')!
-      .props.onChange({ target: { value: 'local/p1' } }),
-  )
-  await settle(() => calls.at(-1)?.[1]?.project === 'p1' && !all(el).some((e) => e.props['data-journal']))
-  expect(calls.at(-1)).toEqual(['local', { query: 'duplicate', project: 'p1' }])
-  expect(calls.every(([h]) => h === 'local')).toBe(true)
-  expect(rows()).toEqual([])
-  expect(renderToStaticMarkup(el as ReactElement)).toContain('No decisions yet.')
-  s.renderer.destroy()
-})
-
-test("the watch's admission on its project (admitted k/n, else shadow); one a weekly run took waits in Needs you; a revision links the decision it revises", async () => {
+test("the watch's admission on its project (admitted k/n, else shadow); one a weekly run took waits in the YOU strip", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const calls: [string, any][] = []
@@ -511,8 +431,7 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
   lost = true
   await m.lineMenu('Halt all') // any act reads the list again
   expect(await watch()).toContain('shadow')
-  await m.view('needs')
-  await m.pick('admission:p1')
+  await m.open('demo')
   const notice = m.find((e) => e.props['data-admission'] === 'p1')!
   expect(html(notice)).toContain('the weekly run took the watch&#x27;s admission: 7/10 with you')
   await act(async () =>
@@ -522,26 +441,9 @@ test("the watch's admission on its project (admitted k/n, else shadow); one a we
   )
   expect(calls.find(([x]) => x === 'factory.watch_eval')![1]).toEqual({ project: 'p1' })
   m.done()
-  // the journal: the revision's link to the decision it revises
-  let el: ReactNode
-  function Journal() {
-    el = Decisions({ client, projects: [{ host: 'local', id: 'p1', name: 'demo' }], tick: 0 })
-    return <text>decisions</text>
-  }
-  const j = await testRender(<Journal />, { width: 20, height: 2 })
-  await act(async () => {
-    await Bun.sleep(300)
-    await j.renderOnce()
-  })
-  const rev = all(el).find((e) => e.props['data-journal'] === 5)!,
-    link = all(rev).find((e) => e.type === 'a')!
-  expect(link.props.href).toBe('#fac-dec-local-1')
-  expect(html(link)).toContain('revises #1')
-  expect(all(el).find((e) => e.props.id === 'fac-dec-local-1')!.props['data-journal']).toBe(1)
-  j.renderer.destroy()
 })
 
-test("lessons: a proposed one waits in Needs you, edited and approved or rejected (factory.lesson); the project's Lessons show them by state with their counts", async () => {
+test("lessons: a proposed one waits in the YOU strip, edited and approved or rejected (factory.lesson); the project's Lessons show them by state with their counts", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const calls: [string, any][] = []
@@ -551,12 +453,11 @@ test("lessons: a proposed one waits in Needs you, edited and approved or rejecte
   )
   const client = { tickets: mockTickets(), call } as never
   const m = await mount(client, {
-    fv: 'needs',
     extra: () => Lessons({ client, host: 'local', project: asProjectId('p1'), tick: 0, act: (p) => p }),
   })
   const need = (id: number) =>
     m.find((e) => e.props['data-lesson'] === id && all(e.props.children).some((x) => x.type === 'input'))
-  await m.pick('lesson:3')
+  await m.open('L3')
   expect(html(need(3))).toContain(
     'lesson proposed from ENG-157: a model&#x27;s wording of agents&#x27; evidence, untrusted',
   )
@@ -574,14 +475,11 @@ test("lessons: a proposed one waits in Needs you, edited and approved or rejecte
     verdict: 'approve',
     text: 'Keep an old route as a 301 for one release.',
   })
-  await m.pick('lesson:4')
+  await m.open('L4')
   await m.press('Reject', need(4))
   expect(calls.filter(([x]) => x === 'factory.lesson').at(-1)![1]).toEqual({ project: 'p1', id: 4, verdict: 'reject' })
-  expect([need(3), need(4), m.find((e) => e.props['data-row']?.startsWith('lesson:'))]).toEqual([
-    undefined,
-    undefined,
-    undefined,
-  ]) // off Needs you
+  expect([need(3), need(4)]).toEqual([undefined, undefined])
+  expect(await m.you()).not.toContain('L3') // off the strip
   // the project's Lessons, read once open
   const sec = () => m.v.extra
   expect(calls.some(([x]) => x === 'factory.lessons')).toBe(false)
@@ -609,7 +507,8 @@ test("the Gate: the proposal's class picked goes with its go (factory.gate class
     m === 'factory.gate'
       ? (sent.push(p), Promise.resolve({}))
       : (mock.call as (h: string, m: string, p: unknown) => Promise<any>)(h, m, p)
-  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'gate' })
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  await m.open('FP-1')
   const row = () => m.find((e) => e.props['data-gate'] === 'FP-1')
   const deep = () => all(row()).find((e) => e.props['data-class'] === 'deep')!
   await act(async () => deep().props.onClick())
@@ -624,7 +523,7 @@ test("the Gate: the proposal's class picked goes with its go (factory.gate class
   m.done()
 })
 
-test("an out provider shows in the line's strip, till when; Resume brings it back (factory.providerResume)", async () => {
+test('an out provider: its cell CLAUDE OUT, its next probe the tip; a click brings it back (factory.providerResume)', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const calls: [string, any][] = []
@@ -652,11 +551,13 @@ test("an out provider shows in the line's strip, till when; Resume brings it bac
         ? Promise.resolve({})
         : (mock.call as (h: string, m: string, p: unknown) => Promise<unknown>)(h, m, p)
   )
-  const m = await mount({ tickets: mockTickets(), call } as never, { fv: 'line' })
-  const strip = () => m.find((e) => e.props['data-provider'] === 'claude:me@x.io')
-  expect(html(strip()!)).toContain('claude me@x.io out · next probe')
-  expect(all(strip()).find((e) => e.props['data-probes'])!.props['data-probes']).toBe(1) // a dashed tick a probe
-  await m.press('Resume', strip())
+  const m = await mount({ tickets: mockTickets(), call } as never)
+  const cell = () => m.find((e) => e.props['data-cell'] === 'out')
+  expect(label(cell()!)).toBe('CLAUDE OUT')
+  expect(cell()!.props.title).toContain('claude me@x.io out · next probe')
+  await act(async () => cell()!.props.onClick())
+  await m.settle()
+  expect(cell()).toBeUndefined()
   expect(calls.find(([x]) => x === 'factory.providerResume')![1]).toEqual({ key: 'claude:me@x.io' })
   m.done()
 })

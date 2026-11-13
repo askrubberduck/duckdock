@@ -49,9 +49,8 @@ export type Pop = { up?: Pop } & (
       rows?: Item[]
       title?: string
       pick?: { agents: AgentKind[]; set: (agent: AgentKind, model: string) => Promise<unknown> }
-      insp?: true // /factory's i: the selected row's inspector, in the host panel's place (a popup below 172 columns)
-      hostP?: string // /factory's H: this host's panel, in the inspector's place (the inspector closes)
-      legend?: true // /factory's L: the legend, in the inspector's place (the inspector and the host panel close)
+      fv?: 'floor' | 'board' // /factory's view (tab or v)
+      legend?: true // /factory's ?: the vocabulary over the screen
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it
@@ -75,6 +74,8 @@ export type Pop = { up?: Pop } & (
       verdict?: FactoryItem['verdict']
       verdictBy?: string
       lane?: LaneData
+      fmt?: Cell[] // a factory card's PHASE COND DETAIL, under its text
+      story?: Cell[][] // a factory card's history (and its details), under the rest
       relist?: (ls: { h: string; r: Result<'factory.list'> }[]) => Promise<Pop>
     }
   | FormPop
@@ -88,7 +89,6 @@ export type Pop = { up?: Pop } & (
 // left and right (still its filter text); a Cell is text, its colour and bold, or typed in from at (a new step, ms;
 // STEP_CPS; log: a log line's, LOG_CPS), filled in from at (fill: a bar over FILL_MS), shown till at (till: a cursor),
 // or lit till at (a flash), or 'spin', the shared ticker's frame; rev: reversed, bold (a badge, a band).
-// insp: a /factory item's row, its inspector's (i).
 // typing rates: a log line's (chars a second), a bar's fill (ms)
 export const LOG_CPS = 110,
   FILL_MS = 240
@@ -109,5 +109,4 @@ export type Item = {
   view?: () => unknown
   shift?: (d: -1 | 1) => unknown
   id?: string
-  insp?: true
 }

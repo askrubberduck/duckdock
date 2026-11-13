@@ -137,9 +137,12 @@ export const overReason = (reason: string) => /^\d+ turns$|^over \$|turns withou
 export const retryLeft = (r: Pick<ItemRow, 'attempts'>, c: Pick<FactoryConfig, 'retries'>) => r.attempts < c.retries
 
 // A wip place (tick): one working, claimed or reviewing holds it; finished before started, one waiting for the human
-// holds it too while it has a chat. One starting (reading its ticket, still queued, its project/key in busy) counts too.
-export const holds = (x: Pick<ItemRow, 'project' | 'key' | 'state' | 'session'>, busy: Set<string>) =>
-  x.state === 'queued' ? busy.has(`${x.project}\n${x.key}`) : x.state !== 'waiting-human' || !!x.session
+// holds it too while it has a chat. One starting (reading its ticket, still queued, its project/key in busy) counts too;
+// a write item in busy is at its file step, never a start (canStart): none.
+export const holds = (
+  x: Pick<ItemRow, 'project' | 'key' | 'state' | 'session'> & Partial<Pick<ItemRow, 'file'>>,
+  busy: Set<string>,
+) => (x.state === 'queued' ? !x.file && busy.has(`${x.project}\n${x.key}`) : x.state !== 'waiting-human' || !!x.session)
 // The queued items tick starts, in order: while the host has a place (hostWip of them held across its projects;
 // undefined: no host limit) and the item's project one (wipOf). The projects take a place in turn, the first after
 // after (the last to get one), each its can items in its queue's order (queueOf: a blocked one never starts).
