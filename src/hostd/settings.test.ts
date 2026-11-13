@@ -1193,4 +1193,14 @@ test("an agent config replaces whole across layers and in a patch: a project's a
     agent: 'claude',
     model: 'sonnet',
   })
+  // a role's pick inside its table: a project's model drops the host's effort and fast; a brief alone keeps them
+  const pm = { agent: 'claude', model: 'opus', effort: 'high', fast: true, brief: 'host' } as const
+  const roles = (r: object) =>
+    effective(checkHost({ roles: { pm } }), null, checkProject({ roles: { pm: r } }, 'local')).roles?.pm
+  expect(roles({ agent: 'claude', model: 'haiku', brief: 'here' })).toEqual({
+    agent: 'claude',
+    model: 'haiku',
+    brief: 'here',
+  })
+  expect(roles({ agent: 'claude', brief: 'here' })).toEqual({ ...pm, brief: 'here' })
 })
