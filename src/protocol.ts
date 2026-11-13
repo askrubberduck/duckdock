@@ -436,6 +436,7 @@ export interface TokenCounts {
 export interface TurnUsage {
   model: string
   tokens: TokenCounts
+  long?: TokenCounts // the part of tokens from requests over the model's long-context threshold (prices.ts)
   costUsd?: number
 } // costUsd: the agent's own (opencode)
 // A usage row's maker: an agent, or TypeSafe (the factory's decide and watch calls, never a chat).

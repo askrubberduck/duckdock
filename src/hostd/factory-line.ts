@@ -82,7 +82,7 @@ const NO_REVIEWER = { reviewer: null, reviewer_agent: null, reviewer_fallback: n
 const OUTAGE = /rate.?limit|overloaded|capacity|quota|credit|usage limit|\b(429|529|503)\b/i
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
 export const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
-  e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens) ?? 0), 0)
+  e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens, u.long) ?? 0), 0)
 // A turn's dollars charged on its item: the item's and its run's.
 export const paid = (r: Pick<ItemRow, 'cost_usd' | 'spent'>, usd: number) => ({
   cost_usd: r.cost_usd + usd,

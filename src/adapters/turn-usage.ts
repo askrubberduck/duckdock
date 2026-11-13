@@ -1,4 +1,5 @@
 import type { ClaudeUsage, OpencodeRow } from '../external-schema.ts'
+import { longContext } from '../hostd/prices.ts'
 import type { TokenCounts, TurnUsage } from '../protocol.ts'
 
 export const zeroTokens = (): TokenCounts => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0 })
@@ -8,6 +9,12 @@ export const addTokens = (a: TokenCounts, b: TokenCounts): TokenCounts => ({
   cacheRead: a.cacheRead + b.cacheRead,
   cacheWrite: a.cacheWrite + b.cacheWrite,
 })
+// One request's tokens onto its model's usage in a turn; a request over the long-context threshold goes to long too.
+export function addRequest(by: Map<string, TurnUsage>, model: string, req: TokenCounts) {
+  const u = by.get(model)
+  const long = longContext(model, req) ? addTokens(u?.long ?? zeroTokens(), req) : u?.long
+  by.set(model, { model, tokens: addTokens(u?.tokens ?? zeroTokens(), req), ...(long && { long }) })
+}
 // opencode's tokens: reasoning bills as output.
 export const ocTokens = (k: NonNullable<OpencodeRow['tokens']>): TokenCounts => ({
   in: k.input ?? 0,
@@ -23,9 +30,9 @@ export type ClaudeSeen = [string, { model: string; t: TokenCounts }][]
 export function claudeAcc(from: ClaudeSeen = []) {
   let seen = new Map(from)
   const sum = (): TurnUsage[] => {
-    const by = new Map<string, TokenCounts>()
-    for (const { model, t } of seen.values()) by.set(model, addTokens(by.get(model) ?? zeroTokens(), t))
-    return [...by].map(([model, tokens]) => ({ model, tokens }))
+    const by = new Map<string, TurnUsage>()
+    for (const { model, t } of seen.values()) addRequest(by, model, t)
+    return [...by.values()]
   }
   return {
     add(m: { message?: { id?: string | null; model?: string | null; usage?: ClaudeUsage | null } | null }) {
