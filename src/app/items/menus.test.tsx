@@ -110,7 +110,14 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
   const [p] = projectsOf([
     [
       'local',
-      { ...r, items: [run], halted: {}, paused: [id], admission: {}, configured: { p1: { watch: { model: 'm1' } } } },
+      {
+        ...r,
+        items: [run],
+        halted: {},
+        paused: [id],
+        admission: {},
+        configured: { p1: { watch: { model: { agent: 'claude', model: 'm1' } } } },
+      },
     ],
   ])
   state.hosts = was
@@ -121,8 +128,8 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
     resumeAuto: (x) => void did.push(['resumeAuto', x.name]),
     setUp: (h, x) => void did.push(['setUp', h, x]),
     models: () => [
-      { value: '', label: 'Off' },
-      { value: 'm1', label: 'M1' },
+      { value: null, label: t('factory.modelOff') },
+      { value: { agent: 'claude', model: 'm1' }, label: 'claude m1' },
     ],
     setModel: (x, k, m) => void did.push(['model', x.name, k, m]),
   }
@@ -148,10 +155,10 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
     t('factory.settings'),
   ])
   const watch = sub.find((x) => x?.label === t('factory.watchModel'))!
-  expect([watch.hint, watch.sub!.map((x) => x?.checked)]).toEqual(['M1', [false, true]])
+  expect([watch.hint, watch.sub!.map((x) => x?.checked)]).toEqual(['claude m1', [false, true]])
   watch.sub![0]!.act!()
   press(sub, t('factory.settings'))
-  expect(did).toEqual([['form'], ['halt', ['demo'], true], ['model', 'demo', 'watch', ''], ['setUp', 'local', 'p1']])
+  expect(did).toEqual([['form'], ['halt', ['demo'], true], ['model', 'demo', 'watch', null], ['setUp', 'local', 'p1']])
   // a paired device: the models shown, not picked; no settings
   const remote = lineMenu({ projects: [p], form: false, remote: true }, acts).at(-1)!.sub!
   expect([

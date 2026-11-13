@@ -57,6 +57,11 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - Schemas live in `src/*-schema.ts` (an MCP tool's own input in `src/mcp.ts`); `protocol.ts`
   re-exports the wire types. The app imports types only: zod must not enter `dist/app`. Parse with
   `parse` from `src/settings-schema.ts`: its errors read `<path> must be <what>`.
+- An agent pick (provider, model, effort, fast) is one `AgentConfig` (`agentConfig` in
+  `src/settings-schema.ts`): the builder, a kind's builder, a pool entry, a role, the loadout's
+  `Slot`, and a gate's model (`gateConfig`: claude or typesafe). A layer and a patch replace it
+  whole (`merge`'s `ATOMIC` in `src/hostd/settings.ts`). The app edits it with `ModelMenu`, the
+  TUI with `modelPick`.
 - A module the app bundles reads nothing untrusted itself: the read and its parse go to the side
   that does the I/O (serve, TUI, hostd). What the app alone reads (its `localStorage`) or must
   check before sending (`validOp`, serve's own limits) keeps a zod-free guard.

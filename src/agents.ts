@@ -18,7 +18,7 @@ export interface AgentTraits {
   // Its chat can be a factory role's or the product's: read-only by its plan mode and denied tools (settings refuse
   // any other).
   roles: boolean
-  // A factory decision (watch, decide: WATCH_MODEL's claude:<model>) runs on its models: one turn, no tools.
+  // A factory decision (watch, decide: a claude GateConfig) runs on its models: one turn, no tools.
   decides: boolean
   // It lists slash commands (session.commands).
   commands: boolean

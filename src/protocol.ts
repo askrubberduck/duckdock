@@ -677,7 +677,14 @@ import type {
 // Settings layers, later wins: host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
 // Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
 // ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
-import type { FactoryAcceptor, FactorySettings, HostSettings, ProjectSettings } from './settings-schema.ts'
+import type {
+  AgentConfig,
+  FactoryAcceptor,
+  FactorySettings,
+  GateConfig,
+  HostSettings,
+  ProjectSettings,
+} from './settings-schema.ts'
 export type {
   AskOption,
   BlobInfo,
@@ -753,21 +760,22 @@ export const MAX_KIND_INSTRUCTION = 2000,
   MAX_KIND_CRITERIA = 10,
   MAX_KIND_CRITERION = 500
 export const FACTORY_ROUTE = { minN: 5, days: 30 }
-// watch.model and decide.model: claude:<model> (one SDK turn, tools [], a call per question) | typesafe | typesafe:<model> (the
-// System One decisions API, POST <HostSettings.typesafe.url>/systemone, all the questions in one call; typesafe the host's model,
-// typesafe:<model> over it; its key the host secret TYPESAFE_KEY; each call a usage row, agent typesafe). Never codex: codex exec runs
+// watch.model and decide.model (GateConfig): claude (one SDK turn, tools [], a call per question, its effort and fast) |
+// typesafe (the System One decisions API, POST <HostSettings.typesafe.url>/systemone, all the questions in one call; its model
+// over the host's; its key the host secret TYPESAFE_KEY; each call a usage row, agent typesafe). Never codex: codex exec runs
 // an agent with shell and file tools, a read-only sandbox only limits what they write; the watch must have none.
-// Groups: 1 claude, 2 its model; 3 typesafe, 4 its model if given.
-export const WATCH_MODEL = /^(claude):([\w.:[\]-]+)$|^(typesafe)(?::([\w.:[\]/-]+))?$/
-// model "off": a settings layer's way to unset a lower layer's watch or decide model (null in a patch deletes only its
+// false: a settings layer's way to turn off a lower layer's watch or decide model (null in a patch deletes only its
 // own); the effective factory settings never carry it.
-const dropOff = <T extends { model?: string }>(x?: T) =>
-  x?.model === 'off' ? ((({ model: _, ...r }) => r)(x) as T) : x
+const dropOff = <T extends { model?: unknown }>(x?: T) =>
+  x?.model === false ? ((({ model: _, ...r }) => r)(x) as T) : x
 export const factoryOf = <F extends FactorySettings>(f: F): F => ({
   ...f,
   watch: dropOff(f.watch),
   decide: dropOff(f.decide),
 })
+// A gate's model as one word (claude:<model>, typesafe, typesafe:<model>): what its evals, admissions and journal (by decide:<spec>) key on.
+export const gateSpec = (c: GateConfig) =>
+  c.agent === 'claude' ? `claude:${c.model ?? 'default'}` : c.model ? `typesafe:${c.model}` : 'typesafe'
 export const TYPESAFE_MODEL = 'jev-latest',
   TYPESAFE_URL = 'https://api.typesafe.ai/v1/',
   TYPESAFE_KEY = 'TYPESAFE_API_KEY'
@@ -896,10 +904,11 @@ export const reviewerOrder = (c: Pick<FactorySettings, 'reviewers'> | null | und
     same = (e: ReviewerEntry) => AGENT_TRAITS[e.agent].anthropic === AGENT_TRAITS[builder].anthropic
   return [...on.filter((e) => !same(e)), ...on.filter(same)]
 }
-// A pool entry as words: "claude opus high".
-export const reviewerText = (e: ReviewerEntry) => [e.agent, e.model, e.effort].filter(Boolean).join(' ')
+// An agent's config (a pool entry, the builder) as words: "claude opus high fast".
+export const configText = (c: Omit<AgentConfig, 'agent'> & { agent: string }) =>
+  [c.agent, c.model, c.effort, c.fast && 'fast'].filter(Boolean).join(' ')
 export const reviewerNames = (c: Pick<FactorySettings, 'reviewers'> | null | undefined, builder: AgentKind) =>
-  reviewerOrder(c, builder).map(reviewerText)
+  reviewerOrder(c, builder).map(configText)
 // A project's classes: FACTORY_CLASSES under its own (FactorySettings.classes), key by key, in that order (a raise
 // goes up it); hostd's limits and both clients' choices.
 export const factoryClasses = (c?: Pick<FactorySettings, 'classes'> | null) => {

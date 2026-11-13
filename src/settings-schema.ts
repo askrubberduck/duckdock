@@ -14,7 +14,6 @@ import {
   MAX_ROLE_BRIEF,
   STYLES,
   VIEW_NAME,
-  WATCH_MODEL,
   type AgentKind,
   type Style,
 } from './protocol.ts'
@@ -81,10 +80,6 @@ const globs = z.array(str, { error: 'a list of globs' })
 const agentKind = rule<AgentKind>(AGENTS.join(', '), (v) => AGENTS.includes(v as AgentKind))
 const style = rule<Style>(STYLES.join(', '), (v) => STYLES.includes(v as Style))
 const branchPrefix = rule<string>(BRANCH_PREFIX_RULE, (v) => isStr(v) && BRANCH_PREFIX.test(v))
-const decisionModel = z.custom<string>((v) => isStr(v) && (v === 'off' || WATCH_MODEL.test(v)), {
-  error: (i) =>
-    `"claude:<model>", "typesafe", "typesafe:<model>" or "off"${String(i.input).startsWith('codex:') ? ' (not codex: codex exec is an agent with shell and file tools)' : ''}`,
-})
 export const upTo = (hi: number) =>
   rule<string>(`a string of at most ${hi} characters`, (v) => isStr(v) && v.length <= hi)
 const filled = (hi: number, unset?: string) =>
@@ -98,6 +93,23 @@ const agentSettings = table({
   env,
 })
 export type AgentSettings = z.infer<typeof agentSettings>
+
+export const agentConfig = z.strictObject(
+  { agent: agentKind, model: str.optional(), effort: str.optional(), fast: bool.optional() },
+  TABLE,
+)
+export type AgentConfig = z.infer<typeof agentConfig>
+// A gate's model (watch.model, decide.model): claude or TypeSafe, never an agent with tools (protocol.ts gateSpec);
+// false turns a lower layer's off.
+export const gateConfig = agentConfig.extend({
+  agent: rule<'claude' | 'typesafe'>(
+    '"claude" or "typesafe" (not codex: codex exec is an agent with shell and file tools)',
+    (v) => v === 'claude' || v === 'typesafe',
+    'set',
+  ),
+})
+export type GateConfig = z.infer<typeof gateConfig>
+const gateModel = z.union([z.literal(false), gateConfig])
 
 const factoryAuto = z.strictObject(
   { from: oneOf(['agent', 'chat', 'tracker']), maxUsd: limitUsd.optional(), maxTurns: turns.optional() },
@@ -132,8 +144,7 @@ const factoryKindSettings = table({
       && c.length <= MAX_KIND_CRITERIA
       && c.every((y) => isStr(y) && !!y.trim() && y.length <= MAX_KIND_CRITERION),
   ),
-  agent: agentKind,
-  model: str,
+  builder: agentConfig,
 })
 // merge: hostd merges a pr item by itself once all its facts hold (M1–M9, factory.ts mergeWait), checked each PR poll, the first one
 // missing on its ticket's status ("Merge: waits for M3 (...)"); then gh pr ready and gh pr merge --squash
@@ -190,7 +201,7 @@ const acceptor = rule<FactoryAcceptor>(
 // let go), disputes, questions (a builder's to the human). Its verdict (factory.decide) is journaled (FactoryDecision)
 // and takes effect as the human's would, only past the watch: none (watch.model unset), the human confirms each
 // (factory.confirm). goal: the project's, in the product's brief and the watch's context.
-// watch.model: the watch, a decision model apart from the product (WATCH_MODEL), each point one choice question (ok,
+// watch.model: the watch, a decision model apart from the product (GateConfig), each point one choice question (ok,
 // no): it sees the decision, the journal and the goal, never a transcript. pass: the probability an answer needs (all
 // "ok": in effect; any "no": blocked, to the human); blocks: blocked decisions in a row that pause the project's autopass (the human resumes it, factory.resume);
 // votes: runs whose share of answers is the probability.
@@ -201,7 +212,7 @@ const acceptor = rule<FactoryAcceptor>(
 // watch.admit, admitN: the watch decides alone only once admitted (FactoryAdmission): the project's latest eval
 // (factory.watch_eval) on this very model, of at least admitN decisions, agreeing with the human on at least admit of
 // them. Not admitted: it still answers (shadow, journaled), and every decision is the human's to confirm.
-// decide: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (model: WATCH_MODEL; typesafe all in
+// decide: fast decisions, typed questions (DECIDE_QUESTIONS) answered by a decision model (model: GateConfig; typesafe all in
 // one call), before the product or the human:
 // a proposal at the gate no rule let go (one_task, clear, fits, injected, duplicate), a dispute (keep), a builder's
 // question to the human (route). pass: by question, the probability an answer needs to take effect (FACTORY_DECIDE.pass);
@@ -243,22 +254,17 @@ const factorySettings = table({
   protectedClass: className,
   retries: count,
   stallTurns: count,
-  agent: agentKind,
-  model: str,
-  effort: str,
+  builder: agentConfig.optional(),
   tracker: bool,
   check: str,
   reviewers: table({
-    pool: z.array(
-      z.strictObject({ agent: agentKind, model: str.optional(), effort: str.optional(), off: bool.optional() }, TABLE),
-      { error: 'a list of { agent, model, effort, off }' },
-    ),
+    pool: z.array(agentConfig.extend({ off: bool.optional() }), { error: 'a list of { agent, model, effort, off }' }),
   }),
   watch: table({
     silentMin: minutes,
     turnMin: minutes,
     repeats: count,
-    model: decisionModel,
+    model: gateModel,
     pass: fraction,
     blocks: turns,
     votes: intRange(1, 15),
@@ -291,7 +297,7 @@ const factorySettings = table({
       }
     }),
   decide: table({
-    model: decisionModel,
+    model: gateModel,
     pass: z.partialRecord(z.enum(DECIDE_QUESTIONS), fraction, {
       error: `a table by question (${DECIDE_QUESTIONS.join(', ')})`,
     }),
@@ -306,18 +312,14 @@ const factorySettings = table({
   ),
 })
 // A role's chat is read-only by claude's plan mode and denied tools (protocol.ts roles); codex's would only be told.
-const factoryRole = z.strictObject(
-  {
-    agent: rule<'claude'>(
-      `"claude" (a codex role could write: its plan mode is not enforced)`,
-      (v) => v === 'claude',
-      'set',
-    ),
-    model: str.optional(),
-    brief: filled(MAX_ROLE_BRIEF, 'set'),
-  },
-  TABLE,
-)
+const factoryRole = agentConfig.extend({
+  agent: rule<'claude'>(
+    `"claude" (a codex role could write: its plan mode is not enforced)`,
+    (v) => v === 'claude',
+    'set',
+  ),
+  brief: filled(MAX_ROLE_BRIEF, 'set'),
+})
 const roles = z.record(
   rule<string>(
     `: a role is named in lower case letters, digits and -, not "human"`,
@@ -362,7 +364,7 @@ export const hostSettings = table({
   // Roles for every project's line; a project role of the same name merges over the host's.
   roles,
   mcp: z.record(mcpName, mcpServer, TABLE), // project MCP servers, by name
-  // the TypeSafe the factory's typesafe specs call (WATCH_MODEL); default TYPESAFE_MODEL, TYPESAFE_URL
+  // the TypeSafe the factory's typesafe gates call (GateConfig); default TYPESAFE_MODEL, TYPESAFE_URL
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
     url: rule<string>('an http(s) URL', (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)),

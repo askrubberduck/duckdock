@@ -6,9 +6,8 @@ import { act, type ReactElement, type ReactNode } from 'react'
 
 import { t } from '../i18n/index.ts'
 import { all, html, label } from './factory-harness.tsx'
-import { ModelField } from './models.tsx'
+import { ModelMenu } from './models.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
-import { Chip } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 const view = {
@@ -111,16 +110,18 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
     ['factory.providerResume', { key: 'codex:a' }],
   ])
 
-  // Models come from the host's list (ModelField): a pool entry's, the add row's, the builder key's.
-  const field = (name: string, scope: ReactNode = el) =>
-    find((e) => e.type === ModelField && e.props.label === name, scope)
-  expect(await sent(() => field(`2 · ${t('factorySettings.pool.model')}`).props.set(''))).toEqual([
+  // Every agent pick is the chat's ModelMenu, its value one AgentConfig: a pool entry's, the add row's, the builder's.
+  const menu = (note: string, scope: ReactNode = el) =>
+    find((e) => e.type === ModelMenu && e.props.note === note, scope)
+  expect(
+    await sent(() => menu(`2 · ${t('factorySettings.pool.model')}`).props.set({ agent: 'claude', model: '' })),
+  ).toEqual([
     [
       'settings.setLocal',
       { project: 'p1', patch: { factory: { reviewers: { pool: [{ agent: 'codex' }, { agent: 'claude' }] } } } },
     ],
   ])
-  await act(async () => field(t('factorySettings.pool.model')).props.set('gpt-5'))
+  await act(async () => menu(t('factorySettings.pool.model')).props.set({ agent: 'codex', model: 'gpt-5', fast: true }))
   await settle()
   expect(await sent(() => btn(el, t('factorySettings.pool.add')).props.onClick())).toEqual([
     [
@@ -130,26 +131,48 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
         patch: {
           factory: {
             reviewers: {
-              pool: [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }, { agent: 'claude', model: 'gpt-5' }],
+              pool: [
+                { agent: 'codex' },
+                { agent: 'claude', model: 'opus' },
+                { agent: 'codex', model: 'gpt-5', fast: true },
+              ],
             },
           },
         },
       },
     ],
   ])
-  const builder = find((e) => e.type === ModelField, row('model'))
-  expect(builder.props.agent).toBe('claude')
-  expect(await sent(() => builder.props.set('sonnet'))).toEqual([
-    ['settings.setHost', { patch: { factory: { model: 'sonnet' } } }],
+  const [hostBuilder] = all(row('builder')).filter((e) => e.type === ModelMenu)
+  expect(hostBuilder!.props.value).toEqual({ agent: 'claude', model: '' })
+  // whole: agent, model, effort and fast in one value (settings.ts merge replaces it)
+  expect(
+    await sent(() => hostBuilder!.props.set({ agent: 'claude', model: 'sonnet', effort: 'high', fast: true })),
+  ).toEqual([
+    [
+      'settings.setHost',
+      { patch: { factory: { builder: { agent: 'claude', model: 'sonnet', effort: 'high', fast: true } } } },
+    ],
   ])
 
-  // A decision model: off in the project writes 'off' (over the host's), off on the host removes it.
-  const [hostDecide, hereDecide] = all(row('decide.model')).filter((e) => e.type === Chip)
-  expect(await sent(() => hereDecide!.props.onChange(''))).toEqual([
-    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: 'off' } } } }],
+  // A gate: claude's models only, Off and TypeSafe above them. Off in the project writes false (over the host's), off
+  // on the host removes it.
+  const [hostDecide, hereDecide] = all(row('decide.model')).filter((e) => e.type === ModelMenu)
+  expect(hereDecide!.props.agents).toEqual(['claude'])
+  const head = (m: ReactElement<any>, id: string) => m.props.head.find((x: { id: string }) => x.id === id)
+  expect(await sent(() => head(hereDecide!, 'off').pick())).toEqual([
+    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: false } } } }],
   ])
-  expect(await sent(() => hostDecide!.props.onChange(''))).toEqual([
+  expect(await sent(() => head(hostDecide!, 'off').pick())).toEqual([
     ['settings.setHost', { patch: { factory: { decide: { model: null } } } }],
+  ])
+  expect(await sent(() => head(hereDecide!, 'typesafe').pick())).toEqual([
+    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: { agent: 'typesafe' } } } } }],
+  ])
+  expect(await sent(() => hereDecide!.props.set({ agent: 'claude', model: 'haiku', fast: true }))).toEqual([
+    [
+      'settings.setLocal',
+      { project: 'p1', patch: { factory: { decide: { model: { agent: 'claude', model: 'haiku', fast: true } } } } },
+    ],
   ])
 
   const input = (name: string) => find((e) => e.type === 'input' && e.props['aria-label'] === name)

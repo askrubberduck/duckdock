@@ -203,6 +203,8 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           permission: 'ask',
           plan: true,
           ...(role.model && { model: role.model }),
+          ...(role.effort && { effort: role.effort }),
+          ...(role.fast && { fast: true }),
         },
         undefined,
         { factory: true, role: name, ...(o.product && { product: true }) },

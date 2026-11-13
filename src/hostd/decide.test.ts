@@ -71,8 +71,8 @@ test('no backend gives the model a tool: claude one turn with tools [] and no se
   expect(o).toMatchObject({ tools: [], maxTurns: 1, settingSources: [], persistSession: false, systemPrompt: 's' })
   expect(o.mcpServers).toBeUndefined()
   expect(o.permissionMode).toBeUndefined()
-  for (const spec of ['codex:gpt-6-sol', 'gpt-4', 'typesafe', 'typesafe:m'])
-    expect(() => backendOf(spec, env)).toThrow('not claude:<model>')
+  for (const c of [{ agent: 'typesafe' }, { agent: 'typesafe', model: 'm' }] as const)
+    expect(() => backendOf(c, env)).toThrow('not claude')
 })
 
 test('typesafe: one POST of the state and all questions to the default url, as the recorded fixture; its answers typed, each with p; the key TYPESAFE_API_KEY', async () => {
@@ -92,7 +92,7 @@ test('typesafe: one POST of the state and all questions to the default url, as t
     },
     { id: 'size', type: 'score', text: 'How big is it?', options: ['an hour', 'a day', 'a week'] },
   ]
-  const a = askerOf('typesafe', { ...env, secret: (n) => (n === 'TYPESAFE_API_KEY' ? 'dk' : undefined) }, 5)
+  const a = askerOf({ agent: 'typesafe' }, { ...env, secret: (n) => (n === 'TYPESAFE_API_KEY' ? 'dk' : undefined) }, 5)
   const out = await ask(fx.state, qs, a)
   expect(calls.length).toBe(1)
   expect(calls[0].url).toBe('https://api.typesafe.ai/v1/systemone')
@@ -126,7 +126,9 @@ test('typesafe: one POST of the state and all questions to the default url, as t
   ])
   globalThis.fetch = (async () => new Response('down', { status: 503 })) as unknown as typeof fetch
   expect((await ask('s', qs, a)).answers[0]).toMatchObject({ answer: UNCLEAR, p: 0, reason: 'decide: HTTP 503' })
-  expect((await ask('s', qs, askerOf('typesafe:m', { ...env, secret: () => undefined }, 5))).answers[0]).toMatchObject({
+  expect(
+    (await ask('s', qs, askerOf({ agent: 'typesafe', model: 'm' }, { ...env, secret: () => undefined }, 5))).answers[0],
+  ).toMatchObject({
     answer: UNCLEAR,
     p: 0,
     reason: 'no host secret TYPESAFE_API_KEY',
@@ -149,8 +151,8 @@ test("typesafe: the host's url and model, typesafe:<model> over the model; each 
     used: (...x: unknown[]) => void used.push(x),
   }
   const q: Question[] = [{ id: 'q', type: 'yesno', text: 'Q?' }]
-  expect((await ask('s', q, askerOf('typesafe', o, 5))).answers[0]).toMatchObject({ answer: 'yes', p: 0.9 })
-  await ask('s', q, askerOf('typesafe:jev-pinned', o, 5))
+  expect((await ask('s', q, askerOf({ agent: 'typesafe' }, o, 5))).answers[0]).toMatchObject({ answer: 'yes', p: 0.9 })
+  await ask('s', q, askerOf({ agent: 'typesafe', model: 'jev-pinned' }, o, 5))
   expect(calls.map((c) => [c.url, c.body.model])).toEqual([
     ['https://typesafe.example/v2/systemone', 'jev-host'],
     ['https://typesafe.example/v2/systemone', 'jev-pinned'],
@@ -169,7 +171,7 @@ test('typesafe: credits only from a finite X-System-One-Credits, charged even wh
   ] as const) {
     globalThis.fetch = (async () =>
       new Response(body, { headers: h === null ? {} : { 'X-System-One-Credits': h } })) as unknown as typeof fetch
-    await ask('s', q, askerOf('typesafe:m', o, 5))
+    await ask('s', q, askerOf({ agent: 'typesafe', model: 'm' }, o, 5))
   }
   expect(used.map((x) => x[2])).toEqual([4 * TYPESAFE_CREDIT_USD, undefined, undefined])
 })

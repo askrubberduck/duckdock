@@ -9,7 +9,8 @@ import {
   TYPESAFE_KEY,
   TYPESAFE_MODEL,
   TYPESAFE_URL,
-  WATCH_MODEL,
+  gateSpec,
+  type GateConfig,
   type HostSettings,
 } from '../protocol.ts'
 import { parse as check } from '../settings-schema.ts'
@@ -94,7 +95,7 @@ export async function word(
   return { text: null, usd: r?.usd ?? 0 }
 }
 
-// spec: protocol.ts WATCH_MODEL. env: the host layers' env and binary of an agent (never a repo's); secret: a host secret;
+// env: the host layers' env and binary of an agent (never a repo's); secret: a host secret;
 // typesafe: the host's (HostSettings.typesafe); used: each typesafe call's model, tokens and dollars (its usage row).
 type BackendEnv = {
   env: (a: 'claude') => { env: Record<string, string>; binary?: string }
@@ -103,19 +104,21 @@ type BackendEnv = {
   typesafe?: HostSettings['typesafe']
   used?: (model: string, tokens: { in: number; out: number }, usd: number | undefined) => void
 }
-// claude:<model> only: free text (word) is not typesafe's.
-export function backendOf(spec: string, o: BackendEnv): Backend {
-  const m = WATCH_MODEL.exec(spec)
-  if (!m?.[1]) throw new Error(`model ${spec}: not claude:<model>`)
+// claude only: free text (word) is not typesafe's.
+export function backendOf(c: GateConfig, o: BackendEnv): Backend {
+  if (c.agent !== 'claude') throw new Error(`model ${gateSpec(c)}: not claude`)
+  const model = c.model ?? 'default'
   return {
-    model: m[2]!,
+    model,
     call: async (system, user) => {
       const { oneShot } = await import('../adapters/claude.ts')
       return oneShot({
         ...o.env('claude'),
         text: user,
         system,
-        model: m[2]!,
+        model,
+        ...(c.effort && { effort: c.effort }),
+        ...(c.fast && { fast: true }),
         cwd: o.cwd,
         signal: AbortSignal.timeout(120_000),
       })
@@ -232,10 +235,9 @@ export async function typesafeModels(t: HostSettings['typesafe'], key: string | 
   if (!r.ok) throw new Error(`HTTP ${r.status}`)
   return check(systemoneModels, await r.json(), 'models').models.map((m) => m.name)
 }
-export function askerOf(spec: string, o: BackendEnv, votes: number, opt: Parameters<typeof decide>[5] = {}): Asker {
-  const m = WATCH_MODEL.exec(spec)
-  if (!m?.[3]) return loopAsker(backendOf(spec, o), votes, opt)
-  const [model, base] = [m[4] ?? o.typesafe?.model ?? TYPESAFE_MODEL, typesafeBase(o.typesafe)]
+export function askerOf(c: GateConfig, o: BackendEnv, votes: number, opt: Parameters<typeof decide>[5] = {}): Asker {
+  if (c.agent === 'claude') return loopAsker(backendOf(c, o), votes, opt)
+  const [model, base] = [c.model ?? o.typesafe?.model ?? TYPESAFE_MODEL, typesafeBase(o.typesafe)]
   return {
     model,
     ask: async (state, qs) => {

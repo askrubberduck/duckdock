@@ -36,7 +36,7 @@ import {
   heldOf,
   heldUntil,
   reviewNext,
-  lessonSpec,
+  lessonModel,
   limitsOf,
   mergeFirstWait,
   openBlockers,
@@ -886,13 +886,22 @@ describe('acceptor', () => {
 describe('lessons', () => {
   test("the model that words one: the watch's on claude, else the product role's on claude; neither, none", () => {
     let reads = 0
-    const roles = () => (reads++, { pm: { model: 'opus-pm' }, ux: {} })
-    expect(lessonSpec('claude:sonnet', 'pm', roles)).toBe('claude:sonnet')
+    const roles = () => (
+      reads++,
+      { pm: { agent: 'claude' as const, model: 'opus-pm', effort: 'high' }, ux: { agent: 'claude' as const } }
+    )
+    const sonnet = { agent: 'claude', model: 'sonnet', fast: true } as const
+    expect(lessonModel(sonnet, 'pm', roles)).toBe(sonnet)
     expect(reads).toBe(0) // the watch's: the roles are not read
-    expect(lessonSpec('typesafe', 'pm', roles)).toBe('claude:opus-pm') // free text is claude's
-    expect(lessonSpec(undefined, 'ux', roles)).toBe('claude:default')
-    expect(lessonSpec(undefined, undefined, roles)).toBeNull()
-    expect(lessonSpec('codex:x', undefined, roles)).toBeNull()
+    // free text is claude's
+    expect(lessonModel({ agent: 'typesafe' }, 'pm', roles)).toEqual({
+      agent: 'claude',
+      model: 'opus-pm',
+      effort: 'high',
+    })
+    expect(lessonModel(undefined, 'ux', roles)).toEqual({ agent: 'claude' })
+    expect(lessonModel(undefined, undefined, roles)).toBeNull()
+    expect(lessonModel({ agent: 'typesafe' }, undefined, roles)).toBeNull()
   })
   test('a repeat: the same text as normalized, whatever its words; else the closest at CLOSE', () => {
     const one = { id: 1, text: 'Use Bun, not npm.' },

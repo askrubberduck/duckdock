@@ -12,7 +12,6 @@
 // so in one toast at the bottom, 4 s.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { decisionValue } from '../client/factory-keys.ts'
 import { board, fmt, type Cell, type FmtCtx, oneSignoff, PHASES, CONDS } from '../client/fmt.ts'
 import {
   acceptable,
@@ -29,7 +28,7 @@ import {
   wipMax,
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
-import { decisionModels } from '../client/models.ts'
+import { gateChoices } from '../client/models.ts'
 import { noteMotion } from '../client/motion.ts'
 import { msg, state } from '../client/store.ts'
 import { notePulses } from '../client/system.ts'
@@ -569,12 +568,12 @@ export function Factory({
         halt,
         resumeAuto: (p) => act(client.call(p.host, 'factory.resume', { project: p.id })),
         setUp,
-        models: (p, k) => decisionModels(loadout(), p.config?.[k]?.model, typesafe[p.host]),
+        models: (p, k) => gateChoices(loadout(), p.config?.[k]?.model, typesafe[p.host]),
         setModel: (p, k, model) =>
           act(
             client.call(p.host, 'settings.setLocal', {
               project: p.id,
-              patch: { factory: { [k]: { model: decisionValue(false, model) } } },
+              patch: { factory: { [k]: { model: model ?? false } } },
             }),
           ),
       },

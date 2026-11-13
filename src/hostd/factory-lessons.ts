@@ -12,7 +12,7 @@ import {
 import { titleOf } from './db.ts'
 import { backendOf, word } from './decide.ts'
 import { data } from './factory-line.ts'
-import { closestLesson, gist, lessonSpec, wordsOf } from './factory-policy.ts'
+import { closestLesson, gist, lessonModel, wordsOf } from './factory-policy.ts'
 import { rolesIn, type ItemRow, type LessonRow, type RunRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { runFile } from './proc.ts'
@@ -108,13 +108,13 @@ export function createLessons(cx: Deps, mods: () => Ctx) {
   ) {
     const c = config(r.project),
       pd = mods().productOf(r.project),
-      spec = lessonSpec(c?.watch?.model, pd?.role, () => rolesOf(r.project))
-    if (!spec || cx.down) return
+      gate = lessonModel(c?.watch?.model || undefined, pd?.role, () => rolesOf(r.project))
+    if (!gate || cx.down) return
     try {
       const diff = stat?.dir
         ? (await runFile(['git', ...stat.args], { cwd: stat.dir, timeoutMs: 30_000 })).stdout.trim()
         : ''
-      const b = backendOf(spec, { env: (a) => settings.listEnv(a), secret: settings.secretValue, cwd: tmpdir() })
+      const b = backendOf(gate, { env: (a) => settings.listEnv(a), secret: settings.secretValue, cwd: tmpdir() })
       // The run's chats' own secrets too (sessions.secrets): a value rotated since they started is still one to them.
       const sec = Object.assign(
         {},

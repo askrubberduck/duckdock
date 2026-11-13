@@ -18,7 +18,7 @@ type Line = Awaited<ReturnType<typeof line>>
 afterEach(cleanup)
 
 const { prIs } = fakeGh()
-const WATCH = 'claude:sonnet'
+const GATE = { agent: 'claude', model: 'sonnet' } as const // the watch's model
 const SECRET = 'tok-s3cr3t-9931'
 const PROMPT = 'ENG-1: fix the login redirect\n\n## Acceptance criteria\n- the login works\n- a test covers it'
 
@@ -75,7 +75,7 @@ async function failing(factory: object, prompt = PROMPT) {
 
 test("1: a review's fail proposes one lesson, proposed and not active, from hostd's facts framed as data; the same cause again is a duplicate, not a new one", async () => {
   says = () => `Run the login e2e test before you commit a router change; never skip it (${SECRET}).`
-  const l = await failing({ watch: { model: WATCH }, retries: 1 }) // the second fail parks: no builder at work as the test ends
+  const l = await failing({ watch: { model: GATE }, retries: 1 }) // the second fail parks: no builder at work as the test ends
   const [one] = await until(async () => ((x) => (x.length ? x : null))(await lessons(l)), 10_000, 'a proposed lesson')
   expect(one).toMatchObject({ id: 1, state: 'proposed', helped: 0, harmed: 0, source: { key: 'ENG-1', run: 1 } })
   expect(one!.text).toStartWith('Run the login e2e test before you commit a router change; never skip it (')
@@ -164,7 +164,7 @@ test('3: kept with "lessons: L12" in a commit helps L12 alone (never L1); escape
     1, 12, 7, 8, 4,
   ])
   says = () => 'Run the login e2e suite before a router change.'
-  const l = await line('held', { watch: { model: WATCH } })
+  const l = await line('held', { watch: { model: GATE } })
   seed(l, 1, 'active', 'Run the e2e suite.')
   seed(l, 12, 'active', 'Keep old routes as 301s.')
   // what the claim's own write holds (a restart after it loses nothing): the ids, already
@@ -259,7 +259,7 @@ test("6: no agent approves a lesson (factory.lesson is the human's)", () => {
 
 test("6b: a typesafe watch words no lesson (free text is claude's): the product's claude model does", async () => {
   says = () => 'Run the login e2e suite before a router change.'
-  const l = await line('held', { watch: { model: 'typesafe' }, product: { role: 'pm' } })
+  const l = await line('held', { watch: { model: { agent: 'typesafe' } }, product: { role: 'pm' } })
   await l.c.call('settings.setLocal', {
     project: l.p.id,
     patch: { roles: { pm: { agent: 'claude', model: 'opus-pm', brief: 'You own the roadmap.' } } },
@@ -274,7 +274,7 @@ test("7: a secret on a cut's edge leaves no part of it: in the model's lesson, t
   says = () => `Run the e2e suite. ${'y'.repeat(475)} ${SECRET}` // the secret from character 495: the cut at 500 halves it
   const title = `ENG-1: fix the login redirect ${'z'.repeat(24)} ${SECRET}` // from character 55: a title's cut at 60 halves it
   const l = await failing(
-    { watch: { model: WATCH }, retries: 0, wip: 2 },
+    { watch: { model: GATE }, retries: 0, wip: 2 },
     `${title}\n\n## Acceptance criteria\n- the login works`,
   )
   const [one] = await until(async () => ((x) => (x.length ? x : null))(await lessons(l)), 10_000, 'a proposed lesson')
@@ -334,7 +334,7 @@ test("8: a past task is found by its journal's reasons and by its failed review'
 test("10: a secret rotated while the reviewer runs: its old value, in the evidence or the model's answer, is redacted with the chat's own secrets (the lesson, its request, the search)", async () => {
   const OLD = 'old-r0tated-7713'
   says = () => `Never print the token ${OLD} in a test.`
-  const l = await line('commit', { ...seats(1), retries: 0, watch: { model: WATCH } })
+  const l = await line('commit', { ...seats(1), retries: 0, watch: { model: GATE } })
   await l.c.call('settings.setLocal', { project: l.p.id, patch: { env: { API_TOKEN: '${secret:API_TOKEN}' } } })
   await l.c.call('secret.set', { name: 'API_TOKEN', value: OLD })
   await l.enqueueText('ENG-1', PROMPT)

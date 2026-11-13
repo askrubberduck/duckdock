@@ -39,6 +39,7 @@ const ROLES = {
   architect: { agent: 'claude', brief: 'You own the module boundaries.' },
 }
 const WATCH = 'typesafe'
+const GATE = { agent: 'typesafe' } as const // the watch's config; WATCH its spec (gateSpec)
 const PINNED = 'typesafe:jev-latest' // its evals' model: the host's typesafe model pinned
 // What the watch was asked: its state, then the one point's question.
 const userOf = (body: any) =>
@@ -77,7 +78,7 @@ afterEach(() => void ((says = () => ({ answer: 'ok' })), (bodies = []), (held = 
 async function product(factory: object = {}, watch: object | null = {}) {
   const l = await line('held', {
     product: { role: 'pm', goal: 'Fast, safe logins' },
-    ...(watch && { watch: { model: WATCH, ...watch } }),
+    ...(watch && { watch: { model: GATE, ...watch } }),
     ...factory,
   })
   await l.c.call('settings.setLocal', { project: l.p.id, patch: { roles: ROLES } })
@@ -275,7 +276,7 @@ test("3: three blocks in a row pause the project's autopass (rules and the produ
         ...seats(0),
         wip: 3,
         product: { role: 'pm' },
-        watch: { model: WATCH },
+        watch: { model: GATE },
         auto: [{ from: 'agent' }],
       },
     },
@@ -469,9 +470,12 @@ test("7: factory_decide only from the product chat; the human's methods are no a
   ).rejects.toThrow('local.factory.product.role must be set')
   await expect(
     c.call('settings.setLocal', { project: p.id, patch: { factory: { watch: { model: 'gpt' } } } }),
-  ).rejects.toThrow('local.factory.watch.model must be')
+  ).rejects.toThrow('local.factory.watch.model must be a table')
   await expect(
-    c.call('settings.setLocal', { project: p.id, patch: { factory: { watch: { model: 'codex:gpt-6-sol' } } } }),
+    c.call('settings.setLocal', {
+      project: p.id,
+      patch: { factory: { watch: { model: { agent: 'codex', model: 'gpt-6-sol' } } } },
+    }),
   ).rejects.toThrow('not codex: codex exec is an agent with shell and file tools')
   const c2 = await client((await start(await temp())).path)
   const { src } = await moveRig()

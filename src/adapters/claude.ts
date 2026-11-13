@@ -543,6 +543,8 @@ export const shortTitle = async (o: {
 export const oneShotOptions = (o: {
   system: string
   model: string
+  effort?: string
+  fast?: boolean
   exe: string
   env?: Record<string, string>
   cwd: string
@@ -552,6 +554,8 @@ export const oneShotOptions = (o: {
   cwd: o.cwd,
   env: { ...process.env, ...o.env },
   model: o.model,
+  effort: o.effort as EffortLevel | undefined, // validated by the CLI
+  ...(o.fast && { settings: { fastMode: true } }),
   tools: [],
   maxTurns: 1,
   settingSources: [],
@@ -563,6 +567,8 @@ export async function oneShot(o: {
   text: string
   system: string
   model: string
+  effort?: string
+  fast?: boolean
   binary?: string
   env?: Record<string, string>
   cwd: string

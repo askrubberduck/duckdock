@@ -18,6 +18,7 @@ import {
   OFF_LINE,
   queueOf,
   rankRoute,
+  type AgentConfig,
   type AgentKind,
   type AgentUsage,
   type FactoryAcceptor,
@@ -30,6 +31,7 @@ import {
   type FactoryState,
   type FactoryVerdict,
   type FactoryWhy,
+  type GateConfig,
   type Result,
   type ProjectId,
   type SessionEvent,
@@ -776,11 +778,16 @@ export const closestLesson = <L extends { text: string }>(
 }
 // The model that words a failure's lesson: the watch's if claude's (free text is claude's), else the product role's
 // (role; roles: the project's, read only then) on claude; neither, none.
-export const lessonSpec = (
-  watch: string | undefined,
+export const lessonModel = (
+  watch: GateConfig | undefined,
   role: string | undefined,
-  roles: () => Record<string, { model?: string }>,
-) => (watch?.startsWith('claude:') ? watch : role !== undefined ? `claude:${roles()[role]?.model ?? 'default'}` : null)
+  roles: () => Record<string, AgentConfig>,
+): GateConfig | null => {
+  if (watch?.agent === 'claude') return watch
+  if (role === undefined) return null
+  const { model, effort, fast } = roles()[role] ?? {}
+  return { agent: 'claude', ...(model && { model }), ...(effort && { effort }), ...(fast && { fast }) }
+}
 
 // Provider outages (DD-103).
 

@@ -5,7 +5,6 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
   decidePass,
-  WATCH_MODEL,
   watchPass,
   type FactoryItem,
   type FactorySettings,
@@ -179,8 +178,7 @@ export const ViewButtons = ({ host, i, names }: { host: string; i: FactoryItem; 
 )
 
 // The watch of the same family as the product (claude, its only agent): no independent check.
-export const sameFamily = (c?: FactorySettings) =>
-  !!c?.product && WATCH_MODEL.exec(c.watch?.model ?? '')?.[1] === 'claude'
+export const sameFamily = (c?: FactorySettings) => !!c?.product && !!c.watch?.model && c.watch.model.agent === 'claude'
 // A project shows while its line is set up, has items or is halted; its name from the host's list.
 export const projectsOf = (shown: [string, Result<'factory.list'>][]) =>
   shown.flatMap(([host, r]) => {
