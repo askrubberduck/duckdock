@@ -382,26 +382,54 @@ function opened(path: string, cur: Cursor | null) {
   const kept = !!cur && st.size >= cur.offset && headOf(fd, cur.offset) === cur.head
   return { path, cur, fd, size: st.size, mtime: st.mtimeMs, kept, from: kept ? cur!.offset : 0 }
 }
-// The complete lines from `from` to `size` (a half-written last one waits) to each(), a chunk at a time; the offset
-// after the last of them.
-async function readLines(fd: number, from: number, size: number, each: (l: string) => void, pace: () => Promise<void>) {
-  let pos = from,
-    carry = Buffer.alloc(0)
-  while (pos < size) {
-    const b = Buffer.alloc(Math.min(1 << 20, size - pos)),
-      n = readSync(fd, b, 0, b.length, pos)
-    if (!n) break
-    pos += n
-    // ponytail: a line longer than a chunk is copied once per chunk; fine for the MB-sized lines transcripts have.
-    const buf = carry.length ? Buffer.concat([carry, b.subarray(0, n)]) : b.subarray(0, n)
-    const end = buf.lastIndexOf(10) + 1
-    carry = buf.subarray(end)
-    for (const l of buf.subarray(0, end).toString().split('\n')) {
-      if (l) each(l)
+const CHUNK = 1 << 20
+// A line longer than a chunk, its string values past 64 KB emptied, a string at a time: the parsers read only short
+// fields (types, ids, models, usage, times), and JSON.parse of a 100 MB line would hold the event loop.
+async function shrink(b: Buffer, pace: () => Promise<void>) {
+  const out: Buffer[] = []
+  let from = 0
+  // The quote at e is escaped: an odd run of backslashes before it.
+  const escaped = (e: number) => {
+    let k = e - 1
+    while (b[k] === 92) k--
+    return (e - 1 - k) % 2 === 1
+  }
+  for (let q = b.indexOf(34); q >= 0;) {
+    let e = b.indexOf(34, q + 1)
+    while (e >= 0 && escaped(e)) {
+      e = b.indexOf(34, e + 1)
       await pace()
     }
+    if (e < 0) break // unterminated: not JSON anyway
+    if (e - q > 1 << 16) (out.push(b.subarray(from, q), Buffer.from('""')), (from = e + 1))
+    q = b.indexOf(34, e + 1)
+    await pace()
   }
-  return pos - carry.length
+  out.push(b.subarray(from))
+  // ponytail: a line big from many short strings stays big; none of the agents writes one.
+  return Buffer.concat(out).toString()
+}
+// The complete lines from `from` to `size` (a half-written last one waits) to each(), a chunk at a time; the offset after the last of them.
+async function readLines(fd: number, from: number, size: number, each: (l: string) => void, pace: () => Promise<void>) {
+  let pos = from,
+    start = from, // the line's first byte
+    part: Buffer[] = [] // its bytes in earlier chunks
+  while (pos < size) {
+    const c = Buffer.alloc(Math.min(CHUNK, size - pos))
+    const n = readSync(fd, c, 0, c.length, pos)
+    if (!n) break
+    let s = 0
+    for (let e = c.indexOf(10); e >= 0 && e < n; s = e + 1, e = c.indexOf(10, s)) {
+      const l = part.length ? Buffer.concat([...part, c.subarray(s, e)]) : c.subarray(s, e)
+      part = []
+      start = pos + e + 1
+      if (l.length) each(l.length > CHUNK ? await shrink(l, pace) : l.toString())
+      await pace()
+    }
+    if (s < n) part.push(c.subarray(s, n))
+    pos += n
+  }
+  return start
 }
 
 const under = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith('/') ? dir : dir + '/')
@@ -522,14 +550,14 @@ export function createScanner(o: {
     }
   }
 
-  // false: a turn was left to a running chat turn's live row to come, so the file is read again next scan.
-  async function store(agent: AgentKind, p: Parsed, account: () => Promise<Account>): Promise<boolean> {
+  // The turns left to a running chat turn's live row to come: the next scan stores them again.
+  async function store(agent: AgentKind, p: Parsed, account: () => Promise<Account>): Promise<ParsedTurn[]> {
     const s = own.get(agent, p.agentSession)
     // A chat's turn running now has no live row yet: from its start on, the transcript is that turn's. Only this hostd's
     // own turn: one a crash cut short gets none, and its turns are taken once nothing runs.
     const started = s && midTurn(s.status) ? o.running?.(s.id) : undefined
     const open = started ? started - 5000 : Infinity
-    let all = true
+    const left: ParsedTurn[] = []
     let acc = await account(),
       assumed = true
     if (p.account) {
@@ -542,8 +570,8 @@ export function createScanner(o: {
     const pace = pacer()
     for (const t of p.turns) {
       await pace()
-      if (stopped) return false
-      if (t.ts >= open) all = false
+      if (stopped) return left
+      if (t.ts >= open) left.push(t)
       if ((s && t.ts < (s.moved ?? 0)) || t.ts >= open || covered.get(agent, p.agentSession, t.ts)) continue
       // Negative: live rows number turns from 1 on, and transcript and duckdock counts may drift; they never collide.
       recordUsage(db, {
@@ -558,12 +586,12 @@ export function createScanner(o: {
         usage: t.usage,
       })
     }
-    return all
+    return left
   }
 
   // One parsed session: stored, then its cursor set (key: a path, or a DB's path#session), unless left to a running turn.
   async function take(agent: AgentKind, p: Parsed, key: string, mtime: number) {
-    if (!(await store(agent, p, () => o.account(agent)))) return
+    if ((await store(agent, p, () => o.account(agent))).length) return
     if (!stopped) setCursor.run(key, mtime, 0, null, null)
   }
   const changed = (key: string, mtime: number) => cursor.get(key)?.mtime !== mtime
@@ -672,12 +700,14 @@ export function createScanner(o: {
   ]
 
   // A transcript and its subagents' files, read from their cursors on with the parse state saved beside; whole when
-  // one was truncated or replaced, or a subagent's new line is an earlier turn's.
+  // one was truncated or replaced, or a subagent's new line is an earlier turn's. The state also keeps the turns
+  // before its last that were left to a running chat turn: the parse gives them again, to be stored once it ends.
   type Opened = ReturnType<typeof opened>
   async function readJsonl(j: (typeof JSONL)[number], main: Opened, subs: Opened[]) {
     const pace = pacer()
     const go = async (whole: boolean) => {
       const f = j.fold(whole ? null : main.cur?.state)
+      const held = (!whole && decode<{ held?: ParsedTurn[] }>(main.cur?.state)?.held) || []
       const offset = await readLines(main.fd, whole ? 0 : main.from, main.size, f.line, pace)
       const read = [{ ...main, offset }]
       let ok = true
@@ -686,7 +716,8 @@ export function createScanner(o: {
         if (!ok) break
         read.push({ ...x, offset: o })
       }
-      return { ok, p: f.parsed(), state: JSON.stringify(f.state()), read }
+      const p = f.parsed()
+      return { ok, p: p && { ...p, turns: [...held, ...p.turns] }, state: f.state(), read }
     }
     let r = main.kept && main.cur?.state && subs.every((x) => !x.cur || x.kept) ? await go(false) : undefined
     if (!r?.ok) r = await go(true) // a whole parse: every subagent line has its turn, or none
@@ -731,19 +762,27 @@ export function createScanner(o: {
                     .filter((s) => s.endsWith('.jsonl'))
                     .map((s) => join(subDir, s))
                 : []
-            const curs = new Map([path, ...subPaths].map((x) => [x, cursor.get(x)]))
-            if ([...curs].every(([x, c]) => c?.mtime === statSync(x).mtimeMs)) continue
-            const main = opened(path, curs.get(path) ?? null)
+            const main = opened(path, cursor.get(path))
             open = [main]
-            const subs = subPaths.map((x) => opened(x, curs.get(x) ?? null))
+            const subs = subPaths.map((x) => opened(x, cursor.get(x)))
             open.push(...subs)
+            if (open.every((x) => x.kept && x.cur?.mtime === x.mtime)) continue
             const r = await readJsonl(j, main, subs)
             if (stopped) return
-            const done = !r.p || (await store(agent, r.p, account))
+            const left = r.p ? await store(agent, r.p, account) : []
             if (stopped) return // the DB may be closed
-            if (!done) continue // its cursors stay: read from them again
+            // Turns left to a running chat turn: the last one is the state's; the others the state keeps. mtime -1: read
+            // again next scan, if only to store them.
+            const last = r.p?.turns.at(-1)?.turn
+            const held = left.filter((t) => t.turn !== last)
             for (const [i, x] of r.read.entries())
-              setCursor.run(x.path, x.mtime, x.offset, headOf(x.fd, x.offset), i ? null : r.state)
+              setCursor.run(
+                x.path,
+                !i && left.length ? -1 : x.mtime,
+                x.offset,
+                headOf(x.fd, x.offset),
+                i ? null : JSON.stringify({ ...r.state, held }),
+              )
           } catch (e) {
             console.warn(`duckdock hostd: usage scan of ${path}: ${(e as Error)?.message ?? e}`)
           } finally {

@@ -1,5 +1,6 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
-import { appendFileSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { ProjectId, SessionId, UsageReport } from '../protocol.ts'
@@ -279,20 +280,22 @@ test('a grown transcript is read from its offset on; a truncated or replaced one
     ['S', -1, 1],
   ])
   // Truncated: below the offset, parsed whole: a new turn after turn 1 is turn 2 again.
-  writeFileSync(f, [prompt(0), reply(1, 'a', 1), prompt(30), reply(31, 'd', 8)].map((l) => l + '\n').join(''))
+  const cut = [prompt(0), reply(1, 'a', 1), prompt(30), reply(31, 'd', 8)].map((l) => l + '\n').join('')
+  writeFileSync(f, cut)
   await s.scan()
   expect(out()).toEqual([
     ['S', -3, 5],
     ['S', -2, 8],
     ['S', -1, 1],
   ])
-  // Replaced: as long, another head (another session).
-  const other = text.replaceAll('"sessionId":"S"', '"sessionId":"T"')
-  writeFileSync(f, other + reply(21, 'e', 4) + '\n')
+  // Replaced: as long, its mtime kept, another head (another session).
+  const { atimeMs, mtimeMs } = statSync(f)
+  writeFileSync(f, cut.replaceAll('"sessionId":"S"', '"sessionId":"T"'))
+  utimesSync(f, atimeMs / 1000, mtimeMs / 1000)
+  expect(statSync(f).mtimeMs).toBe(mtimeMs)
   await s.scan()
   expect(out().filter((r) => r[0] === 'T')).toEqual([
-    ['T', -3, 4],
-    ['T', -2, 2],
+    ['T', -2, 8],
     ['T', -1, 1],
   ])
   s.close()
@@ -316,6 +319,24 @@ test("a scan of a 100 MB transcript never holds hostd's event loop 50 ms", async
       )
   }
   writeFileSync(f, ls.join('\n') + '\n')
+  // One line of 100 MB.
+  writeFileSync(
+    join(home, 'claude/p/L.jsonl'),
+    [
+      line({ sessionId: 'L', type: 'user', timestamp: ts(0), message: { content: 'go' } }),
+      line({
+        sessionId: 'L',
+        type: 'assistant',
+        timestamp: ts(1),
+        message: {
+          id: 'l',
+          model: 'claude-opus-5-5',
+          usage: u(1, 3),
+          content: [{ type: 'text', text: 'z'.repeat(1e8) }],
+        },
+      }),
+    ].join('\n') + '\n',
+  )
   const s = scanner(home)
   let max = 0,
     last = performance.now()
@@ -328,7 +349,7 @@ test("a scan of a 100 MB transcript never holds hostd's event loop 50 ms", async
   appendFileSync(f, prompt(2e6) + '\n' + reply(2e6 + 1, 'z', 1) + '\n')
   await s.scan()
   clearInterval(tick)
-  expect(s.rows().length).toBe(501)
+  expect(s.rows().length).toBe(502)
   expect(max).toBeLessThan(50)
   s.close()
 }, 60_000)
@@ -455,6 +476,27 @@ test("a transcript turn of a chat's turn still running waits for its live row", 
     await waitStatus(c, s.id, 'working')
     claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied('a', 10, 1)])
     expect(sum(await report(c))).toEqual([0, 0])
+    // The file is read to its end all the same: the next scan goes on from there, its held turns in the state.
+    const f = join(home, '.claude/projects/-x', `${M1}.jsonl`)
+    const cur = () => {
+      const db = new Database(join(home, 'state.db'), { readonly: true })
+      const r = db.query('SELECT mtime, offset, state FROM usage_cursor WHERE path = ?').get(f) as {
+        mtime: number
+        offset: number
+        state: string
+      }
+      db.close()
+      return [r.mtime, r.offset, (JSON.parse(r.state) as { held: { turn: number }[] }).held.map((t) => t.turn)]
+    }
+    expect(cur()).toEqual([-1, statSync(f).size, []])
+    claudeTranscript(home, M1, s.workspace.dir, [
+      at(said1, t0),
+      replied('a', 10, 1),
+      at(said2, t0 + 100),
+      replied('b', 20, 2),
+    ])
+    expect(sum(await report(c))).toEqual([0, 0])
+    expect(cur()).toEqual([-1, statSync(f).size, [1]])
     m.emit({ type: 'turn_complete', usage: [{ model: 'claude-opus-5-5', tokens: T5 }] })
     await waitStatus(c, s.id, 'idle')
     expect(sum(await report(c))).toEqual([1, 5])
