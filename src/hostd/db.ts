@@ -29,6 +29,7 @@ import type {
   WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
+import { waiting } from './handoff.ts'
 import { table } from './schema.ts'
 import { usageTables } from './usage.ts'
 
@@ -200,6 +201,7 @@ export function openDb(home: string) {
 
   usageTables(db)
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)')
+  db.run('CREATE INDEX IF NOT EXISTS events_type ON events(session_id, type)') // a chat's events of a type: waitingIn
   // A setup still running when hostd stopped was killed with it.
   db.run(`
     UPDATE workspaces
@@ -226,7 +228,8 @@ export function openDb(home: string) {
     JOIN workspaces w ON w.id = s.workspace_id
   `
   const toSession = (r: SessionJoinRow): Session => {
-    const o: SessionOpts = JSON.parse(r.opts ?? '{}')
+    const o: SessionOpts = JSON.parse(r.opts ?? '{}'),
+      pending = waitingIn(r.id).length
     return {
       id: r.id,
       agent: r.agent,
@@ -239,6 +242,7 @@ export function openDb(home: string) {
       replySeq: r.reply_seq ?? 0,
       ...(r.active_at != null && { activeAt: r.active_at }),
       ...(r.said != null && { said: saidOf(r.said) }),
+      ...(pending > 0 && { pending }),
       workspace: toWorkspace({
         ...r,
         id: r.workspace_id,
@@ -265,6 +269,16 @@ export function openDb(home: string) {
     const e: AgentEvent = JSON.parse(r.payload)
     return { ...e, session: r.session_id, seq: r.seq, ts: r.ts }
   }
+  // The chat's messages waiting for its user (handoff.ts waiting), from the only events that decide it.
+  const waitingIn = (id: SessionId) =>
+    waiting(
+      db
+        .query<EventRow, Bind>(
+          "SELECT * FROM events WHERE session_id = ? AND type IN ('message', 'message_resolved', 'rewound') ORDER BY seq",
+        )
+        .all(id)
+        .map(toEvent),
+    )
 
   const append = db.transaction((session: SessionId, e: AgentEvent): SessionEvent => {
     const { seq } = db
@@ -284,6 +298,7 @@ export function openDb(home: string) {
       return r ? toSession(r) : null
     },
     list: () => db.query<SessionJoinRow, Bind>(`${sessionSql} ORDER BY s.created_at`).all().map(toSession),
+    waiting: waitingIn,
     insert(s: Omit<Session, 'lastSeq' | 'replySeq' | 'workspace'>, workspaceId: WorkspaceId, opts: SessionOpts = {}) {
       db.query(`
         INSERT INTO sessions (

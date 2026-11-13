@@ -288,7 +288,8 @@ test('^k is one palette, from the composer too: a chat, a workspace, an action, 
   h.later(1100)
   await h.keys('Escape', 'C-k') // back to the palette, then closed
   await h.type('long refactor')
-  await h.until('the workspace row', (s) => /│› +app › Long refactor\s+workspace/.test(s))
+  // its chat, unread while its message waits, ranks above it
+  await h.until('the workspace row', (s) => /│  ● app › Long refactor\s+workspace│/.test(s))
   await h.keys('Escape', 'C-k')
   await h.type('activity')
   await h.keys('Enter')

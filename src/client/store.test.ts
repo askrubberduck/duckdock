@@ -123,6 +123,15 @@ test('waits: an approval or a builder asking the human; chatMark and waitingAfte
   state.hosts = []
 })
 
+test('a chat with a message waiting (Session.pending) stays unread once seen, until it is resolved', () => {
+  const s = { id: 'p0', status: 'idle', replySeq: 4, pending: 1, workspace: { id: 'w' } } as Session
+  state.seen.set('ph/p0', 4)
+  expect(chatMark('ph', s)).toBe('unread')
+  expect(marksOf('ph', [s]).unread).toBe(1)
+  expect(chatMark('ph', { ...s, pending: undefined })).toBeUndefined()
+  state.seen.delete('ph/p0')
+})
+
 // A client whose chats have a backlog; emit() delivers a live event as conn.ts would, then the chat's row as hostd
 // derives it (Session.replySeq, activeAt). reads: the chats session.events was called for.
 function fake(host: string, logs: Record<string, AgentEvent[]>) {

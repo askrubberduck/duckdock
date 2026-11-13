@@ -173,7 +173,7 @@ export function createSessions(
   const { api: turns, sweep, stopTurns, withTasks, openAsks, ...t } = createTurns(deps, mods)
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
-  const { api: peers, ...p } = createPeers(deps, mods)
+  const { api: peers, settleStopped, ...p } = createPeers(deps, mods)
   const api = {
     ...peers,
     ...turns,
@@ -198,6 +198,7 @@ export function createSessions(
     for (const e of db.openShells(s.id))
       cx.append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })
   }
+  settleStopped()
   for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
   const life = lifetime()
   sweep(life)

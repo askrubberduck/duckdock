@@ -378,6 +378,9 @@ export interface Session {
   // and with the agent (stop, exit, hostd restart).
   approval?: Extract<SessionEvent, { type: 'approval_request' }>
   question?: Extract<SessionEvent, { type: 'question' }>
+  // Messages from other chats waiting for its user (session.deliver); absent: none. Its chat stays marked unread until
+  // each is delivered or discarded.
+  pending?: number
   // The chat's own choice (session.create / session.configure); absent: the agent settings' default.
   model?: string
   effort?: string

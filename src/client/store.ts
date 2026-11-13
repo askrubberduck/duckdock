@@ -268,9 +268,9 @@ const forget = (k: Key) => {
   for (const r of received.keys()) if (r.startsWith(`${k}#`)) received.delete(r)
 }
 
-// A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq (Session.replySeq). bg: background
-// tasks run (a dev server, an agent) after the turn ended: still in process, so it outranks unread (whose row goes
-// bold and counts it regardless).
+// A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq (Session.replySeq), or a message
+// waiting for the user (Session.pending), seen or not. bg: background tasks run (a dev server, an agent) after the turn
+// ended: still in process, so it outranks unread (whose row goes bold and counts it regardless).
 export const MARKS = ['input', 'working', 'error', 'bg', 'unread'] as const
 export type Mark = (typeof MARKS)[number]
 export const markOf = (status: SessionStatus, unread: boolean, bg = false): Mark | undefined =>
@@ -293,7 +293,7 @@ export function marksOf(host: string, ss: Session[]) {
   return { mark: MARKS.find((m) => ms.includes(m)), unread, waiting: ms.filter((m) => m === 'input').length }
 }
 const lastReply = (k: Key) => sessionOf(k)?.replySeq ?? 0
-const unreadOf = (k: Key, s?: Session) => (s?.replySeq ?? 0) > (state.seen.get(k) ?? 0)
+const unreadOf = (k: Key, s?: Session) => !!s?.pending || (s?.replySeq ?? 0) > (state.seen.get(k) ?? 0)
 export const isUnread = (k: Key) => unreadOf(k, sessionOf(k))
 // A factory builder's open question to the human (Session.asking, not the product's first, not answered yet) asks as
 // an approval does.

@@ -1775,6 +1775,7 @@ export const en = {
   'work.noWorkspace': 'no workspace',
   'work.start': 'Start work',
   'work.startAnother': 'Start another workspace',
+  'work.anyProject': 'Any project (not mapped to this tracker)',
   'work.menu.open': 'Open',
   'work.menu.openTicket': 'Open ticket',
   'work.menu.openPr': 'Open #{n} on GitHub',
