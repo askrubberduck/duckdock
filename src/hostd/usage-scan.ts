@@ -384,37 +384,32 @@ function opened(path: string, cur: Cursor | null) {
 }
 const CHUNK = 1 << 20,
   LONG = 1 << 16
-// A line longer than a chunk, pruned in steps with yields: JSON.parse of a 100 MB line would hold the event loop. A
-// string past 64 KB becomes "", and so does an array or object past 64 KB inside a content block's field (depth 5:
-// line, message, content, block, field), e.g. a tool call's input. The parsers read only short fields above that
-// (types, ids, models, usage, times, a block's type).
+// A line longer than a chunk, pruned before JSON.parse, which would hold the event loop on it: a string past 64 KB
+// becomes "", and so does an array or object past 64 KB inside a content block's field (depth 5: line, message,
+// content, block, field), e.g. a tool call's input. The parsers read only short fields above that (types, ids,
+// models, usage, times, a block's type). One forward pass, the same work for every byte, a yield every 16 KB: no
+// content makes a step longer.
 async function prune(b: Buffer, pace: () => Promise<void>) {
   const DEEP = 5
-  // The quote at e is escaped: an odd run of backslashes before it.
-  const escaped = (e: number) => {
-    let k = e - 1
-    while (b[k] === 92) k--
-    return (e - 1 - k) % 2 === 1
-  }
   const out: Buffer[] = []
   let from = 0, // the first byte not yet in out
     depth = 0,
     open = 0, // where the container at DEEP began
     mark = 0, // out's length then
-    steps = 0
+    str = -1, // the open string's quote; -1: outside a string
+    esc = false // the byte before, in a string, was an escaping backslash
   for (let i = 0; i < b.length; i++) {
-    if (++steps === 1 << 12) (await pace(), (steps = 0))
+    if ((i & 0x3fff) === 0) await pace()
     const c = b[i]
-    if (c === 34) {
-      let e = b.indexOf(34, i + 1)
-      while (e >= 0 && escaped(e)) {
-        e = b.indexOf(34, e + 1)
-        if (++steps === 1 << 12) (await pace(), (steps = 0))
+    if (str >= 0) {
+      if (esc) esc = false
+      else if (c === 92) esc = true
+      else if (c === 34) {
+        if (i - str > LONG) (out.push(b.subarray(from, str), Buffer.from('""')), (from = i + 1))
+        str = -1
       }
-      if (e < 0) break // unterminated: not JSON anyway
-      if (e - i > LONG) (out.push(b.subarray(from, i), Buffer.from('""')), (from = e + 1))
-      i = e
-    } else if (c === 123 || c === 91) {
+    } else if (c === 34) str = i
+    else if (c === 123 || c === 91) {
       if (++depth === DEEP) (out.push(b.subarray(from, i)), (from = open = i), (mark = out.length))
     } else if (c === 125 || c === 93) {
       if (depth-- === DEEP && i - open > LONG)
