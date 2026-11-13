@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { AGENT_TRAITS } from '../agents.ts'
 import {
   AFTER_MERGE,
+  because,
   classLimits,
   ENDS,
   factoryClasses,
@@ -27,6 +28,7 @@ import {
   type FactorySettings,
   type FactoryState,
   type FactoryVerdict,
+  type FactoryWhy,
   type Result,
   type ProjectId,
   type SessionEvent,
@@ -117,19 +119,19 @@ export const overOf = (
   r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns' | 'turns' | 'cost_usd'>,
   c: FactoryConfig | null,
   stall?: number,
-) => {
-  if (!c) return 'no factory settings (is the project file still trusted?)'
+): FactoryWhy | null => {
+  if (!c) return because('noSettings', {})
   const { maxTurns: turns, maxUsd: usd } = limitsOf(r, c)
   return r.turns >= turns
-    ? `${turns} turns`
+    ? because('turns', { n: turns })
     : r.cost_usd > usd
-      ? `over $${usd}`
+      ? because('usd', { usd })
       : stall !== undefined && stall >= c.stallTurns
-        ? `${stall} turns without a file change`
+        ? because('stall', { n: stall })
         : null
 }
 
-// A park reason overOf gave.
+// A park reason overOf gave, as the log's text says it.
 export const overReason = (reason: string) => /^\d+ turns$|^over \$|turns without a file change$/.test(reason)
 
 // A defect, a failed check, review or acceptance goes back to the builder while the item has a retry left; past
@@ -198,17 +200,17 @@ export const autopassOf = (
   source: string,
   paused: boolean,
   weekSpent: () => number,
-): { rule: number; auto: NonNullable<FactorySettings['auto']>[number] } | { why: string } => {
+): { rule: number; auto: NonNullable<FactorySettings['auto']>[number] } | { why: FactoryWhy } => {
   const i = c?.auto?.findIndex((a) => a.from === source.split(':')[0]) ?? -1,
     a = c && i >= 0 ? c.auto![i]! : null
   const maxUsd = Math.min(c?.maxUsd ?? Infinity, a?.maxUsd ?? Infinity),
     spent = !a || c!.weekUsd === false ? 0 : weekSpent()
   const why = !a
-    ? 'no auto rule matches'
+    ? because('noRule', {})
     : paused
-      ? 'autopass paused'
+      ? because('autopassPaused', {})
       : c!.weekUsd !== false && spent + maxUsd > c!.weekUsd
-        ? `week cap ($${+spent.toFixed(2)} of $${c!.weekUsd})`
+        ? because('weekCap', { spent: +spent.toFixed(2), cap: c!.weekUsd })
         : null
   return why ? { why } : { rule: i + 1, auto: a! }
 }
@@ -376,15 +378,15 @@ export const settleOf = (
   v: FactoryVerdict,
   st: Pick<Result<'workspace.status'>, 'head' | 'dirty'>,
 ):
-  | { to: 'park'; reason: string }
+  | { to: 'park'; reason: FactoryWhy }
   | { to: 'deliver' }
   | { to: 'pr' }
-  | { to: 'fail'; failed: FactoryVerdict['criteria']; what: string } => {
+  | { to: 'fail'; failed: FactoryVerdict['criteria']; what: FactoryWhy } => {
   if (!isDoc(r) && ((st.head?.sha ?? null) !== v.sha || st.dirty))
-    return { to: 'park', reason: 'worktree changed during review' }
+    return { to: 'park', reason: because('worktreeMoved', {}) }
   if (v.pass) return { to: isDoc(r) ? 'deliver' : 'pr' }
   const failed = v.criteria.filter((x) => !x.pass)
-  return { to: 'fail', failed, what: `review failed: ${failed.map((x) => x.id).join(', ')}` }
+  return { to: 'fail', failed, what: because('reviewFailed', { ids: failed.map((x) => x.id).join(', ') }) }
 }
 
 // The reviewer's next on its settled chat (v: its round's verdict is in). A turn a restart cut short (no turn_end)
@@ -396,14 +398,14 @@ export const reviewNext = (
   v: boolean,
   sent: () => boolean,
 ):
-  | { to: 'park'; reason: string; cut?: true }
+  | { to: 'park'; reason: FactoryWhy; cut?: true }
   | { to: 'settle'; cut?: true }
   | { to: 'send'; text: 'brief' | 'remind'; cut?: true } => {
   const cut = r.review_turns < r.review_sent,
     c = cut ? { cut: true as const } : {}
   if (v) return { to: 'settle', ...c }
   if (r.review_sent && (cut ? r.review_sent : r.review_turns) >= 2)
-    return { to: 'park', reason: 'the reviewer gave no verdict', ...c }
+    return { to: 'park', reason: because('noVerdict', {}), ...c }
   return { to: 'send', text: r.review_sent && sent() ? 'remind' : 'brief', ...c }
 }
 
@@ -424,7 +426,7 @@ export const heldOf = (
   log: string | null,
   until: number,
   now: number,
-): { to: 'escaped'; reason: string } | { to: 'kept' } | null => {
+): { to: 'escaped'; reason: FactoryWhy } | { to: 'kept' } | null => {
   if (log !== null) {
     const inside = (t: number) => t >= Math.floor((r.merged_at ?? 0) / 1000) && t <= until / 1000 // %ct: whole seconds
     const hit = log
@@ -432,7 +434,7 @@ export const heldOf = (
       .map((c) => c.trim().split('\n'))
       .find(([head = '', ...body]) => inside(Number(head.split(' ')[1])) && reverts(body, r.reason!))?.[0]
       ?.split(' ')[0]
-    if (hit) return { to: 'escaped', reason: `revert ${hit}` }
+    if (hit) return { to: 'escaped', reason: because('revert', { sha: hit }) }
   }
   return until <= now ? { to: 'kept' } : null
 }
@@ -444,9 +446,9 @@ export const nextTag = (tag: string | null): string | null =>
 // [factory.release]'s facts on the candidate cand (protocol.ts FactoryRelease) past R1, before the rule's own: bad,
 // the escaped runs not settled (R2), then a recorded cut of cand (sw.cut, its outcome). The wait each included item's
 // ticket shows, else null.
-export const releaseHeldOf = (sw: Pick<FactorySwitches, 'cut'>, cand: string, bad: string[]): string | null =>
+export const releaseHeldOf = (sw: Pick<FactorySwitches, 'cut'>, cand: string, bad: string[]): FactoryWhy | null =>
   bad.length
-    ? `waits for R2 (${bad.map((k) => `${k} escaped`).join(', ')}: settle it)`
+    ? because('R2', { list: bad.map((k) => `${k} escaped`).join(', '), key: bad[0]! })
     : sw.cut?.sha === cand
       ? sw.cut.out
       : null
@@ -457,15 +459,14 @@ export const releaseNext = (
   rel: Pick<NonNullable<FactorySettings['release']>, 'test' | 'signoff' | 'recipe'>,
   sw: Pick<FactorySwitches, 'tested' | 'signed'>,
   cand: string,
-): { wait: string } | { act: 'test' | 'recipe' } => {
+): { wait: FactoryWhy } | { act: 'test' | 'recipe' } => {
   const at = cand.slice(0, 12)
-  if (!rel.test) return { wait: 'waits for R4 (no test in [factory.release])' }
+  if (!rel.test) return { wait: because('R4none', {}) }
   const tested = sw.tested?.sha === cand ? sw.tested : null
   if (!tested) return { act: 'test' }
-  if (tested.why) return { wait: `waits for ${tested.why}` }
-  if (rel.signoff && !(sw.signed && cand.startsWith(sw.signed)))
-    return { wait: `waits for R5 (the human's sign-off on ${at})` }
-  if (!rel.recipe) return { wait: `ready at ${at}` }
+  if (tested.why) return { wait: tested.why }
+  if (rel.signoff && !(sw.signed && cand.startsWith(sw.signed))) return { wait: because('R5', { sha: at }) }
+  if (!rel.recipe) return { wait: because('releaseReady', { sha: at }) }
   return { act: 'recipe' }
 }
 
@@ -476,15 +477,14 @@ export const mergeFirstWait = (
   iv: Pick<FactoryVerdict, 'pass' | 'sha'> | undefined,
   head: unknown,
   checks: { state: string }[],
-): string | null => {
+): FactoryWhy | null => {
   const at = sha?.slice(0, 12) ?? '?'
-  if (!sha || !iv?.pass || iv.sha !== sha) return `M1 (no reviewer pass on every criterion at ${at})`
-  if (head !== sha) return `M2 (the PR head is ${typeof head === 'string' ? head.slice(0, 12) : 'unknown'}, not ${at})`
+  if (!sha || !iv?.pass || iv.sha !== sha) return because('M1', { sha: at })
+  if (head !== sha) return because('M2', { head: typeof head === 'string' ? head.slice(0, 12) : 'unknown', sha: at })
   const fail = checks.filter((x) => x.state === 'fail').length,
     pending = checks.filter((x) => x.state === 'pending').length
-  if (!checks.length) return `M3 (CI: no checks on ${at} yet)` // just pushed: GitHub has not registered them
-  if (fail || pending)
-    return `M3 (CI: ${[fail && `${fail} failing`, pending && `${pending} pending`].filter(Boolean).join(', ')} on ${at})`
+  if (!checks.length) return because('M3none', { sha: at }) // just pushed: GitHub has not registered them
+  if (fail || pending) return because('M3', { sha: at, failing: fail, pending })
   return null
 }
 
@@ -575,8 +575,8 @@ export const openBlockers = (
   })
 
 export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
-// A fact of its ticket failed: regate (factory-gate.ts) set its reason so, in any state.
-export const notReady = (r: Pick<ItemRow, 'reason'>) => !!r.reason?.startsWith('not ready: ')
+// A fact of its ticket failed: regate (factory-gate.ts) set its why so, in any state.
+export const notReady = (w: FactoryWhy | null) => w?.code === 'notReady'
 // What a queued item's blocker k (b: its line's item) holds it for, at a check: 'ticket' when that is for its ticket
 // to say (t: what it waits for, as tracked: null, cleared); one off the line by hand clears by its ticket alone, else
 // the human must act (dead). A landed document clears; landed code ('landed') only once its SHA is in the base.
@@ -584,13 +584,11 @@ export const blockerWhy = (
   k: string,
   b: Pick<ItemRow, 'state' | 'done'> | null | undefined,
   t?: string | null,
-): 'ticket' | 'landed' | { wait: string } | { dead: string } | null => {
+): 'ticket' | 'landed' | { wait: string } | { dead: FactoryWhy } | null => {
   if (!b || DEAD.has(b.state)) {
     if (t === undefined) return 'ticket'
     if (!b || t?.startsWith('tracker: ')) return t ? { wait: t } : null
-    return t
-      ? { dead: `blocker ${k} ${b.state}: mark ${k} done or drop the link in the tracker, then queue this again` }
-      : null
+    return t ? { dead: because('blockerDead', { key: k, state: b.state }) } : null
   }
   if (!landed(b.state, isDoc(b))) return { wait: b.state }
   return isDoc(b) ? null : 'landed'
@@ -616,9 +614,10 @@ export const acceptorFor = (
 }
 
 // A proposed ticket's fact failed, or its gate said clarify: "not ready: <fact>: <what to fix>" on its status.
-export const unready = (r: Pick<ItemRow, 'state' | 'reason'>) =>
-  r.state === 'proposed' && (notReady(r) || !!r.reason?.startsWith('clarify'))
-    ? ((notReady(r) ? r.reason : `not ready: ${r.reason}`) as string)
+// w: its why, decoded.
+export const unready = (r: Pick<ItemRow, 'state' | 'reason'>, w: FactoryWhy | null) =>
+  r.state === 'proposed' && (notReady(w) || w?.code === 'clarify' || w?.code === 'clarifyBy')
+    ? ((notReady(w) ? r.reason : `not ready: ${r.reason}`) as string)
     : null
 // The run's fast decisions (decide:<model>), oldest first: the questions' typed answers, never agents' text.
 export const fastLines = (
@@ -665,6 +664,7 @@ export const statusText = (f: {
   merged: string | null | undefined
   runs: Pick<RunRow, 'run' | 'state'>[]
   fast: string[]
+  why: FactoryWhy | null // r's
 }) => {
   const { r, edited, rounds, verdict: v, pr, merged: sha, runs } = f,
     day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
@@ -675,7 +675,7 @@ export const statusText = (f: {
     `State: ${r.state}${why}`,
     `Run ${r.run}: ${r.turns} turns, $${(r.spent ?? 0).toFixed(2)}, ${r.round} review round${r.round === 1 ? '' : 's'}`,
     ...(edited ? [`Ticket edited after run ${r.run} started: this run goes on with the text it read then`] : []),
-    ...(unready(r) ? [unready(r)!] : []),
+    ...(unready(r, f.why) ? [unready(r, f.why)!] : []),
     ...(r.state === 'reviewing' && r.sha && v?.round !== r.round
       ? ['', `Reviewing: round ${r.round} at ${r.sha.slice(0, 12)}`]
       : []),

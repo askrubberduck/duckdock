@@ -3,6 +3,7 @@ import { expect, test } from 'bun:test'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import {
+  because,
   canMove,
   landed,
   mergeQueueOf,
@@ -11,6 +12,7 @@ import {
   type FactoryLog,
   type FactoryMetrics,
   type FactoryState,
+  type FactoryWhy,
 } from '../protocol.ts'
 import { factoryItem, item as pageItem, log, tk, view } from './lane-fixture.ts'
 import {
@@ -261,8 +263,8 @@ test("where it stands, one sentence per state; the human's in accent, a blocked 
     open = item('B-2', 'working')
   const items = [blocker, open, item('Q1', 'queued'), item('Q2', 'queued', { createdAt: now + 1 })]
   const s = (i: FactoryItem) => standing(i, items.includes(i) ? items : [...items, i], { heldDays: 7 }, now)
-  expect(s(item('W', 'waiting-human', { reason: 'no commits after 2 retries' }))).toEqual({
-    text: 'needs you: no commits after 2 retries',
+  expect(s(item('W', 'waiting-human', { why: because('defect', { text: 'no commits on the branch' }) }))).toEqual({
+    text: 'needs you: defect: no commits on the branch',
     tone: 'need',
   })
   expect(s(item('A', 'working', { asking: { to: 'human', question: '?', ts: now - 120_000 } }))).toEqual({
@@ -282,23 +284,24 @@ test("where it stands, one sentence per state; the human's in accent, a blocked 
   expect(s(item('C', 'claimed')).text).toBe('check running · 5m')
   expect(s(item('I', 'reviewing')).text).toBe('reviewers reading · 5m')
   expect(s(items[3]!)).toEqual({ text: 'queued · position 2', tone: '' })
-  expect(s(item('G', 'proposed', { reason: 'no auto rule matches' })).text).toBe('at the gate · no auto rule matches')
+  expect(s(item('G', 'proposed', { why: because('noRule', {}) })).text).toBe('at the gate · no auto rule matches')
   expect(s(item('P', 'pr')).text).toBe('PR open, waits for its merge')
   expect(s(item('RD', 'delivered', { kind: 'plan', acceptor: 'role:architect' })).text).toBe('architect accepts')
   expect(s(item('M', 'merged', { heldUntil: now + 2 * 86_400_000 })).text).toBe('held · 2d left of 7d')
   expect(s(item('K', 'kept')).text).toBe('held ✓')
   expect(s(item('AC', 'accepted', { acceptedBy: 'role:architect' })).text).toBe('accepted by architect')
-  expect(s(item('E', 'escaped', { reason: 'reverted in abc123' })).text).toBe('escaped: reverted in abc123')
+  expect(s(item('E', 'escaped', { why: because('revert', { sha: 'abc123' }) })).text).toBe('escaped: revert abc123')
   expect(s(item('X', 'closed')).text).toBe('PR closed')
-  // [factory.merge], [factory.release]: the waits as the ticket's status says them, the human's accept on its sha
-  expect(
-    s(item('PM', 'pr', { sha: 'abcdef0123456789', mergeWait: 'waits for M3 (CI: 1 pending on abcdef012345)' })).text,
-  ).toBe('PR open, waits for its merge · merge waits for M3 (CI: 1 pending on abcdef012345)')
+  // [factory.merge], [factory.release]: the waits by their code, the human's accept on its sha
+  const m3 = because('M3', { sha: 'abcdef012345', failing: 0, pending: 1 })
+  expect(s(item('PM', 'pr', { sha: 'abcdef0123456789', mergeWhy: m3 })).text).toBe(
+    'PR open, waits for its merge · merge M3: CI on abcdef012345: 0 failing, 1 pending',
+  )
   expect(s(item('PS', 'pr', { sha: 'abcdef0123456789', signed: 'abcdef0123456789' })).text).toBe(
     'PR open, waits for its merge · accepted at abcdef012345',
   )
-  expect(s(item('MR', 'merged', { releaseWait: "waits for R5 (the human's sign-off on abcdef012345)" })).text).toBe(
-    "merged · release waits for R5 (the human's sign-off on abcdef012345)",
+  expect(s(item('MR', 'merged', { releaseWhy: because('R5', { sha: 'abcdef012345' }) })).text).toBe(
+    'merged · release R5: your sign-off on abcdef012345',
   )
 })
 
@@ -663,9 +666,9 @@ test("where a running item stands (nowOf): its wait, the human's question, a rol
 })
 
 test("a fact's glyph: met ✓, the current ✋ when it is the human's, else ✗, ahead ·", () => {
-  const g = (w: string) => factsOf(w, MERGE_FACTS).map(factGlyph).join('')
-  expect(g('waits for M6 (accept)')).toBe('✓✓✓✓✓✋···')
-  expect(g('waits for M3 (CI)')).toBe('✓✓✗······')
+  const g = (w: FactoryWhy) => factsOf(w, MERGE_FACTS).map(factGlyph).join('')
+  expect(g(because('M6', { sha: 'x' }))).toBe('✓✓✓✓✓✋···')
+  expect(g(because('M3none', { sha: 'x' }))).toBe('✓✓✗······')
   expect(HUMAN_FACTS).toEqual(['M5', 'M6', 'R5'])
 })
 
@@ -754,27 +757,27 @@ test("a queue row's path: a product's revision, research, an epic's split, a req
 })
 
 test('the merge and release scales from the wait hostd wrote: met before it, current at it, ahead after; else all met', () => {
-  const marks = (w: string | null, ids: readonly string[]) =>
+  const marks = (w: FactoryWhy | null, ids: readonly string[]) =>
     factsOf(w, ids)
       .map((f) => f.mark || '.')
       .join('')
-  expect(marks("waits for M6 (the human's accept on 7c41d0e2a9b8)", MERGE_FACTS)).toBe('dddddc...')
-  expect(marks("waits for R5 (the human's sign-off on 3f2a9c1e7b5d)", RELEASE_FACTS)).toBe('ddddc')
-  expect(marks('ready at 3f2a9c1e7b5d', RELEASE_FACTS)).toBe('ddddd')
+  expect(marks(because('M6', { sha: '7c41d0e2a9b8' }), MERGE_FACTS)).toBe('dddddc...')
+  expect(marks(because('R5', { sha: '3f2a9c1e7b5d' }), RELEASE_FACTS)).toBe('ddddc')
+  expect(marks(because('releaseReady', { sha: '3f2a9c1e7b5d' }), RELEASE_FACTS)).toBe('ddddd')
   expect(marks(null, MERGE_FACTS)).toBe('ddddddddd')
 })
 
 test('the release candidate: its runs, its R1–R5 by id from their wait or the sign-off, and the line after them', () => {
-  const wait = "waits for R3 (the candidate's tree at 3f2a9c1e7b5d is not clean)"
-  const runs = candidateOf([item('A1', 'merged', { releaseWait: wait }), item('A2', 'merged'), item('A3', 'kept')])
+  const wait = because('R3', { sha: '3f2a9c1e7b5d' })
+  const runs = candidateOf([item('A1', 'merged', { releaseWhy: wait }), item('A2', 'merged'), item('A3', 'kept')])
   expect(runs.map((i) => i.key)).toEqual(['A1'])
   expect(candidateFacts(runs).map((f) => `${f.id} ${factGlyph(f)}`)).toEqual(['R1 ✓', 'R2 ✓', 'R3 ✗', 'R4 ·', 'R5 ·'])
   expect(candidateFacts([], 'a81f3c9e').map(factGlyph).join('')).toBe('✓✓✓✓✋') // only the sign-off left
-  expect([releaseLine(wait), releaseLine('recipe running on 3f2a9c1e7b5d'), releaseLine(null)]).toEqual([
-    wait,
-    'hold',
-    null,
-  ])
+  expect([
+    releaseLine(wait),
+    releaseLine(because('recipeRunning', { sha: '3f2a9c1e7b5d' })),
+    releaseLine(null),
+  ]).toEqual(["R3: the candidate's tree at 3f2a9c1e7b5d is not clean", 'hold', null])
 })
 
 test("DD-131: the merge queue: a project's PRs by rank, then as put on; its line is hostd's order", () => {

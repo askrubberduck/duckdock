@@ -20,6 +20,7 @@ import {
   type FactoryLesson,
   type FactoryState,
   type FactoryVerdict,
+  type FactoryWhy,
   type FactoryWrite,
   type Params,
   type ProviderOut,
@@ -27,6 +28,7 @@ import {
   type SessionId,
   type WorkspaceId,
   type ProjectId,
+  whyText,
 } from '../protocol.ts'
 import { isDoc, notReady, unready } from './factory-policy.ts'
 import { table } from './schema.ts'
@@ -48,6 +50,9 @@ export type ItemRow = {
   workspace: WorkspaceId | null
   session: SessionId | null
   reason: string | null
+  why: string | null
+  merge_why: string | null
+  release_why: string | null
   run: number
   created_at: number
   updated_at: number
@@ -266,6 +271,9 @@ export type Dispute = NonNullable<FactoryItem['dispute']> & { verdict?: 'keep' |
 export const rolesIn = (s: string | null | undefined) => JSON.parse(s ?? '{}') as Record<string, SessionId> // role name: chat id
 export const askingOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Asking) : null)
 export const askOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as NonNullable<FactoryItem['ask']>) : null)
+// An item's why (why, merge_why, release_why: JSON); said: its columns, reason (the text) and why, as set writes them.
+export const whyOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWhy) : null)
+export const said = (w: FactoryWhy | null) => ({ reason: w && whyText(w), why: w && JSON.stringify(w) })
 // A decision's verdict as its subject journals it (factory.gate's, factory.dispute's).
 export const gateVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as Params<'factory.gate'>['verdict']
 export const disputeVerdictOf = (d: Pick<DecisionRow, 'verdict'>) => d.verdict as Params<'factory.dispute'>['verdict']
@@ -298,7 +306,8 @@ export const toItem = (
   fallback: r.reviewer_fallback ?? null,
   ...(verdict && { verdict }),
   reason: r.reason,
-  ...(notReady(r) && { notReady: true as const }),
+  why: whyOf(r.why) ?? (r.reason ? { code: 'other', args: { text: r.reason } } : null), // a row from before the codes: its text
+  ...(notReady(whyOf(r.why)) && { notReady: true as const }),
   run: r.run,
   watch: r.watch ?? null,
   ask: askOf(r.ask),
@@ -308,8 +317,8 @@ export const toItem = (
   heldUntil: r.held_until ?? null,
   sha: r.sha ?? null,
   signed: r.signed ?? null,
-  mergeWait: r.merge_wait ?? null,
-  releaseWait: r.release_wait ?? null,
+  mergeWhy: whyOf(r.merge_why),
+  releaseWhy: whyOf(r.release_why),
   release: r.release ?? null,
   source: r.source,
   spawnedFrom: r.spawned_from ?? null,
@@ -448,6 +457,9 @@ export function createFactoryStore(raw: Database) {
       signed TEXT,
       merge_wait TEXT,
       release_wait TEXT,
+      why TEXT,
+      merge_why TEXT,
+      release_why TEXT,
       writes TEXT,
       rows TEXT,
       views TEXT,
@@ -767,16 +779,22 @@ export function createFactoryStore(raw: Database) {
       raw.query('UPDATE factory_items SET builder_model = ? WHERE project = ? AND key = ?').run(model, project, key),
     setWatch: (project: string, key: string, note: string | null) =>
       raw.query('UPDATE factory_items SET watch = ? WHERE project = ? AND key = ?').run(note, project, key),
-    setReason: (project: string, key: string, reason: string) =>
-      raw.query('UPDATE factory_items SET reason = ? WHERE project = ? AND key = ?').run(reason, project, key),
-    setBlockers: (project: string, key: string, reason: string, by: string | null) =>
+    setReason: (project: string, key: string, w: FactoryWhy) =>
       raw
-        .query('UPDATE factory_items SET reason = ?, blocked_by = ? WHERE project = ? AND key = ?')
-        .run(reason, by, project, key),
-    setMergeWait: (project: string, key: string, wait: string | null) =>
-      raw.query('UPDATE factory_items SET merge_wait = ? WHERE project = ? AND key = ?').run(wait, project, key),
-    setReleaseWait: (project: string, key: string, wait: string) =>
-      raw.query('UPDATE factory_items SET release_wait = ? WHERE project = ? AND key = ?').run(wait, project, key),
+        .query('UPDATE factory_items SET reason = ?, why = ? WHERE project = ? AND key = ?')
+        .run(whyText(w), JSON.stringify(w), project, key),
+    setBlockers: (project: string, key: string, w: FactoryWhy, by: string | null) =>
+      raw
+        .query('UPDATE factory_items SET reason = ?, why = ?, blocked_by = ? WHERE project = ? AND key = ?')
+        .run(whyText(w), JSON.stringify(w), by, project, key),
+    setMergeWait: (project: string, key: string, w: FactoryWhy | null) =>
+      raw
+        .query('UPDATE factory_items SET merge_wait = ?, merge_why = ? WHERE project = ? AND key = ?')
+        .run(w && whyText(w), w && JSON.stringify(w), project, key),
+    setReleaseWait: (project: string, key: string, w: FactoryWhy) =>
+      raw
+        .query('UPDATE factory_items SET release_wait = ?, release_why = ? WHERE project = ? AND key = ?')
+        .run(whyText(w), JSON.stringify(w), project, key),
     // A release found once: the rows changed (0: set already, or another run now).
     setRelease: (r: Run, tag: string) =>
       raw
@@ -786,7 +804,7 @@ export function createFactoryStore(raw: Database) {
       raw
         .query(`
           UPDATE factory_items
-          SET release = ?, release_wait = NULL
+          SET release = ?, release_wait = NULL, release_why = NULL
           WHERE project = ? AND key = ? AND run = ? AND release IS NULL
         `)
         .run(made, project, key, run).changes,
@@ -941,7 +959,7 @@ export function createFactoryStore(raw: Database) {
       raw
         .query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'proposed'")
         .all()
-        .filter((r) => unready(r)),
+        .filter((r) => unready(r, whyOf(r.why))),
     queuedBlocked: () =>
       raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'queued' AND blocked = 1").all(),
     // The merged runs held, the items' then the runs' rows.

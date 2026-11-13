@@ -2,6 +2,8 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 import { existsSync, rmSync } from 'node:fs'
 
 import {
+  because,
+  whyText,
   settled,
   midTurn,
   FACTORY_WATCH,
@@ -30,7 +32,7 @@ import {
 import { acceptanceOf } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
 import { titleOf } from './db.ts'
-import { FP, INTERRUPTED } from './factory-gate.ts'
+import { FP } from './factory-gate.ts'
 import { lessonIds } from './factory-lessons.ts'
 import {
   actAfter,
@@ -60,7 +62,7 @@ import {
   type Act,
   type FactoryConfig,
 } from './factory-policy.ts'
-import { droppedOf, rolesIn, toItem, viewStates, type ItemRow, type Out } from './factory-store.ts'
+import { droppedOf, rolesIn, said, toItem, viewStates, whyOf, type ItemRow, type Out } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
@@ -78,9 +80,6 @@ const REMIND =
 // An item's reviewer chat let go: its agent and fallback with it (FactoryItem.reviewerAgent, fallback).
 const NO_REVIEWER = { reviewer: null, reviewer_agent: null, reviewer_fallback: null }
 const OUTAGE = /rate.?limit|overloaded|capacity|quota|credit|usage limit|\b(429|529|503)\b/i
-// A builder's turn an outage ended, as its item's reason (outage), and the provider's error read back from it (resume).
-const outageReason = (err: string) => `provider: ${err.slice(0, 300)}; waiting`
-const outageOf = (reason: string | null) => /^provider: ([\s\S]*); waiting$/.exec(reason ?? '')?.[1]
 // A turn's dollars: the agent's own figure, else its tokens priced (codex reports tokens only).
 export const costOf = (e: Extract<SessionEvent, { type: 'turn_end' }>) =>
   e.costUsd ?? (e.usage ?? []).reduce((n, u) => n + (u.costUsd ?? priceOf(u.model, u.tokens) ?? 0), 0)
@@ -246,7 +245,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       const now = get(r.project, r.key)
       // A wait set meanwhile (a send whose agent failed to start at the provider, outage): the wait stands.
       if (now && now.state !== 'pr' && !OFF_LINE.includes(now.state) && !(now.wait_until! > Date.now()))
-        park(now, `factory: ${(e as Error)?.message ?? e}`)
+        park(now, because('factory', { text: String((e as Error)?.message ?? e) }))
     } finally {
       busy.delete(k)
     }
@@ -389,7 +388,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
         const again = store.startedRun(r)
         if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
-        move(r, 'working', r.reason === INTERRUPTED ? INTERRUPTED : null)
+        move(r, 'working', whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null)
         if (!again) mods().ticket(r, 'started')
       }
       const over = overOf(must(r.project, r.key), c) // before its prompt goes: a limit of 0 turns allows none
@@ -466,7 +465,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (!now || at.state !== 'working' || now.status !== 'idle' || at.wait_until || at.asking || at.dispute) return // idle: no question pends
     if (db.lastEvent(now.id, 'turn_start')?.seq !== turn) return judgeNow(r) // a whole turn ran: st is not its
     const c = config(r.project)
-    if (!c) return park(r, 'no factory settings (is the project file still trusted?)')
+    if (!c) return park(r, because('noSettings', {}))
     const defect = defectOf(at, st)
     // Background tasks ran (tests, say): their end starts a turn, and that turn's end judges; Session.bg's drop to 0
     // judges one that never comes (onSession). A candidate goes on.
@@ -475,7 +474,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (defect === null) {
       // The candidate: what held and revert are traced back to; lessons: those its builder named, in the candidate's
       // commits, a document's in its last message (or the document).
-      move(r, 'claimed', isDoc(at) ? null : (st.head?.sha ?? null), {
+      move(r, 'claimed', isDoc(at) || !st.head?.sha ? null : because('candidate', { sha: st.head.sha }), {
         sha: st.head?.sha ?? null,
         lessons: JSON.stringify(
           lessonIds(isDoc(at) ? `${db.lastEvent(now.id, 'assistant_text')?.text ?? ''}\n${resultOf(at) ?? ''}` : msgs),
@@ -483,10 +482,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       })
       return step(r)
     }
-    if (!retryLeft(r, c) || halted(r.project)) return park(r, `defect: ${defect}`)
+    if (!retryLeft(r, c) || halted(r.project)) return park(r, because('defect', { text: defect }))
     if (await gated(r, s)) return
-    set(r, { attempts: r.attempts + 1, reason: `retry: ${defect}` })
-    log(r, r.state, r.state, `retry: ${defect}`)
+    const retry = said(because('retry', { text: defect }))
+    set(r, { attempts: r.attempts + 1, ...retry })
+    log(r, r.state, r.state, retry.reason)
     await send(
       r,
       s.id,
@@ -518,13 +518,13 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       if (direct) return hit ? park(r, hit) : mods().pr(r)
       // Only a clean tree is reviewed: HEAD then names its content, which a count of dirty paths never would. A
       // document is its own content: its tree may be anything.
-      if (st.dirty && !isDoc(r)) return park(r, `${st.dirty} uncommitted change(s) after the claim`)
+      if (st.dirty && !isDoc(r)) return park(r, because('dirty', { n: st.dirty }))
       move(r, 'reviewing', null, roundOf(r, c, st))
       viewsAt(r, 'accept')
       return again(r)
     }
     if (c!.check && !isDoc(r) && r.check_out === null) return check(r, c!.check)
-    if (!reviewerOrder(c, 'claude').length) return park(r, 'every [factory.reviewers] pool entry is off') // out ones wait; off ones never come back
+    if (!reviewerOrder(c, 'claude').length) return park(r, because('poolOff', {})) // out ones wait; off ones never come back
     const s = reviewerOf(r),
       v = verdictOf(r, r.round, r.seat)
     // On an out provider with another pool entry in: the seat's prompt goes to a new chat there (the old one idles
@@ -595,9 +595,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             () => null,
           )
         : null
-    if (out === null) return "could not list the branch's changed paths to check the protected ones"
+    if (out === null) return because('unlisted', {})
     const hit = out.split('\0').filter((f) => f && globs.some((g) => new Bun.Glob(g).match(f)))
-    return hit.length ? `protected paths changed: ${hit.join(', ')}` : null
+    return hit.length ? because('protected', { paths: hit.join(', ') }) : null
   }
   // The pool entry the item's current seat takes, its builder's family last; null: every entry not off is out.
   // fallback: the out agent it stands in for (fallbackOf).
@@ -630,7 +630,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   async function check(r: ItemRow, command: string) {
     const dir = db.workspace(r.workspace!)?.dir,
       { env, secrets } = settings.scriptEnv(r.project, true)
-    if (!dir) return park(r, 'the workspace is gone')
+    if (!dir) return park(r, because('workspaceGone', {}))
     const shell = settings.shell(r.project)
     const out = await runFile([shell, '-lc', command], { cwd: dir, env, timeoutMs: limits.factoryCheckMs })
     if (!still(r, 'reviewing')) return
@@ -640,7 +640,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       return again(r)
     }
     const how = out.code === null ? `timed out after ${limits.factoryCheckMs / 1000} s` : `exit ${out.code}`,
-      what = `check failed: ${how}`
+      what = because('checkFailed', { how })
     if (!retryLeft(r, config(r.project)!)) return park(r, what)
     const s = chat(r)
     if (!s) return gone(r)
@@ -715,7 +715,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const { failed, what } = o
     void mods().lessonFrom(
       r,
-      what,
+      whyText(what),
       `${failed.map((x) => `${x.id} ${x.text}: ${x.evidence || '(no evidence given)'}`).join('\n')}${v.notes.trim() ? `\nthe reviewer's notes: ${v.notes.trim()}` : ''}`,
       isDoc(r) ? null : { dir: db.workspace(r.workspace!)?.dir, args: ['diff', '--shortstat', `${r.base}...${v.sha}`] },
     )
@@ -743,7 +743,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     for (const r of store.ofReviewer(id)) {
       set(r, NO_REVIEWER)
-      if (r.state === 'reviewing') park(r, 'its reviewer chat was removed')
+      if (r.state === 'reviewing') park(r, because('reviewerRemoved', {}))
     }
     setTimeout(tick) // a wip place may be free
   }
@@ -887,9 +887,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   const outage = (r: ItemRow, id: SessionId, cost: number, f: Record<string, SQLQueryBindings> = {}) => {
     const err = acts.get(id)?.err
     if (!err || !OUTAGE.test(err)) return false
-    const reason = outageReason(err)
-    set(r, { ...f, ...paid(r, cost), wait_until: backoff(0, Date.now()), reason }) // till markOut sets the provider's
-    log(r, r.state, r.state, reason)
+    const why = said(because('outage', { err: err.slice(0, 300) }))
+    set(r, { ...f, ...paid(r, cost), wait_until: backoff(0, Date.now()), ...why }) // till markOut sets the provider's
+    log(r, r.state, r.state, why.reason)
     void markOut(id, r.project, err).catch(() => {})
     const over = overOf(r, config(r.project))
     if (over) park(r, over)
@@ -1009,7 +1009,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           : null,
       })
     if (s.status !== 'error' && s.status !== 'needs-approval') return
-    if (w && (s.status === 'error' ? !outage(w, s.id, 0) : pending.some(([, qs]) => !qs))) park(w, `chat ${s.status}`)
+    if (w && (s.status === 'error' ? !outage(w, s.id, 0) : pending.some(([, qs]) => !qs)))
+      park(w, because('chat', { status: s.status }))
     mods().onRoleSession(s)
     mods().onProductSession(s)
     // A reviewer failed at the provider: its unfinished turn is sent again to the same chat, once the wait is over.
@@ -1018,7 +1019,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       q
       && !(s.status === 'error' && !verdictOf(q, q.round, q.seat) && (q.wait_until || outage(q, s.id, 0, rewound(q))))
     )
-      park(q, `reviewer chat ${s.status}`)
+      park(q, because('reviewerChat', { status: s.status }))
   }
 
   // The watchdog's note on an item's running chat, past a threshold; null once it is not.
@@ -1039,10 +1040,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       const o = await outFor(s.agent, r.project, s.id)
       if (o) return void set(r, { wait_until: Math.max(o.until, Date.now() + 60_000) }) // not again each tick
       // Its own turn failed (outage's reason): told to carry on; one held before a send: judged as it would have been.
-      const why = outageOf(r.reason)
-      set(r, { wait_until: null, ...(why !== undefined && { reason: null }) })
-      if (why === undefined) return judgeNow(r)
-      await send(r, s.id, `duckdock factory: the provider was out (${why}). Carry on with the task.`)
+      const why = whyOf(r.why),
+        out = why?.code === 'outage' ? why.args.err : undefined
+      set(r, { wait_until: null, ...(out !== undefined && said(null)) })
+      if (out === undefined) return judgeNow(r)
+      await send(r, s.id, `duckdock factory: the provider was out (${out}). Carry on with the task.`)
     })
   // Queued items start while the host (its factory.wip) and their project (wip) have room, the projects in turn (after:
   // the last to get a place); claimed and reviewing ones step (after a halt, a restart).
@@ -1179,7 +1181,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         move(
           r,
           p.to,
-          'by the human',
+          because('by', { by: 'the human' }),
           p.to === 'queued'
             ? {
                 attempts: 0,
@@ -1225,7 +1227,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         const chats = [chat(r), reviewerOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => mods().roleOf(r, n))].filter(
           (s) => s && midTurn(s.status),
         )
-        move(r, 'waiting-human', 'stopped by the human', { wait_until: null }, { by: 'the human' })
+        move(r, 'waiting-human', because('stopped', {}), { wait_until: null }, { by: 'the human' })
         for (const s of chats) await sessions.interrupt({ session: s!.id })
         return view(must(r.project, r.key))
       },

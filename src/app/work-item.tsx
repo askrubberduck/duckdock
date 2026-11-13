@@ -14,6 +14,7 @@ import {
   runsOf,
   type Station,
   stationLabel as label,
+  whyLine,
 } from '../client/lane.ts'
 import { CRITERION_LOOK, REVIEW_ROLE, spent } from '../client/look.ts'
 import { chatMark, state, notifyError } from '../client/store.ts'
@@ -437,8 +438,8 @@ export function Item({
                     <span>{i.ask!.questions[0]?.text}</span>
                   ) : need === 'watch' ? (
                     <span>{i.watch}</span>
-                  ) : need === 'waiting' && i.reason ? (
-                    <span>{i.reason}</span>
+                  ) : need === 'waiting' && i.why ? (
+                    <span>{whyLine(i.why)}</span>
                   ) : null}
                 </AskCard>
               )}

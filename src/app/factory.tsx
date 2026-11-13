@@ -23,6 +23,7 @@ import {
   needsHuman,
   short,
   titleOf,
+  whyLine,
 } from '../client/lane.ts'
 import { providerOut } from '../client/look.ts'
 import { decisionModels } from '../client/models.ts'
@@ -140,7 +141,7 @@ export function Factory({
   // a ticket the line dropped by itself since the last read (done or canceled in its tracker): one line, 4 s
   const outside = (was: Result<'factory.list'> | undefined, r: Result<'factory.list'>) => {
     for (const i of r.items) {
-      const why = /^(done|canceled) outside/.exec(i.reason ?? '')?.[1]
+      const why = i.why?.code === 'outside' ? i.why.args.how : undefined
       const o = was?.items.find((x) => x.project === i.project && x.key === i.key)
       if (why && i.state === 'dropped' && o && o.state !== 'dropped')
         setToast({
@@ -362,7 +363,7 @@ export function Factory({
     if (i.state === 'pr' && x.f.cond === 'YOU' && acceptable(i, p.config))
       parts.push(
         <div key="merge">
-          <p>{t('factory.q.merge', { sha: short(i.sha!), wait: i.mergeWait ?? '' })}</p>
+          <p>{t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })}</p>
           <button
             className="sm primary"
             onClick={prim(call(x, 'factory.accept', { verdict: 'accept' }))}
@@ -425,7 +426,7 @@ export function Factory({
     return GATE.includes(i.state)
       ? t('factory.q.gate', { title: titleOf(i) })
       : i.state === 'pr' && acceptable(i, p.config)
-        ? t('factory.q.merge', { sha: short(i.sha!), wait: i.mergeWait ?? '' })
+        ? t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })
         : x.f.phase === 'RELEASE' && p.signoff
           ? t('factory.q.signoff', { tag: p.releases?.next ?? '', sha: short(p.signoff) })
           : i.asking?.to === 'human'
@@ -434,7 +435,7 @@ export function Factory({
               ? `${i.dispute.criterion}: ${i.dispute.text}`
               : i.state === 'delivered'
                 ? t('factory.q.accept', { title: titleOf(i) })
-                : (e?.why ?? i.reason ?? titleOf(i))
+                : (e?.why ?? (whyLine(i.why) || titleOf(i)))
   }
   const answer = (k: string) => ({ label: t('factory.you.open'), act: () => setOpen(k) })
   const yous: You[] = [

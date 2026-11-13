@@ -3,15 +3,21 @@ import { describe, expect, test } from 'bun:test'
 
 import { asProjectId, asSessionId } from '../ids.ts'
 import {
+  because,
   FACTORY_DEFAULTS,
   FACTORY_WATCH,
   rerank,
   reviewerOrder,
+  whyText,
   type FactoryState,
+  type FactoryWhy,
   type FactoryVerdict,
   type SessionId,
 } from '../protocol.ts'
 import type { Ticket, TicketView } from '../tickets.ts'
+
+// A why as hostd's text (null: none), as the item's reason and the log say it.
+const said = (w: FactoryWhy | null) => w && whyText(w)
 import {
   acceptorFor,
   actAfter,
@@ -118,14 +124,14 @@ describe('limits', () => {
     expect(fallbackOf(o, 0, [false, false, false], o[0]!)).toBeNull()
   })
   test('over: turns first, then dollars (strictly over), then the stall', () => {
-    expect(overOf(lim, null)).toBe('no factory settings (is the project file still trusted?)')
+    expect(said(overOf(lim, null))).toBe('no factory settings (is the project file still trusted?)')
     expect(overOf(lim, c)).toBeNull()
-    expect(overOf({ ...lim, turns: 30, cost_usd: 99 }, c)).toBe('30 turns')
+    expect(said(overOf({ ...lim, turns: 30, cost_usd: 99 }, c))).toBe('30 turns')
     expect(overOf({ ...lim, cost_usd: 10 }, c)).toBeNull()
-    expect(overOf({ ...lim, cost_usd: 10.01 }, c)).toBe('over $10')
+    expect(said(overOf({ ...lim, cost_usd: 10.01 }, c))).toBe('over $10')
     expect(overOf(lim, c, 2)).toBeNull()
-    expect(overOf(lim, c, 3)).toBe('3 turns without a file change')
-    expect(overOf({ ...lim, max_turns: 0 }, c)).toBe('0 turns') // a limit of 0 turns allows none
+    expect(said(overOf(lim, c, 3))).toBe('3 turns without a file change')
+    expect(said(overOf({ ...lim, max_turns: 0 }, c))).toBe('0 turns') // a limit of 0 turns allows none
   })
 })
 
@@ -280,22 +286,23 @@ describe('wip room', () => {
     auto: [{ from: 'agent' }, { from: 'tracker', maxUsd: 2, maxTurns: 5 }],
   })
   test('the first matching rule, under the week cap', () => {
+    const pass = (p: ReturnType<typeof autopassOf>) => ('why' in p ? whyText(p.why) : p)
     let reads = 0
     const spent = (n: number) => () => (reads++, n)
-    expect(autopassOf(null, 'tracker:Todo', false, spent(0))).toEqual({ why: 'no auto rule matches' })
-    expect(autopassOf(auto(), 'human', false, spent(0))).toEqual({ why: 'no auto rule matches' })
+    expect(pass(autopassOf(null, 'tracker:Todo', false, spent(0)))).toBe('no auto rule matches')
+    expect(pass(autopassOf(auto(), 'human', false, spent(0)))).toBe('no auto rule matches')
     expect(reads).toBe(0) // no rule: the week is not read
     expect(autopassOf(auto(), 'tracker:Todo', false, spent(18))).toEqual({
       rule: 2,
       auto: { from: 'tracker', maxUsd: 2, maxTurns: 5 },
     })
-    expect(autopassOf(auto(), 'tracker:Todo', false, spent(18.004))).toEqual({ why: 'week cap ($18 of $20)' })
-    expect(autopassOf(auto(), 'agent:FP-1', false, spent(10.5))).toEqual({ why: 'week cap ($10.5 of $20)' }) // the project's $10
-    expect(autopassOf(auto(), 'agent:FP-1', true, spent(0))).toEqual({ why: 'autopass paused' })
+    expect(pass(autopassOf(auto(), 'tracker:Todo', false, spent(18.004)))).toBe('week cap ($18 of $20)')
+    expect(pass(autopassOf(auto(), 'agent:FP-1', false, spent(10.5)))).toBe('week cap ($10.5 of $20)') // the project's $10
+    expect(pass(autopassOf(auto(), 'agent:FP-1', true, spent(0)))).toBe('autopass paused')
     reads = 0
     expect(autopassOf(auto(false), 'agent:FP-1', false, spent(1e9))).toMatchObject({ rule: 1 })
     expect(reads).toBe(0) // no cap: the week is not read
-    expect(autopassOf(auto(0), 'tracker:Todo', false, spent(0))).toEqual({ why: 'week cap ($0 of $0)' }) // 0: a cap, not none
+    expect(pass(autopassOf(auto(0), 'tracker:Todo', false, spent(0)))).toBe('week cap ($0 of $0)') // 0: a cap, not none
   })
 })
 
@@ -465,7 +472,7 @@ describe('claim and review', () => {
       clean = { head: { sha: SHA, subject: '', at: 0 }, dirty: 0 }
     expect(settleOf(code, verdict(true), { head: { sha: SHA2, subject: '', at: 0 }, dirty: 0 })).toEqual({
       to: 'park',
-      reason: 'worktree changed during review',
+      reason: because('worktreeMoved', {}),
     })
     expect(settleOf(code, verdict(true), { head: { sha: SHA, subject: '', at: 0 }, dirty: 1 })).toMatchObject({
       to: 'park',
@@ -476,7 +483,7 @@ describe('claim and review', () => {
     })
     expect(settleOf(doc, verdict(false, null), { dirty: 0 })).toMatchObject({
       to: 'fail',
-      what: 'review failed: c2, c3',
+      what: because('reviewFailed', { ids: 'c2, c3' }),
     })
     const f = settleOf(code, verdict(false), clean)
     expect(f.to === 'fail' && f.failed.map((x) => x.id)).toEqual(['c2', 'c3'])
@@ -490,14 +497,14 @@ describe('claim and review', () => {
     expect(reviewNext(at(1, 1), false, sent(true))).toEqual({ to: 'send', text: 'remind' })
     expect(reviewNext(at(1, 1), false, sent(false))).toEqual({ to: 'send', text: 'brief' }) // a new chat (a fallback's)
     expect(reviewNext(at(1, 1), true, sent(true))).toEqual({ to: 'settle' })
-    expect(reviewNext(at(2, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the reviewer gave no verdict' })
-    expect(reviewNext(at(1, 2), false, sent(true))).toEqual({ to: 'park', reason: 'the reviewer gave no verdict' }) // its second turn ended, then a restart
+    expect(reviewNext(at(2, 2), false, sent(true))).toEqual({ to: 'park', reason: because('noVerdict', {}) })
+    expect(reviewNext(at(1, 2), false, sent(true))).toEqual({ to: 'park', reason: because('noVerdict', {}) }) // its second turn ended, then a restart
     // a restart cut its turn short: it counts as one; its verdict settles, only its cost unknown
     expect(reviewNext(at(1, 0), true, sent(true))).toEqual({ to: 'settle', cut: true })
     expect(reviewNext(at(1, 0), false, sent(true))).toEqual({ to: 'send', text: 'remind', cut: true })
     expect(reviewNext(at(2, 1), false, sent(true))).toEqual({
       to: 'park',
-      reason: 'the reviewer gave no verdict',
+      reason: because('noVerdict', {}),
       cut: true,
     })
   })
@@ -514,9 +521,9 @@ describe('held window', () => {
   const commit = (hash: string, s: number, body: string) => `${hash} ${s}\n${body}\n\0`
   test('escaped by a revert inside the window, kept once it is over', () => {
     const inside = commit('r1', merged / 1000 + 60, `This reverts commit ${SHA}.`)
-    expect(heldOf(r, inside, until, merged)).toEqual({ to: 'escaped', reason: 'revert r1' })
+    expect(heldOf(r, inside, until, merged)).toEqual({ to: 'escaped', reason: because('revert', { sha: 'r1' }) })
     const merge = commit('r2', until / 1000, `This reverts commit ${SHA}, reversing\nchanges made to x.`)
-    expect(heldOf(r, merge, until, merged)).toEqual({ to: 'escaped', reason: 'revert r2' }) // its last second counts
+    expect(heldOf(r, merge, until, merged)).toEqual({ to: 'escaped', reason: because('revert', { sha: 'r2' }) }) // its last second counts
     expect(heldOf(r, commit('r3', merged / 1000 - 1, `This reverts commit ${SHA}.`), until, merged)).toBeNull() // before the merge
     expect(heldOf(r, commit('r4', until / 1000 + 1, `This reverts commit ${SHA}.`), until, until + 1)).toEqual({
       to: 'kept',
@@ -538,31 +545,29 @@ describe('release', () => {
   const cand = SHA,
     rel = { test: 'bun test', signoff: true, recipe: 'release.sh' }
   test('R2, then a recorded cut', () => {
-    const cut = { sha: cand, out: 'recipe running on x' }
-    expect(releaseHeldOf({}, cand, ['ENG-1', 'ENG-2'])).toBe('waits for R2 (ENG-1 escaped, ENG-2 escaped: settle it)')
-    expect(releaseHeldOf({ cut }, cand, ['ENG-1'])).toBe('waits for R2 (ENG-1 escaped: settle it)') // R2 wins
-    expect(releaseHeldOf({ cut }, cand, [])).toBe('recipe running on x')
+    const cut = { sha: cand, out: because('recipeRunning', { sha: 'x' }) }
+    expect(said(releaseHeldOf({}, cand, ['ENG-1', 'ENG-2']))).toBe(
+      'waits for R2 (ENG-1 escaped, ENG-2 escaped: settle it)',
+    )
+    expect(said(releaseHeldOf({ cut }, cand, ['ENG-1']))).toBe('waits for R2 (ENG-1 escaped: settle it)') // R2 wins
+    expect(said(releaseHeldOf({ cut }, cand, []))).toBe('recipe running on x')
     expect(releaseHeldOf({ cut: { ...cut, sha: SHA2 } }, cand, [])).toBeNull() // another candidate's
   })
   test('R4, the test, R5, ready, the recipe', () => {
-    expect(releaseNext({ ...rel, test: undefined }, {}, cand)).toEqual({
-      wait: 'waits for R4 (no test in [factory.release])',
-    })
+    const wait = (n: ReturnType<typeof releaseNext>) => ('wait' in n ? whyText(n.wait) : n)
+    expect(wait(releaseNext({ ...rel, test: undefined }, {}, cand))).toBe('waits for R4 (no test in [factory.release])')
     expect(releaseNext(rel, { tested: { sha: SHA2, why: null } }, cand)).toEqual({ act: 'test' }) // another candidate's
-    expect(releaseNext(rel, { tested: { sha: cand, why: 'R4 (test failed)' } }, cand)).toEqual({
-      wait: 'waits for R4 (test failed)',
-    })
+    const failed = because('R4', { sha: 'aaaaaaaaaaaa', how: 'exit 1' })
+    expect(wait(releaseNext(rel, { tested: { sha: cand, why: failed } }, cand))).toBe(
+      'waits for R4 (test failed on aaaaaaaaaaaa: exit 1)',
+    )
     const tested = { sha: cand, why: null }
-    expect(releaseNext(rel, { tested }, cand)).toEqual({
-      wait: "waits for R5 (the human's sign-off on aaaaaaaaaaaa)",
-    })
+    expect(wait(releaseNext(rel, { tested }, cand))).toBe("waits for R5 (the human's sign-off on aaaaaaaaaaaa)")
     expect(releaseNext(rel, { tested, signed: 'aaaaaaa' }, cand)).toEqual({ act: 'recipe' }) // a prefix signs
-    expect(releaseNext(rel, { tested, signed: 'b' }, cand)).toMatchObject({
-      wait: expect.stringMatching(/^waits for R5/),
-    })
-    expect(releaseNext({ ...rel, signoff: false, recipe: undefined }, { tested }, cand)).toEqual({
-      wait: 'ready at aaaaaaaaaaaa',
-    })
+    expect(releaseNext(rel, { tested, signed: 'b' }, cand)).toMatchObject({ wait: { code: 'R5' } })
+    expect(wait(releaseNext({ ...rel, signoff: false, recipe: undefined }, { tested }, cand))).toBe(
+      'ready at aaaaaaaaaaaa',
+    )
   })
   test('the next tag: the last number +1', () => {
     expect([nextTag('v0.4.12'), nextTag('1.2'), nextTag('v1.0.0-rc1'), nextTag(null)]).toEqual([
@@ -578,18 +583,24 @@ describe('merge facts', () => {
   const pass = { pass: true, sha: SHA },
     ok = [{ state: 'pass' }]
   test('M1, M2, M3 in order', () => {
-    expect(mergeFirstWait(null, pass, SHA, ok)).toBe('M1 (no reviewer pass on every criterion at ?)')
-    expect(mergeFirstWait(SHA, { pass: true, sha: SHA2 }, SHA, ok)).toBe(
-      'M1 (no reviewer pass on every criterion at aaaaaaaaaaaa)',
+    expect(said(mergeFirstWait(null, pass, SHA, ok))).toBe('waits for M1 (no reviewer pass on every criterion at ?)')
+    expect(said(mergeFirstWait(SHA, { pass: true, sha: SHA2 }, SHA, ok))).toBe(
+      'waits for M1 (no reviewer pass on every criterion at aaaaaaaaaaaa)',
     )
-    expect(mergeFirstWait(SHA, pass, SHA2, ok)).toBe('M2 (the PR head is bbbbbbbbbbbb, not aaaaaaaaaaaa)')
-    expect(mergeFirstWait(SHA, pass, undefined, ok)).toBe('M2 (the PR head is unknown, not aaaaaaaaaaaa)')
-    expect(mergeFirstWait(SHA, pass, SHA, [])).toBe('M3 (CI: no checks on aaaaaaaaaaaa yet)')
-    expect(mergeFirstWait(SHA, pass, SHA, [{ state: 'fail' }, { state: 'pending' }, { state: 'pending' }])).toBe(
-      'M3 (CI: 1 failing, 2 pending on aaaaaaaaaaaa)',
+    expect(said(mergeFirstWait(SHA, pass, SHA2, ok))).toBe(
+      'waits for M2 (the PR head is bbbbbbbbbbbb, not aaaaaaaaaaaa)',
     )
-    expect(mergeFirstWait(SHA, pass, SHA, [{ state: 'pending' }])).toBe('M3 (CI: 1 pending on aaaaaaaaaaaa)')
-    expect(mergeFirstWait(SHA, pass, SHA, ok)).toBeNull()
+    expect(said(mergeFirstWait(SHA, pass, undefined, ok))).toBe(
+      'waits for M2 (the PR head is unknown, not aaaaaaaaaaaa)',
+    )
+    expect(said(mergeFirstWait(SHA, pass, SHA, []))).toBe('waits for M3 (CI: no checks on aaaaaaaaaaaa yet)')
+    expect(said(mergeFirstWait(SHA, pass, SHA, [{ state: 'fail' }, { state: 'pending' }, { state: 'pending' }]))).toBe(
+      'waits for M3 (CI: 1 failing, 2 pending on aaaaaaaaaaaa)',
+    )
+    expect(said(mergeFirstWait(SHA, pass, SHA, [{ state: 'pending' }]))).toBe(
+      'waits for M3 (CI: 1 pending on aaaaaaaaaaaa)',
+    )
+    expect(said(mergeFirstWait(SHA, pass, SHA, ok))).toBeNull()
   })
 })
 
@@ -683,12 +694,13 @@ describe('the gate read', () => {
     expect(blockerWhy('ENG-9', undefined, null)).toBeNull() // done or canceled
     // closed or dropped by hand: its ticket done clears it, open needs the human, a tracker failure waits
     for (const s of ['closed', 'dropped', 'escaped'] as const) expect(blockerWhy('ENG-1', b(s))).toBe('ticket')
-    expect(blockerWhy('ENG-1', b('closed'), 'Todo in the tracker')).toEqual({
-      dead: 'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker, then queue this again',
-    })
-    expect(blockerWhy('ENG-2', b('dropped'), 'Todo in the tracker')).toEqual({
-      dead: 'blocker ENG-2 dropped: mark ENG-2 done or drop the link in the tracker, then queue this again',
-    })
+    const dead = (w: ReturnType<typeof blockerWhy>) => (w && typeof w === 'object' && 'dead' in w ? whyText(w.dead) : w)
+    expect(dead(blockerWhy('ENG-1', b('closed'), 'Todo in the tracker'))).toBe(
+      'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker, then queue this again',
+    )
+    expect(dead(blockerWhy('ENG-2', b('dropped'), 'Todo in the tracker'))).toBe(
+      'blocker ENG-2 dropped: mark ENG-2 done or drop the link in the tracker, then queue this again',
+    )
     expect(blockerWhy('ENG-2', b('dropped'), null)).toBeNull()
     expect(blockerWhy('ENG-2', b('dropped'), 'tracker: linear: 503')).toEqual({ wait: 'tracker: linear: 503' })
     // on the line: not landed waits by its state; a landed document clears; landed code by its SHA in the base
@@ -729,6 +741,7 @@ describe('status', () => {
       merged: null,
       runs: [],
       fast: [],
+      why: null,
       ...f,
       r: { ...base, ...f.r },
     })
@@ -754,10 +767,11 @@ describe('status', () => {
     ])
   })
   test('unready only for a proposal', () => {
-    expect(unready({ state: 'proposed', reason: 'not ready: kind: add one' })).toBe('not ready: kind: add one')
-    expect(unready({ state: 'proposed', reason: 'clarify: J2' })).toBe('not ready: clarify: J2')
-    expect(unready({ state: 'proposed', reason: 'tracker status Todo' })).toBeNull()
-    expect(unready({ state: 'queued', reason: 'not ready: x' })).toBeNull()
+    const of = (state: FactoryState, w: FactoryWhy) => unready({ state, reason: whyText(w) }, w)
+    expect(of('proposed', because('notReady', { fact: 'kind', text: 'add one' }))).toBe('not ready: kind: add one')
+    expect(of('proposed', because('clarify', { note: 'J2' }))).toBe('not ready: clarify: J2')
+    expect(of('proposed', because('other', { text: 'tracker status Todo' }))).toBeNull()
+    expect(of('queued', because('notReady', { fact: 'x', text: 'y' }))).toBeNull()
   })
   test('the plain lines', () => {
     expect(text({})).toBe(

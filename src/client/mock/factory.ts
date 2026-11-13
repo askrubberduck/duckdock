@@ -3,8 +3,10 @@
 import { classIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import {
+  because,
   canMove,
   queueOf,
+  whyText,
   mergeQueueOf,
   type PlaceNote,
   type Result,
@@ -23,6 +25,7 @@ import {
   RUNNING,
 } from '../../protocol.ts'
 import type {
+  FactoryWhy,
   FactoryAdmission,
   FactoryDecision,
   FactoryEvent,
@@ -44,6 +47,8 @@ import type { Ctx, Deps, Handlers } from './index.ts'
 import { mockOut } from './seed.ts'
 import { mockView } from './tickets.ts'
 
+const HUMAN = because('by', { by: 'the human' })
+
 export function createFactory(cx: Deps, mods: () => Ctx) {
   const { H } = cx
   const fItems: FactoryItem[] = [],
@@ -57,8 +62,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   // [factory.release]: the candidate (origin's main head) waiting for the human's sign-off (R5); signed: no longer offered.
   const fCandidate = 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19'
   let fSigned = false
-  const fMove = (i: FactoryItem, to: FactoryState, reason: string | null, by: string | null = null) => {
+  const fMove = (i: FactoryItem, to: FactoryState, why: FactoryWhy | null, by: string | null = null) => {
     if (!canMove(i.state, to)) throw new Error(`factory item ${i.key} cannot go from ${i.state} to ${to}`)
+    const reason = why && whyText(why)
     fLog.push({
       project: i.project,
       key: i.key,
@@ -70,7 +76,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       by,
       p: null,
     })
-    Object.assign(i, { state: to, reason, updatedAt: Date.now() })
+    Object.assign(i, { state: to, reason, why, updatedAt: Date.now() })
   }
   {
     const at = Date.now() - 40 * 60_000,
@@ -124,17 +130,17 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         ],
         turns: 6,
         costUsd: 1.84,
-        reason: 'https://github.com/me/demo/pull/48',
+        why: because('pr', { url: 'https://github.com/me/demo/pull/48', n: '48' }),
         sha: '7c41d0e2a9b85f3361c0e4d7a2b9f8e1c5d3a604',
         signed: null,
-        mergeWait: "waits for M6 (the human's accept on 7c41d0e2a9b8)",
+        mergeWhy: because('M6', { sha: '7c41d0e2a9b8' }),
       }),
       item('ENG-161', 'waiting-human', {
         workspace: asWorkspaceId('w-eng-161'),
         turns: 12,
         costUsd: 3.1,
         attempts: 2,
-        reason: 'no commits after 2 retries',
+        why: because('defect', { text: 'no commits on the branch' }),
         reviewer: asSessionId('b004'),
         reviewerAgent: 'codex',
         verdict: verdict(2, false),
@@ -144,9 +150,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         turns: 9,
         costUsd: 2.4,
         run: 2,
-        reason: '3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6',
+        why: because('landed', { sha: '3f2a9c1e7b5d4f60a8c2e9d1b3f5a7c9e0d2b4f6' }),
         heldUntil: at + 7 * 86_400_000,
-        releaseWait: `waits for R5 (the human's sign-off on ${fCandidate.slice(0, 12)})`,
+        releaseWhy: because('R5', { sha: fCandidate.slice(0, 12) }),
       }),
       item('ENG-163', 'working', {
         turns: 3,
@@ -164,15 +170,20 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ],
         },
       }),
-      item('ENG-157', 'kept', { turns: 5, costUsd: 1.2, reason: null, release: 'v0.4.12' }),
+      item('ENG-157', 'kept', { turns: 5, costUsd: 1.2, release: 'v0.4.12' }),
       // reverted in its window: it blocks the release (R2) till settled
-      item('ENG-159', 'escaped', { turns: 4, costUsd: 0.9, reason: 'reverted in 5d1e0a9c', unsettled: true }),
+      item('ENG-159', 'escaped', {
+        turns: 4,
+        costUsd: 0.9,
+        why: because('revert', { sha: '5d1e0a9c' }),
+        unsettled: true,
+      }),
       // the gate: a builder's proposal, untrusted text for the human to read
       item('FP-1', 'proposed', {
         views: [{ name: 'floorplan', state: 'building', stage: 'gate' }],
         source: 'agent',
         spawnedFrom: 'ENG-163',
-        reason: 'no auto rule matches',
+        why: because('noRule', {}),
         prompt:
           'Extract the session store\n\nThe /login fix needs the session store out of the router first.\n\nAcceptance criteria:\n- the router no longer reads cookies',
       }),
@@ -187,7 +198,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           '## Findings\n\n- The session lookup runs **twice** per request (`router.ts`).\n- p95 login: 840 ms, of it 610 ms in the lookup.\n\n## Recommendation\n\nCache the lookup per request.',
       }),
       // a dependent: queued till its blocker's commit is in main
-      item('ENG-165', 'queued', { blockedBy: ['ENG-160'], blocked: true, reason: 'waits for ENG-160 (pr)' }),
+      item('ENG-165', 'queued', {
+        blockedBy: ['ENG-160'],
+        blocked: true,
+        why: because('blockers', { keys: 'ENG-160 (pr)' }),
+      }),
       // a builder's question to the human (factory.ask), its role having given no answer; its builder: chat f00e (the
       // chat's ticket lane: pin, task card, the answer)
       item('ENG-166', 'working', {
@@ -231,7 +246,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         acceptedBy: 'role:architect',
         report: true,
         heldUntil: at + 7 * 86_400_000,
-        reason: 'accepted by role:architect: covers the migration',
+        why: because('acceptedNote', { by: 'role:architect', note: 'covers the migration' }),
         prompt: 'ENG-168: plan the v2 export',
         result: '## Plan\n\n1. Add the v2 writer beside v1.\n2. Switch the default after a release.',
       }),
@@ -239,13 +254,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       item('FP-2', 'proposed', {
         source: 'agent',
         spawnedFrom: 'ENG-163',
-        reason: 'product suggests go',
+        why: because('product', { text: 'suggests go' }),
         prompt: 'Extract the cookie parser\n\nThe store needs it as a module.',
       }),
       item('FP-3', 'proposed', {
         source: 'agent',
         spawnedFrom: 'ENG-166',
-        reason: 'product go blocked by the watch (journal): a dupe',
+        why: because('product', { text: 'go blocked by the watch (journal): a dupe' }),
         prompt: 'Cache the session lookup\n\nLogins look up the session twice.',
       }),
       // its second review under way; the first one's verdict stands meanwhile
@@ -285,7 +300,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       })
     // hostd's journal of what the demo starts with: its merge waits (setWait's notes), the candidate and its wait (cut)
     for (const i of fItems)
-      if (i.mergeWait)
+      if (i.mergeWhy)
         fLog.push({
           project: i.project,
           key: i.key,
@@ -293,7 +308,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           ts: at,
           from: 'pr',
           to: 'pr',
-          reason: i.mergeWait,
+          reason: whyText(i.mergeWhy),
           by: null,
           p: null,
         })
@@ -660,7 +675,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }
       const old = fItems.find((i) => i.key === p.key)
       // at the gate: the human's go (hostd's put, gated)
-      if (old && GATE.includes(old.state)) return (fMove(old, 'queued', 'by the human', 'the human'), place(old))
+      if (old && GATE.includes(old.state)) return (fMove(old, 'queued', HUMAN, 'the human'), place(old))
       if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
       if (old?.report)
         throw new Error(
@@ -698,14 +713,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
       if (!i || !(i.state === 'waiting-human' || (i.state === 'pr' && p.to === 'dropped')))
         throw new Error(`${p.key} is not waiting for you`)
-      if (p.to === 'pr') fMove(i, p.to, 'https://github.com/me/demo/pull/49')
-      else fMove(i, p.to, 'by the human', 'the human')
+      if (p.to === 'pr') fMove(i, p.to, because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
+      else fMove(i, p.to, HUMAN, 'the human')
       return i
     },
     'factory.stop': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
       if (!i || !RUNNING.includes(i.state)) throw new Error(`${p.key} is not running`)
-      fMove(i, 'waiting-human', 'stopped by the human', 'the human')
+      fMove(i, 'waiting-human', because('stopped', {}), 'the human')
       return Object.assign(i, { ask: null })
     },
     // ENG-160's PR: two review rounds, the first's findings fixed but one; none for the rest (no PR this run)
@@ -749,7 +764,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         throw new Error(
           `${p.key} is ${!i ? 'not on the line' : HELD.includes(i.state) ? 'past its held window' : i.state}; only a merged run or a document a role accepted, in its held window, escapes`,
         )
-      fMove(i, 'escaped', p.reason, 'the human')
+      fMove(i, 'escaped', because('other', { text: p.reason }), 'the human')
       return i
     },
     'factory.release_signoff': (host, p) => {
@@ -766,7 +781,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (cand) {
         fSigned = true
         for (const i of fItems)
-          if (i.releaseWait?.startsWith('waits for R5')) i.releaseWait = `ready at ${fCandidate.slice(0, 12)}`
+          if (i.releaseWhy?.code === 'R5') i.releaseWhy = because('releaseReady', { sha: fCandidate.slice(0, 12) })
       }
       return {}
     },
@@ -881,7 +896,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (!d) throw new Error(`decision ${p.decision} waits for no confirmation`)
       const i = fItems.find((x) => x.project === d.project && x.key === d.key)
       if (p.ok && i && d.subject === 'gate' && d.verdict === 'go' && GATE.includes(i.state))
-        fMove(i, 'queued', `by the human (${d.by}): ${d.reason}`, 'the human')
+        fMove(i, 'queued', because('byNote', { by: `the human (${d.by})`, note: d.reason ?? '' }), 'the human')
       return Object.assign(d, { outcome: p.ok ? 'confirmed' : 'rejected', pending: false, updatedAt: Date.now() })
     },
     'factory.decisions': (host, p) => {
@@ -985,14 +1000,20 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           by: 'the human',
           p: null,
         })
-        return Object.assign(i, { signed: i.sha, mergeWait: null })
+        return Object.assign(i, { signed: i.sha, mergeWhy: null })
       }
       if (i?.state !== 'delivered') throw new Error(`${p.key} is not delivered`)
       const note = p.note?.trim()
       if (p.verdict === 'accept')
-        (fMove(i, 'accepted', note ? `by the human: ${note}` : 'by the human', 'the human'), (i.acceptedBy = 'human'))
+        (fMove(i, 'accepted', note ? because('byNote', { by: 'the human', note }) : HUMAN, 'the human'),
+          (i.acceptedBy = 'human'))
       else {
-        fMove(i, 'working', note ? `rejected: ${note}` : 'rejected by the human', 'the human')
+        fMove(
+          i,
+          'working',
+          because(note ? 'rejectedNote' : 'rejected', { by: 'the human', note: note ?? '' }),
+          'the human',
+        )
         i.attempts++
       }
       return i
@@ -1037,7 +1058,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           by: 'the human',
           p: null,
         })
-        return Object.assign(i, { reason: `clarify: ${note}` })
+        return Object.assign(i, { reason: `clarify: ${note}`, why: because('clarify', { note }) })
       }
       if ((p.kind || p.blockedBy) && !i.key.startsWith('FP-'))
         throw new Error(`${i.key}'s kind and blockers are its ticket's: edit the ticket`)
@@ -1073,13 +1094,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           by: 'the human',
           p: null,
         })
-        if (i.state === 'proposed') fMove(i, 'deferred', `after ${key}`, 'the human')
+        if (i.state === 'proposed') fMove(i, 'deferred', because('after', { key }), 'the human')
         return i
       }
       fMove(
         i,
         p.verdict === 'go' ? 'queued' : p.verdict === 'defer' ? 'deferred' : 'dropped',
-        note || 'by the human',
+        note ? because('other', { text: note }) : HUMAN,
         'the human',
       )
       if (p.verdict === 'go' && p.blockedBy?.length) Object.assign(i, { blockedBy: p.blockedBy, blocked: true })

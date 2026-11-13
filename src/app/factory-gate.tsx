@@ -3,7 +3,7 @@
 // and the human's verdict on it.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { classNames } from '../client/lane.ts'
+import { classNames, whyLine } from '../client/lane.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { kindName, t } from '../i18n/index.ts'
 import type { FactoryItem, FactoryKind } from '../protocol.ts'
@@ -150,8 +150,8 @@ export const gateForm = (
     <div className="fac-gr">
       <div>
         <span className="fac-lab">{t('factory.whyHere')}</span>
-        <div>{g.i.writes ? [...new Set(g.i.writes.map((w) => w.why))].join('; ') : (g.i.reason ?? '—')}</div>
-        {g.i.writes && g.i.reason && <div className="dim small">{g.i.reason}</div>}
+        <div>{g.i.writes ? [...new Set(g.i.writes.map((w) => w.why))].join('; ') : whyLine(g.i.why) || '—'}</div>
+        {g.i.writes && g.i.why && <div className="dim small">{whyLine(g.i.why)}</div>}
       </div>
       {g.i.writes && <div className="dim small">{t('factory.writes.after')}</div>}
       {g.i.spawnedFrom && (

@@ -1,7 +1,7 @@
 import { asProjectId } from '../ids.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
 // working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
-import type { FactoryItem, FactoryLog, FactoryState, ProjectId } from '../protocol.ts'
+import { whyText, type FactoryItem, type FactoryLog, type FactoryState, type ProjectId } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
 
 const T0 = Date.UTC(2026, 10, 3, 11, 0)
@@ -102,7 +102,8 @@ export const factoryItem = (
   agent: null,
   reviewerAgent: null,
   fallback: null,
-  reason: null,
+  reason: o.why ? whyText(o.why) : null, // the text hostd writes beside it
+  why: null,
   run: 1,
   watch: null,
   ask: null,

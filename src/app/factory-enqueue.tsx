@@ -2,6 +2,7 @@
 // Put a ticket on the gate: the enqueue form and its readiness card (factory.ready), and a write batch's rows.
 import { useEffect, useRef, useState } from 'react'
 
+import { whyLine } from '../client/lane.ts'
 import { briefParts, factMark, factText, fixesOf, fixLine, judgmentText, lineTags, position } from '../client/ready.ts'
 import { state, msg } from '../client/store.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
@@ -73,7 +74,7 @@ export function EnqueueForm({
         await client
           .call(o!.h, 'factory.enqueue', { project: o!.p.id, key: r.key, ...(model.trim() && { model: model.trim() }) })
           .then(
-            (x) => x.items.forEach((i) => i.notReady && failed.push(`${i.key}: ${i.reason}`)),
+            (x) => x.items.forEach((i) => i.notReady && failed.push(`${i.key}: ${whyLine(i.why)}`)),
             (e) => failed.push(`${r.key}: ${msg(e)}`),
           )
       if (asked.current === at) await check()

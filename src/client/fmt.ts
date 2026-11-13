@@ -3,15 +3,15 @@
 // object>; none while it runs normally. DETAIL is one "name value" fact, never a sentence. The words are board codes,
 // not translated; phrases (the YOU strip's question, the history) are the screens' own, through i18n.
 import {
+  factOf,
   type FactoryDecision,
   type FactoryItem,
   type FactoryReleases,
   type FactorySettings,
   type FactoryState,
   type ProviderOut,
-  RECIPE_RUNNING,
 } from '../protocol.ts'
-import { decidingOf, heldWindow, needOf, openBlockers, prOf, queueIn, roleName, stagesOf } from './lane.ts'
+import { decidingOf, heldWindow, needOf, openBlockers, prOfItem, queueIn, roleName, stagesOf } from './lane.ts'
 
 export const PHASES = [
   'BACKLOG',
@@ -89,7 +89,7 @@ const phaseOf = (i: FactoryItem, c?: FactorySettings): Phase =>
     ? c?.merge
       ? 'MERGE'
       : 'REVIEW'
-    : (i.state === 'merged' || i.state === 'kept') && i.releaseWait && !i.release
+    : (i.state === 'merged' || i.state === 'kept') && i.releaseWhy && !i.release
       ? 'RELEASE'
       : i.state === 'waiting-human' && i.verdict && !i.verdict.pass
         ? 'INSPECT' // its review failed past its retries
@@ -112,10 +112,8 @@ const clock = (ts: number) => {
   const d = new Date(ts)
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
-// The fact a merge or release wait names (hostd's "waits for M3 (...)").
-const factOf = (w?: string | null) => /^waits for ([MR]\d)\b/.exec(w ?? '')?.[1]
 const prN = (i: FactoryItem) => {
-  const n = prOf(i.reason)?.n
+  const n = prOfItem(i)?.n
   return n ? `#${n}` : 'PR'
 }
 
@@ -140,9 +138,9 @@ function youOf(i: FactoryItem, x: FmtCtx): string | null {
   const deciding = decidingOf(stagesOf(x.decisions ?? [], i))
   if (deciding === 'you') return 'confirm'
   if (i.state === 'proposed' && !deciding && !i.notReady) return 'put on line?' // not ready: its author's
-  if (i.state === 'pr' && /^M[56]$/.test(factOf(i.mergeWait) ?? '') && i.sha && i.signed !== i.sha)
-    return `merge ${prN(i)}?`
-  if (factOf(i.releaseWait) === 'R5' && x.signoff) return `sign off ${x.release?.next ?? 'release'}`
+  const m = factOf(i.mergeWhy)
+  if (i.state === 'pr' && (m === 'M5' || m === 'M6') && i.sha && i.signed !== i.sha) return `merge ${prN(i)}?`
+  if (factOf(i.releaseWhy) === 'R5' && x.signoff) return `sign off ${x.release?.next ?? 'release'}`
   return null
 }
 
@@ -150,7 +148,7 @@ function youOf(i: FactoryItem, x: FmtCtx): string | null {
 function waitOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: string; detail: string } | null {
   if (i.busy) return { obj: 'GitHub', detail: 'to PR' }
   // its ticket unreadable: the tracker's, read again at its retry (not its agent's)
-  if (i.reason?.startsWith('ticket unreadable'))
+  if (i.why?.code === 'unreadable')
     return {
       obj: 'tracker',
       detail: i.waitUntil && i.waitUntil > now ? `retry ${clock(i.waitUntil)}` : 'ticket unreadable',
@@ -174,35 +172,36 @@ function waitOf(i: FactoryItem, x: FmtCtx, phase: Phase, now: number): { obj: st
     return { obj: open[0] ?? 'blocker', detail: `blockers ${open.length}` }
   }
   if (i.notReady || phase === 'BACKLOG') {
-    const fact = /^(?:ticket )?not ready: ([\w-]+)/.exec(i.reason ?? '')?.[1]
+    const fact = i.why?.code === 'notReady' ? i.why.args.fact : undefined
     return { obj: 'author', detail: fact ? `${fact} not ready` : 'not ready' }
   }
   if (i.state === 'pr') {
-    const w = i.mergeWait ?? '',
+    const w = i.mergeWhy,
+      a = w?.args ?? {},
       f = factOf(w)
     if (f === 'M1') return { obj: 'review', detail: 'M1 verdict' }
     if (f === 'M2') return { obj: 'GitHub', detail: 'M2 head' }
-    if (f === 'M3') {
-      const n = /(\d+) pending/.exec(w)?.[1],
-        bad = /(\d+) failing/.exec(w)?.[1]
-      return { obj: 'CI', detail: bad ? `M3 ${bad} failing` : n ? `M3 ${n} left` : 'M3 CI' }
-    }
-    if (f === 'M4') return { obj: 'review', detail: `M4 ${/(\d+) unresolved/.exec(w)?.[1] ?? 'changes'}` }
+    if (f === 'M3')
+      return {
+        obj: 'CI',
+        detail: a.failing ? `M3 ${a.failing} failing` : a.pending ? `M3 ${a.pending} left` : 'M3 CI',
+      }
+    if (f === 'M4') return { obj: 'review', detail: `M4 ${w?.code === 'M4' ? a.n : 'changes'}` }
     if (f === 'M7' || f === 'M8') return { obj: 'tracker', detail: f === 'M7' ? 'M7 ticket' : 'M8 canceled' }
-    if (f === 'M9') return { obj: 'GitHub', detail: `M9 ${/GitHub: (\w+)/.exec(w)?.[1] ?? 'mergeable'}` }
-    if (/^(waits|failed):/.test(w)) return { obj: 'GitHub', detail: 'gh error' }
+    if (f === 'M9') return { obj: 'GitHub', detail: `M9 ${a.state}` }
+    if (w?.code === 'ghWait' || w?.code === 'ghFailed') return { obj: 'GitHub', detail: 'gh error' }
     if (!x.config?.merge) return { obj: 'review', detail: prN(i) }
     const at = x.mergeQueue?.indexOf(i.key) ?? -1
     if (at > 0) return { obj: 'merge queue', detail: `#${at + 1} in queue` }
   }
   if (phase === 'RELEASE') {
-    const w = i.releaseWait ?? '',
+    const w = i.releaseWhy,
       f = factOf(w)
-    if (f === 'R2') return { obj: /\((\S+) escaped/.exec(w)?.[1] ?? 'settle', detail: 'R2 settle' }
+    if (w?.code === 'R2') return { obj: String(w.args.key), detail: 'R2 settle' }
     if (f === 'R3') return { obj: 'git', detail: 'R3 tree' }
-    if (f === 'R4') return { obj: 'release test', detail: /test failed/.test(w) ? 'R4 failed' : 'R4 test' }
+    if (f === 'R4') return { obj: 'release test', detail: w?.code === 'R4' ? 'R4 failed' : 'R4 test' }
     if (f === 'R5') return { obj: 'sign-off', detail: `R5 ${x.release?.next ?? 'release'}` }
-    if (/no version tag/.test(w)) return { obj: 'git', detail: 'no tag' }
+    if (w?.code === 'noTag') return { obj: 'git', detail: 'no tag' }
   }
   return null
 }
@@ -212,7 +211,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
     phase = phaseOf(i, x.config),
     tag = x.release?.next ?? 'release'
   if (phase === 'FAILED') return { phase, cond: 'FAIL', detail: i.state === 'escaped' ? 'reverted' : 'PR closed' }
-  if (phase === 'RELEASE' && i.releaseWait?.startsWith('recipe failed'))
+  if (phase === 'RELEASE' && i.releaseWhy?.code === 'recipeFailed')
     return { phase, cond: 'FAIL', detail: 'recipe failed' }
   const you = youOf(i, x)
   if (you) return { phase, cond: 'YOU', detail: you }
@@ -236,7 +235,7 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
   const detail = (() => {
     switch (phase) {
       case 'GATE':
-        return /^after FP-\d+/.exec(i.reason ?? '')?.[0] ?? i.state
+        return i.why?.code === 'after' ? `after ${i.why.args.key}` : i.state
       case 'QUEUE': {
         const n = queueIn(x.items ?? [i], i.project).indexOf(i)
         return n < 0 ? 'queued' : `#${n + 1} in queue`
@@ -256,15 +255,17 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
         return h ? `${Math.ceil(h.left / 86_400_000)}d left` : 'held'
       }
       case 'RELEASE':
-        return i.releaseWait?.startsWith(RECIPE_RUNNING) ? `${tag} recipe` : `${tag} ready`
+        return i.releaseWhy?.code === 'recipeRunning' ? `${tag} recipe` : `${tag} ready`
       case 'KEPT':
-        return i.release ?? (prOf(i.reason) ? prN(i) : 'kept')
+        return i.release ?? (prOfItem(i) ? prN(i) : 'kept')
       default: // DONE
         return i.state === 'accepted'
           ? `by ${i.acceptedBy === 'human' ? 'you' : roleName(i.acceptedBy ?? 'human')}`
           : i.state === 'applied'
             ? 'applied'
-            : (/^(done|canceled) outside/.exec(i.reason ?? '')?.[0] ?? 'dropped')
+            : i.why?.code === 'outside'
+              ? `${i.why.args.how} outside`
+              : 'dropped'
     }
   })()
   return {
