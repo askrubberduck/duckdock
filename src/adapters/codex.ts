@@ -19,6 +19,7 @@ import {
   type CodexThread,
   type CodexUsage,
 } from '../external-schema.ts'
+import { longContext } from '../hostd/prices.ts'
 import { exitOf, killGroup, lines } from '../hostd/proc.ts'
 import {
   type AdapterEvent,
@@ -41,6 +42,7 @@ import { parse } from '../settings-schema.ts'
 import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { todosOf } from './todos.ts'
+import { addTokens, zeroTokens } from './turn-usage.ts'
 
 // A notification's or request's params, parsed (a bad one throws "<method>.params.<path> must be <what>"); null: a
 // method, or an item type, duckdock does not read.
@@ -596,6 +598,7 @@ export const codex: AdapterFactory = async (opts) => {
   let model: string | undefined // what the thread runs; turn/start overrides stick for later turns
   let next: { model?: string; effort?: string; serviceTier?: string | null } | null = null // configure: overrides for the next turn/start
   let total: CodexUsage | undefined, before: CodexUsage | undefined // thread's cumulative tokens; the total before this turn
+  let long: TokenCounts | undefined // this turn's requests over the long-context threshold
   let sent: string | undefined // the model override of the running turn; it sticks once the turn ran
   let effort: string | null = null // what the thread runs, as model
   // Plan mode is codex's "plan" collaboration mode: sent with each turn/start while it is or was just on (a mode
@@ -704,13 +707,16 @@ export const codex: AdapterFactory = async (opts) => {
         ?? (Object.fromEntries(
           Object.entries(u.total).map(([k, v]) => [k, v - u.last[k as keyof CodexUsage]]),
         ) as CodexUsage)
+      const req = codexTurnTokens(total ?? before, u.total),
+        m = sent ?? model // this update's request
+      if (m && longContext(m, req)) long = addTokens(long ?? zeroTokens(), req)
       total = u.total
     }
     let usage: TurnUsage[] | undefined
     if (method === 'turn/completed') {
       const m = sent ?? model // the model this turn ran (the override sticks from here)
-      if (before && total && m) usage = [{ model: m, tokens: codexTurnTokens(before, total) }]
-      before = undefined
+      if (before && total && m) usage = [{ model: m, tokens: codexTurnTokens(before, total), ...(long && { long }) }]
+      before = long = undefined
       turn = null
       model = sent ?? model
       sent = undefined

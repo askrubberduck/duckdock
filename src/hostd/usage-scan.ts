@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import type { z } from 'zod'
 
 import { ocModelId } from '../adapters/opencode.ts'
-import { addTokens, claudeAcc, ocTokens, zeroTokens, type ClaudeSeen } from '../adapters/turn-usage.ts'
+import { addRequest, addTokens, claudeAcc, ocTokens, zeroTokens, type ClaudeSeen } from '../adapters/turn-usage.ts'
 import {
   claudeLine,
   codexLine,
@@ -151,12 +151,12 @@ interface CodexState {
   model?: string
   total: TokenCounts // the last cumulative snapshot
   n: number
-  last?: { ts: number; branch?: string; by: [string, TokenCounts][] }
+  last?: { ts: number; branch?: string; by: [string, TurnUsage][] }
 }
 function codexFold(st: CodexState = { total: zeroTokens(), n: 0 }): Fold {
   let { meta, model, total } = st
   const first = st.last ? st.n : 1
-  const turns: { ts: number; branch?: string; by: Map<string, TokenCounts> }[] = st.last
+  const turns: { ts: number; branch?: string; by: Map<string, TurnUsage> }[] = st.last
     ? [{ ts: st.last.ts, branch: st.last.branch, by: new Map(st.last.by) }]
     : []
   return {
@@ -187,7 +187,7 @@ function codexFold(st: CodexState = { total: zeroTokens(), n: 0 }): Fold {
         } else d = counts(p.info.last_token_usage ?? {})
         const t = turns.at(-1)?.by
         if (!t || !model || KEYS.every((k) => !d[k])) return
-        t.set(model, addTokens(t.get(model) ?? zeroTokens(), d))
+        addRequest(t, model, d)
       }
     },
     sub: () => true,
@@ -211,7 +211,7 @@ function codexFold(st: CodexState = { total: zeroTokens(), n: 0 }): Fold {
           turn: first + i,
           ts: t.ts,
           ...(t.branch && { branch: t.branch }),
-          usage: [...t.by].map(([model, tokens]) => ({ model, tokens })),
+          usage: [...t.by.values()],
         })),
       }
     },
@@ -321,7 +321,7 @@ export function parseAgy(id: string, r: AgyRows): Parsed {
         idx: s.idx,
         turn: i + 1,
         ts: pbNum(at, 1) * 1000 + Math.floor(pbNum(at, 2) / 1e6),
-        by: new Map<string, TokenCounts>(),
+        by: new Map<string, TurnUsage>(),
       }
     })
   for (const g of r.gens) {
@@ -333,12 +333,12 @@ export function parseAgy(id: string, r: AgyRows): Parsed {
     const t = Number.isNaN(last) ? turns.at(-1) : turns.findLast((t) => t.idx <= last)
     const d = { in: pbNum(u, 2), out: pbNum(u, 3), cacheRead: pbNum(u, 5), cacheWrite: pbNum(u, 4) }
     if (!t || KEYS.every((k) => !d[k])) continue
-    t.by.set(model, addTokens(t.by.get(model) ?? zeroTokens(), d))
+    addRequest(t.by, model, d)
   }
   return {
     agentSession: id,
     cwd: uri.startsWith('file:') ? fileURLToPath(uri) : uri,
-    turns: turns.map(({ idx, by, ...t }) => ({ ...t, usage: [...by].map(([model, tokens]) => ({ model, tokens })) })),
+    turns: turns.map(({ idx, by, ...t }) => ({ ...t, usage: [...by.values()] })),
   }
 }
 
