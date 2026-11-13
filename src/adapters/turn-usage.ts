@@ -17,16 +17,22 @@ export const ocTokens = (k: NonNullable<OpencodeRow['tokens']>): TokenCounts => 
 })
 
 // Claude writes an assistant message once per content block, each with the message's usage so far: the last one
-// seen per message id is its usage. Used for the live stream and for transcripts alike.
-export function claudeAcc() {
-  let seen = new Map<string, { model: string; t: TokenCounts }>()
-  let n = 0
+// seen per message id is its usage. Used for the live stream and for transcripts alike; a transcript's parse resumes
+// from the entries it saved.
+export type ClaudeSeen = [string, { model: string; t: TokenCounts }][]
+export function claudeAcc(from: ClaudeSeen = []) {
+  let seen = new Map(from)
+  const sum = (): TurnUsage[] => {
+    const by = new Map<string, TokenCounts>()
+    for (const { model, t } of seen.values()) by.set(model, addTokens(by.get(model) ?? zeroTokens(), t))
+    return [...by].map(([model, tokens]) => ({ model, tokens }))
+  }
   return {
     add(m: { message?: { id?: string | null; model?: string | null; usage?: ClaudeUsage | null } | null }) {
       const msg = m.message,
         u = msg?.usage
       if (!u || typeof msg?.model !== 'string' || msg.model.startsWith('<')) return
-      seen.set(msg.id ?? `#${n++}`, {
+      seen.set(msg.id ?? `#${seen.size}`, {
         model: msg.model,
         t: {
           in: u.input_tokens ?? 0,
@@ -36,13 +42,12 @@ export function claudeAcc() {
         },
       })
     },
+    sum,
+    entries: (): ClaudeSeen => [...seen],
     take(): TurnUsage[] {
-      const by = new Map<string, TokenCounts>()
-      for (const { model, t } of seen.values()) {
-        by.set(model, addTokens(by.get(model) ?? zeroTokens(), t))
-      }
+      const r = sum()
       seen = new Map()
-      return [...by].map(([model, tokens]) => ({ model, tokens }))
+      return r
     },
   }
 }

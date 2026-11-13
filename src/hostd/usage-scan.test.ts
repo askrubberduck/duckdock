@@ -1,6 +1,6 @@
+import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
-import { appendFileSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { appendFileSync, mkdirSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { ProjectId, SessionId, UsageReport } from '../protocol.ts'
@@ -21,7 +21,7 @@ import {
   withClaudeDir,
 } from './hostd-harness.ts'
 import { agyDb, gen, ocBill, ocUser, opencodeDb, withVendorData } from './usage-fixtures.ts'
-import { parseClaude, parseCodex, readNew } from './usage-scan.ts'
+import { createScanner, parseClaude, parseCodex } from './usage-scan.ts'
 
 afterEach(cleanup)
 // A key in hostd's env: the scanner's claude account resolves without running `claude`.
@@ -157,15 +157,222 @@ test('codex: a repeated cumulative snapshot adds nothing; a smaller total is a r
   ])
 })
 
-test('readNew: unchanged file is skipped; a half-written last line waits', async () => {
-  const f = join(tmpdir(), `scan-${Date.now()}.jsonl`)
-  await Bun.write(f, '{"a":1}\n{"b":')
-  const r1 = readNew(f, null)!
-  expect([r1.lines, r1.offset]).toEqual([['{"a":1}'], 8])
-  expect(readNew(f, { mtime: r1.mtime, offset: r1.offset })).toBeNull()
-  appendFileSync(f, '2}\n')
-  expect(readNew(f, { mtime: r1.mtime - 1, offset: r1.offset })!.lines).toEqual(['{"b":2}'])
+// The scanner in-process, over <home>/claude (claude's projects) and <home>/codex (codex's sessions).
+function scanner(home: string) {
+  const db = openDb(home)
+  const s = createScanner({
+    db: db.raw,
+    dbApi: db,
+    home,
+    roots: () => ({ claude: [join(home, 'claude')], codex: [join(home, 'codex')] }),
+    account: async (agent) => ({ id: 'acc', agent, kind: 'other' }),
+  })
+  const rows = () =>
+    db.raw
+      .query(`
+        SELECT agent, agent_session, turn, model, tokens_in, tokens_out, cache_read, cache_write
+        FROM usage
+        ORDER BY agent, agent_session, turn, model
+      `)
+      .all()
+  return { scan: s.run, rows, close: () => db.close() }
+}
+const ts = (s: number) => new Date(Date.UTC(2026, 9, 27, 10) + s * 1000).toISOString()
+const pad = 'x'.repeat(300) // a line past the head's 1 KB soon
+const prompt = (s: number) => line({ type: 'user', timestamp: ts(s), message: { content: `p${s} ${pad}` } })
+const reply = (s: number, id: string | null, o: number, model = 'claude-opus-5-5') =>
+  line({ type: 'assistant', timestamp: ts(s), message: { ...(id && { id }), model, usage: u(1, o), content: pad } })
+
+test('a transcript appended in steps, its subagents and a codex rollout too, reports what one whole parse does', async () => {
+  // Steps: [main lines, subagent lines, codex lines]; a message goes on across steps, a line is cut mid-way.
+  const steps: [string[], string[], string[]][] = [
+    [
+      [prompt(0), reply(1, 'a', 1), reply(2, 'a', 3), reply(3, null, 2)],
+      [reply(2, 's1', 7, 'claude-haiku-5-5')],
+      [
+        ev('session_meta', { id: 'C', cwd: '/r/duck', git: { branch: 'main' } }),
+        ev('turn_context', { model: 'gpt-6.1-sol' }),
+        ev('event_msg', { type: 'task_started' }, ts(0)),
+      ],
+    ],
+    [
+      [reply(4, 'a', 9), reply(5, null, 4), prompt(10), reply(11, 'b', 2)],
+      [reply(12, 's2', 5, 'claude-haiku-5-5')],
+      [
+        ev('event_msg', {
+          type: 'token_count',
+          info: { total_token_usage: { input_tokens: 100, cached_input_tokens: 20, output_tokens: 10 } },
+        }),
+      ],
+    ],
+    [
+      [reply(12, 'b', 6), prompt(20), reply(21, 'c', 1)],
+      [reply(22, 's3', 3, 'claude-haiku-5-5')],
+      [
+        ev('event_msg', {
+          type: 'token_count',
+          info: { total_token_usage: { input_tokens: 100, cached_input_tokens: 20, output_tokens: 10 } },
+        }),
+        ev('event_msg', { type: 'task_started' }, ts(30)),
+        ev('event_msg', {
+          type: 'token_count',
+          info: { total_token_usage: { input_tokens: 150, cached_input_tokens: 20, output_tokens: 18 } },
+        }),
+      ],
+    ],
+  ]
+  const write = async (home: string, upTo: number, cut: boolean) => {
+    const files = [
+      join(home, 'claude/p/S.jsonl'),
+      join(home, 'claude/p/S/subagents/agent-1.jsonl'),
+      join(home, 'codex/2026/10/27/rollout-C.jsonl'),
+    ]
+    for (const [i, f] of files.entries()) {
+      mkdirSync(join(f, '..'), { recursive: true })
+      const text = steps
+        .slice(0, upTo)
+        .map((st) => st[i]!.map((l) => l + '\n').join(''))
+        .join('')
+      const next = steps[upTo]?.[i]?.[0]
+      writeFileSync(f, cut && next ? text + next.slice(0, 40) : text) // the next line half-written
+    }
+  }
+  const stepped = await temp(),
+    whole = await temp()
+  const a = scanner(stepped)
+  for (let k = 1; k <= steps.length; k++) {
+    await write(stepped, k, true)
+    await a.scan()
+  }
+  await write(whole, steps.length, false)
+  const b = scanner(whole)
+  await b.scan()
+  expect(a.rows().length).toBe(8)
+  expect(a.rows()).toEqual(b.rows())
+  a.close()
+  b.close()
 })
+
+test('a grown transcript is read from its offset on; a truncated or replaced one is parsed whole once', async () => {
+  const home = await temp(),
+    f = join(home, 'claude/p/S.jsonl')
+  mkdirSync(join(f, '..'), { recursive: true })
+  const head = [prompt(0), reply(1, 'a', 1), prompt(10), reply(11, 'b', 2), prompt(20)]
+  writeFileSync(f, head.map((l) => l + '\n').join(''))
+  const s = scanner(home)
+  await s.scan()
+  const out = () =>
+    (s.rows() as { agent_session: string; turn: number; tokens_out: number }[]).map((r) => [
+      r.agent_session,
+      r.turn,
+      r.tokens_out,
+    ])
+  // Turn 3's prompt blanked in place, past the head: read again, its reply would join turn 2.
+  const text = head.map((l) => l + '\n').join(''),
+    at = text.indexOf(head[4]!)
+  expect(at).toBeGreaterThan(1024)
+  writeFileSync(f, text.slice(0, at) + ' '.repeat(head[4]!.length) + text.slice(at + head[4]!.length))
+  appendFileSync(f, reply(21, 'c', 5) + '\n')
+  await s.scan()
+  expect(out()).toEqual([
+    ['S', -3, 5],
+    ['S', -2, 2],
+    ['S', -1, 1],
+  ])
+  // Truncated: below the offset, parsed whole: a new turn after turn 1 is turn 2 again.
+  const cut = [prompt(0), reply(1, 'a', 1), prompt(30), reply(31, 'd', 8)].map((l) => l + '\n').join('')
+  writeFileSync(f, cut)
+  await s.scan()
+  expect(out()).toEqual([
+    ['S', -3, 5],
+    ['S', -2, 8],
+    ['S', -1, 1],
+  ])
+  // Replaced: as long, its mtime kept, another head (another session).
+  const { atimeMs, mtimeMs } = statSync(f)
+  writeFileSync(f, cut.replaceAll('"sessionId":"S"', '"sessionId":"T"'))
+  utimesSync(f, atimeMs / 1000, mtimeMs / 1000)
+  expect(statSync(f).mtimeMs).toBe(mtimeMs)
+  await s.scan()
+  expect(out().filter((r) => r[0] === 'T')).toEqual([
+    ['T', -2, 8],
+    ['T', -1, 1],
+  ])
+  // Grown, its mtime kept: read all the same, a repeated message's usage updated.
+  const kept = statSync(f)
+  appendFileSync(f, reply(32, 'd', 9).replace('"sessionId":"S"', '"sessionId":"T"') + '\n')
+  utimesSync(f, kept.atimeMs / 1000, kept.mtimeMs / 1000)
+  await s.scan()
+  expect(out().filter((r) => r[0] === 'T')).toEqual([
+    ['T', -2, 9],
+    ['T', -1, 1],
+  ])
+  s.close()
+})
+
+test("a scan of a 100 MB transcript never holds hostd's event loop 50 ms", async () => {
+  const home = await temp(),
+    f = join(home, 'claude/p/S.jsonl')
+  mkdirSync(join(f, '..'), { recursive: true })
+  // 2 MB of 1 KB lines (100 turns), then a turn each with a line past a chunk: a long string, a long run of escaped
+  // quotes, a tool call's input of a long array of numbers (2 MB each), a run of 94 MB of backslashes.
+  const big = 'y'.repeat(1_000),
+    ls: string[] = []
+  for (let i = 0; i < 100; i++) {
+    ls.push(prompt(i * 100))
+    for (let k = 1; k < 20; k++)
+      ls.push(
+        line({
+          type: 'assistant',
+          timestamp: ts(i * 100 + k),
+          message: { id: `m${i}-${k}`, model: 'claude-opus-5-5', usage: u(1, 1), content: big },
+        }),
+      )
+  }
+  const huge = (at: number, block: object, fill: string) => [
+    prompt(at),
+    line({
+      type: 'assistant',
+      timestamp: ts(at + 1),
+      message: { id: `h${at}`, model: 'claude-opus-5-5', usage: u(1, 3), content: [block] },
+    }).replace('"@"', fill),
+  ]
+  const text = { type: 'text', text: '@' }
+  ls.push(
+    ...huge(1e5, text, JSON.stringify('z'.repeat(2e6))),
+    ...huge(2e5, text, JSON.stringify('"'.repeat(1e6))),
+    ...huge(3e5, text, JSON.stringify('\\'.repeat(47e6))),
+    ...huge(4e5, { type: 'tool_use', id: 't', name: 'x', input: { data: '@' } }, `[${'1,'.repeat(1e6)}1]`),
+  )
+  writeFileSync(f, ls.join('\n') + '\n')
+  ls.length = 0
+  expect(statSync(f).size).toBeGreaterThan(1e8)
+  const s = scanner(home)
+  Bun.gc(true) // the fixture's own garbage: not the scan's pause
+  // The longest wait of a 1 ms timer over a whole scan and a scan of an append.
+  let max = 0,
+    last = performance.now()
+  const tick = setInterval(() => {
+    const now = performance.now()
+    max = Math.max(max, now - last)
+    last = now
+  }, 1)
+  await s.scan()
+  appendFileSync(f, prompt(5e5) + '\n' + reply(5e5 + 1, 'z', 7) + '\n')
+  await s.scan()
+  clearInterval(tick)
+  const rows = s.rows() as { turn: number; tokens_out: number }[]
+  expect(rows.length).toBe(105)
+  expect(rows.filter((r) => r.turn <= -101).map((r) => [r.turn, r.tokens_out])).toEqual([
+    [-105, 7],
+    [-104, 3],
+    [-103, 3],
+    [-102, 3],
+    [-101, 3],
+  ])
+  expect(max).toBeLessThan(50)
+  s.close()
+}, 60_000)
 
 const all = { from: 0, to: Date.now() + 86_400_000, by: 'day' as const, tz: 'UTC' }
 const report = (c: Awaited<ReturnType<typeof client>>) => c.call<UsageReport>('usage.report', all)
@@ -289,6 +496,27 @@ test("a transcript turn of a chat's turn still running waits for its live row", 
     await waitStatus(c, s.id, 'working')
     claudeTranscript(home, M1, s.workspace.dir, [at(said1, t0), replied('a', 10, 1)])
     expect(sum(await report(c))).toEqual([0, 0])
+    // The file is read to its end all the same: the next scan goes on from there, its held turns in the state.
+    const f = join(home, '.claude/projects/-x', `${M1}.jsonl`)
+    const cur = () => {
+      const db = new Database(join(home, 'state.db'), { readonly: true })
+      const r = db.query('SELECT mtime, offset, state FROM usage_cursor WHERE path = ?').get(f) as {
+        mtime: number
+        offset: number
+        state: string
+      }
+      db.close()
+      return [r.mtime, r.offset, (JSON.parse(r.state) as { held: { turn: number }[] }).held.map((t) => t.turn)]
+    }
+    expect(cur()).toEqual([-1, statSync(f).size, []])
+    claudeTranscript(home, M1, s.workspace.dir, [
+      at(said1, t0),
+      replied('a', 10, 1),
+      at(said2, t0 + 100),
+      replied('b', 20, 2),
+    ])
+    expect(sum(await report(c))).toEqual([0, 0])
+    expect(cur()).toEqual([-1, statSync(f).size, [1]])
     m.emit({ type: 'turn_complete', usage: [{ model: 'claude-opus-5-5', tokens: T5 }] })
     await waitStatus(c, s.id, 'idle')
     expect(sum(await report(c))).toEqual([1, 5])
