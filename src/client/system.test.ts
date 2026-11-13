@@ -19,6 +19,7 @@ const sys = (load1: number, usedPct: number): HostSystem => ({
   uptimeS: 1,
   ips: [],
   hostd: { version: 'v', pid: 1, startedAt: 0 },
+  gpu: null,
 })
 
 test('hot: 1 min load over the cores, or memory over 90% taken', () => {

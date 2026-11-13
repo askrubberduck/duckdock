@@ -1730,6 +1730,14 @@ export interface HostSystem {
   uptimeS: number
   ips: { iface: string; address: string }[] // non-loopback, IPv4 first
   hostd: { version: string; pid: number; startedAt: number }
+  gpu: HostGpu | null // Linux with nvidia-smi only
+}
+// The host's NVIDIA GPUs as one: model "2 × A100" when several, util their mean share (1 full), memory summed.
+export interface HostGpu {
+  model: string
+  util: number
+  memUsed: number // bytes
+  memTotal: number // bytes
 }
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
 // user.signingkey (null: git picks the key itself).

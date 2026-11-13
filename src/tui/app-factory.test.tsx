@@ -106,7 +106,7 @@ test('/factory: m the numbers, the sections in their order; esc closes them', as
   )
   expect(s).toMatch(/kept \d+\/\d+ · \d+–\d+%/) // k/n and its interval, never a bare percent
   expect(s).toMatch(/week \$[\d.]+ \/ \$[\d.]+ [█░]+/)
-  expect(s).toContain('[not in host.info yet]')
+  expect(s).not.toContain('gpu') // the mock's host has none
   writeFileSync('/tmp/metrics-tui.txt', s)
   await h.keys('Escape')
   await h.until('closed', (x) => !x.includes('OUTCOMES') && x.includes('LINE RUN'))

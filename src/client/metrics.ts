@@ -28,7 +28,6 @@ export interface MetFact {
   w?: number
   meter?: number // 0–1
   spark?: number[] // 0–1 each, oldest first
-  nx?: string // not on the wire yet
 }
 export interface MetRow {
   key: string // unique in its section: a project's host/id, all, a kind, a host
@@ -326,7 +325,17 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
             spark: hist.map((x) => loadOf(x).mem.v),
             w: 25,
           },
-          { k: `${name}/gpu`, name: 'gpu', value: '—', tone: 'zero' as const, nx: t('factory.met.noGpu'), w: 17 },
+          ...(l.gpu
+            ? [
+                {
+                  k: `${name}/gpu`,
+                  name: 'gpu',
+                  value: l.gpu.text,
+                  spark: hist.map((x) => loadOf(x).gpu?.v ?? 0),
+                  w: 23,
+                },
+              ]
+            : []),
         ],
       },
     ]

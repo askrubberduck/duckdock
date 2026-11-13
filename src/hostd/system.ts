@@ -11,7 +11,7 @@ import {
   uptime,
 } from 'node:os'
 
-import { type HostSystem, VERSION } from '../protocol.ts'
+import { type HostGpu, type HostSystem, VERSION } from '../protocol.ts'
 import { runFile } from './proc.ts'
 
 const startedAt = Date.now()
@@ -53,6 +53,36 @@ const ips = () =>
     .sort((a, b) => Number(b.v4) - Number(a.v4))
     .map(({ iface, address }) => ({ iface, address }))
 
+// nvidia-smi's CSV (noheader, nounits: name, util %, used MiB, total MiB), a line a GPU. null: no GPU, or a field
+// it can't read ([N/A]).
+export function parseNvidiaSmi(out: string): HostGpu | null {
+  const gs = out
+    .trim()
+    .split('\n')
+    .filter(Boolean)
+    .map((l) => l.split(',').map((x) => x.trim()))
+  if (!gs.length) return null
+  const nums = gs.map(([, ...ns]) => ns.map(Number))
+  if (nums.some((ns) => ns.length !== 3 || ns.some((n) => !Number.isFinite(n)))) return null
+  const sum = (i: number) => nums.reduce((a, ns) => a + ns[i]!, 0)
+  const name = gs[0]![0]!
+  return {
+    model: gs.length > 1 ? `${gs.length} × ${name}` : name,
+    util: sum(0) / gs.length / 100,
+    memUsed: sum(1) * 2 ** 20,
+    memTotal: sum(2) * 2 ** 20,
+  }
+}
+
+let noSmi = process.platform !== 'linux' // macOS has no NVIDIA GPU; on Linux, set once nvidia-smi is missing
+async function gpu(): Promise<HostGpu | null> {
+  if (noSmi) return null
+  const q = '--query-gpu=name,utilization.gpu,memory.used,memory.total'
+  const r = await runFile(['nvidia-smi', q, '--format=csv,noheader,nounits'], { timeoutMs: 5000 }).catch(() => null)
+  if (r?.code === 127) noSmi = true
+  return r?.code === 0 ? parseNvidiaSmi(r.stdout) : null
+}
+
 export async function hostSystem(): Promise<HostSystem> {
   const [l1, l5, l15] = loadavg() as [number, number, number]
   return {
@@ -68,5 +98,6 @@ export async function hostSystem(): Promise<HostSystem> {
     uptimeS: Math.round(uptime()),
     ips: ips(),
     hostd: { version: VERSION, pid: process.pid, startedAt },
+    gpu: await gpu(),
   }
 }

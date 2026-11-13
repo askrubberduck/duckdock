@@ -28,7 +28,6 @@ const factCells = (f: MetFact): Cell[] => {
         ]
       : []),
     ...(f.spark?.length ? [[` ${spark(f.spark, [0, 1])}`, fg] as Cell] : []),
-    ...(f.nx ? [[` [${f.nx}]`, C.faint] as Cell] : []),
   ]
   const w = segW(cells)
   return f.w && w < f.w ? [...cells, [' '.repeat(f.w - w), C.dim]] : cells

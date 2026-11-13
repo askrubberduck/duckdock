@@ -1950,7 +1950,6 @@ export const en = {
   'factory.met.set': 'SETTINGS',
   'factory.met.all': 'all',
   'factory.met.allProjects': 'all projects',
-  'factory.met.noGpu': 'not in host.info yet',
   'factory.met.none': 'No numbers yet',
   'factory.legend.title': 'What the marks mean',
   'factory.legend.open': 'Legend',

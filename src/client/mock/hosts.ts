@@ -137,6 +137,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       uptimeS: 86400,
       ips: [{ iface: 'en0', address: '192.168.1.42' }],
       hostd: { version: 'mock', pid: 4242, startedAt: Date.now() - 3600_000 },
+      gpu: null,
     }),
     'git.signing': () => ({ on: true, format: 'ssh', key: '~/.ssh/id_ed25519.pub' }),
     'project.setTrust': (host, p) => {
