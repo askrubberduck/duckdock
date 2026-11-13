@@ -66,6 +66,19 @@ export function usageTables(db: Database): void {
   `,
   )
   db.run('CREATE INDEX IF NOT EXISTS usage_ts ON usage (ts)')
+  // A claude transcript turn's prompt line uuid and the agent session (and its usage turn) that gave it first.
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS usage_prompt (
+      agent TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      agent_session TEXT NOT NULL,
+      turn INTEGER NOT NULL,
+      PRIMARY KEY (agent, prompt)
+    )
+  `,
+  )
   table(
     db,
     `

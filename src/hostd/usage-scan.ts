@@ -38,6 +38,7 @@ interface ParsedTurn {
   turn: number
   ts: number
   branch?: string
+  prompt?: string // claude's prompt line uuid
   usage: TurnUsage[]
 }
 export interface Parsed {
@@ -77,13 +78,13 @@ interface ClaudeState {
   session?: string
   cwd?: string
   n: number // turns so far
-  last?: { ts: number; branch?: string; seen: ClaudeSeen }
+  last?: { ts: number; branch?: string; prompt?: string; seen: ClaudeSeen }
 }
 function claudeFold(st: ClaudeState = { n: 0 }): Fold {
   let { session, cwd } = st
   const first = st.last ? st.n : 1 // turns[0]'s number
-  const turns: { ts: number; branch?: string; acc: ReturnType<typeof claudeAcc> }[] = st.last
-    ? [{ ts: st.last.ts, branch: st.last.branch, acc: claudeAcc(st.last.seen) }]
+  const turns: { ts: number; branch?: string; prompt?: string; acc: ReturnType<typeof claudeAcc> }[] = st.last
+    ? [{ ts: st.last.ts, branch: st.last.branch, prompt: st.last.prompt, acc: claudeAcc(st.last.seen) }]
     : []
   return {
     line(l) {
@@ -92,7 +93,12 @@ function claudeFold(st: ClaudeState = { n: 0 }): Fold {
       session ??= j.sessionId ?? undefined
       cwd ??= j.cwd ?? undefined
       if (j.type === 'user' && !j.isMeta && !j.isSidechain && !j.isCompactSummary && prompt(j.message?.content))
-        turns.push({ ts: time(j.timestamp), branch: j.gitBranch || undefined, acc: claudeAcc() })
+        turns.push({
+          ts: time(j.timestamp),
+          branch: j.gitBranch || undefined,
+          prompt: j.uuid || undefined,
+          acc: claudeAcc(),
+        })
       else if (j.type === 'assistant') turns.at(-1)?.acc.add(j)
     },
     // A subagent's message: to the turn running when it was written.
@@ -110,7 +116,7 @@ function claudeFold(st: ClaudeState = { n: 0 }): Fold {
         session,
         cwd,
         n: first - 1 + turns.length,
-        last: t && { ts: t.ts, branch: t.branch, seen: t.acc.entries() },
+        last: t && { ts: t.ts, branch: t.branch, prompt: t.prompt, seen: t.acc.entries() },
       }
     },
     parsed() {
@@ -122,6 +128,7 @@ function claudeFold(st: ClaudeState = { n: 0 }): Fold {
           turn: first + i,
           ts: t.ts,
           ...(t.branch && { branch: t.branch }),
+          ...(t.prompt && { prompt: t.prompt }),
           usage: t.acc.sum(),
         })),
       }
@@ -496,8 +503,22 @@ export function createScanner(o: {
     FROM sessions s
     JOIN workspaces w ON w.id = s.workspace_id
     LEFT JOIN projects p ON p.id = w.project_id
-    WHERE s.agent = ? AND s.agent_session_id = ?
+    WHERE s.agent = ?1
+      AND (
+        s.agent_session_id = ?2
+        OR s.id = (SELECT session_id FROM agent_sessions a WHERE a.agent = ?1 AND a.agent_session = ?2)
+      )
   `)
+  // A prompt's first transcript: a fork's (claude --fork-session) copies of its source's turns keep their lines' uuids
+  // under the fork's session id, so a prompt another agent session claimed is a copy.
+  const claim = db.query<{ agent_session: string; turn: number }, Bind>(
+    'SELECT agent_session, turn FROM usage_prompt WHERE agent = ? AND prompt = ?',
+  )
+  const setClaim = db.query(`
+    INSERT INTO usage_prompt (agent, prompt, agent_session, turn) VALUES (?, ?, ?, ?)
+    ON CONFLICT (agent, prompt) DO UPDATE SET agent_session = excluded.agent_session, turn = excluded.turn
+  `)
+  const dropCopy = db.query("DELETE FROM usage WHERE agent = ? AND agent_session = ? AND turn = ? AND source <> 'live'")
   const cursor = db.query<Cursor, Bind>('SELECT mtime, offset, head, state FROM usage_cursor WHERE path = ?')
   const setCursor = db.query(`
     INSERT INTO usage_cursor (path, mtime, offset, head, state) VALUES (?, ?, ?, ?, ?)
@@ -596,7 +617,18 @@ export function createScanner(o: {
       await pace()
       if (stopped) return left
       if (t.ts >= open) left.push(t)
-      if ((s && t.ts < (s.moved ?? 0)) || t.ts >= open || covered.get(agent, p.agentSession, t.ts)) continue
+      const live = !!covered.get(agent, p.agentSession, t.ts)
+      if (t.prompt) {
+        const c = claim.get(agent, t.prompt)
+        if (c && c.agent_session !== p.agentSession) {
+          // A live row's turn is the source's: the copy taken before goes. ponytail: else the first scanned keeps it,
+          // so a fork read before its transcript-only source takes the source's turn.
+          if (!live) continue
+          dropCopy.run(agent, c.agent_session, c.turn)
+        }
+        setClaim.run(agent, t.prompt, p.agentSession, -t.turn)
+      }
+      if ((s && t.ts < (s.moved ?? 0)) || t.ts >= open || live) continue
       // Negative: live rows number turns from 1 on, and transcript and duckdock counts may drift; they never collide.
       recordUsage(db, {
         ...base,
