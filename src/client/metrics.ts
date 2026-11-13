@@ -331,6 +331,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
                   k: `${name}/gpu`,
                   name: 'gpu',
                   value: l.gpu.text,
+                  meter: l.gpu.v,
                   spark: hist.map((x) => loadOf(x).gpu?.v ?? 0),
                   w: 23,
                 },

@@ -106,7 +106,11 @@ test('a row a project, all summed over them; none dims, an escape is bad; router
     ['mem', '8.0/16G', undefined],
   ])
   // the gpu bar only on a host that has one
-  expect(sec('host').rows[1]!.facts.find((f) => f.name === 'gpu')).toMatchObject({ value: '40% 3.0/16G', spark: [0.4] })
+  expect(sec('host').rows[1]!.facts.find((f) => f.name === 'gpu')).toMatchObject({
+    value: '40% 3.0/16G',
+    meter: 0.4,
+    spark: [0.4],
+  })
   expect(h.facts[0]!.spark).toEqual([0.25, 9 / 8])
 })
 
