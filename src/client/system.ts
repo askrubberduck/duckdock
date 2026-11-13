@@ -53,15 +53,21 @@ export const systemRows = (s: HostSystem, now = Date.now()): [string, string][] 
   systemFacts(s, now).map((f) => [f.label, f.value])
 
 // A host's cpu and memory as the factory's host boards draw them: each a share (1 full), its text and whether it is
-// hot: the 1 min load past its cores, more than 90% of its memory taken.
+// hot: the 1 min load past its cores, more than 90% of its memory taken; gpu: its util, its video memory in the
+// text, null when the host has none.
 export function loadOf(s: HostSystem) {
-  const used = s.memTotal - s.memAvailable
+  const used = s.memTotal - s.memAvailable,
+    g = s.gpu
   return {
     cpu: { v: s.cpus ? s.load[0] / s.cpus : 0, text: `${s.load[0].toFixed(1)}/${s.cpus}`, hot: s.load[0] > s.cpus },
     mem: {
       v: s.memTotal ? used / s.memTotal : 0,
       text: `${(used / 2 ** 30).toFixed(1)}/${Math.round(s.memTotal / 2 ** 30)}G`,
       hot: used > 0.9 * s.memTotal,
+    },
+    gpu: g && {
+      v: g.util,
+      text: `${Math.round(g.util * 100)}% ${(g.memUsed / 2 ** 30).toFixed(1)}/${Math.round(g.memTotal / 2 ** 30)}G`,
     },
   }
 }

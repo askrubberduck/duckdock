@@ -1964,7 +1964,6 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.met.set': 'НАСТРОЙКИ',
   'factory.met.all': 'все',
   'factory.met.allProjects': 'все проекты',
-  'factory.met.noGpu': 'пока нет в host.info',
   'factory.met.none': 'Цифр пока нет',
   'factory.legend.title': 'Что значат метки',
   'factory.legend.open': 'Легенда',

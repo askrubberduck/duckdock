@@ -52,7 +52,6 @@ const Fact = ({ f }: { f: MetFact }) => (
       </span>
     )}
     {f.spark && <Spark xs={f.spark} />}
-    {f.nx && <span className="nx">{f.nx}</span>}
   </span>
 )
 

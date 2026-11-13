@@ -7846,14 +7846,6 @@ details.more[open] summary::after {
 .ff-met .mf.warn .meter s {
   background: var(--warn);
 }
-.ff-met .nx {
-  font-size: var(--text-2xs);
-  color: var(--fg-faint);
-  border: 1px dashed var(--border-strong);
-  border-radius: 3px;
-  padding: 0 4px;
-  line-height: 14px;
-}
 .ff-met .spk {
   width: 60px;
   height: 16px;

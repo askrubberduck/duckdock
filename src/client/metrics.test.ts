@@ -41,6 +41,7 @@ const sys = (load1: number): HostSystem => ({
   uptimeS: 1,
   ips: [],
   hostd: { version: 'v', pid: 1, startedAt: 0 },
+  gpu: null,
 })
 
 test('an interval, never a bare percent; none of none', () => {
@@ -72,7 +73,13 @@ test('a row a project, all summed over them; none dims, an escape is bad; router
         route: route(2, 4, 2),
       },
     ],
-    [{ name: 'mini', hist: [sys(2), sys(9)], check: 'DD-1' }],
+    [
+      { name: 'mini', hist: [sys(2), sys(9)], check: 'DD-1' },
+      {
+        name: 'gpu',
+        hist: [{ ...sys(1), gpu: { model: 'T4', util: 0.4, memUsed: 3 * 2 ** 30, memTotal: 16 * 2 ** 30 } }],
+      },
+    ],
   )
   const sec = (id: string) => ss.find((s) => s.id === id)!
   const fact = (id: string, label: string, name: string) =>
@@ -97,8 +104,13 @@ test('a row a project, all summed over them; none dims, an escape is bad; router
   expect(h.facts.map((f) => [f.name, f.value, f.tone])).toEqual([
     ['cpu', '9.0/8', 'warn'],
     ['mem', '8.0/16G', undefined],
-    ['gpu', '—', 'zero'],
   ])
+  // the gpu bar only on a host that has one
+  expect(sec('host').rows[1]!.facts.find((f) => f.name === 'gpu')).toMatchObject({
+    value: '40% 3.0/16G',
+    meter: 0.4,
+    spark: [0.4],
+  })
   expect(h.facts[0]!.spark).toEqual([0.25, 9 / 8])
 })
 
