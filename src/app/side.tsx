@@ -648,7 +648,7 @@ export function Sidebar({
         {lab('factory') && (
           <>
             <div
-              className="row work-row"
+              className={`row work-row${factory.on ? ' sel' : ''}`}
               onClick={() => factory.open()}
               {...pressKeys(() => factory.open())}
             >
