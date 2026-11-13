@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { factoryItem } from '../../client/lane-fixture.ts'
 import { asProjectId } from '../../ids.ts'
-import type { FactoryDecision, FactoryItem, Result } from '../../protocol.ts'
+import { because, type FactoryDecision, type FactoryItem, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { cardOf, factoryItems, factoryLayout, factoryOf, paint, type FactoryActions } from './factory.ts'
 import type { Cell, Pop } from './pop.ts'
@@ -79,7 +79,7 @@ test('the YOU strip: its first three, a failure first, then the oldest; +N for t
     box: list([
       factoryItem(p1, 'DD-1', 'working', 0, { ...asking('one?'), ...at(5) }),
       factoryItem(p1, 'DD-2', 'working', 0, { ...asking('two?'), ...at(1) }),
-      factoryItem(p1, 'DD-3', 'waiting-human', 0, { reason: 'no commits', ...at(9) }),
+      factoryItem(p1, 'DD-3', 'waiting-human', 0, { why: because('other', { text: 'no commits' }), ...at(9) }),
       factoryItem(p1, 'DD-4', 'proposed', 0, at(2)),
       factoryItem(p1, 'DD-5', 'delivered', 0, { kind: 'research', ...at(3) }),
     ]),
@@ -196,12 +196,12 @@ test("the card's gate: go, kill; the product's ruling confirmed", async () => {
   expect(Object.keys(c.opts)).toContain('k')
 })
 test("the card's merge accept (M5, M6) and the release's sign-off (R5)", async () => {
-  const m = card(factoryItem(p1, 'DD-1', 'pr', 0, { sha: 'abc1234', mergeWait: 'waits for M6 (accept)' }), {
+  const m = card(factoryItem(p1, 'DD-1', 'pr', 0, { sha: 'abc1234', mergeWhy: because('M6', { sha: 'abc1234' }) }), {
     configured: { [p1]: { merge: {} } as never },
   })
   await pick(m.c, 'a')
   expect(m.calls[0]).toEqual(['box', 'factory.accept', { project: p1, key: 'DD-1', verdict: 'accept' }])
-  const r = card(factoryItem(p1, 'DD-1', 'merged', 0, { releaseWait: 'waits for R5 (sign-off)' }), {
+  const r = card(factoryItem(p1, 'DD-1', 'merged', 0, { releaseWhy: because('R5', { sha: 'def5678' }) }), {
     signoff: { [p1]: 'def5678' },
     releases: { [p1]: { next: 'v1.3.0', tags: [] } as never },
   })

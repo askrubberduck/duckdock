@@ -25,6 +25,7 @@ import {
   titleOf,
   toPrOk,
   type Station,
+  whyLine,
 } from '../../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
 import { key, notify, state, type Key } from '../../client/store.ts'
@@ -117,7 +118,7 @@ export function questionOf({ i, f, r, id }: Tok) {
   return GATE.includes(i.state)
     ? t('factory.q.gate', { title: titleOf(i) })
     : i.state === 'pr' && acceptable(i, c)
-      ? t('factory.q.merge', { sha: short(i.sha!), wait: i.mergeWait ?? '' })
+      ? t('factory.q.merge', { sha: short(i.sha!), wait: whyLine(i.mergeWhy) })
       : f.phase === 'RELEASE' && so
         ? t('factory.q.signoff', { tag: r.releases?.[id]?.next ?? '', sha: short(so) })
         : i.asking?.to === 'human'
@@ -126,7 +127,7 @@ export function questionOf({ i, f, r, id }: Tok) {
             ? `${i.dispute.criterion}: ${i.dispute.text}`
             : i.state === 'delivered'
               ? t('factory.q.accept', { title: titleOf(i) })
-              : (i.reason ?? titleOf(i))
+              : whyLine(i.why) || titleOf(i)
 }
 
 // COND (its object) and DETAIL in their colours: FAIL and STOP red, YOU the accent (the only one), WAIT warn.

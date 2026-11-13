@@ -1,5 +1,7 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import {
+  because,
+  whyText,
   settled,
   MAX_ASKS,
   type FactoryAcceptor,
@@ -124,7 +126,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       ...(open && { role_turns: r.role_turns + 1 }),
     })
     const over = overOf(r, config(r.project))
-    if (over) return accepting(r) ? acceptToHuman(r, over) : park(r, over)
+    if (over) return accepting(r) ? acceptToHuman(r, whyText(over)) : park(r, over)
     setTimeout(() => void mods().serial(r, () => roleStep(r)))
   }
   // The open question's way to its answer, from the item as stored (tick, the ask, each turn's end): a role's chat
@@ -221,7 +223,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     const name = accepting(r)
     if (!name) return
     const over = overOf(r, config(r.project))
-    if (over) return acceptToHuman(r, over)
+    if (over) return acceptToHuman(r, whyText(over))
     const role = rolesOf(r.project)[name],
       intro = () => `duckdock factory: you are this project's ${name} on its factory line. ${role!.brief.trim()}\n\n`
     await toRole(
@@ -373,9 +375,11 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     if (accept) {
       const reason = human
         ? note
-          ? `by the human: ${note}`
-          : 'by the human'
-        : `accepted by ${by}${note ? `: ${gist(note)}` : ''}`
+          ? because('byNote', { by: 'the human', note })
+          : because('by', { by: 'the human' })
+        : note
+          ? because('acceptedNote', { by, note: gist(note) })
+          : because('accepted', { by })
       raw.transaction(
         () => (
           move(
@@ -410,18 +414,16 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
       }
       return
     }
-    const what = human
-      ? note
-        ? `rejected: ${note}`
-        : 'rejected by the human'
-      : `rejected by ${by}${note ? `: ${gist(note)}` : ''}`
+    const what = note
+      ? because('rejectedNote', { by: human ? 'the human' : by, note: human ? note : gist(note) })
+      : because('rejected', { by: human ? 'the human' : by })
     const s = chat(r),
       back = !!c && retryLeft(r, c) && !!s
     // The document dropped (never delivered again unrevised) and the move, as one: a crash between them would
     // leave it delivered with no document.
     raw.transaction(() => {
       set(r, { doc: null })
-      if (!c) park(r, 'no factory settings (is the project file still trusted?)')
+      if (!c) park(r, because('noSettings', {}))
       else if (!retryLeft(r, c)) move(r, 'waiting-human', what, {}, w)
       else if (!s) gone(r)
       else move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 }, w)
@@ -610,9 +612,15 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           if (!h) throw new Error('factory_accept_verdict: this chat accepted nothing to revert')
           if (!(h.r.held_until! > Date.now()))
             throw new Error(`factory_accept_verdict: ${h.r.key} is past its held window`)
-          mods().decide(h.r, 'escaped', `reverted by role:${h.name}${note ? `: ${gist(note)}` : ''}`, {
-            by: `role:${h.name}`,
-          })
+          const by = `role:${h.name}`
+          mods().decide(
+            h.r,
+            'escaped',
+            note ? because('revertedNote', { by, note: gist(note) }) : because('reverted', { by }),
+            {
+              by: `role:${h.name}`,
+            },
+          )
           return {}
         }
         if (!o || accepting(o.r) !== o.name)

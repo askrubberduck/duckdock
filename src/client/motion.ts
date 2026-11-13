@@ -40,10 +40,10 @@ const flashOn = (o: FactoryItem, i: FactoryItem) =>
 const scaleOf = (i: FactoryItem): string[] =>
   i.state === 'reviewing'
     ? critsOf(i.prompt, i.verdict).map((c) => c.mark)
-    : i.state === 'pr' && i.mergeWait
-      ? factsOf(i.mergeWait, MERGE_FACTS).map((f) => f.mark)
-      : i.state === 'merged' && i.releaseWait
-        ? factsOf(i.releaseWait, RELEASE_FACTS).map((f) => f.mark)
+    : i.state === 'pr' && i.mergeWhy
+      ? factsOf(i.mergeWhy, MERGE_FACTS).map((f) => f.mark)
+      : i.state === 'merged' && i.releaseWhy
+        ? factsOf(i.releaseWhy, RELEASE_FACTS).map((f) => f.mark)
         : []
 
 type List = Pick<Result<'factory.list'>, 'items' | 'halted' | 'decisions' | 'providers' | 'releases' | 'configured'>

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import {
+  because,
   TYPESAFE_MODEL,
   DECIDE_QUESTIONS,
   DECIDE_VERDICTS,
@@ -36,6 +37,7 @@ import {
   askingOf,
   disputeVerdictOf,
   gateVerdictOf,
+  said,
   type Asking,
   type DecisionRow,
   type Dispute,
@@ -158,7 +160,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     if (!r) return setD(d, { outcome: 'void', pending: 0 })
     setD(d, { outcome, pending: 1 })
     log(r, r.state, r.state, `to human: product ${why}`)
-    if (d.subject === 'gate') return set(r, { reason: `product ${why}` })
+    if (d.subject === 'gate') return set(r, said(because('product', { text: why })))
     if (d.revises) return // a dispute's revision: its item holds no matter of it
     const k = d.subject === 'dispute' ? 'dispute' : 'asking',
       { product: _, ...m }: Asking | Dispute = JSON.parse(r[k]!)
@@ -724,7 +726,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
           by,
           p: f!.p,
         }),
-        set(r, { reason: `${by}: instructions to the agent in the ticket: yours to judge` })
+        set(r, said(because('injected', { by })))
       )
     const no = ['one_task', 'clear', 'fits'].find((q) => took[q] === 'no')
     const verdict =

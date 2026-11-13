@@ -19,6 +19,7 @@ import type { Changes, SQLQueryBindings } from 'bun:sqlite'
 import { lifetime } from '../lifetime.ts'
 import { KEY } from '../params-schema.ts'
 import {
+  because,
   canMove,
   ENDS,
   factoryOf,
@@ -36,6 +37,7 @@ import {
   type FactoryState,
   type FactorySubject,
   type FactoryVerdict,
+  type FactoryWhy,
   type FactoryWriteOp,
   type Params,
   type Result,
@@ -61,6 +63,7 @@ import {
   askingOf,
   askOf,
   createFactoryStore,
+  said,
   viewStates,
   type DecisionRow,
   type By,
@@ -99,7 +102,7 @@ export type Deps = {
   resultOf(r: ItemRow): string | null
   log(r: Pick<ItemRow, 'project' | 'key' | 'run'>, from: string | null, to: string, reason: string | null, w?: By): void
   set(r: ItemRow, f: Record<string, SQLQueryBindings>): void
-  move(r: ItemRow, to: FactoryState, reason: string | null, f?: Record<string, SQLQueryBindings>, w?: By): void
+  move(r: ItemRow, to: FactoryState, why: FactoryWhy | null, f?: Record<string, SQLQueryBindings>, w?: By): void
   heldDaysOf(project: ProjectId): number
   switches(project: ProjectId): FactorySwitches
   flip(project: ProjectId, f: FactorySwitches): Changes
@@ -110,7 +113,7 @@ export type Deps = {
   kindsOf(project: ProjectId, c?: FactoryConfig | null): Kinds
   rolesOf(project: ProjectId): Record<string, FactoryRole>
   still(r: ItemRow, state: FactoryState): boolean
-  park(r: ItemRow, reason: string): undefined
+  park(r: ItemRow, why: FactoryWhy): undefined
   gone(r: ItemRow): void
   gitEnv(h?: ReturnType<Settings['hostEnv']>): { GIT_TERMINAL_PROMPT: string }
   send(r: ItemRow, session: SessionId, text: string): Promise<{}>
@@ -150,7 +153,7 @@ export type Ctx = Deps & {
     base: string | null | undefined,
     sha: string | null | undefined,
     globs: string[],
-  ): Promise<string | null>
+  ): Promise<FactoryWhy | null>
   viewsAt(r: ItemRow, at: 'gate' | 'accept'): void
   dropDir(project: ProjectId, dir: string): Promise<void>
   // factory-roles.ts: a role's chats, the builder's questions and disputes answered, a document's acceptance.
@@ -212,7 +215,7 @@ export type Ctx = Deps & {
   comment(r: ItemRow): Promise<void>
   ticket(r: ItemRow, state: 'started' | 'done'): void
   status(project: ProjectId, key: string): void
-  decide(r: ItemRow | RunRow, to: 'kept' | 'escaped', reason: string | null, w?: By): void
+  decide(r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By): void
   headOf(dir: string, heads: Map<string, Promise<string>>, env: Record<string, string>): Promise<string>
   mergeQueue(): Partial<Record<ProjectId, string[]>>
   // factory-lessons.ts: lessons, and the search of past tasks.
@@ -294,7 +297,7 @@ export function createFactory(
   const move = (
     r: ItemRow,
     to: FactoryState,
-    reason: string | null,
+    why: FactoryWhy | null,
     f: Record<string, SQLQueryBindings> = {},
     w?: By,
   ) => {
@@ -305,12 +308,13 @@ export function createFactory(
     if (now.ask) log(r, r.state, r.state, `question dropped (${to})`)
     if (now.asking) log(r, r.state, r.state, `ask closed (${to})`) // its answer, if one comes, moves nothing
     if (now.dispute) log(r, r.state, r.state, `dispute closed (${to})`) // a drop already made stands
+    const { reason } = said(why)
     log(r, r.state, to, reason, w)
     if (ENDS.includes(to)) cx.indexEnd(r, to, reason)
     set(r, {
       ...f,
       state: to,
-      reason,
+      ...said(why),
       ...(now.ask && { ask: null }),
       ...(now.asking && { asking: null, answer: null, role_sent: 0, role_turns: 0 }),
       ...(now.dispute && { dispute: null }),
@@ -343,8 +347,8 @@ export function createFactory(
     const over = overOf(now, config(r.project))
     return over ? (park(r, over), false) : true
   }
-  const park = (r: ItemRow, reason: string) =>
-    void (canMove(must(r.project, r.key).state, 'waiting-human') && move(r, 'waiting-human', reason))
+  const park = (r: ItemRow, why: FactoryWhy) =>
+    void (canMove(must(r.project, r.key).state, 'waiting-human') && move(r, 'waiting-human', why))
   const gitEnv = (h = settings.hostEnv()) => ({ ...h.env, GIT_TERMINAL_PROMPT: '0' })
   // Every send of the line: dropped if the item moved (a stop, a park) while sessions.send prepared it (a trust
   // restart, say); the chat may be idle all along, so a stop interrupts nothing.
@@ -382,7 +386,7 @@ export function createFactory(
   // The ref goes with its chat: kept, start would judge a chat that is no more, and its id may come back as another.
   const gone = (r: ItemRow) => {
     set(r, { session: null })
-    park(r, 'its chat was removed')
+    park(r, because('chatRemoved', {}))
   }
   const rolesOf = (project: ProjectId): Record<string, FactoryRole> => effectiveOr(project, (s) => s.roles ?? {}, {})
   {

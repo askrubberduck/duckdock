@@ -14,6 +14,7 @@ import {
   type Pip,
   type Station,
   stationLabel,
+  whyLine,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, REVIEW_ROLE, type Role, spent } from '../client/look.ts'
 import { hasPr } from '../client/ticket-lane.ts'
@@ -170,7 +171,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
             : need === 'watch'
               ? (i.watch ?? '')
               : need === 'waiting'
-                ? (i.reason ?? '')
+                ? whyLine(i.why)
                 : ''
     const keys = NEED_KEYS[need].map(([k, w]) => `${k} ${t(w as 'factory.keep')}`).join(' · ')
     head.push([

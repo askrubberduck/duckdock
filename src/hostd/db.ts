@@ -11,6 +11,7 @@ import type {
   AgentKind,
   ContextUsage,
   FactoryHalt,
+  FactoryWhy,
   HostSettings,
   PermissionMode,
   Project,
@@ -550,8 +551,8 @@ export type FactorySwitches = {
   signed?: string
   blocking?: string[]
   awaiting?: string
-  tested?: { sha: string; why: string | null }
-  cut?: { sha: string; out: string }
+  tested?: { sha: string; why: FactoryWhy | null }
+  cut?: { sha: string; out: FactoryWhy }
   rel?: { cand: string | null; tags: { tag: string; sha: string }[] }
 }
 // The settings table's json by scope (openDb's comment); a scope with no row reads as {}.

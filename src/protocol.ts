@@ -1132,17 +1132,18 @@ export interface FactoryItem {
   reviewerAgent: AgentKind | null
   fallback: AgentKind | null
   verdict?: FactoryVerdict // this run's latest
-  reason: string | null // why it is where it is: a limit, a defect, the PR's URL, the landed SHA
-  notReady?: true // a fact of its ticket failed, in any state: set from reason, "not ready: <fact>: <what to fix>"
+  reason: string | null // why it is where it is, as hostd's text (whyText of why): a limit, a defect, the PR's URL, the landed SHA
+  why: FactoryWhy | null // the same as its code: what the clients read
+  notReady?: true // a fact of its ticket failed, in any state: why's code notReady
   busy?: 'pr' // the user's To PR under way (push, gh pr create): its buttons are off till it lands or fails
   // [factory.merge], [factory.release] (DD-38), absent when unset: sha, the commit its merge is on (its HEAD); signed, the
-  // one the human accepted (factory.accept on a pr item, a resolve to pr); mergeWait (a pr item's), releaseWait (a landed
-  // one's, till released): what its merge, its release waits for, as its ticket's status says ("waits for M3 (...)");
+  // one the human accepted (factory.accept on a pr item, a resolve to pr); mergeWhy (a pr item's), releaseWhy (a landed
+  // one's, till released): what its merge, its release waits for, as a code (FACTORY_WHY; whyText its ticket's status);
   // unsettled: its key's newest escaped run blocks a release (R2) till settled (factory.settle).
   sha?: string | null
   signed?: string | null
-  mergeWait?: string | null
-  releaseWait?: string | null
+  mergeWhy?: FactoryWhy | null
+  releaseWhy?: FactoryWhy | null
   release?: string | null // the version tag its landed commit first shipped in
   unsettled?: boolean
   // watch: the watchdog's note on its running chat ("silent 15m", "turn 60m", "repeats Bash ×5"). ask: the builder's
@@ -1392,8 +1393,233 @@ export type FactoryReleases = {
   sha: string | null
   tags: { tag: string; sha: string; n: number }[]
 }
-// The wait a candidate's runs show while its recipe runs: all R1–R5 hold, the tag comes once it ends.
-export const RECIPE_RUNNING = 'recipe running on '
+// Why an item is where it is (FactoryItem.why), what its merge (mergeWhy) or its release (releaseWhy) waits for: hostd's
+// code and its args, each code's arg names here. whyText says it in hostd's English (the item's reason, the log, its
+// ticket's status); the clients say t(`factory.why.<code>`, args) and read the code, never the text. other: words that
+// are no code's (the human's, an agent's, an error's), shown as they are. M1–M9, R2–R5: the [factory.merge],
+// [factory.release] fact the item waits for (factOf).
+export const FACTORY_WHY = {
+  other: ['text'],
+  unreadable: ['text'],
+  notReady: ['fact', 'text'],
+  unfit: ['text'],
+  kindChanged: ['from', 'to'],
+  clarify: ['note'],
+  clarifyBy: ['by', 'note'],
+  after: ['key'],
+  noRule: [],
+  autopassPaused: [],
+  weekCap: ['spent', 'cap'],
+  product: ['text'],
+  injected: ['by'],
+  goByRule: ['rule'],
+  by: ['by'],
+  byNote: ['by', 'note'],
+  goBy: ['by'],
+  goByNote: ['by', 'note'],
+  readyHuman: [],
+  blockers: ['keys'],
+  blockerDead: ['key', 'state'],
+  cycle: ['text'],
+  outside: ['how'],
+  split: ['keys'],
+  splitSkipped: ['keys', 'skipped'],
+  deferred: ['by'],
+  deferredNote: ['by', 'note'],
+  killed: ['by'],
+  killedNote: ['by', 'note'],
+  interrupted: [],
+  writesCut: [],
+  writesRan: ['ran'],
+  writesFailed: ['error', 'ran'],
+  factory: ['text'],
+  noSettings: [],
+  turns: ['n'],
+  usd: ['usd'],
+  stall: ['n'],
+  defect: ['text'],
+  retry: ['text'],
+  dirty: ['n'],
+  protected: ['paths'],
+  unlisted: [],
+  poolOff: [],
+  workspaceGone: [],
+  checkFailed: ['how'],
+  reviewFailed: ['ids'],
+  worktreeMoved: [],
+  noVerdict: [],
+  chatRemoved: [],
+  reviewerRemoved: [],
+  outage: ['err'],
+  chat: ['status'],
+  reviewerChat: ['status'],
+  stopped: [],
+  accepted: ['by'],
+  acceptedNote: ['by', 'note'],
+  rejected: ['by'],
+  rejectedNote: ['by', 'note'],
+  noBranch: [],
+  noSha: [],
+  pr: ['url', 'n'],
+  headMoved: ['sha'],
+  candidate: ['sha'],
+  landed: ['sha'],
+  revert: ['sha'],
+  reverted: ['by'],
+  revertedNote: ['by', 'note'],
+  M1: ['sha'],
+  M2: ['head', 'sha'],
+  M3none: ['sha'],
+  M3: ['sha', 'failing', 'pending'],
+  M4: ['n'],
+  M4changes: ['sha'],
+  M4unread: ['text'],
+  M5: ['paths', 'sha'],
+  M5unlisted: ['sha'],
+  M6: ['sha'],
+  M7: ['text'],
+  M7changed: [],
+  M8: [],
+  M9: ['state'],
+  mergeQueue: ['key'],
+  ghWait: ['text'],
+  ghFailed: ['text'],
+  R2: ['list', 'key'],
+  R3: ['sha'],
+  R3dirty: ['sha'],
+  R4none: [],
+  R4: ['sha', 'how'],
+  R5: ['sha'],
+  releaseReady: ['sha'],
+  recipeRunning: ['sha'],
+  recipeFailed: ['sha', 'how'],
+  noTag: ['sha'],
+  released: ['tag'],
+} as const satisfies Record<string, readonly string[]>
+export type FactoryWhyCode = keyof typeof FACTORY_WHY
+export type FactoryWhy = { code: FactoryWhyCode; args: Record<string, string | number> }
+// A why with its code's args, checked against FACTORY_WHY.
+export const because = <C extends FactoryWhyCode>(
+  code: C,
+  args: Record<(typeof FACTORY_WHY)[C][number], string | number>,
+): FactoryWhy => ({ code, args })
+// The [factory.merge] or [factory.release] fact a why waits for (M1–M9, R2–R5), else undefined.
+export const factOf = (w: FactoryWhy | null | undefined) =>
+  w && /^[MR]\d/.test(w.code) ? w.code.slice(0, 2) : undefined
+const waitsFor = (s: string) => `waits for ${s}`
+const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => string> = {
+  other: (a) => `${a.text}`,
+  unreadable: (a) => `ticket unreadable: ${a.text}`,
+  notReady: (a) => `not ready: ${a.fact}: ${a.text}`,
+  unfit: (a) => `ticket not ready: ${a.text}`,
+  kindChanged: (a) =>
+    `ticket not ready: the ticket changed its kind from ${a.from} to ${a.to} since it was put on the line: drop it and enqueue again, or put the Kind line back and resolve it to queued`,
+  clarify: (a) => `clarify: ${a.note}`,
+  clarifyBy: (a) => `clarify (${a.by}): ${a.note}`,
+  after: (a) => `after ${a.key}`,
+  noRule: () => 'no auto rule matches',
+  autopassPaused: () => 'autopass paused',
+  weekCap: (a) => `week cap ($${a.spent} of $${a.cap})`,
+  product: (a) => `product ${a.text}`,
+  injected: (a) => `${a.by}: instructions to the agent in the ticket: yours to judge`,
+  goByRule: (a) => `go by rule ${a.rule}`,
+  by: (a) => `by ${a.by}`,
+  byNote: (a) => `by ${a.by}: ${a.note}`,
+  goBy: (a) => `go by ${a.by}`,
+  goByNote: (a) => `go by ${a.by}: ${a.note}`,
+  readyHuman: () => 'ready: by the human',
+  blockers: (a) => waitsFor(`${a.keys}`),
+  blockerDead: (a) =>
+    `blocker ${a.key} ${a.state}: mark ${a.key} done or drop the link in the tracker, then queue this again`,
+  cycle: (a) => `${a.text}`,
+  outside: (a) => `${a.how} outside`,
+  split: (a) => `split into its tickets: ${a.keys}`,
+  splitSkipped: (a) => `split into its tickets: ${a.keys}; not put on: ${a.skipped}`,
+  deferred: (a) => `deferred by ${a.by}`,
+  deferredNote: (a) => `deferred by ${a.by}: ${a.note}`,
+  killed: (a) => `killed by ${a.by}`,
+  killedNote: (a) => `killed by ${a.by}: ${a.note}`,
+  interrupted: () => 'ticket create interrupted: check the tracker for a duplicate',
+  writesCut: () => 'tracker writes interrupted: check the tracker for what ran',
+  writesRan: (a) => `${a.ran}`,
+  writesFailed: (a) => `${a.error}; ran: ${a.ran}`,
+  factory: (a) => `factory: ${a.text}`,
+  noSettings: () => 'no factory settings (is the project file still trusted?)',
+  turns: (a) => `${a.n} turns`,
+  usd: (a) => `over $${a.usd}`,
+  stall: (a) => `${a.n} turns without a file change`,
+  defect: (a) => `defect: ${a.text}`,
+  retry: (a) => `retry: ${a.text}`,
+  dirty: (a) => `${a.n} uncommitted change(s) after the claim`,
+  protected: (a) => `protected paths changed: ${a.paths}`,
+  unlisted: () => "could not list the branch's changed paths to check the protected ones",
+  poolOff: () => 'every [factory.reviewers] pool entry is off',
+  workspaceGone: () => 'the workspace is gone',
+  checkFailed: (a) => `check failed: ${a.how}`,
+  reviewFailed: (a) => `review failed: ${a.ids}`,
+  worktreeMoved: () => 'worktree changed during review',
+  noVerdict: () => 'the reviewer gave no verdict',
+  chatRemoved: () => 'its chat was removed',
+  reviewerRemoved: () => 'its reviewer chat was removed',
+  outage: (a) => `provider: ${a.err}; waiting`,
+  chat: (a) => `chat ${a.status}`,
+  reviewerChat: (a) => `reviewer chat ${a.status}`,
+  stopped: () => 'stopped by the human',
+  accepted: (a) => `accepted by ${a.by}`,
+  acceptedNote: (a) => `accepted by ${a.by}: ${a.note}`,
+  rejected: (a) => `rejected by ${a.by}`,
+  rejectedNote: (a) => (a.by === 'the human' ? `rejected: ${a.note}` : `rejected by ${a.by}: ${a.note}`),
+  noBranch: () => 'the workspace has no branch',
+  noSha: () => 'no candidate SHA',
+  pr: (a) => `${a.url}`,
+  headMoved: (a) => `PR head moved to ${a.sha}`,
+  candidate: (a) => `${a.sha}`,
+  landed: (a) => `${a.sha}`,
+  revert: (a) => `revert ${a.sha}`,
+  reverted: (a) => `reverted by ${a.by}`,
+  revertedNote: (a) => `reverted by ${a.by}: ${a.note}`,
+  M1: (a) => waitsFor(`M1 (no reviewer pass on every criterion at ${a.sha})`),
+  M2: (a) => waitsFor(`M2 (the PR head is ${a.head}, not ${a.sha})`),
+  M3none: (a) => waitsFor(`M3 (CI: no checks on ${a.sha} yet)`),
+  M3: (a) =>
+    waitsFor(
+      `M3 (CI: ${[a.failing && `${a.failing} failing`, a.pending && `${a.pending} pending`].filter(Boolean).join(', ')} on ${a.sha})`,
+    ),
+  M4: (a) => waitsFor(`M4 (${a.n} unresolved review thread${a.n === 1 ? '' : 's'})`),
+  M4changes: (a) => waitsFor(`M4 (changes requested on ${a.sha})`),
+  M4unread: (a) => waitsFor(`M4 (review unreadable: ${a.text})`),
+  M5: (a) => waitsFor(`M5 (protected paths changed: ${a.paths}: the human's accept on ${a.sha})`),
+  M5unlisted: (a) =>
+    waitsFor(
+      `M5 (could not list the branch's changed paths to check the protected ones: the human's accept on ${a.sha})`,
+    ),
+  M6: (a) => waitsFor(`M6 (the human's accept on ${a.sha})`),
+  M7: (a) => waitsFor(`M7 (ticket unreadable: ${a.text})`),
+  M7changed: () => waitsFor("M7 (the ticket's kind or criteria changed since the run read them)"),
+  M8: () => waitsFor('M8 (the ticket is canceled)'),
+  M9: (a) => waitsFor(`M9 (GitHub: ${a.state})`),
+  mergeQueue: (a) => waitsFor(`${a.key} (merge queue)`),
+  ghWait: (a) => `waits: ${a.text}`,
+  ghFailed: (a) => `failed: ${a.text}`,
+  R2: (a) => waitsFor(`R2 (${a.list}: settle it)`),
+  R3: (a) => waitsFor(`R3 (the candidate's tree at ${a.sha} is not clean)`),
+  R3dirty: (a) => waitsFor(`R3 (the test left the candidate's tree at ${a.sha} dirty)`),
+  R4none: () => waitsFor('R4 (no test in [factory.release])'),
+  R4: (a) => waitsFor(`R4 (test failed on ${a.sha}: ${a.how})`),
+  R5: (a) => waitsFor(`R5 (the human's sign-off on ${a.sha})`),
+  releaseReady: (a) => `ready at ${a.sha}`,
+  recipeRunning: (a) => `recipe running on ${a.sha}`,
+  recipeFailed: (a) => `recipe failed on ${a.sha}: ${a.how}`,
+  noTag: (a) => `recipe ran on ${a.sha}, but no version tag contains it`,
+  released: (a) => `released in ${a.tag}`,
+}
+// Total: a code none of FACTORY_WHY's (a value stored by another build) says itself as other does, its text or its JSON.
+export const whyText = (w: FactoryWhy) =>
+  Object.hasOwn(WHY_TEXT, w.code)
+    ? WHY_TEXT[w.code](w.args)
+    : typeof w.args?.text === 'string'
+      ? w.args.text
+      : JSON.stringify(w)
 // The item a host's tick starts once a place frees: its project and key; full: queued ones, none can start now
 // (halted, waiting, blocked, the provider out); empty: none queued.
 export type FactoryNext = { project: ProjectId; key: string } | 'full' | 'empty'

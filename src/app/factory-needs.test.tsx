@@ -26,7 +26,7 @@ test('the YOU strip: a waiting and an asking item, each with why; the question i
   )
   const det = () => m.find((e) => e.props['data-need'])!
   await m.open('ENG-161')
-  expect(html(det())).toContain('no commits after 2 retries')
+  expect(html(det())).toContain('defect: no commits on the branch')
   await m.open('ENG-163')
   expect(html(det())).toContain('asks you · ')
   const card = all(det().props.children).find((e) => e.type === QuestionCard)!

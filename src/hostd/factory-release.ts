@@ -5,19 +5,22 @@ import { join } from 'node:path'
 import { ttlCache } from '../cache.ts'
 import { gh as GH, type GhMerged } from '../external-schema.ts'
 import {
+  because,
   canMove,
+  factOf,
   OFF_LINE,
+  whyText,
   FACTORY_PROTECTED,
   mergeQueueOf,
   type FactoryMerge,
   type FactoryRelease,
   type FactoryItem,
   type FactoryVerdict,
+  type FactoryWhy,
   type FactoryState,
   type Params,
   type FactoryReview,
   type ProjectId,
-  RECIPE_RUNNING,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acceptanceOf, blockerCleared, kindOfBody, type Ticket } from '../tickets.ts'
@@ -39,7 +42,7 @@ import {
   isDoc,
   SHA,
 } from './factory-policy.ts'
-import { keysOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
+import { keysOf, said, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'
@@ -108,6 +111,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           merged: store.movedTo(r, 'merged'),
           runs: store.runStates(r.project, r.key),
           fast: fastLines(store.fastOf(r)),
+          why: whyOf(r.why),
         }),
       )
       .slice(0, COMMENT_MAX)
@@ -160,7 +164,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         || !r
         || !c
         || c.tracker === false
-        || (r.state === 'proposed' && !unready(r) && !store.fastOf(r).length)
+        || (r.state === 'proposed' && !unready(r, whyOf(r.why)) && !store.fastOf(r).length)
         || r.state === 'deferred'
       )
         return
@@ -252,9 +256,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const now = must(r.project, r.key)
     if (cx.down || now.state !== 'pr' || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
       return false
-    move(now, 'reviewing', `PR head moved to ${head}`, {
+    move(now, 'reviewing', because('headMoved', { sha: head }), {
       ...mods().roundOf(now, c, st),
       merge_wait: null,
+      merge_why: null,
       comment: null,
     })
     mods().viewsAt(now, 'accept')
@@ -266,8 +271,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   async function pr(r: ItemRow, v?: FactoryVerdict) {
     const from: FactoryState = r.state
     const w = db.workspace(r.workspace!)
-    if (!w?.branch) return park(r, 'the workspace has no branch')
-    if (!r.sha) return park(r, 'no candidate SHA')
+    if (!w?.branch) return park(r, because('noBranch', {}))
+    if (!r.sha) return park(r, because('noSha', {}))
     const h = settings.hostEnv()
     const push = await gitRun(w.dir, ['push', 'origin', `${r.sha}:refs/heads/${w.branch}`], gitEnv(h))
     if (push.code !== 0)
@@ -287,7 +292,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           return url
         })
         .catch((e) => Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets)))))
-    move(r, 'pr', out.trim().split('\n').findLast(Boolean) ?? null, { comment: v ? tableOf(v) : null })
+    const url = out.trim().split('\n').findLast(Boolean)
+    move(r, 'pr', url ? because('pr', { url, n: /\/pull\/(\d+)$/.exec(url)?.[1] ?? '' }) : null, {
+      comment: v ? tableOf(v) : null,
+    })
     if (v) setTimeout(() => void mods().serial(r, () => comment(r))) // a new act: the halt is looked at again first
   }
   // The reviewer's table on a pr item's PR, as stored now, unless halted. A gh failure is a log note; the PR stands
@@ -309,18 +317,24 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   const noted = new Set<string>() // a run whose held check failed: logged once
   const checking = new Set<string>() // prPoll's checks under way, by key
   // k's check, unless one runs: a failure is the next poll's.
+  const failed = new Set<string>() // ponytail: grows by each distinct failure; a hostd restart clears it
   const once = (k: string, f: () => Promise<unknown>) => {
     if (checking.has(k)) return
     checking.add(k)
     void f()
-      .catch(() => {})
+      .catch((e: unknown) => {
+        // said once a key and error, not each poll: the next poll tries again all the same
+        const m = `${k.replaceAll('\n', ' ')}: ${(e as Error)?.message ?? e}`
+        if (!failed.has(m)) (failed.add(m), console.error(`duckdock hostd: factory poll ${m}`))
+      })
       .finally(() => checking.delete(k))
   }
   const runKey = (r: Pick<ItemRow, 'project' | 'key' | 'run'>) => `${r.project}\n${r.key}\n${r.run}`
   // A held run's outcome, on its item while the item is that run, else on its row in factory_runs. A role-accepted
   // document's held run only escapes.
   // Its lessons credited with it (credit); an escape proposes one (lessonFrom).
-  const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', reason: string | null, w?: By) => {
+  const decide = (r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By) => {
+    const reason = why && whyText(why)
     const now = get(r.project, r.key),
       sha = SHA.test(r.reason ?? '') ? r.reason : null // merged's: the landed SHA
     const lesson = () =>
@@ -336,7 +350,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (now.report) log(now, now.state, now.state, 'report closed (escaped)') // nothing left to see
       raw.transaction(
         () => (
-          move(now, to, reason, now.report ? { report: 0 } : {}, w),
+          move(now, to, why, now.report ? { report: 0 } : {}, w),
           mods().credit(now, to === 'kept' ? 'helped' : 'harmed')
         ),
       )()
@@ -427,15 +441,15 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const v = await ticketOf(r.project, r.key).catch((e) => err(e))
       if (!v || typeof v === 'string') {
         const now = get(r.project, r.key),
-          reason = `ticket unreadable: ${v ?? "not in the repo's mapped tracker here"}`
-        if (now?.state === 'queued' && now.run === r.run && now.reason !== reason)
-          store.setReason(now.project, now.key, reason) // one dropped meanwhile (sync) keeps its reason
+          why = because('unreadable', { text: v ?? "not in the repo's mapped tracker here" })
+        if (now?.state === 'queued' && now.run === r.run && now.reason !== whyText(why))
+          store.setReason(now.project, now.key, why) // one dropped meanwhile (sync) keeps its reason
         return
       }
       links = new Map((v.blockedBy ?? []).map((x) => [x.key.toUpperCase(), x]))
       keys = [...new Set([...links.keys(), ...keysOf(r.gate_by)])]
     }
-    let dead: string | undefined
+    let dead: FactoryWhy | undefined
     // Its ticket as the tracker has it: null when cleared, else what it waits for.
     const cat = (x: Ticket) => (blockerCleared(x) ? null : `${x.state || x.category} in the tracker`)
     const tracked = async (k: string) => {
@@ -488,7 +502,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     try {
       mods().cycleOf(r.project, r.key, keys)
     } catch (e) {
-      return park(now, (e as Error).message)
+      return park(now, because('cycle', { text: (e as Error).message }))
     } // made later, through the tickets' links
     const by = keys.length ? JSON.stringify(keys) : null // as read: what it is shown waiting for
     if (!why.size)
@@ -499,15 +513,21 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           'queued',
           keys.length ? `blockers cleared: ${keys.join(', ')}` : 'blockers cleared: none left',
         ),
-        set(now, { blocked: 0, reason: null, blocked_by: by }),
+        set(now, { blocked: 0, ...said(null), blocked_by: by }),
         void setTimeout(mods().tick)
       )
-    const reason = `waits for ${[...why].map(([k, w]) => `${k} (${w})`).join(', ')}`
-    if (reason !== now.reason || by !== now.blocked_by) store.setBlockers(now.project, now.key, reason, by) // no updated_at: the item did not move
+    const wait = because('blockers', { keys: [...why].map(([k, w]) => `${k} (${w})`).join(', ') })
+    if (whyText(wait) !== now.reason || by !== now.blocked_by) store.setBlockers(now.project, now.key, wait, by) // no updated_at: the item did not move
   }
   // [factory.merge]'s facts on a pr item, in order (protocol.ts FactoryMerge): the first missing one, as its ticket
   // shows it, else null. v: GitHub's view of its PR now. None is read from an agent's text.
-  async function mergeWait(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string, env: Record<string, string>) {
+  async function mergeWait(
+    r: ItemRow,
+    m: FactoryMerge,
+    v: GhMerged,
+    dir: string,
+    env: Record<string, string>,
+  ): Promise<FactoryWhy | null> {
     const at = r.sha?.slice(0, 12) ?? '?',
       c = config(r.project)
     // M1's pass is this round's last seat's: an earlier seat's pass is not every reviewer's (a human resolve past a
@@ -516,12 +536,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const head = mergeFirstWait(r.sha, verdictOf(r, r.round, last), v.headRefOid, checkList(v.statusCheckRollup))
     if (head) return head
     const sha = r.sha!
-    const o = await prOpenReview(dir, Number(/\/pull\/(\d+)$/.exec(r.reason!)?.[1]), env).catch(
-      (e) => `review unreadable: ${(e as Error)?.message ?? e}`,
+    const pr = whyOf(r.why)
+    const o = await prOpenReview(dir, Number(pr?.code === 'pr' ? pr.args.n : NaN), env).catch(
+      (e) => `${(e as Error)?.message ?? e}`,
     )
-    if (typeof o === 'string') return `M4 (${o})`
-    if (o.unresolved) return `M4 (${o.unresolved} unresolved review thread${o.unresolved === 1 ? '' : 's'})`
-    if (o.changes.includes(sha)) return `M4 (changes requested on ${at})`
+    if (typeof o === 'string') return because('M4unread', { text: o })
+    if (o.unresolved) return because('M4', { n: o.unresolved })
+    if (o.changes.includes(sha)) return because('M4changes', { sha: at })
     if (r.signed !== sha) {
       const hit = await mods().touched(
         r,
@@ -529,18 +550,18 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         sha,
         c?.protected ?? FACTORY_PROTECTED,
       )
-      if (hit) return `M5 (${hit}: the human's accept on ${at})`
-      if (m.signoff === 'always') return `M6 (the human's accept on ${at})`
+      if (hit?.code === 'protected') return because('M5', { paths: hit.args.paths!, sha: at })
+      if (hit) return because('M5unlisted', { sha: at })
+      if (m.signoff === 'always') return because('M6', { sha: at })
     }
     if (!FP.test(r.key)) {
       // an FP-<n> has no ticket: its run's text is all there is
       const t = await ticketOf(r.project, r.key).catch((e) => `${(e as Error)?.message ?? e}`)
-      if (!t || typeof t === 'string') return `M7 (ticket unreadable: ${t ?? "not in the repo's mapped tracker here"})`
-      if (specOf(kindOfBody(t.body), acceptanceOf(t.body)) !== r.spec)
-        return "M7 (the ticket's kind or criteria changed since the run read them)"
-      if (t.ticket.category === 'canceled') return 'M8 (the ticket is canceled)'
+      if (!t || typeof t === 'string') return because('M7', { text: t ?? "not in the repo's mapped tracker here" })
+      if (specOf(kindOfBody(t.body), acceptanceOf(t.body)) !== r.spec) return because('M7changed', {})
+      if (t.ticket.category === 'canceled') return because('M8', {})
     }
-    if (v.mergeable !== 'MERGEABLE') return `M9 (GitHub: ${String(v.mergeable ?? 'unknown').toLowerCase()})`
+    if (v.mergeable !== 'MERGEABLE') return because('M9', { state: String(v.mergeable ?? 'unknown').toLowerCase() })
     return null
   }
   // Its rule's facts all met: ready, then merged at its sha alone; GitHub's merge then comes in as any (prPoll). Not met:
@@ -548,9 +569,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   async function mergeStep(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string) {
     const h = settings.hostEnv(),
       err = (e: unknown) => settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 300)
+    // its args redacted: an error's or the tracker's text may hold a secret
+    const redacted = (w: FactoryWhy): FactoryWhy => ({
+      code: w.code,
+      args: Object.fromEntries(
+        Object.entries(w.args).map(([k, x]) => [k, typeof x === 'string' ? settings.redact(x, h.secrets) : x]),
+      ),
+    })
     let wait = await mergeWait(r, m, v, dir, h.env).then(
-      (w) => (w ? `waits for ${settings.redact(w, h.secrets)}` : null),
-      (e) => `waits: ${err(e)}`,
+      (w) => w && redacted(w),
+      (e) => because('ghWait', { text: err(e) }),
     )
     if (!wait && must(r.project, r.key).state === 'pr' && !halted(r.project)) {
       try {
@@ -562,19 +590,19 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         )
         log(r, 'pr', 'pr', `merged by rule at ${r.sha}`, { by: 'rule merge' })
       } catch (e) {
-        wait = `failed: ${err(e)}`
+        wait = because('ghFailed', { text: err(e) })
       }
     }
     setWait(r, wait)
   }
-  // A merge wait's code: its fact (M1–M9), or a failure's kind (failed, waits:); else its text (the merge queue's).
-  const waitCode = (w: string | null) => w && (/^waits for (M\d+)/.exec(w)?.[1] ?? /^(failed|waits):/.exec(w)?.[1] ?? w)
-  const setWait = (r: ItemRow, wait: string | null) => {
+  // A merge wait's code: its fact (M1–M9), or a failure's kind (ghFailed, ghWait); else its text (the merge queue's).
+  const waitCode = (w: FactoryWhy | null) => w && (factOf(w) ?? (w.code === 'mergeQueue' ? whyText(w) : w.code))
+  const setWait = (r: ItemRow, wait: FactoryWhy | null) => {
     const now = get(r.project, r.key)
-    if (!cx.down && now?.state === 'pr' && now.run === r.run && now.merge_wait !== wait) {
+    if (!cx.down && now?.state === 'pr' && now.run === r.run && now.merge_wait !== (wait && whyText(wait))) {
       store.setMergeWait(r.project, r.key, wait) // no updated_at: the item did not move
       // a note of the journal's once its code changes: an error's text differs every poll
-      if (wait && waitCode(wait) !== waitCode(now.merge_wait)) log(r, 'pr', 'pr', wait)
+      if (wait && waitCode(wait) !== waitCode(whyOf(now.merge_why))) log(r, 'pr', 'pr', whyText(wait))
       status(r.project, r.key)
     }
   }
@@ -635,13 +663,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const cleared = (x: Pick<ItemRow, 'key' | 'run'>) => store.settledRun(project, x.key, x.run)
     const escaped = store.escapesSince(project, since).map((l) => runOf(l.key, l.run))
     const shown = included.filter((x) => 'release' in x && !x.release) // items, not earlier runs: a ticket each
-    const say = (wait: string) => {
-      if (store.candidateWait(project) !== wait) store.putEvent(project, 'wait', wait) // once a change, not an item
-      const r5 = wait.startsWith('waits for R5') ? cand : undefined
+    const say = (wait: FactoryWhy) => {
+      const text = whyText(wait)
+      if (store.candidateWait(project) !== text) store.putEvent(project, 'wait', text) // once a change, not an item
+      const r5 = wait.code === 'R5' ? cand : undefined
       if (switches(project).awaiting !== r5) flip(project, { awaiting: r5 })
       for (const x of shown) {
         const now = get(project, x.key)
-        if (cx.down || !now || now.run !== x.run || now.release_wait === wait) continue
+        if (cx.down || !now || now.run !== x.run || now.release_wait === text) continue
         store.setReleaseWait(project, x.key, wait)
         status(project, x.key)
       }
@@ -684,10 +713,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (next.act === 'test') {
       const ms = limits.factoryCheckMs
       const tested = await fresh(async (wt) => {
-        if (!(await clean(wt))) return { sha: cand, why: `R3 (the candidate's tree at ${at} is not clean)` }
+        if (!(await clean(wt))) return { sha: cand, why: because('R3', { sha: at }) }
         const o = await sh(rel.test!, wt, ms)
-        if (o.code !== 0) return { sha: cand, why: `R4 (test failed on ${at}: ${how(o, ms)})` }
-        return { sha: cand, why: (await clean(wt)) ? null : `R3 (the test left the candidate's tree at ${at} dirty)` }
+        if (o.code !== 0) return { sha: cand, why: because('R4', { sha: at, how: how(o, ms) }) }
+        return { sha: cand, why: (await clean(wt)) ? null : because('R3dirty', { sha: at }) }
       })
       if (!tested || cx.down || halted(project)) return
       flip(project, { tested })
@@ -695,8 +724,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if ('wait' in next) return say(next.wait)
     }
     if ((await read(['ls-remote', '--exit-code', 'origin', `refs/heads/${base}`]))?.split(/\s/)[0] !== cand) return // moved on: the next poll's candidate
-    flip(project, { cut: { sha: cand, out: `${RECIPE_RUNNING}${at}` } })
-    say(`${RECIPE_RUNNING}${at}`)
+    const running = because('recipeRunning', { sha: at })
+    flip(project, { cut: { sha: cand, out: running } })
+    say(running)
     const ms = limits.factoryReleaseMs
     const out = await fresh(async (wt) => ((await clean(wt)) ? sh(rel.recipe!, wt, ms) : null))
     if (cx.down) return
@@ -708,12 +738,12 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
             .find((x) => isVersion(x) && x !== tag)
         : undefined
     const result = !out
-      ? `waits for R3 (the candidate's tree at ${at} is not clean)`
+      ? because('R3', { sha: at })
       : out.code !== 0
-        ? `recipe failed on ${at}: ${how(out, ms)}`
+        ? because('recipeFailed', { sha: at, how: how(out, ms) })
         : made
-          ? `released in ${made}`
-          : `recipe ran on ${at}, but no version tag contains it`
+          ? because('released', { tag: made })
+          : because('noTag', { sha: at })
     flip(project, { cut: { sha: cand, out: result } })
     if (!made) return say(result)
     for (const x of shown) {
@@ -778,19 +808,24 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         // From the merge itself, not from when hostd saw it (a hostd down for days).
         const at = Date.parse(v.mergedAt ?? '') || Date.now()
         if (v.state === 'MERGED')
-          (move(r, 'merged', typeof v.mergeCommit?.oid === 'string' ? v.mergeCommit.oid : null, {
-            merged_at: at,
-            held_until: at + heldDaysOf(r.project) * 86_400_000,
-            held_days: heldDaysOf(r.project),
-            pr_base: typeof v.baseRefName === 'string' && v.baseRefName ? v.baseRefName : null,
-          }),
+          (move(
+            r,
+            'merged',
+            typeof v.mergeCommit?.oid === 'string' ? because('landed', { sha: v.mergeCommit.oid }) : null,
+            {
+              merged_at: at,
+              held_until: at + heldDaysOf(r.project) * 86_400_000,
+              held_days: heldDaysOf(r.project),
+              pr_base: typeof v.baseRefName === 'string' && v.baseRefName ? v.baseRefName : null,
+            },
+          ),
             ticket(r, 'done'))
-        else if (v.state === 'CLOSED') move(r, 'closed', r.reason)
+        else if (v.state === 'CLOSED') move(r, 'closed', whyOf(r.why))
         else if (moved && (await rereview(r, String(v.headRefOid), fetched))) return // moved: a sha
         else if (v.state === 'OPEN' && m && !halted(r.project)) {
           const head = queue[r.project]?.[0]
           if (head === r.key) await mergeStep(r, m, v, dir)
-          else if (head) setWait(r, `waits for ${head} (merge queue)`)
+          else if (head) setWait(r, because('mergeQueue', { key: head }))
         }
       })
     }
@@ -810,7 +845,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           throw new Error(
             `${it.key} is ${r ? 'past its held window' : it.state}; only a merged run or a document a role accepted, in its held window, escapes`,
           )
-        decide(r, 'escaped', p.reason.trim(), { by: 'the human' })
+        decide(r, 'escaped', because('other', { text: p.reason.trim() }), { by: 'the human' })
         return mods().view(must(it.project, it.key))
       },
       // [factory.release]'s human facts (cut): a sign-off on the candidate, an escaped run settled.

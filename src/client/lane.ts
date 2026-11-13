@@ -4,6 +4,8 @@ import { t, tn } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import {
   AFTER_MERGE,
+  because,
+  factOf,
   type AgentKind,
   type AskOption,
   DECIDE_QUESTIONS,
@@ -21,6 +23,7 @@ import {
   type FactorySettings,
   type FactoryState,
   type FactoryVerdict,
+  type FactoryWhy,
   GATE,
   HELD,
   landed,
@@ -32,7 +35,6 @@ import {
   STARTED,
   type Result,
   type TodoItem,
-  RECIPE_RUNNING,
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
@@ -278,12 +280,22 @@ export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
 export const toPrOk = (i: FactoryItem, c?: FactorySettings) =>
   !!i.workspace && (i.kind === 'code' || c?.kinds?.[i.kind]?.done === 'commits')
 export const short = (sha: string) => sha.slice(0, 12)
-// The merge's, the release's wait as its ticket's status says it (hostd's text), after where it stands.
+// A why (FactoryItem.why, mergeWhy, releaseWhy) as the screens say it: its code's phrase with its args, those hostd
+// words by a fixed set in the language too (by the human, how done or canceled).
+export const whyLine = (w: FactoryWhy | null | undefined) =>
+  w
+    ? t(`factory.why.${w.code}`, {
+        ...w.args,
+        ...(w.args.by === 'the human' && { by: t('factory.why.who.human') }),
+        ...((w.args.how === 'done' || w.args.how === 'canceled') && { how: t(`factory.why.how.${w.args.how}`) }),
+      })
+    : ''
+// The merge's, the release's wait, after where it stands.
 const waits = (i: FactoryItem) =>
   [
-    i.state === 'pr' && i.mergeWait && t('factory.lane.mergeWait', { wait: i.mergeWait }),
+    i.state === 'pr' && i.mergeWhy && t('factory.lane.mergeWait', { wait: whyLine(i.mergeWhy) }),
     i.state === 'pr' && i.sha && i.signed === i.sha && t('factory.acceptedAt', { sha: short(i.sha) }),
-    AFTER_MERGE.includes(i.state) && i.releaseWait && t('factory.lane.releaseWait', { wait: i.releaseWait }),
+    AFTER_MERGE.includes(i.state) && i.releaseWhy && t('factory.lane.releaseWait', { wait: whyLine(i.releaseWhy) }),
   ].filter(Boolean)
 
 export function laneOf(i: FactoryItem): Lane {
@@ -309,7 +321,10 @@ export const rankBefore = (items: FactoryItem[], i: FactoryItem, d: -1 | 1) => {
   return q[j + (d < 0 ? -1 : 2)]?.key ?? null
 }
 
-// An item's reason as a link (an https URL alone: a PR's, the tracker's); prOf: a PR's, its URL and number.
+// A log row's reason as a link (an https URL alone: a PR's, the tracker's); prOf: a PR's, its URL and number. An
+// item's PR: prOfItem, from its why.
+export const prOfItem = (i: Pick<FactoryItem, 'why'>) =>
+  i.why?.code === 'pr' ? { url: String(i.why.args.url), n: String(i.why.args.n) } : null
 export const linkOf = (reason: string | null) => (reason && /^https:\/\/\S+$/.test(reason) ? reason : undefined)
 export const prOf = (reason: string | null) => {
   const url = linkOf(reason),
@@ -346,7 +361,7 @@ const whyNow = (i: FactoryItem, now = Date.now()) =>
     i.dispute && t('factory.disputes', { id: i.dispute.criterion }),
     i.asking && `${t('factory.asksTo', { to: askee(i) })} · ${ago(now - i.asking.ts)}`,
     i.watch,
-    i.state === 'waiting-human' && i.reason,
+    i.state === 'waiting-human' && whyLine(i.why),
   ]
     .filter(Boolean)
     .join(' · ')
@@ -390,7 +405,7 @@ export function standing(
           : i.state === 'queued'
             ? t('factory.lane.queued', { n: queueIn(items, i.project).indexOf(i) + 1 })
             : i.state === 'proposed' || i.state === 'deferred' // GATE, narrowed for its words
-              ? [t(`factory.lane.${i.state}`), i.reason].filter(Boolean).join(' · ')
+              ? [t(`factory.lane.${i.state}`), whyLine(i.why)].filter(Boolean).join(' · ')
               : i.state === 'pr'
                 ? t('factory.lane.pr')
                 : i.state === 'delivered'
@@ -404,7 +419,7 @@ export function standing(
                       : i.state === 'accepted' && i.acceptedBy?.startsWith('role:')
                         ? t('factory.acceptedBy', { who: i.acceptedBy.slice(5) })
                         : i.state === 'escaped'
-                          ? t('factory.lane.escaped', { why: i.reason ?? '' })
+                          ? t('factory.lane.escaped', { why: whyLine(i.why) })
                           : t(`factory.state.${i.state}`)
   return { text: [text, ...waits(i)].join(' · '), tone: '' }
 }
@@ -480,9 +495,8 @@ export function needOf(i: FactoryItem): Need | null {
   if (i.state === 'delivered' && i.acceptor === 'human') return { k: 'accept' }
   if (i.report) return { k: 'seen' }
   if (i.state === 'waiting-human') {
-    const why = i.reason ?? '',
-      m = /^protected paths changed: (.+)$/.exec(why)
-    return { k: 'resolve', why, ...(m && { paths: m[1] }) }
+    const why = whyLine(i.why)
+    return { k: 'resolve', why, ...(i.why?.code === 'protected' && { paths: String(i.why.args.paths) }) }
   }
   if (i.watch) return { k: 'watch', note: i.watch }
   return null
@@ -978,16 +992,16 @@ export const nowOf = (
       : null
 }
 
-// [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries ("waits for
-// M6 (...)", hostd's mergeWait, releaseWait): those before it met (d), it the current (c), the rest ahead; no wait,
-// or any other text ("ready at …"): all met.
+// [factory.merge]'s facts M1–M9 and [factory.release]'s R1–R5 as a scale, from the wait its item carries (mergeWhy,
+// releaseWhy, its fact: factOf): those before it met (d), it the current (c), the rest ahead; no wait, or one of no
+// fact (ready at …): all met.
 export const MERGE_FACTS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6', 'M7', 'M8', 'M9'] as const
 export const RELEASE_FACTS = ['R1', 'R2', 'R3', 'R4', 'R5'] as const
 export function factsOf(
-  wait: string | null | undefined,
+  wait: FactoryWhy | null | undefined,
   ids: readonly string[],
 ): { id: string; mark: 'd' | 'c' | '' }[] {
-  const at = ids.indexOf(/^waits for ([MR]\d)\b/.exec(wait ?? '')?.[1] ?? '')
+  const at = ids.indexOf(factOf(wait) ?? '')
   return ids.map((id, n) => ({ id, mark: at < 0 || n < at ? 'd' : n === at ? 'c' : '' }))
 }
 // The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
@@ -999,11 +1013,11 @@ export const factGlyph = (f: ReturnType<typeof factsOf>[number]) =>
 export const factRole = (f: ReturnType<typeof factsOf>[number]) =>
   f.mark === 'd' ? 'ok' : f.mark === 'c' ? (HUMAN_FACTS.includes(f.id) ? 'accent' : 'err') : 'dim'
 // The project's runs joined to its release candidate: landed, merged, not yet released.
-export const candidateOf = (items: FactoryItem[]) => items.filter((i) => i.state === 'merged' && i.releaseWait)
+export const candidateOf = (items: FactoryItem[]) => items.filter((i) => i.state === 'merged' && i.releaseWhy)
 // Its R1–R5: from its runs' wait; none left but the human's sign-off (signoff, its sha) pending, R5 the current one.
 export const candidateFacts = (runs: FactoryItem[], signoff?: string) =>
-  factsOf(runs[0]?.releaseWait ?? (signoff ? 'waits for R5' : null), RELEASE_FACTS)
-// The candidate's line after its facts: hold when all hold and the recipe runs in this tick (hostd's "recipe running
-// on …"), else its runs' wait as hostd wrote it, or null.
-export const releaseLine = (wait: string | null | undefined) =>
-  wait?.startsWith(RECIPE_RUNNING) ? 'hold' : (wait ?? null)
+  factsOf(runs[0]?.releaseWhy ?? (signoff ? because('R5', { sha: short(signoff) }) : null), RELEASE_FACTS)
+// The candidate's line after its facts: hold when all hold and the recipe runs in this tick (recipeRunning), else its
+// runs' wait, or null.
+export const releaseLine = (wait: FactoryWhy | null | undefined) =>
+  wait?.code === 'recipeRunning' ? 'hold' : wait ? whyLine(wait) : null

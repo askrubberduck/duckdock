@@ -139,11 +139,13 @@ test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue 
   const { c, p, view, merges, sha, db, item } = await atPr({})
   // A second PR before it: ENG-0 ranks first; its M1 never met, it holds ENG-1
   db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
-  db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8'")
+  db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
+    JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
+  ])
   db.run('INSERT INTO factory_items SELECT * FROM t')
   view()
   const wait = 'waits for ENG-0 (merge queue)'
-  await until(async () => ((await item('ENG-1')).mergeWait === wait ? true : null), 10_000, wait)
+  await until(async () => ((await item('ENG-1')).mergeWhy?.args.key === 'ENG-0' ? true : null), 10_000, wait)
   expect((await c.call('factory.list', {})).mergeQueue[p.id]).toEqual(['ENG-0', 'ENG-1'])
   expect(merges()).toEqual([])
   db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-0'")
@@ -159,7 +161,7 @@ test("signoff always: waits for the human's accept on its sha (M6); admin merges
   expect(await item('ENG-1')).toMatchObject({
     sha,
     signed: null,
-    mergeWait: `waits for M6 (the human's accept on ${sha.slice(0, 12)})`,
+    mergeWhy: { code: 'M6', args: { sha: sha.slice(0, 12) } },
   }) // the clients' Accept
   expect((await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })).signed).toBe(sha)
   await until(() => (merges().length ? true : null), 10_000, 'the merge')

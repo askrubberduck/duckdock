@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import type { FactoryDecision, FactoryItem, ProviderOut, Result } from '../protocol.ts'
+import { because, type FactoryDecision, type FactoryItem, type ProviderOut, type Result } from '../protocol.ts'
 import { factoryItem } from './lane-fixture.ts'
 import { ageOf, FLASH_MS, litOf, noteMotion } from './motion.ts'
 
@@ -58,7 +58,7 @@ test('a row flashes on a question, an acceptance or a stop; a project as its lin
 
 test('a station beams on its scale, lit the glyphs that changed; arrivals, drops, joins, decisions, probes, tags (DD-133)', () => {
   const at = 3_000_000,
-    pr = factoryItem(p, 'B-1', 'pr', 0, { mergeWait: 'waits for M2: ci' }),
+    pr = factoryItem(p, 'B-1', 'pr', 0, { mergeWhy: because('M2', { head: 'h', sha: 's' }) }),
     gone = factoryItem(p, 'B-2', 'queued', 0),
     run = factoryItem(p, 'B-3', 'merged', 0)
   const d: FactoryDecision = {
@@ -90,9 +90,9 @@ test('a station beams on its scale, lit the glyphs that changed; arrivals, drops
     list([pr, gone, run], { providers: prov(2), releases: rel([]) }),
     list(
       [
-        { ...pr, mergeWait: 'waits for M4: review' },
+        { ...pr, mergeWhy: because('M4', { n: 1 }) },
         { ...gone, state: 'dropped' },
-        { ...run, releaseWait: 'waits for R1: tests' },
+        { ...run, releaseWhy: because('R2', { list: 'X escaped', key: 'X' }) },
         factoryItem(p, 'B-4', 'proposed', 0),
       ],
       { decisions: [d], providers: prov(3), releases: rel([tags]) },

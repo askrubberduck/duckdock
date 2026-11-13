@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { inspectOf } from '../../client/inspect.ts'
 import { factoryItem, logRow } from '../../client/lane-fixture.ts'
 import { asProjectId } from '../../ids.ts'
-import { type FactoryDecision } from '../../protocol.ts'
+import { because, type FactoryDecision } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { inspectLines } from './factory-inspect.ts'
 import { cutCells, decisionBar, segW } from './factory-term.ts'
@@ -104,7 +104,7 @@ test("the inspector: its views' builds and its spend", () => {
 
 // DD-125: the inspector's merge scale wraps to the side panel's width (termPanel at 172 columns): M1–M9 all shown.
 test("the inspector's merge scale fits the side panel, all nine facts", () => {
-  const i = factoryItem(asProjectId('p1'), 'DD-1', 'pr', 0, { mergeWait: 'waits for M6 (your accept)' })
+  const i = factoryItem(asProjectId('p1'), 'DD-1', 'pr', 0, { mergeWhy: because('M6', { sha: 'abc' }) })
   const w = 62,
     ls = inspectLines(inspectOf(i, { items: [i], log: [], decisions: [], now: 0 }), w)
   expect(Math.max(...ls.map(segW))).toBeLessThanOrEqual(w)

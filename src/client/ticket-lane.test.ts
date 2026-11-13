@@ -1,7 +1,14 @@
 import { expect, test } from 'bun:test'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
-import type { FactoryItem, FactoryLog, FactoryReview, FactoryVerdict, Session } from '../protocol.ts'
+import {
+  because,
+  type FactoryItem,
+  type FactoryLog,
+  type FactoryReview,
+  type FactoryVerdict,
+  type Session,
+} from '../protocol.ts'
 import { factoryItem } from './lane-fixture.ts'
 import { needOf } from './lane.ts'
 import { cardsOf, chatLane, hasPr, opens, taskOf } from './ticket-lane.ts'
@@ -101,7 +108,7 @@ test('needs-you: one per item, the same the Factory lists; gone once answered', 
   // hostd keeps asking till the builder's turn ends, its answer in: answered, no longer the human's
   expect(needOf({ ...asking, asking: { ...asking.asking!, answered: true } })).toBeNull()
   expect(needOf(item({ asking: { to: 'architect', question: '?', ts: 1 } }))).toBeNull() // a role's, not the human's
-  expect(needOf(item({ state: 'waiting-human', reason: 'protected paths changed: a.ts, b.ts' }))).toEqual({
+  expect(needOf(item({ state: 'waiting-human', why: because('protected', { paths: 'a.ts, b.ts' }) }))).toEqual({
     k: 'resolve',
     why: 'protected paths changed: a.ts, b.ts',
     paths: 'a.ts, b.ts',

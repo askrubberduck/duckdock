@@ -181,7 +181,7 @@ export function ReleaseInspect({ p, acts, close }: { p: FactoryProject; acts: In
   const runs = candidateOf(p.items),
     rl = p.releases,
     sha = rl?.sha ?? p.signoff,
-    line = releaseLine(runs[0]?.releaseWait)
+    line = releaseLine(runs[0]?.releaseWhy)
   return (
     <Panel
       label={`${t('factory.insp.title')} · ${rl?.next ?? t('factory.rel.candidate')}`}

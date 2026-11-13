@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
-import type { FactoryDecision, FactoryFact, FactoryItem, FactoryReview } from '../protocol.ts'
+import { because, type FactoryDecision, type FactoryFact, type FactoryItem, type FactoryReview } from '../protocol.ts'
 import { inspectHead, inspectOf, type InspectData } from './inspect.ts'
 import { factoryItem, item, log } from './lane-fixture.ts'
 
@@ -44,13 +44,13 @@ test('a gate item: why, kind, class, criteria, its path at the gate and its matt
 })
 
 test('a pr item: M1–M5 met, M6 the human’s ✋, the rest ahead; the facts but E6 and E8', () => {
-  const i = factoryItem(p, 'DD-1', 'pr', 0, { mergeWait: 'waits for M6 (your accept)', agent: 'claude', turns: 3 })
+  const i = factoryItem(p, 'DD-1', 'pr', 0, { mergeWhy: because('M6', { sha: 'abc' }), agent: 'claude', turns: 3 })
   const facts = [fact('tracker', true, 'jira'), fact('factory', true), fact('line', false, 'pr'), fact('kind', true)]
   const s = inspectOf(i, data({ facts }))
   expect(s.map((x) => x.id)).toEqual(['why', 'kind', 'class', 'agent', 'ready', 'merge']) // no journal: no path
   const m = s.find((x) => x.id === 'merge')!
   expect(m.inline).toBe(true)
-  expect(m.note).toBe('merge waits for M6 (your accept)')
+  expect(m.note).toBe('merge M6: your accept on abc')
   expect(m.rows.map((r) => `${r.label}${r.mark}`).join(' ')).toBe('M1✓ M2✓ M3✓ M4✓ M5✓ M6✋ M7· M8· M9·')
   expect(m.rows[5]!.tone).toBe('accent')
   const ready = s.find((x) => x.id === 'ready')!.rows
@@ -59,10 +59,10 @@ test('a pr item: M1–M5 met, M6 the human’s ✋, the rest ahead; the facts bu
 })
 
 test('a merged item: its release facts from its wait; once released, the tag alone', () => {
-  const i = factoryItem(p, 'DD-2', 'merged', 0, { releaseWait: 'waits for R5 (sign-off)' })
+  const i = factoryItem(p, 'DD-2', 'merged', 0, { releaseWhy: because('R5', { sha: 'abc' }) })
   const r = sec(i, 'release')!
   expect(r.rows.map((x) => x.mark).join('')).toBe('✓✓✓✓✋')
-  const done = sec({ ...i, state: 'kept', releaseWait: null, release: 'v0.2.1' }, 'release')!
+  const done = sec({ ...i, state: 'kept', releaseWhy: null, release: 'v0.2.1' }, 'release')!
   expect(done).toMatchObject({ note: 'released in v0.2.1', rows: [] })
   expect(ids(factoryItem(p, 'DD-3', 'merged', 0))).not.toContain('release')
 })
@@ -114,7 +114,7 @@ test('the head: key · kind → state · pips, why it exists; its facts a row ea
     reviewerAgent: 'codex',
     parent: 'ENG-9',
     parentTitle: 'Logins',
-    reason: 'https://github.com/o/r/pull/41',
+    why: because('pr', { url: 'https://github.com/o/r/pull/41', n: '41' }),
     sha: 'a81f3c9e5d2b7046',
     blockedBy: ['ENG-2'],
     blocked: true,

@@ -7,7 +7,7 @@ import { MOTION_MS, noteMotion } from '../client/motion.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
-import type { FactoryDecision } from '../protocol.ts'
+import { because, type FactoryDecision } from '../protocol.ts'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
 import { InspectBody } from './factory-inspect.tsx'
@@ -192,7 +192,7 @@ test('the YOU strip: one entry each thing owed, one button; its card opens with 
   expect(entry('FP-1')).toMatch(
     /<span class="an YOU">YOU<\/span><span>put on line\?<\/span>.*Put on the line<\/button>/,
   )
-  expect(entry('ENG-161')).toContain('no commits after 2 retries')
+  expect(entry('ENG-161')).toContain('defect: no commits on the branch')
   expect(entry('ENG-161')).toContain('>Answer</button>')
   // the card: key · project · kind, the title, PHASE COND DETAIL, the answer form on top, its acts, its history
   await m.open('ENG-161')
@@ -318,7 +318,7 @@ test("merge and release by rule: the strip's Accept on a pr item's sha (M6), Set
   expect(html(m.find((e) => e.props['data-you'] === 'ENG-158')!)).toContain('Sign off release a81f3c9e5d2b')
   // the card's form: the merge's accept, its wait in words
   await m.open('ENG-160')
-  expect(html(m.drawer())).toContain('Accept the merge at 7c41d0e2a9b8: waits for M6')
+  expect(html(m.drawer())).toContain('Accept the merge at 7c41d0e2a9b8: M6: your accept on 7c41d0e2a9b8')
   await m.you('ENG-160')
   expect(await m.you()).not.toContain('ENG-160')
   await m.menu('ENG-159', 'Settle')
@@ -436,7 +436,7 @@ test('the motion: a change moves, not a first read; a YOU just raised lifts its 
         ? {
             ...x,
             items: x.items.map((i: any) =>
-              i.key === 'ENG-162' ? { ...i, state: 'dropped', reason: 'done outside' } : i,
+              i.key === 'ENG-162' ? { ...i, state: 'dropped', why: because('outside', { how: 'done' }) } : i,
             ),
           }
         : x,
@@ -578,7 +578,7 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
         ...r,
         items: r.items.map((i: any) =>
           i.key === 'FP-1'
-            ? { ...i, notReady: true, reason: 'not ready: criteria: add them' }
+            ? { ...i, notReady: true, why: because('notReady', { fact: 'criteria', text: 'add them' }) }
             : i.key === 'ENG-161'
               ? { ...i, busy: 'pr' }
               : i,

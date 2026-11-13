@@ -98,7 +98,7 @@ test("signoff: waits for the human's sign-off on the candidate (R5), a wrong sha
   const at = await head()
   await shows(`waits for R5 (the human's sign-off on ${at})`)
   expect((await list()).signoff?.[p.id]?.slice(0, 12)).toBe(at) // the clients' Sign off, on the candidate
-  expect((await item('ENG-1')).releaseWait).toBe(`waits for R5 (the human's sign-off on ${at})`)
+  expect((await item('ENG-1')).releaseWhy).toEqual({ code: 'R5', args: { sha: at } })
   await c.call('factory.release_signoff', { project: p.id, sha: '0000000' })
   await Bun.sleep(600)
   await shows(`waits for R5 (the human's sign-off on ${at})`)
