@@ -134,6 +134,9 @@ export const antigravity: AdapterFactory = async (opts) => {
   // The written line's turn: a queued send waits for its result (or an interrupt, exit, stop) before its checkpoint.
   let turn = Promise.resolve(),
     endTurn = () => {}
+  // The written line's send, settled by agy's first event after it (its user_input step): a turn that ends first
+  // (an interrupt, exit or stop) rejects it. A written line alone proves nothing: Bun reports no broken pipe.
+  let heard: PromiseWithResolvers<void> | null = null
 
   function start() {
     const p = Bun.spawn(agyArgs({ ...opts, model, effort, resume: conversation ?? undefined }), {
@@ -175,6 +178,7 @@ export const antigravity: AdapterFactory = async (opts) => {
           continue
         }
         if (!m) continue
+        if (m.event !== 'init') (heard?.resolve(), (heard = null))
         if (m.event === 'init') ((inited = true), (conversation = m.conversation_id ?? conversation))
         if (m.event === 'result') ((running = Math.max(0, running - 1)), endTurn())
         for (const e of mapAgy(m, st)) opts.emit(e.type === 'turn_complete' && model ? { ...e, model } : e)
@@ -222,12 +226,19 @@ export const antigravity: AdapterFactory = async (opts) => {
         .then(() => turn)
         .then(() => (live() ? opts.beforeTool() : undefined))
         .then(() => {
-          if (!live()) return took.reject(new Error('antigravity: interrupted before the text was sent'))
+          if (!live()) return took.reject(new Error('antigravity: interrupted before agy took the text'))
           proc ??= start()
-          turn = new Promise((r) => (endTurn = r))
+          turn = new Promise(
+            (r) =>
+              (endTurn = () => {
+                r()
+                heard?.reject(new Error('antigravity: the turn ended before agy took the text'))
+                heard = null
+              }),
+          )
+          heard = took
           void proc.p.stdin.write(JSON.stringify({ event: 'user', message: { role: 'user', content: text } }) + '\n')
           void proc.p.stdin.flush()
-          took.resolve()
         })
         .catch((err) => {
           took.reject(err)

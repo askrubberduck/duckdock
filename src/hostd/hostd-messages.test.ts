@@ -422,3 +422,26 @@ test('a kill between send and resolve: the next start delivers the message, whic
   const from = await c.call<SessionEvent[]>('session.events', { session: x.from.id, since: 0 })
   expect(from.findLast((e) => e.type === 'message_resolved')).toMatchObject({ id, delivered: true })
 })
+
+test('a redrive that fails still settles the message as sent, and the chat says why', async () => {
+  const x = await rig()
+  const { id } = await x.c.call('session.message', { token: x.token, session: x.to.id, text: 'lost' })
+  x.c.close()
+  for (const s of servers.splice(0)) await s.stop()
+  const db = openDb(x.home)
+  db.appendEvent(x.to.id, { type: 'user', text: 'relayed', relay: id })
+  db.close()
+  const c = await client(
+    (
+      await start(x.home, () => {
+        throw new Error('no agent today') // the agent will not start again
+      })
+    ).path,
+  )
+  await until(async () => (await pendingOf(c, x.to.id)) === undefined)
+  const evs = await c.call<SessionEvent[]>('session.events', { session: x.to.id, since: 0 })
+  expect(evs.findLast((e) => e.type === 'message_resolved')).toMatchObject({ id, delivered: true })
+  expect(evs.findLast((e) => e.type === 'error')).toMatchObject({
+    message: expect.stringContaining('could not send it again (no agent today)'),
+  })
+})

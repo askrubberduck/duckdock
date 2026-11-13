@@ -2751,14 +2751,15 @@ test('antigravity: a turn per send, the conversation id from init; an interrupt 
       emit: (e) => (got.push(e), e.type === 'turn_complete' && ended.resolve()),
       beforeTool: async () => {},
     })
-    void a.send('hi')
+    await a.send('hi') // agy's first event after the line is its receipt
     await ended.promise
     expect(a.agentSessionId).toBe('c-1')
     expect(got.at(-1)).toEqual({ type: 'turn_complete', model: 'm1' })
     ended = Promise.withResolvers()
-    void a.send('hang')
+    const hang = a.send('hang') // written, but agy answers nothing: not taken
     await Bun.sleep(200)
     await a.interrupt()
+    await expect(hang).rejects.toThrow('the turn ended before agy took the text')
     await ended.promise
     ended = Promise.withResolvers()
     void a.send('again')

@@ -71,11 +71,16 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       if (s.pending)
         for (const m of db.waiting(s.id))
           if (relayed(s.id, m))
-            void api
-              .deliver({ session: s.id, id: m.id, deliver: true })
-              .catch((e: Error) =>
-                console.warn(`duckdock hostd: message ${m.id} in ${s.id} not delivered: ${e.message}`),
-              )
+            void api.deliver({ session: s.id, id: m.id, deliver: true }).catch((e: Error) => {
+              // Not sent again (the agent won't start, the chat is released...): settled as sent all the same, the
+              // chat told why, rather than left for the human to resolve twice.
+              if (!db.waiting(s.id).some((x) => x.id === m.id)) return
+              mods().append(s.id, {
+                type: 'error',
+                message: `hostd restarted while delivering the message from chat ${m.fromTitle} and could not send it again (${e.message}): the agent may not have it`,
+              })
+              resolve(s.id, m, true)
+            })
   }
   // A chat an agent may see and write to: one outside an archived workspace.
   const peer = (id: SessionId) => {
