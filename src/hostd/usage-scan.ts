@@ -5,7 +5,7 @@
 // turn inside a live row's span (its start to its end, 5 s either side) is that row's, and a chat gives none from
 // before its last move here.
 import { Database, type SQLQueryBindings } from 'bun:sqlite'
-import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url'
 import type { z } from 'zod'
 
 import { ocModelId } from '../adapters/opencode.ts'
-import { addTokens, claudeAcc, ocTokens, zeroTokens } from '../adapters/turn-usage.ts'
+import { addTokens, claudeAcc, ocTokens, zeroTokens, type ClaudeSeen } from '../adapters/turn-usage.ts'
 import {
   claudeLine,
   codexLine,
@@ -61,26 +61,78 @@ const time = (s: unknown) => (typeof s === 'string' && Date.parse(s)) || 0
 // A prompt the user typed: text, not only tool results.
 const prompt = (c: unknown) => typeof c === 'string' || (Array.isArray(c) && c.some((b) => b?.type === 'text'))
 
-export function parseClaude(lines: string[], subagents: string[][] = []): Parsed | null {
-  let session: string | undefined, cwd: string | undefined
-  const turns: { ts: number; branch?: string; acc: ReturnType<typeof claudeAcc> }[] = []
-  for (const j of lines.map(json(claudeLine))) {
-    if (!j) continue
-    session ??= j.sessionId ?? undefined
-    cwd ??= j.cwd ?? undefined
-    if (j.type === 'user' && !j.isMeta && !j.isSidechain && !j.isCompactSummary && prompt(j.message?.content))
-      turns.push({ ts: time(j.timestamp), branch: j.gitBranch || undefined, acc: claudeAcc() })
-    else if (j.type === 'assistant') turns.at(-1)?.acc.add(j)
-  }
-  // A subagent's messages: to the turn running when they were written.
-  for (const j of subagents.flat().map(json(claudeLine)))
-    if (j?.type === 'assistant') turns.findLast((t) => t.ts <= time(j.timestamp))?.acc.add(j)
-  if (typeof session !== 'string') return null
+// A JSONL transcript folded line by line from the state saved with its cursor, so a grown file is read from its
+// offset on. What it gives: the turn that was last when the state was saved (its usage may have grown) and the ones
+// after it, numbered as a whole parse numbers them.
+interface Fold {
+  line(l: string): void
+  // A subagent's line. false: it belongs to a turn before the saved last one, which only a whole parse holds.
+  sub(l: string): boolean
+  state(): object
+  parsed(): Parsed | null
+}
+const decode = <T>(s: string | null | undefined): T | undefined => (s ? (JSON.parse(s) as T) : undefined)
+
+interface ClaudeState {
+  session?: string
+  cwd?: string
+  n: number // turns so far
+  last?: { ts: number; branch?: string; seen: ClaudeSeen }
+}
+function claudeFold(st: ClaudeState = { n: 0 }): Fold {
+  let { session, cwd } = st
+  const first = st.last ? st.n : 1 // turns[0]'s number
+  const turns: { ts: number; branch?: string; acc: ReturnType<typeof claudeAcc> }[] = st.last
+    ? [{ ts: st.last.ts, branch: st.last.branch, acc: claudeAcc(st.last.seen) }]
+    : []
   return {
-    agentSession: session,
-    cwd: cwd ?? '',
-    turns: turns.map((t, i) => ({ turn: i + 1, ts: t.ts, ...(t.branch && { branch: t.branch }), usage: t.acc.take() })),
+    line(l) {
+      const j = json(claudeLine)(l)
+      if (!j) return
+      session ??= j.sessionId ?? undefined
+      cwd ??= j.cwd ?? undefined
+      if (j.type === 'user' && !j.isMeta && !j.isSidechain && !j.isCompactSummary && prompt(j.message?.content))
+        turns.push({ ts: time(j.timestamp), branch: j.gitBranch || undefined, acc: claudeAcc() })
+      else if (j.type === 'assistant') turns.at(-1)?.acc.add(j)
+    },
+    // A subagent's message: to the turn running when it was written.
+    sub(l) {
+      const j = json(claudeLine)(l)
+      if (j?.type !== 'assistant') return true
+      const t = turns.findLast((t) => t.ts <= time(j.timestamp))
+      if (!t) return first === 1
+      t.acc.add(j)
+      return true
+    },
+    state() {
+      const t = turns.at(-1)
+      return {
+        session,
+        cwd,
+        n: first - 1 + turns.length,
+        last: t && { ts: t.ts, branch: t.branch, seen: t.acc.entries() },
+      }
+    },
+    parsed() {
+      if (typeof session !== 'string') return null
+      return {
+        agentSession: session,
+        cwd: cwd ?? '',
+        turns: turns.map((t, i) => ({
+          turn: first + i,
+          ts: t.ts,
+          ...(t.branch && { branch: t.branch }),
+          usage: t.acc.sum(),
+        })),
+      }
+    },
   }
+}
+export function parseClaude(lines: string[], subagents: string[][] = []): Parsed | null {
+  const f = claudeFold()
+  for (const l of lines) f.line(l)
+  for (const l of subagents.flat()) f.sub(l)
+  return f.parsed()
 }
 
 const counts = (u: CodexTokens): TokenCounts => {
@@ -94,53 +146,81 @@ const counts = (u: CodexTokens): TokenCounts => {
 }
 const KEYS = ['in', 'out', 'cacheRead', 'cacheWrite'] as const
 
-export function parseCodex(lines: string[]): Parsed | null {
-  let meta: CodexMeta | undefined,
-    model: string | undefined,
-    total: TokenCounts = zeroTokens()
-  const turns: (ParsedTurn & { by: Map<string, TokenCounts> })[] = []
-  for (const j of lines.map(json(codexLine))) {
-    if (j?.type === 'session_meta') meta ??= j.payload
-    else if (j?.type === 'turn_context') model = j.payload.model ?? model
-    if (j?.type !== 'event_msg') continue
-    const p = j.payload
-    if (p.type === 'task_started')
-      turns.push({
-        turn: turns.length + 1,
-        ts: time(j.timestamp),
-        ...(meta?.git?.branch && { branch: meta.git.branch }),
-        usage: [],
-        by: new Map(),
-      })
-    else if (p.type === 'thread_settings_applied' && typeof p.thread_settings?.model === 'string')
-      model = p.thread_settings.model
-    else if (p.type === 'token_count' && (p.info?.total_token_usage || p.info?.last_token_usage)) {
-      // A snapshot may repeat: what the cumulative total grew by is the use (a smaller total: a reset, all of it new).
-      let d: TokenCounts
-      if (p.info.total_token_usage) {
-        const now = counts(p.info.total_token_usage)
-        d = KEYS.some((k) => now[k] < total[k])
-          ? now
-          : {
-              in: now.in - total.in,
-              out: now.out - total.out,
-              cacheRead: now.cacheRead - total.cacheRead,
-              cacheWrite: now.cacheWrite - total.cacheWrite,
-            }
-        total = now
-      } else d = counts(p.info.last_token_usage ?? {})
-      const t = turns.at(-1)?.by
-      if (!t || !model || KEYS.every((k) => !d[k])) continue
-      t.set(model, addTokens(t.get(model) ?? zeroTokens(), d))
-    }
-  }
-  if (typeof meta?.id !== 'string') return null
+interface CodexState {
+  meta?: CodexMeta
+  model?: string
+  total: TokenCounts // the last cumulative snapshot
+  n: number
+  last?: { ts: number; branch?: string; by: [string, TokenCounts][] }
+}
+function codexFold(st: CodexState = { total: zeroTokens(), n: 0 }): Fold {
+  let { meta, model, total } = st
+  const first = st.last ? st.n : 1
+  const turns: { ts: number; branch?: string; by: Map<string, TokenCounts> }[] = st.last
+    ? [{ ts: st.last.ts, branch: st.last.branch, by: new Map(st.last.by) }]
+    : []
   return {
-    agentSession: meta.id,
-    cwd: meta.cwd ?? '',
-    ...(typeof meta.creator_account_id === 'string' && { account: meta.creator_account_id }),
-    turns: turns.map(({ by, ...t }) => ({ ...t, usage: [...by].map(([model, tokens]) => ({ model, tokens })) })),
+    line(l) {
+      const j = json(codexLine)(l)
+      if (j?.type === 'session_meta') meta ??= j.payload
+      else if (j?.type === 'turn_context') model = j.payload.model ?? model
+      if (j?.type !== 'event_msg') return
+      const p = j.payload
+      if (p.type === 'task_started')
+        turns.push({ ts: time(j.timestamp), branch: meta?.git?.branch || undefined, by: new Map() })
+      else if (p.type === 'thread_settings_applied' && typeof p.thread_settings?.model === 'string')
+        model = p.thread_settings.model
+      else if (p.type === 'token_count' && (p.info?.total_token_usage || p.info?.last_token_usage)) {
+        // A snapshot may repeat: what the cumulative total grew by is the use (a smaller total: a reset, all of it new).
+        let d: TokenCounts
+        if (p.info.total_token_usage) {
+          const now = counts(p.info.total_token_usage)
+          d = KEYS.some((k) => now[k] < total[k])
+            ? now
+            : {
+                in: now.in - total.in,
+                out: now.out - total.out,
+                cacheRead: now.cacheRead - total.cacheRead,
+                cacheWrite: now.cacheWrite - total.cacheWrite,
+              }
+          total = now
+        } else d = counts(p.info.last_token_usage ?? {})
+        const t = turns.at(-1)?.by
+        if (!t || !model || KEYS.every((k) => !d[k])) return
+        t.set(model, addTokens(t.get(model) ?? zeroTokens(), d))
+      }
+    },
+    sub: () => true,
+    state() {
+      const t = turns.at(-1)
+      return {
+        meta,
+        model,
+        total,
+        n: first - 1 + turns.length,
+        last: t && { ts: t.ts, branch: t.branch, by: [...t.by] },
+      }
+    },
+    parsed() {
+      if (typeof meta?.id !== 'string') return null
+      return {
+        agentSession: meta.id,
+        cwd: meta.cwd ?? '',
+        ...(typeof meta.creator_account_id === 'string' && { account: meta.creator_account_id }),
+        turns: turns.map((t, i) => ({
+          turn: first + i,
+          ts: t.ts,
+          ...(t.branch && { branch: t.branch }),
+          usage: [...t.by].map(([model, tokens]) => ({ model, tokens })),
+        })),
+      }
+    },
   }
+}
+export function parseCodex(lines: string[]): Parsed | null {
+  const f = codexFold()
+  for (const l of lines) f.line(l)
+  return f.parsed()
 }
 
 // opencode: one session's session_message rows (session_v2's; the older message table is a subset), its subagents'
@@ -278,33 +358,52 @@ function openVendor(path: string) {
     : new Database(`file:${path.split('/').map(encodeURIComponent).join('/')}?immutable=1`, { readonly: true })
 }
 
-// Complete lines from offset on (a half-written last one waits), or null when the file's mtime is the cursor's.
-export function readNew(
-  path: string,
-  cursor: { mtime: number; offset: number } | null,
-): { lines: string[]; offset: number; mtime: number } | null {
-  const fd = openSync(path, 'r')
-  try {
-    const st = fstatSync(fd)
-    if (cursor && st.mtimeMs === cursor.mtime) return null
-    const from = cursor && st.size >= cursor.offset ? cursor.offset : 0 // shorter: rewritten, read again
-    const buf = Buffer.alloc(st.size - from)
-    readSync(fd, buf, 0, buf.length, from)
-    const end = buf.lastIndexOf(10) + 1
-    const text = buf.subarray(0, end).toString()
-    return { lines: text.split('\n').filter(Boolean), offset: from + end, mtime: st.mtimeMs }
-  } finally {
-    closeSync(fd)
+// Yields to the event loop once 10 ms went by since the last yield: a scan must not hold hostd's for long.
+function pacer() {
+  let at = performance.now()
+  return async () => {
+    if (performance.now() - at < 10) return
+    await Bun.sleep(0)
+    at = performance.now()
   }
 }
 
-const lines = (p: string) => {
-  const t = readFileSync(p, 'utf8')
-  return t
-    .slice(0, t.lastIndexOf('\n') + 1)
-    .split('\n')
-    .filter(Boolean)
+type Cursor = { mtime: number; offset: number; head: string | null; state: string | null }
+// A file's first bytes up to its offset (1 KB at most), hashed: a file whose head is not its cursor's was replaced.
+function headOf(fd: number, offset: number) {
+  const b = Buffer.alloc(Math.min(offset, 1024))
+  readSync(fd, b, 0, b.length, 0)
+  return Bun.hash(b).toString(36)
 }
+// A file open for a scan; from: its cursor's offset, if the file still begins as it did and is no shorter.
+function opened(path: string, cur: Cursor | null) {
+  const fd = openSync(path, 'r'),
+    st = fstatSync(fd)
+  const kept = !!cur && st.size >= cur.offset && headOf(fd, cur.offset) === cur.head
+  return { path, cur, fd, size: st.size, mtime: st.mtimeMs, kept, from: kept ? cur!.offset : 0 }
+}
+// The complete lines from `from` to `size` (a half-written last one waits) to each(), a chunk at a time; the offset
+// after the last of them.
+async function readLines(fd: number, from: number, size: number, each: (l: string) => void, pace: () => Promise<void>) {
+  let pos = from,
+    carry = Buffer.alloc(0)
+  while (pos < size) {
+    const b = Buffer.alloc(Math.min(1 << 20, size - pos)),
+      n = readSync(fd, b, 0, b.length, pos)
+    if (!n) break
+    pos += n
+    // ponytail: a line longer than a chunk is copied once per chunk; fine for the MB-sized lines transcripts have.
+    const buf = carry.length ? Buffer.concat([carry, b.subarray(0, n)]) : b.subarray(0, n)
+    const end = buf.lastIndexOf(10) + 1
+    carry = buf.subarray(end)
+    for (const l of buf.subarray(0, end).toString().split('\n')) {
+      if (l) each(l)
+      await pace()
+    }
+  }
+  return pos - carry.length
+}
+
 const under = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith('/') ? dir : dir + '/')
 
 type Bind = SQLQueryBindings[]
@@ -347,11 +446,11 @@ export function createScanner(o: {
     LEFT JOIN projects p ON p.id = w.project_id
     WHERE s.agent = ? AND s.agent_session_id = ?
   `)
-  const getCursor = db.query('SELECT mtime, offset FROM usage_cursor WHERE path = ?')
+  const cursor = db.query<Cursor, Bind>('SELECT mtime, offset, head, state FROM usage_cursor WHERE path = ?')
   const setCursor = db.query(`
-    INSERT INTO usage_cursor VALUES (?, ?, ?)
+    INSERT INTO usage_cursor (path, mtime, offset, head, state) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT (path) DO UPDATE
-    SET mtime = excluded.mtime, offset = excluded.offset
+    SET mtime = excluded.mtime, offset = excluded.offset, head = excluded.head, state = excluded.state
   `)
 
   const ctx = (r: OwnRow): Pick<UsageInsert, 'sessionId' | 'project' | 'workspaceName' | 'title' | 'cwd'> => ({
@@ -440,7 +539,10 @@ export function createScanner(o: {
     const base = s
       ? { ...ctx(s), source: 'backfill' as const }
       : { sessionId: null, project: projectOf(p.cwd), cwd: p.cwd, source: 'transcript' as const }
+    const pace = pacer()
     for (const t of p.turns) {
+      await pace()
+      if (stopped) return false
       if (t.ts >= open) all = false
       if ((s && t.ts < (s.moved ?? 0)) || t.ts >= open || covered.get(agent, p.agentSession, t.ts)) continue
       // Negative: live rows number turns from 1 on, and transcript and duckdock counts may drift; they never collide.
@@ -462,9 +564,9 @@ export function createScanner(o: {
   // One parsed session: stored, then its cursor set (key: a path, or a DB's path#session), unless left to a running turn.
   async function take(agent: AgentKind, p: Parsed, key: string, mtime: number) {
     if (!(await store(agent, p, () => o.account(agent)))) return
-    if (!stopped) setCursor.run(key, mtime, 0)
+    if (!stopped) setCursor.run(key, mtime, 0, null, null)
   }
-  const changed = (key: string, mtime: number) => (getCursor.get(key) as { mtime: number } | null)?.mtime !== mtime
+  const changed = (key: string, mtime: number) => cursor.get(key)?.mtime !== mtime
 
   // opencode: one DB; a session with its subagents' (parent_id) is changed when any of theirs was updated.
   async function scanOpencode() {
@@ -553,11 +655,43 @@ export function createScanner(o: {
     agent: 'claude' | 'codex'
     file: (f: string) => boolean
     subagents: boolean
-    parse: (lines: string[], subagents: string[][]) => Parsed | null
+    fold: (state?: string | null) => Fold
   }[] = [
-    { agent: 'claude', file: (f) => f.split('/').length === 2, subagents: true, parse: parseClaude },
-    { agent: 'codex', file: (f) => basename(f).startsWith('rollout-'), subagents: false, parse: parseCodex },
+    {
+      agent: 'claude',
+      file: (f) => f.split('/').length === 2,
+      subagents: true,
+      fold: (st) => claudeFold(decode<ClaudeState>(st)),
+    },
+    {
+      agent: 'codex',
+      file: (f) => basename(f).startsWith('rollout-'),
+      subagents: false,
+      fold: (st) => codexFold(decode<CodexState>(st)),
+    },
   ]
+
+  // A transcript and its subagents' files, read from their cursors on with the parse state saved beside; whole when
+  // one was truncated or replaced, or a subagent's new line is an earlier turn's.
+  type Opened = ReturnType<typeof opened>
+  async function readJsonl(j: (typeof JSONL)[number], main: Opened, subs: Opened[]) {
+    const pace = pacer()
+    const go = async (whole: boolean) => {
+      const f = j.fold(whole ? null : main.cur?.state)
+      const offset = await readLines(main.fd, whole ? 0 : main.from, main.size, f.line, pace)
+      const read = [{ ...main, offset }]
+      let ok = true
+      for (const x of subs) {
+        const o = await readLines(x.fd, whole ? 0 : x.from, x.size, (l) => void (ok &&= f.sub(l)), pace)
+        if (!ok) break
+        read.push({ ...x, offset: o })
+      }
+      return { ok, p: f.parsed(), state: JSON.stringify(f.state()), read }
+    }
+    let r = main.kept && main.cur?.state && subs.every((x) => !x.cur || x.kept) ? await go(false) : undefined
+    if (!r?.ok) r = await go(true) // a whole parse: every subagent line has its turn, or none
+    return r
+  }
 
   async function scan() {
     adopt()
@@ -571,7 +705,8 @@ export function createScanner(o: {
     if (stopped) return
     const roots = o.roots()
     let n = 0
-    for (const { agent, file, subagents, parse: read } of JSONL) {
+    for (const j of JSONL) {
+      const { agent, file, subagents } = j
       for (const dir of new Set(roots[agent])) {
         let names: string[]
         try {
@@ -586,33 +721,35 @@ export function createScanner(o: {
           if (stopped) return
           if (++n % 50 === 0) await Bun.sleep(0)
           const path = join(dir, f)
+          let open: Opened[] = []
           try {
-            const cur = getCursor.get(path) as { mtime: number; offset: number } | null
             // A claude session's subagents write their own files: one changed is a change of the session.
             const subDir = join(path.slice(0, -'.jsonl'.length), 'subagents')
-            const subs =
+            const subPaths =
               subagents && existsSync(subDir)
                 ? readdirSync(subDir)
                     .filter((s) => s.endsWith('.jsonl'))
-                    .map((s) => ({ path: join(subDir, s), mtime: statSync(join(subDir, s)).mtimeMs }))
+                    .map((s) => join(subDir, s))
                 : []
-            const subChanged = subs.some((x) => (getCursor.get(x.path) as { mtime: number } | null)?.mtime !== x.mtime)
-            // ponytail: whole-file re-parse on change; parse from the offset if big transcripts make scans slow.
-            const r = readNew(path, cur && { mtime: subChanged ? -1 : cur.mtime, offset: 0 })
-            if (!r) continue
-            const p = read(
-              r.lines,
-              subs.map((x) => lines(x.path)),
-            )
-            const done = !p || (await store(agent, p, account))
+            const curs = new Map([path, ...subPaths].map((x) => [x, cursor.get(x)]))
+            if ([...curs].every(([x, c]) => c?.mtime === statSync(x).mtimeMs)) continue
+            const main = opened(path, curs.get(path) ?? null)
+            open = [main]
+            const subs = subPaths.map((x) => opened(x, curs.get(x) ?? null))
+            open.push(...subs)
+            const r = await readJsonl(j, main, subs)
+            if (stopped) return
+            const done = !r.p || (await store(agent, r.p, account))
             if (stopped) return // the DB may be closed
-            if (!done) continue // its cursor stays: read again
-            setCursor.run(path, r.mtime, r.offset)
-            for (const x of subs) setCursor.run(x.path, x.mtime, 0)
-            await Bun.sleep(0) // a parsed file is the heavy part: the hostd answers between them
+            if (!done) continue // its cursors stay: read from them again
+            for (const [i, x] of r.read.entries())
+              setCursor.run(x.path, x.mtime, x.offset, headOf(x.fd, x.offset), i ? null : r.state)
           } catch (e) {
             console.warn(`duckdock hostd: usage scan of ${path}: ${(e as Error)?.message ?? e}`)
+          } finally {
+            for (const x of open) closeSync(x.fd)
           }
+          await Bun.sleep(0)
         }
       }
     }

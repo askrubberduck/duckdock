@@ -71,7 +71,9 @@ export function usageTables(db: Database): void {
     CREATE TABLE IF NOT EXISTS usage_cursor (
       path TEXT PRIMARY KEY,
       mtime INTEGER NOT NULL,
-      offset INTEGER NOT NULL
+      offset INTEGER NOT NULL,
+      head TEXT,
+      state TEXT
     )
   `,
   )
