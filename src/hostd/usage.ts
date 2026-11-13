@@ -13,6 +13,7 @@ import type {
   UsageRow,
   UsageState,
 } from '../protocol.ts'
+import { PENDING_ACCOUNT } from '../protocol.ts'
 import { priceOf } from './prices.ts'
 import { table } from './schema.ts'
 
@@ -106,10 +107,7 @@ const saveAccount = (db: Database, a: Account) =>
     `)
     .run(a.id, a.agent, a.kind, a.label ?? null, a.email ?? null)
 
-// A live row's account while its adapter's is still resolving; settleAccount sets it.
-export const PENDING = 'pending'
-
-// The resolved account to an agent's PENDING live rows: one turn's, or at start those a stopped hostd left (before then).
+// The resolved account to an agent's PENDING_ACCOUNT live rows: one turn's, or at start those a stopped hostd left (before then).
 export function settleAccount(
   db: Database,
   a: Account,
@@ -120,7 +118,7 @@ export function settleAccount(
     db.query("UPDATE usage SET account = ? WHERE agent = ? AND account = ? AND source = 'live' AND ts < ?").run(
       a.id,
       a.agent,
-      PENDING,
+      PENDING_ACCOUNT,
       which.before,
     )
   else
@@ -128,15 +126,15 @@ export function settleAccount(
       UPDATE usage
       SET account = ?
       WHERE agent = ? AND account = ? AND source = 'live' AND agent_session = ? AND turn = ?
-    `).run(a.id, a.agent, PENDING, which.agentSession, which.turn)
+    `).run(a.id, a.agent, PENDING_ACCOUNT, which.agentSession, which.turn)
 }
 
-// Each agent's PENDING live rows from before now, with the account resolve gives (best effort: a failure leaves them).
+// Each agent's PENDING_ACCOUNT live rows from before now, with the account resolve gives (best effort: a failure leaves them).
 export async function settlePending(db: Database, resolve: (agent: AgentKind) => Promise<Account>): Promise<void> {
   const before = Date.now()
   for (const { agent } of db
     .query("SELECT DISTINCT agent FROM usage WHERE account = ? AND source = 'live'")
-    .all(PENDING) as { agent: AgentKind }[]) {
+    .all(PENDING_ACCOUNT) as { agent: AgentKind }[]) {
     try {
       const a = await resolve(agent)
       if (a.id !== 'unknown') settleAccount(db, a, { before }) // an unresolved lookup leaves them pending for the next start
