@@ -382,54 +382,83 @@ function opened(path: string, cur: Cursor | null) {
   const kept = !!cur && st.size >= cur.offset && headOf(fd, cur.offset) === cur.head
   return { path, cur, fd, size: st.size, mtime: st.mtimeMs, kept, from: kept ? cur!.offset : 0 }
 }
-const CHUNK = 1 << 20
-// A line longer than a chunk, its string values past 64 KB emptied, a string at a time: the parsers read only short
-// fields (types, ids, models, usage, times), and JSON.parse of a 100 MB line would hold the event loop.
-async function shrink(b: Buffer, pace: () => Promise<void>) {
-  const out: Buffer[] = []
-  let from = 0
+const CHUNK = 1 << 20,
+  LONG = 1 << 16
+// A line longer than a chunk, pruned in steps with yields: JSON.parse of a 100 MB line would hold the event loop. A
+// string past 64 KB becomes "", and so does an array or object past 64 KB inside a content block's field (depth 5:
+// line, message, content, block, field), e.g. a tool call's input. The parsers read only short fields above that
+// (types, ids, models, usage, times, a block's type).
+async function prune(b: Buffer, pace: () => Promise<void>) {
+  const DEEP = 5
   // The quote at e is escaped: an odd run of backslashes before it.
   const escaped = (e: number) => {
     let k = e - 1
     while (b[k] === 92) k--
     return (e - 1 - k) % 2 === 1
   }
-  for (let q = b.indexOf(34); q >= 0;) {
-    let e = b.indexOf(34, q + 1)
-    while (e >= 0 && escaped(e)) {
-      e = b.indexOf(34, e + 1)
-      await pace()
+  const out: Buffer[] = []
+  let from = 0, // the first byte not yet in out
+    depth = 0,
+    open = 0, // where the container at DEEP began
+    mark = 0, // out's length then
+    steps = 0
+  for (let i = 0; i < b.length; i++) {
+    if (++steps === 1 << 12) (await pace(), (steps = 0))
+    const c = b[i]
+    if (c === 34) {
+      let e = b.indexOf(34, i + 1)
+      while (e >= 0 && escaped(e)) {
+        e = b.indexOf(34, e + 1)
+        if (++steps === 1 << 12) (await pace(), (steps = 0))
+      }
+      if (e < 0) break // unterminated: not JSON anyway
+      if (e - i > LONG) (out.push(b.subarray(from, i), Buffer.from('""')), (from = e + 1))
+      i = e
+    } else if (c === 123 || c === 91) {
+      if (++depth === DEEP) (out.push(b.subarray(from, i)), (from = open = i), (mark = out.length))
+    } else if (c === 125 || c === 93) {
+      if (depth-- === DEEP && i - open > LONG)
+        ((out.length = mark), out.push(Buffer.from(c === 125 ? '{}' : '[]')), (from = i + 1))
     }
-    if (e < 0) break // unterminated: not JSON anyway
-    if (e - q > 1 << 16) (out.push(b.subarray(from, q), Buffer.from('""')), (from = e + 1))
-    q = b.indexOf(34, e + 1)
-    await pace()
   }
   out.push(b.subarray(from))
-  // ponytail: a line big from many short strings stays big; none of the agents writes one.
+  // ponytail: a line big above depth 5 (a message of a million blocks) stays big; no agent writes one.
   return Buffer.concat(out).toString()
 }
-// The complete lines from `from` to `size` (a half-written last one waits) to each(), a chunk at a time; the offset after the last of them.
+// The complete lines from `from` to `size` (a half-written last one waits) to each(), a chunk at a time; the offset
+// after the last of them.
 async function readLines(fd: number, from: number, size: number, each: (l: string) => void, pace: () => Promise<void>) {
-  let pos = from,
-    start = from, // the line's first byte
-    part: Buffer[] = [] // its bytes in earlier chunks
+  const c = Buffer.allocUnsafe(CHUNK)
+  let pos = from
   while (pos < size) {
-    const c = Buffer.alloc(Math.min(CHUNK, size - pos))
-    const n = readSync(fd, c, 0, c.length, pos)
-    if (!n) break
+    const v = c.subarray(0, readSync(fd, c, 0, Math.min(CHUNK, size - pos), pos))
     let s = 0
-    for (let e = c.indexOf(10); e >= 0 && e < n; s = e + 1, e = c.indexOf(10, s)) {
-      const l = part.length ? Buffer.concat([...part, c.subarray(s, e)]) : c.subarray(s, e)
-      part = []
-      start = pos + e + 1
-      if (l.length) each(l.length > CHUNK ? await shrink(l, pace) : l.toString())
+    for (let e = v.indexOf(10); e >= 0; s = e + 1, e = v.indexOf(10, s)) {
+      if (e > s) each(v.toString('utf8', s, e))
       await pace()
     }
-    if (s < n) part.push(c.subarray(s, n))
-    pos += n
+    if (s) {
+      pos += s // a partial line: the next read starts with it
+      continue
+    }
+    if (v.length < CHUNK) break // no newline to the end: half-written
+    // A line longer than a chunk: find its end, then read it whole into one buffer of its size.
+    let end = -1
+    for (let at = pos + CHUNK; end < 0 && at < size; at += CHUNK) {
+      const i = c.subarray(0, readSync(fd, c, 0, Math.min(CHUNK, size - at), at)).indexOf(10)
+      if (i >= 0) end = at + i
+      await pace()
+    }
+    if (end < 0) break
+    const line = Buffer.allocUnsafe(end - pos)
+    for (let o = 0; o < line.length; o += CHUNK) {
+      readSync(fd, line, o, Math.min(CHUNK, line.length - o), pos + o)
+      await pace()
+    }
+    each(await prune(line, pace))
+    pos = end + 1
   }
-  return start
+  return pos
 }
 
 const under = (path: string, dir: string) => path === dir || path.startsWith(dir.endsWith('/') ? dir : dir + '/')
@@ -766,7 +795,7 @@ export function createScanner(o: {
             open = [main]
             const subs = subPaths.map((x) => opened(x, cursor.get(x)))
             open.push(...subs)
-            if (open.every((x) => x.kept && x.cur?.mtime === x.mtime)) continue
+            if (open.every((x) => x.kept && x.cur?.mtime === x.mtime && x.size === x.cur.offset)) continue
             const r = await readJsonl(j, main, subs)
             if (stopped) return
             const left = r.p ? await store(agent, r.p, account) : []
