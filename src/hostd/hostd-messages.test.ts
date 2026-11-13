@@ -4,7 +4,6 @@ import { join } from 'node:path'
 
 import { fake, fakeSends } from '../adapters/fake.ts'
 import type { AdapterStart, Project, Session, SessionEvent, Workspace } from '../protocol.ts'
-import { openDb } from './db.ts'
 import { cleanup, client, repo, servers, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -16,22 +15,23 @@ const framedSends = () => fakeSends.filter((s) => FRAME.test(s.text)).map((s) =>
 async function rig(toPermission = 'bypass', home?: string) {
   home ??= await temp()
   const starts: AdapterStart[] = [],
-    agent: { fails: boolean; hold?: Promise<void>; dies?: boolean } = { fails: false }
+    agent: { fails: boolean; hold?: Promise<void>; dies?: boolean; onSend?: () => void } = { fails: false }
   const c = await client(
     (
       await start(home, (o) => {
         if (agent.fails) throw new Error('no agent today')
         starts.push(o)
         const a = agent.hold ? agent.hold.then(() => fake(o)) : fake(o) // hold: a slow start
-        // dies: the agent is gone by the time send hands it the text, after the relay is stored
-        return agent.dies
-          ? a.then((x) => ({
-              ...x,
-              send: () => {
-                throw new Error('agent stopped')
-              },
-            }))
-          : a
+        // dies: the agent is gone by the time send hands it the text, after the relay is stored;
+        // onSend: called as the agent gets a text
+        return a.then((x) => ({
+          ...x,
+          send: (...args: Parameters<typeof x.send>) => {
+            if (agent.dies) throw new Error('agent stopped')
+            x.send(...args)
+            agent.onSend?.()
+          },
+        }))
       })
     ).path,
   )
@@ -353,27 +353,33 @@ test('Session.pending counts the messages waiting, until each is delivered or di
 })
 
 test('a stop between send and resolve settles the message as sent, never pending', async () => {
-  // the chat's: its agent stops once send stored the relay
+  // hostd stops in the tick its agent gets the text: on its next start the message is resolved, sent once
   const x = await rig()
   const { id } = await x.c.call('session.message', { token: x.token, session: x.to.id, text: 'cut' })
+  x.agent.onSend = () => void Promise.all(servers.splice(0).map((s) => s.stop()))
+  await x.c.call('session.deliver', { session: x.to.id, id, deliver: true }).catch(() => {}) // the socket may close first
+  x.agent.onSend = undefined
+  x.c.close()
+  const c = await client((await start(x.home)).path)
+  const msgs = async (s: string) =>
+    (await c.call<SessionEvent[]>('session.events', { session: s, since: 0 })).filter((e) =>
+      e.type.startsWith('message'),
+    )
+  expect((await msgs(x.to.id)).at(-1)).toMatchObject({ type: 'message_resolved', id, delivered: true })
+  expect((await msgs(x.from.id)).at(-1)).toMatchObject({ type: 'message_resolved', id, delivered: true })
+  expect(await pendingOf(c, x.to.id)).toBeUndefined()
+  expect(framedSends()).toHaveLength(1)
+})
+
+test('a send that fails once the relay is stored leaves the message pending, and a retry sends it once', async () => {
+  const x = await rig()
+  const { id } = await x.c.call('session.message', { token: x.token, session: x.to.id, text: 'retry' })
   x.agent.dies = true
   await expect(x.c.call('session.deliver', { session: x.to.id, id, deliver: true })).rejects.toThrow('agent stopped')
+  expect(await pendingOf(x.c, x.to.id)).toBe(1)
+  expect((await x.msgs(x.to.id)).at(-1)).toMatchObject({ type: 'message', id })
+  x.agent.dies = false
+  await x.c.call('session.deliver', { session: x.to.id, id, deliver: true })
   expect((await x.msgs(x.to.id)).at(-1)).toEqual({ type: 'message_resolved', id, delivered: true })
-  expect((await x.msgs(x.from.id)).at(-1)).toEqual({ type: 'message_resolved', id, delivered: true })
-  expect(await pendingOf(x.c, x.to.id)).toBeUndefined()
-
-  // hostd's: it died with the relay stored and no resolution; its next start settles it
-  const { id: b } = await x.c.call('session.message', { token: x.token, session: x.to.id, text: 'cut again' })
-  x.c.close()
-  for (const s of servers.splice(0)) await s.stop()
-  const db = openDb(x.home)
-  db.appendEvent(x.to.id, { type: 'user', text: 'relayed', relay: b })
-  db.close()
-  const c = await client((await start(x.home)).path)
-  const evs = await c.call<SessionEvent[]>('session.events', { session: x.to.id, since: 0 })
-  expect(evs.at(-1)).toMatchObject({ type: 'message_resolved', id: b, delivered: true })
-  expect(await pendingOf(c, x.to.id)).toBeUndefined()
-  await expect(c.call('session.deliver', { session: x.to.id, id: b, deliver: true })).rejects.toThrow(
-    `no pending message ${b}`,
-  )
+  expect(framedSends()).toHaveLength(1)
 })

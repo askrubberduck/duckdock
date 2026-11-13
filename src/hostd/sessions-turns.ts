@@ -50,7 +50,7 @@ import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
 import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
 import { once } from './sessions-workspaces.ts'
-import type { Ctx, Deps } from './sessions.ts'
+import type { Ctx, Deps, Relay } from './sessions.ts'
 import { checkSessionOpts } from './settings.ts'
 import { recordUsage, settleAccount } from './usage.ts'
 
@@ -320,7 +320,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
   // The agent resumed in the cut turn, which goes on: no turn_end between, so the factory line judges one end. A send
   // that fails ends the turn cut short, not left working with no agent.
-  const resume = (p: Params<'session.send'>, relay?: string): Promise<{}> => (
+  const resume = (p: Params<'session.send'>, relay?: Relay): Promise<{}> => (
     setStatus(p.session, 'working'),
     api.send(p, relay).catch((e: Error) => {
       cutShort(must(p.session), e.message)
@@ -1190,9 +1190,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await adapterFor(s)
       return must(id)
     },
-    // relay: hostd's own delivery of a message event (deliver), never a client's. still: the factory's fence, asked
-    // after the awaits below, right before the message is stored; false drops it.
-    async send(p: Params<'session.send'>, relay?: string, still?: () => boolean) {
+    // relay: hostd's own delivery of a message event (deliver), never a client's: sent runs in the tick the agent gets
+    // the text, so no stop falls between the two. still: the factory's fence, asked after the awaits below, right
+    // before the message is stored; false drops it.
+    async send(p: Params<'session.send'>, relay?: Relay, still?: () => boolean) {
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
       // their turn ends and this starts the next.
@@ -1247,7 +1248,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (still && !still()) return {}
       // Images are kept as sent (not redacted); the text is, by append.
       const { refs, images: imgs } = images.store(s.id, pics)
-      append(s.id, { type: 'user', text: p.text, ...(refs.length && { images: refs }), ...(relay && { relay }) })
+      append(s.id, {
+        type: 'user',
+        text: p.text,
+        ...(refs.length && { images: refs }),
+        ...(relay && { relay: relay.id }),
+      })
       const title = !relay && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
       if (title) retitle(s.id, title)
       if (title && !cmd && AGENT_TRAITS[s.agent].autoTitle && p.text.trim().split(/\s+/).length > titling.words)
@@ -1263,6 +1269,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // context waits for the next plain send. ponytail: held in memory; a hostd restart drops it.
       else if (!steers) ((l.ctxSince = lastTurn), a.send(p.text))
       else (a.send(p.text), a.send(ctx))
+      relay?.sent()
       return {}
     },
 

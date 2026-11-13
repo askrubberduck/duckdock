@@ -119,8 +119,8 @@ export function liveEvents<T extends AgentEvent & { seq?: number }>(events: T[])
 }
 
 // A chat's messages waiting for its user (Session.pending): no message_resolved of their id, and not rewound away.
-// The events need only be its message, message_resolved and rewound ones. A relaying user event alone settles none:
-// deliver resolves the message once it stored one.
+// The events need only be its message, message_resolved and rewound ones. A relaying user event settles none: deliver
+// resolves the message in the tick its agent gets it.
 export function waiting<T extends AgentEvent & { seq?: number }>(events: T[]) {
   const done = new Set(events.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
   return liveEvents(events).filter((e): e is Extract<T, { type: 'message' }> => e.type === 'message' && !done.has(e.id))

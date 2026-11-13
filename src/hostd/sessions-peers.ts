@@ -53,19 +53,14 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       throw new Error(`session ${s.id} is delivering a message; try again once it is sent`)
   }
   type Msg = Extract<SessionEvent, { type: 'message' }>
-  // Its resolution, in its chat and the sender's; its chat's Session.pending drops.
+  // Its resolution, in its chat and the sender's, in one transaction; its chat's Session.pending drops.
   const resolve = (id: SessionId, m: Msg, delivered: boolean) => {
     const r = { type: 'message_resolved', id: m.id, delivered } as const
-    mods().append(id, r)
-    if (db.has(m.from)) mods().append(m.from, r)
+    db.raw.transaction(() => {
+      mods().append(id, r)
+      if (db.has(m.from)) mods().append(m.from, r)
+    })()
     broadcast('session', must(id))
-  }
-  // send stored the user event relaying it: a stop after that (the chat's or hostd's) settles it as sent, never pending.
-  const relayed = (id: SessionId, m: Msg) => db.events(id, m.seq).some((e) => e.type === 'user' && e.relay === m.id)
-  // hostd restarted: a deliver cut between send and resolve.
-  const settleStopped = () => {
-    for (const s of db.list())
-      if (s.pending) for (const m of db.waiting(s.id)) if (relayed(s.id, m)) resolve(s.id, m, true)
   }
   // A chat an agent may see and write to: one outside an archived workspace.
   const peer = (id: SessionId) => {
@@ -231,25 +226,20 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
           // The agent started first, quietly: a failure leaves no user event and the message pending, for a retry.
           mods().notReleased(s)
           await mods().adapterFor(s, true)
-          await mods()
-            .api.send(
-              {
-                session: s.id,
-                text: framed(m.fromTitle, m.workspace, m.text, db.sessionOpts(s.id).startedBy === m.from),
-              },
-              m.id,
-            )
-            .catch((e) => {
-              if (relayed(s.id, m)) resolve(s.id, m, true)
-              throw e
-            })
-        }
-        resolve(s.id, m, p.deliver === true)
+          // Resolved in the tick the agent gets it: a stop after that finds it sent, one before finds it pending.
+          await mods().api.send(
+            {
+              session: s.id,
+              text: framed(m.fromTitle, m.workspace, m.text, db.sessionOpts(s.id).startedBy === m.from),
+            },
+            { id: m.id, sent: () => resolve(s.id, m, true) },
+          )
+        } else resolve(s.id, m, false)
       } finally {
         delivering.delete(m.id)
       }
       return {}
     },
   }
-  return { notDelivering, settleStopped, api }
+  return { notDelivering, api }
 }

@@ -61,6 +61,9 @@ export type Deps = {
 }
 // What the session modules share: createSessions' arguments and helpers (Deps), then each module's API to the others.
 // A module reads Deps as it is created and the rest through mods(), once createSessions has built it.
+// session.send of a message event (sessions-peers.ts deliver): id stored on its user event; sent runs once the agent got
+// the text.
+export type Relay = { id: string; sent: () => void }
 export type Ctx = Deps & {
   // The handlers one module calls of another's.
   api: {
@@ -69,7 +72,7 @@ export type Ctx = Deps & {
       check?: Check,
       link?: { handoffFrom?: SessionId; title?: string; factory?: boolean; startedBy?: SessionId },
     ): Promise<Session>
-    send(p: Params<'session.send'>, relay?: string, still?: () => boolean): Promise<{}>
+    send(p: Params<'session.send'>, relay?: Relay, still?: () => boolean): Promise<{}>
     changed(id: SessionId): Session
     remove(p: Params<'session.remove'>): Promise<{}>
   }
@@ -173,7 +176,7 @@ export function createSessions(
   const { api: turns, sweep, stopTurns, withTasks, openAsks, ...t } = createTurns(deps, mods)
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
-  const { api: peers, settleStopped, ...p } = createPeers(deps, mods)
+  const { api: peers, ...p } = createPeers(deps, mods)
   const api = {
     ...peers,
     ...turns,
@@ -198,7 +201,6 @@ export function createSessions(
     for (const e of db.openShells(s.id))
       cx.append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })
   }
-  settleStopped()
   for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
   const life = lifetime()
   sweep(life)
