@@ -63,8 +63,9 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     broadcast('session', must(id))
   }
   // hostd stopped (or was killed) mid-deliver: the relay stored, its agent's receipt not. The human chose deliver, so
-  // the next start finishes it, and the message ends sent, never left for the human to resolve again. ponytail: a
-  // kill after the agent took it but before the resolution was written sends it twice; an agent-side id would dedupe.
+  // the next start finishes it, and the message ends sent, never left for the human to resolve again. At least once,
+  // by the human's choice (DD-87): a kill after the agent took it but before the resolution was written sends it
+  // twice; an agent-side dedupe by relay id would make it once.
   const relayed = (id: SessionId, m: Msg) => db.events(id, m.seq).some((e) => e.type === 'user' && e.relay === m.id)
   const redrive = () => {
     for (const s of db.list())
