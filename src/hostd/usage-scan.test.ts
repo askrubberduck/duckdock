@@ -157,6 +157,21 @@ test('codex: a repeated cumulative snapshot adds nothing; a smaller total is a r
   ])
 })
 
+test('transcripts retain long-context requests when summing a turn', () => {
+  const claude = parseClaude([
+    line({ type: 'user', sessionId: 'S', message: { content: 'hi' } }),
+    line({ type: 'assistant', message: { id: 'm', model: 'claude-haiku-5-5', usage: u(100_001, 10) } }),
+  ])!
+  expect(claude.turns[0]!.usage[0]!.long).toEqual({ in: 100_001, out: 10, cacheRead: 0, cacheWrite: 0 })
+  const codex = parseCodex([
+    ev('session_meta', { id: 'C', cwd: '/r' }),
+    ev('turn_context', { model: 'gpt-6.1-sol' }),
+    ev('event_msg', { type: 'task_started' }),
+    tok(272_001, 0, 10),
+  ])!
+  expect(codex.turns[0]!.usage[0]!.long).toEqual({ in: 272_001, out: 10, cacheRead: 0, cacheWrite: 0 })
+})
+
 // The scanner in-process, over <home>/claude (claude's projects) and <home>/codex (codex's sessions).
 function scanner(home: string) {
   const db = openDb(home)
