@@ -1017,9 +1017,10 @@ function App({ client }: { client: Client }) {
     cmd,
   }
   useAppKeys(keysModel, keysActs)
+  const page = working || overlay?.k === 'report' || overlay?.k === 'factory' // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <div
-      className={`app${working || overlay?.k === 'report' || overlay?.k === 'factory' ? ' on-work' : ''}${phone ? ` phone pane-${pane === 'side' && !wsRow ? 'list' : pane}` : leftOpen ? '' : ' left-off'}`}
+      className={`app${page ? ' on-work' : ''}${phone ? ` phone pane-${pane === 'side' && !wsRow ? 'list' : pane}` : leftOpen ? '' : ' left-off'}`}
     >
       <Sidebar
         behind={behind}
@@ -1034,8 +1035,8 @@ function App({ client }: { client: Client }) {
         ugs={ugs}
         isLive={isLive}
         side={side}
-        wsKey={wsKey}
-        projSel={projSel}
+        wsKey={page ? null : wsKey}
+        projSel={page ? null : projSel}
         flash={flash}
         renaming={renaming}
         card={card}
