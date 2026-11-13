@@ -54,6 +54,7 @@ test('every Claude model and every codex fixture model has a price', () => {
     'mythos-5-1',
     'fable-5',
     'mythos-5',
+    'mythos-preview',
     'opus-5-5',
     'opus-5',
     'opus-4-8',

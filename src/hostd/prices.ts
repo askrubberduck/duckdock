@@ -23,6 +23,8 @@ export const PRICES: Record<string, Price> = {
   'claude-mythos-5-1': { in: 10, out: 50, cacheRead: 0.25, cacheWrite: 12.5 },
   'claude-fable-5': { in: 10, out: 50, cacheRead: 1, cacheWrite: 12.5 },
   'claude-mythos-5': { in: 10, out: 50, cacheRead: 1, cacheWrite: 12.5 },
+  // Not on the page: priced as Fable 5, the human's decision.
+  'claude-mythos-preview': { in: 10, out: 50, cacheRead: 1, cacheWrite: 12.5 },
   'claude-opus-5-5': { in: 4, out: 20, cacheRead: 0.2, cacheWrite: 5 },
   'claude-opus-5': { in: 5, out: 25, cacheRead: 0.5, cacheWrite: 6.25 },
   'claude-opus-4-8': { in: 5, out: 25, cacheRead: 0.5, cacheWrite: 6.25 },
