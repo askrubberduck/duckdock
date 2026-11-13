@@ -79,8 +79,8 @@ recipe = "sh scripts/release.sh"
 signoff = true
 
 # Typed gate judgments on the host's TypeSafe; its key is the host secret TYPESAFE_API_KEY.
-[factory.decide]
-model = "typesafe"
+[factory.decide.model]
+agent = "typesafe"
 
 # Open DD tickets in To Do enter the gate by themselves.
 [factory.intake]
