@@ -7671,6 +7671,274 @@ details.more[open] summary::after {
   padding: 3px 8px 3px 0;
   color: var(--fg-muted);
 }
+/* ⚙ the line's numbers (factory-metrics.tsx): one fact a name and its value, mono, tabular, each its least width so
+   a value that changes moves nothing; zero dims, an escape or a closed PR --err, a hot host --warn with its cause. No
+   accent: nothing here needs the human. A popover at the top right; a drawer on a tablet, the whole screen on a phone. */
+.ff-met {
+  position: fixed;
+  right: 16px;
+  top: 50px;
+  z-index: var(--z-pop);
+  width: 780px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 108px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-dialog);
+  animation: metIn 160ms var(--ease);
+}
+@keyframes metIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.ff-met .mh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.ff-met .mh h4 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 var(--text-sm) / var(--lh-sm) var(--font-sans);
+  text-transform: none;
+  color: var(--fg);
+}
+.ff-met .pc {
+  flex: none;
+  width: 3px;
+  height: 11px;
+  border-radius: 2px;
+  background: var(--pc);
+}
+.ff-met .mh .pc {
+  height: 13px;
+}
+.ff-met .mh .dt {
+  color: var(--fg-faint);
+  font: var(--text-xs) var(--font-mono);
+}
+.ff-met .mh .x {
+  margin-left: auto;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  color: var(--fg-muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+.ff-met .mh .x:hover {
+  background: var(--hover);
+}
+.ff-met .mb {
+  overflow-y: auto;
+  padding: 4px 14px 14px;
+  overscroll-behavior: contain;
+}
+.ff-met .ms {
+  padding: 10px 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.ff-met .ms h5 {
+  margin: 0 0 6px;
+  font: 600 var(--text-2xs) / 16px var(--font-mono);
+  letter-spacing: 0.06em;
+  color: var(--fg-faint);
+}
+.ff-met .ms.set {
+  border-bottom: 0;
+}
+.ff-met .mr {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: baseline;
+  padding: 2px 0;
+}
+.ff-met .rl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font: 500 var(--text-xs) / 18px var(--font-mono);
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ff-met .mr.tot {
+  border-top: 1px dashed var(--border);
+  margin-top: 3px;
+  padding-top: 4px;
+}
+.ff-met .mr.tot .rl {
+  color: var(--fg-muted);
+}
+.ff-met .mfs,
+.ff-met .mn {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 14px;
+  row-gap: 2px;
+  min-width: 0;
+}
+.ff-met .mn {
+  margin-top: 6px;
+}
+.ff-met .mf {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: var(--w, auto);
+  font: var(--text-xs) / 18px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-muted);
+  white-space: nowrap;
+}
+.ff-met .mf b {
+  font-weight: 600;
+  color: var(--fg);
+}
+.ff-met .mf i {
+  font-style: normal;
+  color: var(--fg-faint);
+}
+.ff-met .mf.z,
+.ff-met .mf.z b {
+  color: var(--fg-faint);
+  font-weight: 500;
+}
+.ff-met .mf.bad b {
+  color: var(--err);
+}
+.ff-met .mf.warn,
+.ff-met .mf.warn b {
+  color: var(--warn);
+}
+.ff-met .meter {
+  align-self: center;
+  width: 44px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--surface-3);
+  overflow: hidden;
+}
+.ff-met .meter s {
+  display: block;
+  height: 100%;
+  width: var(--v);
+  background: var(--fg-muted);
+}
+.ff-met .mf.warn .meter s {
+  background: var(--warn);
+}
+.ff-met .nx {
+  font-size: var(--text-2xs);
+  color: var(--fg-faint);
+  border: 1px dashed var(--border-strong);
+  border-radius: 3px;
+  padding: 0 4px;
+  line-height: 14px;
+}
+.ff-met .spk {
+  width: 60px;
+  height: 16px;
+  flex: none;
+  align-self: center;
+  overflow: visible;
+}
+.ff-met .spk polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.25;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.ff-met .spk line {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+  stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
+}
+.ff-met .hrow.hot .rl {
+  color: var(--warn);
+}
+.ff-met .cause {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  font: var(--text-xs) / 18px var(--font-mono);
+  color: var(--warn);
+}
+.ff-met .an.HOT {
+  box-shadow: inset 0 0 0 1.5px var(--warn);
+  color: var(--warn);
+}
+@media (max-width: 1100px) {
+  .ff-met {
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 60vw;
+    min-width: 420px;
+    max-width: 100vw;
+    max-height: none;
+    border-radius: 0;
+    border-width: 0 0 0 1px;
+    animation-name: metSide;
+  }
+  @keyframes metSide {
+    from {
+      transform: translateX(24px);
+      opacity: 0;
+    }
+  }
+  .ff-met .mh .x {
+    width: 44px;
+    height: 44px;
+  }
+}
+@media (max-width: 600px) {
+  .ff-met {
+    inset: 0;
+    width: 100vw;
+    min-width: 0;
+    z-index: var(--z-modal);
+    border: 0;
+  }
+  .ff-met .mh {
+    padding: 6px 8px 6px 14px;
+  }
+  .ff-met .mb {
+    padding: 0 14px 24px;
+  }
+  .ff-met .mr {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ff-met .rl {
+    margin-top: 4px;
+  }
+  .ff-met .mfs {
+    column-gap: 12px;
+  }
+  .ff-met .mf {
+    min-width: 0;
+  }
+}
 @media (max-width: 1100px) {
   .ff-floor {
     grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -7839,7 +8107,8 @@ details.more[open] summary::after {
 }
 @media (prefers-reduced-motion: reduce) {
   .ff *,
-  .ff-drawer {
+  .ff-drawer,
+  .ff-met {
     animation: none !important;
     transition: none !important;
   }

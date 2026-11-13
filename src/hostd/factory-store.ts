@@ -35,6 +35,8 @@ import { table } from './schema.ts'
 
 // A constant list (states, outcomes) as SQL's IN list: never input.
 const sqlIn = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(', ')
+// A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
+const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
 
 export type Bind = SQLQueryBindings[]
 // The factory tables' rows (createFactoryStore's columns), JSON columns as text: decoded where read.
@@ -562,7 +564,8 @@ export function createFactoryStore(raw: Database) {
   // turns: as role_sent, role_turns, for the product's open matter.
   // journal: the journal as the watch saw it when the decision was made (journalOf, redacted): an eval asks it so.
   // criterion: a dispute decision's (its id), "" else: a matter is its item's run and subject, and a dispute's criterion.
-  // A fast decision's (by decide:<model>): question, p, hash (of its state, the matter); journal: its question (an eval asks it so).
+  // A fast decision's (by decide:<model>): question, p, hash (of its state, the matter); journal: its question (an eval asks it so);
+  // advice: asked on the human's own go, journaled only.
   table(
     raw,
     `
@@ -591,7 +594,8 @@ export function createFactoryStore(raw: Database) {
       criterion TEXT NOT NULL DEFAULT '',
       question TEXT,
       p REAL,
-      hash TEXT
+      hash TEXT,
+      advice INTEGER NOT NULL DEFAULT 0
     )
   `,
   )
@@ -1594,15 +1598,16 @@ export function createFactoryStore(raw: Database) {
       p: number
       hash: string
       watch_usd: number
+      advice: boolean
       now: number
     }) =>
       raw
         .query(`
           INSERT INTO factory_decisions (
             project, key, run, subject, at, matter, verdict, reason, by, outcome, criterion,
-            journal, question, p, hash, watch_usd, ts, updated_at
+            journal, question, p, hash, watch_usd, advice, ts, updated_at
           )
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `)
         .run(
           d.project,
@@ -1621,6 +1626,7 @@ export function createFactoryStore(raw: Database) {
           d.p,
           d.hash,
           d.watch_usd,
+          d.advice ? 1 : 0,
           d.now,
           d.now,
         ),
@@ -1807,6 +1813,24 @@ export function createFactoryStore(raw: Database) {
       const w = whereOf(project)
       return raw.query<DecisionRow, Bind>(`SELECT * FROM factory_decisions ${w[0]} ORDER BY id DESC`).all(...w[1])
     },
+    // The journal since (FactoryMetrics decisions), a decision each: the matters decide settled (its answers in effect
+    // on one ask), the product's in effect, the human's (their own, or a confirm or reject of the product's); decide's
+    // answers not admitted on a matter the line decided (shadow; advice on the human's own go is none), and decide's
+    // dollars, its evals' too.
+    journalSince: (project: string, since: number) =>
+      raw
+        .query<{ decide: number; product: number; you: number; shadow: number; usd: number }, Bind>(`
+          SELECT
+            count(DISTINCT CASE WHEN question IS NOT NULL AND outcome = 'applied' THEN ${MATTER} END) AS decide,
+            count(*) FILTER (WHERE by LIKE 'product:%' AND outcome = 'applied') AS product,
+            count(*) FILTER (WHERE by = 'human' OR outcome IN ('confirmed', 'rejected')) AS you,
+            count(*) FILTER (WHERE question IS NOT NULL AND outcome = 'shadow' AND advice = 0) AS shadow,
+            coalesce(sum(watch_usd) FILTER (WHERE question IS NOT NULL), 0)
+            + (SELECT coalesce(sum(watch_usd), 0) FROM factory_watch_evals WHERE project = ?1 AND at >= ?2 AND question != '') AS usd
+          FROM factory_decisions
+          WHERE project = ?1 AND ts >= ?2
+        `)
+        .get(project, since)!,
     // The watch's and the decide model's dollars since.
     watchUsd: (project: string, since: number) =>
       raw

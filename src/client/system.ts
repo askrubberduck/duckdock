@@ -70,8 +70,6 @@ export const hot = (s: HostSystem) => {
   const l = loadOf(s)
   return l.cpu.hot || l.mem.hot
 }
-// The slots a host's factory holds, over all its projects.
-export const heldOf = (slots: { held: Record<string, number> }) => Object.values(slots.held).reduce((a, b) => a + b, 0)
 
 // A check started on a host (one of its items newly claimed): its cpu bar pulses for PULSE_MS. prev: the host's last
 // list (none: the first read, no pulse).

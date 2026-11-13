@@ -1,4 +1,5 @@
 import {
+  DECIDE_QUESTIONS,
   ENDS,
   type FactoryRoute,
   type FactoryKind,
@@ -203,6 +204,9 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             ]
           })
           const watchUsd = store.watchUsd(project, since)
+          const at = (x: (typeof all)[number], to: string) => x.real.filter((l) => l.to_state === to),
+            prs = all.filter((x) => at(x, 'pr').some((l) => l.ts >= since)),
+            dc = mods().decideOf(project)
           return {
             project,
             days,
@@ -225,6 +229,19 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
             daily,
             ...(kinds.length && { kinds }),
             ...(watchUsd > 0 && { watchUsd }),
+            released: all.filter((x) => x.ls.some((l) => l.ts >= since && l.reason?.startsWith('released in '))).length,
+            reinspects: all.reduce((t, x) => t + at(x, 'reviewing').filter((l, i) => i > 0 && l.ts >= since).length, 0),
+            rounds: { prs: prs.length, n: prs.reduce((t, x) => t + at(x, 'reviewing').length, 0) },
+            decisions: store.journalSince(project, since),
+            ...(dc && {
+              decide: {
+                model: dc.spec,
+                questions: DECIDE_QUESTIONS.flatMap((q) => {
+                  const e = store.decideEval(project, q)
+                  return e ? [{ q, k: e.agree, n: e.n, admitted: mods().admitted(project, q, dc) }] : []
+                }),
+              },
+            }),
           }
         })
       },

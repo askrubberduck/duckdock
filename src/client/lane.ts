@@ -1,6 +1,6 @@
 // The ticket lane, as both clients read a factory item: its stage pips (the ticket page's and the queue's), its place
 // in the queue (lanes in order: needs you, running, queued, blocked, held, done) and one sentence of where it stands.
-import { t, tn } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import {
   AFTER_MERGE,
@@ -17,8 +17,6 @@ import {
   type FactoryHalt,
   type FactoryItem,
   type FactoryLog,
-  type FactoryNext,
-  type FactoryMetrics,
   type FactoryReview,
   type FactorySettings,
   type FactoryState,
@@ -38,8 +36,7 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
-import { ago, state } from './store.ts'
-import { heldOf } from './system.ts'
+import { ago } from './store.ts'
 import type { Card, WorkWs } from './work.ts'
 
 // The line's stations in order; a pip each: d done, c current, w current and waiting for you, x failed, h held
@@ -113,92 +110,9 @@ export const factoryCounts = (r: Result<'factory.list'>) => ({
   gate: r.items.filter((i) => GATE.includes(i.state)).length,
 })
 
-// The line's numbers over every project shown (the app's Line header, the TUI's status line). usdPerKept: the closed
-// runs' dollars over kept; by: the moves in the metrics' days decided by the decide model, the product, the human;
-// trend: by day, oldest first, the line's $/result, fpy and the human's minutes (null: no runs kept, none merged).
-// wip: the slots held over the hosts, of their caps summed (null: a host has none); live: the matters open (factory.list decisions); merge, release: a project
-// has the rule on.
-export function lineStats(lists: Result<'factory.list'>[], metrics: FactoryMetrics[], now = Date.now()) {
-  const sum = (f: (m: FactoryMetrics) => number) => metrics.reduce((n, m) => n + f(m), 0)
-  const kept = sum((m) => m.closed.kept),
-    usd = sum((m) => m.daily.reduce((t, d) => t + d.usd, 0)),
-    fpy = { k: sum((m) => m.fpy.k), n: sum((m) => m.fpy.n) }
-  // A day's sums over the projects, their series aligned on today.
-  const len = Math.max(0, ...metrics.map((m) => m.daily.length))
-  const days = Array.from({ length: len }, (_, d) =>
-    metrics.reduce(
-      (t, m) => {
-        const x = m.daily[d - len + m.daily.length]
-        return x
-          ? { kept: t.kept + x.kept, usd: t.usd + x.usd, k: t.k + x.fpy.k, n: t.n + x.fpy.n, min: t.min + x.humanMin }
-          : t
-      },
-      { kept: 0, usd: 0, k: 0, n: 0, min: 0 },
-    ),
-  )
-  const n = Math.ceil(metrics[0]?.days ?? 7),
-    since = now - (metrics[0]?.days ?? 7) * 86_400_000,
-    by = { decide: 0, product: 0, human: 0 },
-    byDay = days.map(() => ({ decide: 0, product: 0, human: 0 }))
-  for (const l of lists.flatMap((r) => r.log))
-    if (l.ts >= since && l.by) {
-      const k = l.by.startsWith('decide:')
-        ? 'decide'
-        : l.by.startsWith('product:')
-          ? 'product'
-          : l.by === 'the human'
-            ? 'human'
-            : null
-      if (!k) continue
-      by[k]++
-      // its day as hostd's daily (factory-metrics.ts): from since, a day each, the last one open; aligned on today
-      const d = byDay[Math.min(n - 1, Math.floor((l.ts - since) / 86_400_000)) - n + len]
-      if (d) d[k]++
-    }
-  // autonomy: the moves decided without the human, of all decided (null: none decided)
-  const auto = (b: typeof by) => {
-    const n = b.decide + b.product + b.human
-    return n ? (b.decide + b.product) / n : null
-  }
-  const conf = lists.flatMap((r) => Object.values(r.configured))
-  return {
-    usdPerKept: kept ? usd / kept : null,
-    fpy: fpy.n ? fpy.k / fpy.n : null,
-    humanMin: sum((m) => m.humanMin),
-    by,
-    autonomy: auto(by),
-    wip: {
-      n: lists.reduce((n, r) => n + heldOf(r.slots), 0),
-      max: lists.every((r) => r.slots.wip != null) ? lists.reduce((n, r) => n + (r.slots.wip ?? 0), 0) : null,
-    },
-    live: new Set(lists.flatMap((r) => (r.decisions ?? []).map((d) => `${d.project}/${d.key}/${d.matter}`))).size,
-    merge: conf.some((c) => !!c.merge),
-    release: conf.some((c) => !!c.release),
-    merged: sum((m) => m.inWindow),
-    kept,
-    escaped: sum((m) => m.closed.escaped),
-    blocked: lists.reduce((n, r) => n + r.items.filter((i) => i.blocked).length, 0),
-    needs: lists.reduce((n, r) => n + factoryCounts(r).needs, 0),
-    stopped: lists.reduce((n, r) => n + new Set([...Object.keys(r.halted), ...r.paused]).size, 0), // halted or paused
-    projects: lists.reduce((n, r) => n + lineProjects(r).length, 0),
-    running: lists.reduce((n, r) => n + r.items.filter((i) => RUNNING.includes(i.state)).length, 0),
-    // over the hosts: the first one's key, else none can start on one (full), else empty
-    next: lists.reduce<FactoryNext>(
-      (a, r) => (typeof a === 'object' ? a : typeof r.next === 'object' || r.next === 'full' ? r.next : a),
-      'empty',
-    ),
-    halt: lists
-      .flatMap((r) => Object.values(r.halted))
-      .reduce<FactoryHalt | null>((a, h) => (a && a.at >= h.at ? a : h), null), // the newest
-    trend: {
-      usd: days.map((d) => (d.kept ? d.usd / d.kept : null)),
-      fpy: days.map((d) => (d.n ? d.k / d.n : null)),
-      human: days.map((d) => d.min),
-      auto: byDay.map(auto),
-    },
-  }
-}
-export type LineStats = ReturnType<typeof lineStats>
+// The line's places over the hosts shown: their wip caps summed (null: a host has none).
+export const wipMax = (lists: Result<'factory.list'>[]) =>
+  lists.every((r) => r.slots.wip != null) ? lists.reduce((n, r) => n + (r.slots.wip ?? 0), 0) : null
 
 // A series as a spark, a block a value from its lowest to its highest (all equal: the lowest); null a blank. range: a
 // fixed scale instead, a value past it clamped.
@@ -225,46 +139,6 @@ export const lineProjects = (r: Result<'factory.list'>) => [
 ]
 // A halt as the line shows it: who, and when.
 export const haltText = (h: FactoryHalt) => `${byText(h.by, null)} · ${fmtTime(h.at)}`
-// Whether the line's merge and release rules are on, in a few words (the TUI's head, the app's Andon sign).
-export const rulesText = (s: Pick<LineStats, 'merge' | 'release'>) =>
-  t(
-    s.merge && s.release
-      ? 'factory.term.both'
-      : s.merge
-        ? 'factory.term.mergeOn'
-        : s.release
-          ? 'factory.term.releaseOn'
-          : 'factory.term.none',
-  )
-// The line's andon over every project: running (how many items, the next start), stopped (all halted or paused: who
-// halted, when), or running with some stopped. head, sub: the app's Andon sign, its line and the small one under it
-// (host: the next start's, when known).
-export const andon = (s: LineStats, host?: string) => {
-  const stopped = s.stopped > 0 && s.stopped >= s.projects,
-    n = s.next,
-    name = (id: ProjectId) => state.hosts.flatMap((h) => h.projects).find((p) => p.id === id)?.name ?? id
-  const next =
-    typeof n === 'object'
-      ? t('factory.stats.next', { key: n.key, project: name(n.project) })
-      : t(n === 'full' ? 'factory.stats.full' : 'factory.stats.empty')
-  const who = s.halt ? ` · ${haltText(s.halt)}` : ''
-  return {
-    stopped,
-    head: stopped
-      ? `${t('factory.stats.stopped')}${who}`
-      : `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: s.running })}`,
-    sub: stopped
-      ? t('factory.stopRules')
-      : [
-          host && typeof n === 'object' ? `${next} → ${host}` : next,
-          s.live && tn('factory.sign.live', s.live),
-          s.stopped && t('factory.stats.nStopped', { n: s.stopped }),
-          rulesText(s),
-        ]
-          .filter(Boolean)
-          .join(' · '),
-  }
-}
 
 export const LANES = ['needs', 'running', 'queued', 'blocked', 'held', 'done'] as const
 export type Lane = (typeof LANES)[number]

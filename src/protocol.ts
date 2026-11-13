@@ -2,6 +2,7 @@
 // Change this file first; every user follows in the same change.
 import pkg from '../package.json'
 import { AGENT_TRAITS } from './agents.ts'
+import { wilson } from './stats.ts'
 
 // "<package version>+<build id>". Compiled builds get the id via --define (scripts/build-id.sh);
 // from source, DUCKDOCK_BUILD as main.ts stamps it from git (tests fake an older hostd with it), else "dev".
@@ -1212,6 +1213,11 @@ export interface FactoryItem {
 // acceptor's rejects then), escaped (accepted runs escaped then) and the ended runs' dollars over accepted.
 // daily: a day each of the period, oldest first, the last up to now (the sparks): kept, the runs that ended then and
 // their dollars, fpy of the runs merged then, humanMin within it.
+// released: the runs released in a tag then; reinspects: the inspections then past each run's first; rounds: the runs
+// that went to pr then (prs) and their inspections (n). decisions: the journal's then, a decision each: the matters
+// decide settled, the product's in effect, the human's (you); decide's answers not admitted on a matter the line
+// decided (shadow; advice on the human's own go is none), and decide's dollars, its evals' too (usd).
+// decide: the decide model and each question's latest eval of it (k agreed of n), admitted or not (absent: no model).
 export interface FactoryDay {
   kept: number
   usd: number
@@ -1231,10 +1237,16 @@ export interface FactoryMetrics {
   daily: FactoryDay[]
   kinds?: { kind: FactoryKind; accepted: number; rejected: number; escaped: number; usdPerAccepted: number | null }[]
   watchUsd?: number // the watch's dollars on decisions made then (absent: none)
+  released: number
+  reinspects: number
+  rounds: { prs: number; n: number }
+  decisions: { decide: number; product: number; you: number; shadow: number; usd: number }
+  decide?: { model: string; questions: { q: DecideQuestion; k: number; n: number; admitted: boolean }[] }
 }
 // The model router (factory.route): by kind, each (agent, model) its finished runs had as builder in the last days: ok
 // (kept, a document kind's accepted) of n (ended), the Wilson 95% interval, the ended runs' dollars over ok. best: the
 // highest lower bound of those with n >= minN, the cheaper on a tie; none such: null. model null: the agent's default.
+// usd: the ended runs' dollars.
 export interface FactoryRouteModel {
   agent: AgentKind
   model: string | null
@@ -1242,7 +1254,19 @@ export interface FactoryRouteModel {
   n: number
   lo: number
   hi: number
+  usd: number
   usdPerOk: number | null
+}
+// A kind's builder models ranked as the router does (FactoryRoute): hostd's per project, a client's pooled over them.
+export const rankRoute = (ms: Pick<FactoryRouteModel, 'agent' | 'model' | 'k' | 'n' | 'usd'>[], minN: number) => {
+  const cost = (m: { usdPerOk: number | null }) => m.usdPerOk ?? Number.MAX_VALUE
+  const models: FactoryRouteModel[] = ms
+    .map((m) => {
+      const [lo, hi] = wilson(m.k, m.n)
+      return { ...m, lo, hi, usdPerOk: m.k ? m.usd / m.k : null }
+    })
+    .sort((a, b) => b.lo - a.lo || cost(a) - cost(b))
+  return { models, best: models.find((m) => m.n >= minN && m.k > 0) ?? null } // none ok: no best
 }
 export interface FactoryRoute {
   project: ProjectId

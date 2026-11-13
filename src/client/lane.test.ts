@@ -10,14 +10,12 @@ import {
   type FactoryDecision,
   type FactoryItem,
   type FactoryLog,
-  type FactoryMetrics,
   type FactoryState,
   type FactoryWhy,
 } from '../protocol.ts'
 import { factoryItem, item as pageItem, log, tk, view } from './lane-fixture.ts'
 import {
   acceptable,
-  andon,
   backlogOf,
   blockersOf,
   byText,
@@ -30,7 +28,6 @@ import {
   factoryCounts,
   factsOf,
   HUMAN_FACTS,
-  lineStats,
   MERGE_FACTS,
   needKind,
   needOf,
@@ -56,7 +53,6 @@ import {
   standing,
   toPrOk,
 } from './lane.ts'
-import { fmtTime } from './look.ts'
 
 const now = 1_000_000_000
 const item = (key: string, state: FactoryState, o: Partial<FactoryItem> = {}): FactoryItem =>
@@ -70,165 +66,6 @@ test("a host's Factory counts: Needs you (lost admission, lesson, pending decisi
     admission: { p: { lost: true }, q: { lost: false } },
   } as never
   expect(factoryCounts(r)).toEqual({ needs: 4, gate: 2 })
-})
-
-test("the line's numbers: summed over hosts, $ of the days over kept, decisions within the metrics' days, by day aligned on today", () => {
-  const m = (o: Partial<FactoryMetrics>): FactoryMetrics => ({
-    project: asProjectId('p'),
-    days: 7,
-    closed: { kept: 0, escaped: 0, closed: 0, dropped: 0 },
-    held: null,
-    usdPerKept: null,
-    fpy: { k: 0, n: 0 },
-    limited: { k: 0, n: 0 },
-    humanMin: 0,
-    inWindow: 0,
-    daily: [],
-    ...o,
-  })
-  const by = (b: string | null, ts = now): FactoryLog => ({
-    project: asProjectId('p'),
-    key: 'K',
-    run: 1,
-    ts,
-    from: null,
-    to: 'queued',
-    reason: null,
-    by: b,
-    p: null,
-  })
-  const lists = [
-    {
-      items: [item('B1', 'queued', { blocked: true }), item('N1', 'waiting-human')],
-      log: [
-        by('decide:claude'),
-        by('product:p'),
-        by('the human'),
-        by('the human', now - 8 * 86_400_000),
-        by('rule 1'),
-        by(null),
-      ],
-      configured: { p: { merge: {} }, q: {} },
-      halted: { q: { at: 1, by: 'the human' } },
-      paused: [asProjectId('q')],
-      next: 'full',
-      slots: { wip: 3, held: { p: 1, q: 1 } },
-      decisions: [
-        { project: 'p', key: 'N1', matter: 'gate' },
-        { project: 'p', key: 'N1', matter: 'gate' }, // one matter, two answers
-      ],
-    },
-    {
-      items: [],
-      log: [by('decide:claude')],
-      configured: { r: {} },
-      halted: {},
-      paused: [asProjectId('r')],
-      next: 'empty',
-      slots: { wip: 2, held: {} },
-    },
-  ] as never
-  const metrics = [
-    m({
-      closed: { kept: 1, escaped: 1, closed: 2, dropped: 0 },
-      usdPerKept: 4,
-      fpy: { k: 1, n: 2 },
-      humanMin: 5,
-      inWindow: 2,
-      daily: [
-        { kept: 0, usd: 1, fpy: { k: 0, n: 1 }, humanMin: 2 },
-        { kept: 1, usd: 3, fpy: { k: 1, n: 1 }, humanMin: 3 },
-      ],
-    }),
-    m({
-      closed: { kept: 3, escaped: 0, closed: 3, dropped: 0 },
-      usdPerKept: 2,
-      fpy: { k: 2, n: 2 },
-      humanMin: 10,
-      inWindow: 1,
-      daily: [
-        { kept: 1, usd: 2, fpy: { k: 1, n: 1 }, humanMin: 4 },
-        { kept: 0, usd: 0, fpy: { k: 0, n: 0 }, humanMin: 0 },
-        { kept: 2, usd: 4, fpy: { k: 1, n: 1 }, humanMin: 6 },
-      ],
-    }),
-  ]
-  expect(lineStats(lists, metrics, now)).toEqual({
-    usdPerKept: 2.5,
-    fpy: 0.75,
-    humanMin: 15,
-    by: { decide: 2, product: 1, human: 1 },
-    autonomy: 0.75,
-    wip: { n: 2, max: 5 },
-    live: 1,
-    merge: true,
-    release: false,
-    merged: 3,
-    kept: 4,
-    escaped: 1,
-    blocked: 1,
-    needs: 1,
-    stopped: 2, // q halted and paused, r paused
-    projects: 3,
-    running: 0,
-    next: 'full',
-    halt: { at: 1, by: 'the human' },
-    trend: { usd: [2, null, 7 / 3], fpy: [1, 0, 1], human: [4, 2, 9], auto: [null, null, 0.75] },
-  })
-  // the andon: a paused project is stopped too, all stopped the line's stop
-  expect([
-    andon(lineStats(lists, metrics, now)).stopped,
-    andon({ ...lineStats(lists, metrics, now), stopped: 3 }).stopped,
-  ]).toEqual([false, true])
-  // nothing kept, nothing judged: no $ and no fpy
-  expect(lineStats([], [m({})], now)).toMatchObject({ usdPerKept: null, fpy: null, projects: 0 })
-})
-
-test("the andon: running, its items, the next start (a host's key, else full, else empty); stopped: who and when", () => {
-  const stats = (halted: Record<string, { at: number; by: string }>, next: unknown, items: FactoryItem[] = []) =>
-    lineStats(
-      [
-        { items, log: [], configured: { p: {}, q: {} }, halted, paused: [], next, slots: { wip: null, held: {} } },
-      ] as never,
-      [],
-    )
-  const at = Date.now()
-  expect(andon(stats({}, { project: 'p', key: 'DD-7' }, [item('W1', 'working')]), 'mini')).toEqual({
-    stopped: false,
-    head: `${t('factory.stats.running')} · ${t('factory.stats.inWork', { n: 1 })}`,
-    sub: `${t('factory.stats.next', { key: 'DD-7', project: 'p' })} → mini · ${t('factory.term.none')}`,
-  })
-  expect(andon(stats({}, 'full')).sub).toStartWith(t('factory.stats.full'))
-  expect(andon(stats({ q: { at, by: 'the human' } }, 'empty')).sub).toStartWith(
-    `${t('factory.stats.empty')} · ${t('factory.stats.nStopped', { n: 1 })}`,
-  )
-  const stopped = andon(stats({ p: { at: at - 60_000, by: 'the human' }, q: { at, by: 'the human' } }, 'full'))
-  expect(stopped.stopped).toBe(true)
-  // the sign: who halted it and when (the newest), what the halt holds
-  expect([stopped.head, stopped.sub]).toEqual([
-    `${t('factory.stats.stopped')} · ${t('factory.by.human')} · ${fmtTime(at)}`,
-    t('factory.stopRules'),
-  ])
-  // lineStats merges the hosts' next: the first key, else full, else empty
-  const next = (...ns: unknown[]) =>
-    lineStats(
-      ns.map((next) => ({
-        items: [],
-        log: [],
-        configured: {},
-        halted: {},
-        paused: [],
-        next,
-        slots: { wip: 1, held: {} },
-      })) as never,
-      [],
-    ).next
-  expect(next('empty', 'full', { project: 'p', key: 'A' }, { project: 'q', key: 'B' })).toEqual({
-    project: asProjectId('p'),
-    key: 'A',
-  })
-  expect(next('empty', 'full')).toBe('full')
-  expect(next('empty', 'empty')).toBe('empty')
 })
 
 test('a spark: a block a value, lowest to highest; all equal the lowest; null a blank', () => {

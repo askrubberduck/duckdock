@@ -632,6 +632,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         p: a.p,
         hash,
         watch_usd: out.usd / qs.length,
+        advice,
         now,
       })
     }

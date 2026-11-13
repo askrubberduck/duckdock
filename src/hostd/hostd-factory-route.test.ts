@@ -131,7 +131,7 @@ test('3: factory.route over seeded runs gives shares, intervals and the best mod
   const [lo4, hi4] = wilson(4, 5),
     [lo3, hi3] = wilson(3, 3),
     [lo1, hi1] = wilson(1, 2)
-  const opus = { agent: 'claude' as const, model: 'opus', k: 4, n: 5, lo: lo4, hi: hi4, usdPerOk: 5 / 4 }
+  const opus = { agent: 'claude' as const, model: 'opus', k: 4, n: 5, lo: lo4, hi: hi4, usd: 5, usdPerOk: 5 / 4 }
   expect(r).toEqual({
     project: p.id,
     days: 30,
@@ -140,12 +140,12 @@ test('3: factory.route over seeded runs gives shares, intervals and the best mod
     kinds: [
       {
         kind: 'code',
-        models: [{ agent: 'claude', model: 'opus', k: 1, n: 2, lo: lo1, hi: hi1, usdPerOk: 4 }],
+        models: [{ agent: 'claude', model: 'opus', k: 1, n: 2, lo: lo1, hi: hi1, usd: 4, usdPerOk: 4 }],
         best: null,
       },
       {
         kind: 'research',
-        models: [{ agent: 'claude', model: 'sonnet', k: 3, n: 3, lo: lo3, hi: hi3, usdPerOk: 0.5 }, opus],
+        models: [{ agent: 'claude', model: 'sonnet', k: 3, n: 3, lo: lo3, hi: hi3, usd: 1.5, usdPerOk: 0.5 }, opus],
         best: opus,
       }, // sonnet's bound is higher, its n under 5
     ],

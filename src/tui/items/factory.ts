@@ -13,7 +13,6 @@ import {
   decidingOf,
   escapable,
   lineProjects,
-  lineStats,
   linkOf,
   needOf,
   pathText,
@@ -26,6 +25,7 @@ import {
   toPrOk,
   type Station,
   whyLine,
+  wipMax,
 } from '../../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
 import { key, notify, state, type Key } from '../../client/store.ts'
@@ -100,10 +100,7 @@ export function factoryOf(fac: Lists, { connectedHosts, findProject }: Hosts, no
     toks.map((x) => x.f),
     {
       work: toks.filter((x) => RUNNING.includes(x.i.state)).length,
-      wip: lineStats(
-        shown.map(([, r]) => r),
-        [],
-      ).wip.max,
+      wip: wipMax(shown.map(([, r]) => r)),
       stopped,
       providers: shown.flatMap(([, r]) => r.providers),
     },
@@ -322,6 +319,10 @@ export const legendLines = (): Cell[][] => [
   [
     ['h'.padEnd(9), C.text, 'b'],
     [`${t('factory.card.open')} › ${t('factory.halt')} · ${t('factory.resume')}`, C.dim],
+  ],
+  [
+    ['m'.padEnd(9), C.text, 'b'],
+    [t('factory.met.open'), C.dim],
   ],
   [],
   ...(['FAIL', 'YOU', 'STOP', 'WAIT'] as const).map((c): Cell[] => [
