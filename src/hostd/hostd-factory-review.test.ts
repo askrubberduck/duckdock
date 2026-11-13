@@ -211,18 +211,25 @@ test('DD-104: a pool with every entry off goes to the human: no reviewer would e
   expect((await reach('ENG-7', 'waiting-human')).reason).toBe('every [factory.reviewers] pool entry is off')
 })
 
-test("the factory's effort starts the builder, a pool entry's its reviewer", async () => {
+test("the builder's effort and fast start the builder, a pool entry's its reviewer", async () => {
   const starts: string[] = []
   const { c, a, item, enqueue } = await line(
     'commit',
-    { ...ON, agent: 'claude', effort: 'low', reviewers: { pool: [{ agent: 'codex', effort: 'high' }] } },
+    {
+      ...ON,
+      builder: { agent: 'claude', effort: 'low', fast: true },
+      reviewers: { pool: [{ agent: 'codex', effort: 'high' }] },
+    },
     undefined,
-    (f) => async (o) => (starts.push(`${o.mcp?.env.DUCKDOCK_MCP_REVIEWER ? 'reviewer' : 'builder'} ${o.effort}`), f(o)),
+    (f) => async (o) => (
+      starts.push(`${o.mcp?.env.DUCKDOCK_MCP_REVIEWER ? 'reviewer' : 'builder'} ${o.effort} ${!!o.fast}`),
+      f(o)
+    ),
   )
   await enqueue('ENG-9', BODY)
   await reviewing(item, 'ENG-9')
   await reviewer(a.revs)
-  expect(starts).toEqual(['builder low', 'reviewer high'])
+  expect(starts).toEqual(['builder low true', 'reviewer high false'])
   expect((await c.call<Session[]>('session.list')).map((s) => s.effort)).toEqual(['low', 'high'])
 })
 
@@ -230,7 +237,7 @@ test('a replacement builder chat (the last one failed) starts with its effort', 
   const starts: (string | undefined)[] = []
   const l = await line(
     'held',
-    { agent: 'claude', effort: 'low' },
+    { builder: { agent: 'claude', effort: 'low' } },
     undefined,
     (f) => async (o) => (starts.push(o.effort), f(o)),
   )

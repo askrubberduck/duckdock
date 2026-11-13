@@ -608,7 +608,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const rows = v.children
         ? v.children.filter((x) => x.category === 'todo' || x.category === 'started').map((x) => rowOf(x.key))
         : [rowOf(p.key)]
-      const agent = f.agent ?? 'claude'
+      const agent = f.builder?.agent ?? 'claude'
       return {
         key: p.key,
         title: v.ticket.title,
@@ -617,7 +617,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         judgments: FACTORY_JUDGMENTS.map((id) => ({ id, answer: null, reason: null, shadow: true })),
         line: {
           agent,
-          model: f.model ?? null,
+          model: f.builder?.model ?? null,
           route: false,
           reviewers: reviewerNames(f, agent),
           maxTurns: f.maxTurns ?? FACTORY_DEFAULTS.maxTurns,

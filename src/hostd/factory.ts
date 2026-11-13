@@ -24,6 +24,7 @@ import {
   ENDS,
   factoryOf,
   FACTORY_DEFAULTS as DEFAULTS,
+  type AgentConfig,
   type AgentKind,
   type AgentUsage,
   type FactoryAcceptor,
@@ -139,7 +140,7 @@ export type Ctx = Deps & {
   view(r: ItemRow): FactoryItem
   bySession(id: string): ItemRow | null
   byChat(id: string): ItemRow | null
-  builderOf(r: Pick<ItemRow, 'project' | 'kind'>, c: FactoryConfig): { agent: AgentKind; model?: string; why?: string }
+  builderOf(r: Pick<ItemRow, 'project' | 'kind'>, c: FactoryConfig): AgentConfig & { why?: string }
   blocksOf(r: Pick<ItemRow, 'project' | 'key' | 'kind' | 'done' | 'prompt' | 'parent' | 'parent_title'>): {
     lessons: string
     instruction: string

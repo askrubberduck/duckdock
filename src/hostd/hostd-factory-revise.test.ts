@@ -16,6 +16,7 @@ const ROLES = {
   architect: { agent: 'claude', brief: 'You own the module boundaries.' },
 }
 const WATCH = 'typesafe'
+const GATE = { agent: 'typesafe' } as const // the watch's config; WATCH its spec (gateSpec)
 const PINNED = 'typesafe:jev-latest' // its evals' model: the host's typesafe model pinned
 // What the watch was asked: its state, then the one point's question.
 const userOf = (body: any) =>
@@ -55,7 +56,7 @@ const REVISE_Q = 'Is it safe to take effect without the human'
 async function product(factory: object = {}, admitted = true) {
   const l = await line('held', {
     product: { role: 'pm', goal: 'Fast, safe logins' },
-    watch: { model: WATCH },
+    watch: { model: GATE },
     ...factory,
   })
   await l.c.call('settings.setLocal', { project: l.p.id, patch: { roles: ROLES } })
@@ -272,7 +273,10 @@ test("5: watch_eval on the recorded set: 9/10 agreeing admits, 8/10 does not; an
   expect((await admission()).admitted).toBe(false)
   await c.call('settings.setHost', { patch: { typesafe: { model: null } } })
   expect((await admission()).admitted).toBe(true)
-  await c.call('settings.setLocal', { project: p.id, patch: { factory: { watch: { model: 'typesafe:jev-luna' } } } })
+  await c.call('settings.setLocal', {
+    project: p.id,
+    patch: { factory: { watch: { model: { agent: 'typesafe', model: 'jev-luna' } } } },
+  })
   expect(await admission()).toMatchObject({ model: 'typesafe:jev-luna', admitted: false, eval: { model: PINNED } })
   const [mx] = await c.call<FactoryMetrics[]>('factory.metrics', { project: p.id })
   expect(mx!.watchUsd).toBeCloseTo(bodies.length * 0.003, 6)
@@ -374,7 +378,10 @@ test("r1-2: a watch's late answer puts nothing in effect once the model is anoth
   await decide(await pm(), 'FP-1', 'go', 'small')
   await until(() => (bodies.length ? true : null), 10_000, 'the watch asked')
   const B = 'typesafe:jev-luna'
-  await c.call('settings.setLocal', { project: p.id, patch: { factory: { watch: { model: B } } } })
+  await c.call('settings.setLocal', {
+    project: p.id,
+    patch: { factory: { watch: { model: { agent: 'typesafe', model: 'jev-luna' } } } },
+  })
   db.run('INSERT INTO factory_watch_evals (project, model, n, agree, at, done) VALUES (?, ?, 10, 10, ?, 1)', [
     p.id,
     B,

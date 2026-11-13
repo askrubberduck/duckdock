@@ -2,7 +2,7 @@ import type { MsgKey } from '../i18n/index.ts'
 // The factory settings screen's keys, for the app and the TUI: a key here is a row on both. Values and their layer come
 // from settings.get (SettingsView.host, local, file, from); nothing here merges the layers again.
 import {
-  AGENTS,
+  type AgentConfig,
   type AgentKind,
   FACTORY_CLASS,
   FACTORY_CLASSES,
@@ -10,6 +10,7 @@ import {
   FACTORY_KINDS,
   FACTORY_PROTECTED_CLASS,
   FACTORY_REVIEWERS,
+  type GateConfig,
   type HostSettings,
   type ModelInfo,
   type ProjectSettings,
@@ -17,11 +18,12 @@ import {
   type SettingsLayer,
   type SettingsView,
 } from '../protocol.ts'
-import { effortLost, specLabel } from './models.ts'
+import { configLabel, effortLost } from './models.ts'
 
 type Tail<K> = K extends `factorySettings.key.${infer L}` ? L : never
 export type FacGroup = 'line' | 'classes' | 'queue' | 'decide'
-export type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'decision' // decision: a decisionModels spec
+// agent: an AgentConfig (ModelMenu, the TUI's model picker); gate: a GateConfig, false off.
+export type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'agent' | 'gate'
 export interface FacKey {
   path: string // under [factory], dotted
   group: FacGroup
@@ -52,9 +54,7 @@ export const FACTORY_KEYS: FacKey[] = [
   { path: 'heldDays', group: 'line', kind: 'int', min: 0, def: FACTORY_DEFAULTS.heldDays, label: 'heldDays' },
   { path: 'weekUsd', group: 'line', kind: 'usd', min: 0, off: true, def: FACTORY_DEFAULTS.weekUsd, label: 'weekUsd' },
   { path: 'tracker', group: 'line', kind: 'bool', def: true, label: 'tracker' },
-  { path: 'agent', group: 'line', kind: 'pick', picks: AGENTS, def: 'claude', label: 'agent' },
-  { path: 'model', group: 'line', kind: 'text', label: 'model' },
-  { path: 'effort', group: 'line', kind: 'text', label: 'effort' },
+  { path: 'builder', group: 'line', kind: 'agent', def: { agent: 'claude' }, label: 'builder' },
   { path: 'class', group: 'classes', kind: 'pick', picks: CLASS_NAMES, def: FACTORY_CLASS, label: 'class' },
   {
     path: 'protectedClass',
@@ -85,8 +85,8 @@ export const FACTORY_KEYS: FacKey[] = [
   })),
   { path: 'wip', group: 'queue', kind: 'int', min: 1, scope: 'host', label: 'hostWip' },
   { path: 'wip', group: 'queue', kind: 'int', min: 1, scope: 'project', def: FACTORY_DEFAULTS.wip, label: 'wip' },
-  { path: 'decide.model', group: 'decide', kind: 'decision', label: 'decide.model' },
-  { path: 'watch.model', group: 'decide', kind: 'decision', label: 'watch.model' },
+  { path: 'decide.model', group: 'decide', kind: 'gate', label: 'decide.model' },
+  { path: 'watch.model', group: 'decide', kind: 'gate', label: 'watch.model' },
 ]
 export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue', 'decide']
 
@@ -138,50 +138,25 @@ export function rowOf(v: Pick<SettingsView, 'host' | 'local' | 'file' | 'from' |
 }
 // The host column's shown value: its own, else the default.
 export const hostShown = (r: FacRow, k: FacKey) => r.host ?? (k.path === 'on' ? false : k.def)
-const AGENT_KEY = FACTORY_KEYS.find((k) => k.path === 'agent')!,
-  MODEL_KEY = FACTORY_KEYS.find((k) => k.path === 'model')!,
-  EFFORT_KEY = FACTORY_KEYS.find((k) => k.path === 'effort')!
-const shownIn = (v: Parameters<typeof rowOf>[0], k: FacKey, onHost: boolean) => {
-  const r = rowOf(v, k)
-  return onHost ? hostShown(r, k) : r.eff
+// An agent or gate key's config in a layer (the host's column, else the project's effective one); null: none (off).
+export function configIn(v: Parameters<typeof rowOf>[0], k: FacKey, onHost: boolean): AgentConfig | null {
+  const r = rowOf(v, k),
+    x = onHost ? hostShown(r, k) : r.eff
+  return x && typeof x === 'object' ? (x as AgentConfig) : null
 }
-// The builder's agent in a layer (the host's column, else the project's effective one): its model key lists its models.
-export function builderAgent(v: Parameters<typeof rowOf>[0], onHost: boolean): AgentKind {
-  const x = shownIn(v, AGENT_KEY, onHost)
-  return AGENTS.find((a) => a === x) ?? 'claude'
-}
-// The builder's model set in a layer ('' unsets it), with that layer's effort unset where models lists the new one
-// without it.
-export function modelPatch(v: Parameters<typeof rowOf>[0], onHost: boolean, model: string, models: ModelInfo[]) {
-  const r = rowOf(v, EFFORT_KEY),
-    own = onHost ? r.host : r.local
-  return { factory: { model: model || null, ...(effortLost(models, model, shown(own)) && { effort: null }) } }
-}
-// A pool entry on another model ('' the agent's default), its effort dropped where models lists the new one without it.
-export function entryOn(e: ReviewerEntry, model: string, models: ModelInfo[]): ReviewerEntry {
-  const { model: _m, effort: _e, ...rest } = e
-  return {
-    ...rest,
-    ...(model && { model }),
-    ...(e.effort && !effortLost(models, model, e.effort) && { effort: e.effort }),
-  }
-}
-// The layer's effort (its own, else what shows through) that its builder model, listed by models, lacks; '' none.
-// models is asked only with an effort set: a screen without one lists nothing.
+// An agent or gate key set in a layer, whole (settings.ts merge: a config replaces); null unsets it there. A gate's
+// off: null on the host (nothing under it), false in a project (over the host's).
+export const configPatch = (k: FacKey, onHost: boolean, c: AgentConfig | GateConfig | null) =>
+  patchAt(k.path, c ?? (k.kind === 'gate' && !onHost ? false : null))
+// The layer's builder effort its model, listed by models, lacks; '' none. models is asked only with an effort set.
 export function effortOff(v: Parameters<typeof rowOf>[0], onHost: boolean, models: (agent: AgentKind) => ModelInfo[]) {
-  const e = shown(shownIn(v, EFFORT_KEY, onHost))
-  return e && effortLost(models(builderAgent(v, onHost)), builderModel(v, onHost), e) ? e : ''
+  const c = configIn(v, BUILDER_KEY, onHost)
+  return c?.effort && effortLost(models(c.agent), c.model ?? '', c.effort) ? c.effort : ''
 }
-// The builder's model in a layer, as builderAgent ('': the agent's default): its effort key cycles its levels.
-export const builderModel = (v: Parameters<typeof rowOf>[0], onHost: boolean) => shown(shownIn(v, MODEL_KEY, onHost))
-
-// A decision key's value as its picker has it ('' off): 'off' unsets a lower layer's (protocol.ts factoryOf).
-export const decisionOf = (x: unknown) => (x === 'off' ? '' : shown(x))
-export const decisionLabel = (x: unknown, typesafe?: string) => specLabel(decisionOf(x), typesafe)
-// A decision model set in a layer ('' off): off is null on the host (nothing under it), 'off' in a project (over the
-// host's).
-export const decisionValue = (onHost: boolean, v: string) => v || (onHost ? null : 'off')
-export const decisionPatch = (k: FacKey, onHost: boolean, v: string) => patchAt(k.path, decisionValue(onHost, v))
+const BUILDER_KEY = FACTORY_KEYS.find((k) => k.path === 'builder')!
+// A row's value as words: a config's (configLabel), else shown's.
+export const valueText = (k: FacKey, x: unknown, typesafe?: string) =>
+  k.kind === 'agent' || k.kind === 'gate' ? configLabel(x as AgentConfig | false | undefined, typesafe) : shown(x)
 
 // A typed value from what the human typed; undefined: not a value for this key. Empty is undefined too: reset clears.
 export function valueOf(k: FacKey, s: string): unknown {
@@ -231,6 +206,7 @@ export function rolesOf(v: Pick<SettingsView, 'host' | 'local' | 'file' | 'from'
     from: (v.from?.[`roles.${name}`] ?? 'default') as From,
   }))
 }
-export const rolePatch = (name: string, r: Partial<Role> | null) => ({
+// A role's patch in a layer: null deletes a key there (a project's over the host's role), r null the role.
+export const rolePatch = (name: string, r: { [K in keyof Role]?: Role[K] | null } | null) => ({
   roles: { [name]: r && { agent: 'claude', ...r } },
 })

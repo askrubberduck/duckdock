@@ -14,6 +14,8 @@ import {
   OFF_LINE,
   factoryClasses,
   FACTORY_WATCH,
+  gateSpec,
+  type GateConfig,
   MAX_FACTORY_RESULT,
   type FactoryAdmission,
   type FactoryDecision,
@@ -337,13 +339,14 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   // p ≥ pass; pay: each answer's dollars as it comes. ok: every point sure-ok; last: the answer it stopped on (or the last); null: hostd stopping.
   async function watchRun(
     project: ProjectId,
-    spec: string,
+    gate: GateConfig,
     w: typeof FACTORY_WATCH,
     ctx: string,
     points: readonly (readonly [string, string])[],
     pay: (usd: number) => void,
   ) {
-    const asker = askerOf(spec, modelEnv(project, 'factory: watch'), w.votes, { pay, stopped: () => cx.down })
+    const asker = askerOf(gate, modelEnv(project, 'factory: watch'), w.votes, { pay, stopped: () => cx.down }),
+      spec = gateSpec(gate)
     // p: the raw probability, compared; the stored one is rounded for display.
     let last: NonNullable<FactoryDecision['watch']> | null = null,
       p = 0,
@@ -375,9 +378,9 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     try {
       const d = store.decision(id),
         c = d && config(d.project),
-        spec = c?.watch?.model
+        gate = c?.watch?.model
       if (!d || d.outcome !== 'watching') return
-      if (!c || !spec) return handBack(d, 'confirm', `suggests ${d.verdict}`)
+      if (!c || !gate) return handBack(d, 'confirm', `suggests ${d.verdict}`)
       const r0 = openOf(d),
         z = d.revises && r0 ? zoneOf(r0, store.spawnTree(r0.project), c) : null
       if (!r0) return setD(d, { outcome: 'void' })
@@ -391,7 +394,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         ctx = settings.redact(watchContext(d, c)) // all of it: the goal is the owner's text, and may quote a secret
       const run = await watchRun(
         d.project,
-        spec,
+        gate,
         w,
         ctx,
         z?.zone === 'grey' ? [REVISE_POINT, ...ASKED] : ASKED,
@@ -407,7 +410,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       // As they are now, after the watch's awaits: another model now, not admitted, paused meanwhile, or no settings, it
       // waits for the human; a revision heavier now than the watch was asked for, too.
       const adm = admissionOf(d.project)
-      if (c2?.watch?.model !== spec || !adm?.admitted)
+      const now2 = c2?.watch?.model
+      if (!now2 || gateSpec(now2) !== gateSpec(gate) || !adm?.admitted)
         return handBack(
           now,
           'confirm',
@@ -509,9 +513,10 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   // The watch's admission (protocol.ts FactoryAdmission), while the project has a watch model.
   const admissionOf = (project: ProjectId): FactoryAdmission | null => {
     const c = config(project),
-      spec = c?.watch?.model
-    if (!spec) return null
-    const [e, before] = store.watchEvals(project)
+      gate = c?.watch?.model
+    if (!gate) return null
+    const spec = gateSpec(gate),
+      [e, before] = store.watchEvals(project)
     return admissionFrom(spec, pinned(spec), { ...FACTORY_WATCH, ...c!.watch }, e, before)
   }
   // The recorded set: the product's decisions the human answered, the latest 50; ok: the human's (confirmed, or its own
@@ -529,19 +534,20 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
   const evaluating = new Set<string>()
   async function watchEval(project: ProjectId, weekly: boolean): Promise<FactoryWatchEval> {
     const c = config(project),
-      spec = c?.watch?.model
-    if (!c || !spec) throw new Error(`project ${project} has no watch ([factory.watch] model)`)
+      gate = c?.watch?.model
+    if (!c || !gate) throw new Error(`project ${project} has no watch ([factory.watch] model)`)
     if (evaluating.has(project)) throw new Error('the watch of this project is being evaluated already')
     evaluating.add(project)
     try {
       const w = { ...FACTORY_WATCH, ...c.watch }
       let n = 0,
         agree = 0
-      const row = store.putEval(project, pinned(spec), weekly, '')
+      const spec = gateSpec(gate),
+        row = store.putEval(project, pinned(spec), weekly, '')
       for (const { d, ok } of recorded(project)) {
         const run = await watchRun(
           project,
-          spec,
+          gate,
           w,
           settings.redact(watchContext(d, c)),
           ASKED,
@@ -569,7 +575,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       d = c?.decide
     return d?.model
       ? {
-          spec: d.model,
+          gate: d.model,
+          spec: gateSpec(d.model),
           admit: d.admit ?? FACTORY_DECIDE.admit,
           admitN: d.admitN ?? FACTORY_DECIDE.admitN,
           votes: d.votes ?? FACTORY_DECIDE.votes,
@@ -577,8 +584,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
         }
       : null
   }
-  const askerFor = (project: ProjectId, spec: string, votes: number) =>
-    askerOf(spec, modelEnv(project, 'factory: decide'), votes, { stopped: () => cx.down })
+  const askerFor = (project: ProjectId, gate: GateConfig, votes: number) =>
+    askerOf(gate, modelEnv(project, 'factory: decide'), votes, { stopped: () => cx.down })
   const admitted = (project: ProjectId, q: string, dc: NonNullable<ReturnType<typeof decideOf>>) => {
     const e = store.decideEval(project, q)
     return !!e && e.model === pinned(dc.spec) && e.n >= dc.admitN && e.agree / e.n >= dc.admit
@@ -598,7 +605,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     const dc = decideOf(r.project)
     if (!dc) return null
     const st = settings.redact(state),
-      out = await ask(st, qs, askerFor(r.project, dc.spec, dc.votes)),
+      out = await ask(st, qs, askerFor(r.project, dc.gate, dc.votes)),
       by = `decide:${dc.spec}`
     if (
       cx.down
@@ -898,7 +905,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     deciding.add(project)
     try {
       const out: FactoryWatchEval[] = [],
-        a = askerFor(project, dc.spec, dc.votes)
+        a = askerFor(project, dc.gate, dc.votes)
       for (const q of only ?? DECIDE_QUESTIONS) {
         const row = store.putEval(project, pinned(dc.spec), weekly, q)
         let n = 0,

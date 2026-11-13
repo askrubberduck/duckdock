@@ -1015,7 +1015,7 @@ function GitHub({
     </Sec>
   )
 }
-// TypeSafe on the host: the System One decisions API the factory's watch and decide may use (protocol.ts WATCH_MODEL), not a
+// TypeSafe on the host: the System One decisions API the factory's watch and decide may use (protocol.ts GateConfig), not a
 // chat agent. Its key the host secret TYPESAFE_KEY; its model and base URL HostSettings.typesafe.
 export function TypeSafeRow({
   client,

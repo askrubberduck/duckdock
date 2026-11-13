@@ -69,16 +69,21 @@ type Obj = Record<PropertyKey, unknown>
 export const inside = (root: string, p: string) => p === root || p.startsWith(root + sep)
 
 // JSON merge patch (RFC 7386): objects merge, null deletes, anything else replaces. Also layers settings: a T patched
-// with an object of its own keys is a T.
+// with an object of its own keys is a T. An AgentConfig (builder, a gate's model) is one value: it replaces whole, so
+// a layer's agent never runs on a lower layer's model or effort. One inside a wider table (a role, its brief merging):
+// a layer that sets any part of its pick sets all of it.
+const ATOMIC = new Set(['builder', 'model']),
+  PICK = ['model', 'effort', 'fast']
 export function merge<T extends object>(a: T, b: object): T
 export function merge(a: unknown, b: unknown): unknown
 export function merge(a: unknown, b: unknown): unknown {
   if (!isObj(b)) return b
   const out: Obj = isObj(a) ? { ...a } : {}
+  if ('agent' in b && PICK.some((k) => k in b)) for (const k of PICK) delete out[k]
   for (const [k, v] of Object.entries(b)) {
     if (k === '__proto__') continue
     if (v === null) delete out[k]
-    else out[k] = merge(out[k], v)
+    else out[k] = ATOMIC.has(k) ? v : merge(out[k], v)
   }
   return out
 }

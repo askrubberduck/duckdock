@@ -14,6 +14,7 @@ import {
   FACTORY_PROTECTED,
   queueOf,
   rerank,
+  type AgentConfig,
   type AgentKind,
   type FactoryKind,
   type FactoryCriterion,
@@ -182,12 +183,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   const reviewerOf = (r: ItemRow) => ownedChat(r.reviewer, r.workspace, (o) => o.reviewer)
   // A new builder chat's: the kind's own agent or model; else, with route.auto, the router's best for the kind (why: its
   // log note); else the project's.
-  const builderOf = (
-    r: Pick<ItemRow, 'project' | 'kind'>,
-    c: FactoryConfig,
-  ): { agent: AgentKind; model?: string; effort?: string; why?: string } => {
+  const builderOf = (r: Pick<ItemRow, 'project' | 'kind'>, c: FactoryConfig): AgentConfig & { why?: string } => {
     const k = kindsOf(r.project, c)[r.kind]
-    if (k?.agent || k?.model) return { agent: k.agent ?? c.agent ?? 'claude', ...(k.model && { model: k.model }) }
+    if (k?.builder) return k.builder
     const b = c.route?.auto
       ? mods()
           .routeOf(r.project)
@@ -199,7 +197,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         ...(b.model && { model: b.model }),
         why: `model by route: ${b.agent} ${b.model ?? 'default'} (${b.k}/${b.n}, ${Math.round(b.lo * 100)}–${Math.round(b.hi * 100)}%)`,
       }
-    return { agent: c.agent ?? 'claude', ...(c.model && { model: c.model }), ...(c.effort && { effort: c.effort }) }
+    return c.builder ?? { agent: 'claude' }
   }
   // One model in one form: the latest form a builder that asked for it so (agent and model) reported, else as asked.
   const reportedOf = (project: ProjectId, agent: string, asked: string | null) =>
@@ -367,13 +365,15 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
   // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
   // gone) is made as the first was, its model as resolved (the chat's, else the agent settings' default), its effort the
-  // last chat's (was; ponytail: a chat gone from the db takes none, a builder_effort column if that matters).
-  const builderAgentOf = (r: ItemRow, c: FactoryConfig, was?: Pick<Session, 'effort'> | null) =>
+  // last chat's and its fast too (was; ponytail: a chat gone from the db takes none, a builder_effort column if that
+  // matters).
+  const builderAgentOf = (r: ItemRow, c: FactoryConfig, was?: Pick<Session, 'effort' | 'fast'> | null) =>
     r.builder_agent
       ? {
           agent: r.builder_agent,
           ...(r.builder_model && { model: r.builder_model }),
           effort: was?.effort,
+          fast: was?.fast,
           why: undefined,
         }
       : r.pick_agent
@@ -425,6 +425,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             plan: false,
             ...(b.model && { model: b.model }),
             ...(b.effort && { effort: b.effort }),
+            ...(b.fast && { fast: true }),
           },
           undefined,
           { factory: true },
@@ -557,6 +558,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           plan: false,
           ...(e.model && { model: e.model }),
           ...(e.effort && { effort: e.effort }),
+          ...(e.fast && { fast: true }),
         },
         undefined,
         {
@@ -609,7 +611,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // The pool entry the item's current seat takes, its builder's family last; null: every entry not off is out.
   // fallback: the out agent it stands in for (fallbackOf).
   const seat = async (r: ItemRow, c: FactoryConfig) => {
-    const order = reviewerOrder(c, chat(r)?.agent ?? r.builder_agent ?? c.agent ?? 'claude')
+    const order = reviewerOrder(c, chat(r)?.agent ?? r.builder_agent ?? c.builder?.agent ?? 'claude')
     const out = (await Promise.all(order.map((e) => outFor(e.agent, r.project)))).map(Boolean),
       e = seatOf(order, r.seat, out)
     return e && { ...e, fallback: fallbackOf(order, r.seat, out, e) }

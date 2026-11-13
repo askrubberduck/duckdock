@@ -4,11 +4,13 @@ import type { Slot } from '../client-schema.ts'
 import { locale, t } from '../i18n/index.ts'
 import {
   AGENTS,
+  configText,
   TYPESAFE_MODEL,
-  WATCH_MODEL,
+  type AgentConfig,
   type AgentKind,
   type AgentUsage,
   midTurn,
+  type GateConfig,
   type HostSettings,
   type SessionStatus,
 } from '../protocol.ts'
@@ -17,6 +19,19 @@ import {
 export type { Slot }
 export const MAX_SLOTS = 8
 export const same = (a: Slot, b: Slot) => a.agent === b.agent && a.model === b.model
+// An AgentConfig as the model menus take it (a Slot, '' the agent's default model) and back.
+export const slotOf = ({ agent, model, effort, fast }: AgentConfig): Slot => ({
+  agent,
+  model: model ?? '',
+  ...(effort && { effort }),
+  ...(fast && { fast }),
+})
+export const configOf = ({ agent, model, effort, fast }: Slot): AgentConfig => ({
+  agent,
+  ...(model && { model }),
+  ...(effort && { effort }),
+  ...(fast && { fast }),
+})
 // Only the slot's own keys; no empty effort, no fast: false.
 export const normalize = (l: Slot[]): Slot[] =>
   l.map((s) => ({
@@ -61,7 +76,7 @@ export const modelLabel = (s: Slot, models?: { id: string; name: string }[]) =>
 
 type Listed = { id: string; isDefault?: boolean; efforts: string[] }
 // A model's effort levels in a listing (model '': the default one's); undefined: not listed.
-export const effortsOf = (models: Listed[], model: string) =>
+const effortsOf = (models: Listed[], model: string) =>
   models.find((m) => (model ? m.id === model : m.isDefault))?.efforts
 // The effort is one the listed model lacks (an unlisted model keeps it: the CLI's to judge).
 export const effortLost = (models: Listed[], model: string, effort?: string) =>
@@ -120,15 +135,19 @@ export function creditsText(c: NonNullable<AgentUsage['credits']>) {
   })
 }
 
-// The factory's watch and decide pickers (protocol.ts WATCH_MODEL): Off (""), typesafe, the loadout's claude models (none
-// there: the aliases), and cur when it is none of those. typesafe: the host's model (HostSettings.typesafe), else TYPESAFE_MODEL.
-export const specLabel = (v: string, typesafe = TYPESAFE_MODEL) => {
-  const m = WATCH_MODEL.exec(v)
-  return !m ? v || t('factory.modelOff') : m[1] ? `claude ${m[2]}` : `TypeSafe (${m[4] ?? typesafe})`
-}
-export function decisionModels(slots: Slot[], cur = '', typesafe?: string): { value: string; label: string }[] {
+// An agent's or a gate's config as words: "claude opus high fast", "TypeSafe (<model>)" (typesafe: the host's model,
+// HostSettings.typesafe, else TYPESAFE_MODEL), off when none or false.
+export const configLabel = (c: AgentConfig | GateConfig | false | null | undefined, typesafe = TYPESAFE_MODEL) =>
+  !c ? t('factory.modelOff') : c.agent === 'typesafe' ? `TypeSafe (${c.model ?? typesafe})` : configText(c)
+// The factory line menu's watch and decide choices: off (null), typesafe, the loadout's claude models (none there: the
+// aliases), and cur when it is none of those.
+export function gateChoices(slots: Slot[], cur?: GateConfig | false, typesafe?: string) {
   const claude = [...new Set(slots.filter((s) => AGENT_TRAITS[s.agent].decides).map((s) => s.model))]
-  const specs = ['', 'typesafe', ...(claude.length ? claude : ['opus', 'sonnet', 'haiku']).map((m) => `claude:${m}`)]
-  if (cur && !specs.includes(cur)) specs.push(cur)
-  return specs.map((value) => ({ value, label: specLabel(value, typesafe) }))
+  const xs: (GateConfig | null)[] = [
+    null,
+    { agent: 'typesafe' },
+    ...(claude.length ? claude : ['opus', 'sonnet', 'haiku']).map((model) => ({ agent: 'claude' as const, model })),
+  ]
+  if (cur && !xs.some((x) => configLabel(x, typesafe) === configLabel(cur, typesafe))) xs.push(cur)
+  return xs.map((value) => ({ value, label: configLabel(value, typesafe) }))
 }

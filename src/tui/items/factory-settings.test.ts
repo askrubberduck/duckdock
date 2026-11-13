@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { FACTORY_KEYS } from '../../client/factory-keys.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
-import { AGENTS, type ModelInfo, type ReviewerEntry, type SettingsView } from '../../protocol.ts'
+import { AGENTS, type ModelInfo, type SettingsView } from '../../protocol.ts'
 import { listings } from '../listing.ts'
 import { factorySettingsItems, modelPickItems, type FacSettingsActions } from './factory-settings.ts'
 import type { Pop } from './pop.ts'
@@ -66,31 +66,46 @@ test('r resets the project value (setLocal with null); h writes the host value (
   await expect(r.save('x')).rejects.toThrow('Not a value')
 })
 
-test("a decision key: project off writes 'off' (over the host's), host off removes it, a pick writes its spec", async () => {
+// The modelPick menu opened by an agent or gate row, in the given layer.
+const picker = (pops: Pop[], calls: unknown[][], project: typeof p1 | 'host', id: string, layer: 'p' | 'h' | 'm') => {
+  items(pops, calls, project).find((x) => x.id === id)!.run!()
+  void choice(pops).opts[layer]!()
+  return (q = '') => {
+    const m = pops.at(-1)! // the latest: an effort or fast change keeps the menu on its new config
+    if (m.k !== 'menu' || m.kind !== 'modelPick') throw new Error('the model menu')
+    return modelPickItems(
+      { host: 'box', project: project === 'host' ? undefined : project, q, pop: m },
+      acts(pops, calls),
+    )
+  }
+}
+
+test("a gate: Off and TypeSafe over claude's models; project off writes false (over the host's), host off removes it", async () => {
+  for (const a of AGENTS) for (const k of [`box/${a}/p1`, `box/${a}/`]) listings.set(k, { models: [], until: Infinity })
   const pops: Pop[] = [],
     calls: unknown[][] = []
-  const pick = async (project: typeof p1 | 'host', layer: 'p' | 'h', key: string) => {
-    items(pops, calls, project).find((x) => x.id === 'key/decide.model/')!.run!()
-    void choice(pops).opts[layer]!()
-    await choice(pops).opts[key]!()
-    return calls.at(-1)
-  }
-  expect(await pick(p1, 'p', 'o')).toEqual([
+  const rows = picker(pops, calls, p1, 'key/decide.model/', 'p')()
+  expect(rows.slice(0, 3).map((x) => x.left)).toEqual([
+    'Off',
+    'TypeSafe (jev-latest)',
+    `claude · ${t('common.default')}`,
+  ])
+  expect(rows.some((x) => x.left.startsWith('codex'))).toBe(false) // never an agent with tools
+  await rows[0]!.run!()
+  expect(calls.at(-1)).toEqual([
     'box',
     'settings.setLocal',
-    { project: p1, patch: { factory: { decide: { model: 'off' } } } },
+    { project: p1, patch: { factory: { decide: { model: false } } } },
   ])
-  expect(await pick('host', 'h', 'o')).toEqual([
-    'box',
-    'settings.setHost',
-    { patch: { factory: { decide: { model: null } } } },
-  ])
-  // no loadout: the aliases, opus the first claude one
-  expect(await pick(p1, 'p', '1')).toEqual([
+  await picker(pops, calls, 'host', 'key/decide.model/', 'h')()[0]!.run!()
+  expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { decide: { model: null } } } }])
+  await picker(pops, calls, p1, 'key/watch.model/', 'p')()[1]!.run!()
+  expect(calls.at(-1)).toEqual([
     'box',
     'settings.setLocal',
-    { project: p1, patch: { factory: { decide: { model: 'claude:opus' } } } },
+    { project: p1, patch: { factory: { watch: { model: { agent: 'typesafe' } } } } },
   ])
+  listings.clear()
 })
 
 test("a pool entry's move writes the whole list to the edited layer", async () => {
@@ -139,67 +154,28 @@ test('add reviewer picks from the listed models (default, listed, typed) and app
   listings.clear()
 })
 
-const OPUS: ModelInfo = { id: 'opus', name: 'Opus', efforts: ['low', 'high'] },
-  HAIKU: ModelInfo = { id: 'haiku', name: 'Haiku', efforts: [] }
+const OPUS: ModelInfo = { id: 'opus', name: 'Opus', efforts: ['low', 'high'], fast: 'fast' }
 
-test("a pool entry's e cycles its model's listed efforts, blank last; unlisted: typed; not loaded: nothing", async () => {
+test("the builder's pick, as the chat's menu: effort and fast cycle in place, each written whole at once", async () => {
+  for (const a of AGENTS) listings.set(`box/${a}/`, { models: a === 'claude' ? [OPUS] : [], until: Infinity })
+  view.host.factory!.builder = { agent: 'claude', model: 'opus' }
   const pops: Pop[] = [],
     calls: unknown[][] = []
-  const pool = (effort?: string): ReviewerEntry[] => [
-    { agent: 'codex' },
-    { agent: 'claude', model: 'opus', ...(effort && { effort }) },
-  ]
-  listings.set('box/claude/', { models: null, until: Infinity })
-  items(pops, calls, 'host').find((x) => x.id === 'pool/1')!.run!()
-  await choice(pops).opts.e!()
-  expect(calls).toEqual([])
-  listings.set('box/claude/', { models: [HAIKU], until: Infinity })
-  items(pops, calls, 'host').find((x) => x.id === 'pool/1')!.run!()
-  void choice(pops).opts.e!()
-  const typed = pops.at(-1)!
-  if (typed.k !== 'rename') throw new Error(`a prompt, not ${typed.k}`)
-  await typed.save('max')
+  const rows = picker(pops, calls, 'host', 'key/builder/', 'h')
+  const at = (left: string) => rows().find((x) => x.left.startsWith(left))!
+  await at(t('models.effort')).run!()
   expect(calls.at(-1)).toEqual([
     'box',
     'settings.setHost',
-    { patch: { factory: { reviewers: { pool: pool('max') } } } },
+    { patch: { factory: { builder: { agent: 'claude', model: 'opus', effort: 'low' } } } },
   ])
-  listings.set('box/claude/', { models: [OPUS], until: Infinity })
-  items(pops, calls, 'host').find((x) => x.id === 'pool/1')!.run!()
-  await choice(pops).opts.e!()
+  expect(at(t('models.effort')).left).toBe(`${t('models.effort')}: low`) // the menu kept, on the new config
+  await at(t('models.fast')).run!()
   expect(calls.at(-1)).toEqual([
     'box',
     'settings.setHost',
-    { patch: { factory: { reviewers: { pool: pool('low') } } } },
+    { patch: { factory: { builder: { agent: 'claude', model: 'opus', effort: 'low', fast: true } } } },
   ])
-  view.host.factory!.reviewers!.pool = pool('high')
-  items(pops, calls, 'host').find((x) => x.id === 'pool/1')!.run!()
-  await choice(pops).opts.e!()
-  expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { reviewers: { pool: pool() } } } }])
-  view.host.factory!.reviewers!.pool = pool()
-  listings.clear()
-})
-
-test("a pool entry's new model keeps its effort if listed with it (or unlisted), else drops it", async () => {
-  listings.set('box/claude/', {
-    models: [OPUS, HAIKU],
-    until: Infinity,
-  })
-  view.host.factory!.reviewers!.pool = [{ agent: 'codex' }, { agent: 'claude', model: 'sonnet', effort: 'high' }]
-  const pick = async (id: string) => {
-    const pops: Pop[] = [],
-      calls: unknown[][] = []
-    items(pops, calls, 'host').find((x) => x.id === 'pool/1')!.run!()
-    void choice(pops).opts.m!()
-    const m = pops.at(-1)!
-    if (m.k !== 'menu' || !m.pick) throw new Error('the model menu')
-    await m.pick.set('claude', id)
-    return (calls.at(-1)![2] as { patch: { factory: { reviewers: { pool: unknown[] } } } }).patch.factory.reviewers
-      .pool[1]
-  }
-  expect(await pick('opus')).toEqual({ agent: 'claude', model: 'opus', effort: 'high' })
-  expect(await pick('haiku')).toEqual({ agent: 'claude', model: 'haiku' })
-  expect(await pick('gpt-x')).toEqual({ agent: 'claude', model: 'gpt-x', effort: 'high' })
-  view.host.factory!.reviewers!.pool = [{ agent: 'codex' }, { agent: 'claude', model: 'opus' }]
+  delete view.host.factory!.builder
   listings.clear()
 })

@@ -101,7 +101,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   // The factory line: local's demo runs one, server-1's app is set up with nothing on it, legacy is not set up.
   const localSettings = new Map<string, ProjectSettings>([
     ['local/p1', { factory: { wip: 1, merge: { signoff: 'always' }, release: { test: 'bun test', signoff: true } } }],
-    ['server-1/p2', { factory: { wip: 2, agent: 'codex' } }],
+    ['server-1/p2', { factory: { wip: 2, builder: { agent: 'codex' } } }],
   ]) // "host/project"
   const secrets = new Map<string, Map<string, number>>() // host -> name -> updatedAt; values are dropped
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!

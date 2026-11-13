@@ -1,7 +1,9 @@
 // The Factory's menu (⋯ in its bar): the line's acts by their keys, then a submenu a project (Halt or Resume, autopass,
 // the Watch and Decide models, its settings).
 import { haltText } from '../../client/lane.ts'
+import { configLabel } from '../../client/models.ts'
 import { t } from '../../i18n/index.ts'
+import type { GateConfig } from '../../protocol.ts'
 import { sameFamily, type FactoryProject } from '../factory-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
@@ -17,8 +19,8 @@ export type LineMenuActions = {
   resumeAuto: (p: FactoryProject) => void
   setUp: (host: string, id: string) => void
   // a project's model picker: its options (the current one first known), the one set, and setting one
-  models: (p: FactoryProject, k: ModelKind) => { value: string; label: string }[]
-  setModel: (p: FactoryProject, k: ModelKind, model: string) => void
+  models: (p: FactoryProject, k: ModelKind) => { value: GateConfig | null; label: string }[]
+  setModel: (p: FactoryProject, k: ModelKind, model: GateConfig | null) => void
 }
 // The watch's admission (admitted k/n, else shadow) and whether it is of the product's family, its badges' words.
 const watchNotes = (p: FactoryProject) => [
@@ -37,15 +39,14 @@ export const lineMenu = (
     halted = projects.filter((p) => p.halted)
   const model = (p: FactoryProject, k: ModelKind) => {
     const opts = models(p, k),
-      cur = p.config?.[k]?.model ?? ''
+      cur = configLabel(p.config?.[k]?.model), // as a key: the host's TypeSafe model left out on both sides
+      is = (o: { value: GateConfig | null }) => configLabel(o.value) === cur
     return {
       label: t(k === 'watch' ? 'factory.watchModel' : 'factory.decideModel'),
-      hint: [opts.find((o) => o.value === cur)?.label, ...(k === 'watch' ? watchNotes(p) : [])]
-        .filter(Boolean)
-        .join(' · '),
+      hint: [opts.find(is)?.label, ...(k === 'watch' ? watchNotes(p) : [])].filter(Boolean).join(' · '),
       ...(remote
         ? { disabled: true }
-        : { sub: opts.map((o) => ({ label: o.label, checked: o.value === cur, act: () => setModel(p, k, o.value) })) }),
+        : { sub: opts.map((o) => ({ label: o.label, checked: is(o), act: () => setModel(p, k, o.value) })) }),
     }
   }
   return [

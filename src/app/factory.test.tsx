@@ -377,9 +377,12 @@ test('Watch and Decide pickers write factory.<k>.model to the local settings', a
   await m.lineMenu('demo · local › Watch › claude haiku')
   await m.lineMenu('demo · local › Decide › Off')
   expect(calls).toEqual([
-    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: 'typesafe' } } } }],
-    ['settings.setLocal', { project: 'p1', patch: { factory: { watch: { model: 'claude:haiku' } } } }],
-    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: 'off' } } } }],
+    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: { agent: 'typesafe' } } } } }],
+    [
+      'settings.setLocal',
+      { project: 'p1', patch: { factory: { watch: { model: { agent: 'claude', model: 'haiku' } } } } },
+    ],
+    ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: false } } } }],
   ])
   expect([await set('Watch'), await set('Decide')]).toEqual(['claude haiku', 'Off'])
   m.done()

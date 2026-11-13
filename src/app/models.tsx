@@ -186,15 +186,13 @@ export function optionItems(o: AgentOption, v: string, set: (v: string | null) =
 
 // The full picker: every listed model of every agent on the host, grouped by agent then provider. Picking
 // uses a model once; "+" adds it to the loadout. A typed id that is not listed can be used as is (agent:
-// the current selection's). blank: a first item of that label that picks no model (the agent's default); a settings
-// field's picker, so no "+" to the loadout.
+// the current selection's).
 function ModelPicker({
   host,
   project,
   agents,
   agent,
   value,
-  blank,
   pick,
   close,
 }: {
@@ -203,7 +201,6 @@ function ModelPicker({
   agents: AgentKind[]
   agent: AgentKind
   value?: Slot
-  blank?: string
   pick: (s: Slot) => void
   close: () => void
 }) {
@@ -236,7 +233,7 @@ function ModelPicker({
                 size={12}
               />
             )}
-            {blank === undefined && !inLoadout && slots.length < MAX_SLOTS && (
+            {!inLoadout && slots.length < MAX_SLOTS && (
               <button
                 type="button"
                 className="ghost add-slot"
@@ -255,7 +252,6 @@ function ModelPicker({
       }
     })
   })
-  if (blank !== undefined) items.unshift({ id: 'blank', label: blank, slot: { agent, model: '' } })
   const typed = q.trim()
   if (typed && !items.some((x) => x.slot.model === typed))
     items.push({
@@ -287,66 +283,13 @@ function ModelPicker({
   )
 }
 
-// A settings field of one agent's model: a chip that opens the picker of the host's models of that agent. value '':
-// none set, shown (and picked again) as blank.
-export function ModelField({
-  call,
-  host,
-  project,
-  agent,
-  value,
-  set,
-  blank,
-  label,
-}: {
-  call: Call
-  host: string
-  project?: ProjectId
-  agent: AgentKind
-  value: string
-  set: (model: string) => void
-  blank: string
-  label: string
-}) {
-  useSyncExternalStore(subscribe, getVersion)
-  const [open, setOpen] = useState(false)
-  useEffect(() => load(call, host, agent, project), [host, agent, project])
-  return (
-    <>
-      <button
-        type="button"
-        className={`chip model-chip${value ? '' : ' inh'}`}
-        title={label}
-        aria-label={label}
-        onClick={() => setOpen(true)}
-      >
-        <AgentGlyph agent={agent} />
-        <span className="chip-val">{value ? nameOf(host, { agent, model: value }, project) : blank}</span>
-        <Icon
-          name="chevronDown"
-          size={12}
-        />
-      </button>
-      {open && (
-        <ModelPicker
-          host={host}
-          project={project}
-          agents={[agent]}
-          agent={agent}
-          value={{ agent, model: value }}
-          blank={blank}
-          pick={(s) => s.model !== value && set(s.model)}
-          close={() => setOpen(false)}
-        />
-      )}
-    </>
-  )
-}
-
 // The one model menu: the loadout (greyed where this host can't run a slot), search over every listed model,
 // effort and fast for the current model, and the current agent's usage line. fixed: a running chat's agent;
 // set gets other agents' rows too (a handoff), disabled with busy as the reason. handoff (a request counter):
 // opens the menu with only other agents' models. options/setOption: a chat's agent options (absent: none shown).
+// A settings pick (the factory's): agents limits the models listed; head, choices that are no agent's model (a gate's
+// Off, TypeSafe) above them, one checked hides effort and fast; label: the chip's words for such a value.
+type HeadItem = { id: string; label: string; checked: boolean; pick: () => void }
 export function ModelMenu({
   call,
   host,
@@ -359,6 +302,9 @@ export function ModelMenu({
   editLoadout,
   openAgent,
   note,
+  agents,
+  head,
+  label: own,
   options,
   setOption,
 }: {
@@ -370,9 +316,12 @@ export function ModelMenu({
   fixed?: AgentKind
   busy?: string
   handoff?: number
-  editLoadout: () => void
-  openAgent: (a: AgentKind) => void
+  editLoadout?: () => void
+  openAgent?: (a: AgentKind) => void
   note?: string
+  agents?: readonly AgentKind[]
+  head?: HeadItem[]
+  label?: string
   options?: Record<string, string>
   setOption?: (id: string, v: string | null) => void
 }) {
@@ -387,15 +336,17 @@ export function ModelMenu({
   const m =
     modelOf(host, value, project)
     ?? (value.model ? undefined : peek(host, value.agent, project)?.models.find((x) => x.isDefault))
-  const label = [
-    value.model ? nameOf(host, value, project) : m ? t('models.defaultIs', { name: m.name }) : t('common.default'),
-    value.effort,
-    value.fast && t('models.fast'),
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const label =
+    own
+    ?? [
+      value.model ? nameOf(host, value, project) : m ? t('models.defaultIs', { name: m.name }) : t('common.default'),
+      value.effort,
+      value.fast && t('models.fast'),
+    ]
+      .filter(Boolean)
+      .join(' · ')
   const st = peekStatus(host)
-  const installed = AGENTS.filter((a) => !st || st.tools[a])
+  const installed = AGENTS.filter((a) => (!st || st.tools[a]) && (!agents || agents.includes(a)))
   return (
     <>
       <button
@@ -408,7 +359,7 @@ export function ModelMenu({
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => (setOther(false), setAt(at ? null : e.currentTarget.getBoundingClientRect()))}
       >
-        <AgentGlyph agent={value.agent} />
+        {own === undefined && <AgentGlyph agent={value.agent} />}
         <span className="chip-val">{label}</span>
         <Icon
           name="chevronDown"
@@ -430,6 +381,8 @@ export function ModelMenu({
             other,
             editLoadout,
             openAgent,
+            agents,
+            head,
             why,
             installed,
             m,
@@ -467,6 +420,8 @@ function MenuPanel({
   other,
   editLoadout,
   openAgent,
+  agents,
+  head,
   why,
   installed,
   m,
@@ -484,8 +439,10 @@ function MenuPanel({
   fixed?: AgentKind
   busy?: string
   other: boolean
-  editLoadout: () => void
-  openAgent: (a: AgentKind) => void
+  editLoadout?: () => void
+  openAgent?: (a: AgentKind) => void
+  agents?: readonly AgentKind[]
+  head?: HeadItem[]
   why: (s: Slot) => string | null
   installed: AgentKind[]
   m: ModelInfo | undefined
@@ -511,7 +468,8 @@ function MenuPanel({
   const others = installed.filter((a) => a !== fixed)
   useEffect(() => void ((q || other) && installed.forEach((a) => load(call, host, a, project))), [!!q])
   const pick = (s: Slot) => (close(), set(s))
-  const slots = loadout()
+  const slots = loadout().filter((s) => !agents || agents.includes(s.agent)),
+    bare = !!head?.some((h) => h.checked) // a head choice: no model of an agent, so no effort or fast
   const off = (s: Slot) => why(s) ?? (fixed && s.agent !== fixed && busy ? busy : null)
   const row = (s: Slot, i?: number): PickItem & { slot: Slot } => {
     const reason = off(s)
@@ -522,7 +480,7 @@ function MenuPanel({
       keywords: `${s.model} ${s.agent}`,
       glyph: <AgentGlyph agent={s.agent} />,
       hint: [s.effort, s.fast && t('models.fast')].filter(Boolean).join(' ') || undefined,
-      extra: same(s, value) && (
+      extra: !bare && same(s, value) && (
         <Icon
           name="check"
           size={12}
@@ -540,7 +498,18 @@ function MenuPanel({
           : undefined,
     }
   }
-  const items = [
+  const items: (PickItem & { slot?: Slot; act?: () => void })[] = [
+    ...(head ?? []).map((h) => ({
+      id: h.id,
+      label: h.label,
+      act: h.pick,
+      extra: h.checked && (
+        <Icon
+          name="check"
+          size={12}
+        />
+      ),
+    })),
     ...slots.flatMap((s, i) => (other && s.agent === fixed ? [] : [row(s, i)])),
     // a running chat whose agent has no slot lists that agent's models, so it always has something to switch to
     ...(q || other || (fixed && !slots.some((s) => s.agent === fixed))
@@ -551,7 +520,7 @@ function MenuPanel({
         )
       : []),
   ]
-  const efforts = m?.efforts ?? []
+  const efforts = bare ? [] : (m?.efforts ?? [])
   const effortSub = () => effortItems(m, value.effort ?? '', (e) => set({ ...value, effort: e || undefined }))
   return (
     <Popover
@@ -566,22 +535,26 @@ function MenuPanel({
         q={q}
         setQ={setQ}
         placeholder={t('models.searchAll')}
-        onPick={(x) => !x.disabled && pick(x.slot)}
+        onPick={(x) => !x.disabled && (x.act ? (close(), x.act()) : pick(x.slot!))}
         empty={slots.length ? t('pick.empty') : t('loadout.emptyMenu')}
       />
-      <button
-        type="button"
-        className="mi ghost"
-        onClick={more}
-      >
-        <Icon
-          name="plus"
-          size={12}
-        />
-        <span className="mi-label">{t('loadout.addModels')}</span>
-      </button>
-      <div className="mi-sep" />
-      {(efforts.length > 0 || value.effort) && (
+      {editLoadout && (
+        <>
+          <button
+            type="button"
+            className="mi ghost"
+            onClick={more}
+          >
+            <Icon
+              name="plus"
+              size={12}
+            />
+            <span className="mi-label">{t('loadout.addModels')}</span>
+          </button>
+          <div className="mi-sep" />
+        </>
+      )}
+      {(efforts.length > 0 || (!bare && value.effort)) && (
         <button
           type="button"
           className="mi ghost"
@@ -612,7 +585,7 @@ function MenuPanel({
           </button>
         )
       })}
-      {m?.fast && (
+      {!bare && m?.fast && (
         <label className="mi">
           <span className="mi-label">{t('models.fast')}</span>
           <Switch
@@ -621,24 +594,28 @@ function MenuPanel({
           />
         </label>
       )}
-      <div className="mi-sep" />
-      <div className="model-menu-foot">
-        <button
-          type="button"
-          className="link"
-          onClick={() => (close(), editLoadout())}
-        >
-          <Icon
-            name="settings"
-            size={12}
-          />{' '}
-          {t('loadout.edit')}
-        </button>
-        <span className="grow" />
-        <kbd>{kbd('?')}</kbd>
-        <span className="dim small">{t('models.cycleEffort')}</span>
-      </div>
-      {usage && (
+      {editLoadout && (
+        <>
+          <div className="mi-sep" />
+          <div className="model-menu-foot">
+            <button
+              type="button"
+              className="link"
+              onClick={() => (close(), editLoadout())}
+            >
+              <Icon
+                name="settings"
+                size={12}
+              />{' '}
+              {t('loadout.edit')}
+            </button>
+            <span className="grow" />
+            <kbd>{kbd('?')}</kbd>
+            <span className="dim small">{t('models.cycleEffort')}</span>
+          </div>
+        </>
+      )}
+      {usage && openAgent && (
         <button
           type="button"
           className="ghost usage-line small"

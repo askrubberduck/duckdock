@@ -1,12 +1,7 @@
 import {
-  builderAgent,
-  builderModel,
-  decisionLabel,
-  decisionOf,
-  decisionPatch,
+  configIn,
+  configPatch,
   effortOff,
-  entryOn,
-  modelPatch,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   hostShown,
@@ -19,31 +14,33 @@ import {
   rowOf,
   shown,
   valueOf,
+  valueText,
   type FacGroup,
   type FacKey,
   type From,
 } from '../../client/factory-keys.ts'
 import { fmtTime } from '../../client/look.ts'
-import { decisionModels, effortsOf, nextEffort, type Slot } from '../../client/models.ts'
+import { configLabel, configOf, nextEffort, slotOf, type Slot } from '../../client/models.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
-  type AgentKind,
+  type AgentConfig,
+  type GateConfig,
   type Project,
   type ProjectId,
   type ProviderOut,
   type ReviewerEntry,
-  reviewerText,
+  configText,
   type SettingsView,
 } from '../../protocol.ts'
 import { cut, width } from '../keys.ts'
 import { listing } from '../listing.ts'
 import { C } from '../views.tsx'
-import type { Item, Pop, Run, SetPop } from './pop.ts'
+import type { ConfigPick, Item, Pop, Run, SetPop } from './pop.ts'
 
 // view: settings.get of the host (and project), undefined while it loads; providers: factory.list's out ones; slots:
-// the loadout, its claude models the decision keys' picks.
+// the loadout, listed first in each agent pick.
 export type FacSettingsModel = {
   host: string
   project?: ProjectId
@@ -61,15 +58,6 @@ export type FacSettingsActions = {
 }
 type Opt = [key: string, label: string, pick: () => unknown]
 const LAYER: Record<From, string> = { default: C.faint, host: C.link, file: C.warn, local: C.ok }
-
-// A decision model's choice (decisionModels' options): o off, t typesafe, digits the rest; pick takes the value.
-function decisionChoice(opts: { value: string; label: string }[], pick: (v: string) => unknown) {
-  const keyOf = (v: string, n: number) => (v === '' ? 'o' : v === 'typesafe' ? 't' : String(n - 1))
-  return {
-    hint: opts.map((o, n) => `${keyOf(o.value, n)} ${o.label}`).join(' · '),
-    opts: Object.fromEntries(opts.map((o, n) => [keyOf(o.value, n), () => pick(o.value)])),
-  }
-}
 
 // The host's factory settings: a project row (enter picks one, or the host only), then each group's keys, one row a
 // key (FACTORY_KEYS): its host value (* the default), its project value, the layer it comes from. Enter on a row: its
@@ -106,14 +94,6 @@ export function factorySettingsItems(
       : call(host, 'settings.setLocal', { project: project!, patch })
     ).then(reload)
   const layerName = (onHost: boolean) => (onHost ? host : pname!)
-  // The next of the model's listed efforts after cur to write ('' unsets it). A listing not loaded yet writes nothing
-  // (listing asks for it); a model it does not list takes a typed effort.
-  const cycleEffort = (agent: AgentKind, model: string, cur: string, title: string, write: (e: string) => unknown) => {
-    const models = listing(call, host, agent, project)
-    if (!models.length) return
-    const efforts = effortsOf(models, model)
-    return efforts ? write(nextEffort(efforts, cur)) : prompt(title, cur, async (s) => write(s.trim()))
-  }
   // A typed value: its prompt over this choice's menu; blank resets it in that layer.
   const prompt = (text: string, q: string, save: (v: string) => Promise<unknown>) =>
     setPop((m) => ({ k: 'rename', text, q, save, up: m?.up }))
@@ -125,8 +105,8 @@ export function factorySettingsItems(
       hint: opts.map(([k, label]) => `${k} ${label}`).join(' · '),
       opts: Object.fromEntries(opts.map(([k, , f]) => [k, f])),
     })
-  // A model from the host's list (modelPick); set writes it ('' the agent's default).
-  const pickModel = (title: string, agents: AgentKind[], set: (agent: AgentKind, model: string) => Promise<unknown>) =>
+  // An agent pick (modelPick, ConfigPick), the loadout's slots first.
+  const pickModel = (title: string, p: Omit<ConfigPick, 'slots'>) =>
     setPop((m) => ({
       k: 'menu',
       kind: 'modelPick',
@@ -135,7 +115,7 @@ export function factorySettingsItems(
       host,
       project,
       title,
-      pick: { agents, set },
+      pick: { ...p, slots },
       up: m?.up,
     }))
   const header = (g: FacGroup | 'pool' | 'roles'): Item => ({
@@ -153,7 +133,7 @@ export function factorySettingsItems(
   const typesafe = view.host.typesafe?.model
   const keyRow = (k: FacKey): Item => {
     const r = rowOf(view, k)
-    const val = (x: unknown) => (k.kind === 'decision' ? decisionLabel(x, typesafe) : shown(x))
+    const val = (x: unknown) => valueText(k, x, typesafe)
     // the host only: a project's own layer is not read, the host's value or the default applies
     const f: From = project ? r.from : r.host === undefined ? 'default' : 'host'
     const hs = hostShown(r, k)
@@ -168,37 +148,42 @@ export function factorySettingsItems(
             : '·'
     const name = label(k)
     // the shown column's effort its builder model lacks: its chat would be refused
-    const off = k.path === 'effort' ? effortOff(view, !project, (a) => listing(call, host, a, project)) : ''
+    const off = k.path === 'builder' ? effortOff(view, !project, (a) => listing(call, host, a, project)) : ''
+    const write = (onHost: boolean) => (c: AgentConfig | GateConfig | null) => put(configPatch(k, onHost, c), onHost)
+    const gate = (onHost: boolean) => {
+      const cur = configIn(view, k, onHost) as GateConfig | null
+      return pickModel(`${name} · ${layerName(onHost)}`, {
+        agents: ['claude'],
+        cur: cur?.agent === 'claude' ? { ...cur, agent: 'claude' } : null,
+        // a gate is never an agent with tools: claude's models, TypeSafe or off (protocol.ts GateConfig)
+        head: [
+          { label: configLabel(null), checked: !cur, pick: () => write(onHost)(null) },
+          {
+            label: configLabel({ agent: 'typesafe' }, typesafe),
+            checked: cur?.agent === 'typesafe',
+            pick: () => write(onHost)(cur?.agent === 'typesafe' ? cur : { agent: 'typesafe' }),
+          },
+        ],
+        set: write(onHost),
+      })
+    }
     const set = (onHost: boolean) => () =>
-      k.kind === 'decision'
-        ? setPop({
-            k: 'choose',
-            at: clock(),
-            text: `${name} · ${layerName(onHost)}`,
-            ...decisionChoice(decisionModels(slots ?? [], decisionOf(onHost ? r.host : r.local), typesafe), (m) =>
-              put(decisionPatch(k, onHost, m), onHost),
-            ),
-          })
-        : k.path === 'effort'
-          ? cycleEffort(
-              builderAgent(view, onHost),
-              builderModel(view, onHost),
-              shown(onHost ? r.host : r.local),
-              `${name} · ${layerName(onHost)}`,
-              (e) => put(patchAt(k.path, e || null), onHost),
-            )
-          : k.path === 'model'
-            ? pickModel(`${name} · ${layerName(onHost)}`, [builderAgent(view, onHost)], (a, m) =>
-                put(modelPatch(view, onHost, m, listing(call, host, a, project)), onHost),
-              )
-            : k.kind === 'bool'
-              ? put(patchAt(k.path, !(onHost ? hostShown(r, k) : r.eff)), onHost)
-              : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? r.host : r.local), (s) => {
-                  const x = valueOf(k, s)
-                  return s.trim() && x === undefined
-                    ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
-                    : put(patchAt(k.path, x ?? null), onHost)
-                })
+      k.kind === 'gate'
+        ? gate(onHost)
+        : k.kind === 'agent'
+          ? pickModel(`${name} · ${layerName(onHost)}`, {
+              agents: AGENTS,
+              cur: configIn(view, k, onHost),
+              set: write(onHost),
+            })
+          : k.kind === 'bool'
+            ? put(patchAt(k.path, !(onHost ? hostShown(r, k) : r.eff)), onHost)
+            : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? r.host : r.local), (s) => {
+                const x = valueOf(k, s)
+                return s.trim() && x === undefined
+                  ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
+                  : put(patchAt(k.path, x ?? null), onHost)
+              })
     const opts: Opt[] = [
       ...(project && k.scope !== 'host' && f !== 'file'
         ? [['p', t('factorySettings.tui.editProject'), set(false)] as Opt]
@@ -242,12 +227,12 @@ export function factorySettingsItems(
     ...list.map((e, i): Item => ({
       id: `pool/${i}`,
       glyph: ['●', LAYER[poolFrom]],
-      left: `${i + 1}. ${reviewerText(e)}`,
+      left: `${i + 1}. ${configText(e)}`,
       right: `${t(e.off ? 'factorySettings.pool.off' : 'factorySettings.pool.on')} · ${from(poolFrom)}`,
       fg: e.off ? C.dim : undefined,
       shift: (d) => run(putPool(moved(list, i, d))),
       run: () =>
-        choose(`${i + 1}. ${reviewerText(e)}`, [
+        choose(`${i + 1}. ${configText(e)}`, [
           [
             'o',
             t(e.off ? 'factorySettings.pool.on' : 'factorySettings.pool.off'),
@@ -258,17 +243,10 @@ export function factorySettingsItems(
             'm',
             t('factorySettings.pool.model'),
             () =>
-              pickModel(`${i + 1}. ${e.agent}`, [e.agent], (a, m) =>
-                putPool(list.map((x, j) => (j === i ? entryOn(e, m, listing(call, host, a, project)) : x))),
-              ),
-          ],
-          [
-            'e',
-            t('factorySettings.pool.effort'),
-            () =>
-              cycleEffort(e.agent, e.model ?? '', e.effort ?? '', `${i + 1}. ${reviewerText(e)}`, (x) => {
-                const { effort: _e, ...rest } = e
-                return putPool(list.map((y, j) => (j === i ? { ...rest, ...(x && { effort: x }) } : y)))
+              pickModel(`${i + 1}. ${configText(e)}`, {
+                agents: AGENTS,
+                cur: e,
+                set: (c) => putPool(list.map((x, j) => (j === i ? { ...c, ...(e.off && { off: true }) } : x))),
               }),
           ],
           ['d', t('factorySettings.pool.remove'), () => putPool(list.filter((_, j) => j !== i))],
@@ -280,9 +258,7 @@ export function factorySettingsItems(
       left: `+ ${t('factorySettings.pool.add')}`,
       right: '',
       run: () =>
-        pickModel(t('factorySettings.pool.add'), [...AGENTS], (agent, model) =>
-          putPool([...list, { agent, ...(model && { model }) }]),
-        ),
+        pickModel(t('factorySettings.pool.add'), { agents: AGENTS, cur: null, set: (c) => putPool([...list, c]) }),
     },
   ]
 
@@ -297,7 +273,7 @@ export function factorySettingsItems(
       return {
         id: `role/${r.name}`,
         glyph: ['●', LAYER[f]],
-        left: `${r.name.padEnd(12)} ${col(role?.model ?? '')}  ${cut((role?.brief ?? '').split('\n')[0]!, 50)}`,
+        left: `${r.name.padEnd(12)} ${col([role?.model, role?.effort, role?.fast && 'fast'].filter(Boolean).join(' '))}  ${cut((role?.brief ?? '').split('\n')[0]!, 50)}`,
         right: from(f),
         run: () =>
           choose(r.name, [
@@ -313,9 +289,12 @@ export function factorySettingsItems(
               'm',
               t('factorySettings.role.model'),
               () =>
-                pickModel(`${r.name} · ${t('factorySettings.role.model')}`, ['claude'], (_, m) =>
-                  putRole(r.name, { model: m || undefined }),
-                ),
+                pickModel(`${r.name} · ${t('factorySettings.role.model')}`, {
+                  agents: ['claude'],
+                  cur: role ?? null,
+                  // whole: what the pick leaves unset is unset in this layer too
+                  set: ({ agent: _, ...c }) => putRole(r.name, { model: null, effort: null, fast: null, ...c }),
+                }),
             ],
             ['d', t('factorySettings.role.remove'), () => putRole(r.name, null)],
           ]),
@@ -334,11 +313,14 @@ export function factorySettingsItems(
           q: '',
           save: async (name) => {
             const n = name.trim()
-            pickModel(`${n} · ${t('factorySettings.role.model')}`, ['claude'], async (_, model) =>
-              prompt(`${n} · ${t('factorySettings.role.brief')}`, '', (brief) =>
-                putRole(n, { brief: brief.trim(), ...(model && { model }) }),
-              ),
-            )
+            pickModel(`${n} · ${t('factorySettings.role.model')}`, {
+              agents: ['claude'],
+              cur: null,
+              set: async ({ agent: _, ...c }) =>
+                prompt(`${n} · ${t('factorySettings.role.brief')}`, '', (brief) =>
+                  putRole(n, { ...c, brief: brief.trim() }),
+                ),
+            })
           },
         }),
     },
@@ -359,33 +341,80 @@ export function factorySettingsItems(
   ]
 }
 
-// The modelPick menu: per agent its default, its listed models, and the typed id as is; a pick writes it, then back to
-// the factory settings it came from (unless set opened another popup: a new role's brief).
+// The modelPick menu (ConfigPick), as the chat's model menu: head, then effort and fast of the current model (each
+// written at once, the menu kept), the loadout's slots (★), then per agent its default, its listed models and the typed
+// id as is. A pick writes it, then back to the factory settings it came from (unless set opened another popup: a new
+// role's brief).
 export function modelPickItems(
   { host, project, q, pop }: { host: string; project?: ProjectId; q: string; pop: Extract<Pop, { k: 'menu' }> },
   { call, run, setPop }: { call: Client['call']; run: Run; setPop: SetPop },
 ): Item[] {
-  const { agents, set } = pop.pick!
+  const p = pop.pick!
   const typed = q.trim()
   const done = (m: Pop | null): Pop | null => {
     if (m !== pop) return m
-    for (let p = m.up; p; p = p.up) if (p.k === 'menu' && p.kind === 'facSettings') return p
+    for (let u = m.up; u; u = u.up) if (u.k === 'menu' && u.kind === 'facSettings') return u
     return null
   }
-  const row = (agent: AgentKind, model: string, left: string): Item => ({
+  const bare = !!p.head?.some((h) => h.checked),
+    now = !bare && p.cur && p.agents.includes(p.cur.agent) ? p.cur : null
+  const info =
+    now && listing(call, host, now.agent, project).find((m) => (now.model ? m.id === now.model : m.isDefault))
+  // an effort or fast change: written, the menu kept on the new config
+  const tweak = (c: AgentConfig) => {
+    const x = configOf(slotOf(c))
+    return run(p.set(x).then(() => setPop((m) => (m === pop ? { ...pop, pick: { ...p, cur: x } } : m))))
+  }
+  const row = (c: AgentConfig, left: string): Item => ({
     left,
-    right: '',
+    right: now && now.agent === c.agent && (now.model ?? '') === (c.model ?? '') ? '✓' : '',
     keep: true,
-    run: () => run(set(agent, model).then(() => setPop(done))),
+    run: () => run(p.set(c).then(() => setPop(done))),
   })
-  return agents.flatMap((a) => {
-    const models = listing(call, host, a, project)
-    return [
-      row(a, '', `${a} · ${t('common.default')}`),
-      ...models.map((m) => ({ ...row(a, m.id, `${a} · ${m.name}`), right: m.name !== m.id ? m.id : '' })),
-      ...(typed && !models.some((m) => m.id === typed)
-        ? [row(a, typed, `${a} · ${t('models.use', { id: typed })}`)]
-        : []),
-    ]
-  })
+  return [
+    ...(p.head ?? []).map((h): Item => ({
+      left: h.label,
+      right: h.checked ? '✓' : '',
+      keep: true,
+      run: () => run(h.pick().then(() => setPop(done))),
+    })),
+    ...(now && (info?.efforts.length || now.effort)
+      ? [
+          {
+            left: `${t('models.effort')}: ${now.effort || t('common.default')}`,
+            right: '↻',
+            keep: true,
+            run: () => tweak({ ...now, effort: nextEffort(info?.efforts ?? [], now.effort ?? '') }),
+          },
+        ]
+      : []),
+    ...(now && info?.fast
+      ? [
+          {
+            left: `${t('models.fast')}: ${now.fast ? t('tui.on') : t('tui.off')}`,
+            right: '↻',
+            keep: true,
+            run: () => tweak({ ...now, fast: !now.fast }),
+          },
+        ]
+      : []),
+    ...(p.slots ?? [])
+      .filter((s) => p.agents.includes(s.agent))
+      .map((s) =>
+        row(configOf(s), `★ ${s.agent} · ${[s.model, s.effort, s.fast && 'fast'].filter(Boolean).join(' ')}`),
+      ),
+    ...p.agents.flatMap((a) => {
+      const models = listing(call, host, a, project)
+      return [
+        row({ agent: a }, `${a} · ${t('common.default')}`),
+        ...models.map((m) => ({
+          ...row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, `${a} · ${m.name}`),
+          right: [now?.agent === a && now.model === m.id && '✓', m.name !== m.id && m.id].filter(Boolean).join(' '),
+        })),
+        ...(typed && !models.some((m) => m.id === typed)
+          ? [row({ agent: a, model: typed }, `${a} · ${t('models.use', { id: typed })}`)]
+          : []),
+      ]
+    }),
+  ]
 }

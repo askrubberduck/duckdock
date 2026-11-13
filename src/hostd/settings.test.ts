@@ -16,15 +16,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import type {
-  AdapterFactory,
-  AdapterStart,
-  Project,
-  Session,
-  SessionEvent,
-  SettingsView,
-  Trust,
-  Workspace,
+import {
+  gateSpec,
+  type AdapterFactory,
+  type AdapterStart,
+  type Project,
+  type Session,
+  type SessionEvent,
+  type SettingsView,
+  type Trust,
+  type Workspace,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
@@ -38,6 +39,7 @@ import {
   createSettings,
   effective,
   layersFrom,
+  merge,
   readProjectFile,
   secretStore,
 } from './settings.ts'
@@ -1146,7 +1148,7 @@ test("layersFrom: the layer of each effective factory and roles value; the host 
   })
 })
 
-test("typesafe: the host's model and url checked; watch.model and decide.model take claude:<model>, typesafe, typesafe:<model> or off only", () => {
+test("typesafe: the host's model and url checked; watch.model and decide.model take a claude or typesafe config, or false", () => {
   expect(checkHost({ typesafe: { model: 'jev-2', url: 'https://typesafe.example/v1/' } }).typesafe).toEqual({
     model: 'jev-2',
     url: 'https://typesafe.example/v1/',
@@ -1158,16 +1160,47 @@ test("typesafe: the host's model and url checked; watch.model and decide.model t
     [{ key: 'k' }, 'unknown setting'],
   ] as const)
     expect(() => checkHost({ typesafe })).toThrow(err)
-  for (const model of ['claude:sonnet', 'typesafe', 'typesafe:jev-2', 'off'])
-    expect(checkProject({ factory: { watch: { model }, decide: { model } } }, 'local').factory?.decide?.model).toBe(
+  const ok = [
+    [{ agent: 'claude', model: 'sonnet', effort: 'high', fast: true }, 'claude:sonnet'],
+    [{ agent: 'typesafe' }, 'typesafe'],
+    [{ agent: 'typesafe', model: 'jev-2' }, 'typesafe:jev-2'],
+  ] as const
+  for (const [model, spec] of ok) {
+    expect(checkProject({ factory: { watch: { model }, decide: { model } } }, 'local').factory?.decide?.model).toEqual(
       model,
     )
-  for (const model of ['claude', 'typesafe:', 'http:m@https://x', 'systemone:m@https://x', 'codex:gpt-6']) {
-    expect(() => checkProject({ factory: { watch: { model } } }, 'local')).toThrow(
-      '"claude:<model>", "typesafe", "typesafe:<model>" or "off"',
-    )
-    expect(() => checkProject({ factory: { decide: { model } } }, 'local')).toThrow(
-      '"claude:<model>", "typesafe", "typesafe:<model>" or "off"',
-    )
+    expect(gateSpec(model)).toBe(spec)
   }
+  expect(checkProject({ factory: { decide: { model: false } } }, 'local').factory?.decide?.model).toBe(false)
+  for (const [model, err] of [
+    [{ agent: 'codex', model: 'gpt-6' }, 'not codex'],
+    ['claude:sonnet', 'a table'],
+    [{ agent: 'claude', x: 1 }, 'unknown setting'],
+  ] as const) {
+    expect(() => checkProject({ factory: { watch: { model } } }, 'local')).toThrow(err)
+    expect(() => checkProject({ factory: { decide: { model } } }, 'local')).toThrow(err)
+  }
+})
+
+test("an agent config replaces whole across layers and in a patch: a project's agent never runs on the host's model or effort", () => {
+  const host = checkHost({ factory: { builder: { agent: 'claude', model: 'opus', effort: 'high', fast: true } } })
+  const project = checkProject(
+    { factory: { builder: { agent: 'codex' }, decide: { model: { agent: 'typesafe' } } } },
+    'local',
+  )
+  expect(effective(host, null, project).factory?.builder).toEqual({ agent: 'codex' })
+  expect(merge(host, { factory: { builder: { agent: 'claude', model: 'sonnet' } } }).factory?.builder).toEqual({
+    agent: 'claude',
+    model: 'sonnet',
+  })
+  // a role's pick inside its table: a project's model drops the host's effort and fast; a brief alone keeps them
+  const pm = { agent: 'claude', model: 'opus', effort: 'high', fast: true, brief: 'host' } as const
+  const roles = (r: object) =>
+    effective(checkHost({ roles: { pm } }), null, checkProject({ roles: { pm: r } }, 'local')).roles?.pm
+  expect(roles({ agent: 'claude', model: 'haiku', brief: 'here' })).toEqual({
+    agent: 'claude',
+    model: 'haiku',
+    brief: 'here',
+  })
+  expect(roles({ agent: 'claude', brief: 'here' })).toEqual({ ...pm, brief: 'here' })
 })

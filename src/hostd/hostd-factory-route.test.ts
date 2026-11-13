@@ -160,7 +160,7 @@ test("4: route.auto gives a new task the best model, logged why; the kind's own 
   const models: (string | null)[] = []
   const l = await line(
     'held',
-    { wip: 9, model: 'sonnet-p', route: { auto: true } },
+    { wip: 9, builder: { agent: 'claude', model: 'sonnet-p' }, route: { auto: true } },
     undefined,
     (f): AdapterFactory =>
       async (o) => (models.push(o.model ?? null), f(o)),
@@ -184,7 +184,7 @@ test("4: route.auto gives a new task the best model, logged why; the kind's own 
   ).toEqual({ builder_agent: 'claude', builder_model: 'opus' })
   await l.c.call('settings.setLocal', {
     project: l.p.id,
-    patch: { factory: { kinds: { research: { model: 'haiku' } } } },
+    patch: { factory: { kinds: { research: { builder: { agent: 'claude', model: 'haiku' } } } } },
   })
   expect(await put('ENG-3', 3)).toBe('haiku')
   await l.c.call('settings.setLocal', { project: l.p.id, patch: { factory: { kinds: null, route: null } } })
@@ -251,7 +251,7 @@ test("8: the human's model at enqueue wins over the kind's and the router's; sto
   const models: (string | null)[] = []
   const l = await line(
     'held',
-    { wip: 9, route: { auto: true }, kinds: { research: { model: 'haiku' } } },
+    { wip: 9, route: { auto: true }, kinds: { research: { builder: { agent: 'claude', model: 'haiku' } } } },
     undefined,
     (f): AdapterFactory =>
       async (o) => (models.push(o.model ?? null), f(o)),

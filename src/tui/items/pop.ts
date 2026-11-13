@@ -1,5 +1,6 @@
+import type { Slot } from '../../client/models.ts'
 import type { Key, selectedRow } from '../../client/store.ts'
-import type { AgentKind, FactoryItem, ProjectId, Result } from '../../protocol.ts'
+import type { AgentConfig, AgentKind, FactoryItem, ProjectId, Result } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 
 // What the menus' builders (items/*.ts) take from App: the open chat, and App's popup setter and RPC runner.
@@ -8,6 +9,16 @@ export type SetPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => void
 export type Run = (p: Promise<unknown>) => unknown
 
 // ws: the workspace n just made ("host/id"): esc, or its "no chat" row, leaves it without one.
+// The factory settings' agent pick (modelPick, as the chat's model menu): head, choices that are no agent's model (a
+// gate's Off, TypeSafe), one checked hiding effort and fast; then the loadout's slots and each agent's listing. set
+// writes a config at once (an effort or fast change too); null: a head choice's off.
+export type ConfigPick = {
+  agents: readonly AgentKind[]
+  cur: AgentConfig | null
+  slots?: Slot[]
+  head?: { label: string; checked: boolean; pick: () => Promise<unknown> }[]
+  set: (c: AgentConfig) => Promise<unknown>
+}
 export type FormPop = { k: 'form'; kind: 'new' | 'import'; values: Record<string, string>; focus: number; ws?: string }
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
@@ -48,7 +59,7 @@ export type Pop = { up?: Pop } & (
       how?: 'tab' | 'workspace' | 'reset' | 'review'
       rows?: Item[]
       title?: string
-      pick?: { agents: AgentKind[]; set: (agent: AgentKind, model: string) => Promise<unknown> }
+      pick?: ConfigPick
       fv?: 'floor' | 'board' // /factory's view (tab or v)
       legend?: true // /factory's ?: the vocabulary over the screen
       metrics?: true // /factory's m: the numbers over the screen

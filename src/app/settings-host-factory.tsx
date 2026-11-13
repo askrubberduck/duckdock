@@ -6,19 +6,13 @@
 import { useState, useSyncExternalStore } from 'react'
 
 import {
-  builderAgent,
-  builderModel,
-  decisionLabel,
-  decisionOf,
-  decisionPatch,
+  configPatch,
   effortOff,
-  entryOn,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   type FacKey,
   type From,
   hostShown,
-  modelPatch,
   moved,
   patchAt,
   poolOf,
@@ -28,24 +22,25 @@ import {
   rowOf,
   shown,
   valueOf,
+  valueText,
 } from '../client/factory-keys.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
-import { decisionModels, effortsOf, nextEffort } from '../client/models.ts'
+import { configLabel, configOf, slotOf } from '../client/models.ts'
 import { getVersion, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import {
-  AGENTS,
   FACTORY_REVIEWERS,
+  type AgentConfig,
   type AgentKind,
+  type GateConfig,
   type ProjectId,
   type ReviewerEntry,
-  reviewerText,
+  configText,
 } from '../protocol.ts'
-import { load, loadout, ModelField, peek } from './models.tsx'
+import { load, ModelMenu, peek } from './models.tsx'
 import { navProjects } from './prefs.ts'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
-import { Chip } from './ui/menu.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
 type Layer = 'host' | 'local'
@@ -79,8 +74,12 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
   )
   const s = useSave()
   const [bad, setBad] = useState('')
-  const [add, setAdd] = useState<{ agent: AgentKind; model: string }>({ agent: 'claude', model: '' })
-  const [role, setRole] = useState({ name: '', model: '', brief: '' })
+  const [add, setAdd] = useState<AgentConfig>({ agent: 'claude' })
+  const [role, setRole] = useState<{ name: string; brief: string; c: AgentConfig }>({
+    name: '',
+    brief: '',
+    c: { agent: 'claude' },
+  })
   const write = (layer: Layer, patch: unknown) => {
     setBad('')
     return s.go(() => {
@@ -93,64 +92,43 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
   }
   const edited: Layer = pid ? 'local' : 'host'
   const providers = list?.providers ?? []
-  const model = (
-    agent: AgentKind,
-    value: string,
-    set: (m: string) => void,
-    label: string,
-    blank = t('common.default'),
-  ) => (
-    <ModelField
+  // One agent pick, as the chat's (ModelMenu): agents limits it (a role's, claude's alone).
+  const menu = (c: AgentConfig, set: (c: AgentConfig) => void, note: string, agents?: readonly AgentKind[]) => (
+    <ModelMenu
       call={client.call}
       host={host}
       project={pid || undefined}
-      {...{ agent, value, set, label, blank }}
+      value={slotOf(c)}
+      set={(x) => set(configOf(x))}
+      {...{ note, agents }}
+    />
+  )
+  // A gate's pick: Off and TypeSafe above claude's models (never an agent with tools: protocol.ts GateConfig).
+  const gateMenu = (cur: GateConfig | false | undefined, set: (c: GateConfig | null) => void, note: string) => (
+    <ModelMenu
+      call={client.call}
+      host={host}
+      project={pid || undefined}
+      value={cur && cur.agent === 'claude' ? slotOf({ ...cur, agent: 'claude' }) : { agent: 'claude', model: '' }}
+      set={(x) => set(configOf(x) as GateConfig)}
+      agents={['claude']}
+      head={[
+        { id: 'off', label: configLabel(null), checked: !cur, pick: () => set(null) },
+        {
+          id: 'typesafe',
+          label: configLabel({ agent: 'typesafe' }, v!.host.typesafe?.model),
+          checked: !!cur && cur.agent === 'typesafe',
+          pick: () => set(cur && cur.agent === 'typesafe' ? cur : { agent: 'typesafe' }),
+        },
+      ]}
+      label={cur && cur.agent === 'claude' ? undefined : configLabel(cur, v!.host.typesafe?.model)}
+      note={note}
     />
   )
   const listed = (agent: AgentKind) => (
     load(client.call, host, agent, pid || undefined),
     peek(host, agent, pid || undefined)?.models ?? []
   )
-  // A chip that cycles the model's listed efforts ('' unsets it), off while the listing loads; a model it does not list
-  // takes a typed effort.
-  const effort = (
-    agent: AgentKind,
-    m: string,
-    value: string,
-    set: (e: string) => void,
-    label: string,
-    blank: string,
-  ) => {
-    const models = listed(agent),
-      efforts = effortsOf(models, m)
-    if (models.length && !efforts) {
-      const commit = (text: string) => text.trim() !== value && set(text.trim())
-      return (
-        <input
-          key={value}
-          aria-label={label}
-          className={`fac-in mono${value ? '' : ' inh'}`}
-          defaultValue={value}
-          placeholder={blank}
-          spellCheck={false}
-          onBlur={(e) => commit(e.currentTarget.value)}
-          onKeyDown={(e) => e.key === 'Enter' && commit(e.currentTarget.value)}
-        />
-      )
-    }
-    return (
-      <button
-        type="button"
-        className={`chip${value ? '' : ' inh'}`}
-        title={label}
-        aria-label={label}
-        disabled={!efforts}
-        onClick={() => efforts && set(nextEffort(efforts, value))}
-      >
-        <span className="chip-val">{value || blank}</span> ↻
-      </button>
-    )
-  }
   const resume = (key: string) => s.go(() => client.call(host, 'factory.providerResume', { key }).then(reloadList))
 
   // One key's editor in a layer: own is that layer's value (undefined: unset), inh what shows through it.
@@ -168,39 +146,17 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
           {own === undefined && <span className="ovr">{t('factorySettings.inherits')}</span>}
         </>
       )
-    if (k.kind === 'decision') {
-      const cur = decisionOf(own ?? inh)
+    if (k.kind === 'agent' || k.kind === 'gate') {
+      const patch = (c: AgentConfig | GateConfig | null) => void write(layer, configPatch(k, layer === 'host', c))
       return (
         <>
-          <Chip
-            title={aria}
-            value={cur}
-            options={decisionModels(loadout(), cur, v!.host.typesafe?.model)}
-            onChange={(m) => void write(layer, decisionPatch(k, layer === 'host', m))}
-          />
+          {k.kind === 'gate'
+            ? gateMenu((own ?? inh) as GateConfig | false | undefined, patch, aria)
+            : menu(((own ?? inh) as AgentConfig | undefined) ?? { agent: 'claude' }, patch, aria)}
           {own === undefined && <span className="ovr">{t('factorySettings.inherits')}</span>}
         </>
       )
     }
-    if (k.path === 'model') {
-      const agent = builderAgent(v!, layer === 'host')
-      return model(
-        agent,
-        shown(own),
-        (m) => void write(layer, modelPatch(v!, layer === 'host', m, listed(agent))),
-        aria,
-        `${t('factorySettings.inherits')} · ${shown(inh) || t('common.default')}`,
-      )
-    }
-    if (k.path === 'effort')
-      return effort(
-        builderAgent(v!, layer === 'host'),
-        builderModel(v!, layer === 'host'),
-        shown(own),
-        (e) => set(e || null),
-        aria,
-        `${t('factorySettings.inherits')} · ${shown(inh) || t('common.default')}`,
-      )
     if (k.kind === 'pick')
       return (
         <select
@@ -242,8 +198,8 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
     const from: From = pid ? r.from : r.host === undefined ? 'default' : 'host'
     const fromFile = pid && r.from === 'file'
     // the shown column's effort its builder model lacks: its chat would be refused
-    const off = k.path === 'effort' && effortOff(v!, !pid, listed)
-    const val = (x: unknown) => (k.kind === 'decision' ? decisionLabel(x, v!.host.typesafe?.model) : shown(x))
+    const off = k.path === 'builder' && effortOff(v!, !pid, listed)
+    const val = (x: unknown) => valueText(k, x, v!.host.typesafe?.model)
     return (
       <tr
         key={rowId(k)}
@@ -348,31 +304,19 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
     return (
       <tr
         key={`${i}:${e.agent}:${e.model ?? ''}`}
-        data-entry={reviewerText(e)}
+        data-entry={configText(e)}
       >
         <td className="mono">{i + 1}</td>
         <td>
-          {model(
-            e.agent,
-            e.model ?? '',
-            (m) => setPool(xs.map((x, j) => (j === i ? entryOn(e, m, listed(e.agent)) : x))),
+          {menu(
+            e,
+            (c) => setPool(xs.map((x, j) => (j === i ? { ...c, ...(e.off && { off: true }) } : x))),
             `${i + 1} · ${t('factorySettings.pool.model')}`,
-          )}
-          {effort(
-            e.agent,
-            e.model ?? '',
-            e.effort ?? '',
-            (x) => {
-              const { effort: _, ...rest } = e
-              setPool(xs.map((y, j) => (j === i ? { ...rest, ...(x && { effort: x }) } : y)))
-            },
-            `${i + 1} · ${t('factorySettings.pool.effort')}`,
-            t('common.default'),
           )}
         </td>
         <td>
           <Switch
-            aria-label={`${reviewerText(e)} ${t('factorySettings.pool.on')}`}
+            aria-label={`${configText(e)} ${t('factorySettings.pool.on')}`}
             checked={!e.off}
             onChange={(ev) => {
               const { off: _, ...rest } = e
@@ -434,31 +378,26 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
           <span className="ovr">{t('factorySettings.inFile')}</span>
         </span>
       )
-    const commit = (f: 'model' | 'brief', text: string) => {
+    const base = own ?? inh
+    const brief = (text: string) => {
       const x = text.trim()
-      if (x === (own?.[f] ?? '')) return
-      if (f === 'model' && !x) return own && void write(layer, { roles: { [r.name]: { model: null } } })
-      const base = own ?? inh
-      void write(layer, rolePatch(r.name, f === 'model' ? { ...base, model: x } : { ...base, brief: x }))
+      if (x !== (own?.brief ?? '')) void write(layer, rolePatch(r.name, { ...base, brief: x }))
     }
+    // the role's config whole (a project's over another layer's keeps that one's brief)
+    const pick = ({ agent: _, ...c }: AgentConfig) =>
+      void write(layer, rolePatch(r.name, { brief: base?.brief ?? '', model: null, effort: null, fast: null, ...c }))
     const lay = t(layer === 'host' ? 'factorySettings.from.host' : 'factorySettings.project')
     return (
       <span className="role-cell">
-        {model(
-          'claude',
-          own?.model ?? '',
-          (m) => commit('model', m),
-          `${r.name} · ${t('factorySettings.role.model')} · ${lay}`,
-          inh?.model ?? t('common.default'),
-        )}
+        {menu(base ?? { agent: 'claude' }, pick, `${r.name} · ${t('factorySettings.role.model')} · ${lay}`, ['claude'])}
         <input
           key={`brief:${own?.brief ?? ''}`}
           className={`fac-in brief${own ? '' : ' inh'}`}
           aria-label={`${r.name} · ${t('factorySettings.role.brief')} · ${lay}`}
           defaultValue={own?.brief ?? ''}
           placeholder={inh?.brief ?? t('factorySettings.role.brief')}
-          onBlur={(e) => commit('brief', e.currentTarget.value)}
-          onKeyDown={(e) => e.key === 'Enter' && commit('brief', e.currentTarget.value)}
+          onBlur={(e) => brief(e.currentTarget.value)}
+          onKeyDown={(e) => e.key === 'Enter' && brief(e.currentTarget.value)}
         />
         {own && (
           <IconButton
@@ -547,7 +486,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
           {pid && pool.from === 'local' && (
             <small className="dim">
               {t('factorySettings.pool.hostList', {
-                list: (pool.host ?? FACTORY_REVIEWERS).map(reviewerText).join(', '),
+                list: (pool.host ?? FACTORY_REVIEWERS).map(configText).join(', '),
               })}
             </small>
           )}
@@ -585,22 +524,11 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
             </tbody>
           </table>
           <div className="row-actions">
-            <select
-              aria-label={t('factorySettings.pool.agent')}
-              value={add.agent}
-              onChange={(e) => setAdd({ agent: AGENTS.find((a) => a === e.target.value) ?? 'claude', model: '' })}
-            >
-              {AGENTS.map((a) => (
-                <option key={a}>{a}</option>
-              ))}
-            </select>
-            {model(add.agent, add.model, (m) => setAdd({ ...add, model: m }), t('factorySettings.pool.model'))}
+            {menu(add, setAdd, t('factorySettings.pool.model'))}
             <button
               type="button"
               className="sm"
-              onClick={() =>
-                setPool([...pool.list, { agent: add.agent, ...(add.model.trim() && { model: add.model.trim() }) }])
-              }
+              onClick={() => setPool([...pool.list, add])}
             >
               {t('factorySettings.pool.add')}
             </button>
@@ -661,7 +589,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
               aria-label={t('factorySettings.role.name')}
               onChange={(e) => setRole({ ...role, name: e.target.value.toLowerCase() })}
             />
-            {model('claude', role.model, (m) => setRole({ ...role, model: m }), t('factorySettings.role.model'))}
+            {menu(role.c, (c) => setRole({ ...role, c }), t('factorySettings.role.model'), ['claude'])}
             <input
               className="grow"
               value={role.brief}
@@ -677,10 +605,11 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
                 void write(
                   edited,
                   rolePatch(role.name.trim(), {
-                    ...(role.model.trim() && { model: role.model.trim() }),
+                    ...configOf(slotOf(role.c)),
+                    agent: 'claude',
                     brief: role.brief.trim(),
                   }),
-                ).then((ok) => ok && setRole({ name: '', model: '', brief: '' }))
+                ).then((ok) => ok && setRole({ name: '', brief: '', c: { agent: 'claude' } }))
               }
             >
               {t('factorySettings.role.add')}

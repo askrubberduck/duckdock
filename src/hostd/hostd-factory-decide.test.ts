@@ -13,7 +13,8 @@ import { limits } from './limits.ts'
 
 afterEach(cleanup)
 
-const DECIDE = 'typesafe'
+const DECIDE = 'typesafe' // gateSpec of GATE: the journal's by
+const GATE = { agent: 'typesafe' } as const
 const PINNED = 'typesafe:jev-latest' // its evals' model: the host's typesafe model pinned
 const ROLES = {
   pm: { agent: 'claude', brief: 'You own the roadmap.' },
@@ -70,7 +71,7 @@ const OK: Record<string, A> = {
 // ENG-1 working; the decide model, admitted on the questions named (an eval of 10/10 now); a product pm unless product is false.
 async function fastLine(admit: string[] = [], o: { product?: boolean; factory?: object } = {}) {
   const l = await line('held', {
-    decide: { model: DECIDE },
+    decide: { model: GATE },
     ...(o.product !== false && { product: { role: 'pm' } }),
     ...o.factory,
   })
@@ -273,7 +274,12 @@ test('gate, not admitted: shadow, journaled; the decision goes on to the product
   await c.call('settings.setLocal', {
     project: p.id,
     patch: {
-      factory: { stallTurns: 10, ...seats(0), product: { role: 'pm' }, decide: { model: 'typesafe:jev-2' } },
+      factory: {
+        stallTurns: 10,
+        ...seats(0),
+        product: { role: 'pm' },
+        decide: { model: { agent: 'typesafe', model: 'jev-2' } },
+      },
     },
   })
   a.products[0]!.emits.at(-1)?.({ type: 'turn_complete' })
@@ -281,14 +287,14 @@ test('gate, not admitted: shadow, journaled; the decision goes on to the product
   expect((await fast(12)).slice(6).map((d) => d.outcome)).toEqual(Array(6).fill('shadow'))
   // [factory.decide]: a model of the three forms, pass by known question only
   for (const [decide, err] of [
-    [{ model: 'codex:gpt-6-sol' }, '"typesafe:<model>" or "off"'],
-    [{ model: 'systemone:m@https://x' }, '"typesafe:<model>" or "off"'],
-    [{ model: DECIDE, pass: { nope: 0.9 } }, 'unknown setting'],
-    [{ model: DECIDE, pass: { injected: 0.4 } }, 'over 0.5'],
+    [{ model: { agent: 'codex', model: 'gpt-6-sol' } }, 'not codex'],
+    [{ model: 'systemone:m@https://x' }, 'a table'],
+    [{ model: GATE, pass: { nope: 0.9 } }, 'unknown setting'],
+    [{ model: GATE, pass: { injected: 0.4 } }, 'over 0.5'],
   ] as const)
     await expect(c.call('settings.setLocal', { project: p.id, patch: { factory: { decide } } })).rejects.toThrow(err)
-  // "off" in a layer unsets a lower layer's model: no decide model, no more fast decisions
-  await c.call('settings.setLocal', { project: p.id, patch: { factory: { decide: { model: 'off' } } } })
+  // false in a layer unsets a lower layer's model: no decide model, no more fast decisions
+  await c.call('settings.setLocal', { project: p.id, patch: { factory: { decide: { model: false } } } })
   await propose('c')
   await until(async () => ((await item('FP-3')).state === 'proposed' ? true : null), 10_000, 'FP-3 at the gate')
   expect(await fast(12)).toHaveLength(12)

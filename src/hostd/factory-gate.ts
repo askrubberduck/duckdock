@@ -876,7 +876,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (!proj.git) throw new Error(`project ${proj.name} is not a git repo`)
         if (!config(proj.id))
           throw new Error(`project ${proj.name} has no factory settings ([factory] in its settings)`)
-        const pick = p.agent ?? (p.model !== undefined ? (config(proj.id)!.agent ?? 'claude') : null) // the human's builder: over the kind's and the router's
+        const pick = p.agent ?? (p.model !== undefined ? (config(proj.id)!.builder?.agent ?? 'claude') : null) // the human's builder: over the kind's and the router's
         const key = p.key.toUpperCase(),
           before = p.before === null ? null : p.before?.toUpperCase()
         const queue = () => queueOf(store.queuedRanks(proj.id), (x) => x.created_at)
@@ -993,7 +993,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           line: {
             agent: b.agent,
             model: b.model ?? null,
-            route: !!b.why || (!k?.agent && !k?.model && !!c.route?.auto),
+            route: !!b.why || (!k?.builder && !!c.route?.auto),
             reviewers: reviewerNames(c, b.agent),
             maxTurns: c.maxTurns,
             maxUsd: c.maxUsd,

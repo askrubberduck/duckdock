@@ -39,8 +39,8 @@ test('strict: the first issue, as <at> must be <what>', () => {
   expect(strict({ factory: { decide: { admitN: 51 } } })).toThrow(
     'host.factory.decide.admitN must be a whole number from 1 to 50',
   )
-  expect(strict({ factory: { agent: 'gpt' } })).toThrow(
-    'host.factory.agent must be claude, codex, opencode, antigravity',
+  expect(strict({ factory: { builder: { agent: 'gpt' } } })).toThrow(
+    'host.factory.builder.agent must be claude, codex, opencode, antigravity',
   )
   expect(strict({ roles: { Pm: { agent: 'claude', brief: 'b' } } })).toThrow(
     `host.roles.Pm: a role is named in lower case letters, digits and -, not "human"`,
