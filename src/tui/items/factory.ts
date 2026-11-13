@@ -3,7 +3,7 @@
 // strip (its first YOU_N entries, +N); then the Floor (the stations as columns from FLOOR_WIDE, else a list by station,
 // the queue QUEUE_N and +N) or the Board (the phase columns). Each ticket is its key, COND and DETAIL. j/k move over
 // the strip's entries and the view's tickets (a column's down, then the next column), enter opens its card (cardOf).
-import { board, COLUMNS, fmt, type Fmt, type FmtCtx, STATIONS } from '../../client/fmt.ts'
+import { board, COLUMNS, fmt, type Fmt, type FmtCtx, oneSignoff, STATIONS } from '../../client/fmt.ts'
 import { type InspectSection, inspectData, inspectOf } from '../../client/inspect.ts'
 import {
   acceptable,
@@ -22,6 +22,8 @@ import {
   stagesOf,
   stepsOf,
   titleOf,
+  refinable,
+  refine,
   toPrOk,
   type Station,
   whyLine,
@@ -92,12 +94,13 @@ export function factoryOf(fac: Lists, { connectedHosts, findProject }: Hosts, no
       .map((i) => ({ host, r, id, name, i, f: fmt(i, x), k: `${host}/${id}/${i.key}` }))
   })
   const failing = (i: FactoryItem) => (!!i.verdict && !i.verdict.pass) || !!i.dispute || i.state === 'waiting-human'
-  const yous = toks
-    .filter((x) => x.f.cond === 'YOU')
-    .sort((a, b) => +failing(b.i) - +failing(a.i) || a.i.updatedAt - b.i.updatedAt)
+  const yous = oneSignoff(
+    toks.filter((x) => x.f.cond === 'YOU'),
+    (x) => x.r.signoff?.[x.id],
+  ).sort((a, b) => +failing(b.i) - +failing(a.i) || a.i.updatedAt - b.i.updatedAt)
   const stopped = !!projects.length && projects.every((p) => p.r.halted[p.id])
   const cells = board(
-    toks.map((x) => x.f),
+    toks.filter((x) => x.f.cond !== 'YOU' || yous.includes(x)).map((x) => x.f), // YOU as the strip counts it
     {
       work: toks.filter((x) => RUNNING.includes(x.i.state)).length,
       wip: wipMax(shown.map(([, r]) => r)),
@@ -480,6 +483,8 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     act('l', t('factory.signoff', { sha: short(so) }), () =>
       run(call(host, 'factory.release_signoff', { project, sha: so }).then(reload(a, host))),
     )
+  if (refinable(i))
+    act('f', t('factory.refine'), () => run(refine(call, host, i).then((s) => a.tabTo(key(host, s.id)))))
   // going to PR (busy): nothing to resolve till it lands
   if (i.state === 'waiting-human' && !i.busy) {
     act('q', t('factory.requeue'), send('factory.resolve', { to: 'queued' }))

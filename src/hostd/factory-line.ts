@@ -397,6 +397,13 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       if (r.session && (!was || was.status === 'error')) set(r, { session: null }) // failed or gone: a new chat, in the same worktree
       // Stopped (factory.stop) during an await: what was made is kept, and nothing more is done.
       const on = () => must(r.project, r.key).state === 'working'
+      // Its worktree's dir deleted by hand: put back on its branch, else (the branch gone too) a fresh workspace.
+      // A failed revive throws (parked as any start's error): only a gone branch drops the workspace.
+      if (r.workspace && !(await sessions.workspaceRevive(r.workspace))) {
+        if (r.session && chat(r)) await sessions.interrupt({ session: r.session }).catch(() => {}) // its chat stays where it was
+        set(r, { workspace: null, session: null })
+        if (!on()) return
+      }
       if (!r.workspace) {
         const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
         const w = await sessions.workspaceCreate({
@@ -1164,6 +1171,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             if (halted(r.project)) throw new Error(`the line of ${r.project} is halted: no PR is made`)
             const w = r.workspace ? db.workspace(r.workspace) : null
             if (!w?.branch) throw new Error(`${r.key} has no workspace branch`)
+            if (!(await sessions.workspaceRevive(w.id)))
+              throw new Error(`${r.key}'s workspace and its branch ${w.branch} are gone: queue it again`)
             const st = await sessions.workspaceStatus({ id: r.workspace! })
             if (!st.ahead) throw new Error(`${r.key} has no commits ahead of ${st.baseBranch ?? 'the base branch'}`)
             if (st.dirty) throw new Error(`${r.key} has ${st.dirty} uncommitted change(s)`)
