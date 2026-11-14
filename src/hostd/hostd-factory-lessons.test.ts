@@ -214,7 +214,9 @@ test("4: the first message's start, the lessons and the instruction, is byte for
   expect(head(a, 'ENG-1: fix')).toBe(head(b, 'ENG-2: add'))
   expect(head(a, 'ENG-1: fix')).toStartWith('duckdock factory: lessons of this repo')
   expect(head(a, 'ENG-1: fix')).toContain('- L1: Run the e2e suite.\n- L2: Keep old routes as 301s.\n')
-  expect(head(a, 'ENG-1: fix')).toEndWith('duckdock does that once it sees your commits.\n\n---\n')
+  expect(head(a, 'ENG-1: fix')).toEndWith(
+    'call the factory_already tool with what did it and your evidence, then stop.\n\n---\n',
+  )
 }, 20_000)
 
 test("5: the builder's first message has up to 3 similar past tasks of the project with how and why they ended, never its own; none alike, no block", async () => {

@@ -25,6 +25,7 @@ import {
   refinable,
   refine,
   toPrOk,
+  alreadyOk,
   type Station,
   whyLine,
   wipMax,
@@ -487,8 +488,9 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     act('f', t('factory.refine'), () => run(refine(call, host, i).then((s) => a.tabTo(key(host, s.id)))))
   // going to PR (busy): nothing to resolve till it lands
   if (i.state === 'waiting-human' && !i.busy) {
+    if (alreadyOk(i)) act('a', t('factory.doneAlready'), send('factory.resolve', { to: 'already' }))
     act('q', t('factory.requeue'), send('factory.resolve', { to: 'queued' }))
-    if (toPrOk(i, c))
+    if (toPrOk(i, c) && !alreadyOk(i))
       act(
         'p',
         t('factory.toPr'),

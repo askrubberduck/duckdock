@@ -487,7 +487,7 @@ export const PARAMS = {
   'factory.list': P({ project: projectId.optional() }),
   'factory.halt': P({ ...project, on: bool }),
   'factory.reviews': P(item),
-  'factory.resolve': P({ ...item, to: oneOf(['queued', 'dropped', 'pr']) }),
+  'factory.resolve': P({ ...item, to: oneOf(['queued', 'dropped', 'pr', 'already']) }),
   'factory.stop': P(item),
   'factory.escape': P({ ...item, reason: filled }),
   'factory.release_signoff': P({
@@ -547,6 +547,11 @@ export const PARAMS = {
     options: askOptions
       .describe('The choices, if the answer is one of a few; a pick answers with its label')
       .optional(),
+  }),
+  'factory.already': P({
+    ...token,
+    ref: chars(1, 200).describe('What did it, up to 200 characters: a PR, commit or ticket (#189, say)'),
+    evidence: ask.describe(`Up to ${MAX_ASK} characters: what you ran or read that shows each criterion holds already`),
   }),
   'factory.role_answer': P({ ...token, text: result.describe('The answer, markdown') }),
   'factory.answer': P({ ...item, text: filled }),

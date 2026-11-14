@@ -356,7 +356,7 @@ test("6: factory_dispute and factory_accept_verdict only from their own chats an
       .map((t) => t.name)
       .filter((n) => n.startsWith('factory'))
   expect([names(false, true), names(true), names(false, false, false, true)]).toEqual([
-    ['factory_propose', 'factory_ask', 'factory_dispute'],
+    ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'],
     ['factory_verdict'],
     ['factory_answer', 'factory_accept_verdict'],
   ])

@@ -56,6 +56,7 @@ export const FACTORY_LOOK: Record<FactoryState, { glyph: string; role: Role }> =
   delivered: { glyph: '▣', role: 'warn' },
   accepted: { glyph: '✓', role: 'ok' },
   applied: { glyph: '✓', role: 'ok' },
+  already: { glyph: '✓', role: 'ok' },
   pr: { glyph: '⎇', role: 'gh-neutral' },
   merged: { glyph: '✓', role: 'gh-done' },
   kept: { glyph: '✓', role: 'gh-done' },

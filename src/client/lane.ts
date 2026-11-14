@@ -62,7 +62,10 @@ const AT: Partial<Record<FactoryItem['state'], number>> = {
 }
 export function pipsOf(i: FactoryItem): Pip[] {
   if (i.state === 'dropped' || (i.state === 'queued' && i.blocked)) return STAGES.map(() => '')
-  const at = i.state === 'kept' || i.state === 'accepted' || i.state === 'applied' ? STAGES.length : AT[i.state]!
+  const at =
+    i.state === 'kept' || i.state === 'accepted' || i.state === 'applied' || i.state === 'already'
+      ? STAGES.length
+      : AT[i.state]!
   const ps = STAGES.map((_, n): Pip => (n < at ? 'd' : n === at && i.state !== 'queued' ? 'c' : ''))
   if (ps[at] === 'c' && needsHuman(i)) ps[at] = 'w'
   if (i.state === 'merged') ps[at] = 'h'
@@ -155,6 +158,8 @@ export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
 // A waiting-human item's To PR (factory.resolve pr): a workspace's branch of code, or of a kind done by commits.
 export const toPrOk = (i: FactoryItem, c?: FactorySettings) =>
   !!i.workspace && (i.kind === 'code' || c?.kinds?.[i.kind]?.done === 'commits')
+// A waiting-human item's Done already (factory.resolve already): its builder's claim no reviewer judged.
+export const alreadyOk = (i: FactoryItem) => i.state === 'waiting-human' && i.why?.code === 'already'
 export const short = (sha: string) => sha.slice(0, 12)
 // An item held for its ticket's text (not ready at the gate, or unfit at its start): an agent can
 // fix the ticket with the human (refine). Its chat works in the project's folder workspace, with ticket_get and
@@ -363,6 +368,7 @@ const STAGE_OF: Record<FactoryState, Stage> = {
   escaped: 'release',
   accepted: 'release',
   applied: 'release',
+  already: 'release',
 }
 const at = (s: Stage) => STAGES.indexOf(s)
 
