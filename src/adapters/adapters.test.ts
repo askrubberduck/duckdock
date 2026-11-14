@@ -215,7 +215,8 @@ test('claude resume: an agent the transcript saved is cleared before the first m
 })
 
 // Started as 'plan', the CLI takes prePlanMode from the user's defaultMode (auto): an approved plan leaves a bypass
-// chat in auto, and bypass is gone for its later plan entries.
+// chat in auto, and bypass is gone for its later plan entries. Entered from bypass, plan runs no auto classifier and
+// every write tool asks: a bypass chat steps through default.
 test('claude plan: a plan chat starts in its work mode and enters plan before the first message', async () => {
   const d = await temp('dd-clplan-')
   await writeFile(
@@ -253,9 +254,9 @@ test('claude plan: a plan chat starts in its work mode and enters plan before th
       )
     return [...got, end]
   }
-  expect(await sent(true)).toEqual(['plan', 'user', 'turn_complete'])
+  expect(await sent(true)).toEqual(['default', 'plan', 'user', 'turn_complete'])
   expect(await sent(false)).toEqual(['user', 'turn_complete'])
-  expect(await sent(true, true)).toEqual(['plan', 'exit'])
+  expect(await sent(true, true)).toEqual(['default', 'exit'])
 })
 
 test("claude background_tasks_changed: a Monitor makes no task event, but counts; ambient ones don't", async () => {
