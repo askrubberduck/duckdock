@@ -1256,6 +1256,7 @@ export const en = {
   'fork.resetBtn': 'Reset chat',
   'fork.line': 'Chat reset to here; files were not reverted',
   'fork.rewound': '{n} rewound event — show|{n} rewound events — show',
+  'fork.rewoundHide': '{n} rewound event — hide|{n} rewound events — hide',
   'models.searchAll': 'Search models…',
   'models.cycleEffort': 'Cycle effort',
   'cmd.cycleEffort': "Cycle the model's effort",

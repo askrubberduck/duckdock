@@ -594,3 +594,24 @@ test('a click behind the new-chat form leaves the form and the selection alone',
   expect(s).not.toMatch(/│›\s+Fix the login redirect loop/) // not selected
   expect(h.calls.some(([, m]) => m === 'session.create')).toBe(false)
 })
+
+// DD-88: after a reset, the rewound events' line shows them and hides them again, a click each.
+test("a reset chat: the rewound events' line shows them, then hides them again", async () => {
+  const h = await fresh()
+  await h.until('the chat', (s) => s.includes('✻ Thinking'))
+  const k = h.store.state.selected!,
+    es = h.store.state.events.get(k)!
+  const at = es.at(-1)!.seq + 1
+  es.push({ type: 'rewound', to: 1, session: es[0]!.session, seq: at, ts: es.at(-1)!.ts })
+  h.store.changed()
+  const toggle = async (line: RegExp) => {
+    const rows = (await h.frame()).split('\n'),
+      y = rows.findIndex((l) => line.test(l))
+    await h.mouse.click(rows[y]!.search(line) + 1, y)
+  }
+  await h.until('folded', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes('✻ Thinking'))
+  await toggle(/▸ \d+ rewound events — show/)
+  await h.until('shown', (s) => /▾ \d+ rewound events — hide/.test(s) && s.includes('✻ Thinking'))
+  await toggle(/▾ \d+ rewound events — hide/)
+  await h.until('hidden again', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes('✻ Thinking'))
+})

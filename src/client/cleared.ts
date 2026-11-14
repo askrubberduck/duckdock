@@ -1,18 +1,30 @@
 // A chat's transcript less what session.rewind rewound away, from the agent's last clear (claude's /clear) on: what
-// came before stays behind one line until shown (TUI and web app). Remembered by that clear event, so a newer clear,
-// or another chat's, folds again.
+// came before stays behind one line until shown, the rewound events behind another that shows and hides them (TUI and
+// web app). Both remembered by their clear or rewound event, so a newer one, or another chat's, folds again.
 import { useMemo, useState } from 'react'
 
 import { liveEvents } from '../hostd/handoff.ts'
 import type { SessionEvent } from '../protocol.ts'
 
-// hidden: how many loaded events are folded away (0: none); rewound: how many were rewound away; all: show everything regardless.
+// hidden: how many loaded events are folded away (0: none); rewound: how many were rewound away, unfolded or not
+// (rewoundShown); all: show everything regardless (the TUI's /expand).
 export function useCleared(events: SessionEvent[], all = false) {
   const [shown, setShown] = useState<SessionEvent>()
+  const [unfolded, setUnfolded] = useState<SessionEvent>() // the last rewound event while its rewound events show
   // length: the store may append in place
-  const live = useMemo(() => (all ? events : liveEvents(events)), [events, events.length, all])
-  const at = live.findLastIndex((e) => e.type === 'cleared')
-  const hidden = at > 0 && !all && live[at] !== shown ? at : 0
-  const rest = useMemo(() => (hidden ? live.slice(hidden) : live), [live, live.length, hidden])
-  return { hidden, rewound: events.length - live.length, events: rest, show: () => setShown(live[at]) }
+  const reset = useMemo(() => events.findLast((e) => e.type === 'rewound'), [events, events.length])
+  const rewoundShown = !!reset && unfolded === reset
+  const live = useMemo(() => liveEvents(events), [events, events.length])
+  const kept = all || rewoundShown ? events : live
+  const at = kept.findLastIndex((e) => e.type === 'cleared')
+  const hidden = at > 0 && !all && kept[at] !== shown ? at : 0
+  const rest = useMemo(() => (hidden ? kept.slice(hidden) : kept), [kept, kept.length, hidden])
+  return {
+    hidden,
+    rewound: events.length - live.length,
+    rewoundShown,
+    events: rest,
+    show: () => setShown(kept[at]),
+    toggleRewound: () => setUnfolded(rewoundShown ? undefined : reset),
+  }
 }
