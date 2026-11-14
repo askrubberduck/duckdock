@@ -1460,6 +1460,7 @@ export const FACTORY_WHY = {
   readyHuman: [],
   blockers: ['keys'],
   blockerDead: ['key', 'state'],
+  blockerBack: ['keys'],
   cycle: ['text'],
   outside: ['how'],
   split: ['keys'],
@@ -1570,7 +1571,8 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   readyHuman: () => 'ready: by the human',
   blockers: (a) => waitsFor(`${a.keys}`),
   blockerDead: (a) =>
-    `blocker ${a.key} ${a.state}: mark ${a.key} done or drop the link in the tracker, then queue this again`,
+    `blocker ${a.key} ${a.state}: mark ${a.key} done or drop the link in the tracker; it goes on by itself then`,
+  blockerBack: (a) => `blockers cleared (${a.keys}): back in the queue`,
   cycle: (a) => `${a.text}`,
   outside: (a) => `${a.how} outside`,
   split: (a) => `split into its tickets: ${a.keys}`,

@@ -964,6 +964,12 @@ export function createFactoryStore(raw: Database) {
         .query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'proposed'")
         .all()
         .filter((r) => unready(r, whyOf(r.why))),
+    // Parked for a blocker that will never land (blocks): prPoll looks again whether it still holds.
+    deadBlocked: () =>
+      raw
+        .query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'waiting-human' AND blocked = 1")
+        .all()
+        .filter((r) => whyOf(r.why)?.code === 'blockerDead'),
     queuedBlocked: () =>
       raw.query<ItemRow, Bind>("SELECT * FROM factory_items WHERE state = 'queued' AND blocked = 1").all(),
     // The merged runs held, the items' then the runs' rows.
