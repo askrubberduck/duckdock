@@ -17,9 +17,14 @@ export function useCleared(events: SessionEvent[], all = false) {
   const live = useMemo(() => liveEvents(events), [events, events.length])
   const kept = rewoundShown ? events : live
   const clear = live.findLast((e) => e.type === 'cleared') // a rewound-away clear folds nothing
-  const at = clear ? kept.indexOf(clear) : -1
+  const at = clear ? live.indexOf(clear) : -1
   const hidden = at > 0 && !all && clear !== shown ? at : 0
-  const rest = useMemo(() => (hidden ? kept.slice(hidden) : kept), [kept, kept.length, hidden])
+  // The fold takes the live events before the clear only: rewound ones the line shows stay, wherever they are.
+  const rest = useMemo(() => {
+    if (!hidden) return kept
+    const folded = new Set(live.slice(0, hidden))
+    return kept.filter((e) => !folded.has(e))
+  }, [kept, kept.length, live, hidden])
   return {
     hidden,
     rewound: events.length - live.length,
