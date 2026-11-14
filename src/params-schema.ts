@@ -548,6 +548,11 @@ export const PARAMS = {
       .describe('The choices, if the answer is one of a few; a pick answers with its label')
       .optional(),
   }),
+  'factory.already': P({
+    ...token,
+    ref: ask.describe('What did it: a PR, commit or ticket (#189, say)'),
+    evidence: ask.describe(`Up to ${MAX_ASK} characters: what you ran or read that shows each criterion holds already`),
+  }),
   'factory.role_answer': P({ ...token, text: result.describe('The answer, markdown') }),
   'factory.answer': P({ ...item, text: filled }),
   'factory.dispute_open': P({

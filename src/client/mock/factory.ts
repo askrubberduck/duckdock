@@ -886,6 +886,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     'factory.ask': () => {
       throw new Error('no line agents in the demo')
     },
+    'factory.already': () => {
+      throw new Error('no line agents in the demo')
+    },
     'factory.role_answer': () => {
       throw new Error('no line agents in the demo')
     },

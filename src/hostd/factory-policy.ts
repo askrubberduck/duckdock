@@ -356,17 +356,22 @@ export const routeFrom = (
 
 // A working item's claim of done, as its worktree has it (st): null when it is the candidate (a document handed in;
 // commits ahead and a clean tree), else the defect it is sent back with.
+// A code item claimed done already (factory_already) with no commits: only a dirty tree is a defect.
 export const defectOf = (
-  r: Pick<ItemRow, 'done' | 'doc'>,
+  r: Pick<ItemRow, 'done' | 'doc' | 'already'>,
   st: Pick<Result<'workspace.status'>, 'ahead' | 'dirty'>,
 ): string | null =>
-  (isDoc(r) ? r.doc : st.ahead && st.dirty === 0)
-    ? null
-    : isDoc(r)
-      ? 'no result document'
-      : !st.ahead
-        ? 'no commits on the branch'
-        : `${st.dirty} uncommitted change(s)`
+  r.already && !isDoc(r) && !st.ahead
+    ? st.dirty
+      ? `${st.dirty} uncommitted change(s)`
+      : null
+    : (isDoc(r) ? r.doc : st.ahead && st.dirty === 0)
+      ? null
+      : isDoc(r)
+        ? 'no result document'
+        : !st.ahead
+          ? 'no commits on the branch'
+          : `${st.dirty} uncommitted change(s)`
 
 // The round's verdict against the worktree now (st): void if it moved since the review began (a document's cannot
 // change); a pass gets the PR (pr: its protected check first) or, a document, is delivered; a fail goes back to the

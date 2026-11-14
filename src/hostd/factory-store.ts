@@ -130,6 +130,7 @@ export type ItemRow = {
   class: string | null
   class_by: FactoryClassBy | null
   rank: number
+  already: string | null
 }
 export type RunRow = Pick<
   ItemRow,
@@ -272,6 +273,8 @@ export type Dispute = NonNullable<FactoryItem['dispute']> & { verdict?: 'keep' |
 // ItemRow's JSON columns decoded, each from its text as stored (own data: no checks).
 export const rolesIn = (s: string | null | undefined) => JSON.parse(s ?? '{}') as Record<string, SessionId> // role name: chat id
 export const askingOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as Asking) : null)
+export const alreadyOf = (r: Pick<ItemRow, 'already'>) =>
+  r.already ? (JSON.parse(r.already) as { ref: string; evidence: string }) : null
 export const askOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as NonNullable<FactoryItem['ask']>) : null)
 // An item's why (why, merge_why, release_why: JSON); said: its columns, reason (the text) and why, as set writes them.
 export const whyOf = (s: string | null | undefined) => (s ? (JSON.parse(s) as FactoryWhy) : null)
@@ -378,6 +381,8 @@ export function createFactoryStore(raw: Database) {
   // class, class_by: FactoryItem's class, classBy; kept when the key is enqueued again (one class an item).
   // rank: FactoryItem's, seeded by its ticket's priority; kept when the key is enqueued again (factory-gate.ts atGate).
   // reviewer_agent, reviewer_fallback: FactoryItem's reviewerAgent, fallback, set with its reviewer chat.
+  // already: the builder's factory_already claim this working stint, JSON { ref, evidence } (redacted): its review checks
+  // the base, a pass ends the item in already.
   table(
     raw,
     `
@@ -471,6 +476,7 @@ export function createFactoryStore(raw: Database) {
       rank REAL NOT NULL DEFAULT 5,
       reviewer_agent TEXT,
       reviewer_fallback TEXT,
+      already TEXT,
       PRIMARY KEY (project, key)
     )
   `,

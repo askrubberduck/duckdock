@@ -62,7 +62,10 @@ const AT: Partial<Record<FactoryItem['state'], number>> = {
 }
 export function pipsOf(i: FactoryItem): Pip[] {
   if (i.state === 'dropped' || (i.state === 'queued' && i.blocked)) return STAGES.map(() => '')
-  const at = i.state === 'kept' || i.state === 'accepted' || i.state === 'applied' ? STAGES.length : AT[i.state]!
+  const at =
+    i.state === 'kept' || i.state === 'accepted' || i.state === 'applied' || i.state === 'already'
+      ? STAGES.length
+      : AT[i.state]!
   const ps = STAGES.map((_, n): Pip => (n < at ? 'd' : n === at && i.state !== 'queued' ? 'c' : ''))
   if (ps[at] === 'c' && needsHuman(i)) ps[at] = 'w'
   if (i.state === 'merged') ps[at] = 'h'
@@ -363,6 +366,7 @@ const STAGE_OF: Record<FactoryState, Stage> = {
   escaped: 'release',
   accepted: 'release',
   applied: 'release',
+  already: 'release',
 }
 const at = (s: Stage) => STAGES.indexOf(s)
 

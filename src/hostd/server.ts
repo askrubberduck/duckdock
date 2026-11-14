@@ -1074,6 +1074,7 @@ export async function startServer(
     'factory.result': line.result,
     'factory.accept': line.accept,
     'factory.ask': line.ask,
+    'factory.already': line.already,
     'factory.role_answer': line.roleAnswer,
     'factory.answer': line.answer,
     'factory.dispute_open': line.disputeOpen,

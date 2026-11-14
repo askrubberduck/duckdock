@@ -956,7 +956,8 @@ export const FACTORY_REVISE = { maxItems: 2, maxUsd: 5 }
 // (waits for its acceptor: factory.accept, or a role's factory_accept_verdict) → accepted (off the line). delivered
 // holds no wip place (the work is done). Accepted by a role, it is held heldDays: escaped by factory.escape, or by the
 // role's own revert, within them. applied: a batch of tracker writes (FactoryItem.writes) let go, its checked rows
-// written in the tracker on its go, never run on the line (off the line).
+// written in the tracker on its go, never run on the line (off the line). already: a code item whose builder found the
+// task done on the base (factory.already, no commits), its review passed on the base: off the line, landed, no PR.
 export type FactoryState =
   | 'proposed'
   | 'deferred'
@@ -974,15 +975,17 @@ export type FactoryState =
   | 'delivered'
   | 'accepted'
   | 'applied'
+  | 'already'
 // Every move an item can make (hostd's move refuses any other: a bug, not an input).
 const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   proposed: ['queued', 'deferred', 'dropped'],
   deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
   queued: ['working', 'waiting-human', 'dropped', 'applied', 'proposed'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start
   applied: [],
+  already: [],
   working: ['claimed', 'waiting-human'],
   claimed: ['reviewing', 'pr', 'waiting-human'],
-  reviewing: ['pr', 'delivered', 'working', 'waiting-human'],
+  reviewing: ['pr', 'delivered', 'working', 'waiting-human', 'already'], // already: a pass on a factory_already claim
   delivered: ['accepted', 'working', 'waiting-human'],
   accepted: ['escaped'], // a role's acceptance, in its held window
   'waiting-human': ['queued', 'dropped', 'pr'], // pr: the human's, over the reviewer (factory.resolve)
@@ -1003,8 +1006,9 @@ export const OFF_LINE: readonly FactoryState[] = [
   'dropped',
   'accepted',
   'applied',
+  'already',
 ]
-export const ENDS: readonly FactoryState[] = ['kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied']
+export const ENDS: readonly FactoryState[] = ['kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied', 'already']
 export const GATE: readonly FactoryState[] = ['proposed', 'deferred'] // at the gate: no wip place, never starts
 export const RUNNING: readonly FactoryState[] = ['working', 'claimed', 'reviewing']
 // A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose.
@@ -1013,7 +1017,8 @@ export const STARTED: readonly FactoryState[] = [...LIVE, 'delivered'] // a bloc
 export const HELD: readonly FactoryState[] = ['merged', 'accepted'] // its held window may be open (factory.escape)
 export const AFTER_MERGE: readonly FactoryState[] = ['merged', 'kept', 'escaped'] // a landed run's release may wait
 // Landed: a document accepted, code merged (or kept past its window); doc: its kind is done by a document.
-export const landed = (s: FactoryState, doc: boolean) => (doc ? s === 'accepted' : s === 'merged' || s === 'kept')
+export const landed = (s: FactoryState, doc: boolean) =>
+  doc ? s === 'accepted' : s === 'merged' || s === 'kept' || s === 'already'
 // A project's queue (tick's starts, factory.rank, its position): its queued items not blocked, by rank, then as put
 // on (at: an item's put-on time, a row's created_at or a FactoryItem's createdAt).
 export const rankThen =
@@ -1504,6 +1509,7 @@ export const FACTORY_WHY = {
   pr: ['url', 'n'],
   headMoved: ['sha'],
   candidate: ['sha'],
+  already: ['ref'],
   landed: ['sha'],
   revert: ['sha'],
   reverted: ['by'],
@@ -1616,6 +1622,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   pr: (a) => `${a.url}`,
   headMoved: (a) => `PR head moved to ${a.sha}`,
   candidate: (a) => `${a.sha}`,
+  already: (a) => `done already: ${a.ref}`,
   landed: (a) => `${a.sha}`,
   revert: (a) => `revert ${a.sha}`,
   reverted: (a) => `reverted by ${a.by}`,
@@ -2206,6 +2213,10 @@ export interface Methods {
   // options: up to MAX_ASK_OPTIONS, label 1 to 80 characters, description up to 300.
   // The answer comes as the builder's next message, once its turn is over.
   'factory.ask': [ParamsOf['factory.ask'], {}]
+  // The MCP server's factory_already, token as tracker.call's: only a working code item's builder chat, its branch with
+  // no commits. ref (the PR, commit or ticket that did it) and evidence: untrusted, stored redacted. Its turn's end
+  // claims the base as the candidate; a reviewer's pass ends the item in already (no PR), a fail sends it back.
+  'factory.already': [ParamsOf['factory.already'], {}]
   // The MCP server's factory_answer, token as tracker.call's: only the asked role's chat of that item, while its
   // question is open; text untrusted, stored redacted, sent to the builder framed as the role's.
   'factory.role_answer': [ParamsOf['factory.role_answer'], {}]
@@ -2302,6 +2313,7 @@ export const AGENT_METHODS: readonly Method[] = [
   'factory.propose',
   'factory.result',
   'factory.ask',
+  'factory.already',
   'factory.role_answer',
   'factory.dispute_open',
   'factory.accept_verdict',

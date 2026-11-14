@@ -80,6 +80,7 @@ const PHASE: Record<FactoryState, Phase> = {
   kept: 'KEPT',
   accepted: 'DONE',
   applied: 'DONE',
+  already: 'DONE',
   escaped: 'FAILED',
   closed: 'FAILED',
   dropped: 'DONE',

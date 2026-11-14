@@ -191,7 +191,7 @@ test("4: four questions an attempt, one open at a time; factory_ask from a role,
       .map((t) => t.name)
       .filter((n) => n.startsWith('factory') || n.startsWith('session'))
   expect([names(false, true), names(true), names(false, false, false, true), names()]).toEqual([
-    ['factory_propose', 'factory_ask', 'factory_dispute'],
+    ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'],
     ['factory_verdict'],
     ['factory_answer', 'factory_accept_verdict'],
     ['session_list', 'session_message', 'session_read', 'session_start', 'factory_enqueue'],

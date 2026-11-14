@@ -459,12 +459,22 @@ describe('route', () => {
 
 describe('claim and review', () => {
   test("a claim's defect", () => {
-    expect(defectOf({ done: 'commits', doc: null }, { ahead: 2, dirty: 0 })).toBeNull()
-    expect(defectOf({ done: 'commits', doc: null }, { ahead: 0, dirty: 0 })).toBe('no commits on the branch')
-    expect(defectOf({ done: 'commits', doc: null }, { ahead: 1, dirty: 3 })).toBe('3 uncommitted change(s)')
-    expect(defectOf({ done: 'commits', doc: null }, { ahead: 0, dirty: 2 })).toBe('no commits on the branch') // written, not committed
-    expect(defectOf({ done: 'document', doc: 4 }, { ahead: 0, dirty: 9 })).toBeNull()
-    expect(defectOf({ done: 'document', doc: null }, { ahead: 3, dirty: 0 })).toBe('no result document')
+    expect(defectOf({ done: 'commits', doc: null, already: null }, { ahead: 2, dirty: 0 })).toBeNull()
+    expect(defectOf({ done: 'commits', doc: null, already: null }, { ahead: 0, dirty: 0 })).toBe(
+      'no commits on the branch',
+    )
+    expect(defectOf({ done: 'commits', doc: null, already: null }, { ahead: 1, dirty: 3 })).toBe(
+      '3 uncommitted change(s)',
+    )
+    expect(defectOf({ done: 'commits', doc: null, already: null }, { ahead: 0, dirty: 2 })).toBe(
+      'no commits on the branch',
+    ) // written, not committed
+    expect(defectOf({ done: 'document', doc: 4, already: null }, { ahead: 0, dirty: 9 })).toBeNull()
+    expect(defectOf({ done: 'document', doc: null, already: null }, { ahead: 3, dirty: 0 })).toBe('no result document')
+    const already = { done: 'commits', doc: null, already: '{"ref":"#189","evidence":"x"}' }
+    expect(defectOf(already, { ahead: 0, dirty: 0 })).toBeNull() // done already: the base is the candidate
+    expect(defectOf(already, { ahead: 0, dirty: 2 })).toBe('2 uncommitted change(s)')
+    expect(defectOf(already, { ahead: 1, dirty: 0 })).toBeNull() // commits after all: a usual candidate
   })
   test('a verdict settled on the worktree as it is', () => {
     const code = { done: 'commits' },

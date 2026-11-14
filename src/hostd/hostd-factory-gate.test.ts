@@ -123,7 +123,7 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
     listed(true, true, false, true)
       .filter((t) => t.name.startsWith('factory'))
       .map((t) => t.name),
-  ).toEqual(['factory_propose', 'factory_ask', 'factory_dispute'])
+  ).toEqual(['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'])
   expect(listed(true, true, true).some((t) => t.name === 'factory_propose')).toBe(false)
 }, 30_000)
 

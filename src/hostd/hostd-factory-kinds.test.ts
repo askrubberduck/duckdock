@@ -201,7 +201,7 @@ test('3: factory_result is refused to a chat off the line, the reviewer, an item
       .map((t) => t.name)
   expect([names(false, true, true), names(false, true), names(true, false, true)]).toEqual([
     ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_result'],
-    ['factory_propose', 'factory_ask', 'factory_dispute'],
+    ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'], // a code builder: done already
     ['factory_verdict'],
   ])
   expect(AGENT_METHODS).toContain('factory.result')
