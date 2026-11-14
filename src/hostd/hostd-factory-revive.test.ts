@@ -39,3 +39,31 @@ for (const branchGone of [false, true])
     ))!
     expect(now.workspace === was.workspace).toBe(!branchGone)
   }, 30_000)
+
+// The human archived or removed its workspace while it waited: Queue again restores it, else starts a fresh one; never
+// a loop of "archived; restore it first" or "no workspace".
+for (const how of ['archive', 'remove'] as const)
+  test(`queued again with its workspace ${how}d: works again`, async () => {
+    const { c, p, a, enqueue, item } = await line('hang', { wip: 1 })
+    await enqueue('ENG-1')
+    const was = (await until(
+      async () => ((await item('ENG-1')).session ? item('ENG-1') : null),
+      10_000,
+      'ENG-1 working',
+    ))!
+    await c.call('factory.stop', { project: p.id, key: 'ENG-1' })
+    await c.call(`workspace.${how}`, { id: was.workspace, force: true })
+    await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'queued' })
+    const sent = a.sends.length
+    // Working again, its prompt sent in a live workspace: the same one restored, or a fresh one.
+    const now = (await until(
+      async () => {
+        const r = await item('ENG-1')
+        const w = (await c.call<Workspace[]>('workspace.list', { project: p.id })).find((x) => x.id === r.workspace)
+        return r.state === 'working' && w && !w.archivedAt && existsSync(w.dir) && a.sends.length > sent ? r : null
+      },
+      10_000,
+      'ENG-1 working again',
+    ))!
+    expect(now.workspace === was.workspace).toBe(how === 'archive')
+  }, 30_000)

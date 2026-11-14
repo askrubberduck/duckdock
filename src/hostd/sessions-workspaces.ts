@@ -854,19 +854,30 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     workspaceArchive: (p: Params<'workspace.archive'>) => archiveWorkspace(p),
     workspaceRestore: restoreWorkspace,
     // A live worktree's dir deleted by hand: put back at the same dir on its branch (agents resume by cwd). false: a
-    // folder workspace, or its branch gone too: nothing to put back. An archived one throws.
+    // folder workspace, its branch gone too, or the workspace removed: nothing to put back. An archived one is restored
+    // on its branch.
     // ponytail: prune runs outside worktreeAdd's per-repo queue, as restoreWorkspace's does.
-    workspaceRevive: async (id: WorkspaceId) =>
-      existsSync(mustWs(id).dir) // the common case: no lock, no wait behind the workspace's ops
-      || serial(id, async () => {
-        const w = mustWs(id) // not liveWs: this serial itself counts as blocking
-        if (existsSync(w.dir)) return true
-        if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
-        if (w.mode !== 'worktree' || !w.branch || !(await hasRef(w.repoPath, `refs/heads/${w.branch}`))) return false
-        await tryGit(w.repoPath, ['worktree', 'prune'])
-        await worktreeAdd(w.repoPath, w.dir, w.branch)
+    workspaceRevive: async (id: WorkspaceId) => {
+      const a = db.workspace(id)
+      if (!a) return false
+      if (a.archivedAt) {
+        if (!a.branch || !(await hasRef(a.repoPath, `refs/heads/${a.branch}`))) return false
+        await restoreWorkspace({ id }) // its own serial: not inside the one below
         return true
-      }),
+      }
+      return (
+        existsSync(a.dir) // the common case: no lock, no wait behind the workspace's ops
+        || serial(id, async () => {
+          const w = mustWs(id) // not liveWs: this serial itself counts as blocking
+          if (existsSync(w.dir)) return true
+          if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`) // archived meanwhile
+          if (w.mode !== 'worktree' || !w.branch || !(await hasRef(w.repoPath, `refs/heads/${w.branch}`))) return false
+          await tryGit(w.repoPath, ['worktree', 'prune'])
+          await worktreeAdd(w.repoPath, w.dir, w.branch)
+          return true
+        })
+      )
+    },
     workspaceSwitch: switchWorkspace,
     autoArchive,
     // script.run under the workspace's exclusion: never during an archive, switch or revert; one queued after it
