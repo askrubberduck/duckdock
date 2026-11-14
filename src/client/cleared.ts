@@ -7,7 +7,7 @@ import { liveEvents } from '../hostd/handoff.ts'
 import type { SessionEvent } from '../protocol.ts'
 
 // hidden: how many loaded events are folded away (0: none); rewound: how many were rewound away, unfolded or not
-// (rewoundShown); all: show everything regardless (the TUI's /expand).
+// (rewoundShown, by toggleRewound alone); all: no clear folds (the TUI's /expand).
 export function useCleared(events: SessionEvent[], all = false) {
   const [shown, setShown] = useState<SessionEvent>()
   const [unfolded, setUnfolded] = useState<SessionEvent>() // the last rewound event while its rewound events show
@@ -15,16 +15,17 @@ export function useCleared(events: SessionEvent[], all = false) {
   const reset = useMemo(() => events.findLast((e) => e.type === 'rewound'), [events, events.length])
   const rewoundShown = !!reset && unfolded === reset
   const live = useMemo(() => liveEvents(events), [events, events.length])
-  const kept = all || rewoundShown ? events : live
-  const at = kept.findLastIndex((e) => e.type === 'cleared')
-  const hidden = at > 0 && !all && kept[at] !== shown ? at : 0
+  const kept = rewoundShown ? events : live
+  const clear = live.findLast((e) => e.type === 'cleared') // a rewound-away clear folds nothing
+  const at = clear ? kept.indexOf(clear) : -1
+  const hidden = at > 0 && !all && clear !== shown ? at : 0
   const rest = useMemo(() => (hidden ? kept.slice(hidden) : kept), [kept, kept.length, hidden])
   return {
     hidden,
     rewound: events.length - live.length,
     rewoundShown,
     events: rest,
-    show: () => setShown(kept[at]),
+    show: () => setShown(clear),
     toggleRewound: () => setUnfolded(rewoundShown ? undefined : reset),
   }
 }

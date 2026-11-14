@@ -20,6 +20,7 @@ test("a reset chat: the rewound events' line shows them, then hides them again",
     { type: 'turn_end', turn: 1 },
     { type: 'user', text: 'rewound ask' },
     { type: 'turn_start', turn: 2 },
+    { type: 'cleared' }, // rewound away too: it folds nothing
     { type: 'assistant_text', text: 'rewound answer' },
     { type: 'turn_end', turn: 2 },
     { type: 'rewound', to: 4 },
@@ -52,13 +53,15 @@ test("a reset chat: the rewound events' line shows them, then hides them again",
     await act(async () => void (await s.renderOnce()))
   }
   await act(async () => void (await s.renderOnce()))
-  expect(html(line())).toContain('4 rewound events — show')
+  expect(html(line())).toContain('5 rewound events — show')
   expect(html(el)).not.toContain('rewound answer')
   await press()
-  expect(html(line())).toContain('4 rewound events — hide')
+  expect(html(line())).toContain('5 rewound events — hide')
   expect(html(el)).toContain('rewound answer')
+  expect(html(el)).toContain('first answer')
+  expect(html(el)).not.toContain('earlier event')
   await press()
-  expect(html(line())).toContain('4 rewound events — show')
+  expect(html(line())).toContain('5 rewound events — show')
   expect(html(el)).not.toContain('rewound answer')
   s.renderer.destroy()
   delete (globalThis as { document?: unknown }).document

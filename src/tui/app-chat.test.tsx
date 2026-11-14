@@ -595,7 +595,7 @@ test('a click behind the new-chat form leaves the form and the selection alone',
   expect(h.calls.some(([, m]) => m === 'session.create')).toBe(false)
 })
 
-// DD-88: after a reset, the rewound events' line shows them and hides them again, a click each.
+// DD-88: after a reset, the rewound events' line shows them and hides them again, a click each; /expand too.
 test("a reset chat: the rewound events' line shows them, then hides them again", async () => {
   const h = await fresh()
   await h.until('the chat', (s) => s.includes('✻ Thinking'))
@@ -604,6 +604,8 @@ test("a reset chat: the rewound events' line shows them, then hides them again",
   const at = es.at(-1)!.seq + 1
   es.push({ type: 'rewound', to: 1, session: es[0]!.session, seq: at, ts: es.at(-1)!.ts })
   h.store.changed()
+  await send(h, '/expand') // it unfolds a clear, not the rewound events: the line alone shows them
+  await h.until('expanded', (s) => s.includes('⎿  File created'))
   const toggle = async (line: RegExp) => {
     const rows = (await h.frame()).split('\n'),
       y = rows.findIndex((l) => line.test(l))
