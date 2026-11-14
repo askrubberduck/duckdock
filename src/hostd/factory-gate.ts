@@ -438,15 +438,17 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // A run's first start (start): its ticket read again, its text, kind and criteria the run's from now on, with the
   // ticket's updatedAt, spec and desc; never run on an older or empty text. Unreadable (a tracker failure, relay with no
   // client, the key gone): it stays queued with why, no attempt spent, skipped by tick for a wait (1 minute, doubling
-  // to 15), holding no place. Not ready (read but unfit), or its kind changed since it was put on the line: to the
-  // human, with what to fix in the ticket (a retry cannot). A blocker not cleared now (a new link, one reopened): it
+  // to 15), holding no place. Not ready (read but unfit): to the human, with what to fix in the ticket (a retry cannot).
+  // Its kind or done changed since it was put on the line: back to the gate, which decided on the old one (class,
+  // autopass), its class the line's set again on the next go. A blocker not cleared now (a new link, one reopened): it
   // waits for it (blocks). true: it starts.
   async function fresh(r: ItemRow) {
     let t: ReturnType<typeof readOf> | null = null,
+      v: TicketView | null = null,
       unread: string | null = null,
       unfit: string | null = null
     try {
-      const v = await ticketOf(r.project, r.key)
+      v = await ticketOf(r.project, r.key)
       if (!v) unread = "not in the repo's mapped tracker here"
       else
         try {
@@ -465,8 +467,18 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       return (set(now, { ...why, wait_until: unreadUntil(now.waits, Date.now()), waits: (now.waits ?? 0) + 1 }), false)
     }
     if (!t) return (park(now, because('unfit', { text: unfit ?? '' })), false)
-    if (t.kind !== now.kind || t.done !== now.done)
-      return (park(now, because('kindChanged', { from: now.kind, to: t.kind })), false)
+    if (v && (t.kind !== now.kind || t.done !== now.done)) {
+      const human = now.class_by === 'human'
+      move(
+        now,
+        'proposed',
+        because('kindChanged', { from: now.kind, to: t.kind }),
+        human ? {} : { class: null, class_by: null },
+      )
+      mods().status(now.project, now.key)
+      if (!regate(now, v)) autopass(now)
+      return false
+    }
     if (now.desc && t.desc !== now.desc)
       log(now, 'queued', 'queued', 'ticket edited since it was put on the line: the run reads it as it is now')
     // A link's ticket off the line, or dropped from it: cleared (done or canceled) as read now (one reopened blocks). Any other: cleared only

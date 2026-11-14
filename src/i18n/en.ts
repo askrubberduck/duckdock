@@ -2391,8 +2391,7 @@ export const en = {
   'factory.why.unreadable': 'ticket unreadable: {text}',
   'factory.why.notReady': 'not ready: {fact}: {text}',
   'factory.why.unfit': 'ticket not ready: {text}',
-  'factory.why.kindChanged':
-    'its kind changed from {from} to {to}: drop it and enqueue again, or put the Kind line back',
+  'factory.why.kindChanged': 'its kind changed from {from} to {to}: back at the gate',
   'factory.why.clarify': 'clarify: {note}',
   'factory.why.clarifyBy': 'clarify ({by}): {note}',
   'factory.why.after': 'after {key}',
