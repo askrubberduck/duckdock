@@ -2405,7 +2405,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.unreadable': 'тикет не читается: {text}',
   'factory.why.notReady': 'не готов: {fact}: {text}',
   'factory.why.unfit': 'тикет не готов: {text}',
-  'factory.why.kindChanged': 'вид сменился с {from} на {to}: сними и поставь снова или верни строку Kind',
+  'factory.why.kindChanged': 'вид сменился с {from} на {to}: снова на гейте',
   'factory.why.clarify': 'уточнить: {note}',
   'factory.why.clarifyBy': 'уточнить ({by}): {note}',
   'factory.why.after': 'после {key}',

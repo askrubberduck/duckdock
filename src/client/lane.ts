@@ -156,10 +156,10 @@ export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
 export const toPrOk = (i: FactoryItem, c?: FactorySettings) =>
   !!i.workspace && (i.kind === 'code' || c?.kinds?.[i.kind]?.done === 'commits')
 export const short = (sha: string) => sha.slice(0, 12)
-// An item held for its ticket's text (not ready at the gate, unfit or its kind changed at its start): an agent can
+// An item held for its ticket's text (not ready at the gate, or unfit at its start): an agent can
 // fix the ticket with the human (refine). Its chat works in the project's folder workspace, with ticket_get and
 // ticket_edit, which asks the human before it writes.
-const UNFIT: readonly string[] = ['notReady', 'clarify', 'clarifyBy', 'unfit', 'kindChanged']
+const UNFIT: readonly string[] = ['notReady', 'clarify', 'clarifyBy', 'unfit']
 export const refinable = (i: FactoryItem) =>
   (i.state === 'waiting-human' || i.state === 'proposed') && UNFIT.includes(i.why?.code ?? '')
 export const refinePrompt = (i: FactoryItem) =>

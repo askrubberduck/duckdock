@@ -978,7 +978,7 @@ export type FactoryState =
 const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   proposed: ['queued', 'deferred', 'dropped'],
   deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
-  queued: ['working', 'waiting-human', 'dropped', 'applied'], // dropped: a product's go revised to kill before it starts; applied: a write batch
+  queued: ['working', 'waiting-human', 'dropped', 'applied', 'proposed'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start
   applied: [],
   working: ['claimed', 'waiting-human'],
   claimed: ['reviewing', 'pr', 'waiting-human'],
@@ -1553,7 +1553,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   notReady: (a) => `not ready: ${a.fact}: ${a.text}`,
   unfit: (a) => `ticket not ready: ${a.text}`,
   kindChanged: (a) =>
-    `ticket not ready: the ticket changed its kind from ${a.from} to ${a.to} since it was put on the line: drop it and enqueue again, or put the Kind line back and resolve it to queued`,
+    `the ticket changed its kind from ${a.from} to ${a.to} since it was put on the line: back at the gate`,
   clarify: (a) => `clarify: ${a.note}`,
   clarifyBy: (a) => `clarify (${a.by}): ${a.note}`,
   after: (a) => `after ${a.key}`,

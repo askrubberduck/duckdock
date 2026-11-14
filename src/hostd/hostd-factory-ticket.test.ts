@@ -50,15 +50,16 @@ test("each run's first start reads the ticket again: its text and criteria; an e
   expect((await item('ENG-1')).prompt).toContain('new text') // the run's own
 }, 30_000)
 
-test('its kind changed since it was put on the line: to the human, with why; the second item starts', async () => {
-  const { c, p, enqueue, tk, reach } = await rig({ wip: 1 })
+test('its kind changed since it was put on the line: back at the gate with its new kind, its class unset; the second item starts', async () => {
+  const { c, p, enqueue, tk, reach, list } = await rig({ wip: 1 })
   await c.call('factory.halt', { project: p.id, on: true })
   await enqueue('ENG-1')
   await enqueue('ENG-2')
   tk.put('ENG-1', 'x', { kind: 'research' })
   await c.call('factory.halt', { project: p.id, on: false })
-  expect((await reach('ENG-1', 'waiting-human')).reason).toBe(
-    'ticket not ready: the ticket changed its kind from code to research since it was put on the line: drop it and enqueue again, or put the Kind line back and resolve it to queued',
+  expect(await reach('ENG-1', 'proposed')).toMatchObject({ kind: 'research', class: null })
+  expect((await list()).log.find((x) => x.key === 'ENG-1' && x.from === 'queued' && x.to === 'proposed')?.reason).toBe(
+    'the ticket changed its kind from code to research since it was put on the line: back at the gate',
   )
   await reach('ENG-2', 'working')
 }, 30_000)
