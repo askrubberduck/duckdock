@@ -507,10 +507,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
 
   // The agent could not take its stored session back. Only a session the agent says is gone is forgotten, so the next
   // send starts a new one; one it still has (a broken binary, a bad hook, OOM), or one it cannot be asked about, is an
-  // ordinary failure and the id stays. Asked with the host layers' env, not a project's.
+  // ordinary failure and the id stays. Asked with the host layers' env, not a project's. An agent whose sessions
+  // cannot be read (importer.session null) is not asked: its own resume failure (resume: true) says the session is gone.
   async function resumeFailed(id: SessionId, agent: AgentKind, agentSessionId: string, message: string) {
     const kept = await import('../adapters/import.ts')
-      .then((m) => m.agentSession(agent, agentSessionId, settings.listEnv(agent), false))
+      .then(async (m) =>
+        (await m.importers[agent]()).session
+          ? m.agentSession(agent, agentSessionId, settings.listEnv(agent), false)
+          : null,
+      )
       .catch(() => true)
     if (!db.has(id)) return
     if (kept) {
@@ -536,7 +541,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       workspace: { dir },
     } = must(id)
     // Written first, before any await: a chat removed during the end checkpoint must keep its usage.
-    // Every turn gets a row, so its session and message count; one without usage (antigravity) has no tokens.
+    // Every turn gets a row, so its session and message count; one without usage has no tokens.
     const s = db.get(id)!
     const rows = use?.length ? use : [{ model: model ?? 'unknown', tokens: zeroTokens(), costUsd }]
     const ws = s.workspace,

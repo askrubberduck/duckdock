@@ -142,6 +142,40 @@ test("a chat whose agent session can't be resumed forgets it: an error says so, 
   }
 })
 
+// agy's sessions cannot be read (its importer has no session): its own resume failure says the session is gone.
+test('an agent whose sessions cannot be read forgets the one its resume refused; the next send starts afresh', async () => {
+  const home = await temp()
+  const starts: AdapterStart[] = []
+  let refuse = false
+  const f: AdapterFactory = async (o) => {
+    starts.push(o)
+    if (o.resume && refuse) throw Object.assign(new Error('Failed to read session'), { resume: true })
+    return fake(o)
+  }
+  let server = await start(home, f)
+  let c = await client(server.path)
+  const s = await chat(c, await temp(), 'folder', { agent: 'antigravity' })
+  await c.call('session.send', { session: s.id, text: 'one' })
+  await waitStatus(c, s.id, 'idle')
+  const id = (await c.call<Session[]>('session.list'))[0]!.agentSessionId!
+  c.close()
+  await server.stop()
+  servers.splice(servers.indexOf(server), 1)
+  refuse = true
+  server = await start(home, f)
+  c = await client(server.path)
+  await expect(c.call('session.send', { session: s.id, text: 'two' })).rejects.toThrow('Failed to read session')
+  expect((await waitStatus(c, s.id, 'error')).agentSessionId).toBeNull()
+  const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+  expect(es.findLast((e) => e.type === 'error')).toMatchObject({
+    message: expect.stringContaining(`cannot resume agent session ${id}`),
+  })
+  refuse = false
+  await c.call('session.send', { session: s.id, text: 'three' })
+  await waitStatus(c, s.id, 'idle')
+  expect(starts.at(-1)!.resume).toBeUndefined()
+})
+
 test("a resumed agent starts with the chat's stored cost, so a running total does not count earlier turns again", async () => {
   const home = await temp()
   const m = manual()

@@ -1,10 +1,10 @@
 // Tests' shared fixtures: each agent's recorded edit turn (fixtures/*-edit.jsonl) as its adapter maps it. Real
-// sessions: claude and opencode edit a.txt ("three" to "THREE") and write b.txt; codex also deletes c.txt in the same
-// call; antigravity's steps report only their files, no diff.
+// sessions: claude, opencode and antigravity edit a.txt ("three" to "THREE") and write b.txt; codex also deletes
+// c.txt in the same call.
 import { join } from 'node:path'
 
 import type { AdapterEvent } from '../protocol.ts'
-import { mapAgyEvent, newAgyState } from './antigravity.ts'
+import { mapAgyUpdate, newAgyState } from './antigravity.ts'
 import { mapClaudeMessage } from './claude.ts'
 import { mapCodexNotification } from './codex.ts'
 import { mapOpencodeEvent, newState } from './opencode.ts'
@@ -27,6 +27,8 @@ export async function recordedEdits(): Promise<
     claude: (await lines('claude-edit.jsonl')).flatMap((m) => mapClaudeMessage(m, cost)),
     codex: (await lines('codex-edit.jsonl')).flatMap((m) => mapCodexNotification(m.method, m.params, started)),
     opencode: oc.flatMap((e) => mapOpencodeEvent(e, st)),
-    antigravity: (await lines('antigravity-edit.jsonl')).flatMap((m) => mapAgyEvent(m, agy)),
+    antigravity: (await lines('antigravity-edit.jsonl'))
+      .filter((m) => m.method === 'session/update')
+      .flatMap((m) => mapAgyUpdate(m.params, agy)),
   }
 }

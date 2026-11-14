@@ -1,103 +1,126 @@
-import { capDiff, unified } from '../diff.ts'
-import { AGY_EVENTS, agyEvent, agyPeek, type AgyEvent } from '../external-schema.ts'
+import { capDiff, content, hunk } from '../diff.ts'
+import { AGY_UPDATES, agyPeek, agyResult, agyUpdateParams, jsonRpc, type AgyUpdate } from '../external-schema.ts'
 import { exitOf, killGroup, lines } from '../hostd/proc.ts'
 import {
   kindOf,
+  MCP_READ_TOOLS,
   type AdapterEvent,
   type AdapterFactory,
   type AdapterStart,
+  type ApprovalDecision,
+  type FileDiff,
   type ListModels,
-  type Location,
   type ModelInfo,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { AgentImport } from './import.ts'
+import { todosOf } from './todos.ts'
 
-// Google Antigravity's CLI (agy) in print mode over stream-json: one long-lived process runs a turn per stdin line.
-// It cannot ask for approval headless: an "ask" chat runs without --dangerously-skip-permissions, so agy denies on its
-// own what its settings.json does not allow, and the result's denied_actions become an error event.
-// -p= goes last: -p takes the next argument as its prompt otherwise.
-export const agyArgs = (o: Pick<AdapterStart, 'binary' | 'permission' | 'model' | 'effort' | 'resume'>) => [
-  o.binary ?? 'agy',
-  '--input-format',
-  'stream-json',
-  '--output-format',
-  'stream-json',
-  ...(o.permission === 'bypass' ? ['--dangerously-skip-permissions'] : []),
-  ...(o.model ? ['--model', o.model] : []),
-  ...(o.effort ? ['--effort', o.effort] : []),
-  ...(o.resume ? ['--conversation', o.resume] : []),
-  '-p=',
-]
+// Google Antigravity's CLI (agy) over ACP (`agy acp`, JSON-RPC on stdio): one process and one session per chat, a
+// session/prompt per turn. session/new and session/resume take the chat's MCP servers and its project prompt.
 
-// text: an agent_response's streamed deltas by step index; tools: tool steps shown ACTIVE; said: the turn has text.
-export const newAgyState = () => ({ text: new Map<number, string>(), tools: new Set<number>(), said: false })
-const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : JSON.stringify(v))
+// text, thought: the running message's streamed chunks; tools: calls shown, by id; servers: the MCP servers we gave.
+export const newAgyState = (servers: string[] = []) => ({
+  text: '',
+  thought: '',
+  tools: new Set<string>(),
+  servers,
+})
+type AgyState = ReturnType<typeof newAgyState>
 
-// The files a step names: its parameters' path-like strings (Path, AbsolutePath, TargetFile, …).
-const locationsOf = (params: Record<string, unknown>): Location[] =>
-  Object.entries(params).flatMap(([k, v]) =>
-    /(path|file)$/i.test(k) && typeof v === 'string' && v ? [{ path: v }] : [],
+// agy names an MCP tool mcp_<server>_<tool>; ours go out as claude's mcp__<server>__<tool>, the name the clients and
+// hostd read. The longest server that fits wins: a project server duckdock_ticket's get is never duckdock's
+// ticket_get (asked unasked). Another server's (agy's own settings) keeps agy's name: its split is not known.
+const toolName = (n: string, st: AgyState) => {
+  const s = st.servers
+    .filter((x) => n.startsWith(`mcp_${x}_`))
+    .reduce<string | undefined>((a, x) => (a && a.length >= x.length ? a : x), undefined)
+  return s ? `mcp__${s}__${n.slice(s.length + 5)}` : n
+}
+// Updates of a prompt's turn: the first is agy's receipt of the prompt.
+const TURN: ReadonlySet<unknown> = new Set([
+  'user_message_chunk',
+  'agent_message_chunk',
+  'agent_thought_chunk',
+  'tool_call',
+  'tool_call_update',
+  'plan',
+])
+type ToolCall = Extract<AgyUpdate, { sessionUpdate: 'tool_call' }>
+const nameOf = (c: Omit<ToolCall, 'sessionUpdate'>, st: AgyState) => toolName(c.name ?? c.title ?? 'tool', st)
+
+// The streamed message and thought, whole, once something else comes (a tool call, the turn's end).
+export function flushAgy(st: AgyState): AdapterEvent[] {
+  const out: AdapterEvent[] = []
+  if (st.thought.trim()) out.push({ type: 'thinking', text: st.thought.trim() })
+  if (st.text.trim()) out.push({ type: 'assistant_text', text: st.text.trimEnd() })
+  st.text = st.thought = ''
+  return out
+}
+
+// Both texts' last newline is no line of its own.
+const eol = (a: string, b: string): [string, string] =>
+  a.endsWith('\n') && b.endsWith('\n') ? [a.slice(0, -1), b.slice(0, -1)] : [a, b]
+// A finished call's diff: agy's diff content is the whole file before and after (none before: a new file).
+const diffOf = (c: Omit<ToolCall, 'sessionUpdate'>): FileDiff[] =>
+  (c.content ?? []).flatMap((x) =>
+    x.type === 'diff' && x.path && x.newText != null
+      ? [
+          x.oldText == null
+            ? { path: x.path, write: true, hunks: content(x.newText, '+') }
+            : { path: x.path, hunks: [hunk(...eol(x.oldText, x.newText), 1)] },
+        ]
+      : [],
   )
 
-// The event parsed (a bad one throws); null: an event duckdock does not read, or no event at all.
-const agyOf = (m: unknown): AgyEvent | null =>
-  AGY_EVENTS.has(agyPeek.safeParse(m).data?.event) ? parse(agyEvent, m, 'agy event') : null
-export function mapAgyEvent(m: unknown, st: ReturnType<typeof newAgyState>): AdapterEvent[] {
-  const e = agyOf(m)
-  return e ? mapAgy(e, st) : []
-}
-function mapAgy(m: AgyEvent, st: ReturnType<typeof newAgyState>): AdapterEvent[] {
-  if (m.event === 'step_update') {
-    const s = m.step_update,
-      i: number = s.step_index,
-      done = s.state !== 'ACTIVE'
-    // A queued line's turn (a send while one ran) begins here; hostd opened the first already.
-    if (s.step_type === 'user_input') return done ? [{ type: 'turn_started' }] : []
-    if (s.step_type === 'agent_response') {
-      const text = (st.text.get(i) ?? '') + (s.text_delta ?? '')
-      if (!done) return (st.text.set(i, text), [])
-      st.text.delete(i)
-      return text.trim() ? ((st.said = true), [{ type: 'assistant_text', text: text.trimEnd() }]) : []
+// One session/update's params as events; none for an update duckdock does not read. A bad one throws.
+export function mapAgyUpdate(params: unknown, st: AgyState): AdapterEvent[] {
+  if (!AGY_UPDATES.has(agyPeek.safeParse(params).data?.update?.sessionUpdate)) return []
+  const u = parse(agyUpdateParams, params, 'agy session/update').update
+  switch (u.sessionUpdate) {
+    case 'agent_message_chunk': {
+      const out = st.thought.trim() ? flushAgy(st) : []
+      st.text += u.content.text ?? ''
+      return out
     }
-    if (s.step_type !== 'tool') return []
-    const info = s.tool_info ?? {},
-      id = `${s.conversation_id}:${i}`,
-      name: string = info.name ?? s.tool_name ?? 'tool',
-      input = info.parameters ?? {}
-    const locations = locationsOf(input)
-    const kind = kindOf(name),
-      call: AdapterEvent = { type: 'tool_call', id, name, input, kind, ...(locations.length && { locations }) }
-    if (!done) return st.tools.has(i) ? [] : (st.tools.add(i), [call])
-    // A diff only when the output holds one. agy's edit_file and write_file report only their file (no output, no
-    // content; live, its ACTIVE comes some 30 ms before the write, too close to read the file's before reliably), so
-    // their rows show the file without lines.
-    const output = str(info.output),
-      isError = s.state !== 'DONE'
-    const diff = !isError && /^@@ -\d/m.test(output) ? capDiff(unified(output, locations[0]?.path)) : {}
-    const result: AdapterEvent = { type: 'tool_result', id, output, isError, ...diff }
-    return st.tools.delete(i) ? [result] : [call, result]
+    case 'agent_thought_chunk': {
+      const out = st.text.trim() ? flushAgy(st) : []
+      st.thought += u.content.text ?? ''
+      return out
+    }
+    case 'user_message_chunk':
+      return []
+    case 'usage_update':
+      return [{ type: 'context', used: u.used, window: u.size }]
+    case 'session_info_update':
+      return u.title ? [{ type: 'title', title: u.title }] : []
+    case 'current_mode_update':
+      return [{ type: 'plan', on: u.currentModeId === 'plan' }]
+    case 'plan':
+      return [...flushAgy(st), ...todosOf(u.entries)]
   }
-  if (m.event !== 'result') return []
-  const r = m.result,
-    said = st.said
-  st.said = false
-  const denied = (r.denied_actions ?? []).map((d) => d.display_name || d.action || '')
-  return [
-    ...(!said && r.response?.trim() ? [{ type: 'assistant_text' as const, text: r.response.trimEnd() }] : []),
-    ...(r.status !== 'SUCCESS'
-      ? [{ type: 'error' as const, message: `antigravity: ${str(r.error) || r.status || 'turn failed'}` }]
-      : []),
-    ...(denied.length
-      ? [
-          {
-            type: 'error' as const,
-            message: `antigravity denied ${denied.join(', ')}: agy cannot ask for approval; allow it under permissions.allow in agy's settings.json, or use a bypass chat`,
-          },
-        ]
-      : []),
-    { type: 'turn_complete' },
-  ]
+  const out = flushAgy(st),
+    id = u.toolCallId,
+    name = nameOf(u, st)
+  if (!st.tools.has(id)) {
+    st.tools.add(id)
+    const locations = u.locations?.map((l) => ({ path: l.path, ...(l.line != null && { line: l.line }) })) ?? []
+    out.push({
+      type: 'tool_call',
+      id,
+      name,
+      input: u.rawInput ?? {},
+      kind: kindOf(name),
+      ...(locations.length && { locations }),
+    })
+  }
+  if (u.status !== 'completed' && u.status !== 'failed') return out
+  st.tools.delete(id)
+  const output = (u.content ?? [])
+    .flatMap((x) => (x.type === 'content' && x.content?.text ? [x.content.text] : []))
+    .join('\n')
+  const isError = u.status === 'failed'
+  return [...out, { type: 'tool_result', id, output, isError, ...(!isError && capDiff(diffOf(u))) }]
 }
 
 // `agy models`: "id\tName" lines (after a "Fetching…" line on stderr). The effort is part of the id.
@@ -121,103 +144,195 @@ export const listModels: ListModels = async (o) => {
   return { models: agyModels(out) }
 }
 
-// ponytail: no project prompt (instructions) nor duckdock's MCP server: agy takes neither on its command line.
+// The chat's MCP servers as ACP's stdio servers: duckdock's, then the project's.
+const agyServers = (o: Pick<AdapterStart, 'mcp' | 'servers'>) =>
+  [...(o.mcp ? [['duckdock', o.mcp] as const] : []), ...Object.entries(o.servers ?? {})].map(([name, s]) => ({
+    name,
+    command: s.command,
+    args: s.args,
+    env: Object.entries(s.env).map(([k, value]) => ({ name: k, value })),
+  }))
+
+const CANCEL_MS = 10_000
+
 export const antigravity: AdapterFactory = async (opts) => {
-  let { model, effort } = opts
-  let conversation = opts.resume ?? null
-  let proc: { p: Bun.Subprocess<'pipe', 'pipe', 'pipe'>; killed: boolean } | null = null
-  let running = 0 // lines sent whose result has not come
-  let restart = false // configure changed a flag: the next idle send starts a new process
-  let queue = Promise.resolve()
-  let stopped = false
-  let epoch = 0 // sends queued before an interrupt or stop are dropped
-  // The written line's turn: a queued send waits for its result (or an interrupt, exit, stop) before its checkpoint.
-  let turn = Promise.resolve(),
-    endTurn = () => {}
-  // The written line's send, settled by agy's first event after it (its user_input step): a turn that ends first
-  // (an interrupt, exit or stop) rejects it. A written line alone proves nothing: Bun reports no broken pipe.
+  const p = Bun.spawn([opts.binary ?? 'agy', 'acp'], {
+    cwd: opts.cwd,
+    env: { ...process.env, ...opts.env },
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'pipe',
+    detached: !!opts.spawned,
+  })
+  const gone = opts.spawned?.(p.pid)
+  let errTail = ''
+  void (async () => {
+    const dec = new TextDecoder()
+    for await (const c of p.stderr) errTail = (errTail + dec.decode(c, { stream: true })).slice(-2000)
+  })()
+  const write = (m: object) => {
+    void p.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
+    void Promise.resolve(p.stdin.flush()).catch(() => {}) // agy gone: its exit says so
+  }
+  let nextId = 0,
+    ended: string | null = null, // why agy is gone
+    stopped = false,
+    up = false // the session is ours: an exit from here on is an exit event
+  const calls = new Map<number, { ok: (r: unknown) => void; fail: (e: Error) => void }>()
+  const call = (method: string, params: unknown) =>
+    new Promise<unknown>((ok, fail) => {
+      if (ended) return fail(new Error(ended))
+      const id = ++nextId
+      calls.set(id, { ok, fail: (e) => fail(new Error(`agy ${method}: ${e.message}`)) })
+      write({ id, method, params })
+    })
+
+  const st = newAgyState(agyServers(opts).map((s) => s.name))
+  let sessionId = opts.resume ?? ''
+  let model = opts.model,
+    effort = opts.effort,
+    plan = !!opts.plan
+  let queue = Promise.resolve(),
+    turn = Promise.resolve(), // the written prompt's: settles with its response, never rejects
+    prompting = false, // a prompt is written and its response has not come
+    cancelling = false, // its session/cancel is sent
+    waiting = 0, // this epoch's sends not written yet
+    epoch = 0 // sends queued before an interrupt or stop are dropped
+  // The written prompt's send, settled by agy's first event of its turn: a turn that ends first rejects it.
   let heard: PromiseWithResolvers<void> | null = null
+  // Permission asks open in the chat, by approval id (the call's and the request's: a call may ask twice, and a new
+  // agy numbers its requests from 1 again): null answers cancelled (an interrupt, a stop).
+  const asks = new Map<string, (d: ApprovalDecision | null) => void>()
 
-  function start() {
-    const p = Bun.spawn(agyArgs({ ...opts, model, effort, resume: conversation ?? undefined }), {
-      cwd: opts.cwd,
-      env: { ...process.env, ...opts.env },
-      stdin: 'pipe',
-      stdout: 'pipe',
-      stderr: 'pipe',
-      detached: !!opts.spawned,
-    })
-    const me = { p, killed: false }
-    const gone = opts.spawned?.(p.pid)
-    const st = newAgyState()
-    let inited = false,
-      errTail = ''
-    void (async () => {
-      const dec = new TextDecoder()
-      for await (const c of p.stderr) errTail = (errTail + dec.decode(c, { stream: true })).slice(-2000)
-    })()
-    const read = (async () => {
-      for await (const line of lines(p.stdout)) {
-        if (!line.trim() || me.killed) continue
-        let raw: unknown, m: AgyEvent | null
-        try {
-          raw = JSON.parse(line)
-        } catch {
-          continue // not an event: agy's own chatter
-        }
-        try {
-          m = agyOf(raw)
-        } catch (e) {
-          opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
-          // A result not of its shape still ends its turn, so a queued send never waits on it.
-          if (agyPeek.safeParse(raw).data?.event === 'result')
-            ((running = Math.max(0, running - 1)),
-              (st.said = false),
-              endTurn(),
-              opts.emit({ type: 'turn_complete', ...(model && { model }) }))
-          continue
-        }
-        if (!m) continue
-        if (m.event !== 'init') (heard?.resolve(), (heard = null))
-        if (m.event === 'init') ((inited = true), (conversation = m.conversation_id ?? conversation))
-        if (m.event === 'result') ((running = Math.max(0, running - 1)), endTurn())
-        for (const e of mapAgy(m, st)) opts.emit(e.type === 'turn_complete' && model ? { ...e, model } : e)
+  const received = () => heard && (heard.resolve(), (heard = null), opts.emit({ type: 'turn_started' }))
+  function onUpdate(params: unknown) {
+    // The prompt's receipt: its turn's first update (agy echoes the prompt first), not one a set_* left behind.
+    if (TURN.has(agyPeek.safeParse(params).data?.update?.sessionUpdate)) received()
+    let es: AdapterEvent[]
+    try {
+      es = mapAgyUpdate(params, st)
+    } catch (e) {
+      return opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
+    }
+    for (const e of es) {
+      if (e.type === 'plan') plan = e.on
+      opts.emit(e)
+    }
+  }
+  function onPermission(id: number | string, params: unknown) {
+    const r = parse(agyResult.permission, params, 'agy session/request_permission'),
+      aid = `${r.toolCall.toolCallId}:${id}`,
+      tool = nameOf(r.toolCall, st)
+    // agy offers allow_once and reject_once: "always" and "never" go as once (agy remembers nothing). Written at
+    // once: a stop's session/close must not overtake it.
+    const reply = (d: ApprovalDecision | null) => {
+      const allow = d === 'allow' || d === 'always'
+      const o =
+        d
+        && (r.options.find((x) => x.kind === (allow ? 'allow_once' : 'reject_once'))
+          ?? r.options.find((x) => x.kind.startsWith(allow ? 'allow' : 'reject')))
+      write({ id, result: { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } } })
+    }
+    if (cancelling) return reply(null) // the interrupted prompt's last asks
+    // bypass allows all; an ask chat asks for all but duckdock's ticket and chat reads
+    if (opts.permission === 'bypass' || (opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)))
+      return reply('allow')
+    asks.set(aid, reply)
+    opts.emit({ type: 'approval_request', id: aid, tool, input: r.toolCall.rawInput ?? {} })
+  }
+
+  const read = (async () => {
+    for await (const line of lines(p.stdout)) {
+      if (!line.trim()) continue
+      let raw: unknown
+      try {
+        raw = JSON.parse(line)
+      } catch {
+        continue // not a message: agy's own chatter
       }
-    })()
-    // its last events first: the reader hands lines over a microtask at a time, the exit may land between them (a
-    // grandchild holding stdout open waits a second at most)
-    void exitOf(p).then(async (code) => {
-      await Promise.race([read.catch(() => {}), Bun.sleep(1000)])
-      gone?.()
-      if (proc === me) proc = null
-      if (me.killed || stopped) return
-      running = 0
-      endTurn()
-      const why = errTail.trim().split('\n').at(-1)
-      opts.emit({
-        type: 'exit',
-        message: `agy exited${code === null ? '' : ` with ${code}`}${why ? `: ${why}` : ''}`,
-        ...(opts.resume && !inited && { resume: true as const }),
-      })
-    })
-    return me
-  }
-  function kill(me: NonNullable<typeof proc>) {
-    me.killed = true
-    killGroup(me.p.pid, 'SIGTERM', () => me.p.kill())
+      try {
+        const m = parse(jsonRpc, raw, 'agy message')
+        if (m.method && m.id != null) {
+          if (m.method === 'session/request_permission')
+            try {
+              onPermission(m.id, m.params)
+            } catch (e) {
+              opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
+              write({ id: m.id, result: { outcome: { outcome: 'cancelled' } } })
+            }
+          else write({ id: m.id, error: { code: -32601, message: `duckdock: unsupported request ${m.method}` } })
+        } else if (m.method === 'session/update') onUpdate(m.params)
+        else if (typeof m.id === 'number' && !m.method) {
+          const c = calls.get(m.id)
+          calls.delete(m.id)
+          if (m.error) c?.fail(new Error(m.error.message ?? 'failed'))
+          else c?.ok(m.result)
+        }
+      } catch (e) {
+        opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
+      }
+    }
+  })()
+  // its last messages first: the exit may land before the reader's last lines (a grandchild holding stdout open
+  // waits a second at most)
+  void exitOf(p).then(async (code) => {
+    await Promise.race([read.catch(() => {}), Bun.sleep(1000)])
+    gone?.()
+    const why = errTail.trim().split('\n').at(-1)
+    ended = `agy exited${code === null ? '' : ` with ${code}`}${why ? `: ${why}` : ''}`
+    for (const c of calls.values()) c.fail(new Error(ended))
+    calls.clear()
+    if (!up || stopped) return
+    for (const e of flushAgy(st)) opts.emit(e) // what it said before it went
+    opts.emit({ type: 'exit', message: ended })
+  })
+  const kill = () => killGroup(p.pid, 'SIGTERM', () => p.kill())
+
+  try {
+    await call('initialize', { protocolVersion: 1, clientCapabilities: {} })
+    const params = {
+      cwd: opts.cwd,
+      mcpServers: agyServers(opts),
+      ...(opts.instructions && { _meta: { antigravity: { systemPrompt: { append: opts.instructions } } } }),
+    }
+    // session/resume, not session/load: it takes the session back without replaying it as updates
+    const r = opts.resume
+      ? parse(
+          agyResult.session,
+          // resume: agy answered that it cannot (an unknown id); an agy that exited said nothing of the session
+          await call('session/resume', { sessionId: opts.resume, ...params }).catch((e: Error) =>
+            Promise.reject(ended ? e : Object.assign(e, { resume: true })),
+          ),
+          'agy session/resume',
+        )
+      : parse(agyResult.session, await call('session/new', params), 'agy session/new')
+    sessionId = r.sessionId ?? sessionId
+    if (!sessionId) throw new Error('agy session/new: no sessionId')
+    if (model) await call('session/set_model', { sessionId, modelId: model })
+    else model = r.models?.currentModelId ?? undefined
+    if (effort) await call('session/set_config_option', { sessionId, configId: 'thought_level', value: effort })
+    if (plan || opts.resume) await call('session/set_mode', { sessionId, modeId: plan ? 'plan' : 'default' })
+    up = true
+  } catch (e) {
+    stopped = true
+    kill()
+    throw e
   }
 
-  proc = start()
+  // The turn's end: its last streamed text first.
+  const done = (...es: AdapterEvent[]) => {
+    for (const e of [...flushAgy(st), ...es]) opts.emit(e)
+    st.tools.clear()
+  }
   return {
     get agentSessionId() {
-      return conversation
+      return sessionId
     },
     send(text, images) {
       if (images?.length)
         opts.emit({ type: 'error', message: 'antigravity: images are not sent; agy takes text only here' })
-      if (restart && !running && proc) (kill(proc), (proc = null), (restart = false))
-      running++
       const e = epoch
+      waiting++
       // No pre-tool hook: the start checkpoint precedes the whole turn.
       const live = () => e === epoch && !stopped
       const took = Promise.withResolvers<void>()
@@ -227,66 +342,89 @@ export const antigravity: AdapterFactory = async (opts) => {
         .then(() => (live() ? opts.beforeTool() : undefined))
         .then(() => {
           if (!live()) return took.reject(new Error('antigravity: interrupted before agy took the text'))
-          proc ??= start()
-          turn = new Promise(
-            (r) =>
-              (endTurn = () => {
-                r()
-                heard?.reject(new Error('antigravity: the turn ended before agy took the text'))
-                heard = null
-              }),
-          )
+          waiting--
+          prompting = true
           heard = took
-          void proc.p.stdin.write(JSON.stringify({ event: 'user', message: { role: 'user', content: text } }) + '\n')
-          void proc.p.stdin.flush()
+          turn = call('session/prompt', { sessionId, prompt: [{ type: 'text', text }] })
+            .then((r) => {
+              const { stopReason, usage: u } = parse(agyResult.prompt, r, 'agy session/prompt')
+              // answered before any update: taken all the same, unless cancelled before agy echoed it
+              if (stopReason !== 'cancelled') received()
+              const tokens = u && {
+                in: u.inputTokens,
+                out: u.outputTokens,
+                cacheRead: u.cachedReadTokens ?? 0,
+                cacheWrite: u.cachedWriteTokens ?? 0,
+              }
+              done({
+                type: 'turn_complete',
+                ...(model && { model }),
+                ...(model && tokens && { usage: [{ model, tokens }] }),
+              })
+            })
+            // agy gone: its exit event says so
+            .catch((err: Error) =>
+              ended
+                ? done()
+                : done(
+                    { type: 'error', message: `antigravity: ${err.message}` },
+                    { type: 'turn_complete', ...(model && { model }) },
+                  ),
+            )
+            .finally(() => {
+              prompting = cancelling = false
+              heard?.reject(new Error('antigravity: the turn ended before agy took the text'))
+              heard = null
+            })
         })
         .catch((err) => {
           took.reject(err)
-          // No result will follow a line that was not written.
-          endTurn()
           if (!live()) return
-          running = Math.max(0, running - 1)
+          waiting--
           opts.emit({ type: 'error', message: `antigravity: ${err.message}` })
           opts.emit({ type: 'turn_complete', ...(model && { model }) })
         })
       return took.promise
     },
-    // ponytail: agy has no interrupt over stream-json; the process is killed and the next send resumes the
-    // conversation (--conversation) in a new one. Queued lines go with it, and sends still waiting on their checkpoint.
+    // session/cancel ends the prompt (stopReason cancelled), its turn_complete before a send queued meanwhile runs.
+    // Sends still waiting on their checkpoint go with it.
     async interrupt() {
       epoch++
-      const me = proc
-      if (!running) return
-      running = 0
-      // A send in the wait queues behind this turn's turn_complete, so hostd opens its turn after the idle; then it
-      // starts a fresh agy (proc cleared), not this dying one.
-      const end = endTurn,
-        held = Promise.withResolvers<void>()
-      turn = held.promise
-      endTurn = () => {}
-      end()
-      if (me) {
-        kill(me)
-        if (proc === me) proc = null
-        await exitOf(me.p)
-      }
-      opts.emit({ type: 'turn_complete', ...(model && { model }) })
-      held.resolve()
+      const w = waiting
+      waiting = 0
+      for (const [id, res] of asks) (asks.delete(id), res(null))
+      if (prompting) {
+        cancelling = true
+        write({ method: 'session/cancel', params: { sessionId } })
+        // an agy that does not end the prompt is killed: its exit ends the turn, and hostd starts a new one
+        if ((await Promise.race([turn.then(() => true), Bun.sleep(CANCEL_MS).then(() => false)])) === false) {
+          kill()
+          await turn
+        }
+      } else if (w) opts.emit({ type: 'turn_complete', ...(model && { model }) })
     },
-    approve() {}, // never asks
+    approve(id, decision) {
+      asks.get(id)?.(decision)
+      asks.delete(id)
+    },
     async configure(c) {
-      ;({ model, effort } = c)
-      restart = true
+      if (c.model && c.model !== model) await call('session/set_model', { sessionId, modelId: c.model })
+      if (c.model) model = c.model
+      if (c.effort && c.effort !== effort)
+        await call('session/set_config_option', { sessionId, configId: 'thought_level', value: c.effort })
+      effort = c.effort
+      if (!!c.plan !== plan) await call('session/set_mode', { sessionId, modeId: c.plan ? 'plan' : 'default' })
+      plan = !!c.plan
     },
     async stop() {
       stopped = true
-      endTurn()
-      if (!proc) return
-      kill(proc)
-      await exitOf(proc.p)
+      for (const [id, res] of asks) (asks.delete(id), res(null))
+      if (!ended) await Promise.race([call('session/close', { sessionId }).catch(() => {}), Bun.sleep(1000)])
+      kill()
+      await exitOf(p)
     },
   }
 }
 
-// agy has no API for its conversations (import.ts): none to read or list, and no way to name one.
+// agy's ACP lists and loads sessions, but duckdock imports none from it yet (import.ts): none to read, list or name.
 export const importer: AgentImport = { session: null, rename: null }

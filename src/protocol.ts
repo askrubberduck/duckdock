@@ -2533,7 +2533,7 @@ export interface AdapterImage {
 export interface Adapter {
   readonly agentSessionId: string | null
   // Resolves once the agent itself took the text (claude: handed to its CLI; codex: turn/start or turn/steer
-  // answered; opencode: the prompt posted; antigravity: agy's first event after the line), rejects if it never will
+  // answered; opencode: the prompt posted; antigravity: the first update of its prompt's turn), rejects if it never will
   // (a stop, an exit, a failure: also reported as events); void: taken at once. session.deliver resolves a message
   // on it.
   send(text: string, images?: AdapterImage[]): void | Promise<void>

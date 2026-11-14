@@ -56,7 +56,7 @@ const edit = (es: AdapterEvent[], path: string) => {
 
 test("every agent's recorded edit: its row names the file at its line with the counts; open, the diff's lines", async () => {
   const all = await recordedEdits()
-  for (const agent of ['claude', 'opencode'] as const) {
+  for (const agent of ['claude', 'opencode', 'antigravity'] as const) {
     const a = edit(all[agent], '/tmp/proj/a.txt'),
       b = edit(all[agent], '/tmp/proj/b.txt')
     expect(a.row, agent).toContain('<span class="sum">/tmp/proj/a.txt:3</span>')
@@ -76,10 +76,6 @@ test("every agent's recorded edit: its row names the file at its line with the c
   ])
   expect(cx.body).toContain('<div class="add">3 + THREE</div>')
   expect(cx.body).toContain('<div class="del">1 - gone</div>')
-  // antigravity reports no diff: its row names the file alone, its output open
-  const agy = html(evs(all.antigravity.slice(0, 2)))
-  expect(agy).toContain('<span class="sum">/tmp/proj/a.txt</span>')
-  expect(agy).not.toContain('class="stat"')
 })
 
 test('a diff cut short across files: each cut file says so, a file with none of its lines shown is no empty change', () => {

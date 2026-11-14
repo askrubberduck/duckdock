@@ -104,7 +104,7 @@ export const AGENT_TRAITS = {
     homeEnv: 'ANTIGRAVITY_APP_DATA_DIR',
     homeDir: null,
     anthropic: false,
-    plan: false,
+    plan: true,
     roles: false,
     decides: false,
     commands: false,

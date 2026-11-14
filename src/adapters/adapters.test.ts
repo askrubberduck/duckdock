@@ -16,7 +16,7 @@ import {
   NEEDS_V2,
 } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { agyArgs, antigravity, listModels as listAgyModels, mapAgyEvent, newAgyState } from './antigravity.ts'
+import { antigravity, flushAgy, listModels as listAgyModels, mapAgyUpdate, newAgyState } from './antigravity.ts'
 import {
   agentChat,
   claude,
@@ -774,8 +774,8 @@ test('an agent event not of its shape throws naming the field; one duckdock does
     null,
   ])
     expect(mapOpencodeEvent(ev, newState('s'))).toEqual([])
-  expect(() => mapAgyEvent({ event: 'step_update', step_update: { step_type: 'tool' } }, newAgyState())).toThrow(
-    'agy event.step_update.step_index must be a number',
+  expect(() => mapAgyUpdate({ update: { sessionUpdate: 'usage_update', used: 1 } }, newAgyState())).toThrow(
+    'agy session/update.update.size must be a number',
   )
 })
 
@@ -2699,192 +2699,248 @@ test("codex approvals carry what they approve: a file change's diff, a write roo
   })
 })
 
-test("antigravity stream-json -> events: streamed text whole, a tool's call then result, denials as an error", async () => {
-  const st = newAgyState()
-  expect((await lines('antigravity-turn.jsonl')).flatMap((m) => mapAgyEvent(m, st))).toEqual([
-    { type: 'turn_started' },
-    { type: 'assistant_text', text: 'Reading a.txt.' },
+test('antigravity ACP updates -> events: streamed text whole, an MCP call under its claude name, title, context, todos', async () => {
+  const st = newAgyState(['duckdock'])
+  const es = (await lines('antigravity-mcp.jsonl'))
+    .filter((m) => m.method === 'session/update')
+    .flatMap((m) => mapAgyUpdate(m.params, st))
+  expect([...es, ...flushAgy(st)]).toEqual([
+    { type: 'context', used: 0, window: 1048576 },
+    { type: 'title', title: 'Duckduck MCP Secret Word Tool' },
+    { type: 'context', used: 9680, window: 1048576 },
     {
       type: 'tool_call',
-      id: 'c-1:2',
-      name: 'read_file',
-      input: { Path: '/tmp/agy-probe/a.txt' },
-      kind: 'read',
-      locations: [{ path: '/tmp/agy-probe/a.txt' }],
+      id: 'call_14071422484199307788',
+      name: 'mcp__duckdock__secret_word',
+      input: { toolSummary: 'Fetch secret word', why: 'test' },
+      kind: 'mcp',
     },
-    { type: 'tool_result', id: 'c-1:2', output: '1 lines, 6 bytes', isError: false },
+    { type: 'tool_result', id: 'call_14071422484199307788', output: '', isError: false },
+    { type: 'context', used: 9809, window: 1048576 },
     {
-      type: 'tool_call',
-      id: 'c-1:3',
-      name: 'write_file',
-      input: { Path: '/tmp/agy-probe/b.txt' },
-      kind: 'edit',
-      locations: [{ path: '/tmp/agy-probe/b.txt' }],
-    }, // DONE without ACTIVE: both
-    { type: 'tool_result', id: 'c-1:3', output: '', isError: false },
-    {
-      type: 'error',
-      message:
-        "antigravity denied WriteFile: agy cannot ask for approval; allow it under permissions.allow in agy's settings.json, or use a bypass chat",
+      type: 'assistant_text',
+      text: 'The secret word returned by the `duckdock` MCP server is **`pelican-42`**. QUACK',
     },
-    { type: 'turn_complete' },
   ])
-  // No streamed text: the result's response is the answer; a failed turn says why.
+  const up = (update: object) => mapAgyUpdate({ sessionId: 's', update }, st)
+  expect(up({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hmm' } })).toEqual([])
+  expect(up({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'so' } })).toEqual([
+    { type: 'thinking', text: 'hmm' },
+  ])
+  expect(up({ sessionUpdate: 'plan', entries: [{ content: 'a', priority: 'high', status: 'in_progress' }] })).toEqual([
+    { type: 'assistant_text', text: 'so' },
+    { type: 'todos', items: [{ text: 'a', status: 'active' }] },
+  ])
+  expect(up({ sessionUpdate: 'current_mode_update', currentModeId: 'plan' })).toEqual([{ type: 'plan', on: true }])
   expect(
-    mapAgyEvent({ event: 'result', result: { status: 'ERROR', response: 'partial', error: 'quota' } }, st),
-  ).toEqual([
-    { type: 'assistant_text', text: 'partial' },
-    { type: 'error', message: 'antigravity: quota' },
-    { type: 'turn_complete' },
+    up({ sessionUpdate: 'tool_call', toolCallId: 'x', name: 'run_command', status: 'failed', rawInput: {} }),
+  ).toMatchObject([
+    { type: 'tool_call', kind: 'shell' },
+    { type: 'tool_result', id: 'x', isError: true },
   ])
+  expect(up({ sessionUpdate: 'available_commands_update', availableCommands: [] })).toEqual([])
 })
 
-test('antigravity argv: bypass skips permissions, ask does not; resume is --conversation; -p= last', () => {
-  expect(agyArgs({ permission: 'ask' })).toEqual([
-    'agy',
-    '--input-format',
-    'stream-json',
-    '--output-format',
-    'stream-json',
-    '-p=',
-  ])
-  expect(
-    agyArgs({ binary: '/b/agy', permission: 'bypass', model: 'gemini-4-argon-high', effort: 'max', resume: 'c-9' }),
-  ).toEqual([
-    '/b/agy',
-    '--input-format',
-    'stream-json',
-    '--output-format',
-    'stream-json',
-    '--dangerously-skip-permissions',
-    '--model',
-    'gemini-4-argon-high',
-    '--effort',
-    'max',
-    '--conversation',
-    'c-9',
-    '-p=',
-  ])
+test("antigravity MCP names: the longest server that fits is the tool's", () => {
+  const name = (servers: string[], n: string) =>
+    (
+      mapAgyUpdate({ update: { sessionUpdate: 'tool_call', toolCallId: n, name: n } }, newAgyState(servers))[0] as {
+        name: string
+      }
+    ).name
+  const both = ['duckdock', 'duckdock_ticket', 'gh_enterprise', 'gh']
+  expect(name(both, 'mcp_duckdock_ticket_get')).toBe('mcp__duckdock_ticket__get') // not duckdock's ticket_get, asked unasked
+  expect(name(both, 'mcp_gh_enterprise_pr')).toBe('mcp__gh_enterprise__pr')
+  expect(name(both, 'mcp_gh_pr')).toBe('mcp__gh__pr')
+  expect(name(['duckdock'], 'mcp_duckdock_ticket_get')).toBe('mcp__duckdock__ticket_get')
+  expect(name(both, 'mcp_other_x')).toBe('mcp_other_x') // agy's own server: its split is not known
 })
 
-// fake-agy.ts in agy's place, its argv kept (withFake drops it).
-async function withAgy<T>(f: (log: string) => Promise<T>) {
+// fake-agy.ts in agy's place; log: each message duckdock sent it.
+async function withAgy<T>(f: (sent: () => Promise<any[]>) => Promise<T>) {
   const dir = await temp('dd-agy-')
-  const log = join(dir, 'argv'),
+  const log = join(dir, 'log'),
     spawn = Bun.spawn
   const fake = spyOn(Bun, 'spawn').mockImplementation(((argv: string[], o: any) =>
     spawn([process.execPath, join(import.meta.dir, 'fixtures/fake-agy.ts'), ...argv.slice(1)], {
       ...o,
       env: { ...o.env, FAKE_AGY_LOG: log },
     })) as any)
+  const sent = async () =>
+    (await Bun.file(log).exists())
+      ? (await Bun.file(log).text())
+          .trim()
+          .split('\n')
+          .map((l) => JSON.parse(l))
+      : []
   try {
-    return await f(log)
+    return await f(sent)
   } finally {
     fake.mockRestore()
   }
 }
-
-test('antigravity: a turn per send, the conversation id from init; an interrupt kills agy and the next send resumes it', () =>
-  withAgy(async (log) => {
-    const got: AdapterEvent[] = []
-    let ended = Promise.withResolvers<void>()
-    const a = await antigravity({
-      cwd: tmpdir(),
-      permission: 'ask',
-      model: 'm1',
-      emit: (e) => (got.push(e), e.type === 'turn_complete' && ended.resolve()),
-      beforeTool: async () => {},
-    })
-    await a.send('hi') // agy's first event after the line is its receipt
-    await ended.promise
-    expect(a.agentSessionId).toBe('c-1')
-    expect(got.at(-1)).toEqual({ type: 'turn_complete', model: 'm1' })
+const agyChat = (o: Partial<AdapterStart>) => {
+  const got: AdapterEvent[] = []
+  let ended = Promise.withResolvers<void>()
+  const start = antigravity({
+    cwd: tmpdir(),
+    permission: 'bypass',
+    emit: (e) => (got.push(e), e.type === 'turn_complete' && ended.resolve()),
+    beforeTool: async () => {},
+    ...o,
+  })
+  const turn = async (a: Awaited<typeof start>, text: string) => {
     ended = Promise.withResolvers()
-    const hang = a.send('hang') // written, but agy answers nothing: not taken
-    await Bun.sleep(200)
+    got.length = 0
+    await a.send(text)
+    await ended.promise
+    return [...got]
+  }
+  return { start, got, turn }
+}
+
+test('antigravity: session/new takes the MCP servers and the project prompt; a turn per prompt, with its usage', () =>
+  withAgy(async (sent) => {
+    const c = agyChat({
+      model: 'gemini-3.8-flash-low',
+      instructions: 'Be brief.',
+      mcp: { command: 'duckdock', args: ['mcp'], env: { DUCKDOCK_MCP_TOKEN: 't' } },
+      servers: { gh: { command: 'duckdock', args: ['mcp', '--relay', 'gh'], env: {} } },
+    })
+    const a = await c.start
+    expect(a.agentSessionId).toBe('s-1')
+    expect(await c.turn(a, 'hi')).toEqual([
+      { type: 'turn_started' },
+      { type: 'context', used: 9000, window: 1048576 },
+      { type: 'assistant_text', text: 'hi there' },
+      {
+        type: 'turn_complete',
+        model: 'gemini-3.8-flash-low',
+        usage: [{ model: 'gemini-3.8-flash-low', tokens: { in: 10, out: 2, cacheRead: 5, cacheWrite: 0 } }],
+      },
+    ])
+    await a.configure!({ model: 'gemini-3.8-flash-low', plan: true }) // the same model: not sent again
+    await a.stop()
+    expect((await sent()).map((m) => m.method)).toEqual([
+      'initialize',
+      'session/new',
+      'session/set_model',
+      'session/prompt',
+      'session/set_mode',
+      'session/close',
+    ])
+    expect((await sent())[1].params).toEqual({
+      cwd: tmpdir(),
+      mcpServers: [
+        { name: 'duckdock', command: 'duckdock', args: ['mcp'], env: [{ name: 'DUCKDOCK_MCP_TOKEN', value: 't' }] },
+        { name: 'gh', command: 'duckdock', args: ['mcp', '--relay', 'gh'], env: [] },
+      ],
+      _meta: { antigravity: { systemPrompt: { append: 'Be brief.' } } },
+    })
+    expect((await sent())[2].params).toEqual({ sessionId: 's-1', modelId: 'gemini-3.8-flash-low' })
+    expect((await sent())[4].params).toEqual({ sessionId: 's-1', modeId: 'plan' })
+  }))
+
+test('antigravity: a resume is session/resume in its work mode; an id agy cannot read fails the start with resume', () =>
+  withAgy(async (sent) => {
+    const a = await agyChat({ resume: 'c-9' }).start
+    expect(a.agentSessionId).toBe('c-9')
+    await a.stop()
+    expect((await sent()).slice(1, 3)).toEqual([
+      { method: 'session/resume', params: { sessionId: 'c-9', cwd: tmpdir(), mcpServers: [] } },
+      { method: 'session/set_mode', params: { sessionId: 'c-9', modeId: 'default' } },
+    ])
+    const bad = await agyChat({ resume: 'gone' }).start.catch((e) => e)
+    expect(bad).toMatchObject({ message: 'agy session/resume: Failed to read session gone', resume: true })
+  }))
+
+test("antigravity: an ask chat's permission requests are its approvals; a bypass chat's are allowed unasked", () =>
+  withAgy(async (sent) => {
+    const asked: string[] = []
+    const c = agyChat({
+      permission: 'ask',
+      emit: (e) => {
+        c.got.push(e)
+        if (e.type === 'approval_request') (asked.push(e.tool), a.approve(e.id, asked.length === 1 ? 'allow' : 'never'))
+        if (e.type === 'turn_complete') done.resolve()
+      },
+    })
+    const done = Promise.withResolvers<void>()
+    const a = await c.start
+    await a.send('edit')
+    await done.promise
+    await a.stop()
+    expect(asked).toEqual(['edit_file', 'write_file'])
+    expect((await sent()).filter((m) => m.answer).map((m) => m.result.outcome.optionId)).toEqual(['allow', 'deny'])
+    const b = agyChat({})
+    const by = await b.start
+    expect((await b.turn(by, 'edit')).some((e) => e.type === 'approval_request')).toBe(false)
+    await by.stop()
+    expect((await sent()).filter((m) => m.answer).map((m) => m.result.outcome.optionId)).toEqual([
+      'allow',
+      'deny',
+      'allow',
+      'allow',
+    ])
+  }))
+
+test('antigravity: an interrupt is session/cancel: the prompt ends, unheard sends reject, the next send runs in the same agy', () =>
+  withAgy(async (sent) => {
+    const c = agyChat({ model: 'm1' })
+    const a = await c.start
+    const hang = a.send('hang') // written, but agy echoes nothing: not taken
+    await until(async () => (await sent()).some((m) => m.method === 'session/prompt'))
     await a.interrupt()
     await expect(hang).rejects.toThrow('the turn ended before agy took the text')
-    await ended.promise
-    ended = Promise.withResolvers()
-    void a.send('again')
-    await ended.promise
+    expect(c.got).toEqual([{ type: 'turn_complete', model: 'm1' }])
+    expect((await c.turn(a, 'again')).at(-1)).toMatchObject({ type: 'turn_complete' })
     await a.stop()
-    expect(
-      (await Bun.file(log).text())
-        .trim()
-        .split('\n')
-        .map((l) => JSON.parse(l).slice(-3)),
-    ).toEqual([
-      ['--model', 'm1', '-p='],
-      ['--conversation', 'c-1', '-p='],
-    ])
-    expect(got.filter((e) => e.type === 'exit')).toEqual([])
+    const ms = (await sent()).map((m) => m.method)
+    expect(ms.filter((m) => m === 'initialize').length).toBe(1)
+    expect(ms).toContain('session/cancel')
   }))
 
-test('antigravity: a result not of its shape is an error and still ends its turn; the next send runs', () =>
+test('antigravity: an update not of its shape is an error and the turn still ends; agy gone mid-turn is an exit', () =>
   withAgy(async () => {
-    const got: AdapterEvent[] = []
-    let ended = Promise.withResolvers<void>()
-    const a = await antigravity({
-      cwd: tmpdir(),
-      permission: 'ask',
-      model: 'm1',
-      emit: (e) => (got.push(e), e.type === 'turn_complete' && ended.resolve()),
-      beforeTool: async () => {},
+    const c = agyChat({})
+    const a = await c.start
+    const es = await c.turn(a, 'bad')
+    expect(es.find((e) => e.type === 'error')).toEqual({
+      type: 'error',
+      message: 'antigravity: agy session/update.update.toolCallId must be a string',
     })
-    void a.send('bad result')
-    await ended.promise
-    expect(got.slice(-2)).toEqual([
-      { type: 'error', message: 'antigravity: agy event.result.denied_actions[0].action must be a string' },
-      { type: 'turn_complete', model: 'm1' },
-    ])
-    ended = Promise.withResolvers()
-    void a.send('hi')
-    await ended.promise
+    expect(es.at(-1)).toMatchObject({ type: 'turn_complete' })
+    const exited = Promise.withResolvers<void>()
+    const d = agyChat({ emit: (e) => (d.got.push(e), e.type === 'exit' && exited.resolve()) })
+    const b = await d.start
+    await expect(b.send('die')).rejects.toThrow('the turn ended before agy took the text')
+    await exited.promise
+    expect(d.got).toEqual([{ type: 'exit', message: 'agy exited with 3' }])
     await a.stop()
-    expect(got.at(-1)).toEqual({ type: 'turn_complete', model: 'm1' })
   }))
 
-test('antigravity: a send while the interrupt waits for agy to exit starts a fresh agy and its turn completes', () =>
-  withAgy(async (log) => {
-    const got: AdapterEvent[] = [],
+test('antigravity: a send while the interrupt waits runs after its turn_complete', () =>
+  withAgy(async (sent) => {
+    const seq: string[] = [],
       done = Promise.withResolvers<void>()
     let completes = 0
-    const seq: string[] = []
     const a = await antigravity({
       cwd: tmpdir(),
       permission: 'ask',
-      model: 'm1',
-      emit: (e) => (
-        got.push(e),
-        e.type === 'turn_complete' && seq.push('complete'),
-        e.type === 'turn_complete' && ++completes === 2 && done.resolve()
-      ),
+      emit: (e) => e.type === 'turn_complete' && (seq.push('complete'), ++completes === 2 && done.resolve()),
       beforeTool: async () => void seq.push('before'),
     })
     void a.send('hang')
-    await Bun.sleep(300)
+    await until(async () => (await sent()).some((m) => m.method === 'session/prompt'))
     const int = a.interrupt()
     void a.send('again')
     await int
     await done.promise
     await a.stop()
-    // the interrupted turn completes before the next one's checkpoint: hostd opens that turn after the idle
     expect(seq).toEqual(['before', 'complete', 'before', 'complete'])
-    expect(got.filter((e) => e.type === 'exit' || (e.type === 'error' && !e.message.includes('denied')))).toEqual([]) // the fixture turn's own denial aside
-    expect(got.some((e) => e.type === 'assistant_text')).toBe(true)
-    expect(
-      (await Bun.file(log).text())
-        .trim()
-        .split('\n')
-        .map((l) => JSON.parse(l).slice(-3)),
-    ).toEqual([
-      ['--model', 'm1', '-p='],
-      ['--conversation', 'c-1', '-p='],
-    ])
   }))
 
-test("antigravity: a queued send's checkpoint waits for the previous turn's result", () =>
+test("antigravity: a queued send's checkpoint waits for the previous turn's end", () =>
   withAgy(async () => {
     const seq: string[] = [],
       done = Promise.withResolvers<void>()
@@ -2892,10 +2948,7 @@ test("antigravity: a queued send's checkpoint waits for the previous turn's resu
     const a = await antigravity({
       cwd: tmpdir(),
       permission: 'ask',
-      emit: (e) => (
-        e.type === 'turn_complete' && seq.push('complete'),
-        e.type === 'turn_complete' && ++completes === 2 && done.resolve()
-      ),
+      emit: (e) => e.type === 'turn_complete' && (seq.push('complete'), ++completes === 2 && done.resolve()),
       beforeTool: async () => void seq.push('before'),
     })
     void a.send('a')
@@ -2905,10 +2958,30 @@ test("antigravity: a queued send's checkpoint waits for the previous turn's resu
     expect(seq).toEqual(['before', 'complete', 'before', 'complete'])
   }))
 
-// A send still waiting on its checkpoint when the turn is interrupted or agy stopped is dropped, not written to a new agy.
+// An ask open in the chat when the turn is interrupted or agy stopped is answered cancelled.
+for (const how of ['interrupt', 'stop'] as const)
+  test(`antigravity: a ${how} answers an open ask cancelled`, () =>
+    withAgy(async (sent) => {
+      const asked = Promise.withResolvers<void>()
+      const a = await antigravity({
+        cwd: tmpdir(),
+        permission: 'ask',
+        emit: (e) => e.type === 'approval_request' && asked.resolve(),
+        beforeTool: async () => {},
+      })
+      void a.send('edit')
+      await asked.promise
+      await a[how]()
+      if (how === 'interrupt') await a.stop()
+      const answers = (await sent()).filter((m) => m.answer).map((m) => m.result.outcome)
+      expect(answers.length).toBeGreaterThan(0) // an ask agy sends after the cancel is cancelled at once
+      expect(answers.every((o) => o.outcome === 'cancelled')).toBe(true)
+    }))
+
+// A send still waiting on its checkpoint when the turn is interrupted or agy stopped is dropped, never prompted.
 for (const how of ['interrupt', 'stop'] as const)
   test(`antigravity: a ${how} while a send waits on beforeTool drops it`, () =>
-    withAgy(async (log) => {
+    withAgy(async (sent) => {
       const got: AdapterEvent[] = [],
         gate = Promise.withResolvers<void>()
       const a = await antigravity({
@@ -2918,15 +2991,13 @@ for (const how of ['interrupt', 'stop'] as const)
         emit: (e) => got.push(e),
         beforeTool: () => gate.promise,
       })
-      await Bun.sleep(300) // the first agy logs its start
-      void a.send('x')
+      const x = a.send('x')
       await a[how]()
       gate.resolve()
-      await Bun.sleep(300)
+      await expect(x).rejects.toThrow('interrupted before agy took the text')
       await a.stop()
-      expect(got.filter((e) => e.type === 'turn_complete').length).toBe(how === 'interrupt' ? 1 : 0)
-      expect(got.filter((e) => e.type !== 'turn_complete')).toEqual([])
-      expect((await Bun.file(log).text()).trim().split('\n').length).toBe(1)
+      expect(got).toEqual(how === 'interrupt' ? [{ type: 'turn_complete', model: 'm1' }] : [])
+      expect((await sent()).some((m) => m.method === 'session/prompt')).toBe(false)
     }))
 
 test("antigravity models: agy models' id\\tname lines", async () => {

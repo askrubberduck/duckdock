@@ -19,8 +19,8 @@ test('plan mode: on by default, host setting and project override, configure, an
   const s = await make()
   expect(s.plan).toBe(true)
   expect((await make({ plan: false })).plan).toBeUndefined()
-  expect((await make({ agent: 'antigravity' })).plan).toBeUndefined()
-  await expect(make({ agent: 'antigravity', plan: true })).rejects.toThrow('antigravity has no plan mode')
+  expect((await make({ agent: 'opencode' })).plan).toBeUndefined()
+  await expect(make({ agent: 'opencode', plan: true })).rejects.toThrow('opencode has no plan mode')
   await expect(make({ plan: 'yes' })).rejects.toThrow('plan')
 
   await c.call('settings.setHost', { patch: { plan: false } })
