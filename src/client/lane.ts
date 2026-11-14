@@ -158,6 +158,8 @@ export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
 // A waiting-human item's To PR (factory.resolve pr): a workspace's branch of code, or of a kind done by commits.
 export const toPrOk = (i: FactoryItem, c?: FactorySettings) =>
   !!i.workspace && (i.kind === 'code' || c?.kinds?.[i.kind]?.done === 'commits')
+// A waiting-human item's Done already (factory.resolve already): its builder's claim no reviewer judged.
+export const alreadyOk = (i: FactoryItem) => i.state === 'waiting-human' && i.why?.code === 'already'
 export const short = (sha: string) => sha.slice(0, 12)
 // An item held for its ticket's text (not ready at the gate, or unfit at its start): an agent can
 // fix the ticket with the human (refine). Its chat works in the project's folder workspace, with ticket_get and

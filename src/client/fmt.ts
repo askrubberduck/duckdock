@@ -264,9 +264,11 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
           ? `by ${i.acceptedBy === 'human' ? 'you' : roleName(i.acceptedBy ?? 'human')}`
           : i.state === 'applied'
             ? 'applied'
-            : i.why?.code === 'outside'
-              ? `${i.why.args.how} outside`
-              : 'dropped'
+            : i.state === 'already'
+              ? 'done already'
+              : i.why?.code === 'outside'
+                ? `${i.why.args.how} outside`
+                : 'dropped'
     }
   })()
   return {

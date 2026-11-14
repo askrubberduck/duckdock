@@ -2030,6 +2030,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.metrics': '{days} дн.: удержано {k}/{n} [{lo}–{hi}%] · {usd}/удержанную · в окне {win}',
   'factory.requeue': 'В очередь снова',
   'factory.toPr': 'В PR',
+  'factory.doneAlready': 'Уже сделано',
   'factory.refine': 'Доработать с агентом',
   'factory.refineTip': 'Открывает чат, который правит билет вместе с вами; перед записью спрашивает',
   'factory.verdict': 'вердикт {k}/{n}',

@@ -319,6 +319,7 @@ export function createFactory(
       ...(now.ask && { ask: null }),
       ...(now.asking && { asking: null, answer: null, role_sent: 0, role_turns: 0 }),
       ...(now.dispute && { dispute: null }),
+      ...(to === 'working' && now.already && { already: null }), // a claim of done already holds one working stint
     })
   }
   const heldDaysOf = (project: ProjectId) => config(project)?.heldDays ?? DEFAULTS.heldDays

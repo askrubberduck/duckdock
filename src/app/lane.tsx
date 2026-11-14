@@ -5,7 +5,7 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from 'react'
 
-import { classTip, needsHuman, type Pip, PIP_ROLE, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
+import { alreadyOk, classTip, needsHuman, type Pip, PIP_ROLE, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
 import { notifyError } from '../client/store.ts'
 import {
@@ -382,7 +382,16 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
     <>
       {n.k === 'resolve' && (
         <>
-          {toPrOk(i, lane.config) && (
+          {alreadyOk(i) && (
+            <button
+              disabled={busy}
+              className="sm primary"
+              onClick={() => fire('factory.resolve', { to: 'already' })}
+            >
+              {t('factory.doneAlready')}
+            </button>
+          )}
+          {toPrOk(i, lane.config) && !alreadyOk(i) && (
             <button
               disabled={busy}
               className="sm primary"

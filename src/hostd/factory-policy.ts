@@ -315,10 +315,10 @@ export const routeFrom = (
 ): FactoryRoute => {
   const minN = c?.route?.minN ?? FACTORY_ROUTE.minN,
     last = new Map<string, Pick<LogRow, 'key' | 'run' | 'to_state' | 'ts'>>(),
-    ends = new Map<string, string>()
+    ends = new Map<string, FactoryState>()
   for (const l of moves) last.set(`${l.key}\n${l.run}`, l)
   for (const [id, l] of last)
-    if (ENDS.includes(l.to_state) && l.ts >= now - FACTORY_ROUTE.days * DAY) ends.set(id, l.to_state)
+    for (const s of ENDS) if (s === l.to_state && l.ts >= now - FACTORY_ROUTE.days * DAY) ends.set(id, s)
   const byId = new Map(rows.map((r) => [`${r.key}\n${r.run}`, r]))
   const by = new Map<
     string,
@@ -336,7 +336,7 @@ export const routeFrom = (
     Object.assign(m, {
       n: m.n + 1,
       usd: m.usd + r.spent,
-      k: m.k + (to === (r.done === 'document' ? 'accepted' : 'kept') ? 1 : 0),
+      k: m.k + (landed(to, r.done === 'document') ? 1 : 0),
     })
   }
   return {

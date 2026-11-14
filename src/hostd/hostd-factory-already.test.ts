@@ -32,7 +32,8 @@ const verdict = (c: Awaited<ReturnType<typeof line>>['c'], i: Reviewer, pass: bo
 
 test('a pass ends the item in already: no PR, its ticket told what did it and moved to done', async () => {
   const { c, i, reach, list, tk } = await claimed()
-  expect(i.sends[0]).toContain('done already, by #189')
+  expect(i.sends[0]).toContain('done already and made no commits')
+  expect(i.sends[0]).toContain('---\n#189\n')
   expect(i.sends[0]).toContain('login.ts does it')
   await verdict(c, i, true)
   i.emits.at(-1)!({ type: 'turn_complete' })
@@ -71,5 +72,29 @@ test('refused from a chat that builds no item', async () => {
   const { c, i } = await claimed()
   await expect(c.call('factory.already', { token: i.token, ref: '#1', evidence: 'x' })).rejects.toThrow(
     'this chat builds no item now',
+  )
+})
+
+test("without review seats the claim parks for the human, no PR; the human's Done already ends it", async () => {
+  ghReset()
+  const l = await line('held')
+  await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+  await l.enqueue('ENG-1', BODY)
+  await l.reach('ENG-1', 'working')
+  const token = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
+  await until(() => l.a.emits[0] ?? null, 10_000, "the builder's prompt")
+  await l.c.call('factory.already', { token, ref: '#189', evidence: 'x' })
+  l.a.emits.at(-1)!({ type: 'turn_complete', costUsd: 0.5 })
+  expect((await l.reach('ENG-1', 'waiting-human')).why).toMatchObject({ code: 'already', args: { ref: '#189' } })
+  expect(ghCalls().filter((x) => x.startsWith('pr '))).toEqual([])
+  const resolve = (key: string) => l.c.call('factory.resolve', { project: l.p.id, key, to: 'already' })
+  await l.enqueue('ENG-2', BODY)
+  await expect(resolve('ENG-2')).rejects.toThrow() // not waiting on a claim
+  await resolve('ENG-1')
+  expect((await l.list()).log.filter((x) => x.to === 'already').map((x) => x.by)).toEqual(['the human'])
+  await until(
+    () => (l.tk.asks.some((a) => a.op === 'move' && a.args.state === 'done') ? true : null),
+    10_000,
+    'the ticket done',
   )
 })

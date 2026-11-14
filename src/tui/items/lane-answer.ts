@@ -1,4 +1,4 @@
-import { titleOf, toPrOk } from '../../client/lane.ts'
+import { alreadyOk, titleOf, toPrOk } from '../../client/lane.ts'
 import { notify } from '../../client/store.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
@@ -40,13 +40,15 @@ export function laneAnswer(
           : Promise.reject(new Error(t('factory.answerField'))),
     })
   else if (n.k === 'resolve') {
-    const code = toPrOk(i, lane?.config) // never started: no branch to PR
+    const done = alreadyOk(i),
+      code = toPrOk(i, lane?.config) && !done // never started: no branch to PR; done already: no commits
     setPop({
       k: 'choose',
       at: now,
       text: `${i.key}: ${needText(n)}`,
-      hint: `${code ? `p ${t('factory.toPr')} · ` : ''}q ${t('factory.requeue')} · d ${t('factory.drop')}`,
+      hint: `${done ? `a ${t('factory.doneAlready')} · ` : ''}${code ? `p ${t('factory.toPr')} · ` : ''}q ${t('factory.requeue')} · d ${t('factory.drop')}`,
       opts: {
+        ...(done && { a: () => did(call(host, 'factory.resolve', { ...base, to: 'already' })) }),
         ...(code && {
           p: () => (
             notify(`${i.key}: ${t('lane.need.busy')}`),

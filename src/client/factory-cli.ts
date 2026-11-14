@@ -15,7 +15,7 @@ import {
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] enqueue [--acceptor human] [--agent A] [--model M] <project> <KEY-1>
        duckdock factory [--host H] halt <project> on|off
-       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr
+       duckdock factory [--host H] resolve <project> <KEY-1> queued|dropped|pr|already
        duckdock factory [--host H] escape <project> <KEY-1> <reason...>
        duckdock factory [--host H] settle <project> <KEY-1>
        duckdock factory [--host H] release-signoff <project> <sha>

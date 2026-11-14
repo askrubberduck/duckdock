@@ -988,7 +988,7 @@ const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   reviewing: ['pr', 'delivered', 'working', 'waiting-human', 'already'], // already: a pass on a factory_already claim
   delivered: ['accepted', 'working', 'waiting-human'],
   accepted: ['escaped'], // a role's acceptance, in its held window
-  'waiting-human': ['queued', 'dropped', 'pr'], // pr: the human's, over the reviewer (factory.resolve)
+  'waiting-human': ['queued', 'dropped', 'pr', 'already'], // pr: the human's, over the reviewer (factory.resolve); already: the human's accept of a done-already claim
   pr: ['merged', 'closed', 'dropped', 'reviewing'], // reviewing: its PR's head moved past the reviewed commit (rereview)
   merged: ['kept', 'escaped'],
   kept: [],

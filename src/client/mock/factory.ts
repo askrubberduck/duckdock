@@ -716,6 +716,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
       if (!i || !(i.state === 'waiting-human' || (i.state === 'pr' && p.to === 'dropped')))
         throw new Error(`${p.key} is not waiting for you`)
+      if (p.to === 'already' && i.why?.code !== 'already') throw new Error(`${p.key} claims nothing done already`)
       if (p.to === 'pr') fMove(i, p.to, because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
       else fMove(i, p.to, HUMAN, 'the human')
       return i
