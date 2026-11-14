@@ -210,8 +210,7 @@ export function Chat({
   const [stuck, setStuck] = useState(true)
   const seen = useRef(0) // events when the user scrolled away
   const [open, setOpen] = useState<Set<number>>(new Set())
-  const [all, setAll] = useState(false) // rewound-away events shown too
-  const cleared = useCleared(events, all)
+  const cleared = useCleared(events)
   // length: the store may append in place
   // A lane card goes where it happened (ts): before the first turn, or in the turn it came in, before the first item
   // after it; the needs-you card (ts Infinity) after them all.
@@ -308,9 +307,9 @@ export function Chat({
               {cleared.rewound > 0 && (
                 <button
                   className="link small older"
-                  onClick={() => setAll(true)}
+                  onClick={cleared.toggleRewound}
                 >
-                  {tn('fork.rewound', cleared.rewound)}
+                  {tn(cleared.rewoundShown ? 'fork.rewoundHide' : 'fork.rewound', cleared.rewound)}
                 </button>
               )}
               {src && (

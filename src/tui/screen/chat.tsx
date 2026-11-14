@@ -145,6 +145,20 @@ export function transcriptView(m: TranscriptViewModel) {
             </text>
           </Click>
         )}
+        {cleared.rewound > 0 && (
+          <Click
+            flexShrink={0}
+            click={cleared.toggleRewound}
+          >
+            <text
+              fg={C.dim}
+              wrapMode="none"
+            >
+              {cleared.rewoundShown ? '▾' : '▸'}{' '}
+              {tn(cleared.rewoundShown ? 'fork.rewoundHide' : 'fork.rewound', cleared.rewound)}
+            </text>
+          </Click>
+        )}
         {lane?.task && (
           <TaskBox
             lane={lane}
