@@ -659,7 +659,9 @@ export function claudeOptions(
     }),
     perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
     systemPrompt: { type: 'preset', preset: 'claude_code', append: opts.instructions },
-    permissionMode: opts.plan ? 'plan' : workMode(opts.permission),
+    // A plan chat starts in its work mode and enters plan before its first message (claude()): plan mode then
+    // returns to that mode, not the user's settings' defaultMode (auto drops a bypass chat's bypass for good).
+    permissionMode: workMode(opts.permission),
     ...(opts.disallowedTools && { disallowedTools: opts.disallowedTools }),
     ...(opts.readOnly && { strictMcpConfig: true }), // a read-only chat: duckdock's MCP server alone, as the user's could write
     ...(opts.permission === 'bypass' && { allowDangerouslySkipPermissions: true }),
@@ -794,7 +796,13 @@ export const claude: AdapterFactory = async (opts) => {
   let wake: (() => void) | null = null
   let closed = false
   async function* input(): AsyncGenerator<SDKUserMessage> {
-    await unagent // before the first message
+    try {
+      await ready // before the first message
+    } catch (e) {
+      // a plan chat that could not enter plan mode must not run in its work mode under a plan badge
+      exit(`claude: plan mode: ${(e as Error).message}`)
+      return void q.close()
+    }
     while (!closed) {
       const x = queue.shift()
       if (x === undefined) await new Promise<void>((r) => (wake = r))
@@ -815,7 +823,10 @@ export const claude: AdapterFactory = async (opts) => {
   const pending = new Map<string, (d: ApprovalDecision, message?: string, stop?: boolean) => void>()
   const asked = new Map<string, (a: string[][] | null) => void>()
   let agentSessionId: string | null = opts.resume ?? null
-  let unagent: Promise<void> | undefined
+  // set before query() pulls input(): what must reach the CLI before the first message
+  let start!: (p: Promise<unknown>) => void
+  const ready = new Promise<unknown>((r) => (start = r))
+  ready.catch(() => {}) // input() handles it: none unhandled if the prompt is never pulled
 
   const denied: string[] = [] // "never" answers' deny rules, the session's flag settings' permissions.deny
   const q = query({
@@ -827,8 +838,14 @@ export const claude: AdapterFactory = async (opts) => {
       )
     }),
   })
-  // A resumed session runs as the agent its transcript last saved unless told otherwise: none set is cleared.
-  unagent = opts.resume && !opts.options?.agent ? q.applyFlagSettings({ agent: null }).catch(() => {}) : undefined
+  // A resumed session runs as the agent its transcript last saved unless told otherwise: none set is cleared. A plan
+  // chat enters plan from its work mode (claudeOptions).
+  start(
+    Promise.all([
+      opts.resume && !opts.options?.agent && q.applyFlagSettings({ agent: null }).catch(() => {}),
+      opts.plan && q.setPermissionMode('plan'),
+    ]),
+  )
   let plan = !!opts.plan // the mode as the CLI last said, or configure set it
 
   const cost: Parameters<typeof mapClaudeMessage>[1] = { total: opts.resume ? (opts.costUsd ?? 0) : 0 }

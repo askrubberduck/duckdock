@@ -214,6 +214,50 @@ test('claude resume: an agent the transcript saved is cleared before the first m
   expect(await sent({ agent: 'reviewer' })).toEqual(['user'])
 })
 
+// Started as 'plan', the CLI takes prePlanMode from the user's defaultMode (auto): an approved plan leaves a bypass
+// chat in auto, and bypass is gone for its later plan entries.
+test('claude plan: a plan chat starts in its work mode and enters plan before the first message', async () => {
+  const d = await temp('dd-clplan-')
+  await writeFile(
+    join(d, 'claude'),
+    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
+  )
+  chmodSync(join(d, 'claude'), 0o755)
+  const o = { cwd: tmpdir(), permission: 'bypass' as const, emit: () => {}, beforeTool: async () => {} }
+  expect(claudeOptions({ ...o, plan: true }, 'claude', new Map()).permissionMode).toBe('bypassPermissions')
+  // refuse: the CLI refuses set_permission_mode; the chat exits and sends nothing
+  const sent = async (plan: boolean, refuse = false) => {
+    const log = join(d, `log-${plan}-${refuse}`)
+    let done = (_: string) => {}
+    const ended = new Promise<string>((r) => (done = r))
+    const a = await claude({
+      ...o,
+      binary: join(d, 'claude'),
+      env: { FAKE_CLAUDE_LOG: log, ...(refuse && { FAKE_CLAUDE_REFUSE: 'set_permission_mode' }) },
+      plan,
+      emit: (e) => (e.type === 'turn_complete' || e.type === 'exit') && done(e.type),
+    })
+    let end
+    try {
+      void a.send('hi') // refused: the exit rejects it
+      end = await ended
+    } finally {
+      await a.stop()
+    }
+    const got = (await Bun.file(log).text())
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l))
+      .flatMap((m) =>
+        m.type === 'user' ? ['user'] : m.request?.subtype === 'set_permission_mode' ? [m.request.mode] : [],
+      )
+    return [...got, end]
+  }
+  expect(await sent(true)).toEqual(['plan', 'user', 'turn_complete'])
+  expect(await sent(false)).toEqual(['user', 'turn_complete'])
+  expect(await sent(true, true)).toEqual(['plan', 'exit'])
+})
+
 test("claude background_tasks_changed: a Monitor makes no task event, but counts; ambient ones don't", async () => {
   const cost = { total: 0 }
   const evs = (await lines('claude-monitor.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))
