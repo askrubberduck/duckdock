@@ -18,7 +18,7 @@ import { type Nav } from './use-nav.ts'
 // xterm's title stack (Terminal.app, iTerm2; ignored elsewhere): the TUI's title is undone on exit.
 export const PUSH_TITLE = '\x1b[22;0t',
   POP_TITLE = '\x1b[23;0t'
-type AwayModel = Pick<Nav, 'cur' | 'setPop'>
+type AwayModel = Pick<Nav, 'cur' | 'later'>
   & Pick<Links, 'linkWays'> & {
     call: Client['call']
     client: Client
@@ -26,7 +26,7 @@ type AwayModel = Pick<Nav, 'cur' | 'setPop'>
     late: { leaveTick: () => void }
   }
 export function useAway(m: AwayModel) {
-  const { call, client, cur, linkWays, r, setPop } = m
+  const { call, client, cur, linkWays, r, later } = m
   const { leaveTick } = m.late
   const [away, setAway] = useState(false) // suspended for a native session, shell or editor
   async function suspended(fn: () => Promise<unknown>) {
@@ -72,6 +72,7 @@ export function useAway(m: AwayModel) {
   // (unless the prefs say); through the host only for a remote one.
   // host.status then says whether it took (retried: the CLI may write its credentials late).
   async function login(host: string, kind: LoginKind, device = false) {
+    const l = later() // the ask under the host popup
     const [st, hs] = await Promise.all([
       call(host, 'host.status', {}).catch(() => null),
       kind === 'gh' ? null : call(host, 'settings.get', {}).catch(() => null),
@@ -86,8 +87,9 @@ export function useAway(m: AwayModel) {
         void linkWays(u, () => viaHost().catch((e) => notify(`✕ ${(e as Error)?.message ?? e}`)))[how]?.()
     if (m !== 'ask') return loggedIn(host, kind, cmd, via(m === 'host' && remote ? 'h' : 'b'))
     const go = (how: 'h' | 'b' | 'c') => () => run(loggedIn(host, kind, cmd, via(how)))
-    setPop({
+    l.open({
       k: 'choose',
+      up: l.up,
       at: Date.now(),
       text: t('tui.loginAsk', { agent: loginName(kind), host }),
       hint: t(h ? 'tui.openKeys' : 'tui.openKeysLocal', { host }),

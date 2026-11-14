@@ -22,15 +22,21 @@ export function useNav() {
   const alsoOf = (f: Focus) => (f === 'main' && side !== 'chats' ? side : undefined)
   const [pop, setPopState] = useState<Pop | null>(null)
   const popRef = useRef(pop)
-  // A popup opened while a menu's row runs (the menu closed then) or a choice's pick runs (the choice still open)
-  // remembers that menu or choice as its up. One opened after a load takes its up when the load starts (showTicket).
+  // A popup opened while a menu's row runs (the menu closed to its up then) or a choice's pick runs (the choice still
+  // open) remembers that menu or choice as its up. One opened after a load takes its up when the load starts (later).
   const opener = useRef<Pop | null>(null)
   const setPop = (p: Pop | null | ((m: Pop | null) => Pop | null)) => {
     const o = opener.current,
       prev = popRef.current,
       x = typeof p === 'function' ? p(prev) : p
-    const nest = !!x && !!o && !x.up && x !== o && (!prev || (prev === o && typeof p !== 'function')) // not an edit of the one open
+    const nest = !!x && !!o && !x.up && x !== o && (!prev || ((prev === o || prev === o.up) && typeof p !== 'function')) // not an edit of the one open
     setPopState((popRef.current = nest ? { ...x!, up: o! } : x))
+  }
+  // Call before a load. up: the menu or choice that started it, else the popup open then; open: the load's popup
+  // (its up set by the caller), dropped if another popup opened since.
+  const later = () => {
+    const was = popRef.current
+    return { up: opener.current ?? was ?? undefined, open: (p: Pop) => void (popRef.current === was && setPop(p)) }
   }
   const [filter, setFilter] = useState<{ side: 'ws'; q: string; typing: boolean } | null>(null)
   const mainRef = useRef<ScrollBoxRenderable>(null)
@@ -152,6 +158,7 @@ export function useNav() {
     popRef,
     opener,
     setPop,
+    later,
     filter,
     setFilter,
     mainRef,

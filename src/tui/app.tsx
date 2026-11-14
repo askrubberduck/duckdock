@@ -149,7 +149,7 @@ export function App({ deps }: { deps: AppDeps }) {
     call,
     client,
     cur: nav.cur,
-    setPop: nav.setPop,
+    later: nav.later,
     linkWays: links.linkWays,
     late: { leaveTick: () => title.leave() },
   })
@@ -296,7 +296,7 @@ export function App({ deps }: { deps: AppDeps }) {
     tickets,
     client,
     focusOn: nav.focusOn,
-    opener: nav.opener,
+    later: nav.later,
     pickWs: nav.pickWs,
     pop: nav.pop,
     popRef: nav.popRef,

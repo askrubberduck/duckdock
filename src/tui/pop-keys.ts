@@ -127,7 +127,7 @@ export function popKeys(m: PopKeysModel) {
         const host = hosts[(hosts.indexOf(pop.host!) + (id === 'left' ? -1 : 1) + hosts.length) % hosts.length]
         if (host) setPop({ ...pop, host, idx: 0, sel: undefined })
       } else if (id === 'return') {
-        if (!it?.keep) setPop(pop.back ?? null)
+        if (!it?.keep) setPop(parentOf(pop) ?? null) // back one; a popup the row opens nests under this one
         opener.current = pop
         try {
           it?.run?.()
