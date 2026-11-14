@@ -219,7 +219,7 @@ test("every agent's recorded edit: its row names the file at its line with the c
     >
     return [c, es.find((e) => e.type === 'tool_result' && e.id === c.id) as AgentEvent]
   }
-  for (const agent of ['claude', 'opencode'] as const) {
+  for (const agent of ['claude', 'opencode', 'antigravity'] as const) {
     const es = one(all[agent], '/tmp/proj/a.txt')
     const closed = await frame(es, false, 70)
     closed.s.renderer.destroy()
@@ -237,10 +237,6 @@ test("every agent's recorded edit: its row names the file at its line with the c
     'Wrote 2 lines to /tmp/proj/b.txt:1',
     'Updated /tmp/proj/c.txt:1',
   ])
-  // antigravity reports no diff: the file alone
-  const agy = await frame(one(all.antigravity, '/tmp/proj/a.txt'), false, 70)
-  agy.s.renderer.destroy()
-  expect(agy.f).toMatch(/^✎ edit_file {2}\/tmp\/proj\/a\.txt$/)
 })
 
 test("a diff cut short across files: the whole change's totals first, a cut file says so and claims no counts", async () => {

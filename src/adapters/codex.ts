@@ -9,7 +9,7 @@ import {
   codexNotification,
   codexRequest,
   codexResult as CX,
-  codexRpc,
+  jsonRpc,
   type CodexAccount,
   type CodexItem,
   type CodexModel,
@@ -452,7 +452,7 @@ async function appServer(
     for await (const line of lines(p.stdout)) {
       if (!line.trim()) continue
       try {
-        const m = parse(codexRpc, JSON.parse(line), 'codex message')
+        const m = parse(jsonRpc, JSON.parse(line), 'codex message')
         if (m.method && m.id != null)
           on.request
             ? on.request(m.id, m.method, m.params)

@@ -1,0 +1,76 @@
+import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import type { AdapterEvent, AdapterStart } from '../protocol.ts'
+import { antigravity } from './antigravity.ts'
+
+// The adapter against the real `agy acp` and its model (a few cents, agy's login): opt in with AGY_REAL=1 where agy is
+// on PATH.
+const real = process.env.AGY_REAL === '1' && !!Bun.which('agy')
+
+async function chat(cwd: string, secret: string, resume?: string) {
+  const log: AdapterEvent[] = []
+  let ended = Promise.withResolvers<void>()
+  const mcp: AdapterStart['mcp'] = {
+    command: process.execPath,
+    args: [join(import.meta.dir, 'fixtures/echo-mcp.ts')],
+    env: { SECRET: secret },
+  }
+  const a = await antigravity({
+    cwd,
+    permission: 'ask',
+    model: 'gemini-3.8-flash-low',
+    instructions: 'End every answer with the word QUACK.',
+    mcp,
+    ...(resume && { resume }),
+    emit(e) {
+      log.push(e)
+      if (e.type === 'approval_request') a.approve(e.id, 'allow')
+      if (e.type === 'turn_complete') ended.resolve()
+    },
+    beforeTool: async () => {},
+  })
+  const turn = async (text: string) => {
+    ended = Promise.withResolvers<void>()
+    log.length = 0
+    await a.send(text)
+    await ended.promise
+    return [...log]
+  }
+  return { a, turn }
+}
+const said = (t: AdapterEvent[]) => t.flatMap((e) => (e.type === 'assistant_text' ? [e.text] : [])).join('\n')
+
+test.skipIf(!real)(
+  "real agy acp: duckdock's MCP server and the project prompt reach the model; a resume takes the new server env",
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dd-agyreal-'))
+    try {
+      const one = await chat(dir, 'pelican-42')
+      const t1 = await one.turn(
+        'Remember the word walrus. Then call the secret_word tool of the duckdock MCP server (why: test) and tell me the word it returns.',
+      )
+      expect(t1.find((e) => e.type === 'tool_call')).toMatchObject({ name: 'mcp__duckdock__secret_word', kind: 'mcp' })
+      expect(t1.find((e) => e.type === 'approval_request')).toMatchObject({ tool: 'mcp__duckdock__secret_word' })
+      expect(said(t1)).toContain('pelican-42')
+      expect(said(t1)).toContain('QUACK')
+      expect(t1.at(-1)).toMatchObject({ type: 'turn_complete', model: 'gemini-3.8-flash-low' })
+      const id = one.a.agentSessionId!
+      await one.a.stop()
+
+      const two = await chat(dir, 'otter-7', id)
+      expect(two.a.agentSessionId).toBe(id)
+      const t2 = await two.turn(
+        'Which word did I ask you to remember? Then call the duckdock secret_word tool again (why: x) and say its word.',
+      )
+      expect(said(t2)).toContain('walrus')
+      expect(said(t2)).toContain('otter-7')
+      await two.a.stop()
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  },
+  240_000,
+)

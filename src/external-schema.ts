@@ -286,7 +286,7 @@ export type CodexItem = z.infer<typeof codexItem>
 export const CODEX_ITEMS: ReadonlySet<unknown> = new Set(codexItem.options.map((o) => o.shape.type.value))
 export const codexItemPeek = obj({ item: obj({ type: z.unknown().optional() }).nullish() })
 // A JSON-RPC message: a request (id, method), a notification (method), or an answer to ours (id, result or error).
-export const codexRpc = obj({
+export const jsonRpc = obj({
   id: z.union([n, s]).nullish(),
   method: s.nullish(),
   params: z.unknown().optional(),
@@ -410,36 +410,51 @@ export const codexResult = {
 }
 export type CodexThread = z.infer<typeof codexResult.read>['thread']
 
-// agy's stream-json events, by event; another event is never read.
-const agyStep = obj({
-  step_index: n,
-  state: s,
-  step_type: s,
-  text_delta: s.nullish(),
-  conversation_id: s.nullish(),
-  tool_name: s.nullish(),
-  tool_info: obj({
-    name: s.nullish(),
-    parameters: z.record(z.string(), z.unknown()).nullish(),
-    output: z.unknown().optional(),
-  }).nullish(),
+// agy acp's messages (Agent Client Protocol): session/update's updates by sessionUpdate (another is never read), the
+// tool call its updates and session/request_permission carry, and the results the adapter reads.
+const agyText = obj({ type: s.nullish(), text: s.nullish() })
+const agyToolCall = obj({
+  toolCallId: s,
+  name: s.nullish(), // agy's own field: the tool's name (title is a label: "File a.txt", "ls -1")
+  title: s.nullish(),
+  status: s.nullish(),
+  rawInput: z.unknown().optional(),
+  locations: list(obj({ path: s, line: n.nullish() })).nullish(),
+  content: list(
+    obj({ type: s, path: s.nullish(), oldText: s.nullish(), newText: s.nullish(), content: agyText.nullish() }),
+  ).nullish(),
 })
-export const agyEvent = z.discriminatedUnion('event', [
-  obj({ event: z.literal('init'), conversation_id: s.nullish() }),
-  obj({ event: z.literal('step_update'), step_update: agyStep }),
-  obj({
-    event: z.literal('result'),
-    result: obj({
-      status: s.nullish(),
-      response: s.nullish(),
-      error: z.unknown().optional(),
-      denied_actions: list(obj({ display_name: s.nullish(), action: s.nullish() })).nullish(),
-    }),
-  }),
+const update = <U extends string, S extends z.ZodRawShape>(u: U, shape: S) =>
+  obj({ sessionUpdate: z.literal(u), ...shape })
+const agyUpdate = z.discriminatedUnion('sessionUpdate', [
+  update('agent_message_chunk', { content: agyText }),
+  update('agent_thought_chunk', { content: agyText }),
+  update('user_message_chunk', {}),
+  update('tool_call', agyToolCall.shape),
+  update('tool_call_update', agyToolCall.shape),
+  update('plan', { entries: list(obj({ content: s, status: s })) }),
+  update('usage_update', { used: n, size: n }),
+  update('session_info_update', { title: s.nullish() }),
+  update('current_mode_update', { currentModeId: s }),
 ])
-export type AgyEvent = z.infer<typeof agyEvent>
-export const AGY_EVENTS: ReadonlySet<unknown> = new Set(agyEvent.options.map((o) => o.shape.event.value))
-export const agyPeek = obj({ event: z.unknown().optional() })
+export type AgyUpdate = z.infer<typeof agyUpdate>
+export const agyUpdateParams = obj({ update: agyUpdate })
+export const AGY_UPDATES: ReadonlySet<unknown> = new Set(agyUpdate.options.map((o) => o.shape.sessionUpdate.value))
+export const agyPeek = obj({ update: obj({ sessionUpdate: z.unknown().optional() }).nullish() })
+export const agyResult = {
+  // session/new's (sessionId) and session/resume's
+  session: obj({ sessionId: s.nullish(), models: obj({ currentModelId: s.nullish() }).nullish() }),
+  permission: obj({ toolCall: agyToolCall, options: list(obj({ optionId: s, kind: s })) }),
+  prompt: obj({
+    stopReason: s.nullish(),
+    usage: obj({
+      inputTokens: n,
+      outputTokens: n,
+      cachedReadTokens: n.nullish(),
+      cachedWriteTokens: n.nullish(),
+    }).nullish(),
+  }),
+}
 
 // opencode serve's SSE events ({type, id, data}), by type; another type is never read. One serve per session: every
 // event is this session's.
