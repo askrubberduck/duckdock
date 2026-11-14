@@ -155,12 +155,12 @@ test("sidebar: a workspace row carries its chat's count while something is left"
 test('sidebar: a workspace row is bold-classed (unread) while a chat has an unread reply, a working one too', async () => {
   const { testRender } = await import('@opentui/react/test-utils')
   const { Sidebar } = await import('./side.tsx')
-  const cls = async (unread: boolean) => {
+  const cls = async (unread: boolean, x: object = { status: 'working' }) => {
     const w = { id: 'w8', label: 'w8', branch: 'b', mode: 'worktree' }
     const h = {
       name: 'local',
       connected: true,
-      sessions: [{ id: 'u8', status: 'working', workspace: w, replySeq: unread ? 1 : 0 }],
+      sessions: [{ id: 'u8', workspace: w, replySeq: unread ? 1 : 0, ...x }],
       workspaces: [w],
     } as any
     const a = new Proxy(
@@ -201,4 +201,7 @@ test('sidebar: a workspace row is bold-classed (unread) while a chat has an unre
   }
   expect(await cls(true)).toContain(' mk-working unread')
   expect(await cls(false)).not.toContain('unread')
+  // an idle chat whose reply was read, but a message from another chat still waits (Session.pending): still unread
+  expect(await cls(false, { status: 'idle', pending: 1 })).toContain(' mk-unread unread')
+  expect(await cls(false, { status: 'idle' })).not.toContain('unread')
 })

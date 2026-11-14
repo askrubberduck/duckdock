@@ -128,11 +128,11 @@ test('claude /clear: a cleared event, and the agent session id moves to the new 
   })
   try {
     let t = turn()
-    a.send('hi')
+    void a.send('hi')
     await t
     expect(a.agentSessionId).toBe('s-1')
     t = turn()
-    a.send('/clear')
+    void a.send('/clear')
     await t
     expect(log.map((e) => e.type).filter((x) => x !== 'context')).toEqual([
       'turn_started',
@@ -146,6 +146,29 @@ test('claude /clear: a cleared event, and the agent session id moves to the new 
   } finally {
     await a.stop()
   }
+})
+
+// session.deliver resolves a message on send's promise: it settles as the SDK takes the text to the CLI, and one a stop
+// left queued (or a send after it) rejects, so the message stays pending for hostd's next start.
+test('claude send: resolves once the CLI took the text; a stop before that rejects', async () => {
+  const d = await temp('dd-clbin-')
+  await writeFile(
+    join(d, 'claude'),
+    `#!/bin/sh\nexec ${process.execPath} ${join(import.meta.dir, 'fixtures/fake-claude.ts')} "$@"\n`,
+  )
+  chmodSync(join(d, 'claude'), 0o755)
+  const a = await claude({
+    cwd: tmpdir(),
+    binary: join(d, 'claude'),
+    permission: 'bypass',
+    beforeTool: async () => {},
+    emit: () => {},
+  })
+  await a.send('hi')
+  const queued = a.send('second') // the SDK has not pulled it yet when stop runs
+  await a.stop()
+  await expect(queued).rejects.toThrow('stopped before the CLI took the text')
+  await expect(a.send('late')).rejects.toThrow('stopped before the CLI took the text')
 })
 
 test('claude resume: an agent the transcript saved is cleared before the first message unless the chat sets one', async () => {
@@ -170,7 +193,7 @@ test('claude resume: an agent the transcript saved is cleared before the first m
       emit: (e) => e.type === 'turn_complete' && done(),
     })
     try {
-      a.send('hi')
+      void a.send('hi')
       await ended
     } finally {
       await a.stop()
@@ -790,7 +813,7 @@ test('codex takes the start checkpoint before the turn, so it precedes every too
       emit: (e: AdapterEvent) => (log.push(e.type), e.type === 'turn_complete' && resolve()),
       beforeTool: async () => (await Bun.sleep(50), void log.push('checkpoint')),
     })
-    a.send('hi')
+    void a.send('hi')
     await done
     await a.stop()
   } finally {
@@ -1018,7 +1041,7 @@ async function fakeOpencode(
       beforeTool: async () => (await Bun.sleep(50), void order.push('checkpoint')),
     })
     if (text === '/compact') a.compact!()
-    else a.send(text)
+    else void a.send(text)
     await done
     await a.stop()
   } finally {
@@ -1288,7 +1311,7 @@ test('opencode: a slash command as the very first message waits for the list and
     }),
   )
   try {
-    a.send('/hello duck') // nothing listed yet; the fake refuses a command sent as a prompt
+    void a.send('/hello duck') // nothing listed yet; the fake refuses a command sent as a prompt
     await ended.promise
     expect(log.map((e) => e.type)).toEqual(['title', 'thinking', 'assistant_text', 'context', 'turn_complete'])
   } finally {
@@ -1319,7 +1342,7 @@ test('opencode: an interrupt during the command-list wait cancels the send', asy
     }),
   )
   try {
-    a.send('/hello duck')
+    void a.send('/hello duck')
     await until(async () => (await reqs()).some((r) => r.path === '/api/command'), 10_000, 'the command list request')
     await a.interrupt()
     await Bun.sleep(commandLimits.stepMs * 3)
@@ -1353,10 +1376,10 @@ test('opencode: a slash command sent right after an interrupt in the command-lis
     }),
   )
   try {
-    a.send('/hello duck')
+    void a.send('/hello duck')
     await until(async () => (await reqs()).some((r) => r.path === '/api/command'), 10_000, 'the command list request')
     await a.interrupt()
-    a.send('/hello duck')
+    void a.send('/hello duck')
     await until(() => log.some((e) => e.type === 'assistant_text'), 10_000, "the command's turn")
     const sent = (await reqs()).filter((r) => r.method === 'POST' && /\/(command|prompt)$/.test(r.path))
     expect(sent).toEqual([
@@ -1391,7 +1414,7 @@ test('opencode: completed slash sends leave no abort listeners behind', async ()
   )
   try {
     for (let n = 1; n <= 25; n++) {
-      a.send('/hello duck')
+      void a.send('/hello duck')
       await until(() => log.filter((e) => e.type === 'turn_complete').length >= n, 10_000, `turn ${n}`)
     }
     expect(log.filter((e) => e.type === 'turn_complete')).toHaveLength(25)
@@ -1420,7 +1443,7 @@ test('opencode: without a command list, text starting with / is sent as a prompt
     }),
   )
   try {
-    a.send('/tmp/example.ts please explain')
+    void a.send('/tmp/example.ts please explain')
     await ended.promise
     expect(log.map((e) => e.type)).toEqual([
       'title',
@@ -1775,7 +1798,7 @@ test('codex configure overrides the next turn/start; a default comes from the ca
         beforeTool: async () => {},
       })
       await a.configure!(c)
-      a.send('hi')
+      void a.send('hi')
       const e = await promise
       await a.stop()
       return e
@@ -2378,7 +2401,7 @@ test('codex: a request not of its shape is answered with an error, and is one in
     { FAKE_CODEX_TURN: 'codex-bad-request.jsonl', FAKE_CODEX_LOG: join(dir, 'log') },
   )
   try {
-    a.send('one')
+    void a.send('one')
     await done
     const reply = await until(async () =>
       (await Bun.file(join(dir, 'log')).text())
@@ -2416,11 +2439,11 @@ test('codex never: declined, and the same command asked again later is declined 
       .map((l) => JSON.parse(l))
       .filter((r) => r.id === 'n1')
   try {
-    a.send('one')
+    void a.send('one')
     const ask = await until(() => log.find((e) => e.type === 'approval_request'))
     a.approve(ask.id, 'never')
     await until(async () => (await replies()).length === 1)
-    a.send('two') // the fixture asks for the same command again
+    void a.send('two') // the fixture asks for the same command again
     const got = await until(async () => {
       const r = await replies()
       return r.length === 2 && r
@@ -2450,7 +2473,7 @@ test("codex: another server's form elicitation is a question, also in bypass; a 
     { permission: 'bypass' },
     { FAKE_CODEX_TURN: 'codex-elicit.jsonl', FAKE_CODEX_LOG: join(dir, 'log') },
   )
-  a.send('hi')
+  void a.send('hi')
   await done
   const q = await until(() => log.find((e) => e.type === 'question'))
   expect(q).toEqual({
@@ -2494,7 +2517,7 @@ test("codex thread/resume keeps the chat's approval policy and sandbox", async (
 
 test("codex: another thread's notifications are not ours, a bad line is an error, a tool shows when it starts", async () => {
   const { a, log, done } = await fakeCodex({}, { FAKE_CODEX_TURN: 'codex-subagent.jsonl' })
-  a.send('hi')
+  void a.send('hi')
   await done
   await Bun.sleep(100)
   await a.stop()
@@ -2503,7 +2526,7 @@ test("codex: another thread's notifications are not ours, a bad line is an error
 
 test('codex: a spawned sub-agent is an Agent call with its steps under it, a background task while a turn of its runs, and stays so through more work', async () => {
   const { a, log, done } = await fakeCodex({}, { FAKE_CODEX_TURN: 'codex-spawn.jsonl' })
-  a.send('hi')
+  void a.send('hi')
   await done
   await a.stop()
   const tasks = log.filter((e) => e.type === 'task').map((e) => e.type === 'task' && e.task)
@@ -2728,17 +2751,18 @@ test('antigravity: a turn per send, the conversation id from init; an interrupt 
       emit: (e) => (got.push(e), e.type === 'turn_complete' && ended.resolve()),
       beforeTool: async () => {},
     })
-    a.send('hi')
+    await a.send('hi') // agy's first event after the line is its receipt
     await ended.promise
     expect(a.agentSessionId).toBe('c-1')
     expect(got.at(-1)).toEqual({ type: 'turn_complete', model: 'm1' })
     ended = Promise.withResolvers()
-    a.send('hang')
+    const hang = a.send('hang') // written, but agy answers nothing: not taken
     await Bun.sleep(200)
     await a.interrupt()
+    await expect(hang).rejects.toThrow('the turn ended before agy took the text')
     await ended.promise
     ended = Promise.withResolvers()
-    a.send('again')
+    void a.send('again')
     await ended.promise
     await a.stop()
     expect(
@@ -2764,14 +2788,14 @@ test('antigravity: a result not of its shape is an error and still ends its turn
       emit: (e) => (got.push(e), e.type === 'turn_complete' && ended.resolve()),
       beforeTool: async () => {},
     })
-    a.send('bad result')
+    void a.send('bad result')
     await ended.promise
     expect(got.slice(-2)).toEqual([
       { type: 'error', message: 'antigravity: agy event.result.denied_actions[0].action must be a string' },
       { type: 'turn_complete', model: 'm1' },
     ])
     ended = Promise.withResolvers()
-    a.send('hi')
+    void a.send('hi')
     await ended.promise
     await a.stop()
     expect(got.at(-1)).toEqual({ type: 'turn_complete', model: 'm1' })
@@ -2794,10 +2818,10 @@ test('antigravity: a send while the interrupt waits for agy to exit starts a fre
       ),
       beforeTool: async () => void seq.push('before'),
     })
-    a.send('hang')
+    void a.send('hang')
     await Bun.sleep(300)
     const int = a.interrupt()
-    a.send('again')
+    void a.send('again')
     await int
     await done.promise
     await a.stop()
@@ -2830,8 +2854,8 @@ test("antigravity: a queued send's checkpoint waits for the previous turn's resu
       ),
       beforeTool: async () => void seq.push('before'),
     })
-    a.send('a')
-    a.send('b')
+    void a.send('a')
+    void a.send('b')
     await done.promise
     await a.stop()
     expect(seq).toEqual(['before', 'complete', 'before', 'complete'])
@@ -2851,7 +2875,7 @@ for (const how of ['interrupt', 'stop'] as const)
         beforeTool: () => gate.promise,
       })
       await Bun.sleep(300) // the first agy logs its start
-      a.send('x')
+      void a.send('x')
       await a[how]()
       gate.resolve()
       await Bun.sleep(300)

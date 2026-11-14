@@ -1787,6 +1787,7 @@ export const ru: Record<keyof typeof en, string> = {
   'work.noWorkspace': 'без воркспейса',
   'work.start': 'Начать работу',
   'work.startAnother': 'Ещё один воркспейс',
+  'work.anyProject': 'Любой проект (не привязан к этому трекеру)',
   'work.menu.open': 'Открыть',
   'work.menu.openTicket': 'Открыть тикет',
   'work.menu.openPr': 'Открыть #{n} на GitHub',

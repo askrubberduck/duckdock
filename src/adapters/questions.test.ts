@@ -178,7 +178,7 @@ async function codexAsks(o: Partial<AdapterStart>) {
       beforeTool: async () => {},
       ...o,
     })
-    a.send('hi')
+    void a.send('hi')
     const qs = await until(() => {
       const q = events.filter((e) => e.type === 'question')
       return q.length === 2 && q
@@ -301,7 +301,7 @@ async function opencodeAsks(answers: string[][] | null) {
       ),
       beforeTool: async () => {},
     })
-    a.send('question')
+    void a.send('question')
     await done
     await a.stop()
   } finally {

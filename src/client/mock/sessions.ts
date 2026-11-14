@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { defaultNamed } from '../../hostd/db.ts'
-import { handoffText, handoffTitle } from '../../hostd/handoff.ts'
+import { handoffText, handoffTitle, waiting } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asSessionId } from '../../ids.ts'
 import { ACTIVITY, cleanName, midTurn, REPLY, saidOf, settled } from '../../protocol.ts'
@@ -36,8 +36,10 @@ function derive(s: Session, evs: SessionEvent[]) {
       s.status === 'needs-approval'
         ? turn.flatMap((e) => (e.type === 'question' && !done.has(e.id) ? [e] : [])).at(-1)
         : undefined
-  for (const k of ['activeAt', 'said', 'approval', 'question'] as const) delete s[k]
+  const pending = waiting(evs).length
+  for (const k of ['activeAt', 'said', 'approval', 'question', 'pending'] as const) delete s[k]
   Object.assign(s, {
+    ...(pending && { pending }),
     ...(active !== undefined && { activeAt: active }),
     ...(said?.type === 'assistant_text' && { said: saidOf(said.text) }),
     ...(approval && { approval }),
@@ -420,10 +422,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     'session.deliver': (host, p) => {
       // the relayed text is logged, no agent runs
       find(host, p.session)
-      const evs = log.get(p.session) ?? [],
-        done = new Set(evs.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
-      const m = evs.find((e) => e.type === 'message' && !done.has(e.id) && (p.id === undefined || e.id === p.id))
-      if (m?.type !== 'message')
+      const m = waiting(log.get(p.session) ?? []).find((e) => p.id === undefined || e.id === p.id)
+      if (!m)
         throw new Error(
           p.id === undefined ? `no message waiting in session ${p.session}` : `no pending message ${p.id}`,
         )

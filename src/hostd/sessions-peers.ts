@@ -15,7 +15,6 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { keyOf, slugOf as ticketSlug, type TicketView } from '../tickets.ts'
-import { liveEvents } from './handoff.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
 // What a delivered session.message's receiving agent gets: the text fenced, with no fence marker left inside it or in
@@ -34,7 +33,7 @@ const framed = (fromTitle: string, workspace: string, text: string, task = false
 
 // Chats talking to chats: session.peers, read, message, deliver and start.
 export function createPeers(cx: Deps, mods: () => Ctx) {
-  const { db, mcp, must, redact } = cx
+  const { db, mcp, must, redact, broadcast } = cx
   // The chat whose running agent holds an MCP token (session.peers, session.message).
   const caller = (token: unknown) => {
     const id = mcp?.who(token)
@@ -53,14 +52,36 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     if ([...delivering.values()].includes(s.id))
       throw new Error(`session ${s.id} is delivering a message; try again once it is sent`)
   }
-  // The chat's messages waiting for its user: no message_resolved of their id, and not rewound away. A relaying user
-  // event is no proof of delivery (send stores it before the agent starts), so it does not count.
-  const pendingMessages = (id: SessionId) => {
-    const evs = db.events(id, 0),
-      done = new Set(evs.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
-    return liveEvents(evs).filter(
-      (e): e is Extract<SessionEvent, { type: 'message' }> => e.type === 'message' && !done.has(e.id),
-    )
+  type Msg = Extract<SessionEvent, { type: 'message' }>
+  // Its resolution, in its chat and the sender's, in one transaction; its chat's Session.pending drops.
+  const resolve = (id: SessionId, m: Msg, delivered: boolean) => {
+    const r = { type: 'message_resolved', id: m.id, delivered } as const
+    db.raw.transaction(() => {
+      mods().append(id, r)
+      if (db.has(m.from)) mods().append(m.from, r)
+    })()
+    broadcast('session', must(id))
+  }
+  // hostd stopped (or was killed) mid-deliver: the relay stored, its agent's receipt not. The human chose deliver, so
+  // the next start finishes it, and the message ends sent, never left for the human to resolve again. At least once,
+  // by the human's choice (DD-87): a kill after the agent took it but before the resolution was written sends it
+  // twice; an agent-side dedupe by relay id would make it once.
+  const relayed = (id: SessionId, m: Msg) => db.events(id, m.seq).some((e) => e.type === 'user' && e.relay === m.id)
+  const redrive = () => {
+    for (const s of db.list())
+      if (s.pending)
+        for (const m of db.waiting(s.id))
+          if (relayed(s.id, m))
+            void api.deliver({ session: s.id, id: m.id, deliver: true }).catch((e: Error) => {
+              // Not sent again (the agent won't start, the chat is released...): settled as sent all the same, the
+              // chat told why, rather than left for the human to resolve twice.
+              if (!db.waiting(s.id).some((x) => x.id === m.id)) return
+              mods().append(s.id, {
+                type: 'error',
+                message: `hostd restarted while delivering the message from chat ${m.fromTitle} and could not send it again (${e.message}): the agent may not have it`,
+              })
+              resolve(s.id, m, true)
+            })
   }
   // A chat an agent may see and write to: one outside an archived workspace.
   const peer = (id: SessionId) => {
@@ -202,7 +223,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
         throw new Error(`message too long (${p.text.length} characters, at most ${MAX_MESSAGE})`)
       const to = peer(p.session)
       if (to.id === from.id) throw new Error('a chat cannot message itself')
-      if (pendingMessages(to.id).length >= MAX_PENDING)
+      if (db.waiting(to.id).length >= MAX_PENDING)
         throw new Error(`chat ${to.title} already has ${MAX_PENDING} messages waiting for the human`)
       const workspace = from.workspace.label ?? from.workspace.name
       const id = randomUUID()
@@ -213,7 +234,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
     },
     async deliver(p: Params<'session.deliver'>): Promise<{}> {
       const s = must(p.session)
-      const m = pendingMessages(s.id).find((e) => (p.id === undefined ? !delivering.has(e.id) : e.id === p.id))
+      const m = db.waiting(s.id).find((e) => (p.id === undefined ? !delivering.has(e.id) : e.id === p.id))
       if (!m || delivering.has(m.id))
         throw new Error(
           p.id === undefined
@@ -226,22 +247,21 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
           // The agent started first, quietly: a failure leaves no user event and the message pending, for a retry.
           mods().notReleased(s)
           await mods().adapterFor(s, true)
+          // Resolved once its agent took it (Adapter.send): a stop before that leaves it pending with its relay stored,
+          // and the next start delivers it (redrive).
           await mods().api.send(
             {
               session: s.id,
               text: framed(m.fromTitle, m.workspace, m.text, db.sessionOpts(s.id).startedBy === m.from),
             },
-            m.id,
+            { id: m.id, sent: () => resolve(s.id, m, true) },
           )
-        }
-        const r = { type: 'message_resolved', id: m.id, delivered: p.deliver === true } as const
-        mods().append(p.session, r)
-        if (db.has(m.from)) mods().append(m.from, r)
+        } else resolve(s.id, m, false)
       } finally {
         delivering.delete(m.id)
       }
       return {}
     },
   }
-  return { notDelivering, api }
+  return { notDelivering, redrive, api }
 }

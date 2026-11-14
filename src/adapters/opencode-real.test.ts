@@ -48,7 +48,7 @@ async function chat(cwd: string, trusted: boolean, decide: ApprovalDecision = 'a
   const turn = async (text: string) => {
     ended = Promise.withResolvers<void>()
     log.length = 0
-    a.send(text)
+    void a.send(text)
     await ended.promise
     return [...log]
   }

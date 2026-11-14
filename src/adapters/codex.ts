@@ -355,6 +355,8 @@ export const codexModels = (ms: CodexModel[]): ModelInfo[] =>
     ...(fastTier(m) && { fast: fastTier(m)! }),
   }))
 // Fast mode is a service tier other than the model's default one ("priority").
+// A send's promise, marked handled: its failure is reported as events too; the caller may still observe it.
+const quiet = <T>(p: Promise<T>) => (p.catch(() => {}), p)
 const fastTier = (m: CodexModel) => m.serviceTiers?.find((t) => t.id !== m.defaultServiceTier)?.id
 // configure's turn/start overrides. turn/start has no "back to default": a default model, effort or tier is
 // looked up in the catalog; fast off sends the model's default tier (null when it has none, which clears it).
@@ -784,7 +786,7 @@ export const codex: AdapterFactory = async (opts) => {
     get agentSessionId() {
       return threadId
     },
-    send(text: string, images?: AdapterImage[]) {
+    send(text: string, images?: AdapterImage[]): Promise<void> {
       if (!turn) {
         // codex has no pre-tool hook without approvals, so the start checkpoint precedes the whole turn.
         const o = next
@@ -814,12 +816,17 @@ export const codex: AdapterFactory = async (opts) => {
           fail(e)
           opts.emit({ type: 'turn_complete' }) // no turn/completed will follow
         })
-        return
+        return quiet(turn.then(() => {}))
       }
-      turn
-        .then((expectedTurnId) => call('turn/steer', { threadId, input: codexInput(text, images), expectedTurnId }))
-        // Turn finished between our check and the steer: start a new one.
-        .catch((e) => (turn ? fail(e) : adapter.send(text, images)))
+      return quiet(
+        turn
+          .then((expectedTurnId) => call('turn/steer', { threadId, input: codexInput(text, images), expectedTurnId }))
+          .then(
+            () => {},
+            // Turn finished between our check and the steer: start a new one.
+            (e): Promise<void> | void => (turn ? (fail(e), Promise.reject(e)) : adapter.send(text, images)),
+          ),
+      )
     },
     async interrupt() {
       for (const id of [...asked.keys()]) adapter.answer(id, null)

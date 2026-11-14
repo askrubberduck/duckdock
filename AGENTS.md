@@ -125,6 +125,9 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   port. A new operation is a port method in each implementation, never a `tracker === '…'` or
   `agent === '…'` branch in shared code. A tracker's not-found is the error's `absent` (the port's
   `absent` for a refusal, set on its own errors too); shared code never matches a tracker's error text.
+- A chat message is delivered at least once. `session.deliver` resolves it on the agent's receipt
+  (`Adapter.send`'s promise), and hostd's start sends again one a stop or kill cut before that. A kill
+  between receipt and resolution sends it twice: the human chose that over a lost message.
 - Per-agent facts live in `AGENT_TRAITS` (`src/agents.ts`, zod- and node-free: hostd and the clients
   read it), in the agent's adapter module, or in a per-agent table in the module that owns the
   operation; never in an `agent === '…'` branch. A new agent is an entry in `AGENTS`

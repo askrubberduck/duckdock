@@ -788,7 +788,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       : []
     if (signal.aborted) {
       if (st.busy && !stopped) ((st.busy = false), opts.emit({ type: 'turn_complete' }))
-      return
+      return CANCELLED
     }
     if (c && cs.some((x) => x.name === c[1])) {
       return api('POST', `/api/session/${st.sid}/command`, { name: c[1], text: c[2], files: opencodeFiles(images) })
@@ -807,16 +807,23 @@ async function start(opts: AdapterStart): Promise<Adapter> {
     },
     send(text, images) {
       const signal = cancel.signal
+      // took: the prompt posted; an interrupt before it sends nothing
+      const took = (p: Promise<unknown>) =>
+        quiet(
+          p.then((r) => {
+            if (r === CANCELLED) throw new Error('opencode: interrupted before the prompt was sent')
+          }),
+        )
       if (st.busy) {
-        chain = chain.then(() => prompt(text, images, signal)).catch(fail)
-        return
+        const p = chain.then(() => prompt(text, images, signal))
+        chain = p.catch(fail)
+        return took(p)
       }
       st.busy = true
       // No pre-tool hook in bypass, so the start checkpoint precedes the whole turn.
-      chain = chain
-        .then(() => opts.beforeTool())
-        .then(() => prompt(text, images, signal))
-        .catch(closeOnError)
+      const p = chain.then(() => opts.beforeTool()).then(() => prompt(text, images, signal))
+      chain = p.catch(closeOnError)
+      return took(p)
     },
     async interrupt() {
       cancel.abort()
@@ -879,6 +886,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
 
 // opencode's serve, as the adapter runs it: the session (404: none) and its messages, oldest first, a page at a time.
 // Shell runs, synthetic and system messages are skipped.
+// A send's promise, marked handled: its failure is reported as events too; the caller may still observe it.
+const quiet = <T>(p: Promise<T>) => (p.catch(() => {}), p)
+const CANCELLED = Symbol('cancelled') // prompt's: an interrupt came first, nothing was sent
 const PAGE = 200 // the most the endpoint gives at once
 async function opencodeSession(
   id: string,

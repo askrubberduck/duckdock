@@ -14,6 +14,7 @@ import type { Project, PullRequest, Session, Workspace } from '../protocol.ts'
 import type { RepoMap, Ticket } from '../tickets-shared.ts'
 import type { Confirm } from './changes.tsx'
 import type { Enqueue } from './factory.tsx'
+import { startItems } from './items/work-start.ts'
 import { Pips } from './lane.tsx'
 import { links } from './markdown.tsx'
 import { type Client, run } from './modals.tsx'
@@ -91,26 +92,8 @@ export function Work({
         (e: Error) => notifyError(e),
       )
 
-  // Start work: the item's project when settled and on one connected host (that one item), else a menu's items: its
-  // candidates, then the rest.
-  const starts = (c: Card) => {
-    if (!c.ticket) return undefined
-    const x = c.ticket,
-      on = (gs: typeof c.projects) => gs.flatMap((g) => g.on.filter(({ h, p }) => h.connected && p.git))
-    const mine = on(c.projects),
-      settled = c.rule === 'fixed' || c.rule === 'suggested'
-    const item = (y: { h: HostState; p: Project }) => ({
-      label: y.p.name,
-      hint: y.h.name,
-      act: () => start(y.h.name, y.p, x),
-    })
-    if (settled && mine.length === 1) return item(mine[0]!)
-    const rest =
-      settled && mine.length
-        ? []
-        : on(groups(state.hosts)).filter((y) => !mine.some((m) => m.h.name === y.h.name && m.p.id === y.p.id)) // new objects per groups() call
-    return [...mine.map(item), ...(mine.length && rest.length ? [null] : []), ...rest.map(item)] satisfies MenuItems
-  }
+  const starts = (c: Card) =>
+    startItems({ card: c, all: groups(state.hosts), trackerOf: (g) => repos?.[rk(g)]?.tracker }, { start })
   const startBtn = (c: Card, label: string, cls = 'sm') => {
     const s = starts(c)
     return !s ? null : Array.isArray(s) ? (
