@@ -31,6 +31,42 @@ interface MenuItem {
 export type MenuItems = (MenuItem | null)[]
 export type Anchor = { x: number; y: number } | DOMRect
 
+type Box = { left: number; right: number; top: number; bottom: number }
+type Frame = { L: number; R: number; T: number; B: number }
+// The frame a popover keeps inside, 4 px in: the box of style.css's .frame-probe, which the frame block sizes (the
+// notch, the band or the bottom inset, the keyboard). Laid out, not parsed: the frame's variables are expressions.
+export function frameOf(w: Window): Frame {
+  const d = w.document
+  let probe = d.querySelector<HTMLElement>('.frame-probe')
+  if (!probe) ((probe = d.createElement('div')), (probe.className = 'frame-probe'), d.body.append(probe))
+  const r = probe.getBoundingClientRect()
+  return { L: r.left + 4, R: r.right - 4, T: r.top + 4, B: r.bottom - 4 }
+}
+// Where a w × h popover goes at anchor a inside frame f: below it, above it (up) or beside it (right). Above or below,
+// the other way when that has more room and this one is short; room: the height it gets (its max-height when shorter
+// than it is).
+export function place(a: Box, w: number, h: number, f: Frame, side = 'down') {
+  const beside = side === 'right',
+    below = f.B - (beside ? a.top : a.bottom),
+    above = a.top - f.T
+  const up = !beside && (side === 'up' ? h <= above || above >= below : h > below && above > below)
+  const room = Math.max(0, Math.min(f.B - f.T, beside ? f.B - f.T : up ? above : below)), // an anchor off the frame: all of it
+    fit = Math.min(h, room)
+  let left = beside ? a.right : a.left
+  if (left + w > f.R) left = Math.max(f.L, beside ? a.left - w : f.R - w)
+  const top = Math.max(f.T, Math.min(beside ? a.top : up ? a.top - fit : a.bottom, f.B - fit))
+  return { left, top, room }
+}
+// A popover's element placed at anchor a in window w (Popover; phone-harness places its frames' the same way): as tall
+// as its content and its own CSS cap allow, no taller than the room it gets.
+export function placePop(el: HTMLElement, a: Box, side: string, w: Window) {
+  el.style.maxHeight = ''
+  const r = el.getBoundingClientRect(),
+    p = place(a, r.width, r.height, frameOf(w), side)
+  if (r.height > p.room) el.style.maxHeight = `${p.room}px`
+  Object.assign(el.style, { left: `${p.left}px`, top: `${p.top}px` })
+}
+
 // A floating surface (position: fixed) at its anchor, flipped to stay on screen: below it (a dropdown), beside it (side
 // "right": a submenu) or above it (side "up"). anchor as a function: read from the popover's element once mounted (its
 // parent's box). It closes on Esc and, unless nested (a submenu, which its root covers), on a press outside it (an
@@ -68,15 +104,7 @@ export function Popover({
     const a = at instanceof DOMRect ? at : { left: at.x, right: at.x, top: at.y, bottom: at.y, width: 0 }
     el.style.left = '-9999px'
     if (stretch) el.style.width = `${a.width}px`
-    const r = el.getBoundingClientRect(),
-      beside = side === 'right',
-      up = side === 'up'
-    let left = beside ? a.right : a.left
-    let top = beside ? a.top : up ? a.top - r.height : a.bottom
-    if (left + r.width > innerWidth - 4) left = Math.max(4, beside ? a.left - r.width : innerWidth - 4 - r.width)
-    if (up ? top < 4 : top + r.height > innerHeight - 4)
-      top = up ? a.bottom : Math.max(4, (beside ? innerHeight - 4 : a.top) - r.height)
-    Object.assign(el.style, { left: `${left}px`, top: `${top}px` })
+    placePop(el, a, side, window)
   })
   useLayoutEffect(() => {
     const el = ref.current!

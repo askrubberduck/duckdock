@@ -11,6 +11,7 @@ import type { Ev } from '../chat-turns.ts'
 import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyOf, MAC } from '../keys.ts'
 import { boardDialogEsc, run, type Overlay, type Row, type Client } from '../modals.tsx'
+import { focusComposer } from '../phone.tsx'
 export type KeysModel = {
   view: string
   overlay: Overlay | null
@@ -139,7 +140,7 @@ export function useAppKeys(
           )
         else if (thePlan !== undefined) planAct(answer === 'allow' ? 'approve' : 'deny')
         else void approve(answer)
-        input.current?.focus()
+        focusComposer(input.current, composing)
       } else if (view === 'chat' && !composing && retry && !hostDown && approvalKey(e, editable, false) === 'allow')
         (e.preventDefault(), retry())
     }

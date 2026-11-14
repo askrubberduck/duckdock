@@ -18,6 +18,7 @@ import type { ApprovalDecision, TodoItem } from '../protocol.ts'
 import { DiffLines, AskCard, HostDown } from './chat-cards.tsx'
 import type { Ev, Tool } from './chat-turns.ts'
 import { imeKey } from './keys.ts'
+import { touch } from './phone.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
@@ -228,7 +229,8 @@ export function QuestionCard({ q, answer }: { q: Ev<'question'>; answer: (answer
   const card = useRef<HTMLDivElement>(null),
     shown = useRef(i)
   useEffect(() => {
-    if (shown.current !== i) card.current?.querySelector<HTMLElement>('button.q-opt, .q-other input')?.focus()
+    if (shown.current !== i)
+      card.current?.querySelector<HTMLElement>(touch() ? 'button.q-opt' : 'button.q-opt, .q-other input')?.focus()
     shown.current = i
   }, [i])
   const [picked, setPicked] = useState<number[][]>(() => q.questions.map(() => []))

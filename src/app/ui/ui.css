@@ -715,7 +715,7 @@ html:has(.settings-screen) :not(.settings-screen, .settings-screen *) {
   z-index: var(--z-menu);
   left: -9999px;
   top: 0;
-  max-height: calc(100vh - 8px);
+  max-height: calc(var(--frame-h) - 8px);
   overflow-y: auto;
   background: var(--surface-2);
   border-radius: var(--r-md);

@@ -40,6 +40,7 @@ import { commentBlock, type LineRange } from './changes.tsx'
 import { scriptDone, useDock, useScripts } from './dock.tsx'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
 import { useChat } from './hooks/use-chat.ts'
+import { onResize, useDrawers } from './hooks/use-drawers.ts'
 import { useHostSync } from './hooks/use-host-sync.ts'
 import { type KeysActions, type KeysModel, useAppKeys } from './hooks/use-keys.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
@@ -83,7 +84,7 @@ import {
 import { agentMissing, composerOf } from './panes/composer.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts } from './panes/footer.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
-import { type PhoneTab, phoneDoc, usePhone } from './phone.tsx'
+import { focusComposer, type PhoneTab, phoneDoc, useDevice } from './phone.tsx'
 import { lastPref, prefs, setPrefs, type Prefs } from './prefs.ts'
 import { pushLang } from './settings-app.tsx'
 import type { SettingsTab } from './settings.tsx'
@@ -170,13 +171,18 @@ function App({ client }: { client: Client }) {
   useEffect(() => setUnfold(false), [narrow])
   const folded = narrow && !unfold
   // A phone (phone.tsx): the sidebar's list, the open chat or its right column (side), one at a time; a pick opens the chat.
-  const phone = usePhone()
-  useLayoutEffect(() => phoneDoc(phone), [phone]) // before the first paint: no desktop flash on a phone
+  // A tablet: the columns, as drawers (useDrawers).
+  const device = useDevice(),
+    phone = device === 'phone',
+    tablet = device === 'tablet'
+  useLayoutEffect(() => phoneDoc(device), [device]) // before the first paint: no desktop flash on a phone
   const [pane, setPane] = useState<'list' | 'main' | 'side'>('list')
-  const leftOpen = !phone && prefs().leftOpen // the sidebar (⌘B); a phone's is its list pane
-  const rightOpen = !folded && prefs().sideOpen // the right column shows (dock.tsx Side)
-  const toggleSide = () =>
-    narrow ? (setUnfold(!rightOpen), setPrefs({ sideOpen: true })) : setPrefs({ sideOpen: !rightOpen })
+  const drawers = useDrawers(device, !!overlay)
+  const leftOpen = drawers.leftOpen // the sidebar (⌘B)
+  const rightOpen = tablet ? drawers.right : !folded && prefs().sideOpen // the right column shows (dock.tsx Side)
+  const toggleSide = tablet
+    ? drawers.toggleRight
+    : () => (narrow ? (setUnfold(!rightOpen), setPrefs({ sideOpen: true })) : setPrefs({ sideOpen: !rightOpen }))
   const [tick, setTick] = useState(0)
   // The selected workspace's status and diff asked again: the window back (an editor or shell elsewhere), a dock
   // terminal's command done. Not tick: that reloads PRs, tickets and scripts too.
@@ -276,7 +282,7 @@ function App({ client }: { client: Client }) {
   const { connected } = useHostSync({ overlay, wsRow, call, settled })
 
   useEffect(() => {
-    if (view === 'chat' && !overlay) input.current?.focus()
+    if (view === 'chat' && !overlay) focusComposer(input.current, composing)
   }, [view, state.selected, composing, wsKey, overlay])
   useEffect(
     () => void document.querySelector('.tabs .on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
@@ -392,7 +398,7 @@ function App({ client }: { client: Client }) {
   // A plan's answer takes the composer's text with it; a hand-off opens the chat it starts.
   const thePlan = planOf(pending)
 
-  const { asks, setAsks } = useLinkAsks({ client, view, overlay, input, wsRow })
+  const { asks, setAsks } = useLinkAsks({ client, view, overlay, input, composing, wsRow })
   const settings: OpenSettings = (tab = 'general', extra = {}) =>
     setOverlay({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
   const projectSettings = (host: string, p: Project) => settings('project', { host, project: key(host, p.id) })
@@ -421,9 +427,11 @@ function App({ client }: { client: Client }) {
   )
   const shown = useRef(false)
   useEffect(() => void (shown.current ? setUnfold(true) : (shown.current = true)), [panel, dock.tab])
-  const showRun = () => (setUnfold(true), dock.show('run'))
+  // the right column shown though a narrow window folded it; a tablet's: its drawer opened
+  const unfoldSide = () => (tablet ? drawers.showRight() : setUnfold(true))
+  const showRun = () => (unfoldSide(), dock.show('run'))
   // a panel tab asked for from outside the column (sidebar badges, All changes) shows the column too
-  const showPanel = (x: PanelTab) => (setPanel(x), setUnfold(true), setPrefs({ sideOpen: true }))
+  const showPanel = (x: PanelTab) => (setPanel(x), unfoldSide(), setPrefs({ sideOpen: true }))
   const defScript = scripts.find((s) => s.default) ?? scripts[0]
 
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
@@ -472,7 +480,7 @@ function App({ client }: { client: Client }) {
     ...chatState,
     setWsSel,
     setProjSel,
-    setPane,
+    setPane: (p) => (setPane(p), drawers.picked()), // a pick: the main column, the tablet's left drawer shut
     setOverlay,
     setTick,
     call,
@@ -769,8 +777,9 @@ function App({ client }: { client: Client }) {
       setOverlay,
       setRenaming,
       setCtx,
-      setUnfold,
+      unfoldSide,
       toggleSide,
+      toggleLeft: drawers.toggleLeft,
       setPlan,
       chatPlan,
       archiveWs,
@@ -894,7 +903,7 @@ function App({ client }: { client: Client }) {
   const sidePaneModel: SidePaneModel = {
     client,
     panel,
-    folded,
+    rightOpen,
     phone,
     pane,
     tick,
@@ -1020,8 +1029,14 @@ function App({ client }: { client: Client }) {
   const page = working || overlay?.k === 'report' || overlay?.k === 'factory' // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <div
-      className={`app${page ? ' on-work' : ''}${phone ? ` phone pane-${pane === 'side' && !wsRow ? 'list' : pane}` : leftOpen ? '' : ' left-off'}`}
+      className={`app${page ? ' on-work' : ''}${phone ? ` phone pane-${pane === 'side' && !wsRow ? 'list' : pane}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}
     >
+      {drawers.scrim && (
+        <div
+          className="drawer-scrim"
+          onClick={drawers.close}
+        />
+      )}
       <Sidebar
         behind={behind}
         curH={curH}
@@ -1065,7 +1080,6 @@ function App({ client }: { client: Client }) {
 }
 
 const NARROW = 1024
-const onResize = (f: () => void) => (addEventListener('resize', f), () => removeEventListener('resize', f))
 
 const root = createRoot(document.getElementById('root')!)
 const boot = (client: ReturnType<typeof createWsClient>) => {
@@ -1087,8 +1101,8 @@ const boot = (client: ReturnType<typeof createWsClient>) => {
 // socket on this origin, else the pairing screen (pair.tsx).
 // The pairing screen keeps the phone's page state as App does (phoneDoc: the keyboard leaves its button in sight).
 function PhonePage({ children }: { children: React.ReactNode }) {
-  const phone = usePhone()
-  useLayoutEffect(() => phoneDoc(phone), [phone])
+  const device = useDevice()
+  useLayoutEffect(() => phoneDoc(device), [device])
   return children
 }
 const remote = (revoked = false) =>

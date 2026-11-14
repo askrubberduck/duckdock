@@ -108,16 +108,16 @@ type DockProps = { client: WsClient; d: Docked; host?: string; ws?: Workspace; t
 
 // The right column: the panel (panel.tsx) over the dock, sharing one width, shown or hidden as one (prefs sideOpen);
 // hidden, it stays mounted for the terminals.
-// folded: hidden whatever is open (a narrow window, main.tsx). head: a phone's pane of its own (main.tsx), this bar
+// open: it shows (main.tsx rightOpen: sideOpen, unless a narrow window folds it; a tablet's drawer). head: a phone's pane of its own (main.tsx), this bar
 // over it, shown whatever sideOpen and full width.
 export function Side({
   panel,
   inert,
-  folded,
+  open,
   head,
   ...dock
-}: DockProps & { panel: ReactNode; inert?: boolean; folded?: boolean; head?: ReactNode }) {
-  const shown = !!dock.ws && (!!head || (!folded && prefs().sideOpen))
+}: DockProps & { panel: ReactNode; inert?: boolean; open?: boolean; head?: ReactNode }) {
+  const shown = !!dock.ws && (!!head || !!open)
   return (
     <aside
       className="right"
