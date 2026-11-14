@@ -14,12 +14,14 @@ import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
 import { Omitted } from './chat-rows.tsx'
 import { Dock, Side } from './dock.tsx'
 import { all, mount } from './factory-harness.tsx'
+import { useDrawers } from './hooks/use-drawers.ts'
+import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { linkVia } from './modals.tsx'
 import { syncLoadout } from './models.tsx'
 import { Pair } from './pair.tsx'
 import { board, host, html, text, width } from './phone-harness.tsx'
-import { isPhone, phoneDoc, PhoneTabs } from './phone.tsx'
-import { prefs } from './prefs.ts'
+import { focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc, PhoneTabs } from './phone.tsx'
+import { prefs, setPrefs } from './prefs.ts'
 import { Settings } from './settings.tsx'
 import { Sidebar } from './side.tsx'
 import { asRemote } from './tauri.ts'
@@ -466,6 +468,79 @@ test('a phone either way up: the media query decides, the width alone without ma
   expect(isPhone()).toBe(false)
 })
 
+// The keyboard told from the visual viewport's events (kbNext): each a sequence a device goes through, and html.kb after each.
+test('the keyboard: up only with an editable focused; a resize, a turn, Android Back and a pinch', () => {
+  const run = (...es: Partial<KbEvent>[]) => {
+    let s = KB0
+    return es.map(
+      (e) => (s = kbNext(s, { width: 390, height: 844, inner: 844, zoom: false, editable: false, ...e })).kb,
+    )
+  }
+  // a window resize, Split View, Stage Manager: shorter with nothing focused, then a field focused there
+  expect(run({}, { height: 500, inner: 500 }, { height: 500, inner: 500, editable: true })).toEqual([
+    false,
+    false,
+    false,
+  ])
+  // the keyboard up on a focus, down on the blur
+  expect(run({}, { editable: true }, { height: 464, editable: true }, { editable: false })).toEqual([
+    false,
+    false,
+    true,
+    false,
+  ])
+  // iOS 26 standalone: innerHeight shrinks with it
+  expect(run({ editable: true }, { height: 464, inner: 464, editable: true })).toEqual([false, true])
+  // turned with the keyboard up: kept while the new width's height moves less than 100 px, until the blur
+  expect(
+    run(
+      { editable: true },
+      { height: 464, editable: true },
+      { width: 844, height: 200, inner: 390, editable: true },
+      { width: 844, height: 280, inner: 390, editable: true },
+      { width: 844, height: 280, inner: 390 },
+    ),
+  ).toEqual([false, true, true, true, false])
+  // turned with the keyboard up, the turn's event at the new width's full height before the keyboard's resize, then
+  // Android's Back: back to the full height, 100 px over the lowest while held
+  expect(
+    run(
+      { editable: true },
+      { height: 464, editable: true },
+      { width: 844, height: 390, inner: 390, editable: true },
+      { width: 844, height: 200, inner: 390, editable: true },
+      { width: 844, height: 390, inner: 390, editable: true },
+    ),
+  ).toEqual([false, true, true, true, false])
+  // the same, the turn's event after the keyboard's resize
+  // (the focus stays, the viewport grows past 100 px over the held one)
+  expect(
+    run(
+      { editable: true },
+      { height: 464, editable: true },
+      { width: 844, height: 200, inner: 390, editable: true },
+      { width: 844, height: 390, inner: 390, editable: true },
+      { width: 844, height: 200, inner: 390, editable: true },
+    ),
+  ).toEqual([false, true, true, false, true])
+  // turned with the keyboard down, then it comes up at the new width
+  expect(
+    run(
+      { editable: true },
+      { width: 844, height: 390, inner: 390, editable: true },
+      { width: 844, height: 200, inner: 390, editable: true },
+    ),
+  ).toEqual([false, false, true])
+  // Android's Back: the keyboard goes, the focus stays
+  expect(run({ editable: true }, { height: 464, editable: true }, { editable: true })).toEqual([false, true, false])
+  // a pinch: the viewport shrinks, no keyboard, focused or not
+  expect(run({ editable: true }, { height: 400, zoom: true, editable: true }, { height: 400, zoom: true })).toEqual([
+    false,
+    false,
+    false,
+  ])
+})
+
 test("phoneDoc: html.phone for the stylesheet; the keyboard's height as --vvh, html.kb while it is up; all undone", () => {
   const cls = new Set<string>(),
     vars = new Map<string, string>(),
@@ -479,6 +554,7 @@ test("phoneDoc: html.phone for the stylesheet; the keyboard's height as --vvh, h
   }
   ;(globalThis as any).document = {
     ...doc,
+    activeElement: { matches: () => true }, // the composer focused
     documentElement: {
       classList: {
         toggle: (c: string, v: boolean) => (v ? cls.add(c) : cls.delete(c)),
@@ -492,7 +568,7 @@ test("phoneDoc: html.phone for the stylesheet; the keyboard's height as --vvh, h
     ((globalThis as any).innerWidth = 390),
     ((globalThis as any).innerHeight = 844))
   try {
-    const undo = phoneDoc(true)
+    const undo = phoneDoc('phone')
     expect([[...cls], vars.get('--vvh')]).toEqual([['phone'], '844px'])
     ;((vv.height = 500), on.get('resize')!())
     expect([[...cls], vars.get('--vvh')]).toEqual([['phone', 'kb'], '500px'])
@@ -509,7 +585,7 @@ test("phoneDoc: html.phone for the stylesheet; the keyboard's height as --vvh, h
     expect([...cls]).toEqual(['phone', 'kb'])
     undo()
     expect([[...cls], vars.size, on.size]).toEqual([[], 0, 0])
-    phoneDoc(false)
+    phoneDoc('desktop')
     expect([[...cls], on.size]).toEqual([[], 0]) // the desktop: no class, no listener
   } finally {
     ;(((globalThis as any).document = doc),
@@ -518,7 +594,7 @@ test("phoneDoc: html.phone for the stylesheet; the keyboard's height as --vvh, h
   }
 })
 
-test("the right column a phone's pane: shown whatever sideOpen or folded, its head over the panel, no stored width", () => {
+test("the right column a phone's pane: shown whatever open, its head over the panel, no stored width", () => {
   const d = { tab: 'run', mine: [], terms: [], show() {} } as any,
     ws = { id: 'w1', dir: '/w1', projectId: 'p', name: 'w1', mode: 'worktree' } as any
   const client = { call: () => new Promise(() => {}), on: () => () => {} } as never
@@ -530,7 +606,7 @@ test("the right column a phone's pane: shown whatever sideOpen or folded, its he
         host: 'local',
         ws,
         tick: 0,
-        folded: true,
+        open: false,
         panel: createElement('div', { className: 'panel' }),
         head,
       }),
@@ -588,4 +664,115 @@ test('a paired device opens nothing on the Mac or a host: no About › Open file
   for (const name of ['openLinks', 'hostBrowser', 'browserProfile']) expect(html(r.el())).toContain(`name="${name}"`)
   expect([linkVia('server-1'), linkVia('local')]).toEqual([undefined, undefined]) // OpenAsk offers no "via host"
   r.done()
+})
+
+test('the composer takes the focus on a touch device only in a new chat; a mouse always', () => {
+  expect([true, false].map((c) => focusOnOpen(true, c))).toEqual([true, false])
+  expect([true, false].map((c) => focusOnOpen(false, c))).toEqual([true, true])
+})
+
+// The tablet's drawers (hooks/use-drawers.ts): its sidebar at 1024 px and over, a left drawer below; the right column a
+// drawer at any width; one at a time.
+test('a tablet: the sidebar stays when wide whatever ⌘B left; narrower a drawer that a scrim tap, a pick or a turn closes', async () => {
+  let d!: ReturnType<typeof useDrawers>
+  const step = async (f?: () => void) => (f?.(), await r.settle())
+  const doc = (globalThis as any).document
+  ;(globalThis as any).document = { ...doc, documentElement: { dataset: {} } } // setPrefs applies its theme there
+  setPrefs({ leftOpen: false })
+  width(1180) // on its side
+  let overlaid = false
+  const r = await host(() => ((d = useDrawers('tablet', overlaid)), null))
+  try {
+    expect([d.leftOpen, d.scrim]).toEqual([true, false]) // leftOpen false in prefs: shown anyway
+    await step(() => width(820)) // upright
+    expect(d.leftOpen).toBe(false)
+    await step(d.toggleLeft) // the bar's button
+    expect([d.leftOpen, d.scrim]).toEqual([true, true])
+    await step(d.close) // the scrim
+    expect([d.leftOpen, d.scrim]).toEqual([false, false])
+    await step(d.toggleLeft)
+    await step(d.picked) // a chat picked, the selected one too
+    expect(d.leftOpen).toBe(false)
+    await step(d.toggleRight)
+    await step(d.toggleLeft) // one drawer at a time: the left closes the right
+    expect([d.leftOpen, d.right]).toEqual([true, false])
+    await step(() => width(1180)) // turned: the sidebar a column, the drawer's state gone
+    await step(() => width(820))
+    expect(d.leftOpen).toBe(false)
+    await step(d.toggleRight) // the panel button, pressed again
+    await step(d.toggleRight)
+    expect(d.right).toBe(false)
+    await step(d.toggleLeft) // a screen opened (Settings by the drawer's gear, a board, the palette): both drawers shut
+    await step(() => (overlaid = true))
+    expect([d.leftOpen, d.scrim]).toEqual([false, false])
+    await step(() => (overlaid = false))
+    await step(d.toggleRight)
+    await step(() => (overlaid = true))
+    expect(d.right).toBe(false)
+  } finally {
+    r.done()
+    width(1280)
+  }
+  // elsewhere the sidebar is ⌘B's (prefs leftOpen), the hook's toggle flips it; a phone has none
+  const other = async (device: 'phone' | 'desktop') => {
+    const h = await host(() => ((d = useDrawers(device, false)), null))
+    h.done()
+    return [d.leftOpen, d.right, d.scrim]
+  }
+  setPrefs({ leftOpen: true })
+  expect([await other('desktop'), await other('phone')]).toEqual([
+    [true, false, false],
+    [false, false, false],
+  ])
+  d.toggleLeft()
+  expect([prefs().leftOpen, (await other('desktop'))[0]]).toEqual([false, false])
+  setPrefs({ leftOpen: true })
+  ;(globalThis as any).document = doc
+})
+
+// On a touch screen the composer takes the focus only in a new chat (focusComposer), whatever gives it back: here a link
+// ask closed with nothing focused (hooks/use-link-asks.ts).
+test('a link ask closed on a touch screen leaves the composer unfocused outside a new chat', async () => {
+  const doc = (globalThis as any).document,
+    mm = (globalThis as any).matchMedia,
+    body = {}
+  ;(globalThis as any).document = { ...doc, body, activeElement: body }
+  ;(globalThis as any).matchMedia = (q: string) => ({
+    matches: q === '(pointer: coarse)',
+    addEventListener() {},
+    removeEventListener() {},
+  })
+  try {
+    const focused: number[] = []
+    for (const composing of [false, true])
+      focused.push(
+        await (async () => {
+          let n = 0,
+            a!: ReturnType<typeof useLinkAsks>
+          const input = { current: { focus: () => n++ } as never }
+          const r = await host(
+            () => (
+              (a = useLinkAsks({
+                client: { on: () => () => {} } as never,
+                view: 'chat',
+                overlay: null,
+                input,
+                composing,
+                wsRow: undefined,
+              })),
+              null
+            ),
+          )
+          n = 0 // the first render's
+          await act(async () => a.setAsks([{ url: 'https://x' }]))
+          await act(async () => a.setAsks([]))
+          r.done()
+          return n
+        })(),
+      )
+    expect(focused).toEqual([0, 1])
+  } finally {
+    ;(globalThis as any).document = doc
+    ;(globalThis as any).matchMedia = mm
+  }
 })

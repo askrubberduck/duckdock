@@ -13,6 +13,8 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
 import { all } from './factory-harness.tsx'
+import { WIDE } from './phone.tsx'
+import { frameOf, place, placePop } from './ui/menu.tsx'
 import { Work } from './work.tsx'
 
 ;(globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} }
@@ -146,31 +148,178 @@ export type Box = {
   gap: string
   display: string
 }
-export type Frame = { iw: number; sw: number; wide: string[]; boxes: Record<string, Box[]> }
+// A control a frame shows, with every scroller at its start and again at its end (scrolled or clipped out: not there):
+// its box as its scrollers and clips cut it, in the tab or status bar, and what its centre's hit-test lands on when not
+// itself ('' itself, 'nothing' off the screen, an invisible layer that still takes the tap).
+export type Control = {
+  name: string
+  x: number
+  y: number
+  w: number
+  h: number
+  bar: boolean
+  tw: number // its whole box, or its label's: the target a finger has
+  th: number
+  over: boolean // in a bar, or a layer that reaches past the band's top: bounded by the screen's edge
+  cover: string
+  clip?: string // cut out of sight by this ancestor, which does not scroll
+}
+// band: the bottom band's top (the visible tab bar's, else the status bar's, else the keyboard's or the frame's bottom);
+// banded: a bar or the keyboard makes it, not the frame's edge; edge: the screen's bottom the layers see (the keyboard's
+// top while it is up); kb: it is.
+export type Frame = {
+  iw: number
+  ih: number
+  sw: number
+  wide: string[]
+  boxes: Record<string, Box[]>
+  controls: Control[]
+  band: number
+  banded: boolean
+  edge: number
+  kb: boolean
+  layers: Layer[]
+}
+// A visible layer's or popover's box, in whatever form the frame gives it; under: it keeps above the band (the app, the
+// settings screen, a popover), else it may cover the band down to the screen's edge.
+export type Layer = { name: string; top: number; bottom: number; under: boolean }
+// The notch's and home bar's insets, as the --safe-* vars style.css's :root reads env(safe-area-inset-*) into.
+export type Safe = { t: number; r: number; b: number; l: number }
+// A frame: its size, html.phone or html.tablet, its insets, the keyboard up (kb: the visual viewport's height, html.kb and
+// --vvh as phone.tsx phoneDoc sets them).
+export type Device = { w: number; h: number; phone?: boolean; tablet?: boolean; safe?: Safe; kb?: number }
+const PORTRAIT: Safe = { t: 59, r: 0, b: 34, l: 0 },
+  LANDSCAPE: Safe = { t: 0, r: 59, b: 21, l: 59 },
+  IPAD: Safe = { t: 24, r: 0, b: 20, l: 0 }
+const phone = (w: number, h: number, kb = false): Device => ({
+  w,
+  h,
+  phone: true,
+  safe: w < h ? PORTRAIT : LANDSCAPE,
+  ...(kb && { kb: Math.round(h * 0.45) }), // 380 of the 844, as the Kb frames
+})
+export const PHONES: Record<string, Device> = Object.fromEntries(
+  [
+    [320, 568],
+    [375, 667],
+    [390, 844],
+    [430, 932],
+    [844, 390],
+    [932, 430],
+  ].flatMap(([w, h]) => [[`${w}x${h}`, phone(w!, h!)], ...(w! < h! ? [[`${w}x${h}kb`, phone(w!, h!, true)]] : [])]),
+)
+export const TABLETS: Record<string, Device> = Object.fromEntries(
+  [
+    [768, 1024],
+    [820, 1180],
+    [1024, 768],
+    [1180, 820],
+    [1366, 1024],
+  ].flatMap(([w, h]) => {
+    const pad: Device = { w: w!, h: h!, phone: false, tablet: true, safe: IPAD }
+    return [
+      [`${w}x${h}`, pad],
+      [`${w}x${h}kb`, { ...pad, kb: h! - 320 }], // the iPad's keyboard: 320
+    ]
+  }),
+)
+// The layers that cover the whole screen (position: fixed from the top edge): each pads the edges its box touches
+// (style.css's frame).
+export const FULL_SCREEN = [
+  '.app',
+  '.settings-screen',
+  '.pair-screen',
+  '.modal-bg',
+  '.lightbox',
+  '.ff-met',
+  '.ff-drawer',
+]
+// What covers a control under it, so that it does not count: a full-screen layer, a tablet's drawers and scrim, a
+// popover.
+const COVERS = [...FULL_SCREEN.slice(1), '.drawer-scrim', 'aside.right', '.l-open > .side', '.pop'].join()
+// What the app renders into document.body (factory-card's InBody): a server render has it inline. A Popover stays where
+// it is rendered (slash.tsx's), as in the app; Menu's portal is no fixture's.
+const PORTALED = '.ff-drawer'
+
 export async function layout(
   selectors: string[],
-  screens: Record<string, string>,
-  o = { w: 390, h: 844, phone: true },
+  screens: Record<string, string | ({ body: string } & Partial<Device>)>,
+  o: Device = { w: 390, h: 844, phone: true },
 ): Promise<Record<string, Frame>> {
   if (!CHROME) throw new Error('the layout tests need Chrome or Chromium: set CHROME to its binary')
-  // a phone frame's key ending in Kb: the keyboard up, 380 px of the 844 left (phone.tsx phoneDoc's html.kb and --vvh)
-  const frame = (body: string, kb = false) =>
-    `<!doctype html><html class="${o.phone ? 'phone' : ''}${kb ? ' kb" style="--vvh: 380px' : ''}" data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="${CSS}"></head><body><div id="root">${body}</div></body></html>`
+  const frame = (body: string, d: Device) => {
+    const cls = [d.phone && 'phone', d.tablet && 'tablet', d.tablet && d.w < WIDE && 'slim', d.kb && 'kb'] // as phoneDoc
+      .filter(Boolean)
+      .join(' ')
+    const vars = [
+      ...(d.kb ? [`--vvh: ${d.kb}px`] : []),
+      ...Object.entries(d.safe ?? {}).map(([s, v]) => `--safe-${s}: ${v}px`),
+    ].join('; ')
+    return `<!doctype html><html class="${cls}"${vars ? ` style="${vars}"` : ''} data-theme="dark"><head><meta charset="utf-8"><link rel="stylesheet" href="${CSS}"><style>*, ::before, ::after { animation: none !important; transition: none !important }</style></head><body><div id="root">${body}</div></body></html>`
+  }
   const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;')
   const page = `<!doctype html><html><body>${Object.entries(screens)
-    .map(
-      ([k, b]) =>
-        `<iframe data-k="${k}" width="${o.w}" height="${o.h}" srcdoc="${esc(frame(b, o.phone && k.endsWith('Kb')))}"></iframe>`,
-    )
+    .map(([k, s]) => {
+      const { body, ...d }: { body: string } & Device = typeof s === 'string' ? { ...o, body: s } : { ...o, ...s }
+      // a phone frame's key ending in Kb: the keyboard up, 380 px of the 844 left
+      if (d.phone && d.kb === undefined && k.endsWith('Kb')) d.kb = 380
+      return `<iframe data-k="${k}" width="${d.w}" height="${d.h}" srcdoc="${esc(frame(body, d))}"></iframe>`
+    })
     .join('')}<pre id="out"></pre>
-<script>addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(selectors)};
+<script>${frameOf}
+${place}
+${placePop}
+addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(selectors)}, over = ${JSON.stringify(COVERS)}, layers = ${JSON.stringify(FULL_SCREEN.join())}, screens = ${JSON.stringify(FULL_SCREEN.slice(1).join())};
+  const desc = (e) => e.tagName.toLowerCase() + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\\s+/)[0] : "")
+    + ' "' + (e.getAttribute("aria-label") || e.textContent || e.getAttribute("placeholder") || "").trim().slice(0, 24) + '"';
   for (const f of document.querySelectorAll("iframe")) { const d = f.contentDocument, w = d.defaultView, boxes = {};
+    for (const p of d.querySelectorAll(".pop")) { // a popover at its anchor (its parent's box), as menu.tsx places it
+      const a = p.parentElement.getBoundingClientRect();
+      if (p.dataset.stretch) p.style.width = a.width + "px";
+      placePop(p, a, p.dataset.side || "down", w); }
+    for (const e of d.querySelectorAll(${JSON.stringify(PORTALED)})) d.body.append(e); // in body, as the app portals them
+    const shown = (e) => e && e.getClientRects().length && w.getComputedStyle(e).visibility !== "hidden";
+    // seen: not made transparent or hidden (a layer so still takes the taps under it: an island)
+    const seen = (e) => { for (let p = e; p && p !== d.documentElement; p = p.parentElement) if (w.getComputedStyle(p).opacity === "0") return false; return w.getComputedStyle(e).visibility !== "hidden"; };
+    const bar = [d.querySelector(".tabbar"), d.querySelector(".statusbar")].find(shown);
+    const kb = d.documentElement.classList.contains("kb"), vvh = kb ? parseFloat(w.getComputedStyle(d.documentElement).getPropertyValue("--vvh")) : w.innerHeight;
+    const band = Math.min(bar ? bar.getBoundingClientRect().top : w.innerHeight, vvh);
+    const scrolls = (p) => /auto|scroll/.test(w.getComputedStyle(p).overflowX + w.getComputedStyle(p).overflowY);
+    const under = (at, e) => { let head = at, s;
+      while (head !== d.body && w.getComputedStyle(head).position !== "sticky") head = head.parentElement;
+      for (s = head.parentElement; s && s !== d.body && !scrolls(s); ) s = s.parentElement;
+      return head !== d.body && !!s && s !== d.body && s.contains(e) && !head.contains(e); };
+    const measure = () => [...d.querySelectorAll("button, a[href], input:not([type=hidden]), textarea, select, [role=button], [role=option], [role=tab], [role=menuitem], [role=menuitemradio], [role=radio], [role=switch]")].flatMap((e) => {
+      const r = e.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      if (!r.width || !r.height || w.getComputedStyle(e).visibility === "hidden") return [];
+      let [x0, y0, x1, y1] = [r.left, r.top, r.right, r.bottom]; // ponytail: a fixed control's clipping ancestors counted too; none in the screens measured
+      for (let p = e.parentElement; p && p !== d.body; p = p.parentElement) { const s = w.getComputedStyle(p);
+        if (s.overflowX === "visible" && s.overflowY === "visible") continue;
+        const q = p.getBoundingClientRect(), scroller = scrolls(p) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1);
+        if (cx < q.left || cx > q.right || cy < q.top || cy > q.bottom) // scrolled out; else clipped out, for good
+          return scroller ? [] : [{ name: desc(e), x: r.x, y: r.y, w: r.width, h: r.height, tw: r.width, th: r.height, bar: false, over: false, cover: "", clip: desc(p) }];
+        if (scroller) [x0, y0, x1, y1] = [Math.max(x0, q.left), Math.max(y0, q.top), Math.min(x1, q.right), Math.min(y1, q.bottom)]; } // what a scroller shows of it; a clip's cut stays out of reach
+      const at = d.elementFromPoint(cx, cy), own = at && (e.contains(at) || e.closest("label")?.contains(at)); // a label's own box taps its input
+      const layer = !own && at && seen(at) && at.closest(over);
+      // behind a screen or dialog on top of it; a full-screen layer's own control only behind another layer or a popover
+      const room = e.closest(screens);
+      if (layer && !layer.contains(e) && (!room || at.closest(screens + ", .pop"))) return [];
+      if (!own && at && under(at, e)) return []; // scrolled under its scroller's sticky head
+      const bar = !!e.closest(".tabbar, .statusbar"), mine = e.closest(layers); // a popover is no layer: it keeps above the band
+      const hit = e.closest("label")?.getBoundingClientRect() ?? r; // a label taps its input: its box the target
+      return [{ name: desc(e), x: x0, y: y0, w: x1 - x0, h: y1 - y0, tw: Math.max(r.width, hit.width), th: Math.max(r.height, hit.height), bar, over: bar || !!mine && mine.getBoundingClientRect().bottom > band + 0.5, cover: own ? "" : !at ? "nothing" : (seen(at) ? "" : "invisible ") + desc(at) }]; });
     for (const s of sel) boxes[s] = [...d.querySelectorAll(s)].map((e) => { const r = e.getBoundingClientRect(), c = w.getComputedStyle(e);
       return { x: r.x, y: r.y, w: r.width, h: r.height, sw: e.scrollWidth, cw: e.clientWidth, cols: c.gridTemplateColumns, gap: c.columnGap, display: c.display }; });
     // a scroller scrolling sideways, a code block's own aside
     const wide = [...d.querySelectorAll("body *")].filter((e) => e.scrollWidth > e.clientWidth + 1 && /auto|scroll/.test(w.getComputedStyle(e).overflowX) && !e.closest("pre, .md-code, textarea"))
-      .map((e) => e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/s+/).join(".") : ""));
-    out[f.dataset.k] = { iw: w.innerWidth, sw: d.documentElement.scrollWidth, wide, boxes }; }
+      .map((e) => e.tagName.toLowerCase() + (e.className && typeof e.className === "string" ? "." + e.className.trim().split(/\\s+/).join(".") : ""));
+    // every scroller at its start, then at its end
+    const scrollers = [...d.querySelectorAll("body *")].filter((e) => scrolls(e) && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1));
+    const at = (end) => (scrollers.forEach((e) => e.scrollTo(end ? e.scrollWidth : 0, end ? e.scrollHeight : 0)), measure());
+    const controls = [...at(false), ...at(true)];
+    const boxed = [...d.querySelectorAll(layers + ", .pop")].filter(shown).map((e) => { const r = e.getBoundingClientRect();
+      return { name: desc(e), top: r.top, bottom: r.bottom, under: e.matches(".app, .settings-screen, .pop") }; });
+    out[f.dataset.k] = { iw: w.innerWidth, ih: w.innerHeight, sw: d.documentElement.scrollWidth, wide, boxes, controls, band, banded: !!bar || vvh < w.innerHeight, edge: vvh, kb, layers: boxed }; }
   document.getElementById("out").textContent = JSON.stringify(out); });</script></body></html>`
   const dir = mkdtempSync(join(tmpdir(), 'dd-layout-'))
   try {
@@ -221,4 +370,39 @@ export function misfits(k: string, f: Frame): string[] {
     })
   }
   return out
+}
+// What a frame hides of its controls: what shows of one, at its scrollers' start or end, outside the safe frame (under the
+// notch, a side inset, the home bar, the band), one whose centre another element covers (an invisible layer too), and,
+// docked (the screen keeps a control at its bottom), a gap over the band past 24 px, and the home bar where the frame's
+// edge is the band: the inset counted twice.
+const TOUCH = 44 // style.css --touch: a finger's target
+export function unreachable(k: string, f: Frame, safe: Safe, docked = false): string[] {
+  const out: string[] = [],
+    r = Math.round
+  for (const c of f.controls) {
+    const bottom = c.over || f.band >= f.edge ? f.edge - (f.kb ? 0 : safe.b) : f.band, // a bar pads the home bar itself
+      at = `${k}: ${c.name}`
+    if (c.clip) {
+      out.push(`${at} clipped out by ${c.clip}`)
+      continue
+    }
+    if (c.y < safe.t - 0.5) out.push(`${at} under the notch (top ${r(c.y)} < ${safe.t})`)
+    if (c.y + c.h > bottom + 0.5) out.push(`${at} under the bottom band (bottom ${r(c.y + c.h)} > ${r(bottom)})`)
+    if (c.x < safe.l - 0.5) out.push(`${at} under the left inset (left ${r(c.x)} < ${safe.l})`)
+    if (c.x + c.w > f.iw - safe.r + 0.5)
+      out.push(`${at} under the right inset (right ${r(c.x + c.w)} > ${f.iw - safe.r})`)
+    if (c.cover) out.push(`${at} covered by ${c.cover}`)
+    if (c.tw < TOUCH - 0.5 || c.th < TOUCH - 0.5)
+      out.push(`${at} smaller than ${TOUCH}×${TOUCH} (${r(c.tw)}×${r(c.th)})`)
+  }
+  for (const l of f.layers) {
+    const limit = l.under ? f.band : f.edge
+    if (l.bottom > limit + 0.5)
+      out.push(`${k}: ${l.name} runs past ${l.under ? 'the band' : "the screen's edge"} (${r(l.bottom)} > ${r(limit)})`)
+  }
+  const main = f.controls.filter((c) => !c.bar && !c.clip),
+    most = 24 + (f.banded ? 0 : safe.b) // the screen's own gap (the composer's 17 px), and the home bar the band leaves
+  const gap = f.band - Math.max(...main.map((c) => c.y + c.h))
+  if (docked && main.length && gap > most) out.push(`${k}: ${r(gap)} px under its last control (> ${most})`)
+  return [...new Set(out)]
 }

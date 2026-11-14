@@ -4,6 +4,7 @@ import { links } from '../markdown.tsx'
 import { sysOpen } from '../menus/overlays.tsx'
 import { type Client, type Overlay, run, linkVia } from '../modals.tsx'
 import { openLinks } from '../models.tsx'
+import { focusComposer } from '../phone.tsx'
 // Links App opens: by Settings › Open links, else asked; the asks wait in turn, a login's close with its pty.
 import type { WsRow } from './use-workspace.ts'
 
@@ -12,12 +13,14 @@ export function useLinkAsks({
   view,
   overlay,
   input,
+  composing,
   wsRow,
 }: {
   client: Client
   view: string
   overlay: Overlay | null
   input: RefObject<HTMLTextAreaElement | null>
+  composing: boolean
   wsRow: WsRow | undefined
 }) {
   // A link, as Settings › Open links says, else asked. host: the one it can go through (a chat's link: the open
@@ -42,7 +45,7 @@ export function useLinkAsks({
         && document.activeElement === document.body
         && view === 'chat'
         && !overlay
-        && input.current?.focus()
+        && focusComposer(input.current, composing)
       ),
     [asks.length],
   )

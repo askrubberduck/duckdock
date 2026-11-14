@@ -25,7 +25,7 @@ import { Boundary, IconButton } from '../ui/ui.tsx'
 export type SidePaneModel = {
   client: Client
   panel: PanelTab
-  folded: boolean
+  rightOpen: boolean
   phone: boolean
   pane: 'list' | 'main' | 'side'
   tick: number
@@ -69,7 +69,7 @@ export const sidePane = (
   {
     client,
     panel,
-    folded,
+    rightOpen,
     phone,
     pane,
     tick,
@@ -117,7 +117,7 @@ export const sidePane = (
       ws={wsRow?.ws}
       tick={tick}
       inert={behind}
-      folded={folded}
+      open={rightOpen}
       head={
         phone && pane === 'side' && wsRow ? (
           <div className="bar phone-side-bar">

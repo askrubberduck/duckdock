@@ -5004,7 +5004,7 @@ html.phone .fac-stages-in.strip {
 .fac-insp {
   width: 420px;
   max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 110px);
+  max-height: calc(var(--frame-h) - 110px);
   overflow: auto;
   padding: 14px 16px;
   border-radius: var(--r-lg);
@@ -6153,12 +6153,11 @@ button.alias[aria-selected="true"] {
 .pair-screen {
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  min-height: 100%;
   max-width: 480px;
   margin: 0 auto;
   font-size: 15px;
-  padding: max(var(--sp-8), calc(env(safe-area-inset-top) + var(--sp-4))) max(var(--sp-4), env(safe-area-inset-right)) 0
-    max(var(--sp-4), env(safe-area-inset-left));
+  padding: var(--sp-8) var(--sp-4) 0;
 }
 .pair-screen main {
   flex: 1;
@@ -6257,7 +6256,7 @@ button.alias[aria-selected="true"] {
 .pair-dock {
   display: grid;
   gap: var(--sp-2);
-  padding: var(--sp-4) 0 max(var(--sp-4), env(safe-area-inset-bottom));
+  padding: var(--sp-4) 0;
   text-align: center;
 }
 .pair-dock button {
@@ -6265,25 +6264,10 @@ button.alias[aria-selected="true"] {
   width: 100%;
   justify-content: center;
 }
-/* the keyboard up: the screen is what it leaves (phone.tsx phoneDoc), the dock on top of it */
-html.phone .pair-screen {
-  position: fixed;
-  top: var(--vvt, 0px);
-  left: 0;
-  right: 0;
-  bottom: 0;
-  min-height: 0;
-}
-html.phone.kb .pair-screen {
-  bottom: auto;
-  height: var(--vvh, 100dvh);
-}
+/* the phone: the screen a layer of the frame (below), the dock at its bottom, the rest scrolling above it */
 html.phone .pair-screen main {
   min-height: 0;
   overflow-y: auto;
-} /* the dock stays at the bottom, the rest scrolls above it */
-html.phone.kb .pair-screen {
-  padding-top: max(var(--sp-4), env(safe-area-inset-top));
 }
 html.phone.kb .pair-hero .logo {
   display: none;
@@ -6347,6 +6331,185 @@ html.phone.kb .pair-hero .logo {
   color: var(--fg-muted);
 }
 
+/* The frame: the one owner of the safe area and the viewport. env() is read here only, into --safe-*; a layout test
+   stands a notch in by setting those on <html>. A surface pads exactly the edges its box touches, in every form it
+   takes; what it holds adds no inset. --inset-b: the bottom inset applied, none while the keyboard covers the home bar.
+   --band: the bottom band's height (the phone's tab bar, the tablet's status bar), 0 under the keyboard. A layer's box runs from the visual
+   viewport's top (--vvt) to the band, or to the screen's bottom when it covers the band; with the keyboard up it is the
+   visual viewport's height (--vvh) instead: iOS 26 standalone's visual viewport stops short of the bottom edge, so only
+   html.kb sizes to it (phone.tsx phoneDoc). The desktop matches none of it but :root, and its insets are 0. */
+:root {
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --inset-b: var(--safe-b);
+  --frame-h: 100dvh; /* a popover's cap: the screen's height, not its (transformed) ancestor's */
+}
+html.kb {
+  --inset-b: 0px;
+  --frame-h: var(--vvh, 100dvh);
+}
+html.phone {
+  --band: calc(56px + var(--inset-b));
+}
+html.tablet {
+  --band: calc(var(--touch) + var(--inset-b));
+  --bar-t: 52px; /* the main bar: the right drawer hangs under it */
+}
+html:is(.phone, .tablet).kb {
+  --band: 0px;
+}
+/* under the band: the tab bar or the status bar stays below */
+html:is(.phone, .tablet) :is(.app, .settings-screen) {
+  position: fixed;
+  top: var(--vvt, 0px);
+  left: 0;
+  right: 0;
+  bottom: var(--band);
+  height: auto;
+  padding: var(--safe-t) var(--safe-r) 0 var(--safe-l);
+}
+/* over the band, from the top to the screen's bottom */
+html:is(.phone, .tablet) :is(.pair-screen, .modal-bg, .lightbox, .ff-drawer) {
+  position: fixed;
+  top: var(--vvt, 0px);
+  bottom: 0;
+}
+@media (max-width: 1100px) {
+  html:is(.phone, .tablet) .ff-met {
+    position: fixed;
+    top: var(--vvt, 0px);
+    bottom: 0;
+    padding: var(--safe-t) var(--safe-r) var(--inset-b) 0;
+  }
+}
+html:is(.phone, .tablet).kb :is(.app, .settings-screen, .pair-screen, .modal-bg, .lightbox, .ff-drawer) {
+  bottom: auto;
+  height: var(--vvh, 100dvh);
+}
+@media (max-width: 1100px) {
+  html:is(.phone, .tablet).kb .ff-met {
+    bottom: auto;
+    height: var(--vvh, 100dvh);
+  }
+}
+/* the pairing screen: the whole screen, its column centred */
+html:is(.phone, .tablet) .pair-screen {
+  left: 0;
+  right: 0;
+  min-height: 0;
+  max-width: none;
+  padding: max(var(--sp-8), calc(var(--safe-t) + var(--sp-4))) max(var(--sp-4), var(--safe-r)) var(--inset-b)
+    max(var(--sp-4), var(--safe-l));
+}
+html:is(.phone, .tablet).kb .pair-screen {
+  padding-top: max(var(--sp-4), var(--safe-t));
+}
+html:is(.phone, .tablet) .pair-screen > * {
+  width: 100%;
+  max-width: 448px;
+  margin-inline: auto;
+}
+/* a drawer at the right: top, right and bottom; across the screen, the left too */
+html:is(.phone, .tablet) .ff-drawer {
+  padding: var(--safe-t) var(--safe-r) var(--inset-b) 0;
+}
+/* above 1100 px the numbers stay a popover: under the main bar, above the status bar */
+@media (min-width: 1101px) {
+  html.tablet .ff-met {
+    top: calc(var(--vvt, 0px) + var(--safe-t) + var(--bar-t) + var(--sp-1));
+    max-height: calc(var(--frame-h) - var(--safe-t) - var(--bar-t) - var(--band) - 2 * var(--sp-1));
+  }
+}
+/* the frame a popover keeps inside (menu.tsx frameOf reads this box): from the notch to the band, or to the bottom
+   inset where there is none; with the keyboard up, what it leaves */
+.frame-probe {
+  position: fixed;
+  visibility: hidden;
+  pointer-events: none;
+  top: calc(var(--vvt, 0px) + var(--safe-t));
+  right: var(--safe-r);
+  bottom: max(var(--band, 0px), var(--inset-b));
+  left: var(--safe-l);
+}
+html.kb .frame-probe {
+  bottom: auto;
+  height: calc(var(--vvh, 100dvh) - var(--safe-t));
+}
+/* the tablet's drawers, in the columns box (.app) between the notch and the status bar: each pads its side edge only.
+   The left one from the top, the right one under the main bar. */
+html.tablet.slim .app > .side {
+  position: absolute;
+  top: var(--safe-t);
+  bottom: 0;
+  left: 0;
+  padding-left: var(--safe-l);
+}
+html.tablet .app > aside.right {
+  position: absolute;
+  top: calc(var(--safe-t) + var(--bar-t));
+  bottom: 0;
+  right: 0;
+  padding-right: var(--safe-r);
+}
+html.tablet .drawer-scrim {
+  position: absolute;
+  inset: var(--safe-t) 0 0;
+}
+@media (max-width: 600px) {
+  html.phone :is(.ff-drawer, .ff-met) {
+    padding-left: var(--safe-l);
+  }
+}
+/* a dialog: the scrim holds no inset; its sheet hangs from the top edge, padding it and the sides, and ends a step above
+   the bottom inset (the palette's list fills that height) */
+html.phone .modal-bg {
+  padding: 0;
+}
+html.phone .modal {
+  max-height: calc(100% - var(--sp-4) - var(--inset-b));
+  padding-top: max(var(--sp-4), var(--safe-t));
+  padding-left: max(var(--sp-4), var(--safe-l));
+  padding-right: max(var(--sp-4), var(--safe-r));
+}
+html.phone .modal.palette {
+  height: calc(100% - var(--sp-4) - var(--inset-b));
+}
+/* a tablet's: centred, at no edge, so it pads none; the scrim's top clears the notch */
+html.tablet .modal-bg {
+  padding-top: max(12vh, var(--safe-t));
+}
+html.tablet .modal {
+  max-height: min(70vh, calc(100% - var(--sp-6)));
+}
+/* the band: the tab bar, its height the reserve (its 1 px top border inside), the home bar and the sides inside it */
+html.phone .tabbar {
+  height: var(--band);
+  padding: 0 var(--safe-r) var(--inset-b) var(--safe-l);
+}
+html.tablet .statusbar {
+  height: var(--band);
+  padding: 0 max(var(--sp-2), var(--safe-r)) var(--inset-b) max(var(--sp-2), var(--safe-l));
+}
+/* not layers: the toasts under the notch, as tall as the frame and scrolling; the composer up to 40% of the screen */
+html:is(.phone, .tablet) .toasts {
+  top: calc(var(--vvt, 0px) + var(--safe-t) + var(--sp-1));
+  right: max(var(--sp-2), var(--safe-r));
+  max-height: calc(100% - var(--vvt, 0px) - var(--safe-t) - var(--band) - 2 * var(--sp-1));
+  overflow-y: auto;
+}
+html.phone .toasts {
+  left: max(var(--sp-2), var(--safe-l));
+}
+html:is(.phone, .tablet).kb .toasts {
+  max-height: calc(var(--vvh, 100dvh) - var(--safe-t) - 2 * var(--sp-1));
+}
+html.phone .composer textarea {
+  max-height: calc(var(--vvh, 100dvh) * 0.4);
+}
+/* The frame ends */
+
 /* The phone (DD-50, phone.tsx; the design's mobile-*.html), html.phone (phone.tsx QUERY: narrow, or a touch screen on
    its side): one column at a time, the bottom tab bar, the phone's type (inputs 16 px: Safari does not zoom) and 44 px
    touch targets. The desktop never matches. */
@@ -6360,7 +6523,6 @@ html.phone {
   --text-sm: 15px;
   --text-md: 16px;
   --touch: 44px;
-  --tabbar-h: calc(56px + env(safe-area-inset-bottom));
 }
 html.phone,
 html.phone body {
@@ -6369,31 +6531,22 @@ html.phone body {
   inset: 0;
   overflow: hidden;
 } /* phone.tsx phoneDoc: the document never scrolls */
-html.phone textarea,
-html.phone input,
-html.phone select {
+html:is(.phone, .tablet) textarea,
+html:is(.phone, .tablet) input,
+html:is(.phone, .tablet) select {
   font-size: 16px !important;
-}
-/* the screen's bottom edge while the keyboard is down: iOS 26 standalone's visual viewport stops short of it. html.kb: the
-   keyboard is up, the tab bar under it, the page sized to --vvh (phone.tsx phoneDoc), what the keyboard leaves */
-html.phone .app {
-  position: fixed;
-  top: var(--vvt, 0px);
-  left: 0;
-  right: 0;
-  bottom: var(--tabbar-h);
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
-}
-html.phone.kb {
-  --tabbar-h: 0px;
-}
-html.phone.kb :is(.app, .settings-screen) {
-  bottom: auto;
-  height: var(--vvh, 100dvh);
 }
 html.phone .chat {
   mask-image: none;
 } /* no bar over the text to fade under */
+/* a short screen (the keyboard up, on its side): the approval scrolls in what the composer leaves, the chat gives way */
+html.phone .ask.strip {
+  flex-shrink: 1;
+}
+html.phone.kb .chat-wrap {
+  min-height: 0;
+  overflow: hidden;
+}
 html.phone.kb .tabbar {
   display: none;
 }
@@ -6462,34 +6615,47 @@ html.phone .term-keys {
 }
 html.phone .term-keys button {
   flex: none;
-  min-width: 44px;
-  min-height: 36px;
-  height: 36px;
   font: 12px var(--font-mono);
 }
 html.phone .term-keys button[aria-pressed="true"] {
   background: var(--fg);
   color: var(--bg);
 }
-html.phone .app.phone button,
-html.phone .app.phone .row,
-html.phone .app.phone .tab {
-  min-height: var(--touch);
+/* a touch screen's targets (a tablet's too): every control at least 44 × 44, its rows 44 tall; a floor no component's
+   own size goes under. A switch keeps its shape: its label (the row) is its target. */
+html:is(.phone, .tablet)
+  :is(
+    button,
+    a[href],
+    select,
+    textarea,
+    input:not([type="hidden"], .switch),
+    [role="button"],
+    [role="option"],
+    [role="tab"]
+  ),
+html:is(.phone, .tablet) :is([role="menuitem"], [role="menuitemradio"], [role="radio"], [role="switch"]),
+html:is(.phone, .tablet) .app :is(.row, .tab) {
+  min-width: var(--touch) !important;
+  min-height: var(--touch) !important;
 }
-html.phone .app.phone .main > .bar {
+/* the main bar one row (a tablet's too): the tabs take what the actions leave */
+html.phone .app.phone .main > .bar,
+html.tablet .main > .bar {
   flex-wrap: nowrap;
 }
-html.phone .app.phone .main > .bar > .tabrow {
+html.phone .app.phone .main > .bar > .tabrow,
+html.tablet .main > .bar > .tabrow {
   order: 0;
   flex: 1;
   min-width: 0;
   margin: 0;
   padding: 0;
 }
-html.phone .main > .bar > .crumb {
+html:is(.phone, .tablet) .main > .bar > .crumb {
   display: none;
 } /* its name is in the ⋯ beside it */
-html.phone .main > .bar > :is(.ws-menu, .acts) {
+html:is(.phone, .tablet) .main > .bar > :is(.ws-menu, .acts) {
   order: 1;
   flex: none;
 }
@@ -6501,26 +6667,15 @@ html.phone .run-strip > .run-line:not(:first-child),
 html.phone button.run-line > .dim {
   display: none;
 }
-html.phone .app.phone button.run-line,
-html.phone .app.phone .todo-strip > button {
-  min-height: 36px;
-}
 html.phone .todo-strip {
   width: calc(100% - 2 * var(--sp-3));
 }
 html.phone .todo-strip .todos {
   max-height: 30vh;
 }
-/* the composer: one line, growing to 40% of the screen; Send and Stop full targets; no key hints */
+/* the composer: one line, growing to 40% of the screen (the frame); Send and Stop full targets; no key hints */
 html.phone .composer {
   padding: var(--sp-1) var(--sp-2) var(--sp-2);
-}
-html.phone .composer textarea {
-  max-height: calc(var(--vvh, 100dvh) * 0.4);
-}
-html.phone .composer .box-row > button.icon-only {
-  min-width: var(--touch);
-  min-height: var(--touch);
 }
 html.phone .composer .box-row .hint:not(.shell-hint) {
   display: none;
@@ -6538,8 +6693,6 @@ html.phone .tabbar {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  height: var(--tabbar-h);
-  padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   border-top: 1px solid var(--border);
   background: var(--surface-1);
 }
@@ -6549,7 +6702,6 @@ html.phone .tabbar button {
   place-items: center;
   align-content: center;
   gap: 3px;
-  height: 56px;
   border: 0;
   border-radius: 0;
   background: none;
@@ -6574,54 +6726,50 @@ html.phone .tabbar .badge {
   background: var(--accent);
   color: var(--accent-fg);
 }
-html.phone .settings-screen {
+html:is(.phone, .tablet.slim) .settings-screen {
   flex-direction: column;
-  top: var(--vvt, 0px);
-  bottom: var(--tabbar-h);
-  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
 }
 /* settings: the nav a row of chips over the page; a setting's label and description over its control */
-html.phone .settings-nav {
+html:is(.phone, .tablet.slim) .settings-nav {
   width: auto;
   flex-direction: row;
   align-items: center;
   gap: 6px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: max(var(--sp-2), env(safe-area-inset-top)) var(--sp-3) var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
   border-right: 0;
   border-bottom: 1px solid var(--border);
   scrollbar-width: none;
 }
-html.phone .settings-main {
+html:is(.phone, .tablet.slim) .settings-main {
   min-height: 0;
 }
-html.phone .settings-nav .settings-search {
+html:is(.phone, .tablet.slim) .settings-nav .settings-search {
   flex: none;
   width: 140px;
   margin: 0;
 }
-html.phone .settings-nav .found {
+html:is(.phone, .tablet.slim) .settings-nav .found {
   display: contents;
 }
-html.phone .settings-nav .nav-group {
+html:is(.phone, .tablet.slim) .settings-nav .nav-group {
   display: none;
 }
-html.phone .settings-nav button:not(.x) {
+html:is(.phone, .tablet.slim) .settings-nav button:not(.x) {
   flex: none;
   width: auto;
-  min-height: 36px;
   padding: 0 14px;
   border: 1px solid var(--border);
   border-radius: var(--r-full);
   background: var(--surface-2);
 }
-html.phone .settings-nav .nav-item.on {
+html:is(.phone, .tablet.slim) .settings-nav .nav-item.on {
   background: var(--fg);
   color: var(--bg);
   border-color: var(--fg);
 }
-html.phone .settings-nav .nav-item.sub {
+html:is(.phone, .tablet.slim) .settings-nav .nav-item.sub {
   padding-left: 14px;
 }
 html.phone .settings .card.row,
@@ -6637,42 +6785,26 @@ html.phone .settings .card.row > :last-child {
 html.phone .pop {
   max-width: calc(100vw - 16px);
 }
-html.phone .mi {
-  min-height: var(--touch);
-}
 html.phone .mi kbd {
   display: none;
-}
-html.phone .modal-bg {
-  padding: 0;
-  top: var(--vvt, 0px);
-  bottom: auto;
-  height: var(--vvh, 100dvh);
 }
 html.phone .modal {
   width: 100% !important;
   max-width: none;
-  max-height: calc(var(--vvh, 100dvh) - var(--sp-4));
   border-radius: 0 0 var(--r-lg) var(--r-lg);
-  padding-top: max(var(--sp-4), env(safe-area-inset-top));
-  padding-left: max(var(--sp-4), env(safe-area-inset-left));
-  padding-right: max(var(--sp-4), env(safe-area-inset-right));
-}
-html.phone .modal.palette {
-  height: calc(var(--vvh, 100dvh) - var(--sp-4));
 }
 /* the sidebar: no hover, so a row's ⋯ always there (pin and archive are in it), the hover-only buttons too */
-html.phone .ws-acts {
+html:is(.phone, .tablet) .ws-acts {
   position: static;
   visibility: visible;
   padding: 0;
   background: none;
 }
-html.phone .ws-acts::before,
-html.phone .ws-acts > :not(:last-child) {
+html:is(.phone, .tablet) .ws-acts::before,
+html:is(.phone, .tablet) .ws-acts > :not(:last-child) {
   display: none;
 }
-html.phone .reveal {
+html:is(.phone, .tablet) .reveal {
   visibility: visible;
 }
 /* Work: the chips pick the one column shown; a card is a full-width row */
@@ -6683,7 +6815,7 @@ html.phone .work .board {
 html.phone .work .col {
   min-width: 0;
 }
-html.phone .wcard .reveal {
+html:is(.phone, .tablet) .wcard .reveal {
   visibility: visible;
 } /* no hover on touch: the card's ⋯ always shows */
 html.phone .work-filters input {
@@ -6702,8 +6834,6 @@ html.phone .work-chips::-webkit-scrollbar {
 }
 html.phone .work-chips .chip {
   flex: none;
-  height: 36px;
-  min-height: 36px;
   padding: 0 14px;
   border: 1px solid var(--border);
   background: var(--surface-2);
@@ -6736,6 +6866,17 @@ html.phone .work-chips .chip.need[aria-pressed="true"]:hover {
 
 /* the line's cards: one column, its meta over its stations */
 
+/* the factory's head, YOU strip and floor scroll as one (a tablet's too): on a short screen the head shrank and ran under
+   the strip */
+html:is(.phone, .tablet) .ff {
+  overflow-y: auto;
+}
+html:is(.phone, .tablet) .ff > * {
+  flex-shrink: 0;
+}
+html:is(.phone, .tablet) .ff > .fac-body {
+  flex: 1 0 auto;
+}
 html.phone .factory .fac-acts,
 html.phone .work .needs {
   flex-wrap: wrap;
@@ -6775,11 +6916,68 @@ html.phone .ask-foot .actions > .primary {
 html.phone .work .needs .w {
   min-width: 0;
 }
-html.phone .toasts {
-  top: calc(env(safe-area-inset-top) + var(--sp-1));
-  left: max(var(--sp-2), env(safe-area-inset-left));
-  right: max(var(--sp-2), env(safe-area-inset-right));
+/* The tablet (phone.tsx: a touch screen that is no phone; the design's tablet.html): the desktop's columns with 44 px
+   targets. At WIDE and over the sidebar is a 300 px column for good; narrower (html.slim) a left drawer over a scrim.
+   The right column is a right drawer under the main bar, no scrim. One drawer at a time (hooks/use-drawers.ts); the
+   frame above places them. */
+html.tablet {
+  --touch: 44px;
 }
+html.tablet .app .row.ws {
+  min-height: 52px;
+}
+html.tablet :is(.resizer, .statusbar .hints) {
+  display: none !important;
+}
+html.tablet.kb .statusbar {
+  display: none;
+}
+html.tablet .main > .bar {
+  height: var(--bar-t);
+  padding-block: 0;
+}
+html.tablet:not(.slim) .side-toggle {
+  display: none;
+}
+html.tablet .app > .side {
+  flex: none;
+  width: 300px !important;
+  max-width: none;
+}
+/* the drawers under every full-screen layer (settings, a board: --z-screen and up), over the columns' own content */
+html.tablet.slim .app > .side {
+  z-index: calc(var(--z-screen) - 1);
+  width: min(320px, 85vw) !important;
+  transform: translateX(-100%);
+  visibility: hidden;
+  transition:
+    transform var(--dur) var(--ease),
+    visibility var(--dur);
+}
+html.tablet.slim .app.l-open > .side {
+  transform: none;
+  visibility: visible;
+  box-shadow: var(--shadow-dialog);
+}
+html.tablet .drawer-scrim {
+  z-index: calc(var(--z-screen) - 2);
+  background: var(--overlay);
+}
+html.tablet .app > aside.right {
+  z-index: calc(var(--z-screen) - 2);
+  width: min(480px, 60vw) !important;
+  max-width: none;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+  box-shadow: var(--shadow-dialog);
+}
+html.tablet:not(.slim) .settings-nav {
+  width: 300px;
+}
+html.tablet .modal {
+  width: min(560px, calc(100vw - 48px)) !important;
+}
+
 /* Settings › Hub and host › MCP servers (settings-hub.tsx, settings-host-mcp.tsx) */
 .mcp-row code {
   overflow: hidden;
@@ -7686,7 +7884,7 @@ details.more[open] summary::after {
   z-index: var(--z-pop);
   width: 780px;
   max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 108px);
+  max-height: calc(var(--frame-h) - 108px);
   display: flex;
   flex-direction: column;
   overflow: hidden;

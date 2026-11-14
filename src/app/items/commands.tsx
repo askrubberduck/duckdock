@@ -45,8 +45,9 @@ export type CommandItemsActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   setRenaming: Dispatch<SetStateAction<string | null>>
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
-  setUnfold: Dispatch<SetStateAction<boolean>>
+  unfoldSide: () => void
   toggleSide: () => void
+  toggleLeft: () => void
   setPlan: Dispatch<SetStateAction<PlanPick>>
   chatPlan: (on: boolean) => Promise<unknown> | undefined
   archiveWs: WorkspaceActs['archiveWs']
@@ -97,8 +98,9 @@ export const commandItems = (
     setOverlay,
     setRenaming,
     setCtx,
-    setUnfold,
+    unfoldSide,
     toggleSide,
+    toggleLeft,
     setPlan,
     chatPlan,
     archiveWs,
@@ -206,7 +208,7 @@ export const commandItems = (
       off: !wsRow,
       keywords: 'diff review all changes',
     },
-    { id: 'sidebar', key: 'b', label: t('bar.left'), run: () => setPrefs({ leftOpen: !prefs().leftOpen }), off: phone },
+    { id: 'sidebar', key: 'b', label: t('bar.left'), run: toggleLeft, off: phone },
     { id: 'panel', key: 'd', label: t('bar.side'), run: toggleSide, off: !wsRow },
     {
       id: 'dock',
@@ -215,7 +217,7 @@ export const commandItems = (
       run: () =>
         rightOpen
           ? setPrefs({ dockMin: !prefs().dockMin })
-          : (setUnfold(true), setPrefs({ sideOpen: true, dockMin: false })),
+          : (unfoldSide(), setPrefs({ sideOpen: true, dockMin: false })),
       off: !wsRow,
       keywords: 'terminal setup run scripts fold',
     },

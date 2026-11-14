@@ -73,6 +73,7 @@ async function mount(at: DockWs) {
           host="local"
           ws={ws(w1)}
           tick={0}
+          open={prefs().sideOpen} // main.tsx's rightOpen on a wide desktop
           panel={panel}
         />,
       ),
