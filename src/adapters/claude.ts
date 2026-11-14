@@ -838,12 +838,18 @@ export const claude: AdapterFactory = async (opts) => {
       )
     }),
   })
+  // The CLI runs its auto classifier in a plan entered from default, none in one entered from bypass (every write
+  // tool asks): a bypass chat steps through default. Plan mode's exit returns to bypass (canUseTool's setMode).
+  const enterPlan = async () => {
+    if (opts.permission === 'bypass') await q.setPermissionMode('default')
+    await q.setPermissionMode('plan')
+  }
   // A resumed session runs as the agent its transcript last saved unless told otherwise: none set is cleared. A plan
   // chat enters plan from its work mode (claudeOptions).
   start(
     Promise.all([
       opts.resume && !opts.options?.agent && q.applyFlagSettings({ agent: null }).catch(() => {}),
-      opts.plan && q.setPermissionMode('plan'),
+      opts.plan && enterPlan(),
     ]),
   )
   let plan = !!opts.plan // the mode as the CLI last said, or configure set it
@@ -985,7 +991,7 @@ export const claude: AdapterFactory = async (opts) => {
     },
     // null clears the flag layer's effort: back to the model's default.
     async configure(c) {
-      if (!!c.plan !== plan) await q.setPermissionMode(c.plan ? 'plan' : workMode(opts.permission))
+      if (!!c.plan !== plan) await (c.plan ? enterPlan() : q.setPermissionMode(workMode(opts.permission)))
       plan = !!c.plan
       await q.setModel(c.model)
       await q.applyFlagSettings({
