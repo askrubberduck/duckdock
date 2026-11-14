@@ -78,21 +78,31 @@ test('2: a document blocker delivered holds its dependent; accepted, it starts',
 }, 30_000)
 
 // A dropped blocker's why: factory-policy.test.ts's blockerWhy.
-test('3: a blocker closed sends its dependent to the human, with why; its ticket done, the dependent goes', async () => {
-  const { c, p, enqueue, reach, left, cleared, tk } = await rig()
-  await enqueue('ENG-1')
-  await enqueue('ENG-2', ['ENG-1'])
-  await reach('ENG-1', 'pr')
-  prIs({ state: 'CLOSED', mergeCommit: null })
-  await reach('ENG-1', 'closed')
-  expect((await reach('ENG-2', 'waiting-human')).reason).toBe(
-    'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker, then queue this again',
-  )
-  tk.put('ENG-2', 'x', { blockedBy: [{ key: 'ENG-1', category: 'done', state: 'Done' }] }) // done by hand in the tracker
-  await c.call('factory.resolve', { project: p.id, key: 'ENG-2', to: 'queued' })
-  await left('ENG-2')
-  await cleared('ENG-2', 'ENG-1')
-}, 30_000)
+// A blocker closed parks its dependent; the tracker fixed (done, or the link gone), it goes back by itself.
+for (const [n, fix, what] of [
+  ['3', 'its ticket done', 'ENG-1'],
+  ['3b', 'the link gone', 'none left'],
+] as const)
+  test(`${n}: a blocker closed sends its dependent to the human, with why; ${fix}, the dependent goes by itself`, async () => {
+    const { enqueue, reach, list, tk } = await rig()
+    await enqueue('ENG-1')
+    await enqueue('ENG-2', ['ENG-1'])
+    await reach('ENG-1', 'pr')
+    prIs({ state: 'CLOSED', mergeCommit: null })
+    await reach('ENG-1', 'closed')
+    expect((await reach('ENG-2', 'waiting-human')).reason).toBe(
+      'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker; it goes on by itself then',
+    )
+    tk.put('ENG-2', 'x', n === '3' ? { blockedBy: [{ key: 'ENG-1', category: 'done', state: 'Done' }] } : {})
+    const logged = (reason: string) =>
+      until(
+        async () => (await list()).log.some((x) => x.key === 'ENG-2' && x.reason === reason) || null,
+        10_000,
+        reason,
+      )
+    await logged(`blockers cleared (${n === '3' ? 'ENG-1' : 'none'}): back in the queue`)
+    await logged(`blockers cleared: ${what}`)
+  }, 30_000)
 
 test('4: a ticket off the line: open, it waits; its own ticket unreadable, it waits; the link gone, done or canceled, it starts', async () => {
   const { enqueue, why, left, cleared, item, tk } = await rig('hang')

@@ -488,17 +488,22 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           why.set(k, `${b.state}, not in origin/${base}`)
       }
     }
-    const now = get(r.project, r.key)
+    let now = get(r.project, r.key)
+    const parked = now?.state === 'waiting-human' && whyOf(now.why)?.code === 'blockerDead'
     if (
       cx.down
       || !now
       || now.run !== r.run
-      || now.state !== 'queued'
+      || (now.state !== 'queued' && !parked)
       || !now.blocked
       || now.blocked_by !== r.blocked_by
     )
       return
-    if (dead) return park(now, dead)
+    if (dead) return parked ? undefined : park(now, dead)
+    // Parked for a dead blocker that is not dead any more (done or unlinked in the tracker, back on the line): queued
+    // again by itself, still blocked; what follows clears it or says what it waits for.
+    if (parked)
+      (move(now, 'queued', because('blockerBack', { keys: keys.join(', ') || 'none' })), (now = must(r.project, r.key)))
     try {
       mods().cycleOf(r.project, r.key, keys)
     } catch (e) {
@@ -764,7 +769,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           if (SYNCED.includes(r.state)) once(`sync\n${runKey(r)}`, () => mods().sync(r))
     const fetched: Fetched = new Map(),
       heads = new Map<string, Promise<string>>() // a project's origin, once a poll
-    for (const r of store.queuedBlocked()) once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched))
+    for (const r of [...store.queuedBlocked(), ...store.deadBlocked()])
+      once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched))
     // A held window follows heldDays as it is now: its end moves by the change (held_days: the length it has).
     store.reholdAll(heldDaysOf)
     for (const r of store.held()) once(runKey(r), () => held(r, heads, fetched))

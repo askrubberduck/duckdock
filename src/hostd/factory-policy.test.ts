@@ -696,10 +696,10 @@ describe('the gate read', () => {
     for (const s of ['closed', 'dropped', 'escaped'] as const) expect(blockerWhy('ENG-1', b(s))).toBe('ticket')
     const dead = (w: ReturnType<typeof blockerWhy>) => (w && typeof w === 'object' && 'dead' in w ? whyText(w.dead) : w)
     expect(dead(blockerWhy('ENG-1', b('closed'), 'Todo in the tracker'))).toBe(
-      'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker, then queue this again',
+      'blocker ENG-1 closed: mark ENG-1 done or drop the link in the tracker; it goes on by itself then',
     )
     expect(dead(blockerWhy('ENG-2', b('dropped'), 'Todo in the tracker'))).toBe(
-      'blocker ENG-2 dropped: mark ENG-2 done or drop the link in the tracker, then queue this again',
+      'blocker ENG-2 dropped: mark ENG-2 done or drop the link in the tracker; it goes on by itself then',
     )
     expect(blockerWhy('ENG-2', b('dropped'), null)).toBeNull()
     expect(blockerWhy('ENG-2', b('dropped'), 'tracker: linear: 503')).toEqual({ wait: 'tracker: linear: 503' })
