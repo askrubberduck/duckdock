@@ -24,6 +24,7 @@ import {
   ENDS,
   factoryOf,
   FACTORY_DEFAULTS as DEFAULTS,
+  type Account,
   type AgentConfig,
   type AgentKind,
   type AgentUsage,
@@ -136,6 +137,7 @@ export type Ctx = Deps & {
   tick(): void
   held(): Record<ProjectId, number>
   next(): FactoryNext
+  accountOf(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account>
   again(r: ItemRow): void
   view(r: ItemRow): FactoryItem
   bySession(id: string): ItemRow | null

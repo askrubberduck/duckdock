@@ -365,6 +365,7 @@ export const hostSettings = table({
   // Roles for every project's line; a project role of the same name merges over the host's.
   roles,
   mcp: z.record(mcpName, mcpServer, TABLE), // project MCP servers, by name
+  hub: upTo(200), // the hub this host joined (hub.join; hub.leave removes it): it places this host's factory tickets
   // the TypeSafe the factory's typesafe gates call (GateConfig); default TYPESAFE_MODEL, TYPESAFE_URL
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),

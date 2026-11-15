@@ -1081,6 +1081,8 @@ export const OFF_LINE: readonly FactoryState[] = [
 ]
 export const ENDS: readonly FactoryState[] = ['kept', 'escaped', 'closed', 'dropped', 'accepted', 'applied', 'already']
 export const GATE: readonly FactoryState[] = ['proposed', 'deferred'] // at the gate: no wip place, never starts
+// Not started: kept as the tracker has it (sync), and what a hub may move (factory.release).
+export const SYNCED: readonly FactoryState[] = ['proposed', 'deferred', 'queued']
 export const RUNNING: readonly FactoryState[] = ['working', 'claimed', 'reviewing']
 // A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose.
 export const LIVE: readonly FactoryState[] = ['working', 'claimed', 'reviewing', 'pr', 'waiting-human']
@@ -1194,6 +1196,51 @@ export const otherAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].anthropi
 // A provider (agent + account, key "agent:account") out for the whole host after an outage: its items wait till a
 // probe or the human (factory.providerResume) brings it back. until: the next probe (a backoff, or
 // the full usage window's reset); account: the account's id; waits: its outages and failed probes in a row.
+// A member's room (factory.room), as its hub reads it each tick: by git project with an origin (originKey). wip: the
+// cap (host: null none); held: the wip places held now (factory.list slots); queued: those waiting for one; keys: the
+// line's (not off it, the gate's too); builder: the project's builder agent and its account as resolved (null: no
+// working one); out: the host's providers out. hub: the hub this host joined (null none).
+export interface FactoryRoom {
+  hub: string | null
+  wip: number | null
+  held: number
+  queued: number
+  out: { agent: AgentKind; account: string }[]
+  projects: RoomProject[]
+}
+export interface RoomProject {
+  project: ProjectId
+  origin: string
+  factory: boolean
+  intake: string | null
+  wip: number
+  held: number
+  queued: number
+  halted: boolean
+  keys: string[]
+  builder: { agent: AgentKind; account: string | null }
+}
+// A hub's claim on a ticket of an origin (hub_claims): pending (no host yet, or the human's host not eligible yet),
+// placing (its factory.enqueue sent with rid, sent again till answered), placed (on host's line), released (taken
+// off its source by hub.move, to be placed on host). why: what a pending one waits for.
+export type HubClaimState = 'pending' | 'placing' | 'placed' | 'released'
+export interface HubClaim {
+  origin: string
+  key: string
+  host: string | null
+  state: HubClaimState
+  rid: string | null
+  at: number
+  why: string | null
+}
+// hub.lines: the claims, the members' rooms (online: on line with a report under 60 s; at: its time), and conflicts,
+// keys on two or more members' lines.
+export interface HubLines {
+  claims: HubClaim[]
+  rooms: (FactoryRoom & { host: string; online: boolean; at: number })[]
+  conflicts: { origin: string; key: string; hosts: string[] }[]
+}
+
 export interface ProviderOut {
   key: string
   agent: AgentKind
@@ -1539,6 +1586,7 @@ export const FACTORY_WHY = {
   blockerBack: ['keys'],
   cycle: ['text'],
   outside: ['how'],
+  moved: ['to'],
   split: ['keys'],
   splitSkipped: ['keys', 'skipped'],
   deferred: ['by'],
@@ -1652,6 +1700,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   blockerBack: (a) => `blockers cleared (${a.keys}): back in the queue`,
   cycle: (a) => `${a.text}`,
   outside: (a) => `${a.how} outside`,
+  moved: (a) => `moved to ${a.to} by the hub`,
   split: (a) => `split into its tickets: ${a.keys}`,
   splitSkipped: (a) => `split into its tickets: ${a.keys}; not put on: ${a.skipped}`,
   deferred: (a) => `deferred by ${a.by}`,
@@ -2135,6 +2184,18 @@ export interface Methods {
   // This host becomes the hub of members (none: not a hub): it keeps a connection to each, as a client does, without
   // a client open. key: its public ssh key, for each member's authorized_keys.
   'hub.set': [ParamsOf['hub.set'], { key: string }]
+  // A member's side of its hub: join, the hub's name kept in the host settings (HostSettings.hub), at each connection
+  // of the hub; leave, the hub's name gone (another hub's kept), at hub.set without the member. A member with a hub
+  // takes no intake itself: the hub places its tickets (factory.enqueue with hub).
+  'hub.join': [ParamsOf['hub.join'], {}]
+  'hub.leave': [ParamsOf['hub.leave'], {}]
+  // The hub's placing of factory tickets on its members (hub-line.ts): enqueue, the human's ticket for an origin, on
+  // host if given (only its eligibility checked), else where place() finds room, now or once some member has it;
+  // move, a key not started yet (proposed, deferred, queued) from its member to another, both on line: released there
+  // (dropped as moved), then enqueued on to. A started item is refused. lines: what the hub sees (HubLines).
+  'hub.enqueue': [ParamsOf['hub.enqueue'], HubClaim]
+  'hub.move': [ParamsOf['hub.move'], HubClaim]
+  'hub.lines': [ParamsOf['hub.lines'], HubLines]
   // Project MCP servers (HostSettings.mcp) for this host's chats whose repo they list. offer: this connection runs
   // these (a hub, hub.ts): it answers their mcp.ask, the newest offerer of a name first. relay: `duckdock mcp --relay`'s
   // call, token as tracker.call's: this host's own server of that name for the chat's origin, else asked of the newest
@@ -2217,7 +2278,9 @@ export interface Methods {
   // human's go on that item, its ticket read and checked again). A fact failed: the item proposed with reason "not ready:
   // <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes, queued once ready. acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
   // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
-  // notes: with before, each ticket that did not take the place asked, and why (PlaceNote)
+  // notes: with before, each ticket that did not take the place asked, and why (PlaceNote). hub: the placing hub's
+  // name (hub.join's); another than the one joined (or none joined) is refused with kind hub. rid: a placing's id: the
+  // same rid again (the hub's resend after a restart) gets the first call's result, run once.
   'factory.enqueue': [
     ParamsOf['factory.enqueue'],
     { items: FactoryItem[]; skipped: { key: string; reason: string }[]; notes?: PlaceNote[] },
@@ -2225,6 +2288,14 @@ export interface Methods {
   // The readiness card for a key (FactoryReady): its facts as enqueue checks them, read from the mapped tracker now
   // (none, or unreadable: E1 red; no trusted [factory] or no git repo: E8 red; neither refuses the card). An epic (a ticket with children): a row for each open child, the epic itself none.
   'factory.ready': [ParamsOf['factory.ready'], FactoryReady]
+  // A member's room for its hub (FactoryRoom): its git projects with an origin, their line and this host's.
+  'factory.room': [ParamsOf['factory.room'], FactoryRoom]
+  // The keys of the project's mapped listing in its [factory.intake] status that its line never had, as its own intake
+  // takes them (none set, or a listing failed: none).
+  'factory.intake': [ParamsOf['factory.intake'], { keys: string[] }]
+  // A key not started yet (proposed, deferred, queued) taken off this line for the hub's move: dropped, why moved. One
+  // dropped as moved already: as it is. A started one is refused.
+  'factory.release': [ParamsOf['factory.release'], FactoryItem]
   'factory.list': [
     ParamsOf['factory.list'],
     {
@@ -2544,6 +2615,7 @@ export interface Notifications {
   // trusted: the chat's project file is trusted (writes are refused otherwise).
   'tracker.ask': { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean }
   hub: { members: string[] } // hub.set changed this host's members (none: no longer a hub)
+  'hub.lines': HubLines // the hub's view changed (a tick, hub.enqueue, hub.move)
   // To the newest connection that offered server for origin: run method with params there for a chat of that git
   // origin, answer with mcp.answer.
   'mcp.ask': { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string }
@@ -2568,7 +2640,8 @@ export type RpcResponse = { id: number; result?: unknown; error?: { code: number
 // unknown_method: hostd has no such method (an older build).
 // disconnected: the client's connection to the host is down (set by the transport); a call may have run or not.
 // refused: serve --remote does not allow it from a paired device.
-export type ErrorKind = 'busy' | 'dirty' | 'bundle' | 'diverged' | 'unknown_method' | 'disconnected' | 'refused'
+// hub: a hub's factory.enqueue on a member that has not joined it (an old hub, after the member's hub moved).
+export type ErrorKind = 'busy' | 'dirty' | 'bundle' | 'diverged' | 'unknown_method' | 'disconnected' | 'refused' | 'hub'
 export class HostError extends Error {
   kind: ErrorKind
   constructor(kind: ErrorKind, message: string) {

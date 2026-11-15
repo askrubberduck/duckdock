@@ -2,16 +2,19 @@
 // client open. Its store is its own ssh_config, one Host block a member, and the members' host keys, under
 // $DUCKDOCK_HOME/hub; it logs in with its own key there. No jump hosts: a hop would read none of this. Its members'
 // agents get their tickets from it: it relays them (tracker.offer) with the trackers a client synced here, and
-// touches nothing else of theirs.
+// touches nothing else of theirs but their factory tickets: it places them on one member each (hub-line.ts).
+import type { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { hostname } from 'node:os'
 import { join } from 'node:path'
 
 import { createClient } from '../client/conn.ts'
 import { blocks } from '../client/hosts.ts'
 import { aliasOf, kv } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
-import type { Params } from '../protocol.ts'
+import type { HubLines, Params } from '../protocol.ts'
 import type { Trackers } from '../tickets.ts'
+import { createHubLine } from './hub-line.ts'
 import type { McpRunner } from './mcp-run.ts'
 import { runFile } from './proc.ts'
 
@@ -19,11 +22,36 @@ import { runFile } from './proc.ts'
 const KEYS = new Set(['host', 'hostname', 'user', 'port'])
 
 // run: this host's MCP servers, offered to the members and run here for their chats.
-export function createHub(home: string, log: (s: string) => void, trackers: () => Trackers, run?: McpRunner) {
+// raw: this host's db (the claims); lines: hub.lines changed.
+export function createHub(
+  home: string,
+  log: (s: string) => void,
+  trackers: () => Trackers,
+  raw: Database,
+  lines: (l: HubLines) => void,
+  run?: McpRunner,
+) {
   const dir = join(home, 'hub'),
     config = join(dir, 'ssh_config'),
-    key = join(dir, 'id_ed25519')
+    key = join(dir, 'id_ed25519'),
+    named = join(dir, 'name')
   let client: Client | null = null
+  // Its name, as its members keep it (hub.join): made once, so a hub moved elsewhere is another.
+  const self = () => {
+    if (!existsSync(named)) {
+      mkdirSync(dir, { recursive: true, mode: 0o700 })
+      writeFileSync(named, `${hostname()}-${crypto.randomUUID().slice(0, 8)}`)
+    }
+    return readFileSync(named, 'utf8').trim()
+  }
+  const line = createHubLine({
+    raw,
+    self,
+    call: (host, method, params) => (client ? client.call(host, method, params) : Promise.reject(new Error('no hub'))),
+    members: () => client?.hosts().map((h) => ({ name: h.name, connected: h.connected })) ?? [],
+    log,
+    lines,
+  })
   const members = () => (existsSync(config) ? [...blocks(readFileSync(config, 'utf8')).keys()] : [])
   const disconnect = () => {
     client?.hosts().forEach((h) => void client!.removeHost(h.name))
@@ -69,6 +97,12 @@ export function createHub(home: string, log: (s: string) => void, trackers: () =
       }
       const text = p.members.map((m) => block(m.block)).join('\n\n')
       const k = await pub()
+      const kept = new Set(p.members.map((m) => aliasOf(m.block)))
+      await Promise.all(
+        (client?.hosts() ?? [])
+          .filter((h) => h.connected && !kept.has(h.name))
+          .map((h) => client!.call(h.name, 'hub.leave', { hub: self() }).catch(() => {})),
+      )
       writeFileSync(join(dir, 'known_hosts'), p.members.map((m) => m.known.trim() + '\n').join(''), { mode: 0o600 })
       writeFileSync(config, text && text + '\n', { mode: 0o600 })
       connect()
@@ -78,6 +112,10 @@ export function createHub(home: string, log: (s: string) => void, trackers: () =
       client?.hosts().map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],
     // tracker.sync here: the members' offers follow.
     trackersChanged: () => client?.trackersChanged?.(),
+    tick: () => (client ? line.tick() : Promise.resolve()),
+    enqueue: line.enqueue,
+    move: line.move,
+    lines: line.lines,
     stop: disconnect,
   }
 }

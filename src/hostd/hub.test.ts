@@ -1,5 +1,6 @@
 // The hub (hub.ts): hub.set connects this hostd to each member's, over ssh with the hub's own key, and again after a
 // restart from what it stored.
+import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -7,12 +8,25 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { createClient } from '../client/conn.ts'
-import { type AdapterStart, type HostInfo, type Session, TRACKER_SECRETS, type Workspace } from '../protocol.ts'
+import {
+  HostError,
+  isKind,
+  type AdapterStart,
+  type FactoryRoom,
+  type HostInfo,
+  type Session,
+  TRACKER_SECRETS,
+  type Workspace,
+} from '../protocol.ts'
 import { testHome } from '../test-hostd.ts'
-import { git } from './git.ts'
-import { cleanup, client, commit, servers, start, temp, until } from './hostd-harness.ts'
+import { accountProbe } from './accounts.ts'
+import { git, tryGit } from './git.ts'
+import { cleanup, client, commit, fakeGh, line, servers, start, temp, until } from './hostd-harness.ts'
+import { createHubLine, type HubCall } from './hub-line.ts'
+import { limits } from './limits.ts'
 
 afterEach(cleanup)
+fakeGh()
 
 const MAIN = join(import.meta.dir, '../main.ts')
 let was: string | undefined, dir: string
@@ -151,3 +165,161 @@ test('hub.set refuses a member twice, a block that is not one, and one that woul
   const proxy = { ...member('a'), block: `${member('a').block}\n  ProxyCommand sh -c id` }
   await expect(c.call('hub.set', { members: [proxy] })).rejects.toThrow('ProxyCommand sh -c id is not allowed')
 })
+
+// The hub's placing (hub-line.ts), its members real hostds (line rigs of one origin), its calls straight to them.
+const READY = { category: 'todo', state: 'Ready' } as const
+const probe = accountProbe.claudeStatus
+beforeAll(() => {
+  accountProbe.claudeStatus = async () => ({ loggedIn: true, authMethod: 'claude.ai', email: 'a@b' }) // a working account
+})
+afterAll(() => {
+  accountProbe.claudeStatus = probe
+})
+type Rig = Awaited<ReturnType<typeof line>>
+async function members(n: number) {
+  const ms: Record<string, Rig> = {}
+  for (let i = 1; i <= n; i++) ms[`m${i}`] = await line('hang', { intake: { status: 'Ready' }, wip: 2 })
+  const url = (await tryGit(ms.m1!.src, ['remote', 'get-url', 'origin']))!
+  for (const m of Object.values(ms)) await git(m.src, ['remote', 'set-url', 'origin', url])
+  const origin = (await ms.m1!.c.call<FactoryRoom>('factory.room')).projects[0]!.origin
+  return { ms, origin }
+}
+const hubOf = (ms: Record<string, Rig>, self: string, raw: Database, o: { call?: HubCall; off?: Set<string> } = {}) =>
+  createHubLine({
+    raw,
+    self: () => self,
+    call: o.call ?? ((h, m, p) => ms[h]!.c.call(m, p)),
+    members: () => Object.keys(ms).map((name) => ({ name, connected: !o.off?.has(name) })),
+    log: () => {},
+  })
+const keys = async (m: Rig) => (await m.list()).items.map((i) => `${i.key} ${i.state} ${i.run}`)
+
+test('two members of one origin, one intake ticket: exactly one runs it, after a hub restart mid-placement too', async () => {
+  const { ms } = await members(2)
+  for (const m of Object.values(ms)) m.tk.put('ENG-1', 'One.', READY)
+  const raw = new Database(':memory:')
+  await hubOf(ms, 'hub', raw).tick()
+  await ms.m1!.reach('ENG-1', 'working') // a tie: the name
+  expect(await keys(ms.m2!)).toEqual([])
+  // The reply to its enqueue lost: the claim stays placing; the next hub sends it again with its rid, run once.
+  for (const m of Object.values(ms)) m.tk.put('ENG-2', 'Two.', READY)
+  const lost: HubCall = (h, m, p) =>
+    ms[h]!.c.call(m, p).then((r) => {
+      if (m === 'factory.enqueue') throw new HostError('disconnected', 'gone')
+      return r
+    })
+  await hubOf(ms, 'hub', raw, { call: lost }).tick()
+  const placing = raw
+    .query<{ host: string; state: string; rid: string }, []>(
+      "SELECT host, state, rid FROM hub_claims WHERE key = 'ENG-2'",
+    )
+    .get()!
+  expect(placing).toMatchObject({ host: 'm2', state: 'placing' }) // m1's place is held
+  const again = hubOf(ms, 'hub', raw)
+  await again.tick()
+  expect(again.lines().claims.map((c) => `${c.key} ${c.host} ${c.state} ${c.rid === placing.rid}`)).toEqual([
+    'ENG-1 m1 placed false',
+    'ENG-2 m2 placed true',
+  ])
+  await ms.m2!.reach('ENG-2', 'working')
+  expect([await keys(ms.m1!), await keys(ms.m2!)]).toEqual([['ENG-1 working 1'], ['ENG-2 working 1']])
+  // A restart with m2 down: its room kept from before, so the hub waits for it.
+  for (const m of Object.values(ms)) m.tk.put('ENG-3', 'Three.', READY)
+  const down = hubOf(ms, 'hub', raw, { off: new Set(['m2']) })
+  await down.tick()
+  expect(down.lines().claims.find((c) => c.key === 'ENG-3')).toMatchObject({
+    state: 'pending',
+    why: 'waits for m2, off line',
+  })
+}, 60_000)
+
+test('a member keeps running its started items while the hub is down; the hub places nothing new', async () => {
+  const was = limits.prPollMs
+  limits.prPollMs = 200 // the members' own intake polls, read at their start
+  try {
+    const { ms, origin } = await members(1)
+    const alone = await line('hang', { intake: { status: 'Ready' } }) // no hub: its own intake
+    ms.m1!.tk.put('ENG-1', 'One.', READY)
+    const hub = hubOf(ms, 'hub', new Database(':memory:'))
+    await hub.tick()
+    await ms.m1!.reach('ENG-1', 'working')
+    // The hub down: no tick. Its member's intake waits for it; one with no hub takes its own.
+    ms.m1!.tk.put('ENG-2', 'Two.', READY)
+    alone.tk.put('ENG-2', 'Two.', READY)
+    await alone.reach('ENG-2', 'proposed')
+    await Bun.sleep(600)
+    expect(await keys(ms.m1!)).toEqual(['ENG-1 working 1'])
+    // A member off line: the hub, back, still places nothing of its origin.
+    const off = hubOf(ms, 'hub', new Database(':memory:'), { off: new Set(['m1']) })
+    await off.tick()
+    expect((await off.enqueue({ origin, key: 'ENG-2' })).state).toBe('pending')
+    expect(await keys(ms.m1!)).toEqual(['ENG-1 working 1'])
+  } finally {
+    limits.prPollMs = was
+  }
+}, 60_000)
+
+test("an old hub's enqueue is refused with kind hub after the hub moved", async () => {
+  const { ms, origin } = await members(1)
+  const old = hubOf(ms, 'old', new Database(':memory:'))
+  await old.tick()
+  ms.m1!.tk.put('ENG-9', 'Placed by the old hub.')
+  const placed = { project: ms.m1!.p.id, key: 'ENG-9', hub: 'old', rid: 'r0' }
+  await ms.m1!.c.call('factory.enqueue', placed)
+  await hubOf(ms, 'new', new Database(':memory:')).tick()
+  // Its retry of a rid that ran: refused too, not answered from the item that rid made.
+  expect(isKind(await ms.m1!.c.call('factory.enqueue', placed).catch((x: unknown) => x), 'hub')).toBe(true)
+  expect((await ms.m1!.c.call<FactoryRoom>('factory.room')).hub).toBe('new')
+  ms.m1!.tk.put('ENG-1', 'One.')
+  const e = await ms
+    .m1!.c.call('factory.enqueue', { project: ms.m1!.p.id, key: 'ENG-1', hub: 'old', rid: 'r1' })
+    .catch((x: unknown) => x)
+  expect(isKind(e, 'hub')).toBe(true)
+  expect(await old.enqueue({ origin, key: 'ENG-1' })).toMatchObject({
+    state: 'pending',
+    why: expect.stringContaining('hub is new'),
+  })
+  expect((await keys(ms.m1!)).map((k) => k.split(' ')[0])).toEqual(['ENG-9']) // the rid's one item, no second
+}, 60_000)
+
+test('hub.move of a queued item: dropped as moved on the source, queued on the target; a started one is refused', async () => {
+  const { ms, origin } = await members(2)
+  const raw = new Database(':memory:'),
+    hub = hubOf(ms, 'hub', raw)
+  await hub.tick()
+  const open = { key: 'ENG-70', state: 'In Progress', category: 'started' } as const
+  for (const m of Object.values(ms)) m.tk.put('ENG-1', 'Waits.', { blockedBy: [open] }) // queued, never started
+  expect(await hub.enqueue({ origin, key: 'ENG-1', host: 'm1' })).toMatchObject({ host: 'm1', state: 'placed' })
+  await hub.tick()
+  expect(await hub.move({ origin, key: 'ENG-1', to: 'm2' })).toMatchObject({ host: 'm2', state: 'placed' })
+  expect((await ms.m1!.item('ENG-1')) as object).toMatchObject({
+    state: 'dropped',
+    why: { code: 'moved', args: { to: 'm2' } },
+  })
+  expect(await ms.m2!.item('ENG-1')).toMatchObject({ state: 'queued', blocked: true })
+  for (const m of Object.values(ms)) m.tk.put('ENG-2', 'Runs.')
+  await hub.enqueue({ origin, key: 'ENG-2', host: 'm1' })
+  await ms.m1!.reach('ENG-2', 'working')
+  await hub.tick()
+  await expect(hub.move({ origin, key: 'ENG-2', to: 'm2' })).rejects.toThrow('only one not started moves')
+  expect((await ms.m1!.item('ENG-2')).state).toBe('working')
+  expect(await ms.m2!.item('ENG-2')).toBeUndefined()
+  // The source's reply to its release lost: released still, the next tick sends the release again (as it is there),
+  // then places it on the target.
+  for (const m of Object.values(ms)) m.tk.put('ENG-3', 'Waits.', { blockedBy: [open] })
+  await hub.enqueue({ origin, key: 'ENG-3', host: 'm1' })
+  await hub.tick()
+  const lost: HubCall = (h, m, p) =>
+    ms[h]!.c.call(m, p).then((r) => {
+      if (m === 'factory.release') throw new HostError('disconnected', 'gone')
+      return r
+    })
+  expect(await hubOf(ms, 'hub', raw, { call: lost }).move({ origin, key: 'ENG-3', to: 'm2' })).toMatchObject({
+    host: 'm2',
+    state: 'released',
+  })
+  expect((await ms.m1!.item('ENG-3')).state).toBe('dropped')
+  await hub.tick()
+  expect(hub.lines().claims.find((c) => c.key === 'ENG-3')).toMatchObject({ host: 'm2', state: 'placed' })
+  expect(await ms.m2!.item('ENG-3')).toMatchObject({ state: 'queued' })
+}, 60_000)

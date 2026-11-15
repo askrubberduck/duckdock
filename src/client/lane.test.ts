@@ -23,6 +23,7 @@ import {
   candidateOf,
   checklistOf,
   critsOf,
+  elsewhere,
   escapable,
   factGlyph,
   factoryCounts,
@@ -714,4 +715,11 @@ test('decidingOf: who decides a matter now: you, the product, the watch, decide;
       { fast: [], product: d({}) },
     ].map(decidingOf),
   ).toEqual(['you', 'product', 'product', 'watch', 'decide', null])
+})
+
+test("a direct enqueue of a key on another host's line warns which host", () => {
+  const p = asProjectId('p1'),
+    lines = { a: [factoryItem(p, 'ENG-1', 'queued', 0)], b: [factoryItem(p, 'ENG-2', 'merged', 0)] }
+  expect(elsewhere('eng-1', 'b', lines)).toBe(t('factory.elsewhere', { key: 'ENG-1', host: 'a' }))
+  expect([elsewhere('ENG-1', 'a', lines), elsewhere('ENG-2', 'a', lines)]).toEqual([null, null]) // here; off the line
 })

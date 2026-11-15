@@ -2453,6 +2453,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.blockerBack': 'блокеры сняты ({keys}): снова в очереди',
   'factory.why.cycle': '{text}',
   'factory.why.outside': '{how} в трекере',
+  'factory.why.moved': 'хаб перенёс на {to}',
+  'factory.elsewhere': '{key} уже на хосте {host}',
   'factory.why.split': 'разбит на {keys}',
   'factory.why.splitSkipped': 'разбит на {keys}; не поставлены: {skipped}',
   'factory.why.deferred': 'отложен — {by}',

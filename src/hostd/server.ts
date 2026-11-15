@@ -813,9 +813,18 @@ export async function startServer(
     home,
     (s) => console.error(`duckdock hostd: hub: ${s}`),
     () => settings.trackers(),
+    db.raw,
+    (l) => broadcast('hub.lines', l),
     runner,
   )
   life.add(hub.stop)
+  life.every(
+    limits.prPollMs,
+    () => hub.tick().catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`)),
+    {
+      unref: true,
+    },
+  )
   life.add(runner.stop)
   life.every(
     limits.prPollMs,
@@ -1042,6 +1051,11 @@ export async function startServer(
       broadcast('hub', { members: hub.members().map((m) => m.name) })
       return r
     },
+    'hub.join': (p) => (settings.setHost({ patch: { hub: p.hub } }), {}),
+    'hub.leave': (p) => (db.settings('host').hub === p.hub && settings.setHost({ patch: { hub: null } }), {}),
+    'hub.enqueue': hub.enqueue,
+    'hub.move': hub.move,
+    'hub.lines': hub.lines,
     'tracker.offer': trackers.offer,
     'tracker.sync': (p) => {
       settings.syncTrackers(p)
@@ -1083,6 +1097,9 @@ export async function startServer(
     'factory.enqueue': line.enqueue,
     'factory.list': line.list,
     'factory.ready': line.ready,
+    'factory.room': line.room,
+    'factory.intake': line.intake,
+    'factory.release': line.release,
     'factory.halt': line.halt,
     'factory.resolve': line.resolve,
     'factory.stop': line.stopItem,

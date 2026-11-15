@@ -329,7 +329,7 @@ export const mockLimits = { speed: 1 }
 export const mockOut: { host: string; out: ProviderOut }[] = []
 
 // A few weeks of made-up usage, the same on every call: two accounts, three projects (one removed), some work outside.
-const MOCK_ACCOUNTS: Account[] = [
+export const MOCK_ACCOUNTS: Account[] = [
   { id: 'me@example.com', agent: 'claude', kind: 'subscription', label: 'max', email: 'me@example.com' },
   { id: 'key:1a2b3c4d', agent: 'codex', kind: 'apiKey', label: 'openai', name: 'Work key' },
 ]

@@ -26,6 +26,9 @@ import {
   rankRoute,
   reviewerNames,
   RUNNING,
+  SYNCED,
+  HostError,
+  originKey,
 } from '../../protocol.ts'
 import type {
   FactoryWhy,
@@ -47,8 +50,8 @@ import { onLineOf, rankOf, readyRowOf } from '../../tickets-shared.ts'
 import { factoryItem } from '../lane-fixture.ts'
 import { escapable } from '../lane.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
-import { mockOut } from './seed.ts'
-import { mockView } from './tickets.ts'
+import { MOCK_ACCOUNTS, mockOut } from './seed.ts'
+import { mockListed, mockView } from './tickets.ts'
 
 const HUMAN = because('by', { by: 'the human' })
 
@@ -61,7 +64,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fPaused = new Set<ProjectId>(),
     fDecisions: FactoryDecision[] = [],
     fAdmission: Record<string, FactoryAdmission> = {},
-    fLessons: FactoryLesson[] = []
+    fLessons: FactoryLesson[] = [],
+    rids = new Map<string, string>() // a hub's rid by project\nkey: the item it put
   // [factory.release]: the candidate (origin's main head) waiting for the human's sign-off (R5); signed: no longer offered.
   const fCandidate = 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19'
   let fSigned = false
@@ -523,7 +527,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === 'proposed'),
         providers: mockOut.filter((x) => x.host === host).map((x) => x.out), // none in the demo; a test's
         slots: {
-          wip: null,
+          wip: mods().hostOf(host)?.factory?.wip ?? null, // hostd's: the host settings'
           // hostd's tick states (store toTick), its holds: an empty busy, no start under way here
           held: fItems.reduce<Record<ProjectId, number>>(
             (n, i) => (
@@ -631,6 +635,17 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }
     },
     'factory.enqueue': (host, p) => {
+      const joined = mods().hostOf(host)?.hub
+      if (p.hub !== undefined && p.hub !== joined)
+        throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
+      // hostd's hub_rid: a rid that ran gets its items as they are, run once
+      const ran = p.rid ? fItems.filter((i) => rids.get(`${i.project}\n${i.key}`) === p.rid) : []
+      if (ran.length) return { items: ran, skipped: [] }
+      if (p.rid) {
+        const r = cx.call(host, 'factory.enqueue', { ...p, rid: undefined })
+        for (const i of r.items) rids.set(`${i.project}\n${i.key}`, p.rid)
+        return r
+      }
       if (!cx.call(host, 'settings.get', { project: p.project }).effective.factory)
         throw new Error('this project has no factory settings')
       // before: hostd's, a queued key of this project checked first; each one queued goes before it (rerank)
@@ -676,7 +691,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           }
         return { items, skipped, ...(notes.length && { notes }) }
       }
-      const old = fItems.find((i) => i.key === p.key)
+      const old = fItems.find((i) => i.project === p.project && i.key === p.key)
       // at the gate: the human's go (hostd's put, gated)
       if (old && GATE.includes(old.state)) return (fMove(old, 'queued', HUMAN, 'the human'), place(old))
       if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
@@ -698,7 +713,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         blocked: !!t.blockers.length,
         rank: old?.rank ?? rankOf(v.ticket), // hostd's atGate
       })
-      fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i)
+      fItems.splice(0, fItems.length, ...fItems.filter((x) => x.project !== p.project || x.key !== p.key), i)
       fLog.push({
         project: p.project,
         key: p.key,
@@ -711,6 +726,66 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         p: null,
       })
       return place(i)
+    },
+    // hostd's room: the git projects with an origin, their line as the mock holds it; the builder's account: the
+    // mock's of its agent.
+    'factory.room': (host) => {
+      const held = cx.call(host, 'factory.list', {}).slots.held
+      const projects = H(host).projects.flatMap((x) => {
+        const origin = x.origin && originKey(x.origin)
+        if (!origin) return []
+        const c = cx.call(host, 'settings.get', { project: x.id }).effective.factory,
+          mine = fItems.filter((i) => i.project === x.id),
+          agent = c?.builder?.agent ?? 'claude'
+        return [
+          {
+            project: x.id,
+            origin,
+            factory: !!c,
+            intake: c?.intake?.status ?? null,
+            wip: c?.wip ?? FACTORY_DEFAULTS.wip,
+            held: held[x.id] ?? 0,
+            queued: mine.filter((i) => i.state === 'queued').length,
+            halted: fHalted.has(x.id),
+            keys: mine.filter((i) => !OFF_LINE.includes(i.state)).map((i) => i.key),
+            builder: { agent, account: MOCK_ACCOUNTS.find((a) => a.agent === agent)?.id ?? null },
+          },
+        ]
+      })
+      return {
+        hub: mods().hostOf(host)?.hub ?? null,
+        wip: mods().hostOf(host)?.factory?.wip ?? null,
+        held: Object.values(held).reduce((a, b) => a + b, 0),
+        queued: projects.reduce((a, x) => a + x.queued, 0),
+        out: mockOut.filter((x) => x.host === host).map((x) => ({ agent: x.out.agent, account: x.out.account })),
+        projects,
+      }
+    },
+    // hostd's: the listing's keys in the intake status the line never had.
+    'factory.intake': (host, p) => {
+      const st = cx.call(host, 'settings.get', { project: p.project }).effective.factory?.intake?.status
+      return {
+        keys: st
+          ? mockListed()
+              .filter((t) => t.state.toLowerCase() === st.toLowerCase())
+              .map((t) => t.key.toUpperCase())
+              .filter((k) => !fItems.some((i) => i.project === p.project && i.key === k))
+          : [],
+      }
+    },
+    'factory.release': (_, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase())
+      if (!i) throw new Error(`no factory item ${p.key}`)
+      if (i.state === 'dropped' && i.why?.code === 'moved') return i
+      // hostd's startedRun: this run went to working once (queued again after it started); the seed's items carry
+      // no full log: a run with a worktree started.
+      const started =
+        !!i.workspace
+        || fLog.some((l) => l.project === i.project && l.key === i.key && l.run === i.run && l.to === 'working')
+      if (!SYNCED.includes(i.state) || started)
+        throw new Error(`${i.key} is ${i.state}${started ? ', started' : ''}: only one not started moves`)
+      fMove(i, 'dropped', because('moved', { to: p.to }))
+      return i
     },
     'factory.resolve': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)
