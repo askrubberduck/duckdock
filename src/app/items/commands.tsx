@@ -272,6 +272,13 @@ export const commandItems = (
       keywords: 'board tickets issues kanban factory',
     },
     {
+      id: 'board',
+      label: t('board.cmd'),
+      run: () => here && setOverlay({ k: 'board', host: here.h.name, project: here.p.id }),
+      off: !here,
+      keywords: 'board posts feed agents tags',
+    },
+    {
       id: 'factory',
       label: t('factory.cmd'),
       run: () => openFactory(),

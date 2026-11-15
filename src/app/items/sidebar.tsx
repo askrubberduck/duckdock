@@ -68,6 +68,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       null,
       ...(isRemote ? [] : [{ label: t('menu.openEditor'), act: () => deps.openEditor(h.name, p.path) }]),
       { label: t('menu.copyPath'), hint: p.path, act: () => copy(`${h.name}:${p.path}`) },
+      { label: t('board.title'), act: () => deps.setOverlay({ k: 'board', host: h.name, project: p.id }) },
       ...(isRemote
         ? []
         : [

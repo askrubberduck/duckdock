@@ -1,0 +1,28 @@
+import { expect, test } from 'bun:test'
+
+import { onPr42 } from './app-harness.tsx'
+
+// B on a workspaces row opens its project's board (seen on open); typing goes to its prompt, enter posts with
+// board.say; r on the selected post (nothing typed) replies to it; h hides it, tab to the hidden filter shows it.
+test('the board: B opens it, enter posts, r replies, h hides, tab filters', async () => {
+  const h = await onPr42('B')
+  await h.until('the board', (s) => /Board · \S+/.test(s) && s.includes('No posts yet.') && s.includes('post: '))
+  const says = () => h.calls.filter(([, m]) => m === 'board.say').map(([, , p]) => p)
+  expect(h.calls.some(([, m]) => m === 'board.seen')).toBe(true)
+  await h.type('hello board')
+  await h.keys('Enter')
+  await h.until('the post', (s) => /\d\d:\d\d You/.test(s) && s.includes('hello board') && !s.includes('No posts yet.'))
+  expect(says()).toEqual([expect.objectContaining({ text: 'hello board' })])
+  expect(says()[0]).not.toHaveProperty('parent')
+  await h.keys('r')
+  await h.until('replying', (s) => /replying to You · \d\d:\d\d/.test(s))
+  await h.type('a reply')
+  await h.keys('Enter')
+  await h.until('the reply', (s) => s.includes('↳ You') && s.includes('a reply'))
+  const first = (await h.idle(), says())
+  expect(first[1]).toMatchObject({ text: 'a reply', parent: expect.any(String) })
+  await h.keys('h') // the newest, the reply, selected
+  await h.until('hidden', (s) => !s.includes('a reply') && s.includes('hello board'))
+  await h.keys('Tab', 'Tab')
+  await h.until('the hidden filter', (s) => s.includes('a reply') && !s.includes('hello board'))
+})

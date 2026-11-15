@@ -5,6 +5,7 @@ import { todoCount } from '../../client/steps.ts'
 import { lastLines, taskAge } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { LineQuestion, Dispute, Verdict, AskBlock } from '../cards.tsx'
+import { type Board } from '../hooks/use-board.ts'
 import { type Composer } from '../hooks/use-composer.ts'
 import { type ChatForm } from '../hooks/use-form.tsx'
 import { type Keys } from '../hooks/use-keys.ts'
@@ -14,6 +15,7 @@ import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Running } from '../hooks/use-running.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type WsOps } from '../hooks/use-ws-ops.ts'
+import { boardHead, boardOf, filterOf, hhmm, sessionsOf, who } from '../items/board.ts'
 import { legendLines } from '../items/factory.ts'
 import { type Pop, type Item, type Cell } from '../items/pop.ts'
 import { width, selAt, windowStart, cut, fit } from '../keys.ts'
@@ -31,7 +33,8 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
   & Pick<Prompts, 'apReq' | 'pendList' | 'scopeOf'>
   & Pick<ChatForm, 'formFields' | 'formPrompt' | 'submitForm'>
   & Pick<Slash, 'slashList'>
-  & Pick<Composer, 'slashErr'> & {
+  & Pick<Composer, 'slashErr'>
+  & Pick<Board, 'posts'> & {
     cols: number
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
@@ -58,6 +61,7 @@ export function popupView(m: PopupViewModel) {
     modelTarget,
     pendList,
     pop,
+    posts,
     prView,
     press,
     scopeOf,
@@ -111,25 +115,27 @@ export function popupView(m: PopupViewModel) {
                         ? t('tui.trust', { name: findProject(p.host!, p.project!)?.name ?? '' })
                         : p.kind === 'tickets'
                           ? t('tui.ticketsTitle')
-                          : p.kind === 'factory'
-                            ? t('factory.title')
-                            : p.kind === 'facSettings'
-                              ? `${t('factorySettings.open')} · ${p.host}`
-                              : p.kind === 'labs'
-                                ? t('labs.title')
-                                : p.kind === 'devices'
-                                  ? t('settings.page.devices')
-                                  : p.kind === 'turns'
-                                    ? t(
-                                        p.how === 'review'
-                                          ? 'review.turn'
-                                          : p.how === 'reset'
-                                            ? 'fork.reset'
-                                            : p.how === 'workspace'
-                                              ? 'fork.workspace'
-                                              : 'fork.tab',
-                                      )
-                                    : t('tui.k.log')
+                          : p.kind === 'board'
+                            ? t('tui.boardTitle', { project: findProject(p.host!, p.project!)?.name ?? '' })
+                            : p.kind === 'factory'
+                              ? t('factory.title')
+                              : p.kind === 'facSettings'
+                                ? `${t('factorySettings.open')} · ${p.host}`
+                                : p.kind === 'labs'
+                                  ? t('labs.title')
+                                  : p.kind === 'devices'
+                                    ? t('settings.page.devices')
+                                    : p.kind === 'turns'
+                                      ? t(
+                                          p.how === 'review'
+                                            ? 'review.turn'
+                                            : p.how === 'reset'
+                                              ? 'fork.reset'
+                                              : p.how === 'workspace'
+                                                ? 'fork.workspace'
+                                                : 'fork.tab',
+                                        )
+                                      : t('tui.k.log')
   }
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).
   const trail = (p: Pop | undefined): string =>
@@ -138,12 +144,17 @@ export function popupView(m: PopupViewModel) {
   if (pop?.k === 'menu') {
     const items = menuItems(pop)
     const fac = pop.kind === 'factory'
+    const board = boardOf(pop) === pop,
+      to = board ? posts.find((x) => x.id === pop.reply) : undefined,
+      more = board ? 1 + +!!to : 0 // the board's filter line and its reply's, over and under the posts
     const h = Math.min(
       lines - 2,
       Math.max(
         items.reduce((n, x) => n + (x.lines?.length ?? 1), 0),
         1,
-      ) + 4,
+      )
+        + 4
+        + more,
     )
     const title = popTitle(pop)
     keysHint =
@@ -155,12 +166,14 @@ export function popupView(m: PopupViewModel) {
             ? t('tui.helpKeys')
             : pop.kind === 'tickets'
               ? t('tui.ticketKeys')
-              : fac
-                ? t(pop.legend ? 'factory.legend.keys' : pop.metrics ? 'factory.met.keys' : 'tui.factoryKeys')
-                : pop.kind === 'facSettings'
-                  ? t('factorySettings.tui.keys')
-                  : t('tui.menuKeys')
-    const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), press('return'))
+              : pop.kind === 'board'
+                ? t('tui.boardKeys')
+                : fac
+                  ? t(pop.legend ? 'factory.legend.keys' : pop.metrics ? 'factory.met.keys' : 'tui.factoryKeys')
+                  : pop.kind === 'facSettings'
+                    ? t('factorySettings.tui.keys')
+                    : t('tui.menuKeys')
+    const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected
     popup = fac ? (
       factoryScreen({
         cols,
@@ -178,14 +191,36 @@ export function popupView(m: PopupViewModel) {
         width={pop.kind === 'log' || pop.kind === 'facSettings' ? 100 : 72}
         hint={keysHint}
       >
+        {board && segsText(boardHead(posts, filterOf(pop)))}
         <MenuList
           q={pop.q}
           items={items}
           idx={selAt(pop, items)}
-          height={h - 4}
+          height={h - 4 - more}
           prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
+          noFilter={board}
           pick={pick}
         />
+        {to && (
+          <text
+            fg={C.dim}
+            flexShrink={0}
+            wrapMode="none"
+          >
+            {t('board.replying', { who: who(to.author, sessionsOf(pop.host!)), at: hhmm(to.ts) })}
+          </text>
+        )}
+        {board && (
+          <text
+            flexShrink={0}
+            wrapMode="none"
+          >
+            <span fg={C.accent}>{'❯ '}</span>
+            <span fg={C.dim}>{t('tui.boardPrompt')}</span>
+            <span fg={C.text}>{pop.q}</span>
+            <span fg={C.accent}>{'_'}</span>
+          </text>
+        )}
       </Popup>
     )
   } else if (pop?.k === 'tasks' && cur) {

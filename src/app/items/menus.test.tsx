@@ -98,6 +98,8 @@ test("a project group's menu on one host is its project's, with add-to-host and 
   ])
   press(items, t('menu.rename'))
   expect(did).toEqual([['setRenaming', `p${g.key}`]])
+  press(items, t('board.title'))
+  expect(did.at(-1)).toEqual(['setOverlay', { k: 'board', host: g.on[0]!.h.name, project: g.on[0]!.p.id }])
 })
 
 test("the Factory's menu: its acts by their keys, then a submenu a project", async () => {

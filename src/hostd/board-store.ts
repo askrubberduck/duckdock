@@ -13,13 +13,18 @@ type PostRow = {
   text: string
   depth: number
   hidden: number
+  woke: string
+  stopped: number
   ts: number
 }
 type TagRow = { post: string; kind: PostTag['kind']; ref: string }
 
-const POST_COLS = 'p.id, p.project, p.author, p.parent, p.text, p.depth, p.hidden, p.ts'
+const POST_COLS = 'p.id, p.project, p.author, p.parent, p.text, p.depth, p.hidden, p.woke, p.stopped, p.ts'
+// The human's read cursor of a project's board, in board_seen beside the chats'.
+const humanKey = (project: string) => `human:${project}`
 
-// The project board's rows (sessions-board.ts decides): posts, their tags, each chat's read cursor and the muted chats.
+// The project board's rows (sessions-board.ts decides): posts, their tags, read cursors (each chat's, the human's per
+// project) and each chat's chain depth. A chat's mute is its sessions row's (db.ts).
 export function createBoardStore(raw: Database) {
   table(
     raw,
@@ -33,6 +38,8 @@ export function createBoardStore(raw: Database) {
       text TEXT NOT NULL,
       depth INTEGER NOT NULL DEFAULT 0,
       hidden INTEGER NOT NULL DEFAULT 0,
+      woke TEXT NOT NULL DEFAULT '[]',
+      stopped INTEGER NOT NULL DEFAULT 0,
       ts INTEGER NOT NULL
     )
   `,
@@ -48,7 +55,6 @@ export function createBoardStore(raw: Database) {
   `,
   )
   table(raw, 'CREATE TABLE IF NOT EXISTS board_seen (session TEXT PRIMARY KEY, ts INTEGER NOT NULL)')
-  table(raw, 'CREATE TABLE IF NOT EXISTS board_mutes (session TEXT PRIMARY KEY)')
   // A chat's wakes since the human last sent to it: its posts carry it as their depth.
   table(raw, 'CREATE TABLE IF NOT EXISTS board_chain (session TEXT PRIMARY KEY, depth INTEGER NOT NULL)')
   raw.run('CREATE INDEX IF NOT EXISTS posts_project_ts ON posts (project, ts)')
@@ -75,6 +81,8 @@ export function createBoardStore(raw: Database) {
     ts: r.ts,
     depth: r.depth,
     hidden: !!r.hidden,
+    woke: (JSON.parse(r.woke) as string[]).map(asSessionId),
+    stopped: !!r.stopped,
   })
   // A post's ts is unique in its project and grows: a cursor at one ts never skips a post written in the same ms.
   const nextTs = (project: string) =>
@@ -85,7 +93,7 @@ export function createBoardStore(raw: Database) {
     )
 
   return {
-    insert(p: Omit<Post, 'id' | 'ts' | 'hidden'>): Post {
+    insert(p: Omit<Post, 'id' | 'ts' | 'hidden' | 'woke' | 'stopped'>): Post {
       const id = randomUUID()
       raw.transaction(() => {
         raw
@@ -139,9 +147,9 @@ export function createBoardStore(raw: Database) {
         .all(project, after, f.notBy ?? '\u0000', ...(tag ?? []), f.limit)
         .map(postOf)
     },
-    seen: (session: SessionId) =>
+    seen: (session: SessionId | string) =>
       raw.query<{ ts: number }, [string]>('SELECT ts FROM board_seen WHERE session = ?').get(session)?.ts ?? 0,
-    setSeen: (session: SessionId, ts: number) =>
+    setSeen: (session: SessionId | string, ts: number) =>
       void raw
         .query(
           'INSERT INTO board_seen (session, ts) VALUES (?, ?) ON CONFLICT (session) DO UPDATE SET ts = excluded.ts',
@@ -160,12 +168,34 @@ export function createBoardStore(raw: Database) {
           'INSERT INTO board_chain (session, depth) VALUES (?, ?) ON CONFLICT (session) DO UPDATE SET depth = excluded.depth',
         )
         .run(session, depth),
-    muted: (session: SessionId) =>
-      !!raw.query<{ session: string }, [string]>('SELECT session FROM board_mutes WHERE session = ?').get(session),
-    setMuted: (session: SessionId, muted: boolean) =>
-      void (muted
-        ? raw.query('INSERT OR IGNORE INTO board_mutes (session) VALUES (?)').run(session)
-        : raw.query('DELETE FROM board_mutes WHERE session = ?').run(session)),
+    // A chat the post woke: its woke list gains it.
+    woke(id: PostId, chat: SessionId): Post | null {
+      raw.query("UPDATE posts SET woke = json_insert(woke, '$[#]', ?) WHERE id = ?").run(chat, id)
+      return this.get(id)
+    },
+    stop(id: PostId): Post | null {
+      raw.query('UPDATE posts SET stopped = 1 WHERE id = ?').run(id)
+      return this.get(id)
+    },
+    // At the project's newest post at least: a post's ts may run ahead of the clock (nextTs).
+    humanSeen: (project: ProjectId) =>
+      void raw
+        .query(
+          'INSERT INTO board_seen (session, ts) VALUES (?, ?) ON CONFLICT (session) DO UPDATE SET ts = excluded.ts',
+        )
+        .run(humanKey(project), Math.max(Date.now(), nextTs(project) - 1)),
   }
 }
 export type BoardStore = ReturnType<typeof createBoardStore>
+
+// Project.boardYou: posts tagging @human since the human last opened the project's board, hidden ones left out.
+export const boardYou = (raw: Database, project: ProjectId) =>
+  raw
+    .query<{ n: number }, [string, string, string]>(
+      `
+      SELECT count(*) AS n FROM posts p
+      WHERE p.project = ? AND p.hidden = 0 AND p.ts > coalesce((SELECT ts FROM board_seen WHERE session = ?), 0)
+        AND EXISTS (SELECT 1 FROM post_tags t WHERE t.post = p.id AND t.kind = 'human' AND t.ref = ?)
+    `,
+    )
+    .get(project, humanKey(project), '')!.n

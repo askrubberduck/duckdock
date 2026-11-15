@@ -4,6 +4,7 @@ import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type Tickets, keyOf as ticketKey } from '../tickets.ts'
 import { type Away } from './hooks/use-away.ts'
+import { type Board } from './hooks/use-board.ts'
 import { type Changes } from './hooks/use-changes.ts'
 import { type Devices } from './hooks/use-devices.ts'
 import { type ChatForm } from './hooks/use-form.tsx'
@@ -20,12 +21,13 @@ type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop' | '
     'baseStep' | 'file' | 'filePathRef' | 'files' | 'order' | 'setAsTree' | 'setDiffTick' | 'toggleFold' | 'turnStep'
   >
   & Pick<Away, 'suspended'>
+  & Pick<Board, 'openBoard'>
   & Pick<Devices, 'refreshDevices'>
   & Pick<TicketOps, 'showTicket'>
   & Pick<WsOps, 'gitOp' | 'moveWs' | 'openChecks' | 'removeWs' | 'restartHostd' | 'restoreWs' | 'stackStep'>
   & Pick<Scripts, 'script'> & { call: Client['call']; client: Client; tickets: Tickets }
 // The workspaces' and projects' bindings: new, add, the editor, trust, tickets, remove, archive, move, git, the
-// PR stack, rename; the changes' and scripts' own; the factory, labs and devices popups.
+// PR stack, rename; the changes' and scripts' own; the board, factory, labs and devices popups.
 export function wsActs(m: WsActsModel) {
   const {
     alsoOf,
@@ -40,6 +42,7 @@ export function wsActs(m: WsActsModel) {
     focusRef,
     gitOp,
     moveWs,
+    openBoard,
     openChecks,
     openForm,
     order,
@@ -93,6 +96,7 @@ export function wsActs(m: WsActsModel) {
       )
     },
     factory: () => setPop({ k: 'menu', kind: 'factory', q: '', idx: 0 }),
+    board: () => (at ? openBoard(at.h.name, at.p.id) : false),
     labs: () => setPop({ k: 'menu', kind: 'labs', q: '', idx: 1 }),
     devices: () => {
       if (!readLabs().includes('remote')) return

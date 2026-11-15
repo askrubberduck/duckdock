@@ -1,6 +1,6 @@
 import type { Slot } from '../../client/models.ts'
 import type { Key, selectedRow } from '../../client/store.ts'
-import type { AgentConfig, AgentKind, FactoryItem, ProjectId, Result } from '../../protocol.ts'
+import type { AgentConfig, AgentKind, FactoryItem, PostId, ProjectId, Result } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 
 // What the menus' builders (items/*.ts) take from App: the open chat, and App's popup setter and RPC runner.
@@ -22,8 +22,8 @@ export type ConfigPick = {
 export type FormPop = { k: 'form'; kind: 'new' | 'import'; values: Record<string, string>; focus: number; ws?: string }
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
-// opens one), host (H: the machine and its hostd, logins, installs), usage (/usage: context and plan limits), trust
-// (p: the project's trust mode), tickets (T: a new workspace from one), facSettings (the host popup's factory settings),
+// opens one), board (B: the project's posts; q the post typed), host (H: the machine and its hostd, logins,
+// installs), usage (/usage: context and plan limits), trust (p: the project's trust mode), tickets (T: a new workspace from one), facSettings (the host popup's factory settings),
 // modelPick (a factory setting's model: pick's agents' listed models on host and project, set writes the one picked).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 export type Pop = { up?: Pop } & (
@@ -51,6 +51,7 @@ export type Pop = { up?: Pop } & (
         | 'statuses'
         | 'views'
         | 'search'
+        | 'board'
       q: string
       idx: number
       sel?: string
@@ -64,6 +65,8 @@ export type Pop = { up?: Pop } & (
       fv?: 'floor' | 'board' // /factory's view (tab or v)
       legend?: true // /factory's ?: the vocabulary over the screen
       metrics?: true // /factory's m: the numbers over the screen
+      bf?: 'you' | 'hidden' // the board's filter (none: all); q is its post typed, reply the post it answers
+      reply?: PostId
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

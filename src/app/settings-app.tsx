@@ -247,6 +247,7 @@ export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
           ['turn', t('settings.app.notifyTurn')],
           ['error', t('settings.app.notifyError')],
           ['script', t('settings.app.notifyScript')],
+          ['board', t('settings.app.notifyBoard')],
         ] as const
       ).map(([k, label]) => (
         <Sec

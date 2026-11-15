@@ -156,7 +156,7 @@ const pick = (k: 'work.verbs' | 'work.tipsApp', turn = 0) => {
   return xs[turn % xs.length]!
 }
 
-const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />
+export const AgentMark = ({ agent }: { agent: AgentKind }) => <i className={`agent-mark a-${agent}`} />
 
 export function Chat({
   k,

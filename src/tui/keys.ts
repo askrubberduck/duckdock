@@ -76,6 +76,7 @@ export const KEYS: Binding[] = [
   { id: 'gitPush', ctx: ['ws'], keys: ['U'], label: 'git.push', desc: 'tui.d.gitPush' },
   { id: 'ticketWs', ctx: ['ws'], keys: ['T'], label: 'tui.k.ticket', desc: 'tui.d.ticket' },
   { id: 'ticketView', ctx: ['ws'], keys: ['t'], label: 'tui.k.ticketView', desc: 'tui.d.ticketView' },
+  { id: 'board', ctx: ['ws'], keys: ['B'], label: 'tui.k.board', desc: 'tui.d.board' }, // the project's board
   // The selected workspace's chats, shown in the main view while the panel has focus.
   // From the changes and scripts tabs: back to the chats' (← the last, → the first).
   { id: 'tabPrev', ctx: LISTS, keys: ['left'], label: 'tui.k.tabPrev' },
@@ -188,6 +189,7 @@ export const SLASH: Record<string, string> = {
   deliver: 'deliver',
   discard: 'discard',
   factory: 'factory',
+  board: 'board',
   labs: 'labs',
   devices: 'devices',
   views: 'views',
@@ -527,7 +529,8 @@ export function statusSegs(
 
 // The terminal title and whether to ring the bell, from each chat's mark (store.ts chatMark) before and after a
 // change. A chat off screen rings when it starts waiting for input or its turn ends. No before: the first look.
-// Chats working lead the title, after the spinner's frame-th step.
+// Chats working lead the title, after the spinner's frame-th step. board: the posts tagging the human unseen on the
+// boards not open (Project.boardYou), before and now: more of them ring, as a new wait does.
 export const SPIN = '⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'
 // The spinners' frame at now: one 120 ms step of the shared ticker (views.tsx onTick).
 export const spinFrame = (now = Date.now()) => SPIN[Math.floor(now / 120) % SPIN.length]
@@ -538,6 +541,7 @@ export function attention(
   after: Map<string, Mark | undefined>,
   shown?: string,
   frame = 0,
+  board?: { was?: number; now: number },
 ) {
   const n = (m: Mark) => [...after.values()].filter((x) => x === m).length
   const working = n('working')
@@ -546,16 +550,18 @@ export function attention(
     VER,
     n('input') && `! ${n('input')}`,
     n('unread') && `● ${n('unread')}`,
+    board?.now && `${t('tui.k.board')} ${board.now}`,
   ]
     .filter(Boolean)
     .join(' · ')
   const ring =
-    !!before
-    && [...after].some(
-      ([k, m]) =>
-        k !== shown
-        && ((m === 'input' && before.get(k) !== 'input') || (before.get(k) === 'working' && m !== 'working')),
-    )
+    (board?.was !== undefined && board.now > board.was)
+    || (!!before
+      && [...after].some(
+        ([k, m]) =>
+          k !== shown
+          && ((m === 'input' && before.get(k) !== 'input') || (before.get(k) === 'working' && m !== 'working')),
+      ))
   return { title, ring, working }
 }
 

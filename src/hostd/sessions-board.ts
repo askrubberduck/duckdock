@@ -15,7 +15,7 @@ import {
   type SessionId,
   settled,
 } from '../protocol.ts'
-import { createBoardStore } from './board-store.ts'
+import { boardYou, createBoardStore } from './board-store.ts'
 import { attr, unfence } from './sessions-peers.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
@@ -49,8 +49,14 @@ const framed = (p: Post, unread: number) => {
 
 // The project board: posts, reads, the human's hide and mute, and the wakes a tag or a reply makes.
 export function createBoard(cx: Deps, mods: () => Ctx) {
-  const { db, must, redact, broadcast } = cx
+  const { db, must, redact, broadcast, settings } = cx
   const store = createBoardStore(db.raw)
+  settings.board.you = (project) => boardYou(db.raw, project)
+  // Project.boardYou may have changed: settings.view broadcasts the project if it did.
+  const youChanged = (project: ProjectId) => {
+    const p = db.project(project)
+    if (p) settings.view(p)
+  }
   // A chat its project's board may tag: live, outside an archived workspace, not a line's chat (stage 3 gives those).
   const chatsOf = (project: ProjectId) =>
     db
@@ -88,7 +94,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       if (left.length) queued.set(id, left)
       else queued.delete(id)
       const p = store.get(first)
-      if (!p || p.hidden || (p.author.kind === 'chat' && store.muted(p.author.id))) continue
+      if (!p || p.hidden || (p.author.kind === 'chat' && db.get(p.author.id)?.muted)) continue
       if (p.author.kind === 'human') return p
       const n = wakes.get(id) ?? 0
       if (n < BOARD_WAKES) return (wakes.set(id, n + 1, Date.now() - (wakes.age(id) ?? 0)), p) // the window keeps its start
@@ -107,9 +113,11 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       await mods().api.send({ session: id, text: framed(next, Math.max(0, unread(s) - 1)) })
     } catch (e) {
       console.warn(`duckdock hostd: board: post ${next.id} not sent to chat ${id}: ${(e as Error)?.message ?? e}`)
+      return
     } finally {
       sending.delete(id)
     }
+    broadcast('post', store.woke(next.id, id)!)
   }
   // Any way a chat settles (a turn's end, an exit, a failed start, a reclaim): its next queued post goes.
   const boardSettled = (id: SessionId) => void drain(id)
@@ -122,17 +130,22 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const red = me ? redact(text, mods().liveSecrets(me.id)) : redact(text)
     const chats = new Set(chatsOf(project).map((s) => s.id))
     if (me) chats.delete(me.id)
+    const tags = tagsIn(red, chats),
+      depth = me ? store.chain(me.id) : 0
     const post = store.insert({
       project,
       author,
       parent: parent?.id ?? null,
       text: red,
-      tags: tagsIn(red, chats),
-      depth: me ? store.chain(me.id) : 0,
+      tags,
+      depth,
     })
-    broadcast('post', post)
-    wakeFor(post)
-    return post
+    const stopped = depth > BOARD_DEPTH && targets(post).length > 0
+    const sent = stopped ? store.stop(post.id)! : post
+    broadcast('post', { ...sent, new: true })
+    wakeFor(sent)
+    if (tags.some((t) => t.kind === 'human')) youChanged(project)
+    return sent
   }
 
   const api = {
@@ -166,11 +179,19 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       const post = store.get(p.id)
       if (!post) throw new Error(`no post ${p.id}`)
       broadcast('post', store.hide(p.id, p.hidden)!)
+      if (post.tags.some((t) => t.kind === 'human')) youChanged(post.project)
       return {}
     },
     boardMute(p: Params<'board.mute'>): {} {
       must(p.session)
-      store.setMuted(p.session, p.muted)
+      db.setMuted(p.session, p.muted)
+      broadcast('session', must(p.session))
+      return {}
+    },
+    boardSeen(p: Params<'board.seen'>): {} {
+      if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+      store.humanSeen(p.project)
+      youChanged(p.project)
       return {}
     },
   }

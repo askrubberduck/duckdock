@@ -477,6 +477,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     }
     return origins.get(p.id)!
   }
+  // Project.boardYou: sessions-board.ts sets it once the board's tables exist; till then none.
+  const board = { you: (_: ProjectId) => 0 }
   const view = (p: ProjectRow, file = readProjectFile(p.path)): Project => {
     const trustMode = modeOf(p.id)
     const state = trustOf(p.id, file).state,
@@ -485,8 +487,16 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(trustMode !== 'unsafe' && state === 'trusted' && file.settings?.views),
       ...db.settings(`local:${p.id}`).views,
     })
-    const v = { ...p, trustMode, trustColor: color, origin: originOf(p), ...(views.length && { views }) }
-    const seen = `${color} ${views}`
+    const you = board.you(p.id)
+    const v = {
+      ...p,
+      trustMode,
+      trustColor: color,
+      origin: originOf(p),
+      ...(views.length && { views }),
+      ...(you && { boardYou: you }),
+    }
+    const seen = `${color} ${views} ${you}`
     if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast('project', v)
     colors.set(p.id, seen)
     return v
@@ -512,7 +522,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const warning =
       [file.warning, badPrefix, gone.get('host'), gone.get(`local:${projectId}`)].filter(Boolean).join('; ')
       || undefined
-    return { host: host(), local: db.settings(`local:${projectId}`), file, trust, gated, warning, mode }
+    return {
+      host: host(),
+      local: db.settings(`local:${projectId}`),
+      file,
+      trust,
+      gated,
+      warning,
+      mode,
+    }
   }
   // Backstop: a trusted file that no longer validates (say, a newly denied env name, or any error
   // in trusted mode) is an error.
@@ -565,6 +583,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
 
   return {
+    board,
     secretSet: secrets.set,
     secretDelete: secrets.delete,
     secretList: secrets.list,
