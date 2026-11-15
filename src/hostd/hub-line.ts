@@ -14,7 +14,7 @@ import {
   type Params,
   type Result,
 } from '../protocol.ts'
-import { holders, fit, online, place, type Room } from './hub-policy.ts'
+import { holders, fit, online, place, unknownRoom, type Room } from './hub-policy.ts'
 import { table } from './schema.ts'
 
 export type HubCall = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
@@ -43,6 +43,8 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
     )
   `,
   )
+  // Each member's last room, kept over a restart: a member off line since still holds what it had (place waits for it).
+  table(raw, 'CREATE TABLE IF NOT EXISTS hub_rooms (host TEXT PRIMARY KEY, json TEXT NOT NULL)')
   const claims = () => raw.query<ClaimRow, []>('SELECT * FROM hub_claims ORDER BY at').all()
   const claimOf = (origin: string, key: string) =>
     raw.query<ClaimRow, [string, string]>('SELECT * FROM hub_claims WHERE origin = ? AND key = ?').get(origin, key)
@@ -51,13 +53,21 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
       .query('INSERT OR REPLACE INTO hub_claims VALUES (?, ?, ?, ?, ?, ?)')
       .run(c.origin, c.key, c.host, c.state, c.rid, Date.now())
 
-  const rooms = new Map<string, Room>(),
+  const rooms = new Map<string, Room>(
+      raw
+        .query<{ host: string; json: string }, []>('SELECT * FROM hub_rooms')
+        .all()
+        .map((x) => [x.host, JSON.parse(x.json) as Room]),
+    ),
     joined = new Set<string>(),
     why = new Map<string, string>() // a pending claim's wait, by origin\nkey
-  const roomList = () => {
-    const on = new Map(members().map((m) => [m.name, m.connected]))
-    return [...rooms.values()].filter((r) => on.has(r.host)).map((r) => ({ ...r, connected: on.get(r.host)! }))
-  }
+  const setRoom = (r: Room) => (
+    rooms.set(r.host, r),
+    raw.query('INSERT OR REPLACE INTO hub_rooms VALUES (?, ?)').run(r.host, JSON.stringify(r))
+  )
+  // Every member's room; one that never reported: unknown (at 0), which place waits for.
+  const roomList = (): Room[] =>
+    members().map((m) => ({ ...(rooms.get(m.name) ?? unknownRoom(m.name)), connected: m.connected }))
   const view = (c: ClaimRow): HubClaim => ({
     origin: c.origin,
     key: c.key,
@@ -138,7 +148,8 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   async function tickOnce() {
     const ms = members()
     for (const m of ms) if (!m.connected) joined.delete(m.name)
-    for (const h of rooms.keys()) if (!ms.some((m) => m.name === h)) rooms.delete(h)
+    for (const h of rooms.keys())
+      if (!ms.some((m) => m.name === h)) (rooms.delete(h), raw.query('DELETE FROM hub_rooms WHERE host = ?').run(h))
     // Rooms (joined first: a member reports its hub), then the intake of each origin's [factory] projects.
     const intake = new Set<string>()
     await Promise.all(
@@ -148,7 +159,7 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
           try {
             if (!joined.has(m.name)) (await call(m.name, 'hub.join', { hub: self() }), joined.add(m.name))
             const room: FactoryRoom = await call(m.name, 'factory.room', {})
-            rooms.set(m.name, { ...room, host: m.name, connected: true, at: Date.now() })
+            setRoom({ ...room, host: m.name, connected: true, at: Date.now() })
             for (const p of room.projects)
               if (p.factory && p.intake && !p.halted)
                 for (const key of (await call(m.name, 'factory.intake', { project: p.project })).keys)

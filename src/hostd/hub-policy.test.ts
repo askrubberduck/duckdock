@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
 import type { RoomProject } from '../protocol.ts'
-import { place, type Room } from './hub-policy.ts'
+import { place, unknownRoom, type Room } from './hub-policy.ts'
 
 const NOW = 1_000_000
 const O = 'github.com/o/r'
@@ -56,6 +56,7 @@ test('a member of the origin offline: nothing placed', () => {
   expect(place([room('a', {}, { connected: false }), room('b')], O, 'ENG-1', NOW)).toMatchObject({
     why: 'waits for a, off line',
   })
+  expect(place([unknownRoom('a'), room('b')], O, 'ENG-1', NOW)).toEqual({ why: "waits for a's first report" }) // off line before its first report: any origin's
 })
 
 test('a halted project or a missing agent account is not a candidate', () => {

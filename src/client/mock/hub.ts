@@ -2,7 +2,7 @@
 // hub.enqueue, hub.move and hub.lines reads their rooms then (factory.room) and places by hub-policy's rules. Its tick
 // (every TICK_MS, as hostd's each intake poll): the members' intake taken in as pending claims, and every pending or
 // released claim placed once it can be.
-import { fit, holders, online, place, type Room } from '../../hostd/hub-policy.ts'
+import { fit, holders, online, place, unknownRoom, type Room } from '../../hostd/hub-policy.ts'
 import type { HubClaim, HubLines } from '../../protocol.ts'
 import { aliasOf } from '../sshconfig.ts'
 import type { Deps, Handlers } from './index.ts'
@@ -13,15 +13,15 @@ export function createHub(cx: Deps) {
   const members = new Map<string, string[]>(), // by hub host
     claims = new Map<string, HubClaim[]>()
   const claimsOf = (hub: string) => claims.get(hub) ?? (claims.set(hub, []), claims.get(hub)!)
-  // A member off line keeps its last room (its projects, its old at): the policy waits for it, as hostd's.
+  // A member off line keeps its last room (its projects, its old at), one never reported is unknown: the policy waits
+  // for either, as hostd's.
   const last = new Map<string, Room>()
   const rooms = (hub: string): Room[] =>
     (members.get(hub) ?? []).flatMap((m) => {
       const h = cx.hosts.find((x) => x.name === m)
       if (!h) return []
       if (h.connected) last.set(m, { ...cx.call(m, 'factory.room', {}), host: m, connected: true, at: Date.now() })
-      const r = last.get(m)
-      return r ? [{ ...r, connected: h.connected }] : []
+      return [{ ...(last.get(m) ?? unknownRoom(m)), connected: h.connected }]
     })
   const fresh = (rs: Room[], host: string) => {
     const r = rs.find((x) => x.host === host)

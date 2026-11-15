@@ -223,6 +223,14 @@ test('two members of one origin, one intake ticket: exactly one runs it, after a
   ])
   await ms.m2!.reach('ENG-2', 'working')
   expect([await keys(ms.m1!), await keys(ms.m2!)]).toEqual([['ENG-1 working 1'], ['ENG-2 working 1']])
+  // A restart with m2 down: its room kept from before, so the hub waits for it.
+  for (const m of Object.values(ms)) m.tk.put('ENG-3', 'Three.', READY)
+  const down = hubOf(ms, 'hub', raw, { off: new Set(['m2']) })
+  await down.tick()
+  expect(down.lines().claims.find((c) => c.key === 'ENG-3')).toMatchObject({
+    state: 'pending',
+    why: 'waits for m2, off line',
+  })
 }, 60_000)
 
 test('a member keeps running its started items while the hub is down; the hub places nothing new', async () => {

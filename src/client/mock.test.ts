@@ -205,3 +205,22 @@ test("the mock's hub counts the host's wip cap and waits for a member off line",
   const again = await c.call('local', 'hub.enqueue', { origin, key: 'API-88' })
   expect(again.host).not.toBe('server-1') // its cap: no free place
 })
+
+test("the mock's hub waits for a member off line since before its first report", async () => {
+  const c = createMockClient(),
+    m = (name: string) => ({
+      block: `Host ${name}\n  HostName ${name}.example`,
+      known: `${name}.example ssh-ed25519 AAAA`,
+    })
+  const s1 = c.hosts().find((h) => h.name === 'server-1')!
+  s1.connected = false
+  try {
+    await c.call('local', 'hub.set', { members: [m('local'), m('server-1')] })
+    expect(await c.call('local', 'hub.enqueue', { origin: 'github.com/me/demo', key: 'API-88' })).toMatchObject({
+      state: 'pending',
+      why: "waits for server-1's first report",
+    })
+  } finally {
+    s1.connected = true
+  }
+})
