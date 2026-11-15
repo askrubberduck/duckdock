@@ -825,15 +825,22 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       for (const n of rows) {
         const w = ws[n]!,
           v = w.was ? await ticketOf(r.project, w.args.key!).catch(() => null) : null
-        if (!w.was || (v && wasOf(v).at === w.was.at)) continue
+        if (!w.was || (v && wasOf(v).at === w.was.at)) {
+          if (v) delete w.changed // an earlier read failed: the ticket stands as proposed
+          continue
+        }
         if (!w.changed || !v) {
           ;((w.changed = true), changed.push(n))
           continue
         }
-        w.was = wasOf(v)
-        if (w.op !== 'edit') delete w.changed
-        else if ((w.parts = partsOf(w.was, w.args)).length) (delete w.changed, fresh.push(n))
-        else idle.push(n)
+        const was = wasOf(v),
+          parts = w.op === 'edit' ? partsOf(was, w.args) : []
+        if (w.op === 'edit' && !parts.length) {
+          idle.push(n) // stays changed against its old version: refused each go
+          continue
+        }
+        ;((w.was = was), delete w.changed)
+        if (w.op === 'edit') ((w.parts = parts), fresh.push(n))
       }
       const now = must(r.project, r.key)
       if (now.state !== r.state || now.writes !== r.writes)
