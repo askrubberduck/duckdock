@@ -26,7 +26,16 @@ export type HubDeps = {
   log: (s: string) => void
   lines?: (l: HubLines) => void // hub.lines changed
 }
-type ClaimRow = { origin: string; key: string; host: string; state: HubClaimState; rid: string; at: number }
+// src: a released claim's source while its factory.release is unanswered ('' once it is off there).
+type ClaimRow = {
+  origin: string
+  key: string
+  host: string
+  state: HubClaimState
+  rid: string
+  at: number
+  src: string
+}
 
 export function createHubLine({ raw, self, call, members, log, lines }: HubDeps) {
   table(
@@ -39,6 +48,7 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
       state TEXT NOT NULL,
       rid TEXT NOT NULL DEFAULT '',
       at INTEGER NOT NULL,
+      src TEXT NOT NULL DEFAULT '',
       PRIMARY KEY (origin, key)
     )
   `,
@@ -48,10 +58,10 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   const claims = () => raw.query<ClaimRow, []>('SELECT * FROM hub_claims ORDER BY at').all()
   const claimOf = (origin: string, key: string) =>
     raw.query<ClaimRow, [string, string]>('SELECT * FROM hub_claims WHERE origin = ? AND key = ?').get(origin, key)
-  const put = (c: Omit<ClaimRow, 'at'>) =>
+  const put = (c: Omit<ClaimRow, 'at' | 'src'> & { src?: string }) =>
     raw
-      .query('INSERT OR REPLACE INTO hub_claims VALUES (?, ?, ?, ?, ?, ?)')
-      .run(c.origin, c.key, c.host, c.state, c.rid, Date.now())
+      .query('INSERT OR REPLACE INTO hub_claims (origin, key, host, state, rid, at, src) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(c.origin, c.key, c.host, c.state, c.rid, Date.now(), c.src ?? '')
 
   const rooms = new Map<string, Room>(
       raw
@@ -141,7 +151,24 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
     p.keys.push(c.key) // this tick's other choices see it
     r.queued++
     p.queued++
-    await send({ ...placing, at: Date.now() })
+    await send({ ...placing, at: Date.now(), src: '' })
+  }
+
+  // A released claim's factory.release on its source (idempotent there): off it, src cleared; refused (started
+  // meanwhile), the claim back on its source, the refusal thrown; unanswered, kept released with src, sent again.
+  async function release(c: ClaimRow, rs: Room[]) {
+    const r = rs.find((x) => x.host === c.src),
+      p = r?.projects.find((x) => x.origin === c.origin)
+    if (!r || !p || !online(r, Date.now())) return void why.set(`${c.origin}\n${c.key}`, `waits for ${c.src}, off line`)
+    try {
+      await call(c.src, 'factory.release', { project: p.project, key: c.key, to: c.host })
+    } catch (e) {
+      if (isKind(e, 'disconnected')) return void why.set(`${c.origin}\n${c.key}`, `release on ${c.src} unanswered`)
+      put({ ...c, host: c.src, state: 'placed', src: '' })
+      throw e
+    }
+    put({ ...c, src: '' })
+    p.keys = p.keys.filter((k) => k !== c.key)
   }
 
   let ticking: Promise<void> | null = null
@@ -178,6 +205,10 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
     for (const c of claims()) {
       if (c.state === 'placing') {
         if (rs.some((r) => r.host === c.host && online(r, now))) await send(c) // the same rid: run once there
+      } else if (c.state === 'released' && c.src) {
+        await release(c, rs).catch((e: Error) => log(`${c.key} on ${c.src}: ${e.message}`))
+        const now2 = claimOf(c.origin, c.key)
+        if (now2?.state === 'released' && !now2.src) await placeOne(now2, rs, now)
       } else if (c.state === 'pending' || c.state === 'released') await placeOne(c, rs, now)
     }
     changed()
@@ -213,25 +244,14 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
         from = holders(roomList(), p.origin, key)[0]
       if (!from) throw new Error(`${key} is on no member's line`)
       if (from === p.to) throw new Error(`${key} is on ${p.to} already`)
-      const src = fresh(from),
-        dst = fresh(p.to)
-      const f = fit(dst, p.origin, Date.now())
+      fresh(from)
+      const f = fit(fresh(p.to), p.origin, Date.now())
       if ('why' in f) throw new Error(f.why)
-      const was = claimOf(p.origin, key)
-      put({ origin: p.origin, key, host: p.to, state: 'released', rid: '' })
-      try {
-        await call(from, 'factory.release', {
-          project: src.projects.find((x) => x.origin === p.origin)!.project,
-          key,
-          to: p.to,
-        })
-      } catch (e) {
-        if (was) put(was)
-        else raw.query('DELETE FROM hub_claims WHERE origin = ? AND key = ?').run(p.origin, key)
-        throw e
-      }
-      for (const x of src.projects) if (x.origin === p.origin) x.keys = x.keys.filter((k) => k !== key)
-      await placeOne(claimOf(p.origin, key)!, roomList(), Date.now())
+      put({ origin: p.origin, key, host: p.to, state: 'released', rid: '', src: from })
+      const rs = roomList()
+      await release(claimOf(p.origin, key)!, rs).finally(changed)
+      if (claimOf(p.origin, key)!.src) return view(claimOf(p.origin, key)!) // unanswered: the tick sends it again
+      await placeOne(claimOf(p.origin, key)!, rs, Date.now())
       changed()
       return view(claimOf(p.origin, key)!)
     },

@@ -204,9 +204,6 @@ export function openDb(home: string) {
   // that died without stopping them can kill them on its next start.
   table(db, 'CREATE TABLE IF NOT EXISTS script_procs (pgid INTEGER PRIMARY KEY, started TEXT NOT NULL)')
 
-  // A mutation's result by its caller's rid (a hub's factory.enqueue): the same rid again gets it, run once. A week.
-  table(db, 'CREATE TABLE IF NOT EXISTS rids (rid TEXT PRIMARY KEY, json TEXT NOT NULL, at INTEGER NOT NULL)')
-
   usageTables(db)
   chatSearchTables(db)
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)')
@@ -415,14 +412,6 @@ export function openDb(home: string) {
     removeProject: (id: ProjectId) => {
       db.query('DELETE FROM settings WHERE scope IN (?, ?, ?)').run(`local:${id}`, `trust:${id}`, `mode:${id}`)
       db.query('DELETE FROM projects WHERE id = ?').run(id)
-    },
-    ridResult: (rid: string): unknown =>
-      ((r) => (r ? JSON.parse(r.json) : undefined))(
-        db.query<{ json: string }, Bind>('SELECT json FROM rids WHERE rid = ?').get(rid),
-      ),
-    putRid: (rid: string, v: unknown) => {
-      db.query('DELETE FROM rids WHERE at < ?').run(Date.now() - 7 * 86_400_000)
-      db.query('INSERT OR REPLACE INTO rids VALUES (?, ?, ?)').run(rid, JSON.stringify(v ?? null), Date.now())
     },
     deleteSettings: (scope: keyof Scopes) => db.query('DELETE FROM settings WHERE scope = ?').run(scope),
     settings: <S extends keyof Scopes>(scope: S): Scopes[S] =>

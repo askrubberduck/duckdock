@@ -533,7 +533,12 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     pick: string | null,
   ): FactoryItem {
     const old = get(project, key),
-      mine = { pick_agent: pick, pick_model: p.model?.trim() ?? null, lowered: p.acceptor ? 1 : 0 }
+      mine = {
+        pick_agent: pick,
+        pick_model: p.model?.trim() ?? null,
+        lowered: p.acceptor ? 1 : 0,
+        hub_rid: p.rid ?? null, // with the item's own write: a retry finds it, even after a crash right after
+      }
     const gated = !!old && !FP.test(key) && GATE.includes(old.state) // an FP-<n> has no ticket: the gate's
     if (!gated) {
       if (old && !OFF_LINE.includes(old.state)) throw new Error(`${key} is already on the line (${old.state})`)
@@ -929,6 +934,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         // before: a queued key of this project, checked first (nothing enqueued on a wrong one)
         if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
         const v = await readTicket(proj.id, key)
+        // A hub's retry of a placing that ran (its reply lost): its items as they are. Checked after the read, with no
+        // await before put: two calls of one rid never both put.
+        const ran = p.rid ? store.byRid(p.rid) : []
+        if (ran.length) return { items: ran.map((r) => mods().view(r)), skipped: [] }
         const out = v.children?.length
           ? await split(proj.id, v, p, pick)
           : { items: [put(proj.id, key, v, p, pick)], skipped: [] }

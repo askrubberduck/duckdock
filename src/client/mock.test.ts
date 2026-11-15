@@ -250,3 +250,23 @@ test("the mock refuses to release an item queued again after it started, as host
     'queued, started: only one not started moves',
   )
 })
+
+test("the mock runs a hub's rid once, as hostd's hub_rid, and its hub sends one with each placing", async () => {
+  const c = createMockClient(),
+    project = asProjectId('p1')
+  await c.call('local', 'hub.join', { hub: 'h' })
+  const p = { project, key: 'API-88', hub: 'h', rid: 'r1' }
+  const first = (await c.call('local', 'factory.enqueue', p)).items[0]!
+  expect((await c.call('local', 'factory.enqueue', p)).items[0]).toMatchObject({ key: first.key, run: first.run })
+  await c.call('local', 'hub.join', { hub: 'h2' })
+  expect(isKind(await c.call('local', 'factory.enqueue', p).catch((x: unknown) => x), 'hub')).toBe(true) // the hub first
+  const m = (name: string) => ({
+    block: `Host ${name}\n  HostName ${name}.example`,
+    known: `${name}.example ssh-ed25519 AAAA`,
+  })
+  await c.call('local', 'hub.set', { members: [m('local')] })
+  await c.call('local', 'settings.setLocal', { project, patch: { factory: { wip: 9 } } })
+  expect((await c.call('local', 'hub.enqueue', { origin: 'github.com/me/demo', key: 'ENG-151' })).rid).toEqual(
+    expect.any(String),
+  )
+})

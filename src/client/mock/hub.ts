@@ -43,7 +43,9 @@ export function createHub(cx: Deps) {
     const r = rs.find((x) => x.host === to.host)!,
       p = r.projects.find((x) => x.origin === c.origin)!
     try {
-      cx.call(to.host, 'factory.enqueue', { project: p.project, key: c.key, hub })
+      const rid = crypto.randomUUID() // hostd's placing: its claim's rid with its enqueue
+      Object.assign(c, { host: to.host, state: 'placing' as const, rid })
+      cx.call(to.host, 'factory.enqueue', { project: p.project, key: c.key, hub, rid })
       p.keys.push(c.key) // the tick's other choices see it
       r.queued++
       p.queued++
@@ -52,6 +54,7 @@ export function createHub(cx: Deps) {
       return Object.assign(c, {
         host: null,
         state: 'pending' as const,
+        rid: null,
         why: `${to.host}: ${(e as Error).message}`,
         at: now,
       })

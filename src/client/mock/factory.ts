@@ -64,7 +64,8 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fPaused = new Set<ProjectId>(),
     fDecisions: FactoryDecision[] = [],
     fAdmission: Record<string, FactoryAdmission> = {},
-    fLessons: FactoryLesson[] = []
+    fLessons: FactoryLesson[] = [],
+    rids = new Map<string, string>() // a hub's rid by project\nkey: the item it put
   // [factory.release]: the candidate (origin's main head) waiting for the human's sign-off (R5); signed: no longer offered.
   const fCandidate = 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19'
   let fSigned = false
@@ -637,6 +638,14 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const joined = mods().hostOf(host)?.hub
       if (p.hub !== undefined && p.hub !== joined)
         throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
+      // hostd's hub_rid: a rid that ran gets its items as they are, run once
+      const ran = p.rid ? fItems.filter((i) => rids.get(`${i.project}\n${i.key}`) === p.rid) : []
+      if (ran.length) return { items: ran, skipped: [] }
+      if (p.rid) {
+        const r = cx.call(host, 'factory.enqueue', { ...p, rid: undefined })
+        for (const i of r.items) rids.set(`${i.project}\n${i.key}`, p.rid)
+        return r
+      }
       if (!cx.call(host, 'settings.get', { project: p.project }).effective.factory)
         throw new Error('this project has no factory settings')
       // before: hostd's, a queued key of this project checked first; each one queued goes before it (rerank)

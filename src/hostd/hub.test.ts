@@ -263,7 +263,12 @@ test("an old hub's enqueue is refused with kind hub after the hub moved", async 
   const { ms, origin } = await members(1)
   const old = hubOf(ms, 'old', new Database(':memory:'))
   await old.tick()
+  ms.m1!.tk.put('ENG-9', 'Placed by the old hub.')
+  const placed = { project: ms.m1!.p.id, key: 'ENG-9', hub: 'old', rid: 'r0' }
+  await ms.m1!.c.call('factory.enqueue', placed)
   await hubOf(ms, 'new', new Database(':memory:')).tick()
+  // Its retry of a rid that ran: refused too, not answered from the item that rid made.
+  expect(isKind(await ms.m1!.c.call('factory.enqueue', placed).catch((x: unknown) => x), 'hub')).toBe(true)
   expect((await ms.m1!.c.call<FactoryRoom>('factory.room')).hub).toBe('new')
   ms.m1!.tk.put('ENG-1', 'One.')
   const e = await ms
@@ -274,12 +279,13 @@ test("an old hub's enqueue is refused with kind hub after the hub moved", async 
     state: 'pending',
     why: expect.stringContaining('hub is new'),
   })
-  expect(await keys(ms.m1!)).toEqual([])
+  expect((await keys(ms.m1!)).map((k) => k.split(' ')[0])).toEqual(['ENG-9']) // the rid's one item, no second
 }, 60_000)
 
 test('hub.move of a queued item: dropped as moved on the source, queued on the target; a started one is refused', async () => {
   const { ms, origin } = await members(2)
-  const hub = hubOf(ms, 'hub', new Database(':memory:'))
+  const raw = new Database(':memory:'),
+    hub = hubOf(ms, 'hub', raw)
   await hub.tick()
   const open = { key: 'ENG-70', state: 'In Progress', category: 'started' } as const
   for (const m of Object.values(ms)) m.tk.put('ENG-1', 'Waits.', { blockedBy: [open] }) // queued, never started
@@ -298,4 +304,22 @@ test('hub.move of a queued item: dropped as moved on the source, queued on the t
   await expect(hub.move({ origin, key: 'ENG-2', to: 'm2' })).rejects.toThrow('only one not started moves')
   expect((await ms.m1!.item('ENG-2')).state).toBe('working')
   expect(await ms.m2!.item('ENG-2')).toBeUndefined()
+  // The source's reply to its release lost: released still, the next tick sends the release again (as it is there),
+  // then places it on the target.
+  for (const m of Object.values(ms)) m.tk.put('ENG-3', 'Waits.', { blockedBy: [open] })
+  await hub.enqueue({ origin, key: 'ENG-3', host: 'm1' })
+  await hub.tick()
+  const lost: HubCall = (h, m, p) =>
+    ms[h]!.c.call(m, p).then((r) => {
+      if (m === 'factory.release') throw new HostError('disconnected', 'gone')
+      return r
+    })
+  expect(await hubOf(ms, 'hub', raw, { call: lost }).move({ origin, key: 'ENG-3', to: 'm2' })).toMatchObject({
+    host: 'm2',
+    state: 'released',
+  })
+  expect((await ms.m1!.item('ENG-3')).state).toBe('dropped')
+  await hub.tick()
+  expect(hub.lines().claims.find((c) => c.key === 'ENG-3')).toMatchObject({ host: 'm2', state: 'placed' })
+  expect(await ms.m2!.item('ENG-3')).toMatchObject({ state: 'queued' })
 }, 60_000)

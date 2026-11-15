@@ -808,25 +808,6 @@ export async function startServer(
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs. gh missing or
   // logged out ends the tick; an error is logged when it changes, not on every tick.
   const pollErrs = new Map<ProjectId, string>()
-  // A mutation called with a rid (a hub's placing) runs once: the same rid again, now or after a restart, gets its
-  // first result (db rids); one in flight is waited for.
-  const flight = new Map<string, Promise<unknown>>()
-  const byRid =
-    <P extends { rid?: string }, R>(f: (p: P) => Promise<R>) =>
-    (p: P): Promise<R> => {
-      const rid = p.rid
-      if (!rid) return f(p)
-      const had = db.ridResult(rid)
-      if (had !== undefined) return Promise.resolve(had as R)
-      if (!flight.has(rid))
-        flight.set(
-          rid,
-          f(p)
-            .then((r) => (db.putRid(rid, r), r))
-            .finally(() => flight.delete(rid)),
-        )
-      return flight.get(rid) as Promise<R>
-    }
   const life = lifetime()
   const hub = createHub(
     home,
@@ -1113,7 +1094,7 @@ export async function startServer(
     },
     'session.review_read': (p) => review!.get(sessions.chatCaller(p.token)),
     'factory.submit': line.submit,
-    'factory.enqueue': byRid(line.enqueue),
+    'factory.enqueue': line.enqueue,
     'factory.list': line.list,
     'factory.ready': line.ready,
     'factory.room': line.room,
