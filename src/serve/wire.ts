@@ -155,7 +155,10 @@ export type FromServe =
   | { type: 'refused'; op: string; error: string } // serve --remote: a frame without an id (pty.input/resize/close)
   | { type: 'hosts'; hosts: HostState[] } // on connect and on every change
   | { type: 'event'; host: string; event: SessionEvent }
-  | Extract<ClientUpdate, { type: 'script' | 'scriptExit' | 'output' | 'pending' | 'usage' | 'notice' | 'factory' }>
+  | Extract<
+      ClientUpdate,
+      { type: 'script' | 'scriptExit' | 'output' | 'pending' | 'usage' | 'notice' | 'factory' | 'post' }
+    >
   // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
   // serve's VERSION; prefsFile: that file (Settings › About).
   | {

@@ -15,3 +15,15 @@ test('the Dock command shows a hidden right column through unfoldSide', () => {
   expect(shown).toBe(1)
   setPrefs({ sideOpen: true, dockMin: false })
 })
+
+test("the Board command opens the open project's board; off without one", () => {
+  const opened: unknown[] = []
+  const fake = (o: object) => new Proxy(o, { get: (x: any, k) => (k in x ? x[k] : () => undefined) }) as never
+  const board = (here: unknown) =>
+    commandItems({ here } as never, fake({ setOverlay: (o: unknown) => opened.push(o), viewsOf: () => [] })).find(
+      (c) => c.id === 'board',
+    )!
+  expect(board(undefined).off).toBe(true)
+  board({ h: { name: 'h', workspaces: [] }, p: { id: 'p1' } }).run()
+  expect(opened).toEqual([{ k: 'board', host: 'h', project: 'p1' }])
+})

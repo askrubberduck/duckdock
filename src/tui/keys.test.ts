@@ -454,6 +454,14 @@ test("attention: title counts waiting and unread chats; the bell rings on an off
   expect(attention(m({ a: undefined }), m({ a: 'unread' })).ring).toBe(false) // a reply mid-turn is no turn end
   expect(attention(m({ a: 'input' }), m({ a: 'working' })).ring).toBe(false)
   expect(attention(m({}), m({ b: 'input' })).ring).toBe(true) // a new chat already waiting
+  // the boards' posts tagging the human: counted in the title; more of them ring, the first look does not
+  expect(attention(m({}), m({}), undefined, 0, { was: 1, now: 2 })).toEqual({
+    title: `${VER} · board 2`,
+    ring: true,
+    working: 0,
+  })
+  expect(attention(undefined, m({}), undefined, 0, { now: 2 }).ring).toBe(false)
+  expect(attention(m({}), m({}), undefined, 0, { was: 2, now: 0 })).toEqual({ title: VER, ring: false, working: 0 })
 })
 
 test('chat tabs: ← → on an empty composer and in the workspaces panel, alt+[ ] alt+1-9 from anywhere', () => {

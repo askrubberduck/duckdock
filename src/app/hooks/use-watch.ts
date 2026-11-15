@@ -1,17 +1,20 @@
 // The view builds' ends as toasts and the Factory's sidebar counts while it is closed, by every host's line as it
-// changes; a push tapped on a paired device opens Needs you.
-import { useEffect, type Dispatch, type SetStateAction } from 'react'
+// changes; a board post tagging the human while its board is closed; a push tapped on a paired device opens Needs you.
+import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
+import { toastable } from '../../client/board.ts'
 import { factoryCounts } from '../../client/lane.ts'
-import { notifyAct } from '../../client/store.ts'
+import { notifyAct, state } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
 import { buildingIn, feed, onViewEnd } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
 import type { ProjectId } from '../../protocol.ts'
+import { authorName } from '../board.tsx'
 import type { FactoryCounts } from '../factory.tsx'
 import { links } from '../markdown.tsx'
 import type { Client, Overlay } from '../modals.tsx'
-import { isRemote } from '../tauri.ts'
+import { prefs } from '../prefs.ts'
+import { invoke, isRemote } from '../tauri.ts'
 
 export function useWatch({
   client,
@@ -64,6 +67,27 @@ export function useWatch({
       off = client.on((u) => void (u.type === 'factory' && read(u)))
     return () => void (onViewEnd(null), clearInterval(timer), off())
   }, [viewsOn])
+  // A post tagging the human, its board not open: a toast whose Open shows it there; the window in the background and
+  // the pref on, a desktop notification too.
+  const ov = useRef(overlay)
+  ov.current = overlay
+  useEffect(() => {
+    const off = client.on((u) => {
+      if (u.type !== 'post' || !toastable(u, !!u.new)) return
+      const o = ov.current
+      if (o?.k === 'board' && o.host === u.host && o.project === u.project) return
+      const who = authorName(u),
+        project =
+          state.hosts.find((h) => h.name === u.host)?.projects.find((p) => p.id === u.project)?.name ?? u.project
+      const text = u.text.split('\n')[0]!.slice(0, 120)
+      notifyAct(t('board.toast', { who, project, text }), 'info', t('board.open'), () =>
+        setOverlay({ k: 'board', host: u.host, project: u.project, at: u.id }),
+      )
+      if (prefs().notify.board && !document.hasFocus())
+        invoke('notify', { title: `${who} · ${project}`, body: t('notify.board') })
+    })
+    return () => void off()
+  }, [])
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === 'factory' ? null : o))), [facLab])
   // The Factory closed: its counts for the sidebar row and the phone's tab, every host's line read as it changes.
   const facClosed = facLab && overlay?.k !== 'factory'

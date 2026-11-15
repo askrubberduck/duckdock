@@ -486,8 +486,11 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         ts: Math.max(Date.now(), (list.at(-1)?.ts ?? 0) + 1),
         depth: 0,
         hidden: false,
+        woke: [],
+        stopped: false,
       }
       board.set(host, [...list, post])
+      emit({ type: 'post', host, ...post })
       return post
     },
     'board.read': () => {
@@ -502,9 +505,17 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const x = (board.get(host) ?? []).find((x) => x.id === p.id)
       if (!x) throw new Error(`no post ${p.id}`)
       x.hidden = p.hidden
+      emit({ type: 'post', host, ...x })
       return {}
     },
-    'board.mute': (host, p) => (find(host, p.session), {}),
+    'board.mute': (host, p) => {
+      const { s } = find(host, p.session)
+      if (p.muted) s.muted = true
+      else delete s.muted
+      emit({ type: 'hosts' })
+      return {}
+    },
+    'board.seen': () => ({}), // the mock's posts are the human's: none tags @human
     'session.start': () => {
       throw new Error('no agents in mock mode')
     },

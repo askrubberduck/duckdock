@@ -21,6 +21,7 @@ import {
   type Workspace,
   type WorkspaceMode,
   type ProjectId,
+  type PostId,
 } from '../protocol.ts'
 import { keyOf as ticketKey, slugOf, type Ticket } from '../tickets-shared.ts'
 import type { Enqueue, FactoryView } from './factory.tsx'
@@ -56,6 +57,7 @@ export type Overlay =
   | { k: 'viewLog'; title: string; log: string } // a view's failed build: its log's tail
   | { k: 'usage' } // the chat's usage popover
   | { k: 'report' } // the usage report of every host (report.tsx)
+  | { k: 'board'; host: string; project: ProjectId; at?: PostId } // a project's board (board.tsx); at: scrolled to
   | { k: 'handoff'; r: Row; slot: Slot } // continue the chat with another agent
   | { k: 'move'; host: string; ws: Workspace; to?: string }
   | { k: 'settings'; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string }

@@ -495,6 +495,7 @@ export const PARAMS = {
   'board.list': P({ ...project, before: posInt.optional() }),
   'board.hide': P({ id: str, hidden: bool }),
   'board.mute': P({ ...session, muted: bool }),
+  'board.seen': P(project),
   'session.start': P({
     ...rid,
     ...token,

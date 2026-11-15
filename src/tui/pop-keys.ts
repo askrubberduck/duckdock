@@ -3,6 +3,7 @@ import { type KeyEvent } from '@opentui/core'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type AddProject } from './hooks/use-add-project.ts'
+import { type Board } from './hooks/use-board.ts'
 import { type Composer } from './hooks/use-composer.ts'
 import { type ChatForm } from './hooks/use-form.tsx'
 import { type Nav } from './hooks/use-nav.ts'
@@ -10,6 +11,7 @@ import { type Prompts } from './hooks/use-prompts.ts'
 import { type Running } from './hooks/use-running.ts'
 import { type Scripts } from './hooks/use-scripts.ts'
 import { type Slash } from './hooks/use-slash.ts'
+import { boardOf } from './items/board.ts'
 import { type Pop, type Item } from './items/pop.ts'
 import { latin, CONFIRM_DELAY, ESC_AGAIN, selAt, parentDir, pathParts } from './keys.ts'
 import { run, parentOf, connectedHosts, scrolls } from './nav.ts'
@@ -18,6 +20,7 @@ type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' |
   & Pick<Composer, 'compose'>
   & Pick<Prompts, 'approveKey'>
   & Pick<AddProject, 'addProject' | 'listed'>
+  & Pick<Board, 'boardKey'>
   & Pick<Running, 'details' | 'runScript' | 'task'>
   & Pick<Scripts, 'setWantScript'>
   & Pick<ChatForm, 'defaultWs' | 'formFields' | 'formPrompt' | 'submitForm'>
@@ -33,6 +36,7 @@ export function popKeys(m: PopKeysModel) {
   const {
     addProject,
     approveKey,
+    boardKey,
     call,
     compose,
     cur,
@@ -96,6 +100,8 @@ export function popKeys(m: PopKeysModel) {
       const items = menuItems(pop)
       const at = selAt(pop, items),
         it = items[at]
+      const b = boardOf(pop)
+      if (b === pop && boardKey(b, id, k, it)) return true
       const r = pop.kind === 'add' ? listed(pop) : undefined,
         up = r && parentDir(r.path, r.home)
       // /factory: its letters are its keys (no filter typed here): j/k move, enter a ticket's card

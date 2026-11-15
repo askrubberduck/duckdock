@@ -278,6 +278,7 @@ export function createClient(
           || m.method === 'usage'
           || m.method === 'notice'
           || m.method === 'factory'
+          || m.method === 'post'
         ) {
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate) // TS does not correlate method and params here
         } else if (m.method === 'ping') {

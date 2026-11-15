@@ -1,5 +1,5 @@
 import { MARK_LOOK } from '../../client/look.ts'
-import { pendingApproval, pendingQuestion, state } from '../../client/store.ts'
+import { noticeActs, pendingApproval, pendingQuestion, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { type Acts } from '../acts.ts'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -9,7 +9,7 @@ import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { asks, type Binding, fit, KEYS, keyText, width, cut, question } from '../keys.ts'
 import { shown as noticeShown, label } from '../notices.ts'
-import { C } from '../views.tsx'
+import { C, Click } from '../views.tsx'
 
 type StatusViewModel = Pick<Prompts, 'apMore' | 'apReq' | 'apRow' | 'asking' | 'qRef' | 'questing' | 'waiting'>
   & Pick<Nav, 'also' | 'ctx' | 'cur' | 'filter' | 'focus' | 'pop' | 'setFilter' | 'view'>
@@ -63,8 +63,10 @@ export function statusView(m: StatusViewModel) {
       })
     : ''
   // Status line: the notice, then the focused context's keys (in command mode, its verbs), cut to fit.
-  const note = noticeShown(state.notices)
-  const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ''}` : ''
+  // A notice with an action (a board post tagging the human: open the board) runs it on a click.
+  const note = noticeShown(state.notices),
+    nAct = note.n && noticeActs.get(note.n.id)
+  const left = note.n ? `${label(note.n)}${note.more ? ` +${note.more}` : ''}${nAct ? ` · ${nAct.label}` : ''}` : ''
   const shown = (b: Binding) => b.footer && live(b)
   // An open popup's keys are in its frame; the approval's (no popup) here.
   const keys =
@@ -116,6 +118,16 @@ export function statusView(m: StatusViewModel) {
         />
       </box>
     ) : null
+  const line = (
+    <text
+      height={1}
+      flexShrink={0}
+      wrapMode="none"
+    >
+      <span fg={note.n?.level === 'error' ? C.err : note.n?.level === 'ok' ? C.ok : C.text}>{cut(left, cols)}</span>
+      <span fg={C.dim}>{left ? cut(keys && ` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span>
+    </text>
+  )
   return {
     approval:
       apRow && apReq ? (
@@ -157,15 +169,6 @@ export function statusView(m: StatusViewModel) {
           {cut(askLine, cols)}
         </text>
       ) : null,
-    status: filterLine ?? (
-      <text
-        height={1}
-        flexShrink={0}
-        wrapMode="none"
-      >
-        <span fg={note.n?.level === 'error' ? C.err : note.n?.level === 'ok' ? C.ok : C.text}>{cut(left, cols)}</span>
-        <span fg={C.dim}>{left ? cut(keys && ` │ ${keys}`, cols - width(left)) : cut(keys, cols)}</span>
-      </text>
-    ),
+    status: filterLine ?? (nAct ? <Click click={nAct.run}>{line}</Click> : line),
   }
 }

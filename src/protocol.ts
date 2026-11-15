@@ -432,6 +432,7 @@ export interface Session {
   effort?: string
   fast?: boolean // fast mode, where the model has one (ModelInfo.fast)
   options?: Record<string, string> // AgentOption id -> value id; an absent one: the agent's default
+  muted?: boolean // board.mute: its board posts wake nobody
   // Plan mode (AGENT_TRAITS plan only). It ends by session.configure, or by claude itself once its plan is approved.
   plan?: boolean
   handoffFrom?: SessionId // created by session.handoff from this session
@@ -559,6 +560,7 @@ export interface Project {
   trustColor: 'green' | 'yellow' | 'red' | 'grey'
   origin: string | null // git origin URL, credentials stripped; null: none or not git
   views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
+  boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
 }
 // How the project file is gated. ask (default): applies once the user approved this exact content
 // (settings.trust). trusted: applies as is, edits included; a file that fails validation blocks
@@ -805,6 +807,8 @@ export interface Post {
   ts: number
   depth: number // wakes in its author's chain since the human last sent to it; deeper than BOARD_DEPTH wakes nobody
   hidden: boolean // the human's: a hidden post wakes nobody and board.read leaves it out
+  woke: SessionId[] // the chats it woke so far, oldest first
+  stopped: boolean // it tagged a chat past BOARD_DEPTH: it woke nobody
 }
 export const BOARD_DEPTH = 3,
   BOARD_WAKES = 10, // wakes of one chat per BOARD_WINDOW_MS
@@ -2164,6 +2168,8 @@ export interface Methods {
   'board.list': [ParamsOf['board.list'], Post[]]
   'board.hide': [ParamsOf['board.hide'], {}]
   'board.mute': [ParamsOf['board.mute'], {}]
+  // The human opened the project's board: Project.boardYou drops to none.
+  'board.seen': [ParamsOf['board.seen'], {}]
   // The dispatcher's tools (session_start, session_read, factory_enqueue), token as session.peers', refused to a line's
   // chat. start: a chat of agent on ticket (a key of the caller's project's tracker) as Start work makes it: in the
   // workspace whose branch names the ticket (a worktree first; never one of a line chat or an item still on the line),
@@ -2543,7 +2549,7 @@ export interface Notifications {
   'mcp.ask': { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string }
   // To every connection each ALIVE.pingMs: answer with pong {n}.
   ping: { n: number }
-  post: Post // a board post written, or hidden or shown again
+  post: Post & { new?: true } // a board post: new on its first broadcast (written); again when it wakes, hides, shows
 }
 
 // Liveness of a connection to hostd (and serve's UI socket): hostd pings every pingMs; a side that hears no line from

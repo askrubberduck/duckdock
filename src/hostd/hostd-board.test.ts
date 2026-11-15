@@ -166,6 +166,8 @@ test('a chain of tags stops: the post one deeper than BOARD_DEPTH is stored and 
   expect(depths).toEqual([1, 2, 3, 4])
   await Bun.sleep(150)
   expect(wakes()).toHaveLength(BOARD_DEPTH + 1) // the depth 4 post woke nobody
+  const [last] = await c.call<Post[]>('board.list', { project: a.workspace.projectId })
+  expect([last!.depth, last!.stopped, last!.woke]).toEqual([4, true, []])
 }, 30_000)
 
 test('over BOARD_WAKES wakes of one chat in the window: the rest are stored, not sent', async () => {
@@ -255,3 +257,36 @@ test("the human's tag wakes a chat past the agents' cap", async () => {
   await until(async () => wakes().some((w) => w.includes('from the human')) || null)
   expect(wakes().some((w) => w.includes('capped'))).toBe(false)
 }, 30_000)
+
+test('a post lists the chats it woke, and is not stopped', async () => {
+  const { c, p, a, b, post } = await rig()
+  const r = await post(a.token, `@${b.id} look`)
+  expect(r.woke).toEqual([])
+  await until(async () => wakes().length > 0 || null)
+  await waitStatus(c, b.id, 'idle')
+  const [listed] = await c.call<Post[]>('board.list', { project: p.id })
+  expect(listed!.woke).toEqual([b.id])
+  expect(listed!.stopped).toBe(false)
+})
+
+test('a muted chat is Session.muted on the wire until unmuted', async () => {
+  const { c, a } = await rig()
+  const muted = async () => (await c.call<Session[]>('session.list', {})).find((s) => s.id === a.id)!.muted
+  await c.call('board.mute', { session: a.id, muted: true })
+  expect(await muted()).toBe(true)
+  await c.call('board.mute', { session: a.id, muted: false })
+  expect(await muted()).toBeUndefined()
+})
+
+test("Project.boardYou counts posts tagging @human since the human's board.seen; hidden ones drop out", async () => {
+  const { c, p, a, post } = await rig()
+  const you = async () => (await c.call<Project[]>('project.list', {})).find((x) => x.id === p.id)!.boardYou
+  expect(await you()).toBeUndefined()
+  await post(a.token, '@human which one?')
+  const r = await post(a.token, '@human and this?')
+  expect(await you()).toBe(2)
+  await c.call('board.hide', { id: r.id, hidden: true })
+  expect(await you()).toBe(1)
+  await c.call('board.seen', { project: p.id })
+  expect(await you()).toBeUndefined()
+})

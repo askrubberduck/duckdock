@@ -111,7 +111,7 @@ if (tauri) {
 // enabled in app prefs (no-op in a browser).
 type Attention = 'approval_request' | 'question' | 'turn_end' | 'error' | 'message'
 // message: another chat's waits for the user's Deliver, as an approval does
-const NOTIFY: Record<Attention, Exclude<keyof Prefs['notify'], 'script'>> = {
+const NOTIFY: Record<Attention, Exclude<keyof Prefs['notify'], 'script' | 'board'>> = {
   approval_request: 'approval',
   question: 'approval',
   turn_end: 'turn',
@@ -747,6 +747,10 @@ function App({ client }: { client: Client }) {
     unpeek,
     work: { n: workN, on: working, open: () => setOverlay({ k: 'work' }) },
     report: { on: overlay?.k === 'report', open: () => setOverlay({ k: 'report' }) },
+    board: {
+      on: overlay?.k === 'board' ? key(overlay.host, overlay.project) : null,
+      open: (host, project) => setOverlay({ k: 'board', host, project }),
+    },
     factory: {
       on: overlay?.k === 'factory',
       fv: overlay?.k === 'factory' ? (overlay.fv ?? 'floor') : 'floor',
@@ -1026,7 +1030,7 @@ function App({ client }: { client: Client }) {
     cmd,
   }
   useAppKeys(keysModel, keysActs)
-  const page = working || overlay?.k === 'report' || overlay?.k === 'factory' // a page in place of the chat; the sidebar's cursor is on its row
+  const page = working || overlay?.k === 'report' || overlay?.k === 'factory' || overlay?.k === 'board' // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <div
       className={`app${page ? ' on-work' : ''}${phone ? ` phone pane-${pane === 'side' && !wsRow ? 'list' : pane}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}

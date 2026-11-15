@@ -35,7 +35,7 @@ import {
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { Project, PullRequest, Session, Workspace } from '../protocol.ts'
+import type { Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
 import { kbd } from './keys.ts'
 import { type Client, run } from './modals.tsx'
@@ -263,6 +263,7 @@ export interface SideActions {
   unpeek: () => void
   work: { n: number; on: boolean; open: () => void } // the Work board: its Needs you count, whether it is open
   report: { on: boolean; open: () => void } // the usage report page
+  board: { on: string | null; open: (host: string, project: ProjectId) => void } // on: the open board's host/project key
   // the Factory page: its view, the counts for its rows, a view or its first project's settings to open
   factory: { on: boolean; fv: FactoryView; n: FactoryCounts; open: (fv?: FactoryView | 'settings') => void }
 }
@@ -342,6 +343,7 @@ export function Sidebar({
     work,
     report,
     factory,
+    board,
   } = a
   const [over, setOver] = useState<string | null>(null) // a workspace is dragged; the drop target under it ("" none)
   // HTML5 drag and drop: a workspace row or pin onto pinned, a group, + new group or a project (back to its own).
@@ -889,6 +891,32 @@ export function Sidebar({
                 )}
                 {dots(() => groupMenu(g))}
               </div>
+              {(() => {
+                // ponytail: one board row, the first connected host's; a project on several hosts shows only that one
+                const { h, p } = g.on.find((x) => x.h.connected) ?? g.on[0]!,
+                  open = () => board.open(h.name, p.id),
+                  n = p.boardYou ?? 0
+                return (
+                  <div
+                    className={`row board-row${board.on === key(h.name, p.id) ? ' sel' : ''}`}
+                    onClick={open}
+                    {...pressKeys(open)}
+                  >
+                    <span className="glyph">
+                      <Icon
+                        name="board"
+                        size={13}
+                      />
+                    </span>
+                    <span className="name">{t('board.title')}</span>
+                    {n > 0 && (
+                      <span className="need-n">
+                        <span className="badge solid">{n}</span>
+                      </span>
+                    )}
+                  </div>
+                )
+              })()}
               {live.map(wsLine)}
               {archived.length > 0 && (
                 <details className="archived">

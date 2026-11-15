@@ -86,6 +86,7 @@ type SessionRow = {
   remote: string | null
   renamed: number | null
   answers: string | null
+  board_muted: number
 }
 type SessionJoinRow = SessionRow
   & Omit<WorkspaceCols, 'id' | 'name' | 'base_branch' | 'moved_from' | 'created_at'> & {
@@ -165,7 +166,8 @@ export function openDb(home: string) {
       moved_from TEXT,
       remote TEXT,
       renamed INTEGER,
-      answers TEXT
+      answers TEXT,
+      board_muted INTEGER NOT NULL DEFAULT 0
     )
   `,
   )
@@ -247,6 +249,7 @@ export function openDb(home: string) {
       ...(r.active_at != null && { activeAt: r.active_at }),
       ...(r.said != null && { said: saidOf(r.said) }),
       ...(pending > 0 && { pending }),
+      ...(r.board_muted && { muted: true }),
       workspace: toWorkspace({
         ...r,
         id: r.workspace_id,
@@ -345,6 +348,9 @@ export function openDb(home: string) {
       !!db.query<Pick<SessionRow, 'renamed'>, Bind>('SELECT renamed FROM sessions WHERE id = ?').get(id)?.renamed,
     setRenamed: (id: SessionId, on: boolean) =>
       db.query('UPDATE sessions SET renamed = ? WHERE id = ?').run(on ? 1 : null, id),
+    // board.mute: its board posts wake nobody.
+    setMuted: (id: SessionId, muted: boolean) =>
+      db.query('UPDATE sessions SET board_muted = ? WHERE id = ?').run(muted ? 1 : 0, id),
     // The chat's secret answers (sessions-turns.ts Live.answers), redacted from its events across hostd restarts.
     answers: (id: SessionId) => {
       const a = db

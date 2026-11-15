@@ -10,6 +10,7 @@ import type { Workspace, Project, HostSettings, PullRequest } from '../../protoc
 import type { LinkActs } from '../acts/links.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
+import { Board } from '../board.tsx'
 import { Factory, type FactoryCounts } from '../factory.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
@@ -139,6 +140,22 @@ export const boards = (
           openTicket={(item) => setOverlay({ k: 'work', item })}
           setUp={facSetUp}
           onCounts={setFacN}
+        />
+      </Boundary>
+    )}
+    {overlay?.k === 'board' && (
+      <Boundary
+        key="board"
+        className="work"
+        close={() => setOverlay(null)}
+      >
+        <Board
+          key={`${overlay.host}/${overlay.project}/${overlay.at ?? ''}`}
+          client={client}
+          host={overlay.host}
+          project={overlay.project}
+          at={overlay.at}
+          close={() => setOverlay(null)}
         />
       </Boundary>
     )}
