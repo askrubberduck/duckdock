@@ -184,16 +184,16 @@ test("4: four questions an attempt, one open at a time; factory_ask from a role,
   const i = await until(() => a.revs[0]?.token ?? null, 10_000, 'the reviewer')
   await expect(ask('human', 'from the reviewer', i)).rejects.toThrow('this chat builds no item now')
   await expect(c.call('factory.role_answer', { token: i, text: 'x' })).rejects.toThrow('no open question')
-  // the tools: factory_ask in a builder's chat, factory_answer in a role's, and neither lists the chat tools
+  // the tools: factory_ask in a builder's chat, factory_answer in a role's; of the chat tools, board_post in each, board_read in the builder's
   const { listed } = await import('../mcp.ts')
   const names = (...f: boolean[]) =>
     listed(true, true, ...f)
       .map((t) => t.name)
       .filter((n) => n.startsWith('factory') || n.startsWith('session') || n.startsWith('board'))
   expect([names(false, true), names(true), names(false, false, false, true), names()]).toEqual([
-    ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'],
-    ['factory_verdict'],
-    ['factory_answer', 'factory_accept_verdict'],
+    ['board_post', 'board_read', 'factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'],
+    ['board_post', 'factory_verdict'],
+    ['board_post', 'factory_answer', 'factory_accept_verdict'],
     ['session_list', 'board_post', 'board_read', 'session_read', 'session_start', 'factory_enqueue'],
   ])
   expect((await reasons()).filter((x) => x.startsWith('asked '))).toHaveLength(3)

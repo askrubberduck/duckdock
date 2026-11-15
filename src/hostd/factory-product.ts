@@ -197,7 +197,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
       count: (f) => setD(d, f),
       send: (id, text) => (
         store.setProductDecision(project, d.id),
-        sessions.send({ session: id, text }, undefined, () => store.decision(d.id)?.outcome === 'asked')
+        sessions.boardFactory({ to: id, text, still: () => store.decision(d.id)?.outcome === 'asked' })
       ),
     }
   }

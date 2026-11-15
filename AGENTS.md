@@ -130,6 +130,11 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   once settled, one post a turn, at most `BOARD_DEPTH` wakes deep and `BOARD_WAKES` per
   `BOARD_WINDOW_MS`. The human chose no gate on posts (2026-11-15). A chat `session.start` made
   still waits for the human's Deliver of its first task.
+  The factory talks to its chats through the board too (`boardFactory`): a factory post tagging the
+  chat and the item's ticket, sent at once, outside the board's limits; the line keeps its fence and
+  counts. A line chat's `factory_*` call goes on the board as its post. A builder reads the board; a
+  reviewer, role or product chat only posts (its independence). A line chat's post tags no chat:
+  the line alone wakes its chats, and they wake none of the human's.
 - A chat message is delivered at least once. `session.deliver` resolves it on the agent's receipt
   (`Adapter.send`'s promise), and hostd's start sends again one a stop or kill cut before that. A kill
   between receipt and resolution sends it twice: the human chose that over a lost message.

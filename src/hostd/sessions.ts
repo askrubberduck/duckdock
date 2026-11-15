@@ -127,7 +127,7 @@ export type Ctx = Deps & {
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
   // sessions-peers.ts: chats reading chats (session.peers, read, start and its task's deliver).
   notDelivering(s: Session): void
-  chatCaller(token: unknown): SessionId // the board's too
+  caller(token: unknown): SessionId // the board's: a line's chat posts too
   // sessions-board.ts: the project board.
   boardSettled(id: SessionId): void
 }

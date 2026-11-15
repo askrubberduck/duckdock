@@ -5,6 +5,7 @@ import {
   BOARD_WAKES,
   BOARD_WINDOW_MS,
   MAX_MESSAGE,
+  type Method,
   type Params,
   type Post,
   type PostAuthor,
@@ -15,7 +16,9 @@ import {
   type SessionId,
   settled,
 } from '../protocol.ts'
+import { keyOf } from '../tickets.ts'
 import { boardYou, createBoardStore } from './board-store.ts'
+import { capRedacted } from './redact.ts'
 import { attr, unfence } from './sessions-peers.ts'
 import type { Ctx, Deps } from './sessions.ts'
 
@@ -34,6 +37,28 @@ export function tagsIn(text: string, chats: ReadonlySet<SessionId>): PostTag[] {
   }
   return out
 }
+
+// The line's factory_* methods whose calls go on the board as their chat's post (server.ts), and the post's text: the
+// method and each argument the agent gave, one a line.
+export const BOARD_TOOLS: ReadonlySet<Method> = new Set<Method>([
+  'factory.verdict',
+  'factory.propose',
+  'factory.result',
+  'factory.ask',
+  'factory.already',
+  'factory.role_answer',
+  'factory.dispute_open',
+  'factory.accept_verdict',
+  'factory.decide',
+  'factory.revise',
+])
+export const toolPost = (method: string, p: object) =>
+  [
+    method,
+    ...Object.entries(p)
+      .filter(([k]) => k !== 'token')
+      .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`),
+  ].join('\n')
 
 // What a woken agent gets: one post, fenced as session.start's task is, the human's said to be the human's.
 const framed = (p: Post, unread: number) => {
@@ -57,7 +82,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const p = db.project(project)
     if (p) settings.view(p)
   }
-  // A chat its project's board may tag: live, outside an archived workspace, not a line's chat (stage 3 gives those).
+  // A chat its project's board may tag: live, outside an archived workspace, not a line's chat (the line wakes those).
   const chatsOf = (project: ProjectId) =>
     db
       .list()
@@ -128,7 +153,8 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     if (parentId !== undefined && parent?.project !== project) throw new Error(`no post ${parentId} in this project`)
     const author: PostAuthor = me ? { kind: 'chat', id: me.id, title: me.title } : { kind: 'human' }
     const red = me ? redact(text, mods().liveSecrets(me.id)) : redact(text)
-    const chats = new Set(chatsOf(project).map((s) => s.id))
+    // A line chat's post tags no chat: the line alone wakes its chats, and its chats wake none of the human's.
+    const chats = new Set(me && db.sessionOpts(me.id).factory ? [] : chatsOf(project).map((s) => s.id))
     if (me) chats.delete(me.id)
     const tags = tagsIn(red, chats),
       depth = me ? store.chain(me.id) : 0
@@ -148,9 +174,76 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     return sent
   }
 
+  // A chat that reads the board: any but a line's reviewer, role or product chat, which read only what is put to them
+  // (their independence: the human's decision, 2026-11-15).
+  const reader = (token: unknown) => {
+    const id = mods().caller(token),
+      o = db.sessionOpts(id)
+    if (o.factory && (o.reviewer || o.role || o.product)) throw new Error("a reviewer's or role's chat reads no board")
+    return id
+  }
+
+  // A line chat's factory_* call as its post (boardTool): what it said, tagging its item's ticket; it wakes nobody.
+  function tool(token: unknown, text: string) {
+    const me = db.get(mods().caller(token))
+    if (!me) return
+    const ticket = keyOf(me.workspace.branch) ?? undefined
+    const red = capRedacted(text, (x) => redact(x, mods().liveSecrets(me.id)), MAX_MESSAGE, 'head')
+    const post = store.insert({
+      project: me.workspace.projectId,
+      author: { kind: 'chat', id: me.id, title: me.title },
+      parent: null,
+      text: red,
+      tags: [
+        ...(ticket ? [{ kind: 'ticket' as const, ref: ticket }] : []),
+        ...tagsIn(red, new Set()).filter((t) => t.kind === 'ticket' && t.ref !== ticket),
+      ],
+      depth: 0,
+    })
+    broadcast('post', { ...post, new: true })
+  }
+
   const api = {
+    // The factory's message to one of its chats, through the board: a factory post tagging the chat (and the item's
+    // ticket), sent to it at once. None of the board's limits apply (depth, the wake window, mute, hide): the line keeps
+    // its own fence (still) and counts. The chat gets the text as the factory wrote it; the post is written once the
+    // chat took it, and not if still dropped it.
+    async boardFactory(p: { to: SessionId; text: string; ticket?: string; still?: () => boolean }) {
+      let dropped = false // still refused it: the chat never got it (asked once, by send, before it stores the text)
+      const still = p.still && (() => p.still!() || ((dropped = true), false))
+      const r = await mods().api.send({ session: p.to, text: p.text }, undefined, still)
+      const s = db.get(p.to)
+      if (dropped || !s) return r
+      // The post records a send that happened: its failure is logged, never the send's (the line would send again).
+      try {
+        const post = store.insert({
+          project: s.workspace.projectId,
+          author: { kind: 'factory' },
+          parent: null,
+          text: capRedacted(p.text, (x) => redact(x), MAX_MESSAGE, 'head'), // the chat got it whole
+          tags: [{ kind: 'chat', ref: p.to }, ...(p.ticket ? [{ kind: 'ticket' as const, ref: p.ticket }] : [])],
+          depth: 0,
+        })
+        broadcast('post', { ...store.woke(post.id, p.to)!, new: true })
+      } catch (e) {
+        console.warn(
+          `duckdock hostd: board: the factory's post to chat ${p.to} not written: ${(e as Error)?.message ?? e}`,
+        )
+      }
+      return r
+    },
+    // A line chat's factory_* call, on the board as its chat's post: what it decided, tagging its item's ticket. Wakes
+    // nobody (no chat tag is read from it).
+    // Best effort: the call itself succeeded and was answered; a failure here is logged.
+    boardTool(token: unknown, text: string) {
+      try {
+        tool(token, text)
+      } catch (e) {
+        console.warn(`duckdock hostd: board: a factory call's post not written: ${(e as Error)?.message ?? e}`)
+      }
+    },
     boardPost(p: Params<'board.post'>): Post {
-      const me = must(mods().chatCaller(p.token))
+      const me = must(mods().caller(p.token)) // a line's chat too
       return write(me.workspace.projectId, me, p.text, p.parent)
     },
     boardSay(p: Params<'board.say'>): Post {
@@ -160,7 +253,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // The human sent to the chat itself: its chain starts again.
     boardHuman: (id: SessionId) => store.setChain(id, 0),
     boardRead(p: Params<'board.read'>): Post[] {
-      const me = must(mods().chatCaller(p.token))
+      const me = must(reader(p.token))
       const ps = store.since(me.workspace.projectId, p.since ?? store.seen(me.id), {
         ...(p.ticket && { ticket: p.ticket.toUpperCase() }),
         ...(p.mentions && { mention: me.id }),

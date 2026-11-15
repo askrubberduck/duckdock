@@ -232,7 +232,14 @@ export const listed = (
         : { readOnlyHint: false, openWorldHint: true },
     })),
   // board_post: ungated, the receiver gets it framed as untrusted; session_start and factory_enqueue: this chat's user
-  ...(reviewer || builder || role || product ? [] : CHAT_TOOLS).map((t) => ({
+  // A line's chat: board_post, and board_read in a builder's (a reviewer's, role's or product's reads only what is put
+  // to it: their independence).
+  ...(reviewer || builder || role || product
+    ? CHAT_TOOLS.filter(
+        (t) => t.name === 'board_post' || (builder && !reviewer && !role && !product && t.name === 'board_read'),
+      )
+    : CHAT_TOOLS
+  ).map((t) => ({
     ...t,
     annotations: { readOnlyHint: (MCP_READ_TOOLS as readonly string[]).includes(t.name), openWorldHint: false },
   })),
