@@ -124,8 +124,12 @@ test('two hostds started at once: one listens, the other exits before it touches
   expect(await startServer(home, () => fake)).toBeNull()
   expect(existsSync(join(home, 'tmp', 'index-left'))).toBe(true)
   expect(db.scriptProcs()).toEqual([{ pgid: 999_999, started: 'x' }])
+  // One started while the first stops: it exits too, the lock held until that stop is done (its scripts may still run).
+  const stopping = up[0]!.stop() // idempotent: cleanup stops it again
+  expect(await startServer(home, () => fake)).toBeNull()
+  expect(db.scriptProcs()).toEqual([{ pgid: 999_999, started: 'x' }])
   db.close()
-  await up[0]!.stop() // idempotent: cleanup stops it again
+  await stopping
   const next = await startServer(home, () => fake) // the lock went with it
   expect(next).not.toBeNull()
   servers.push(next!)

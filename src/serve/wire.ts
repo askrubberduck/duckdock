@@ -175,6 +175,6 @@ export type FromServe =
   | ({ type: 'check'; check: number } & CheckStep)
   | { type: 'pty.data'; pty: number; data: string } // base64
   | { type: 'pty.exit'; pty: number; code: number }
-  // serve's: answer pong. Each ALIVE.pingMs, and to the UI when another window connects: a UI silent for ALIVE.deadMs,
-  // or 5 s then (serve's UI_PING_MS), loses serve (its PTYs and checks with it).
+  // serve's: answer pong. Each ALIVE.pingMs, and to the UI when another window connects: a UI with no pong for
+  // ALIVE.deadMs, or 5 s then (serve's UI_PING_MS), loses serve (its PTYs and checks with it). Other frames don't count.
   | { type: 'ping' }

@@ -103,7 +103,7 @@ export async function main() {
   const checks = new Map<number, AbortController>() // ssh.host.check's in flight, by the UI's id
   let ptyId = 0
   let ui: ServerWebSocket | null = null
-  let heard = 0 // when the UI's last frame came
+  let uiSilence: Timer | undefined // ALIVE.deadMs without the UI's pong: it loses serve; each pong restarts it
   const send = (m: FromServe) => void ui?.send(JSON.stringify(m))
 
   const life = lifetime() // its subscriptions, stopped as it exits
@@ -443,7 +443,8 @@ export async function main() {
   function take(ws: ServerWebSocket) {
     closePtys()
     ui = ws
-    heard = Date.now()
+    clearTimeout(uiSilence)
+    uiSilence = setTimeout(() => ui === ws && (ws.terminate(), release(ws)), ALIVE.deadMs)
     stateSent = undefined
     // First, before the hosts: the db's id (another one reloads the app: its unsent ops were for the old one).
     send({ type: 'state', state: 1, dbId: store.dbId })
@@ -458,6 +459,7 @@ export async function main() {
   function release(ws: ServerWebSocket) {
     if (ws !== ui) return
     ui = null
+    clearTimeout(uiSilence)
     closePtys()
     checks.forEach((c) => c.abort())
     checks.clear()
@@ -465,8 +467,6 @@ export async function main() {
   }
   async function onFrame(ws: ServerWebSocket, raw: string | Buffer) {
     if (ws !== ui) return void waiting.get(ws)?.push(raw)
-    heard = Date.now()
-    for (const d of [...deciders]) d(true)
     let m: ToServe
     try {
       m = JSON.parse(String(raw))
@@ -475,7 +475,8 @@ export async function main() {
     }
     if (!m || typeof m !== 'object') return
     if (!('id' in m)) {
-      if (m.op === 'pong') return
+      // Only a pong answers a ping: a page whose other frames still go out (a timer) may hang otherwise.
+      if (m.op === 'pong') return void (uiSilence?.refresh(), [...deciders].forEach((d) => d(true)))
       if (m.op === 'ssh.host.check.cancel') return void checks.get(m.check)?.abort()
       const t = ptys.get(m.pty)
       if (m.op === 'pty.input') typeof m.data === 'string' && t?.terminal?.write(m.data)
@@ -535,18 +536,9 @@ export async function main() {
       message: (ws, raw) => onFrame(ws, raw),
     },
   })
-  // ALIVE: the UI pinged; silent for deadMs (a hung window), it loses serve.
-  life.every(
-    ALIVE.pingMs,
-    () => {
-      if (!ui) return
-      if (Date.now() - heard <= ALIVE.deadMs) return send({ type: 'ping' })
-      const old = ui
-      old.terminate()
-      release(old)
-    },
-    { unref: true },
-  )
+  // ALIVE: the UI pinged; no pong for deadMs (uiSilence, a hung window), it loses serve.
+  life.every(ALIVE.pingMs, () => send({ type: 'ping' }), { unref: true })
+  life.add(() => clearTimeout(uiSilence))
 
   const shutdown = async () => {
     ui = null // removing hosts below must not reach the UI as an empty host list

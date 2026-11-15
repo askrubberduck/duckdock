@@ -123,10 +123,15 @@ test('a second UI is refused with a reason and stops after a few tries; the firs
 })
 
 test('a second window takes the UI from one that does not answer its ping; a live one keeps it (BUSY)', async () => {
-  const hung = new WebSocket(s.url) // a window whose page hangs: it reads nothing, answers nothing
+  // A window whose page hangs: it answers no ping, though a timer of it still sends frames.
+  const hung = new WebSocket(s.url)
   let gone = false
   hung.onclose = () => void (gone = true)
   await new Promise((r) => (hung.onopen = r))
+  const chatter = setInterval(
+    () => hung.readyState === 1 && hung.send(JSON.stringify({ op: 'pty.resize', pty: 0, cols: 1, rows: 1 })),
+    100,
+  )
   await Bun.sleep(100)
   const at = Date.now()
   const b = await connect(s.url)
@@ -135,6 +140,7 @@ test('a second window takes the UI from one that does not answer its ping; a liv
   expect(Date.now() - at).toBeGreaterThan(4000) // its 5 s to answer
   expect((await early).length).toBeGreaterThan(0)
   await until(() => gone, 2000, 'the hung one closed')
+  clearInterval(chatter)
 
   const notices: string[] = []
   const c = createWsClient(s.url)

@@ -82,7 +82,7 @@ interface Conn {
   out: Uint8Array[] // unsent messages, flushed on drain
   outBytes: number
   subs: Set<string>
-  heard: number // when its last bytes came (ALIVE)
+  silence: Timer // ALIVE.deadMs without a byte from it: closed (a hung client); each chunk restarts it
   ours?: boolean // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
 }
 export { limits }
@@ -381,6 +381,7 @@ export async function startServer(
   }
   // A connection gone, or closed by hostd: its offers and asks end now, not at Bun's close after terminate().
   const gone = (s: Sock) => {
+    clearTimeout(s.data.silence)
     conns.delete(s)
     trackers.closed(s)
     relay.closed(s)
@@ -867,15 +868,14 @@ export async function startServer(
   }
   life.every(2000, factorySeen, { unref: true })
 
-  // ALIVE: a ping to each connection; one silent for deadMs (a hung client) is closed, its tracker and MCP offers with it.
+  // ALIVE: a ping to each connection; one silent for deadMs (its silence timer) is closed, its tracker and MCP offers
+  // with it.
   let pings = 0
   life.every(
     ALIVE.pingMs,
     () => {
       const n = ++pings
-      for (const s of conns)
-        if (Date.now() - s.data.heard > ALIVE.deadMs) drop(s)
-        else send(s, { method: 'ping', params: { n } })
+      for (const s of conns) send(s, { method: 'ping', params: { n } })
     },
     { unref: true },
   )
@@ -1046,7 +1046,7 @@ export async function startServer(
     },
     'tracker.answer': trackers.answer,
     'tracker.call': trackers.call,
-    pong: () => ({}), // its line already counted (heard)
+    pong: () => ({}), // its bytes already restarted its silence timer
     'session.peers': sessions.peers,
     'session.message': sessions.message,
     'session.start': (p) =>
@@ -1186,11 +1186,13 @@ export async function startServer(
     unix: path,
     socket: {
       open(s) {
-        s.data = { dec: new TextDecoder(), buf: '', out: [], outBytes: 0, subs: new Set(), heard: Date.now() }
+        const silence = setTimeout(() => drop(s), ALIVE.deadMs)
+        silence.unref()
+        s.data = { dec: new TextDecoder(), buf: '', out: [], outBytes: 0, subs: new Set(), silence }
         conns.add(s)
       },
       data(s, chunk) {
-        s.data.heard = Date.now()
+        s.data.silence.refresh()
         const str = s.data.dec.decode(chunk, { stream: true })
         if (s.data.buf.length + str.length > limits.inBytes && !str.includes('\n')) {
           // No request is this long: the connection is broken (or hostile); it reconnects.
@@ -1214,9 +1216,9 @@ export async function startServer(
     review!.stop()
     views.stop()
     listener.stop(true)
-    // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
+    // Now, not after stopAll: no client connects to a hostd that winds down (a successor starts once the lock is free).
     if (existsSync(path)) unlinkSync(path)
-    closeSync(lock) // with the path: a successor that bound it owns the home
+    for (const s of conns) clearTimeout(s.data.silence)
     conns.clear()
   })
 
@@ -1233,6 +1235,8 @@ export async function startServer(
           console.warn(`duckdock hostd: stop took over ${limits.stopMs / 1000} s; exiting anyway`)
         await scanner.stop() // it stops at its next file
         db.close()
+        // Last: a successor started meanwhile exits at once instead of reaping this one's scripts, which may still run.
+        closeSync(lock)
       })()),
   }
   return server

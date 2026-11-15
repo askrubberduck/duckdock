@@ -57,7 +57,7 @@ const asks = (c: { notes: { method: string; params: any }[] }, method: string) =
   c.notes.filter((n) => n.method === method).map((n) => n.params)
 
 test("a client that stops answering pings loses its tracker offer within 45 s; an agent's ticket_get is answered by the other client", async () => {
-  Object.assign(ALIVE, { pingMs: 50, deadMs: 300 })
+  Object.assign(ALIVE, { pingMs: 200, deadMs: 300 }) // a ping tick's lag (up to pingMs) would show
   const { app, panel, open } = await rig()
   await app.call('tracker.offer', { on: true })
   await panel.call('tracker.offer', { on: true }) // the newest: asked first
@@ -79,7 +79,7 @@ test("a client that stops answering pings loses its tracker offer within 45 s; a
   panel.mute() // hung: no pong, no line
   const at = Date.now()
   await until(() => panel.closed(), 3000, 'the hung client closed')
-  expect(Date.now() - at).toBeLessThan(ALIVE.deadMs + ALIVE.pingMs * 3)
+  expect(Date.now() - at).toBeLessThan(ALIVE.deadMs + 150) // from its last pong, at most deadMs: not a ping tick later
   const [, out] = await talk(mcp, [{ method: 'tools/call', params: { name: 'ticket_get', arguments: {} } }])
   expect(out.result.isError).toBeFalsy()
   expect(out.result.content[0].text).toContain('ENG-42')
