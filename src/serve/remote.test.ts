@@ -179,7 +179,7 @@ test('allowlist: hostd methods and serve ops off it are refused, rights never ra
   ).toBeGreaterThan(0)
   await refused({ op: 'call', host: 'local', method: 'host.shutdown', params: {} })
   await refused({ op: 'call', host: 'local', method: 'session.shell', params: {} })
-  await refused({ op: 'call', host: 'local', method: 'session.message', params: {} }) // an agent's
+  await refused({ op: 'call', host: 'local', method: 'board.read', params: {} }) // an agent's
   await refused({ op: 'pty.open', host: 'local', argv: ['sh'], cols: 80, rows: 24 })
   // Terminal frames carry no id: each answered with a refusal frame, journaled.
   for (const m of [

@@ -8,8 +8,28 @@ import { checkFiles } from '../../hostd/files.ts'
 import { handoffText, handoffTitle, liveEvents, waiting } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asSessionId } from '../../ids.ts'
-import { ACTIVITY, cleanName, midTurn, REPLY, saidOf, SEARCH_BEST, SEARCH_PAGE, settled } from '../../protocol.ts'
-import type { AgentEvent, FileRef, ImageMime, ImageRef, MessageHit, Session, SessionEvent } from '../../protocol.ts'
+import {
+  ACTIVITY,
+  BOARD_PAGE,
+  cleanName,
+  MAX_MESSAGE,
+  midTurn,
+  REPLY,
+  saidOf,
+  SEARCH_BEST,
+  SEARCH_PAGE,
+  settled,
+} from '../../protocol.ts'
+import type {
+  AgentEvent,
+  FileRef,
+  ImageMime,
+  ImageRef,
+  MessageHit,
+  Post,
+  Session,
+  SessionEvent,
+} from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
   demoPlays,
@@ -63,6 +83,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     turns.set('h1st', 141)
   }
 
+  const board = new Map<string, Post[]>() // by host
   const find = (host: string, id: string) => {
     const h = hosts.find((x) => x.name === host)
     const s = h?.sessions.find((x) => x.id === id)
@@ -445,9 +466,45 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       return {}
     },
     'session.peers': () => [],
-    'session.message': () => {
+    // The board: the human's posts alone (no agents here); tags are hostd's to read.
+    'board.post': () => {
       throw new Error('no agents in mock mode')
-    }, // chat messages: no agents here
+    },
+    'board.say': (host, p) => {
+      if (p.text.length > MAX_MESSAGE)
+        throw new Error(`post too long (${p.text.length} characters, at most ${MAX_MESSAGE})`)
+      const list = board.get(host) ?? []
+      if (p.parent !== undefined && !list.some((x) => x.id === p.parent && x.project === p.project))
+        throw new Error(`no post ${p.parent} in this project`)
+      const post: Post = {
+        id: crypto.randomUUID(),
+        project: p.project,
+        author: { kind: 'human' },
+        parent: p.parent ?? null,
+        text: p.text,
+        tags: [],
+        ts: Math.max(Date.now(), (list.at(-1)?.ts ?? 0) + 1),
+        depth: 0,
+        hidden: false,
+      }
+      board.set(host, [...list, post])
+      return post
+    },
+    'board.read': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'board.list': (host, p) =>
+      (board.get(host) ?? [])
+        .filter((x) => x.project === p.project && x.ts < (p.before ?? Infinity))
+        .toReversed()
+        .slice(0, BOARD_PAGE),
+    'board.hide': (host, p) => {
+      const x = (board.get(host) ?? []).find((x) => x.id === p.id)
+      if (!x) throw new Error(`no post ${p.id}`)
+      x.hidden = p.hidden
+      return {}
+    },
+    'board.mute': (host, p) => (find(host, p.session), {}),
     'session.start': () => {
       throw new Error('no agents in mock mode')
     },

@@ -71,23 +71,15 @@ test('a delivered message: one card with its words, no frame and no resolved lin
   expect(d).not.toContain('msg-sys')
 })
 
-test('sent to another chat: its words and state on one card; the session_message call shows no row', () => {
+test('sent to another chat: its words and state on one card', () => {
   const sent: AgentEvent[] = [
     { type: 'turn_start', turn: 1 },
-    {
-      type: 'tool_call',
-      id: 'c1',
-      name: 'mcp__duckdock__session_message',
-      input: { session: 'o', text: 'is build/ needed?' },
-    },
     { type: 'message_sent', id: 'm1', to: asSessionId('o'), toTitle: 'Other', text: 'is build/ needed?' },
-    { type: 'tool_result', id: 'c1', output: 'Queued', isError: false },
   ]
   const h = chat(...sent)
   expect(h).toContain('msg-out')
   expect(h).toContain('is build/ needed?')
   expect(h).toContain('waiting for you')
-  expect(h).not.toContain('session_message')
   expect(chat(...sent, { type: 'message_resolved', id: 'm1', delivered: true })).toContain('pill ok')
 })
 

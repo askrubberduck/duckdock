@@ -125,6 +125,11 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   port. A new operation is a port method in each implementation, never a `tracker === '…'` or
   `agent === '…'` branch in shared code. A tracker's not-found is the error's `absent` (the port's
   `absent` for a refusal, set on its own errors too); shared code never matches a tracker's error text.
+- Agents talk through their project's board (`sessions-board.ts`), never chat to chat. A post reaches
+  another agent only framed as untrusted input, and only a tag of it or a reply to its post wakes it:
+  once settled, one post a turn, at most `BOARD_DEPTH` wakes deep and `BOARD_WAKES` per
+  `BOARD_WINDOW_MS`. The human chose no gate on posts (2026-11-15). A chat `session.start` made
+  still waits for the human's Deliver of its first task.
 - A chat message is delivered at least once. `session.deliver` resolves it on the agent's receipt
   (`Adapter.send`'s promise), and hostd's start sends again one a stop or kill cut before that. A kill
   between receipt and resolution sends it twice: the human chose that over a lost message.
@@ -152,9 +157,10 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   `factory-metrics.ts`. `factory.ts` keeps the item's core (`set`, `move()`, `log`, config) and the
   startup. Each module owns its state. The others reach it only through the typed `Ctx`, by a call,
   never by reading its maps. A new `Ctx` member needs a second module that uses it.
-- hostd sessions are five context modules that `createSessions` (`src/hostd/sessions.ts`) composes:
+- hostd sessions are six context modules that `createSessions` (`src/hostd/sessions.ts`) composes:
   `sessions-turns.ts` (live chats, turns, asks, tasks), `sessions-workspaces.ts` (projects,
-  worktrees), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`. Each owns its state.
+  worktrees), `sessions-diff.ts`, `sessions-transfer.ts`, `sessions-peers.ts`, `sessions-board.ts`
+  (the project board; its SQL in `board-store.ts`). Each owns its state.
   The others reach it only through the typed `Ctx`, by a call, never by reading its maps. A new
   `Ctx` member needs a second module that uses it.
 - A composition root (`createFactory`, `createSessions`, the mock's `createMockClient`) builds

@@ -26,7 +26,7 @@ import {
   withWho,
 } from '../client/steps.ts'
 import { fmtDuration, isAgentTool, outputOf, report, summary, type Key } from '../client/store.ts'
-import { factoryOf, isSendCall, planHead, readLines } from '../client/tools.ts'
+import { factoryOf, planHead, readLines } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, Review, Session, SessionEvent } from '../protocol.ts'
 import { type LoadFile, type LoadImage, Thumbs } from './attach.tsx'
@@ -864,7 +864,6 @@ function ItemBody({
         <TodoList items={i.e.items} />
       )
     case 'tool': {
-      if (i.call && isSendCall(i.call.name) && i.result && !i.result.isError) return null // its message_sent card shows it
       const q = lineAsk(i)
       if (q)
         return (

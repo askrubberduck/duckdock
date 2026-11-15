@@ -273,6 +273,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const setStatus = (id: SessionId, status: SessionStatus) => {
     db.setStatus(id, status)
     broadcast('session', must(id))
+    if (settled(status)) mods().boardSettled(id)
   }
   // A turn still waiting on an approval or question of the chat's, else just running.
   const turnStatus = (l: Live): SessionStatus => (l.asks.size ? 'needs-approval' : 'working')

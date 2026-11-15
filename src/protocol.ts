@@ -303,9 +303,9 @@ export type AgentEvent =
   // redacted; exitCode null: killed (session.interrupt, the 10 min cap, a hostd restart) or failed to start.
   | { type: 'shell'; id: string; command: string }
   | { type: 'shell_end'; id: string; output: string; exitCode: number | null; cut?: boolean }
-  // session.message: another chat's agent (from, its title and workspace name then) wrote to this chat; it waits for
-  // the user here (session.deliver) until a message_resolved of its id. The sender's chat logs message_sent, and
-  // message_resolved of the same id once resolved.
+  // session.start's first task: the chat that started this one (from, its title and workspace name then) wrote it; it
+  // waits for the user here (session.deliver) until a message_resolved of its id. The sender's chat logs message_sent,
+  // and message_resolved of the same id once resolved.
   | { type: 'message'; id: string; from: SessionId; fromTitle: string; workspace: string; text: string }
   | { type: 'message_sent'; id: string; to: SessionId; toTitle: string; text: string } // text: as the receiver got it (redacted)
   | { type: 'message_resolved'; id: string; delivered: boolean }
@@ -769,13 +769,14 @@ export interface TicketBefore {
 // The MCP server's ticket_edit as each agent names it: claude mcp__duckdock__x, codex duckdock.x, opencode duckdock_x.
 export const TICKET_EDIT = /^(mcp__duckdock__|duckdock[._])ticket_edit$/
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
-// session_message counts as one: the user approves it in the receiving chat (session.deliver), not the agent's prompt.
-// session_start, factory_enqueue and review_request are not: the chat's user approves each.
+// board_post counts as one: the human chose an ungated board (2026-11-15); its post reaches another agent only framed as
+// untrusted input. session_start, factory_enqueue and review_request are not: the chat's user approves each.
 export const MCP_READ_TOOLS = [
   'ticket_get',
   'ticket_search',
   'session_list',
-  'session_message',
+  'board_post',
+  'board_read',
   'session_read',
   'review_read',
 ] as const
@@ -787,9 +788,28 @@ export interface Peer {
   branch: string | null
   status: SessionStatus
 }
-// session.message's caps: characters of one text, and messages waiting for the user in one chat.
-export const MAX_MESSAGE = 16 << 10,
-  MAX_PENDING = 5
+// Characters of a board post or session.start's prompt.
+export const MAX_MESSAGE = 16 << 10
+// A project's board (sessions-board.ts): every chat of the project and the human post there. A tag (@<chat id>, @human,
+// #KEY) is parsed by hostd as the post is written; a chat's tag, or a reply to its post, wakes that chat once settled.
+export type PostId = string
+export type PostTag = { kind: 'chat'; ref: SessionId } | { kind: 'ticket'; ref: string } | { kind: 'human' }
+export type PostAuthor = { kind: 'chat'; id: SessionId; title: string } | { kind: 'human' } | { kind: 'factory' }
+export interface Post {
+  id: PostId
+  project: ProjectId
+  author: PostAuthor
+  parent: PostId | null
+  text: string // redacted
+  tags: PostTag[]
+  ts: number
+  depth: number // wakes in its author's chain since the human last sent to it; deeper than BOARD_DEPTH wakes nobody
+  hidden: boolean // the human's: a hidden post wakes nobody and board.read leaves it out
+}
+export const BOARD_DEPTH = 3,
+  BOARD_WAKES = 10, // wakes of one chat per BOARD_WINDOW_MS
+  BOARD_WINDOW_MS = 10 * 60_000,
+  BOARD_PAGE = 100
 // session.start's cap: chats one caller started that are still there.
 export const MAX_STARTS = 5
 export const VIEW_NAME = /^[a-z][a-z0-9-]{0,30}$/
@@ -2133,17 +2153,24 @@ export interface Methods {
   // The answer to hostd's ping, n as it came. Any line from a connection shows it alive (ALIVE).
   pong: [ParamsOf['pong'], {}]
   // The MCP server's chat tools, token as tracker.call's. peers: this host's other chats outside archived workspaces.
-  // message: a message event in chat `session` (such a one, not the caller's), pending until its user resolves it
-  // (session.deliver); refused past MAX_MESSAGE characters or MAX_PENDING pending there.
   'session.peers': [ParamsOf['session.peers'], Peer[]]
-  'session.message': [ParamsOf['session.message'], { id: string; toTitle: string }]
+  // The project board. post: an agent's (its token), say: the human's (a project; never an agent's method, so no agent
+  // posts as the human); parent a post of the same project; refused past MAX_MESSAGE. read: the caller's project's posts by others since its cursor (or since), at most
+  // BOARD_PAGE, hidden ones left out; moves the cursor. list: the human's page, newest first, hidden ones too, before a
+  // ts. hide, mute: the human's; a hidden post, or one by a muted chat, wakes nobody.
+  'board.post': [ParamsOf['board.post'], Post]
+  'board.say': [ParamsOf['board.say'], Post]
+  'board.read': [ParamsOf['board.read'], Post[]]
+  'board.list': [ParamsOf['board.list'], Post[]]
+  'board.hide': [ParamsOf['board.hide'], {}]
+  'board.mute': [ParamsOf['board.mute'], {}]
   // The dispatcher's tools (session_start, session_read, factory_enqueue), token as session.peers', refused to a line's
   // chat. start: a chat of agent on ticket (a key of the caller's project's tracker) as Start work makes it: in the
   // workspace whose branch names the ticket (a worktree first; never one of a line chat or an item still on the line),
   // else a new worktree on the ticket's branch or slug, with the caller's permission; at most MAX_STARTS live per caller.
-  // Nothing is sent: prompt (naming the key, never the ticket's text, untrusted) waits in the new chat as a
-  // session.message from the caller, for its user to deliver (framed as the user's task, written by that chat).
-  // prompt: as session.message's text. queued false: the chat was made but its prompt could not be put there.
+  // Nothing is sent: prompt (naming the key, never the ticket's text, untrusted) waits in the new chat as a message
+  // event from the caller, for its user to deliver (framed as the user's task, written by that chat). prompt: at most
+  // MAX_MESSAGE characters. queued false: the chat was made but its prompt could not be put there.
   // read: a chat of the caller's project: its status, its last assistant text, the workspace's diffstat vs its base
   // (null: none could be taken), turns and dollars.
   'session.start': [ParamsOf['session.start'], Session & { queued: boolean }]
@@ -2357,12 +2384,13 @@ export type Method = keyof Methods
 // All a client hostd started itself (an agent, its shell, a script; hostd/peer.ts) may call: its chat's MCP token
 // methods. Anything else speaks for the user (send, approve, deliver, enqueue, trust...), so an agent in bypass can
 // neither approve its own work nor talk to another chat as the user: what these let an agent put in another chat or on
-// the line (session.message, session.start's first message, factory.propose, factory.submit) waits for the user's
+// the line (session.start's first message, factory.propose, factory.submit) waits for the user's
 // deliver or go (or the owner's auto rule).
 export const AGENT_METHODS: readonly Method[] = [
   'mcp.relay',
   'session.peers',
-  'session.message',
+  'board.post',
+  'board.read',
   'session.start',
   'session.read',
   'factory.submit',
@@ -2492,6 +2520,7 @@ export interface Notifications {
   'mcp.ask': { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string }
   // To every connection each ALIVE.pingMs: answer with pong {n}.
   ping: { n: number }
+  post: Post // a board post written, or hidden or shown again
 }
 
 // Liveness of a connection to hostd (and serve's UI socket): hostd pings every pingMs; a side that hears no line from
