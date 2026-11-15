@@ -293,6 +293,7 @@ export const chatBody = (
                       fork={isRemote ? undefined : forkAt(cur)}
                       retry={retry || undefined}
                       image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
+                      file={(id) => call(cur.host.name, 'session.file', { session: cur.session.id, id })}
                       strip={pending?.id}
                       hidden={!!overlay && overlay.k !== 'usage'}
                       asking={cur.session.asking}

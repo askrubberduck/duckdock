@@ -44,6 +44,7 @@ import {
 import { resolveAccount } from './accounts.ts'
 import { snippetOf } from './chat-search.ts'
 import { defaultNamed, newSessionId, titleOf } from './db.ts'
+import { checkFiles, createFiles, filesText } from './files.ts'
 import { checkpoint, diffRefs, git, removeCheckpoints } from './git.ts'
 import { handoffText, liveEvents } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
@@ -153,6 +154,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const { db, home, factory, event, settings, scripts, usage, mcp, must, redact, broadcast } = cx
   const lives = new Map<SessionId, Live>()
   const images = createImages(home)
+  const attachments = createFiles(home)
   let askingOf: (id: SessionId) => Session['asking'] = () => undefined // the factory's (onAsking): a builder chat's open factory_ask
   // The background work an agent has: what dies with it. Its own count, where it gives one, covers kinds without
   // task events.
@@ -1098,7 +1100,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await check(p.agent, w.projectId, model, effort, fast, options)
       mods().liveWs(p.workspace) // still there after a check that listed the agent's models
       if (p.from) liveSession(p.from) // the source too
-      if (checkImages(p.images).length && p.prompt?.startsWith('/')) throw new Error('a slash command takes no images') // as send would, after the chat was made
+      const pics = checkImages(p.images)
+      const docs = checkFiles(
+        p.files,
+        pics.reduce((n, x) => n + x.buf.length, 0),
+      )
+      if ((pics.length || docs.length) && p.prompt?.startsWith('/'))
+        throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId()
       const permission = p.permission ?? settings.defaultPermission(p.agent, w.projectId) ?? 'bypass'
       insert(id, p.agent, permission, w.id, link?.title ?? w.name, null, {
@@ -1118,8 +1126,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (link?.title && from && from.title !== from.workspace.name && !w.label && defaultNamed(w))
         (db.setLabel(w.id, link.title), mods().wsChanged(w.id))
       if (src) append(src.id, { type: 'handoff', to: id, agent: p.agent })
-      if (p.prompt || p.images?.length)
-        await api.send({ session: id, text: p.prompt ?? '', ...(p.images?.length && { images: p.images }) })
+      if (p.prompt || p.images?.length || p.files?.length)
+        await api.send({
+          session: id,
+          text: p.prompt ?? '',
+          ...(p.images?.length && { images: p.images }),
+          ...(p.files?.length && { files: p.files }),
+        })
       return must(id)
     },
     // session.rewind, see protocol.ts.
@@ -1215,9 +1228,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (p.text.length > MAX_SEND)
         throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
       const pics = checkImages(p.images)
+      const docs = checkFiles(
+        p.files,
+        pics.reduce((n, x) => n + x.buf.length, 0),
+      )
       // A slash command is sent alone: context in its text would become its arguments (a template may run them).
       const cmd = p.text.startsWith('/')
-      if (cmd && pics.length) throw new Error('a slash command takes no images')
+      if (cmd && (pics.length || docs.length)) throw new Error('a slash command takes no images or files')
       const l = live(s.id)
       // The first send after a workspace.switch tells the agent its files changed under it.
       const sw = db.lastEvent(s.id, 'branch_switch')
@@ -1254,10 +1271,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (still && !still()) return {}
       // Images are kept as sent (not redacted); the text is, by append.
       const { refs, images: imgs } = images.store(s.id, pics)
+      const stored = attachments.store(mods().dirOf(s.workspace), s.id, docs)
       append(s.id, {
         type: 'user',
         text: p.text,
         ...(refs.length && { images: refs }),
+        ...(stored.refs.length && { files: stored.refs }),
         ...(relay && { relay: relay.id }),
       })
       const title = !relay && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
@@ -1272,7 +1291,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // got: the agent took the text (Adapter.send); a failure is the adapter's to report, a relay's to wait on.
       const got =
         !cmd || !ctx
-          ? a.send(!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`, imgs.length ? imgs : undefined)
+          ? a.send(
+              [!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`, filesText(stored.paths)]
+                .filter(Boolean)
+                .join('\n\n'),
+              imgs.length ? imgs : undefined,
+            )
           : // codex steers it into the command's turn. opencode runs a command fire-and-forget (a steer could overtake
             // it and open the turn itself) and claude would queue it as a turn of its own, with no user message: the
             // context waits for the next plain send. ponytail: held in memory; a hostd restart drops it.
@@ -1509,6 +1533,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
 
     image: (p: Params<'session.image'>) => images.read(must(p.session).id, p.id),
+    file: (p: Params<'session.file'>) => attachments.read(must(p.session).id, p.id),
 
     // Its snippets again with today's secrets, as events.
     search(p: Params<'session.search'>) {
@@ -1558,6 +1583,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         db.remove(s.id)
         lives.delete(s.id)
         images.drop(s.id)
+        attachments.drop(s.workspace.dir, s.id) // a gone dir: nothing to drop
         broadcast('removed', { session: s.id })
       })
     },

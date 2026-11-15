@@ -1,47 +1,79 @@
 /** @jsxImportSource react */
-// Images in the composer (paste, drop, the paperclip) and in the transcript (loaded through session.image).
-import { useEffect, useRef, useState } from 'react'
+// Images and files in the composer (paste, drop, the paperclip) and in the transcript (loaded through session.image
+// and session.file).
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { imgExt as ext, kb, notify } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
+  cleanFileName,
+  type FileRef,
   IMAGE_MIMES,
-  type ImageInput,
   type ImageMime,
   type ImageRef,
+  MAX_FILE_BYTES,
+  MAX_FILES,
   MAX_IMAGE_BYTES,
   MAX_IMAGES,
+  MAX_SEND_BYTES,
 } from '../protocol.ts'
 import type { PlanToggle } from './modals.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
-export type Att = ImageInput & { name: string; bytes: number; url: string }
-// Pending attachments by chat key: an image only ever goes with the chat it was added in.
+// An image the agents take (mime, url: its preview), else a file hostd writes into the worktree.
+export type Att = { name: string; bytes: number; data: string } & (
+  | { mime: ImageMime; url: string }
+  | { mime?: undefined; url?: undefined }
+)
+// What session.send and session.create take of them.
+export const sendable = (atts: Att[]) => ({
+  images: atts.flatMap((a) => (a.mime ? [{ mime: a.mime, data: a.data }] : [])),
+  files: atts.flatMap((a) => (a.mime ? [] : [{ name: a.name, data: a.data }])),
+})
+const room = (xs: Att[], a: { mime?: string }) =>
+  xs.filter((x) => !x.mime === !a.mime).length < (a.mime ? MAX_IMAGES : MAX_FILES)
+const sum = (xs: Att[]) => xs.reduce((n, x) => n + x.bytes, 0)
+// Pending attachments by chat key: an attachment only ever goes with the chat it was added in.
 type AttsByChat = ReadonlyMap<string, Att[]>
 export const attsPut = (m: AttsByChat, k: string, xs: Att[]): AttsByChat =>
-  new Map(m).set(k, [...(m.get(k) ?? []), ...xs].slice(0, MAX_IMAGES))
+  new Map(m).set(
+    k,
+    xs.reduce((out, a) => (room(out, a) && sum(out) + a.bytes <= MAX_SEND_BYTES ? [...out, a] : out), m.get(k) ?? []),
+  )
 export const attsDrop = (m: AttsByChat, k: string, i?: number): AttsByChat => {
   const n = new Map(m)
   const xs = (m.get(k) ?? []).filter((_, j) => i !== undefined && j !== i)
   return xs.length ? n.set(k, xs) : (n.delete(k), n)
 }
 
-// Reads the images hostd takes, room of them at most; why: what it skipped. files is copied before the first await:
-// the file input's reset (AddMenu) empties WebKit's FileList in place (FileInputType::setValue), which left one image
-// of several.
-export async function readImages(files: Iterable<File>, room: number) {
+// Reads what hostd takes beside have (the chat's pending ones): an image the agents take as an image, anything else
+// as a file; why: what it skipped. files is copied before the first await: the file input's reset (AddMenu) empties
+// WebKit's FileList in place (FileInputType::setValue), which left one image of several.
+export async function readAttachments(files: Iterable<File>, have: Att[] = []) {
   const list = [...files],
     out: Att[] = []
   let why = ''
   for (const f of list) {
-    if (!IMAGE_MIMES.includes(f.type as ImageMime)) why = t('attach.type', { name: f.name })
-    else if (f.size > MAX_IMAGE_BYTES) why = t('attach.big', { name: f.name, mb: MAX_IMAGE_BYTES >> 20 })
-    else if (out.length >= room) why = t('attach.many', { n: MAX_IMAGES })
+    const pic = IMAGE_MIMES.includes(f.type as ImageMime) && f.size <= MAX_IMAGE_BYTES
+    if (f.size > MAX_FILE_BYTES) why = t('attach.big', { name: f.name, mb: MAX_FILE_BYTES >> 20 })
+    else if (!room([...have, ...out], pic ? { mime: f.type } : {}))
+      why = pic ? t('attach.many', { n: MAX_IMAGES }) : t('attach.manyFiles', { n: MAX_FILES })
+    else if (sum(have) + sum(out) + f.size > MAX_SEND_BYTES) why = t('attach.total', { mb: MAX_SEND_BYTES >> 20 })
     else {
-      const data = new Uint8Array(await f.arrayBuffer()).toBase64()
-      out.push({ mime: f.type as ImageMime, data, name: f.name, bytes: f.size, url: `data:${f.type};base64,${data}` })
+      // a folder dropped with the files does not read: said, the rest still come
+      const data = await f.arrayBuffer().then(
+        (b) => new Uint8Array(b).toBase64(),
+        () => null,
+      )
+      if (data === null) why = t('attach.unreadable', { name: f.name })
+      else
+        out.push(
+          pic
+            ? { mime: f.type as ImageMime, data, name: f.name, bytes: f.size, url: `data:${f.type};base64,${data}` }
+            : { data, name: cleanFileName(f.name), bytes: f.size },
+        )
     }
   }
   return { out, why }
@@ -57,7 +89,7 @@ export function useAttachments(k: string | undefined) {
   async function add(files: Iterable<File>) {
     if (!k) return
     const to = k // the chat it was added in, even if another is open once the files are read
-    const { out, why } = await readImages(files, MAX_IMAGES - (ref.current.get(to)?.length ?? 0))
+    const { out, why } = await readAttachments(files, ref.current.get(to))
     if (why) notify(why)
     if (out.length) setAll((m) => attsPut(m, to, out))
   }
@@ -73,9 +105,9 @@ export function useAttachments(k: string | undefined) {
     window.addEventListener('drop', drop)
     return () => (window.removeEventListener('dragover', over), window.removeEventListener('drop', drop))
   }, [k])
-  // ⌘V: images on the clipboard are attached; text pastes as usual.
+  // ⌘V: files and images on the clipboard are attached; text pastes as usual.
   const onPaste = (e: React.ClipboardEvent) => {
-    const fs = [...e.clipboardData.files].filter((f) => f.type.startsWith('image/'))
+    const fs = [...e.clipboardData.files]
     if (!fs.length) return
     e.preventDefault()
     void add(fs)
@@ -89,7 +121,7 @@ export function useAttachments(k: string | undefined) {
   }
 }
 
-// The composer's + menu: attach images, plan mode (where the agent has one; ⇧Tab in the composer flips it too).
+// The composer's + menu: attach files, plan mode (where the agent has one; ⇧Tab in the composer flips it too).
 export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; plan?: PlanToggle }) {
   const el = useRef<HTMLInputElement>(null)
   return (
@@ -137,7 +169,6 @@ export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; p
       <input
         ref={el}
         type="file"
-        accept="image/*"
         multiple
         hidden
         onChange={(e) => (void add(e.target.files ?? []), (e.target.value = ''))}
@@ -146,27 +177,101 @@ export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; p
   )
 }
 
+// The full image while the pointer is over children: fixed, so no scroller clips it; above them, else below.
+function Peek({ url, alt, children }: { url: string | null; alt: string; children: ReactNode }) {
+  const [at, setAt] = useState<DOMRect | null>(null)
+  const up = at && at.top > window.innerHeight / 2
+  return (
+    <span
+      className="att-peek-at"
+      onMouseEnter={(e) => setAt(e.currentTarget.getBoundingClientRect())}
+      onMouseLeave={() => setAt(null)}
+    >
+      {children}
+      {at && url && (
+        <img
+          className="att-peek"
+          src={url}
+          alt={alt}
+          style={{
+            left: Math.max(8, Math.min(at.left, window.innerWidth - 328)),
+            ...(up ? { bottom: window.innerHeight - at.top + 6 } : { top: at.bottom + 6 }),
+          }}
+        />
+      )}
+    </span>
+  )
+}
+
+// A file: its icon, name and size; open: a sent one's download.
+function FileChip({ name, bytes, open, rm }: { name: string; bytes: number; open?: () => void; rm?: ReactNode }) {
+  const body = (
+    <>
+      <Icon
+        name="file"
+        size={14}
+      />
+      <span className="name">{name}</span>
+      <span className="dim">{kb(bytes)}</span>
+    </>
+  )
+  return open ? (
+    <button
+      className="att-file"
+      title={t('attach.download', { name })}
+      onClick={open}
+    >
+      {body}
+    </button>
+  ) : (
+    <span
+      className="att-file"
+      title={name}
+    >
+      {body}
+      {rm}
+    </span>
+  )
+}
+
 export const Pending = ({ atts, remove }: { atts: Att[]; remove: (i: number) => void }) =>
   !atts.length ? null : (
     <div className="thumbs">
-      {atts.map((a, i) => (
-        <span
-          key={i}
-          className="thumb"
-          title={`${a.name} · ${ext(a.mime)} · ${kb(a.bytes)}`}
-        >
-          <img
-            src={a.url}
-            alt={a.name}
-          />
+      {atts.map((a, i) => {
+        const rm = (
           <IconButton
             icon="x"
             className="rm"
             label={t('attach.remove')}
             onClick={() => remove(i)}
           />
-        </span>
-      ))}
+        )
+        return a.mime ? (
+          <Peek
+            key={i}
+            url={a.url}
+            alt={a.name}
+          >
+            <span
+              className="thumb"
+              title={`${a.name} · ${ext(a.mime)} · ${kb(a.bytes)}`}
+            >
+              <img
+                src={a.url}
+                alt={a.name}
+              />
+              {rm}
+            </span>
+          </Peek>
+        ) : (
+          <FileChip
+            key={i}
+            name={a.name}
+            bytes={a.bytes}
+            rm={rm}
+          />
+        )
+      })}
     </div>
   )
 
@@ -243,20 +348,25 @@ function Thumb({ k, x, f }: { k: string; x: ImageRef; f: LoadImage }) {
   const label = `${ext(x.mime)} · ${kb(x.bytes)}`
   return (
     <>
-      <button
-        className="thumb"
-        title={label}
-        onClick={() => url && setBig(true)}
+      <Peek
+        url={big ? null : url}
+        alt={label}
       >
-        {url ? (
-          <img
-            src={url}
-            alt={label}
-          />
-        ) : (
-          <span className="dim small">{label}</span>
-        )}
-      </button>
+        <button
+          className="thumb"
+          title={label}
+          onClick={() => url && setBig(true)}
+        >
+          {url ? (
+            <img
+              src={url}
+              alt={label}
+            />
+          ) : (
+            <span className="dim small">{label}</span>
+          )}
+        </button>
+      </Peek>
       {big && url && (
         <div
           className="lightbox"
@@ -272,16 +382,51 @@ function Thumb({ k, x, f }: { k: string; x: ImageRef; f: LoadImage }) {
   )
 }
 
-// A user message's images; k: the chat's key.
-export const Thumbs = ({ k, images, f }: { k: string; images?: ImageRef[]; f: LoadImage }) =>
-  !images?.length ? null : (
+export type LoadFile = (id: string) => Promise<{ name: string; data: string }>
+// Saves a sent file through the browser's download.
+const save = (f: LoadFile, x: FileRef) =>
+  void f(x.id).then(
+    (r) => {
+      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))]))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = r.name
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    },
+    (e: Error) => notify(e.message, 'error'),
+  )
+
+// A user message's images and files; k: the chat's key.
+export const Thumbs = ({
+  k,
+  images,
+  files,
+  f,
+  file,
+}: {
+  k: string
+  images?: ImageRef[]
+  files?: FileRef[]
+  f: LoadImage
+  file?: LoadFile
+}) =>
+  !images?.length && !files?.length ? null : (
     <div className="thumbs">
-      {images.map((x) => (
+      {images?.map((x) => (
         <Thumb
           key={x.id}
           k={k}
           x={x}
           f={f}
+        />
+      ))}
+      {files?.map((x) => (
+        <FileChip
+          key={x.id}
+          name={x.name}
+          bytes={x.bytes}
+          open={file && (() => save(file, x))}
         />
       ))}
     </div>

@@ -5,9 +5,9 @@ import { type Key, notify, selectedRow, state, recall, asksHuman, pendingApprova
 import { answerPlan, planOf } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { MAX_IMAGES, type SlashCommand } from '../../protocol.ts'
+import { MAX_FILES, MAX_IMAGES, MAX_SEND_BYTES, type SlashCommand } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
-import { type Pic, type TuiImage, freeN, tag, imagePaths, fileImage, kept } from '../clip.ts'
+import { type Pic, type TuiAtt, freeN, tag, filePaths, fileAtt, kept } from '../clip.ts'
 import { slashAt, SLASH } from '../keys.ts'
 import { isShell, unbang, COMPOSER_MAX, textRows, run } from '../nav.ts'
 import { type synced } from '../synced.ts'
@@ -30,24 +30,28 @@ export function useComposer(m: ComposerModel) {
   const formRef = useRef<TextareaRenderable>(null) // the new-chat form's first message
   const [formRows, setFormRows] = useState(1)
   const hist = useRef<{ k?: Key; i: number; draft: string; shown: string }>({ i: -1, draft: '', shown: '' }) // see histKey
-  // Images waiting to go with each chat's next message, each named by its placeholder in the draft (clip.ts tag);
+  // Images and files waiting to go with each chat's next message, each named by its placeholder in the draft (clip.ts tag);
   // numbered per chat for the session.
   const [atts, setAttsState] = useState(new Map<Key, Pic[]>())
   const attsRef = useRef(atts)
   const setAtts = (k: Key, xs: Pic[]) => setAttsState((attsRef.current = new Map(attsRef.current).set(k, xs)))
   const picN = useRef(new Map<Key, number>())
   // The placeholder goes at the cursor, or at the end of a draft not in the composer (a paste that landed late).
-  const attach = (k: Key, img: TuiImage) => {
+  const attach = (k: Key, img: TuiAtt) => {
     const xs = attsRef.current.get(k) ?? []
-    if (xs.length >= MAX_IMAGES) return notify(t('attach.many', { n: MAX_IMAGES }))
+    if (xs.filter((x) => !x.mime === !img.mime).length >= (img.mime ? MAX_IMAGES : MAX_FILES))
+      return notify(img.mime ? t('attach.many', { n: MAX_IMAGES }) : t('attach.manyFiles', { n: MAX_FILES }))
+    if (xs.reduce((n, x) => n + x.bytes, img.bytes) > MAX_SEND_BYTES)
+      return notify(t('attach.total', { mb: MAX_SEND_BYTES >> 20 }))
     if (isShell(drafts.current.get(k))) return notify(t('attach.shell'))
     const ta = selectedRow()?.key === k ? inputRef.current : null
     const text = ta?.plainText ?? drafts.current.get(k) ?? ''
     const n = freeN((picN.current.get(k) ?? 0) + 1, text)
     picN.current.set(k, n)
-    setAtts(k, [...xs, { ...img, n }])
-    if (ta) ta.insertText(tag(n))
-    else drafts.current.set(k, text + tag(n))
+    const p = { ...img, n }
+    setAtts(k, [...xs, p])
+    if (ta) ta.insertText(tag(p))
+    else drafts.current.set(k, text + tag(p))
   }
   // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
   const [inRows, setInRows] = useState(1)
@@ -96,17 +100,21 @@ export function useComposer(m: ComposerModel) {
     setBang(isShell(text)) // setText of the same text fires no change
     focusOn('composer')
   }
-  // Text the composer would take whole that is only image paths (dragged files) attaches them instead. true: it did.
-  function attachPath(s: string) {
-    const ps = cur && !isShell(drafts.current.get(cur.key)) && imagePaths(s) // in a shell command a path is text
+  // Text the composer would take whole that is only file paths (dragged files) attaches them instead. true: it did.
+  // None readable (too big): said, and the text stays text. first: runs before the first attach (submit's clear).
+  function attachPath(s: string, first?: () => void) {
+    const ps = cur && !isShell(drafts.current.get(cur.key)) && filePaths(s) // in a shell command a path is text
     if (!ps) return false
-    for (const p of ps) {
+    const read = ps.flatMap((p) => {
       try {
-        attach(cur.key, fileImage(p)) // past MAX_IMAGES: refused with a notice
+        return [fileAtt(p)]
       } catch (e) {
-        notify(`✕ ${(e as Error).message}`)
+        return (notify(`✕ ${(e as Error).message}`), [])
       }
-    }
+    })
+    if (!read.length) return false
+    first?.()
+    for (const x of read) attach(cur.key, x) // past the caps: refused with a notice
     return true
   }
   // ↑/↓ recall this chat's sent messages; an edit makes the recalled text the draft.
@@ -165,8 +173,8 @@ export function useComposer(m: ComposerModel) {
         )
       return
     }
-    // A typed path to an image: attached (its placeholder replacing the path), not sent.
-    if (imagePaths(value)) return void (drafts.current.delete(k), inputRef.current?.setText(''), attachPath(value))
+    // A typed path to a file: attached (its placeholder replacing the path), not sent; one too big stays as typed.
+    if (filePaths(value)) return void attachPath(value, () => (drafts.current.delete(k), inputRef.current?.setText('')))
     // duckdock's own: a binding's action, the draft gone.
     const name = value.trim().slice(1)
     if (value.trim().startsWith('/') && Object.hasOwn(SLASH, name)) {
@@ -240,7 +248,12 @@ export function useComposer(m: ComposerModel) {
       call(cur.host.name, 'session.send', {
         session: cur.session.id,
         text: value,
-        ...(imgs.length && { images: imgs.map(({ mime, data }) => ({ mime, data })) }),
+        ...(imgs.some((x) => x.mime) && {
+          images: imgs.flatMap((x) => (x.mime ? [{ mime: x.mime, data: x.data }] : [])),
+        }),
+        ...(imgs.some((x) => !x.mime) && {
+          files: imgs.flatMap((x) => (x.mime ? [] : [{ name: x.name, data: x.data }])),
+        }),
       }).catch((e) => {
         if (!drafts.current.get(k) && !attsRef.current.get(k)?.length) {
           if (hist.current.k === k) hist.current.i = -1 // a recalled message showing meanwhile gives way

@@ -1,7 +1,7 @@
 import { type PasteEvent, stripAnsiSequences, decodePasteBytes } from '@opentui/core'
 
 import { selectedRow } from '../client/store.ts'
-import { clipText, clipImage } from './clip.ts'
+import { clipText, clipAtt } from './clip.ts'
 import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
@@ -14,7 +14,7 @@ type PasteActsModel = Pick<Nav, 'cur' | 'filter' | 'focusRef' | 'mode' | 'popRef
 // composer (image paths attach) or, with no input focused, into the composer.
 export function pasteActs(m: PasteActsModel) {
   const { attach, attachPath, compose, cur, filter, focusRef, inputRef, mode, popRef, prompt, qRef, setQ } = m
-  // ctrl+v: the clipboard's image, else its text (a terminal's own paste is a bracketed one, below).
+  // ctrl+v: the clipboard's image or copied file, else its text (a terminal's own paste is a bracketed one, below).
   function pasteClip() {
     const k = cur?.key,
       q = qRef.current
@@ -25,7 +25,7 @@ export function pasteActs(m: PasteActsModel) {
         clipText().then((s) => s && qRef.current === q && q.other && !q.done && setQ({ typed: q.typed + s })),
       )
     void run(
-      clipImage().then(async (img) => {
+      clipAtt().then(async (img) => {
         if (img) return attach(k, img)
         const s = await clipText()
         if (s && selectedRow()?.key === k) inputRef.current?.insertText(s)

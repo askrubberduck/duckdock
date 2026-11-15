@@ -6,10 +6,12 @@ import { blockError } from './client/sshconfig.ts'
 import {
   AGENTS,
   FACTORY_KINDS,
+  fileNameOk,
   IMAGE_MIMES,
   MAX_ASK,
   MAX_ASK_OPTIONS,
   MAX_FACTORY_RESULT,
+  MAX_FILE_NAME,
   TRACKER_OPS,
   type ImageMime,
   type Method,
@@ -106,6 +108,14 @@ const image = z.object({
 })
 export type ImageInput = z.infer<typeof image>
 const images = z.array(image, { error: 'an array' })
+// A plain file name: hostd writes it under the chat's attachments directory as given.
+const fileName = rule<string>(
+  `a name of 1 to ${MAX_FILE_NAME} UTF-8 bytes, not . or .., without / \\ or control characters`,
+  (v) => isStr(v) && fileNameOk(v),
+)
+const file = z.object({ name: fileName, data: rule<string>('base64', isStr) })
+export type FileInput = z.infer<typeof file>
+const files = z.array(file, { error: 'an array' })
 const blob = z.object({ token: str, size: num, sha256: str }) // sha256: hex
 export type BlobInfo = z.infer<typeof blob>
 const moved = z.object({ host: str, workspace: workspaceId })
@@ -338,6 +348,7 @@ export const PARAMS = {
     permission: permission.optional(),
     prompt: str.optional(),
     images: images.optional(),
+    files: files.optional(),
     from: sessionId.optional(), // the chat this one continues (a plan's hand-off): it gets a handoff event
   }),
   'session.configure': P({
@@ -372,8 +383,9 @@ export const PARAMS = {
     workspace: workspaceId.optional(),
   }),
   'session.list': P({}),
-  'session.send': P({ ...session, text: str, images: images.optional() }),
+  'session.send': P({ ...session, text: str, images: images.optional(), files: files.optional() }),
   'session.image': P({ ...session, id: str }), // images.read checks the name
+  'session.file': P({ ...session, id: str }), // files.read checks the name
   'session.shell': P({
     ...session,
     command: rule<string>('a non-empty string', (v) => isStr(v) && !!v.trim() && v.length <= 100_000),

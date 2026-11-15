@@ -1,5 +1,14 @@
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 
 import { fakeSends } from '../adapters/fake.ts'
@@ -325,6 +334,59 @@ test('images: checked before anything is stored; kept 0600 under the session; se
 
   await c.call('session.remove', { session: s.id })
   expect(existsSync(join(home, 'images', s.id))).toBe(false)
+  c.close()
+})
+
+test('files: checked first; written into the workspace, git-ignored; the agent gets their paths; gone with the chat', async () => {
+  const home = await temp()
+  const c = await client((await start(home)).path)
+  const dir = await temp()
+  const s = await chat(c, dir, 'folder')
+  const send = (files: unknown, text = 'read it') => c.call('session.send', { session: s.id, text, files })
+  const doc = Buffer.from('doc').toString('base64')
+  await expect(send([{ name: '../x', data: doc }])).rejects.toThrow(/name must be/)
+  await expect(send([{ name: '..', data: doc }])).rejects.toThrow(/name must be/)
+  await expect(send([{ name: `${'名'.repeat(67)}.pdf`, data: doc }])).rejects.toThrow(/name must be/) // over 200 bytes
+  await expect(send([{ name: 'a.odt', data: Buffer.alloc((10 << 20) + 1).toString('base64') }])).rejects.toThrow(
+    /over 10 MB/,
+  )
+  await expect(send(Array(5).fill({ name: 'a.odt', data: doc }))).rejects.toThrow(/at most 4 files/)
+  await expect(send([{ name: 'a.odt', data: doc }], '/fake')).rejects.toThrow(/slash command/)
+  expect(existsSync(join(dir, '.duckdock'))).toBe(false)
+
+  fakeSends.length = 0
+  await send([{ name: 'Волгоград.odt', data: doc }])
+  await waitStatus(c, s.id, 'idle')
+  const id = `${sha256(Buffer.from('doc')).slice(0, 8)}-Волгоград.odt`
+  const user = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 }))[0]!
+  expect(user).toMatchObject({ type: 'user', text: 'read it', files: [{ id, name: 'Волгоград.odt', bytes: 3 }] })
+  const rel = `.duckdock/attachments/${s.id}/${id}`
+  expect(statSync(join(dir, rel)).mode & 0o777).toBe(0o600)
+  expect(readFileSync(join(dir, '.duckdock/attachments/.gitignore'), 'utf8')).toBe('*\n')
+  expect(fakeSends).toEqual([{ text: `read it\n\nAttached files (in the workspace):\n- ${rel}` }])
+  expect(await c.call('session.file', { session: s.id, id })).toEqual({ name: 'Волгоград.odt', data: doc })
+  await expect(c.call('session.file', { session: s.id, id: '../../state.db' })).rejects.toThrow(/bad file id/)
+  await expect(c.call('session.file', { session: s.id, id: '00000000-none' })).rejects.toThrow(/no file/)
+  // the agent's copy is its own: a download or retry reads hostd's, not a link or an edit put in its place
+  rmSync(join(dir, rel))
+  symlinkSync(join(home, 'state.db'), join(dir, rel))
+  expect(await c.call('session.file', { session: s.id, id })).toEqual({ name: 'Волгоград.odt', data: doc })
+  await send([{ name: 'Волгоград.odt', data: doc }]) // sent again: a fresh file, not written through the link
+  await waitStatus(c, s.id, 'idle')
+  expect(lstatSync(join(dir, rel)).isSymbolicLink()).toBe(false)
+  // a workspace whose .duckdock is a link (repo content) takes no files: nothing written outside it
+  const out = await temp(),
+    dir2 = await temp()
+  symlinkSync(out, join(dir2, '.duckdock'))
+  const s2 = await chat(c, dir2, 'folder')
+  await expect(
+    c.call('session.send', { session: s2.id, text: 'x', files: [{ name: 'a.odt', data: doc }] }),
+  ).rejects.toThrow(/not a directory/)
+  expect(existsSync(join(out, 'attachments'))).toBe(false)
+
+  await c.call('session.remove', { session: s.id })
+  expect(existsSync(join(dir, '.duckdock/attachments', s.id))).toBe(false)
+  expect(existsSync(join(home, 'files', s.id))).toBe(false)
   c.close()
 })
 

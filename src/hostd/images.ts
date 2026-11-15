@@ -28,7 +28,7 @@ const MAGIC: Record<ImageMime, (b: Buffer) => boolean> = {
 }
 // The image type its bytes say, if it is one we take.
 export const sniff = (b: Buffer) => IMAGE_MIMES.find((m) => MAGIC[m](b))
-const B64 = /^[A-Za-z0-9+/]*={0,2}$/
+export const B64 = /^[A-Za-z0-9+/]*={0,2}$/
 
 // Decoded and checked, before anything is stored; throws naming the first bad one (1-based).
 export function checkImages(v: ImageInput[] | undefined): { mime: ImageMime; buf: Buffer }[] {
