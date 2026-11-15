@@ -177,3 +177,31 @@ test("the mock's hub tick places the members' intake and its pending claims", as
     'ENG-151 server-1 placed',
   ])
 }, 15_000)
+
+// The policy's inputs as hostd gives them: the host's wip cap counts, and a member off line keeps its projects (the
+// hub waits for it).
+test("the mock's hub counts the host's wip cap and waits for a member off line", async () => {
+  const c = createMockClient(),
+    origin = 'github.com/me/demo',
+    m = (name: string) => ({
+      block: `Host ${name}\n  HostName ${name}.example`,
+      known: `${name}.example ssh-ed25519 AAAA`,
+    })
+  await c.call('server-1', 'settings.setLocal', { project: asProjectId('p5'), patch: { factory: { wip: 3 } } })
+  await c.call('server-1', 'settings.setHost', { patch: { factory: { wip: 0 } } })
+  expect((await c.call('server-1', 'factory.room', {})).wip).toBe(0)
+  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')] })
+  await c.call('local', 'hub.lines', {}) // its rooms read once
+  const s1 = c.hosts().find((h) => h.name === 'server-1')!
+  s1.connected = false
+  try {
+    expect(await c.call('local', 'hub.enqueue', { origin, key: 'API-88' })).toMatchObject({
+      state: 'pending',
+      why: 'waits for server-1, off line',
+    })
+  } finally {
+    s1.connected = true
+  }
+  const again = await c.call('local', 'hub.enqueue', { origin, key: 'API-88' })
+  expect(again.host).not.toBe('server-1') // its cap: no free place
+})

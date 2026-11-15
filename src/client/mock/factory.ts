@@ -526,7 +526,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         lessons: fLessons.filter((l) => ids.includes(l.project) && l.state === 'proposed'),
         providers: mockOut.filter((x) => x.host === host).map((x) => x.out), // none in the demo; a test's
         slots: {
-          wip: null,
+          wip: mods().hostOf(host)?.factory?.wip ?? null, // hostd's: the host settings'
           // hostd's tick states (store toTick), its holds: an empty busy, no start under way here
           held: fItems.reduce<Record<ProjectId, number>>(
             (n, i) => (
@@ -745,7 +745,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       })
       return {
         hub: mods().hostOf(host)?.hub ?? null,
-        wip: null,
+        wip: mods().hostOf(host)?.factory?.wip ?? null,
         held: Object.values(held).reduce((a, b) => a + b, 0),
         queued: projects.reduce((a, x) => a + x.queued, 0),
         out: mockOut.filter((x) => x.host === host).map((x) => ({ agent: x.out.agent, account: x.out.account })),

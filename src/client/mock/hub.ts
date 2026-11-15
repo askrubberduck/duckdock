@@ -13,16 +13,15 @@ export function createHub(cx: Deps) {
   const members = new Map<string, string[]>(), // by hub host
     claims = new Map<string, HubClaim[]>()
   const claimsOf = (hub: string) => claims.get(hub) ?? (claims.set(hub, []), claims.get(hub)!)
+  // A member off line keeps its last room (its projects, its old at): the policy waits for it, as hostd's.
+  const last = new Map<string, Room>()
   const rooms = (hub: string): Room[] =>
     (members.get(hub) ?? []).flatMap((m) => {
       const h = cx.hosts.find((x) => x.name === m)
       if (!h) return []
-      const at = Date.now()
-      return [
-        h.connected
-          ? { ...cx.call(m, 'factory.room', {}), host: m, connected: true, at }
-          : { hub, wip: null, held: 0, queued: 0, out: [], projects: [], host: m, connected: false, at: 0 },
-      ]
+      if (h.connected) last.set(m, { ...cx.call(m, 'factory.room', {}), host: m, connected: true, at: Date.now() })
+      const r = last.get(m)
+      return r ? [{ ...r, connected: h.connected }] : []
     })
   const fresh = (rs: Room[], host: string) => {
     const r = rs.find((x) => x.host === host)
