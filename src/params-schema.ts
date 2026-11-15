@@ -261,6 +261,7 @@ const id = { id: projectId },
   ws = { id: workspaceId },
   session = { session: sessionId },
   project = { project: projectId },
+  hubName = chars(1, 200), // a hub's name, a member's (its ssh alias), a placing's rid
   item = { project: projectId, key: str },
   token = { token: str },
   workspace = { workspace: workspaceId }
@@ -467,6 +468,11 @@ export const PARAMS = {
       )
       .max(64),
   }),
+  'hub.join': P({ hub: hubName }),
+  'hub.leave': P({ hub: hubName }),
+  'hub.enqueue': P({ origin: chars(1, 500), key: ticketKey, host: hubName.optional() }),
+  'hub.move': P({ origin: chars(1, 500), key: ticketKey, to: hubName }),
+  'hub.lines': P({}),
   // Project MCP servers relayed to this host's chats (mcp-relay.ts): offered by a connection (a hub's), called by
   // `duckdock mcp --relay`, answered by the offerer.
   'mcp.offer': P({
@@ -520,8 +526,13 @@ export const PARAMS = {
     agent: agent.optional(),
     model: chars(1, 200).optional(),
     before: ticketKey.nullable().optional(), // its place in its project's queue: before this queued key, null last (factory.rank's)
+    hub: hubName.optional(),
+    rid: hubName.optional(),
   }),
   'factory.ready': P({ ...project, key: ticketKey }),
+  'factory.room': P({}),
+  'factory.intake': P(project),
+  'factory.release': P({ ...project, key: ticketKey, to: upTo(200) }),
   'factory.list': P({ project: projectId.optional() }),
   'factory.halt': P({ ...project, on: bool }),
   'factory.reviews': P(item),

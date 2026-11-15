@@ -808,14 +808,42 @@ export async function startServer(
   // autoArchiveOnMerge with no client listing PRs: the same cached listing every prPollMs. gh missing or
   // logged out ends the tick; an error is logged when it changes, not on every tick.
   const pollErrs = new Map<ProjectId, string>()
+  // A mutation called with a rid (a hub's placing) runs once: the same rid again, now or after a restart, gets its
+  // first result (db rids); one in flight is waited for.
+  const flight = new Map<string, Promise<unknown>>()
+  const byRid =
+    <P extends { rid?: string }, R>(f: (p: P) => Promise<R>) =>
+    (p: P): Promise<R> => {
+      const rid = p.rid
+      if (!rid) return f(p)
+      const had = db.ridResult(rid)
+      if (had !== undefined) return Promise.resolve(had as R)
+      if (!flight.has(rid))
+        flight.set(
+          rid,
+          f(p)
+            .then((r) => (db.putRid(rid, r), r))
+            .finally(() => flight.delete(rid)),
+        )
+      return flight.get(rid) as Promise<R>
+    }
   const life = lifetime()
   const hub = createHub(
     home,
     (s) => console.error(`duckdock hostd: hub: ${s}`),
     () => settings.trackers(),
+    db.raw,
+    (l) => broadcast('hub.lines', l),
     runner,
   )
   life.add(hub.stop)
+  life.every(
+    limits.prPollMs,
+    () => hub.tick().catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`)),
+    {
+      unref: true,
+    },
+  )
   life.add(runner.stop)
   life.every(
     limits.prPollMs,
@@ -1042,6 +1070,11 @@ export async function startServer(
       broadcast('hub', { members: hub.members().map((m) => m.name) })
       return r
     },
+    'hub.join': (p) => (settings.setHost({ patch: { hub: p.hub } }), {}),
+    'hub.leave': (p) => (db.settings('host').hub === p.hub && settings.setHost({ patch: { hub: null } }), {}),
+    'hub.enqueue': hub.enqueue,
+    'hub.move': hub.move,
+    'hub.lines': hub.lines,
     'tracker.offer': trackers.offer,
     'tracker.sync': (p) => {
       settings.syncTrackers(p)
@@ -1080,9 +1113,12 @@ export async function startServer(
     },
     'session.review_read': (p) => review!.get(sessions.chatCaller(p.token)),
     'factory.submit': line.submit,
-    'factory.enqueue': line.enqueue,
+    'factory.enqueue': byRid(line.enqueue),
     'factory.list': line.list,
     'factory.ready': line.ready,
+    'factory.room': line.room,
+    'factory.intake': line.intake,
+    'factory.release': line.release,
     'factory.halt': line.halt,
     'factory.resolve': line.resolve,
     'factory.stop': line.stopItem,

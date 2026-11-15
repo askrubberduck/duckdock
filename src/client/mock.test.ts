@@ -105,3 +105,16 @@ test("DD-126: the mock's factory.list carries p1's release line as hostd's: its 
     ['v0.4.11', 0],
   ])
 })
+
+test("the mock refuses another hub's enqueue with kind hub, and releases a queued item as moved, as hostd does", async () => {
+  const c = createMockClient(),
+    project = asProjectId('p1')
+  await c.call('local', 'hub.join', { hub: 'new' })
+  const e = await c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'old' }).catch((x: unknown) => x)
+  expect(isKind(e, 'hub')).toBe(true)
+  await c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'new' })
+  expect(await c.call('local', 'factory.release', { project, key: 'ENG-142', to: 'm2' })).toMatchObject({
+    state: 'dropped',
+    why: { code: 'moved' },
+  })
+})

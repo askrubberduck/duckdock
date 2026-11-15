@@ -330,6 +330,20 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       if (twice) throw new Error(`member ${twice} appears twice`)
       return { key: 'ssh-ed25519 AAAAmock duckdock-hub' }
     },
+    'hub.join': (host, p) => (hostSettings.set(host, { ...hostSettings.get(host), hub: p.hub }), {}),
+    'hub.leave': (host, p) => {
+      const { hub, ...rest } = hostSettings.get(host) ?? {}
+      if (hub === p.hub) hostSettings.set(host, rest)
+      return {}
+    },
+    // No members to place on.
+    'hub.enqueue': () => {
+      throw new Error('no hub members in mock mode')
+    },
+    'hub.move': () => {
+      throw new Error('no hub members in mock mode')
+    },
+    'hub.lines': () => ({ claims: [], rooms: [], conflicts: [] }),
     // No agents run here to call trackers or MCP servers.
     'mcp.offer': () => ({}),
     'mcp.answer': (_, p) => {

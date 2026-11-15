@@ -26,6 +26,8 @@ import {
   rankRoute,
   reviewerNames,
   RUNNING,
+  SYNCED,
+  HostError,
 } from '../../protocol.ts'
 import type {
   FactoryWhy,
@@ -631,6 +633,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }
     },
     'factory.enqueue': (host, p) => {
+      const joined = mods().hostOf(host)?.hub
+      if (p.hub !== undefined && p.hub !== joined)
+        throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
       if (!cx.call(host, 'settings.get', { project: p.project }).effective.factory)
         throw new Error('this project has no factory settings')
       // before: hostd's, a queued key of this project checked first; each one queued goes before it (rerank)
@@ -711,6 +716,24 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         p: null,
       })
       return place(i)
+    },
+    // No tracker listing, no origins: an empty room and intake.
+    'factory.room': (host) => ({
+      hub: mods().hostOf(host)?.hub ?? null,
+      wip: null,
+      held: 0,
+      queued: 0,
+      out: [],
+      projects: [],
+    }),
+    'factory.intake': () => ({ keys: [] }),
+    'factory.release': (_, p) => {
+      const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase())
+      if (!i) throw new Error(`no factory item ${p.key}`)
+      if (i.state === 'dropped' && i.why?.code === 'moved') return i
+      if (!SYNCED.includes(i.state)) throw new Error(`${i.key} is ${i.state}: only one not started moves`)
+      fMove(i, 'dropped', because('moved', { to: p.to }))
+      return i
     },
     'factory.resolve': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key)

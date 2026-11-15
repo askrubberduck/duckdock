@@ -21,10 +21,11 @@ import {
   type Params,
   type FactoryReview,
   type ProjectId,
+  SYNCED,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { acceptanceOf, blockerCleared, kindOfBody, type Ticket } from '../tickets.ts'
-import { COMMENT_MAX, FP, SYNCED } from './factory-gate.ts'
+import { COMMENT_MAX, FP } from './factory-gate.ts'
 import { tableOf } from './factory-line.ts'
 import {
   blockerWhy,
@@ -759,7 +760,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   function prPoll() {
     if (cx.down) return
     for (const x of db.projects()) {
-      const st = x.git && config(x.id)?.intake?.status
+      const st = x.git && !db.settings('host').hub && config(x.id)?.intake?.status // a hub's member: the hub places
       if (st) once(`intake\n${x.id}`, () => mods().intakePoll(x.id, st)) // a tracker outage: nothing enters
     }
     for (const r of store.unready()) if (!FP.test(r.key)) once(`regate\n${runKey(r)}`, () => mods().recheck(r))

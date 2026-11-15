@@ -2439,6 +2439,8 @@ export const en = {
   'factory.why.blockerBack': 'blockers cleared ({keys}): back in the queue',
   'factory.why.cycle': '{text}',
   'factory.why.outside': '{how} outside',
+  'factory.why.moved': 'moved to {to} by the hub',
+  'factory.elsewhere': '{key} is on {host} already',
   'factory.why.split': 'split into {keys}',
   'factory.why.splitSkipped': 'split into {keys}; not put on: {skipped}',
   'factory.why.deferred': 'deferred by {by}',

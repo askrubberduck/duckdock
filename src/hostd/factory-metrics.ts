@@ -1,6 +1,9 @@
 import {
   DECIDE_QUESTIONS,
   ENDS,
+  OFF_LINE,
+  originKey,
+  type FactoryRoom,
   type FactoryRoute,
   type FactoryKind,
   type FactoryMetrics,
@@ -12,10 +15,11 @@ import { wilson } from '../stats.ts'
 import { byKind, nextTag, overReason, routeFrom } from './factory-policy.ts'
 import { askingOf, type LogRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
+import { tryGit } from './git.ts'
 
 // What the line shows: its list, metrics and router.
 export function createMetrics(cx: Deps, mods: () => Ctx) {
-  const { config, db, paused, settings, store, switches } = cx
+  const { config, db, halted, paused, settings, store, switches } = cx
   // The router (protocol.ts FactoryRoute), from the project's moves, runs and items as stored now.
   const routeOf = (project: ProjectId): FactoryRoute =>
     routeFrom(
@@ -27,6 +31,44 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
     )
   return {
     api: {
+      // What a hub places by (protocol.ts FactoryRoom): the git projects with an origin, as the line holds them now.
+      async room(): Promise<FactoryRoom> {
+        const held = mods().held()
+        const projects = await Promise.all(
+          db.projects().map(async (x) => {
+            const o = x.git ? await tryGit(x.path, ['remote', 'get-url', 'origin']) : null,
+              origin = o && originKey(o)
+            if (!origin) return []
+            const c = config(x.id),
+              items = store.itemsIn(x.id),
+              agent = c?.builder?.agent ?? 'claude',
+              account = c ? (await mods().accountOf(agent, x.id)).id : 'unknown'
+            return [
+              {
+                project: x.id,
+                origin,
+                factory: !!c,
+                intake: c?.intake?.status ?? null,
+                wip: c?.wip ?? 0,
+                held: held[x.id] ?? 0,
+                queued: items.filter((r) => r.state === 'queued').length,
+                halted: halted(x.id),
+                keys: items.filter((r) => !OFF_LINE.includes(r.state)).map((r) => r.key),
+                builder: { agent, account: account === 'unknown' ? null : account },
+              },
+            ]
+          }),
+        )
+        const ps = projects.flat()
+        return {
+          hub: db.settings('host').hub ?? null,
+          wip: db.settings('host').factory?.wip ?? null,
+          held: Object.values(held).reduce((a, b) => a + b, 0),
+          queued: ps.reduce((a, x) => a + x.queued, 0),
+          out: store.providersOut().map((x) => ({ agent: x.agent, account: x.account })),
+          projects: ps,
+        }
+      },
       list(p: Params<'factory.list'>): Result<'factory.list'> {
         const items = store.listItems(p.project).map(mods().view)
         const log = store.listLog(p.project).map((r) => ({

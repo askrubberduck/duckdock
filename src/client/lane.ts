@@ -152,6 +152,16 @@ export type Lane = (typeof LANES)[number]
 export const escapable = (i: FactoryItem, now = Date.now()) =>
   HELD.includes(i.state) && !!i.heldUntil && i.heldUntil > now
 
+// A direct enqueue on here of a key another host's line has now (lines: each host's factory.list items): the warning,
+// else null. A hub places a ticket on one host; the human's own enqueue may still put it on a second.
+export const elsewhere = (key: string, here: string, lines: Record<string, FactoryItem[]>) => {
+  const k = key.toUpperCase(),
+    host = Object.keys(lines).find(
+      (h) => h !== here && lines[h]!.some((i) => i.key === k && !OFF_LINE.includes(i.state)),
+    )
+  return host ? t('factory.elsewhere', { key: k, host }) : null
+}
+
 // [factory.merge]: a pr item takes the human's accept on its sha (factory.accept accept, M5, M6) till it has it.
 export const acceptable = (i: FactoryItem, c?: FactorySettings) =>
   i.state === 'pr' && !!c?.merge && !!i.sha && i.signed !== i.sha

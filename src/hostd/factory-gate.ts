@@ -3,6 +3,7 @@ import type { SQLQueryBindings } from 'bun:sqlite'
 import { KEY, OP_ARGS } from '../params-schema.ts'
 import {
   because,
+  HostError,
   whyText,
   FACTORY_DEFAULTS as DEFAULTS,
   GATE,
@@ -32,6 +33,7 @@ import {
   type PlaceNote,
   queueOf,
   rerank,
+  SYNCED,
   type ProjectId,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
@@ -66,7 +68,6 @@ import {
 import { keysOf, said, whyOf, writesOf, type By, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
 
-export const SYNCED: readonly string[] = ['proposed', 'deferred', 'queued'] // sync's: not started
 export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 export const COMMENT_MAX = 30_000 // a tracker comment's characters (tickets.ts runOp)
 const MAX_WRITES = 30 // a write batch's rows
@@ -663,6 +664,15 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // [factory.intake]: the mapped listing's tickets in its status, each new key read and taken in. A listing that
   // failed (or a tracker not mapped, not reachable): nothing. ponytail: the listing's scope and its 100 newest bound
   // what intake sees; a status query of its own if a repo's intake outgrows that.
+  // The listing's keys in the intake status the line never had, as intakePoll takes them (factory.intake: the hub's,
+  // which places them).
+  async function intakeKeys(project: ProjectId, status: string) {
+    const l = await listOf(project)
+    if (!l || l.error || l.unset) return []
+    return l.tickets
+      .filter((x) => x.state.toLowerCase() === status.toLowerCase() && !get(project, x.key.toUpperCase()))
+      .map((x) => x.key.toUpperCase())
+  }
   async function intakePoll(project: ProjectId, status: string) {
     const l = await listOf(project)
     if (!l || l.error || l.unset) return
@@ -904,6 +914,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   return {
     api: {
       async enqueue(p: Params<'factory.enqueue'>): Promise<Result<'factory.enqueue'>> {
+        const joined = db.settings('host').hub
+        if (p.hub !== undefined && p.hub !== joined)
+          throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
         const proj = db.project(p.project)
         if (!proj) throw new Error(`no project ${p.project}`)
         if (!proj.git) throw new Error(`project ${proj.name} is not a git repo`)
@@ -1166,6 +1179,20 @@ export function createGate(cx: Deps, mods: () => Ctx) {
           reason: now.reason ?? null,
           ...(notReady(whyOf(now.why)) && { notReady: true as const }),
         }
+      },
+      async intake(p: Params<'factory.intake'>): Promise<Result<'factory.intake'>> {
+        const st = config(p.project)?.intake?.status
+        return { keys: st ? await intakeKeys(p.project, st) : [] }
+      },
+      // The hub's move takes a key off this line before it starts: dropped, why moved (again: as it is).
+      release(p: Params<'factory.release'>): FactoryItem {
+        const r = must(p.project, p.key.toUpperCase())
+        if (r.state === 'dropped' && whyOf(r.why)?.code === 'moved') return mods().view(r)
+        if (!SYNCED.includes(r.state) || store.startedRun(r))
+          throw new Error(`${r.key} is ${r.state}${store.startedRun(r) ? ', started' : ''}: only one not started moves`)
+        move(r, 'dropped', because('moved', { to: p.to }))
+        mods().status(r.project, r.key)
+        return mods().view(must(r.project, r.key))
       },
       // The human's class of an item not done yet.
       setClass(p: Params<'factory.class'>): FactoryItem {
