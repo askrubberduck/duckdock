@@ -7,11 +7,9 @@ import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import {
-  BUSY,
   type FromServe,
   type Issued,
   PROTOCOL,
-  REPLACED,
   REVOKED,
   type SshAlias,
   type SshHost,
@@ -62,7 +60,6 @@ export function createWsClient(
   let delay = wsLimits.retryMs
   let upAt = 0 // when the socket opened
   let flapped = false // the last socket closed within 1 s of opening: counts as a failed attempt
-  let refused = 0 // BUSY closes in a row; a few are a reload racing its old page's close
   let reconnecting: Promise<void> | null = null
   let log = (_: string) => {}
   const checks = new Map<number, (s: CheckStep) => void>() // by its id: a check's frames never reach another's
@@ -94,7 +91,6 @@ export function createWsClient(
         )
       else p?.res(m.result)
     } else if (m.type === 'hosts') {
-      refused = 0 // serve took this socket
       hosts = m.hosts
       emit({ type: 'hosts' })
     } else if (
@@ -147,12 +143,6 @@ export function createWsClient(
         hosts = hosts.map((h) => ({ ...h, connected: false }))
         emit({ type: 'hosts' })
         if (remote && e.code === REVOKED.code) return void ((stopped = true), remote.revoked())
-        if (e.code === REPLACED.code) return void (stopped = true) // this device's newer socket has it
-        if (e.code === BUSY.code && ++refused >= 3) {
-          stopped = true // retrying would only be refused again; reconnect() tries again
-          refused = 0
-          return emit({ type: 'notice', host: '', workspace: '', text: `✕ ${BUSY.reason}` })
-        }
         flapped = Date.now() - upAt < 1000
         if (!flapped) delay = wsLimits.retryMs
         if (!stopped) void reconnect()
@@ -169,7 +159,7 @@ export function createWsClient(
     delay = Math.min(delay * 2, 5000)
   }
   // A paired device's page back (the phone woke, its network returned): the next try now, not after the backoff's wait.
-  // stopped: revoked, or refused as busy; neither retries by itself.
+  // stopped: revoked; it does not retry by itself.
   const wake = () => {
     if (sock || stopped || document.hidden) return
     delay = wsLimits.retryMs

@@ -44,7 +44,7 @@ afterAll(async () => {
   await stopHostd(home)
   await rm(home, { recursive: true, force: true })
 })
-afterEach(() => (clients.forEach((c) => c.disconnect()), state.seen.clear())) // serve takes one UI at a time; the store is this process's
+afterEach(() => (clients.forEach((c) => c.disconnect()), state.seen.clear())) // the store is this process's
 const { DUCKDOCK_MOCK: _, ...base } = process.env
 const REAL = { ...base, HOME: home, XDG_CONFIG_HOME: cfg, DUCKDOCK_HOME: home }
 const MOCK = { ...REAL, DUCKDOCK_MOCK: '1', TMPDIR: home }

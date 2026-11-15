@@ -14,7 +14,6 @@ import { asProjectId, asSessionId } from '../ids.ts'
 import { type SessionEvent, VERSION } from '../protocol.ts'
 import { more, until } from '../test-hostd.ts'
 import { CODE_MS, openDevices } from './devices.ts'
-import { BUSY } from './wire.ts'
 
 const MAIN = join(import.meta.dir, '../main.ts')
 const home = await mkdtemp(join(tmpdir(), 'dd-serve-'))
@@ -99,61 +98,81 @@ async function counting(fn: () => Promise<void>) {
   return opens
 }
 
-test('a second UI is refused with a reason and stops after a few tries; the first keeps serve', async () => {
-  const a = await connect(s.url)
-  await until(() => a.hosts().length > 0)
-  const notices: string[] = []
-  let b!: ReturnType<typeof createWsClient>
-  const opens = await counting(async () => {
-    b = createWsClient(s.url)
-    clients.push(b)
-    b.on((u) => void (u.type === 'notice' && notices.push(u.text)))
-    await b.ready
-    await until(() => notices.length > 0)
-    await Bun.sleep(150)
-  })
-  expect(opens).toBe(3) // refused three times, then stops; was a reconnect storm: each kicked the other at once
-  expect(notices).toEqual([`✕ ${BUSY.reason}`])
-  expect(b.connected()).toBe(false)
-  expect(a.connected()).toBe(true)
-  expect((await a.call('local', 'session.list', {})).length).toBeGreaterThan(0)
-  a.disconnect()
-  b.disconnect()
+test('two live pages both get state, hosts and their own replies; neither gets BUSY', async () => {
+  const pages = [createWsClient(s.url), createWsClient(s.url)]
+  clients.push(...pages)
+  const got = pages.map(() => [] as ClientUpdate['type'][])
+  pages.forEach((c, i) => c.on((u) => void got[i]!.push(u.type)))
+  await Promise.all(pages.map((c) => c.ready))
+  await until(() => got.every((g) => g.includes('state') && g.includes('hosts') && g.includes('loadout')))
+  const [a, b] = pages as [ReturnType<typeof createWsClient>, ReturnType<typeof createWsClient>]
+  const [la, lb] = await Promise.all([a.call('local', 'session.list', {}), b.call('local', 'session.list', {})])
+  expect(la.length).toBeGreaterThan(0)
+  expect(lb).toEqual(la)
+  let out = ''
+  const pty = await b.openPty(
+    'local',
+    ['sh', '-c', 'read x; echo got-$x'],
+    80,
+    24,
+    (d) => (out += new TextDecoder().decode(d)),
+    () => {},
+  )
+  pty.write('b\n')
+  await until(() => out.includes('got-b'))
+  await Bun.sleep(200)
+  expect(pages.map((c) => c.connected())).toEqual([true, true])
+  expect(got.flat()).not.toContain('notice')
+  pages.forEach((c) => c.disconnect())
   await Bun.sleep(50)
 })
 
-test('a second window takes the UI from one that does not answer its ping; a live one keeps it (BUSY)', async () => {
-  // A window whose page hangs: it answers no ping, though a timer of it still sends frames.
-  const hung = new WebSocket(s.url)
+test('a page that stops answering pings is closed with its own PTYs; the other page keeps its PTYs', async () => {
+  const quick = Bun.spawn(['bun', MAIN, 'serve'], {
+    env: { ...env, DUCKDOCK_TEST_ALIVE: '100,600' },
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'inherit',
+  })
+  procs.push(quick)
+  const reader = quick.stdout.getReader()
+  let line = ''
+  while (!line.includes('\n')) line += await more(reader, 'serve')
+  reader.releaseLock()
+  const { port, token } = JSON.parse(line) as { port: number; token: string }
+  const url = `ws://127.0.0.1:${port}/?token=${token}`
+  const argv = ['sh', '-c', 'echo pid-$$; exec sleep 30']
+  const pidOf = (s: string) => Number(/pid-(\d+)/.exec(s)?.[1])
+
+  const hung = new WebSocket(url) // answers no ping
   let gone = false
   hung.onclose = () => void (gone = true)
+  let hungOut = ''
+  hung.onmessage = (e) => {
+    const m = JSON.parse(String(e.data))
+    if (m.type === 'pty.data') hungOut += atob(m.data)
+  }
   await new Promise((r) => (hung.onopen = r))
-  const chatter = setInterval(
-    () => hung.readyState === 1 && hung.send(JSON.stringify({ op: 'pty.resize', pty: 0, cols: 1, rows: 1 })),
-    100,
-  )
-  await Bun.sleep(100)
-  const at = Date.now()
-  const b = await connect(s.url)
-  const early = b.call('local', 'session.list', {}) // sent while serve waits for the hung one: answered once b has it
-  await until(() => b.hosts().length > 0, 10_000, 'b took the UI')
-  expect(Date.now() - at).toBeGreaterThan(4000) // its 5 s to answer
-  expect((await early).length).toBeGreaterThan(0)
-  await until(() => gone, 2000, 'the hung one closed')
-  clearInterval(chatter)
+  hung.send(JSON.stringify({ id: 1, op: 'pty.open', host: 'local', argv, cols: 80, rows: 24 }))
 
-  const notices: string[] = []
-  const c = createWsClient(s.url)
-  clients.push(c)
-  c.on((u) => void (u.type === 'notice' && notices.push(u.text)))
-  await c.ready
-  await until(() => notices.length > 0, 5000, 'c refused')
-  expect(notices).toEqual([`✕ ${BUSY.reason}`]) // b answers its ping
-  expect(b.connected()).toBe(true)
-  expect((await b.call('local', 'session.list', {})).length).toBeGreaterThan(0)
-  b.disconnect()
-  c.disconnect()
-  await Bun.sleep(50)
+  const live = await connect(url)
+  let out = ''
+  await live.openPty(
+    'local',
+    argv,
+    80,
+    24,
+    (d) => (out += new TextDecoder().decode(d)),
+    () => {},
+  )
+  await until(() => pidOf(hungOut) && pidOf(out), 5000, 'both pids')
+  await until(() => gone, 3000, 'the hung page closed')
+  await until(() => !alive(pidOf(hungOut)), 3000, "the hung page's pty killed")
+  await Bun.sleep(700)
+  expect(alive(pidOf(out))).toBe(true)
+  expect(live.connected()).toBe(true)
+  live.disconnect()
+  quick.kill('SIGKILL')
 }, 20_000)
 
 test('ws client: a socket accepted then closed at once counts as a failed attempt (backoff)', async () => {
@@ -535,7 +554,7 @@ test('pty (mock): logins never run, the GitHub one included', async () => {
       expect([kind, out.includes('[mock]')]).toEqual([kind, true]) // the mock's echo, not the command
     }
   } finally {
-    c.disconnect() // one UI at a time: the next tests connect
+    c.disconnect()
   }
 }, 15000)
 

@@ -5,9 +5,12 @@ import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
 import { createClient } from '../client/conn.ts'
-import type { AdapterStart, Session, Workspace } from '../protocol.ts'
+import { asSessionId } from '../ids.ts'
+import { type AdapterStart, isKind, type Session, type Workspace } from '../protocol.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
+import { createMcpRelay } from './mcp-relay.ts'
+import { mcpLimits, type McpRunner } from './mcp-run.ts'
 
 afterEach(cleanup)
 
@@ -113,3 +116,77 @@ test("an offered server runs where it was offered (a hub's via connection), not 
     app.close()
   }
 }, 30_000)
+
+// createMcpRelay with no server of this host's and fake connections (strings); asks recorded by connection.
+function unit() {
+  const asked: { to: string; id: string; method: string }[] = []
+  let live = true // the chat's token
+  const r = createMcpRelay<string>({
+    run: { servers: () => [], serves: () => false } as unknown as McpRunner,
+    who: (t) => (live && t === 'tok' ? asSessionId('s1') : undefined),
+    origin: () => 'https://github.com/acme/app',
+    allowed: () => true,
+    ask: (to, p) => asked.push({ to, id: p.id, method: p.method }),
+  })
+  for (const s of ['app', 'panel']) r.offer({ servers: [{ name: 'far', repos: ['https://github.com/acme/app'] }] }, s)
+  const relay = (method: 'tools/list' | 'tools/call', x = 1) =>
+    r.relay({ token: 'tok', server: 'far', method, params: { name: 'echo', arguments: { x } } })
+  return { r, asked, relay, end: () => (live = false) }
+}
+// mcpLimits at a few ms for fn
+async function quick(fn: () => Promise<void>) {
+  const was = { ...mcpLimits }
+  Object.assign(mcpLimits, { startMs: 0, callMs: 50, backMs: 0 })
+  try {
+    await fn()
+  } finally {
+    Object.assign(mcpLimits, was)
+  }
+}
+
+test('a silent offerer: tools/list goes to the next one; tools/call ends unknown and goes to no other', () =>
+  quick(async () => {
+    const { r, asked, relay } = unit()
+    const list = relay('tools/list')
+    await until(() => asked.length === 2)
+    expect(asked.map((a) => a.to)).toEqual(['panel', 'app'])
+    r.answer({ id: asked[1]!.id, result: { tools: [] } }, 'app')
+    expect(await list).toEqual({ tools: [] })
+
+    r.offer({ servers: [{ name: 'far', repos: ['https://github.com/acme/app'] }] }, 'panel') // the newest again
+    const e = await relay('tools/call').catch((x) => x)
+    expect(isKind(e, 'unknown')).toBe(true)
+    await Bun.sleep(100)
+    expect(asked.slice(2).map((a) => a.to)).toEqual(['panel'])
+  }))
+
+test("the same tools/call after unknown makes no second server call: it gets the first one's late answer", () =>
+  quick(async () => {
+    const { r, asked, relay } = unit()
+    expect(isKind(await relay('tools/call').catch((x) => x), 'unknown')).toBe(true)
+    const again = relay('tools/call')
+    r.answer({ id: asked[0]!.id, result: { content: [] } }, 'panel') // the first one's, late
+    expect(await again).toEqual({ content: [] })
+    expect(asked).toHaveLength(1)
+    // answered: the same call asked again runs again; a late answer with no one waiting goes to the next one
+    expect(isKind(await relay('tools/call').catch((x) => x), 'unknown')).toBe(true)
+    expect(asked).toHaveLength(2)
+    r.answer({ id: asked[1]!.id, result: { n: 2 } }, 'app')
+    expect(await relay('tools/call')).toEqual({ n: 2 })
+    expect(asked).toHaveLength(2)
+  }))
+
+test("the same tools/call after its offerer closed unanswered is refused unknown for the chat's token; other args run", async () => {
+  const { r, asked, relay, end } = unit()
+  const first = relay('tools/call')
+  r.closed('panel')
+  expect(isKind(await first.catch((x) => x), 'unknown')).toBe(true)
+  expect(isKind(await relay('tools/call').catch((x) => x), 'unknown')).toBe(true)
+  expect(asked).toHaveLength(1)
+  const other = relay('tools/call', 2)
+  expect(asked.map((a) => a.to)).toEqual(['panel', 'app'])
+  r.answer({ id: asked[1]!.id, result: { ok: 1 } }, 'app')
+  expect(await other).toEqual({ ok: 1 })
+  end()
+  await expect(relay('tools/call')).rejects.toThrow('mcp.relay: invalid token')
+})

@@ -2641,7 +2641,18 @@ export type RpcResponse = { id: number; result?: unknown; error?: { code: number
 // disconnected: the client's connection to the host is down (set by the transport); a call may have run or not.
 // refused: serve --remote does not allow it from a paired device.
 // hub: a hub's factory.enqueue on a member that has not joined it (an old hub, after the member's hub moved).
-export type ErrorKind = 'busy' | 'dirty' | 'bundle' | 'diverged' | 'unknown_method' | 'disconnected' | 'refused' | 'hub'
+// unknown: a write was sent and no answer came (a silent or closed peer): it may have run or not, so it is not sent
+// to another; the same call asked again gets that one's late answer, if any.
+export type ErrorKind =
+  | 'busy'
+  | 'dirty'
+  | 'bundle'
+  | 'diverged'
+  | 'unknown_method'
+  | 'disconnected'
+  | 'refused'
+  | 'hub'
+  | 'unknown'
 export class HostError extends Error {
   kind: ErrorKind
   constructor(kind: ErrorKind, message: string) {

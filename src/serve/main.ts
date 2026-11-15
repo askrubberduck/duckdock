@@ -45,7 +45,7 @@ import { patchTrackers, trackersView } from '../tickets.ts'
 import { localeOf } from './env.ts' // first: fixes PATH before anything spawns
 import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
 import { panel } from './panel.ts'
-import { BUSY, errorFrame, type FromServe, type ToServe } from './wire.ts'
+import { errorFrame, type FromServe, type ToServe } from './wire.ts'
 
 // Editor command template -> argv: whitespace-split words, placeholders replaced inside each word, so a
 // path with spaces stays one argument and nothing is ever parsed by a shell.
@@ -69,8 +69,6 @@ export function urlArgv(url: unknown, platform = process.platform): string[] {
   return [platform === 'darwin' ? 'open' : 'xdg-open', u.href]
 }
 
-// How long a UI has to answer the ping a second window's connect sends it.
-const UI_PING_MS = 5000
 // No Origin = not a browser (Bun, tests); otherwise only our own webview/dev pages.
 const ORIGIN = /^(https?:\/\/localhost|http:\/\/127\.0\.0\.1)(:\d+)?$|^tauri:\/\/localhost$|^http:\/\/tauri\.localhost$/
 
@@ -88,6 +86,15 @@ export async function main() {
         deploy: (a: string, log: (s: string) => void) => deploy(a, log).then(() => addAlias(a)),
       }
   const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('hex')
+  // Every live page is served; a page owns its PTYs and checks, which go with it.
+  type Page = {
+    ptys: Set<number>
+    checks: Map<number, AbortController> // ssh.host.check's in flight, by the page's id
+    stateSent?: Snapshot // what its state was built from
+    silence?: Timer // ALIVE.deadMs without its pong: closed; each pong restarts it
+  }
+  type Sock = ServerWebSocket<Page>
+  const pages = new Set<Sock>()
   const ptys = new Map<number, Subprocess>()
   const relays = new Map<number, Relay>() // the logins' among them
   const adding = new Set<string>() // host.add's aliases in flight
@@ -100,11 +107,9 @@ export async function main() {
     void tail.then(() => aliasQueue.get(a) === tail && aliasQueue.delete(a))
     return p
   }
-  const checks = new Map<number, AbortController>() // ssh.host.check's in flight, by the UI's id
   let ptyId = 0
-  let ui: ServerWebSocket | null = null
-  let uiSilence: Timer | undefined // ALIVE.deadMs without the UI's pong: it loses serve; each pong restarts it
-  const send = (m: FromServe) => void ui?.send(JSON.stringify(m))
+  const to = (ws: Sock, m: FromServe) => void (ws.readyState === 1 && ws.send(JSON.stringify(m)))
+  const send = (m: FromServe) => pages.forEach((ws) => to(ws, m))
 
   const life = lifetime() // its subscriptions, stopped as it exits
   life.add(
@@ -115,10 +120,12 @@ export async function main() {
   // UI until the next change; a revision number on loadout.set if both ever edit at once.
   let sent = ''
   const linksSent = (...a: unknown[]) => JSON.stringify(a.map((x) => x ?? null))
-  const sendLoadout = (force = false) => {
+  // force: to that page, changed or not
+  const sendLoadout = (force?: Sock) => {
     const msg = loadoutMsg()
     const s = linksSent(msg.loadout, msg.openLinks, msg.hostBrowser, msg.browserProfile, msg.labs)
-    if (force || s !== sent) send({ ...msg, prefsFile: PREFS })
+    if (force) to(force, { ...msg, prefsFile: PREFS })
+    else if (s !== sent) send({ ...msg, prefsFile: PREFS })
     sent = s
   }
   life.add(watchLoadout(() => sendLoadout()))
@@ -126,22 +133,23 @@ export async function main() {
   // a socket gets the snapshot once, then what changed since what it was sent (a full one is up to ~100 MB). The app
   // needs it: one that does not open stops serve.
   const store = openState()
-  let stateSent: Snapshot | undefined
-  const stateTo = (s: Snapshot) => {
-    const d = stateSent && delta(stateSent, s)
-    stateSent = s
-    if (d) send({ type: 'state', state: 1, dbId: s.dbId, delta: d })
-  }
-  const fullState = (ws: ServerWebSocket) => {
-    if (ui !== ws) return
+  const stateTo = (s: Snapshot) =>
+    pages.forEach((ws) => {
+      if (!ws.data.stateSent) return // its snapshot not sent yet
+      const d = delta(ws.data.stateSent, s)
+      ws.data.stateSent = s
+      if (d) to(ws, { type: 'state', state: 1, dbId: s.dbId, delta: d })
+    })
+  const fullState = (ws: Sock) => {
+    if (!pages.has(ws)) return
     try {
-      stateSent = store.snapshot()
+      ws.data.stateSent = store.snapshot()
     } catch {
       return void setTimeout(fullState, 250, ws)
     } // BUSY
-    send({ type: 'state', state: 1, dbId: store.dbId, snapshot: stateSent })
+    to(ws, { type: 'state', state: 1, dbId: store.dbId, snapshot: ws.data.stateSent })
   }
-  life.add(store.watch((s) => void (ui && stateSent && stateTo(s))))
+  life.add(store.watch(stateTo))
 
   const kill = (p: Subprocess) => {
     p.terminal?.close() // SIGHUP to the pty's foreground group
@@ -149,9 +157,13 @@ export async function main() {
       process.kill(-p.pid, 'SIGTERM') // its own session: the whole group
     } catch {}
   }
-  const closePtys = () => {
-    ptys.forEach(kill)
-    ptys.clear()
+  const closePtys = (ws: Sock) => {
+    for (const id of ws.data.ptys) {
+      const p = ptys.get(id)
+      if (p) kill(p)
+      ptys.delete(id)
+    }
+    ws.data.ptys.clear()
   }
   const remotePanel = panel() // serve --remote's, wherever it runs
   life.add(client.on((u) => u.type === 'hosts' && remotePanel.follow(client.hosts(), (text) => console.error(text))))
@@ -198,7 +210,8 @@ export async function main() {
   }
 
   // by: the socket it came from.
-  async function handle(m: Extract<ToServe, { id: number }>, by: ServerWebSocket): Promise<unknown> {
+  async function handle(m: Extract<ToServe, { id: number }>, by: Sock): Promise<unknown> {
+    const log = (text: string) => to(by, { type: 'log', text })
     switch (m.op) {
       case 'call':
         known(client, m.host)
@@ -211,7 +224,7 @@ export async function main() {
         return byAlias(m.alias, async () => {
           const was = m.raw === undefined ? undefined : await sshOps.set(m.alias, m.raw)
           try {
-            await sshOps.deploy(m.alias, (text) => send({ type: 'log', text }))
+            await sshOps.deploy(m.alias, log)
           } catch (e) {
             if (m.raw !== undefined) await sshOps.unset(m.alias, was) // a failed add leaves no block behind to refuse its name next time
             throw e
@@ -228,7 +241,7 @@ export async function main() {
           m.from,
           m.to,
           { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged },
-          (text) => send({ type: 'log', text }),
+          log,
         )
       case 'ssh.aliases':
         return (await sshOps.hosts()).map((a) => ({ ...a, added: client.hosts().some((h) => h.name === a.alias) }))
@@ -245,16 +258,15 @@ export async function main() {
         })
       case 'ssh.host.check': {
         if (m.raw === undefined) alias(m.alias ?? '')
-        const ac = new AbortController()
+        const ac = new AbortController(),
+          checks = by.data.checks
         checks.get(m.check)?.abort()
         checks.set(m.check, ac)
         try {
           return {
             ok: await sshOps.check(
               { alias: m.alias, raw: m.raw },
-              (s) =>
-                ui === by
-                && send({ type: 'check', check: m.check, ...s }) /* a reloaded UI counts its checks from 1 again */,
+              (s) => pages.has(by) && to(by, { type: 'check', check: m.check, ...s }),
               ac.signal,
             ),
           }
@@ -285,11 +297,11 @@ export async function main() {
         // a temp dir, other tmux commands report "no session".
         const mock = !!process.env.DUCKDOCK_MOCK
         const out = (b: Uint8Array) =>
-          ptys.has(id) && send({ type: 'pty.data', pty: id, data: Buffer.from(b).toString('base64') })
+          ptys.has(id) && to(by, { type: 'pty.data', pty: id, data: Buffer.from(b).toString('base64') })
         // The UI asks how to open a login's URL, and answers with url.open.
         const relay = m.relay
           ? hostLogin(m.host, m.argv, out, undefined, mock ? undefined : loginLog, (url) =>
-              send({ type: 'openAsk', host: m.host, pty: id, url }),
+              to(by, { type: 'openAsk', host: m.host, pty: id, url }),
             )
           : null
         if (relay) relays.set(id, relay)
@@ -328,12 +340,15 @@ export async function main() {
           },
         })
         ptys.set(id, p)
+        by.data.ptys.add(id)
+        if (!pages.has(by)) closePtys(by) // its page went while it opened
         relay?.attach(() => kill(p))
         void exitOf(p).then(async (code) => {
           await Promise.race([eof.promise, Bun.sleep(500)]) // flush output; a background job may hold the pty open
           if (relay) await relay.close()
           relays.delete(id)
-          if (ptys.delete(id)) send({ type: 'pty.exit', pty: id, code: code ?? -1 }) // -1: exit event lost
+          by.data.ptys.delete(id)
+          if (ptys.delete(id)) to(by, { type: 'pty.exit', pty: id, code: code ?? -1 }) // -1: exit event lost
         })
         return { pty: id }
       }
@@ -343,7 +358,7 @@ export async function main() {
       case 'loadout.set':
         if (!loadout.safeParse(m.loadout).success) throw new Error('invalid loadout')
         if (m.ifAbsent && readLoadout() !== undefined) {
-          sendLoadout(true) // someone seeded first: the UI takes theirs
+          sendLoadout(by) // someone seeded first: the page takes theirs
           return { written: false }
         }
         writeLoadout(m.loadout)
@@ -408,11 +423,11 @@ export async function main() {
       case 'remote.move':
         if (typeof m.to !== 'string' || (m.to !== 'local' && !validAlias(m.to)))
           throw new Error(`invalid host alias ${JSON.stringify(m.to)}`)
-        return remotePanel.move(m.to, (text) => send({ type: 'log', text }))
+        return remotePanel.move(m.to, log)
       case 'url.open': {
         const argv = urlArgv(m.url)
         if (m.pty !== undefined) {
-          const r = relays.get(m.pty)
+          const r = by.data.ptys.has(m.pty) ? relays.get(m.pty) : undefined
           if (!r) throw new Error('the login has ended')
           if (!process.env.DUCKDOCK_MOCK) await r.open(argv[1]!)
           return { argv: [] }
@@ -437,36 +452,28 @@ export async function main() {
     }
   }
 
-  // Sockets waiting for the UI's answer to their ping, with the frames they sent meanwhile; each one's decision.
-  const waiting = new Map<ServerWebSocket, (string | Buffer)[]>()
-  const deciders = new Set<(alive: boolean) => void>()
-  function take(ws: ServerWebSocket) {
-    closePtys()
-    ui = ws
-    clearTimeout(uiSilence)
-    uiSilence = setTimeout(() => ui === ws && (ws.terminate(), release(ws)), ALIVE.deadMs)
-    stateSent = undefined
+  function take(ws: Sock) {
+    pages.add(ws)
+    ws.data.silence = setTimeout(() => (ws.terminate(), release(ws)), ALIVE.deadMs)
     // First, before the hosts: the db's id (another one reloads the app: its unsent ops were for the old one).
-    send({ type: 'state', state: 1, dbId: store.dbId })
+    to(ws, { type: 'state', state: 1, dbId: store.dbId })
     fullState(ws)
-    send({ type: 'hosts', hosts: client.hosts() })
-    sendLoadout(true)
+    to(ws, { type: 'hosts', hosts: client.hosts() })
+    sendLoadout(ws)
     // The client's projects date from its connect; a reload re-lists them so hostd re-reads each
     // project file and notifies any trust color that changed since.
     for (const h of client.hosts()) if (h.connected) client.call(h.name, 'project.list', {}).catch(() => {})
   }
-  // The UI gone: its PTYs and checks with it; a socket waiting for it takes serve now.
-  function release(ws: ServerWebSocket) {
-    if (ws !== ui) return
-    ui = null
-    clearTimeout(uiSilence)
-    closePtys()
-    checks.forEach((c) => c.abort())
-    checks.clear()
-    for (const d of [...deciders]) d(false)
+  // A page gone: its PTYs and checks with it.
+  function release(ws: Sock) {
+    if (!pages.delete(ws)) return
+    clearTimeout(ws.data.silence)
+    closePtys(ws)
+    ws.data.checks.forEach((c) => c.abort())
+    ws.data.checks.clear()
   }
-  async function onFrame(ws: ServerWebSocket, raw: string | Buffer) {
-    if (ws !== ui) return void waiting.get(ws)?.push(raw)
+  async function onFrame(ws: Sock, raw: string | Buffer) {
+    if (!pages.has(ws)) return
     let m: ToServe
     try {
       m = JSON.parse(String(raw))
@@ -476,9 +483,9 @@ export async function main() {
     if (!m || typeof m !== 'object') return
     if (!('id' in m)) {
       // Only a pong answers a ping: a page whose other frames still go out (a timer) may hang otherwise.
-      if (m.op === 'pong') return void (uiSilence?.refresh(), [...deciders].forEach((d) => d(true)))
-      if (m.op === 'ssh.host.check.cancel') return void checks.get(m.check)?.abort()
-      const t = ptys.get(m.pty)
+      if (m.op === 'pong') return void ws.data.silence?.refresh()
+      if (m.op === 'ssh.host.check.cancel') return void ws.data.checks.get(m.check)?.abort()
+      const t = ws.data.ptys.has(m.pty) ? ptys.get(m.pty) : undefined
       if (m.op === 'pty.input') typeof m.data === 'string' && t?.terminal?.write(m.data)
       else if (m.op === 'pty.resize')
         Number.isInteger(m.cols)
@@ -493,56 +500,34 @@ export async function main() {
       (result) => ({ id: m.id, result }),
       (e) => errorFrame(m.id, e),
     )
-    ws.send(JSON.stringify(r))
+    if (ws.readyState === 1) ws.send(JSON.stringify(r))
   }
 
-  const server = Bun.serve({
+  const server = Bun.serve<Page>({
     hostname: '127.0.0.1',
     port: 0,
     fetch(req, srv) {
       const origin = req.headers.get('origin')
       const ok = new URL(req.url).searchParams.get('token') === token && (!origin || ORIGIN.test(origin))
-      return ok && srv.upgrade(req, { data: undefined }) ? undefined : new Response('forbidden', { status: 403 })
+      return ok && srv.upgrade(req, { data: { ptys: new Set(), checks: new Map() } })
+        ? undefined
+        : new Response('forbidden', { status: 403 })
     },
     websocket: {
       maxPayloadLength: 32 << 20, // session.send with MAX_IMAGES images of MAX_IMAGE_BYTES: ~27 MB of base64 (Bun's default is 16 MB)
-      // One UI at a time, and a live one keeps it: kicking the old one made two windows take turns forever. The old
-      // one is pinged first: one that does not answer in UI_PING_MS (a hung window) gives way, as does a socket
-      // already closing (a reload). Until then the new socket's frames wait.
-      open(ws) {
-        if (ui?.readyState !== 1) return take(ws)
-        const old = ui
-        waiting.set(ws, [])
-        const decide = (alive: boolean) => {
-          clearTimeout(timer)
-          deciders.delete(decide)
-          const frames = waiting.get(ws) ?? []
-          waiting.delete(ws)
-          if (ws.readyState !== 1) return
-          if (alive && ui === old) return ws.close(BUSY.code, BUSY.reason)
-          if (ui === old) (old.terminate(), release(old))
-          if (ui) return ws.close(BUSY.code, BUSY.reason) // another took it meanwhile
-          take(ws)
-          for (const f of frames) void onFrame(ws, f)
-        }
-        const timer = setTimeout(() => decide(false), UI_PING_MS)
-        deciders.add(decide)
-        old.send(JSON.stringify({ type: 'ping' } satisfies FromServe))
-      },
-      close(ws) {
-        waiting.delete(ws)
-        release(ws)
-      },
+      open: take,
+      close: release,
       message: (ws, raw) => onFrame(ws, raw),
     },
   })
-  // ALIVE: the UI pinged; no pong for deadMs (uiSilence, a hung window), it loses serve.
+  // ALIVE: each page pinged; one with no pong for deadMs (its silence, a hung window) is closed with its PTYs.
   life.every(ALIVE.pingMs, () => send({ type: 'ping' }), { unref: true })
-  life.add(() => clearTimeout(uiSilence))
+  life.add(() => pages.forEach((ws) => clearTimeout(ws.data.silence)))
 
   const shutdown = async () => {
-    ui = null // removing hosts below must not reach the UI as an empty host list
-    closePtys()
+    const all = [...pages]
+    pages.clear() // removing hosts below must not reach a page as an empty host list
+    all.forEach(closePtys)
     await endLogins() // their browsers would outlive serve
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name))) // kills ssh bridges; hostd/tmux stay
     void server.stop(true)

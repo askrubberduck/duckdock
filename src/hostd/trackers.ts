@@ -6,6 +6,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { ttlCache } from '../cache.ts'
 import { trackerArgs } from '../params-schema.ts'
 import {
+  HostError,
   TRACKER_OPS,
   TRACKER_WRITES,
   type AdapterStart,
@@ -98,8 +99,9 @@ export function createTrackers<S>(o: {
           offering.clear()
           for (const x of [to, ...rest]) offering.add(x)
         }
-        const err = new Error(`no answer from the duckdock client in ${ms / 1000} s`)
-        if (TRACKER_WRITES.includes(op) || [...offering].every((x) => tried.has(x))) rej(err)
+        const why = `no answer from the duckdock client in ${ms / 1000} s`
+        if (TRACKER_WRITES.includes(op)) rej(new HostError('unknown', `${why}: the ticket ${op} may have run`))
+        else if ([...offering].every((x) => tried.has(x))) rej(new Error(why))
         else res(relay(op, args, trusted, tried))
       }, ms)
       asks.set(ask, { s: to, res, rej, timer })
