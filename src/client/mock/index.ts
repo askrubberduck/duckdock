@@ -17,6 +17,7 @@ import { HostError, ONCE, ONCE_MS } from '../../protocol.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
+import { createHub } from './hub.ts'
 import { seedHosts, type Step } from './seed.ts'
 import { createSessions } from './sessions.ts'
 import { createWorkspaces } from './workspaces.ts'
@@ -88,9 +89,10 @@ export function createMockClient(): Client {
   }, 60000)
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces } = createWorkspaces(deps, mods, seed)
+  const { api: hub } = createHub(deps)
   const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h }
   const cx: Ctx = Object.assign(deps, helpers)
-  const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory }
+  const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said
   const done = ttlCache<unknown>(ONCE_MS) // as hostd's once: a ONCE call's result by host and rid

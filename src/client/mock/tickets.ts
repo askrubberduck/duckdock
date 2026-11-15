@@ -100,6 +100,7 @@ const baseView = (key: string): TicketView => {
     fetchedAt: Date.now(),
   }
 }
+export const mockListed = () => MOCK_TICKETS // the listing, at once: a mock handler cannot wait
 const MOCK_STATUSES: Status[] = [
   { id: 's1', name: 'Todo', category: 'todo' },
   { id: 's2', name: 'In Progress', category: 'started' },

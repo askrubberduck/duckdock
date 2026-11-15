@@ -28,6 +28,7 @@ import {
   RUNNING,
   SYNCED,
   HostError,
+  originKey,
 } from '../../protocol.ts'
 import type {
   FactoryWhy,
@@ -49,8 +50,8 @@ import { onLineOf, rankOf, readyRowOf } from '../../tickets-shared.ts'
 import { factoryItem } from '../lane-fixture.ts'
 import { escapable } from '../lane.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
-import { mockOut } from './seed.ts'
-import { mockView } from './tickets.ts'
+import { MOCK_ACCOUNTS, mockOut } from './seed.ts'
+import { mockListed, mockView } from './tickets.ts'
 
 const HUMAN = because('by', { by: 'the human' })
 
@@ -681,7 +682,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           }
         return { items, skipped, ...(notes.length && { notes }) }
       }
-      const old = fItems.find((i) => i.key === p.key)
+      const old = fItems.find((i) => i.project === p.project && i.key === p.key)
       // at the gate: the human's go (hostd's put, gated)
       if (old && GATE.includes(old.state)) return (fMove(old, 'queued', HUMAN, 'the human'), place(old))
       if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
@@ -703,7 +704,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         blocked: !!t.blockers.length,
         rank: old?.rank ?? rankOf(v.ticket), // hostd's atGate
       })
-      fItems.splice(0, fItems.length, ...fItems.filter((x) => x.key !== p.key), i)
+      fItems.splice(0, fItems.length, ...fItems.filter((x) => x.project !== p.project || x.key !== p.key), i)
       fLog.push({
         project: p.project,
         key: p.key,
@@ -717,16 +718,52 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       })
       return place(i)
     },
-    // No tracker listing, no origins: an empty room and intake.
-    'factory.room': (host) => ({
-      hub: mods().hostOf(host)?.hub ?? null,
-      wip: null,
-      held: 0,
-      queued: 0,
-      out: [],
-      projects: [],
-    }),
-    'factory.intake': () => ({ keys: [] }),
+    // hostd's room: the git projects with an origin, their line as the mock holds it; the builder's account: the
+    // mock's of its agent.
+    'factory.room': (host) => {
+      const held = cx.call(host, 'factory.list', {}).slots.held
+      const projects = H(host).projects.flatMap((x) => {
+        const origin = x.origin && originKey(x.origin)
+        if (!origin) return []
+        const c = cx.call(host, 'settings.get', { project: x.id }).effective.factory,
+          mine = fItems.filter((i) => i.project === x.id),
+          agent = c?.builder?.agent ?? 'claude'
+        return [
+          {
+            project: x.id,
+            origin,
+            factory: !!c,
+            intake: c?.intake?.status ?? null,
+            wip: c?.wip ?? FACTORY_DEFAULTS.wip,
+            held: held[x.id] ?? 0,
+            queued: mine.filter((i) => i.state === 'queued').length,
+            halted: fHalted.has(x.id),
+            keys: mine.filter((i) => !OFF_LINE.includes(i.state)).map((i) => i.key),
+            builder: { agent, account: MOCK_ACCOUNTS.find((a) => a.agent === agent)?.id ?? null },
+          },
+        ]
+      })
+      return {
+        hub: mods().hostOf(host)?.hub ?? null,
+        wip: null,
+        held: Object.values(held).reduce((a, b) => a + b, 0),
+        queued: projects.reduce((a, x) => a + x.queued, 0),
+        out: mockOut.filter((x) => x.host === host).map((x) => ({ agent: x.out.agent, account: x.out.account })),
+        projects,
+      }
+    },
+    // hostd's: the listing's keys in the intake status the line never had.
+    'factory.intake': (host, p) => {
+      const st = cx.call(host, 'settings.get', { project: p.project }).effective.factory?.intake?.status
+      return {
+        keys: st
+          ? mockListed()
+              .filter((t) => t.state.toLowerCase() === st.toLowerCase())
+              .map((t) => t.key.toUpperCase())
+              .filter((k) => !fItems.some((i) => i.project === p.project && i.key === k))
+          : [],
+      }
+    },
     'factory.release': (_, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase())
       if (!i) throw new Error(`no factory item ${p.key}`)
