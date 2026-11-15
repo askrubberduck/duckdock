@@ -283,6 +283,43 @@ test("hostd's refusal reaches the caller with its kind (busy, unknown_method), t
   }
 })
 
+// A bridge that, the first time a request carries rid-cut, passes it on and closes before hostd's answer comes back.
+const CUT = `import { existsSync, writeFileSync } from 'node:fs'
+const [mark, main, home] = process.argv.slice(2)
+const p = Bun.spawn(['bun', main, 'hostd', '--bridge'], { env: { ...process.env, DUCKDOCK_HOME: home }, stdin: 'pipe', stdout: 'pipe' })
+let cut = false
+void (async () => { for await (const c of p.stdout) if (!cut) process.stdout.write(c) })()
+for await (const c of Bun.stdin.stream()) {
+  const first = !existsSync(mark) && new TextDecoder().decode(c).includes('"rid-cut"')
+  if (first) (cut = true), writeFileSync(mark, '')
+  p.stdin.write(c)
+  p.stdin.flush()
+  if (first) await Bun.sleep(500), p.kill(), process.exit(255)
+}`
+
+test('a ONCE call cut by a disconnect is sent again with its rid after the reconnect, and resolves once', async () => {
+  const proxy = join(home, 'cut.ts')
+  writeFileSync(proxy, CUT)
+  await withSsh('cut-ssh', `exec bun ${proxy} ${join(home, 'cut-mark')} ${MAIN} ${home}`, async () => {
+    const c = createClient(['cut'])
+    try {
+      await until(() => c.hosts()[0]!.connected)
+      mkdirSync(join(home, 'cut'), { recursive: true })
+      const p = await c.call('cut', 'project.add', { path: join(home, 'cut') })
+      const w = await c.call('cut', 'workspace.create', { project: p.id, mode: 'folder' })
+      const s = await c.call('cut', 'session.create', { workspace: w.id, agent: 'claude', permission: 'bypass' })
+      const ups: boolean[] = []
+      c.on((u) => void (u.type === 'hosts' && ups.push(!!c.hosts()[0]?.connected)))
+      expect(await c.call('cut', 'session.send', { session: s.id, text: 'once', rid: 'rid-cut' })).toBeDefined()
+      expect(ups).toContain(false) // it was cut, and answered over the next connection
+      const es = await c.call('cut', 'session.events', { session: s.id, since: 0 })
+      expect(es.filter((e) => e.type === 'user' && e.text === 'once')).toHaveLength(1)
+    } finally {
+      await c.removeHost('cut')
+    }
+  })
+})
+
 test('addHost of a known host that is down retries now, not after its backoff (Reconnect now)', async () => {
   const count = join(home, 'retry-spawns')
   await withSsh('retry-ssh', `echo x >> ${count}\nexit 255`, async () => {

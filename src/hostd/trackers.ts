@@ -1,8 +1,9 @@
 // Agent ticket access: the duckdock MCP server each agent gets (src/mcp.ts) calls tracker.call with its chat's token.
 // hostd serves it with the trackers a client synced here, else relays it as tracker.ask to the last client that
 // offered (it holds the tokens). Tokens of trackers never pass through here in relay mode, and never leave in sync mode.
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
+import { ttlCache } from '../cache.ts'
 import { trackerArgs } from '../params-schema.ts'
 import {
   TRACKER_OPS,
@@ -35,7 +36,8 @@ export function todosText(items: TodoItem[]): string {
     .slice(0, 30_000)
 }
 
-export const trackerLimits = { askMs: 30_000 } // mutable for tests
+// mutable for tests. writtenMs: how long an agent's create or comment answers the same call again
+export const trackerLimits = { askMs: 30_000, writtenMs: 600_000 }
 export const NO_CLIENT = 'no duckdock client with trackers connected'
 
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -119,6 +121,7 @@ export function createTrackers<S>(o: {
     settled(session)
   }
   const mirrors = new Map<string, Promise<void>>() // workspace -> its last todos send
+  const written = ttlCache<Promise<unknown>>(trackerLimits.writtenMs) // by chat, op and args' hash: a create's or comment's
 
   return {
     // At an agent's start: its MCP server, with a fresh token for this chat. Ticket tools only when a call could be
@@ -203,6 +206,13 @@ export function createTrackers<S>(o: {
         if (!o.write) throw new Error(`ticket ${p.op} is off in a factory chat: no one approves it`)
         const { origin: _, ...own } = args
         return await o.write(id, p.op, own) // awaited: a write refused before its first await is a rejection handled here
+      }
+      // The same create or comment of this chat's within writtenMs (its answer lost, the agent asked again): that one's
+      // answer, no second write. A failed one is dropped: asked again, it runs. Not a line chat's: the line's write
+      // checks the item at each call.
+      if (p.op === 'create' || p.op === 'comment') {
+        const hash = createHash('sha256').update(JSON.stringify(args)).digest('hex')
+        return await written.once(`${id}\0${p.op}\0${hash}`, false, () => run(p.op, args, trusted))
       }
       // An edit the user was asked about checks the ticket as its question showed it (before), once; never the agent's was.
       // Unasked (a bypass chat's), nothing to hold it to.

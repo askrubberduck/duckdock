@@ -611,3 +611,19 @@ test("edit: a denied question, or a turn's end, closes it; another ticket is its
   await t.call({ token, op: 'edit', args: { body: 'z' } }) // none open: unasked, unchecked
   expect(r.writes).toBe(2)
 })
+
+test("an agent's same ticket_create twice in 10 min makes one set of tickets", async () => {
+  const { t, asked } = unit()
+  t.offer({ on: true }, 'a')
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const items = [{ ref: 'a', title: 'A', body: '' }]
+  const first = t.call({ token, op: 'create', args: { items } })
+  const again = t.call({ token, op: 'create', args: { items } }) // asked again while the first runs
+  t.answer({ id: asked[0]!.p.id, result: { created: ['ENG-9'] } }, 'a')
+  expect([await first, await again]).toEqual([{ created: ['ENG-9'] }, { created: ['ENG-9'] }])
+  expect(await t.call({ token, op: 'create', args: { items } })).toEqual({ created: ['ENG-9'] }) // and after it
+  expect(asked).toHaveLength(1)
+  void t.call({ token, op: 'create', args: { items: [{ ref: 'b', title: 'B', body: '' }] } }).catch(() => {})
+  expect(asked).toHaveLength(2) // other items: another create
+  t.closed('a')
+})

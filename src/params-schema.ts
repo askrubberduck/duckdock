@@ -277,6 +277,9 @@ export const sessionOpts = z.object({
   options: z.record(z.string(), str, { error: 'a table of strings' }).optional(),
 })
 
+// A ONCE method's (protocol.ts): the client's uuid for the call, the same when it sends it again.
+const rid = { rid: chars(1, 100).optional() }
+
 export const PARAMS = {
   'host.info': P({}),
   'host.shutdown': P({ force: bool.optional() }),
@@ -290,6 +293,7 @@ export const PARAMS = {
   'project.setTrust': P({ ...project, mode: oneOf(['trusted', 'ask', 'unsafe']) }),
   'project.rename': P({ ...id, name: name100 }),
   'workspace.create': P({
+    ...rid,
     ...project,
     mode: oneOf(['worktree', 'folder']),
     name: upTo(100).optional(),
@@ -322,7 +326,7 @@ export const PARAMS = {
   }),
   'workspace.revert': P({ ...ws, path: str, from: str.optional(), base: str.optional(), at: diffAt }),
   'workspace.files': P(ws),
-  'workspace.review': P({ ...ws, session: sessionId.optional(), turn: int.optional() }),
+  'workspace.review': P({ ...rid, ...ws, session: sessionId.optional(), turn: int.optional() }),
   'workspace.review_dismiss': P({ ...session, finding: str, reason: str }),
   'workspace.read': P({ ...ws, path: str }),
   'workspace.status': P(ws),
@@ -343,6 +347,7 @@ export const PARAMS = {
     onDiverged: oneOf(['overwrite', 'rename']).optional(),
   }),
   'session.create': sessionOpts.extend({
+    ...rid,
     workspace: workspaceId,
     agent,
     permission: permission.optional(),
@@ -365,6 +370,7 @@ export const PARAMS = {
   }),
   'session.rename': P({ ...session, title: name100 }),
   'session.handoff': P({
+    ...rid,
     ...session,
     agent,
     permission: permission.optional(),
@@ -375,18 +381,20 @@ export const PARAMS = {
     plan: bool.optional(),
   }),
   'session.rewind': P({ ...session, seq: num }), // the handler's eventAt says which seq
-  'session.fork': P({ ...session, seq: num, newWorkspace: bool.optional() }),
+  'session.fork': P({ ...rid, ...session, seq: num, newWorkspace: bool.optional() }),
   'session.import': P({
+    ...rid,
     agent,
     agentSessionId: str,
     permission: permission.optional(),
     workspace: workspaceId.optional(),
   }),
   'session.list': P({}),
-  'session.send': P({ ...session, text: str, images: images.optional(), files: files.optional() }),
+  'session.send': P({ ...rid, ...session, text: str, images: images.optional(), files: files.optional() }),
   'session.image': P({ ...session, id: str }), // images.read checks the name
   'session.file': P({ ...session, id: str }), // files.read checks the name
   'session.shell': P({
+    ...rid,
     ...session,
     command: rule<string>('a non-empty string', (v) => isStr(v) && !!v.trim() && v.length <= 100_000),
   }),
@@ -407,8 +415,8 @@ export const PARAMS = {
       (v) => v === null || (Array.isArray(v) && v.every((a) => Array.isArray(a) && a.every(isStr))),
     ),
   }),
-  'session.deliver': P({ ...session, id: str.optional(), deliver: bool }),
-  'session.compact': P(session),
+  'session.deliver': P({ ...rid, ...session, id: str.optional(), deliver: bool }),
+  'session.compact': P({ ...rid, ...session }),
   'session.commands': P(session),
   'session.events': P({ ...session, since: nonNeg, limit: posInt.optional(), before: posInt.optional() }),
   'session.dump': P({ ...session, seq: posInt }),
@@ -618,7 +626,7 @@ export const PARAMS = {
   'factory.lesson': P({ ...project, id: num, verdict: oneOf(['approve', 'reject', 'retire']), text: str.optional() }),
   'view.run': view,
   'view.open': view,
-  'script.run': P({ ...workspace, name: str.optional() }),
+  'script.run': P({ ...rid, ...workspace, name: str.optional() }),
   'script.stop': P({ ...workspace, name: str }),
   'script.list': P(workspace),
   'script.log': P({ ...workspace, name: str.optional() }),

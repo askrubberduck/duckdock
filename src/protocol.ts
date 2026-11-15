@@ -2406,6 +2406,25 @@ export const AGENT_METHODS: readonly Method[] = [
   'factory.decide',
   'factory.revise',
 ]
+// What a second run would do again (a chat, a send, a script). Their params take rid, the client's uuid for one call:
+// hostd runs a rid once, holds its result ONCE_MS (hostd/once.ts), and a client that lost the answer sends it again
+// with the same rid (client/conn.ts). Not here: the agents' token methods (session.message, session.start,
+// session.review), whose MCP connection never repeats a call; an agent's ticket writes are deduplicated in
+// hostd/trackers.ts.
+export const ONCE: readonly Method[] = [
+  'session.create',
+  'session.handoff',
+  'session.fork',
+  'session.import',
+  'session.send',
+  'session.shell',
+  'session.deliver',
+  'session.compact',
+  'workspace.create',
+  'workspace.review',
+  'script.run',
+]
+export const ONCE_MS = 86_400_000
 // All a paired device (`duckdock serve --remote`, a phone over the tailnet) may call; serve refuses the rest before
 // hostd sees it. Also refused there: workspace.git other than fetch/pull/push, session.create with env, options or any
 // key but the app's plain ones, and with permission "bypass" where the project's default is "ask" (a phone never
