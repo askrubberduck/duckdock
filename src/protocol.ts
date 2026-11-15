@@ -18,6 +18,12 @@ export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'r
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
 export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
 export const settled = (status: SessionStatus) => status === 'idle' || status === 'error'
+// A chat a board post of project may tag (hostd's tags, the app's @ completion): outside an archived workspace, not a
+// line's chat.
+export const taggable = (
+  s: { line?: true; workspace: { projectId: ProjectId; archivedAt?: number } },
+  project: ProjectId,
+) => s.workspace.projectId === project && !s.workspace.archivedAt && !s.line
 // claude's ExitPlanMode ask: its plan, markdown. One cut for transport (hidden) is no plan to act on: a plain ask.
 export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) => {
   const plan = a?.tool === 'ExitPlanMode' && !a.hidden ? (a.input as { plan?: unknown } | null)?.plan : undefined
@@ -438,6 +444,7 @@ export interface Session {
   handoffFrom?: SessionId // created by session.handoff from this session
   reviewOf?: SessionId // a reviewer chat (workspace.review) of this session
   itemReviewOf?: SessionId // a factory reviewer chat of this session (its item's builder)
+  line?: true // a factory line's chat (builder, reviewer, role, product): the line alone wakes it
   movedFrom?: { host: string; session: SessionId } // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage // as the agent last reported it; absent until it did
   todos?: TodoItem[] // the agent's latest task list; absent before one and after a clear

@@ -16,6 +16,7 @@ import {
   type Session,
   type SessionId,
   settled,
+  taggable,
 } from '../protocol.ts'
 import { keyOf } from '../tickets.ts'
 import { boardYou, createBoardStore } from './board-store.ts'
@@ -84,10 +85,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     if (p) settings.view(p)
   }
   // A chat its project's board may tag: live, outside an archived workspace, not a line's chat (the line wakes those).
-  const chatsOf = (project: ProjectId) =>
-    db
-      .list()
-      .filter((s) => s.workspace.projectId === project && !s.workspace.archivedAt && !db.sessionOpts(s.id).factory)
+  const chatsOf = (project: ProjectId) => db.list().filter((s) => taggable(s, project))
   const queued = new Map<SessionId, PostId[]>() // chat -> posts waiting for it to settle
   const sending = new Set<SessionId>() // chat -> a wake's send under way: a second drain waits for it
   const wakes = ttlCache<number>(BOARD_WINDOW_MS) // chat -> agents' wakes in the window its first began

@@ -101,6 +101,13 @@ export function useBoard(m: BoardModel) {
     else return false
     return true
   }
-  return { posts, openBoard, view, boardKey }
+  // A paste while the board is the top popup: onto its prompt, its lines as one (enter posts). false: not the board's.
+  const boardPaste = (text: string) => {
+    const b = boardOf(popRef.current)
+    if (!b || popRef.current !== b) return false
+    edit((x) => ({ q: x.q + text.replace(/\s*\r?\n\s*/g, ' ') }))
+    return true
+  }
+  return { posts, openBoard, view, boardKey, boardPaste }
 }
 export type Board = ReturnType<typeof useBoard>

@@ -291,3 +291,13 @@ test("the mock's hub.set: a dropped member off line gets its hub.leave once it i
   await c.call('local', 'hub.lines', {}) // the hub's next look: it is back
   expect((await c.call('server-1', 'factory.room', {})).hub).toBeNull()
 })
+
+test("the mock's board refuses an unknown project, as hostd does", async () => {
+  const c = createMockClient()
+  const h = c.hosts().find((h) => h.connected && h.projects.length)!
+  await expect(c.call(h.name, 'board.seen', { project: asProjectId('nope') })).rejects.toThrow('no project nope')
+  await expect(c.call(h.name, 'board.say', { project: asProjectId('nope'), text: 'x' })).rejects.toThrow('no project')
+  expect((await c.call(h.name, 'board.say', { project: h.projects[0]!.id, text: 'x' })).author).toEqual({
+    kind: 'human',
+  })
+})

@@ -23,7 +23,15 @@ import { titleOf } from '../client/lane.ts'
 import { fullTime } from '../client/look.ts'
 import { notifyError, state } from '../client/store.ts'
 import { locale, t } from '../i18n/index.ts'
-import { MAX_MESSAGE, type FactoryItem, type Post, type PostId, type ProjectId, type Session } from '../protocol.ts'
+import {
+  MAX_MESSAGE,
+  taggable,
+  type FactoryItem,
+  type Post,
+  type PostId,
+  type ProjectId,
+  type Session,
+} from '../protocol.ts'
 import { Dispute, Verdict } from './chat-cards.tsx'
 import { AgentMark } from './chat.tsx'
 import { isMod, kbd, MAC } from './keys.ts'
@@ -109,7 +117,7 @@ export function Board({
   }, [host, project])
 
   const h = state.hosts.find((x) => x.name === host)
-  const chats = h?.sessions.filter((s) => s.workspace.projectId === project) ?? []
+  const chats = h?.sessions.filter((s) => taggable(s, project)) ?? [] // the chats hostd tags
   const chat = (id: string) => h?.sessions.find((s) => s.id === id)
   const projName = h?.projects.find((p) => p.id === project)?.name ?? project
   const feedThreads = threads(posts, f)
