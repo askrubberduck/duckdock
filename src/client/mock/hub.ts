@@ -17,11 +17,10 @@ export function createHub(cx: Deps) {
   // for either, as hostd's.
   const last = new Map<string, Room>()
   const rooms = (hub: string): Room[] =>
-    (members.get(hub) ?? []).flatMap((m) => {
-      const h = cx.hosts.find((x) => x.name === m)
-      if (!h) return []
-      if (h.connected) last.set(m, { ...cx.call(m, 'factory.room', {}), host: m, connected: true, at: Date.now() })
-      return [{ ...(last.get(m) ?? unknownRoom(m)), connected: h.connected }]
+    (members.get(hub) ?? []).map((m) => {
+      const on = !!cx.hosts.find((x) => x.name === m)?.connected // a member no mock host: never connects, as hostd's
+      if (on) last.set(m, { ...cx.call(m, 'factory.room', {}), host: m, connected: true, at: Date.now() })
+      return { ...(last.get(m) ?? unknownRoom(m)), connected: on }
     })
   const fresh = (rs: Room[], host: string) => {
     const r = rs.find((x) => x.host === host)

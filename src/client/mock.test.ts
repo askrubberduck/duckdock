@@ -224,3 +224,20 @@ test("the mock's hub waits for a member off line since before its first report",
     s1.connected = true
   }
 })
+
+test("the mock's hub waits for a member it cannot reach at all, as hostd's for one never connected", async () => {
+  const c = createMockClient(),
+    m = (name: string) => ({
+      block: `Host ${name}\n  HostName ${name}.example`,
+      known: `${name}.example ssh-ed25519 AAAA`,
+    })
+  await c.call('local', 'hub.set', { members: [m('local'), m('gone')] })
+  expect(await c.call('local', 'hub.enqueue', { origin: 'github.com/me/demo', key: 'API-88' })).toMatchObject({
+    state: 'pending',
+    why: "waits for gone's first report",
+  })
+  expect((await c.call('local', 'hub.lines', {})).rooms.map((r) => `${r.host} ${r.online}`)).toEqual([
+    'local true',
+    'gone false',
+  ])
+})
