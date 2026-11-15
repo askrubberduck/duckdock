@@ -2201,7 +2201,9 @@ export const en = {
   'factory.writes.checked': '{n} of {of} checked',
   'factory.writes.row': 'Apply {n}',
   'factory.writes.untrusted': 'agent text · untrusted',
-  'factory.writes.changed': "Its ticket changed in the tracker since the proposal: it can't be applied.",
+  'factory.writes.changed':
+    'Its ticket changed in the tracker since the proposal: confirmed again, it applies to the ticket as it is now.',
+  'factory.writes.goAll': 'Go, changed rows too',
   'factory.writes.after':
     'Each checked row runs in order; the batch ends applied with what ran, and the chat gets one note. A tracker error stops the rest: the batch is dropped, naming what ran.',
   'factory.enqueue': 'Put on the line',

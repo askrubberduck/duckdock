@@ -135,13 +135,32 @@ test('a tracker error stops the rest, dropped naming what ran; a row whose ticke
   await write('comment', { key: 'ENG-1', text: 'fine' })
   tk.put('ENG-4', 'changed by someone') // its updatedAt moves
   await expect(gate('FP-2', 'go')).rejects.toThrow(
-    "row 1 (ENG-4): changed in the tracker since the proposal, so it can't be applied; uncheck it",
+    'row 1 (ENG-4): changed in the tracker since the proposal; look at it again, then check it',
   )
   const fp = await item('FP-2')
   expect([fp.state, fp.writes!.map((w) => !!w.changed)]).toEqual(['proposed', [true, false]])
-  await expect(gate('FP-2', 'go', { rows: [0] })).rejects.toThrow('changed in the tracker since the proposal')
   await gate('FP-2', 'go') // every row not changed
   expect((await reach('FP-2', 'applied')).reason).toBe('commented ENG-1')
+}, 30_000)
+
+test('a changed row checked again goes on its ticket as it is now; an edit shows its fresh diff first', async () => {
+  const { tk, reach, item, write, gate, wrote } = await builder()
+  await reach('ENG-1', 'working')
+  await write('edit', { key: 'ENG-4', body: 'new' })
+  await write('comment', { key: 'ENG-1', text: 'fine' })
+  tk.put('ENG-4', 'changed by someone')
+  tk.put('ENG-1', 'changed too')
+  await expect(gate('FP-1', 'go', { rows: [0, 1] })).rejects.toThrow('changed in the tracker since the proposal')
+  expect((await item('FP-1')).writes!.map((w) => !!w.changed)).toEqual([true, true])
+  // the human saw both changed and checks them: the comment re-based, the edit's diff made again and refused once
+  await expect(gate('FP-1', 'go', { rows: [0, 1] })).rejects.toThrow(
+    'row 1 (ENG-4): its ticket changed; its diff is fresh, look at it again',
+  )
+  const ws = (await item('FP-1')).writes!
+  expect([ws.map((w) => !!w.changed), ws[0]!.was!.body]).toEqual([[false, false], tk.views.get('ENG-4')!.body])
+  await gate('FP-1', 'go', { rows: [0, 1] })
+  expect((await reach('FP-1', 'applied')).reason).toBe('edited ENG-4, commented ENG-1')
+  expect(wrote.map(([op]) => op)).toEqual(['edit', 'comment'])
 }, 30_000)
 
 test('a [[factory.writes]] rule applies a covered write at once and journals it; others, and every move, go to the gate', async () => {

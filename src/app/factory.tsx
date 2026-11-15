@@ -45,7 +45,7 @@ import {
   type Session,
 } from '../protocol.ts'
 import { drawer, ticketCard } from './factory-card.tsx'
-import { EnqueueForm } from './factory-enqueue.tsx'
+import { EnqueueForm, flipId } from './factory-enqueue.tsx'
 import { board as boardView, BOARD_UI, floor, useMoves, type Back, type BoardUi, type Tok } from './factory-floor.tsx'
 import { gateForm, type GateEntry } from './factory-gate.tsx'
 import { ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
@@ -122,7 +122,7 @@ export function Factory({
   const [notes, setNotes] = useState<Record<string, string>>({}) // a form's note, by its k
   const [kinds, setKinds] = useState<Record<string, FactoryKind>>({}) // a gate item's kind as the human set it, by k
   const [classes, setClasses] = useState<Record<string, string>>({}) // a gate item's class as the human set it, by k
-  const [off, setOff] = useState<Record<string, number[]>>({}) // a write batch's rows the human unchecked, by k
+  const [off, setOff] = useState<Record<string, number[]>>({}) // a write batch's rows the human flipped from their default (checked; changed: unchecked), as flipId, by k
   const [form, setForm] = useState(!!pre) // the enqueue form under the bar
   const [legend, setLegend] = useState(false) // ? the vocabulary
   const [met, setMet] = useState(false) // ⚙ the numbers
@@ -257,7 +257,7 @@ export function Factory({
 
   // The gate (factory-gate.tsx): a proposal's verdict with its note, kind, class and a write batch's rows.
   const checked = (x: GateEntry) =>
-    (x.i.writes ?? []).flatMap((w, n) => (w.changed || off[x.k]?.includes(n) ? [] : [n]))
+    (x.i.writes ?? []).flatMap((w, n) => (!w.changed !== !!off[x.k]?.includes(flipId(w, n)) ? [n] : []))
   const verdict = (x: GateEntry, v: 'go' | 'clarify' | 'defer' | 'research' | 'kill') =>
     act(
       client

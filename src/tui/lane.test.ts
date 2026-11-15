@@ -115,7 +115,7 @@ test("a write batch's popup text: each row's box, op, ticket and why; an edit's 
   expect(writesDoc(ws, [1]).split('\n\n')).toEqual([
     '[x] 1 edit     DD-74 · kind\nno rule covers edit of kind on DD-74\n```\n+ Kind: code\n+ \n  When\n```',
     '[ ] 2 comment  DD-70\nno [[factory.writes]] rule\n```\nMoved on.\n```',
-    "[-] 3 move     DD-70\nIts ticket changed in the tracker since the proposal: it can't be applied.\n```\n→ done\n```",
+    '[-] 3 move     DD-70\nIts ticket changed in the tracker since the proposal: confirmed again, it applies to the ticket as it is now.\n```\n→ done\n```',
   ])
 })
 

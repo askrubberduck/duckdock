@@ -7,7 +7,7 @@ import { briefParts, factMark, factText, fixesOf, fixLine, judgmentText, lineTag
 import { state, msg } from '../client/store.ts'
 import { writeEditOf, writeText } from '../client/tools.ts'
 import { kindName, t, tn } from '../i18n/index.ts'
-import type { FactoryItem, FactoryReady, FactoryReadyRow } from '../protocol.ts'
+import type { FactoryItem, FactoryReady, FactoryReadyRow, FactoryWrite } from '../protocol.ts'
 import { DiffLines } from './chat-cards.tsx'
 import type { Enqueue, Lists, SetUp } from './factory.tsx'
 import type { Client } from './modals.tsx'
@@ -280,9 +280,12 @@ export function EnqueueForm({
   )
 }
 
+// A row's flip from its default, as the human set it against its changed mark: n, or -n-1 while changed. A row that
+// turns changed or back loses the flip, so a write the human unchecked is never checked by the mark.
+export const flipId = (w: Pick<FactoryWrite, 'changed'>, n: number) => (w.changed ? -n - 1 : n)
 // A write batch at the gate (FactoryWrite rows), as the design's tab 3: each row its op, its ticket and parts, an edit's
 // diff against the ticket as proposed, any other agent text quoted as untrusted; checked unless the human unchecked it,
-// a row changed in the tracker since its proposal never.
+// a row changed in the tracker since its proposal unchecked unless the human checks it (applied to the ticket as it is now).
 export function WriteRows({
   ws,
   off,
@@ -299,7 +302,8 @@ export function WriteRows({
     >
       {ws.map((w, n) => {
         const ed = writeEditOf(w),
-          x = writeText(w)
+          x = writeText(w),
+          id = flipId(w, n)
         return (
           <div
             key={n}
@@ -332,9 +336,8 @@ export function WriteRows({
             <input
               type="checkbox"
               aria-label={t('factory.writes.row', { n: n + 1 })}
-              checked={!w.changed && !off.includes(n)}
-              disabled={!!w.changed}
-              onChange={() => toggle(n)}
+              checked={!w.changed !== off.includes(id)}
+              onChange={() => toggle(id)}
             />
           </div>
         )
