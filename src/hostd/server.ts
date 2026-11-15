@@ -946,7 +946,7 @@ export async function startServer(
     'session.fork': (p) => sessions.fork(p, checkModel),
     'session.import': sessions.import,
     'session.list': sessions.list,
-    'session.send': (p) => sessions.send(p), // never a relay
+    'session.send': (p) => (sessions.boardHuman(p.session), sessions.send(p)), // never a relay; the human's own send
     'session.image': sessions.image,
     'session.file': sessions.file,
     'session.shell': sessions.shell,
@@ -1048,7 +1048,12 @@ export async function startServer(
     'tracker.call': trackers.call,
     pong: () => ({}), // its bytes already restarted its silence timer
     'session.peers': sessions.peers,
-    'session.message': sessions.message,
+    'board.post': sessions.boardPost,
+    'board.say': sessions.boardSay,
+    'board.read': sessions.boardRead,
+    'board.list': sessions.boardList,
+    'board.hide': sessions.boardHide,
+    'board.mute': sessions.boardMute,
     'session.start': (p) =>
       sessions.start(
         p,

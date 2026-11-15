@@ -134,8 +134,6 @@ export const factoryOf = (text: string): { text: string; bad: boolean } | undefi
     bad: /^(not done yet|the project's check|a review of your work|your last turn failed)/.test(s),
   }
 }
-// A chat's session_message call: the sent message's card (message_sent) stands for it.
-export const isSendCall = (name: string) => /^(mcp__duckdock__|duckdock[._])session_message$/.test(name)
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine {

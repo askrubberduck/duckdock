@@ -476,7 +476,17 @@ export const PARAMS = {
     args: trackerArgs.optional(),
   }),
   'session.peers': P(token),
-  'session.message': P({ ...token, ...session, text: filled }),
+  'board.post': P({ ...token, text: filled, parent: str.optional() }),
+  'board.say': P({ ...project, text: filled, parent: str.optional() }),
+  'board.read': P({
+    ...token,
+    since: typed(z.int, 'a non-negative integer', (v) => v >= 0).optional(),
+    ticket: ticketKey.optional(),
+    mentions: bool.optional(),
+  }),
+  'board.list': P({ ...project, before: posInt.optional() }),
+  'board.hide': P({ id: str, hidden: bool }),
+  'board.mute': P({ ...session, muted: bool }),
   'session.start': P({
     ...token,
     ticket: typed(

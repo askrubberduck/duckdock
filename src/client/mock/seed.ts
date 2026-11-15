@@ -511,15 +511,6 @@ export function h1stEvents(t0: number): SessionEvent[] {
   )
   add(
     {
-      type: 'tool_call',
-      id: 'sm1',
-      name: 'mcp__duckdock__session_message',
-      input: { session: '7c21', text: "Is build/ still needed? I'm moving the router." },
-    },
-    tf + 1000,
-  )
-  add(
-    {
       type: 'message_sent',
       id: 'msg0',
       to: asSessionId('7c21'),
@@ -527,15 +518,6 @@ export function h1stEvents(t0: number): SessionEvent[] {
       text: "Is build/ still needed? I'm moving the router.",
     },
     tf + 1500,
-  )
-  add(
-    {
-      type: 'tool_result',
-      id: 'sm1',
-      output: "Queued for the human's approval in chat clean build dir.",
-      isError: false,
-    },
-    tf + 2000,
   )
   add({ type: 'assistant_text', text: 'Fixed the router test; asked the build chat about build/.' }, tf + 3000)
   add({ type: 'turn_end', turn: 141, costUsd: 0.01 }, tf + 4000)

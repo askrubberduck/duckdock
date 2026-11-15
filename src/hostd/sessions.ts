@@ -21,6 +21,7 @@ import type {
 import type { Blobs } from './blob.ts'
 import type { Db, ProjectRow } from './db.ts'
 import type { Scripts } from './scripts.ts'
+import { createBoard } from './sessions-board.ts'
 import { type Base, createDiff } from './sessions-diff.ts'
 import { createPeers } from './sessions-peers.ts'
 import { createTransfer } from './sessions-transfer.ts'
@@ -124,8 +125,11 @@ export type Ctx = Deps & {
   baseOf(w: Workspace): Promise<Base | null>
   ownBase(w: Workspace, b?: string | null, base?: Base | null): Promise<string | null>
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
-  // sessions-peers.ts: chats talking to chats (session.message, deliver, start).
+  // sessions-peers.ts: chats reading chats (session.peers, read, start and its task's deliver).
   notDelivering(s: Session): void
+  chatCaller(token: unknown): SessionId // the board's too
+  // sessions-board.ts: the project board.
+  boardSettled(id: SessionId): void
 }
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
@@ -177,8 +181,10 @@ export function createSessions(
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
   const { api: peers, redrive, ...p } = createPeers(deps, mods)
+  const { api: board, ...b } = createBoard(deps, mods)
   const api = {
     ...peers,
+    ...board,
     ...turns,
     ...transfer,
     ...workspaces,
@@ -191,7 +197,7 @@ export function createSessions(
       await diffsDone() // one under way still reads the DB
     },
   }
-  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...d, ...p }
+  const helpers: Omit<Ctx, keyof Deps> = { api, ...t, ...w, ...d, ...p, ...b }
   const cx: Ctx = Object.assign(deps, helpers)
 
   // hostd restarted: nothing is running any more; a turn waiting on the user waits on, its asks dead (openAsks).

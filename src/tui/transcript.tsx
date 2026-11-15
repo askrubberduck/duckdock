@@ -33,7 +33,6 @@ import {
   changeAt,
   disputeCallOf,
   factoryOf,
-  isSendCall,
   lineAskOf,
   lineReplyOf,
   planHead,
@@ -371,7 +370,6 @@ export const Entry = memo(
           why={dispute.why}
         />
       )
-    if (e.type === 'tool_call' && isSendCall(e.name) && n.res && !n.res.isError) return null // its message_sent shows it
     switch (e.type) {
       case 'user':
         if (n.from)

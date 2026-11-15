@@ -189,12 +189,12 @@ test("4: four questions an attempt, one open at a time; factory_ask from a role,
   const names = (...f: boolean[]) =>
     listed(true, true, ...f)
       .map((t) => t.name)
-      .filter((n) => n.startsWith('factory') || n.startsWith('session'))
+      .filter((n) => n.startsWith('factory') || n.startsWith('session') || n.startsWith('board'))
   expect([names(false, true), names(true), names(false, false, false, true), names()]).toEqual([
     ['factory_propose', 'factory_ask', 'factory_dispute', 'factory_already'],
     ['factory_verdict'],
     ['factory_answer', 'factory_accept_verdict'],
-    ['session_list', 'session_message', 'session_read', 'session_start', 'factory_enqueue'],
+    ['session_list', 'board_post', 'board_read', 'session_read', 'session_start', 'factory_enqueue'],
   ])
   expect((await reasons()).filter((x) => x.startsWith('asked '))).toHaveLength(3)
 }, 40_000)

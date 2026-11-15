@@ -915,14 +915,7 @@ test("not the user's words: the factory's message, a delivered one by its sender
     msg,
     { type: 'user', text: 'framed <duckdock-message>', relay: 'm1' },
     { type: 'message_resolved', id: 'm1', delivered: true },
-    {
-      type: 'tool_call',
-      id: 'c1',
-      name: 'mcp__duckdock__session_message',
-      input: { session: 'o', text: 'is build/ needed?' },
-    },
     { type: 'message_sent', id: 'm2', to: asSessionId('o'), toTitle: 'Other', text: 'is build/ needed?' },
-    { type: 'tool_result', id: 'c1', output: 'Queued', isError: false },
   ])
   s.renderer.destroy()
   expect(f).toContain('◆ factory')
@@ -934,7 +927,6 @@ test("not the user's words: the factory's message, a delivered one by its sender
   expect(f).not.toContain('duckdock-message')
   expect(f).toContain('↗ to chat Other')
   expect(f).toContain('is build/ needed?')
-  expect(f).not.toContain('session_message')
 })
 
 test("a lane card between a turn's opening message and its turn_start goes after the message (DD-78)", () => {
