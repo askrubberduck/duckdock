@@ -6350,8 +6350,16 @@ html.kb {
   --inset-b: 0px;
   --frame-h: var(--vvh, 100dvh);
 }
+/* html.cut (phone.tsx cut): iOS ends the web view above the home bar; the strip below takes the canvas's colour, the
+   bands' own (html's background, not body's: the chat keeps --bg) */
+html.cut {
+  --inset-b: 0px;
+}
+html:is(.phone, .tablet) {
+  background: var(--surface-1);
+}
 html.phone {
-  --band: calc(56px + var(--inset-b));
+  --band: calc(49px + var(--inset-b));
 }
 html.tablet {
   --band: calc(var(--touch) + var(--inset-b));
@@ -6369,6 +6377,13 @@ html:is(.phone, .tablet) :is(.app, .settings-screen) {
   bottom: var(--band);
   height: auto;
   padding: var(--safe-t) var(--safe-r) 0 var(--safe-l);
+}
+/* the strip under the notch in the colour of the bar below it: no seam for iOS's status-bar fade to show */
+html.phone .app.pane-list:not(.on-work) {
+  background: var(--surface-1);
+}
+html:is(.phone, .tablet.slim) .settings-screen {
+  background: linear-gradient(var(--surface-1), var(--surface-1)) top / 100% var(--safe-t) no-repeat var(--bg);
 }
 /* over the band, from the top to the screen's bottom */
 html:is(.phone, .tablet) :is(.pair-screen, .modal-bg, .lightbox, .ff-drawer) {

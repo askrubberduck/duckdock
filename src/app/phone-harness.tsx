@@ -295,8 +295,9 @@ addEventListener("load", () => { const out = {}; const sel = ${JSON.stringify(se
       let [x0, y0, x1, y1] = [r.left, r.top, r.right, r.bottom]; // ponytail: a fixed control's clipping ancestors counted too; none in the screens measured
       for (let p = e.parentElement; p && p !== d.body; p = p.parentElement) { const s = w.getComputedStyle(p);
         if (s.overflowX === "visible" && s.overflowY === "visible") continue;
-        const q = p.getBoundingClientRect(), scroller = scrolls(p) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1);
-        if (cx < q.left || cx > q.right || cy < q.top || cy > q.bottom) // scrolled out; else clipped out, for good
+        const b = p.getBoundingClientRect(), scroller = scrolls(p) && (p.scrollHeight > p.clientHeight + 1 || p.scrollWidth > p.clientWidth + 1);
+        const q = { left: b.left + p.clientLeft, top: b.top + p.clientTop, right: b.left + p.clientLeft + p.clientWidth, bottom: b.top + p.clientTop + p.clientHeight }; // what it clips to: its padding box, half-open (a hit-test on its border or far edge lands outside)
+        if (cx < q.left || cx >= q.right || cy < q.top || cy >= q.bottom) // scrolled out; else clipped out, for good
           return scroller ? [] : [{ name: desc(e), x: r.x, y: r.y, w: r.width, h: r.height, tw: r.width, th: r.height, bar: false, over: false, cover: "", clip: desc(p) }];
         if (scroller) [x0, y0, x1, y1] = [Math.max(x0, q.left), Math.max(y0, q.top), Math.min(x1, q.right), Math.min(y1, q.bottom)]; } // what a scroller shows of it; a clip's cut stays out of reach
       const at = d.elementFromPoint(cx, cy), own = at && (e.contains(at) || e.closest("label")?.contains(at)); // a label's own box taps its input
