@@ -68,7 +68,6 @@ import type { Ctx, Deps } from './factory.ts'
 
 export const SYNCED: readonly string[] = ['proposed', 'deferred', 'queued'] // sync's: not started
 export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
-const PROPOSALS = 3 // a run's at most
 export const COMMENT_MAX = 30_000 // a tracker comment's characters (tickets.ts runOp)
 const MAX_WRITES = 30 // a write batch's rows
 // A line chat's write as tracker.call passed it, checked by runOp's own schema and checks (tickets.ts), its args the
@@ -1107,19 +1106,24 @@ export function createGate(cx: Deps, mods: () => Ctx) {
             null,
             'proposed',
             `from ${now.key} run ${now.run}: tracker writes`,
-          ) // not one of the run's PROPOSALS
+          ) // not one of the run's proposals
           return k
         })()
         return { proposed: fp, why: w.why }
       },
-      // A builder's task for the gate: only its item's own chat in a live state (LIVE), at most PROPOSALS a run (counted
+      // A builder's task for the gate: only its item's own chat in a live state (LIVE), at most [factory] proposals a run (counted
       // from the log). The text is untrusted: stored to be read, never acted on before a go. Then the owner's rules (autopass).
       propose(p: Params<'factory.propose'>): Result<'factory.propose'> {
         const from = mods().byChat(sessions.caller(p.token))
         if (!from) throw new Error('factory_propose: this chat builds no item now')
         const by = `from ${from.key} run ${from.run}`
-        if (store.proposals(from.project, by) >= PROPOSALS) {
-          throw new Error(`factory_propose: this run has proposed ${PROPOSALS} tasks already`)
+        const max = config(from.project)?.proposals ?? 3 // [factory] proposals unset
+        if (store.proposals(from.project, by) >= max) {
+          throw new Error(
+            max
+              ? `factory_propose: this run has proposed ${max} tasks already ([factory] proposals = ${max})`
+              : 'factory_propose: [factory] proposals = 0 in this project: no proposals',
+          )
         }
         const kind = kindIn(kindsOf(from.project), p.kind ?? 'code', 'factory_propose: kind')
         const prompt = `${p.title.trim()}\n\n${p.prompt.trim()}`,
