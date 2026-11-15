@@ -13,6 +13,13 @@ import { type AdapterStart, HostError, type Params, type SessionId } from '../pr
 import { lists, mcpLimits, type McpRunner } from './mcp-run.ts'
 
 type Server = { name: string; repos: string[] }
+// JSON with every object's keys sorted: one call's arguments in any key order are the same call.
+const sortedJson = (v: unknown): string =>
+  JSON.stringify(v, (_, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  )
 
 export function createMcpRelay<S>(o: {
   run: McpRunner
@@ -99,7 +106,7 @@ export function createMcpRelay<S>(o: {
       const ms = mcpLimits.startMs + mcpLimits.callMs + mcpLimits.backMs // the runner's start and call, then the way back
       if (p.method === 'tools/call') {
         for (const [k, c] of calls) if (!o.who(c.token)) calls.delete(k) // its chat's token gone
-        const hash = createHash('sha256').update(JSON.stringify(p.params)).digest('hex')
+        const hash = createHash('sha256').update(sortedJson(p.params)).digest('hex')
         const k = `${p.token}\0${p.server}\0${hash}`
         let c = calls.get(k)
         if (c?.lost) throw new HostError('unknown', `MCP server ${p.server}: its host closed before this call's answer`)

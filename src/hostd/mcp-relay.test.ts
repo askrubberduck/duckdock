@@ -170,7 +170,13 @@ test("the same tools/call after unknown makes no second server call: it gets the
     const { r, asked, relay, here } = unit()
     expect(isKind(await relay('tools/call').catch((x) => x), 'unknown')).toBe(true)
     here.serves = true // this host's own server now: the open call still waits for its first answer
-    const again = relay('tools/call')
+    // its arguments' keys in another order: the same call
+    const again = r.relay({
+      token: 'tok',
+      server: 'far',
+      method: 'tools/call',
+      params: { arguments: { x: 1 }, name: 'echo' },
+    })
     r.answer({ id: asked[0]!.id, result: { content: [] } }, 'panel') // the first one's, late
     expect(await again).toEqual({ content: [] })
     expect(asked).toHaveLength(1)
