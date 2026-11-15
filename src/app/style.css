@@ -3534,6 +3534,42 @@ button.model-chip.inh .chip-val {
 button.thumb {
   cursor: zoom-in;
 }
+.att-peek-at {
+  display: inline-flex;
+}
+.att-peek {
+  position: fixed;
+  z-index: var(--z-pop);
+  max-width: 320px;
+  max-height: 320px;
+  object-fit: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  pointer-events: none;
+}
+.att-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  max-width: 260px;
+  height: 32px;
+  padding: 0 var(--sp-1-5) 0 var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-3);
+  color: inherit;
+  font: inherit;
+}
+.att-file .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.att-file {
+  cursor: pointer;
+}
 .thumb .rm {
   position: absolute;
   top: 2px;

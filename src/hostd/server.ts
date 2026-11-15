@@ -932,6 +932,7 @@ export async function startServer(
     'session.list': sessions.list,
     'session.send': (p) => sessions.send(p), // never a relay
     'session.image': sessions.image,
+    'session.file': sessions.file,
     'session.shell': sessions.shell,
     'session.interrupt': sessions.interrupt,
     'session.approve': sessions.approve,

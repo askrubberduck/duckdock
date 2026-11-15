@@ -29,7 +29,7 @@ import { fmtDuration, isAgentTool, outputOf, report, summary, type Key } from '.
 import { factoryOf, isSendCall, planHead, readLines } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, Review, Session, SessionEvent } from '../protocol.ts'
-import { type LoadImage, Thumbs } from './attach.tsx'
+import { type LoadFile, type LoadImage, Thumbs } from './attach.tsx'
 import { LineQuestion, FileDiffs, Verdict, Dispute, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import {
@@ -676,6 +676,7 @@ function ItemBody({
   link,
   k,
   image,
+  file,
 }: {
   i: Item
   running: boolean
@@ -685,6 +686,7 @@ function ItemBody({
   link?: Link
   k?: Key
   image?: LoadImage
+  file?: LoadFile
 }) {
   switch (i.k) {
     case 'user':
@@ -756,10 +758,12 @@ function ItemBody({
             <Thumbs
               k={k}
               images={i.e.images}
+              files={i.e.files}
               f={image}
+              file={file}
             />
           )}
-          {(i.e.text || !i.e.images?.length) && <div className="bubble">{i.e.text}</div>}
+          {(i.e.text || (!i.e.images?.length && !i.e.files?.length)) && <div className="bubble">{i.e.text}</div>}
           <div className="who reveal">
             {i.steer && <span>{t('chat.steer')} ·</span>}
             <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>

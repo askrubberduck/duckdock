@@ -22,7 +22,7 @@ import {
 import { lineCall } from '../client/tools.ts'
 import { t, tn, usd } from '../i18n/index.ts'
 import { midTurn, type AgentKind, type Session, type SessionEvent, type SessionStatus } from '../protocol.ts'
-import type { LoadImage } from './attach.tsx'
+import type { LoadFile, LoadImage } from './attach.tsx'
 import { HostDown } from './chat-cards.tsx'
 import type { Approve } from './chat-composer.tsx'
 import {
@@ -174,6 +174,7 @@ export function Chat({
   checks,
   link,
   image,
+  file,
   fork,
   retry,
   asking,
@@ -198,6 +199,7 @@ export function Chat({
   checks?: { of?: { id: string; how: 'reviews' | 'factoryReviews' }; by: { title: string; open: () => void }[] }
   link: Link
   image: LoadImage // a user message's image by id (session.image)
+  file?: LoadFile // a user message's file by id (session.file)
   fork?: ForkAt
   retry?: () => void // the last turn failed: send its message again
   // the ticket lane (lane.tsx): head first, each card before the first turn that started after it (ts Infinity: last);
@@ -467,6 +469,7 @@ export function Chat({
                               link={link}
                               k={k}
                               image={image}
+                              file={file}
                             />
                           )}
                         </Fragment>

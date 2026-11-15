@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { type Att, attsDrop, attsPut, lru, readImages, shared } from './attach.tsx'
+import { cleanFileName, fileNameOk, MAX_FILE_BYTES, MAX_SEND_BYTES } from '../protocol.ts'
+import { type Att, attsDrop, attsPut, lru, readAttachments, sendable, shared } from './attach.tsx'
 
 test('pending attachments are per chat: adding, removing and sending in one leaves the others alone', () => {
   const img = (name: string): Att => ({ mime: 'image/png', data: '', name, bytes: 1, url: '' })
@@ -47,7 +48,7 @@ test('a shared image pushed out of the cache is freed only once nobody shows it'
 
 test("several picked images all arrive though the input's reset empties its FileList at once (WebKit)", async () => {
   const live = [1, 2, 3].map((n) => new File([new Uint8Array([n])], `${n}.jpg`, { type: 'image/jpeg' }))
-  const read = readImages(live, 4)
+  const read = readAttachments(live)
   live.length = 0 // AddMenu: e.target.value = "" right after add(), before the first file is read
   const { out, why } = await read
   expect([out.map((a) => [a.name, a.data, a.url]), why]).toEqual([
@@ -60,10 +61,44 @@ test("several picked images all arrive though the input's reset empties its File
   ])
   expect(
     (
-      await readImages(
+      await readAttachments(
         [...Array(3)].map((_, i) => new File(['x'], `${i}.png`, { type: 'image/png' })),
-        2,
+        ['a', 'b'].map((name): Att => ({ mime: 'image/png', data: '', name, bytes: 1, url: '' })),
       )
     ).out.length,
   ).toBe(2) // room left in the chat
+})
+
+test('any other file is attached as a file, under its own count and the size caps', async () => {
+  const odt = new File(['doc'], 'Волгоград.odt', { type: 'application/vnd.oasis.opendocument.text' })
+  const png = new File(['x'], 'a.png', { type: 'image/png' })
+  const { out, why } = await readAttachments([odt, png])
+  expect([out.map((a) => [a.name, a.mime ?? 'file']), why]).toEqual([
+    [
+      ['Волгоград.odt', 'file'],
+      ['a.png', 'image/png'],
+    ],
+    '',
+  ])
+  expect(sendable(out)).toEqual({
+    images: [{ mime: 'image/png', data: 'eA==' }],
+    files: [{ name: 'Волгоград.odt', data: 'ZG9j' }],
+  })
+  const big = new File([new Uint8Array(MAX_FILE_BYTES + 1)], 'big.zip')
+  expect((await readAttachments([big])).out).toEqual([])
+  const full: Att = { name: 'x', data: '', bytes: MAX_SEND_BYTES - 1 }
+  const r = await readAttachments([odt], [full])
+  expect([r.out.length, r.why]).toEqual([0, 'the attachments of one message are over 20 MB'])
+})
+
+test("a file's name is cleaned to what hostd stores: no separators, at most 200 bytes, the extension kept", () => {
+  expect(cleanFileName('a/b\\c\n.odt')).toBe('a_b_c_.odt')
+  const long = cleanFileName(`${'名'.repeat(100)}.pdf`)
+  expect([new TextEncoder().encode(long).length <= 200, long.endsWith('.pdf'), fileNameOk(long)]).toEqual([
+    true,
+    true,
+    true,
+  ])
+  expect(cleanFileName('..')).toBe('file')
+  expect(fileNameOk('x\u2028y')).toBe(false)
 })

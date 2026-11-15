@@ -519,7 +519,13 @@ export function composerView(m: ComposerViewModel) {
               wrapMode="none"
               fg={C.text}
             >
-              {pics.map((x) => t('attach.chip', { tag: tag(x.n), ext: imgExt(x.mime), size: kb(x.bytes) })).join('  ')}
+              {pics
+                .map((x) =>
+                  x.mime
+                    ? t('attach.chip', { tag: tag(x), ext: imgExt(x.mime), size: kb(x.bytes) })
+                    : t('attach.fileChip', { tag: tag(x), size: kb(x.bytes) }),
+                )
+                .join('  ')}
               <span fg={C.dim}>
                 {'  '}
                 {t('attach.tuiHint')}

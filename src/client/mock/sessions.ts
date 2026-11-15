@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto'
 import { AGENT_TRAITS } from '../../agents.ts'
 import { snippetOf } from '../../hostd/chat-search.ts'
 import { defaultNamed } from '../../hostd/db.ts'
+import { checkFiles } from '../../hostd/files.ts'
 import { handoffText, handoffTitle, liveEvents, waiting } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asSessionId } from '../../ids.ts'
 import { ACTIVITY, cleanName, midTurn, REPLY, saidOf, SEARCH_BEST, SEARCH_PAGE, settled } from '../../protocol.ts'
-import type { AgentEvent, ImageMime, ImageRef, MessageHit, Session, SessionEvent } from '../../protocol.ts'
+import type { AgentEvent, FileRef, ImageMime, ImageRef, MessageHit, Session, SessionEvent } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
   demoPlays,
@@ -107,13 +108,23 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   }
   const shells = new Map<string, (() => void)[]>() // session -> running "sleep" shells' ends
   const pics = new Map<string, { mime: ImageMime; data: string }>() // "session/id" -> a sent image
+  const blobs = new Map<string, { name: string; data: string }>() // "session/id" -> a sent file
   // "write <path>": the turn writes that file (workspace.diff then lists it) and runs on a while after.
-  const turn = (host: string, id: string, text: string, prompt = true, images?: ImageRef[]): Step[] => {
+  const turn = (
+    host: string,
+    id: string,
+    text: string,
+    prompt = true,
+    images?: ImageRef[],
+    files?: FileRef[],
+  ): Step[] => {
     const n = (turns.get(id) ?? 0) + 1
     turns.set(id, n)
     const wrote = /^write (\S+)$/.exec(text)?.[1]
     return [
-      ...(prompt ? ([[0, { type: 'user', text, ...(images?.length && { images }) }]] as Step[]) : []),
+      ...(prompt
+        ? ([[0, { type: 'user', text, ...(images?.length && { images }), ...(files?.length && { files }) }]] as Step[])
+        : []),
       [0, { type: 'status', status: 'working' }],
       [0, { type: 'turn_start', turn: n }],
       [400, { type: 'tool_call', id: `r${n}`, name: 'Read', input: { file_path: 'src/app.ts' } }],
@@ -301,11 +312,12 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       H(host).sessions.push(s)
       emit({ type: 'hosts' })
       if (src) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
-      if (p.prompt || p.images?.length)
+      if (p.prompt || p.images?.length || p.files?.length)
         cx.call(host, 'session.send', {
           session: id,
           text: p.prompt ?? '',
           ...(p.images?.length && { images: p.images }),
+          ...(p.files?.length && { files: p.files }),
         })
       return s
     },
@@ -461,7 +473,19 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         pics.set(`${s.id}/${ref.id}`, { mime, data: buf.toString('base64') })
         return ref
       })
-      play(host, p.session, turn(host, p.session, p.text, true, refs))
+      const docs = checkFiles(
+        p.files,
+        refs.reduce((n, r) => n + r.bytes, 0),
+      ).map(({ name, buf }) => {
+        const ref = {
+          id: `${createHash('sha256').update(buf).digest('hex').slice(0, 8)}-${name}`,
+          name,
+          bytes: buf.length,
+        }
+        blobs.set(`${s.id}/${ref.id}`, { name, data: buf.toString('base64') })
+        return ref
+      })
+      play(host, p.session, turn(host, p.session, p.text, true, refs, docs))
       return {}
     },
     // Echoes the command; "false…" fails, "sleep…" runs until session.interrupt, printing "tick n" every 300 ms.
@@ -503,6 +527,11 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     'session.image': (host, p) => {
       const x = pics.get(`${find(host, p.session).s.id}/${p.id}`)
       if (!x) throw new Error(`no image ${p.id} in session ${p.session}`)
+      return x
+    },
+    'session.file': (host, p) => {
+      const x = blobs.get(`${find(host, p.session).s.id}/${p.id}`)
+      if (!x) throw new Error(`no file ${p.id} in session ${p.session}`)
       return x
     },
     'session.rename': (host, p) => {

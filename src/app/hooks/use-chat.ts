@@ -90,22 +90,30 @@ export function useChat({
     [events, events.length],
   )
   const lastEnd = events.findLast((e) => e.type === 'turn_end') // the palette's Fork forks here
-  // The last turn failed: Retry (y) sends its message again, images too.
+  // The last turn failed: Retry (y) sends its message again, images and files too.
   const failedMsg = cur?.session.status === 'error' ? retryOf(events) : undefined
   const retry =
     cur
     && failedMsg
     && (() =>
       void run(
-        Promise.all(
-          (failedMsg.images ?? []).map((x) =>
-            call(cur.host.name, 'session.image', { session: cur.session.id, id: x.id }),
+        Promise.all([
+          Promise.all(
+            (failedMsg.images ?? []).map((x) =>
+              call(cur.host.name, 'session.image', { session: cur.session.id, id: x.id }),
+            ),
           ),
-        ).then((images) =>
+          Promise.all(
+            (failedMsg.files ?? []).map((x) =>
+              call(cur.host.name, 'session.file', { session: cur.session.id, id: x.id }),
+            ),
+          ),
+        ]).then(([images, files]) =>
           call(cur.host.name, 'session.send', {
             session: cur.session.id,
             text: failedMsg.text,
             ...(images.length && { images }),
+            ...(files.length && { files }),
           }),
         ),
       ))

@@ -440,6 +440,15 @@ export const Entry = memo(
                 {t('attach.sent', { ext: imgExt(x.mime), size: kb(x.bytes) })}
               </text>
             ))}
+            {e.files?.map((x) => (
+              <text
+                key={x.id}
+                fg={C.dim}
+              >
+                {'  '}
+                {t('attach.fileSent', { name: x.name, size: kb(x.bytes) })}
+              </text>
+            ))}
           </box>
         )
       case 'assistant_text':

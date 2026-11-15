@@ -104,6 +104,26 @@ export interface Location {
 export const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
 export type ImageMime = (typeof IMAGE_MIMES)[number]
 export const MAX_IMAGES = 4
+// Any other file sent with a message: written into the chat's worktree, its path given to the agent in the text.
+export const MAX_FILES = 4
+export const MAX_FILE_BYTES = 10 << 20 // decoded
+export const MAX_SEND_BYTES = 20 << 20 // images and files of one message, decoded: one WebSocket frame
+// A file's name as hostd stores it: a plain name of at most MAX_FILE_NAME UTF-8 bytes (a filesystem takes 255 with
+// hostd's prefix). The schema checks it; the clients clean a name to it when a file is attached.
+export const MAX_FILE_NAME = 200
+const BAD_NAME = /[/\\\x00-\x1f\u2028\u2029]/g
+const utf8 = (s: string) => new TextEncoder().encode(s).length
+export const fileNameOk = (v: string) =>
+  !!v && v !== '.' && v !== '..' && !new RegExp(BAD_NAME.source).test(v) && utf8(v) <= MAX_FILE_NAME
+export function cleanFileName(v: string) {
+  const c = v.replace(BAD_NAME, '_'),
+    dot = c.lastIndexOf('.'),
+    ext = dot > 0 && c.length - dot <= 16 ? c.slice(dot) : '',
+    stem = [...c.slice(0, c.length - ext.length)]
+  while (stem.length && utf8(stem.join('') + ext) > MAX_FILE_NAME) stem.pop() // the extension stays
+  const s = stem.join('') + ext
+  return fileNameOk(s) ? s : 'file'
+}
 // An approval's input (codex diffs, opencode metadata) at most, as stored (redacted): a backlog page of 300 still
 // fits one 16 MB answer.
 export const ASK_CAP = 50_000
@@ -188,6 +208,12 @@ export interface ImageRef {
   mime: ImageMime
   bytes: number
 }
+// id: the stored file's name in the chat's attachments directory.
+export interface FileRef {
+  id: string
+  name: string
+  bytes: number
+}
 
 // Events in a session log. hostd adds session/seq/ts when it appends.
 // multi: several options may be chosen; custom: a typed answer is accepted ("Other…"); secret: the typed answer is
@@ -203,7 +229,7 @@ export interface Question {
 
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
-  | { type: 'user'; text: string; images?: ImageRef[]; relay?: string } // relay: a delivered message event's id (its framed text), not the user's words
+  | { type: 'user'; text: string; images?: ImageRef[]; files?: FileRef[]; relay?: string } // relay: a delivered message event's id (its framed text), not the user's words
   | { type: 'assistant_text'; text: string; parent?: string }
   | { type: 'thinking'; text: string; parent?: string } // the model's reasoning as the agent shows it (a summary, often)
   | {
@@ -712,6 +738,7 @@ export type {
   AskOption,
   BlobInfo,
   DiffAt,
+  FileInput,
   ImageInput,
   MoveMeta,
   ProjectId,
@@ -1958,9 +1985,15 @@ export interface Methods {
   // then. Stored on the host (<home>/images/<session>/) until the chat is removed; not with a slash command.
   // The shell runs (session.shell) that ended since the last send go first in the text the agent gets, once (the
   // last 16 KB of each); the stored user event has the text alone. Held in memory: a hostd restart drops them.
+  // files: at most MAX_FILES, each at most MAX_FILE_BYTES, with the images at most MAX_SEND_BYTES. Written to
+  // <worktree>/.duckdock/attachments/<session>/ (git ignores it; refused through a symlink) and kept at
+  // <home>/files/<session>/ until the chat is removed; the agent's text ends with their paths, the stored user event
+  // has the text alone.
   'session.send': [ParamsOf['session.send'], {}]
   // A user event's image (ImageRef.id), read on the host.
   'session.image': [ParamsOf['session.image'], { mime: ImageMime; data: string }]
+  // A user event's file (FileRef.id), read on the host.
+  'session.file': [ParamsOf['session.file'], { name: string; data: string }]
   // Runs command as `<shell setting or $SHELL> -lc <command>` in the workspace dir with the host/project/local env
   // less every entry that uses a secret (the client reads the output: `!env` must not hand one over; the agent's
   // secrets are still redacted from it), stdin /dev/null, at most 10 min, in its own process group (killed by the
@@ -2386,6 +2419,7 @@ export const REMOTE_METHODS: readonly Method[] = [
   'workspace.create',
   'session.send',
   'session.image',
+  'session.file',
   'session.interrupt',
   'session.approve',
   'session.answer',
