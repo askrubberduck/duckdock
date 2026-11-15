@@ -99,6 +99,18 @@ test('relay: the ask goes only to the last connection that offered; answer, time
   await expect(t.call({ token, op: 'search' })).rejects.toThrow(NO_CLIENT)
 })
 
+test('relay: a client that offers again is the newest again', async () => {
+  const { t, asked } = unit()
+  t.offer({ on: true }, 'a')
+  t.offer({ on: true }, 'b')
+  t.offer({ on: true }, 'a') // a reconnected client's sync offers again
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const r = t.call({ token, op: 'get' })
+  expect(asked.map((x) => x.to)).toEqual(['a'])
+  t.answer({ id: asked[0]!.p.id, result: { ok: 1 } }, 'a')
+  expect(await r).toEqual({ ok: 1 })
+})
+
 test('relay: the newest offerer silent: a read goes on to the other, the next ask to it first; a write is not asked again (DD-98)', async () => {
   const { t, asked } = unit()
   t.offer({ on: true }, 'app')

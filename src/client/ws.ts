@@ -11,6 +11,7 @@ import {
   type FromServe,
   type Issued,
   PROTOCOL,
+  REPLACED,
   REVOKED,
   type SshAlias,
   type SshHost,
@@ -110,6 +111,7 @@ export function createWsClient(
       || m.type === 'state'
     )
       emit(m)
+    else if (m.type === 'ping') send({ op: 'pong' })
     else if (m.type === 'log') log(m.text)
     else if (m.type === 'check') checks.get(m.check)?.(m)
     else if (m.type === 'pty.data') ptys.get(m.pty)?.onData(fromBase64(m.data))
@@ -144,6 +146,7 @@ export function createWsClient(
         hosts = hosts.map((h) => ({ ...h, connected: false }))
         emit({ type: 'hosts' })
         if (remote && e.code === REVOKED.code) return void ((stopped = true), remote.revoked())
+        if (e.code === REPLACED.code) return void (stopped = true) // this device's newer socket has it
         if (e.code === BUSY.code && ++refused >= 3) {
           stopped = true // retrying would only be refused again; reconnect() tries again
           refused = 0

@@ -1,8 +1,12 @@
 import { afterEach, expect, test } from 'bun:test'
+import { existsSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
+import { fake } from '../adapters/fake.ts'
 import type { AdapterEvent, Session, SessionEvent } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { chat, cleanup, client, M1, manual, start, temp, types, until, waitStatus } from './hostd-harness.ts'
+import { chat, cleanup, client, M1, manual, servers, start, temp, types, until, waitStatus } from './hostd-harness.ts'
+import { startServer } from './server.ts'
 
 afterEach(cleanup)
 
@@ -105,4 +109,28 @@ test('a secret answer stays redacted after a hostd restart', async () => {
   expect(stored).toHaveLength(1)
   expect(stored[0]!.payload).toContain('your pin was')
   expect(stored[0]!.payload).not.toContain('4821-7753')
+})
+
+test('two hostds started at once: one listens, the other exits before it touches tmp or scripts', async () => {
+  const home = await temp()
+  const both = await Promise.all([startServer(home, () => fake), startServer(home, () => fake)])
+  const up = both.filter((x) => x !== null)
+  servers.push(...up)
+  expect(up.length).toBe(1)
+  // What a third one would clean up or reap if it went on: a snapshot index, a script's process group.
+  writeFileSync(join(home, 'tmp', 'index-left'), 'x')
+  const db = openDb(home)
+  db.addScriptProc(999_999, 'x')
+  expect(await startServer(home, () => fake)).toBeNull()
+  expect(existsSync(join(home, 'tmp', 'index-left'))).toBe(true)
+  expect(db.scriptProcs()).toEqual([{ pgid: 999_999, started: 'x' }])
+  // One started while the first stops: it exits too, the lock held until that stop is done (its scripts may still run).
+  const stopping = up[0]!.stop() // idempotent: cleanup stops it again
+  expect(await startServer(home, () => fake)).toBeNull()
+  expect(db.scriptProcs()).toEqual([{ pgid: 999_999, started: 'x' }])
+  db.close()
+  await stopping
+  const next = await startServer(home, () => fake) // the lock went with it
+  expect(next).not.toBeNull()
+  servers.push(next!)
 })

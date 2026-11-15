@@ -2130,6 +2130,8 @@ export interface Methods {
   // or no answer in 30 s). comment and move are refused in a project whose file is not trusted. A line chat's write
   // (FactoryWrite): its result when a [[factory.writes]] rule applied it, else { proposed: the batch's key, why }.
   'tracker.call': [ParamsOf['tracker.call'], unknown]
+  // The answer to hostd's ping, n as it came. Any line from a connection shows it alive (ALIVE).
+  pong: [ParamsOf['pong'], {}]
   // The MCP server's chat tools, token as tracker.call's. peers: this host's other chats outside archived workspaces.
   // message: a message event in chat `session` (such a one, not the caller's), pending until its user resolves it
   // (session.deliver); refused past MAX_MESSAGE characters or MAX_PENDING pending there.
@@ -2488,7 +2490,13 @@ export interface Notifications {
   // To the newest connection that offered server for origin: run method with params there for a chat of that git
   // origin, answer with mcp.answer.
   'mcp.ask': { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string }
+  // To every connection each ALIVE.pingMs: answer with pong {n}.
+  ping: { n: number }
 }
+
+// Liveness of a connection to hostd (and serve's UI socket): hostd pings every pingMs; a side that hears no line from
+// the other for deadMs closes it, as a hung peer would never close it itself. Mutable for tests.
+export const ALIVE = { pingMs: 15_000, deadMs: 45_000 }
 
 export type RpcRequest = { id: number; method: string; params: unknown }
 export type RpcResponse = { id: number; result?: unknown; error?: { code: number; message: string; kind?: ErrorKind } }

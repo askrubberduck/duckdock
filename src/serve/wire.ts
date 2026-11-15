@@ -16,9 +16,11 @@ export type SshAlias = { alias: string; own: boolean; added: boolean } & Partial
 export type SshHost = { raw: string; own: boolean; bin?: string }
 export type { SshKey }
 
-// One UI at a time: serve closes a second socket with this (the connected UI keeps serve), and ws.ts stops
-// retrying on it instead of taking turns with the other window.
+// One UI at a time: serve closes a second socket with this while the connected UI answers its ping (it keeps serve), and
+// ws.ts stops retrying on it instead of taking turns with the other window.
 export const BUSY = { code: 4001, reason: 'another duckdock window is connected to serve' }
+// serve --remote: a device's older socket, when it connects again; ws.ts does not reconnect it.
+export const REPLACED = { code: 4002, reason: 'this device connected again' }
 
 // `serve --remote` (remote.ts): a paired device's socket takes only these ops, and call only REMOTE_METHODS
 // (protocol.ts); anything else is answered {id, error: "refused: …"}, and a frame without an id {type: "refused", op, error}.
@@ -145,6 +147,7 @@ export type ToServe =
   | { op: 'pty.resize'; pty: number; cols: number; rows: number }
   | { op: 'pty.close'; pty: number }
   | { op: 'ssh.host.check.cancel'; check: number } // its UI is gone: the check's ssh is killed, it answers {ok: false}
+  | { op: 'pong' } // the answer to serve's ping
 
 export type FromServe =
   | { id: number; result: unknown }
@@ -172,3 +175,6 @@ export type FromServe =
   | ({ type: 'check'; check: number } & CheckStep)
   | { type: 'pty.data'; pty: number; data: string } // base64
   | { type: 'pty.exit'; pty: number; code: number }
+  // serve's: answer pong. Each ALIVE.pingMs, and to the UI when another window connects: a UI with no pong for
+  // ALIVE.deadMs, or 5 s then (serve's UI_PING_MS), loses serve (its PTYs and checks with it). Other frames don't count.
+  | { type: 'ping' }

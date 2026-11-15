@@ -122,6 +122,40 @@ test('a second UI is refused with a reason and stops after a few tries; the firs
   await Bun.sleep(50)
 })
 
+test('a second window takes the UI from one that does not answer its ping; a live one keeps it (BUSY)', async () => {
+  // A window whose page hangs: it answers no ping, though a timer of it still sends frames.
+  const hung = new WebSocket(s.url)
+  let gone = false
+  hung.onclose = () => void (gone = true)
+  await new Promise((r) => (hung.onopen = r))
+  const chatter = setInterval(
+    () => hung.readyState === 1 && hung.send(JSON.stringify({ op: 'pty.resize', pty: 0, cols: 1, rows: 1 })),
+    100,
+  )
+  await Bun.sleep(100)
+  const at = Date.now()
+  const b = await connect(s.url)
+  const early = b.call('local', 'session.list', {}) // sent while serve waits for the hung one: answered once b has it
+  await until(() => b.hosts().length > 0, 10_000, 'b took the UI')
+  expect(Date.now() - at).toBeGreaterThan(4000) // its 5 s to answer
+  expect((await early).length).toBeGreaterThan(0)
+  await until(() => gone, 2000, 'the hung one closed')
+  clearInterval(chatter)
+
+  const notices: string[] = []
+  const c = createWsClient(s.url)
+  clients.push(c)
+  c.on((u) => void (u.type === 'notice' && notices.push(u.text)))
+  await c.ready
+  await until(() => notices.length > 0, 5000, 'c refused')
+  expect(notices).toEqual([`✕ ${BUSY.reason}`]) // b answers its ping
+  expect(b.connected()).toBe(true)
+  expect((await b.call('local', 'session.list', {})).length).toBeGreaterThan(0)
+  b.disconnect()
+  c.disconnect()
+  await Bun.sleep(50)
+}, 20_000)
+
 test('ws client: a socket accepted then closed at once counts as a failed attempt (backoff)', async () => {
   const flaky = Bun.serve({
     port: 0,

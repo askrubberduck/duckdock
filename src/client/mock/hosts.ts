@@ -339,6 +339,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       throw new Error('mcp.relay: invalid token')
     },
     'tracker.offer': () => ({}),
+    pong: () => ({}),
     'tracker.sync': () => ({}),
     'tracker.answer': () => ({}),
     'tracker.call': () => {

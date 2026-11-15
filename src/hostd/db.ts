@@ -104,6 +104,7 @@ export function openDb(home: string) {
   ensureHome(home)
   const file = join(home, 'state.db')
   const db = new Database(file, { create: true, strict: true })
+  db.run('PRAGMA busy_timeout = 5000') // another hostd winding down still writes for a moment
   db.run('PRAGMA journal_mode = WAL')
   for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o600)
   table(

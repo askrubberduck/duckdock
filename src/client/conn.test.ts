@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { fake } from '../adapters/fake.ts'
 import { startServer } from '../hostd/server.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
-import { isKind, VERSION, type WorkspaceId } from '../protocol.ts'
+import { ALIVE, isKind, VERSION, type WorkspaceId } from '../protocol.ts'
 import { stopHostd, testHome, until } from '../test-hostd.ts'
 import { connLimits, createClient as create, unplanned, verdict } from './conn.ts'
 
@@ -144,6 +144,50 @@ for await (const line of console) {
     await c.removeHost('lists')
   })
 })
+
+test('a hostd that sends nothing for deadMs is dropped and reconnected; pending calls reject disconnected', async () => {
+  // A stand-in hostd that answers the connect's calls, then nothing: no reply, no ping (a hung one).
+  const script = join(home, 'hung-hostd.ts'),
+    count = join(home, 'hung-spawns')
+  writeFileSync(
+    script,
+    `import { appendFileSync } from 'node:fs';
+import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts'))};
+appendFileSync(${JSON.stringify(count)}, 'x');
+for await (const line of console) {
+  const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
+  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, tools: {} } });
+  else if (m.method.endsWith(".list")) out({ id: m.id, result: [] });
+}
+`,
+  )
+  const spawns = () => {
+    try {
+      return readFileSync(count, 'utf8').length
+    } catch {
+      return 0
+    }
+  }
+  const dead = ALIVE.deadMs
+  ALIVE.deadMs = 1500
+  try {
+    await withSsh('hung-ssh', `exec bun ${script}`, async () => {
+      const c = createClient(['hung'])
+      try {
+        await until(() => c.hosts()[0]!.connected, 5000)
+        const at = Date.now()
+        const e = await c.call('hung', 'settings.get', {}).catch((e) => e)
+        expect(isKind(e, 'disconnected')).toBe(true)
+        expect(Date.now() - at).toBeGreaterThan(ALIVE.deadMs / 2) // the silence's, not a refusal
+        await until(() => spawns() >= 2 && c.hosts()[0]!.connected, 5000, 'reconnected')
+      } finally {
+        await c.removeHost('hung')
+      }
+    })
+  } finally {
+    ALIVE.deadMs = dead
+  }
+}, 20_000)
 
 test('removeHost cancels a pending reconnect', async () => {
   const count = join(home, 'spawns')

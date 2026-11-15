@@ -1,10 +1,10 @@
 // `duckdock host add|rm|ls`: ssh aliases in ~/.config/duckdock/hosts, one per line. "local" is implicit. Hosts set up in
 // the app have their Host block in duckdock's own ssh_config (deploy.ts ssh() passes it with -F).
-import { dlopen, FFIType } from 'bun:ffi'
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
+import { lockNow } from '../hostd/flock.ts'
 import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, validAlias } from './sshconfig.ts'
 
 export { validAlias }
@@ -106,21 +106,15 @@ export function writeOwn(text: string) {
 }
 // Edits of duckdock's ssh_config one at a time, each reading the file afresh: a save checks with ssh for seconds, and
 // two at once would each write back the file it read before the other's block. In this process a queue; across
-// processes (the app's serve, `duckdock host rm`) flock(2) on a lock file beside it: the kernel drops a dead owner's,
-// so there is no stale lock to take over. The file stays (removing a locked file would let a second lock in).
+// processes (the app's serve, `duckdock host rm`) flock(2) on a lock file beside it (lockNow). The file stays
+// (removing a locked file would let a second lock in).
 const LOCK = `${SSH_CONFIG}.lock`
 export const lockLimits = { waitMs: 60_000 }
-const LOCK_EX = 2,
-  LOCK_NB = 4 // the same on Linux and macOS
-let flock: ((fd: number, op: number) => number) | undefined
 async function locked<T>(fn: () => T | Promise<T>): Promise<T> {
-  flock ??= dlopen(process.platform === 'linux' ? 'libc.so.6' : 'libc.dylib', {
-    flock: { args: [FFIType.i32, FFIType.i32], returns: FFIType.i32 },
-  }).symbols.flock
   mkdirSync(CONFIG, { recursive: true })
   const fd = openSync(LOCK, 'a', 0o600)
   try {
-    for (const t0 = Date.now(); flock(fd, LOCK_EX | LOCK_NB) !== 0; await Bun.sleep(50))
+    for (const t0 = Date.now(); !lockNow(fd); await Bun.sleep(50))
       if (Date.now() - t0 > lockLimits.waitMs)
         throw new Error(
           `${SSH_CONFIG} is being edited by another duckdock: ${LOCK} held for over ${lockLimits.waitMs / 1000} s`,
