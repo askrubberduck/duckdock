@@ -6,10 +6,11 @@
 // a tools/list is asked of it at once. A tools/call is not: the silent one may still run it, so it ends unknown.
 // A tools/call stays open by (token, server, tool and arguments) until its answer: the same call meanwhile waits for it,
 // and a late answer goes to the first one asked again. Its offerer closed unanswered: the same call is refused unknown
-// while the chat's token lives; other arguments run.
+// while the chat's token lives, as is one whose server answered unknown (mcp-run.ts: sent, never answered); other
+// arguments run. This host's own server's call is held so too.
 import { createHash, randomUUID } from 'node:crypto'
 
-import { type AdapterStart, HostError, type Params, type SessionId } from '../protocol.ts'
+import { type AdapterStart, HostError, isKind, type Params, type SessionId } from '../protocol.ts'
 import { lists, mcpLimits, type McpRunner } from './mcp-run.ts'
 
 type Server = { name: string; repos: string[] }
@@ -42,7 +43,7 @@ export function createMcpRelay<S>(o: {
     for (const [x, v] of [[s, xs] as const, ...rest]) offers.set(x, v)
   }
   const originOf = (session: SessionId) => (o.allowed(session) && o.origin(session)) || null
-  type Call = { token: string; s: S; p: Promise<unknown>; settled?: true; lost?: true }
+  type Call = { token: string; s?: S; p: Promise<unknown>; settled?: true; lost?: true } // s: the offerer; none: this host's
   const asks = new Map<
     string,
     { s: S; res: (v: unknown) => void; rej: (e: Error) => void; timer?: Timer; call?: Call }
@@ -77,7 +78,7 @@ export function createMcpRelay<S>(o: {
       if (!a || a.s !== s) throw new Error(`no MCP ask ${p.id}`)
       asks.delete(p.id)
       clearTimeout(a.timer)
-      if (typeof p.error === 'string') a.rej(new Error(p.error))
+      if (typeof p.error === 'string') a.rej(p.kind ? new HostError(p.kind, p.error) : new Error(p.error))
       else a.res(p.result ?? null)
       return {}
     },
@@ -109,30 +110,35 @@ export function createMcpRelay<S>(o: {
         const hash = createHash('sha256').update(sortedJson(p.params)).digest('hex')
         const k = `${p.token}\0${p.server}\0${hash}`
         let c = calls.get(k)
-        if (c?.lost) throw new HostError('unknown', `MCP server ${p.server}: its host closed before this call's answer`)
+        if (c?.lost)
+          throw new HostError(
+            'unknown',
+            `MCP server ${p.server}: this call was sent and never answered: it may have run`,
+          )
         // open: it waits for that one's answer, wherever this host's own server is now
-        if (!c && local()) return o.run.call(p.server, p.method, p.params, origin)
         if (!c) {
-          const to = offerer(p.server, origin, new Set())
-          if (to === undefined) throw none
-          const id = randomUUID(),
-            w = Promise.withResolvers<unknown>()
-          c = { token: p.token, s: to, p: w.promise }
-          const own = c
+          const to = local() ? undefined : offerer(p.server, origin, new Set())
+          if (!local() && to === undefined) throw none
+          const w = Promise.withResolvers<unknown>()
+          const own: Call = (c = { token: p.token, s: to, p: w.promise })
           void w.promise.then(
             () => void (own.settled = true),
-            () => void (own.settled = true),
+            (e) => void ((own.settled = true), isKind(e, 'unknown') && (own.lost = true)),
           )
           calls.set(k, c)
-          asks.set(id, { s: to, res: w.resolve, rej: w.reject, call: c })
-          o.ask(to, { id, server: p.server, method: p.method, params: p.params, origin })
+          if (to === undefined) o.run.call(p.server, p.method, p.params, origin).then(w.resolve, w.reject)
+          else {
+            const id = randomUUID()
+            asks.set(id, { s: to, res: w.resolve, rej: w.reject, call: c })
+            o.ask(to, { id, server: p.server, method: p.method, params: p.params, origin })
+          }
         }
         const call = c
         let timer: Timer | undefined
         const late = new Promise<never>(
           (_, rej) =>
             (timer = setTimeout(() => {
-              demote(call.s)
+              if (call.s !== undefined) demote(call.s)
               rej(
                 new HostError('unknown', `MCP server ${p.server}: no answer in ${ms / 1000} s: the call may have run`),
               )

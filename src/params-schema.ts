@@ -479,7 +479,13 @@ export const PARAMS = {
     servers: z.array(z.object({ name: mcpName, repos: z.array(str) }), { error: 'a list of servers' }).max(64),
   }),
   'mcp.relay': P({ token: str, server: mcpName, method: oneOf(['tools/list', 'tools/call']), params: z.unknown() }),
-  'mcp.answer': P({ id: str, result: z.unknown().optional(), error: str.optional() }),
+  // kind unknown: the call was sent to the server and not answered (mcp-run.ts)
+  'mcp.answer': P({
+    id: str,
+    result: z.unknown().optional(),
+    error: str.optional(),
+    kind: oneOf(['unknown']).optional(),
+  }),
   'tracker.offer': P({ on: bool }),
   pong: P({ n: int }),
   'tracker.sync': P({ trackers: syncedTrackers.nullable() }),

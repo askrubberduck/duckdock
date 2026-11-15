@@ -10,7 +10,7 @@ import { type AdapterStart, isKind, type Session, type Workspace } from '../prot
 import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
 import { createMcpRelay } from './mcp-relay.ts'
-import { mcpLimits, type McpRunner } from './mcp-run.ts'
+import { createMcpRunner, mcpLimits, type McpRunner } from './mcp-run.ts'
 
 afterEach(cleanup)
 
@@ -113,6 +113,40 @@ test("an offered server runs where it was offered (a hub's via connection), not 
   } finally {
     await hub.removeHost('local')
     process.env.DUCKDOCK_HOME = was
+    app.close()
+  }
+}, 30_000)
+
+test("an offerer's server that never answers a tools/call: unknown reaches the chat, and the same call is not sent again", async () => {
+  const home = await temp()
+  const { app, open } = await chat(home, 'https://github.com/acme/app.git')
+  const was = { env: process.env.DUCKDOCK_HOME, limits: { ...mcpLimits } }
+  process.env.DUCKDOCK_HOME = home
+  Object.assign(mcpLimits, { startMs: 5000, callMs: 300, backMs: 0 }) // the hub's runner gives up long before the relay
+  const runner = createMcpRunner(
+    () => ({ far: { command: process.execPath, args: [ECHO], repos: ['https://github.com/acme/app'] } }),
+    (env) => ({ env, secrets: {} }),
+    home,
+  )
+  let calls = 0
+  const hub = createClient(['local'], undefined, undefined, {
+    config: join(home, 'none'),
+    mcp: { servers: runner.servers, call: (...a) => (calls++, runner.call(...a)) },
+  })
+  try {
+    await until(() => hub.hosts()[0]?.connected, 10_000)
+    await hub.trackersChanged?.()
+    const s = await open()
+    const hang = { method: 'tools/call', params: { name: 'echo', arguments: { hang: true } } }
+    const [, first] = await talk(s.servers!.far!, [hang])
+    const [, again] = await talk(s.servers!.far!, [hang]) // after the first ended
+    for (const r of [first, again]) expect(r.result.content[0].text).toContain('may have run')
+    expect(calls).toBe(1)
+  } finally {
+    runner.stop()
+    await hub.removeHost('local')
+    process.env.DUCKDOCK_HOME = was.env
+    Object.assign(mcpLimits, was.limits)
     app.close()
   }
 }, 30_000)

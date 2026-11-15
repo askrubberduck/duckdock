@@ -2,8 +2,7 @@
 // shared by every chat that calls it (ponytail: one process, its state shared; one a chat when a server needs its own).
 // Only tools/list and tools/call reach it (mcp-relay.ts), each for a chat whose origin the server lists. What comes
 // back has the server's secrets masked: it lands in a chat's transcript, on this host or a member's.
-import type { HostSettings } from '../protocol.ts'
-import { originKey } from '../protocol.ts'
+import { HostError, isKind, originKey, type HostSettings } from '../protocol.ts'
 import { redact } from './redact.ts'
 
 type Def = NonNullable<HostSettings['mcp']>[string]
@@ -13,7 +12,10 @@ export const mcpLimits = { callMs: 60_000, startMs: 15_000, backMs: 5000 } // ba
 export const lists = (repos: string[], origin: string) => repos.some((r) => originKey(r) === originKey(origin))
 
 // A newline-delimited JSON-RPC client of a server's stdio, initialized. A call that times out kills it: a wedged
-// server is started again at the next call.
+// server is started again at the next call. A call sent and not answered (timed out, or the server exited) ends
+// unknown: it may have run.
+const unsure = (method: string, why: string) =>
+  method === 'initialize' ? new Error(why) : new HostError('unknown', `${why}: the call may have run`)
 async function open(def: Def, env: Record<string, string>, cwd: string, gone: () => void): Promise<Proc> {
   const p = Bun.spawn([def.command, ...(def.args ?? [])], {
     cwd,
@@ -24,7 +26,7 @@ async function open(def: Def, env: Record<string, string>, cwd: string, gone: ()
   })
   let id = 0,
     err = ''
-  const pending = new Map<number, { res: (v: unknown) => void; rej: (e: Error) => void }>()
+  const pending = new Map<number, { method: string; res: (v: unknown) => void; rej: (e: Error) => void }>()
   void (async () => {
     const dec = new TextDecoder()
     for await (const c of p.stderr) err = (err + dec.decode(c, { stream: true })).slice(-2000)
@@ -53,8 +55,8 @@ async function open(def: Def, env: Record<string, string>, cwd: string, gone: ()
   void p.exited.then((code) => {
     gone()
     const why = err.trim().split('\n').at(-1)
-    const e = new Error(`${def.command} exited (${code})${why ? `: ${why}` : ''}`)
-    for (const x of pending.values()) x.rej(e)
+    const e = `${def.command} exited (${code})${why ? `: ${why}` : ''}`
+    for (const x of pending.values()) x.rej(unsure(x.method, e))
     pending.clear()
   })
   const write = (m: object) => {
@@ -66,10 +68,10 @@ async function open(def: Def, env: Record<string, string>, cwd: string, gone: ()
       const n = ++id
       const t = setTimeout(() => {
         pending.delete(n)
-        rej(new Error(`${method}: no answer in ${ms / 1000} s`))
+        rej(unsure(method, `${method}: no answer in ${ms / 1000} s`))
         p.kill()
       }, ms)
-      pending.set(n, { res: (v) => (clearTimeout(t), res(v)), rej: (e) => (clearTimeout(t), rej(e)) })
+      pending.set(n, { method, res: (v) => (clearTimeout(t), res(v)), rej: (e) => (clearTimeout(t), rej(e)) })
       write({ id: n, method, ...(params !== undefined && { params }) })
     })
   try {
@@ -133,7 +135,8 @@ export function createMcpRunner(
       try {
         return redact(await (await p).req(method, params), secrets)
       } catch (e) {
-        throw new Error(redact((e as Error).message, secrets))
+        const msg = redact((e as Error).message, secrets)
+        throw isKind(e, 'unknown') ? new HostError('unknown', msg) : new Error(msg)
       }
     },
     // A server changed or gone from the settings: its process stops (the next call starts the new one).

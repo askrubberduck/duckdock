@@ -288,12 +288,15 @@ export function createClient(
         } else if (m.method === 'mcp.ask') {
           const a = m.params
           void (async () => {
-            let r: { result?: unknown; error?: string }
+            let r: { result?: unknown; error?: string; kind?: 'unknown' }
             try {
               if (!via?.mcp) throw new Error('this connection runs no MCP servers')
               r = { result: (await via.mcp.call(a.server, a.method, a.params, a.origin)) ?? null }
             } catch (e) {
-              r = { error: String((e as Error)?.message ?? e) }
+              r = {
+                error: String((e as Error)?.message ?? e),
+                ...(isKind(e, 'unknown') && { kind: 'unknown' as const }),
+              }
             }
             await rpc('mcp.answer', { id: a.id, ...r }).catch(() => {})
           })()

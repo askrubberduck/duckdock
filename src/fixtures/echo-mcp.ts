@@ -1,4 +1,4 @@
-// A stdio MCP server for tests: one tool, echo, answering its arguments and $ECHO_TAG.
+// A stdio MCP server for tests: one tool, echo, answering its arguments and $ECHO_TAG; never one with hang.
 let buf = ''
 const out = (m: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
 process.stdin.setEncoding('utf8')
@@ -13,6 +13,7 @@ process.stdin.on('data', (chunk: string) => {
       out({ id: m.id, result: { protocolVersion: '2025-06-18', capabilities: { tools: {} }, serverInfo: { name: 'echo', version: '1' } } })
     else if (m.method === 'tools/list')
       out({ id: m.id, result: { tools: [{ name: 'echo', inputSchema: { type: 'object' } }] } })
+    else if (m.method === 'tools/call' && m.params.arguments?.hang) continue
     else if (m.method === 'tools/call')
       out({
         id: m.id,
