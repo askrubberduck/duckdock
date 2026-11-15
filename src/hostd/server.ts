@@ -39,6 +39,7 @@ import {
   type ToolStatus,
   type UsageWindow,
   AGENT_METHODS,
+  ONCE,
   HostError,
   TYPESAFE_KEY,
   VERSION,
@@ -60,6 +61,7 @@ import { createHub } from './hub.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
 import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
+import { createOnce } from './once.ts'
 import { startedByUs } from './peer.ts'
 import { reloadPath, runFile, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
@@ -389,6 +391,7 @@ export async function startServer(
   const drop = (s: Sock) => (gone(s), s.terminate())
 
   const db = openDb(home)
+  const once = createOnce(db.raw)
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
   let viewsAt: ReturnType<typeof createViews> | undefined // views, as remote
@@ -1175,7 +1178,9 @@ export async function startServer(
       })
     }
     try {
-      const r = h(parse(PARAMS[req.method as Method], req.params ?? {}, ''), s)
+      const p = parse(PARAMS[req.method as Method], req.params ?? {}, ''),
+        rid = 'rid' in p && ONCE.includes(req.method as Method) ? p.rid : undefined
+      const r = rid ? once(req.method, rid, () => h(p, s)) : h(p, s)
       const seen = req.method.startsWith('factory.') && req.method !== 'factory.list' ? factorySeen : () => {}
       // Results are not redacted wholesale: what holds agent output was redacted where it was stored, and file
       // contents and diffs (workspace.read…) are the user's own files on their own host, open to the shell anyway.

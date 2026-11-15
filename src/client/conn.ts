@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 
 import { AGENT_TRAITS } from '../agents.ts'
+import { ttlCache } from '../cache.ts'
 import { connectHostd } from '../hostd/bridge.ts'
 import { exitOf, runFile } from '../hostd/proc.ts'
 import { redact } from '../hostd/redact.ts'
@@ -11,8 +12,10 @@ import {
   ALIVE,
   HostError,
   type HostInfo,
+  isKind,
   type Method,
   type Notifications,
+  ONCE,
   type Params,
   type Result,
   rpcError,
@@ -140,8 +143,10 @@ export function verdict(version: string, self = VERSION): 'ok' | 'restart' | 'ne
   return built(version) < built(self) ? 'restart' : 'newer'
 }
 
-// initMs: silence allowed in host.info and the lists after a connect; retryMs: the reconnect backoff's start and floor
-export const connLimits = { initMs: 30_000, retryMs: 1000 }
+// initMs: silence allowed in host.info and the lists after a connect; retryMs: the reconnect backoff's start and floor;
+// onceMs: how long a ONCE call cut by a disconnect waits for the reconnect to send it again; askMs: how long a
+// tracker.ask's answer is kept by its id
+export const connLimits = { initMs: 30_000, retryMs: 1000, onceMs: 60_000, askMs: 600_000 }
 
 // trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
 // AgentsMode); without it, hosts are left as they are. fetch: tests'. log: where serve --remote traces the link to each
@@ -178,6 +183,15 @@ export function createClient(
     let said = '' // the failure last noticed: one notice per distinct reason, not per retry
     const forwarded = new Set<string>() // remote versions this run deployed over: once each, no loop
     const pending = new Map<number, { res: (r: unknown) => void; rej: (e: Error) => void }>()
+    const ups = new Set<() => void>() // each connect that comes up calls them
+    // Resolves at the next connect that comes up within ms; else rejects with err.
+    const nextUp = (ms: number, err: () => Error) => {
+      let up: () => void, timer: Timer | undefined
+      return new Promise<void>((res, rej) => {
+        ups.add((up = res))
+        timer = setTimeout(() => rej(err()), ms)
+      }).finally(() => (ups.delete(up), clearTimeout(timer)))
+    }
 
     // apply: run on the reply as it is read, in order with the notifications around it.
     const rpc = <M extends Method>(method: M, params: Params<M>, apply?: (r: Result<M>) => void) =>
@@ -352,19 +366,22 @@ export function createClient(
       }
       await rpc('tracker.offer', { on: mode === 'relay' && !!(c.linear || c.jira) }).catch(warn)
     }
-    // Only TRACKER_OPS; writes only for a trusted project (hostd refuses them too); only while relaying.
+    // Only TRACKER_OPS; writes only for a trusted project (hostd refuses them too); only while relaying. An ask with an
+    // id already answered (or under way) gets that answer again: its write is not made twice.
+    const asked = ttlCache<Promise<{ result?: unknown; error?: string }>>(connLimits.askMs)
     const answer = async (a: Notifications['tracker.ask']) => {
-      let r: { result?: unknown; error?: string }
-      try {
-        if (!tickets || (trackers!.read().agents ?? 'relay') !== 'relay')
-          throw new Error('this duckdock client does not relay tickets')
-        if (!TRACKER_OPS.includes(a.op)) throw new Error(`tracker op ${a.op} refused`)
-        if (TRACKER_WRITES.includes(a.op) && a.trusted !== true)
-          throw new Error(`ticket ${a.op} refused: the project is not trusted`)
-        r = { result: (await runOp(tickets, a.op, a.args ?? {})) ?? null }
-      } catch (e) {
-        r = { error: String((e as Error)?.message ?? e) }
-      }
+      const r = await asked.once(a.id, false, async () => {
+        try {
+          if (!tickets || (trackers!.read().agents ?? 'relay') !== 'relay')
+            throw new Error('this duckdock client does not relay tickets')
+          if (!TRACKER_OPS.includes(a.op)) throw new Error(`tracker op ${a.op} refused`)
+          if (TRACKER_WRITES.includes(a.op) && a.trusted !== true)
+            throw new Error(`ticket ${a.op} refused: the project is not trusted`)
+          return { result: (await runOp(tickets, a.op, a.args ?? {})) ?? null }
+        } catch (e) {
+          return { error: String((e as Error)?.message ?? e) }
+        }
+      })
       await rpc('tracker.answer', { id: a.id, ...r }).catch(() => {})
     }
 
@@ -407,17 +424,12 @@ export function createClient(
       delay = 0
       t?.close() // -> onClose -> reconnect
     }
-    let reconnected: (() => void) | null = null
     let shutdown: Promise<{}> | null = null
     const restartHostd = async (force: boolean) => {
       const old = info!.version
       deployed = false // asked for: upload whatever this build ships now
       await replace(force) // the reconnect starts on a timer: after the next line
-      let timer: Timer | undefined
-      await new Promise<void>((res, rej) => {
-        reconnected = res
-        timer = setTimeout(() => rej(new Error(`${name}: hostd did not come back`)), 30000)
-      }).finally(() => ((reconnected = null), clearTimeout(timer)))
+      await nextUp(30000, () => new Error(`${name}: hostd did not come back`))
       if (info!.version === old && old !== VERSION)
         throw new Error(
           name === 'local' ? `hostd is still ${old}` : `deploy didn't change the version (${old}); is dist outdated?`,
@@ -508,7 +520,7 @@ export function createClient(
         upAt = Date.now()
         log?.(`${name}: connected to hostd ${info!.version}, ${state.sessions.length} chats`)
         emit({ type: 'hosts' })
-        reconnected?.()
+        ups.forEach((f) => f())
         if (trackers) void syncTrackers()
         // After connecting: the host stays usable while a remote upload runs. A failed replace (busy meanwhile,
         // deploy error) leaves it flagged; tried again on the next connect. Remotes only from a compiled client: one
@@ -540,7 +552,14 @@ export function createClient(
           throw new Error(
             `${name}: hostd ${info!.version.split('+')[0]} has no plan mode; restart it, or turn plan mode off`,
           )
-        return rpc(method, params)
+        if (!ONCE.includes(method)) return rpc(method, params)
+        // Its answer lost to a disconnect, it may have run: sent again with its rid, hostd answers as the first run did.
+        const p = { rid: crypto.randomUUID(), ...params }
+        return rpc(method, p).catch(async (e: unknown) => {
+          if (!(e instanceof Error) || !isKind(e, 'disconnected') || removed) throw e
+          await nextUp(connLimits.onceMs, () => e)
+          return rpc(method, p)
+        })
       },
       trackersChanged: () => (trackers && state.connected ? syncTrackers() : Promise.resolve()),
       // Asked for (Reconnect now): the pending retry runs at once, its backoff starts over, and a failure is noticed again.
