@@ -1,9 +1,13 @@
+// A hub as hostd's (hub.ts, hub-line.ts): its members the mock's hosts its hub.set names, joined at once; each
+// hub.enqueue, hub.move and hub.lines reads their rooms then (factory.room) and places by hub-policy's rules. Its tick
+// (every TICK_MS, as hostd's each intake poll): the members' intake taken in as pending claims, and every pending or
+// released claim placed once it can be.
 import { fit, holders, online, place, type Room } from '../../hostd/hub-policy.ts'
 import type { HubClaim, HubLines } from '../../protocol.ts'
-// A hub as hostd's (hub.ts, hub-line.ts): its members the mock's hosts its hub.set names, joined at once; each
-// hub.enqueue, hub.move and hub.lines reads their rooms then (factory.room) and places by hub-policy's rules.
 import { aliasOf } from '../sshconfig.ts'
 import type { Deps, Handlers } from './index.ts'
+
+const TICK_MS = 1000
 
 export function createHub(cx: Deps) {
   const members = new Map<string, string[]>(), // by hub host
@@ -38,9 +42,13 @@ export function createHub(cx: Deps) {
             ))(rs.find((x) => x.host === c.host))
         : place(rs, c.origin, c.key, now)
     if ('why' in to) return Object.assign(c, { why: to.why, at: now })
-    const p = rs.find((x) => x.host === to.host)!.projects.find((x) => x.origin === c.origin)!
+    const r = rs.find((x) => x.host === to.host)!,
+      p = r.projects.find((x) => x.origin === c.origin)!
     try {
       cx.call(to.host, 'factory.enqueue', { project: p.project, key: c.key, hub })
+      p.keys.push(c.key) // the tick's other choices see it
+      r.queued++
+      p.queued++
       return Object.assign(c, { host: to.host, state: 'placed' as const, why: null, at: now })
     } catch (e) {
       return Object.assign(c, {
@@ -51,6 +59,21 @@ export function createHub(cx: Deps) {
       })
     }
   }
+  const tick = (hub: string) => {
+    const rs = rooms(hub),
+      cs = claimsOf(hub)
+    for (const r of rs)
+      if (online(r, Date.now()))
+        for (const p of r.projects)
+          if (p.factory && p.intake && !p.halted)
+            for (const key of cx.call(r.host, 'factory.intake', { project: p.project }).keys)
+              if (!cs.some((c) => c.origin === p.origin && c.key === key))
+                cs.push({ origin: p.origin, key, host: null, state: 'pending', rid: null, at: Date.now(), why: null })
+    for (const c of cs) if (c.state === 'pending' || c.state === 'released') placeOn(hub, c, rs)
+  }
+  setInterval(() => {
+    for (const hub of members.keys()) if (cx.hosts.some((h) => h.name === hub && h.connected)) tick(hub)
+  }, TICK_MS)
   const api = {
     'hub.set': (hub, p) => {
       const names = p.members.map((m) => aliasOf(m.block))
@@ -115,5 +138,5 @@ export function createHub(cx: Deps) {
       }
     },
   } satisfies Partial<Handlers>
-  return { api }
+  return { api, tick }
 }

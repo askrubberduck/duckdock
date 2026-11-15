@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
 import { FACTORY_KINDS, isKind, midTurn } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
 import { createMockClient, mockTickets } from './mock.ts'
 
 // The mock reads a ticket as hostd does (factory-policy readOf): a Kind the project does not define stays off the line.
@@ -147,3 +148,32 @@ test("the mock's hub places a ticket on one member and moves a queued one, as ho
   expect((await item('local'))?.state).toBe('queued')
   expect((await c.call('local', 'hub.lines', {})).conflicts).toEqual([])
 })
+
+// Its tick, as hostd's: a member's intake ticket taken in and placed; a claim pending (its member halted) placed once
+// it can be.
+test("the mock's hub tick places the members' intake and its pending claims", async () => {
+  const c = createMockClient(),
+    origin = 'github.com/me/demo',
+    p5 = asProjectId('p5'),
+    m = (name: string) => ({
+      block: `Host ${name}\n  HostName ${name}.example`,
+      known: `${name}.example ssh-ed25519 AAAA`,
+    })
+  await c.call('server-1', 'settings.setLocal', {
+    project: p5,
+    patch: { factory: { wip: 3, intake: { status: 'Todo' } } },
+  })
+  await c.call('local', 'factory.halt', { project: asProjectId('p1'), on: true })
+  await c.call('local', 'factory.halt', { project: p5, on: true })
+  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')] })
+  expect(await c.call('local', 'hub.enqueue', { origin, key: 'API-88' })).toMatchObject({ state: 'pending' })
+  await c.call('local', 'factory.halt', { project: p5, on: false })
+  const on = async (key: string) =>
+    (await c.call('server-1', 'factory.list', {})).items.some((i) => i.key === key) || null
+  await until(() => on('API-88'), 5000, 'API-88 placed by the tick')
+  await until(() => on('ENG-151'), 5000, 'the intake ticket ENG-151 placed by the tick')
+  expect((await c.call('local', 'hub.lines', {})).claims.map((x) => `${x.key} ${x.host} ${x.state}`)).toEqual([
+    'API-88 server-1 placed',
+    'ENG-151 server-1 placed',
+  ])
+}, 15_000)
