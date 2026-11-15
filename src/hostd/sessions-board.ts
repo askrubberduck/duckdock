@@ -138,7 +138,9 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     try {
       await mods().api.send({ session: id, text: framed(next, Math.max(0, unread(s) - 1)) })
     } catch (e) {
-      console.warn(`duckdock hostd: board: post ${next.id} not sent to chat ${id}: ${(e as Error)?.message ?? e}`)
+      // Kept first in the chat's queue: it goes once the chat settles again (an agent that would not start, say).
+      queued.set(id, [next.id, ...(queued.get(id) ?? [])])
+      console.warn(`duckdock hostd: board: post ${next.id} not sent to chat ${id} yet: ${(e as Error)?.message ?? e}`)
       return
     } finally {
       sending.delete(id)
@@ -147,6 +149,16 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   }
   // Any way a chat settles (a turn's end, an exit, a failed start, a reclaim): its next queued post goes.
   const boardSettled = (id: SessionId) => void drain(id)
+  // hostd started: the wakes the last one queued (in memory) are queued again from the posts of the last window, each
+  // to the chats it would wake and has not woken; a chat that is settled gets its first now.
+  function boardRedrive() {
+    const since = Date.now() - BOARD_WINDOW_MS
+    for (const proj of db.projects())
+      for (const p of store.since(proj.id, since, { limit: 1000 }))
+        if (p.author.kind !== 'factory' && !p.stopped && p.depth <= BOARD_DEPTH)
+          for (const id of targets(p)) if (!p.woke.includes(id)) queued.set(id, [...(queued.get(id) ?? []), p.id])
+    for (const id of queued.keys()) void drain(id)
+  }
 
   function write(project: ProjectId, me: Session | null, text: string, parentId?: string): Post {
     if (text.length > MAX_MESSAGE) throw new Error(`post too long (${text.length} characters, at most ${MAX_MESSAGE})`)
@@ -304,5 +316,5 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       return {}
     },
   }
-  return { api, boardSettled }
+  return { api, boardSettled, boardRedrive }
 }
