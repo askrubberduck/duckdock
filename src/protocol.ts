@@ -2408,9 +2408,9 @@ export const AGENT_METHODS: readonly Method[] = [
 ]
 // What a second run would do again (a chat, a send, a script). Their params take rid, the client's uuid for one call:
 // hostd runs a rid once, holds its result ONCE_MS (hostd/once.ts), and a client that lost the answer sends it again
-// with the same rid (client/conn.ts). Not here: the agents' token methods (session.message, session.start,
-// session.review), whose MCP connection never repeats a call; an agent's ticket writes are deduplicated in
-// hostd/trackers.ts.
+// with the same rid (client/conn.ts). The agents' token methods (board.post, session.start, session.review) take
+// it too, though the MCP server sends none: an agent's repeat is a new call. An agent's ticket writes are deduplicated
+// in hostd/trackers.ts.
 export const ONCE: readonly Method[] = [
   'session.create',
   'session.handoff',
@@ -2420,6 +2420,10 @@ export const ONCE: readonly Method[] = [
   'session.shell',
   'session.deliver',
   'session.compact',
+  'board.post',
+  'board.say',
+  'session.start',
+  'session.review',
   'workspace.create',
   'workspace.review',
   'script.run',

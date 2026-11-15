@@ -29,7 +29,8 @@ import { draftOf, type TicketList, type TicketView } from './tickets.ts'
 const VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']
 // Each tool's input: its hostd method's params less the token, or tracker.call's args; inputSchema is made of it.
 const T = trackerArgs.shape,
-  noToken = { token: true } as const
+  noToken = { token: true } as const,
+  noRid = { token: true, rid: true } as const // a ONCE method's: the MCP server sends no rid
 const TOOLS = [
   {
     name: 'ticket_get',
@@ -89,7 +90,7 @@ const CHAT_TOOLS = [
     name: 'board_post',
     description:
       "Post to this project's board, which every chat of the project and the human read. Tag a chat with @<its id from session_list> to wake it, a ticket with #KEY, the human with @human; parent (a post id) replies to a post and wakes its author. Post what you are doing when you start and finish a piece of work.",
-    args: PARAMS['board.post'].omit(noToken),
+    args: PARAMS['board.post'].omit(noRid),
   },
   {
     name: 'board_read',
@@ -107,7 +108,7 @@ const CHAT_TOOLS = [
     name: 'session_start',
     description:
       "Start work on a ticket of this project, as the app's Start work: its workspace (a new worktree unless one has the ticket's branch) and a new chat of agent there; prompt waits in it as your message, for the human to deliver. Up to 5 chats. Asks the human first.",
-    args: PARAMS['session.start'].omit(noToken),
+    args: PARAMS['session.start'].omit(noRid),
   },
   {
     name: 'factory_enqueue',
@@ -119,7 +120,7 @@ const CHAT_TOOLS = [
     name: 'review_request',
     description:
       "Ask duckdock for an independent review of this chat's work at HEAD: a read-only chat of the other model family judges it against this turn's task, and its verdict goes on this chat's review card and the branch's PR. Use this for a cross-model review instead of running another model yourself. Commit first; review_read gives the verdict. Asks the human first.",
-    args: PARAMS['session.review'].omit(noToken),
+    args: PARAMS['session.review'].omit(noRid),
   },
   {
     name: 'review_read',

@@ -484,8 +484,8 @@ export const PARAMS = {
     args: trackerArgs.optional(),
   }),
   'session.peers': P(token),
-  'board.post': P({ ...token, text: filled, parent: str.optional() }),
-  'board.say': P({ ...project, text: filled, parent: str.optional() }),
+  'board.post': P({ ...rid, ...token, text: filled, parent: str.optional() }),
+  'board.say': P({ ...rid, ...project, text: filled, parent: str.optional() }),
   'board.read': P({
     ...token,
     since: typed(z.int, 'a non-negative integer', (v) => v >= 0).optional(),
@@ -496,6 +496,7 @@ export const PARAMS = {
   'board.hide': P({ id: str, hidden: bool }),
   'board.mute': P({ ...session, muted: bool }),
   'session.start': P({
+    ...rid,
     ...token,
     ticket: typed(
       (e) => z.string(e),
@@ -506,7 +507,7 @@ export const PARAMS = {
     prompt: filled.describe("The new chat's first message: what to do. The chat reads the ticket itself"),
   }),
   'session.read': P({ ...token, ...session }),
-  'session.review': P(token),
+  'session.review': P({ ...rid, ...token }),
   'session.review_read': P(token),
   'factory.enqueue': P({
     ...project,
