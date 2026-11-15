@@ -817,21 +817,36 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         rows = p.rows ?? ws.flatMap((w, n) => (w.changed ? [] : [n]))
       if (!rows.length || rows.some((n) => n < 0 || n >= ws.length) || new Set(rows).size !== rows.length)
         throw new Error(`rows must be distinct rows of ${r.key}, 0 to ${ws.length - 1}`)
-      const changed: number[] = []
+      // A row checked while shown changed is the human's re-confirm: it goes on the ticket as it is now. An edit's diff
+      // is made again and shown first; one changing nothing now stays changed.
+      const changed: number[] = [],
+        fresh: number[] = [],
+        idle: number[] = []
       for (const n of rows) {
         const w = ws[n]!,
           v = w.was ? await ticketOf(r.project, w.args.key!).catch(() => null) : null
-        if (w.was && (!v || wasOf(v).at !== w.was.at)) ((w.changed = true), changed.push(n))
+        if (!w.was || (v && wasOf(v).at === w.was.at)) continue
+        if (!w.changed || !v) {
+          ;((w.changed = true), changed.push(n))
+          continue
+        }
+        w.was = wasOf(v)
+        if (w.op !== 'edit') delete w.changed
+        else if ((w.parts = partsOf(w.was, w.args)).length) (delete w.changed, fresh.push(n))
+        else idle.push(n)
       }
       const now = must(r.project, r.key)
       if (now.state !== r.state || now.writes !== r.writes)
         throw new Error(`${r.key} changed meanwhile: look at it again`)
-      if (changed.length) {
-        set(now, { writes: JSON.stringify(ws) })
-        throw new Error(
-          `${changed.map((n) => `row ${n + 1} (${ws[n]!.args.key})`).join(', ')}: changed in the tracker since the proposal, so it can't be applied; uncheck it`,
-        )
-      }
+      const named = (ns: number[]) => ns.map((n) => `row ${n + 1} (${ws[n]!.args.key})`).join(', ')
+      const refusal = [
+        changed.length
+          && `${named(changed)}: changed in the tracker since the proposal; look at it again, then check it to apply it to the ticket as it is now`,
+        fresh.length && `${named(fresh)}: its ticket changed; its diff is fresh, look at it again`,
+        idle.length && `${named(idle)}: changes nothing in its ticket now`,
+      ].filter(Boolean)
+      if (JSON.stringify(ws) !== r.writes) set(now, { writes: JSON.stringify(ws) })
+      if (refusal.length) throw new Error(refusal.join('; '))
       set(now, { rows: JSON.stringify([...rows].sort((a, b) => a - b)) })
     }
     if (p.verdict === 'go') {

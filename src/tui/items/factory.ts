@@ -472,10 +472,14 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     )
   }
   if (GATE.includes(i.state)) {
-    // a write batch: its rows as the agent wrote them (shown, never rendered); g applies those not changed since
+    // a write batch: its rows as the agent wrote them (shown, never rendered); g applies those not changed since, c
+    // re-confirms the changed ones too, on their tickets as they are now
     const rows = (i.writes ?? []).flatMap((w, n) => (w.changed ? [] : [n]))
     if (i.writes) doc = writesDoc(i.writes, [])
-    act('g', t('factory.go'), send('factory.gate', { verdict: 'go', ...(i.writes && { rows }) }))
+    if (!i.writes || rows.length)
+      act('g', t('factory.go'), send('factory.gate', { verdict: 'go', ...(i.writes && { rows }) }))
+    if (i.writes?.some((w) => w.changed))
+      act('c', t('factory.writes.goAll'), send('factory.gate', { verdict: 'go', rows: i.writes.map((_, n) => n) }))
     act('k', t('factory.kill'), send('factory.gate', { verdict: 'kill' }))
   }
   if (acceptable(i, c))

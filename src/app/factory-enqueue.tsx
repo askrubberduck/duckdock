@@ -282,7 +282,7 @@ export function EnqueueForm({
 
 // A write batch at the gate (FactoryWrite rows), as the design's tab 3: each row its op, its ticket and parts, an edit's
 // diff against the ticket as proposed, any other agent text quoted as untrusted; checked unless the human unchecked it,
-// a row changed in the tracker since its proposal never.
+// a row changed in the tracker since its proposal unchecked unless the human checks it (applied to the ticket as it is now).
 export function WriteRows({
   ws,
   off,
@@ -332,8 +332,7 @@ export function WriteRows({
             <input
               type="checkbox"
               aria-label={t('factory.writes.row', { n: n + 1 })}
-              checked={!w.changed && !off.includes(n)}
-              disabled={!!w.changed}
+              checked={!w.changed !== off.includes(n)}
               onChange={() => toggle(n)}
             />
           </div>

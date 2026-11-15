@@ -136,7 +136,7 @@ test('the Gate: a proposal with its source, its text and why it waits; Put on th
   m.done()
 })
 
-test('the Gate: a write batch, an edit as its diff and the rest quoted, each row checked but a changed one; Apply checked sends the checked rows', async () => {
+test('the Gate: a write batch, an edit as its diff and the rest quoted, each row checked but a changed one, which the human may check; Apply checked sends the checked rows', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const writes = [
@@ -175,18 +175,21 @@ test('the Gate: a write batch, an edit as its diff and the rest quoted, each row
   expect(boxes().map((b) => [b.props.checked, !!b.props.disabled])).toEqual([
     [true, false],
     [true, false],
-    [false, true],
+    [false, false],
   ])
   expect(html(row())).toContain('Kind: code') // the edit's diff
   expect(html(row())).toContain('agent text · untrusted')
   expect(html(row())).toContain('The PR head moved.')
-  expect(html(row())).toContain('can&#x27;t be applied')
+  expect(html(row())).toContain('confirmed again, it applies to the ticket as it is now')
   expect(html(row())).toContain('2 of 3 checked')
   await act(async () => boxes()[0]!.props.onChange())
   await m.settle()
   expect(html(row())).toContain('1 of 3 checked')
+  await act(async () => boxes()[2]!.props.onChange()) // the changed row, checked again
+  await m.settle()
+  expect(html(row())).toContain('2 of 3 checked')
   await m.press('Apply checked', row())
-  expect(sent).toEqual([{ project: 'p1', key: 'FP-1', verdict: 'go', rows: [1] }])
+  expect(sent).toEqual([{ project: 'p1', key: 'FP-1', verdict: 'go', rows: [1, 2] }])
   m.done()
 })
 
