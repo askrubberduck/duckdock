@@ -241,3 +241,12 @@ test("the mock's hub waits for a member it cannot reach at all, as hostd's for o
     'gone false',
   ])
 })
+
+test("the mock refuses to release an item queued again after it started, as hostd's startedRun does", async () => {
+  const c = createMockClient(),
+    i = (await c.call('local', 'factory.list', {})).items.find((x) => x.state === 'waiting-human' && x.workspace)!
+  await c.call('local', 'factory.resolve', { project: i.project, key: i.key, to: 'queued' })
+  await expect(c.call('local', 'factory.release', { project: i.project, key: i.key, to: 'server-1' })).rejects.toThrow(
+    'queued, started: only one not started moves',
+  )
+})

@@ -768,7 +768,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase())
       if (!i) throw new Error(`no factory item ${p.key}`)
       if (i.state === 'dropped' && i.why?.code === 'moved') return i
-      if (!SYNCED.includes(i.state)) throw new Error(`${i.key} is ${i.state}: only one not started moves`)
+      // hostd's startedRun: this run went to working once (queued again after it started); the seed's items carry
+      // no full log: a run with a worktree started.
+      const started =
+        !!i.workspace
+        || fLog.some((l) => l.project === i.project && l.key === i.key && l.run === i.run && l.to === 'working')
+      if (!SYNCED.includes(i.state) || started)
+        throw new Error(`${i.key} is ${i.state}${started ? ', started' : ''}: only one not started moves`)
       fMove(i, 'dropped', because('moved', { to: p.to }))
       return i
     },
