@@ -251,5 +251,5 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       return {}
     },
   }
-  return { notDelivering, redrive, chatCaller, api }
+  return { notDelivering, redrive, caller, api }
 }

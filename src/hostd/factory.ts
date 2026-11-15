@@ -352,12 +352,13 @@ export function createFactory(
   const park = (r: ItemRow, why: FactoryWhy) =>
     void (canMove(must(r.project, r.key).state, 'waiting-human') && move(r, 'waiting-human', why))
   const gitEnv = (h = settings.hostEnv()) => ({ ...h.env, GIT_TERMINAL_PROMPT: '0' })
-  // Every send of the line: dropped if the item moved (a stop, a park) while sessions.send prepared it (a trust
-  // restart, say); the chat may be idle all along, so a stop interrupts nothing.
+  // Every send of the line, through the board (sessions-board.ts boardFactory): dropped if the item moved (a stop,
+  // a park) while sessions.send prepared it (a trust restart, say); the chat may be idle all along, so a stop
+  // interrupts nothing.
   const moved = (r: ItemRow) => store.lastMove(r)
   const send = (r: ItemRow, session: SessionId, text: string) => {
     const m = moved(r)
-    return sessions.send({ session, text }, undefined, () => moved(r) === m)
+    return sessions.boardFactory({ to: session, text, ticket: r.key, still: () => moved(r) === m }) // a factory post
   }
   // A chat of the line by id, only while it is in that workspace with that mark (is): a removed chat's id can come back
   // as another chat.

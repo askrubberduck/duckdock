@@ -68,6 +68,7 @@ import { capRedacted } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
 import { createReview } from './review.ts'
 import { createScripts } from './scripts.ts'
+import { BOARD_TOOLS, toolPost } from './sessions-board.ts'
 import { listDirs } from './sessions-workspaces.ts'
 import { createSessions } from './sessions.ts'
 import { type Broadcast, createSettings, usesSecret } from './settings.ts'
@@ -1182,7 +1183,10 @@ export async function startServer(
       const p = parse(PARAMS[req.method as Method], req.params ?? {}, ''),
         rid = 'rid' in p && ONCE.includes(req.method as Method) ? p.rid : undefined
       const r = rid ? once(req.method, rid, () => h(p, s)) : h(p, s)
-      const seen = req.method.startsWith('factory.') && req.method !== 'factory.list' ? factorySeen : () => {}
+      const seen0 = req.method.startsWith('factory.') && req.method !== 'factory.list' ? factorySeen : () => {}
+      // A line chat's factory_* call, once it succeeded, goes on its project's board too.
+      const tool = BOARD_TOOLS.has(req.method as Method) && 'token' in p ? p : null
+      const seen = tool ? () => (seen0(), sessions.boardTool(tool.token, toolPost(req.method, tool))) : seen0
       // Results are not redacted wholesale: what holds agent output was redacted where it was stored, and file
       // contents and diffs (workspace.read…) are the user's own files on their own host, open to the shell anyway.
       // Sync results go out immediately so no notification can overtake the response.
