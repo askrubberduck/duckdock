@@ -176,14 +176,19 @@ test('a chain of tags stops: the post one deeper than BOARD_DEPTH is stored and 
   expect([last!.depth, last!.stopped, last!.woke]).toEqual([4, true, []])
 }, 30_000)
 
-test('over BOARD_WAKES wakes of one chat in the window: the rest are stored, not sent', async () => {
-  const { c, a, b, post } = await rig()
+test('over BOARD_WAKES wakes of one chat in the window: the rest are stored, not sent, not after a restart either', async () => {
+  const { c, a, b, post, home, factory } = await rig()
   for (let i = 0; i < BOARD_WAKES + 2; i++) {
     await post(a.token, `@${b.id} ping ${i}`)
     await until(async () => wakes().length > Math.min(i, BOARD_WAKES - 1) || null)
     await waitStatus(c, b.id, 'idle')
   }
   await Bun.sleep(100)
+  expect(wakes()).toHaveLength(BOARD_WAKES)
+  c.close()
+  for (const s of servers.splice(0)) await s.stop()
+  await client((await start(home, factory)).path) // a fresh window: the dropped posts stay dropped
+  await Bun.sleep(300)
   expect(wakes()).toHaveLength(BOARD_WAKES)
 }, 30_000)
 

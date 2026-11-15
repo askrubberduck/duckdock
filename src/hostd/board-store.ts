@@ -51,6 +51,7 @@ export function createBoardStore(raw: Database) {
       depth INTEGER NOT NULL DEFAULT 0,
       hidden INTEGER NOT NULL DEFAULT 0,
       woke TEXT NOT NULL DEFAULT '[]',
+      dropped TEXT NOT NULL DEFAULT '[]',
       stopped INTEGER NOT NULL DEFAULT 0,
       ts INTEGER NOT NULL,
       call TEXT NOT NULL DEFAULT '',
@@ -199,6 +200,15 @@ export function createBoardStore(raw: Database) {
           'INSERT INTO board_chain (session, depth) VALUES (?, ?) ON CONFLICT (session) DO UPDATE SET depth = excluded.depth',
         )
         .run(session, depth),
+    // A chat the post will never wake (the wake cap, a muted author): kept so a hostd restart does not queue it again.
+    drop: (id: PostId, chat: SessionId) =>
+      void raw.query("UPDATE posts SET dropped = json_insert(dropped, '$[#]', ?) WHERE id = ?").run(chat, id),
+    dropped: (id: PostId) =>
+      (
+        JSON.parse(
+          raw.query<{ dropped: string }, [string]>('SELECT dropped FROM posts WHERE id = ?').get(id)?.dropped ?? '[]',
+        ) as string[]
+      ).map(asSessionId),
     // A chat the post woke: its woke list gains it.
     woke(id: PostId, chat: SessionId): Post | null {
       raw.query("UPDATE posts SET woke = json_insert(woke, '$[#]', ?) WHERE id = ?").run(chat, id)
