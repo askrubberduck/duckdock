@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -16,6 +16,7 @@ import {
   isV1,
   NEEDS_V2,
   AGENTS,
+  ALIVE,
   type AdapterEvent,
   type AdapterFactory,
   type AgentAuth,
@@ -52,6 +53,7 @@ import { createBlobs } from './blob.ts'
 import { ensureHome, openDb } from './db.ts'
 import { typesafeModels } from './decide.ts'
 import { createFactory } from './factory.ts'
+import { lockNow } from './flock.ts'
 import { checkLog, gh, listPrs, viewPr } from './gh.ts'
 import { gitSigning } from './git.ts'
 import { createHub } from './hub.ts'
@@ -80,6 +82,7 @@ interface Conn {
   out: Uint8Array[] // unsent messages, flushed on drain
   outBytes: number
   subs: Set<string>
+  heard: number // when its last bytes came (ALIVE)
   ours?: boolean // the client is a process this hostd started (peer.ts); asked on its first method past AGENT_METHODS
 }
 export { limits }
@@ -318,7 +321,7 @@ async function hostInfo(busy: HostInfo['busy']): Promise<HostInfo> {
   }
 }
 
-// Starts hostd on <home>/hostd.sock. Returns null when another hostd already listens there.
+// Starts hostd on <home>/hostd.sock. Returns null when another hostd holds <home>/hostd.lock: it runs, or starts.
 // onShutdown runs after host.shutdown stopped the server (hostd main exits the process).
 export async function startServer(
   home: string,
@@ -330,15 +333,11 @@ export async function startServer(
   ours: (fd: number) => boolean = startedByUs, // a test whose own process is hostd spawns its clients as children
 ) {
   ensureHome(home)
+  // First, before any side effect: two hostds started at once (two bridges) would each clean tmp and reap scripts.
+  const lock = openSync(join(home, 'hostd.lock'), 'a', 0o600)
+  if (!lockNow(lock)) return (closeSync(lock), null)
   const path = join(home, 'hostd.sock')
-  if (existsSync(path)) {
-    const alive = await Bun.connect({ unix: path, socket: { data() {} } }).then(
-      (s) => (s.end(), true),
-      () => false,
-    )
-    if (alive) return null
-    unlinkSync(path)
-  }
+  if (existsSync(path)) unlinkSync(path) // a dead hostd's: a live one holds the lock
   const tmp = join(home, 'tmp') // git snapshot indexes; whatever is here was left by a killed hostd
   rmSync(tmp, { recursive: true, force: true })
   mkdirSync(tmp, { mode: 0o700 })
@@ -378,11 +377,15 @@ export async function startServer(
     s.data.out.push(line)
     s.data.outBytes += line.length
     flush(s)
-    if (s.data.outBytes > limits.outBytes) {
-      conns.delete(s)
-      s.terminate()
-    }
+    if (s.data.outBytes > limits.outBytes) drop(s)
   }
+  // A connection gone, or closed by hostd: its offers and asks end now, not at Bun's close after terminate().
+  const gone = (s: Sock) => {
+    conns.delete(s)
+    trackers.closed(s)
+    relay.closed(s)
+  }
+  const drop = (s: Sock) => (gone(s), s.terminate())
 
   const db = openDb(home)
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
@@ -864,6 +867,19 @@ export async function startServer(
   }
   life.every(2000, factorySeen, { unref: true })
 
+  // ALIVE: a ping to each connection; one silent for deadMs (a hung client) is closed, its tracker and MCP offers with it.
+  let pings = 0
+  life.every(
+    ALIVE.pingMs,
+    () => {
+      const n = ++pings
+      for (const s of conns)
+        if (Date.now() - s.data.heard > ALIVE.deadMs) drop(s)
+        else send(s, { method: 'ping', params: { n } })
+    },
+    { unref: true },
+  )
+
   // tool.updates: one check at a time; an ask while one runs (the app's, as an update's refresh is under way) gets it.
   type Updates = Result<'tool.updates'>
   let updCache: Updates | undefined, updRun: Promise<Updates> | undefined
@@ -1030,6 +1046,7 @@ export async function startServer(
     },
     'tracker.answer': trackers.answer,
     'tracker.call': trackers.call,
+    pong: () => ({}), // its line already counted (heard)
     'session.peers': sessions.peers,
     'session.message': sessions.message,
     'session.start': (p) =>
@@ -1138,7 +1155,12 @@ export async function startServer(
         id: req.id,
         error: { code: -32601, message: redact(`unknown method ${req.method}`), kind: 'unknown_method' },
       })
-    if (!AGENT_METHODS.includes(req.method as Method) && (s.data.ours ??= ours((s as unknown as { fd: number }).fd))) {
+    // pong: anyone's, an agent's MCP server too; it does nothing.
+    if (
+      req.method !== 'pong'
+      && !AGENT_METHODS.includes(req.method as Method)
+      && (s.data.ours ??= ours((s as unknown as { fd: number }).fd))
+    ) {
       return send(s, {
         id: req.id,
         error: {
@@ -1164,15 +1186,16 @@ export async function startServer(
     unix: path,
     socket: {
       open(s) {
-        s.data = { dec: new TextDecoder(), buf: '', out: [], outBytes: 0, subs: new Set() }
+        s.data = { dec: new TextDecoder(), buf: '', out: [], outBytes: 0, subs: new Set(), heard: Date.now() }
         conns.add(s)
       },
       data(s, chunk) {
+        s.data.heard = Date.now()
         const str = s.data.dec.decode(chunk, { stream: true })
         if (s.data.buf.length + str.length > limits.inBytes && !str.includes('\n')) {
           // No request is this long: the connection is broken (or hostile); it reconnects.
           send(s, { id: 0, error: { code: -32600, message: `request over ${limits.inBytes >> 20} MB` } })
-          conns.delete(s)
+          gone(s)
           return void s.end()
         }
         if (!str.includes('\n')) return void (s.data.buf += str) // a big line (images) comes in many chunks: split once
@@ -1181,11 +1204,7 @@ export async function startServer(
         for (const l of lines) if (l.trim()) handle(s, l)
       },
       drain: flush,
-      close(s) {
-        conns.delete(s)
-        trackers.closed(s)
-        relay.closed(s)
-      },
+      close: gone,
     },
   })
 
@@ -1197,6 +1216,7 @@ export async function startServer(
     listener.stop(true)
     // Now, not after stopAll: a successor hostd may bind the path while this one winds down.
     if (existsSync(path)) unlinkSync(path)
+    closeSync(lock) // with the path: a successor that bound it owns the home
     conns.clear()
   })
 

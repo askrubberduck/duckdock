@@ -14,7 +14,7 @@ import {
 import { mkdirSync } from 'node:fs'
 
 import { needsHuman } from '../client/lane.ts'
-import type { HostState } from '../client/types.ts'
+import type { Client, HostState } from '../client/types.ts'
 import { duckdockHome } from '../hostd/db.ts'
 import { secretStore } from '../hostd/settings.ts'
 import { langOf, tn } from '../i18n/index.ts'
@@ -128,6 +128,28 @@ export function needsOf(r: Result<'factory.list'>, h?: HostState) {
     + Object.values(r.admission).filter((a) => a.lost).length
     + (h?.sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)).length ?? 0)
   )
+}
+
+// Each connected host's needsOf, of those that answer factory.list within waitMs: one that hangs is left out this time,
+// not waited for (it would hold every other host's push).
+export async function needsNow(client: Pick<Client, 'hosts' | 'call'>, waitMs = 30_000) {
+  const answered = new Map<string, number>()
+  const cap = Bun.sleep(waitMs)
+  await Promise.all(
+    client
+      .hosts()
+      .filter((h) => h.connected)
+      .map((h) =>
+        Promise.race([
+          client.call(h.name, 'factory.list', {}).then(
+            (r) => void answered.set(h.name, needsOf(r, h)),
+            () => {},
+          ),
+          cap,
+        ]),
+      ),
+  )
+  return new Map(answered) // a late answer lands in the old map, not in this tick's
 }
 
 // tick: each host's count that answered this time (one that did not keeps its last). A rise of the total makes every

@@ -37,7 +37,7 @@ import {
 import { openState, type Snapshot } from '../client/state.ts'
 import { exitOf } from '../hostd/proc.ts'
 import { lifetime } from '../lifetime.ts'
-import type { Method } from '../protocol.ts'
+import { ALIVE, type Method } from '../protocol.ts'
 import { parse, tracker } from '../settings-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
 // `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
@@ -69,6 +69,8 @@ export function urlArgv(url: unknown, platform = process.platform): string[] {
   return [platform === 'darwin' ? 'open' : 'xdg-open', u.href]
 }
 
+// How long a UI has to answer the ping a second window's connect sends it.
+const UI_PING_MS = 5000
 // No Origin = not a browser (Bun, tests); otherwise only our own webview/dev pages.
 const ORIGIN = /^(https?:\/\/localhost|http:\/\/127\.0\.0\.1)(:\d+)?$|^tauri:\/\/localhost$|^http:\/\/tauri\.localhost$/
 
@@ -101,6 +103,7 @@ export async function main() {
   const checks = new Map<number, AbortController>() // ssh.host.check's in flight, by the UI's id
   let ptyId = 0
   let ui: ServerWebSocket | null = null
+  let heard = 0 // when the UI's last frame came
   const send = (m: FromServe) => void ui?.send(JSON.stringify(m))
 
   const life = lifetime() // its subscriptions, stopped as it exits
@@ -434,6 +437,64 @@ export async function main() {
     }
   }
 
+  // Sockets waiting for the UI's answer to their ping, with the frames they sent meanwhile; each one's decision.
+  const waiting = new Map<ServerWebSocket, (string | Buffer)[]>()
+  const deciders = new Set<(alive: boolean) => void>()
+  function take(ws: ServerWebSocket) {
+    closePtys()
+    ui = ws
+    heard = Date.now()
+    stateSent = undefined
+    // First, before the hosts: the db's id (another one reloads the app: its unsent ops were for the old one).
+    send({ type: 'state', state: 1, dbId: store.dbId })
+    fullState(ws)
+    send({ type: 'hosts', hosts: client.hosts() })
+    sendLoadout(true)
+    // The client's projects date from its connect; a reload re-lists them so hostd re-reads each
+    // project file and notifies any trust color that changed since.
+    for (const h of client.hosts()) if (h.connected) client.call(h.name, 'project.list', {}).catch(() => {})
+  }
+  // The UI gone: its PTYs and checks with it; a socket waiting for it takes serve now.
+  function release(ws: ServerWebSocket) {
+    if (ws !== ui) return
+    ui = null
+    closePtys()
+    checks.forEach((c) => c.abort())
+    checks.clear()
+    for (const d of [...deciders]) d(false)
+  }
+  async function onFrame(ws: ServerWebSocket, raw: string | Buffer) {
+    if (ws !== ui) return void waiting.get(ws)?.push(raw)
+    heard = Date.now()
+    for (const d of [...deciders]) d(true)
+    let m: ToServe
+    try {
+      m = JSON.parse(String(raw))
+    } catch {
+      return
+    }
+    if (!m || typeof m !== 'object') return
+    if (!('id' in m)) {
+      if (m.op === 'pong') return
+      if (m.op === 'ssh.host.check.cancel') return void checks.get(m.check)?.abort()
+      const t = ptys.get(m.pty)
+      if (m.op === 'pty.input') typeof m.data === 'string' && t?.terminal?.write(m.data)
+      else if (m.op === 'pty.resize')
+        Number.isInteger(m.cols)
+          && Number.isInteger(m.rows)
+          && m.cols > 0
+          && m.rows > 0
+          && t?.terminal?.resize(m.cols, m.rows)
+      else if (t) kill(t)
+      return
+    }
+    const r: FromServe = await handle(m, ws).then(
+      (result) => ({ id: m.id, result }),
+      (e) => errorFrame(m.id, e),
+    )
+    ws.send(JSON.stringify(r))
+  }
+
   const server = Bun.serve({
     hostname: '127.0.0.1',
     port: 0,
@@ -444,59 +505,48 @@ export async function main() {
     },
     websocket: {
       maxPayloadLength: 32 << 20, // session.send with MAX_IMAGES images of MAX_IMAGE_BYTES: ~27 MB of base64 (Bun's default is 16 MB)
+      // One UI at a time, and a live one keeps it: kicking the old one made two windows take turns forever. The old
+      // one is pinged first: one that does not answer in UI_PING_MS (a hung window) gives way, as does a socket
+      // already closing (a reload). Until then the new socket's frames wait.
       open(ws) {
-        // One UI at a time, and the first keeps it: kicking the old one made two windows take turns forever.
-        // A socket already closing (a reload) gives way.
-        if (ui?.readyState === 1) return ws.close(BUSY.code, BUSY.reason)
-        closePtys()
-        ui = ws
-        stateSent = undefined
-        // First, before the hosts: the db's id (another one reloads the app: its unsent ops were for the old one).
-        send({ type: 'state', state: 1, dbId: store.dbId })
-        fullState(ws)
-        send({ type: 'hosts', hosts: client.hosts() })
-        sendLoadout(true)
-        // The client's projects date from its connect; a reload re-lists them so hostd re-reads each
-        // project file and notifies any trust color that changed since.
-        for (const h of client.hosts()) if (h.connected) client.call(h.name, 'project.list', {}).catch(() => {})
+        if (ui?.readyState !== 1) return take(ws)
+        const old = ui
+        waiting.set(ws, [])
+        const decide = (alive: boolean) => {
+          clearTimeout(timer)
+          deciders.delete(decide)
+          const frames = waiting.get(ws) ?? []
+          waiting.delete(ws)
+          if (ws.readyState !== 1) return
+          if (alive && ui === old) return ws.close(BUSY.code, BUSY.reason)
+          if (ui === old) (old.terminate(), release(old))
+          if (ui) return ws.close(BUSY.code, BUSY.reason) // another took it meanwhile
+          take(ws)
+          for (const f of frames) void onFrame(ws, f)
+        }
+        const timer = setTimeout(() => decide(false), UI_PING_MS)
+        deciders.add(decide)
+        old.send(JSON.stringify({ type: 'ping' } satisfies FromServe))
       },
       close(ws) {
-        if (ws !== ui) return
-        ui = null
-        closePtys()
-        checks.forEach((c) => c.abort())
-        checks.clear()
+        waiting.delete(ws)
+        release(ws)
       },
-      async message(ws, raw) {
-        if (ws !== ui) return
-        let m: ToServe
-        try {
-          m = JSON.parse(String(raw))
-        } catch {
-          return
-        }
-        if (!m || typeof m !== 'object') return
-        if (!('id' in m)) {
-          if (m.op === 'ssh.host.check.cancel') return void checks.get(m.check)?.abort()
-          const t = ptys.get(m.pty)
-          if (m.op === 'pty.input') typeof m.data === 'string' && t?.terminal?.write(m.data)
-          else if (m.op === 'pty.resize')
-            Number.isInteger(m.cols)
-              && Number.isInteger(m.rows)
-              && m.cols > 0
-              && m.rows > 0
-              && t?.terminal?.resize(m.cols, m.rows)
-          else if (t) kill(t)
-          return
-        }
-        const r: FromServe = await handle(m, ws).then(
-          (result) => ({ id: m.id, result }),
-          (e) => errorFrame(m.id, e),
-        )
-        ws.send(JSON.stringify(r))
-      },
+      message: (ws, raw) => onFrame(ws, raw),
     },
   })
+  // ALIVE: the UI pinged; silent for deadMs (a hung window), it loses serve.
+  life.every(
+    ALIVE.pingMs,
+    () => {
+      if (!ui) return
+      if (Date.now() - heard <= ALIVE.deadMs) return send({ type: 'ping' })
+      const old = ui
+      old.terminate()
+      release(old)
+    },
+    { unref: true },
+  )
 
   const shutdown = async () => {
     ui = null // removing hosts below must not reach the UI as an empty host list

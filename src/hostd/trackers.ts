@@ -150,8 +150,8 @@ export function createTrackers<S>(o: {
     drop, // the chat's agent stopped: its token is void
     who: (token: unknown) => (typeof token === 'string' ? tokens.get(token) : undefined), // the chat whose agent holds it
     offer(p: Params<'tracker.offer'>, s: S) {
+      offering.delete(s) // re-added: the newest
       if (p.on) offering.add(s)
-      else offering.delete(s)
       return {}
     },
     answer(p: Params<'tracker.answer'>, s: S) {

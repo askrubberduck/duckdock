@@ -28,12 +28,21 @@ import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from '../protoco
 import { patchTrackers, trackersView, type TrackersPatch } from '../tickets.ts'
 import { node, openDevices, proxies, tailscale, whyNotServed } from './devices.ts'
 import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
-import { needsOf, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
+import { needsNow, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
 import { nodeState, sock, startNode, tailscaledFor } from './tsnode.ts'
-import { errorFrame, type FromServe, PROTOCOL, Refused, refusal, REMOTE_OPS, REVOKED, type ToServe } from './wire.ts'
+import {
+  errorFrame,
+  type FromServe,
+  PROTOCOL,
+  Refused,
+  refusal,
+  REMOTE_OPS,
+  REPLACED,
+  REVOKED,
+  type ToServe,
+} from './wire.ts'
 
-const REPLACED = { code: 4002, reason: 'this device connected again' }
 // The app's own session.create keys; no env. options: outputStyle only (claude's `agent` picks a definition that can
 // carry its own permissionMode).
 const CREATE_KEYS = [
@@ -247,19 +256,7 @@ export async function main() {
     async () => {
       if (polling || !devices.subs().length) return
       polling = true
-      const answered = new Map<string, number>()
-      await Promise.all(
-        client
-          .hosts()
-          .filter((h) => h.connected)
-          .map((h) =>
-            client.call(h.name, 'factory.list', {}).then(
-              (r) => void answered.set(h.name, needsOf(r, h)),
-              () => {},
-            ),
-          ),
-      )
-      await tick(answered).finally(() => (polling = false))
+      await tick(await needsNow(client)).finally(() => (polling = false))
     },
     { unref: true },
   )

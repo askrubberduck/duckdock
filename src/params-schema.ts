@@ -467,6 +467,7 @@ export const PARAMS = {
   'mcp.relay': P({ token: str, server: mcpName, method: oneOf(['tools/list', 'tools/call']), params: z.unknown() }),
   'mcp.answer': P({ id: str, result: z.unknown().optional(), error: str.optional() }),
   'tracker.offer': P({ on: bool }),
+  pong: P({ n: int }),
   'tracker.sync': P({ trackers: syncedTrackers.nullable() }),
   'tracker.answer': P({ id: str, result: z.unknown().optional(), error: str.optional() }),
   'tracker.call': P({

@@ -11,6 +11,7 @@ import { z } from 'zod'
 
 import { PARAMS, trackerArgs } from './params-schema.ts'
 import {
+  ALIVE,
   DECIDE_VERDICTS,
   MAX_ASKS,
   MAX_FACTORY_RESULT,
@@ -302,7 +303,8 @@ export function textOf(op: TrackerOp, r: any): string {
   return 'Comment posted.'
 }
 
-// One connection to hostd, made on the first call (concurrent first calls share it) and again after it drops.
+// One connection to hostd, made on the first call (concurrent first calls share it) and again after it drops. It
+// answers hostd's ping; silent for ALIVE.deadMs (a hung hostd), it is closed, and the next call opens another.
 function hostd(path: string) {
   type Conn = { x: Socket; pending: Map<number, { res: (v: unknown) => void; rej: (e: Error) => void }> }
   let s: Promise<Conn> | null = null,
@@ -317,15 +319,21 @@ function hostd(path: string) {
         pending.clear()
       }
       x.setEncoding('utf8')
+      const silence = setTimeout(() => x.destroy(), ALIVE.deadMs)
+      silence.unref()
       x.once('connect', () => res({ x, pending }))
       x.on('error', (e) =>
         rej(new Error(`duckdock hostd is not reachable (${(e as NodeJS.ErrnoException).code ?? e.message})`)),
       )
       x.on('close', () => {
+        clearTimeout(silence)
         if (s === c) s = null
-        fail(new Error('duckdock hostd closed the connection'))
+        const e = new Error('duckdock hostd closed the connection')
+        rej(e) // closed before it connected; a no-op after
+        fail(e)
       })
       x.on('data', (chunk: string) => {
+        silence.refresh()
         const lines = (buf + chunk).split('\n')
         buf = lines.pop()!
         for (const l of lines) {
@@ -336,6 +344,10 @@ function hostd(path: string) {
           } catch {
             fail(new Error('duckdock hostd sent a malformed reply'))
             return void x.destroy()
+          }
+          if (m?.method === 'ping') {
+            x.write(JSON.stringify({ id: ++id, method: 'pong', params: m.params }) + '\n')
+            continue
           }
           const p = pending.get(m?.id)
           pending.delete(m?.id)

@@ -8,6 +8,7 @@ import { exitOf, runFile } from '../hostd/proc.ts'
 import { redact } from '../hostd/redact.ts'
 import { lifetime } from '../lifetime.ts'
 import {
+  ALIVE,
   HostError,
   type HostInfo,
   type Method,
@@ -197,10 +198,12 @@ export function createClient(
       })
 
     let deadline: Timer | undefined // a connect's init stalled: data arriving restarts it (a big reply is coming in)
+    let silence: Timer | undefined // ALIVE: no line from hostd for deadMs (it pings), a hung hostd: closed, reconnected
     const undeadline = () => (clearTimeout(deadline), (deadline = undefined))
     let buf = ''
     const onData = (chunk: string) => {
       deadline?.refresh()
+      silence?.refresh()
       if (skip) return
       if (!chunk.includes('\n')) return void (buf += chunk) // a big line (session.image) comes in many chunks: split once
       const lines = (buf + chunk).split('\n')
@@ -263,6 +266,8 @@ export function createClient(
           || m.method === 'factory'
         ) {
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate) // TS does not correlate method and params here
+        } else if (m.method === 'ping') {
+          void rpc('pong', m.params).catch(() => {})
         } else if (m.method === 'tracker.ask') {
           void answer(m.params)
         } else if (m.method === 'mcp.ask') {
@@ -463,6 +468,8 @@ export function createClient(
           (err) => {
             closed = true
             undeadline()
+            clearTimeout(silence)
+            silence = undefined
             const garbled = skip // failed() already
             onClose()
             if (!up && !garbled) void failed(why ?? err ?? 'hostd closed the connection')
@@ -475,6 +482,11 @@ export function createClient(
           () => ((why = `no reply from hostd in ${connLimits.initMs / 1000} s`), t?.close()),
           connLimits.initMs,
         ) // idle, not total
+        silence = setTimeout(() => {
+          why = `no line from hostd in ${ALIVE.deadMs / 1000} s`
+          log?.(`${name}: ${why}; reconnecting`)
+          t?.close()
+        }, ALIVE.deadMs)
         info = await rpc('host.info', {})
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
         await Promise.all([

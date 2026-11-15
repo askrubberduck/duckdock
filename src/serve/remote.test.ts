@@ -8,10 +8,14 @@ import { join } from 'node:path'
 
 import type { ServerWebSocket } from 'bun'
 
+import { item } from '../client/lane-fixture.ts'
+import type { HostState } from '../client/types.ts'
 import { createWsClient } from '../client/ws.ts'
 import { setLang, t } from '../i18n/index.ts'
+import type { Result } from '../protocol.ts'
 import { more, until } from '../test-hostd.ts'
 import { CODE_MS, openDevices, whyNotServed } from './devices.ts'
+import { needsNow } from './push.ts'
 import { errorFrame, Refused, REVOKED } from './wire.ts'
 
 const MAIN = join(import.meta.dir, '../main.ts')
@@ -632,4 +636,17 @@ test('a refusal reaches the app in its language (ws.ts), any other error as sent
   } finally {
     void (setLang('en'), app.disconnect(), fake.stop(true))
   }
+})
+
+test('one host that never answers factory.list does not stop pushes of the others', async () => {
+  const host = (name: string) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }) as HostState
+  const list = { items: [item({ state: 'proposed' })], decisions: [], lessons: [], admission: {} }
+  const client = {
+    hosts: () => [host('hung'), host('mac')],
+    call: (h: string) =>
+      h === 'hung' ? new Promise<never>(() => {}) : Promise.resolve(list as unknown as Result<'factory.list'>),
+  }
+  const at = Date.now()
+  expect([...(await needsNow(client as never, 200))]).toEqual([['mac', 1]])
+  expect(Date.now() - at).toBeLessThan(1000)
 })

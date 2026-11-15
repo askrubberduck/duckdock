@@ -74,9 +74,10 @@ export async function start(home: string, factory: AdapterFactory = fake, usage?
   return s
 }
 
-// Minimal NDJSON client.
+// Minimal NDJSON client. It answers hostd's pings (not in notes) until mute(): then it sends nothing, a hung client.
 export async function client(path: string) {
-  let id = 0
+  let id = 0,
+    muted = false
   let buf = ''
   const pending = new Map<number, (m: any) => void>()
   const notes: { method: string; params: any }[] = [],
@@ -102,13 +103,16 @@ export async function client(path: string) {
         for (const l of lines) {
           const m = JSON.parse(l)
           if ('id' in m) pending.get(m.id)?.(m)
+          else if (m.method === 'ping') void (muted || self.call('pong', m.params).catch(() => {}))
           else (notes.push(m), ons.forEach((f) => f(m)))
         }
       },
     },
   })
-  return {
+  const self = {
     notes,
+    mute: () => void (muted = true),
+    closed: () => closed,
     on: (f: (m: { method: string; params: any }) => void) => void ons.push(f), // each notification as it comes
     events: (session: string) =>
       notes.filter((n) => n.method === 'event' && n.params.session === session).map((n) => n.params as SessionEvent),
@@ -123,6 +127,7 @@ export async function client(path: string) {
     },
     close: () => sock.end(),
   }
+  return self
 }
 type Client = Awaited<ReturnType<typeof client>>
 
