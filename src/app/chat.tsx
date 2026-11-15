@@ -11,8 +11,10 @@ import {
   hasOlder as olderOf,
   loadOlder as loadOlderOf,
   pendingApproval,
+  notify,
   pinned,
   received,
+  release,
   see,
   state,
   type Key,
@@ -207,7 +209,9 @@ export function Chat({
   }
 }) {
   const el = useRef<HTMLDivElement>(null)
-  const [stuck, setStuck] = useState(true)
+  // A search hit this chat opens at (store.ts reach): not at its end while its pages load, then at the hit.
+  const target = state.target?.k === k ? state.target : null
+  const [stuck, setStuck] = useState(!target)
   const seen = useRef(0) // events when the user scrolled away
   const [open, setOpen] = useState<Set<number>>(new Set())
   const cleared = useCleared(events)
@@ -232,6 +236,24 @@ export function Chat({
     if (o && events[0]?.seq !== o.first) ((c.scrollTop += c.scrollHeight - o.h), (older.current = null)) // keep the view
     else if (!o && stuck) c.scrollTop = c.scrollHeight
   }, [turns, stuck, busy])
+  useEffect(() => void (target && !target.ready && setStuck(false)), [target])
+  // The hit in the top third, lit 2 s: the last item at or before its seq (a folded group holding it opens). None at
+  // its seq (rewound, cleared): it says so and stands at the one before.
+  useLayoutEffect(() => {
+    const c = el.current
+    if (!c || !target?.ready) return
+    const at = [...c.querySelectorAll<HTMLElement>('.ev-at')].findLast((a) => Number(a.dataset.seq) <= target.seq)
+    const holds = at && Number(at.dataset.last) >= target.seq
+    if (!holds) notify(t('toast.matchGone'), 'error')
+    if (at) {
+      if (holds && at.dataset.group) setOpen((s) => new Set(s).add(Number(at.dataset.seq)))
+      c.scrollTop += at.getBoundingClientRect().top - c.getBoundingClientRect().top - Math.floor(c.clientHeight / 3)
+      const row = at.nextElementSibling
+      row?.classList.add('hit-flash')
+      setTimeout(() => row?.classList.remove('hit-flash'), 2000)
+    }
+    release(k)
+  }, [target, turns])
   // the view shrinking (a phone's keyboard up, the composer growing) keeps the end in view; no scroll event says so
   useEffect(() => {
     const c = el.current
@@ -419,6 +441,13 @@ export function Chat({
                               {!turn.end && turn.started && <span>· {fmtTime(turn.start)}</span>}
                             </div>
                           )}
+                          <span
+                            className="ev-at"
+                            id={`ev-${i.seq}`}
+                            data-seq={i.seq}
+                            data-last={i.k === 'group' ? i.items.at(-1)!.seq : i.seq}
+                            data-group={i.k === 'group' ? 1 : undefined}
+                          />
                           {i.k === 'user' && i.seq === lane?.brief?.seq ? (
                             lane.brief.node
                           ) : i.k === 'group' ? (
@@ -505,6 +534,21 @@ export function Chat({
               )}
             </div>
           </div>
+          {target && !target.ready && (
+            <div
+              className="finding small"
+              role="status"
+            >
+              <span className="spin" />
+              {t('chat.findingMatch')}{' '}
+              <button
+                className="link"
+                onClick={() => release(k)}
+              >
+                {t('chat.findingMatchStop')}
+              </button>
+            </div>
+          )}
           {!stuck && (
             <button
               className="jump sm"

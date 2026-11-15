@@ -24,8 +24,10 @@ export function paletteItems(
     cur,
     now,
     live,
+    msgs = [],
   }: {
     q: string
+    msgs?: Item[] // the message hits' group (items/search.ts messageRows), after the chats
     ctx: Ctx
     also: Ctx | undefined
     evs: Chat['evs']
@@ -94,7 +96,12 @@ export function paletteItems(
   const ql = q.toLowerCase(),
     has = (x: Item) => `${x.left} ${x.right}`.toLowerCase().includes(ql)
   return ql
-    ? [...acts.filter(has), ...hits, ...acts.filter((x) => !has(x) && fuzzy(ql, `${x.left} ${x.right}`.toLowerCase()))]
+    ? [
+        ...acts.filter(has),
+        ...hits,
+        ...msgs,
+        ...acts.filter((x) => !has(x) && fuzzy(ql, `${x.left} ${x.right}`.toLowerCase())),
+      ]
     : [...hits, ...acts]
 }
 // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then

@@ -42,6 +42,7 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { resolveAccount } from './accounts.ts'
+import { snippetOf } from './chat-search.ts'
 import { defaultNamed, newSessionId, titleOf } from './db.ts'
 import { checkpoint, diffRefs, git, removeCheckpoints } from './git.ts'
 import { handoffText, liveEvents } from './handoff.ts'
@@ -1508,6 +1509,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
 
     image: (p: Params<'session.image'>) => images.read(must(p.session).id, p.id),
+
+    // Its snippets again with today's secrets, as events.
+    search(p: Params<'session.search'>) {
+      const r = db.search(p)
+      return {
+        ...r,
+        hits: r.hits.map((h) => ({
+          ...h,
+          snippet: snippetOf(settings.redactStored(h.snippet, lives.get(h.session)?.secrets), p.q),
+        })),
+      }
+    },
 
     // Synchronous on purpose, see append. limit/before: see protocol.ts; bytes: what the reply may carry.
     events(p: Params<'session.events'>, bytes?: number) {

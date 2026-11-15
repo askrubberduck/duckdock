@@ -132,6 +132,7 @@ export const commandItems = (
 ): Cmd[] =>
   remoteCut([
     { id: 'palette', key: 'k', label: t('cmd.palette'), run: () => setOverlay({ k: 'palette', q: '' }) },
+    { id: 'searchMessages', key: 'F', label: t('cmd.searchMessages'), run: () => setOverlay({ k: 'search', q: '' }) },
     { id: 'newChat', key: 'n', label: t('cmd.newChat'), run: newChat, off: !wsRow },
     {
       id: 'newWs',

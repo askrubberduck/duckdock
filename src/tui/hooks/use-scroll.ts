@@ -9,7 +9,8 @@ import {
 import { type useRenderer } from '@opentui/react'
 import { useState, useRef, useEffect, useCallback } from 'react'
 
-import { pinned, hasOlder, loadOlder, type Key } from '../../client/store.ts'
+import { pinned, hasOlder, loadOlder, notify, release, state, type Key } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
 import { type Placed, scrollPct, anchorOf, thumb, edgeTop, newBelow, restoreTop } from '../keys.ts'
 import { C } from '../views.tsx'
 import { type Away } from './use-away.ts'
@@ -154,11 +155,39 @@ export function useScroll(m: ScrollModel) {
     },
     [readKey],
   )
+  // A search hit this chat opens at (store.ts reach), its pages in: once laid out, its entry (the last at or before its
+  // seq; none at it, rewound or cleared, says so) goes to the top third, and the jump is over.
+  const target = state.target?.k === shownChat ? state.target : null
+  useEffect(() => {
+    if (!target?.ready) return
+    let n = 0
+    const seqOf = (e: Placed) => Number(e.id.slice(3))
+    const put = () => {
+      const b = mainRef.current,
+        es = b ? entries(b) : []
+      if ((!b?.viewport.height || !es.length || seqOf(es[0]!) > target.seq) && n++ < 40) return void setTimeout(put, 25)
+      const at = es.findLast((e) => seqOf(e) <= target.seq)
+      if (!at || seqOf(at) !== target.seq) notify(t('toast.matchGone'), 'error')
+      if (b && at) ((b.scrollTop = Math.max(0, at.y - Math.floor(b.viewport.height / 3))), scrolled())
+      release(target.k)
+    }
+    put()
+  }, [target])
   const toBottom = () => {
     const b = mainRef.current
     if (b) (b.scrollTo(b.scrollHeight), setUp(false), scrolled())
   }
 
-  return { scrolled, pct, frameRef, lineRef, onEdge, below, transcriptRef, toBottom }
+  return {
+    scrolled,
+    pct,
+    frameRef,
+    lineRef,
+    onEdge,
+    below,
+    transcriptRef,
+    toBottom,
+    finding: !!target && !target.ready,
+  }
 }
 export type Scroll = ReturnType<typeof useScroll>

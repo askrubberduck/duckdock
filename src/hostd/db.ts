@@ -12,6 +12,7 @@ import type {
   ContextUsage,
   FactoryHalt,
   FactoryWhy,
+  Params,
   HostSettings,
   PermissionMode,
   Project,
@@ -29,6 +30,7 @@ import type {
   WorkspaceId,
   WorkspaceMode,
 } from '../protocol.ts'
+import { chatSearchTables, searchChats } from './chat-search.ts'
 import { waiting } from './handoff.ts'
 import { table } from './schema.ts'
 import { usageTables } from './usage.ts'
@@ -200,6 +202,7 @@ export function openDb(home: string) {
   table(db, 'CREATE TABLE IF NOT EXISTS script_procs (pgid INTEGER PRIMARY KEY, started TEXT NOT NULL)')
 
   usageTables(db)
+  chatSearchTables(db)
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS workspaces_port ON workspaces(port)')
   db.run('CREATE INDEX IF NOT EXISTS events_type ON events(session_id, type)') // a chat's events of a type: waitingIn
   // A setup still running when hostd stopped was killed with it.
@@ -542,6 +545,7 @@ export function openDb(home: string) {
         `)
         .all(session)
         .map(toEvent) as Extract<SessionEvent, { type: 'shell' }>[],
+    search: (p: Params<'session.search'>) => searchChats(db, p),
     turns: (session: SessionId) =>
       db
         .query<{ n: number }, Bind>("SELECT count(*) AS n FROM events WHERE session_id = ? AND type = 'turn_start'")

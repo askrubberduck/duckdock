@@ -40,6 +40,7 @@ export const state = {
   updates: new Map<string, Result<'tool.updates'>>(), // by host; see loadUpdates
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
+  target: null as Target | null, // a search hit being opened (reach)
 }
 // A running ! shell's or tool call's output so far, until its end came.
 export const outputOf = (k: Key, id: string) => state.outputs.get(`${k}#${id}`)
@@ -81,6 +82,7 @@ export function select(k: Key | undefined) {
   if (!k) return
   if (state.selected && state.selected !== k && state.events.has(state.selected)) viewed.set(state.selected, Date.now()) // not a removed chat
   state.selected = k
+  if (state.target && state.target.k !== k) release(state.target.k) // another chat picked: the jump is off
   if (shown !== k) shown = null
   opened?.(k)
   changed()
@@ -531,6 +533,7 @@ export function loadOlder(k: Key): Promise<void> {
 // as live events come too, so a long chat renders a bounded tail. Scrolled up, loadOlder pages back in.
 let bottom: Key | null = null
 export function pinned(k: Key, atBottom: boolean) {
+  if (atBottom && reaching.has(k)) return // opened at its bottom on the way to a hit: the pages loaded stay
   if (atBottom) ((bottom = k), trim(k) && changed())
   else if (bottom === k) bottom = null
 }
@@ -547,11 +550,42 @@ function evict() {
   const now = Date.now()
   let cut = false
   for (const [k, arr] of state.events) {
-    if (k === state.selected || arr.length <= TAIL || now - (viewed.get(k) ?? 0) < EVICT_MS) continue
+    if (k === state.selected || reaching.has(k) || arr.length <= TAIL || now - (viewed.get(k) ?? 0) < EVICT_MS) continue
     state.events.set(k, arr.slice(-TAIL))
     cut = true
   }
   if (cut) changed()
+}
+
+// Opening a chat at a search hit (DD-145 §8): its pages load back from the tail it opened with, as loadOlder does,
+// until the hit's seq is in memory (ready: the view places the hit, then calls release). While k reaches, pinned and
+// evict leave its pages alone. Two reads in a row that bring nothing (a failed read, no connection) give up.
+// ponytail: waits up to 5 s for the chat's first read; a chat that never loads gives up then.
+export type Target = { k: Key; seq: number; ready: boolean }
+const reaching = new Set<Key>()
+export function reach(k: Key, seq: number) {
+  reaching.add(k)
+  if (bottom === k) bottom = null
+  const mine: Target = { k, seq, ready: false }
+  state.target = mine
+  changed()
+  const on = () => state.target === mine
+  void (async () => {
+    for (let i = 0; on() && !state.events.get(k)?.length && i < 50; i++) await new Promise((r) => setTimeout(r, 100))
+    let idle = 0
+    while (on()) {
+      const first = state.events.get(k)?.[0]?.seq
+      if (first !== undefined && first <= seq) return ((state.target = { ...mine, ready: true }), changed())
+      if (first === undefined || idle >= 2) return (notify(t('toast.matchNotReached'), 'error'), release(k))
+      await loadOlder(k)
+      idle = (state.events.get(k)?.[0]?.seq ?? first) < first ? 0 : idle + 1
+    }
+  })()
+}
+// The jump is over (placed, given up, cancelled): k's pages go back to pinned's rules.
+export function release(k: Key) {
+  reaching.delete(k)
+  if (state.target?.k === k) ((state.target = null), changed())
 }
 
 // What interrupt stops (app Stop and ., TUI esc): a turn under way, one asking too, or a shell the chat runs (session.shell).
@@ -841,6 +875,7 @@ export function resetStore() {
   for (const m of [expiry, noticeActs, received, loading, lanes, viewed, prAsk, ticketAsk]) m.clear()
   flushing = saving = evicting = undefined
   seenStore = current = opened = undefined
-  shown = bottom = null
+  shown = bottom = state.target = null
+  reaching.clear()
   offline = 0 // noticeId runs on: tui/notices.ts's logged keeps the ids it took
 }
