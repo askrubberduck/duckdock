@@ -400,6 +400,11 @@ export const PARAMS = {
   'session.commands': P(session),
   'session.events': P({ ...session, since: nonNeg, limit: posInt.optional(), before: posInt.optional() }),
   'session.dump': P({ ...session, seq: posInt }),
+  'session.search': P({
+    q: chars(1, 500),
+    mode: oneOf(['best', 'recent']),
+    after: z.object({ ts: nonNeg, session: sessionId, seq: posInt }, { error: 'an object' }).optional(),
+  }),
   'session.taskOutput': P({ ...session, task: str }),
   'session.stopTask': P({ ...session, task: str }),
   'session.release': P(session),

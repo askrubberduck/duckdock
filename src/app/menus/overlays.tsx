@@ -35,12 +35,13 @@ import {
 } from '../modals.tsx'
 import { lab } from '../models.tsx'
 import { ok } from '../notices.ts'
+import { AllMatches, Palette } from '../palette.tsx'
 import { Report } from '../report.tsx'
 import { Settings } from '../settings.tsx'
 import { shelfOp } from '../shared.ts'
 import { WsPeek } from '../side.tsx'
 import { copy, tauri } from '../tauri.ts'
-import { Menu, PickList, type Anchor, type MenuItems } from '../ui/menu.tsx'
+import { Menu, type Anchor, type MenuItems } from '../ui/menu.tsx'
 import { Boundary, ConfirmDialog, Dialog } from '../ui/ui.tsx'
 import { Work } from '../work.tsx'
 export type BoardsModel = {
@@ -219,17 +220,34 @@ export const dialogs = (
         className="palette"
         onClose={() => setOverlay(null)}
       >
-        <PickList
-          items={paletteItems(
-            overlay.q,
-            { curHost, wsRow, curStack, cmds },
-            { addProject, pickWs, pickChat, switchPr, createWs, quickWs, projectSettings, settings, login, prsOf },
-          )}
+        <Palette
+          call={call}
           q={overlay.q}
           setQ={(q) => setOverlay({ k: 'palette', q })}
-          placeholder={t('pal.placeholder')}
-          empty={t('pal.empty')}
-          onPick={(x) => (setOverlay(null), x.run())}
+          close={() => setOverlay(null)}
+          pickChat={pickChat}
+          all={() => setOverlay({ k: 'search', q: overlay.q })}
+          names={(msgs) =>
+            paletteItems(
+              overlay.q,
+              { curHost, wsRow, curStack, cmds, msgs },
+              { addProject, pickWs, pickChat, switchPr, createWs, quickWs, projectSettings, settings, login, prsOf },
+            )
+          }
+        />
+      </Dialog>
+    )}
+    {overlay?.k === 'search' && (
+      <Dialog
+        className="palette"
+        onClose={() => setOverlay({ k: 'palette', q: overlay.q })}
+      >
+        <AllMatches
+          call={call}
+          q={overlay.q}
+          setQ={(q) => setOverlay({ k: 'search', q })}
+          close={() => setOverlay(null)}
+          pickChat={pickChat}
         />
       </Dialog>
     )}

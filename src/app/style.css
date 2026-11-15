@@ -2005,6 +2005,39 @@ button.link.omitted {
   outline: 1px dashed var(--border-strong);
   color: var(--fg-muted);
 }
+.chat .ev-at {
+  display: block;
+  height: 0;
+  margin-top: calc(-1 * var(--sp-3)); /* cancels the turn's gap it adds */
+}
+.chat .hit-flash {
+  background: var(--selected);
+  transition: background 0.3s;
+}
+.chat-wrap .finding {
+  position: absolute;
+  top: var(--sp-2);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: var(--sp-1) var(--sp-3);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.pick-list .row .sub {
+  display: block;
+  color: var(--fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-list .row .sub mark {
+  color: var(--accent-text);
+  background: var(--selected);
+}
 .pick-list .row.off {
   opacity: 0.5;
   cursor: default;

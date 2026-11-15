@@ -23,6 +23,7 @@ export type PaletteModel = {
   wsRow: WsRow | undefined
   curStack: PullRequest[] | null
   cmds: Cmd[]
+  msgs?: (PickItem & { run: () => void })[] // the message hits' group (items/search.tsx), after the workspaces
 }
 export type PaletteActions = {
   addProject: (host: string, q?: string) => void
@@ -56,7 +57,7 @@ export const canAddWs = (h: HostState, p: Project) =>
 // Palette: everything findable, in group order; recent workspaces first.
 export function paletteItems(
   q: string,
-  { curHost, wsRow, curStack, cmds }: PaletteModel,
+  { curHost, wsRow, curStack, cmds, msgs = [] }: PaletteModel,
   {
     addProject,
     pickWs,
@@ -151,6 +152,7 @@ export function paletteItems(
         keywords: `${x.host.name} ${x.ws.name}`,
         run: () => pickWs(x.host.name, x.ws.id),
       })),
+    ...msgs,
     // Open PRs: one in this workspace's stack switches here, one some workspace has opens it, else a new one.
     ...state.hosts.flatMap((h) =>
       (h.connected ? h.projects : []).flatMap((p) =>

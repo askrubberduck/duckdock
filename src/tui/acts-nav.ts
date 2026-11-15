@@ -1,7 +1,7 @@
 import { type useRenderer } from '@opentui/react'
 
 import { flushSeen } from '../client/store.ts'
-import { tn } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import { type Changes } from './hooks/use-changes.ts'
 import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
@@ -109,6 +109,7 @@ export function navActs(m: NavActsModel) {
     bottom: () => toBottom(),
     filter: () => setFilter({ side: 'ws', q: '', typing: true }),
     palette: () => openPalette(),
+    search: () => setPop({ k: 'menu', kind: 'search', q: '', idx: 0, title: t('cmd.searchMessages') }),
     // A list's esc: its filter first, the main view back to its list; else the composer. The composer's: a notice.
     back: () =>
       filter

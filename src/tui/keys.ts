@@ -130,6 +130,8 @@ export const KEYS: Binding[] = [
   { id: 'filter', ctx: ['ws'], keys: ['/'], label: 'tui.k.filter' },
   // One palette: chats, workspaces and actions; ? and the activity log are views of it.
   { id: 'palette', ctx: ['chats', 'global'], keys: ['ctrl+k'], label: 'tui.k.palette', footer: true },
+  // Every chat's messages (the palette's message group, in full).
+  { id: 'search', ctx: ['chats', 'global'], keys: ['ctrl+f'], label: 'tui.k.search', desc: 'tui.d.search' },
   // tab: between the workspaces list and the main view (the composer, or the changes' or scripts' list).
   { id: 'next', ctx: ['chats', 'global'], keys: ['tab'], label: 'tui.k.next', footer: true },
   { id: 'prev', ctx: G, keys: ['shift+tab'], label: 'tui.k.prev' },
@@ -190,6 +192,7 @@ export const SLASH: Record<string, string> = {
   devices: 'devices',
   views: 'views',
   top: 'top',
+  search: 'search',
   latest: 'bottom', // the transcript's (or the main view's) oldest loaded and newest
 }
 
@@ -301,7 +304,7 @@ export interface Mode {
   quitAt: number
 }
 export type Route = 'quit' | 'quitArm' | 'clear' | 'clearArm' | 'paste' | 'input' | 'interrupt' | 'compose' | 'verb'
-const COMPOSER_VERBS = ['tab', 'shift+tab', 'ctrl+k', 'ctrl+s', 'pageup', 'pagedown']
+const COMPOSER_VERBS = ['tab', 'shift+tab', 'ctrl+k', 'ctrl+f', 'ctrl+s', 'pageup', 'pagedown']
 export const keyOf = (c: string) => (c === ' ' ? 'space' : latin(c))
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
 // also: the list the main view shows (matches).
@@ -442,8 +445,14 @@ export const sideCols = (cols: number) => Math.min(44, Math.max(28, Math.round(c
 
 // First visible row of a list `height` rows tall that keeps `sel` in view, centred where possible.
 // A menu's selected row: by id once picked from a live list (a gone row is -1, nothing), else by index.
-export const selAt = (m: { idx: number; sel?: string }, items: { id?: string }[]) =>
-  m.sel === undefined ? m.idx : items.findIndex((x) => x.id === m.sel)
+// A menu's first row that nothing runs and every query shows (the message group's heading and notes) is not where its
+// selection starts: the first row after them is.
+export const selAt = (m: { idx: number; sel?: string }, items: { id?: string; sticky?: boolean; run?: unknown }[]) => {
+  if (m.sel !== undefined) return items.findIndex((x) => x.id === m.sel)
+  if (m.idx) return m.idx
+  const i = items.findIndex((x) => !x.sticky || !!x.run)
+  return i < 0 ? 0 : i
+}
 export const windowStart = (sel: number, count: number, height: number) =>
   Math.max(0, Math.min(sel - Math.floor(height / 2), count - height))
 

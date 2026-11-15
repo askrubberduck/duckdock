@@ -2,12 +2,13 @@
 import { createHash } from 'node:crypto'
 
 import { AGENT_TRAITS } from '../../agents.ts'
+import { snippetOf } from '../../hostd/chat-search.ts'
 import { defaultNamed } from '../../hostd/db.ts'
-import { handoffText, handoffTitle, waiting } from '../../hostd/handoff.ts'
+import { handoffText, handoffTitle, liveEvents, waiting } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asSessionId } from '../../ids.ts'
-import { ACTIVITY, cleanName, midTurn, REPLY, saidOf, settled } from '../../protocol.ts'
-import type { AgentEvent, ImageMime, ImageRef, Session, SessionEvent } from '../../protocol.ts'
+import { ACTIVITY, cleanName, midTurn, REPLY, saidOf, SEARCH_BEST, SEARCH_PAGE, settled } from '../../protocol.ts'
+import type { AgentEvent, ImageMime, ImageRef, MessageHit, Session, SessionEvent } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
   demoPlays,
@@ -631,6 +632,32 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       find(host, p.session)
       const evs = (log.get(p.session) ?? []).filter((e) => e.seq > p.since && (p.before == null || e.seq < p.before))
       return p.limit ? evs.slice(-p.limit) : evs
+    },
+    // hostd's (chat-search.ts): the same messages and order; every word as a substring.
+    'session.search': (host, p) => {
+      const ws = p.q.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []
+      const hits = (hosts.find((h) => h.name === host)?.sessions ?? []).flatMap((s) =>
+        liveEvents(log.get(s.id) ?? []).flatMap((e): MessageHit[] => {
+          if (!((e.type === 'user' && !e.relay) || (e.type === 'assistant_text' && !e.parent))) return []
+          const low = e.text.toLowerCase()
+          if (!ws.length || !ws.every((w) => low.includes(w))) return []
+          return [
+            {
+              session: s.id,
+              seq: e.seq,
+              ts: e.ts,
+              role: e.type === 'user' ? 'user' : 'agent',
+              snippet: snippetOf(e.text, p.q),
+            },
+          ]
+        }),
+      )
+      const down = (a: MessageHit, b: MessageHit) =>
+        b.ts - a.ts || (b.session > a.session ? 1 : b.session < a.session ? -1 : 0) || b.seq - a.seq
+      const below = (h: MessageHit) => !p.after || down(h, { ...p.after, role: 'user', snippet: '' }) > 0
+      return p.mode === 'best'
+        ? { hits: hits.sort(down).slice(0, SEARCH_BEST), total: hits.length }
+        : { hits: hits.sort(down).filter(below).slice(0, SEARCH_PAGE), total: hits.length }
     },
     'session.release': (host, p) => {
       const { s } = find(host, p.session)

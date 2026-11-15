@@ -42,6 +42,7 @@ export type Client = ReturnType<typeof createWsClient>
 
 export type Overlay =
   | { k: 'palette'; q: string }
+  | { k: 'search'; q: string } // every message hit (palette.tsx AllMatches); esc goes back to the palette
   | { k: 'keys' }
   | { k: 'notices' } // recent notices, newest first
   | { k: 'confirm'; text: string; act: () => Promise<unknown>; label?: string; danger?: false }

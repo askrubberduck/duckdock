@@ -405,6 +405,7 @@ export interface PickItem {
   keywords?: string
   disabled?: boolean
   extra?: ReactNode
+  sub?: ReactNode // a second line under the label (a message hit's snippet)
 }
 
 // Matched characters of s (the fuzzy() subsequence, first fit) in bold.
@@ -512,6 +513,7 @@ export function PickList<T extends PickItem>({
               <span className="name">
                 {hl(x.label, f)}
                 {x.hint && <span className="dim small"> {x.hint}</span>}
+                {x.sub && <span className="sub small">{x.sub}</span>}
               </span>
               {x.badge && <span className="badge">{x.badge}</span>}
               {x.kbd && <kbd>{x.kbd}</kbd>}

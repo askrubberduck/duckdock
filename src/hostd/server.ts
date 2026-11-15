@@ -941,6 +941,7 @@ export async function startServer(
     'session.commands': sessions.commands,
     'session.taskOutput': sessions.taskOutput,
     'session.stopTask': sessions.stopTask,
+    'session.search': sessions.search,
     'session.events': (p, s) => {
       // The newest that fit, as they go out (redacted, fitted): redaction can make stored events larger.
       const evs = sessions.events(p, eventBytes()).map(fit)

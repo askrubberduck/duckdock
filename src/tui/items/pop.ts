@@ -50,6 +50,7 @@ export type Pop = { up?: Pop } & (
         | 'findings'
         | 'statuses'
         | 'views'
+        | 'search'
       q: string
       idx: number
       sel?: string
@@ -121,4 +122,5 @@ export type Item = {
   view?: () => unknown
   shift?: (d: -1 | 1) => unknown
   id?: string
+  sticky?: boolean // shown whatever the menu's query (a message hit: the host matched it)
 }

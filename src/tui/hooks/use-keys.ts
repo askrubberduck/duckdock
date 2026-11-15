@@ -4,7 +4,7 @@ import { type KeyEvent, type PasteEvent } from '@opentui/core'
 import { type useRenderer, useKeyboard, usePaste } from '@opentui/react'
 import { useRef, useState, useEffect } from 'react'
 
-import { canInterrupt, notify } from '../../client/store.ts'
+import { canInterrupt, notify, release, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type NavActs } from '../acts-nav.ts'
@@ -113,6 +113,9 @@ export function useKeys(m: KeysModel) {
     const c = printable(k),
       focus = focusRef.current
     if (id !== 'escape') mode.current.escAt = 0 // esc esc: two in a row, nothing between
+    // A chat opening at a search hit, its pages still loading: esc stops it there (DD-145 §8.4).
+    const tg = state.target
+    if (id === 'escape' && !popRef.current && tg && !tg.ready) return (release(tg.k), true)
     // "Other…" is modal: its field takes every key (no verb, no draft) but esc (back to the options), ^v and quitting.
     if (questing && qRef.current.other && !popRef.current) {
       if (id === 'escape') return (setQ({ other: false, typed: '', at: Date.now() }), true)

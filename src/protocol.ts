@@ -340,6 +340,26 @@ export type StopReason =
   | 'hostd'
   | 'rewound'
 
+// session.search: a chat message (a user event of the human's words, an agent's main-thread assistant_text) whose text
+// matches. snippet: about 60 characters of its text around the match, redacted, the matched words between HIT_ON and
+// HIT_OFF (never markup: the text is the agent's, untrusted). role: whose words.
+export const HIT_ON = '\u0002',
+  HIT_OFF = '\u0003'
+export interface MessageHit {
+  session: SessionId
+  seq: number
+  ts: number
+  role: 'user' | 'agent'
+  snippet: string
+}
+// best: up to 20 of the host's best (its bm25); recent: a page of up to 50, newest first (ts, then session and seq,
+// descending), the rows strictly below after. total: every match on the host.
+export type SearchMode = 'best' | 'recent'
+export type SearchCursor = Pick<MessageHit, 'ts' | 'session' | 'seq'>
+export const SEARCH_MIN = 3, // characters of a query before messages are searched
+  SEARCH_BEST = 20, // hits a host gives in best
+  SEARCH_PAGE = 50 // a recent page; one this long has more after it
+
 // omitted: what hostd left out of an event too large to send (its heavy payload: "diffstat (4.3 MB)").
 export type SessionEvent = AgentEvent & { session: SessionId; seq: number; ts: number; omitted?: string }
 // A reply: what makes a chat unread past the seq the user has seen (Session.replySeq); message: another chat's,
@@ -1970,6 +1990,9 @@ export interface Methods {
   // as live ones are). Seqs are contiguous, so a first seq above since+1 means older ones exist. before: only
   // seq < before, for loading older pages; the caller is not (re)subscribed then.
   'session.events': [ParamsOf['session.events'], SessionEvent[]]
+  // The chats' messages matching q (FTS5 over the host's every chat, archived ones too; rewound-away ones left out).
+  // q's words must all match, the last as a prefix too. See MessageHit, SearchMode.
+  'session.search': [ParamsOf['session.search'], { hits: MessageHit[]; total: number }]
   // The heavy fields of event seq (what an event too large to send leaves out, see `omitted`), in full and redacted,
   // as text in a file on the host (its tmp, wiped at hostd start) for a pager there: the bytes never leave the host.
   'session.dump': [ParamsOf['session.dump'], { path: string }]
