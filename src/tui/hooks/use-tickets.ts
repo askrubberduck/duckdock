@@ -25,7 +25,7 @@ import { type ChatForm } from './use-form.tsx'
 import { type Links } from './use-links.ts'
 import { type Nav } from './use-nav.ts'
 
-type TicketsModel = Pick<Nav, 'focusOn' | 'opener' | 'pickWs' | 'pop' | 'popRef' | 'setPop' | 'setWsPick' | 'tabTo'>
+type TicketsModel = Pick<Nav, 'focusOn' | 'later' | 'pickWs' | 'pop' | 'popRef' | 'setPop' | 'setWsPick' | 'tabTo'>
   & Pick<Links, 'openLink'>
   & Pick<Away, 'suspended'>
   & Pick<ChatForm, 'openForm'> & { call: Client['call']; client: Client; tickets: Tickets }
@@ -37,7 +37,7 @@ export function useTickets(m: TicketsModel) {
     focusOn,
     openForm,
     openLink,
-    opener,
+    later,
     pickWs,
     pop,
     popRef,
@@ -61,14 +61,13 @@ export function useTickets(m: TicketsModel) {
       ),
     ).then((ls) => ls.filter((x) => x !== null))
   const roundsOf = (lists: Lists, k: string) => roundsFor(lists, k, (h, p) => call(h, 'factory.reviews', p))
-  // Under the popup open now, or the menu whose row asked for it (closed by now); again: in its own place (keep).
+  // Under the menu whose row asked for it (closed by now), or the popup open now; again: in its own place (keep).
   async function showTicket(k: string, origin?: string, start?: () => unknown, line?: Line, keep?: { up?: Pop }) {
-    const was = popRef.current,
-      up = keep ? keep.up : (was ?? opener.current ?? undefined)
+    const l = later(),
+      up = keep ? keep.up : l.up
     const [v, lists] = await Promise.all([tickets.view(k, origin), factoryLists()])
     const reviews = await roundsOf(lists, k)
-    if (popRef.current !== was) return // another popup since
-    setPop(
+    l.open(
       lanePop(
         { k, origin, start, up, v, lists, at: Date.now(), line, reviews },
         { showTicket, toLine, editTicket, saveLinks, roundsOf, openLink, tabTo, setPop, call, run, popRef, tickets },
@@ -78,9 +77,8 @@ export function useTickets(m: TicketsModel) {
   // f on a ticket: the readiness card (factory.ready), the app's as markdown; p puts the ready ones on the line by key
   // alone, none ready: no p.
   async function toLine(line: Line, k: string) {
-    const up = popRef.current ?? undefined,
+    const { up, open } = later(),
       r = await call(line.host, 'factory.ready', { project: line.project, key: k })
-    if (popRef.current !== (up ?? null)) return
     const ready = r.rows.filter((x) => x.ready),
       put = async () => {
         const unready: string[] = [] // left at the gate by a fact only enqueue checks (a blocker cycle)
@@ -94,7 +92,7 @@ export function useTickets(m: TicketsModel) {
             : `✓ ${ready.map((x) => x.key).join(', ')} · ${t('factory.state.queued')}`,
         )
       }
-    setPop({
+    open({
       k: 'choose',
       at: Date.now(),
       up,

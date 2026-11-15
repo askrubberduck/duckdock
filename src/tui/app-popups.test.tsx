@@ -28,6 +28,17 @@ test('popups stack: palette → host shows its path, esc goes back with the quer
   h.later(1100) // not an esc esc (ESC_AGAIN)
   await h.keys('Escape')
   await h.until('closed', (s) => !s.includes('chats · workspaces · actions') && s.includes('› message (enter to send)'))
+  // A row's popup that opens after a load (the login's ask) nests under the host popup: esc goes back one.
+  await toHost()
+  await h.keys('Enter')
+  await h.until('the login ask under the host popup', (s) => s.includes('where should its page open?'))
+  await h.keys('Escape')
+  await h.until('the host popup again', (s) => s.includes('palette › host · local') && /│› log in claude\s/.test(s))
+  h.later(1100)
+  await h.keys('Escape')
+  await h.until('the palette again', (s) => s.includes('chats · workspaces · actions') && !s.includes('host · local'))
+  await h.keys('Escape', 'Escape')
+  await h.until('closed again', (s) => !s.includes('chats · workspaces · actions'))
   await toHost()
   await h.keys('Escape', 'Escape')
   await h.until(
