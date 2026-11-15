@@ -145,7 +145,7 @@ const VERDICT_TOOL = {
 const PROPOSE_TOOL = {
   name: 'factory_propose',
   description:
-    "Propose a separate task you found and should not do now (a refactor this fix needs, say): it waits for a human's go in the factory gate and never runs on its own word. Up to 3 per run. Then carry on with your own task.",
+    "Propose a separate task you found and should not do now (a refactor this fix needs, say): it waits for a human's go in the factory gate and never runs on its own word. Up to the project's [factory] proposals (3 unless set) per run. Then carry on with your own task.",
   args: PARAMS['factory.propose'].omit(noToken),
 } as const
 // Only in a builder chat of a document kind (DUCKDOCK_MCP_DOC): its result, as factory.result.

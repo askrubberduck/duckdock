@@ -310,6 +310,18 @@ test('a proposal is one write: a failed log row leaves no item, so the run still
   expect((await list()).items.filter((i) => i.state === 'proposed').length).toBe(3)
 }, 30_000)
 
+test('a run proposes up to [factory] proposals tasks; the next one is refused naming the limit', async () => {
+  const { propose } = await builder({ proposals: 4 })
+  for (const x of ['a', 'b', 'c', 'd']) await propose(x)
+  await expect(propose('e')).rejects.toThrow('this run has proposed 4 tasks already ([factory] proposals = 4)')
+}, 30_000)
+
+test('proposals = 0 refuses factory_propose', async () => {
+  const { propose, list } = await builder({ proposals: 0 })
+  await expect(propose('a')).rejects.toThrow('[factory] proposals = 0 in this project')
+  expect((await list()).items.filter((i) => i.state === 'proposed')).toEqual([])
+}, 30_000)
+
 test('a create cut short (a restart) is not made again: the item goes on as FP-<n>, told to check the tracker for a duplicate', async () => {
   const { c, p, propose, item, list, home } = await builder()
   await mapped(c, p)

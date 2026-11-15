@@ -241,6 +241,7 @@ const factorySettings = table({
   weekUsd: rule<number | false>('a number, 0 or more', (v) => v === false || (isNum(v) && v >= 0)),
   heldDays: count,
   wip: count,
+  proposals: count, // a builder run's factory_propose calls at most; 0 refuses them
   maxTurns: turns,
   maxUsd: limitUsd,
   classes: z.record(

@@ -53,3 +53,9 @@ test('strict: the first issue, as <at> must be <what>', () => {
   )
   expect(strict({ factory: { reviewer: false } })).toThrow('unknown setting host.factory.reviewer') // DD-104: the pool's
 })
+
+test('[factory] proposals takes a count; a negative one is refused', () => {
+  expect(lenient({ factory: { proposals: 6 } }).settings).toEqual({ factory: { proposals: 6 } })
+  expect(lenient({ factory: { proposals: 0 } }).settings).toEqual({ factory: { proposals: 0 } })
+  expect(strict({ factory: { proposals: -1 } })).toThrow('host.factory.proposals must be a whole number, 0 or more')
+})

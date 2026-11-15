@@ -59,6 +59,7 @@ command = "bun run desktop:build"
 # The line runs duckdock's own tickets. One item at a time: the suite shares this machine.
 [factory]
 wip = 1
+proposals = 6
 maxTurns = 40
 maxUsd = 5
 # Autopass (TypeSafe, rules) has no week cap.
