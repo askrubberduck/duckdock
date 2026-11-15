@@ -95,7 +95,7 @@ export function createMcpRelay<S>(o: {
       // One answer for a name that is not this chat's and one no host runs now: no other project's name shows.
       const none = new Error(`MCP server ${p.server} is not available to this chat now`)
       if (!origin) throw none
-      if (o.run.serves(p.server, origin)) return o.run.call(p.server, p.method, p.params, origin)
+      const local = () => o.run.serves(p.server, origin)
       const ms = mcpLimits.startMs + mcpLimits.callMs + mcpLimits.backMs // the runner's start and call, then the way back
       if (p.method === 'tools/call') {
         for (const [k, c] of calls) if (!o.who(c.token)) calls.delete(k) // its chat's token gone
@@ -103,6 +103,8 @@ export function createMcpRelay<S>(o: {
         const k = `${p.token}\0${p.server}\0${hash}`
         let c = calls.get(k)
         if (c?.lost) throw new HostError('unknown', `MCP server ${p.server}: its host closed before this call's answer`)
+        // open: it waits for that one's answer, wherever this host's own server is now
+        if (!c && local()) return o.run.call(p.server, p.method, p.params, origin)
         if (!c) {
           const to = offerer(p.server, origin, new Set())
           if (to === undefined) throw none
@@ -134,6 +136,7 @@ export function createMcpRelay<S>(o: {
           if (call.settled && !call.lost && calls.get(k) === call) calls.delete(k) // answered: the next one runs again
         })
       }
+      if (local()) return o.run.call(p.server, p.method, p.params, origin)
       const ask = (tried: Set<S>): Promise<unknown> => {
         const to = offerer(p.server, origin, tried)
         if (to === undefined) return Promise.reject(none)

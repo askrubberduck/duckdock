@@ -121,8 +121,13 @@ test("an offered server runs where it was offered (a hub's via connection), not 
 function unit() {
   const asked: { to: string; id: string; method: string }[] = []
   let live = true // the chat's token
+  const here = { serves: false, calls: 0 } // this host's own server of the name, and the calls it ran
   const r = createMcpRelay<string>({
-    run: { servers: () => [], serves: () => false } as unknown as McpRunner,
+    run: {
+      servers: () => [],
+      serves: () => here.serves,
+      call: async () => ({ here: ++here.calls }),
+    } as unknown as McpRunner,
     who: (t) => (live && t === 'tok' ? asSessionId('s1') : undefined),
     origin: () => 'https://github.com/acme/app',
     allowed: () => true,
@@ -131,7 +136,7 @@ function unit() {
   for (const s of ['app', 'panel']) r.offer({ servers: [{ name: 'far', repos: ['https://github.com/acme/app'] }] }, s)
   const relay = (method: 'tools/list' | 'tools/call', x = 1) =>
     r.relay({ token: 'tok', server: 'far', method, params: { name: 'echo', arguments: { x } } })
-  return { r, asked, relay, end: () => (live = false) }
+  return { r, asked, relay, here, end: () => (live = false) }
 }
 // mcpLimits at a few ms for fn
 async function quick(fn: () => Promise<void>) {
@@ -162,12 +167,15 @@ test('a silent offerer: tools/list goes to the next one; tools/call ends unknown
 
 test("the same tools/call after unknown makes no second server call: it gets the first one's late answer", () =>
   quick(async () => {
-    const { r, asked, relay } = unit()
+    const { r, asked, relay, here } = unit()
     expect(isKind(await relay('tools/call').catch((x) => x), 'unknown')).toBe(true)
+    here.serves = true // this host's own server now: the open call still waits for its first answer
     const again = relay('tools/call')
     r.answer({ id: asked[0]!.id, result: { content: [] } }, 'panel') // the first one's, late
     expect(await again).toEqual({ content: [] })
     expect(asked).toHaveLength(1)
+    expect(here.calls).toBe(0)
+    here.serves = false
     // answered: the same call asked again runs again; a late answer with no one waiting goes to the next one
     expect(isKind(await relay('tools/call').catch((x) => x), 'unknown')).toBe(true)
     expect(asked).toHaveLength(2)
@@ -177,11 +185,15 @@ test("the same tools/call after unknown makes no second server call: it gets the
   }))
 
 test("the same tools/call after its offerer closed unanswered is refused unknown for the chat's token; other args run", async () => {
-  const { r, asked, relay, end } = unit()
+  const { r, asked, relay, here, end } = unit()
   const first = relay('tools/call')
   r.closed('panel')
   expect(isKind(await first.catch((x) => x), 'unknown')).toBe(true)
   expect(isKind(await relay('tools/call').catch((x) => x), 'unknown')).toBe(true)
+  here.serves = true // nor on this host's own server
+  expect(isKind(await relay('tools/call').catch((x) => x), 'unknown')).toBe(true)
+  expect(here.calls).toBe(0)
+  here.serves = false
   expect(asked).toHaveLength(1)
   const other = relay('tools/call', 2)
   expect(asked.map((a) => a.to)).toEqual(['panel', 'app'])
