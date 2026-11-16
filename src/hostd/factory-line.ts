@@ -404,6 +404,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
         const again = store.startedRun(r)
         if (!again && !FP.test(r.key) && !(await mods().fresh(r))) return // its retries and resumes keep the text it read
+        if (must(r.project, r.key).state !== 'queued') return // moved meanwhile (a hub's release refused busy is the guard; this, the belt)
         move(r, 'working', whyOf(r.why)?.code === 'interrupted' ? because('interrupted', {}) : null)
         if (!again) mods().ticket(r, 'started')
       }
@@ -1367,6 +1368,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     held,
     next,
     serial,
+    serving: (r: Pick<ItemRow, 'project' | 'key'>) => busy.has(`${r.project}\n${r.key}`),
     accountOf,
     dropDir,
     again,

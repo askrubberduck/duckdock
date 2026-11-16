@@ -155,22 +155,26 @@ export async function main([cmd, alias]: string[]) {
       }
       return
     }
-    // The hub (hub.ts): "local" may be one; the other hosts are its members. unhub: no longer one.
+    // The hub (hub.ts): "local" may be one; the other hosts are its members. unhub: no hub. moveHub over every host
+    // that connects in 15 s: their epochs give the move's; one off line keeps the epoch it has.
     if ((cmd === 'hub' || cmd === 'unhub') && alias && (alias === 'local' || validAlias(alias))) {
       const { createClient } = await import('./conn.ts'),
-        { setHub } = await import('./hub.ts')
+        { moveHub } = await import('./hub.ts')
       const { readTrackers } = await import('./prefs.ts')
-      const c = createClient([alias], { read: () => readTrackers() }),
-        until = Date.now() + 15_000
-      while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(100)
-      if (!c.hosts()[0]?.connected) throw new Error(`host ${alias} is not connected`)
-      const members = cmd === 'hub' ? hosts.filter((h) => h !== alias) : []
-      const failed = await setHub(c.call, alias, members)
+      const all = [...new Set([alias, ...hosts])]
+      const c = createClient(all, { read: () => readTrackers() }),
+        until = Date.now() + 15_000,
+        up = () => c.hosts().filter((h) => h.connected)
+      while (Date.now() < until && up().length < all.length) await Bun.sleep(100)
+      if (!up().some((h) => h.name === alias)) throw new Error(`host ${alias} is not connected`)
+      const failed = await moveHub(c.call, c.hosts(), cmd === 'hub' ? alias : null).then(
+        () => '',
+        (e: Error) => e.message,
+      )
       await c.trackersChanged?.() // a hub gets the tracker tokens: done before this exits
-      const set = members.filter((m) => !failed.some((f) => f.name === m))
-      console.log(cmd === 'hub' ? `${alias} is the hub of ${set.join(', ') || 'no host yet'}` : `${alias} is no hub`)
-      if (failed.length) console.error(`hub members not set up: ${failed.map((f) => f.why).join('; ')}`)
-      return process.exit(failed.length ? 1 : 0) // exit: the client's reconnect timers would keep it running
+      console.log(cmd === 'hub' ? `${alias} is the hub` : 'no hub')
+      if (failed) console.error(failed)
+      return process.exit(failed ? 1 : 0) // exit: the client's reconnect timers would keep it running
     }
     if (!alias || !validAlias(alias) || (cmd !== 'add' && cmd !== 'rm'))
       throw new Error('usage: duckdock host add|rm|hub|unhub <ssh-alias> | host ls')

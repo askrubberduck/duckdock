@@ -35,6 +35,7 @@ import {
   rerank,
   SYNCED,
   type ProjectId,
+  originKey,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import {
@@ -67,6 +68,7 @@ import {
 } from './factory-policy.ts'
 import { keysOf, said, whyOf, writesOf, type By, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
+import { tryGit } from './git.ts'
 
 export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 export const COMMENT_MAX = 30_000 // a tracker comment's characters (tickets.ts runOp)
@@ -563,6 +565,18 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     }
     return toLine(r, because('by', { by: 'the human' }), { by: 'the human' })
   }
+  // This host's hub's claim on a tracker key before its put (hub-member.ts): its epoch, which the put checks again with no
+  // await between (held), so a hub moved meanwhile refuses it; null: no hub (or no origin), no claim.
+  const claim = async (project: ProjectId, key: string, rid?: string) => {
+    const proj = db.project(project),
+      o = proj?.git && !FP.test(key) ? await tryGit(proj.path, ['remote', 'get-url', 'origin']) : null,
+      origin = o && originKey(o)
+    return origin ? cx.member.claim(origin, key, rid) : null
+  }
+  const held = (key: string, epoch: number | null) => {
+    if (epoch !== null && cx.member.epoch() !== epoch)
+      throw new HostError('hub', `this host's hub moved to epoch ${cx.member.epoch()} meanwhile: ${key} is refused`)
+  }
   const readTicket = async (project: ProjectId, k: string) =>
     (await ticketOf(project, k))
     ?? Promise.reject(
@@ -585,8 +599,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     for (const x of open) {
       const k = x.key.toUpperCase()
       try {
-        const c = await readTicket(project, k)
+        const e = await claim(project, k),
+          c = await readTicket(project, k)
         if (c.children?.length) throw new Error(`${k} is an epic itself: enqueue it on its own`)
+        held(k, e)
         items.push(put(project, k, c, p, pick))
       } catch (e) {
         skipped.push({ key: k, reason: (e as Error)?.message ?? String(e) })
@@ -917,13 +933,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   return {
     api: {
-      // Before its rid's once (server.ts): a hub's enqueue on another hub's member is refused, a retry of a rid that ran
-      // too.
-      hubCheck(p: Params<'factory.enqueue'>) {
-        const joined = db.settings('host').hub
-        if (p.hub !== undefined && p.hub !== joined)
-          throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
-      },
       async enqueue(p: Params<'factory.enqueue'>): Promise<Result<'factory.enqueue'>> {
         const proj = db.project(p.project)
         if (!proj) throw new Error(`no project ${p.project}`)
@@ -936,10 +945,11 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const queue = () => queueOf(store.queuedRanks(proj.id), (x) => x.created_at)
         // before: a queued key of this project, checked first (nothing enqueued on a wrong one)
         if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
-        const v = await readTicket(proj.id, key)
+        const e = await claim(proj.id, key, p.hub !== undefined ? p.rid : undefined),
+          v = await readTicket(proj.id, key)
         const out = v.children?.length
           ? await split(proj.id, v, p, pick)
-          : { items: [put(proj.id, key, v, p, pick)], skipped: [] }
+          : (held(key, e), { items: [put(proj.id, key, v, p, pick)], skipped: [] })
         if (before === undefined) return out
         // each one that went to the queue, in order, before it, or last (one transaction a move, as factory.rank's);
         // before checked again here, no await between (read and split awaited): gone from the queue, last, said so.
@@ -1172,12 +1182,14 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (!config(project))
           throw new Error(`factory_enqueue: project ${proj.name} has no factory settings ([factory] in its settings)`)
         const key = p.key.toUpperCase(),
+          e = await claim(project, key),
           v = await ticketOf(project, key)
         if (!v) throw new Error(`factory_enqueue: ${key} is no ticket of this repo's tracker`)
         if (v.children?.length) throw new Error(`factory_enqueue: ${key} is an epic: the human enqueues it`)
         const old = get(project, key)
         if (old)
           throw new Error(`factory_enqueue: ${key} has been on the line (${old.state}); the human enqueues it again`)
+        held(key, e)
         const r = atGate(project, key, v, 1, 'chat', `chat ${s.title}`, `from chat ${s.title}`)
         if (!regate(r, v)) autopass(r)
         const now = must(project, key)
@@ -1192,12 +1204,17 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const st = config(p.project)?.intake?.status
         return { keys: st ? await intakeKeys(p.project, st) : [] }
       },
-      // The hub's move takes a key off this line before it starts: dropped, why moved (again: as it is).
+      // The hub's move takes a key off this line before it starts: dropped, why moved (again: as it is). Its start or a
+      // judgment running now (serial): busy, the hub asks again; started: refused for good.
       release(p: Params<'factory.release'>): FactoryItem {
         const r = must(p.project, p.key.toUpperCase())
         if (r.state === 'dropped' && whyOf(r.why)?.code === 'moved') return mods().view(r)
         if (!SYNCED.includes(r.state) || store.startedRun(r))
-          throw new Error(`${r.key} is ${r.state}${store.startedRun(r) ? ', started' : ''}: only one not started moves`)
+          throw new HostError(
+            'started',
+            `${r.key} is ${r.state}${store.startedRun(r) ? ', started' : ''}: only one not started moves`,
+          )
+        if (mods().serving(r)) throw new HostError('busy', `${r.key} is starting: asked again`)
         move(r, 'dropped', because('moved', { to: p.to }))
         mods().status(r.project, r.key)
         return mods().view(must(r.project, r.key))

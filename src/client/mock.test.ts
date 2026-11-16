@@ -1,7 +1,7 @@
 import { expect, setSystemTime, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { FACTORY_KINDS, isKind, midTurn, ONCE_MS } from '../protocol.ts'
+import { FACTORY_KINDS, type HostError, isKind, midTurn, ONCE_MS } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { createMockClient, mockTickets } from './mock.ts'
 
@@ -107,27 +107,20 @@ test("DD-126: the mock's factory.list carries p1's release line as hostd's: its 
   ])
 })
 
-test("the mock refuses another hub's enqueue with kind hub, and releases a queued item as moved, as hostd does", async () => {
-  const c = createMockClient(),
-    project = asProjectId('p1')
-  await c.call('local', 'hub.join', { hub: 'new' })
-  const e = await c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'old' }).catch((x: unknown) => x)
-  expect(isKind(e, 'hub')).toBe(true)
-  await c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'new' })
-  expect(await c.call('local', 'factory.release', { project, key: 'ENG-142', to: 'm2' })).toMatchObject({
-    state: 'dropped',
-    why: { code: 'moved' },
-  })
+const m = (name: string) => ({
+  block: `Host ${name}\n  HostName ${name}.example`,
+  known: `${name}.example ssh-ed25519 AAAA`,
 })
 
 test("the mock's hub enqueue runs a rid once, as hostd's once: its answer as it was then, kind done past ONCE_MS", async () => {
   const c = createMockClient(),
     project = asProjectId('p1'),
-    put = (rid: string) => c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'h', rid })
-  await c.call('local', 'hub.join', { hub: 'h' })
+    put = (rid: string) => c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'local', epoch: 1, rid })
+  await c.call('local', 'hub.set', { members: [m('local')], epoch: 1 })
+  await c.call('local', 'settings.setLocal', { project, patch: { factory: { wip: 9 } } })
   const first = structuredClone(await put('r1'))
   expect(first).toMatchObject({ items: [{ key: 'ENG-142', state: 'queued' }] })
-  await c.call('local', 'factory.release', { project, key: 'ENG-142', to: 'm2' })
+  await c.call('local', 'factory.release', { project, key: 'ENG-142', to: 'm2', hub: 'local', epoch: 1 })
   await put('r2')
   expect(await put('r1')).toEqual(first) // not the item as it is now (dropped, then queued again)
   setSystemTime(new Date(Date.now() + ONCE_MS))
@@ -151,85 +144,92 @@ test("the mock's epic enqueue with a rid enqueues each child: the rid is the epi
   expect(await c.call('local', 'factory.enqueue', p)).toEqual(r)
 })
 
-// The mock's hub as hostd's: its members joined by hub.set, a ticket placed on one by hub-policy's rules, a queued one
-// moved (dropped as moved on its source), a started one refused.
+test("the mock refuses an older epoch's hub call with kind hub, and releases a queued item as moved, as hostd does", async () => {
+  const c = createMockClient(),
+    project = asProjectId('p1')
+  await c.call('local', 'hub.join', { hub: 'new', epoch: 2 })
+  await expect(c.call('local', 'hub.join', { hub: 'old', epoch: 1 })).rejects.toThrow('epoch 2')
+  const r = await c
+    .call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'old', epoch: 1 })
+    .catch((x: unknown) => x)
+  expect(isKind(r, 'hub')).toBe(true)
+  const q = (await c.call('local', 'factory.list', {})).items.find(
+    (x) => x.project === project && x.state === 'queued' && !x.workspace,
+  )!
+  const release = { project, key: q.key, to: 'm2', hub: 'new', epoch: 2 }
+  expect(
+    isKind(await c.call('local', 'factory.release', { ...release, epoch: 1 }).catch((x: unknown) => x), 'hub'),
+  ).toBe(true)
+  expect(await c.call('local', 'factory.release', release)).toMatchObject({ state: 'dropped', why: { code: 'moved' } })
+})
+
+// The mock's hub as hostd's: its members joined by hub.set in its epoch, a ticket placed on one by hub-policy's rules,
+// held there; a held one moved (dropped as moved on its source).
 test("the mock's hub places a ticket on one member and moves a queued one, as hostd's does", async () => {
   const c = createMockClient(),
-    origin = 'github.com/me/demo',
-    m = (name: string) => ({
-      block: `Host ${name}\n  HostName ${name}.example`,
-      known: `${name}.example ssh-ed25519 AAAA`,
-    })
+    origin = 'github.com/me/demo'
   await c.call('server-1', 'settings.setLocal', { project: asProjectId('p5'), patch: { factory: { wip: 3 } } })
-  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')] })
-  expect((await c.call('server-1', 'factory.room', {})).hub).toBe('local')
+  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')], epoch: 1 })
+  expect((await c.call('server-1', 'factory.room', {})).hub).toEqual({ name: 'local', epoch: 1 })
   const placed = await c.call('local', 'hub.enqueue', { origin, key: 'API-88' })
-  expect(placed).toMatchObject({ host: 'server-1', state: 'placed' }) // local's demo: wip 1, its line busy
-  await expect(c.call('local', 'hub.enqueue', { origin, key: 'API-88' })).rejects.toThrow(
-    'API-88 is placed on server-1',
-  )
+  expect(placed).toMatchObject({ host: 'server-1', state: 'held' }) // local's demo: wip 1, its line busy
+  const e = await c.call('local', 'hub.enqueue', { origin, key: 'API-88' }).catch((x: unknown) => x)
+  expect([isKind(e, 'claimed'), (e as HostError).host]).toEqual([true, 'server-1'])
   const item = async (host: string) => (await c.call(host, 'factory.list', {})).items.find((i) => i.key === 'API-88')
   expect((await item('server-1'))?.state).toBe('queued')
+  // a member's own enqueue of a key the hub gave another: refused, kind claimed
+  const own = await c
+    .call('local', 'factory.enqueue', { project: asProjectId('p1'), key: 'API-88' })
+    .catch((x: unknown) => x)
+  expect(isKind(own, 'claimed')).toBe(true)
   await c.call('local', 'settings.setLocal', { project: asProjectId('p1'), patch: { factory: { wip: 9 } } })
   expect(await c.call('local', 'hub.move', { origin, key: 'API-88', to: 'local' })).toMatchObject({
     host: 'local',
-    state: 'placed',
+    state: 'held',
   })
   expect((await item('server-1'))?.why?.code).toBe('moved')
   expect((await item('local'))?.state).toBe('queued')
-  expect((await c.call('local', 'hub.lines', {})).conflicts).toEqual([])
 })
 
-// Its tick, as hostd's: a member's intake ticket taken in and placed; a claim pending (its member halted) placed once
-// it can be.
-test("the mock's hub tick places the members' intake and its pending claims", async () => {
+// Its tick, as hostd's: a member's intake ticket taken in and placed; a free claim (its member halted) placed once it
+// can be.
+test("the mock's hub tick places the members' intake and its free claims", async () => {
   const c = createMockClient(),
     origin = 'github.com/me/demo',
-    p5 = asProjectId('p5'),
-    m = (name: string) => ({
-      block: `Host ${name}\n  HostName ${name}.example`,
-      known: `${name}.example ssh-ed25519 AAAA`,
-    })
+    p5 = asProjectId('p5')
   await c.call('server-1', 'settings.setLocal', {
     project: p5,
     patch: { factory: { wip: 3, intake: { status: 'Todo' } } },
   })
   await c.call('local', 'factory.halt', { project: asProjectId('p1'), on: true })
   await c.call('local', 'factory.halt', { project: p5, on: true })
-  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')] })
-  expect(await c.call('local', 'hub.enqueue', { origin, key: 'API-88' })).toMatchObject({ state: 'pending' })
+  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')], epoch: 1 })
+  expect(await c.call('local', 'hub.enqueue', { origin, key: 'API-88' })).toMatchObject({ state: 'free' })
   await c.call('local', 'factory.halt', { project: p5, on: false })
   const on = async (key: string) =>
     (await c.call('server-1', 'factory.list', {})).items.some((i) => i.key === key) || null
   await until(() => on('API-88'), 5000, 'API-88 placed by the tick')
   await until(() => on('ENG-151'), 5000, 'the intake ticket ENG-151 placed by the tick')
-  expect((await c.call('local', 'hub.lines', {})).claims.map((x) => `${x.key} ${x.host} ${x.state}`)).toEqual([
-    'API-88 server-1 placed',
-    'ENG-151 server-1 placed',
-  ])
+  expect(
+    (await c.call('local', 'hub.lines', {})).claims
+      .filter((x) => x.key === 'API-88' || x.key === 'ENG-151')
+      .map((x) => `${x.key} ${x.host} ${x.state}`),
+  ).toEqual(['API-88 server-1 held', 'ENG-151 server-1 held'])
 }, 15_000)
 
-// The policy's inputs as hostd gives them: the host's wip cap counts, and a member off line keeps its projects (the
-// hub waits for it).
-test("the mock's hub counts the host's wip cap and waits for a member off line", async () => {
+// The policy's inputs as hostd gives them: the host's wip cap counts, and a member off line is no candidate.
+test("the mock's hub counts the host's wip cap and places nothing on a member off line", async () => {
   const c = createMockClient(),
-    origin = 'github.com/me/demo',
-    m = (name: string) => ({
-      block: `Host ${name}\n  HostName ${name}.example`,
-      known: `${name}.example ssh-ed25519 AAAA`,
-    })
+    origin = 'github.com/me/demo'
   await c.call('server-1', 'settings.setLocal', { project: asProjectId('p5'), patch: { factory: { wip: 3 } } })
   await c.call('server-1', 'settings.setHost', { patch: { factory: { wip: 0 } } })
   expect((await c.call('server-1', 'factory.room', {})).wip).toBe(0)
-  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')] })
-  await c.call('local', 'hub.lines', {}) // its rooms read once
+  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')], epoch: 1 })
+  await c.call('local', 'hub.lines', {}) // its rooms read once: the origin active
   const s1 = c.hosts().find((h) => h.name === 'server-1')!
   s1.connected = false
   try {
-    expect(await c.call('local', 'hub.enqueue', { origin, key: 'API-88' })).toMatchObject({
-      state: 'pending',
-      why: 'waits for server-1, off line',
-    })
+    expect((await c.call('local', 'hub.enqueue', { origin, key: 'API-88' })).host).toBeNull()
   } finally {
     s1.connected = true
   }
@@ -237,88 +237,57 @@ test("the mock's hub counts the host's wip cap and waits for a member off line",
   expect(again.host).not.toBe('server-1') // its cap: no free place
 })
 
-test("the mock's hub waits for a member off line since before its first report", async () => {
-  const c = createMockClient(),
-    m = (name: string) => ({
-      block: `Host ${name}\n  HostName ${name}.example`,
-      known: `${name}.example ssh-ed25519 AAAA`,
-    })
-  const s1 = c.hosts().find((h) => h.name === 'server-1')!
-  s1.connected = false
-  try {
-    await c.call('local', 'hub.set', { members: [m('local'), m('server-1')] })
-    expect(await c.call('local', 'hub.enqueue', { origin: 'github.com/me/demo', key: 'API-88' })).toMatchObject({
-      state: 'pending',
-      why: "waits for server-1's first report",
-    })
-  } finally {
-    s1.connected = true
+// A member that never reported holds back every origin: the hub decides nothing till it joins.
+test("the mock's hub activates no origin while a member never reported, off line or unreachable", async () => {
+  for (const gone of ['server-1', 'gone']) {
+    const c = createMockClient(),
+      s1 = c.hosts().find((h) => h.name === 'server-1')!
+    s1.connected = gone !== 'server-1'
+    try {
+      await c.call('local', 'hub.set', { members: [m('local'), m(gone)], epoch: 1 })
+      const e = await c.call('local', 'hub.enqueue', { origin: 'github.com/me/demo', key: 'API-88' }).catch((x) => x)
+      expect(isKind(e, 'hub')).toBe(true)
+      expect((await c.call('local', 'hub.lines', {})).active).toEqual([])
+    } finally {
+      s1.connected = true
+    }
   }
-})
-
-test("the mock's hub waits for a member it cannot reach at all, as hostd's for one never connected", async () => {
-  const c = createMockClient(),
-    m = (name: string) => ({
-      block: `Host ${name}\n  HostName ${name}.example`,
-      known: `${name}.example ssh-ed25519 AAAA`,
-    })
-  await c.call('local', 'hub.set', { members: [m('local'), m('gone')] })
-  expect(await c.call('local', 'hub.enqueue', { origin: 'github.com/me/demo', key: 'API-88' })).toMatchObject({
-    state: 'pending',
-    why: "waits for gone's first report",
-  })
-  expect((await c.call('local', 'hub.lines', {})).rooms.map((r) => `${r.host} ${r.online}`)).toEqual([
-    'local true',
-    'gone false',
-  ])
 })
 
 test("the mock refuses to release an item queued again after it started, as hostd's startedRun does", async () => {
   const c = createMockClient(),
     i = (await c.call('local', 'factory.list', {})).items.find((x) => x.state === 'waiting-human' && x.workspace)!
   await c.call('local', 'factory.resolve', { project: i.project, key: i.key, to: 'queued' })
-  await expect(c.call('local', 'factory.release', { project: i.project, key: i.key, to: 'server-1' })).rejects.toThrow(
-    'queued, started: only one not started moves',
-  )
+  await c.call('local', 'hub.join', { hub: 'h', epoch: 1 })
+  const e = await c
+    .call('local', 'factory.release', { project: i.project, key: i.key, to: 'server-1', hub: 'h', epoch: 1 })
+    .catch((x: unknown) => x)
+  expect([isKind(e, 'started'), (e as Error).message]).toEqual([true, expect.stringContaining('queued, started')])
 })
 
-test("the mock runs a hub's rid once, as hostd's once, and its hub sends one with each placing", async () => {
+test("the mock runs a hub's rid once, as hostd's once, and refuses it in a later epoch", async () => {
   const c = createMockClient(),
     project = asProjectId('p1')
-  await c.call('local', 'hub.join', { hub: 'h' })
-  const p = { project, key: 'API-88', hub: 'h', rid: 'r1' }
+  await c.call('local', 'hub.set', { members: [m('local')], epoch: 1 })
+  await c.call('local', 'settings.setLocal', { project, patch: { factory: { wip: 9 } } })
+  const p = { project, key: 'API-88', hub: 'local', epoch: 1, rid: 'r1' }
   const first = (await c.call('local', 'factory.enqueue', p)).items[0]!
   expect((await c.call('local', 'factory.enqueue', p)).items[0]).toMatchObject({ key: first.key, run: first.run })
-  await c.call('local', 'hub.leave', { hub: 'h' })
-  await c.call('local', 'hub.join', { hub: 'h2' }) // the move: h lets it go first
+  await c.call('local', 'hub.join', { hub: 'h2', epoch: 2 }) // the hub moved
   expect(isKind(await c.call('local', 'factory.enqueue', p).catch((x: unknown) => x), 'hub')).toBe(true) // the hub first
-  const m = (name: string) => ({
-    block: `Host ${name}\n  HostName ${name}.example`,
-    known: `${name}.example ssh-ed25519 AAAA`,
-  })
-  await c.call('local', 'hub.leave', { hub: 'h2' }) // free again: hub.set's join takes it
-  await c.call('local', 'hub.set', { members: [m('local')] })
-  await c.call('local', 'settings.setLocal', { project, patch: { factory: { wip: 9 } } })
-  expect((await c.call('local', 'hub.enqueue', { origin: 'github.com/me/demo', key: 'ENG-151' })).rid).toEqual(
-    expect.any(String),
-  )
 })
 
 test("the mock's hub.set: a dropped member off line gets its hub.leave once it is back, as hostd's", async () => {
-  const c = createMockClient(),
-    m = (name: string) => ({
-      block: `Host ${name}\n  HostName ${name}.example`,
-      known: `${name}.example ssh-ed25519 AAAA`,
-    })
-  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')] })
+  const c = createMockClient()
+  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')], epoch: 1 })
   const s1 = c.hosts().find((h) => h.name === 'server-1')!
   s1.connected = false
   try {
-    await c.call('local', 'hub.set', { members: [m('local')] })
+    await c.call('local', 'hub.set', { members: [m('local')], epoch: 1 })
   } finally {
     s1.connected = true
   }
-  expect((await c.call('server-1', 'factory.room', {})).hub).toBe('local') // off line: nothing reached it yet
+  expect((await c.call('server-1', 'factory.room', {})).hub).toEqual({ name: 'local', epoch: 1 }) // off line: nothing reached it yet
   await c.call('local', 'hub.lines', {}) // the hub's next look: it is back
   expect((await c.call('server-1', 'factory.room', {})).hub).toBeNull()
 })

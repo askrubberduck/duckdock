@@ -1,9 +1,9 @@
 // Where a hub puts a ticket of an origin (hub-line.ts): a pure choice over its members' rooms (protocol.ts FactoryRoom).
-import type { FactoryRoom, RoomProject } from '../protocol.ts'
+import type { FactoryRoom, HubClaim, RoomProject } from '../protocol.ts'
 
 export const FRESH_MS = 60_000 // a room older than this is a member off line
 
-// A member's room as the hub holds it: connected, at: when its report came; mine: it joined this hub.
+// A member's room as the hub holds it: connected, at: when its report came; mine: it joined this hub in its epoch.
 export type Room = FactoryRoom & { host: string; connected: boolean; at: number; mine: boolean }
 
 export const online = (r: Room, now: number) => r.connected && now - r.at <= FRESH_MS
@@ -12,7 +12,7 @@ export const unknownRoom = (host: string): Room => ({
   host,
   connected: false,
   at: 0,
-  mine: true,
+  mine: false,
   hub: null,
   wip: null,
   held: 0,
@@ -24,7 +24,8 @@ export const unknownRoom = (host: string): Room => ({
 // The member's project of origin it can take a ticket of now, with its free places, else why not.
 export function fit(r: Room, origin: string, now: number): { p: RoomProject; free: number } | { why: string } {
   if (!online(r, now)) return { why: `${r.host} is off line` }
-  if (!r.mine) return { why: `${r.host} has joined another hub (${r.hub})` }
+  if (!r.mine)
+    return { why: `${r.host} has not joined this hub's epoch (${r.hub ? `${r.hub.name}, ${r.hub.epoch}` : 'no hub'})` }
   const p = r.projects.find((x) => x.origin === origin)
   if (!p || !p.factory) return { why: `${r.host} has no [factory] project of ${origin}` }
   if (p.halted) return { why: `${r.host}'s line is halted` }
@@ -40,17 +41,35 @@ export function fit(r: Room, origin: string, now: number): { p: RoomProject; fre
 export const holders = (rooms: Room[], origin: string, key: string) =>
   rooms.filter((r) => r.projects.some((p) => p.origin === origin && p.keys.includes(key))).map((r) => r.host)
 
-// The member to place key on: none while the key is on any member's line, or a member with origin's project is off
-// line, or a member never reported (it may have it: wait); else the most free places, then the fewest queued, then
-// the name.
-export function place(rooms: Room[], origin: string, key: string, now: number): { host: string } | { why: string } {
+// Whether origin can be active in the hub's epoch now: every member that may have its keys joined in it (its last room
+// is the epoch's), one that never reported may have any origin's; one off line holds back only its own origins. The
+// first member that holds it back, else null.
+export const holdsBack = (rooms: Room[], origin: string) =>
+  rooms.find((r) => r.at === 0 || (!r.mine && r.projects.some((p) => p.origin === origin)))?.host ?? null
+
+// The member to place key on: none while origin is not active in the hub's epoch, or the key is on any member's line;
+// else, among the members with a fresh room (fit), the most free places, then the fewest queued, then the name.
+export function place(
+  rooms: Room[],
+  origin: string,
+  key: string,
+  now: number,
+  active: ReadonlySet<string>,
+): { host: string } | { why: string } {
+  if (!active.has(origin)) return { why: `${origin} is not active in this epoch yet` }
   const on = holders(rooms, origin, key)
   if (on.length) return { why: `on ${on.join(', ')}'s line` }
-  const unknown = rooms.find((r) => r.at === 0)
-  if (unknown) return { why: `waits for ${unknown.host}'s first report` }
-  const off = rooms.find((r) => !online(r, now) && r.projects.some((p) => p.origin === origin))
-  if (off) return { why: `waits for ${off.host}, off line` }
   const fits = rooms.flatMap((r) => ((f) => ('p' in f ? [{ r, ...f }] : []))(fit(r, origin, now)))
   fits.sort((a, b) => b.free - a.free || a.r.queued - b.r.queued || a.r.host.localeCompare(b.r.host))
   return fits[0] ? { host: fits[0].r.host } : { why: 'no member has a free place for it' }
+}
+
+// A claim ask of host on a key (hub.ask), by the key's claim in the epoch (none: free): granted, or refused with the
+// holder(s). held: its host's alone; releasing: no one's till its source answers; moving: its target's alone;
+// conflict: no one's till hub.resolve.
+export function claimFor(c: Pick<HubClaim, 'state' | 'host' | 'hosts' | 'from' | 'to'> | null, host: string) {
+  if (!c || c.state === 'free') return { grant: true as const }
+  const holder =
+    c.state === 'held' ? c.host! : c.state === 'releasing' ? c.from! : c.state === 'moving' ? c.to! : c.hosts.join(', ')
+  return (c.state === 'held' || c.state === 'moving') && holder === host ? { grant: true as const } : { holder }
 }

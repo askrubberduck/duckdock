@@ -27,6 +27,7 @@ import {
   reviewerNames,
   RUNNING,
   SYNCED,
+  HostError,
   originKey,
 } from '../../protocol.ts'
 import type {
@@ -633,6 +634,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }
     },
     'factory.enqueue': (host, p) => {
+      const joined = mods().hostOf(host)?.hub
       if (!cx.call(host, 'settings.get', { project: p.project }).effective.factory)
         throw new Error('this project has no factory settings')
       // before: hostd's, a queued key of this project checked first; each one queued goes before it (rerank)
@@ -678,6 +680,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           }
         return { items, skipped, ...(notes.length && { notes }) }
       }
+      // hostd's claim before the put (factory-gate.ts claim): a member with a hub asks it
+      const origin = ((o) => o && originKey(o))(cx.proj(host, p.project).origin)
+      if (joined?.name && origin)
+        mods().hubAsk(host, joined.epoch, joined.name, origin, p.key.toUpperCase(), p.hub !== undefined)
       const old = fItems.find((i) => i.project === p.project && i.key === p.key)
       // at the gate: the human's go (hostd's put, gated)
       if (old && GATE.includes(old.state)) return (fMove(old, 'queued', HUMAN, 'the human'), place(old))
@@ -740,7 +746,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         ]
       })
       return {
-        hub: mods().hostOf(host)?.hub ?? null,
+        hub: ((h) => (h?.name ? { name: h.name, epoch: h.epoch } : null))(mods().hostOf(host)?.hub),
         wip: mods().hostOf(host)?.factory?.wip ?? null,
         held: Object.values(held).reduce((a, b) => a + b, 0),
         queued: projects.reduce((a, x) => a + x.queued, 0),
@@ -760,7 +766,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           : [],
       }
     },
-    'factory.release': (_, p) => {
+    'factory.release': (host, p) => {
       const i = fItems.find((x) => x.project === p.project && x.key === p.key.toUpperCase())
       if (!i) throw new Error(`no factory item ${p.key}`)
       if (i.state === 'dropped' && i.why?.code === 'moved') return i
@@ -770,7 +776,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         !!i.workspace
         || fLog.some((l) => l.project === i.project && l.key === i.key && l.run === i.run && l.to === 'working')
       if (!SYNCED.includes(i.state) || started)
-        throw new Error(`${i.key} is ${i.state}${started ? ', started' : ''}: only one not started moves`)
+        throw new HostError(
+          'started',
+          `${i.key} is ${i.state}${started ? ', started' : ''}: only one not started moves`,
+        )
       fMove(i, 'dropped', because('moved', { to: p.to }))
       return i
     },

@@ -2458,6 +2458,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.outside': '{how} в трекере',
   'factory.why.moved': 'хаб перенёс на {to}',
   'factory.elsewhere': '{key} уже на хосте {host}',
+  'factory.claimed': '{key} закреплён за хостом {host}: так решил хаб',
   'factory.why.split': 'разбит на {keys}',
   'factory.why.splitSkipped': 'разбит на {keys}; не поставлены: {skipped}',
   'factory.why.deferred': 'отложен — {by}',

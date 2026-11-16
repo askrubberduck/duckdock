@@ -86,7 +86,11 @@ export function createWsClient(
       if ('error' in m)
         p?.rej(
           m.kind
-            ? new HostError(m.kind, m.kind === 'refused' ? t('devices.refused', { what: m.what ?? '' }) : m.error)
+            ? new HostError(
+                m.kind,
+                m.kind === 'refused' ? t('devices.refused', { what: m.what ?? '' }) : m.error,
+                m.host,
+              )
             : new Error(m.error),
         )
       else p?.res(m.result)

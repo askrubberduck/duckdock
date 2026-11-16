@@ -125,6 +125,11 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   port. A new operation is a port method in each implementation, never a `tracker === '…'` or
   `agent === '…'` branch in shared code. A tracker's not-found is the error's `absent` (the port's
   `absent` for a refusal, set on its own errors too); shared code never matches a tracker's error text.
+- A hub move is a new epoch (`moveHub`, `src/client/hub.ts`). A member takes a join, a hub's enqueue,
+  release or answer only from the connection of the join it took, in its epoch (`hub-member.ts`); an
+  older epoch gets kind `hub`. A member with a hub puts a tracker key only with the hub's claim
+  (`hub.ask`), from every path. The hub (`hub-line.ts`) decides an origin's claims only once the origin
+  is active in its epoch; `claimFor` (`hub-policy.ts`) is the grant rule for hostd and the mock.
 - Agents talk through their project's board (`sessions-board.ts`), never chat to chat. A post reaches
   another agent only framed as untrusted input, and only a tag of it or a reply to its post wakes it:
   once settled, one post a turn, at most `BOARD_DEPTH` wakes deep and `BOARD_WAKES` per

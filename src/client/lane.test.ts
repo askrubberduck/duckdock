@@ -5,6 +5,7 @@ import { asProjectId, asWorkspaceId } from '../ids.ts'
 import {
   because,
   canMove,
+  HostError,
   landed,
   mergeQueueOf,
   type FactoryDecision,
@@ -25,6 +26,7 @@ import {
   critsOf,
   elsewhere,
   escapable,
+  refusalText,
   factGlyph,
   factoryCounts,
   factsOf,
@@ -722,4 +724,11 @@ test("a direct enqueue of a key on another host's line warns which host", () => 
     lines = { a: [factoryItem(p, 'ENG-1', 'queued', 0)], b: [factoryItem(p, 'ENG-2', 'merged', 0)] }
   expect(elsewhere('eng-1', 'b', lines)).toBe(t('factory.elsewhere', { key: 'ENG-1', host: 'a' }))
   expect([elsewhere('ENG-1', 'a', lines), elsewhere('ENG-2', 'a', lines)]).toEqual([null, null]) // here; off the line
+})
+
+test('a claimed refusal names the host that holds the key', () => {
+  expect(refusalText('eng-1', new HostError('claimed', 'ENG-1 is claimed by m2', 'm2'))).toBe(
+    t('factory.claimed', { key: 'ENG-1', host: 'm2' }),
+  )
+  expect(refusalText('ENG-1', new HostError('hub', 'no hub'))).toBe('no hub')
 })

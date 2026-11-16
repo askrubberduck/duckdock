@@ -73,6 +73,7 @@ import {
   type LessonRow,
   type RunRow,
 } from './factory-store.ts'
+import type { HubMember } from './hub-member.ts'
 import { limits } from './limits.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
@@ -97,6 +98,7 @@ export type Deps = {
   listOf: (project: ProjectId) => Promise<TicketList | null>
   writeOf: (project: ProjectId, op: FactoryWriteOp, args: TrackerArgs) => Promise<unknown>
   probe: (agent: AgentKind, project: ProjectId) => Promise<Omit<AgentUsage, 'fetchedAt'>>
+  member: Pick<HubMember, 'claim' | 'epoch'> // this host's hub (hub-member.ts): a tracker key's claim before its put
   down: boolean // hostd stopping: the db closes under work in flight
   // The item as stored, its one write (set) and its one state change (move), the log, and what every module reads.
   get(project: ProjectId, key: string): ItemRow | null
@@ -134,6 +136,7 @@ type TurnEnd = Extract<SessionEvent, { type: 'turn_end' }>
 export type Ctx = Deps & {
   // factory-line.ts: the queue's tick, a run's start, its builder and reviewer chats, settle, and the views.
   serial(r: Pick<ItemRow, 'project' | 'key'>, f: () => Promise<unknown>): Promise<void>
+  serving(r: Pick<ItemRow, 'project' | 'key'>): boolean // a serial run of r's now (its start, a judgment)
   tick(): void
   held(): Record<ProjectId, number>
   next(): FactoryNext
@@ -257,6 +260,7 @@ export function createFactory(
   views: Views,
   writeOf: Deps['writeOf'],
   probe: Deps['probe'],
+  member: Deps['member'],
 ) {
   const raw = db.raw
   const store = createFactoryStore(raw),
@@ -425,6 +429,7 @@ export function createFactory(
     listOf,
     writeOf,
     probe,
+    member,
     down: false,
     get,
     must,

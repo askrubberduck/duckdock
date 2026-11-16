@@ -41,7 +41,6 @@ import {
   AGENT_METHODS,
   ONCE,
   HostError,
-  hubJoins,
   TYPESAFE_KEY,
   VERSION,
   type Workspace,
@@ -58,6 +57,7 @@ import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
 import { checkLog, gh, listPrs, viewPr } from './gh.ts'
 import { gitSigning } from './git.ts'
+import { createHubMember } from './hub-member.ts'
 import { createHub } from './hub.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
 import { createMcpRelay } from './mcp-relay.ts'
@@ -389,6 +389,7 @@ export async function startServer(
     conns.delete(s)
     trackers.closed(s)
     relay.closed(s)
+    member.closed(s)
   }
   const drop = (s: Sock) => (gone(s), s.terminate())
 
@@ -461,6 +462,11 @@ export async function startServer(
     },
     allowed: (id) => !db.sessionOpts(id).role && !db.sessionOpts(id).reviewOf, // read-only chats: none
     ask: (s, p) => send(s, { method: 'mcp.ask', params: p }),
+  })
+  const member = createHubMember<Sock>({
+    get: () => db.settings('host').hub,
+    set: (h) => void settings.setHost({ patch: { hub: h } }),
+    send: (s, p) => send(s, { method: 'hub.ask', params: p }),
   })
 
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
@@ -548,6 +554,7 @@ export async function startServer(
         error: failure(e, secrets),
       }))
     },
+    member,
   )
   // A workspace's view: in its dir, stage manual; port its last.
   const wsView = (id: WorkspaceId) => {
@@ -917,7 +924,8 @@ export async function startServer(
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     'host.info': async () => {
       const members = hub.members()
-      return { ...(await hostInfo(busy())), ...(members.length && { hub: members }) }
+      const joined = db.settings('host').hub
+      return { ...(await hostInfo(busy())), ...(members.length && { hub: members }), ...(joined && { member: joined }) }
     },
     'host.shutdown': (p) => {
       const b = busy()
@@ -1055,14 +1063,12 @@ export async function startServer(
       broadcast('hub', { members: hub.members().map((m) => m.name) })
       return r
     },
-    'hub.join': (p) => {
-      const h = db.settings('host')
-      if (!hubJoins(h, p)) throw new HostError('hub', `this host's hub is ${h.hub ?? 'none'}, not ${p.hub}`)
-      return (settings.setHost({ patch: { hub: p.hub } }), {})
-    },
-    'hub.leave': (p) => (db.settings('host').hub === p.hub && settings.setHost({ patch: { hub: null } }), {}),
+    'hub.join': member.join,
+    'hub.leave': member.leave,
+    'hub.answer': member.answer,
     'hub.enqueue': hub.enqueue,
     'hub.move': hub.move,
+    'hub.resolve': hub.resolve,
     'hub.lines': hub.lines,
     'tracker.offer': trackers.offer,
     'tracker.sync': (p) => {
@@ -1165,8 +1171,12 @@ export async function startServer(
     'blob.write': blobs.write,
   }
 
-  // A ONCE method's check before its rid is looked up: factory.enqueue's hub, so an old hub's retry is refused too.
-  const before: Partial<Record<Method, (p: never) => void>> = { 'factory.enqueue': line.hubCheck }
+  // A ONCE method's check before its rid is looked up: the hub's factory.enqueue and factory.release from its joined
+  // connection in its epoch (hub-member.ts), so an old hub's retry is refused too.
+  const before: Partial<Record<Method, (p: never, s: Sock) => void>> = {
+    'factory.enqueue': (p: Params<'factory.enqueue'>, s: Sock) => void (p.hub !== undefined && member.check(p, s)),
+    'factory.release': member.check,
+  }
 
   function handle(s: Sock, line: string) {
     let req: RpcRequest
@@ -1182,7 +1192,7 @@ export async function startServer(
         error: {
           code: -32000,
           message: redact((e as Error)?.message ?? String(e)).trim(),
-          ...(e instanceof HostError && { kind: e.kind }),
+          ...(e instanceof HostError && { kind: e.kind, ...(e.host && { host: e.host }) }),
         },
       })
     const h = (
@@ -1210,7 +1220,7 @@ export async function startServer(
     try {
       const p = parse(PARAMS[req.method as Method], req.params ?? {}, ''),
         rid = 'rid' in p && ONCE.includes(req.method as Method) ? p.rid : undefined
-      ;(before[req.method as Method] as ((p: unknown) => void) | undefined)?.(p)
+      ;(before[req.method as Method] as ((p: unknown, s: Sock) => void) | undefined)?.(p, s)
       const r = rid ? once(req.method, rid, () => h(p, s)) : h(p, s)
       const seen0 = req.method.startsWith('factory.') && req.method !== 'factory.list' ? factorySeen : () => {}
       // A line chat's factory_* call, once it succeeded, goes on its project's board too.
