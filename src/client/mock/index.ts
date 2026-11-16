@@ -71,8 +71,30 @@ export function createMockClient(): Client {
       return p
     },
     emit: (u) => listeners.forEach((fn) => fn(u)),
-    call: (host, m, p) => handlers[m](host, p),
+    // As server.ts: factory.enqueue's hub checked before its rid is looked up, then a ONCE call runs once (once.ts).
+    call: (host, m, p) => {
+      if (m === 'factory.enqueue') {
+        const { hub } = p as Params<'factory.enqueue'>,
+          joined = cx.hostOf(host)?.hub
+        if (hub !== undefined && hub !== joined)
+          throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${hub}: its enqueue is refused`)
+      }
+      const rid = ONCE.includes(m) && 'rid' in p ? p.rid : undefined
+      return rid ? once(`${host}\0${rid}`, m, () => handlers[m](host, p)) : handlers[m](host, p)
+    },
   } satisfies Deps
+  // As once.ts: a rid's result kept as JSON (its retry gets the answer as it was then); past ONCE_MS the result goes and
+  // a retry gets kind done, running nothing. A throw keeps nothing: the rid runs again.
+  const done = ttlCache<string>(ONCE_MS)
+  const once = <R>(key: string, m: Method, run: () => R): R => {
+    const hit = done.get(key)
+    if (hit !== undefined) return (JSON.parse(hit) as { r: R }).r
+    if (done.peek(key) !== undefined)
+      throw new HostError('done', `${m} ran over ${ONCE_MS / 86_400_000} days ago: its result is gone`)
+    const r = run()
+    done.set(key, JSON.stringify({ r }))
+    return r
+  }
   // Called only once cx is built below (a call before it throws: cx not yet initialised).
   const mods = (): Ctx => cx
   const { api: factory, ...f } = createFactory(deps, mods)
@@ -95,7 +117,6 @@ export function createMockClient(): Client {
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said
-  const done = ttlCache<unknown>(ONCE_MS) // as hostd's once: a ONCE call's result by host and rid
   return {
     hosts: () => hosts,
     on(fn) {
@@ -105,10 +126,7 @@ export function createMockClient(): Client {
     async call(host, method, params) {
       await Bun.sleep(30)
       if (!hosts.find((h) => h.name === host)?.connected) throw new HostError('disconnected', `${host} is disconnected`)
-      const run = () => (handlers[method] as (h: string, p: typeof params) => Result<typeof method>)(host, params)
-      // factory.enqueue runs its rid itself: its hub checked first, as server.ts's before
-      const rid = ONCE.includes(method) && method !== 'factory.enqueue' && 'rid' in params ? params.rid : undefined
-      const r = rid ? done.once(`${host}\0${rid}`, false, run) : run()
+      const r = deps.call(host, method, params)
       // As hostd: factory {project} once a factory.* call changed the line (a read changes nothing: no read loop).
       const project = (params as { project?: ProjectId }).project
       if (method.startsWith('factory.') && project) {

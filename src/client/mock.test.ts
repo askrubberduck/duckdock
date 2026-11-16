@@ -1,7 +1,7 @@
-import { expect, test } from 'bun:test'
+import { expect, setSystemTime, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { FACTORY_KINDS, isKind, midTurn } from '../protocol.ts'
+import { FACTORY_KINDS, isKind, midTurn, ONCE_MS } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { createMockClient, mockTickets } from './mock.ts'
 
@@ -120,16 +120,24 @@ test("the mock refuses another hub's enqueue with kind hub, and releases a queue
   })
 })
 
-test("the mock's hub enqueue runs a rid once, as hostd's once: its retry after a release and a second rid gets its answer", async () => {
+test("the mock's hub enqueue runs a rid once, as hostd's once: its answer as it was then, kind done past ONCE_MS", async () => {
   const c = createMockClient(),
     project = asProjectId('p1'),
     put = (rid: string) => c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'h', rid })
   await c.call('local', 'hub.join', { hub: 'h' })
-  const first = await put('r1')
+  const first = structuredClone(await put('r1'))
+  expect(first).toMatchObject({ items: [{ key: 'ENG-142', state: 'queued' }] })
   await c.call('local', 'factory.release', { project, key: 'ENG-142', to: 'm2' })
   await put('r2')
-  expect(await put('r1')).toEqual(first)
-  expect(await put('r2')).toMatchObject({ items: [{ key: 'ENG-142', state: 'queued' }] })
+  expect(await put('r1')).toEqual(first) // not the item as it is now (dropped, then queued again)
+  setSystemTime(new Date(Date.now() + ONCE_MS))
+  try {
+    expect(isKind(await put('r1').catch((x: unknown) => x), 'done')).toBe(true)
+  } finally {
+    setSystemTime()
+  }
+  const line = await c.call('local', 'factory.list', {})
+  expect(line.items.filter((i) => i.key === 'ENG-142' && i.state === 'queued')).toHaveLength(1)
 })
 
 // The mock's hub as hostd's: its members joined by hub.set, a ticket placed on one by hub-policy's rules, a queued one
