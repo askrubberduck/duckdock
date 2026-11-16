@@ -662,6 +662,20 @@ test("an agent's ticket_create retried with its rid makes one set of tickets", a
   const lc = { ...create, token: lt }
   expect([await line.t.call(lc), await line.t.call(lc)]).toEqual([{ created: ['ENG-1'] }, { created: ['ENG-1'] }])
   expect(writes).toBe(1)
+  // The line's write failing (a rule's write mid-way, or thrown at once): unknown, and its retry writes nothing.
+  for (const fail of [
+    async () => Promise.reject(new Error('jira: 502')),
+    () => {
+      throw new Error('refused')
+    },
+  ]) {
+    let tries = 0
+    const bad = unit({ factory: true, write: (() => (tries++, fail())) as never })
+    const bc = { ...create, token: bad.t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN! }
+    expect(isKind(await bad.t.call(bc).catch((x) => x), 'unknown')).toBe(true)
+    expect(isKind(await bad.t.call(bc).catch((x) => x), 'unknown')).toBe(true)
+    expect(tries).toBe(1)
+  }
   t.closed('b')
 })
 

@@ -139,5 +139,11 @@ test("the prune keeps every rid and unknown row; a retry after a done row's resu
   t += ONCE_MS + 1 // past ONCE_MS with no new rid: its retry clears it, and gets kind done
   expect(() => once('script.run', 'new', run)).toThrow(expect.objectContaining({ kind: 'done' }))
   expect(db.query('SELECT rid FROM once WHERE result IS NOT NULL').all()).toEqual([])
-  expect(runs).toBe(2)
+  // An idle host: its timer's prune (server.ts, every PRUNE_MS) clears one no call reads.
+  once('script.run', 'idle', run)
+  t += ONCE_MS + 1
+  once.prune()
+  expect(db.query('SELECT rid FROM once WHERE result IS NOT NULL').all()).toEqual([])
+  expect(db.query('SELECT count(*) AS n FROM once').get()).toEqual({ n: 4 })
+  expect(runs).toBe(3)
 })

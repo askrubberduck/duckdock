@@ -234,24 +234,23 @@ export function createTrackers<S>(o: {
         }),
       }
       // A create or comment by its rid (the agent's, the same on its retry), a line chat's too: one write, its answer to
-      // each retry, an ask that ended unknown its late answer.
+      // each retry, an ask that ended unknown its late answer. Once handed to its writer (the line's write, a tracker,
+      // a client), any failure may have written part of it (a rule's write mid-way, a client's error answer): unknown,
+      // its message kept, never run again. What hostd refused before (no token, untrusted, no key) keeps no rid.
       const rid = (p.op === 'create' || p.op === 'comment') && p.rid ? `${id}:${p.rid}` : undefined
-      const once = (go: () => Promise<unknown>) => (rid ? o.once('tracker.call', rid, go) : go())
+      const unknown = (e: unknown) => {
+        throw isKind(e, 'unknown') ? e : new HostError('unknown', (e as Error).message)
+      }
+      const once = (go: () => Promise<unknown>) => (rid ? o.once('tracker.call', rid, () => go().catch(unknown)) : go())
       if (line) {
         if (!o.write) throw new Error(`ticket ${p.op} is off in a factory chat: no one approves it`)
         const { origin: _, ...own } = args
         const write = o.write
-        return await once(() => write(id, p.op, own)) // awaited: a write refused before its first await is a rejection handled here
+        // after its row is kept: a sync throw or a rejection at once is unknown too, not rolled back (once.ts)
+        return await once(() => Promise.resolve().then(() => write(id, p.op, own)))
       }
-      // Once asked, any failure may have written (a client's error answer, a tracker's mid-way): unknown, never run again.
-      // Nothing to ask: refused before its rid is kept.
-      if (rid && !synced() && !offering.size) throw new Error(NO_CLIENT)
-      if (rid)
-        return await once(() =>
-          run(p.op, args, trusted, rid).catch((e: unknown) => {
-            throw isKind(e, 'unknown') ? e : new HostError('unknown', (e as Error).message)
-          }),
-        )
+      if (rid && !synced() && !offering.size) throw new Error(NO_CLIENT) // nothing to ask: refused before its rid is kept
+      if (rid) return await once(() => run(p.op, args, trusted, rid))
       // An edit the user was asked about checks the ticket as its question showed it (before), once; never the agent's was.
       // Unasked (a bypass chat's), nothing to hold it to.
       const k = seenKey(id, key),

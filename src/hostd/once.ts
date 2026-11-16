@@ -9,6 +9,7 @@ import type { Database } from 'bun:sqlite'
 import { HostError, isKind, ONCE_MS } from '../protocol.ts'
 import { table } from './schema.ts'
 
+export const PRUNE_MS = 3_600_000
 export type Once = ReturnType<typeof createOnce>
 export function createOnce(db: Database, now = Date.now) {
   table(
@@ -25,8 +26,9 @@ export function createOnce(db: Database, now = Date.now) {
   )
   db.query("UPDATE once SET state = 'unknown' WHERE state = 'running'").run() // cut by the restart: it may have run
   const running = new Map<string, Promise<unknown>>()
-  // The results past ONCE_MS cleared: at the start and at each call, before its rid is looked up. ponytail: a scan of
-  // the table a call; an index on at if it grows past what one scan takes.
+  // The results past ONCE_MS cleared: at the start, at each call before its rid is looked up, and every PRUNE_MS
+  // (server.ts) on an idle host. ponytail: a scan of the table a call; an index on at if it grows past what one scan
+  // takes.
   const prune = () =>
     db
       .query("UPDATE once SET result = NULL WHERE state = 'done' AND result IS NOT NULL AND at < ?")
@@ -85,5 +87,5 @@ export function createOnce(db: Database, now = Date.now) {
     void p.finally(() => running.delete(rid)).catch(() => {})
     return p
   }
-  return Object.assign(run, { done })
+  return Object.assign(run, { done, prune })
 }

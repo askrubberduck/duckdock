@@ -61,7 +61,7 @@ import { createHub } from './hub.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
 import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
-import { createOnce } from './once.ts'
+import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
 import { reloadPath, runFile, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
@@ -882,6 +882,7 @@ export async function startServer(
     }
   }
   life.every(2000, factorySeen, { unref: true })
+  life.every(PRUNE_MS, once.prune, { unref: true }) // the once results past ONCE_MS, on an idle host too
 
   // ALIVE: a ping to each connection; one silent for deadMs (its silence timer) is closed, its tracker and MCP offers
   // with it.
