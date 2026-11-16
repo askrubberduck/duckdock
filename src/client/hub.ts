@@ -54,16 +54,22 @@ export const checkMembers = (members: string[]) =>
     ),
   )
 
-// hub: the dock's hub from now on (null: none). The new one is set up first: a failure there leaves the old one as it
-// was. Then each other hub stops; one that cannot (offline) is named in the error, the new hub stays.
+// hub: the dock's hub from now on (null: none). The new one is set up first. Then each other hub lets go of its
+// members (hub.set without them: each gets hub.leave, at once or once it is back): a member joins its next hub only
+// once its hub has let it go (protocol.ts hubJoins). One the new hub could not set up stays with its hub. An old hub
+// that cannot (offline) is named in the error, the new hub stays.
 export async function moveHub(call: Call, hosts: Pick<HostState, 'name' | 'hub'>[], hub: string | null) {
   const out = hub ? await setHub(call, hub, membersOf(hosts, hub)) : []
   const left: string[] = []
   for (const h of hosts)
     if (h.hub?.length && h.name !== hub)
-      await setHub(call, h.name, []).catch((e: Error) => left.push(`${h.name}: ${e.message}`))
+      await setHub(
+        call,
+        h.name,
+        h.hub.filter((n) => out.some((x) => x.name === n)),
+      ).catch((e: Error) => left.push(`${h.name}: ${e.message}`))
   const why = [
-    ...(out.length ? [`hub members not set up: ${out.join('; ')}`] : []),
+    ...(out.length ? [`hub members not set up: ${out.map((x) => x.why).join('; ')}`] : []),
     ...(left.length ? [`still a hub: ${left.join('; ')}`] : []),
   ]
   if (why.length) throw new Error(why.join('. '))
@@ -71,10 +77,12 @@ export async function moveHub(call: Call, hosts: Pick<HostState, 'name' | 'hub'>
 
 // members: the hosts the hub connects to (not the hub, not "local"); none: hub stops being one. Throws when the hub
 // itself could not be set; resolves to the members that cannot be one, or whose key could not be added, with why: the
-// others are set up.
+// others are set up, and the hub joins each at its connection.
 export async function setHub(call: Call, hub: string, members: string[]) {
   const got = await Promise.allSettled(members.map(memberOf))
-  const failed = got.flatMap((g) => (g.status === 'rejected' ? [String((g.reason as Error)?.message ?? g.reason)] : []))
+  const failed = got.flatMap((g, i) =>
+    g.status === 'rejected' ? [{ name: members[i]!, why: String((g.reason as Error)?.message ?? g.reason) }] : [],
+  )
   const ok = members.filter((_, i) => got[i]!.status === 'fulfilled')
   const ms = got.flatMap((g) => (g.status === 'fulfilled' ? [g.value] : []))
   const { key } = await call(hub, 'hub.set', { members: ms })
@@ -82,7 +90,7 @@ export async function setHub(call: Call, hub: string, members: string[]) {
   for (const m of ok) {
     const line = `restrict,command="${remoteBin(m)} hostd --bridge" ${key}\n`
     const r = await runFile([...ssh(), m, ADD_KEY], { stdin: line, timeoutMs: 15_000 })
-    if (r.code !== 0) failed.push(`${m}: ${r.stderr.trim() || `exit ${r.code}`}`)
+    if (r.code !== 0) failed.push({ name: m, why: `${m}: ${r.stderr.trim() || `exit ${r.code}`}` })
   }
   return failed
 }

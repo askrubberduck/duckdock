@@ -23,6 +23,7 @@ const room = (host: string, p: Partial<RoomProject> = {}, r: Partial<Room> = {})
   host,
   connected: true,
   at: NOW - 1000,
+  mine: true,
   hub: 'hub',
   wip: null,
   held: 0,
@@ -66,5 +67,6 @@ test('a halted project or a missing agent account is not a candidate', () => {
   expect(one({ builder: { agent: 'claude', account: null } })).toEqual({ host: 'b' })
   expect(one({}, { out: [{ agent: 'claude', account: 'a@b' }] })).toEqual({ host: 'b' })
   expect(one({ factory: false })).toEqual({ host: 'b' })
+  expect(one({}, { mine: false, hub: 'other' })).toEqual({ host: 'b' }) // another hub took it
   expect(one({})).toEqual({ host: 'a' })
 })
