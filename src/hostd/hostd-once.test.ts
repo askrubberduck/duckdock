@@ -136,7 +136,8 @@ test("the prune keeps every rid and unknown row; a retry after a done row's resu
     { rid: 'old', state: 'done', gone: 1 },
   ])
   expect(() => once('script.run', 'old', run)).toThrow(expect.objectContaining({ kind: 'done' }))
-  t += ONCE_MS + 1 // past ONCE_MS with no new run to prune it: read as gone all the same
+  t += ONCE_MS + 1 // past ONCE_MS with no new rid: its retry clears it, and gets kind done
   expect(() => once('script.run', 'new', run)).toThrow(expect.objectContaining({ kind: 'done' }))
+  expect(db.query('SELECT rid FROM once WHERE result IS NOT NULL').all()).toEqual([])
   expect(runs).toBe(2)
 })

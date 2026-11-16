@@ -690,6 +690,13 @@ test("a write's late answer is kept for a retry with its rid", async () => {
     t.answer({ id: asked[0]!.p.id, result: { id: 'c1' } }, 'a') // the late answer
     expect(await t.call(comment)).toEqual({ id: 'c1' })
     expect(asked).toHaveLength(1)
+    // An error answer may come after a part was written: unknown too, and its retry asks nothing.
+    const failed = { ...comment, rid: 'r2' }
+    const first = t.call(failed).catch((x) => x)
+    t.answer({ id: asked[1]!.p.id, error: 'jira: 502' }, 'a')
+    expect(await first).toMatchObject({ kind: 'unknown', message: 'jira: 502' })
+    expect(isKind(await t.call(failed).catch((x) => x), 'unknown')).toBe(true)
+    expect(asked).toHaveLength(2)
   } finally {
     trackerLimits.askMs = was
   }

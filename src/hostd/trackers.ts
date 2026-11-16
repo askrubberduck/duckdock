@@ -7,6 +7,7 @@ import { ttlCache } from '../cache.ts'
 import { trackerArgs } from '../params-schema.ts'
 import {
   HostError,
+  isKind,
   TRACKER_OPS,
   TRACKER_WRITES,
   type AdapterStart,
@@ -242,7 +243,15 @@ export function createTrackers<S>(o: {
         const write = o.write
         return await once(() => write(id, p.op, own)) // awaited: a write refused before its first await is a rejection handled here
       }
-      if (rid) return await once(() => run(p.op, args, trusted, rid))
+      // Once asked, any failure may have written (a client's error answer, a tracker's mid-way): unknown, never run again.
+      // Nothing to ask: refused before its rid is kept.
+      if (rid && !synced() && !offering.size) throw new Error(NO_CLIENT)
+      if (rid)
+        return await once(() =>
+          run(p.op, args, trusted, rid).catch((e: unknown) => {
+            throw isKind(e, 'unknown') ? e : new HostError('unknown', (e as Error).message)
+          }),
+        )
       // An edit the user was asked about checks the ticket as its question showed it (before), once; never the agent's was.
       // Unasked (a bypass chat's), nothing to hold it to.
       const k = seenKey(id, key),

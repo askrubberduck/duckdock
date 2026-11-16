@@ -9,8 +9,6 @@ import type { Database } from 'bun:sqlite'
 import { HostError, isKind, ONCE_MS } from '../protocol.ts'
 import { table } from './schema.ts'
 
-const PRUNE_MS = 3_600_000 // the results past ONCE_MS cleared at most this often; a retry reads one past it as gone
-
 export type Once = ReturnType<typeof createOnce>
 export function createOnce(db: Database, now = Date.now) {
   table(
@@ -27,7 +25,13 @@ export function createOnce(db: Database, now = Date.now) {
   )
   db.query("UPDATE once SET state = 'unknown' WHERE state = 'running'").run() // cut by the restart: it may have run
   const running = new Map<string, Promise<unknown>>()
-  let pruned = 0
+  // The results past ONCE_MS cleared: at the start and at each call, before its rid is looked up. ponytail: a scan of
+  // the table a call; an index on at if it grows past what one scan takes.
+  const prune = () =>
+    db
+      .query("UPDATE once SET result = NULL WHERE state = 'done' AND result IS NOT NULL AND at < ?")
+      .run(now() - ONCE_MS)
+  prune()
   const put = (rid: string, method: string, state: 'running' | 'done', r?: unknown) =>
     db
       .query('INSERT OR REPLACE INTO once (rid, method, state, result, at) VALUES (?, ?, ?, ?, ?)')
@@ -42,6 +46,7 @@ export function createOnce(db: Database, now = Date.now) {
   const run = (method: string, rid: string, fn: () => unknown): unknown => {
     const on = running.get(rid)
     if (on) return on
+    prune()
     const row = db
       .query<{ method: string; state: string; result: string | null; at: number }, [string]>(
         'SELECT method, state, result, at FROM once WHERE rid = ?',
@@ -54,15 +59,9 @@ export function createOnce(db: Database, now = Date.now) {
           'unknown',
           `${method} ${rid} was cut before its end: it may have run, so it is not run again`,
         )
-      if (row.result === null || row.at < now() - ONCE_MS)
+      if (row.result === null)
         throw new HostError('done', `${method} ${rid} ran over ${ONCE_MS / 86_400_000} days ago: its result is gone`)
       return (JSON.parse(row.result) as { r: unknown }).r
-    }
-    if (now() - pruned > PRUNE_MS) {
-      pruned = now()
-      db.query("UPDATE once SET result = NULL WHERE state = 'done' AND result IS NOT NULL AND at < ?").run(
-        pruned - ONCE_MS,
-      )
     }
     // The run's sync part and its row in one transaction: a sync run's writes and its done, or an async one's running.
     // A throw, or a promise rejected already (bun:sqlite's rule), rolls it all back: nothing kept, the rid runs again.
