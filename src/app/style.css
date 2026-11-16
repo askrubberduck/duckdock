@@ -4753,6 +4753,18 @@ details.plan:not([open]) > summary::after {
   max-height: 360px;
   overflow: auto;
 }
+/* a long ticket's card scrolls in the form, its Enqueue stuck at the bottom: .ff clips on a desktop */
+.fac-enqueue {
+  flex-shrink: 0;
+  max-height: 70%;
+  overflow-y: auto;
+}
+.fac-ready .fac-acts {
+  position: sticky;
+  bottom: 0;
+  padding-block: var(--sp-2);
+  background: var(--surface-1);
+}
 .fac-ready {
   display: grid;
   gap: var(--sp-2);
@@ -7122,6 +7134,10 @@ html:is(.phone, .tablet) .ff > * {
 }
 html:is(.phone, .tablet) .ff > .fac-body {
   flex: 1 0 auto;
+}
+html:is(.phone, .tablet) .fac-enqueue {
+  max-height: none;
+  overflow: visible;
 }
 html.phone .factory .fac-acts,
 html.phone .work .needs {
