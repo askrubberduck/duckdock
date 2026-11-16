@@ -3,9 +3,22 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import type { AdapterEvent, Session, SessionEvent } from '../protocol.ts'
+import { type AdapterEvent, isKind, type Session, type SessionEvent } from '../protocol.ts'
 import { openDb } from './db.ts'
-import { chat, cleanup, client, M1, manual, servers, start, temp, types, until, waitStatus } from './hostd-harness.ts'
+import {
+  chat,
+  cleanup,
+  client,
+  killable,
+  M1,
+  manual,
+  servers,
+  start,
+  temp,
+  types,
+  until,
+  waitStatus,
+} from './hostd-harness.ts'
 import { startServer } from './server.ts'
 
 afterEach(cleanup)
@@ -133,4 +146,40 @@ test('two hostds started at once: one listens, the other exits before it touches
   const next = await startServer(home, () => fake) // the lock went with it
   expect(next).not.toBeNull()
   servers.push(next!)
+})
+
+test("a send killed after the agent's receipt is sent again once at start, and a retry with its rid adds no third", async () => {
+  const home = await temp()
+  let h = await killable(home)
+  const from = await chat(h.c, await temp(), 'folder'),
+    to = await chat(h.c, await temp(), 'folder')
+  // A send with its rid: done with its user event, so after the kill its retry sends nothing.
+  const send = { session: to.id, text: 'plain', rid: 'r-send' }
+  await h.c.call('session.send', send)
+  await until(() => h.sent().includes('plain') || null, 5000, 'the plain send')
+  await h.kill()
+  const db = openDb(home) // session.start's task, waiting in to
+  db.appendEvent(to.id, {
+    type: 'message',
+    id: 'm1',
+    from: from.id,
+    fromTitle: from.title,
+    workspace: 'w',
+    text: 'task',
+  })
+  db.close()
+  // The agent gets the task and never answers: hostd is killed before it hears the receipt.
+  h = await killable(home, { hold: true })
+  const deliver = { session: to.id, id: 'm1', deliver: true, rid: 'r-deliver' }
+  void h.c.call('session.deliver', deliver).catch(() => {})
+  const tasks = () => h.sent().filter((x) => x.includes('task')).length
+  await until(() => tasks() === 1 || null, 5000, 'the task sent')
+  await h.kill()
+  h = await killable(home) // its start sends the task again
+  await until(() => tasks() === 2 || null, 5000, 'the task sent again at start')
+  expect(isKind(await h.c.call('session.deliver', deliver).catch((e: unknown) => e), 'unknown')).toBe(true)
+  expect(await h.c.call('session.send', send)).toEqual({})
+  await Bun.sleep(200)
+  expect([tasks(), h.sent().filter((x) => x === 'plain').length]).toEqual([2, 1])
+  await h.kill()
 })

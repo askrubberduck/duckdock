@@ -261,7 +261,7 @@ const id = { id: projectId },
   ws = { id: workspaceId },
   session = { session: sessionId },
   project = { project: projectId },
-  hubName = chars(1, 200), // a hub's name, a member's (its ssh alias), a placing's rid
+  hubName = chars(1, 200), // a hub's name, a member's (its ssh alias)
   item = { project: projectId, key: str },
   token = { token: str },
   workspace = { workspace: workspaceId }
@@ -332,6 +332,7 @@ export const PARAMS = {
   'workspace.read': P({ ...ws, path: str }),
   'workspace.status': P(ws),
   'workspace.git': P({
+    ...rid,
     ...ws,
     op: rule<'fetch' | 'pull' | 'push' | 'abort'>('fetch, pull, push or abort', (v) =>
       ['fetch', 'pull', 'push', 'abort'].includes(v as string),
@@ -492,6 +493,7 @@ export const PARAMS = {
   'tracker.answer': P({ id: str, result: z.unknown().optional(), error: str.optional() }),
   'tracker.call': P({
     ...token,
+    ...rid, // create's and comment's: the agent's id for the write, the same on its retry (trackers.ts)
     op: rule<TrackerOp>(TRACKER_OPS.join(', '), (v) => TRACKER_OPS.includes(v as TrackerOp)),
     args: trackerArgs.optional(),
   }),
@@ -533,7 +535,7 @@ export const PARAMS = {
     model: chars(1, 200).optional(),
     before: ticketKey.nullable().optional(), // its place in its project's queue: before this queued key, null last (factory.rank's)
     hub: hubName.optional(),
-    rid: hubName.optional(),
+    ...rid,
   }),
   'factory.ready': P({ ...project, key: ticketKey }),
   'factory.room': P({}),
@@ -543,20 +545,23 @@ export const PARAMS = {
   'factory.halt': P({ ...project, on: bool }),
   'factory.reviews': P(item),
   'factory.resolve': P({
+    ...rid,
     ...item,
     to: oneOf(['queued', 'dropped', 'pr', 'already', 'rework']),
     note: filled.optional(),
   }), // note: rework's, to the builder
-  'factory.stop': P(item),
-  'factory.escape': P({ ...item, reason: filled }),
+  'factory.stop': P({ ...rid, ...item }),
+  'factory.escape': P({ ...rid, ...item, reason: filled }),
   'factory.release_signoff': P({
+    ...rid,
     ...project,
     sha: rule<string>('7 to 40 hex digits', (v) => isStr(v) && /^[0-9a-f]{7,40}$/i.test(v.trim())),
   }),
-  'factory.settle': P(item),
+  'factory.settle': P({ ...rid, ...item }),
   'factory.metrics': P({ project: projectId.optional(), days: overZero.optional() }),
   'factory.route': P({ project: projectId.optional() }),
   'factory.gate': P({
+    ...rid,
     ...item,
     verdict: oneOf(['go', 'clarify', 'defer', 'kill', 'research']),
     note: str.optional(),
@@ -567,7 +572,7 @@ export const PARAMS = {
   }),
   'factory.class': P({ ...item, class: str }),
   'factory.rank': P({ ...item, before: str.nullable() }),
-  'factory.accept': P({ ...item, verdict: oneOf(['accept', 'reject', 'seen']), note: str.optional() }),
+  'factory.accept': P({ ...rid, ...item, verdict: oneOf(['accept', 'reject', 'seen']), note: str.optional() }),
   'factory.verdict': P({
     ...token,
     criteria: z.array(z.object({ id: str, pass: bool, evidence: str.optional() }), { error: 'a list' }),
@@ -613,13 +618,13 @@ export const PARAMS = {
     evidence: ask.describe(`Up to ${MAX_ASK} characters: what you ran or read that shows each criterion holds already`),
   }),
   'factory.role_answer': P({ ...token, text: result.describe('The answer, markdown') }),
-  'factory.answer': P({ ...item, text: filled }),
+  'factory.answer': P({ ...rid, ...item, text: filled }),
   'factory.dispute_open': P({
     ...token,
     criterion: str.describe('Its id, as the review named it (c2, say)'),
     why: ask.describe(`Up to ${MAX_ASK} characters: why it does not belong to this task`),
   }),
-  'factory.dispute': P({ ...item, verdict: oneOf(['keep', 'drop']), note: str.optional() }),
+  'factory.dispute': P({ ...rid, ...item, verdict: oneOf(['keep', 'drop']), note: str.optional() }),
   'factory.accept_verdict': P({
     ...token,
     accept: bool.optional(),
@@ -627,17 +632,19 @@ export const PARAMS = {
     revert: bool.describe('Revert the document you accepted (accept is then ignored)').optional(),
   }),
   'factory.decide': P({
+    ...rid,
     ...token,
     subject: str.describe("The item's key, as the matter names it (FP-3, say)"),
     verdict: str,
     reason: ask.describe(`Up to ${MAX_ASK} characters`),
     text: str.describe("With answer: the answer to the builder's question").optional(),
   }),
-  'factory.confirm': P({ ...project, decision: num, ok: bool }),
+  'factory.confirm': P({ ...rid, ...project, decision: num, ok: bool }),
   'factory.decisions': P({ project: projectId.optional(), query: str.optional(), limit: intRange(1, 1000).optional() }),
   'factory.resume': P(project),
   'factory.providerResume': P({ key: str }),
   'factory.revise': P({
+    ...rid,
     ...token,
     decision: num.describe("The decision's # in the journal"),
     verdict: str,

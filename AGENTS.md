@@ -138,6 +138,11 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - A chat message is delivered at least once. `session.deliver` resolves it on the agent's receipt
   (`Adapter.send`'s promise), and hostd's start sends again one a stop or kill cut before that. A kill
   between receipt and resolution sends it twice: the human chose that over a lost message.
+- A call whose second run repeats an effect is a `ONCE` method (`src/protocol.ts`); its params take
+  `rid`. `src/hostd/once.ts` runs a rid once and keeps its row for good. A sync run's writes and its
+  done share one transaction. A run awaiting an effect is running till done; after a restart it is
+  unknown, and its retry gets kind `unknown` and runs nothing. An agent's `ticket_create` and
+  `ticket_comment` take their own `rid` (`src/hostd/trackers.ts`), never a dedupe by content.
 - Per-agent facts live in `AGENT_TRAITS` (`src/agents.ts`, zod- and node-free: hostd and the clients
   read it), in the agent's adapter module, or in a per-agent table in the module that owns the
   operation; never in an `agent === '…'` branch. A new agent is an entry in `AGENTS`

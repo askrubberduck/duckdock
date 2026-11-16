@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import type { WorkspaceStatus } from '../protocol.ts'
@@ -8,6 +8,30 @@ import { chat, cleanup, client, commit, moveRig, start, temp, until } from './ho
 import { diffLimits } from './sessions-diff.ts'
 
 afterEach(cleanup)
+
+test('workspace.git pull retried with its rid after the remote moved does not pull again', async () => {
+  const { src, origin } = await moveRig()
+  const c = await client((await start(await temp())).path)
+  const s = await chat(c, src, 'worktree')
+  const id = s.workspace.id,
+    dir = s.workspace.dir
+  const status = await c.call<WorkspaceStatus>('workspace.git', { id, op: 'push' }) // publishes
+  const other = await temp()
+  await git(other, ['clone', '-q', '-b', status.branch!, origin, '.'])
+  const push = async (f: string) => {
+    writeFileSync(join(other, f), `${f}\n`)
+    await git(other, ['add', f])
+    await commit(other, f)
+    await git(other, ['push', '-q'])
+  }
+  await push('b.txt')
+  const pull = { id, op: 'pull', rid: 'r-pull' }
+  const first = await c.call<WorkspaceStatus>('workspace.git', pull)
+  expect(existsSync(join(dir, 'b.txt'))).toBe(true)
+  await push('c.txt') // the remote moved
+  expect(await c.call<WorkspaceStatus>('workspace.git', pull)).toEqual(first)
+  expect(existsSync(join(dir, 'c.txt'))).toBe(false)
+})
 
 test('workspace.git: publish, push, fetch and pull against the upstream; a conflicting pull is shown and aborted', async () => {
   const { src, origin } = await moveRig()

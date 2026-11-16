@@ -5,7 +5,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { FactoryReady, Project } from '../protocol.ts'
+import type { FactoryReady, Project, Result } from '../protocol.ts'
 import { cleanup, fakeGh, line, temp, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -135,3 +135,30 @@ test('4: E8: no trusted [factory], or a folder that is no git repo, is a red fac
     [false, expect.stringContaining('is not a git repo')],
   ])
 }, 30_000)
+
+test('factory.enqueue retried with its rid after the item went off the line starts no second run', async () => {
+  const l = await line('held')
+  const first = await l.enqueue('ENG-1', 'x', {}, { rid: 'r-enq' })
+  await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
+  await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-1' })
+  await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'dropped' })
+  const again = await l.c.call<Result<'factory.enqueue'>>('factory.enqueue', {
+    project: l.p.id,
+    key: 'ENG-1',
+    rid: 'r-enq',
+  })
+  expect(again.items).toEqual([first]) // the first call's answer, run 1
+  await Bun.sleep(300)
+  expect([(await l.item('ENG-1')).state, l.a.tokens.length]).toEqual(['dropped', 1])
+  // An epic's: a retry while its children go on joins that run, never a part of them.
+  l.tk.put('ENG-11', 'One.')
+  l.tk.put('ENG-12', 'Two.')
+  l.tk.put('ENG-10', 'Both.', { title: 'epic', children: ['ENG-11', 'ENG-12'] })
+  const epic = { project: l.p.id, key: 'ENG-10', rid: 'r-epic' }
+  const [a, b] = await Promise.all([
+    l.c.call<Result<'factory.enqueue'>>('factory.enqueue', epic),
+    l.c.call<Result<'factory.enqueue'>>('factory.enqueue', epic),
+  ])
+  expect(a.items.map((i) => i.key)).toEqual(['ENG-11', 'ENG-12'])
+  expect(b).toEqual(a)
+})

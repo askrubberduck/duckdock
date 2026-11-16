@@ -1,7 +1,20 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-import type { Session, SessionEvent, Workspace } from '../protocol.ts'
-import { chat, cleanup, client, manual, start, temp, until } from './hostd-harness.ts'
+import {
+  HostError,
+  isKind,
+  ONCE_MS,
+  type Session,
+  type SessionEvent,
+  type Workspace,
+  type WorkspaceStatus,
+} from '../protocol.ts'
+import { git } from './git.ts'
+import { chat, cleanup, client, commit, killable, manual, moveRig, start, temp, until } from './hostd-harness.ts'
+import { createOnce } from './once.ts'
 
 afterEach(cleanup)
 
@@ -55,4 +68,82 @@ test('a rid survives a hostd restart', async () => {
   await expect(c.call('session.send', { session: s.id, text: 'x', rid: 'r-chat' })).rejects.toThrow(
     'rid r-chat was a session.create',
   )
+})
+
+test('a hostd killed after an external effect and before done answers a retry with unknown and does not run it again', async () => {
+  const { src, origin } = await moveRig()
+  const home = await temp(),
+    h = await killable(home)
+  const s = await chat(h.c, src, 'worktree')
+  const id = s.workspace.id,
+    dir = s.workspace.dir
+  const { branch } = await h.c.call<WorkspaceStatus>('workspace.git', { id, op: 'push' }) // publishes
+  const other = await temp()
+  await git(other, ['clone', '-q', '-b', branch!, origin, '.'])
+  writeFileSync(join(other, 'b.txt'), 'theirs\n')
+  await git(other, ['add', 'b.txt'])
+  await commit(other, 'theirs')
+  await git(other, ['push', '-q'])
+  // The pull's merge is its effect; its hook then holds git, so hostd is killed before the pull's done.
+  const ran = join(home, 'pulls')
+  const hook = join(src, '.git/hooks/post-merge')
+  writeFileSync(hook, `#!/bin/sh\necho $$ >> '${ran}'\nsleep 30\n`)
+  chmodSync(hook, 0o755)
+  const pull = { id, op: 'pull', rid: 'r-pull' }
+  void h.c.call('workspace.git', pull).catch(() => {})
+  const pulls = () => (existsSync(ran) ? readFileSync(ran, 'utf8').split('\n').filter(Boolean) : [])
+  await until(() => pulls().length || null, 10_000, 'the merge')
+  await h.kill()
+  process.kill(Number(pulls()[0]), 'SIGKILL') // the hook's sleep, left by the dead hostd
+  expect(existsSync(join(dir, 'b.txt'))).toBe(true)
+  const c = await client((await start(home)).path)
+  expect(isKind(await c.call('workspace.git', pull).catch((e: unknown) => e), 'unknown')).toBe(true)
+  await Bun.sleep(200)
+  expect(pulls()).toHaveLength(1)
+})
+
+test('a retry while the first call runs waits for it and gets its result', async () => {
+  const once = createOnce(new Database(':memory:'))
+  let runs = 0,
+    end = (_: unknown) => {}
+  const run = () => (runs++, new Promise((res) => (end = res)))
+  const first = once('script.run', 'r1', run),
+    again = once('script.run', 'r1', run)
+  end({ ran: 1 })
+  expect([await first, await again]).toEqual([{ ran: 1 }, { ran: 1 }])
+  expect(once('script.run', 'r1', run)).toEqual({ ran: 1 })
+  expect(runs).toBe(1)
+})
+
+test("the prune keeps every rid and unknown row; a retry after a done row's result is pruned gets kind done and runs nothing", async () => {
+  const db = new Database(':memory:')
+  let t = 1_000_000,
+    runs = 0
+  const once = createOnce(db, () => t)
+  const run = () => (runs++, { ran: runs })
+  once('script.run', 'old', run)
+  const cut = once('script.run', 'cut', async () => {
+    await Bun.sleep(1)
+    throw new HostError('unknown', 'no answer')
+  })
+  await Promise.resolve(cut).catch(() => {})
+  t += ONCE_MS + 3_600_001
+  once('script.run', 'new', run) // a new run prunes
+  const rows = db.query('SELECT rid, state, result IS NULL AS gone FROM once ORDER BY rid').all()
+  expect(rows).toEqual([
+    { rid: 'cut', state: 'unknown', gone: 1 },
+    { rid: 'new', state: 'done', gone: 0 },
+    { rid: 'old', state: 'done', gone: 1 },
+  ])
+  expect(() => once('script.run', 'old', run)).toThrow(expect.objectContaining({ kind: 'done' }))
+  t += ONCE_MS + 1 // past ONCE_MS with no new rid: its retry clears it, and gets kind done
+  expect(() => once('script.run', 'new', run)).toThrow(expect.objectContaining({ kind: 'done' }))
+  expect(db.query('SELECT rid FROM once WHERE result IS NOT NULL').all()).toEqual([])
+  // An idle host: its timer's prune (server.ts, every PRUNE_MS) clears one no call reads.
+  once('script.run', 'idle', run)
+  t += ONCE_MS + 1
+  once.prune()
+  expect(db.query('SELECT rid FROM once WHERE result IS NOT NULL').all()).toEqual([])
+  expect(db.query('SELECT count(*) AS n FROM once').get()).toEqual({ n: 4 })
+  expect(runs).toBe(3)
 })

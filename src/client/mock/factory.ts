@@ -638,7 +638,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const joined = mods().hostOf(host)?.hub
       if (p.hub !== undefined && p.hub !== joined)
         throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
-      // hostd's hub_rid: a rid that ran gets its items as they are, run once
+      // as hostd's once (server.ts, after its hub check): a rid that ran gets its items as they are, run once
       const ran = p.rid ? fItems.filter((i) => rids.get(`${i.project}\n${i.key}`) === p.rid) : []
       if (ran.length) return { items: ran, skipped: [] }
       if (p.rid) {

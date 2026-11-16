@@ -4,14 +4,16 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
 import { fmtTime } from '../client/look.ts'
+import { createMockClient } from '../client/mock.ts'
 import { fmtDuration, state } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
 import { setLang } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { OpenEvent, Deliver, Omitted } from './chat-rows.tsx'
-import { clock, collapse, duration, groupTurns, retryOf, runningTool, type Tool } from './chat-turns.ts'
+import { clock, collapse, duration, groupTurns, retryOf, retrySend, runningTool, type Tool } from './chat-turns.ts'
 import { Chat } from './chat.tsx'
 
 afterEach(() => setLang('en'))
@@ -863,4 +865,26 @@ test("review: only the chat's latest card shows, its latest round in full and th
   expect(html).toContain('fixed by 9a0e3b1')
   expect(html).toContain('1 commit(s), 1 file(s) since r1')
   expect(html).toContain('r1 · 1234567 · REJECT · 1 finding')
+})
+
+test("a chat retry resends the failed send's rid and makes one user message", async () => {
+  const mock = createMockClient(),
+    host = mock.hosts()[0]!
+  const s = host.sessions.find((x) => x.id === 'l001')! // its turn failed: codex exited
+  const events = () => mock.call(host.name, 'session.events', { session: s.id, since: 0 })
+  await until(async () => (await events()).some((e) => e.type === 'error') || null, 5000, 'the failed turn')
+  const failed = retryOf(await events())!
+  expect(failed.text).toBe('port the build to node 22')
+  const rids: unknown[] = []
+  const call: typeof mock.call = (h, m, p) => (
+    m === 'session.send' && rids.push('rid' in p && p.rid),
+    mock.call(h, m, p)
+  )
+  // Retry pressed twice, then once more after an answer it lost: one send of the failed message, by its rid.
+  await Promise.all([retrySend(call, host.name, failed), retrySend(call, host.name, failed)])
+  await retrySend(call, host.name, failed)
+  await Bun.sleep(100)
+  expect(new Set(rids).size).toBe(1)
+  const again = (await events()).filter((e) => e.type === 'user' && e.seq > failed.seq)
+  expect(again.map((e) => e.type === 'user' && e.text)).toEqual(['port the build to node 22'])
 })

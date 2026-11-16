@@ -1,3 +1,4 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
 import { fake } from '../adapters/fake.ts'
@@ -6,6 +7,7 @@ import { type AdapterStart, isKind, type Project, type Session, type TodoItem, t
 import { openDb, type TodoNotes } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
+import { createOnce } from './once.ts'
 import { createSettings } from './settings.ts'
 import { createTrackers, NO_CLIENT, todosText, trackerLimits } from './trackers.ts'
 
@@ -21,6 +23,7 @@ function unit(
     branch?: string | null
     fetch?: any
     factory?: boolean
+    write?: (...a: unknown[]) => Promise<unknown>
     todos?: TodoItem[]
   } = {},
 ) {
@@ -36,7 +39,9 @@ function unit(
     note: (ws) => notes.get(ws) ?? {},
     setNote: (ws, v) => notes.set(ws, v),
     factory: () => !!o.factory,
+    ...(o.write && { write: o.write }),
     fetch: o.fetch,
+    once: createOnce(new Database(':memory:')),
   })
   return { t, asked, notes, o }
 }
@@ -630,18 +635,83 @@ test("edit: a denied question, or a turn's end, closes it; another ticket is its
   expect(r.writes).toBe(2)
 })
 
-test("an agent's same ticket_create twice in 10 min makes one set of tickets", async () => {
+test("an agent's ticket_create retried with its rid makes one set of tickets", async () => {
   const { t, asked } = unit()
   t.offer({ on: true }, 'a')
   const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
-  const items = [{ ref: 'a', title: 'A', body: '' }]
-  const first = t.call({ token, op: 'create', args: { items } })
-  const again = t.call({ token, op: 'create', args: { items } }) // asked again while the first runs
+  const create = { token, op: 'create' as const, rid: 'r1', args: { items: [{ ref: 'a', title: 'A', body: '' }] } }
+  const first = t.call(create)
+  const again = t.call(create) // asked again while the first runs
+  expect(asked[0]!.p.rid).toBe('s1:r1')
   t.answer({ id: asked[0]!.p.id, result: { created: ['ENG-9'] } }, 'a')
   expect([await first, await again]).toEqual([{ created: ['ENG-9'] }, { created: ['ENG-9'] }])
-  expect(await t.call({ token, op: 'create', args: { items } })).toEqual({ created: ['ENG-9'] }) // and after it
+  expect(await t.call(create)).toEqual({ created: ['ENG-9'] }) // and after it
   expect(asked).toHaveLength(1)
-  void t.call({ token, op: 'create', args: { items: [{ ref: 'b', title: 'B', body: '' }] } }).catch(() => {})
-  expect(asked).toHaveLength(2) // other items: another create
+  // Its client gone mid-ask: the write may have run, so the retry gets unknown and asks no other client.
+  const cut = { ...create, rid: 'r2' }
+  const lost = t.call(cut).catch((x) => x)
+  t.offer({ on: true }, 'b')
   t.closed('a')
+  expect(isKind(await lost, 'unknown')).toBe(true)
+  expect(isKind(await t.call(cut).catch((x) => x), 'unknown')).toBe(true)
+  expect(asked.map((x) => x.to)).toEqual(['a', 'a'])
+  // A line chat's, through the line's write: once too.
+  let writes = 0
+  const line = unit({ factory: true, write: async () => ({ created: [`ENG-${++writes}`] }) })
+  const lt = line.t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const lc = { ...create, token: lt }
+  expect([await line.t.call(lc), await line.t.call(lc)]).toEqual([{ created: ['ENG-1'] }, { created: ['ENG-1'] }])
+  expect(writes).toBe(1)
+  // The line's write failing (a rule's write mid-way, or thrown at once): unknown, and its retry writes nothing.
+  for (const fail of [
+    async () => Promise.reject(new Error('jira: 502')),
+    () => {
+      throw new Error('refused')
+    },
+  ]) {
+    let tries = 0
+    const bad = unit({ factory: true, write: (() => (tries++, fail())) as never })
+    const bc = { ...create, token: bad.t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN! }
+    expect(isKind(await bad.t.call(bc).catch((x) => x), 'unknown')).toBe(true)
+    expect(isKind(await bad.t.call(bc).catch((x) => x), 'unknown')).toBe(true)
+    expect(tries).toBe(1)
+  }
+  t.closed('b')
+})
+
+test('two ticket_comment calls with the same body and two rids make two comments', async () => {
+  const { t, asked } = unit()
+  t.offer({ on: true }, 'a')
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const comment = (rid: string) => t.call({ token, op: 'comment', rid, args: { text: 'Done.' } })
+  const one = comment('r1'),
+    two = comment('r2')
+  for (const [i, a] of asked.entries()) t.answer({ id: a.p.id, result: { id: `c${i}` } }, 'a')
+  expect([await one, await two]).toEqual([{ id: 'c0' }, { id: 'c1' }])
+  expect(asked.map((a) => a.p.rid)).toEqual(['s1:r1', 's1:r2'])
+})
+
+test("a write's late answer is kept for a retry with its rid", async () => {
+  const { t, asked } = unit()
+  t.offer({ on: true }, 'a')
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const comment = { token, op: 'comment', rid: 'r1', args: { text: 'Done.' } } as const
+  const was = trackerLimits.askMs
+  trackerLimits.askMs = 50
+  try {
+    expect(isKind(await t.call(comment).catch((x) => x), 'unknown')).toBe(true)
+    expect(isKind(await t.call(comment).catch((x) => x), 'unknown')).toBe(true) // no answer yet: not asked again
+    t.answer({ id: asked[0]!.p.id, result: { id: 'c1' } }, 'a') // the late answer
+    expect(await t.call(comment)).toEqual({ id: 'c1' })
+    expect(asked).toHaveLength(1)
+    // An error answer may come after a part was written: unknown too, and its retry asks nothing.
+    const failed = { ...comment, rid: 'r2' }
+    const first = t.call(failed).catch((x) => x)
+    t.answer({ id: asked[1]!.p.id, error: 'jira: 502' }, 'a')
+    expect(await first).toMatchObject({ kind: 'unknown', message: 'jira: 502' })
+    expect(isKind(await t.call(failed).catch((x) => x), 'unknown')).toBe(true)
+    expect(asked).toHaveLength(2)
+  } finally {
+    trackerLimits.askMs = was
+  }
 })

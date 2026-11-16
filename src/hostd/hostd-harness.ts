@@ -315,6 +315,34 @@ export const caller = (a: Client, b: Client, hook: (host: string, method: string
 export const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
 
 // An adapter the test drives: it emits what the test says and records what hostd asked of it.
+// A real hostd process in home on fake agents (src/fixtures/fake-hostd.ts), for a test that kills it. c: a client of
+// it; kill(): SIGKILL, nothing of its own cleanup runs; sent(): the texts every such hostd of home gave its agents.
+// hold: its agents never answer a send.
+export async function killable(home: string, o: { hold?: boolean } = {}) {
+  const sends = join(home, 'sends.jsonl')
+  const p = Bun.spawn([process.execPath, join(import.meta.dir, '../fixtures/fake-hostd.ts')], {
+    env: { ...process.env, DUCKDOCK_HOME: home, DD_SENDS: sends, ...(o.hold && { DD_HOLD: '1' }) },
+    stdout: 'ignore',
+    stderr: 'ignore',
+  })
+  const c = await until(() => client(join(home, 'hostd.sock')).catch(() => null), 15_000, 'the hostd listening')
+  return {
+    c,
+    async kill() {
+      c.close()
+      p.kill('SIGKILL')
+      await p.exited
+    },
+    sent: () =>
+      existsSync(sends)
+        ? readFileSync(sends, 'utf8')
+            .split('\n')
+            .filter(Boolean)
+            .map((l) => JSON.parse(l) as string)
+        : [],
+  }
+}
+
 export function manual() {
   const seen = {
     starts: [] as AdapterStart[],

@@ -4,7 +4,7 @@ import { pendingApproval, pendingQuestion, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { PermissionMode, Project, SessionEvent } from '../../protocol.ts'
 import { useAttachments } from '../attach.tsx'
-import { retryOf } from '../chat-turns.ts'
+import { retryOf, retrySend } from '../chat-turns.ts'
 import { putDraft, useDrafts } from '../drafts.ts'
 import {
   type Client,
@@ -90,35 +90,9 @@ export function useChat({
     [events, events.length],
   )
   const lastEnd = events.findLast((e) => e.type === 'turn_end') // the palette's Fork forks here
-  // The last turn failed: Retry (y) sends its message again, images and files too. Its rid is the failed message's: a
-  // second Retry of the same failure (a double press, an answer lost) sends it once.
+  // The last turn failed: Retry (y) sends its message again (retrySend).
   const failedMsg = cur?.session.status === 'error' ? retryOf(events) : undefined
-  const retry =
-    cur
-    && failedMsg
-    && (() =>
-      void run(
-        Promise.all([
-          Promise.all(
-            (failedMsg.images ?? []).map((x) =>
-              call(cur.host.name, 'session.image', { session: cur.session.id, id: x.id }),
-            ),
-          ),
-          Promise.all(
-            (failedMsg.files ?? []).map((x) =>
-              call(cur.host.name, 'session.file', { session: cur.session.id, id: x.id }),
-            ),
-          ),
-        ]).then(([images, files]) =>
-          call(cur.host.name, 'session.send', {
-            rid: `retry:${cur.session.id}:${failedMsg.seq}`,
-            session: cur.session.id,
-            text: failedMsg.text,
-            ...(images.length && { images }),
-            ...(files.length && { files }),
-          }),
-        ),
-      ))
+  const retry = cur && failedMsg && (() => void run(retrySend(call, cur.host.name, failedMsg)))
   const att = useAttachments(view === 'chat' || view === 'changes' ? draftFor : undefined) // the composer is under All changes too
   const bang = !isRemote && /^!\S/.test(text) // runs as session.shell (never from a paired device)
   const toChat = () => setView('chat')

@@ -61,7 +61,7 @@ import { createHub } from './hub.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
 import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
-import { createOnce } from './once.ts'
+import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
 import { reloadPath, runFile, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
@@ -447,6 +447,7 @@ export async function startServer(
     doc: (id) => !!line?.documents(id),
     role: (id) => db.sessionOpts(id).factory === true && !!db.sessionOpts(id).role && !db.sessionOpts(id).product,
     product: (id) => db.sessionOpts(id).factory === true && db.sessionOpts(id).product === true,
+    once,
   })
   const runner = createMcpRunner(() => settings.get({}).host.mcp, settings.mcpEnv, home)
   const relay = createMcpRelay<Sock>({
@@ -520,6 +521,7 @@ export async function startServer(
     blobs,
     (agent, e) => liveUsage(agent, e),
     { ...trackers, servers: relay.specs },
+    once.done,
   )
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) })
   remote.resume()
@@ -880,6 +882,7 @@ export async function startServer(
     }
   }
   life.every(2000, factorySeen, { unref: true })
+  life.every(PRUNE_MS, once.prune, { unref: true }) // the once results past ONCE_MS, on an idle host too
 
   // ALIVE: a ping to each connection; one silent for deadMs (its silence timer) is closed, its tracker and MCP offers
   // with it.
@@ -1157,6 +1160,9 @@ export async function startServer(
     'blob.write': blobs.write,
   }
 
+  // A ONCE method's check before its rid is looked up: factory.enqueue's hub, so an old hub's retry is refused too.
+  const before: Partial<Record<Method, (p: never) => void>> = { 'factory.enqueue': line.hubCheck }
+
   function handle(s: Sock, line: string) {
     let req: RpcRequest
     try {
@@ -1199,6 +1205,7 @@ export async function startServer(
     try {
       const p = parse(PARAMS[req.method as Method], req.params ?? {}, ''),
         rid = 'rid' in p && ONCE.includes(req.method as Method) ? p.rid : undefined
+      ;(before[req.method as Method] as ((p: unknown) => void) | undefined)?.(p)
       const r = rid ? once(req.method, rid, () => h(p, s)) : h(p, s)
       const seen0 = req.method.startsWith('factory.') && req.method !== 'factory.list' ? factorySeen : () => {}
       // A line chat's factory_* call, once it succeeded, goes on its project's board too.

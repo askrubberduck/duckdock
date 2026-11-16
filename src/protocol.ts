@@ -2483,11 +2483,12 @@ export const AGENT_METHODS: readonly Method[] = [
   'factory.decide',
   'factory.revise',
 ]
-// What a second run would do again (a chat, a send, a script). Their params take rid, the client's uuid for one call:
-// hostd runs a rid once, holds its result ONCE_MS (hostd/once.ts), and a client that lost the answer sends it again
-// with the same rid (client/conn.ts). The agents' token methods (board.post, session.start, session.review) take
-// it too, though the MCP server sends none: an agent's repeat is a new call. An agent's ticket writes are deduplicated
-// in hostd/trackers.ts.
+// What a second run would do again (a chat, a send, a script, a pull, a factory move). Their params take rid, the
+// client's uuid for one call: hostd runs a rid once and keeps it for good (hostd/once.ts), and a client that lost the
+// answer sends it again with the same rid (client/conn.ts). A retry gets the first run's result for ONCE_MS, kind done
+// after; kind unknown if that run was cut before its end (a hostd restart). The agents' token methods (board.post,
+// session.start, session.review, factory.decide, factory.revise) take it too, though the MCP server sends none: an
+// agent's repeat is a new call. An agent's ticket_create and ticket_comment carry their own rid (hostd/trackers.ts).
 export const ONCE: readonly Method[] = [
   'session.create',
   'session.handoff',
@@ -2504,8 +2505,22 @@ export const ONCE: readonly Method[] = [
   'workspace.create',
   'workspace.review',
   'script.run',
+  'workspace.git',
+  'factory.enqueue',
+  'factory.gate',
+  'factory.resolve',
+  'factory.accept',
+  'factory.answer',
+  'factory.dispute',
+  'factory.decide',
+  'factory.confirm',
+  'factory.revise',
+  'factory.stop',
+  'factory.escape',
+  'factory.settle',
+  'factory.release_signoff',
 ]
-export const ONCE_MS = 86_400_000
+export const ONCE_MS = 30 * 86_400_000
 // All a paired device (`duckdock serve --remote`, a phone over the tailnet) may call; serve refuses the rest before
 // hostd sees it. Also refused there: workspace.git other than fetch/pull/push, session.create with env, options or any
 // key but the app's plain ones, and with permission "bypass" where the project's default is "ask" (a phone never
@@ -2612,8 +2627,9 @@ export interface Notifications {
   // The project's part of factory.list changed (hostd compares after every factory.* call and every 2 s): read it again.
   factory: { project: ProjectId }
   // To one connection that called tracker.offer: run op with the client's trackers, answer with tracker.answer.
-  // trusted: the chat's project file is trusted (writes are refused otherwise).
-  'tracker.ask': { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean }
+  // trusted: the chat's project file is trusted (writes are refused otherwise). rid: an agent's create's or comment's
+  // (its chat's id and tracker.call's rid), the same on its retry.
+  'tracker.ask': { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean; rid?: string }
   hub: { members: string[] } // hub.set changed this host's members (none: no longer a hub)
   'hub.lines': HubLines // the hub's view changed (a tick, hub.enqueue, hub.move)
   // To the newest connection that offered server for origin: run method with params there for a chat of that git
@@ -2642,7 +2658,9 @@ export type RpcResponse = { id: number; result?: unknown; error?: { code: number
 // refused: serve --remote does not allow it from a paired device.
 // hub: a hub's factory.enqueue on a member that has not joined it (an old hub, after the member's hub moved).
 // unknown: a write was sent and no answer came (a silent or closed peer): it may have run or not, so it is not sent
-// to another; the same call asked again gets that one's late answer, if any.
+// to another; the same call asked again gets that one's late answer, if any. A ONCE call's retry gets it too when its
+// first run was cut before its end (hostd/once.ts).
+// done: a ONCE call's retry whose first run ended past ONCE_MS: it ran, its result is no longer kept; nothing runs.
 export type ErrorKind =
   | 'busy'
   | 'dirty'
@@ -2653,6 +2671,7 @@ export type ErrorKind =
   | 'refused'
   | 'hub'
   | 'unknown'
+  | 'done'
 export class HostError extends Error {
   kind: ErrorKind
   constructor(kind: ErrorKind, message: string) {
