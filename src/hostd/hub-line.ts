@@ -55,6 +55,9 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   )
   // Each member's last room, kept over a restart: a member off line since still holds what it had (place waits for it).
   table(raw, 'CREATE TABLE IF NOT EXISTS hub_rooms (host TEXT PRIMARY KEY, json TEXT NOT NULL)')
+  // hub.set's members not joined yet: the next join of each takes it from another hub, after a restart too.
+  table(raw, 'CREATE TABLE IF NOT EXISTS hub_takes (host TEXT PRIMARY KEY)')
+  const takes = (host: string) => !!raw.query('SELECT 1 FROM hub_takes WHERE host = ?').get(host)
   const claims = () => raw.query<ClaimRow, []>('SELECT * FROM hub_claims ORDER BY at').all()
   const claimOf = (origin: string, key: string) =>
     raw.query<ClaimRow, [string, string]>('SELECT * FROM hub_claims WHERE origin = ? AND key = ?').get(origin, key)
@@ -70,7 +73,6 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
         .map((x) => [x.host, JSON.parse(x.json) as Room]),
     ),
     joined = new Set<string>(),
-    taking = new Set<string>(), // hub.set's members: its next join takes each from another hub
     why = new Map<string, string>() // a pending claim's wait, by origin\nkey
   const setRoom = (r: Room) => (
     rooms.set(r.host, r),
@@ -189,11 +191,11 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
         .filter((m) => m.connected)
         .map(async (m) => {
           try {
-            // A hub new to the member (no room of it yet) or the human's hub.set takes it; else one joined to another
-            // hub refuses (kind hub): an old hub, reconnected after the hub moved, takes nothing back.
+            // Only the human's hub.set takes a member from another hub; else one joined to another refuses (kind
+            // hub): an old hub, reconnected or restarted after the hub moved, takes nothing back.
             if (!joined.has(m.name))
-              await call(m.name, 'hub.join', { hub: self(), take: taking.has(m.name) || !rooms.has(m.name) }).then(
-                () => (joined.add(m.name), taking.delete(m.name)),
+              await call(m.name, 'hub.join', { hub: self(), take: takes(m.name) }).then(
+                () => (joined.add(m.name), raw.query('DELETE FROM hub_takes WHERE host = ?').run(m.name)),
                 (e: unknown) => {
                   if (!isKind(e, 'hub')) throw e
                 },
@@ -243,7 +245,8 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   return {
     tick,
     // hub.set's members: each taken at its next join.
-    take: (names: string[]) => names.forEach((n) => (taking.add(n), joined.delete(n))),
+    take: (names: string[]) =>
+      names.forEach((n) => (raw.query('INSERT OR IGNORE INTO hub_takes VALUES (?)').run(n), joined.delete(n))),
     enqueue: (p: Params<'hub.enqueue'>): Promise<HubClaim> =>
       one(async () => {
         const key = p.key.toUpperCase(),

@@ -2185,8 +2185,8 @@ export interface Methods {
   // a client open. key: its public ssh key, for each member's authorized_keys.
   'hub.set': [ParamsOf['hub.set'], { key: string }]
   // A member's side of its hub: join, the hub's name kept in the host settings (HostSettings.hub), at each connection
-  // of the hub; take: a hub new to the member (it has no room of it) takes it from another; else a member joined to
-  // another hub refuses with kind hub (an old hub, reconnected after the hub moved, takes nothing back). leave, the
+  // of the hub; take: the human's hub.set put the member on this hub, which takes it from another; else a member
+  // joined to another hub refuses with kind hub (an old hub, reconnected after the hub moved, takes nothing back). leave, the
   // hub's name gone (another hub's kept), at hub.set without the member. A member with a hub
   // takes no intake itself: the hub places its tickets (factory.enqueue with hub).
   'hub.join': [ParamsOf['hub.join'], {}]

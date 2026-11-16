@@ -13,7 +13,7 @@ export function createHub(cx: Deps) {
   const members = new Map<string, string[]>(), // by hub host
     claims = new Map<string, HubClaim[]>()
   const claimsOf = (hub: string) => claims.get(hub) ?? (claims.set(hub, []), claims.get(hub)!)
-  // As hub-line.ts: a member joined at its connection (taken from another hub by hub.set, or as one new to it; else
+  // As hub-line.ts: a member joined at its connection (taken from another hub only by hub.set; else
   // refused with kind hub), its last room kept while it is off line, one never reported unknown: the policy waits for
   // either. A room per hub and member; hub.set drops the rooms of members it removes.
   const last = new Map<string, Room>(),
@@ -27,7 +27,7 @@ export function createHub(cx: Deps) {
       else {
         if (!joined.has(k))
           try {
-            cx.call(m, 'hub.join', { hub, take: taking.has(k) || !last.has(k) })
+            cx.call(m, 'hub.join', { hub, take: taking.has(k) })
             joined.add(k)
             taking.delete(k)
           } catch (e) {

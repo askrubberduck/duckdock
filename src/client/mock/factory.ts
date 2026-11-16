@@ -638,14 +638,6 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const joined = mods().hostOf(host)?.hub
       if (p.hub !== undefined && p.hub !== joined)
         throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
-      // hostd's hub_rid: a rid that ran gets its items as they are, run once
-      const ran = p.rid ? fItems.filter((i) => rids.get(`${i.project}\n${i.key}`) === p.rid) : []
-      if (ran.length) return { items: ran, skipped: [] }
-      if (p.rid) {
-        const r = cx.call(host, 'factory.enqueue', { ...p, rid: undefined })
-        for (const i of r.items) rids.set(`${i.project}\n${i.key}`, p.rid)
-        return r
-      }
       if (!cx.call(host, 'settings.get', { project: p.project }).effective.factory)
         throw new Error('this project has no factory settings')
       // before: hostd's, a queued key of this project checked first; each one queued goes before it (rerank)
@@ -692,8 +684,11 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         return { items, skipped, ...(notes.length && { notes }) }
       }
       const old = fItems.find((i) => i.project === p.project && i.key === p.key)
+      // hostd's hub_rid, per item: one its rid put already is as it is (an epic's other children are put)
+      if (old && p.rid && rids.get(`${p.project}\n${p.key}`) === p.rid) return { items: [old], skipped: [] }
+      const mark = (i: FactoryItem) => (p.rid && rids.set(`${i.project}\n${i.key}`, p.rid), i) // with the put
       // at the gate: the human's go (hostd's put, gated)
-      if (old && GATE.includes(old.state)) return (fMove(old, 'queued', HUMAN, 'the human'), place(old))
+      if (old && GATE.includes(old.state)) return (fMove(old, 'queued', HUMAN, 'the human'), place(mark(old)))
       if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
       if (old?.report)
         throw new Error(
@@ -725,7 +720,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         by: 'the human',
         p: null,
       })
-      return place(i)
+      return place(mark(i))
     },
     // hostd's room: the git projects with an origin, their line as the mock holds it; the builder's account: the
     // mock's of its agent.

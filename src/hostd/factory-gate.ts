@@ -525,7 +525,10 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   // A human's enqueue of one ticket: proposed, a new run of its key (the earlier one's row in factory_runs), its facts
   // checked as any source's; ready, at once the human's go (J1–J5 asked as advice), else it waits with why till its
   // ticket changes (recheck). A key at the gate already (another source's): the human's go on it, its facts checked again.
-  function put(
+  // One transaction: its rid, its item and its go are written together, or none of them (a crash mid-put leaves
+  // nothing a retry would take for done).
+  const put = (...a: Parameters<typeof putNow>) => raw.transaction(() => putNow(...a))()
+  function putNow(
     project: ProjectId,
     key: string,
     v: TicketView,

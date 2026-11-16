@@ -270,3 +270,12 @@ test("the mock runs a hub's rid once, as hostd's hub_rid, and its hub sends one 
     expect.any(String),
   )
 })
+
+test("the mock's rid retry of an epic cut after its first child puts the rest, as hostd's", async () => {
+  const c = createMockClient(),
+    p = { project: asProjectId('p1'), hub: 'h', rid: 'epic-1' }
+  await c.call('local', 'hub.join', { hub: 'h', take: true })
+  await c.call('local', 'factory.enqueue', { ...p, key: 'ENG-151' }) // the epic's first child, then the cut
+  const all = await c.call('local', 'factory.enqueue', { ...p, key: 'ENG-150' })
+  expect([all.items.map((i) => `${i.key} ${i.run}`).sort(), all.skipped]).toEqual([['ENG-142 1', 'ENG-151 1'], []])
+})
