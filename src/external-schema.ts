@@ -214,17 +214,28 @@ export const gh = {
     reviewThreads: nodes(obj({ isResolved: b.nullish() })).nullish(),
   }),
   prs: list(ghPr),
-  // mergedAt, isDraft, mergeable, statusCheckRollup: the factory's poll (factory.ts prPoll, mergeWait).
+  // mergedAt, headRefName, isDraft, mergeable, statusCheckRollup: the factory's poll (factory.ts prPoll, mergeWait).
   merged: obj({
     state: s,
     headRefOid: z.unknown().optional(),
     mergeCommit: obj({ oid: z.unknown().optional() }).nullish(),
     baseRefName: z.unknown().optional(),
+    headRefName: s.nullish(),
     mergedAt: s.nullish(),
     isDraft: b.nullish(),
     mergeable: s.nullish(),
     statusCheckRollup: rollup,
   }),
+  // gh pr list --head <branch> --state merged: the factory's landed check (factory-release.ts landedOf).
+  landed: list(
+    obj({
+      number: n,
+      mergeCommit: obj({ oid: s.nullish() }).nullish(),
+      mergedAt: s.nullish(),
+      baseRefName: s.nullish(),
+      isCrossRepository: b.nullish(),
+    }),
+  ),
   // headRefName and baseRefName go to checkBranch, which checks them.
   target: obj({
     state: s,
@@ -234,6 +245,7 @@ export const gh = {
   }),
 }
 export type GhMerged = z.infer<typeof gh.merged>
+export type GhLanded = z.infer<typeof gh.landed>[number]
 
 // codex app-server's notification and request params, by method. An item of a type not listed here is never read.
 const id = obj({ id: s })

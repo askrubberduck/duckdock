@@ -192,6 +192,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   } = cx
   // The item's reviewer chat, only while it is the one the line started.
   const reviewerOf = (r: ItemRow) => ownedChat(r.reviewer, r.workspace, (o) => o.reviewer)
+  // The item's chats mid-turn (builder, reviewer, roles): what a stop interrupts.
+  const midChats = (r: ItemRow) =>
+    [chat(r), reviewerOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => mods().roleOf(r, n))].filter(
+      (s): s is Session => !!s && midTurn(s.status),
+    )
   // A new builder chat's: the kind's own agent or model; else, with route.auto, the router's best for the kind (why: its
   // log note); else the project's.
   const builderOf = (r: Pick<ItemRow, 'project' | 'kind'>, c: FactoryConfig): AgentConfig & { why?: string } => {
@@ -1325,11 +1330,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         const r = must(p.project, p.key.toUpperCase())
         if (!RUNNING.includes(r.state))
           throw new Error(`${r.key} is ${r.state}; only a working, claimed or reviewing item is stopped`)
-        const chats = [chat(r), reviewerOf(r), ...Object.keys(rolesIn(r.roles)).map((n) => mods().roleOf(r, n))].filter(
-          (s) => s && midTurn(s.status),
-        )
+        const chats = midChats(r)
         move(r, 'waiting-human', because('stopped', {}), { wait_until: null }, { by: 'the human' })
-        for (const s of chats) await sessions.interrupt({ session: s!.id })
+        for (const s of chats) await sessions.interrupt({ session: s.id })
         return view(must(r.project, r.key))
       },
       // The reviewer's answer: only its own item's, while reviewing, once a round. Checked whole before it is
@@ -1357,6 +1360,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     blocksOf,
     builderOf,
     byChat,
+    midChats,
     bySession,
     view,
     tick,

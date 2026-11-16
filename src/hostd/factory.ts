@@ -139,6 +139,7 @@ export type Ctx = Deps & {
   next(): FactoryNext
   accountOf(agent: AgentKind, project: ProjectId, id?: SessionId): Promise<Account>
   again(r: ItemRow): void
+  midChats(r: ItemRow): Session[]
   view(r: ItemRow): FactoryItem
   bySession(id: string): ItemRow | null
   byChat(id: string): ItemRow | null

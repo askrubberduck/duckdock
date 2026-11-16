@@ -1047,19 +1047,20 @@ export type FactoryState =
   | 'accepted'
   | 'applied'
   | 'already'
-// Every move an item can make (hostd's move refuses any other: a bug, not an input).
+// Every move an item can make (hostd's move refuses any other: a bug, not an input). merged from a run's state before
+// pr: its work landed outside the line, a PR from its branch the human merged (prPoll's landed check).
 const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   proposed: ['queued', 'deferred', 'dropped'],
   deferred: ['queued', 'dropped', 'proposed'], // proposed: the human's go on it, its ticket not ready
-  queued: ['working', 'waiting-human', 'dropped', 'applied', 'proposed'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start
+  queued: ['working', 'waiting-human', 'dropped', 'applied', 'proposed', 'merged'], // dropped: a product's go revised to kill before it starts; applied: a write batch; proposed: its kind changed at its start
   applied: [],
   already: [],
-  working: ['claimed', 'waiting-human'],
-  claimed: ['reviewing', 'pr', 'waiting-human'],
-  reviewing: ['pr', 'delivered', 'working', 'waiting-human', 'already'], // already: a pass on a factory_already claim
+  working: ['claimed', 'waiting-human', 'merged'],
+  claimed: ['reviewing', 'pr', 'waiting-human', 'merged'],
+  reviewing: ['pr', 'delivered', 'working', 'waiting-human', 'already', 'merged'], // already: a pass on a factory_already claim
   delivered: ['accepted', 'working', 'waiting-human'],
   accepted: ['escaped'], // a role's acceptance, in its held window
-  'waiting-human': ['queued', 'dropped', 'pr', 'already', 'working'], // pr: the human's, over the reviewer (factory.resolve); already: the human's accept of a done-already claim; working: the human's rework of a failed review
+  'waiting-human': ['queued', 'dropped', 'pr', 'already', 'working', 'merged'], // pr: the human's, over the reviewer (factory.resolve); already: the human's accept of a done-already claim; working: the human's rework of a failed review
   pr: ['merged', 'closed', 'dropped', 'reviewing'], // reviewing: its PR's head moved past the reviewed commit (rereview)
   merged: ['kept', 'escaped'],
   kept: [],
@@ -1630,6 +1631,7 @@ export const FACTORY_WHY = {
   candidate: ['sha'],
   already: ['ref'],
   landed: ['sha'],
+  landedOutside: ['n', 'sha'],
   revert: ['sha'],
   reverted: ['by'],
   revertedNote: ['by', 'note'],
@@ -1744,6 +1746,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   candidate: (a) => `${a.sha}`,
   already: (a) => `done already: ${a.ref}`,
   landed: (a) => `${a.sha}`,
+  landedOutside: (a) => `${a.sha}`, // the landed SHA, as landed's: the held check and blockers read it
   revert: (a) => `revert ${a.sha}`,
   reverted: (a) => `reverted by ${a.by}`,
   revertedNote: (a) => `reverted by ${a.by}: ${a.note}`,

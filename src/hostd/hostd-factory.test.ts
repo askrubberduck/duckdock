@@ -34,7 +34,7 @@ import { limits } from './limits.ts'
 
 afterEach(cleanup)
 
-const { createFails, ghCalls, ghReset, prIs } = fakeGh()
+const { createFails, ghCalls, ghFails, ghReset, landedIs, prIs } = fakeGh()
 
 test('a chat that commits gets a draft PR; the log has the whole path', async () => {
   ghReset()
@@ -441,13 +441,128 @@ test('a PR closed unmerged takes its item to closed; the key is free', async () 
   ).toBe(2)
 })
 
+// DD-150: the human merged the run's work from its branch, not its own PR: merged as its own PR's merge would be.
+const outside = () => [
+  {
+    number: 9,
+    mergeCommit: { oid: SHA },
+    mergedAt: new Date().toISOString(),
+    baseRefName: 'main',
+    isCrossRepository: false,
+  },
+]
+const done = (tk: Awaited<ReturnType<typeof line>>['tk']) =>
+  tk.asks.some((a) => a.op === 'move' && a.args.state === 'done')
+
+test('a working item whose branch has a PR merged outside the line: merged, held, its ticket done, its chat interrupted', async () => {
+  const { c, p, reach, a, tk } = await line('hang')
+  await c.call('project.setTrust', { project: p.id, mode: 'trusted' }) // the line moves tickets of a trusted project
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
+  await reach('ENG-22', 'working')
+  landedIs(outside())
+  const it = await reach('ENG-22', 'merged')
+  expect([it.reason, it.why]).toEqual([SHA, { code: 'landedOutside', args: { n: 9, sha: SHA } }])
+  expect(it.heldUntil).toBeGreaterThan(Date.now())
+  await until(() => (done(tk) && a.interrupts() === 1 ? true : null), 10_000, 'ticket done, chat interrupted')
+})
+
+test('a pr item whose own PR is open while another PR from its branch merged: merged, its own PR closed', async () => {
+  const { c, p, reach, tk } = await line('commit')
+  await c.call('project.setTrust', { project: p.id, mode: 'trusted' }) // the line moves tickets of a trusted project
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
+  await reach('ENG-23', 'pr')
+  ghReset()
+  landedIs(outside())
+  expect((await reach('ENG-23', 'merged')).why).toEqual({ code: 'landedOutside', args: { n: 9, sha: SHA } })
+  await until(
+    () =>
+      done(tk) && ghCalls().includes('pr close https://github.com/o/r/pull/7 --comment landed in #9') ? true : null,
+    10_000,
+    'ticket done, own PR closed',
+  )
+})
+
+const CLOSE = 'pr close https://github.com/o/r/pull/7 --comment landed in #9'
+
+test('its own PR closed unmerged, another PR from its branch merged: merged, not closed', async () => {
+  const { c, p, reach } = await line('commit')
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-26' })
+  await reach('ENG-26', 'pr')
+  ghReset()
+  prIs({ state: 'CLOSED', mergeCommit: null })
+  landedIs(outside())
+  expect((await reach('ENG-26', 'merged')).why).toEqual({ code: 'landedOutside', args: { n: 9, sha: SHA } })
+  expect(ghCalls()).not.toContain(CLOSE) // closed already
+})
+
+test('its own PR closed unmerged, the merged list unread (gh fails): undecided, it stays pr; read, merged', async () => {
+  const { c, p, reach, item } = await line('commit')
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-29' })
+  await reach('ENG-29', 'pr')
+  ghFails('list', true)
+  prIs({ state: 'CLOSED', mergeCommit: null })
+  landedIs(outside())
+  await Bun.sleep(600) // polls past it
+  expect((await item('ENG-29')).state).toBe('pr')
+  ghFails('list', false)
+  await reach('ENG-29', 'merged')
+})
+
+test('its own PR closed unmerged, the line halted: it stays pr; resumed, the outside merge lands it', async () => {
+  const { c, p, reach, item } = await line('commit')
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-30' })
+  await reach('ENG-30', 'pr')
+  await c.call('factory.halt', { project: p.id, on: true })
+  prIs({ state: 'CLOSED', mergeCommit: null })
+  landedIs(outside())
+  await Bun.sleep(600) // polls past it
+  expect((await item('ENG-30')).state).toBe('pr')
+  await c.call('factory.halt', { project: p.id, on: false })
+  await reach('ENG-30', 'merged')
+})
+
+test("its own PR closed unmerged, origin's default branch unread: undecided, it stays pr; read, merged", async () => {
+  const { c, p, reach, item, src } = await line('commit')
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-31' })
+  await reach('ENG-31', 'pr')
+  const origin = (await git(src, ['remote', 'get-url', 'origin'])).trim()
+  await git(src, ['remote', 'set-url', 'origin', join(src, 'gone')]) // ls-remote fails
+  prIs({ state: 'CLOSED', mergeCommit: null })
+  landedIs(outside())
+  await Bun.sleep(600) // polls past it
+  expect((await item('ENG-31')).state).toBe('pr')
+  await git(src, ['remote', 'set-url', 'origin', origin])
+  await reach('ENG-31', 'merged')
+})
+
+test('its own PR not closed (gh fails): the item stays, and lands on a later poll once the close goes through', async () => {
+  const { c, p, reach, item } = await line('commit')
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-27' })
+  await reach('ENG-27', 'pr')
+  ghReset()
+  ghFails('close', true)
+  landedIs(outside())
+  await until(() => (ghCalls().includes(CLOSE) ? true : null), 10_000, 'a close tried')
+  await Bun.sleep(600) // polls past it
+  expect((await item('ENG-27')).state).toBe('pr')
+  ghFails('close', false)
+  await reach('ENG-27', 'merged')
+})
+
+test("a mid-run item with its own PR: another PR from that PR's head merged (not the workspace's branch): merged", async () => {
+  const { c, p, home, reach } = await line('commit')
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-28' })
+  await reach('ENG-28', 'pr')
+  openDb(home).raw.query("UPDATE factory_items SET state = 'waiting-human'").run() // as after a pr stint
+  ghReset()
+  prIs({ state: 'OPEN', headRefName: 'duckdock/eng-28-old' })
+  landedIs(outside(), 'duckdock/eng-28-old')
+  expect((await reach('ENG-28', 'merged')).why).toEqual({ code: 'landedOutside', args: { n: 9, sha: SHA } })
+  await until(() => (ghCalls().includes(CLOSE) ? true : null), 10_000, 'own PR closed')
+})
+
 test("the user drops a pr item by hand; only GitHub's state merges or closes it", async () => {
-  expect(
-    canMove('working', 'merged')
-      || canMove('claimed', 'merged')
-      || canMove('waiting-human', 'closed')
-      || canMove('merged', 'pr'),
-  ).toBe(false)
+  expect(canMove('waiting-human', 'closed') || canMove('merged', 'pr')).toBe(false)
   const { c, p, reach, item } = await line('commit')
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-22' })
   await reach('ENG-22', 'pr')

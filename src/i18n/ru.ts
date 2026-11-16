@@ -2501,6 +2501,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.candidate': 'кандидат {sha}',
   'factory.why.already': 'уже сделано: {ref}',
   'factory.why.landed': 'влит {sha}',
+  'factory.why.landedOutside': 'влит {sha} мимо линии, в #{n}',
   'factory.why.revert': 'откат {sha}',
   'factory.why.reverted': 'откачен — {by}',
   'factory.why.revertedNote': 'откачен — {by}: {note}',
