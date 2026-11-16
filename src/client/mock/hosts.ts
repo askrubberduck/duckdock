@@ -21,6 +21,7 @@ import type {
   SettingsSource,
   Trust,
 } from '../../protocol.ts'
+import { HostError, hubJoins } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, modelsOf, usageOf, usageReportOf } from './seed.ts'
 
@@ -322,7 +323,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     'secret.delete': (host, p) => (secretsOf(host).delete(p.name), {}),
     'secret.list': (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
-    'hub.join': (host, p) => (hostSettings.set(host, { ...hostSettings.get(host), hub: p.hub }), {}),
+    'hub.join': (host, p) => {
+      const h = hostSettings.get(host) ?? {}
+      if (!hubJoins(h, p)) throw new HostError('hub', `this host's hub is ${h.hub ?? 'none'}, not ${p.hub}`)
+      return (hostSettings.set(host, { ...h, hub: p.hub }), {})
+    },
     'hub.leave': (host, p) => {
       const { hub, ...rest } = hostSettings.get(host) ?? {}
       if (hub === p.hub) hostSettings.set(host, rest)

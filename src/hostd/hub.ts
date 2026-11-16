@@ -20,6 +20,7 @@ import { runFile } from './proc.ts'
 
 // What a member's block may say: where it is and as whom. Anything else (ProxyCommand, LocalCommand, …) would run here.
 const KEYS = new Set(['host', 'hostname', 'user', 'port'])
+const LEAVE_MS = 5000 // how often new connections are joined, and a dropped member off line tried for its hub.leave
 
 // run: this host's MCP servers, offered to the members and run here for their chats.
 // raw: this host's db (the claims); lines: hub.lines changed.
@@ -34,8 +35,12 @@ export function createHub(
   const dir = join(home, 'hub'),
     config = join(dir, 'ssh_config'),
     key = join(dir, 'id_ed25519'),
-    named = join(dir, 'name')
+    named = join(dir, 'name'),
+    leavingFile = join(dir, 'leaving')
   let client: Client | null = null
+  // Members a hub.set dropped while they were off line: kept in the ssh_config, connected, till each gets its
+  // hub.leave (protocol.ts hubJoins: only its hub lets a member go). No placing on them, no join.
+  const leaving = (): string[] => (existsSync(leavingFile) ? JSON.parse(readFileSync(leavingFile, 'utf8')) : [])
   // Its name, as its members keep it (hub.join): made once, so a hub moved elsewhere is another.
   const self = () => {
     if (!existsSync(named)) {
@@ -48,7 +53,11 @@ export function createHub(
     raw,
     self,
     call: (host, method, params) => (client ? client.call(host, method, params) : Promise.reject(new Error('no hub'))),
-    members: () => client?.hosts().map((h) => ({ name: h.name, connected: h.connected })) ?? [],
+    members: () =>
+      client
+        ?.hosts()
+        .filter((h) => !leaving().includes(h.name))
+        .map((h) => ({ name: h.name, connected: h.connected })) ?? [],
     log,
     lines,
   })
@@ -86,6 +95,25 @@ export function createHub(
     ].join('\n')
   }
 
+  // A dropped member back on line: its hub.leave, then it is gone from the config.
+  const leaves = async () => {
+    for (const h of client?.hosts() ?? [])
+      if (h.connected && leaving().includes(h.name))
+        await client!.call(h.name, 'hub.leave', { hub: self() }).then(
+          () => {
+            const rest = leaving().filter((n) => n !== h.name),
+              b = blocks(readFileSync(config, 'utf8'))
+            b.delete(h.name)
+            writeFileSync(config, b.size ? [...b.values()].join('\n\n') + '\n' : '', { mode: 0o600 })
+            writeFileSync(leavingFile, JSON.stringify(rest), { mode: 0o600 })
+            void client?.removeHost(h.name)
+          },
+          (e: Error) => log(`${h.name}: hub.leave: ${e.message}`),
+        )
+  }
+  // Every LEAVE_MS: the joins of members just connected, the hub.leave of dropped ones back on line.
+  const leaveTimer = setInterval(() => void Promise.all([line.joins(), leaves()]).catch(() => {}), LEAVE_MS)
+
   connect()
   return {
     async set(p: Params<'hub.set'>) {
@@ -98,24 +126,44 @@ export function createHub(
       const text = p.members.map((m) => block(m.block)).join('\n\n')
       const k = await pub()
       const kept = new Set(p.members.map((m) => aliasOf(m.block)))
+      // Each one dropped gets its hub.leave now; one off line (or whose reply is lost) is kept as leaving till then.
+      const dropped = [...new Set([...members(), ...leaving()])].filter((n) => !kept.has(n)),
+        left = new Set<string>()
       await Promise.all(
         (client?.hosts() ?? [])
-          .filter((h) => h.connected && !kept.has(h.name))
-          .map((h) => client!.call(h.name, 'hub.leave', { hub: self() }).catch(() => {})),
+          .filter((h) => h.connected && dropped.includes(h.name))
+          .map((h) =>
+            client!.call(h.name, 'hub.leave', { hub: self() }).then(
+              () => void left.add(h.name),
+              () => {},
+            ),
+          ),
       )
-      writeFileSync(join(dir, 'known_hosts'), p.members.map((m) => m.known.trim() + '\n').join(''), { mode: 0o600 })
-      writeFileSync(config, text && text + '\n', { mode: 0o600 })
+      const still = dropped.filter((n) => !left.has(n)),
+        was = existsSync(config) ? blocks(readFileSync(config, 'utf8')) : new Map<string, string>(),
+        old = existsSync(join(dir, 'known_hosts')) ? readFileSync(join(dir, 'known_hosts'), 'utf8') : ''
+      const all = [text, ...still.flatMap((n) => (was.has(n) ? [was.get(n)!] : []))].filter(Boolean).join('\n\n')
+      writeFileSync(
+        join(dir, 'known_hosts'),
+        p.members.map((m) => m.known.trim() + '\n').join('') + (still.length ? old : ''), // a leaving one's key with it
+        { mode: 0o600 },
+      )
+      writeFileSync(config, all && all + '\n', { mode: 0o600 })
+      writeFileSync(leavingFile, JSON.stringify(still.filter((n) => was.has(n))), { mode: 0o600 })
       connect()
       return { key: k }
     },
     members: () =>
-      client?.hosts().map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],
+      client
+        ?.hosts()
+        .filter((h) => !leaving().includes(h.name))
+        .map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],
     // tracker.sync here: the members' offers follow.
     trackersChanged: () => client?.trackersChanged?.(),
     tick: () => (client ? line.tick() : Promise.resolve()),
     enqueue: line.enqueue,
     move: line.move,
     lines: line.lines,
-    stop: disconnect,
+    stop: () => (clearInterval(leaveTimer), disconnect()),
   }
 }
