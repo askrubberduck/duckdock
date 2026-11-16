@@ -23,6 +23,7 @@ function unit(
     branch?: string | null
     fetch?: any
     factory?: boolean
+    write?: (...a: unknown[]) => Promise<unknown>
     todos?: TodoItem[]
   } = {},
 ) {
@@ -38,6 +39,7 @@ function unit(
     note: (ws) => notes.get(ws) ?? {},
     setNote: (ws, v) => notes.set(ws, v),
     factory: () => !!o.factory,
+    ...(o.write && { write: o.write }),
     fetch: o.fetch,
     once: createOnce(new Database(':memory:')),
   })
@@ -645,7 +647,22 @@ test("an agent's ticket_create retried with its rid makes one set of tickets", a
   expect([await first, await again]).toEqual([{ created: ['ENG-9'] }, { created: ['ENG-9'] }])
   expect(await t.call(create)).toEqual({ created: ['ENG-9'] }) // and after it
   expect(asked).toHaveLength(1)
+  // Its client gone mid-ask: the write may have run, so the retry gets unknown and asks no other client.
+  const cut = { ...create, rid: 'r2' }
+  const lost = t.call(cut).catch((x) => x)
+  t.offer({ on: true }, 'b')
   t.closed('a')
+  expect(isKind(await lost, 'unknown')).toBe(true)
+  expect(isKind(await t.call(cut).catch((x) => x), 'unknown')).toBe(true)
+  expect(asked.map((x) => x.to)).toEqual(['a', 'a'])
+  // A line chat's, through the line's write: once too.
+  let writes = 0
+  const line = unit({ factory: true, write: async () => ({ created: [`ENG-${++writes}`] }) })
+  const lt = line.t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const lc = { ...create, token: lt }
+  expect([await line.t.call(lc), await line.t.call(lc)]).toEqual([{ created: ['ENG-1'] }, { created: ['ENG-1'] }])
+  expect(writes).toBe(1)
+  t.closed('b')
 })
 
 test('two ticket_comment calls with the same body and two rids make two comments', async () => {

@@ -65,7 +65,10 @@ export function createTrackers<S>(o: {
 }) {
   const tokens = new Map<string, SessionId>() // token -> session
   const offering = new Set<S>() // in offer order: the last one is asked (a silent one moves first, see relay)
-  const asks = new Map<string, { s: S; res: (v: unknown) => void; rej: (e: Error) => void; timer: Timer }>()
+  const asks = new Map<
+    string,
+    { s: S; write: boolean; res: (v: unknown) => void; rej: (e: Error) => void; timer: Timer }
+  >()
   const synced = () => {
     const c = o.settings.trackers()
     return c.linear || c.jira ? c : null
@@ -117,7 +120,7 @@ export function createTrackers<S>(o: {
         } else if ([...offering].every((x) => tried.has(x))) rej(new Error(why))
         else res(relay(op, args, trusted, tried))
       }, ms)
-      asks.set(ask, { s: to, res, rej, timer })
+      asks.set(ask, { s: to, write: TRACKER_WRITES.includes(op), res, rej, timer })
       o.ask(to, { id: ask, op, args, trusted, ...(rid && { rid }) })
     })
   }
@@ -190,7 +193,13 @@ export function createTrackers<S>(o: {
     closed(s: S) {
       offering.delete(s)
       for (const [id, a] of asks)
-        if (a.s === s) (asks.delete(id), clearTimeout(a.timer), a.rej(new Error('the duckdock client disconnected')))
+        if (a.s === s) {
+          asks.delete(id)
+          clearTimeout(a.timer)
+          // A write it was asked may have run before it went: unknown, so its rid's retry does not write again.
+          const why = 'the duckdock client disconnected'
+          a.rej(a.write ? new HostError('unknown', `${why}: the ticket write may have run`) : new Error(why))
+        }
     },
     async call(p: Params<'tracker.call'>): Promise<unknown> {
       const id = tokens.get(p.token)
@@ -223,17 +232,17 @@ export function createTrackers<S>(o: {
           ...(a.body !== undefined && { body: a.body }),
         }),
       }
+      // A create or comment by its rid (the agent's, the same on its retry), a line chat's too: one write, its answer to
+      // each retry, an ask that ended unknown its late answer.
+      const rid = (p.op === 'create' || p.op === 'comment') && p.rid ? `${id}:${p.rid}` : undefined
+      const once = (go: () => Promise<unknown>) => (rid ? o.once('tracker.call', rid, go) : go())
       if (line) {
         if (!o.write) throw new Error(`ticket ${p.op} is off in a factory chat: no one approves it`)
         const { origin: _, ...own } = args
-        return await o.write(id, p.op, own) // awaited: a write refused before its first await is a rejection handled here
+        const write = o.write
+        return await once(() => write(id, p.op, own)) // awaited: a write refused before its first await is a rejection handled here
       }
-      // A create or comment by its rid (the agent's, the same on its retry): one write, its answer to each retry, an
-      // ask that ended unknown its late answer. Not a line chat's: the line's write checks the item at each call.
-      if ((p.op === 'create' || p.op === 'comment') && p.rid) {
-        const rid = `${id}:${p.rid}`
-        return await o.once('tracker.call', rid, () => run(p.op, args, trusted, rid))
-      }
+      if (rid) return await once(() => run(p.op, args, trusted, rid))
       // An edit the user was asked about checks the ticket as its question showed it (before), once; never the agent's was.
       // Unasked (a bypass chat's), nothing to hold it to.
       const k = seenKey(id, key),
