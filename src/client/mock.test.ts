@@ -140,6 +140,17 @@ test("the mock's hub enqueue runs a rid once, as hostd's once: its answer as it 
   expect(line.items.filter((i) => i.key === 'ENG-142' && i.state === 'queued')).toHaveLength(1)
 })
 
+test("the mock's epic enqueue with a rid enqueues each child: the rid is the epic's call, not its children's", async () => {
+  const c = createMockClient(),
+    p = { project: asProjectId('p1'), key: 'ENG-150', rid: 'e1' },
+    r = await c.call('local', 'factory.enqueue', p),
+    keys = [...r.items.map((i) => i.key), ...r.skipped.map((x) => x.key)]
+  const children = (await mockTickets().view('ENG-150')).children?.map((t) => t.key) ?? []
+  expect(children).toHaveLength(2)
+  expect(keys.toSorted()).toEqual(children.toSorted())
+  expect(await c.call('local', 'factory.enqueue', p)).toEqual(r)
+})
+
 // The mock's hub as hostd's: its members joined by hub.set, a ticket placed on one by hub-policy's rules, a queued one
 // moved (dropped as moved on its source), a started one refused.
 test("the mock's hub places a ticket on one member and moves a queued one, as hostd's does", async () => {

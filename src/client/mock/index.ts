@@ -31,7 +31,8 @@ export type Deps = {
   ws(host: string, id: string): Workspace
   proj(host: string, id: string): Project
   emit(u: ClientUpdate): void
-  call<M extends Method>(host: string, m: M, p: Params<M>): Result<M>
+  call<M extends Method>(host: string, m: M, p: Params<M>): Result<M> // a host's own call of a handler: no once
+  wire<M extends Method>(host: string, m: M, p: Params<M>): Result<M> // a call from off the host (client, hub): once
 }
 export type Ctx = Deps & {
   // sessions.ts: the chats' events, their scripted turns and timers.
@@ -71,8 +72,10 @@ export function createMockClient(): Client {
       return p
     },
     emit: (u) => listeners.forEach((fn) => fn(u)),
-    // As server.ts: factory.enqueue's hub checked before its rid is looked up, then a ONCE call runs once (once.ts).
-    call: (host, m, p) => {
+    call: (host, m, p) => handlers[m](host, p),
+    // As server.ts's dispatch: factory.enqueue's hub checked before its rid is looked up, then a ONCE call runs once
+    // (once.ts). A handler's own calls skip it, as hostd's do: an epic's children are not its rid's.
+    wire: (host, m, p) => {
       if (m === 'factory.enqueue') {
         const { hub } = p as Params<'factory.enqueue'>,
           joined = cx.hostOf(host)?.hub
@@ -126,7 +129,7 @@ export function createMockClient(): Client {
     async call(host, method, params) {
       await Bun.sleep(30)
       if (!hosts.find((h) => h.name === host)?.connected) throw new HostError('disconnected', `${host} is disconnected`)
-      const r = deps.call(host, method, params)
+      const r = deps.wire(host, method, params)
       // As hostd: factory {project} once a factory.* call changed the line (a read changes nothing: no read loop).
       const project = (params as { project?: ProjectId }).project
       if (method.startsWith('factory.') && project) {

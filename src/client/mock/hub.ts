@@ -23,7 +23,7 @@ export function createHub(cx: Deps) {
   const leaves = (hub: string) => {
     for (const m of leaving.get(hub) ?? [])
       if (cx.hosts.some((h) => h.name === m && h.connected))
-        (cx.call(m, 'hub.leave', { hub }), leaving.get(hub)!.delete(m))
+        (cx.wire(m, 'hub.leave', { hub }), leaving.get(hub)!.delete(m))
   }
   const rooms = (hub: string): Room[] => (
     leaves(hub),
@@ -34,12 +34,12 @@ export function createHub(cx: Deps) {
       else {
         if (!joined.has(k))
           try {
-            cx.call(m, 'hub.join', { hub })
+            cx.wire(m, 'hub.join', { hub })
             joined.add(k)
           } catch (e) {
             if (!isKind(e, 'hub')) throw e
           }
-        const room = cx.call(m, 'factory.room', {})
+        const room = cx.wire(m, 'factory.room', {})
         last.set(k, { ...room, host: m, connected: true, at: Date.now(), mine: room.hub === hub })
       }
       const r = last.get(k) ?? unknownRoom(m)
@@ -69,7 +69,7 @@ export function createHub(cx: Deps) {
     try {
       const rid = crypto.randomUUID() // hostd's placing: its claim's rid with its enqueue
       Object.assign(c, { host: to.host, state: 'placing' as const, rid })
-      cx.call(to.host, 'factory.enqueue', { project: p.project, key: c.key, hub, rid })
+      cx.wire(to.host, 'factory.enqueue', { project: p.project, key: c.key, hub, rid })
       p.keys.push(c.key) // the tick's other choices see it
       r.queued++
       p.queued++
@@ -91,7 +91,7 @@ export function createHub(cx: Deps) {
       if (online(r, Date.now()))
         for (const p of r.projects)
           if (p.factory && p.intake && !p.halted)
-            for (const key of cx.call(r.host, 'factory.intake', { project: p.project }).keys)
+            for (const key of cx.wire(r.host, 'factory.intake', { project: p.project }).keys)
               if (!cs.some((c) => c.origin === p.origin && c.key === key))
                 cs.push({ origin: p.origin, key, host: null, state: 'pending', rid: null, at: Date.now(), why: null })
     for (const c of cs) if (c.state === 'pending' || c.state === 'released') placeOn(hub, c, rs)
@@ -137,7 +137,7 @@ export function createHub(cx: Deps) {
       const src = fresh(rs, from),
         f = fit(fresh(rs, p.to), p.origin, Date.now())
       if ('why' in f) throw new Error(f.why)
-      cx.call(from, 'factory.release', {
+      cx.wire(from, 'factory.release', {
         project: src.projects.find((x) => x.origin === p.origin)!.project,
         key,
         to: p.to,
