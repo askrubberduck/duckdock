@@ -438,6 +438,7 @@ export async function startServer(
       return p && settings.view(p).origin
     },
     ask: (s, p) => send(s, { method: 'tracker.ask', params: p }),
+    hub: (s) => member.joined(s),
     note: (ws) => db.ticketTodos(ws),
     setNote: (ws, v) => db.setTicketTodos(ws, v),
     factory: (id) => !!line?.holds(id),

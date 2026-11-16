@@ -7,13 +7,14 @@
 // ssh_config and trackers) and starts, and must come up running and served (stopped again if the old one was off);
 // only then is the node forgotten on the old one. Any failure from the stop on stops the new one, puts back what it
 // took, and starts the old one again: never half-moved. One move at a time.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { buildFor, ssh, TARGETS, upload } from '../client/deploy.ts'
 import { readHosts, remoteBin, SSH_CONFIG } from '../client/hosts.ts'
 import { PREFS, readPrefs, readRemote, TRACKERS, writePrefs } from '../client/prefs.ts'
 import type { HostState } from '../client/types.ts'
+import { withLock } from '../hostd/flock.ts'
 import { runFile } from '../hostd/proc.ts'
 import { VERSION } from '../protocol.ts'
 import { type Device, noHttps, openDevices, systemTailscale, tailscale } from './devices.ts'
@@ -61,28 +62,15 @@ const readTrackersText = () => {
 }
 const ownSsh = () => (existsSync(SSH_CONFIG) ? readFileSync(SSH_CONFIG, 'utf8') : undefined)
 let queue: Promise<unknown> = Promise.resolve()
-const LOCK = () => join(dirname(PREFS), 'remote-move.lock')
-// The lock file names its holder's pid; one whose process is gone is taken over.
-async function locked<T>(fn: () => Promise<T>): Promise<T> {
-  mkdirSync(dirname(LOCK()), { recursive: true })
-  try {
-    writeFileSync(LOCK(), String(process.pid), { flag: 'wx' })
-  } catch {
-    const pid = Number(readFileSync(LOCK(), 'utf8'))
-    let alive = false
-    try {
-      process.kill(pid, 0)
-      alive = pid !== process.pid
-    } catch {}
-    if (alive) throw new Error('another move of the remote panel is under way')
-    writeFileSync(LOCK(), String(process.pid))
-  }
-  try {
-    return await fn()
-  } finally {
-    rmSync(LOCK(), { force: true })
-  }
-}
+// flock(2): a dead mover's lock is the kernel's to drop; a live one's move is waited for, up to a slow move's time.
+const MOVE_WAIT_MS = 600_000
+const locked = <T>(fn: () => Promise<T>) =>
+  withLock(
+    join(dirname(PREFS), 'remote-move.lock'),
+    MOVE_WAIT_MS,
+    `another move of the remote panel is under way for over ${MOVE_WAIT_MS / 60_000} min`,
+    fn,
+  )
 
 // build: the full build and the tailscaled for a target, to deploy (either absent: missing).
 // Tailnet HTTPS (one setting for the whole tailnet): why it is off, asked of the running panel's node, else this
@@ -319,7 +307,7 @@ export function panel(
       if (!now.includes(m)) return
       const next = queue.then(() => locked(() => follow1(m, log)))
       queue = next.catch(() => {})
-      // Failed (no answer, a move under way): tried again at an update a minute on.
+      // Failed (no answer, a move under way too long): tried again at an update a minute on.
       return next.catch(
         (e: Error) => (log(`remote panel on ${m}: ${e.message}`), setTimeout(() => followed.delete(m), 60_000).unref()),
       )

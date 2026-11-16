@@ -322,7 +322,8 @@ export function createClient(
     // older hostd refuses these: its agents get no ticket tools. One run at a time per host, each with the config as
     // it is when it starts; asked for meanwhile, one more runs after it: the host ends as the latest config says.
     // A hub (hub.ts) gets the tokens whatever the mode, short of off: it serves its members' agents. Through via (the
-    // hub's own connections) only the offer: the member's secrets and synced trackers stay its client's to set.
+    // hub's own connections) only the offer: the member's secrets and synced trackers stay its client's to set. A
+    // member (host.info's member) gets neither from a client: its hub serves its agents, the client only offers.
     let syncing: Promise<void> | null = null,
       again = false
     const syncTrackers = (): Promise<void> => {
@@ -349,29 +350,30 @@ export function createClient(
         if (via.mcp) await rpc('mcp.offer', { servers: via.mcp.servers() }).catch(warn)
         return
       }
-      try {
-        const had = await rpc('secret.list', {})
-        const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined }
-        for (const x of ['linear', 'jira'] as const) {
-          const name = TRACKER_SECRETS[x],
-            value = want[x]
-          if (value) await rpc('secret.set', { name, value })
-          else if (had.some((h) => h.name === name)) await rpc('secret.delete', { name })
+      if (!info?.member?.name)
+        try {
+          const had = await rpc('secret.list', {})
+          const want = { linear: sync ? c.linear?.apiKey : undefined, jira: sync ? c.jira?.token : undefined }
+          for (const x of ['linear', 'jira'] as const) {
+            const name = TRACKER_SECRETS[x],
+              value = want[x]
+            if (value) await rpc('secret.set', { name, value })
+            else if (had.some((h) => h.name === name)) await rpc('secret.delete', { name })
+          }
+          const repos = c.repos && Object.keys(c.repos).length ? c.repos : undefined
+          await rpc('tracker.sync', {
+            trackers:
+              sync && (c.linear || c.jira)
+                ? {
+                    ...(c.linear && { linear: {} }),
+                    ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }),
+                    ...(repos && { repos }),
+                  }
+                : null,
+          })
+        } catch (e) {
+          warn(e)
         }
-        const repos = c.repos && Object.keys(c.repos).length ? c.repos : undefined
-        await rpc('tracker.sync', {
-          trackers:
-            sync && (c.linear || c.jira)
-              ? {
-                  ...(c.linear && { linear: {} }),
-                  ...(c.jira && { jira: { site: c.jira.site, email: c.jira.email } }),
-                  ...(repos && { repos }),
-                }
-              : null,
-        })
-      } catch (e) {
-        warn(e)
-      }
       await rpc('tracker.offer', { on: mode === 'relay' && !!(c.linear || c.jira) }).catch(warn)
     }
     // Only TRACKER_OPS; writes only for a trusted project (hostd refuses them too); only while relaying. An ask with an

@@ -5,7 +5,7 @@ import { afterAll, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 // PREFS is fixed when prefs.ts loads: run with other files in one process (no --parallel), this file goes to its own.
 if (Object.keys(require.cache).some((k) => k.endsWith('/client/prefs.ts'))) {
@@ -170,6 +170,40 @@ async function tests() {
     const again = openDevices(conf)
     expect(again.byToken(phone.token)?.id).toBe(phone.device) // the phone's token still pairs
     again.close()
+  })
+
+  test('a dead lock owner does not block a move; two live movers take turns', async () => {
+    // Another mover: a process holding the move's lock from its "in" for ms, its last line the time it lets go.
+    // The move here is to where the panel is: a no-op under the lock.
+    const mover = async (ms: number) => {
+      const flock = JSON.stringify(join(import.meta.dir, '../hostd/flock.ts')),
+        lock = JSON.stringify(join(dirname(PREFS), 'remote-move.lock'))
+      const m = Bun.spawn(
+        [
+          'bun',
+          '-e',
+          `const { withLock } = await import(${flock}); await withLock(${lock}, 0, "busy", async () => { console.log("in"); await Bun.sleep(${ms}); console.log(Date.now()); })`,
+        ],
+        { stdout: 'pipe' },
+      )
+      const r = m.stdout.getReader()
+      await r.read()
+      // the time it let go, once it has
+      const freed = async () => {
+        let text = ''
+        for (let c = await r.read(); !c.done; c = await r.read()) text += new TextDecoder().decode(c.value)
+        return Number(text.trim().split('\n').at(-1))
+      }
+      return { m, freed }
+    }
+    const dead = await mover(60_000)
+    dead.m.kill('SIGKILL')
+    await dead.m.exited
+    expect((await p.move('local')).status?.at).toBe('local')
+    const live = await mover(300)
+    await p.move('local')
+    const moved = Date.now()
+    expect(moved).toBeGreaterThanOrEqual(await live.freed()) // its turn came once the other's ended
   })
 
   test('a tailnet without HTTPS is refused with the reason; nothing moves', async () => {
