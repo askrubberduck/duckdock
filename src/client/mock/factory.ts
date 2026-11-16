@@ -1,5 +1,6 @@
 // local's factory line on demo (p1): no agents run, so items move only by the human's calls.
 
+import { ttlCache } from '../../cache.ts'
 import { classIn, gist, holds, kindsFrom, readOf } from '../../hostd/factory-policy.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import {
@@ -28,6 +29,7 @@ import {
   RUNNING,
   SYNCED,
   HostError,
+  ONCE_MS,
   originKey,
 } from '../../protocol.ts'
 import type {
@@ -65,7 +67,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     fDecisions: FactoryDecision[] = [],
     fAdmission: Record<string, FactoryAdmission> = {},
     fLessons: FactoryLesson[] = [],
-    rids = new Map<string, string>() // a hub's rid by project\nkey: the item it put
+    ran = ttlCache<Result<'factory.enqueue'>>(ONCE_MS) // as hostd's once: a hub's enqueue result by host and rid
   // [factory.release]: the candidate (origin's main head) waiting for the human's sign-off (R5); signed: no longer offered.
   const fCandidate = 'a81f3c9e5d2b7046c1e8f9a3d5b7c2e40f6a8d19'
   let fSigned = false
@@ -638,14 +640,9 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       const joined = mods().hostOf(host)?.hub
       if (p.hub !== undefined && p.hub !== joined)
         throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
-      // as hostd's once (server.ts, after its hub check): a rid that ran gets its items as they are, run once
-      const ran = p.rid ? fItems.filter((i) => rids.get(`${i.project}\n${i.key}`) === p.rid) : []
-      if (ran.length) return { items: ran, skipped: [] }
-      if (p.rid) {
-        const r = cx.call(host, 'factory.enqueue', { ...p, rid: undefined })
-        for (const i of r.items) rids.set(`${i.project}\n${i.key}`, p.rid)
-        return r
-      }
+      // as hostd's once (server.ts, after its hub check): a rid that ran gets that run's answer, run once
+      if (p.rid)
+        return ran.once(`${host}\0${p.rid}`, false, () => cx.call(host, 'factory.enqueue', { ...p, rid: undefined }))
       if (!cx.call(host, 'settings.get', { project: p.project }).effective.factory)
         throw new Error('this project has no factory settings')
       // before: hostd's, a queued key of this project checked first; each one queued goes before it (rerank)

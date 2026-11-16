@@ -120,6 +120,18 @@ test("the mock refuses another hub's enqueue with kind hub, and releases a queue
   })
 })
 
+test("the mock's hub enqueue runs a rid once, as hostd's once: its retry after a release and a second rid gets its answer", async () => {
+  const c = createMockClient(),
+    project = asProjectId('p1'),
+    put = (rid: string) => c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'h', rid })
+  await c.call('local', 'hub.join', { hub: 'h' })
+  const first = await put('r1')
+  await c.call('local', 'factory.release', { project, key: 'ENG-142', to: 'm2' })
+  await put('r2')
+  expect(await put('r1')).toEqual(first)
+  expect(await put('r2')).toMatchObject({ items: [{ key: 'ENG-142', state: 'queued' }] })
+})
+
 // The mock's hub as hostd's: its members joined by hub.set, a ticket placed on one by hub-policy's rules, a queued one
 // moved (dropped as moved on its source), a started one refused.
 test("the mock's hub places a ticket on one member and moves a queued one, as hostd's does", async () => {
