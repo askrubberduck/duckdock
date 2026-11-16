@@ -55,10 +55,10 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   )
   // Each member's last room, kept over a restart: a member off line since still holds what it had (place waits for it).
   table(raw, 'CREATE TABLE IF NOT EXISTS hub_rooms (host TEXT PRIMARY KEY, json TEXT NOT NULL)')
-  // hub.set's members not joined yet, and its time: the next join of each takes it (hubJoin), after a restart too.
-  table(raw, 'CREATE TABLE IF NOT EXISTS hub_takes (host TEXT PRIMARY KEY, at INTEGER NOT NULL)')
+  // hub.set's members not joined yet, each with its one-time take: its next join takes it (hubJoin), after a restart too.
+  table(raw, 'CREATE TABLE IF NOT EXISTS hub_takes (host TEXT PRIMARY KEY, take TEXT NOT NULL)')
   const takeOf = (host: string) =>
-    raw.query<{ at: number }, [string]>('SELECT at FROM hub_takes WHERE host = ?').get(host)?.at
+    raw.query<{ take: string }, [string]>('SELECT take FROM hub_takes WHERE host = ?').get(host)?.take
   const taken = (host: string) => raw.query('DELETE FROM hub_takes WHERE host = ?').run(host)
   const claims = () => raw.query<ClaimRow, []>('SELECT * FROM hub_claims ORDER BY at').all()
   const claimOf = (origin: string, key: string) =>
@@ -203,7 +203,7 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
                 () => (joined.add(m.name), taken(m.name)),
                 (e: unknown) => {
                   if (!isKind(e, 'hub')) throw e
-                  taken(m.name) // a newer hub.set elsewhere: this one's take is stale
+                  taken(m.name) // used already (a join whose reply was lost, then another hub's): stale
                 },
               )
             const room: FactoryRoom = await call(m.name, 'factory.room', {})
@@ -251,8 +251,13 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   return {
     tick,
     // hub.set's members: each taken at its next join.
-    take: (names: string[], at = Date.now()) =>
-      names.forEach((n) => (raw.query('INSERT OR REPLACE INTO hub_takes VALUES (?, ?)').run(n, at), joined.delete(n))),
+    take: (names: string[]) =>
+      names.forEach(
+        (n) => (
+          raw.query('INSERT OR REPLACE INTO hub_takes VALUES (?, ?)').run(n, crypto.randomUUID()),
+          joined.delete(n)
+        ),
+      ),
     enqueue: (p: Params<'hub.enqueue'>): Promise<HubClaim> =>
       one(async () => {
         const key = p.key.toUpperCase(),

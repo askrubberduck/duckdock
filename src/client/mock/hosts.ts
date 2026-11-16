@@ -330,7 +330,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       return (hostSettings.set(host, { ...h, ...to }), {})
     },
     'hub.leave': (host, p) => {
-      const { hub, hubAt: _, ...rest } = hostSettings.get(host) ?? {}
+      const { hub, ...rest } = hostSettings.get(host) ?? {}
       if (hub === p.hub) hostSettings.set(host, rest)
       return {}
     },

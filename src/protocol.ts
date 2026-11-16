@@ -2185,8 +2185,8 @@ export interface Methods {
   // a client open. key: its public ssh key, for each member's authorized_keys.
   'hub.set': [ParamsOf['hub.set'], { key: string }]
   // A member's side of its hub: join, the hub's name kept in the host settings (HostSettings.hub), at each connection
-  // of the hub; take: the time of the human's hub.set that put the member on this hub (hubJoin: a newer take than the
-  // last one wins); else a member joined to another hub refuses with kind hub (an old hub takes nothing back). leave, the
+  // of the hub; take: the one-time token of the human's hub.set that put the member on this hub (hubJoin: a take
+  // used once never again); without a fresh one, a member refuses any hub but its own with kind hub. leave, the
   // hub's name gone (another hub's kept), at hub.set without the member. A member with a hub
   // takes no intake itself: the hub places its tickets (factory.enqueue with hub).
   'hub.join': [ParamsOf['hub.join'], {}]
@@ -2652,16 +2652,17 @@ export class HostError extends Error {
   }
 }
 // By the field, not instanceof: a second bundle's HostError is still one.
-// hub.join's rule (hostd and the mock): a member joined to another hub takes a join only with a take (the hub.set
-// time) newer than the one that put it there, so an old hub's take, even one whose reply was lost, takes nothing back.
-// The member's settings after it: hub, and hubAt the newest take that put it on this hub.
+// hub.join's rule (hostd and the mock), with no clock: a member re-joins the hub it has; any other hub only with a
+// take (a hub.set's one-time token) it never used. An old hub's take, even one whose reply was lost, or one after a
+// hub.leave, takes nothing back. The member's settings after it: hub, and hubTakes the takes used (the last 50).
 export const hubJoin = (
-  h: { hub?: string; hubAt?: number },
-  p: { hub: string; take?: number },
-): { hub: string; hubAt: number } | null =>
-  !h.hub || h.hub === p.hub || (p.take ?? 0) > (h.hubAt ?? 0)
-    ? { hub: p.hub, hubAt: Math.max(h.hub === p.hub ? (h.hubAt ?? 0) : 0, p.take ?? 0) }
-    : null
+  h: { hub?: string; hubTakes?: string[] },
+  p: { hub: string; take?: string },
+): { hub: string; hubTakes?: string[] } | null => {
+  const used = !!p.take && !!h.hubTakes?.includes(p.take)
+  if (h.hub !== p.hub && (!p.take || used)) return null
+  return { hub: p.hub, ...(p.take && !used && { hubTakes: [...(h.hubTakes ?? []), p.take].slice(-50) }) } // spent
+}
 export const isKind = (e: unknown, kind: ErrorKind) => e instanceof Error && 'kind' in e && e.kind === kind
 // A JSON-RPC reply's error as each transport rejects with it.
 export const rpcError = (e: { message: string; kind?: ErrorKind }) =>

@@ -1058,10 +1058,7 @@ export async function startServer(
       if (!to) throw new HostError('hub', `this host's hub is ${h.hub}, not ${p.hub}`)
       return (settings.setHost({ patch: to }), {})
     },
-    'hub.leave': (p) => (
-      db.settings('host').hub === p.hub && settings.setHost({ patch: { hub: null, hubAt: null } }),
-      {}
-    ),
+    'hub.leave': (p) => (db.settings('host').hub === p.hub && settings.setHost({ patch: { hub: null } }), {}),
     'hub.enqueue': hub.enqueue,
     'hub.move': hub.move,
     'hub.lines': hub.lines,

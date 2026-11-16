@@ -18,7 +18,7 @@ export function createHub(cx: Deps) {
   // either. A room per hub and member; hub.set drops the rooms of members it removes.
   const last = new Map<string, Room>(),
     joined = new Set<string>(),
-    taking = new Map<string, number>() // hub.set's members not joined yet: its time
+    taking = new Map<string, string>() // hub.set's members not joined yet: each one's one-time take
   const rooms = (hub: string): Room[] =>
     (members.get(hub) ?? []).map((m) => {
       const k = `${hub}\n${m}`,
@@ -32,7 +32,7 @@ export function createHub(cx: Deps) {
             taking.delete(k)
           } catch (e) {
             if (!isKind(e, 'hub')) throw e
-            taking.delete(k) // a newer hub.set elsewhere: this one's take is stale
+            taking.delete(k) // used already: stale
           }
         const room = cx.call(m, 'factory.room', {})
         last.set(k, { ...room, host: m, connected: true, at: Date.now(), mine: room.hub === hub })
@@ -101,7 +101,7 @@ export function createHub(cx: Deps) {
       for (const m of members.get(hub) ?? [])
         if (!names.includes(m) && cx.hosts.some((h) => h.name === m && h.connected)) cx.call(m, 'hub.leave', { hub }) // hostd's: those on line
       for (const m of members.get(hub) ?? []) if (!names.includes(m)) last.delete(`${hub}\n${m}`)
-      for (const m of names) (taking.set(`${hub}\n${m}`, Date.now()), joined.delete(`${hub}\n${m}`))
+      for (const m of names) (taking.set(`${hub}\n${m}`, crypto.randomUUID()), joined.delete(`${hub}\n${m}`))
       members.set(hub, names)
       rooms(hub) // joined at once, those on line
       return { key: 'ssh-ed25519 AAAAmock duckdock-hub' }
