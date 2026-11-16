@@ -4,6 +4,11 @@
 // the PATH it started with, so Bun.which and Bun.spawn here get process.env passed explicitly. A read that failed
 // (in time for the desktop's start) is tried again in the background, with longer to answer.
 import { loginPath } from '../hostd/proc.ts'
+import { ALIVE } from '../protocol.ts'
+
+// A test's ALIVE ("pingMs,deadMs"): serve runs in its own process.
+const alive = process.env.DUCKDOCK_TEST_ALIVE?.split(',').map(Number)
+if (alive) Object.assign(ALIVE, { pingMs: alive[0], deadMs: alive[1] })
 
 const again = (why: string) => {
   console.error(`duckdock serve: login PATH not read, trying again: ${why}`)

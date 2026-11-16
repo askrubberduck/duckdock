@@ -436,9 +436,8 @@ test('state: drafts and marks shared across devices, the lost list neither sent 
   expect(JSON.stringify(a.frames.filter((f) => f.type === 'state'))).not.toContain('"lost":[{')
   // Nor read by id: lost ids count from 1, any device could walk them.
   expect((await a.rpc({ op: 'state.lost', lost: 1 })).error).toStartWith('refused:')
-  // b again: its new socket replaces the old, and its snapshot has all of it.
+  // b again: its new socket's snapshot has all of it.
   const b2 = await connect(tb)
-  expect(await until(() => b.closed())).toBe(4002)
   const s = (await snap(b2)).snapshot
   expect(s).toMatchObject({ seen: { 'local/s1': 3 }, drafts: { 'local/s1': { text: 'from b' } }, lost: [] })
 })
@@ -452,6 +451,21 @@ test("revoke closes the device's socket mid-connection", async () => {
   expect(await until(() => c.closed(), 5000, 'the close')).toBe(REVOKED.code)
   const ok = { 'Tailscale-User-Login': LOGIN, Origin: ORIGIN, 'Sec-WebSocket-Protocol': `duckdock, ${token}` }
   expect(await upgrade(ok)).toBe(403)
+})
+
+test('two pages of one device both get state and calls; revoking the device closes both', async () => {
+  const { device, token } = await paired('two')
+  const [a, b] = [await connect(token), await connect(token)]
+  for (const c of [a, b]) await until(() => c.frames.find((f) => f.type === 'state' && f.snapshot))
+  const [ra, rb] = await Promise.all(
+    [a, b].map((c) => c.rpc({ op: 'call', host: 'local', method: 'host.info', params: {} })),
+  )
+  expect([ra!.result, rb!.result]).toEqual([expect.anything(), expect.anything()])
+  expect([a.closed(), b.closed()]).toEqual([undefined, undefined])
+  const r = Bun.spawnSync(['bun', MAIN, 'remote', 'revoke', device], { env, stdout: 'pipe', stderr: 'pipe' })
+  expect(r.exitCode).toBe(0)
+  await until(() => a.closed() && b.closed(), 5000, 'both closed')
+  expect([a.closed(), b.closed()]).toEqual([REVOKED.code, REVOKED.code])
 })
 
 test('remote enable/disable write and remove the LaunchAgent (mock: beside the prefs, loading nothing)', () => {

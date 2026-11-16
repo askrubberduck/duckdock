@@ -3,13 +3,24 @@
 // lists the chat's origin: this host's own (mcp-run.ts) first, else the newest connection that offered one (a hub,
 // hub.ts) as mcp.ask, the origin with it for the runner to check again. A read-only chat (allowed false) gets none.
 // An offerer that lets an ask time out goes first in the order, as trackers.ts's: the next call goes to another one, and
-// a tools/list is asked of it at once. A tools/call is not: the silent one may still run it.
-import { randomUUID } from 'node:crypto'
+// a tools/list is asked of it at once. A tools/call is not: the silent one may still run it, so it ends unknown.
+// A tools/call stays open by (token, server, tool and arguments) until its answer: the same call meanwhile waits for it,
+// and a late answer goes to the first one asked again. Its offerer closed unanswered: the same call is refused unknown
+// while the chat's token lives, as is one whose server answered unknown (mcp-run.ts: sent, never answered); other
+// arguments run. This host's own server's call is held so too.
+import { createHash, randomUUID } from 'node:crypto'
 
-import type { AdapterStart, Params, SessionId } from '../protocol.ts'
+import { type AdapterStart, HostError, isKind, type Params, type SessionId } from '../protocol.ts'
 import { lists, mcpLimits, type McpRunner } from './mcp-run.ts'
 
 type Server = { name: string; repos: string[] }
+// JSON with every object's keys sorted: one call's arguments in any key order are the same call.
+const sortedJson = (v: unknown): string =>
+  JSON.stringify(v, (_, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  )
 
 export function createMcpRelay<S>(o: {
   run: McpRunner
@@ -32,7 +43,12 @@ export function createMcpRelay<S>(o: {
     for (const [x, v] of [[s, xs] as const, ...rest]) offers.set(x, v)
   }
   const originOf = (session: SessionId) => (o.allowed(session) && o.origin(session)) || null
-  const asks = new Map<string, { s: S; res: (v: unknown) => void; rej: (e: Error) => void; timer: Timer }>()
+  type Call = { token: string; s?: S; p: Promise<unknown>; settled?: true; lost?: true } // s: the offerer; none: this host's
+  const asks = new Map<
+    string,
+    { s: S; res: (v: unknown) => void; rej: (e: Error) => void; timer?: Timer; call?: Call }
+  >()
+  const calls = new Map<string, Call>()
   return {
     // At an agent's start, beside duckdock's own server (its command, its token).
     specs(session: SessionId, duckdock: NonNullable<AdapterStart['mcp']>): AdapterStart['servers'] {
@@ -62,14 +78,23 @@ export function createMcpRelay<S>(o: {
       if (!a || a.s !== s) throw new Error(`no MCP ask ${p.id}`)
       asks.delete(p.id)
       clearTimeout(a.timer)
-      if (typeof p.error === 'string') a.rej(new Error(p.error))
+      if (typeof p.error === 'string') a.rej(p.kind ? new HostError(p.kind, p.error) : new Error(p.error))
       else a.res(p.result ?? null)
       return {}
     },
     closed(s: S) {
       offers.delete(s)
       for (const [id, a] of asks)
-        if (a.s === s) (asks.delete(id), clearTimeout(a.timer), a.rej(new Error('the MCP server host disconnected')))
+        if (a.s === s) {
+          asks.delete(id)
+          clearTimeout(a.timer)
+          if (a.call) a.call.lost = true
+          a.rej(
+            a.call
+              ? new HostError('unknown', 'the MCP server host disconnected before it answered: the call may have run')
+              : new Error('the MCP server host disconnected'),
+          )
+        }
     },
     async relay(p: Params<'mcp.relay'>): Promise<unknown> {
       const session = o.who(p.token)
@@ -78,19 +103,64 @@ export function createMcpRelay<S>(o: {
       // One answer for a name that is not this chat's and one no host runs now: no other project's name shows.
       const none = new Error(`MCP server ${p.server} is not available to this chat now`)
       if (!origin) throw none
-      if (o.run.serves(p.server, origin)) return o.run.call(p.server, p.method, p.params, origin)
+      const local = () => o.run.serves(p.server, origin)
+      const ms = mcpLimits.startMs + mcpLimits.callMs + mcpLimits.backMs // the runner's start and call, then the way back
+      if (p.method === 'tools/call') {
+        for (const [k, c] of calls) if (!o.who(c.token)) calls.delete(k) // its chat's token gone
+        const hash = createHash('sha256').update(sortedJson(p.params)).digest('hex')
+        const k = `${p.token}\0${p.server}\0${hash}`
+        let c = calls.get(k)
+        if (c?.lost)
+          throw new HostError(
+            'unknown',
+            `MCP server ${p.server}: this call was sent and never answered: it may have run`,
+          )
+        // open: it waits for that one's answer, wherever this host's own server is now
+        if (!c) {
+          const to = local() ? undefined : offerer(p.server, origin, new Set())
+          if (!local() && to === undefined) throw none
+          const w = Promise.withResolvers<unknown>()
+          const own: Call = (c = { token: p.token, s: to, p: w.promise })
+          void w.promise.then(
+            () => void (own.settled = true),
+            (e) => void ((own.settled = true), isKind(e, 'unknown') && (own.lost = true)),
+          )
+          calls.set(k, c)
+          if (to === undefined) o.run.call(p.server, p.method, p.params, origin).then(w.resolve, w.reject)
+          else {
+            const id = randomUUID()
+            asks.set(id, { s: to, res: w.resolve, rej: w.reject, call: c })
+            o.ask(to, { id, server: p.server, method: p.method, params: p.params, origin })
+          }
+        }
+        const call = c
+        let timer: Timer | undefined
+        const late = new Promise<never>(
+          (_, rej) =>
+            (timer = setTimeout(() => {
+              if (call.s !== undefined) demote(call.s)
+              rej(
+                new HostError('unknown', `MCP server ${p.server}: no answer in ${ms / 1000} s: the call may have run`),
+              )
+            }, ms)),
+        )
+        return Promise.race([call.p, late]).finally(() => {
+          clearTimeout(timer)
+          if (call.settled && !call.lost && calls.get(k) === call) calls.delete(k) // answered: the next one runs again
+        })
+      }
+      if (local()) return o.run.call(p.server, p.method, p.params, origin)
       const ask = (tried: Set<S>): Promise<unknown> => {
         const to = offerer(p.server, origin, tried)
         if (to === undefined) return Promise.reject(none)
         tried.add(to)
-        const id = randomUUID(),
-          ms = mcpLimits.startMs + mcpLimits.callMs + mcpLimits.backMs // the runner's start and call, then the way back
+        const id = randomUUID()
         return new Promise((res, rej) => {
           const timer = setTimeout(() => {
             asks.delete(id)
             demote(to)
             const err = new Error(`MCP server ${p.server}: no answer in ${ms / 1000} s`)
-            if (p.method === 'tools/call' || offerer(p.server, origin, tried) === undefined) rej(err)
+            if (offerer(p.server, origin, tried) === undefined) rej(err)
             else res(ask(tried))
           }, ms)
           asks.set(id, { s: to, res, rej, timer })

@@ -2,7 +2,8 @@
 // (remote-cli.ts's LaunchAgent: hostd/peer.ts sees the user, not one of its own), listening on 127.0.0.1 only, on
 // the prefs' port, fronted by `tailscale serve` (TLS, tailnet members only, Tailscale-User-Login set by it).
 // A socket needs both that login, as recorded when the device paired, and the device's token (devices.ts), from the
-// one page origin; then it may do REMOTE_OPS / REMOTE_METHODS only. A socket per device; a revoked one is closed.
+// one page origin; then it may do REMOTE_OPS / REMOTE_METHODS only. Every socket of a device is served; a revoked
+// device's are closed, as is one with no pong for ALIVE.deadMs.
 // Intended: a phone may accept, merge and sign off a release (factory.accept, pr.merge, factory.release_signoff), never
 // change the factory's rules: settings.get only, no settings.set*, settings.trust or devices.*.
 // Trust limits, accepted (docs/remote.md): on this machine Tailscale-User-Login and Origin prove nothing, since any
@@ -24,24 +25,14 @@ import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks } from '../cl
 import { openState, type Snapshot } from '../client/state.ts'
 import { planOf } from '../client/tools.ts'
 import { lifetime } from '../lifetime.ts'
-import { type AgentKind, type Method, REMOTE_METHODS, VERSION } from '../protocol.ts'
+import { ALIVE, type AgentKind, type Method, REMOTE_METHODS, VERSION } from '../protocol.ts'
 import { patchTrackers, trackersView, type TrackersPatch } from '../tickets.ts'
 import { node, openDevices, proxies, tailscale, whyNotServed } from './devices.ts'
 import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
 import { needsNow, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
 import { nodeState, sock, startNode, tailscaledFor } from './tsnode.ts'
-import {
-  errorFrame,
-  type FromServe,
-  PROTOCOL,
-  Refused,
-  refusal,
-  REMOTE_OPS,
-  REPLACED,
-  REVOKED,
-  type ToServe,
-} from './wire.ts'
+import { errorFrame, type FromServe, PROTOCOL, Refused, refusal, REMOTE_OPS, REVOKED, type ToServe } from './wire.ts'
 
 // The app's own session.create keys; no env. options: outputStyle only (claude's `agent` picks a definition that can
 // carry its own permissionMode).
@@ -199,11 +190,12 @@ export async function main() {
   here()
   const deny = () => new Response('forbidden', { status: 403, headers })
 
-  type Sock = ServerWebSocket<{ device: string }>
-  const socks = new Map<string, Sock>() // device -> its one socket
+  // silence: ALIVE.deadMs without its pong: closed; each pong restarts it
+  type Sock = ServerWebSocket<{ device: string; silence?: Timer }>
+  const socks = new Set<Sock>()
   const sent = new Map<Sock, Snapshot>() // what that socket's state was built from
   const each = (fn: (ws: Sock) => void) => socks.forEach(fn)
-  const send = (ws: Sock, m: FromServe) => void ws.send(JSON.stringify(m))
+  const send = (ws: Sock, m: FromServe) => void (ws.readyState === 1 && ws.send(JSON.stringify(m)))
   const all = (m: FromServe) => each((ws) => send(ws, m))
 
   life.add(
@@ -224,7 +216,7 @@ export async function main() {
     else if (d) send(ws, { type: 'state', state: 1, dbId: s.dbId, delta: d })
   }
   const fullState = (ws: Sock) => {
-    if (socks.get(ws.data.device) !== ws) return
+    if (!socks.has(ws)) return
     let s: Snapshot
     try {
       s = store.snapshot()
@@ -236,7 +228,7 @@ export async function main() {
   }
   life.add(store.watch((s) => each((ws) => sent.has(ws) && stateTo(ws, s))))
 
-  // Revoked (`duckdock remote revoke`, another process): its socket closes now, not at its next message.
+  // Revoked (`duckdock remote revoke`, another process): its sockets close now, not at their next message.
   life.every(250, () => each((ws) => !devices.valid(ws.data.device) && ws.close(REVOKED.code, REVOKED.reason)), {
     unref: true,
   })
@@ -401,7 +393,7 @@ export async function main() {
     throw refused(m.op)
   }
 
-  const server = Bun.serve<{ device: string }>({
+  const server = Bun.serve<Sock['data']>({
     hostname: '127.0.0.1',
     port,
     development: false, // no error pages with stacks
@@ -474,8 +466,8 @@ export async function main() {
       maxPayloadLength: 32 << 20, // as serve's: session.send with images
       open(ws) {
         const { device } = ws.data
-        socks.get(device)?.close(REPLACED.code, REPLACED.reason)
-        socks.set(device, ws)
+        socks.add(ws)
+        ws.data.silence = setTimeout(() => ws.terminate(), ALIVE.deadMs)
         seen(device)
         send(ws, { type: 'state', state: 1, dbId: store.dbId })
         fullState(ws)
@@ -484,7 +476,8 @@ export async function main() {
       },
       close(ws) {
         sent.delete(ws)
-        if (socks.get(ws.data.device) === ws) socks.delete(ws.data.device)
+        socks.delete(ws)
+        clearTimeout(ws.data.silence)
       },
       async message(ws, raw) {
         const { device } = ws.data
@@ -497,6 +490,7 @@ export async function main() {
         }
         if (!m || typeof m !== 'object') return
         seen(device)
+        if (!('id' in m) && m.op === 'pong') return void ws.data.silence?.refresh()
         if (!('id' in m)) {
           // pty.input/resize/close (or anything else without an id): no pty here. Refused aloud, journaled without its data.
           const op = String((m as { op?: unknown }).op)
@@ -563,6 +557,8 @@ export async function main() {
     keep()
     life.every(5000, keep, { unref: true })
   }
+  // ALIVE: each socket pinged; one with no pong for deadMs (its silence, a hung page) is closed.
+  life.every(ALIVE.pingMs, () => each((ws) => send(ws, { type: 'ping' })), { unref: true })
   const shutdown = async () => {
     socks.clear()
     signing?.kill()

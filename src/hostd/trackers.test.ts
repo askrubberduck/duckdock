@@ -2,7 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { fake } from '../adapters/fake.ts'
 import { asSessionId } from '../ids.ts'
-import type { AdapterStart, Project, Session, TodoItem, Workspace } from '../protocol.ts'
+import { type AdapterStart, isKind, type Project, type Session, type TodoItem, type Workspace } from '../protocol.ts'
 import { openDb, type TodoNotes } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
@@ -140,6 +140,24 @@ test('relay: the newest offerer silent: a read goes on to the other, the next as
     t.offer({ on: false }, 'panel2')
     await expect(t.call({ token, op: 'get' })).rejects.toThrow('no answer from the duckdock client in 0.05 s') // the last left: asked, it times out
     expect(asked.at(-1)!.to).toBe('panel')
+  } finally {
+    trackerLimits.askMs = was
+  }
+})
+
+test('relay: a write the newest does not answer goes to no other client and ends with kind unknown', async () => {
+  const { t, asked } = unit()
+  t.offer({ on: true }, 'app')
+  t.offer({ on: true }, 'panel') // the newest: never answers
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const was = trackerLimits.askMs
+  trackerLimits.askMs = 50
+  try {
+    const e = await t.call({ token, op: 'move', args: { state: 'done' } }).catch((x) => x)
+    expect(isKind(e, 'unknown')).toBe(true)
+    expect(asked.map((a) => a.to)).toEqual(['panel'])
+    await Bun.sleep(100)
+    expect(asked.map((a) => a.to)).toEqual(['panel'])
   } finally {
     trackerLimits.askMs = was
   }
