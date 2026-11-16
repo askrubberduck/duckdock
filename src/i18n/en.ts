@@ -2487,6 +2487,7 @@ export const en = {
   'factory.why.candidate': 'candidate {sha}',
   'factory.why.already': 'done already: {ref}',
   'factory.why.landed': 'landed {sha}',
+  'factory.why.landedOutside': 'landed {sha} outside the line, in #{n}',
   'factory.why.revert': 'revert {sha}',
   'factory.why.reverted': 'reverted by {by}',
   'factory.why.revertedNote': 'reverted by {by}: {note}',

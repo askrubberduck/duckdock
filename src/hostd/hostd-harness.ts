@@ -413,8 +413,9 @@ export function bridge(dir: string, env: Record<string, string | undefined>) {
 }
 
 // The factory line's rig (hostd-factory*.test.ts). fakeGh, at a test file's top: gh on PATH records its arguments
-// and prints a PR URL; pr view prints the file view (the PR's state), else open; api prints the file api (apiIs),
-// else a PR with no reviews and no threads.
+// and prints a PR URL; pr view prints the file view (the PR's state), else open; pr list the file list (the merged PRs
+// of landedIs; given a head, for that --head alone), else none; pr close or pr list fails while ghFails; api prints the file
+// api (apiIs), else a PR with no reviews and no threads.
 export function fakeGh() {
   let bin = '',
     oldPath = ''
@@ -423,22 +424,38 @@ export function fakeGh() {
       ? readFileSync(join(bin, 'calls'), 'utf8')
           .trim()
           .split('\n')
-          .filter((l) => !l.startsWith('pr view') && !(l.startsWith('api graphql') && l.includes('reviews(first:50)')))
-      : [] // the PR poll's reads (pr view, prReviews), timing-dependent; M4's prOpenReview counts
+          .filter(
+            (l) =>
+              !l.startsWith('pr view')
+              && !l.startsWith('pr list')
+              && !(l.startsWith('api graphql') && l.includes('reviews(first:50)')),
+          )
+      : [] // the PR poll's reads (pr view, pr list, prReviews), timing-dependent; M4's prOpenReview counts
   const prIs = (v: object | null) =>
     v ? writeFileSync(join(bin, 'view'), JSON.stringify(v)) : rmSync(join(bin, 'view'), { force: true })
+  const landedIs = (v: object[] | null, head?: string) => {
+    for (const [f, x] of [
+      ['list', v && JSON.stringify(v)],
+      ['listhead', v && head],
+    ] as const)
+      x ? writeFileSync(join(bin, f), x) : rmSync(join(bin, f), { force: true })
+  }
+  const ghFails = (sub: 'close' | 'list', on: boolean) =>
+    on ? writeFileSync(join(bin, `fail-${sub}`), '') : rmSync(join(bin, `fail-${sub}`), { force: true })
   const apiIs = (v: object | null) =>
     v ? writeFileSync(join(bin, 'api'), JSON.stringify(v)) : rmSync(join(bin, 'api'), { force: true })
   // stderr: pr create fails with it, as gh does when the branch has an open PR already.
   const createFails = (stderr: string | null) =>
     stderr != null ? writeFileSync(join(bin, 'exists'), stderr) : rmSync(join(bin, 'exists'), { force: true })
-  afterEach(() => (prIs(null), apiIs(null), createFails(null)))
+  afterEach(
+    () => (prIs(null), landedIs(null), ghFails('close', false), ghFails('list', false), apiIs(null), createFails(null)),
+  )
   beforeAll(() => {
     Object.assign(limits, { prPollMs: 200 })
     bin = mkdtempSync(join(tmpdir(), 'duckdock-gh-'))
     writeFileSync(
       join(bin, 'gh'),
-      `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\nif [ "$2" = create ] && [ -e "${bin}/exists" ]; then cat "${bin}/exists" >&2; exit 1; fi\necho https://github.com/o/r/pull/7\n`,
+      `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$1" = pr ] && [ -e "${bin}/fail-$2" ]; then echo "$2 failed" >&2; exit 1; fi\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$2" = list ]; then if [ -e "${bin}/listhead" ] && [ "$4" != "$(cat "${bin}/listhead")" ]; then echo '[]'; else cat "${bin}/list" 2>/dev/null || echo '[]'; fi; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\nif [ "$2" = create ] && [ -e "${bin}/exists" ]; then cat "${bin}/exists" >&2; exit 1; fi\necho https://github.com/o/r/pull/7\n`,
     )
     chmodSync(join(bin, 'gh'), 0o755)
     oldPath = process.env.PATH!
@@ -448,7 +465,15 @@ export function fakeGh() {
     process.env.PATH = oldPath
     rmSync(bin, { recursive: true, force: true })
   })
-  return { ghCalls, prIs, apiIs, createFails, ghReset: () => rmSync(join(bin, 'calls'), { force: true }) }
+  return {
+    ghCalls,
+    prIs,
+    landedIs,
+    ghFails,
+    apiIs,
+    createFails,
+    ghReset: () => rmSync(join(bin, 'calls'), { force: true }),
+  }
 }
 
 // Each send is one turn: commit writes and commits a file, dirty only writes it, noop changes nothing, hang never ends,

@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 
 import { AGENT_TRAITS } from '../agents.ts'
+import type { GhLanded } from '../external-schema.ts'
 import {
   AFTER_MERGE,
   because,
@@ -578,6 +579,18 @@ export const openBlockers = (
   })
 
 export const isDoc = (r: Pick<ItemRow, 'done'>) => r.done === 'document' // its kind's done, fixed as it was put on the line
+// The run's work merged outside the line (DD-150): of the PRs merged from its branches (prs), one that is not its own
+// (own: its number), not a fork's, into the project's base, merged since the run's first start (runStart, ms): its
+// number, merge commit and merge time; else null.
+export const landedOutside = (prs: readonly GhLanded[], own: number | null, base: string, runStart: number) => {
+  for (const p of prs) {
+    const sha = p.mergeCommit?.oid ?? '',
+      at = Date.parse(p.mergedAt ?? '')
+    if (p.number !== own && !p.isCrossRepository && p.baseRefName === base && at >= runStart && SHA.test(sha))
+      return { n: p.number, sha, at }
+  }
+  return null
+}
 // A fact of its ticket failed: regate (factory-gate.ts) set its why so, in any state.
 export const notReady = (w: FactoryWhy | null) => w?.code === 'notReady'
 // What a queued item's blocker k (b: its line's item) holds it for, at a check: 'ticket' when that is for its ticket

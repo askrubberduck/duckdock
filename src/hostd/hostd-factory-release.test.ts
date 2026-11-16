@@ -10,7 +10,7 @@ import { cleanup, commit, fakeGh, line, temp, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
-const { prIs } = fakeGh()
+const { landedIs, prIs } = fakeGh()
 
 // v0.1.0 on origin's main, then ENG-1 merged as a real commit on it (its landed SHA), held. release: the rule; byHand:
 // that commit tagged v0.1.1 before the merge is seen (released by hand).
@@ -38,6 +38,28 @@ async function landed(release: object, byHand = false, before?: (src: string) =>
   const head = async () => (await git(l.src, ['rev-parse', 'HEAD'])).trim().slice(0, 12)
   return { ...l, sha, push, status, shows, head }
 }
+
+test('a run whose work landed outside the line, from working: its merge joins the release candidate', async () => {
+  const l = await line('hang', { release: { test: 'true' } })
+  await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+  await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
+  await l.reach('ENG-1', 'working')
+  await commit(l.src, "ENG-1's squash", '--allow-empty')
+  await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+  const sha = (await git(l.src, ['rev-parse', 'HEAD'])).trim()
+  landedIs([
+    {
+      number: 9,
+      mergeCommit: { oid: sha },
+      mergedAt: new Date().toISOString(),
+      baseRefName: 'main',
+      isCrossRepository: false,
+    },
+  ])
+  await l.reach('ENG-1', 'merged')
+  const status = () => l.tk.asks.filter((x) => x.op === 'comment').at(-1)?.args.text ?? ''
+  await until(() => (status().includes(`Release: ready at ${sha.slice(0, 12)}`) ? true : null), 15_000, 'ready')
+}, 30_000)
 
 test("all facts met: the recipe runs once in the candidate's own worktree, and its tag goes to the ticket", async () => {
   const marks = await temp()

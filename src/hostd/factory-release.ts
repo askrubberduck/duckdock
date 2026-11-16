@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
-import { gh as GH, type GhMerged } from '../external-schema.ts'
+import { gh as GH, type GhLanded, type GhMerged } from '../external-schema.ts'
 import {
   because,
   canMove,
@@ -41,6 +41,7 @@ import {
   statusText,
   unready,
   isDoc,
+  landedOutside,
   SHA,
 } from './factory-policy.ts'
 import { keysOf, said, whyOf, type By, type ItemRow, type RunRow, type TicketRow } from './factory-store.ts'
@@ -757,6 +758,89 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         (log(x, x.state, x.state, `released in ${made} by rule`, { by: 'rule release' }), status(project, x.key))
     }
   }
+  // Its work merged outside the line (DD-150): a PR from the workspace's branch or from its own PR's head, not its own,
+  // into the base, since the run started. pr: its own PR as prPoll read it; else read here. Read only: null, none;
+  // 'failed', gh failed (undecided: the next poll's).
+  async function landedOf(
+    r: ItemRow,
+    dir: string,
+    heads: Map<string, Promise<string>>,
+    pr?: Pick<GhMerged, 'state' | 'headRefName'>,
+  ) {
+    const start = store.runStart(r)
+    if (start === null) return null
+    const h = settings.hostEnv(),
+      own = store.prOf(r) ?? null
+    if (own && !pr) {
+      const out = await gh(dir, ['pr', 'view', own, '--json', 'state,headRefName'], h.env).catch(() => null)
+      if (out === null) return 'failed'
+      pr = parse(GH.merged, JSON.parse(out), 'gh pr view')
+    }
+    const prs: GhLanded[] = []
+    for (const b of new Set([db.workspace(r.workspace!)?.branch, pr?.headRefName])) {
+      if (!b) continue
+      const out = await gh(
+        dir,
+        [
+          'pr',
+          'list',
+          '--head',
+          b,
+          '--state',
+          'merged',
+          '--json',
+          'number,mergeCommit,mergedAt,baseRefName,isCrossRepository',
+        ],
+        h.env,
+      ).catch(() => null)
+      if (out === null) return 'failed'
+      prs.push(...parse(GH.landed, JSON.parse(out), 'gh pr list'))
+    }
+    if (!prs.length) return null
+    const base = await headOf(dir, heads, gitEnv(h))
+    if (base === 'HEAD') return 'failed' // origin's default branch unread (headOf's fallback): undecided
+    const hit = landedOutside(prs, Number(/\/pull\/(\d+)$/.exec(own ?? '')?.[1]) || null, base, start)
+    return hit && { ...hit, base, url: own, own: pr?.state === 'OPEN' ? own : null } // url: its own PR, as read
+  }
+  // Its own open PR closed first (a failure: the next poll's, the item stays); then merged as its own PR's merge would
+  // be (held from the merge, its ticket done), and its chats mid-turn interrupted after the move, as factory.stop: their
+  // turns' ends find no running item. A move refused after the close: the next poll finds its own PR closed and lands.
+  // Its own PR changed since the read (one opened meanwhile): nothing, the next poll reads it.
+  async function land(r: ItemRow, l: Exclude<Awaited<ReturnType<typeof landedOf>>, null | 'failed'>, dir: string) {
+    const ok = () => {
+      const now = get(r.project, r.key)
+      return !cx.down
+        && !halted(r.project)
+        && now?.run === r.run
+        && canMove(now.state, 'merged')
+        && (store.prOf(now) ?? null) === l.url
+        ? now
+        : null
+    }
+    if (!ok()) return
+    if (l.own) {
+      const closed = await gh(
+        dir,
+        ['pr', 'close', l.own, '--comment', `landed in #${l.n}`],
+        settings.hostEnv().env,
+      ).then(
+        () => true,
+        () => false,
+      )
+      if (!closed) return
+    }
+    const now = ok()
+    if (!now) return
+    const chats = mods().midChats(now)
+    move(now, 'merged', because('landedOutside', { n: l.n, sha: l.sha }), {
+      merged_at: l.at,
+      held_until: l.at + heldDaysOf(r.project) * 86_400_000,
+      held_days: heldDaysOf(r.project),
+      pr_base: l.base,
+    })
+    ticket(now, 'done')
+    for (const s of chats) await sessions.interrupt({ session: s.id }).catch(() => {})
+  }
   function prPoll() {
     if (cx.down) return
     for (const x of db.projects()) {
@@ -785,6 +869,15 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         return fetchOf(dir, fetched, env).then((f) => (f.code === 0 ? releaseOf(r, dir, env) : undefined))
       })
     }
+    // A run before pr whose work merged outside the line; a pr item's, after its own PR's state (below).
+    for (const x of db.projects())
+      if (x.git && config(x.id) && !halted(x.id))
+        for (const r of store.itemsIn(x.id))
+          if (r.state !== 'pr' && r.workspace && !isDoc(r) && canMove(r.state, 'merged'))
+            once(`landed\n${runKey(r)}`, async () => {
+              const l = await landedOf(r, x.path, heads)
+              if (l && l !== 'failed') await mods().serial(r, () => land(r, l, x.path))
+            })
     const queue = mergeQueue() // its head merges; the rest wait for it, a poll each
     for (const r of store.inPr()) {
       const dir = db.project(r.project)?.path
@@ -800,7 +893,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
             'view',
             r.reason!,
             '--json',
-            `state,mergeCommit,mergedAt,baseRefName,headRefOid${m ? ',isDraft,mergeable,statusCheckRollup' : ''}`,
+            `state,mergeCommit,mergedAt,baseRefName,headRefName,headRefOid${m ? ',isDraft,mergeable,statusCheckRollup' : ''}`,
           ],
           h.env,
         ).catch(() => null)
@@ -815,7 +908,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         // From the merge itself, not from when hostd saw it (a hostd down for days).
         const at = Date.parse(v.mergedAt ?? '') || Date.now()
         if (v.state === 'MERGED')
-          (move(
+          return void (move(
             r,
             'merged',
             typeof v.mergeCommit?.oid === 'string' ? because('landed', { sha: v.mergeCommit.oid }) : null,
@@ -826,10 +919,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
               pr_base: typeof v.baseRefName === 'string' && v.baseRefName ? v.baseRefName : null,
             },
           ),
-            ticket(r, 'done'))
-        else if (v.state === 'CLOSED') move(r, 'closed', whyOf(r.why))
-        else if (moved && (await rereview(r, String(v.headRefOid), fetched))) return // moved: a sha
-        else if (v.state === 'OPEN' && m && !halted(r.project)) {
+          ticket(r, 'done'))
+        if (halted(r.project)) return // its own closed one too: landed or closed once the line resumes
+        // Another PR from its branches merged: before a rereview of its own, and over its own closed unmerged.
+        const l = await landedOf(r, dir, heads, v)
+        if (l === 'failed') return // undecided: not closed on a failed read
+        if (l) return land(r, l, dir)
+        if (v.state === 'CLOSED') return move(r, 'closed', whyOf(r.why))
+        if (moved && (await rereview(r, String(v.headRefOid), fetched))) return // moved: a sha
+        if (v.state !== 'OPEN') return
+        if (m) {
           const head = queue[r.project]?.[0]
           if (head === r.key) await mergeStep(r, m, v, dir)
           else if (head) setWait(r, because('mergeQueue', { key: head }))

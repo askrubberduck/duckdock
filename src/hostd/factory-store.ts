@@ -1240,6 +1240,16 @@ export function createFactoryStore(raw: Database) {
           LIMIT 1
         `)
         .get(r.project, r.key, r.run, to)?.reason as string | null | undefined,
+    // The run's first move to working: when it started (null: never).
+    runStart: (r: Run) =>
+      raw
+        .query<Pick<LogRow, 'ts'>, Bind>(`
+          SELECT ts FROM factory_log
+          WHERE project = ? AND key = ? AND run = ? AND to_state = 'working' AND from_state IS NOT to_state
+          ORDER BY rowid
+          LIMIT 1
+        `)
+        .get(r.project, r.key, r.run)?.ts ?? null,
     // The run's PR, as its log names it: the last move into pr that opened it (no note into pr names a URL).
     prOf: (r: Run) =>
       raw
@@ -1291,12 +1301,12 @@ export function createFactoryStore(raw: Database) {
             )
         `)
         .all(project, since),
-    // The project's merges (reason: the landed SHA), a later run's merge or the human's settle of a run, escapes since.
+    // The project's merges (reason: the landed SHA; from pr, or a run's work landed outside the line), a later run's merge or the human's settle of a run, escapes since.
     merges: (project: string) =>
       raw
         .query<Pick<LogRow, 'key' | 'run' | 'reason'>, Bind>(`
           SELECT key, run, reason FROM factory_log
-          WHERE project = ? AND from_state = 'pr' AND to_state = 'merged'
+          WHERE project = ? AND to_state = 'merged' AND from_state IS NOT to_state
         `)
         .all(project),
     // An escape no longer blocks a release (R2) once a later run of its key merged or the human settled it.
@@ -1307,7 +1317,7 @@ export function createFactoryStore(raw: Database) {
           WHERE project = ?
             AND key = ?
             AND (
-              (run > ? AND from_state = 'pr' AND to_state = 'merged')
+              (run > ? AND to_state = 'merged' AND from_state IS NOT to_state)
               OR (run = ? AND reason = 'settled by the human')
             )
         `)
