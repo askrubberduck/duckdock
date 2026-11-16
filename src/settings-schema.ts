@@ -366,7 +366,6 @@ export const hostSettings = table({
   roles,
   mcp: z.record(mcpName, mcpServer, TABLE), // project MCP servers, by name
   hub: upTo(200), // the hub this host joined (hub.join; hub.leave removes it): it places this host's factory tickets
-  hubTakes: strs, // the hub.join takes used (hubJoin): none works twice
   // the TypeSafe the factory's typesafe gates call (GateConfig); default TYPESAFE_MODEL, TYPESAFE_URL
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),

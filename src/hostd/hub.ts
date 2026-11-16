@@ -20,6 +20,7 @@ import { runFile } from './proc.ts'
 
 // What a member's block may say: where it is and as whom. Anything else (ProxyCommand, LocalCommand, …) would run here.
 const KEYS = new Set(['host', 'hostname', 'user', 'port'])
+const JOIN_MS = 10_000 // hub.set's wait for its members to come on line, to take them
 
 // run: this host's MCP servers, offered to the members and run here for their chats.
 // raw: this host's db (the claims); lines: hub.lines changed.
@@ -105,9 +106,12 @@ export function createHub(
       )
       writeFileSync(join(dir, 'known_hosts'), p.members.map((m) => m.known.trim() + '\n').join(''), { mode: 0o600 })
       writeFileSync(config, text && text + '\n', { mode: 0o600 })
-      line.take([...kept])
       connect()
-      return { key: k }
+      // Its members taken now, those on line within JOIN_MS (one whose connection failed is not waited for): a take
+      // never outlives this call (hubJoins).
+      for (const end = Date.now() + JOIN_MS; Date.now() < end; await Bun.sleep(200))
+        if (client?.hosts().every((h) => h.connected || h.error)) break
+      return { key: k, joined: kept.size ? await line.take([...kept]) : [] }
     },
     members: () =>
       client?.hosts().map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],

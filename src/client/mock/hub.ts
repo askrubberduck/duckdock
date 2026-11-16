@@ -13,12 +13,11 @@ export function createHub(cx: Deps) {
   const members = new Map<string, string[]>(), // by hub host
     claims = new Map<string, HubClaim[]>()
   const claimsOf = (hub: string) => claims.get(hub) ?? (claims.set(hub, []), claims.get(hub)!)
-  // As hub-line.ts: a member joined at its connection (taken from another hub only by hub.set; else
+  // As hub-line.ts: a member joined at its connection (taken from another hub only by hub.set, at once; else
   // refused with kind hub), its last room kept while it is off line, one never reported unknown: the policy waits for
   // either. A room per hub and member; hub.set drops the rooms of members it removes.
   const last = new Map<string, Room>(),
-    joined = new Set<string>(),
-    taking = new Map<string, string>() // hub.set's members not joined yet: each one's one-time take
+    joined = new Set<string>()
   const rooms = (hub: string): Room[] =>
     (members.get(hub) ?? []).map((m) => {
       const k = `${hub}\n${m}`,
@@ -27,12 +26,10 @@ export function createHub(cx: Deps) {
       else {
         if (!joined.has(k))
           try {
-            cx.call(m, 'hub.join', { hub, ...(taking.has(k) && { take: taking.get(k)! }) })
+            cx.call(m, 'hub.join', { hub })
             joined.add(k)
-            taking.delete(k)
           } catch (e) {
             if (!isKind(e, 'hub')) throw e
-            taking.delete(k) // used already: stale
           }
         const room = cx.call(m, 'factory.room', {})
         last.set(k, { ...room, host: m, connected: true, at: Date.now(), mine: room.hub === hub })
@@ -101,10 +98,12 @@ export function createHub(cx: Deps) {
       for (const m of members.get(hub) ?? [])
         if (!names.includes(m) && cx.hosts.some((h) => h.name === m && h.connected)) cx.call(m, 'hub.leave', { hub }) // hostd's: those on line
       for (const m of members.get(hub) ?? []) if (!names.includes(m)) last.delete(`${hub}\n${m}`)
-      for (const m of names) (taking.set(`${hub}\n${m}`, crypto.randomUUID()), joined.delete(`${hub}\n${m}`))
       members.set(hub, names)
-      rooms(hub) // joined at once, those on line
-      return { key: 'ssh-ed25519 AAAAmock duckdock-hub' }
+      // hostd's: those on line taken now (take); one off line never later
+      const took = names.filter((m) => cx.hosts.some((h) => h.name === m && h.connected))
+      for (const m of took) (cx.call(m, 'hub.join', { hub, take: true }), joined.add(`${hub}\n${m}`))
+      rooms(hub)
+      return { key: 'ssh-ed25519 AAAAmock duckdock-hub', joined: took }
     },
     'hub.enqueue': (hub, p) => {
       const key = p.key.toUpperCase(),

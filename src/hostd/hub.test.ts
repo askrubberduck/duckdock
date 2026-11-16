@@ -185,13 +185,8 @@ async function members(n: number) {
   const origin = (await ms.m1!.c.call<FactoryRoom>('factory.room')).projects[0]!.origin
   return { ms, origin }
 }
-// set: the human's hub.set made it the members' hub (their takes); else a restart of one.
-const hubOf = (
-  ms: Record<string, Rig>,
-  self: string,
-  raw: Database,
-  o: { call?: HubCall; off?: Set<string>; set?: boolean } = {},
-) => {
+// hubOf: a hub as it starts (a restart); hubSet: one the human's hub.set just made the members' hub (it takes them).
+const hubOf = (ms: Record<string, Rig>, self: string, raw: Database, o: { call?: HubCall; off?: Set<string> } = {}) => {
   const h = createHubLine({
     raw,
     self: () => self,
@@ -199,7 +194,11 @@ const hubOf = (
     members: () => Object.keys(ms).map((name) => ({ name, connected: !o.off?.has(name) })),
     log: () => {},
   })
-  if (o.set) h.take(Object.keys(ms))
+  return h
+}
+const hubSet = async (...a: Parameters<typeof hubOf>) => {
+  const h = hubOf(...a)
+  await h.take(Object.keys(a[0]))
   return h
 }
 const keys = async (m: Rig) => (await m.list()).items.map((i) => `${i.key} ${i.state} ${i.run}`)
@@ -208,7 +207,7 @@ test('two members of one origin, one intake ticket: exactly one runs it, after a
   const { ms } = await members(2)
   for (const m of Object.values(ms)) m.tk.put('ENG-1', 'One.', READY)
   const raw = new Database(':memory:')
-  await hubOf(ms, 'hub', raw, { set: true }).tick()
+  await (await hubSet(ms, 'hub', raw)).tick()
   await ms.m1!.reach('ENG-1', 'working') // a tie: the name
   expect(await keys(ms.m2!)).toEqual([])
   // The reply to its enqueue lost: the claim stays placing; the next hub sends it again with its rid, run once.
@@ -257,7 +256,7 @@ test('a member keeps running its started items while the hub is down; the hub pl
     const { ms, origin } = await members(1)
     const alone = await line('hang', { intake: { status: 'Ready' } }) // no hub: its own intake
     ms.m1!.tk.put('ENG-1', 'One.', READY)
-    const hub = hubOf(ms, 'hub', new Database(':memory:'), { set: true })
+    const hub = await hubSet(ms, 'hub', new Database(':memory:'))
     await hub.tick()
     await ms.m1!.reach('ENG-1', 'working')
     // The hub down: no tick. Its member's intake waits for it; one with no hub takes its own.
@@ -279,22 +278,20 @@ test('a member keeps running its started items while the hub is down; the hub pl
 test("an old hub's enqueue is refused with kind hub after the hub moved", async () => {
   const { ms, origin } = await members(1)
   const oldRaw = new Database(':memory:'),
-    old = hubOf(ms, 'old', oldRaw, { set: true })
+    old = await hubSet(ms, 'old', oldRaw)
   await old.tick()
   ms.m1!.tk.put('ENG-9', 'Placed by the old hub.')
   const placed = { project: ms.m1!.p.id, key: 'ENG-9', hub: 'old', rid: 'r0' }
   await ms.m1!.c.call('factory.enqueue', placed)
-  // The old hub's own hub.set again, its join's reply lost: the member joined, the take kept.
+  // The old hub's own hub.set again, its join's reply lost: the member joined it, the call says not.
   const lostJoin: HubCall = (h, m, p) =>
     ms[h]!.c.call(m, p).then((r) => {
       if (m === 'hub.join') throw new HostError('disconnected', 'gone')
       return r
     })
-  const oldLost = hubOf(ms, 'old', oldRaw, { call: lostJoin })
-  oldLost.take(['m1'])
-  await oldLost.tick()
+  expect(await hubOf(ms, 'old', oldRaw, { call: lostJoin }).take(['m1'])).toEqual([])
   const next = hubOf(ms, 'new', new Database(':memory:'))
-  next.take(['m1']) // the human's hub.set on the new hub, later
+  expect(await next.take(['m1'])).toEqual(['m1']) // the human's hub.set on the new hub, later
   await next.tick()
   // The old hub reconnected, its rooms kept or none (a fresh db): its join takes nothing back.
   expect(await hubOf(ms, 'old', new Database(':memory:')).tick()).toBeUndefined()
@@ -315,7 +312,7 @@ test("an old hub's enqueue is refused with kind hub after the hub moved", async 
     why: expect.stringContaining('hub is new'),
   })
   expect((await keys(ms.m1!)).map((k) => k.split(' ')[0])).toEqual(['ENG-9']) // the rid's one item, no second
-  // The new hub lets it go (hub.leave): the old one, with no fresh take, still takes nothing.
+  // The new hub lets it go (hub.leave): the old one, with no hub.set of its own since, still takes nothing.
   await ms.m1!.c.call('hub.leave', { hub: 'new' })
   await hubOf(ms, 'old', oldRaw).tick()
   expect((await ms.m1!.c.call<FactoryRoom>('factory.room')).hub).toBeNull()
@@ -324,7 +321,7 @@ test("an old hub's enqueue is refused with kind hub after the hub moved", async 
 test('hub.move of a queued item: dropped as moved on the source, queued on the target; a started one is refused', async () => {
   const { ms, origin } = await members(2)
   const raw = new Database(':memory:'),
-    hub = hubOf(ms, 'hub', raw, { set: true })
+    hub = await hubSet(ms, 'hub', raw)
   await hub.tick()
   const open = { key: 'ENG-70', state: 'In Progress', category: 'started' } as const
   for (const m of Object.values(ms)) m.tk.put('ENG-1', 'Waits.', { blockedBy: [open] }) // queued, never started
@@ -365,7 +362,7 @@ test('hub.move of a queued item: dropped as moved on the source, queued on the t
 
 test('two hub.move calls at once of one item: one after the other, the item on one line only', async () => {
   const { ms, origin } = await members(3)
-  const hub = hubOf(ms, 'hub', new Database(':memory:'), { set: true })
+  const hub = await hubSet(ms, 'hub', new Database(':memory:'))
   await hub.tick()
   const open = { key: 'ENG-70', state: 'In Progress', category: 'started' } as const
   for (const m of Object.values(ms)) m.tk.put('ENG-1', 'Waits.', { blockedBy: [open] })

@@ -2183,10 +2183,11 @@ export interface Methods {
   'secret.list': [ParamsOf['secret.list'], { name: string; updatedAt: number }[]]
   // This host becomes the hub of members (none: not a hub): it keeps a connection to each, as a client does, without
   // a client open. key: its public ssh key, for each member's authorized_keys.
-  'hub.set': [ParamsOf['hub.set'], { key: string }]
+  // joined: the members it took now (on line within its wait); another one stays with its hub till hub.set again.
+  'hub.set': [ParamsOf['hub.set'], { key: string; joined: string[] }]
   // A member's side of its hub: join, the hub's name kept in the host settings (HostSettings.hub), at each connection
-  // of the hub; take: the one-time token of the human's hub.set that put the member on this hub (hubJoin: a take
-  // used once never again); without a fresh one, a member refuses any hub but its own with kind hub. leave, the
+  // of the hub; take: sent by the human's hub.set alone, at once, it takes the member from another hub (hubJoins);
+  // else a member joined to another hub refuses with kind hub (an old hub takes nothing back). leave, the
   // hub's name gone (another hub's kept), at hub.set without the member. A member with a hub
   // takes no intake itself: the hub places its tickets (factory.enqueue with hub).
   'hub.join': [ParamsOf['hub.join'], {}]
@@ -2652,17 +2653,10 @@ export class HostError extends Error {
   }
 }
 // By the field, not instanceof: a second bundle's HostError is still one.
-// hub.join's rule (hostd and the mock), with no clock: a member re-joins the hub it has; any other hub only with a
-// take (a hub.set's one-time token) it never used. An old hub's take, even one whose reply was lost, or one after a
-// hub.leave, takes nothing back. The member's settings after it: hub, and hubTakes the takes used (the last 50).
-export const hubJoin = (
-  h: { hub?: string; hubTakes?: string[] },
-  p: { hub: string; take?: string },
-): { hub: string; hubTakes?: string[] } | null => {
-  const used = !!p.take && !!h.hubTakes?.includes(p.take)
-  if (h.hub !== p.hub && (!p.take || used)) return null
-  return { hub: p.hub, ...(p.take && !used && { hubTakes: [...(h.hubTakes ?? []), p.take].slice(-50) }) } // spent
-}
+// hub.join's rule (hostd and the mock): a member re-joins the hub it has; another hub only with take, which only the
+// human's hub.set sends, at once (hub.ts). No take outlives its hub.set, so the member orders hub moves as it gets
+// them: an old hub's later join, its reconnect or restart, takes nothing back.
+export const hubJoins = (h: { hub?: string }, p: { hub: string; take?: boolean }) => h.hub === p.hub || !!p.take
 export const isKind = (e: unknown, kind: ErrorKind) => e instanceof Error && 'kind' in e && e.kind === kind
 // A JSON-RPC reply's error as each transport rejects with it.
 export const rpcError = (e: { message: string; kind?: ErrorKind }) =>
