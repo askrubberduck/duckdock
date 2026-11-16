@@ -1,10 +1,10 @@
 // `duckdock host add|rm|ls`: ssh aliases in ~/.config/duckdock/hosts, one per line. "local" is implicit. Hosts set up in
 // the app have their Host block in duckdock's own ssh_config (deploy.ts ssh() passes it with -F).
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { lockNow } from '../hostd/flock.ts'
+import { withLock } from '../hostd/flock.ts'
 import { aliasOf, blockError, DEFAULT_BIN, ERRORS, extra, kv, validAlias } from './sshconfig.ts'
 
 export { validAlias }
@@ -39,15 +39,18 @@ export const readSshAliases = () => {
     return []
   }
 }
-export const addAlias = (alias: string) => {
-  const hosts = readHosts()
-  if (!hosts.includes(alias)) save([...hosts, alias])
-}
-export const removeAlias = (alias: string) => {
-  const hosts = readHosts()
-  if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`)
-  save(hosts.filter((h) => h !== alias))
-}
+// Under ssh_config's lock (editOwn): two processes adding at once would each write back the list it read.
+export const addAlias = (alias: string) =>
+  editOwn(() => {
+    const hosts = readHosts()
+    if (!hosts.includes(alias)) save([...hosts, alias])
+  })
+export const removeAlias = (alias: string) =>
+  editOwn(() => {
+    const hosts = readHosts()
+    if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`)
+    save(hosts.filter((h) => h !== alias))
+  })
 
 // duckdock's ssh_config: its blocks first, then the user's config. ssh keeps the first value it finds, so a block here
 // wins and every other alias still resolves. The Includes sit under Match all: after a Host line they would apply to
@@ -104,29 +107,21 @@ export function writeOwn(text: string) {
   writeFileSync(tmp, text, { mode: 0o600 })
   renameSync(tmp, SSH_CONFIG)
 }
-// Edits of duckdock's ssh_config one at a time, each reading the file afresh: a save checks with ssh for seconds, and
-// two at once would each write back the file it read before the other's block. In this process a queue; across
-// processes (the app's serve, `duckdock host rm`) flock(2) on a lock file beside it (lockNow). The file stays
-// (removing a locked file would let a second lock in).
+// Edits of duckdock's ssh_config and hosts one at a time, each reading the file afresh: a save checks with ssh for
+// seconds, and two at once would each write back the file it read before the other's block. In this process a queue;
+// across processes (the app's serve, `duckdock host rm`) flock(2) on a lock file beside it (withLock).
 const LOCK = `${SSH_CONFIG}.lock`
 export const lockLimits = { waitMs: 60_000 }
-async function locked<T>(fn: () => T | Promise<T>): Promise<T> {
-  mkdirSync(CONFIG, { recursive: true })
-  const fd = openSync(LOCK, 'a', 0o600)
-  try {
-    for (const t0 = Date.now(); !lockNow(fd); await Bun.sleep(50))
-      if (Date.now() - t0 > lockLimits.waitMs)
-        throw new Error(
-          `${SSH_CONFIG} is being edited by another duckdock: ${LOCK} held for over ${lockLimits.waitMs / 1000} s`,
-        )
-    return await fn()
-  } finally {
-    closeSync(fd) // drops the lock
-  }
-}
 let editing: Promise<unknown> = Promise.resolve()
 export function editOwn<T>(fn: () => T | Promise<T>): Promise<T> {
-  const p = editing.then(() => locked(fn))
+  const p = editing.then(() =>
+    withLock(
+      LOCK,
+      lockLimits.waitMs,
+      `${SSH_CONFIG} is being edited by another duckdock: ${LOCK} held for over ${lockLimits.waitMs / 1000} s`,
+      fn,
+    ),
+  )
   editing = p.catch(() => {})
   return p
 }
@@ -180,9 +175,9 @@ export async function main([cmd, alias]: string[]) {
       throw new Error('usage: duckdock host add|rm|hub|unhub <ssh-alias> | host ls')
     if (cmd === 'add') {
       await deploy(alias)
-      addAlias(alias)
+      await addAlias(alias)
     } else {
-      removeAlias(alias)
+      await removeAlias(alias)
       await restoreBlock(alias)
     }
   } catch (e) {

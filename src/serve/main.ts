@@ -283,7 +283,7 @@ export async function main() {
       case 'host.rm':
         alias(m.alias)
         return byAlias(m.alias, async () => {
-          if (!process.env.DUCKDOCK_MOCK) removeAlias(m.alias)
+          if (!process.env.DUCKDOCK_MOCK) await removeAlias(m.alias)
           await sshOps.unset(m.alias)
           await client.removeHost(m.alias)
           return {}

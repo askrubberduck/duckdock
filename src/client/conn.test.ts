@@ -81,6 +81,35 @@ test('bridge: a hostd that fails to start is reported with its hostd.log error',
   )
 })
 
+test('a client does not sync trackers to a host that has a hub', async () => {
+  // A stand-in member hostd (host.info's member), recording each method it is sent.
+  const script = join(home, 'member-hostd.ts'),
+    calls = join(home, 'member-calls')
+  writeFileSync(
+    script,
+    `import { appendFileSync } from "node:fs";
+import { VERSION } from ${JSON.stringify(join(import.meta.dir, '../protocol.ts'))};
+for await (const line of console) {
+  const m = JSON.parse(line), out = (o: unknown) => console.log(JSON.stringify(o));
+  appendFileSync(${JSON.stringify(calls)}, m.method + " " + JSON.stringify(m.params ?? {}) + "\\n");
+  if (m.method === "host.info") out({ id: m.id, result: { version: VERSION, pid: process.pid, tools: {}, member: { name: "hub-1", epoch: 1 } } });
+  else if (m.method.endsWith(".list")) out({ id: m.id, result: [] });
+  else out({ id: m.id, result: {} });
+}
+`,
+  )
+  await withSsh('member-ssh', `exec bun ${script}`, async () => {
+    const c = create(['member'], {
+      read: () => ({ agents: 'sync', jira: { site: 'https://a.net', email: 'e', token: 't' } }),
+    })
+    clients.push(c)
+    const sent = () => readFileSync(calls, 'utf8').trim().split('\n')
+    await until(() => c.hosts()[0]!.connected && sent().some((l) => l.startsWith('tracker.offer')))
+    expect(sent().filter((l) => /^(tracker|secret)\./.test(l))).toEqual(['tracker.offer {"on":false}'])
+    await c.removeHost('member')
+  })
+})
+
 test('a bad line from hostd drops that connection, not the process; the host comes back', async () => {
   const once = join(home, 'garbled')
   await withSsh(

@@ -16,6 +16,16 @@ test("saves from several processes (the app's serve, the CLI) one at a time unde
   expect([...blocks(readFileSync(cfg, 'utf8')).keys()].sort()).toEqual(['a', 'b', 'c'])
 })
 
+test('two processes adding hosts at once keep both entries', async () => {
+  const s = stub('')
+  // each adds 20 of its own: a read-modify-write of hosts outside the lock would lose some of the other's
+  await Promise.all(
+    ['a', 'b'].map((p) => inBunAsync(`for (let i = 0; i < 20; i++) await h.addAlias("${p}" + i)`, s.env)),
+  )
+  const want = ['a', 'b'].flatMap((p) => Array.from({ length: 20 }, (_, i) => p + i))
+  expect(inBun(`console.log(JSON.stringify(h.readHosts()))`, s.env).sort()).toEqual(want.sort())
+})
+
 test("the lock: 16 processes at once never overlap, a leftover lock file included; a killed owner's lock is free", async () => {
   const s = stub('')
   Bun.spawnSync(['mkdir', '-p', join(s.d, 'duckdock')])

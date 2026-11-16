@@ -432,6 +432,37 @@ test('r3: exit under BUSY writes pending-<id>.json after 2 s; the next start tak
   expect(existsSync(f)).toBe(false)
 })
 
+test('a batch refused busy by a writer holding the lock is applied once, in seq order, when the lock frees; a writer that exits under busy has it applied at the next start', () => {
+  const dir = fresh(),
+    s = openState(dir),
+    j = journal()
+  const order = (...keys: string[]): Op => ({ t: 'chat.order', ws: 'h/w', keys })
+  j.push(order('a'))
+  j.push(order('a', 'b'))
+  j.push(order('b', 'a')) // the last in seq order wins
+  const unlock = locker(s)
+  const batch = j.take()!
+  expect(busy(() => j.ack(s.apply(batch)))).toBe('SQLITE_BUSY')
+  j.fail()
+  expect(s.snapshot().shelf.chatOrder).toEqual({})
+  unlock()
+  j.ack(s.apply(j.take()!))
+  expect(j.j.ops).toEqual([])
+  expect(s.apply(batch)).toBe(3) // a resend: hi already 3, nothing applied again
+  expect(s.snapshot().shelf.chatOrder).toEqual({ 'h/w': ['b', 'a'] })
+
+  // A writer that exits under BUSY: its journal kept, taken in at the next start in seq order.
+  const w = journal()
+  w.push(order('x'))
+  w.push(order('y', 'x'))
+  const held = locker(s)
+  expect(busy(() => s.apply(w.take()!))).toBe('SQLITE_BUSY')
+  s.keep(w.j)
+  held()
+  expect(openState(dir).snapshot().shelf.chatOrder).toEqual({ 'h/w': ['y', 'x'] })
+  expect(readdirSync(dir).filter((f) => f.startsWith('pending-'))).toEqual([])
+})
+
 test('r3 budget: 2k drafts of 50 KB, 2k tombstones, 100 lost: typing transaction and snapshot', () => {
   const s = openState(fresh()),
     big = 'x'.repeat(50_000)

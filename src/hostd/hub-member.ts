@@ -80,6 +80,7 @@ export function createHubMember<S>(o: {
       else a.res(p.epoch)
       return {}
     },
+    joined: (s: S) => s === sock && !!cur().name, // the joined hub's connection in its epoch: its trackers asked first
     closed: (s: S) => void (s === sock && (sock = null)), // its asks wait for a rejoin, HUB_ASK_MS at most
     // The hub's claim on key before a put: its epoch, to check again just before the put; null: no hub, no claim.
     // rid: the hub's factory.enqueue's whose put it is (none: this host's own).

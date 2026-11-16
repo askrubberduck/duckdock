@@ -1,6 +1,7 @@
 // Agent ticket access: the duckdock MCP server each agent gets (src/mcp.ts) calls tracker.call with its chat's token.
-// hostd serves it with the trackers a client synced here, else relays it as tracker.ask to the last client that
-// offered (it holds the tokens). Tokens of trackers never pass through here in relay mode, and never leave in sync mode.
+// hostd serves it with the trackers a client synced here, else relays it as tracker.ask to its hub's connection (the
+// hub of this host's epoch, hub.join), else the last client that offered (it holds the tokens). Tokens of trackers
+// never pass through here in relay mode, and never leave in sync mode.
 import { randomBytes, randomUUID } from 'node:crypto'
 
 import { ttlCache } from '../cache.ts'
@@ -59,6 +60,7 @@ export function createTrackers<S>(o: {
   role?: (session: SessionId) => boolean // a factory line's role chat: factory_answer
   product?: (session: SessionId) => boolean // a project's product chat: factory_decide alone
   ask: (s: S, p: Notifications['tracker.ask']) => void
+  hub?: (s: S) => boolean // the connection of this host's current hub: asked before any client
   once: Once // an agent's create or comment by its rid
   note: (workspace: WorkspaceId) => TodoNotes // the task-list comments last sent for the workspace, by key (db.ticketTodos)
   setNote: (workspace: WorkspaceId, v: TodoNotes) => void
@@ -66,6 +68,7 @@ export function createTrackers<S>(o: {
 }) {
   const tokens = new Map<string, SessionId>() // token -> session
   const offering = new Set<S>() // in offer order: the last one is asked (a silent one moves first, see relay)
+  const silent = new Set<S>() // let an ask time out since its last offer or answer: a hub among them is not asked first
   const asks = new Map<
     string,
     { s: S; write: boolean; res: (v: unknown) => void; rej: (e: Error) => void; timer: Timer }
@@ -101,7 +104,8 @@ export function createTrackers<S>(o: {
     tried: Set<S>,
     rid?: string,
   ): Promise<unknown> => {
-    const to = [...offering].filter((x) => !tried.has(x)).at(-1)
+    const left = [...offering].filter((x) => !tried.has(x))
+    const to = left.find((x) => !silent.has(x) && o.hub?.(x)) ?? left.at(-1)
     if (to === undefined) return Promise.reject(new Error(NO_CLIENT))
     tried.add(to)
     const ask = randomUUID()
@@ -109,6 +113,7 @@ export function createTrackers<S>(o: {
       const ms = trackerLimits.askMs * (op === 'create' ? 20 : 1) // create: up to 30 tickets, a request each
       const timer = setTimeout(() => {
         asks.delete(ask)
+        silent.add(to)
         if (offering.delete(to)) {
           const rest = [...offering]
           offering.clear()
@@ -172,6 +177,7 @@ export function createTrackers<S>(o: {
     who: (token: unknown) => (typeof token === 'string' ? tokens.get(token) : undefined), // the chat whose agent holds it
     offer(p: Params<'tracker.offer'>, s: S) {
       offering.delete(s) // re-added: the newest
+      silent.delete(s)
       if (p.on) offering.add(s)
       return {}
     },
@@ -185,6 +191,7 @@ export function createTrackers<S>(o: {
         return {}
       }
       if (!a || a.s !== s) throw new Error(`no tracker ask ${p.id}`)
+      silent.delete(s)
       asks.delete(p.id)
       clearTimeout(a.timer)
       if (typeof p.error === 'string') a.rej(new Error(p.error))
@@ -193,6 +200,7 @@ export function createTrackers<S>(o: {
     },
     closed(s: S) {
       offering.delete(s)
+      silent.delete(s)
       for (const [id, a] of asks)
         if (a.s === s) {
           asks.delete(id)

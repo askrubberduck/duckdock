@@ -25,6 +25,7 @@ function unit(
     factory?: boolean
     write?: (...a: unknown[]) => Promise<unknown>
     todos?: TodoItem[]
+    hub?: string
   } = {},
 ) {
   const asked: { to: string; p: any }[] = [],
@@ -36,6 +37,7 @@ function unit(
       id === 's1' ? session(o.branch === undefined ? 'duckdock/eng-7-fix' : o.branch, 'p1', o.todos) : null,
     origin: () => 'git@github.com:acme/web.git',
     ask: (to, p) => asked.push({ to, p }),
+    hub: (s) => s === o.hub,
     note: (ws) => notes.get(ws) ?? {},
     setNote: (ws, v) => notes.set(ws, v),
     factory: () => !!o.factory,
@@ -145,6 +147,35 @@ test('relay: the newest offerer silent: a read goes on to the other, the next as
     t.offer({ on: false }, 'panel2')
     await expect(t.call({ token, op: 'get' })).rejects.toThrow('no answer from the duckdock client in 0.05 s') // the last left: asked, it times out
     expect(asked.at(-1)!.to).toBe('panel')
+  } finally {
+    trackerLimits.askMs = was
+  }
+})
+
+test("a hub's tracker offer is asked before a client's that offered later; the client still serves a read when the hub is silent", async () => {
+  const { t, asked } = unit({ hub: 'hub' })
+  t.offer({ on: true }, 'hub')
+  t.offer({ on: true }, 'app') // the newest, still behind the hub
+  const token = t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const r = t.call({ token, op: 'get' })
+  expect(asked.map((a) => a.to)).toEqual(['hub'])
+  t.answer({ id: asked[0]!.p.id, result: { key: 'ENG-7' } }, 'hub')
+  expect(await r).toEqual({ key: 'ENG-7' })
+  const was = trackerLimits.askMs
+  trackerLimits.askMs = 50
+  try {
+    const read = t.call({ token, op: 'get' })
+    await until(() => asked.length === 3)
+    expect(asked.slice(1).map((a) => a.to)).toEqual(['hub', 'app'])
+    t.answer({ id: asked[2]!.p.id, result: { key: 'ENG-7' } }, 'app')
+    expect(await read).toEqual({ key: 'ENG-7' })
+    const next = t.call({ token, op: 'search' }) // the silent hub is no longer first
+    expect(asked[3]!.to).toBe('app')
+    t.answer({ id: asked[3]!.p.id, result: [] }, 'app')
+    await next
+    t.offer({ on: true }, 'hub') // back: first again
+    void t.call({ token, op: 'search' }).catch(() => {})
+    expect(asked[4]!.to).toBe('hub')
   } finally {
     trackerLimits.askMs = was
   }

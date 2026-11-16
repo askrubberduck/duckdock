@@ -237,7 +237,7 @@ test('saves one at a time: two at once both land, each written whole and private
 test("duckdock host rm forgets the host's block too", () => {
   const s = stub('')
   inBun(
-    `h.addAlias("box"); h.writeOwn(h.withBlock("box", "Host box\\n  HostName 1.1.1.1")); h.writeOwn(h.withBlock("keep", "Host keep")); await h.main(["rm", "box"]); console.log(JSON.stringify([h.readHosts(), [...h.readOwn().keys()]]))`,
+    `await h.addAlias("box"); h.writeOwn(h.withBlock("box", "Host box\\n  HostName 1.1.1.1")); h.writeOwn(h.withBlock("keep", "Host keep")); await h.main(["rm", "box"]); console.log(JSON.stringify([h.readHosts(), [...h.readOwn().keys()]]))`,
     s.env,
   )
   expect(inBun(`console.log(JSON.stringify([h.readHosts(), [...h.readOwn().keys()]]))`, s.env)).toEqual([[], ['keep']])
