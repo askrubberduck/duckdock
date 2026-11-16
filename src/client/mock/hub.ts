@@ -18,7 +18,7 @@ export function createHub(cx: Deps) {
   // either. A room per hub and member; hub.set drops the rooms of members it removes.
   const last = new Map<string, Room>(),
     joined = new Set<string>(),
-    taking = new Set<string>()
+    taking = new Map<string, number>() // hub.set's members not joined yet: its time
   const rooms = (hub: string): Room[] =>
     (members.get(hub) ?? []).map((m) => {
       const k = `${hub}\n${m}`,
@@ -27,11 +27,12 @@ export function createHub(cx: Deps) {
       else {
         if (!joined.has(k))
           try {
-            cx.call(m, 'hub.join', { hub, take: taking.has(k) })
+            cx.call(m, 'hub.join', { hub, ...(taking.has(k) && { take: taking.get(k)! }) })
             joined.add(k)
             taking.delete(k)
           } catch (e) {
             if (!isKind(e, 'hub')) throw e
+            taking.delete(k) // a newer hub.set elsewhere: this one's take is stale
           }
         const room = cx.call(m, 'factory.room', {})
         last.set(k, { ...room, host: m, connected: true, at: Date.now(), mine: room.hub === hub })
@@ -98,9 +99,9 @@ export function createHub(cx: Deps) {
       const twice = names.find((n, i) => names.indexOf(n) !== i)
       if (twice) throw new Error(`member ${twice} appears twice`)
       for (const m of members.get(hub) ?? [])
-        if (!names.includes(m) && cx.hosts.some((h) => h.name === m)) cx.call(m, 'hub.leave', { hub })
+        if (!names.includes(m) && cx.hosts.some((h) => h.name === m && h.connected)) cx.call(m, 'hub.leave', { hub }) // hostd's: those on line
       for (const m of members.get(hub) ?? []) if (!names.includes(m)) last.delete(`${hub}\n${m}`)
-      for (const m of names) (taking.add(`${hub}\n${m}`), joined.delete(`${hub}\n${m}`))
+      for (const m of names) (taking.set(`${hub}\n${m}`, Date.now()), joined.delete(`${hub}\n${m}`))
       members.set(hub, names)
       rooms(hub) // joined at once, those on line
       return { key: 'ssh-ed25519 AAAAmock duckdock-hub' }

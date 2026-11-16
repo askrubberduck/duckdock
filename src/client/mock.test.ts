@@ -110,7 +110,7 @@ test("DD-126: the mock's factory.list carries p1's release line as hostd's: its 
 test("the mock refuses another hub's enqueue with kind hub, and releases a queued item as moved, as hostd does", async () => {
   const c = createMockClient(),
     project = asProjectId('p1')
-  await c.call('local', 'hub.join', { hub: 'new', take: true })
+  await c.call('local', 'hub.join', { hub: 'new', take: 1 })
   const e = await c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'old' }).catch((x: unknown) => x)
   expect(isKind(e, 'hub')).toBe(true)
   await c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'new' })
@@ -254,11 +254,11 @@ test("the mock refuses to release an item queued again after it started, as host
 test("the mock runs a hub's rid once, as hostd's hub_rid, and its hub sends one with each placing", async () => {
   const c = createMockClient(),
     project = asProjectId('p1')
-  await c.call('local', 'hub.join', { hub: 'h', take: true })
+  await c.call('local', 'hub.join', { hub: 'h', take: 1 })
   const p = { project, key: 'API-88', hub: 'h', rid: 'r1' }
   const first = (await c.call('local', 'factory.enqueue', p)).items[0]!
   expect((await c.call('local', 'factory.enqueue', p)).items[0]).toMatchObject({ key: first.key, run: first.run })
-  await c.call('local', 'hub.join', { hub: 'h2', take: true })
+  await c.call('local', 'hub.join', { hub: 'h2', take: 2 })
   expect(isKind(await c.call('local', 'factory.enqueue', p).catch((x: unknown) => x), 'hub')).toBe(true) // the hub first
   const m = (name: string) => ({
     block: `Host ${name}\n  HostName ${name}.example`,
@@ -274,8 +274,25 @@ test("the mock runs a hub's rid once, as hostd's hub_rid, and its hub sends one 
 test("the mock's rid retry of an epic cut after its first child puts the rest, as hostd's", async () => {
   const c = createMockClient(),
     p = { project: asProjectId('p1'), hub: 'h', rid: 'epic-1' }
-  await c.call('local', 'hub.join', { hub: 'h', take: true })
+  await c.call('local', 'hub.join', { hub: 'h', take: 1 })
   await c.call('local', 'factory.enqueue', { ...p, key: 'ENG-151' }) // the epic's first child, then the cut
   const all = await c.call('local', 'factory.enqueue', { ...p, key: 'ENG-150' })
   expect([all.items.map((i) => `${i.key} ${i.run}`).sort(), all.skipped]).toEqual([['ENG-142 1', 'ENG-151 1'], []])
+})
+
+test("the mock's hub.set leaves only the removed members on line, as hostd's", async () => {
+  const c = createMockClient(),
+    m = (name: string) => ({
+      block: `Host ${name}\n  HostName ${name}.example`,
+      known: `${name}.example ssh-ed25519 AAAA`,
+    })
+  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')] })
+  const s1 = c.hosts().find((h) => h.name === 'server-1')!
+  s1.connected = false
+  try {
+    await c.call('local', 'hub.set', { members: [m('local')] })
+  } finally {
+    s1.connected = true
+  }
+  expect((await c.call('server-1', 'factory.room', {})).hub).toBe('local') // off line: nothing sent to it
 })

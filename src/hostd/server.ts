@@ -41,6 +41,7 @@ import {
   AGENT_METHODS,
   ONCE,
   HostError,
+  hubJoin,
   TYPESAFE_KEY,
   VERSION,
   type Workspace,
@@ -1052,11 +1053,15 @@ export async function startServer(
       return r
     },
     'hub.join': (p) => {
-      const was = db.settings('host').hub
-      if (was && was !== p.hub && !p.take) throw new HostError('hub', `this host's hub is ${was}, not ${p.hub}`)
-      return (settings.setHost({ patch: { hub: p.hub } }), {})
+      const h = db.settings('host'),
+        to = hubJoin(h, p)
+      if (!to) throw new HostError('hub', `this host's hub is ${h.hub}, not ${p.hub}`)
+      return (settings.setHost({ patch: to }), {})
     },
-    'hub.leave': (p) => (db.settings('host').hub === p.hub && settings.setHost({ patch: { hub: null } }), {}),
+    'hub.leave': (p) => (
+      db.settings('host').hub === p.hub && settings.setHost({ patch: { hub: null, hubAt: null } }),
+      {}
+    ),
     'hub.enqueue': hub.enqueue,
     'hub.move': hub.move,
     'hub.lines': hub.lines,

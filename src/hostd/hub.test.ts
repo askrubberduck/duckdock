@@ -275,8 +275,17 @@ test("an old hub's enqueue is refused with kind hub after the hub moved", async 
   ms.m1!.tk.put('ENG-9', 'Placed by the old hub.')
   const placed = { project: ms.m1!.p.id, key: 'ENG-9', hub: 'old', rid: 'r0' }
   await ms.m1!.c.call('factory.enqueue', placed)
+  // The old hub's own hub.set (at 1000), its join's reply lost: the member joined, the take kept.
+  const lostJoin: HubCall = (h, m, p) =>
+    ms[h]!.c.call(m, p).then((r) => {
+      if (m === 'hub.join') throw new HostError('disconnected', 'gone')
+      return r
+    })
+  const oldLost = hubOf(ms, 'old', oldRaw, { call: lostJoin })
+  oldLost.take(['m1'], 1000)
+  await oldLost.tick()
   const next = hubOf(ms, 'new', new Database(':memory:'))
-  next.take(['m1']) // the human's hub.set on the new hub
+  next.take(['m1'], 2000) // the human's hub.set on the new hub, later
   await next.tick()
   // The old hub reconnected, its rooms kept or none (a fresh db): its join takes nothing back.
   expect(await hubOf(ms, 'old', new Database(':memory:')).tick()).toBeUndefined()

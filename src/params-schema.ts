@@ -468,7 +468,7 @@ export const PARAMS = {
       )
       .max(64),
   }),
-  'hub.join': P({ hub: hubName, take: bool }),
+  'hub.join': P({ hub: hubName, take: nonNeg.optional() }), // take: the hub.set's time, ms
   'hub.leave': P({ hub: hubName }),
   'hub.enqueue': P({ origin: chars(1, 500), key: ticketKey, host: hubName.optional() }),
   'hub.move': P({ origin: chars(1, 500), key: ticketKey, to: hubName }),

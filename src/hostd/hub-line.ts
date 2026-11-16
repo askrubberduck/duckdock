@@ -55,9 +55,11 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   )
   // Each member's last room, kept over a restart: a member off line since still holds what it had (place waits for it).
   table(raw, 'CREATE TABLE IF NOT EXISTS hub_rooms (host TEXT PRIMARY KEY, json TEXT NOT NULL)')
-  // hub.set's members not joined yet: the next join of each takes it from another hub, after a restart too.
-  table(raw, 'CREATE TABLE IF NOT EXISTS hub_takes (host TEXT PRIMARY KEY)')
-  const takes = (host: string) => !!raw.query('SELECT 1 FROM hub_takes WHERE host = ?').get(host)
+  // hub.set's members not joined yet, and its time: the next join of each takes it (hubJoin), after a restart too.
+  table(raw, 'CREATE TABLE IF NOT EXISTS hub_takes (host TEXT PRIMARY KEY, at INTEGER NOT NULL)')
+  const takeOf = (host: string) =>
+    raw.query<{ at: number }, [string]>('SELECT at FROM hub_takes WHERE host = ?').get(host)?.at
+  const taken = (host: string) => raw.query('DELETE FROM hub_takes WHERE host = ?').run(host)
   const claims = () => raw.query<ClaimRow, []>('SELECT * FROM hub_claims ORDER BY at').all()
   const claimOf = (origin: string, key: string) =>
     raw.query<ClaimRow, [string, string]>('SELECT * FROM hub_claims WHERE origin = ? AND key = ?').get(origin, key)
@@ -194,10 +196,14 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
             // Only the human's hub.set takes a member from another hub; else one joined to another refuses (kind
             // hub): an old hub, reconnected or restarted after the hub moved, takes nothing back.
             if (!joined.has(m.name))
-              await call(m.name, 'hub.join', { hub: self(), take: takes(m.name) }).then(
-                () => (joined.add(m.name), raw.query('DELETE FROM hub_takes WHERE host = ?').run(m.name)),
+              await call(m.name, 'hub.join', {
+                hub: self(),
+                ...((t) => t !== undefined && { take: t })(takeOf(m.name)),
+              }).then(
+                () => (joined.add(m.name), taken(m.name)),
                 (e: unknown) => {
                   if (!isKind(e, 'hub')) throw e
+                  taken(m.name) // a newer hub.set elsewhere: this one's take is stale
                 },
               )
             const room: FactoryRoom = await call(m.name, 'factory.room', {})
@@ -245,8 +251,8 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   return {
     tick,
     // hub.set's members: each taken at its next join.
-    take: (names: string[]) =>
-      names.forEach((n) => (raw.query('INSERT OR IGNORE INTO hub_takes VALUES (?)').run(n), joined.delete(n))),
+    take: (names: string[], at = Date.now()) =>
+      names.forEach((n) => (raw.query('INSERT OR REPLACE INTO hub_takes VALUES (?, ?)').run(n, at), joined.delete(n))),
     enqueue: (p: Params<'hub.enqueue'>): Promise<HubClaim> =>
       one(async () => {
         const key = p.key.toUpperCase(),
