@@ -1,4 +1,4 @@
-import { alreadyOk, titleOf, toPrOk } from '../../client/lane.ts'
+import { alreadyOk, reworkOk, titleOf, toPrOk } from '../../client/lane.ts'
 import { notify } from '../../client/store.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
@@ -41,13 +41,29 @@ export function laneAnswer(
     })
   else if (n.k === 'resolve') {
     const done = alreadyOk(i),
-      code = toPrOk(i, lane?.config) && !done // never started: no branch to PR; done already: no commits
+      code = toPrOk(i, lane?.config) && !done, // never started: no branch to PR; done already: no commits
+      rework = reworkOk(i)
     setPop({
       k: 'choose',
       at: now,
       text: `${i.key}: ${needText(n)}`,
-      hint: `${done ? `a ${t('factory.doneAlready')} · ` : ''}${code ? `p ${t('factory.toPr')} · ` : ''}q ${t('factory.requeue')} · d ${t('factory.drop')}`,
+      ...(rework && { verdict: i.verdict }), // the failed criteria and their evidence
+      hint: `${rework ? `r ${t('factory.rework')} · ` : ''}${done ? `a ${t('factory.doneAlready')} · ` : ''}${code ? `p ${t(rework ? 'factory.toPrAnyway' : 'factory.toPr')} · ` : ''}q ${t('factory.requeue')} · d ${t('factory.drop')}`,
       opts: {
+        ...(rework && {
+          r: () =>
+            setPop({
+              k: 'rename',
+              text: `${i.key}: ${t('factory.reworkNote')}`,
+              q: '',
+              save: (note) =>
+                call(host, 'factory.resolve', {
+                  ...base,
+                  to: 'rework',
+                  ...(note.trim() && { note: note.trim() }),
+                }).then(laneBump),
+            }),
+        }),
         ...(done && { a: () => did(call(host, 'factory.resolve', { ...base, to: 'already' })) }),
         ...(code && {
           p: () => (

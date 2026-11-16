@@ -206,9 +206,15 @@ test("DD-104: the second reviewer failing at the provider waits, as the first wo
 }, 20_000)
 
 test('DD-104: a pool with every entry off goes to the human: no reviewer would ever come', async () => {
-  const { reach, enqueue } = await line('commit', { ...seats(1), reviewers: { pool: [{ agent: 'codex', off: true }] } })
+  const { c, p, reach, enqueue } = await line('commit', {
+    ...seats(1),
+    reviewers: { pool: [{ agent: 'codex', off: true }] },
+  })
   await enqueue('ENG-7', BODY)
   expect((await reach('ENG-7', 'waiting-human')).reason).toBe('every [factory.reviewers] pool entry is off')
+  await expect(c.call('factory.resolve', { project: p.id, key: 'ENG-7', to: 'rework' })).rejects.toThrow(
+    'not parked on a failed review',
+  ) // a rework is a failed review's only
 })
 
 test("the builder's effort and fast start the builder, a pool entry's its reviewer", async () => {
@@ -281,6 +287,22 @@ test('a fail goes back to the builder chat with what failed; the next round reus
     'reviewing',
     'waiting-human',
   ])
+}, 20_000)
+
+test("a fail parked past retries, reworked: the same builder chat gets what failed and the human's note, working again", async () => {
+  const { c, p, a, reach, item, enqueue } = await line('commit', { ...ON, retries: 0 })
+  await enqueue('ENG-6', BODY)
+  await reviewing(item, 'ENG-6')
+  const i = await reviewer(a.revs)
+  await answer(c, i, ['c2'])
+  end(i)
+  expect((await reach('ENG-6', 'waiting-human')).reason).toBe('review failed: c2')
+  const sent = a.sends.length
+  const w = await c.call('factory.resolve', { project: p.id, key: 'ENG-6', to: 'rework', note: 'mind the edge' })
+  expect([w.state, w.attempts]).toEqual(['working', 0])
+  await until(() => (a.sends.length > sent ? true : null), 10_000, "the builder's message")
+  expect(a.sends.at(-1)).toContain('- c2: a test covers it\n  checked c2')
+  expect(a.sends.at(-1)).toContain("The human's note: mind the edge")
 }, 20_000)
 
 test('a hostd restart while reviewing reminds the same reviewer chat: no second one', async () => {

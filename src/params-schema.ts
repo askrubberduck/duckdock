@@ -542,7 +542,11 @@ export const PARAMS = {
   'factory.list': P({ project: projectId.optional() }),
   'factory.halt': P({ ...project, on: bool }),
   'factory.reviews': P(item),
-  'factory.resolve': P({ ...item, to: oneOf(['queued', 'dropped', 'pr', 'already']) }),
+  'factory.resolve': P({
+    ...item,
+    to: oneOf(['queued', 'dropped', 'pr', 'already', 'rework']),
+    note: filled.optional(),
+  }), // note: rework's, to the builder
   'factory.stop': P(item),
   'factory.escape': P({ ...item, reason: filled }),
   'factory.release_signoff': P({

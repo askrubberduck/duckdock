@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { factoryItem } from '../../client/lane-fixture.ts'
-import { asProjectId } from '../../ids.ts'
+import { asProjectId, asSessionId } from '../../ids.ts'
 import { because, type FactoryDecision, type FactoryItem, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { cardOf, factoryItems, factoryLayout, factoryOf, paint, type FactoryActions } from './factory.ts'
@@ -280,6 +280,35 @@ test('the card: a waiting one going to PR offers no requeue, PR or drop', () => 
   for (const k of ['q', 'p', 'd']) expect(Object.keys(c.opts)).not.toContain(k)
   const w = card(factoryItem(p1, 'DD-1', 'waiting-human', 0, { reason: 'no commits' }))
   expect(Object.keys(w.c.opts)).toEqual(expect.arrayContaining(['q', 'd']))
+})
+test('the card: r reworks only a parked review fail with its builder chat, the note to factory.resolve', async () => {
+  const failed = {
+    why: because('reviewFailed', { ids: 'c2' }),
+    session: asSessionId('s1'),
+    verdict: {
+      run: 1,
+      round: 1,
+      sha: 'abc1234',
+      pass: false,
+      notes: '',
+      ts: 0,
+      criteria: [{ id: 'c2', text: 'a test covers it', pass: false, evidence: 'none' }],
+    },
+  }
+  const { c, pops, calls } = card(factoryItem(p1, 'DD-1', 'waiting-human', 0, failed))
+  await pick(c, 'r')
+  const r = pops.at(-1)!
+  expect(r.k).toBe('rename')
+  if (r.k === 'rename') await r.save('mind the edge')
+  expect(calls[0]).toEqual([
+    'box',
+    'factory.resolve',
+    { project: p1, key: 'DD-1', to: 'rework', note: 'mind the edge' },
+  ])
+  for (const o of [{ session: null }, { why: because('other', { text: 'x' }) }])
+    expect(Object.keys(card(factoryItem(p1, 'DD-1', 'waiting-human', 0, { ...failed, ...o })).c.opts)).not.toContain(
+      'r',
+    )
 })
 test('the card: h halts its project, or resumes it', async () => {
   const run = card(factoryItem(p1, 'DD-1', 'queued', 0))

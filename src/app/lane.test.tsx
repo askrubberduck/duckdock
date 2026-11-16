@@ -7,7 +7,7 @@ import { needOf } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
-import type { FactoryItem, FactoryReview, Session } from '../protocol.ts'
+import { because, type FactoryItem, type FactoryReview, type Session } from '../protocol.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { all, html } from './factory-harness.tsx'
 import { EventCard, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from './lane.tsx'
@@ -230,5 +230,59 @@ test("the lane's accept need is the Factory's DocCard, with the document", async
       />,
     ),
   ).not.toContain('fac-doc"') // the Ticket tab's: its head alone
+  m.done()
+})
+
+// A failed review parked past retries: Rework is the card's primary, with a note, over the failed criteria and their
+// evidence; To PR turns To PR anyway.
+test("a parked review fail's card: Rework primary with the criteria, its click sends rework and the note", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const s = state.hosts.find((h) => h.name === 'local')!.sessions.find((x) => x.id === 'f00e')!
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, s)
+  const sent: unknown[] = []
+  const lane: Lane = {
+    ...m.v.lane!,
+    act: (method, p) => (sent.push([method, p]), Promise.resolve()),
+    item: {
+      ...m.v.lane!.item!,
+      state: 'waiting-human',
+      why: because('reviewFailed', { ids: 'c2' }),
+      verdict: {
+        run: 1,
+        round: 1,
+        sha: '9c41d02',
+        pass: false,
+        notes: '',
+        ts: 1,
+        criteria: [
+          { id: 'c1', text: 'writes v1', pass: true, evidence: '12 pass' },
+          { id: 'c2', text: 'under 1 s', pass: false, evidence: '1.8 s' },
+        ],
+      },
+    },
+    pin: { ...m.v.lane!.pin, need: { k: 'resolve', why: 'review failed: c2' } },
+  }
+  expect(html(<NeedCard lane={lane} />)).toMatch(/under 1 s<pre>1.8 s<\/pre>[\s\S]*class="sm primary">Rework</)
+  let el: ReactNode
+  function C() {
+    el = NeedCard({ lane })
+    return <text>c</text>
+  }
+  const r = await testRender(<C />, { width: 20, height: 2 })
+  const redraw = () => act(async () => void (await r.renderOnce()))
+  await act(async () =>
+    all(el)
+      .find((e) => e.type === 'input')!
+      .props.onChange({ target: { value: 'mind the edge' } }),
+  )
+  await redraw()
+  await act(async () =>
+    all(el)
+      .find((e) => e.type === 'button' && e.props.children === 'Rework')!
+      .props.onClick(),
+  )
+  expect(sent).toEqual([['factory.resolve', { to: 'rework', note: 'mind the edge' }]])
+  r.renderer.destroy()
   m.done()
 })
