@@ -455,7 +455,7 @@ test("the user drops a pr item by hand; only GitHub's state merges or closes it"
     'only a waiting-human item is resolved, or a pr one dropped',
   )
   await expect(c.call('factory.resolve', { project: p.id, key: 'ENG-22', to: 'merged' })).rejects.toThrow(
-    'to must be "queued", "dropped", "pr" or "already"',
+    'to must be "queued", "dropped", "pr", "already" or "rework"',
   )
   expect((await c.call<FactoryItem>('factory.resolve', { project: p.id, key: 'ENG-22', to: 'dropped' })).state).toBe(
     'dropped',

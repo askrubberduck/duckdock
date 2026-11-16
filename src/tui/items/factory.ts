@@ -26,6 +26,7 @@ import {
   refine,
   toPrOk,
   alreadyOk,
+  reworkOk,
   type Station,
   whyLine,
   wipMax,
@@ -492,12 +493,25 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     act('f', t('factory.refine'), () => run(refine(call, host, i).then((s) => a.tabTo(key(host, s.id)))))
   // going to PR (busy): nothing to resolve till it lands
   if (i.state === 'waiting-human' && !i.busy) {
+    // rework: the failed review's builder chat again at once, the human's note with it
+    if (reworkOk(i))
+      act('r', t('factory.rework'), () =>
+        setPop({
+          k: 'rename',
+          text: `${i.key}: ${t('factory.reworkNote')}`,
+          q: '',
+          save: (note) =>
+            call(host, 'factory.resolve', { ...base, to: 'rework', ...(note.trim() && { note: note.trim() }) }).then(
+              reload(a, host),
+            ),
+        }),
+      )
     if (alreadyOk(i)) act('a', t('factory.doneAlready'), send('factory.resolve', { to: 'already' }))
     act('q', t('factory.requeue'), send('factory.resolve', { to: 'queued' }))
     if (toPrOk(i, c) && !alreadyOk(i))
       act(
         'p',
-        t('factory.toPr'),
+        t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr'),
         () => (notify(`${i.key}: ${t('lane.need.busy')}`), send('factory.resolve', { to: 'pr' })()),
       )
     if (!i.dispute) act('d', t('factory.drop'), send('factory.resolve', { to: 'dropped' }))

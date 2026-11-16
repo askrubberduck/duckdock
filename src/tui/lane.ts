@@ -8,6 +8,7 @@ import {
   PIP_ROLE,
   railOf,
   reviewLine,
+  reworkOk,
   runsOf,
   STATION_LOOK,
   type NeedKind,
@@ -173,7 +174,9 @@ export function laneLines(d: LaneData, cols: number): Line[] {
               : need === 'waiting'
                 ? whyLine(i.why)
                 : ''
-    const keys = NEED_KEYS[need].map(([k, w]) => `${k} ${t(w as 'factory.keep')}`).join(' · ')
+    const keys = [...(need === 'waiting' && reworkOk(i) ? [['r', 'factory.rework']] : []), ...NEED_KEYS[need]]
+      .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
+      .join(' · ')
     head.push([
       [`▌${t('page.needsYou')}  `, 'warn'],
       [`${t(`page.need.${need}`)}${what ? `: ${what.replace(/\s+/g, ' ')}` : ''}`, 'warn'],

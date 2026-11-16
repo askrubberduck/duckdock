@@ -758,12 +758,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const s = chat(r)
     if (!s) return gone(r)
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
-    await send(
-      r,
-      s.id,
-      `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${v.notes.trim() ? `\n\nThe reviewer's notes: ${v.notes.trim()}` : ''}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.`,
-    )
+    await send(r, s.id, reworkText(r, failed, v.notes))
   }
+  // What a failed review sends its builder: by settle, or by the human's rework of the parked fail (with a note).
+  const reworkText = (r: ItemRow, failed: FactoryVerdict['criteria'], notes: string, human?: string) =>
+    `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\nThe reviewer's notes: ${notes.trim()}` : ''}${human?.trim() ? `\n\nThe human's note: ${human.trim()}` : ''}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.`
   // A pass on done already: the item ends without a PR, its ticket done, told what did it.
   function doneAlready(r: ItemRow, w?: By) {
     const { ref } = alreadyOf(r)!
@@ -1238,6 +1237,34 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           // the human's accept of a claim no reviewer judged (no seats): ends as a reviewer's pass would
           if (!alreadyOf(r)) throw new Error(`${r.key} claims nothing done already`)
           doneAlready(r, { by: 'the human' })
+          return view(must(r.project, r.key))
+        }
+        if (p.to === 'rework') {
+          // the human's one more attempt on a parked fail: the same chat gets what failed, no queue, attempts as they are
+          const why = whyOf(r.why),
+            v = why?.code === 'reviewFailed' ? verdictOf(r) : undefined
+          if (!why || !v || v.pass) throw new Error(`${r.key} is not parked on a failed review: queue it again`)
+          if (!chat(r)) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
+          if (r.workspace && !(await sessions.workspaceRevive(r.workspace)))
+            throw new Error(`${r.key}'s workspace is gone: queue it again`)
+          // the await let a To PR, a move or the chat's removal in: judged again on the row as it is now
+          if (toPr.has(k)) throw new Error(`${r.key} is going to PR`)
+          const now = must(r.project, r.key),
+            s = chat(now)
+          if (now.state !== 'waiting-human') throw new Error(`${r.key} moved meanwhile`)
+          if (!s) throw new Error(`${r.key}'s builder chat is gone: queue it again`)
+          move(now, 'working', because('by', { by: 'the human' }), { stall: 0 }, { by: 'the human' })
+          const text = reworkText(
+            now,
+            v.criteria.filter((x) => !x.pass),
+            v.notes,
+            p.note,
+          )
+          // not delivered: parked again as it was, so the human can rework again
+          await send(now, s.id, text).catch((e) => {
+            if (must(r.project, r.key).state === 'working') park(now, why)
+            throw e
+          })
           return view(must(r.project, r.key))
         }
         move(

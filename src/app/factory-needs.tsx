@@ -3,7 +3,7 @@
 // form the human answers it with (the YOU strip's and the ticket card's).
 import type { ReactNode, Dispatch, SetStateAction } from 'react'
 
-import { chainOf, needWhy, refinable, refine, titleOf, toPrOk } from '../client/lane.ts'
+import { chainOf, needWhy, refinable, refine, reworkOk, titleOf, toPrOk } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryDecision, FactoryItem, FactoryLesson, ProjectId, Session, SessionId } from '../protocol.ts'
 import { AskCard, Dispute, DocCard, LineQuestion } from './chat-cards.tsx'
@@ -299,8 +299,34 @@ export const inboxOf = (
                 <span className="dim small">{t('page.need.busy')}</span>
               ) : (
                 <>
+                  {reworkOk(i) && (
+                    <>
+                      <input
+                        aria-label={t('factory.reworkNote')}
+                        placeholder={t('factory.reworkNote')}
+                        {...note(k)}
+                      />
+                      <button
+                        className="sm primary"
+                        onClick={prim(() =>
+                          act(
+                            client
+                              .call(p.host, 'factory.resolve', {
+                                project: p.id,
+                                key: i.key,
+                                to: 'rework',
+                                ...(notes[k]?.trim() && { note: notes[k] }),
+                              })
+                              .then(clear(k)),
+                          ),
+                        )}
+                      >
+                        {t('factory.rework')}
+                      </button>
+                    </>
+                  )}
                   <button
-                    className="sm primary"
+                    className={reworkOk(i) ? 'sm' : 'sm primary'}
                     onClick={prim(() => resolve(p.host, k, p.id, i.key, 'queued'))}
                   >
                     {t('factory.requeue')}
@@ -319,7 +345,7 @@ export const inboxOf = (
                       className="sm"
                       onClick={() => resolve(p.host, k, p.id, i.key, 'pr')}
                     >
-                      {t('factory.toPr')}
+                      {t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr')}
                     </button>
                   )}
                   <button

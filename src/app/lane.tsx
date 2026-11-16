@@ -5,7 +5,17 @@
 // to the same hostd call the Factory screen makes, so it clears there too.
 import { type ReactNode, useState } from 'react'
 
-import { alreadyOk, classTip, needsHuman, type Pip, PIP_ROLE, reviewLine, STAGES, toPrOk } from '../client/lane.ts'
+import {
+  alreadyOk,
+  classTip,
+  needsHuman,
+  type Pip,
+  PIP_ROLE,
+  reviewLine,
+  reworkOk,
+  STAGES,
+  toPrOk,
+} from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
 import { notifyError } from '../client/store.ts'
 import {
@@ -25,6 +35,7 @@ import { t } from '../i18n/index.ts'
 import type { FactoryItem, FactoryReview, Session, SessionEvent } from '../protocol.ts'
 import { keyOf, type Ticket } from '../tickets-shared.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, Verdict } from './chat-cards.tsx'
+import { ItemVerdict } from './factory-parts.tsx'
 import { Markdown } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { useLoad } from './settings-kit.tsx'
@@ -391,18 +402,30 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
               {t('factory.doneAlready')}
             </button>
           )}
+          {reworkOk(i) && (
+            <>
+              {field(t('factory.reworkNote'))}
+              <button
+                disabled={busy}
+                className="sm primary"
+                onClick={() => fire('factory.resolve', { to: 'rework', ...note })}
+              >
+                {t('factory.rework')}
+              </button>
+            </>
+          )}
           {toPrOk(i, lane.config) && !alreadyOk(i) && (
             <button
               disabled={busy}
-              className="sm primary"
+              className={reworkOk(i) ? 'sm' : 'sm primary'}
               onClick={() => fire('factory.resolve', { to: 'pr' })}
             >
-              {t('factory.toPr')}
+              {t(reworkOk(i) ? 'factory.toPrAnyway' : 'factory.toPr')}
             </button>
           )}
           <button
             disabled={busy}
-            className={i.kind === 'code' ? 'sm' : 'sm primary'}
+            className={i.kind === 'code' || reworkOk(i) ? 'sm' : 'sm primary'}
             onClick={() => fire('factory.resolve', { to: 'queued' })}
           >
             {t('factory.requeue')}
@@ -512,6 +535,12 @@ export function NeedCard({ lane, compact }: { lane: Lane; compact?: boolean }) {
           foot={foot}
         >
           {!compact && n.k === 'resolve' && n.paths && <div>{n.why}</div>}
+          {!compact && n.k === 'resolve' && i.verdict && !i.verdict.pass && (
+            <ItemVerdict
+              v={i.verdict}
+              open
+            />
+          )}
           {compact && n.k === 'answer' && (
             <div>
               <span className="fac-untrusted">{t('factory.question')}</span>

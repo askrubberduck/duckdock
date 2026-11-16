@@ -48,7 +48,7 @@ import type {
 import { wilson } from '../../stats.ts'
 import { onLineOf, rankOf, readyRowOf } from '../../tickets-shared.ts'
 import { factoryItem } from '../lane-fixture.ts'
-import { escapable } from '../lane.ts'
+import { escapable, reworkOk } from '../lane.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 import { MOCK_ACCOUNTS, mockOut } from './seed.ts'
 import { mockListed, mockView } from './tickets.ts'
@@ -792,8 +792,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (!i || !(i.state === 'waiting-human' || (i.state === 'pr' && p.to === 'dropped')))
         throw new Error(`${p.key} is not waiting for you`)
       if (p.to === 'already' && i.why?.code !== 'already') throw new Error(`${p.key} claims nothing done already`)
+      if (p.to === 'rework' && !reworkOk(i))
+        throw new Error(`${p.key} is not parked on a failed review: queue it again`)
       if (p.to === 'pr') fMove(i, p.to, because('pr', { url: 'https://github.com/me/demo/pull/49', n: '49' }))
-      else fMove(i, p.to, HUMAN, 'the human')
+      else fMove(i, p.to === 'rework' ? 'working' : p.to, HUMAN, 'the human')
       return i
     },
     'factory.stop': (host, p) => {

@@ -1,4 +1,4 @@
-import { blockersOf, needKind } from '../../client/lane.ts'
+import { blockersOf, needKind, reworkOk } from '../../client/lane.ts'
 import { readLabs } from '../../client/prefs.ts'
 import { state, notify, key } from '../../client/store.ts'
 import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
@@ -104,6 +104,20 @@ export function lanePop(
           }),
           ...(need === 'report' && { n: () => go(call(host, 'factory.accept', { ...q, verdict: 'seen' })) }),
           ...(need === 'waiting' && {
+            ...(reworkOk(i!) && {
+              r: () =>
+                setPop({
+                  k: 'rename',
+                  text: `${i!.key}: ${t('factory.reworkNote')}`,
+                  q: '',
+                  save: (note) =>
+                    call(host, 'factory.resolve', {
+                      ...q,
+                      to: 'rework',
+                      ...(note.trim() && { note: note.trim() }),
+                    }).then(() => void setTimeout(again)),
+                }),
+            }),
             q: () => go(call(host, 'factory.resolve', { ...q, to: 'queued' })),
             d: () => go(call(host, 'factory.resolve', { ...q, to: 'dropped' })),
           }),
