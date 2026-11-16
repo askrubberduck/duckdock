@@ -30,29 +30,23 @@ test('the hub key makes ~/.ssh and the file when there are none', async () => {
   expect(keys()).toBe(`${LINE}\n`)
 })
 
-// moveHub: the new hub first; a member it could not set up keeps the old hubs as they are (each member keeps its
-// hub, hubJoins); all set up, each old hub stops, and one that cannot is named, the new one stays.
-test('moveHub: the old hubs stay while the new one lacks a member; else an old one that cannot stop is named', async () => {
+test('moveHub: the new hub first; an old one that cannot stop is named, the new one stays', async () => {
   const calls: string[] = []
   const call = (async (host: string, _m: string, p: { members: unknown[] }) => {
     calls.push(`${host}:${p.members.length}`)
     if (host === 'old') throw new Error('disconnected')
-    return { key: 'x', joined: [] }
+    return { key: 'x' }
   }) as never
+  const hosts = [{ name: 'old', hub: ['b'] }, { name: 'b' }, { name: 'local' }]
   const was = process.env.DUCKDOCK_SSH
   process.env.DUCKDOCK_SSH = 'false' // no ssh resolves "old": it cannot be a member
   try {
-    await expect(moveHub(call, [{ name: 'old', hub: ['b'] }, { name: 'b' }, { name: 'local' }], 'b')).rejects.toThrow(
-      'hub members not set up: old: ssh cannot resolve it; the other hubs are kept',
+    await expect(moveHub(call, hosts, 'b')).rejects.toThrow(
+      'hub members not set up: old: ssh cannot resolve it. still a hub: old: disconnected',
     )
-    expect(calls).toEqual(['b:0']) // old kept: it is still the hub of what b could not take
-    calls.length = 0
-    await expect(moveHub(call, [{ name: 'old', hub: ['m'] }, { name: 'b' }, { name: 'local' }], null)).rejects.toThrow(
-      'still a hub: old: disconnected',
-    )
-    expect(calls).toEqual(['old:0'])
   } finally {
     if (was === undefined) delete process.env.DUCKDOCK_SSH
     else process.env.DUCKDOCK_SSH = was
   }
+  expect(calls).toEqual(['b:0', 'old:0']) // old cannot be a member here (no ssh): the hub is set without it
 })

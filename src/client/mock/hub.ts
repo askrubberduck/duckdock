@@ -13,26 +13,39 @@ export function createHub(cx: Deps) {
   const members = new Map<string, string[]>(), // by hub host
     claims = new Map<string, HubClaim[]>()
   const claimsOf = (hub: string) => claims.get(hub) ?? (claims.set(hub, []), claims.get(hub)!)
-  // As hub-line.ts: a member joined at each read (its lease renewed; taken from a live hub only by hub.set, at once,
-  // else refused with kind hub), its last room kept while it is off line, one never reported unknown: the policy waits
-  // for either. A room per hub and member; hub.set drops the rooms of members it removes.
-  const last = new Map<string, Room>()
-  const rooms = (hub: string): Room[] =>
+  // As hub-line.ts and hub.ts: a member joined at its connection, and each read till it takes (a member with another
+  // hub refuses, kind hub); its last room kept while it is off line, one never reported unknown: the policy waits for
+  // either. A room per hub and member; hub.set drops the rooms of members it removes, and a dropped member off line
+  // gets its hub.leave once it is back (leaving).
+  const last = new Map<string, Room>(),
+    joined = new Set<string>(),
+    leaving = new Map<string, Set<string>>() // by hub
+  const leaves = (hub: string) => {
+    for (const m of leaving.get(hub) ?? [])
+      if (cx.hosts.some((h) => h.name === m && h.connected))
+        (cx.call(m, 'hub.leave', { hub }), leaving.get(hub)!.delete(m))
+  }
+  const rooms = (hub: string): Room[] => (
+    leaves(hub),
     (members.get(hub) ?? []).map((m) => {
       const k = `${hub}\n${m}`,
         on = !!cx.hosts.find((x) => x.name === m)?.connected // a member no mock host: never connects, as hostd's
-      if (on) {
-        try {
-          cx.call(m, 'hub.join', { hub })
-        } catch (e) {
-          if (!isKind(e, 'hub')) throw e
-        }
+      if (!on) joined.delete(k)
+      else {
+        if (!joined.has(k))
+          try {
+            cx.call(m, 'hub.join', { hub })
+            joined.add(k)
+          } catch (e) {
+            if (!isKind(e, 'hub')) throw e
+          }
         const room = cx.call(m, 'factory.room', {})
         last.set(k, { ...room, host: m, connected: true, at: Date.now(), mine: room.hub === hub })
       }
       const r = last.get(k) ?? unknownRoom(m)
       return { ...r, connected: on, mine: r.at === 0 || r.hub === hub }
     })
+  )
   const fresh = (rs: Room[], host: string) => {
     const r = rs.find((x) => x.host === host)
     if (!r || !online(r, Date.now())) throw new Error(`${host} is off line`)
@@ -91,15 +104,14 @@ export function createHub(cx: Deps) {
       const names = p.members.map((m) => aliasOf(m.block))
       const twice = names.find((n, i) => names.indexOf(n) !== i)
       if (twice) throw new Error(`member ${twice} appears twice`)
+      // hostd's: each dropped one leaves now, on line, else once it is back
+      const out = leaving.get(hub) ?? (leaving.set(hub, new Set()), leaving.get(hub)!)
+      for (const m of names) out.delete(m)
       for (const m of members.get(hub) ?? [])
-        if (!names.includes(m) && cx.hosts.some((h) => h.name === m && h.connected)) cx.call(m, 'hub.leave', { hub }) // hostd's: those on line
-      for (const m of members.get(hub) ?? []) if (!names.includes(m)) last.delete(`${hub}\n${m}`)
+        if (!names.includes(m)) (out.add(m), last.delete(`${hub}\n${m}`), joined.delete(`${hub}\n${m}`))
       members.set(hub, names)
-      // hostd's: those on line taken now (take); one off line never later
-      const took = names.filter((m) => cx.hosts.some((h) => h.name === m && h.connected))
-      for (const m of took) cx.call(m, 'hub.join', { hub, take: true })
       rooms(hub)
-      return { key: 'ssh-ed25519 AAAAmock duckdock-hub', joined: took }
+      return { key: 'ssh-ed25519 AAAAmock duckdock-hub' }
     },
     'hub.enqueue': (hub, p) => {
       const key = p.key.toUpperCase(),

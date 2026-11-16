@@ -48,7 +48,6 @@ export type Ctx = Deps & {
   answered(session: string, ask: string): void
   // hosts.ts: host settings and the agents' usage.
   hostOf(host: string): HostSettings | undefined
-  hubOf(host: string): string | null
   liveUsage(host: string, agent: AgentKind): void
 }
 export type Seed = ReturnType<typeof seedHosts>

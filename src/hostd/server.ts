@@ -1053,12 +1053,9 @@ export async function startServer(
       return r
     },
     'hub.join': (p) => {
-      const h = db.settings('host'),
-        now = Date.now()
-      if (!hubJoins(h, db.settings('hub').seen, p, now))
-        throw new HostError('hub', `this host's hub is ${h.hub ?? 'none'}, not ${p.hub}`)
-      if (h.hub !== p.hub) settings.setHost({ patch: { hub: p.hub } })
-      return (db.setSettings('hub', { seen: now }), {}) // the lease, renewed
+      const h = db.settings('host')
+      if (!hubJoins(h, p)) throw new HostError('hub', `this host's hub is ${h.hub ?? 'none'}, not ${p.hub}`)
+      return (settings.setHost({ patch: { hub: p.hub } }), {})
     },
     'hub.leave': (p) => (db.settings('host').hub === p.hub && settings.setHost({ patch: { hub: null } }), {}),
     'hub.enqueue': hub.enqueue,

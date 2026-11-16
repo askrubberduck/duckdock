@@ -69,6 +69,7 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
         .all()
         .map((x) => [x.host, JSON.parse(x.json) as Room]),
     ),
+    joined = new Set<string>(),
     why = new Map<string, string>() // a pending claim's wait, by origin\nkey
   const setRoom = (r: Room) => (
     rooms.set(r.host, r),
@@ -174,9 +175,28 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
     p.keys = p.keys.filter((k) => k !== c.key)
   }
 
+  // At a member's connection (hub.ts calls it every few seconds), and each tick till it takes (hubJoins): a member
+  // with another hub refuses (kind hub) till that hub lets it go; an old hub, reconnected or restarted after the hub
+  // moved, takes nothing.
+  const join = (name: string) =>
+    joined.has(name)
+      ? Promise.resolve()
+      : call(name, 'hub.join', { hub: self() }).then(
+          () => void joined.add(name),
+          (e: unknown) => {
+            if (!isKind(e, 'hub')) throw e
+          },
+        )
+  const joins = () => {
+    const ms = members()
+    for (const m of ms) if (!m.connected) joined.delete(m.name)
+    return Promise.all(ms.filter((m) => m.connected).map((m) => join(m.name).catch(() => {})))
+  }
+
   let ticking: Promise<void> | null = null
   async function tickOnce() {
     const ms = members()
+    for (const m of ms) if (!m.connected) joined.delete(m.name)
     for (const h of rooms.keys())
       if (!ms.some((m) => m.name === h)) (rooms.delete(h), raw.query('DELETE FROM hub_rooms WHERE host = ?').run(h))
     // Rooms (joined first: a member reports its hub), then the intake of each origin's [factory] projects.
@@ -186,12 +206,7 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
         .filter((m) => m.connected)
         .map(async (m) => {
           try {
-            // Each tick: a join renews this hub's lease on the member (protocol.ts hubJoins), and takes a member
-            // whose hub's lease ran out (that hub dropped or lost it). One whose live hub is another refuses (kind
-            // hub): an old hub, reconnected or restarted after the hub moved, takes nothing back.
-            await call(m.name, 'hub.join', { hub: self() }).catch((e: unknown) => {
-              if (!isKind(e, 'hub')) throw e
-            })
+            await join(m.name)
             const room: FactoryRoom = await call(m.name, 'factory.room', {})
             setRoom({ ...room, host: m.name, connected: true, at: Date.now(), mine: room.hub === self() })
             for (const p of room.projects)
@@ -236,19 +251,7 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   }
   return {
     tick,
-    // The human's hub.set: each of names on line taken now (hub.join take); the members it took. One off line, or
-    // whose reply is lost, is not taken by this call: it never takes later.
-    take: (names: string[]): Promise<string[]> =>
-      Promise.all(
-        members()
-          .filter((m) => m.connected && names.includes(m.name))
-          .map((m) =>
-            call(m.name, 'hub.join', { hub: self(), take: true }).then(
-              () => [m.name],
-              (e: Error) => (log(`${m.name}: ${e.message}`), []),
-            ),
-          ),
-      ).then((xs) => xs.flat()),
+    joins,
     enqueue: (p: Params<'hub.enqueue'>): Promise<HubClaim> =>
       one(async () => {
         const key = p.key.toUpperCase(),

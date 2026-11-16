@@ -2183,12 +2183,12 @@ export interface Methods {
   'secret.list': [ParamsOf['secret.list'], { name: string; updatedAt: number }[]]
   // This host becomes the hub of members (none: not a hub): it keeps a connection to each, as a client does, without
   // a client open. key: its public ssh key, for each member's authorized_keys.
-  // joined: the members it took now (on line within its wait); another one stays with its hub till hub.set again.
-  'hub.set': [ParamsOf['hub.set'], { key: string; joined: string[] }]
-  // A member's side of its hub: join, the hub's name kept in the host settings (HostSettings.hub) and its lease renewed
-  // (HUB_LEASE_MS), each tick of the hub; take: sent by the human's hub.set alone, at once, it takes the member from a
-  // live hub (hubJoins); else a member whose hub is live refuses with kind hub (an old hub takes nothing back). leave, the
-  // hub's name gone (another hub's kept), at hub.set without the member. A member with a hub
+  // A member it drops gets hub.leave, at once or, off line, once it is back (the hub keeps it till then).
+  'hub.set': [ParamsOf['hub.set'], { key: string }]
+  // A member's side of its hub: join, the hub's name kept in the host settings (HostSettings.hub), at each connection
+  // of the hub, taken only by a member with no hub or this one (hubJoins; else refused with kind hub); leave, the
+  // hub's name gone (another hub's kept), sent by a hub.set without the member, at once or, off line, once it is back.
+  // A member with a hub
   // takes no intake itself: the hub places its tickets (factory.enqueue with hub).
   'hub.join': [ParamsOf['hub.join'], {}]
   'hub.leave': [ParamsOf['hub.leave'], {}]
@@ -2653,23 +2653,11 @@ export class HostError extends Error {
   }
 }
 // By the field, not instanceof: a second bundle's HostError is still one.
-// A member's hub holds it by a lease on the member's own clock (no two hosts' clocks compared): each hub.join renews
-// it (the hub joins every tick). Past HUB_LEASE_MS with no join, the hub is gone for the member: it takes its own
-// intake again and any hub's join, so a hub that dropped it while it was off line (its hub.leave never sent) or died
-// frees it by itself. seen: the member's last join of its hub.
-export const HUB_LEASE_MS = 30 * 60_000
-export const hubAlive = (hub: string | undefined, seen: number | undefined, now: number) =>
-  !!hub && now - (seen ?? 0) <= HUB_LEASE_MS
-// hub.join's rule (hostd and the mock): a member joins the hub it has, any hub once its hub's lease ran out (or it
-// has none), and another hub while the lease holds only with take, which only the human's hub.set sends, at once
-// (hub.ts). No take outlives its hub.set: an old hub's later join, its reconnect or restart, takes nothing back from a
-// live hub.
-export const hubJoins = (
-  h: { hub?: string },
-  seen: number | undefined,
-  p: { hub: string; take?: boolean },
-  now: number,
-) => h.hub === p.hub || !!p.take || !hubAlive(h.hub, seen, now)
+// hub.join's rule (hostd and the mock): a member joins its own hub, or any hub while it has none; one with another
+// hub refuses. Only its hub lets it go (hub.leave, kept by that hub till the member gets it), so a member has one hub
+// at a time and orders moves itself: leave first, then the next hub's join. No clock, no token: an old hub's later
+// join, its reconnect or restart, takes nothing back, and no member takes its own intake while its hub is away.
+export const hubJoins = (h: { hub?: string }, p: { hub: string }) => !h.hub || h.hub === p.hub
 export const isKind = (e: unknown, kind: ErrorKind) => e instanceof Error && 'kind' in e && e.kind === kind
 // A JSON-RPC reply's error as each transport rejects with it.
 export const rpcError = (e: { message: string; kind?: ErrorKind }) =>
