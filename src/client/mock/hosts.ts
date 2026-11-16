@@ -21,7 +21,7 @@ import type {
   SettingsSource,
   Trust,
 } from '../../protocol.ts'
-import { HostError, hubJoins } from '../../protocol.ts'
+import { HostError, hubAlive, hubJoins } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, modelsOf, usageOf, usageReportOf } from './seed.ts'
 
@@ -86,6 +86,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   ;[demo, app, notes, legacy].forEach(recolor)
 
   // local: models per agent, so the app seeds its loadout from them once.
+  const hubSeen = new Map<string, number>() // by host: its hub's last join (the lease, protocol.ts hubAlive)
   const hostSettings = new Map<string, HostSettings>([
     [
       'local',
@@ -324,9 +325,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'secret.delete': (host, p) => (secretsOf(host).delete(p.name), {}),
     'secret.list': (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
     'hub.join': (host, p) => {
-      const h = hostSettings.get(host) ?? {}
-      if (!hubJoins(h, p)) throw new HostError('hub', `this host's hub is ${h.hub ?? 'none'}, not ${p.hub}`)
-      return (hostSettings.set(host, { ...h, hub: p.hub }), {})
+      const h = hostSettings.get(host) ?? {},
+        now = Date.now()
+      if (!hubJoins(h, hubSeen.get(host), p, now))
+        throw new HostError('hub', `this host's hub is ${h.hub ?? 'none'}, not ${p.hub}`)
+      return (hostSettings.set(host, { ...h, hub: p.hub }), hubSeen.set(host, now), {}) // the lease, renewed
     },
     'hub.leave': (host, p) => {
       const { hub, ...rest } = hostSettings.get(host) ?? {}
@@ -352,6 +355,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   return {
     api,
     hostOf: (host: string) => hostSettings.get(host),
+    // hostd's db.hubNow: the hub while its lease holds
+    hubOf: (host: string) =>
+      ((h) => (hubAlive(h, hubSeen.get(host), Date.now()) ? h! : null))(hostSettings.get(host)?.hub),
     // a running chat's rate-limit update
     liveUsage: (host: string, agent: AgentKind) => {
       const u = usage.get(`${host}/${agent}`) ?? usageOf(host, agent)

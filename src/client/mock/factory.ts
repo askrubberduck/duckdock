@@ -635,7 +635,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }
     },
     'factory.enqueue': (host, p) => {
-      const joined = mods().hostOf(host)?.hub
+      const joined = mods().hubOf(host)
       if (p.hub !== undefined && p.hub !== joined)
         throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
       if (!cx.call(host, 'settings.get', { project: p.project }).effective.factory)
@@ -748,7 +748,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         ]
       })
       return {
-        hub: mods().hostOf(host)?.hub ?? null,
+        hub: mods().hubOf(host),
         wip: mods().hostOf(host)?.factory?.wip ?? null,
         held: Object.values(held).reduce((a, b) => a + b, 0),
         queued: projects.reduce((a, x) => a + x.queued, 0),

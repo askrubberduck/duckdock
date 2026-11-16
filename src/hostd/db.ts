@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
-import { ACTIVITY, REPLY, saidOf } from '../protocol.ts'
+import { ACTIVITY, hubAlive, REPLY, saidOf } from '../protocol.ts'
 import type {
   AgentEvent,
   AgentKind,
@@ -413,6 +413,20 @@ export function openDb(home: string) {
       db.query('DELETE FROM settings WHERE scope IN (?, ?, ?)').run(`local:${id}`, `trust:${id}`, `mode:${id}`)
       db.query('DELETE FROM projects WHERE id = ?').run(id)
     },
+    // The hub this host is a member of now: its name while its lease holds (protocol.ts hubAlive), else null.
+    hubNow: (now = Date.now()) => {
+      const h = JSON.parse(
+        db.query<{ json: string }, Bind>("SELECT json FROM settings WHERE scope = 'host'").get()?.json ?? '{}',
+      ) as HostSettings
+      const seen = (
+        JSON.parse(
+          db.query<{ json: string }, Bind>("SELECT json FROM settings WHERE scope = 'hub'").get()?.json ?? '{}',
+        ) as {
+          seen?: number
+        }
+      ).seen
+      return hubAlive(h.hub, seen, now) ? h.hub! : null
+    },
     deleteSettings: (scope: keyof Scopes) => db.query('DELETE FROM settings WHERE scope = ?').run(scope),
     settings: <S extends keyof Scopes>(scope: S): Scopes[S] =>
       JSON.parse(
@@ -600,7 +614,10 @@ export type FactorySwitches = {
   rel?: { cand: string | null; tags: { tag: string; sha: string }[] }
 }
 // The settings table's json by scope (openDb's comment); a scope with no row reads as {}.
-type Scopes = { host: HostSettings; trackers: SyncedTrackers } & Record<`local:${string}`, ProjectSettings>
+type Scopes = { host: HostSettings; trackers: SyncedTrackers; hub: { seen?: number } } & Record<
+  `local:${string}`,
+  ProjectSettings
+>
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>
   & Record<`factory:${string}`, FactorySwitches>

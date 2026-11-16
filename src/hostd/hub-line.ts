@@ -69,7 +69,6 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
         .all()
         .map((x) => [x.host, JSON.parse(x.json) as Room]),
     ),
-    joined = new Set<string>(),
     why = new Map<string, string>() // a pending claim's wait, by origin\nkey
   const setRoom = (r: Room) => (
     rooms.set(r.host, r),
@@ -178,7 +177,6 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   let ticking: Promise<void> | null = null
   async function tickOnce() {
     const ms = members()
-    for (const m of ms) if (!m.connected) joined.delete(m.name)
     for (const h of rooms.keys())
       if (!ms.some((m) => m.name === h)) (rooms.delete(h), raw.query('DELETE FROM hub_rooms WHERE host = ?').run(h))
     // Rooms (joined first: a member reports its hub), then the intake of each origin's [factory] projects.
@@ -188,16 +186,12 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
         .filter((m) => m.connected)
         .map(async (m) => {
           try {
-            // A re-join of the hub it has; only the human's hub.set (take) takes a member from another hub, so one
-            // joined to another refuses (kind hub): an old hub, reconnected or restarted after the hub moved, takes
-            // nothing back.
-            if (!joined.has(m.name))
-              await call(m.name, 'hub.join', { hub: self() }).then(
-                () => void joined.add(m.name),
-                (e: unknown) => {
-                  if (!isKind(e, 'hub')) throw e
-                },
-              )
+            // Each tick: a join renews this hub's lease on the member (protocol.ts hubJoins), and takes a member
+            // whose hub's lease ran out (that hub dropped or lost it). One whose live hub is another refuses (kind
+            // hub): an old hub, reconnected or restarted after the hub moved, takes nothing back.
+            await call(m.name, 'hub.join', { hub: self() }).catch((e: unknown) => {
+              if (!isKind(e, 'hub')) throw e
+            })
             const room: FactoryRoom = await call(m.name, 'factory.room', {})
             setRoom({ ...room, host: m.name, connected: true, at: Date.now(), mine: room.hub === self() })
             for (const p of room.projects)
@@ -250,7 +244,7 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
           .filter((m) => m.connected && names.includes(m.name))
           .map((m) =>
             call(m.name, 'hub.join', { hub: self(), take: true }).then(
-              () => (joined.add(m.name), [m.name]),
+              () => [m.name],
               (e: Error) => (log(`${m.name}: ${e.message}`), []),
             ),
           ),

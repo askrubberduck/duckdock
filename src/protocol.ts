@@ -2185,9 +2185,9 @@ export interface Methods {
   // a client open. key: its public ssh key, for each member's authorized_keys.
   // joined: the members it took now (on line within its wait); another one stays with its hub till hub.set again.
   'hub.set': [ParamsOf['hub.set'], { key: string; joined: string[] }]
-  // A member's side of its hub: join, the hub's name kept in the host settings (HostSettings.hub), at each connection
-  // of the hub; take: sent by the human's hub.set alone, at once, it takes the member from another hub (hubJoins);
-  // else a member joined to another hub refuses with kind hub (an old hub takes nothing back). leave, the
+  // A member's side of its hub: join, the hub's name kept in the host settings (HostSettings.hub) and its lease renewed
+  // (HUB_LEASE_MS), each tick of the hub; take: sent by the human's hub.set alone, at once, it takes the member from a
+  // live hub (hubJoins); else a member whose hub is live refuses with kind hub (an old hub takes nothing back). leave, the
   // hub's name gone (another hub's kept), at hub.set without the member. A member with a hub
   // takes no intake itself: the hub places its tickets (factory.enqueue with hub).
   'hub.join': [ParamsOf['hub.join'], {}]
@@ -2653,10 +2653,23 @@ export class HostError extends Error {
   }
 }
 // By the field, not instanceof: a second bundle's HostError is still one.
-// hub.join's rule (hostd and the mock): a member re-joins the hub it has; another hub only with take, which only the
-// human's hub.set sends, at once (hub.ts). No take outlives its hub.set, so the member orders hub moves as it gets
-// them: an old hub's later join, its reconnect or restart, takes nothing back.
-export const hubJoins = (h: { hub?: string }, p: { hub: string; take?: boolean }) => h.hub === p.hub || !!p.take
+// A member's hub holds it by a lease on the member's own clock (no two hosts' clocks compared): each hub.join renews
+// it (the hub joins every tick). Past HUB_LEASE_MS with no join, the hub is gone for the member: it takes its own
+// intake again and any hub's join, so a hub that dropped it while it was off line (its hub.leave never sent) or died
+// frees it by itself. seen: the member's last join of its hub.
+export const HUB_LEASE_MS = 30 * 60_000
+export const hubAlive = (hub: string | undefined, seen: number | undefined, now: number) =>
+  !!hub && now - (seen ?? 0) <= HUB_LEASE_MS
+// hub.join's rule (hostd and the mock): a member joins the hub it has, any hub once its hub's lease ran out (or it
+// has none), and another hub while the lease holds only with take, which only the human's hub.set sends, at once
+// (hub.ts). No take outlives its hub.set: an old hub's later join, its reconnect or restart, takes nothing back from a
+// live hub.
+export const hubJoins = (
+  h: { hub?: string },
+  seen: number | undefined,
+  p: { hub: string; take?: boolean },
+  now: number,
+) => h.hub === p.hub || !!p.take || !hubAlive(h.hub, seen, now)
 export const isKind = (e: unknown, kind: ErrorKind) => e instanceof Error && 'kind' in e && e.kind === kind
 // A JSON-RPC reply's error as each transport rejects with it.
 export const rpcError = (e: { message: string; kind?: ErrorKind }) =>

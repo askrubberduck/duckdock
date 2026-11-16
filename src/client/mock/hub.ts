@@ -13,24 +13,20 @@ export function createHub(cx: Deps) {
   const members = new Map<string, string[]>(), // by hub host
     claims = new Map<string, HubClaim[]>()
   const claimsOf = (hub: string) => claims.get(hub) ?? (claims.set(hub, []), claims.get(hub)!)
-  // As hub-line.ts: a member joined at its connection (taken from another hub only by hub.set, at once; else
-  // refused with kind hub), its last room kept while it is off line, one never reported unknown: the policy waits for
-  // either. A room per hub and member; hub.set drops the rooms of members it removes.
-  const last = new Map<string, Room>(),
-    joined = new Set<string>()
+  // As hub-line.ts: a member joined at each read (its lease renewed; taken from a live hub only by hub.set, at once,
+  // else refused with kind hub), its last room kept while it is off line, one never reported unknown: the policy waits
+  // for either. A room per hub and member; hub.set drops the rooms of members it removes.
+  const last = new Map<string, Room>()
   const rooms = (hub: string): Room[] =>
     (members.get(hub) ?? []).map((m) => {
       const k = `${hub}\n${m}`,
         on = !!cx.hosts.find((x) => x.name === m)?.connected // a member no mock host: never connects, as hostd's
-      if (!on) joined.delete(k)
-      else {
-        if (!joined.has(k))
-          try {
-            cx.call(m, 'hub.join', { hub })
-            joined.add(k)
-          } catch (e) {
-            if (!isKind(e, 'hub')) throw e
-          }
+      if (on) {
+        try {
+          cx.call(m, 'hub.join', { hub })
+        } catch (e) {
+          if (!isKind(e, 'hub')) throw e
+        }
         const room = cx.call(m, 'factory.room', {})
         last.set(k, { ...room, host: m, connected: true, at: Date.now(), mine: room.hub === hub })
       }
@@ -101,7 +97,7 @@ export function createHub(cx: Deps) {
       members.set(hub, names)
       // hostd's: those on line taken now (take); one off line never later
       const took = names.filter((m) => cx.hosts.some((h) => h.name === m && h.connected))
-      for (const m of took) (cx.call(m, 'hub.join', { hub, take: true }), joined.add(`${hub}\n${m}`))
+      for (const m of took) cx.call(m, 'hub.join', { hub, take: true })
       rooms(hub)
       return { key: 'ssh-ed25519 AAAAmock duckdock-hub', joined: took }
     },

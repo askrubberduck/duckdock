@@ -925,7 +925,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   return {
     api: {
       async enqueue(p: Params<'factory.enqueue'>): Promise<Result<'factory.enqueue'>> {
-        const joined = db.settings('host').hub
+        const joined = db.hubNow()
         if (p.hub !== undefined && p.hub !== joined)
           throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
         const proj = db.project(p.project)

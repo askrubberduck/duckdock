@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { FACTORY_WHY, whyText, type FactoryWhyCode } from './protocol.ts'
+import { FACTORY_WHY, HUB_LEASE_MS, hubJoins, whyText, type FactoryWhyCode } from './protocol.ts'
 
 // whyText says every code (FACTORY_WHY), each arg in its text: hostd's reason, log and status read it.
 test('whyText is total over FACTORY_WHY and drops no arg', () => {
@@ -18,4 +18,20 @@ test('whyText of a code no FACTORY_WHY has (stored by another build): its text, 
   const stray = (args: Record<string, string>) => ({ code: 'gone' as never, args })
   expect(whyText(stray({ text: 'old words' }))).toBe('old words')
   expect(whyText(stray({ sha: 'x' }))).toBe('{"code":"gone","args":{"sha":"x"}}')
+})
+
+// A member's hub by its lease, on the member's clock: its own hub always, another live one only by hub.set's take,
+// any hub once the lease ran out (the hub dropped it off line, or died).
+test('hubJoins: the own hub, a take, or a lease run out', () => {
+  const NOW = 10 * HUB_LEASE_MS,
+    on = { hub: 'a' },
+    live = NOW - 1000,
+    out = NOW - HUB_LEASE_MS - 1
+  expect([
+    hubJoins(on, live, { hub: 'a' }, NOW),
+    hubJoins(on, live, { hub: 'b' }, NOW),
+    hubJoins(on, live, { hub: 'b', take: true }, NOW),
+    hubJoins(on, out, { hub: 'b' }, NOW),
+    hubJoins({}, undefined, { hub: 'b' }, NOW),
+  ]).toEqual([true, false, true, true, true])
 })

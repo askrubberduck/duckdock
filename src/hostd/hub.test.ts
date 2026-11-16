@@ -10,6 +10,7 @@ import { fake } from '../adapters/fake.ts'
 import { createClient } from '../client/conn.ts'
 import {
   HostError,
+  HUB_LEASE_MS,
   isKind,
   type AdapterStart,
   type FactoryRoom,
@@ -21,6 +22,7 @@ import {
 } from '../protocol.ts'
 import { testHome } from '../test-hostd.ts'
 import { accountProbe } from './accounts.ts'
+import { openDb } from './db.ts'
 import { git, tryGit } from './git.ts'
 import { cleanup, client, commit, fakeGh, line, servers, start, temp, until } from './hostd-harness.ts'
 import { createHubLine, type HubCall } from './hub-line.ts'
@@ -314,10 +316,10 @@ test("an old hub's enqueue is refused with kind hub after the hub moved", async 
     why: expect.stringContaining('hub is new'),
   })
   expect((await keys(ms.m1!)).map((k) => k.split(' ')[0])).toEqual(['ENG-9']) // the rid's one item, no second
-  // The new hub lets it go (hub.leave): the old one, with no hub.set of its own since, still takes nothing.
+  // The new hub lets it go (hub.leave): free, it is the hub's that still lists it (moveHub names one it could not stop).
   await ms.m1!.c.call('hub.leave', { hub: 'new' })
   await hubOf(ms, 'old', oldRaw).tick()
-  expect((await ms.m1!.c.call<FactoryRoom>('factory.room')).hub).toBeNull()
+  expect((await ms.m1!.c.call<FactoryRoom>('factory.room')).hub).toBe('old')
 }, 60_000)
 
 test('hub.move of a queued item: dropped as moved on the source, queued on the target; a started one is refused', async () => {
@@ -379,4 +381,19 @@ test('two hub.move calls at once of one item: one after the other, the item on o
   for (const [h, m] of Object.entries(ms)) if ((await m.item('ENG-1'))?.state === 'queued') live.push(h)
   expect(live).toEqual(['m3'])
   expect(hub.lines().claims).toMatchObject([{ key: 'ENG-1', host: 'm3', state: 'placed' }])
+}, 60_000)
+
+// Its hub dropped it while it was off line (no hub.leave reached it) or died: the lease runs out on the member's clock,
+// it takes its own intake again, and a hub's plain join, at its next tick, takes it.
+test("a member whose hub's lease ran out is free: its own intake again, and another hub's tick takes it", async () => {
+  const { ms } = await members(1)
+  await (await hubSet(ms, 'old', new Database(':memory:'))).tick()
+  const next = hubOf(ms, 'new', new Database(':memory:'))
+  await next.tick()
+  expect((await ms.m1!.c.call<FactoryRoom>('factory.room')).hub).toBe('old') // the old one's lease holds
+  openDb(ms.m1!.home).setSettings('hub', { seen: Date.now() - HUB_LEASE_MS - 1000 })
+  expect((await ms.m1!.c.call<FactoryRoom>('factory.room')).hub).toBeNull()
+  await next.tick()
+  expect((await ms.m1!.c.call<FactoryRoom>('factory.room')).hub).toBe('new')
+  expect(next.lines().rooms[0]).toMatchObject({ host: 'm1', mine: true })
 }, 60_000)
