@@ -333,3 +333,5 @@ export function retryOf(events: SessionEvent[]): Ev<'user'> | undefined {
     else if (e.type === 'user') return failed && !e.relay ? e : undefined
   }
 }
+// Retry's rid: the failed message's own, so a second Retry of that failure (a double press, an answer lost) sends once.
+export const retryRid = (m: Ev<'user'>) => `retry:${m.session}:${m.seq}`

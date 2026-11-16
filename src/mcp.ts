@@ -21,6 +21,7 @@ import {
   type Peer,
   type Post,
   type Review,
+  type TrackerArgs,
   type TrackerOp,
 } from './protocol.ts'
 import { parse, str } from './settings-schema.ts'
@@ -30,7 +31,11 @@ const VERSIONS = ['2024-11-05', '2025-03-26', '2025-06-18', '2025-11-25']
 // Each tool's input: its hostd method's params less the token, or tracker.call's args; inputSchema is made of it.
 const T = trackerArgs.shape,
   noToken = { token: true } as const,
-  noRid = { token: true, rid: true } as const // a ONCE method's: the MCP server sends no rid
+  noRid = { token: true, rid: true } as const, // a ONCE method's: the MCP server sends no rid
+  // a ticket write's own id: the agent's retry of it sends the same, and gets the first one's answer
+  rid = PARAMS['tracker.call'].shape.rid
+    .unwrap()
+    .describe('Your id for this write, 1 to 100 characters: the same when you retry it, a new one for a new write')
 const TOOLS = [
   {
     name: 'ticket_get',
@@ -49,14 +54,14 @@ const TOOLS = [
     name: 'ticket_comment',
     op: 'comment',
     description: 'Post a comment on a ticket (plain text). Asks the human first.',
-    args: trackerArgs.pick({ key: true }).extend({ text: T.text.unwrap() }),
+    args: trackerArgs.pick({ key: true }).extend({ text: T.text.unwrap(), rid }),
   },
   {
     name: 'ticket_create',
     op: 'create',
     description:
       "Create tickets in one call, the human approves the whole list: an epic and its work items, or items under an existing ticket. Parents come first; parent is an earlier item's ref or an existing ticket key. epic: true makes it an epic (Jira's epic type; in Linear any parent is one). blockedBy and relates set native tracker links to other items (refs, any position) or existing ticket keys.",
-    args: z.object({ items: T.items.unwrap() }),
+    args: z.object({ items: T.items.unwrap(), rid }),
   },
   {
     name: 'ticket_move',
@@ -194,7 +199,7 @@ const DECIDE_TOOL = {
   description:
     "Decide the matter you were given, as the project's product: subject is its item's key; verdict one of those the matter names; a reason saying why. A question's answer goes in text. A watch checks it against the journal and the goal before it takes effect. Then stop.",
   args: PARAMS['factory.decide']
-    .omit(noToken)
+    .omit(noRid)
     .extend({ verdict: z.enum(decisions, { error: `one of ${decisions.join(', ')}` }) }),
 } as const
 // Only in a project's product chat: its revision of a decision of its own in effect, as factory.revise.
@@ -203,7 +208,7 @@ const REVISE_TOOL = {
   description:
     "Revise a decision of yours in effect, as the project's product: decision is its # in the journal. A gate's kill or defer goes to go, its go to kill before the task starts; a dispute's keep to drop, or drop to keep, before the next review. Say why. A light revision is watched as a decision is; a heavy one waits for the human.",
   args: PARAMS['factory.revise']
-    .omit(noToken)
+    .omit(noRid)
     .extend({ verdict: z.enum(revisions, { error: `one of ${revisions.join(', ')}` }) }),
 } as const
 // A line chat's ticket writes ask no user: an owner's rule applies one at once, else it waits at the factory gate.
@@ -634,7 +639,9 @@ export async function main() {
             return ok({ content: [{ type: 'text', text: 'Revision recorded; the watch or the human decides it.' }] })
           }
           const op = TOOLS.find((x) => x.name === t.name)!.op
-          const r = await rpc('tracker.call', { token, op, args: parse(t.args, raw, '') })
+          const a: TrackerArgs & { rid?: string } = parse(t.args, raw, ''),
+            { rid: id, ...args } = a
+          const r = await rpc('tracker.call', { token, op, args, ...(id && { rid: id }) })
           return ok({
             content: [{ type: 'text', text: textOf(op, r) }],
             ...(op === 'create' && (r as { error?: string }).error && { isError: true }),

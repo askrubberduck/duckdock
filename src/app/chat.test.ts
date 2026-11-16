@@ -4,6 +4,7 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
 import { fmtTime } from '../client/look.ts'
+import { createMockClient } from '../client/mock.ts'
 import { fmtDuration, state } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
 import { setLang } from '../i18n/index.ts'
@@ -11,7 +12,17 @@ import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { OpenEvent, Deliver, Omitted } from './chat-rows.tsx'
-import { clock, collapse, duration, groupTurns, retryOf, runningTool, type Tool } from './chat-turns.ts'
+import {
+  clock,
+  collapse,
+  duration,
+  type Ev,
+  groupTurns,
+  retryOf,
+  retryRid,
+  runningTool,
+  type Tool,
+} from './chat-turns.ts'
 import { Chat } from './chat.tsx'
 
 afterEach(() => setLang('en'))
@@ -863,4 +874,23 @@ test("review: only the chat's latest card shows, its latest round in full and th
   expect(html).toContain('fixed by 9a0e3b1')
   expect(html).toContain('1 commit(s), 1 file(s) since r1')
   expect(html).toContain('r1 · 1234567 · REJECT · 1 finding')
+})
+
+test("a chat retry resends the failed send's rid and makes one user message", async () => {
+  const mock = createMockClient(),
+    host = mock.hosts()[0]!
+  const s = host.sessions.find((x) => x.status === 'idle' && !x.workspace.archivedAt)!
+  const users = async () =>
+    (await mock.call(host.name, 'session.events', { session: s.id, since: 0 })).filter(
+      (e): e is Ev<'user'> => e.type === 'user',
+    )
+  await mock.call(host.name, 'session.send', { session: s.id, text: 'go' })
+  await Bun.sleep(100)
+  const failed = (await users()).at(-1)!,
+    n = (await users()).length
+  const retry = { rid: retryRid(failed), session: s.id, text: failed.text }
+  await Promise.all([mock.call(host.name, 'session.send', retry), mock.call(host.name, 'session.send', retry)])
+  await mock.call(host.name, 'session.send', retry) // an answer lost: sent again
+  await Bun.sleep(100)
+  expect((await users()).length).toBe(n + 1)
 })

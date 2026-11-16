@@ -1,7 +1,9 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
-import type { Session, SessionEvent, Workspace } from '../protocol.ts'
+import { HostError, isKind, ONCE_MS, type Session, type SessionEvent, type Workspace } from '../protocol.ts'
 import { chat, cleanup, client, manual, start, temp, until } from './hostd-harness.ts'
+import { createOnce } from './once.ts'
 
 afterEach(cleanup)
 
@@ -55,4 +57,54 @@ test('a rid survives a hostd restart', async () => {
   await expect(c.call('session.send', { session: s.id, text: 'x', rid: 'r-chat' })).rejects.toThrow(
     'rid r-chat was a session.create',
   )
+})
+
+test('a hostd killed after an external effect and before done answers a retry with unknown and does not run it again', async () => {
+  const db = new Database(':memory:')
+  let runs = 0
+  const effect = () => (runs++, new Promise(() => {})) // its effect made, then the kill: no end
+  void createOnce(db)('script.run', 'r1', effect)
+  const after = createOnce(db) // the restart, on the same database
+  const e = await Promise.resolve()
+    .then(() => after('script.run', 'r1', effect))
+    .catch((x: unknown) => x)
+  expect(isKind(e, 'unknown')).toBe(true)
+  expect(runs).toBe(1)
+})
+
+test('a retry while the first call runs waits for it and gets its result', async () => {
+  const once = createOnce(new Database(':memory:'))
+  let runs = 0,
+    end = (_: unknown) => {}
+  const run = () => (runs++, new Promise((res) => (end = res)))
+  const first = once('script.run', 'r1', run),
+    again = once('script.run', 'r1', run)
+  end({ ran: 1 })
+  expect([await first, await again]).toEqual([{ ran: 1 }, { ran: 1 }])
+  expect(once('script.run', 'r1', run)).toEqual({ ran: 1 })
+  expect(runs).toBe(1)
+})
+
+test("the prune keeps every rid and unknown row; a retry after a done row's result is pruned gets kind done and runs nothing", async () => {
+  const db = new Database(':memory:')
+  let t = 1_000_000,
+    runs = 0
+  const once = createOnce(db, () => t)
+  const run = () => (runs++, { ran: runs })
+  once('script.run', 'old', run)
+  const cut = once('script.run', 'cut', async () => {
+    await Bun.sleep(1)
+    throw new HostError('unknown', 'no answer')
+  })
+  await Promise.resolve(cut).catch(() => {})
+  t += ONCE_MS + 3_600_001
+  once('script.run', 'new', run) // a new run prunes
+  const rows = db.query('SELECT rid, state, result IS NULL AS gone FROM once ORDER BY rid').all()
+  expect(rows).toEqual([
+    { rid: 'cut', state: 'unknown', gone: 1 },
+    { rid: 'new', state: 'done', gone: 0 },
+    { rid: 'old', state: 'done', gone: 1 },
+  ])
+  expect(() => once('script.run', 'old', run)).toThrow(expect.objectContaining({ kind: 'done' }))
+  expect(runs).toBe(2)
 })

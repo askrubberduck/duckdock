@@ -4,7 +4,7 @@ import { pendingApproval, pendingQuestion, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { PermissionMode, Project, SessionEvent } from '../../protocol.ts'
 import { useAttachments } from '../attach.tsx'
-import { retryOf } from '../chat-turns.ts'
+import { retryOf, retryRid } from '../chat-turns.ts'
 import { putDraft, useDrafts } from '../drafts.ts'
 import {
   type Client,
@@ -90,8 +90,7 @@ export function useChat({
     [events, events.length],
   )
   const lastEnd = events.findLast((e) => e.type === 'turn_end') // the palette's Fork forks here
-  // The last turn failed: Retry (y) sends its message again, images and files too. Its rid is the failed message's: a
-  // second Retry of the same failure (a double press, an answer lost) sends it once.
+  // The last turn failed: Retry (y) sends its message again, images and files too, with its rid (retryRid).
   const failedMsg = cur?.session.status === 'error' ? retryOf(events) : undefined
   const retry =
     cur
@@ -111,7 +110,7 @@ export function useChat({
           ),
         ]).then(([images, files]) =>
           call(cur.host.name, 'session.send', {
-            rid: `retry:${cur.session.id}:${failedMsg.seq}`,
+            rid: retryRid(failedMsg),
             session: cur.session.id,
             text: failedMsg.text,
             ...(images.length && { images }),

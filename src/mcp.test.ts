@@ -197,16 +197,16 @@ test("tools/call goes to hostd as tracker.call with the chat's token; errors com
     { ref: 'e', title: 'Epic', body: '', epic: true },
     { ref: 'a', title: 'A', body: '', parent: 'e' },
   ]
-  const made = (await s.req('tools/call', { name: 'ticket_create', arguments: { items } })).result
+  const made = (await s.req('tools/call', { name: 'ticket_create', arguments: { items, rid: 'r1' } })).result
   expect([made.content[0].text, made.isError]).toEqual([
     'e: ENG-9 https://l/ENG-9\nStopped there: linear: 400 nope',
     true,
   ]) // partial: an error, with what was made
-  expect(calls.at(-1).params).toEqual({ token: 'tok', op: 'create', args: { items } })
+  expect(calls.at(-1).params).toEqual({ token: 'tok', op: 'create', args: { items }, rid: 'r1' })
   expect(
-    (await s.req('tools/call', { name: 'ticket_comment', arguments: { key: 'ENG-1', text: 'hi' } })).result,
+    (await s.req('tools/call', { name: 'ticket_comment', arguments: { key: 'ENG-1', text: 'hi', rid: 'r2' } })).result,
   ).toEqual({ content: [{ type: 'text', text: 'no duckdock client with trackers connected' }], isError: true })
-  expect(calls.at(-1).params).toEqual({ token: 'tok', op: 'comment', args: { key: 'ENG-1', text: 'hi' } })
+  expect(calls.at(-1).params).toEqual({ token: 'tok', op: 'comment', args: { key: 'ENG-1', text: 'hi' }, rid: 'r2' })
   await s.close()
 })
 
@@ -225,7 +225,9 @@ test("a builder's ticket writes stay tracker.call; one proposed at the gate says
     { ref: 'e', title: 'Epic', body: '', epic: true },
     { ref: 'a', title: 'A', body: '', parent: 'e' },
   ]
-  expect((await s.req('tools/call', { name: 'ticket_create', arguments: { items } })).result.content[0].text).toBe(
+  expect(
+    (await s.req('tools/call', { name: 'ticket_create', arguments: { items, rid: 'r1' } })).result.content[0].text,
+  ).toBe(
     "Proposed in FP-4 at the factory gate (no [[factory.writes]] rule): it is written on the human's go; carry on with your task.",
   )
   expect(calls.at(-1)).toMatchObject({
@@ -542,7 +544,7 @@ test('tool arguments parse with the zod schema before hostd', async () => {
     isError: true,
   })
   expect((await err('ticket_move', { state: 'canceled' })).content[0].text).toBe('state must be started or done')
-  expect((await err('ticket_create', { items: [] })).content[0].text).toBe('items must be 1 to 30 tickets')
+  expect((await err('ticket_create', { items: [], rid: 'r1' })).content[0].text).toBe('items must be 1 to 30 tickets')
   expect((await err('ticket_link', { unlink: Array(31).fill('ENG-1') })).content[0].text).toBe(
     'unlink must be up to 30 ticket keys',
   )
@@ -553,7 +555,31 @@ test('tool arguments parse with the zod schema before hostd', async () => {
     'title must be one line of 1 to 200 characters',
   )
   expect(calls.length).toBe(n) // none reached hostd
-  expect((await err('ticket_comment', { key: null, text: 'hi' })).content?.[0]?.text).not.toBe('key must be a string') // null: unset
+  expect((await err('ticket_comment', { key: null, text: 'hi', rid: 'r1' })).content?.[0]?.text).not.toBe(
+    'key must be a string',
+  ) // null: unset
   expect(calls.length).toBe(n + 1)
+  await s.close()
+})
+
+test('ticket_create and ticket_comment without rid are refused by their schema', async () => {
+  const s = shim(true),
+    n = calls.length
+  const err = async (name: string, args: object) => (await s.req('tools/call', { name, arguments: args })).result
+  const items = [{ ref: 'a', title: 'A', body: '' }]
+  expect(await err('ticket_create', { items })).toEqual({
+    content: [{ type: 'text', text: 'rid must be 1 to 100 characters' }],
+    isError: true,
+  })
+  expect((await err('ticket_comment', { key: 'ENG-1', text: 'hi' })).content[0].text).toBe(
+    'rid must be 1 to 100 characters',
+  )
+  expect((await err('ticket_comment', { key: 'ENG-1', text: 'hi', rid: '' })).content[0].text).toBe(
+    'rid must be 1 to 100 characters',
+  )
+  expect(calls.length).toBe(n) // none reached hostd
+  const tools = (await s.req('tools/list')).result.tools
+  for (const name of ['ticket_create', 'ticket_comment'])
+    expect(tools.find((t: any) => t.name === name).inputSchema.required).toContain('rid')
   await s.close()
 })

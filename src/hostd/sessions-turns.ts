@@ -1273,13 +1273,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // Images are kept as sent (not redacted); the text is, by append.
       const { refs, images: imgs } = images.store(s.id, pics)
       const stored = attachments.store(mods().dirOf(s.workspace), s.id, docs)
-      append(s.id, {
-        type: 'user',
-        text: p.text,
-        ...(refs.length && { images: refs }),
-        ...(stored.refs.length && { files: stored.refs }),
-        ...(relay && { relay: relay.id }),
-      })
+      // Its rid done with its user event: a retry gets {} and sends nothing, the agent's receipt or not (at least once
+      // is hostd's own resend, sessions-peers.ts redrive).
+      db.raw.transaction(() => {
+        append(s.id, {
+          type: 'user',
+          text: p.text,
+          ...(refs.length && { images: refs }),
+          ...(stored.refs.length && { files: stored.refs }),
+          ...(relay && { relay: relay.id }),
+        })
+        if (p.rid) cx.done(p.rid, {})
+      })()
       const title = !relay && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
       if (title) retitle(s.id, title)
       if (title && !cmd && AGENT_TRAITS[s.agent].autoTitle && p.text.trim().split(/\s+/).length > titling.words)

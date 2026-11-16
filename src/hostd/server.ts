@@ -447,6 +447,7 @@ export async function startServer(
     doc: (id) => !!line?.documents(id),
     role: (id) => db.sessionOpts(id).factory === true && !!db.sessionOpts(id).role && !db.sessionOpts(id).product,
     product: (id) => db.sessionOpts(id).factory === true && db.sessionOpts(id).product === true,
+    once,
   })
   const runner = createMcpRunner(() => settings.get({}).host.mcp, settings.mcpEnv, home)
   const relay = createMcpRelay<Sock>({
@@ -520,6 +521,7 @@ export async function startServer(
     blobs,
     (agent, e) => liveUsage(agent, e),
     { ...trackers, servers: relay.specs },
+    once.done,
   )
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) })
   remote.resume()
@@ -1157,6 +1159,10 @@ export async function startServer(
     'blob.write': blobs.write,
   }
 
+  // A ONCE method's own answer before its rid is looked up, if any: factory.enqueue's hub check, and the items its rid
+  // made (a hub's retry, even of a run a crash cut).
+  const before: Partial<Record<Method, (p: never) => unknown>> = { 'factory.enqueue': line.placed }
+
   function handle(s: Sock, line: string) {
     let req: RpcRequest
     try {
@@ -1199,7 +1205,8 @@ export async function startServer(
     try {
       const p = parse(PARAMS[req.method as Method], req.params ?? {}, ''),
         rid = 'rid' in p && ONCE.includes(req.method as Method) ? p.rid : undefined
-      const r = rid ? once(req.method, rid, () => h(p, s)) : h(p, s)
+      const pre = before[req.method as Method] as ((p: unknown) => unknown) | undefined
+      const r = pre?.(p) ?? (rid ? once(req.method, rid, () => h(p, s)) : h(p, s))
       const seen0 = req.method.startsWith('factory.') && req.method !== 'factory.list' ? factorySeen : () => {}
       // A line chat's factory_* call, once it succeeded, goes on its project's board too.
       const tool = BOARD_TOOLS.has(req.method as Method) && 'token' in p ? p : null

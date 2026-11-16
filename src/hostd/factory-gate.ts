@@ -537,7 +537,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         pick_agent: pick,
         pick_model: p.model?.trim() ?? null,
         lowered: p.acceptor ? 1 : 0,
-        hub_rid: p.rid ?? null, // with the item's own write: a retry finds it, even after a crash right after
+        hub_rid: p.rid ?? null, // with the item's own write: a retry finds it (placed), even after a crash right after
       }
     const gated = !!old && !FP.test(key) && GATE.includes(old.state) // an FP-<n> has no ticket: the gate's
     if (!gated) {
@@ -918,10 +918,16 @@ export function createGate(cx: Deps, mods: () => Ctx) {
   }
   return {
     api: {
-      async enqueue(p: Params<'factory.enqueue'>): Promise<Result<'factory.enqueue'>> {
+      // Before its rid's once (server.ts): a hub's enqueue on another hub's member is refused, a retry of a rid that ran
+      // too; a rid whose items are on the line gets them as they are (a hub's retry, even of a run a crash cut).
+      placed(p: Params<'factory.enqueue'>): Result<'factory.enqueue'> | undefined {
         const joined = db.settings('host').hub
         if (p.hub !== undefined && p.hub !== joined)
           throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${p.hub}: its enqueue is refused`)
+        const ran = p.rid ? store.byRid(p.rid) : []
+        return ran.length ? { items: ran.map((r) => mods().view(r)), skipped: [] } : undefined
+      },
+      async enqueue(p: Params<'factory.enqueue'>): Promise<Result<'factory.enqueue'>> {
         const proj = db.project(p.project)
         if (!proj) throw new Error(`no project ${p.project}`)
         if (!proj.git) throw new Error(`project ${proj.name} is not a git repo`)
@@ -934,10 +940,6 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         // before: a queued key of this project, checked first (nothing enqueued on a wrong one)
         if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
         const v = await readTicket(proj.id, key)
-        // A hub's retry of a placing that ran (its reply lost): its items as they are. Checked after the read, with no
-        // await before put: two calls of one rid never both put.
-        const ran = p.rid ? store.byRid(p.rid) : []
-        if (ran.length) return { items: ran.map((r) => mods().view(r)), skipped: [] }
         const out = v.children?.length
           ? await split(proj.id, v, p, pick)
           : { items: [put(proj.id, key, v, p, pick)], skipped: [] }

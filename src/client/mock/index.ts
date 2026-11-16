@@ -106,7 +106,8 @@ export function createMockClient(): Client {
       await Bun.sleep(30)
       if (!hosts.find((h) => h.name === host)?.connected) throw new HostError('disconnected', `${host} is disconnected`)
       const run = () => (handlers[method] as (h: string, p: typeof params) => Result<typeof method>)(host, params)
-      const rid = ONCE.includes(method) && 'rid' in params ? params.rid : undefined
+      // factory.enqueue runs its rid itself: its hub checked first, as server.ts's before
+      const rid = ONCE.includes(method) && method !== 'factory.enqueue' && 'rid' in params ? params.rid : undefined
       const r = rid ? done.once(`${host}\0${rid}`, false, run) : run()
       // As hostd: factory {project} once a factory.* call changed the line (a read changes nothing: no read loop).
       const project = (params as { project?: ProjectId }).project

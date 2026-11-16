@@ -55,6 +55,7 @@ export type Deps = {
   blobs: Blobs
   usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) => void
   mcp?: Mcp
+  done: (rid: string, r: unknown) => void // a ONCE call's end (once.ts), inside its effect's transaction
   must: (id: SessionId) => Session
   redact: <T>(v: T, extra?: Record<string, string>) => T
   broadcast: Broadcast
@@ -144,6 +145,7 @@ export function createSessions(
   blobs: Blobs,
   usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) => void = () => {},
   mcp?: Mcp,
+  done: (rid: string, r: unknown) => void = () => {},
 ) {
   const deps = {
     db,
@@ -155,6 +157,7 @@ export function createSessions(
     blobs,
     usage,
     mcp,
+    done,
     down: false,
     broadcast: (m, p, clients) =>
       notify(
