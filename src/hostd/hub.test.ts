@@ -70,6 +70,8 @@ test('a hub connects to its members with its own key, and again after a restart'
   expect(key).toMatch(/^ssh-ed25519 \S+ duckdock-hub$/)
   await until(async () => (await info(c)).hub?.[0]?.connected === true, 20_000)
   expect(await info(c)).toMatchObject({ version: expect.any(String), hub: [{ name: 'm1', connected: true }] })
+  // Its key in (client/hub.ts setHub), hub.set again takes the member, at once.
+  expect((await c.call<{ joined: string[] }>('hub.set', { members: [member('m1')] })).joined).toEqual(['m1'])
   const cfg = readFileSync(join(home, 'hub', 'ssh_config'), 'utf8')
   expect(cfg).toContain(`IdentityFile "${join(home, 'hub', 'id_ed25519')}"`)
   expect(cfg).toContain('StrictHostKeyChecking yes')
