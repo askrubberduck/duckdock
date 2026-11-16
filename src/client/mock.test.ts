@@ -251,7 +251,7 @@ test("the mock refuses to release an item queued again after it started, as host
   )
 })
 
-test("the mock runs a hub's rid once, as hostd's hub_rid, and its hub sends one with each placing", async () => {
+test("the mock runs a hub's rid once, as hostd's once, and its hub sends one with each placing", async () => {
   const c = createMockClient(),
     project = asProjectId('p1')
   await c.call('local', 'hub.join', { hub: 'h' })

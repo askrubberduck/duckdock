@@ -9,7 +9,7 @@ import type { Database } from 'bun:sqlite'
 import { HostError, isKind, ONCE_MS } from '../protocol.ts'
 import { table } from './schema.ts'
 
-const PRUNE_MS = 3_600_000 // the results past ONCE_MS cleared at most this often
+const PRUNE_MS = 3_600_000 // the results past ONCE_MS cleared at most this often; a retry reads one past it as gone
 
 export type Once = ReturnType<typeof createOnce>
 export function createOnce(db: Database, now = Date.now) {
@@ -43,8 +43,8 @@ export function createOnce(db: Database, now = Date.now) {
     const on = running.get(rid)
     if (on) return on
     const row = db
-      .query<{ method: string; state: string; result: string | null }, [string]>(
-        'SELECT method, state, result FROM once WHERE rid = ?',
+      .query<{ method: string; state: string; result: string | null; at: number }, [string]>(
+        'SELECT method, state, result, at FROM once WHERE rid = ?',
       )
       .get(rid)
     if (row) {
@@ -54,7 +54,7 @@ export function createOnce(db: Database, now = Date.now) {
           'unknown',
           `${method} ${rid} was cut before its end: it may have run, so it is not run again`,
         )
-      if (row.result === null)
+      if (row.result === null || row.at < now() - ONCE_MS)
         throw new HostError('done', `${method} ${rid} ran over ${ONCE_MS / 86_400_000} days ago: its result is gone`)
       return (JSON.parse(row.result) as { r: unknown }).r
     }

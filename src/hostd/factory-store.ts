@@ -131,7 +131,6 @@ export type ItemRow = {
   class_by: FactoryClassBy | null
   rank: number
   already: string | null
-  hub_rid: string | null
 }
 export type RunRow = Pick<
   ItemRow,
@@ -383,8 +382,7 @@ export function createFactoryStore(raw: Database) {
   // rank: FactoryItem's, seeded by its ticket's priority; kept when the key is enqueued again (factory-gate.ts atGate).
   // reviewer_agent, reviewer_fallback: FactoryItem's reviewerAgent, fallback, set with its reviewer chat.
   // already: the builder's factory_already claim this working stint, JSON { ref, evidence } (redacted): its review checks
-  // the base, a pass ends the item in already. hub_rid: the placing hub's rid (factory.enqueue), written with the item:
-  // the same rid again finds it.
+  // the base, a pass ends the item in already.
   table(
     raw,
     `
@@ -479,7 +477,6 @@ export function createFactoryStore(raw: Database) {
       reviewer_agent TEXT,
       reviewer_fallback TEXT,
       already TEXT,
-      hub_rid TEXT,
       PRIMARY KEY (project, key)
     )
   `,
@@ -875,7 +872,6 @@ export function createFactoryStore(raw: Database) {
           WHERE EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)
         `)
         .all(id),
-    byRid: (rid: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE hub_rid = ?').all(rid),
     inWorkspace: (workspace: string) =>
       raw.query<Pick<ItemRow, 'state'>, Bind>('SELECT state FROM factory_items WHERE workspace = ?').all(workspace),
     // One model in one form: the latest form a builder that asked for it so (agent and model) reported.
