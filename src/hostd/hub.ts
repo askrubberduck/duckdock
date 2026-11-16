@@ -2,7 +2,8 @@
 // client open. Its store is its own ssh_config, one Host block a member, and the members' host keys, under
 // $DUCKDOCK_HOME/hub; it logs in with its own key there. No jump hosts: a hop would read none of this. Its members'
 // agents get their tickets from it: it relays them (tracker.offer) with the trackers a client synced here, and
-// touches nothing else of theirs but their factory tickets: it places them on one member each (hub-line.ts).
+// touches nothing else of theirs but their factory tickets: it places them on one member each and answers their claim
+// asks (hub-line.ts), in the epoch hub.set gives it.
 import type { Database } from 'bun:sqlite'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
@@ -69,7 +70,9 @@ export function createHub(
   const connect = () => {
     disconnect()
     const names = members()
-    client = names.length ? createClient(names, { read: trackers }, log, { config, ...(run && { mcp: run }) }) : null
+    client = names.length
+      ? createClient(names, { read: trackers }, log, { config, ask: line.ask, ...(run && { mcp: run }) })
+      : null
   }
   let made: Promise<string> | undefined // single-flight: two sets at once make one key
   const pub = () =>
@@ -99,7 +102,7 @@ export function createHub(
   const leaves = async () => {
     for (const h of client?.hosts() ?? [])
       if (h.connected && leaving().includes(h.name))
-        await client!.call(h.name, 'hub.leave', { hub: self() }).then(
+        await client!.call(h.name, 'hub.leave', { hub: self(), epoch: line.epoch() }).then(
           () => {
             const rest = leaving().filter((n) => n !== h.name),
               b = blocks(readFileSync(config, 'utf8'))
@@ -125,6 +128,7 @@ export function createHub(
       }
       const text = p.members.map((m) => block(m.block)).join('\n\n')
       const k = await pub()
+      line.setEpoch(p.epoch) // before the leaves: each dropped one gets the new epoch
       const kept = new Set(p.members.map((m) => aliasOf(m.block)))
       // Each one dropped gets its hub.leave now; one off line (or whose reply is lost) is kept as leaving till then.
       const dropped = [...new Set([...members(), ...leaving()])].filter((n) => !kept.has(n)),
@@ -133,7 +137,7 @@ export function createHub(
         (client?.hosts() ?? [])
           .filter((h) => h.connected && dropped.includes(h.name))
           .map((h) =>
-            client!.call(h.name, 'hub.leave', { hub: self() }).then(
+            client!.call(h.name, 'hub.leave', { hub: self(), epoch: line.epoch() }).then(
               () => void left.add(h.name),
               () => {},
             ),
@@ -163,6 +167,7 @@ export function createHub(
     tick: () => (client ? line.tick() : Promise.resolve()),
     enqueue: line.enqueue,
     move: line.move,
+    resolve: line.resolve,
     lines: line.lines,
     stop: () => (clearInterval(leaveTimer), disconnect()),
   }

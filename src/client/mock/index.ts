@@ -50,6 +50,8 @@ export type Ctx = Deps & {
   // hosts.ts: host settings and the agents' usage.
   hostOf(host: string): HostSettings | undefined
   liveUsage(host: string, agent: AgentKind): void
+  // hub.ts: a member's claim ask before its put (hub-line.ts ask); refused, thrown.
+  hubAsk(member: string, epoch: number, hub: string, origin: string, key: string, placing: boolean): void
 }
 export type Seed = ReturnType<typeof seedHosts>
 
@@ -73,15 +75,20 @@ export function createMockClient(): Client {
     },
     emit: (u) => listeners.forEach((fn) => fn(u)),
     call: (host, m, p) => handlers[m](host, p),
-    // As server.ts's dispatch: factory.enqueue's hub checked before its rid is looked up, then a ONCE call runs once
-    // (once.ts). A handler's own calls skip it, as hostd's do: an epic's children are not its rid's.
+    // As server.ts's dispatch: a hub's factory.enqueue and factory.release checked before their rid is looked up (its
+    // name and epoch the member's, as hub-member.ts check), then a ONCE call runs once (once.ts). A handler's own calls
+    // skip it, as hostd's do: an epic's children are not its rid's.
     wire: (host, m, p) => {
-      if (m === 'factory.enqueue') {
-        const { hub } = p as Params<'factory.enqueue'>,
-          joined = cx.hostOf(host)?.hub
-        if (hub !== undefined && hub !== joined)
-          throw new HostError('hub', `this host's hub is ${joined ?? 'none'}, not ${hub}: its enqueue is refused`)
-      }
+      const q = p as { hub?: string; epoch?: number },
+        h = cx.hostOf(host)?.hub
+      if (
+        ((m === 'factory.enqueue' && q.hub !== undefined) || m === 'factory.release')
+        && (!h?.name || q.hub !== h.name || q.epoch !== h.epoch)
+      )
+        throw new HostError(
+          'hub',
+          `this host's hub is ${h?.name ?? 'none'} in epoch ${h?.epoch ?? 0}, not ${q.hub} in epoch ${q.epoch ?? 'none'}: refused`,
+        )
       const rid = ONCE.includes(m) && 'rid' in p ? p.rid : undefined
       return rid ? once(`${host}\0${rid}`, m, () => handlers[m](host, p)) : handlers[m](host, p)
     },
@@ -114,8 +121,8 @@ export function createMockClient(): Client {
   }, 60000)
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces } = createWorkspaces(deps, mods, seed)
-  const { api: hub } = createHub(deps)
-  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h }
+  const { api: hub, ask: hubAsk } = createHub(deps)
+  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, hubAsk }
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub }
 

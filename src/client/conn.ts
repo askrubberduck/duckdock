@@ -42,9 +42,11 @@ interface Transport {
 
 // A connection made from another ssh_config than duckdock's own (the hub's, hostd/hub.ts): its blocks name the hosts
 // and their binaries, and nothing is deployed or replaced over them.
-// mcp: the MCP servers it runs (hostd/mcp-run.ts), offered to each host and run for their chats' mcp.ask.
+// mcp: the MCP servers it runs (hostd/mcp-run.ts), offered to each host and run for their chats' mcp.ask. ask: the
+// hub's answer to a member's hub.ask (hostd/hub-line.ts), sent back as hub.answer.
 export type Via = {
   config: string
+  ask?: (host: string, p: Notifications['hub.ask']) => Params<'hub.answer'>
   mcp?: {
     servers(): { name: string; repos: string[] }[]
     call(server: string, method: string, params: unknown, origin: string): Promise<unknown>
@@ -300,6 +302,8 @@ export function createClient(
             }
             await rpc('mcp.answer', { id: a.id, ...r }).catch(() => {})
           })()
+        } else if (m.method === 'hub.ask') {
+          if (via?.ask) void rpc('hub.answer', via.ask(name, m.params)).catch(() => {})
         } else if (m.method === 'hub') {
           state.hub = m.params.members.length ? m.params.members : undefined
           emit({ type: 'hosts' })
@@ -514,6 +518,7 @@ export function createClient(
         state.version = info!.version
         state.home = info!.home
         state.hub = info!.hub?.map((m) => m.name)
+        state.member = info!.member
         state.outdated = v === 'ok' ? undefined : v === 'newer' ? 'client' : 'hostd'
         if (v === 'ok') replaced = deployed = false
         undeadline()

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { FACTORY_WHY, hubJoins, whyText, type FactoryWhyCode } from './protocol.ts'
+import { FACTORY_WHY, hubJoins, hubLeaves, whyText, type FactoryWhyCode } from './protocol.ts'
 
 // whyText says every code (FACTORY_WHY), each arg in its text: hostd's reason, log and status read it.
 test('whyText is total over FACTORY_WHY and drops no arg', () => {
@@ -24,11 +24,21 @@ test('whyText of a code no FACTORY_WHY has (stored by another build): its text, 
   expect(whyText(stray({ sha: 'x' }))).toBe('{"code":"gone","args":{"sha":"x"}}')
 })
 
-// One hub a member at a time: its own, or any while it has none; only its hub lets it go (hub.leave).
-test('hubJoins: a member joins its own hub or, with none, any; another hub never', () => {
+// A member takes a greater epoch, or its own hub's again (or, with none, any) in the same; an older one never. Its hub
+// lets it go in its epoch or later; another hub only in a greater one.
+test('hubJoins and hubLeaves: by epoch', () => {
+  const at = { name: 'a', epoch: 2 }
   expect([
-    hubJoins({ hub: 'a' }, { hub: 'a' }),
-    hubJoins({}, { hub: 'b' }),
-    hubJoins({ hub: 'a' }, { hub: 'b' }),
-  ]).toEqual([true, true, false])
+    hubJoins(at, { hub: 'a', epoch: 2 }),
+    hubJoins(at, { hub: 'b', epoch: 3 }),
+    hubJoins(at, { hub: 'b', epoch: 2 }),
+    hubJoins(at, { hub: 'a', epoch: 1 }),
+    hubJoins({ epoch: 2 }, { hub: 'b', epoch: 2 }),
+    hubJoins(undefined, { hub: 'b', epoch: 0 }),
+  ]).toEqual([true, true, false, false, true, true])
+  expect([
+    hubLeaves(at, { hub: 'a', epoch: 2 }),
+    hubLeaves(at, { hub: 'b', epoch: 2 }),
+    hubLeaves(at, { hub: 'b', epoch: 3 }),
+  ]).toEqual([true, false, true])
 })

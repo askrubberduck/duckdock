@@ -712,6 +712,7 @@ export interface HostInfo {
   busy?: { sessions: number; scripts: number } // chats working, awaiting approval or with background work; running script processes
   home?: string // the hostd user's home dir
   hub?: { name: string; connected: boolean; error?: string }[] // a hub's members (hub.set), as its connections stand
+  member?: HubEpoch // the hub this host joined, and its epoch (HostSettings.hub)
 }
 
 import type {
@@ -1200,9 +1201,9 @@ export const otherAgent = (a: AgentKind): AgentKind => (AGENT_TRAITS[a].anthropi
 // A member's room (factory.room), as its hub reads it each tick: by git project with an origin (originKey). wip: the
 // cap (host: null none); held: the wip places held now (factory.list slots); queued: those waiting for one; keys: the
 // line's (not off it, the gate's too); builder: the project's builder agent and its account as resolved (null: no
-// working one); out: the host's providers out. hub: the hub this host joined (null none).
+// working one); out: the host's providers out. hub: the hub this host joined and its epoch (null none).
 export interface FactoryRoom {
-  hub: string | null
+  hub: { name: string; epoch: number } | null
   wip: number | null
   held: number
   queued: number
@@ -1221,22 +1222,28 @@ export interface RoomProject {
   keys: string[]
   builder: { agent: AgentKind; account: string | null }
 }
-// A hub's claim on a ticket of an origin (hub_claims): pending (no host yet, or the human's host not eligible yet),
-// placing (its factory.enqueue sent with rid, sent again till answered), placed (on host's line), released (taken
-// off its source by hub.move, to be placed on host). why: what a pending one waits for.
-export type HubClaimState = 'pending' | 'placing' | 'placed' | 'released'
+// A hub's claim on a ticket of an origin in its epoch (hub_claims, hub-line.ts): held (by host: only it may put the
+// key), releasing (hub.move's factory.release sent to from: refused to all), moving (released, its enqueue sent to to:
+// granted to to alone), conflict (on hosts' lines at once when the epoch began: refused to all till hub.resolve), free
+// (no host; why: what its placing waits for). epoch: the hub's epoch it was decided in.
+export type HubClaimState = 'held' | 'releasing' | 'moving' | 'conflict' | 'free'
 export interface HubClaim {
   origin: string
   key: string
   host: string | null
+  hosts: string[]
   state: HubClaimState
-  rid: string | null
+  from: string | null
+  to: string | null
+  epoch: number
   at: number
   why: string | null
 }
-// hub.lines: the claims, the members' rooms (online: on line with a report under 60 s; at: its time), and conflicts,
-// keys on two or more members' lines.
+// hub.lines: the hub's epoch, the origins active in it (each host that may have one joined it), the claims, the
+// members' rooms (online: on line with a report under 60 s; at: its time), and the conflict claims' keys and hosts.
 export interface HubLines {
+  epoch: number
+  active: string[]
   claims: HubClaim[]
   rooms: (FactoryRoom & { host: string; online: boolean; at: number })[]
   conflicts: { origin: string; key: string; hosts: string[] }[]
@@ -2188,19 +2195,25 @@ export interface Methods {
   // a client open. key: its public ssh key, for each member's authorized_keys.
   // A member it drops gets hub.leave, at once or, off line, once it is back (the hub keeps it till then).
   'hub.set': [ParamsOf['hub.set'], { key: string }]
-  // A member's side of its hub: join, the hub's name kept in the host settings (HostSettings.hub), at each connection
-  // of the hub, taken only by a member with no hub or this one (hubJoins; else refused with kind hub); leave, the
-  // hub's name gone (another hub's kept), sent by a hub.set without the member, at once or, off line, once it is back.
-  // A member with a hub
-  // takes no intake itself: the hub places its tickets (factory.enqueue with hub).
+  // A member's side of its hub (hub-member.ts): join, the hub's name and epoch kept in the host settings
+  // (HostSettings.hub), at each connection of the hub, taken by hubJoins (else refused with kind hub); the connection
+  // that joined is the hub's: its hub.answer, factory.enqueue with hub and factory.release are taken only from it, with
+  // its epoch. leave: a new epoch with no hub (hubLeaves), sent by a hub.set without the member, at once or, off line,
+  // once it is back. A member with a hub takes no intake itself: the hub places its tickets (factory.enqueue with hub),
+  // and every put of a tracker key asks the hub's claim first (hub.ask); no hub connected, or none answering in
+  // HUB_ASK_MS, refuses it with kind hub.
   'hub.join': [ParamsOf['hub.join'], {}]
   'hub.leave': [ParamsOf['hub.leave'], {}]
-  // The hub's placing of factory tickets on its members (hub-line.ts): enqueue, the human's ticket for an origin, on
-  // host if given (only its eligibility checked), else where place() finds room, now or once some member has it;
-  // move, a key not started yet (proposed, deferred, queued) from its member to another, both on line: released there
-  // (dropped as moved), then enqueued on to. A started item is refused. lines: what the hub sees (HubLines).
+  'hub.answer': [ParamsOf['hub.answer'], {}]
+  // The hub's placing of factory tickets on its members (hub-line.ts), in an origin active in its epoch: enqueue, the
+  // human's ticket for an origin, on host if given (only its eligibility checked), else where place() finds room; a key
+  // another host holds is refused with kind claimed. move, a key held, not started (proposed, deferred, queued), from
+  // its member to another: releasing till the source drops it (as moved), then moving till the target's enqueue
+  // answers, held there; a started item is refused (kind started), back on its source. lines: what the hub sees.
   'hub.enqueue': [ParamsOf['hub.enqueue'], HubClaim]
   'hub.move': [ParamsOf['hub.move'], HubClaim]
+  // The human's end of a conflict claim: the key held by host (one of its hosts).
+  'hub.resolve': [ParamsOf['hub.resolve'], HubClaim]
   'hub.lines': [ParamsOf['hub.lines'], HubLines]
   // Project MCP servers (HostSettings.mcp) for this host's chats whose repo they list. offer: this connection runs
   // these (a hub, hub.ts): it answers their mcp.ask, the newest offerer of a name first. relay: `duckdock mcp --relay`'s
@@ -2284,8 +2297,8 @@ export interface Methods {
   // human's go on that item, its ticket read and checked again). A fact failed: the item proposed with reason "not ready:
   // <fact>: <what to fix>" (its ticket's status comment too), checked again when the ticket changes, queued once ready. acceptor: only "human" (an item's trust is only lowered). agent, model: the human's builder for
   // the run, over the kind's and the router's (model alone: the project's agent). Never read from the ticket.
-  // notes: with before, each ticket that did not take the place asked, and why (PlaceNote). hub: the placing hub's
-  // name (hub.join's); another than the one joined (or none joined) is refused with kind hub. rid: a placing's id: the
+  // notes: with before, each ticket that did not take the place asked, and why (PlaceNote). hub, epoch: the placing
+  // hub's (hub.join's), from its connection; another hub, epoch or connection is refused with kind hub. rid: a placing's id: the
   // same rid again (the hub's resend after a restart) gets the first call's result, run once.
   'factory.enqueue': [
     ParamsOf['factory.enqueue'],
@@ -2300,7 +2313,8 @@ export interface Methods {
   // takes them (none set, or a listing failed: none).
   'factory.intake': [ParamsOf['factory.intake'], { keys: string[] }]
   // A key not started yet (proposed, deferred, queued) taken off this line for the hub's move: dropped, why moved. One
-  // dropped as moved already: as it is. A started one is refused.
+  // dropped as moved already: as it is. A started one is refused with kind started; one whose start or judgment runs
+  // now, with kind busy (the hub asks again). Only the hub's connection, with its epoch (hub.join).
   'factory.release': [ParamsOf['factory.release'], FactoryItem]
   'factory.list': [
     ParamsOf['factory.list'],
@@ -2525,6 +2539,7 @@ export const ONCE: readonly Method[] = [
   'factory.escape',
   'factory.settle',
   'factory.release_signoff',
+  'factory.release',
 ]
 export const ONCE_MS = 30 * 86_400_000
 // All a paired device (`duckdock serve --remote`, a phone over the tailnet) may call; serve refuses the rest before
@@ -2638,6 +2653,9 @@ export interface Notifications {
   'tracker.ask': { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean; rid?: string }
   hub: { members: string[] } // hub.set changed this host's members (none: no longer a hub)
   'hub.lines': HubLines // the hub's view changed (a tick, hub.enqueue, hub.move)
+  // To the hub's connection (the one whose hub.join this host took): its claim on key of origin, in epoch, before a
+  // put; answer with hub.answer, the same answer for the same id. rid: the hub's factory.enqueue's whose put it is.
+  'hub.ask': { id: string; op: 'claim'; origin: string; key: string; epoch: number; rid?: string }
   // To the newest connection that offered server for origin: run method with params there for a chat of that git
   // origin, answer with mcp.answer.
   'mcp.ask': { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string }
@@ -2651,7 +2669,11 @@ export interface Notifications {
 export const ALIVE = { pingMs: 15_000, deadMs: 45_000 }
 
 export type RpcRequest = { id: number; method: string; params: unknown }
-export type RpcResponse = { id: number; result?: unknown; error?: { code: number; message: string; kind?: ErrorKind } }
+export type RpcResponse = {
+  id: number
+  result?: unknown
+  error?: { code: number; message: string; kind?: ErrorKind; host?: string }
+}
 
 // What an error is, for code that acts on it; its message is for the human only. hostd throws a HostError, the wire
 // carries its kind (RpcResponse, serve's FromServe), each transport rejects with a HostError again.
@@ -2662,7 +2684,10 @@ export type RpcResponse = { id: number; result?: unknown; error?: { code: number
 // unknown_method: hostd has no such method (an older build).
 // disconnected: the client's connection to the host is down (set by the transport); a call may have run or not.
 // refused: serve --remote does not allow it from a paired device.
-// hub: a hub's factory.enqueue on a member that has not joined it (an old hub, after the member's hub moved).
+// hub: a call of a hub this member has not joined, or not in its epoch (an old hub, after the member's hub moved);
+// or a put of a tracker key the member's hub did not answer (none connected, silent, its origin not active yet).
+// claimed: the hub gave the key's claim to another host (HostError.host names it), or holds it while it moves.
+// started: factory.release of an item that started: it stays where it is.
 // unknown: a write was sent and no answer came (a silent or closed peer): it may have run or not, so it is not sent
 // to another; the same call asked again gets that one's late answer, if any. A ONCE call's retry gets it too when its
 // first run was cut before its end (hostd/once.ts).
@@ -2676,25 +2701,35 @@ export type ErrorKind =
   | 'disconnected'
   | 'refused'
   | 'hub'
+  | 'claimed'
+  | 'started'
   | 'unknown'
   | 'done'
+// host: kind claimed's holder (the wire carries it).
 export class HostError extends Error {
   kind: ErrorKind
-  constructor(kind: ErrorKind, message: string) {
+  host?: string
+  constructor(kind: ErrorKind, message: string, host?: string) {
     super(message)
     this.kind = kind
+    if (host) this.host = host
   }
 }
 // By the field, not instanceof: a second bundle's HostError is still one.
-// hub.join's rule (hostd and the mock): a member joins its own hub, or any hub while it has none; one with another
-// hub refuses. Only its hub lets it go (hub.leave, kept by that hub till the member gets it), so a member has one hub
-// at a time and orders moves itself: leave first, then the next hub's join. No clock, no token: an old hub's later
-// join, its reconnect or restart, takes nothing back, and no member takes its own intake while its hub is away.
-export const hubJoins = (h: { hub?: string }, p: { hub: string }) => !h.hub || h.hub === p.hub
+// A member's hub as it keeps it (HostSettings.hub): its name (none: no hub) and its epoch, the newest a join or a
+// leave brought. moveHub (client/hub.ts) gives each move the hosts' greatest epoch + 1.
+export type HubEpoch = { name?: string; epoch: number }
+// hub.join's rule (hostd and the mock): a greater epoch, or the same one from its hub (or, left in it, from any): an old
+// hub's join, its reconnect or restart, takes nothing back. hub.leave's: a greater epoch, or its own hub's.
+export const hubJoins = (h: HubEpoch | undefined, p: { hub: string; epoch: number }) =>
+  p.epoch > (h?.epoch ?? 0) || (p.epoch === (h?.epoch ?? 0) && (!h?.name || h.name === p.hub))
+export const hubLeaves = (h: HubEpoch | undefined, p: { hub: string; epoch: number }) =>
+  p.epoch > (h?.epoch ?? 0) || (!!h?.name && h.name === p.hub && p.epoch >= h.epoch)
+export const HUB_ASK_MS = 30_000 // a member's hub.ask unanswered this long: its put refused, kind hub
 export const isKind = (e: unknown, kind: ErrorKind) => e instanceof Error && 'kind' in e && e.kind === kind
 // A JSON-RPC reply's error as each transport rejects with it.
-export const rpcError = (e: { message: string; kind?: ErrorKind }) =>
-  e.kind ? new HostError(e.kind, e.message) : new Error(e.message)
+export const rpcError = (e: { message: string; kind?: ErrorKind; host?: string }) =>
+  e.kind ? new HostError(e.kind, e.message, e.host) : new Error(e.message)
 
 // What adapters emit. hostd owns turn numbering, checkpoints and status, so an adapter only
 // reports that the agent finished its turn.

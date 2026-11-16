@@ -66,3 +66,31 @@ test("a stop while a retry's send waits on a trust restart: the send is dropped,
     release()
   }
 }, 20_000)
+
+// The hub's factory.release while start awaits its ticket's fresh read: the start runs in its serial, so the release
+// is refused busy (the hub asks again); were it let through, start reads the item again and does not take it to
+// working.
+test('factory.release while start awaits fresh: release refused busy, or start sees dropped and does not move to working', async () => {
+  const { c, p, enqueue, item, tk } = await line('hang', { wip: 1 })
+  await c.call('factory.halt', { project: p.id, on: true })
+  await enqueue('ENG-1')
+  await c.call('hub.join', { hub: 'h', epoch: 1 })
+  let released: unknown = null
+  tk.onGet = async (k) => {
+    if (k !== 'ENG-1' || released) return
+    released = await c
+      .call('factory.release', { project: p.id, key: 'ENG-1', to: 'm2', hub: 'h', epoch: 1, rid: 'r1' })
+      .catch((e: unknown) => e)
+  }
+  await c.call('factory.halt', { project: p.id, on: false })
+  await until(() => released, 10_000, 'the release during fresh')
+  tk.onGet = null
+  const e = released as Error & { kind?: string }
+  if (e.kind === 'busy')
+    await until(async () => ((await item('ENG-1')).state === 'working' ? true : null), 10_000, 'working')
+  else {
+    await aTick()
+    expect((await item('ENG-1')).state).toBe('dropped')
+  }
+  expect(e.kind).toBe('busy') // the serial guard is what holds today
+}, 30_000)

@@ -21,7 +21,7 @@ import type {
   SettingsSource,
   Trust,
 } from '../../protocol.ts'
-import { HostError, hubJoins } from '../../protocol.ts'
+import { HostError, hubJoins, hubLeaves } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, modelsOf, usageOf, usageReportOf } from './seed.ts'
 
@@ -325,13 +325,21 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'secret.list': (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
     'hub.join': (host, p) => {
       const h = hostSettings.get(host) ?? {}
-      if (!hubJoins(h, p)) throw new HostError('hub', `this host's hub is ${h.hub ?? 'none'}, not ${p.hub}`)
-      return (hostSettings.set(host, { ...h, hub: p.hub }), {})
+      if (!hubJoins(h.hub, p))
+        throw new HostError(
+          'hub',
+          `this host's hub is ${h.hub?.name ?? 'none'} in epoch ${h.hub?.epoch ?? 0}, not ${p.hub} in epoch ${p.epoch}`,
+        )
+      return (hostSettings.set(host, { ...h, hub: { name: p.hub, epoch: p.epoch } }), {})
     },
     'hub.leave': (host, p) => {
-      const { hub, ...rest } = hostSettings.get(host) ?? {}
-      if (hub === p.hub) hostSettings.set(host, rest)
+      const h = hostSettings.get(host) ?? {}
+      if (hubLeaves(h.hub, p)) hostSettings.set(host, { ...h, hub: { epoch: Math.max(p.epoch, h.hub?.epoch ?? 0) } })
       return {}
+    },
+    // The mock's members ask their hub in the same call (hub.ts ask): no ask waits for an answer.
+    'hub.answer': (_, p) => {
+      throw new HostError('hub', `no hub.ask ${p.id}`)
     },
     // No agents run here to call trackers or MCP servers.
     'mcp.offer': () => ({}),

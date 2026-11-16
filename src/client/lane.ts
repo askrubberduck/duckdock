@@ -23,6 +23,8 @@ import {
   type FactoryVerdict,
   type FactoryWhy,
   GATE,
+  type HostError,
+  isKind,
   HELD,
   landed,
   OFF_LINE,
@@ -37,7 +39,7 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
-import { ago } from './store.ts'
+import { ago, msg } from './store.ts'
 import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
 
@@ -161,6 +163,12 @@ export const elsewhere = (key: string, here: string, lines: Record<string, Facto
     )
   return host ? t('factory.elsewhere', { key: k, host }) : null
 }
+
+// An enqueue's refusal as the line says it: a key the hub's claim gives another host names that host.
+export const refusalText = (key: string, e: unknown) =>
+  isKind(e, 'claimed') && (e as HostError).host
+    ? t('factory.claimed', { key: key.toUpperCase(), host: (e as HostError).host! })
+    : msg(e)
 
 // [factory.merge]: a pr item takes the human's accept on its sha (factory.accept accept, M5, M6) till it has it.
 export const acceptable = (i: FactoryItem, c?: FactorySettings) =>

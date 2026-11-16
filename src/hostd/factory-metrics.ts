@@ -61,7 +61,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         )
         const ps = projects.flat()
         return {
-          hub: db.settings('host').hub ?? null,
+          hub: ((h) => (h?.name ? { name: h.name, epoch: h.epoch } : null))(db.settings('host').hub),
           wip: db.settings('host').factory?.wip ?? null,
           held: Object.values(held).reduce((a, b) => a + b, 0),
           queued: ps.reduce((a, x) => a + x.queued, 0),

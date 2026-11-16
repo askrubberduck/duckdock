@@ -59,6 +59,7 @@ const chars = (lo: number, hi: number, what = `${lo} to ${hi} characters`) =>
 const int = rule<number>('an integer', (v) => whole(v))
 const posInt = typed(z.int, 'a positive integer', (v) => v >= 1)
 const nonNeg = rule<number>('a non-negative integer', (v) => Number.isSafeInteger(v) && (v as number) >= 0)
+const epoch = nonNeg // a hub move's epoch (protocol.ts HubEpoch)
 const num = typed(z.number, 'a number')
 const overZero = rule<number>('a number over 0', (v) => isNum(v) && v > 0)
 const agent = z.enum(AGENTS, { error: `one of ${AGENTS.join(', ')}` })
@@ -457,8 +458,9 @@ export const PARAMS = {
   'secret.delete': P({ name: str }),
   'secret.list': P({}),
   // The hub's members: an ssh_config Host block each (sshconfig.ts blockError), and the known_hosts lines of its host
-  // keys; none: no hub.
+  // keys; none: no hub. epoch: the move's (client/hub.ts moveHub), its joins' and leaves'.
   'hub.set': P({
+    epoch,
     members: z
       .array(
         z.object({
@@ -469,10 +471,19 @@ export const PARAMS = {
       )
       .max(64),
   }),
-  'hub.join': P({ hub: hubName }),
-  'hub.leave': P({ hub: hubName }),
+  'hub.join': P({ hub: hubName, epoch }),
+  'hub.leave': P({ hub: hubName, epoch }),
+  // The hub's answer to a member's hub.ask: granted, or refused with error (kind hub or claimed; host: the holder).
+  'hub.answer': P({
+    id: chars(1, 200),
+    epoch,
+    error: chars(1, 2000).optional(),
+    kind: z.enum(['hub', 'claimed']).optional(),
+    host: hubName.optional(),
+  }),
   'hub.enqueue': P({ origin: chars(1, 500), key: ticketKey, host: hubName.optional() }),
   'hub.move': P({ origin: chars(1, 500), key: ticketKey, to: hubName }),
+  'hub.resolve': P({ origin: chars(1, 500), key: ticketKey, host: hubName }),
   'hub.lines': P({}),
   // Project MCP servers relayed to this host's chats (mcp-relay.ts): offered by a connection (a hub's), called by
   // `duckdock mcp --relay`, answered by the offerer.
@@ -535,12 +546,13 @@ export const PARAMS = {
     model: chars(1, 200).optional(),
     before: ticketKey.nullable().optional(), // its place in its project's queue: before this queued key, null last (factory.rank's)
     hub: hubName.optional(),
+    epoch: epoch.optional(),
     ...rid,
   }),
   'factory.ready': P({ ...project, key: ticketKey }),
   'factory.room': P({}),
   'factory.intake': P(project),
-  'factory.release': P({ ...project, key: ticketKey, to: upTo(200) }),
+  'factory.release': P({ ...project, key: ticketKey, to: upTo(200), hub: hubName, epoch, ...rid }),
   'factory.list': P({ project: projectId.optional() }),
   'factory.halt': P({ ...project, on: bool }),
   'factory.reviews': P(item),

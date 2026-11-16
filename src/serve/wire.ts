@@ -34,7 +34,7 @@ export class Refused extends HostError {
 export const errorFrame = (id: number, e: unknown): Extract<FromServe, { id: number; error: string }> => ({
   id,
   error: String((e as Error)?.message ?? e),
-  ...(e instanceof HostError && { kind: e.kind }),
+  ...(e instanceof HostError && { kind: e.kind, ...(e.host && { host: e.host }) }),
   ...(e instanceof Refused && { what: e.what }),
 })
 export const REVOKED = { code: 4003, reason: 'this device was revoked' }
@@ -145,7 +145,7 @@ export type ToServe =
 
 export type FromServe =
   | { id: number; result: unknown }
-  | { id: number; error: string; kind?: ErrorKind; what?: string }
+  | { id: number; error: string; kind?: ErrorKind; what?: string; host?: string }
   | { type: 'refused'; op: string; error: string } // serve --remote: a frame without an id (pty.input/resize/close)
   | { type: 'hosts'; hosts: HostState[] } // on connect and on every change
   | { type: 'event'; host: string; event: SessionEvent }

@@ -1,20 +1,27 @@
-// A hub's placing of factory tickets on its members (protocol.ts hub.enqueue): each tick it joins the members on line,
-// reads their rooms and their intake, and places each ticket of an origin on one member (hub-policy.ts place). The
-// lines stay on the members; the hub only decides where a ticket goes. A claim is written placing before its
-// factory.enqueue, with its rid, and sent again with that rid till answered (a restart too): the member runs it once.
+// A hub's placing of factory tickets on its members (protocol.ts hub.enqueue), in its epoch (hub.set's, kept in
+// hub_epoch): each tick it joins the members on line with it, reads their rooms and their intake, and places each
+// ticket of an origin on one member (hub-policy.ts place). The lines stay on the members; the hub holds each key's claim
+// (hub_claims): a member asks it before any put of a tracker key (hub.ask), and only the holder may put. An origin is
+// decided once active (hub_active): its claims are built then from the rooms (a key on one line held there, on two a
+// conflict); before that, and with no epoch, the hub decides nothing of it. A placing or a move writes its claim first,
+// with its rids, and sends again with them till answered (a restart too): each member runs it once.
 import type { Database } from 'bun:sqlite'
 
+import { ttlCache } from '../cache.ts'
 import {
+  HostError,
+  HUB_ASK_MS,
   isKind,
   type FactoryRoom,
   type HubClaim,
   type HubClaimState,
   type HubLines,
   type Method,
+  type Notifications,
   type Params,
   type Result,
 } from '../protocol.ts'
-import { holders, fit, online, place, unknownRoom, type Room } from './hub-policy.ts'
+import { claimFor, fit, holders, holdsBack, online, place, unknownRoom, type Room } from './hub-policy.ts'
 import { table } from './schema.ts'
 
 export type HubCall = <M extends Method>(host: string, method: M, params: Params<M>) => Promise<Result<M>>
@@ -26,18 +33,28 @@ export type HubDeps = {
   log: (s: string) => void
   lines?: (l: HubLines) => void // hub.lines changed
 }
-// src: a released claim's source while its factory.release is unanswered ('' once it is off there).
 type ClaimRow = {
   origin: string
   key: string
   host: string
+  hosts: string // JSON: a conflict's hosts
   state: HubClaimState
-  rid: string
+  from_host: string
+  to_host: string
+  rid_release: string
+  rid_enqueue: string
+  epoch: number
   at: number
-  src: string
 }
+type Claim = Pick<ClaimRow, 'origin' | 'key' | 'state'> & Partial<Omit<ClaimRow, 'origin' | 'key' | 'state' | 'at'>>
+
+// A source's busy release (its start under way): asked again each BUSY_MS, for BUSY_FOR_MS at most, then held there.
+const hubLimits = { busyMs: 5000, busyForMs: 300_000 }
 
 export function createHubLine({ raw, self, call, members, log, lines }: HubDeps) {
+  // An epoch whose claims (or which origins they were built for) are gone: blind, it decides nothing till a new epoch.
+  const had = (t: string) => !!raw.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(t)
+  const lost = had('hub_epoch') && !(had('hub_claims') && had('hub_active'))
   table(
     raw,
     `
@@ -45,23 +62,87 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
       origin TEXT NOT NULL,
       key TEXT NOT NULL,
       host TEXT NOT NULL DEFAULT '',
+      hosts TEXT NOT NULL DEFAULT '[]',
       state TEXT NOT NULL,
-      rid TEXT NOT NULL DEFAULT '',
+      from_host TEXT NOT NULL DEFAULT '',
+      to_host TEXT NOT NULL DEFAULT '',
+      rid_release TEXT NOT NULL DEFAULT '',
+      rid_enqueue TEXT NOT NULL DEFAULT '',
+      epoch INTEGER NOT NULL DEFAULT 0,
       at INTEGER NOT NULL,
-      src TEXT NOT NULL DEFAULT '',
       PRIMARY KEY (origin, key)
     )
   `,
   )
-  // Each member's last room, kept over a restart: a member off line since still holds what it had (place waits for it).
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS hub_epoch (
+      epoch INTEGER NOT NULL,
+      blind INTEGER NOT NULL DEFAULT 0
+    )
+  `,
+  )
+  table(raw, 'CREATE TABLE IF NOT EXISTS hub_active (origin TEXT PRIMARY KEY, epoch INTEGER NOT NULL)')
+  // Each member's last room, kept over a restart: a member off line since still holds what it had.
   table(raw, 'CREATE TABLE IF NOT EXISTS hub_rooms (host TEXT PRIMARY KEY, json TEXT NOT NULL)')
+
+  const epoch = () => raw.query<{ epoch: number }, []>('SELECT epoch FROM hub_epoch').get()?.epoch ?? 0
+  if (lost) raw.transaction(() => (raw.run('UPDATE hub_epoch SET blind = epoch'), raw.run('DELETE FROM hub_active')))()
+  const blind = () => !!raw.query('SELECT 1 FROM hub_epoch WHERE blind = epoch').get()
+  const active = () =>
+    new Set(
+      raw
+        .query<{ origin: string }, [number]>('SELECT origin FROM hub_active WHERE epoch = ?')
+        .all(epoch())
+        .map((x) => x.origin),
+    )
   const claims = () => raw.query<ClaimRow, []>('SELECT * FROM hub_claims ORDER BY at').all()
   const claimOf = (origin: string, key: string) =>
     raw.query<ClaimRow, [string, string]>('SELECT * FROM hub_claims WHERE origin = ? AND key = ?').get(origin, key)
-  const put = (c: Omit<ClaimRow, 'at' | 'src'> & { src?: string }) =>
+  const put = (c: Claim): ClaimRow => {
+    const row: ClaimRow = {
+      host: '',
+      hosts: '[]',
+      from_host: '',
+      to_host: '',
+      rid_release: '',
+      rid_enqueue: '',
+      epoch: epoch(),
+      ...c,
+      at: Date.now(),
+    }
     raw
-      .query('INSERT OR REPLACE INTO hub_claims (origin, key, host, state, rid, at, src) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(c.origin, c.key, c.host, c.state, c.rid, Date.now(), c.src ?? '')
+      .query(
+        `INSERT OR REPLACE INTO hub_claims (origin, key, host, hosts, state, from_host, to_host, rid_release, rid_enqueue, epoch, at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        row.origin,
+        row.key,
+        row.host,
+        row.hosts,
+        row.state,
+        row.from_host,
+        row.to_host,
+        row.rid_release,
+        row.rid_enqueue,
+        row.epoch,
+        row.at,
+      )
+    return row
+  }
+  const held = (c: ClaimRow, host: string) => put({ origin: c.origin, key: c.key, state: 'held', host })
+  const free = (c: Pick<ClaimRow, 'origin' | 'key'>) => put({ origin: c.origin, key: c.key, state: 'free' })
+  const waits = (origin: string, key: string, w: string) => {
+    why.set(`${origin}\n${key}`, w)
+    if (claimOf(origin, key)?.state !== 'free') free({ origin, key })
+  }
+  // The claim as it stands now is still c (no other mutation took it meanwhile).
+  const same = (c: ClaimRow) => {
+    const n = claimOf(c.origin, c.key)
+    return !!n && n.state === c.state && n.rid_release === c.rid_release && n.rid_enqueue === c.rid_enqueue
+  }
 
   const rooms = new Map<string, Room>(
       raw
@@ -70,40 +151,43 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
         .map((x) => [x.host, JSON.parse(x.json) as Room]),
     ),
     joined = new Set<string>(),
-    why = new Map<string, string>() // a pending claim's wait, by origin\nkey
+    why = new Map<string, string>(), // a free, releasing or moving claim's wait, by origin\nkey
+    answers = ttlCache<Params<'hub.answer'>>(2 * HUB_ASK_MS) // by ask id: the same answer again
   const setRoom = (r: Room) => (
     rooms.set(r.host, r),
     raw.query('INSERT OR REPLACE INTO hub_rooms VALUES (?, ?)').run(r.host, JSON.stringify(r))
   )
-  // Every member's room; one that never reported: unknown (at 0), which place waits for. mine: it joined this hub
-  // (a member another hub took is no candidate; its keys still count).
+  const mineOf = (r: Pick<Room, 'hub' | 'at'>) => r.at > 0 && r.hub?.name === self() && r.hub.epoch === epoch()
+  // Every member's room; one that never reported: unknown (at 0), which holds back every origin. mine: it joined this
+  // hub in its epoch (one that did not is no candidate; its keys still count).
   const roomList = (): Room[] =>
     members().map((m) => {
       const r = rooms.get(m.name) ?? unknownRoom(m.name)
-      return { ...r, connected: m.connected, mine: r.at === 0 || r.hub === self() }
+      return { ...r, connected: m.connected, mine: mineOf(r) }
     })
   const view = (c: ClaimRow): HubClaim => ({
     origin: c.origin,
     key: c.key,
     host: c.host || null,
+    hosts: JSON.parse(c.hosts) as string[],
     state: c.state,
-    rid: c.rid || null,
+    from: c.from_host || null,
+    to: c.to_host || null,
+    epoch: c.epoch,
     at: c.at,
-    why: c.state === 'pending' || c.state === 'released' ? (why.get(`${c.origin}\n${c.key}`) ?? null) : null,
+    why: c.state === 'held' || c.state === 'conflict' ? null : (why.get(`${c.origin}\n${c.key}`) ?? null),
   })
   const linesNow = (): HubLines => {
-    const rs = roomList(),
-      now = Date.now(),
-      seen = new Map<string, Set<string>>()
-    for (const r of rs) for (const p of r.projects) for (const k of p.keys) seen.set(`${p.origin}\n${k}`, new Set())
+    const now = Date.now(),
+      cs = claims().map(view)
     return {
-      claims: claims().map(view),
-      rooms: rs.map((r) => ({ ...r, online: online(r, now) })),
-      conflicts: [...seen.keys()].flatMap((ok) => {
-        const [origin, key] = ok.split('\n') as [string, string],
-          hosts = holders(rs, origin, key)
-        return hosts.length > 1 ? [{ origin, key, hosts }] : []
-      }),
+      epoch: epoch(),
+      active: [...active()].toSorted(),
+      claims: cs,
+      rooms: roomList().map((r) => ({ ...r, online: online(r, now) })),
+      conflicts: cs
+        .filter((c) => c.state === 'conflict')
+        .map((c) => ({ origin: c.origin, key: c.key, hosts: c.hosts })),
     }
   }
   let shown = ''
@@ -113,75 +197,132 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
     if (s !== shown) ((shown = s), lines?.(l))
   }
 
-  // The claim's factory.enqueue on its host, with its rid: placed once answered; refused (the member's own reason, its
-  // hub another): pending again, its why that. No answer (the connection down mid-call): placing still, sent again.
-  async function send(c: ClaimRow) {
-    const r = rooms.get(c.host),
-      p = r?.projects.find((x) => x.origin === c.origin)
-    if (!p) return
-    try {
-      await call(c.host, 'factory.enqueue', { project: p.project, key: c.key, hub: self(), rid: c.rid })
-      if (claimOf(c.origin, c.key)?.rid === c.rid) put({ ...c, state: 'placed' })
-    } catch (e) {
-      if (isKind(e, 'disconnected') || claimOf(c.origin, c.key)?.rid !== c.rid) return
-      log(`${c.key} on ${c.host}: ${(e as Error).message}`)
-      why.set(`${c.origin}\n${c.key}`, `${c.host}: ${(e as Error).message}`)
-      put({ ...c, host: '', state: 'pending', rid: '' })
-    }
+  // Each origin the rooms show that every member that may have it joined in the epoch: its claims built from the
+  // rooms (one line: held; two: conflict; the rest free, no row), the origin active. No epoch, or a blind one: none.
+  function activate(rs: Room[]) {
+    const e = epoch(),
+      on = active()
+    if (!e || blind()) return
+    for (const origin of new Set(rs.flatMap((r) => r.projects.map((p) => p.origin))))
+      if (!on.has(origin) && !holdsBack(rs, origin))
+        raw.transaction(() => {
+          raw.query('DELETE FROM hub_claims WHERE origin = ?').run(origin)
+          const keys = new Set(rs.flatMap((r) => r.projects.flatMap((p) => (p.origin === origin ? p.keys : []))))
+          for (const key of keys) {
+            const hs = holders(rs, origin, key)
+            put(
+              hs.length === 1
+                ? { origin, key, state: 'held', host: hs[0]! }
+                : { origin, key, state: 'conflict', hosts: JSON.stringify(hs) },
+            )
+          }
+          raw.query('INSERT OR REPLACE INTO hub_active VALUES (?, ?)').run(origin, e)
+        })()
   }
-  // A pending (or released) claim placed now: on its host (the human's, a move's) once that one fits, else where
-  // place() finds room; never while its key is on any member's line.
-  async function placeOne(c: ClaimRow, rs: Room[], now: number) {
+
+  // A releasing claim's factory.release on its source, then a moving one's factory.enqueue on its target, each with its
+  // rid. Unanswered: as it is, sent again by the next tick. The source busy (its start under way): asked again each
+  // busyMs, busyForMs at most, then held there; started or refused: held there (the refusal thrown). The target's
+  // enqueue answered: held there; refused: free, placed again; unknown (cut by its restart): held there if its room has
+  // the key, else free.
+  async function advance(c: ClaimRow): Promise<void> {
     const k = `${c.origin}\n${c.key}`,
-      on = holders(rs, c.origin, c.key)
-    let host: string | null = null
-    if (on.length) why.set(k, `on ${on.join(', ')}'s line`)
-    else if (c.host) {
-      const r = rs.find((x) => x.host === c.host),
-        f = r ? fit(r, c.origin, now) : { why: `${c.host} has reported no room` }
-      if ('why' in f) why.set(k, f.why)
-      else host = c.host
-    } else {
-      const to = place(rs, c.origin, c.key, now)
-      if ('why' in to) why.set(k, to.why)
-      else host = to.host
+      rs = roomList(),
+      now = Date.now()
+    const at = (host: string) => {
+      const r = rs.find((x) => x.host === host),
+        p = r?.projects.find((x) => x.origin === c.origin)
+      return r && p && online(r, now) && r.mine ? { r, p } : null
     }
-    if (!host) return
+    if (c.state === 'releasing') {
+      const src = at(c.from_host)
+      if (!src) return void why.set(k, `waits for ${c.from_host}, off line`)
+      try {
+        await call(c.from_host, 'factory.release', {
+          project: src.p.project,
+          key: c.key,
+          to: c.to_host,
+          hub: self(),
+          epoch: c.epoch,
+          rid: c.rid_release,
+        })
+      } catch (e) {
+        if (!same(c)) return
+        if (isKind(e, 'disconnected') || isKind(e, 'unknown'))
+          return void why.set(k, `release on ${c.from_host} unanswered`)
+        if (isKind(e, 'busy') && now - c.at < hubLimits.busyForMs) {
+          why.set(k, `${c.from_host} is starting it: asked again`)
+          setTimeout(() => void one(() => (same(c) ? advance(c) : Promise.resolve())), hubLimits.busyMs).unref()
+          return
+        }
+        why.delete(k)
+        held(c, c.from_host)
+        throw e
+      }
+      if (!same(c)) return
+      src.p.keys = src.p.keys.filter((x) => x !== c.key)
+      c = put({ ...c, state: 'moving' })
+    }
+    if (c.state !== 'moving') return
+    const to = at(c.to_host)
+    if (!to) return void why.set(k, `waits for ${c.to_host}, off line`)
+    try {
+      await call(c.to_host, 'factory.enqueue', {
+        project: to.p.project,
+        key: c.key,
+        hub: self(),
+        epoch: c.epoch,
+        rid: c.rid_enqueue,
+      })
+    } catch (e) {
+      if (!same(c)) return
+      if (isKind(e, 'disconnected')) return void why.set(k, `enqueue on ${c.to_host} unanswered`)
+      if (isKind(e, 'unknown')) return void (to.p.keys.includes(c.key) ? (why.delete(k), held(c, c.to_host)) : free(c))
+      log(`${c.key} on ${c.to_host}: ${(e as Error).message}`)
+      why.set(k, `${c.to_host}: ${(e as Error).message}`)
+      free(c)
+      return
+    }
+    if (!same(c)) return
     why.delete(k)
-    const placing = { origin: c.origin, key: c.key, host, state: 'placing' as const, rid: crypto.randomUUID() }
-    put(placing)
-    const r = rs.find((x) => x.host === host)!,
-      p = r.projects.find((x) => x.origin === c.origin)!
-    p.keys.push(c.key) // this tick's other choices see it
+    held(c, c.to_host)
+    if (!to.p.keys.includes(c.key)) (to.p.keys.push(c.key), to.r.queued++, to.p.queued++) // this tick's choices see it
+  }
+
+  // A free key placed now: on host (the human's) once it fits, else where place() finds room: moving there, its
+  // enqueue sent. One not placeable stays free, with why.
+  async function placeOne(origin: string, key: string, host: string | null, rs: Room[], now: number) {
+    const k = `${origin}\n${key}`
+    let to: string
+    if (host) {
+      const r = rs.find((x) => x.host === host),
+        f = !active().has(origin)
+          ? { why: `${origin} is not active in this epoch yet` }
+          : r
+            ? fit(r, origin, now)
+            : { why: `${host} has reported no room` }
+      if ('why' in f) return waits(origin, key, f.why)
+      to = host
+    } else {
+      const t = place(rs, origin, key, now, active())
+      if ('why' in t) return waits(origin, key, t.why)
+      to = t.host
+    }
+    why.delete(k)
+    const r = rs.find((x) => x.host === to)!,
+      p = r.projects.find((x) => x.origin === origin)!
+    p.keys.push(key) // this tick's other choices see it
     r.queued++
     p.queued++
-    await send({ ...placing, at: Date.now(), src: '' })
+    await advance(put({ origin, key, state: 'moving', to_host: to, rid_enqueue: crypto.randomUUID() }))
   }
 
-  // A released claim's factory.release on its source (idempotent there): off it, src cleared; refused (started
-  // meanwhile), the claim back on its source, the refusal thrown; unanswered, kept released with src, sent again.
-  async function release(c: ClaimRow, rs: Room[]) {
-    const r = rs.find((x) => x.host === c.src),
-      p = r?.projects.find((x) => x.origin === c.origin)
-    if (!r || !p || !online(r, Date.now())) return void why.set(`${c.origin}\n${c.key}`, `waits for ${c.src}, off line`)
-    try {
-      await call(c.src, 'factory.release', { project: p.project, key: c.key, to: c.host })
-    } catch (e) {
-      if (isKind(e, 'disconnected')) return void why.set(`${c.origin}\n${c.key}`, `release on ${c.src} unanswered`)
-      put({ ...c, host: c.src, state: 'placed', src: '' })
-      throw e
-    }
-    put({ ...c, src: '' })
-    p.keys = p.keys.filter((k) => k !== c.key)
-  }
-
-  // At a member's connection (hub.ts calls it every few seconds), and each tick till it takes (hubJoins): a member
-  // with another hub refuses (kind hub) till that hub lets it go; an old hub, reconnected or restarted after the hub
-  // moved, takes nothing.
+  // At a member's connection (hub.ts calls it every few seconds), and each tick till it takes: a member in a greater
+  // epoch refuses (kind hub); an old hub, reconnected or restarted after the hub moved, takes nothing.
   const join = (name: string) =>
-    joined.has(name)
+    joined.has(name) || !epoch()
       ? Promise.resolve()
-      : call(name, 'hub.join', { hub: self() }).then(
+      : call(name, 'hub.join', { hub: self(), epoch: epoch() }).then(
           () => void joined.add(name),
           (e: unknown) => {
             if (!isKind(e, 'hub')) throw e
@@ -208,34 +349,35 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
           try {
             await join(m.name)
             const room: FactoryRoom = await call(m.name, 'factory.room', {})
-            setRoom({ ...room, host: m.name, connected: true, at: Date.now(), mine: room.hub === self() })
-            for (const p of room.projects)
-              if (p.factory && p.intake && !p.halted)
-                for (const key of (await call(m.name, 'factory.intake', { project: p.project })).keys)
-                  intake.add(`${p.origin}\n${key}`)
+            const r = { ...room, host: m.name, connected: true, at: Date.now(), mine: false }
+            setRoom({ ...r, mine: mineOf(r) })
+            if (mineOf(r))
+              for (const p of room.projects)
+                if (p.factory && p.intake && !p.halted)
+                  for (const key of (await call(m.name, 'factory.intake', { project: p.project })).keys)
+                    intake.add(`${p.origin}\n${key}`)
           } catch (e) {
             if (!isKind(e, 'disconnected')) log(`${m.name}: ${(e as Error).message}`)
           }
         }),
     )
-    for (const ok of intake) {
-      const [origin, key] = ok.split('\n') as [string, string]
-      if (!claimOf(origin, key)) put({ origin, key, host: '', state: 'pending', rid: '' })
-    }
     const rs = roomList(),
       now = Date.now()
+    activate(rs)
+    for (const ok of intake) {
+      const [origin, key] = ok.split('\n') as [string, string]
+      if (!claimOf(origin, key) && active().has(origin)) free({ origin, key })
+    }
     for (const c of claims()) {
-      if (c.state === 'placing') {
-        if (rs.some((r) => r.host === c.host && online(r, now))) await send(c) // the same rid: run once there
-      } else if (c.state === 'released' && c.src) {
-        await release(c, rs).catch((e: Error) => log(`${c.key} on ${c.src}: ${e.message}`))
-        const now2 = claimOf(c.origin, c.key)
-        if (now2?.state === 'released' && !now2.src) await placeOne(now2, rs, now)
-      } else if (c.state === 'pending' || c.state === 'released') await placeOne(c, rs, now)
+      if (c.epoch !== epoch() || !active().has(c.origin)) continue
+      if (c.state === 'releasing' || c.state === 'moving')
+        await advance(c).catch((e: Error) => log(`${c.key} on ${c.from_host}: ${e.message}`))
+      else if (c.state === 'free') await placeOne(c.origin, c.key, null, rs, now)
     }
     changed()
   }
-  // One mutation at a time (a tick, hub.enqueue, hub.move): each reads the claims and rooms the one before left.
+  // One mutation at a time (a tick, hub.enqueue, hub.move): each reads the claims and rooms the one before left. A
+  // claim ask (ask) is one transaction, between them.
   let chain: Promise<unknown> = Promise.resolve()
   const one = <T>(f: () => Promise<T>): Promise<T> => {
     const r = chain.then(f)
@@ -249,38 +391,94 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
     if (!r || !online(r, Date.now())) throw new Error(`${host} is off line`)
     return r
   }
+  const decided = (origin: string) => {
+    if (!active().has(origin)) throw new HostError('hub', `${origin} is not active in epoch ${epoch()} yet`)
+  }
+  const claimed = (c: ClaimRow, host: string) => {
+    const f = claimFor(view(c), host)
+    return 'holder' in f ? new HostError('claimed', `${c.key} is claimed by ${f.holder}`, f.holder) : null
+  }
   return {
     tick,
     joins,
+    epoch,
+    // hub.set's epoch: a greater one starts over (every origin to activate again, every member to join again).
+    setEpoch(e: number) {
+      if (e <= epoch()) return
+      raw.transaction(() => {
+        raw.query('DELETE FROM hub_epoch').run()
+        raw.query('INSERT INTO hub_epoch (epoch) VALUES (?)').run(e)
+      })()
+      joined.clear()
+      answers.clear()
+    },
+    // A member's hub.ask (protocol.ts), answered in one transaction (claimFor): granted (none or free: held by it now),
+    // or refused (kind claimed with the holder; kind hub out of the epoch or before its origin is active).
+    ask(host: string, p: Notifications['hub.ask']): Params<'hub.answer'> {
+      const had = answers.get(p.id)
+      if (had) return had
+      const e = epoch()
+      const no = (error: string): Params<'hub.answer'> => ({ id: p.id, epoch: e, error, kind: 'hub' })
+      const a = raw.transaction((): Params<'hub.answer'> => {
+        if (!e || p.epoch !== e) return no(`the hub's epoch is ${e}, not ${p.epoch}`)
+        if (!active().has(p.origin)) return no(`${p.origin} is not active in epoch ${e} yet`)
+        const c = claimOf(p.origin, p.key),
+          f = c && claimed(c, host)
+        if (f) return { id: p.id, epoch: e, error: f.message, kind: 'claimed', host: f.host }
+        // none or free: held by host now; moving to host and not the hub's own enqueue (its rid): the target's own
+        // put takes it, so the hub's enqueue refused there frees nothing
+        if (!c || c.state === 'free' || (c.state === 'moving' && p.rid !== c.rid_enqueue))
+          put({ origin: p.origin, key: p.key, state: 'held', host })
+        return { id: p.id, epoch: e }
+      })()
+      answers.set(p.id, a)
+      queueMicrotask(changed)
+      return a
+    },
     enqueue: (p: Params<'hub.enqueue'>): Promise<HubClaim> =>
       one(async () => {
-        const key = p.key.toUpperCase(),
-          had = claimOf(p.origin, key)
-        if (had && had.state !== 'pending') throw new Error(`${key} is ${had.state}${had.host && ` on ${had.host}`}`)
+        const key = p.key.toUpperCase()
+        decided(p.origin)
+        const had = claimOf(p.origin, key)
+        if (had && had.state !== 'free') throw claimed(had, '')!
         if (p.host) {
           const f = fit(fresh(p.host), p.origin, Date.now())
           if ('why' in f) throw new Error(f.why)
         }
-        put({ origin: p.origin, key, host: p.host ?? '', state: 'pending', rid: '' })
-        await placeOne(claimOf(p.origin, key)!, roomList(), Date.now())
+        await placeOne(p.origin, key, p.host ?? null, roomList(), Date.now())
         changed()
         return view(claimOf(p.origin, key)!)
       }),
-    // Not started (the source refuses a started one), both members on line: released there, then placed on to.
+    // A held key, not started (the source refuses a started one), both members on line: releasing, then moving.
     move: (p: Params<'hub.move'>): Promise<HubClaim> =>
       one(async () => {
-        const key = p.key.toUpperCase(),
-          from = holders(roomList(), p.origin, key)[0]
-        if (!from) throw new Error(`${key} is on no member's line`)
-        if (from === p.to) throw new Error(`${key} is on ${p.to} already`)
-        fresh(from)
+        const key = p.key.toUpperCase()
+        decided(p.origin)
+        const c = claimOf(p.origin, key)
+        if (c?.state !== 'held') throw new Error(`${key} is ${c ? c.state : 'held by no member'}`)
+        if (c.host === p.to) throw new Error(`${key} is on ${p.to} already`)
+        fresh(c.host)
         const f = fit(fresh(p.to), p.origin, Date.now())
         if ('why' in f) throw new Error(f.why)
-        put({ origin: p.origin, key, host: p.to, state: 'released', rid: '', src: from })
-        const rs = roomList()
-        await release(claimOf(p.origin, key)!, rs).finally(changed)
-        if (claimOf(p.origin, key)!.src) return view(claimOf(p.origin, key)!) // unanswered: the tick sends it again
-        await placeOne(claimOf(p.origin, key)!, rs, Date.now())
+        const r = put({
+          origin: p.origin,
+          key,
+          state: 'releasing',
+          from_host: c.host,
+          to_host: p.to,
+          rid_release: crypto.randomUUID(),
+          rid_enqueue: crypto.randomUUID(),
+        })
+        await advance(r).finally(changed)
+        return view(claimOf(p.origin, key)!)
+      }),
+    resolve: (p: Params<'hub.resolve'>): Promise<HubClaim> =>
+      one(async () => {
+        const key = p.key.toUpperCase(),
+          c = claimOf(p.origin, key)
+        if (c?.state !== 'conflict') throw new Error(`${key} is no conflict`)
+        if (!view(c).hosts.includes(p.host)) throw new Error(`${key} is not on ${p.host}'s line`)
+        held(c, p.host)
         changed()
         return view(claimOf(p.origin, key)!)
       }),

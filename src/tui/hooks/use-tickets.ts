@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { whyLine } from '../../client/lane.ts'
+import { refusalText, whyLine } from '../../client/lane.ts'
 import { readyDoc } from '../../client/ready.ts'
 import { notify, state } from '../../client/store.ts'
 import { type Changed, fileOf, parseFile, saveTicket, type Rel } from '../../client/ticket-edit.ts'
@@ -83,9 +83,11 @@ export function useTickets(m: TicketsModel) {
       put = async () => {
         const unready: string[] = [] // left at the gate by a fact only enqueue checks (a blocker cycle)
         for (const x of ready)
-          (await call(line.host, 'factory.enqueue', { project: line.project, key: x.key })).items.forEach(
-            (i) => i.notReady && unready.push(`${i.key}: ${whyLine(i.why)}`),
-          )
+          (
+            await call(line.host, 'factory.enqueue', { project: line.project, key: x.key }).catch((e: unknown) =>
+              Promise.reject(new Error(`${x.key}: ${refusalText(x.key, e)}`)),
+            )
+          ).items.forEach((i) => i.notReady && unready.push(`${i.key}: ${whyLine(i.why)}`))
         notify(
           unready.length
             ? unready.join('; ')
