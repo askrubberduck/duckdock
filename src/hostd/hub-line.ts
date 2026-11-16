@@ -70,14 +70,19 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
         .map((x) => [x.host, JSON.parse(x.json) as Room]),
     ),
     joined = new Set<string>(),
+    taking = new Set<string>(), // hub.set's members: its next join takes each from another hub
     why = new Map<string, string>() // a pending claim's wait, by origin\nkey
   const setRoom = (r: Room) => (
     rooms.set(r.host, r),
     raw.query('INSERT OR REPLACE INTO hub_rooms VALUES (?, ?)').run(r.host, JSON.stringify(r))
   )
-  // Every member's room; one that never reported: unknown (at 0), which place waits for.
+  // Every member's room; one that never reported: unknown (at 0), which place waits for. mine: it joined this hub
+  // (a member another hub took is no candidate; its keys still count).
   const roomList = (): Room[] =>
-    members().map((m) => ({ ...(rooms.get(m.name) ?? unknownRoom(m.name)), connected: m.connected }))
+    members().map((m) => {
+      const r = rooms.get(m.name) ?? unknownRoom(m.name)
+      return { ...r, connected: m.connected, mine: r.at === 0 || r.hub === self() }
+    })
   const view = (c: ClaimRow): HubClaim => ({
     origin: c.origin,
     key: c.key,
@@ -184,9 +189,17 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
         .filter((m) => m.connected)
         .map(async (m) => {
           try {
-            if (!joined.has(m.name)) (await call(m.name, 'hub.join', { hub: self() }), joined.add(m.name))
+            // A hub new to the member (no room of it yet) or the human's hub.set takes it; else one joined to another
+            // hub refuses (kind hub): an old hub, reconnected after the hub moved, takes nothing back.
+            if (!joined.has(m.name))
+              await call(m.name, 'hub.join', { hub: self(), take: taking.has(m.name) || !rooms.has(m.name) }).then(
+                () => (joined.add(m.name), taking.delete(m.name)),
+                (e: unknown) => {
+                  if (!isKind(e, 'hub')) throw e
+                },
+              )
             const room: FactoryRoom = await call(m.name, 'factory.room', {})
-            setRoom({ ...room, host: m.name, connected: true, at: Date.now() })
+            setRoom({ ...room, host: m.name, connected: true, at: Date.now(), mine: room.hub === self() })
             for (const p of room.projects)
               if (p.factory && p.intake && !p.halted)
                 for (const key of (await call(m.name, 'factory.intake', { project: p.project })).keys)
@@ -213,8 +226,14 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
     }
     changed()
   }
-  // One tick at a time; a call during one waits for it.
-  const tick = () => (ticking ??= tickOnce().finally(() => (ticking = null)))
+  // One mutation at a time (a tick, hub.enqueue, hub.move): each reads the claims and rooms the one before left.
+  let chain: Promise<unknown> = Promise.resolve()
+  const one = <T>(f: () => Promise<T>): Promise<T> => {
+    const r = chain.then(f)
+    chain = r.catch(() => {})
+    return r
+  }
+  const tick = () => (ticking ??= one(tickOnce).finally(() => (ticking = null)))
 
   const fresh = (host: string) => {
     const r = roomList().find((x) => x.host === host)
@@ -223,38 +242,40 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
   }
   return {
     tick,
-    async enqueue(p: Params<'hub.enqueue'>): Promise<HubClaim> {
-      await ticking
-      const key = p.key.toUpperCase(),
-        had = claimOf(p.origin, key)
-      if (had && had.state !== 'pending') throw new Error(`${key} is ${had.state}${had.host && ` on ${had.host}`}`)
-      if (p.host) {
-        const f = fit(fresh(p.host), p.origin, Date.now())
-        if ('why' in f) throw new Error(f.why)
-      }
-      put({ origin: p.origin, key, host: p.host ?? '', state: 'pending', rid: '' })
-      await placeOne(claimOf(p.origin, key)!, roomList(), Date.now())
-      changed()
-      return view(claimOf(p.origin, key)!)
-    },
+    // hub.set's members: each taken at its next join.
+    take: (names: string[]) => names.forEach((n) => (taking.add(n), joined.delete(n))),
+    enqueue: (p: Params<'hub.enqueue'>): Promise<HubClaim> =>
+      one(async () => {
+        const key = p.key.toUpperCase(),
+          had = claimOf(p.origin, key)
+        if (had && had.state !== 'pending') throw new Error(`${key} is ${had.state}${had.host && ` on ${had.host}`}`)
+        if (p.host) {
+          const f = fit(fresh(p.host), p.origin, Date.now())
+          if ('why' in f) throw new Error(f.why)
+        }
+        put({ origin: p.origin, key, host: p.host ?? '', state: 'pending', rid: '' })
+        await placeOne(claimOf(p.origin, key)!, roomList(), Date.now())
+        changed()
+        return view(claimOf(p.origin, key)!)
+      }),
     // Not started (the source refuses a started one), both members on line: released there, then placed on to.
-    async move(p: Params<'hub.move'>): Promise<HubClaim> {
-      await ticking
-      const key = p.key.toUpperCase(),
-        from = holders(roomList(), p.origin, key)[0]
-      if (!from) throw new Error(`${key} is on no member's line`)
-      if (from === p.to) throw new Error(`${key} is on ${p.to} already`)
-      fresh(from)
-      const f = fit(fresh(p.to), p.origin, Date.now())
-      if ('why' in f) throw new Error(f.why)
-      put({ origin: p.origin, key, host: p.to, state: 'released', rid: '', src: from })
-      const rs = roomList()
-      await release(claimOf(p.origin, key)!, rs).finally(changed)
-      if (claimOf(p.origin, key)!.src) return view(claimOf(p.origin, key)!) // unanswered: the tick sends it again
-      await placeOne(claimOf(p.origin, key)!, rs, Date.now())
-      changed()
-      return view(claimOf(p.origin, key)!)
-    },
+    move: (p: Params<'hub.move'>): Promise<HubClaim> =>
+      one(async () => {
+        const key = p.key.toUpperCase(),
+          from = holders(roomList(), p.origin, key)[0]
+        if (!from) throw new Error(`${key} is on no member's line`)
+        if (from === p.to) throw new Error(`${key} is on ${p.to} already`)
+        fresh(from)
+        const f = fit(fresh(p.to), p.origin, Date.now())
+        if ('why' in f) throw new Error(f.why)
+        put({ origin: p.origin, key, host: p.to, state: 'released', rid: '', src: from })
+        const rs = roomList()
+        await release(claimOf(p.origin, key)!, rs).finally(changed)
+        if (claimOf(p.origin, key)!.src) return view(claimOf(p.origin, key)!) // unanswered: the tick sends it again
+        await placeOne(claimOf(p.origin, key)!, rs, Date.now())
+        changed()
+        return view(claimOf(p.origin, key)!)
+      }),
     lines: linesNow,
   }
 }

@@ -3,8 +3,8 @@ import type { FactoryRoom, RoomProject } from '../protocol.ts'
 
 export const FRESH_MS = 60_000 // a room older than this is a member off line
 
-// A member's room as the hub holds it: connected, at: when its report came.
-export type Room = FactoryRoom & { host: string; connected: boolean; at: number }
+// A member's room as the hub holds it: connected, at: when its report came; mine: it joined this hub.
+export type Room = FactoryRoom & { host: string; connected: boolean; at: number; mine: boolean }
 
 export const online = (r: Room, now: number) => r.connected && now - r.at <= FRESH_MS
 // A member that never reported: its projects unknown, so it may have any origin's key.
@@ -12,6 +12,7 @@ export const unknownRoom = (host: string): Room => ({
   host,
   connected: false,
   at: 0,
+  mine: true,
   hub: null,
   wip: null,
   held: 0,
@@ -23,6 +24,7 @@ export const unknownRoom = (host: string): Room => ({
 // The member's project of origin it can take a ticket of now, with its free places, else why not.
 export function fit(r: Room, origin: string, now: number): { p: RoomProject; free: number } | { why: string } {
   if (!online(r, now)) return { why: `${r.host} is off line` }
+  if (!r.mine) return { why: `${r.host} has joined another hub (${r.hub})` }
   const p = r.projects.find((x) => x.origin === origin)
   if (!p || !p.factory) return { why: `${r.host} has no [factory] project of ${origin}` }
   if (p.halted) return { why: `${r.host}'s line is halted` }

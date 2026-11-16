@@ -14,6 +14,7 @@ import {
   type AdapterStart,
   type FactoryRoom,
   type HostInfo,
+  type Result,
   type Session,
   TRACKER_SECRETS,
   type Workspace,
@@ -223,6 +224,13 @@ test('two members of one origin, one intake ticket: exactly one runs it, after a
   ])
   await ms.m2!.reach('ENG-2', 'working')
   expect([await keys(ms.m1!), await keys(ms.m2!)]).toEqual([['ENG-1 working 1'], ['ENG-2 working 1']])
+  // An epic's placing cut after its first child's put: the rid's retry keeps that one and puts the rest.
+  for (const k of ['ENG-11', 'ENG-12']) ms.m1!.tk.put(k, `${k}.`)
+  ms.m1!.tk.put('ENG-10', 'An epic.', { children: ['ENG-11', 'ENG-12'] })
+  const epic = { project: ms.m1!.p.id, hub: 'hub', rid: 'epic-1' }
+  await ms.m1!.c.call('factory.enqueue', { ...epic, key: 'ENG-11' })
+  const all = await ms.m1!.c.call<Result<'factory.enqueue'>>('factory.enqueue', { ...epic, key: 'ENG-10' })
+  expect([all.items.map((i) => `${i.key} ${i.run}`), all.skipped]).toEqual([['ENG-11 1', 'ENG-12 1'], []])
   // A restart with m2 down: its room kept from before, so the hub waits for it.
   for (const m of Object.values(ms)) m.tk.put('ENG-3', 'Three.', READY)
   const down = hubOf(ms, 'hub', raw, { off: new Set(['m2']) })
@@ -261,12 +269,18 @@ test('a member keeps running its started items while the hub is down; the hub pl
 
 test("an old hub's enqueue is refused with kind hub after the hub moved", async () => {
   const { ms, origin } = await members(1)
-  const old = hubOf(ms, 'old', new Database(':memory:'))
+  const oldRaw = new Database(':memory:'),
+    old = hubOf(ms, 'old', oldRaw)
   await old.tick()
   ms.m1!.tk.put('ENG-9', 'Placed by the old hub.')
   const placed = { project: ms.m1!.p.id, key: 'ENG-9', hub: 'old', rid: 'r0' }
   await ms.m1!.c.call('factory.enqueue', placed)
   await hubOf(ms, 'new', new Database(':memory:')).tick()
+  // The old hub reconnected (a restart, its rooms kept): its join takes nothing back.
+  const oldAgain = hubOf(ms, 'old', oldRaw)
+  await oldAgain.tick()
+  expect((await ms.m1!.c.call<FactoryRoom>('factory.room')).hub).toBe('new')
+  expect(oldAgain.lines().rooms[0]).toMatchObject({ host: 'm1', mine: false })
   // Its retry of a rid that ran: refused too, not answered from the item that rid made.
   expect(isKind(await ms.m1!.c.call('factory.enqueue', placed).catch((x: unknown) => x), 'hub')).toBe(true)
   expect((await ms.m1!.c.call<FactoryRoom>('factory.room')).hub).toBe('new')
@@ -322,4 +336,23 @@ test('hub.move of a queued item: dropped as moved on the source, queued on the t
   await hub.tick()
   expect(hub.lines().claims.find((c) => c.key === 'ENG-3')).toMatchObject({ host: 'm2', state: 'placed' })
   expect(await ms.m2!.item('ENG-3')).toMatchObject({ state: 'queued' })
+}, 60_000)
+
+test('two hub.move calls at once of one item: one after the other, the item on one line only', async () => {
+  const { ms, origin } = await members(3)
+  const hub = hubOf(ms, 'hub', new Database(':memory:'))
+  await hub.tick()
+  const open = { key: 'ENG-70', state: 'In Progress', category: 'started' } as const
+  for (const m of Object.values(ms)) m.tk.put('ENG-1', 'Waits.', { blockedBy: [open] })
+  await hub.enqueue({ origin, key: 'ENG-1', host: 'm1' })
+  await hub.tick()
+  const both = await Promise.allSettled([
+    hub.move({ origin, key: 'ENG-1', to: 'm2' }),
+    hub.move({ origin, key: 'ENG-1', to: 'm3' }),
+  ])
+  expect(both.map((x) => x.status)).toEqual(['fulfilled', 'fulfilled'])
+  const live = []
+  for (const [h, m] of Object.entries(ms)) if ((await m.item('ENG-1'))?.state === 'queued') live.push(h)
+  expect(live).toEqual(['m3'])
+  expect(hub.lines().claims).toMatchObject([{ key: 'ENG-1', host: 'm3', state: 'placed' }])
 }, 60_000)

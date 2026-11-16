@@ -105,6 +105,7 @@ export function createHub(
       )
       writeFileSync(join(dir, 'known_hosts'), p.members.map((m) => m.known.trim() + '\n').join(''), { mode: 0o600 })
       writeFileSync(config, text && text + '\n', { mode: 0o600 })
+      line.take([...kept])
       connect()
       return { key: k }
     },

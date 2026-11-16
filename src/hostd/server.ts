@@ -1051,7 +1051,11 @@ export async function startServer(
       broadcast('hub', { members: hub.members().map((m) => m.name) })
       return r
     },
-    'hub.join': (p) => (settings.setHost({ patch: { hub: p.hub } }), {}),
+    'hub.join': (p) => {
+      const was = db.settings('host').hub
+      if (was && was !== p.hub && !p.take) throw new HostError('hub', `this host's hub is ${was}, not ${p.hub}`)
+      return (settings.setHost({ patch: { hub: p.hub } }), {})
+    },
     'hub.leave': (p) => (db.settings('host').hub === p.hub && settings.setHost({ patch: { hub: null } }), {}),
     'hub.enqueue': hub.enqueue,
     'hub.move': hub.move,

@@ -3,7 +3,7 @@
 // (every TICK_MS, as hostd's each intake poll): the members' intake taken in as pending claims, and every pending or
 // released claim placed once it can be.
 import { fit, holders, online, place, unknownRoom, type Room } from '../../hostd/hub-policy.ts'
-import type { HubClaim, HubLines } from '../../protocol.ts'
+import { isKind, type HubClaim, type HubLines } from '../../protocol.ts'
 import { aliasOf } from '../sshconfig.ts'
 import type { Deps, Handlers } from './index.ts'
 
@@ -13,14 +13,31 @@ export function createHub(cx: Deps) {
   const members = new Map<string, string[]>(), // by hub host
     claims = new Map<string, HubClaim[]>()
   const claimsOf = (hub: string) => claims.get(hub) ?? (claims.set(hub, []), claims.get(hub)!)
-  // A member off line keeps its last room (its projects, its old at), one never reported is unknown: the policy waits
-  // for either, as hostd's.
-  const last = new Map<string, Room>()
+  // As hub-line.ts: a member joined at its connection (taken from another hub by hub.set, or as one new to it; else
+  // refused with kind hub), its last room kept while it is off line, one never reported unknown: the policy waits for
+  // either. A room per hub and member; hub.set drops the rooms of members it removes.
+  const last = new Map<string, Room>(),
+    joined = new Set<string>(),
+    taking = new Set<string>()
   const rooms = (hub: string): Room[] =>
     (members.get(hub) ?? []).map((m) => {
-      const on = !!cx.hosts.find((x) => x.name === m)?.connected // a member no mock host: never connects, as hostd's
-      if (on) last.set(m, { ...cx.call(m, 'factory.room', {}), host: m, connected: true, at: Date.now() })
-      return { ...(last.get(m) ?? unknownRoom(m)), connected: on }
+      const k = `${hub}\n${m}`,
+        on = !!cx.hosts.find((x) => x.name === m)?.connected // a member no mock host: never connects, as hostd's
+      if (!on) joined.delete(k)
+      else {
+        if (!joined.has(k))
+          try {
+            cx.call(m, 'hub.join', { hub, take: taking.has(k) || !last.has(k) })
+            joined.add(k)
+            taking.delete(k)
+          } catch (e) {
+            if (!isKind(e, 'hub')) throw e
+          }
+        const room = cx.call(m, 'factory.room', {})
+        last.set(k, { ...room, host: m, connected: true, at: Date.now(), mine: room.hub === hub })
+      }
+      const r = last.get(k) ?? unknownRoom(m)
+      return { ...r, connected: on, mine: r.at === 0 || r.hub === hub }
     })
   const fresh = (rs: Room[], host: string) => {
     const r = rs.find((x) => x.host === host)
@@ -82,8 +99,10 @@ export function createHub(cx: Deps) {
       if (twice) throw new Error(`member ${twice} appears twice`)
       for (const m of members.get(hub) ?? [])
         if (!names.includes(m) && cx.hosts.some((h) => h.name === m)) cx.call(m, 'hub.leave', { hub })
-      for (const m of names) if (cx.hosts.some((h) => h.name === m)) cx.call(m, 'hub.join', { hub })
+      for (const m of members.get(hub) ?? []) if (!names.includes(m)) last.delete(`${hub}\n${m}`)
+      for (const m of names) (taking.add(`${hub}\n${m}`), joined.delete(`${hub}\n${m}`))
       members.set(hub, names)
+      rooms(hub) // joined at once, those on line
       return { key: 'ssh-ed25519 AAAAmock duckdock-hub' }
     },
     'hub.enqueue': (hub, p) => {

@@ -875,7 +875,6 @@ export function createFactoryStore(raw: Database) {
           WHERE EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)
         `)
         .all(id),
-    byRid: (rid: string) => raw.query<ItemRow, Bind>('SELECT * FROM factory_items WHERE hub_rid = ?').all(rid),
     inWorkspace: (workspace: string) =>
       raw.query<Pick<ItemRow, 'state'>, Bind>('SELECT state FROM factory_items WHERE workspace = ?').all(workspace),
     // One model in one form: the latest form a builder that asked for it so (agent and model) reported.

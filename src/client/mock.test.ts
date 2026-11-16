@@ -110,7 +110,7 @@ test("DD-126: the mock's factory.list carries p1's release line as hostd's: its 
 test("the mock refuses another hub's enqueue with kind hub, and releases a queued item as moved, as hostd does", async () => {
   const c = createMockClient(),
     project = asProjectId('p1')
-  await c.call('local', 'hub.join', { hub: 'new' })
+  await c.call('local', 'hub.join', { hub: 'new', take: true })
   const e = await c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'old' }).catch((x: unknown) => x)
   expect(isKind(e, 'hub')).toBe(true)
   await c.call('local', 'factory.enqueue', { project, key: 'ENG-142', hub: 'new' })
@@ -254,11 +254,11 @@ test("the mock refuses to release an item queued again after it started, as host
 test("the mock runs a hub's rid once, as hostd's hub_rid, and its hub sends one with each placing", async () => {
   const c = createMockClient(),
     project = asProjectId('p1')
-  await c.call('local', 'hub.join', { hub: 'h' })
+  await c.call('local', 'hub.join', { hub: 'h', take: true })
   const p = { project, key: 'API-88', hub: 'h', rid: 'r1' }
   const first = (await c.call('local', 'factory.enqueue', p)).items[0]!
   expect((await c.call('local', 'factory.enqueue', p)).items[0]).toMatchObject({ key: first.key, run: first.run })
-  await c.call('local', 'hub.join', { hub: 'h2' })
+  await c.call('local', 'hub.join', { hub: 'h2', take: true })
   expect(isKind(await c.call('local', 'factory.enqueue', p).catch((x: unknown) => x), 'hub')).toBe(true) // the hub first
   const m = (name: string) => ({
     block: `Host ${name}\n  HostName ${name}.example`,
