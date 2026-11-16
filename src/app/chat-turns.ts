@@ -3,6 +3,7 @@
 import { lastTodos, stepOf, todoIds } from '../client/steps.ts'
 import { isAgentTool } from '../client/store.ts'
 import { disputeCallOf, lineAskOf, lineReplyOf, planOf, toolLabel, verdictCallOf } from '../client/tools.ts'
+import type { Client } from '../client/types.ts'
 import type { ApprovalDecision, SessionEvent } from '../protocol.ts'
 
 export type Ev<T extends SessionEvent['type']> = Extract<SessionEvent, { type: T }>
@@ -333,5 +334,18 @@ export function retryOf(events: SessionEvent[]): Ev<'user'> | undefined {
     else if (e.type === 'user') return failed && !e.relay ? e : undefined
   }
 }
-// Retry's rid: the failed message's own, so a second Retry of that failure (a double press, an answer lost) sends once.
-export const retryRid = (m: Ev<'user'>) => `retry:${m.session}:${m.seq}`
+// Retry: the failed message sent again, its images and files too. Its rid is the failed message's own, so a second
+// Retry of that failure (a double press, an answer lost) sends it once.
+export async function retrySend(call: Client['call'], host: string, m: Ev<'user'>) {
+  const [images, files] = await Promise.all([
+    Promise.all((m.images ?? []).map((x) => call(host, 'session.image', { session: m.session, id: x.id }))),
+    Promise.all((m.files ?? []).map((x) => call(host, 'session.file', { session: m.session, id: x.id }))),
+  ])
+  return call(host, 'session.send', {
+    rid: `retry:${m.session}:${m.seq}`,
+    session: m.session,
+    text: m.text,
+    ...(images.length && { images }),
+    ...(files.length && { files }),
+  })
+}

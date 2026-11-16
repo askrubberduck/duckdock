@@ -1,8 +1,19 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
+import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
-import { HostError, isKind, ONCE_MS, type Session, type SessionEvent, type Workspace } from '../protocol.ts'
-import { chat, cleanup, client, manual, start, temp, until } from './hostd-harness.ts'
+import {
+  HostError,
+  isKind,
+  ONCE_MS,
+  type Session,
+  type SessionEvent,
+  type Workspace,
+  type WorkspaceStatus,
+} from '../protocol.ts'
+import { git } from './git.ts'
+import { chat, cleanup, client, commit, killable, manual, moveRig, start, temp, until } from './hostd-harness.ts'
 import { createOnce } from './once.ts'
 
 afterEach(cleanup)
@@ -60,16 +71,35 @@ test('a rid survives a hostd restart', async () => {
 })
 
 test('a hostd killed after an external effect and before done answers a retry with unknown and does not run it again', async () => {
-  const db = new Database(':memory:')
-  let runs = 0
-  const effect = () => (runs++, new Promise(() => {})) // its effect made, then the kill: no end
-  void createOnce(db)('script.run', 'r1', effect)
-  const after = createOnce(db) // the restart, on the same database
-  const e = await Promise.resolve()
-    .then(() => after('script.run', 'r1', effect))
-    .catch((x: unknown) => x)
-  expect(isKind(e, 'unknown')).toBe(true)
-  expect(runs).toBe(1)
+  const { src, origin } = await moveRig()
+  const home = await temp(),
+    h = await killable(home)
+  const s = await chat(h.c, src, 'worktree')
+  const id = s.workspace.id,
+    dir = s.workspace.dir
+  const { branch } = await h.c.call<WorkspaceStatus>('workspace.git', { id, op: 'push' }) // publishes
+  const other = await temp()
+  await git(other, ['clone', '-q', '-b', branch!, origin, '.'])
+  writeFileSync(join(other, 'b.txt'), 'theirs\n')
+  await git(other, ['add', 'b.txt'])
+  await commit(other, 'theirs')
+  await git(other, ['push', '-q'])
+  // The pull's merge is its effect; its hook then holds git, so hostd is killed before the pull's done.
+  const ran = join(home, 'pulls')
+  const hook = join(src, '.git/hooks/post-merge')
+  writeFileSync(hook, `#!/bin/sh\necho $$ >> '${ran}'\nsleep 30\n`)
+  chmodSync(hook, 0o755)
+  const pull = { id, op: 'pull', rid: 'r-pull' }
+  void h.c.call('workspace.git', pull).catch(() => {})
+  const pulls = () => (existsSync(ran) ? readFileSync(ran, 'utf8').split('\n').filter(Boolean) : [])
+  await until(() => pulls().length || null, 10_000, 'the merge')
+  await h.kill()
+  process.kill(Number(pulls()[0]), 'SIGKILL') // the hook's sleep, left by the dead hostd
+  expect(existsSync(join(dir, 'b.txt'))).toBe(true)
+  const c = await client((await start(home)).path)
+  expect(isKind(await c.call('workspace.git', pull).catch((e: unknown) => e), 'unknown')).toBe(true)
+  await Bun.sleep(200)
+  expect(pulls()).toHaveLength(1)
 })
 
 test('a retry while the first call runs waits for it and gets its result', async () => {
