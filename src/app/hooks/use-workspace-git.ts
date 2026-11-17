@@ -92,7 +92,7 @@ export function useWorkspaceGit({
   const changes = useChanges({
     client,
     at: wsRow && { host: wsRow.host.name, ws: wsRow.ws.id },
-    on: shownWs,
+    on: shownWs && !wsRow.ws.archivedAt, // archive drops the worktree: nothing to diff
     branch: liveBranch,
     chat: cur && { id: cur.session.id, k: cur.key },
     tick: tick + seen,

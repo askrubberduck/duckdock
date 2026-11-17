@@ -63,9 +63,11 @@ export function useChanges(m: ChangesModel) {
       ? ` · ${t('diff.vs')}${bases.find((b) => b.value === diffBase)!.label}`
       : ''
   // Loaded while the changes tab shows (then its tab shows the file count), not on every workspace picked.
-  const diffKey = w
-    ? `${at.h.name}/${w.id}/${diffPick.startsWith('t:') ? (cur ? `${cur.session.id}#${diffPick}` : '') : diffPick}/${diffBase ?? ''}`
-    : ''
+  // None for an archived workspace: archive drops the worktree, so nothing to diff.
+  const diffKey =
+    w && !w.archivedAt
+      ? `${at.h.name}/${w.id}/${diffPick.startsWith('t:') ? (cur ? `${cur.session.id}#${diffPick}` : '') : diffPick}/${diffBase ?? ''}`
+      : ''
   useEffect(() => setFilePath(undefined), [diffKey])
   const diffShown = view === 'changes'
   useEffect(() => {
