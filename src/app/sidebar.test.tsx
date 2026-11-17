@@ -41,11 +41,12 @@ const ws = (id: string, p: Project, o: Partial<Workspace> = {}): Workspace => ({
 })
 
 const web = proj('web', { boardYou: 2, trustColor: 'green' }),
-  lib = proj('lib', { trustColor: 'yellow' })
+  lib = proj('lib', { trustColor: 'yellow' }),
+  doc = proj('doc')
 const h: HostState = {
   name: 'local',
   connected: true,
-  projects: [web, lib],
+  projects: [web, lib, doc],
   workspaces: [
     ws('main-web', web, { mode: 'folder', branch: 'main', label: 'web' }),
     ws('brin', web, { label: 'Brin prototype' }),
@@ -115,8 +116,14 @@ test('a quiet project (an idle main only) is folded; a busy one open; the human 
   setPrefs({ projOpen: { [groups([h])[0]!.key]: false, [groups([h])[1]!.key]: true } })
   html = render()
   expect(block(html, 'web')).not.toContain('Brin prototype')
-  expect(block(html, 'web')).toContain('<span class="count">2</span>') // folded: how many rows it hides
+  expect(block(html, 'web')).not.toContain('class="count"') // folded: the chevron alone says rows wait
   expect(block(html, 'lib')).toContain('>main</span>')
+})
+
+test('a project with no workspaces folds as the rest; open, it says so', () => {
+  expect(block(render(), 'doc')).toContain('aria-expanded="false"')
+  setPrefs({ projOpen: { [groups([h])[2]!.key]: true } })
+  expect(block(render(), 'doc')).toContain(t('side.noWs'))
 })
 
 test('the trust shield shows only while the project file waits for approval', () => {

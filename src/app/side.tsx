@@ -830,12 +830,9 @@ export function Sidebar({
           const live = projWss(g),
             pid = `p${g.key}`
           const { h: h0, p: p0 } = g.on[0]!
-          // Something to fold: its rows here (pinned and grouped ones sit elsewhere).
-          const folds = live.length > 0,
-            open = folds && projOpen(g)
-          const press = folds
-            ? () => setPrefs({ projOpen: { ...prefs().projOpen, [g.key]: !open } })
-            : () => pickProject(h0.name, p0.id)
+          // Every project folds; open with no rows here (pinned and grouped ones sit elsewhere), it says so.
+          const open = projOpen(g)
+          const press = () => setPrefs({ projOpen: { ...prefs().projOpen, [g.key]: !open } })
           // ponytail: one board, the first connected host's; a project on several hosts shows only that one
           const bd = g.on.find((x) => x.h.connected) ?? g.on[0]!,
             boardN = bd.p.boardYou ?? 0,
@@ -863,9 +860,9 @@ export function Sidebar({
                 {...menuOn(() => groupMenu(g))}
                 onClick={(e) => e.detail < 2 && press()}
                 {...pressKeys(press)}
-                aria-expanded={folds ? open : undefined}
+                aria-expanded={open}
               >
-                {folds ? <Chev /> : <span className="chev" />}
+                <Chev />
                 {renaming === pid ? (
                   <Rename
                     value={g.name}
@@ -884,8 +881,7 @@ export function Sidebar({
                     className="name"
                     onDoubleClick={(e) => (
                       e.stopPropagation(),
-                      folds
-                        && press(), // its first click folded or opened it: back as it was
+                      press(), // its first click folded or opened it: back as it was
                       g.on.some((x) => x.h.connected) && setRenaming(pid)
                     )}
                   >
@@ -904,7 +900,6 @@ export function Sidebar({
                     on={g.on.map(({ h, p }) => ({ h, ss: h.sessions.filter((s) => s.workspace.projectId === p.id) }))}
                   />
                 )}
-                {!open && live.length > 0 && <span className="count">{live.length}</span>}
                 <button
                   type="button"
                   className={`x board-ic${boardN ? ' hot' : ' reveal'}${boardOn ? ' on' : ''}`}
@@ -926,7 +921,19 @@ export function Sidebar({
                 )}
                 {dots(() => groupMenu(g))}
               </div>
-              {open && live.map(wsLine)}
+              {open
+                && (live.length ? (
+                  live.map(wsLine)
+                ) : (
+                  // the project's page: its empty state offers a new workspace
+                  <button
+                    type="button"
+                    className="ghost proj-empty"
+                    onClick={() => pickProject(h0.name, p0.id)}
+                  >
+                    {t('side.noWs')}
+                  </button>
+                ))}
             </div>
           )
         })}

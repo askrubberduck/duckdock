@@ -119,6 +119,7 @@ export const ru: Record<keyof typeof en, string> = {
   'side.projects': 'проекты',
   'side.groupName': 'Новая группа',
   'side.dropHere': 'Перетащите сюда воркспейс',
+  'side.noWs': 'Нет воркспейсов',
   'side.dropPin': 'Отпустите, чтобы закрепить',
   'side.otherHosts': '{n} на других хостах|{n} на других хостах|{n} на других хостах',
   'side.boardYou': '{n} пост для тебя|{n} поста для тебя|{n} постов для тебя',
