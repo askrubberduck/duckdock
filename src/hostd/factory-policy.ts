@@ -36,6 +36,7 @@ import {
   type Result,
   type ProjectId,
   type SessionEvent,
+  seatsFor,
 } from '../protocol.ts'
 import {
   blockerCleared,
@@ -94,7 +95,7 @@ export const descOf = (v: Pick<TicketView, 'ticket' | 'body'>) =>
 
 // How many reviewers pass the item in turn: its class's; a document always gets one.
 export const seatsOf = (r: Pick<ItemRow, 'class' | 'max_usd' | 'max_turns'>, c: FactoryConfig, doc: boolean) =>
-  Math.max(doc ? 1 : 0, limitsOf(r, c).reviewers)
+  seatsFor(limitsOf(r, c).reviewers, doc)
 // The entry seat n takes: order's entries not out (out: by index), in turn, n past their count starting over; null:
 // none in, the item waits.
 export const seatOf = <E>(order: E[], n: number, out: boolean[]) => {

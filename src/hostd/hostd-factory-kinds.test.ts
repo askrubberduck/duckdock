@@ -354,11 +354,12 @@ test("the document is stored redacted, and shown and sent redacted with today's 
   expect([body.includes('old-s3cr3t-4417'), body.includes('new-s3cr3t-9921')]).toEqual([false, false])
 }, 30_000)
 
-test('reviewers = 0 is for code: a document is still reviewed', async () => {
+test('reviewers = 0 is for code: a document is still reviewed, and its item says one reviewer', async () => {
   const { hand, end, reach, judge } = await doc({ ...seats(0) })
   await hand(DOC)
   await end(0)
-  await reach('ENG-1', 'reviewing')
+  const r = await reach('ENG-1', 'reviewing')
+  expect([r.limits.reviewers, r.review?.seats]).toEqual([1, 1]) // one count (protocol.ts seatsFor): its tip and its line
   await judge(1)
   await reach('ENG-1', 'delivered')
 }, 20_000)
