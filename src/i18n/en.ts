@@ -2581,6 +2581,13 @@ export const en = {
     "Through the hub: tracker tokens (its members' agents get tickets through it) and its MCP servers (host › MCP servers).",
   'mcp.title': 'MCP servers',
   'mcp.intro': 'Stdio MCP servers {host} runs for the chats of the repos each one lists.',
+  'mcp.introApp':
+    "Stdio MCP servers every host runs for the chats of the repos each one lists, under a host's own server of the name.",
+  'mcp.envHintApp':
+    "A ${secret:NAME} resolves from each host's own secrets; a host without it does not run the server.",
+  'mcp.missing': 'secret {names} missing on {host}',
+  'mcp.unchecked': 'not checked on {host}: not connected',
+  'mcp.literalSecret': '{name}: this value goes to every host and is never masked; use ${secret:NAME}.',
   'mcp.onHub': 'This host is the hub: chats on {members} use these servers too; they run here.',
   'mcp.none': 'None.',
   'mcp.add': 'Add server',
@@ -2610,6 +2617,7 @@ export const en = {
   'tui.hub.stopped': '{host} is no hub',
   'tui.mcp.row': 'MCP servers: {names}',
   'tui.mcp.fromHub': '{names} from {hub}',
+  'tui.mcp.fromApp': '{names} from the app',
   'tui.mcp.none': 'none',
   'tui.mcp.list': 'list',
   'tui.mcp.editHint': 'Edit in the app ({host} › MCP servers), or [mcp.<name>] in host settings.',

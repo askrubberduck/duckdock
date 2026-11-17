@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Settings screen (⌘,): full screen. On the left search and pages in groups: personal (this browser, every host),
 // agents & environment (per host till their app layer lands: a host picker in the head, whose All hosts edits the app
-// layer on Factory and Git; picking one never switches the app's current host), repositories (one row per repo across hosts, sidebar.ts's groups; the open one's row lists
+// layer on MCP, Factory and Git; picking one never switches the app's current host), repositories (one row per repo across hosts, sidebar.ts's groups; the open one's row lists
 // its sub-pages, SUBS, under it), hosts (one page each: connection and advanced) and more. Atomic values (segments,
 // radios, one-line fields on blur/Enter) save at once with a small saved/failed mark; composite edits (env tables,
 // scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
@@ -41,7 +41,7 @@ type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[n
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'mcp', 'factory', 'git']
 // Pages with the app layer too: their picker's All hosts (the default) edits it, a host its own layer.
-const APP_LAYER: readonly Page['k'][] = ['factory', 'git']
+const APP_LAYER: readonly Page['k'][] = ['mcp', 'factory', 'git']
 // Devices only with the "remote" lab on, Factory with the "factory" one. A paired phone keeps the pages of its own: serve
 // --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
 const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications']
@@ -732,8 +732,10 @@ export function Settings({
                   )}
                   {page.k === 'mcp' && (
                     <McpPage
+                      key={appLayer ? '' : host}
                       client={client}
                       h={h!}
+                      app={appLayer}
                     />
                   )}
                   {page.k === 'git' && (

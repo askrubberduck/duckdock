@@ -2,11 +2,13 @@
 // shared by every chat that calls it (ponytail: one process, its state shared; one a chat when a server needs its own).
 // Only tools/list and tools/call reach it (mcp-relay.ts), each for a chat whose origin the server lists. What comes
 // back has the server's secrets masked: it lands in a chat's transcript, on this host or a member's.
+import { createHash } from 'node:crypto'
+
 import { HostError, isKind, originKey, type HostSettings } from '../protocol.ts'
 import { redact } from './redact.ts'
 
 type Def = NonNullable<HostSettings['mcp']>[string]
-type Proc = { def: string; req(method: string, params: unknown): Promise<unknown>; kill(): void }
+type Proc = { req(method: string, params: unknown): Promise<unknown>; kill(): void }
 
 export const mcpLimits = { callMs: 60_000, startMs: 15_000, backMs: 5000 } // backMs: a relayed answer's way back
 export const lists = (repos: string[], origin: string) => repos.some((r) => originKey(r) === originKey(origin))
@@ -85,7 +87,7 @@ async function open(def: Def, env: Record<string, string>, cwd: string, gone: ()
     throw e
   }
   write({ method: 'notifications/initialized' })
-  return { def: JSON.stringify(def), req: (m, x) => req(m, x), kill: () => p.kill() }
+  return { req: (m, x) => req(m, x), kill: () => p.kill() }
 }
 
 // defs: the host settings' servers; env: a server's env resolved, and the secret values in it (settings.ts mcpEnv);
@@ -95,10 +97,21 @@ export function createMcpRunner(
   env: (e: Record<string, string>) => { env: Record<string, string>; secrets: Record<string, string> },
   cwd: string,
 ) {
-  const procs = new Map<string, { p: Promise<Proc>; secrets: Record<string, string> }>()
+  // key: the def and its env as resolved (a hash: no secret kept in clear): a rotated secret or a changed host env starts
+  // it again, as a changed def does.
+  const procs = new Map<string, { p: Promise<Proc>; secrets: Record<string, string>; key: string }>()
   const defOf = (name: string) => {
     const d = defs() ?? {}
     return Object.hasOwn(d, name) ? d[name] : undefined
+  }
+  const resolved = (def: Def) => {
+    const e = env(def.env ?? {})
+    return {
+      ...e,
+      key: createHash('sha256')
+        .update(JSON.stringify([def, e.env]))
+        .digest('hex'),
+    }
   }
   const kill = (name: string) => {
     void procs.get(name)?.p.then(
@@ -114,21 +127,12 @@ export function createMcpRunner(
     async call(name: string, method: string, params: unknown, origin: string) {
       const def = defOf(name)
       if (!def || !lists(def.repos, origin)) throw new Error(`MCP server ${name} is not this chat's`)
+      const e = resolved(def)
       let x = procs.get(name)
-      if (
-        x
-        && (await x.p.then(
-          (y) => y.def,
-          () => '',
-        )) !== JSON.stringify(def)
-      ) {
-        if (procs.get(name) === x) kill(name) // else a call beside this one replaced it already
-        x = procs.get(name)
-      }
+      if (x && x.key !== e.key) (kill(name), (x = undefined))
       if (!x) {
-        const e = env(def.env ?? {})
         const p: Promise<Proc> = open(def, e.env, cwd, () => procs.get(name)?.p === p && procs.delete(name))
-        procs.set(name, (x = { p, secrets: e.secrets }))
+        procs.set(name, (x = { p, secrets: e.secrets, key: e.key }))
         p.catch(() => procs.get(name)?.p === p && procs.delete(name))
       }
       const { p, secrets } = x
@@ -139,14 +143,16 @@ export function createMcpRunner(
         throw isKind(e, 'unknown') ? new HostError('unknown', msg) : new Error(msg)
       }
     },
-    // A server changed or gone from the settings: its process stops (the next call starts the new one).
+    // A server changed or gone from the settings, or its env resolves to another: its process stops (the next call
+    // starts the new one).
     prune() {
       for (const [name, x] of procs) {
         const def = defOf(name)
-        void x.p.then(
-          (y) => (!def || y.def !== JSON.stringify(def)) && procs.get(name) === x && kill(name),
-          () => {},
-        )
+        let key = ''
+        try {
+          key = def ? resolved(def).key : ''
+        } catch {} // a secret gone: stopped
+        if (key !== x.key) kill(name)
       }
     },
     stop() {

@@ -78,6 +78,57 @@ test("a host's own server: the repo's chat gets it, its env's secret resolved", 
   app.close()
 }, 30_000)
 
+test("the app's servers under the host's: the host's of a name wins whole; one whose secret this host lacks is not run, and its chat is told", async () => {
+  const home = await temp()
+  const { app, open } = await chat(home, 'https://github.com/acme/app.git')
+  const repos = ['https://github.com/acme/app']
+  await app.call('settings.dock', {
+    dock: {
+      mcp: {
+        echo: { command: process.execPath, args: [ECHO], repos },
+        same: { command: process.execPath, args: [ECHO], repos: ['https://github.com/acme/other'] },
+        locked: { command: process.execPath, args: [ECHO], env: { T: '${secret:LINEAR_TOKEN}' }, repos },
+      },
+    },
+  })
+  await app.call('settings.setHost', {
+    patch: { mcp: { same: { command: process.execPath, args: [ECHO], env: { ECHO_TAG: 'host' }, repos } } },
+  })
+  expect((await app.call('settings.get', {})).mcpMissing).toEqual({ locked: ['LINEAR_TOKEN'] })
+  const s = await open()
+  expect(Object.keys(s.servers ?? {}).toSorted()).toEqual(['echo', 'same'])
+  const [, out] = await talk(s.servers!.same!, [call])
+  expect(out.result).toEqual({ content: [{ type: 'text', text: '{"x":1} host' }] })
+  expect(app.notes.filter((n) => n.method === 'notice').map((n) => n.params.text)).toEqual([
+    'MCP server locked not started: secret LINEAR_TOKEN missing on this host',
+  ])
+  await app.call('secret.set', { name: 'LINEAR_TOKEN', value: 'lin-value' })
+  expect((await app.call('settings.get', {})).mcpMissing).toBeUndefined()
+  app.close()
+}, 30_000)
+
+test('a rotated secret (its env resolving to another value) starts the server again: the next call sees the new value', async () => {
+  const home = await temp()
+  let tag = 'old'
+  const runner = createMcpRunner(
+    () => ({
+      echo: { command: process.execPath, args: [ECHO], env: { ECHO_TAG: '${secret:TAG}' }, repos: ['acme/app'] },
+    }),
+    () => ({ env: { ECHO_TAG: tag }, secrets: {} }), // settings.ts mcpEnv, its secret as now stored
+    home,
+  )
+  const text = async () =>
+    ((await runner.call('echo', 'tools/call', call.params, 'acme/app')) as { content: { text: string }[] }).content[0]!
+      .text
+  try {
+    expect(await text()).toBe('{"x":1} old')
+    tag = 'new'
+    expect(await text()).toBe('{"x":1} new')
+  } finally {
+    runner.stop()
+  }
+}, 30_000)
+
 test("an offered server runs where it was offered (a hub's via connection), not on this host's of the name for another repo; gone with it", async () => {
   const home = await temp()
   const { app, open } = await chat(home, 'https://github.com/acme/app.git')
@@ -165,6 +216,8 @@ function unit() {
     who: (t) => (live && t === 'tok' ? asSessionId('s1') : undefined),
     origin: () => 'https://github.com/acme/app',
     allowed: () => true,
+    skipped: () => [],
+    note: () => {},
     ask: (to, p) => asked.push({ to, id: p.id, method: p.method }),
   })
   for (const s of ['app', 'panel']) r.offer({ servers: [{ name: 'far', repos: ['https://github.com/acme/app'] }] }, s)
