@@ -173,3 +173,12 @@ test('a park for protected paths is one parked card, no failed reviewers card be
   expect(cs.map((c) => c.k)).toEqual(['parked'])
   expect(opens(cs[0]!)).toBe(true)
 })
+
+test('the round under way: last, from FactoryItem.review, with no time of its own; gone once it is not reviewing', () => {
+  const cs = cardsOf(item({ state: 'reviewing', review: { round: 2, seat: 1, seats: 3 } }), [
+    log(2, 10, 'reviewing', 'working', 'check failed: exit 1'),
+  ])
+  expect(cs.map((c) => c.k)).toEqual(['check', 'reviewing'])
+  expect(cs.at(-1)).toEqual({ k: 'reviewing', ts: Infinity, round: 2, seat: 1, seats: 3 })
+  expect(cardsOf(item({ state: 'pr' }), []).some((c) => c.k === 'reviewing')).toBe(false)
+})

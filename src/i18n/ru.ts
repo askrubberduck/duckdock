@@ -2329,6 +2329,7 @@ export const ru: Record<keyof typeof en, string> = {
   'lane.card.delivered': 'Документ сдан',
   'lane.card.accepted': 'Принято',
   'lane.card.review': 'Ревью r{round}',
+  'lane.card.reviewing': 'Ревьюеры r{round} · прошли: {done} из {n}',
   'lane.review.changed': 'изменено с r{prev}: файлов {n}',
   'lane.review.chat': 'чат ревьюера',
   'lane.find.open': 'открыто',

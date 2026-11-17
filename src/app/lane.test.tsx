@@ -6,6 +6,7 @@ import { act, type ReactNode } from 'react'
 import { needOf } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
+import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import { because, type FactoryItem, type FactoryReview, type Session } from '../protocol.ts'
 import { LineQuestion, Verdict } from './chat-cards.tsx'
@@ -297,4 +298,10 @@ test("a parked review fail's card: Rework primary with the criteria, its click s
   expect(sent).toEqual([['factory.resolve', { to: 'rework', note: 'mind the edge' }]])
   r.renderer.destroy()
   m.done()
+})
+
+test('the round under way: one line, no time, how many reviewers passed', () => {
+  const h = html(<EventCard c={{ k: 'reviewing', ts: Infinity, round: 2, seat: 1, seats: 2 }} />)
+  expect(h).toContain(t('lane.card.reviewing', { round: 2, done: 1, n: 2 }))
+  expect(h).not.toContain('title=') // no time: it is not over
 })

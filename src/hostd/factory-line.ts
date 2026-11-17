@@ -720,6 +720,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     return {
       ...i,
       limits: limitsOf(r, config(r.project) ?? DEFAULTS),
+      ...(r.state === 'reviewing' && {
+        review: { round: r.round, seat: r.seat, seats: seatsOf(r, config(r.project) ?? DEFAULTS, isDoc(r)) },
+      }),
       ...(switches(r.project).blocking?.includes(r.key) && { unsettled: true }),
       ...(toPr.has(`${r.project}/${r.key}`) && { busy: 'pr' as const }),
       ...(i.asking && {
