@@ -252,10 +252,8 @@ export function Settings({
       ? { k: 'repo', key: g.key, id: g.on.find((o) => key(o.h.name, o.p.id) === pk)!.p.id, sub: subOf(init.sec) }
       : { k: 'general' }
   })
-  // The project the host's Factory page opens on: a deep link's, or the project page's that opened it.
-  const [facPick, setFacPick] = useState(() =>
-    init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined,
-  )
+  // The project the host's Factory page opens on: a deep link's.
+  const facPick = init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined
   const [dock, setDock] = useState(!facPick) // APP_LAYER pages: All hosts picked; a project's factory opens on its host
   const [agent, setAgent] = useState<AgentKind | 'gh' | 'typesafe'>(init.agent ?? 'claude') // the open tab on Agents
   const [q, setQ] = useState('')
@@ -765,7 +763,6 @@ export function Settings({
                       workspaces={h!.workspaces.filter((w) => w.projectId === proj.id).length}
                       removed={() => setPage({ k: 'general' })}
                       toEnv={() => go({ k: 'env' })}
-                      toFactory={() => (setFacPick(proj.id), setDock(false), go({ k: 'factory' }))}
                       toMisc={() => go({ ...page, sub: 'misc' })}
                       dock={saveDock}
                     />

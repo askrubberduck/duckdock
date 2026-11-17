@@ -1429,15 +1429,12 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.project.autoArchive': 'Архивировать воркспейс, когда его PR влит',
   'settings.project.autoArchiveHint':
     'Только простаивающий worktree без незакоммиченных изменений; ветка не удаляется.',
-  'settings.sec.factory': 'Фабрика',
   'factorySettings.open': 'Настройки фабрики',
   'factorySettings.tui.keys':
     'ввод — фильтр  ↑↓ выбор  tab следующая группа  shift+↑↓ сдвинуть ревьюера  enter изменить  esc назад',
   'factorySettings.tui.editProject': 'значение проекта',
   'factorySettings.tui.editHost': 'значение хоста',
   'factorySettings.tui.editApp': 'значение для всех хостов',
-  'factorySettings.openHint':
-    'Настройки линии — на странице хоста «Фабрика»: значения хоста и переопределения этого проекта.',
   'factorySettings.project': 'Проект',
   'factorySettings.hostOnly': 'только хост',
   'factorySettings.col.key': 'ключ',
@@ -1461,6 +1458,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.reset': '↺ хост',
   'factorySettings.resetTip': 'Сбросить к значению хоста',
   'factorySettings.clearHost': 'Убрать значение хоста: вернуть встроенное',
+  'factorySettings.notApplied': 'здесь не действует',
+  'factorySettings.clearRepo': 'Убрать значение репозитория: вернуть значение хоста',
   'factorySettings.clearApp': 'Убрать значение для всех хостов: вернуть встроенное',
   'factorySettings.layer': 'Слой',
   'factorySettings.inherits': 'наследует',

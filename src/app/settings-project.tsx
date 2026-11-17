@@ -2,7 +2,8 @@
 // Settings › a repository's copy on a host: its sub-pages (SUBS) over its trust, its layer's settings (LocalForm, one
 // draft for every sub-page: it stays mounted while they switch) and its removal; the trust icon the sidebar shows. A
 // copy with an origin edits its repository's layer (dock.json's repos, every host's) unless "on this host only" picks
-// its local layer; one without edits the local layer alone.
+// its local layer; one without edits the local layer alone. Its Factory sub-page is the host's Factory page on this copy,
+// its project column that layer.
 import { useContext, useEffect, useRef, useState } from 'react'
 
 import { TRUST_LOOK } from '../client/look.ts'
@@ -24,7 +25,7 @@ import {
 import { links } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { viewDraft, viewsNext, viewsBad, ViewsSec } from './settings-factory.tsx'
-import { chip } from './settings-host-factory.tsx'
+import { chip, FactoryPage } from './settings-host-factory.tsx'
 import {
   useLoad,
   useSave,
@@ -84,7 +85,7 @@ export const SUBS = {
   env: ['variables'],
   scripts: ['scripts', 'teardown', 'runMode', 'runScripts'],
   actions: ['prompt'],
-  factory: ['factory'],
+  factory: ['factory-line', 'factory-classes', 'factory-queue', 'factory-decide', 'factory-pool', 'factory-roles'],
   hosts: ['trust', 'workspaces', 'danger'],
   misc: ['files', 'plan', 'style', 'views'],
 } as const
@@ -102,14 +103,15 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   env: ['env'],
   scripts: ['scripts'],
   actions: ['prompt'],
+  factory: ['factory', 'roles'],
   misc: ['files', 'plan', 'style', 'views'],
 }
 
 const TRUST = { none: '', trusted: 'ok', changed: 'err', untrusted: 'warn' } as const
 
 // A layer's settings (cur: the repo's or the local one), the sections of the open sub-page (one draft for all); Misc ends
-// with the effective result, the Factory sub-page only opens the host's Factory page. Hosts has none: its Dirty footer
-// stays. from: settings.get's, each row's source chip; note: where the layer is kept.
+// with the effective result; Factory (FactoryPage saves at once) and Hosts have none: the Dirty footer stays. from:
+// settings.get's, each row's source chip; note: where the layer is kept.
 export function LocalForm({
   sub,
   cur,
@@ -119,7 +121,6 @@ export function LocalForm({
   host,
   toEnv,
   effective,
-  toFactory,
   toMisc,
   build,
   from,
@@ -133,7 +134,6 @@ export function LocalForm({
   host: string
   toEnv: () => void
   effective: unknown
-  toFactory: () => void
   toMisc?: () => void // the sub-page with the views, whose error blocks the save
   build?: (name: string) => void
   from?: Record<string, SettingsLayer>
@@ -394,26 +394,6 @@ export function LocalForm({
           />
         </Row>
       )}
-      {sub === 'factory' && lab('factory') && (
-        <Sec
-          id="factory"
-          title={t('settings.sec.factory')}
-          head={
-            <>
-              <span className="grow" />
-              <button
-                type="button"
-                className="sm"
-                onClick={toFactory}
-              >
-                {t('factorySettings.open')}
-              </button>
-            </>
-          }
-        >
-          <small className="dim">{t('factorySettings.openHint')}</small>
-        </Sec>
-      )}
       {sub === 'misc' && (
         <>
           <Row
@@ -513,7 +493,6 @@ export function ProjectPage({
   workspaces,
   removed,
   toEnv,
-  toFactory,
   toMisc,
   dock,
 }: {
@@ -523,7 +502,6 @@ export function ProjectPage({
   workspaces: number
   removed: () => void
   toEnv: () => void
-  toFactory: () => void
   toMisc: () => void
   sub: Sub
   dock?: (patch: unknown) => Promise<DockSettings> // a merge patch into the app layer (Settings' saveDock)
@@ -553,9 +531,9 @@ export function ProjectPage({
   )
   const tr = v?.trust
   // A view built now in the project's own folder workspace (its main checkout), else its first worktree; a toast says how it went.
-  const buildIn = state.hosts
-    .find((h) => h.name === host)
-    ?.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt)
+  const h = state.hosts.find((x) => x.name === host)
+  const buildIn = h?.workspaces
+    .filter((w) => w.projectId === p.id && !w.archivedAt)
     .sort((a, b) => Number(b.mode === 'folder') - Number(a.mode === 'folder'))[0]
   // A tab of that workspace in place of Settings, the draft guarded as on leaving the page.
   const c = useContext(Ctx),
@@ -721,7 +699,7 @@ export function ProjectPage({
         e={err}
         retry={reload}
       />
-      {repo && sub !== 'hosts' && sub !== 'factory' && (
+      {repo && sub !== 'hosts' && (
         <Row
           id="layer"
           title={t('settings.repo.layer')}
@@ -755,10 +733,22 @@ export function ProjectPage({
           toEnv={toEnv}
           discard={() => setGen(gen + 1)}
           effective={v.effective}
-          toFactory={toFactory}
           toMisc={toMisc}
           build={buildIn && ((name) => buildView(name))}
           save={save}
+        />
+      )}
+      {sub === 'factory' && lab('factory') && h && (
+        <FactoryPage
+          key={`${onHost}${!!v?.useRepo}`}
+          client={client}
+          h={h}
+          init={p.id}
+          copy={{
+            key: repo,
+            dock: saved,
+            repo: onHost ? undefined : (x) => dock!({ repos: { [repo!]: x } }).then(setSaved),
+          }}
         />
       )}
       {sub === 'hosts' && (
