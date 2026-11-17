@@ -353,6 +353,32 @@ test('the repo layer: a held copy shows held; a value another layer overrides, n
   expect(held.find((x) => x.id === 'role/pm')!.right).toContain(t('factorySettings.held'))
 })
 
+test("a copy's origin off the approved one: said, confirmed with the origin shown; a removed remote has nothing to confirm", async () => {
+  const pops: Pop[] = [],
+    calls: unknown[][] = []
+  const rows = (now: string | null) =>
+    factorySettingsItems(
+      {
+        host: 'box',
+        project: p1,
+        repoKey: 'github.com/o/s',
+        repo: true,
+        view: { ...view, repoHeld: true, originChanged: { was: 'git@github.com:o/r.git', now } },
+        providers: [],
+        projects: [{ id: p1, name: 'demo', trustMode: 'ask' }],
+        slots: undefined,
+      },
+      acts(pops, calls),
+    )
+  const moved = rows('https://github.com/o/s.git')
+  expect(
+    moved.some((x) => x.left.includes('git@github.com:o/r.git') && x.left.includes('https://github.com/o/s.git')),
+  ).toBe(true)
+  await moved.find((x) => x.id === 'approveOrigin')!.run!()
+  expect(calls.at(-1)).toEqual(['box', 'settings.approveOrigin', { project: p1, now: 'https://github.com/o/s.git' }])
+  expect(rows(null).find((x) => x.id === 'approveOrigin')).toBeUndefined()
+})
+
 test("the layer row and the opt-in keep the popup and run through run; a file-set key and a role it lacks are not the repo's to edit", async () => {
   const pops: Pop[] = [],
     calls: unknown[][] = [],

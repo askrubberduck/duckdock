@@ -435,7 +435,7 @@ export async function startServer(
     session: (id) => db.get(id),
     origin: (pid) => {
       const p = db.project(pid)
-      return p && settings.view(p).origin
+      return p && settings.approvedOrigin(p)
     },
     ask: (s, p) => send(s, { method: 'tracker.ask', params: p }),
     hub: (s) => member.joined(s),
@@ -466,7 +466,7 @@ export async function startServer(
     origin: (id) => {
       const s = db.get(id),
         p = s && db.project(s.workspace.projectId)
-      return p && settings.view(p).origin
+      return p && settings.approvedOrigin(p)
     },
     allowed: (id) => !db.sessionOpts(id).role && !db.sessionOpts(id).reviewOf, // read-only chats: none
     skipped: () => {
@@ -1083,6 +1083,7 @@ export async function startServer(
     'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),
     'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),
     'settings.useRepo': settings.useRepo,
+    'settings.approveOrigin': settings.approveOrigin,
     'secret.set': (p) => mcpChanged(settings.secretSet(p), p.name), // a server's secret: it runs now, or no longer
     'secret.delete': (p) => mcpChanged(settings.secretDelete(p), p.name),
     'secret.list': settings.secretList,

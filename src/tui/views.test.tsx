@@ -605,6 +605,7 @@ test("workspace rows show only the label: no branch (a folder workspace's, a wor
     trustMode: 'ask',
     trustColor: 'grey',
     origin: null,
+    approvedOrigin: null,
   })
   const folder = (id: string, p: Project, branch: string | null): Workspace => ({
     id: asWorkspaceId(id),
@@ -666,6 +667,7 @@ test('a workspace row is bold only while one of its chats has an unread reply, a
     trustMode: 'ask',
     trustColor: 'grey',
     origin: null,
+    approvedOrigin: null,
   }
   const ws = (id: string): Workspace => ({
     id: asWorkspaceId(id),
@@ -718,6 +720,7 @@ test("host rows: hostd's version dim, a warn badge when it differs (* if only th
     trustMode: 'ask',
     trustColor: 'green',
     origin: null,
+    approvedOrigin: null,
   }
   const w: Workspace = {
     id: asWorkspaceId('w'),
@@ -954,6 +957,7 @@ test('workspaces panel: main first, enter folds a project, one folded archive ro
     trustMode: 'ask',
     trustColor: 'green',
     origin: null,
+    approvedOrigin: null,
     ...o,
   })
   const ws = (id: string, p: Project, o: Partial<Workspace> = {}): Workspace => ({

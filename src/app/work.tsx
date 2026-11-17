@@ -88,7 +88,7 @@ export function Work({
       .configure({ repos: { [rk(g)]: { ...m, ...(s && { scope: s }) } } })
       .then(reload)
       .then(
-        () => g.on.forEach(({ p }) => p.origin && void loadTickets(client.tickets.list, p.origin)),
+        () => g.on.forEach(({ p }) => p.approvedOrigin && void loadTickets(client.tickets.list, p.approvedOrigin)),
         (e: Error) => notifyError(e),
       )
 

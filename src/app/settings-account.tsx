@@ -68,8 +68,9 @@ function Trackers({ api }: { api: TicketsApi }) {
   const at = (k: string) => repos.get(k) ?? repos.set(k, { origins: new Set(), uses: [] }).get(k)!
   for (const h of state.hosts)
     for (const p of h.projects) {
-      const k = p.origin && originKey(p.origin)
-      if (k) (at(k).origins.add(p.origin!), at(k).uses.push(`${p.name} (${h.name})`))
+      const o = p.approvedOrigin ?? p.origin,
+        k = o && originKey(o)
+      if (o && k) (at(k).origins.add(o), at(k).uses.push(`${p.name} (${h.name})`))
     }
   for (const k of Object.keys(v?.repos ?? {})) at(k)
   // serve dropped its cached listings; the app's go stale for up to 60 s otherwise (main.tsx polls)

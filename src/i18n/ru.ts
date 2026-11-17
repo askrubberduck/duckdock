@@ -500,6 +500,9 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.repo.layerNote': 'хранятся в приложении, отправляются на все хосты с этим репозиторием',
   'settings.repo.held': 'Настройки репозитория действуют на {host}, когда эта копия доверена или использует их.',
   'settings.repo.use': 'Использовать настройки репозитория на {host}',
+  'settings.repo.originChanged':
+    'Origin этой копии сменился с {was} на {now}: её настройки репозитория, MCP-серверы и трекер остаются от {was}, пока вы не подтвердите.',
+  'settings.repo.originConfirm': 'Использовать настройки {now}',
   'settings.repo.secretMissing': 'секрета {names} нет на {host}: {vars} там не задаются',
 
   'settings.app.theme': 'Тема',
@@ -905,7 +908,6 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.views.intro':
     'Кто строит карту и когда. Пишется в локальные настройки проекта. Секции из .duckdock/settings.toml показаны только для чтения.',
   'settings.views.add': 'Добавить',
-  'settings.views.fromFile': 'из settings.toml',
   'settings.views.gate': 'гейт',
   'settings.views.accept': 'приёмка',
   'settings.views.manual': 'по кнопке',
@@ -2536,6 +2538,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.rejected': 'отклонён — {by}',
   'factory.why.rejectedNote': 'отклонён — {by}: {note}',
   'factory.why.noBranch': 'у рабочего пространства нет ветки',
+  'factory.why.originChanged': 'origin проекта сменился; подтвердите его в настройках',
   'factory.why.noSha': 'нет SHA кандидата',
   'factory.why.pr': '{url}',
   'factory.why.headMoved': 'голова PR сдвинулась на {sha}',

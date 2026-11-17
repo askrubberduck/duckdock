@@ -47,9 +47,10 @@ function origins() {
   const by = new Map<string, { origin: string; hosts: string[] }>()
   for (const h of state.hosts)
     for (const p of h.projects) {
-      const k = p.origin && originKey(p.origin)
-      if (!k) continue
-      const x = by.get(k) ?? { origin: p.origin!, hosts: [] }
+      const at = p.approvedOrigin ?? p.origin, // the approved repository's servers, not an agent's set-url
+        k = at && originKey(at)
+      if (!at || !k) continue
+      const x = by.get(k) ?? { origin: at, hosts: [] }
       if (!x.hosts.includes(h.name)) x.hosts.push(h.name)
       by.set(k, x)
     }

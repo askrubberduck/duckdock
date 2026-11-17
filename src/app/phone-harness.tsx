@@ -108,7 +108,8 @@ export async function board(item?: string, tickets: object = {}, long = false) {
   const m = mockClient(long)
   state.prs.set('local/p1', await m.call('local', 'pr.list', { project: asProjectId('p1') }))
   const listed = await m.tickets.list()
-  for (const h of state.hosts) for (const p of h.projects) if (p.origin) state.tickets.set(p.origin, listed)
+  for (const h of state.hosts)
+    for (const p of h.projects) if (p.approvedOrigin) state.tickets.set(p.approvedOrigin, listed)
   const client = { tickets: { ...m.tickets, config: async () => ({ repos: {} }), ...tickets }, call: m.call } as never
   let open = item
   return host(() =>

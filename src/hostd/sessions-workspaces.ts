@@ -766,7 +766,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       const want = originKey(p.origin)
       const out = []
       for (const x of db.projects()) {
-        const o = x.git && want ? await tryGit(x.path, ['remote', 'get-url', 'origin']) : null
+        const o = x.git && want ? settings.approvedOrigin(x) : null // a moved copy is its approved repository's
         if (o && originKey(o) === want) out.push(settings.view(x))
       }
       return out
@@ -804,6 +804,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         // Re-read each time: liveProject refuses new workspaces, so this ends.
         for (let w; (w = db.workspaces(proj.id)[0]);) await removeWorkspace(w.id, false, true) // force: checked above
         db.removeProject(proj.id)
+        settings.forget(proj.id)
         broadcast('projectRemoved', { project: proj.id })
       })
     },

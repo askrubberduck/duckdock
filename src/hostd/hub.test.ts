@@ -11,6 +11,7 @@ import { createClient } from '../client/conn.ts'
 import {
   HostError,
   isKind,
+  originKey,
   type AdapterStart,
   type FactoryRoom,
   type HostInfo,
@@ -211,7 +212,10 @@ async function members(n: number) {
   const ms: Record<string, Rig> = {}
   for (let i = 1; i <= n; i++) ms[`m${i}`] = await line('hang', { intake: { status: 'Ready' }, wip: 2 })
   const url = (await tryGit(ms.m1!.src, ['remote', 'get-url', 'origin']))!
-  for (const m of Object.values(ms)) await git(m.src, ['remote', 'set-url', 'origin', url])
+  for (const m of Object.values(ms)) {
+    await git(m.src, ['remote', 'set-url', 'origin', url])
+    await m.c.call('settings.approveOrigin', { project: m.p.id, now: url }) // the human's copies of one repository
+  }
   const origin = (await ms.m1!.c.call<FactoryRoom>('factory.room')).projects[0]!.origin
   return { ms, origin }
 }
@@ -366,6 +370,59 @@ test('a hub whose claims are lost places nothing until a new epoch is activated'
     hub.close()
   }
 }, 90_000)
+
+test("a member's room stays on its approved origin after a set-url, till the human confirms the new one", async () => {
+  const m = await line('hang')
+  const room = async () => (await m.c.call<FactoryRoom>('factory.room')).projects.map((x) => x.origin)
+  const was = await room()
+  const other = await temp()
+  await git(other, ['init', '-q', '--bare'])
+  await git(m.src, ['remote', 'set-url', 'origin', other])
+  expect(await room()).toEqual(was)
+  await m.c.call('settings.approveOrigin', { project: m.p.id, now: other })
+  expect(await room()).toEqual([originKey(other)!])
+}, 30_000)
+
+test("a moved member's enqueue claims its approved origin at the hub, not the one an agent set", async () => {
+  const { ms, origin } = await members(1)
+  const hub = await hubOf(ms, 'hub', new Database(':memory:'))
+  await hub.tick()
+  const asked: string[] = []
+  hub.conns.m1!.on((n) => void (n.method === 'hub.ask' && asked.push(n.params.origin)))
+  const other = await temp()
+  await git(other, ['init', '-q', '--bare'])
+  await git(ms.m1!.src, ['remote', 'set-url', 'origin', other])
+  ms.m1!.tk.put('ENG-9', 'Nine.')
+  await enq(ms.m1!, 'ENG-9')
+  expect(asked).toEqual([origin])
+  hub.close()
+}, 30_000)
+
+test('a host that joins its hub while its own intake poll reads a ticket takes none itself: the hub places it', async () => {
+  const was = limits.prPollMs
+  limits.prPollMs = 100 // the member's own intake poll, read at its start
+  try {
+    const m = await line('hang', { intake: { status: 'Ready' } })
+    const read = Promise.withResolvers<void>(),
+      got: string[] = []
+    m.tk.onGet = async (k) => void (got.push(k), got.length === 1 && (await read.promise)) // the first read held
+    for (const k of ['ENG-1', 'ENG-2']) m.tk.put(k, 'One.', READY)
+    await until(() => got[0] ?? null, 10_000, 'the poll reads a ticket')
+    // The hub's own placing kept out (no intake keys): only the member's poll could take a ticket.
+    const hub = await hubOf({ m1: m }, 'hub', new Database(':memory:'), {
+      call: (real) => (h, method, p) =>
+        method === 'factory.intake' ? Promise.resolve({ keys: [] }) : real(h, method, p),
+    })
+    await hub.tick() // joined
+    read.resolve()
+    await until(() => got[1] ?? null, 10_000, 'the poll goes on to the next ticket') // the first one decided
+    expect(await m.item(got[0]!)).toBeUndefined()
+    m.tk.onGet = null
+    hub.close()
+  } finally {
+    limits.prPollMs = was
+  }
+}, 30_000)
 
 test("with the hub down a member's enqueue of a tracker key is refused with kind hub; its started items go on", async () => {
   const was = limits.prPollMs

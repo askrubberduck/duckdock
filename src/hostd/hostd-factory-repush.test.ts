@@ -138,3 +138,69 @@ test('a worktree with local work the new head lacks is not moved: the item waits
   ])
   expect((await item('ENG-1')).state).toBe('pr')
 }, 40_000)
+
+// A copy of the origin elsewhere: the agent's set-url target (another repository to hostd, the same commits).
+async function elsewhere(src: string) {
+  const other = await temp()
+  await git(other, ['clone', '-q', '--bare', (await git(src, ['remote', 'get-url', 'origin'])).trim(), '.'])
+  await git(src, ['remote', 'set-url', 'origin', other])
+  return other
+}
+
+test('an origin off the approved one holds the merge (M-wait originChanged) till the human confirms it', async () => {
+  const { c, p, src, view, first, merges, item } = await atPr()
+  const other = await elsewhere(src)
+  view(first, true)
+  await until(async () => ((await item('ENG-1')).mergeWhy?.code === 'originChanged' ? true : null), 10_000, 'held')
+  await Bun.sleep(400) // several polls
+  expect(merges()).toEqual([])
+  await c.call('settings.approveOrigin', { project: p.id, now: other })
+  await until(() => (merges().length ? true : null), 10_000, 'the merge')
+}, 40_000)
+
+test('an origin off the approved one before the PR: parked for the human, nothing pushed there, no PR', async () => {
+  ghReset()
+  const l = await line('commit', { ...seats(1), merge: {} })
+  await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+  await l.enqueue('ENG-1')
+  const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
+  const other = await elsewhere(l.src)
+  await l.c.call('factory.verdict', {
+    token: i.token,
+    criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: `checked ${id}` })),
+    notes: '',
+  })
+  i.emits.at(-1)!({ type: 'turn_complete' })
+  const r = await l.reach('ENG-1', 'waiting-human')
+  expect(r.why?.code).toBe('originChanged')
+  expect(ghCalls().filter((x) => x.startsWith('pr create'))).toEqual([])
+  expect(await git(other, ['branch', '--list', BRANCH])).toBe('')
+  // To PR while it is still off: refused, said why; confirmed, To PR resumes it.
+  const toPr = () => l.c.call('factory.resolve', { rid: crypto.randomUUID(), project: l.p.id, key: 'ENG-1', to: 'pr' })
+  await expect(toPr()).rejects.toThrow("the project's origin changed; confirm it in settings")
+  await l.c.call('settings.approveOrigin', { project: l.p.id, now: other })
+  await toPr()
+  await l.reach('ENG-1', 'pr')
+  expect((await git(other, ['branch', '--list', BRANCH])).trim()).toBe(BRANCH)
+}, 40_000)
+
+test("a pushurl to another repository is not pushed to: the line pushes to the approved origin's URL", async () => {
+  ghReset()
+  const l = await line('commit', { ...seats(1), merge: {} })
+  await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+  const origin = (await git(l.src, ['remote', 'get-url', 'origin'])).trim()
+  const other = await temp()
+  await git(other, ['clone', '-q', '--bare', origin, '.'])
+  await git(l.src, ['config', 'remote.origin.pushurl', other])
+  await l.enqueue('ENG-1')
+  const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
+  await l.c.call('factory.verdict', {
+    token: i.token,
+    criteria: ids(i.sends[0]!).map((id) => ({ id, pass: true, evidence: `checked ${id}` })),
+    notes: '',
+  })
+  i.emits.at(-1)!({ type: 'turn_complete' })
+  await l.reach('ENG-1', 'pr')
+  expect(await git(other, ['branch', '--list', BRANCH])).toBe('')
+  expect((await git(origin, ['branch', '--list', BRANCH])).trim()).toBe(BRANCH)
+}, 40_000)

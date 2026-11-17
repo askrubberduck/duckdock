@@ -457,6 +457,7 @@ export const PARAMS = {
   'settings.trust': P({ ...project, hash: str }),
   'settings.untrust': P(project),
   'settings.useRepo': P({ ...project, on: bool }),
+  'settings.approveOrigin': P({ ...project, now: str }), // now: the origin shown (SettingsView.originChanged.now)
   'secret.set': P({ name: str, value: str }), // the name's form: settings.ts
   'secret.delete': P({ name: str }),
   'secret.list': P({}),

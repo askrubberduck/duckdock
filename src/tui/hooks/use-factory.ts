@@ -61,7 +61,7 @@ export function useFactory(m: FactoryModel) {
           feed(h, r.items)
           setFac((m) => ({ ...m, [h]: r }))
           for (const id of lineProjects(r)) {
-            const o = findProject(h, id)?.origin
+            const o = findProject(h, id)?.approvedOrigin
             if (o) ticketsOf(o)
           }
         },

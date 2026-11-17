@@ -166,7 +166,7 @@ export function useTickets(m: TicketsModel) {
         ...(x.title.trim() && { label: x.title.slice(0, 100) }),
       }))
     const v = breakdown
-      ? await tickets.view(x.key, p.origin ?? undefined).catch(() => ({ ticket: x, body: '', comments: [] }))
+      ? await tickets.view(x.key, p.approvedOrigin ?? undefined).catch(() => ({ ticket: x, body: '', comments: [] }))
       : undefined
     setWsPick(wsId(host, w.id))
     // its key and title: the agent reads it with ticket_get, the chat's task box shows it (no pasted copy)

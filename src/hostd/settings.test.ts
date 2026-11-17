@@ -18,6 +18,8 @@ import { join } from 'node:path'
 import { fake } from '../adapters/fake.ts'
 import {
   gateSpec,
+  isKind,
+  originKey,
   type AdapterFactory,
   type AdapterStart,
   type DockSettings,
@@ -1332,6 +1334,114 @@ test('settings.useRepo: an untrusted fileless copy opts in to its repo layer alo
   expect(await get()).toMatchObject({ repoHeld: true })
   expect(none(await get())).toEqual([undefined, undefined, undefined])
   expect((await get()).useRepo).toBeUndefined()
+})
+
+test("a set-url off the approved origin holds the repo layer, the new origin's MCP servers and tracker scope till confirmed", async () => {
+  const { a, pa } = await repoHosts()
+  const [x, y] = [{ branchPrefix: 'x/' }, { branchPrefix: 'y/', views: { map: { serve: 'serve $PORT', prompt: 'p' } } }]
+  await a.call('settings.dock', { dock: { repos: { 'github.com/me/x': x, 'github.com/me/y': y } } })
+  const mcp = (repo: string) => ({
+    command: process.execPath,
+    args: ['-e', ''],
+    repos: [`https://github.com/me/${repo}`],
+  })
+  await a.call('settings.setHost', { patch: { mcp: { mx: mcp('x'), my: mcp('y') } } })
+  await a.call('tracker.offer', { on: true }) // this client answers the chats' tracker calls (tracker.ask)
+  await a.call('project.setTrust', { project: pa.id, mode: 'trusted' })
+  const get = () => a.call<SettingsView>('settings.get', { project: pa.id })
+  // A new chat's MCP servers, and the origin its ticket_get is scoped to (the tracker.ask this client answers).
+  const chat = async () => {
+    const ws = await a.call<Workspace>('workspace.create', { project: pa.id, mode: 'worktree' })
+    await a.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
+    const st = a.starts.at(-1)!
+    const n = a.notes.length
+    const got = a.call('tracker.call', { token: st.mcp!.env.DUCKDOCK_MCP_TOKEN!, op: 'get', args: { key: 'X-1' } })
+    const ask = await until(() => a.notes.slice(n).find((m) => m.method === 'tracker.ask'))
+    await a.call('tracker.answer', { id: ask.params.id, error: 'no such ticket' })
+    await got.catch(() => {})
+    return { servers: Object.keys(st.servers ?? {}), tracker: originKey(ask.params.args.origin) }
+  }
+  expect(await get()).toMatchObject({ repo: x, effective: x })
+  const before = await chat()
+  expect(before).toEqual({ servers: ['mx'], tracker: 'github.com/me/x' })
+  await git(pa.path, ['remote', 'set-url', 'origin', 'https://github.com/me/y.git'])
+  const v = await get()
+  expect(v).toMatchObject({
+    repo: y,
+    repoHeld: true,
+    originChanged: { was: expect.stringContaining('Me/x'), now: 'https://github.com/me/y.git' },
+    effective: { branchPrefix: 'duckdock/' },
+  })
+  expect([v.effective.views, v.from?.views]).toEqual([undefined, undefined])
+  expect(await chat()).toEqual(before)
+  // The project shows its new origin (broadcast), its views none.
+  const shown = a.notes.filter((n) => n.method === 'project' && n.params.id === pa.id).at(-1)
+  expect(shown?.params.origin).toBe('https://github.com/me/y.git')
+  expect(shown?.params.views).toBeUndefined()
+  // Confirmed: all three follow y.
+  await a.call('settings.approveOrigin', { project: pa.id, now: 'https://github.com/me/y.git' })
+  const w = await get()
+  expect(w).toMatchObject({ repo: y, effective: y, from: { views: 'repo', 'views.map': 'repo' } })
+  expect([w.repoHeld, w.originChanged]).toEqual([undefined, undefined])
+  expect(await chat()).toEqual({ servers: ['my'], tracker: 'github.com/me/y' })
+})
+
+test('a copy read before it has a remote adopts its first origin; only a move off that one is held', async () => {
+  const a = await hostd()
+  const [x, y] = [{ branchPrefix: 'x/' }, { branchPrefix: 'y/' }]
+  await a.call('settings.dock', { dock: { repos: { 'github.com/me/x': x, 'github.com/me/y': y } } })
+  const p = await a.call<Project>('project.add', { path: await repo() })
+  await a.call('project.setTrust', { project: p.id, mode: 'trusted' })
+  const get = () => a.call<SettingsView>('settings.get', { project: p.id })
+  expect((await get()).originChanged).toBeUndefined()
+  await git(p.path, ['remote', 'add', 'origin', 'https://github.com/me/x.git'])
+  const v = await get()
+  expect(v).toMatchObject({ repo: x, effective: x })
+  expect([v.repoHeld, v.originChanged]).toEqual([undefined, undefined])
+  await git(p.path, ['remote', 'set-url', 'origin', 'https://github.com/me/y.git'])
+  expect(await get()).toMatchObject({
+    repoHeld: true,
+    originChanged: { was: 'https://github.com/me/x.git', now: 'https://github.com/me/y.git' },
+  })
+})
+
+test("a move is the human's to confirm alone: not by trust or the opt-in, not past what was shown, never re-armed", async () => {
+  const a = await hostd()
+  const [x, y] = [{ branchPrefix: 'x/' }, { branchPrefix: 'y/' }]
+  await a.call('settings.dock', { dock: { repos: { 'github.com/me/x': x, 'github.com/me/y': y } } })
+  const p = await a.call<Project>('project.add', { path: await repo() })
+  await git(p.path, ['remote', 'add', 'origin', 'https://github.com/me/x.git'])
+  await a.call('project.setTrust', { project: p.id, mode: 'trusted' })
+  const get = () => a.call<SettingsView>('settings.get', { project: p.id })
+  expect(await get()).toMatchObject({ effective: x })
+  const X = 'https://github.com/me/x.git',
+    Y = 'https://github.com/me/y.git'
+  // The remote removed: held, nothing to confirm; an approval of "none" refused; added again elsewhere: still held.
+  await git(p.path, ['remote', 'remove', 'origin'])
+  expect((await get()).originChanged).toEqual({ was: X, now: null })
+  const stale = (now: string) => a.call('settings.approveOrigin', { project: p.id, now }).catch((e: unknown) => e)
+  expect(isKind(await stale(X), 'stale')).toBe(true)
+  await a.call('project.setTrust', { project: p.id, mode: 'ask' })
+  await a.call('project.setTrust', { project: p.id, mode: 'trusted' })
+  await git(p.path, ['remote', 'add', 'origin', Y])
+  expect(await get()).toMatchObject({ repoHeld: true, originChanged: { was: X, now: Y } })
+  // Trust again, the opt-in: the move stays pending.
+  await a.call('project.setTrust', { project: p.id, mode: 'ask' })
+  await a.call('project.setTrust', { project: p.id, mode: 'trusted' })
+  await a.call('settings.useRepo', { project: p.id, on: true })
+  expect(await get()).toMatchObject({ repoHeld: true, originChanged: { was: X, now: Y } })
+  // Confirmed with what was shown: refused once it moved on since, taken when it is the one now.
+  await git(p.path, ['remote', 'set-url', 'origin', 'https://github.com/me/z.git'])
+  expect(isKind(await stale(Y), 'stale')).toBe(true)
+  await git(p.path, ['remote', 'set-url', 'origin', Y])
+  await a.call('settings.approveOrigin', { project: p.id, now: Y })
+  const v = await get()
+  expect(v).toMatchObject({ effective: y })
+  expect(v.originChanged).toBeUndefined()
+  expect((await a.call<Project[]>('project.list')).find((q) => q.id === p.id)).toMatchObject({
+    origin: Y,
+    approvedOrigin: Y,
+  })
 })
 
 test("a repo env's secret a host lacks: its variable left out there, the chat starts, settings.get names it", async () => {

@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Settings › a project's Views section: the project's views, as drafts.
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { t } from '../i18n/index.ts'
 import type { AgentKind, ViewSettings } from '../protocol.ts'
@@ -86,11 +86,13 @@ export function ViewsSec({
   set,
   file,
   build,
+  src,
 }: {
   views: ViewDraft[]
   set: (v: ViewDraft[]) => void
   file: [string, ViewSettings][]
   build?: (name: string) => void
+  src: (name: string, own?: boolean) => ReactNode // a view's source chip; own: a row of the layer's draft
 }) {
   const [sel, setSel] = useState<number | null>(null)
   const edit = (p: Partial<ViewDraft>) => set(views.map((v, n) => (n === sel ? { ...v, ...p } : v)))
@@ -152,7 +154,7 @@ export function ViewsSec({
           <b className="mono">{name}</b>
           {tags(x.at ?? [])}
           <span className="grow" />
-          <span className="dim small">{t('settings.views.fromFile')}</span>
+          {src(name)}
         </div>
       ))}
       {views.map((x, i) => (
@@ -171,6 +173,7 @@ export function ViewsSec({
           </button>
           {tags(x.at)}
           <span className="grow" />
+          {src(x.name, true)}
           <button
             type="button"
             className="sm"

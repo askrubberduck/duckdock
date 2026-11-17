@@ -67,7 +67,7 @@ export function Item({
 }) {
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
   const tracked = !c.key.includes(':') && [...state.tickets.values()].some((l) => !l.unset) // no tracker set up: nothing to read
-  const origin = c.projects.flatMap((g) => g.on)[0]?.p.origin ?? undefined
+  const origin = c.projects.flatMap((g) => g.on)[0]?.p.approvedOrigin ?? undefined
   const [v, err, reload] = useLoad(
     () => (tracked ? client.tickets.view(c.key, origin) : Promise.resolve(null)),
     [c.key, origin, tracked],

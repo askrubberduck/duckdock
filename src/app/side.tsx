@@ -143,7 +143,7 @@ export function WsPeek({
     active = wsActive(h, w),
     branch = w.branch ?? w.dir,
     label = wsLabel(w)
-  const tk = ticketOf(h.projects.find((p) => p.id === w.projectId)?.origin, w.branch)
+  const tk = ticketOf(h.projects.find((p) => p.id === w.projectId)?.approvedOrigin, w.branch)
   const line = s?.said // its last line
   return (
     <Popover
@@ -401,7 +401,7 @@ export function Sidebar({
     const allReleased = !!ss.length && ss.every((s) => s.status === 'released')
     const pr = prFor(h.name, w),
       d = w.diff,
-      tk = ticketOf(p.origin, w.branch)
+      tk = ticketOf(p.approvedOrigin, w.branch)
     const todo = ss.map(openTodos).find(Boolean) // its chat's task list while something is left
     const label = wsLabel(w),
       at = wsActive(h, w),

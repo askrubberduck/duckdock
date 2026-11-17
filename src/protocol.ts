@@ -570,6 +570,9 @@ export interface Project {
   // (settings.get, chat start, workspace.create); a change is sent as a project notification.
   trustColor: 'green' | 'yellow' | 'red' | 'grey'
   origin: string | null // git origin URL, credentials stripped; null: none or not git
+  // The origin the human approved for this copy (hostd's settings.approvedOrigin): its tracker scope, MCP servers, hub
+  // placing and clones follow it; origin is for display. Differs from origin's repository while SettingsView.originChanged.
+  approvedOrigin: string | null
   views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
   boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
 }
@@ -1669,6 +1672,7 @@ export const FACTORY_WHY = {
   rejectedNote: ['by', 'note'],
   noBranch: [],
   noSha: [],
+  originChanged: [],
   pr: ['url', 'n'],
   headMoved: ['sha'],
   candidate: ['sha'],
@@ -1784,6 +1788,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   rejectedNote: (a) => (a.by === 'the human' ? `rejected: ${a.note}` : `rejected by ${a.by}: ${a.note}`),
   noBranch: () => 'the workspace has no branch',
   noSha: () => 'no candidate SHA',
+  originChanged: () => "the project's origin changed; confirm it in settings",
   pr: (a) => `${a.url}`,
   headMoved: (a) => `PR head moved to ${a.sha}`,
   candidate: (a) => `${a.sha}`,
@@ -1860,6 +1865,9 @@ export interface SettingsView {
   repo?: ProjectSettings
   repoHeld?: true // neither trusted nor opted in (useRepo)
   useRepo?: true // the copy's opt-in (settings.useRepo): the repo layer applies, untrusted as it is
+  // The copy's origin names another repository than the one the human approved it for (now, was: Project.origin's form):
+  // its repo layer is held, its chats' MCP servers and tracker scope stay was's, till settings.approveOrigin.
+  originChanged?: { was: string; now: string | null } // now null: the remote removed (nothing to confirm)
   repoMissing?: string[]
   local?: ProjectSettings
   effective: EffectiveSettings // app + host + repo + project (if trusted) + local; env values keep their ${secret:NAME} references
@@ -2239,6 +2247,9 @@ export interface Methods {
   'settings.untrust': [ParamsOf['settings.untrust'], Trust]
   // A copy's opt-in to its repository's layer (SettingsView.useRepo) without trusting it: no other trust follows.
   'settings.useRepo': [ParamsOf['settings.useRepo'], {}]
+  // The copy's current origin approved (SettingsView.originChanged): its repo layer, MCP servers, tracker scope, hub
+  // placing and releases follow it. now: the origin shown; one that moved again since is refused with kind stale.
+  'settings.approveOrigin': [ParamsOf['settings.approveOrigin'], {}]
   // Write-only: values never leave hostd.
   'secret.set': [ParamsOf['secret.set'], {}]
   'secret.delete': [ParamsOf['secret.delete'], {}]
@@ -2757,6 +2768,7 @@ export type ErrorKind =
   | 'started'
   | 'unknown'
   | 'done'
+  | 'stale' // the state the call was made on changed since it was shown (settings.approveOrigin's origin)
 // host: kind claimed's holder (the wire carries it).
 export class HostError extends Error {
   kind: ErrorKind

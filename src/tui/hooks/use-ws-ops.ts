@@ -142,13 +142,13 @@ export function useWsOps(m: WsOpsModel) {
   function moveWs() {
     if (!at || !w || !onWs() || w.mode !== 'worktree' || w.archivedAt) return false
     const host = at.h.name,
-      ws = w
+      ws = w,
+      origin = at.p.approvedOrigin // the source project's approved one, never an agent's set-url
     const others = state.hosts.filter((h) => h.connected && h.name !== host).slice(0, 9)
     if (!others.length) return void notify(t('tui.moveNoHost'))
     const go = (to: string) =>
       run(
         (async () => {
-          const origin = (await call(host, 'workspace.status', { id: ws.id })).origin
           const ps = origin ? await call(to, 'project.match', { origin }) : []
           if (ps.length !== 1) return notify(`✕ ${t('tui.moveNoProject', { origin: origin ?? '?', host: to })}`)
           const r = await moveWorkspace(call, host, to, { workspace: ws.id, project: ps[0]!.id }, (l) => notify(l))

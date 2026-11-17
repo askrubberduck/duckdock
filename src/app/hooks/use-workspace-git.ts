@@ -39,11 +39,11 @@ export function useWorkspaceGit({
   project: Project | undefined
   cur: Row | undefined
 }) {
-  const tl = project?.origin ? state.tickets.get(project.origin) : undefined
+  const tl = project?.approvedOrigin ? state.tickets.get(project.approvedOrigin) : undefined
   const curTicket = ticketKey(wsRow?.ws.branch)
   // the chat's ticket lane (lane.tsx): its pin, task card, this run's cards and needs-you
   const lane = useLane(client, cur?.host.name ?? '', cur?.host.connected ? cur.session : undefined, {
-    origin: project?.origin ?? undefined,
+    origin: project?.approvedOrigin ?? undefined,
     tracker: !!tl && !tl.unset,
     title: tl?.tickets.find((x) => x.key === curTicket)?.title,
   })

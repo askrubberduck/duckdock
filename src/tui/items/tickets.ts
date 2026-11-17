@@ -16,7 +16,7 @@ export function ticketItems(
   }: { run: Run; setPop: SetPop; fromTicket: TicketOps['fromTicket']; showTicket: TicketOps['showTicket'] },
 ): Item[] {
   const p = findProject(host, id),
-    tl = p && state.tickets.get(p.origin ?? '')
+    tl = p && state.tickets.get(p.approvedOrigin ?? '')
   if (!p || !tl) return [{ left: '…', right: '', fg: C.dim }]
   const note = tl.unset
     ? [{ left: t('modal.noTrackers'), right: '', fg: C.dim }]
@@ -31,7 +31,9 @@ export function ticketItems(
       run: () => run(fromTicket(host, p, x)),
       add: () => (setPop(null), run(fromTicket(host, p, x, true))),
       view: () =>
-        run(showTicket(x.key, p.origin ?? undefined, () => run(fromTicket(host, p, x)), { host, project: p.id })),
+        run(
+          showTicket(x.key, p.approvedOrigin ?? undefined, () => run(fromTicket(host, p, x)), { host, project: p.id }),
+        ),
     })),
   ]
 }

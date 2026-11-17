@@ -68,7 +68,6 @@ import {
 } from './factory-policy.ts'
 import { keysOf, said, whyOf, writesOf, type By, type ItemRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { tryGit } from './git.ts'
 
 export const FP = /^FP-\d+$/ // a proposal's own key, till its ticket names it
 export const COMMENT_MAX = 30_000 // a tracker comment's characters (tickets.ts runOp)
@@ -567,10 +566,11 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     return toLine(r, because('by', { by: 'the human' }), { by: 'the human' })
   }
   // This host's hub's claim on a tracker key before its put (hub-member.ts): its epoch, which the put checks again with no
-  // await between (held), so a hub moved meanwhile refuses it; null: no hub (or no origin), no claim.
+  // await between (held), so a hub moved meanwhile refuses it; null: no hub (or no origin), no claim. The origin: the
+  // approved one (settings.approvedOrigin), a tracker scope as the line's own calls'.
   const claim = async (project: ProjectId, key: string, rid?: string) => {
     const proj = db.project(project),
-      o = proj?.git && !FP.test(key) ? await tryGit(proj.path, ['remote', 'get-url', 'origin']) : null,
+      o = proj?.git && !FP.test(key) ? settings.approvedOrigin(proj) : null,
       origin = o && originKey(o)
     return origin ? cx.member.claim(origin, key, rid) : null
   }
@@ -702,7 +702,9 @@ export function createGate(cx: Deps, mods: () => Ctx) {
       const key = x.key.toUpperCase()
       if (x.state.toLowerCase() !== status.toLowerCase() || get(project, key)) continue // a key the line has had: the human's
       const v = await ticketOf(project, key).catch(() => null)
-      if (v && !get(project, key) && !cx.down && config(project)?.intake?.status === status) intake(project, v, status)
+      // hubbed again: a hub joined while the ticket was read places it
+      if (v && !get(project, key) && !cx.down && !cx.member.hubbed() && config(project)?.intake?.status === status)
+        intake(project, v, status)
     }
   }
   // The line kept as the tracker has it (prPoll): an item not started (proposed, deferred, queued) read again each

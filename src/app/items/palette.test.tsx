@@ -14,6 +14,7 @@ const p: Project = {
   trustMode: 'ask',
   trustColor: 'grey',
   origin: null,
+  approvedOrigin: null,
 }
 const none = () => {}
 const acts = (did: string[]): PaletteActions => ({

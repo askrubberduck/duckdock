@@ -17,6 +17,7 @@ const p = {
   trustMode: 'ask',
   trustColor: 'grey',
   origin: null,
+  approvedOrigin: null,
 } as const
 const ws = (id: string, o: Partial<Workspace> = {}): Workspace => ({
   id: asWorkspaceId(id),

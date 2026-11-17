@@ -83,7 +83,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     },
     'project.list': (host) => H(host).projects,
     'project.match': (host, p) =>
-      H(host).projects.filter((x) => x.origin && originKey(x.origin) === originKey(p.origin)),
+      H(host).projects.filter((x) => x.approvedOrigin && originKey(x.approvedOrigin) === originKey(p.origin)),
     'project.clone': (host, p) => {
       if (!p.url) throw new Error('url must be a git URL')
       const h = H(host)

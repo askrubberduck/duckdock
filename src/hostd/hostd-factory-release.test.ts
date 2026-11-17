@@ -199,3 +199,53 @@ test('nothing of the line merged since the last tag (R1): no release', async () 
   await Bun.sleep(1500) // several polls
   expect(existsSync(join(marks, 'ran'))).toBe(false)
 }, 30_000)
+
+// The agent's set-url target: another repository to hostd, a copy of the origin's commits.
+async function elsewhere(src: string) {
+  const other = await temp()
+  await git(other, ['clone', '-q', '--bare', (await git(src, ['remote', 'get-url', 'origin'])).trim(), '.'])
+  await git(src, ['remote', 'set-url', 'origin', other])
+  return other
+}
+
+test('an origin off the approved one: no cut (said as its wait) till the human confirms it', async () => {
+  const marks = await temp()
+  let other = ''
+  const l = await landed({ test: 'true', recipe: `touch ${marks}/ran && git tag v0.2.0` }, false, async (src) => {
+    other = await elsewhere(src)
+  })
+  await until(
+    async () => ((await l.list()).events.some((e) => e.text?.includes('origin changed')) ? true : null),
+    15_000,
+    'the wait said',
+  )
+  await Bun.sleep(600) // several polls
+  expect(existsSync(join(marks, 'ran'))).toBe(false)
+  await l.c.call('settings.approveOrigin', { project: l.p.id, now: other })
+  await l.shows('v0.2.0')
+}, 40_000)
+
+test('a PR merged outside the line on an unapproved origin lands nothing till the human confirms it', async () => {
+  const l = await line('hang', { release: { test: 'true' } })
+  await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+  await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
+  await l.reach('ENG-1', 'working')
+  await commit(l.src, "ENG-1's squash", '--allow-empty')
+  await git(l.src, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+  const sha = (await git(l.src, ['rev-parse', 'HEAD'])).trim()
+  const other = await elsewhere(l.src)
+  landedIs([
+    {
+      number: 9,
+      mergeCommit: { oid: sha },
+      mergedAt: new Date().toISOString(),
+      baseRefName: 'main',
+      isCrossRepository: false,
+    },
+  ])
+  await Bun.sleep(1000) // several polls
+  expect((await l.item('ENG-1')).state).toBe('working')
+  await l.c.call('settings.approveOrigin', { project: l.p.id, now: other })
+  await l.reach('ENG-1', 'merged')
+  landedIs(null)
+}, 40_000)

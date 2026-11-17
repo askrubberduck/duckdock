@@ -17,6 +17,7 @@ const proj = (trustColor: Project['trustColor'], trustMode: Project['trustMode']
   trustMode,
   trustColor,
   origin: null,
+  approvedOrigin: null,
 })
 
 test('TrustIcon: a shield per state in its role, labelled per state; open: a button to the project settings', () => {

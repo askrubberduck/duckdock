@@ -19,6 +19,7 @@ import {
   type ProjectSettings,
   type SettingsLayer,
   type TrustMode,
+  isKind,
   repoKey,
   STYLES,
   type Style,
@@ -452,6 +453,7 @@ export function LocalForm({
               set={setViews}
               file={fileViews}
               build={empty(p) ? build : undefined}
+              src={(n, own) => (own && !cur.views?.[n] ? null : src(`views.${n}`))}
             />
           )}
           <details>
@@ -520,7 +522,7 @@ export function ProjectPage({
   // The repository's layer, when the copy has a network origin; here: "on this host only", its local layer, by default
   // where that layer sets a key of the open sub-page, till the human picks (chose). saved: dock.json as dock.set last
   // returned it, over the host's copy (a host a push missed has the old one).
-  const repo = dock ? repoKey(p.origin) : null
+  const repo = dock ? repoKey(p.approvedOrigin) : null // the approved repository's layer, not an agent's set-url
   const [here, setHere] = useState<boolean>(),
     chose = useRef(false)
   const [saved, setSaved] = useState<DockSettings>()
@@ -569,11 +571,44 @@ export function ProjectPage({
       <Mark s={opt} />
     </label>
   )
-  const held = v?.repoHeld && (
+  // The copy's origin moved off the one approved (an agent's set-url, say): held till the human confirms the new one.
+  const ok = useSave()
+  const moved = v?.originChanged,
+    shown = moved?.now
+  const held = moved ? (
     <div className="banner warn">
-      {t('settings.repo.held', { host })}
+      {t('settings.repo.originChanged', { was: moved.was, now: moved.now ?? '—' })}{' '}
+      {shown && (
+        <button
+          type="button"
+          className="sm"
+          disabled={ok.busy}
+          onClick={() =>
+            ok.go(() =>
+              client
+                .call(host, 'settings.approveOrigin', { project: p.id, now: shown })
+                .catch((e: unknown) => {
+                  if (isKind(e, 'stale')) void reload() // it moved again: the banner shows the origin as it is now
+                  throw e
+                })
+                .then(reload),
+            )
+          }
+        >
+          {t('settings.repo.originConfirm', { now: shown })}
+        </button>
+      )}
+      <Mark s={ok} />
+      <Err e={ok.err} />
       {useRepo}
     </div>
+  ) : (
+    v?.repoHeld && (
+      <div className="banner warn">
+        {t('settings.repo.held', { host })}
+        {useRepo}
+      </div>
+    )
   )
   // The repo env's variables whose secret this host lacks: left out here.
   const lack = v?.repoMissing

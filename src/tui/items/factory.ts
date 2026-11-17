@@ -366,7 +366,7 @@ export function factoryItems(m: FactoryModel, a: FactoryActions): Item[] {
     run: () => a.setPop(cardOf(x, a, m.now)),
     view: () =>
       a.run(
-        a.showTicket(x.i.key, a.findProject(x.host, x.id)?.origin ?? undefined, undefined, {
+        a.showTicket(x.i.key, a.findProject(x.host, x.id)?.approvedOrigin ?? undefined, undefined, {
           host: x.host,
           project: x.id,
         }),

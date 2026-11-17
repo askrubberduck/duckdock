@@ -26,6 +26,7 @@ const proj = (id: string, o: Partial<Project> = {}): Project => ({
   trustMode: 'ask',
   trustColor: 'grey',
   origin: null,
+  approvedOrigin: null,
   ...o,
 })
 const ws = (id: string, p: Project, o: Partial<Workspace> = {}): Workspace => ({
