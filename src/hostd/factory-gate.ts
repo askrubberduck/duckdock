@@ -396,6 +396,7 @@ export function createGate(cx: Deps, mods: () => Ctx) {
             error
               ? `duckdock factory: ${now.key}, your tracker writes, stopped at a tracker error (${error}); ran: ${did}.`
               : `duckdock factory: ${now.key}, your tracker writes, applied: ${did}.`,
+            'notice',
           )
         return void setTimeout(mods().tick)
       }

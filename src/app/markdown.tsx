@@ -19,6 +19,22 @@ export const links = {
   view: (_: ShownView): void => {},
 }
 export const LinkHost = createContext<string | undefined>(undefined)
+// A ticket key in text (DD-151, #DD-151) as its chip, where a provider knows the key (the board); null: as text.
+export const TicketRefs = createContext<((key: string) => ReactNode) | undefined>(undefined)
+const KEY = /#?\b([A-Z][A-Z0-9]*-\d+)\b/g
+function Refs({ s }: { s: string }) {
+  const chip = useContext(TicketRefs)
+  if (!chip) return s
+  const out: ReactNode[] = []
+  let at = 0
+  for (const m of s.matchAll(KEY)) {
+    const c = chip(m[1]!)
+    if (!c) continue
+    out.push(s.slice(at, m.index), <span key={m.index}>{c}</span>)
+    at = m.index + m[0].length
+  }
+  return [...out, s.slice(at)]
+}
 const WEB = /^https?:/i
 
 function Link({ href, title, children }: { href: string; title?: string | null; children: ReactNode }) {
@@ -55,21 +71,31 @@ const decode = (s: string) =>
 const DEPTH = 32
 const raw = (ts: Token[]) => ts.map((x) => x.raw).join('')
 
-function inline(ts: Token[] | undefined, d = 0): ReactNode {
+// refs: ticket keys may become chips (not inside a link: a button in an <a>).
+function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
   if (ts && d > DEPTH) return raw(ts)
   return (ts as MarkedToken[] | undefined)?.map((x, i) => {
     const k = x as Tokens.Generic
     switch (x.type) {
       case 'text':
-        return x.tokens ? <span key={i}>{inline(x.tokens, d + 1)}</span> : decode(x.text)
+        return x.tokens ? (
+          <span key={i}>{inline(x.tokens, d + 1, refs)}</span>
+        ) : refs && /[A-Z]-\d/.test(x.text) ? (
+          <Refs
+            key={i}
+            s={decode(x.text)}
+          />
+        ) : (
+          decode(x.text)
+        )
       case 'escape':
         return x.text
       case 'strong':
-        return <strong key={i}>{inline(x.tokens, d + 1)}</strong>
+        return <strong key={i}>{inline(x.tokens, d + 1, refs)}</strong>
       case 'em':
-        return <em key={i}>{inline(x.tokens, d + 1)}</em>
+        return <em key={i}>{inline(x.tokens, d + 1, refs)}</em>
       case 'del':
-        return <del key={i}>{inline(x.tokens, d + 1)}</del>
+        return <del key={i}>{inline(x.tokens, d + 1, refs)}</del>
       case 'codespan':
         return <code key={i}>{x.text}</code>
       case 'br':
@@ -81,7 +107,7 @@ function inline(ts: Token[] | undefined, d = 0): ReactNode {
             href={x.href}
             title={x.title}
           >
-            {inline(x.tokens, d + 1)}
+            {inline(x.tokens, d + 1, false)}
           </Link>
         )
       case 'image':
@@ -107,7 +133,7 @@ function inline(ts: Token[] | undefined, d = 0): ReactNode {
       case 'html':
         return x.text
       default:
-        return k.tokens ? <span key={i}>{inline(k.tokens, d + 1)}</span> : k.raw
+        return k.tokens ? <span key={i}>{inline(k.tokens, d + 1, refs)}</span> : k.raw
     }
   })
 }

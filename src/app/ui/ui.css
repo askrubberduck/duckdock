@@ -926,3 +926,95 @@ button.chip[aria-expanded="true"] {
 .tab.on {
   box-shadow: inset 0 -2px var(--fg);
 }
+
+/* Message (ui.tsx): a feed's message; a mark column, the head, the body; acts over its top right on hover */
+.msg {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: var(--sp-2);
+  padding: var(--sp-1-5) var(--sp-4) var(--sp-0-5);
+}
+.msg.cont {
+  padding-top: 0;
+}
+.msg:hover {
+  background: var(--hover);
+}
+.msg-mark {
+  display: grid;
+  place-items: center;
+  height: 20px;
+  color: var(--fg-muted);
+}
+.msg-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-0-5);
+  min-width: 0;
+}
+.msg-main > * {
+  flex-shrink: 0;
+}
+.msg-main > .msg-head {
+  flex-wrap: wrap;
+  min-height: 20px;
+}
+.msg-acts {
+  display: none;
+  position: absolute;
+  top: -10px;
+  right: var(--sp-3);
+  padding: 1px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    var(--shadow-sm);
+}
+.msg:hover > .msg-acts,
+.msg:focus-within > .msg-acts {
+  display: flex;
+}
+/* TicketChip (ui.tsx) */
+.tk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  font: 500 var(--text-2xs)/1 var(--font-mono);
+  color: var(--fg);
+}
+.tk-chip:not(:disabled):hover {
+  background: var(--surface-3);
+  cursor: pointer;
+}
+.tk-chip:disabled {
+  opacity: 1;
+}
+.tk-chip > i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.tk-chip > span {
+  font-family: var(--font-sans);
+  color: var(--fg-muted);
+}
+/* Fold (ui.tsx): capped until more; its toggle under it, not stretched */
+.fold-box + button {
+  align-self: flex-start;
+}
+.fold-box.shut {
+  max-height: 6.2em;
+  overflow: hidden;
+}
+.fold-box.over {
+  mask-image: linear-gradient(#000 70%, transparent);
+}

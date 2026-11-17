@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // Small components whose markup or behavior repeats: IconButton, Dialog, ConfirmDialog, Confirm, Tabs, Switch, Empty,
-// Stat, Boundary. Everything else is a class in ui.css (banner, badge, dot, card, table, spin).
+// Stat, Boundary, Fold, TicketChip, Message. Everything else is a class in ui.css (banner, badge, dot, card, table, spin).
 import {
   Component,
   useLayoutEffect,
@@ -12,8 +12,10 @@ import {
   type ReactNode,
 } from 'react'
 
+import { FACTORY_LOOK } from '../../client/look.ts'
 import { msg } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import type { FactoryState } from '../../protocol.ts'
 import { letter } from '../keys.ts'
 import { Icon, type IconName } from './icons.tsx'
 
@@ -390,3 +392,87 @@ export const Stat = ({
     <span className="add">+{add}</span> <span className="del">−{del}</span>
   </span>
 )
+
+// Content taller than its cap shows the cap and a more/less toggle; shorter, as it is.
+export function Fold({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const [open, setOpen] = useState(false),
+    [over, setOver] = useState(false)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el && !open) setOver(el.scrollHeight > el.clientHeight + 1)
+  })
+  return (
+    <>
+      <div
+        ref={box}
+        className={`fold-box${open ? '' : ' shut'}${over && !open ? ' over' : ''}`}
+      >
+        {children}
+      </div>
+      {(over || open) && (
+        <button
+          type="button"
+          className="link small"
+          onClick={() => setOpen(!open)}
+        >
+          {t(open ? 'lane.less' : 'lane.more')}
+        </button>
+      )}
+    </>
+  )
+}
+
+// A ticket by its key: its factory state when known (a dot coloured by FACTORY_LOOK, the state's word unless bare),
+// its title on hover; open: opens it.
+export const TicketChip = ({
+  k,
+  state,
+  title,
+  bare,
+  open,
+}: {
+  k: string
+  state?: FactoryState
+  title?: string
+  bare?: boolean
+  open?: () => void
+}) => (
+  <button
+    type="button"
+    className="tk-chip"
+    data-ticket={k}
+    title={title ? `${k}: ${title}` : k}
+    disabled={!open}
+    onClick={open}
+  >
+    {state && <i className={FACTORY_LOOK[state].role} />}
+    {k}
+    {state && !bare && <span>{t(`factory.state.${state}`)}</span>}
+  </button>
+)
+
+// One message in a feed, as a messenger shows it: a mark (avatar) column, a head line, the body; no head: it goes on
+// from the one above (same author, moments later). acts: shown on hover, over its top right.
+export function Message({
+  mark,
+  head,
+  acts,
+  className = '',
+  children,
+  ...rest
+}: { mark?: ReactNode; head?: ReactNode; acts?: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={`msg${head ? '' : ' cont'} ${className}`}
+      {...rest}
+    >
+      <div className="msg-mark">{head && mark}</div>
+      <div className="msg-main">
+        {head && <div className="msg-head">{head}</div>}
+        {children}
+      </div>
+      {acts && <div className="msg-acts">{acts}</div>}
+    </div>
+  )
+}

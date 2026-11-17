@@ -2,14 +2,13 @@
 // changes; a board post tagging the human while its board is closed; a push tapped on a paired device opens Needs you.
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
-import { toastable } from '../../client/board.ts'
+import { toastable, who as whoOf } from '../../client/board.ts'
 import { factoryCounts } from '../../client/lane.ts'
 import { notifyAct, state } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
 import { buildingIn, feed, onViewEnd } from '../../client/views.ts'
 import { t } from '../../i18n/index.ts'
 import type { ProjectId } from '../../protocol.ts'
-import { authorName } from '../board.tsx'
 import type { FactoryCounts } from '../factory.tsx'
 import { links } from '../markdown.tsx'
 import type { Client, Overlay } from '../modals.tsx'
@@ -76,7 +75,7 @@ export function useWatch({
       if (u.type !== 'post' || !toastable(u, !!u.new)) return
       const o = ov.current
       if (o?.k === 'board' && o.host === u.host && o.project === u.project) return
-      const who = authorName(u),
+      const who = whoOf(u.author),
         project =
           state.hosts.find((h) => h.name === u.host)?.projects.find((p) => p.id === u.project)?.name ?? u.project
       const text = u.text.split('\n')[0]!.slice(0, 120)

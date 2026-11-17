@@ -40,6 +40,7 @@ import { Markdown } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
+import { Fold } from './ui/ui.tsx'
 
 type Act = (
   method: 'factory.resolve' | 'factory.answer' | 'factory.dispute' | 'factory.accept',
@@ -161,7 +162,6 @@ const Mark = ({ pass }: { pass?: boolean }) => {
 }
 
 export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
-  const [more, setMore] = useState(false)
   return (
     <div
       className="ecard tick"
@@ -180,17 +180,9 @@ export function TaskCard({ task, item }: { task: Task; item?: FactoryItem }) {
       <div className="eb">
         <h3>{task.title}</h3>
         {task.body && (
-          <div className={more ? '' : 'fold'}>
+          <Fold>
             <Markdown text={task.body} />
-          </div>
-        )}
-        {task.body && (
-          <button
-            className="link small"
-            onClick={() => setMore(!more)}
-          >
-            {t(more ? 'lane.less' : 'lane.more')}
-          </button>
+          </Fold>
         )}
         {task.criteria.length > 0 && (
           <ul className="crit">

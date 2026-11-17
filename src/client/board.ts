@@ -1,6 +1,9 @@
-// The project board as both frontends show it: order, filters, live updates. Rendering is theirs.
-import type { Post, PostId, ProjectId } from '../protocol.ts'
+// The project board as both frontends show it: order, filters, threads, what a post is, live updates. Rendering is
+// theirs.
+import { t } from '../i18n/index.ts'
+import type { FactoryNote, Post, PostAuthor, PostId, ProjectId, Session } from '../protocol.ts'
 import { ANSI } from './store.ts'
+import { disputeCallOf, factoryOf, verdictCallOf } from './tools.ts'
 import type { Client } from './types.ts'
 
 export type BoardFilter = { k: 'all' } | { k: 'you' } | { k: 'ticket'; key: string } | { k: 'hidden' }
@@ -11,6 +14,17 @@ export const tagsYou = (p: Post) => p.tags.some((t) => t.kind === 'human')
 export const toastable = (p: Post, fresh: boolean) => fresh && !p.hidden && tagsYou(p)
 // An agent's text as a terminal shows it: no escape sequences, control characters as spaces, line breaks kept.
 export const termText = (s: string) => s.replace(ANSI, '').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, ' ')
+// A post as a terminal may show it: termText on its text, its author's title and every string of its call.
+export const termPost = (p: Post): Post => ({
+  ...p,
+  text: termText(p.text),
+  ...(p.author.kind === 'chat' && { author: { ...p.author, title: termText(p.author.title) } }),
+  ...(p.call && { call: { method: p.call.method, args: termIn(p.call.args) } }),
+})
+const termIn = (o: object): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(o).map(([k, x]) => [k, termDeep(x)]))
+const termDeep = (v: unknown): unknown =>
+  typeof v === 'string' ? termText(v) : Array.isArray(v) ? v.map(termDeep) : v && typeof v === 'object' ? termIn(v) : v
 const passes = (p: Post, f: BoardFilter) =>
   f.k === 'hidden'
     ? p.hidden
@@ -19,14 +33,17 @@ const passes = (p: Post, f: BoardFilter) =>
 
 // Oldest first, as a chat; a reply right under its post (one level: a reply to a reply sits under the same top post),
 // in its own time order. A reply whose post is filtered out or not loaded stands alone, as a top post.
-export function boardRows(posts: readonly Post[], f: BoardFilter): BoardRow[] {
-  const shown = posts.filter((p) => passes(p, f)).toSorted((a, b) => a.ts - b.ts)
-  const byId = new Map(posts.map((p) => [p.id, p]))
-  const topOf = (p: Post): PostId => {
+// The top post of p's thread among those loaded.
+const topIn =
+  (byId: ReadonlyMap<PostId, Post>) =>
+  (p: Post): PostId => {
     let x = p
     for (let i = 0; x.parent && byId.has(x.parent) && i < 50; i++) x = byId.get(x.parent)!
     return x.id
   }
+export function boardRows(posts: readonly Post[], f: BoardFilter): BoardRow[] {
+  const shown = posts.filter((p) => passes(p, f)).toSorted((a, b) => a.ts - b.ts)
+  const topOf = topIn(new Map(posts.map((p) => [p.id, p])))
   const tops = new Set(shown.map((p) => p.id))
   const under = new Map<PostId, Post[]>()
   const rows: BoardRow[] = []
@@ -41,6 +58,83 @@ export function boardRows(posts: readonly Post[], f: BoardFilter): BoardRow[] {
     for (const r of under.get(p.id) ?? []) rows.push({ post: r, reply: true })
   }
   return rows
+}
+
+// A post with its replies (boardRows' reply rows), oldest first.
+export type Thread = { post: Post; replies: Post[] }
+export function threads(posts: readonly Post[], f: BoardFilter): Thread[] {
+  const out: Thread[] = []
+  for (const r of boardRows(posts, f))
+    if (r.reply && out.length) out.at(-1)!.replies.push(r.post)
+    else out.push({ post: r.post, replies: [] })
+  return out
+}
+// The whole thread of the post id (it heads it or replies in it), whatever the filter, hidden posts too.
+export function threadOf(posts: readonly Post[], id: PostId): Thread | undefined {
+  const byId = new Map(posts.map((p) => [p.id, p])),
+    topOf = topIn(byId),
+    at = byId.get(id)
+  if (!at) return undefined
+  const top = topOf(at)
+  return {
+    post: byId.get(top)!,
+    replies: posts.filter((p) => p.id !== top && topOf(p) === top).toSorted((a, b) => a.ts - b.ts),
+  }
+}
+// A thread's replies shown under its post; the rest behind "N more".
+export const REPLIES_SHOWN = 2
+
+// Who wrote a post: the human, the factory, or the chat by its title now (as it was, once the chat is gone).
+export const who = (a: PostAuthor, sessions: readonly Pick<Session, 'id' | 'title'>[] = []) =>
+  a.kind === 'human'
+    ? t('board.me')
+    : a.kind === 'factory'
+      ? t('board.factory')
+      : sessions.find((s) => s.id === a.id)?.title || a.title || a.id
+
+// Within this of the one before, by the same author, a post goes on without its head.
+const GROUP_MS = 5 * 60_000
+const authorKey = (a: PostAuthor) => (a.kind === 'chat' ? a.id : a.kind)
+export const groupHead = (prev: Post | undefined, p: Post) =>
+  !prev || authorKey(prev.author) !== authorKey(p.author) || p.ts - prev.ts > GROUP_MS
+
+// What a post is, as both frontends draw it. call: a line chat's factory_* call (verdict and dispute as their cards,
+// any other as its fields); note: a factory message, its body (the prefix gone) folded under one line, a reminder
+// quiet (no body); text: anything else.
+export type PostView =
+  | {
+      kind: 'call'
+      method: string
+      verdict?: NonNullable<ReturnType<typeof verdictCallOf>>
+      dispute?: NonNullable<ReturnType<typeof disputeCallOf>>
+      fields: [string, string][]
+    }
+  | { kind: 'note'; note: FactoryNote; summary: string; body: string; quiet: boolean }
+  | { kind: 'text'; text: string }
+// factory.dispute_open is the factory_dispute tool's method.
+const toolName = (method: string) => `duckdock.${method.replace('.', '_').replace(/_open$/, '')}`
+export function postView(p: Post): PostView {
+  if (p.call) {
+    const name = toolName(p.call.method),
+      verdict = verdictCallOf(name, p.call.args),
+      dispute = disputeCallOf(name, p.call.args)
+    return {
+      kind: 'call',
+      method: p.call.method,
+      ...(verdict && { verdict }),
+      ...(dispute && { dispute }),
+      fields: Object.entries(p.call.args).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]),
+    }
+  }
+  if (p.note)
+    return {
+      kind: 'note',
+      note: p.note,
+      summary: t(`board.note.${p.note}`),
+      body: factoryOf(p.text)?.text ?? p.text,
+      quiet: p.note === 'remind',
+    }
+  return { kind: 'text', text: p.text }
 }
 
 // The ticket keys a page of posts tags, for the filter chips: most tagged first.

@@ -1,22 +1,15 @@
 import { type KeyEvent } from '@opentui/core'
 import { useEffect, useRef, useState } from 'react'
 
-import { merged, onPost, termText, toastable, withPost } from '../../client/board.ts'
+import { merged, onPost, termPost, toastable, who, withPost } from '../../client/board.ts'
 import { notifyAct } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Post, ProjectId } from '../../protocol.ts'
-import { boardOf, filterOf, nextFilter, sessionsOf, who, type BoardPop } from '../items/board.ts'
+import { boardOf, filterOf, nextFilter, sessionsOf, threadDoc, type BoardPop } from '../items/board.ts'
 import { type Item } from '../items/pop.ts'
 import { findProject, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
-
-// A post as the terminal may show it: an agent's text and title stripped of escape sequences.
-const safe = (p: Post): Post => ({
-  ...p,
-  text: termText(p.text),
-  ...(p.author.kind === 'chat' && { author: { ...p.author, title: termText(p.author.title) } }),
-})
 
 type BoardModel = Pick<Nav, 'pop' | 'popRef' | 'setPop'> & { call: Client['call']; client: Client }
 
@@ -36,12 +29,12 @@ export function useBoard(m: BoardModel) {
     const seen = () => void run(call(host, 'board.seen', { project }))
     void run(
       call(host, 'board.list', { project }).then((ps) =>
-        setPage((x) => ({ at: at!, posts: merged(ps.map(safe), mine(x)) })),
+        setPage((x) => ({ at: at!, posts: merged(ps.map(termPost), mine(x)) })),
       ),
     )
     seen()
     return onPost(client, host, project, (p, fresh) => {
-      setPage((x) => ({ at: at!, posts: withPost(mine(x), safe(p)) }))
+      setPage((x) => ({ at: at!, posts: withPost(mine(x), termPost(p)) }))
       if (toastable(p, fresh)) seen()
     })
   }, [at])
@@ -50,7 +43,7 @@ export function useBoard(m: BoardModel) {
       client.on((u) => {
         if (u.type !== 'post') return
         const { type: _, host: h, new: fresh, ...raw } = u
-        const p = safe(raw),
+        const p = termPost(raw),
           b = boardOf(popRef.current)
         if (!toastable(p, !!fresh) || (b?.host === h && b.project === p.project)) return
         const name = findProject(h, p.project)?.name ?? p.project
@@ -65,13 +58,13 @@ export function useBoard(m: BoardModel) {
   )
   const openBoard = (host: string, project: ProjectId) =>
     setPop({ k: 'menu', kind: 'board', q: '', idx: 0, host, project })
-  // →: the whole post, over the board.
-  const view = (p: Post) =>
+  // →: the whole post, with its replies when it heads its thread, over the board.
+  const view = ([p, ...replies]: Post[]) =>
     setPop((m) => ({
       k: 'choose',
-      title: who(p.author, sessionsOf(host ?? '')),
-      text: new Date(p.ts).toLocaleString(),
-      doc: p.text,
+      title: who(p!.author, sessionsOf(host ?? '')),
+      text: new Date(p!.ts).toLocaleString(),
+      doc: threadDoc([p!, ...replies], sessionsOf(host ?? '')),
       opts: {},
       at: Date.now(),
       hint: `↑↓ ${t('factory.scroll')}  esc`,

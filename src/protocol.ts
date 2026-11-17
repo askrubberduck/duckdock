@@ -810,7 +810,14 @@ export interface Post {
   hidden: boolean // the human's: a hidden post wakes nobody and board.read leaves it out
   woke: SessionId[] // the chats it woke so far, oldest first
   stopped: boolean // it tagged a chat past BOARD_DEPTH: it woke nobody
+  // A line chat's factory_* call (BOARD_TOOLS): its method and arguments, string leaves redacted; text keeps toolPost's.
+  call?: { method: string; args: Record<string, unknown> }
+  note?: FactoryNote // a factory post's: what the message to its chat is
 }
+// task: a builder's task; review: a reviewer's brief; ask: a matter put to a role or the product; remind: no answer
+// yet; answer: an answer or a dispute's outcome; rework: back to work (not done, review failed, not accepted);
+// check: the project's check failed; notice: anything else (tracker writes, an outage).
+export type FactoryNote = 'task' | 'review' | 'ask' | 'remind' | 'answer' | 'rework' | 'check' | 'notice'
 export const BOARD_DEPTH = 3,
   BOARD_WAKES = 10, // wakes of one chat per BOARD_WINDOW_MS
   BOARD_WINDOW_MS = 10 * 60_000,

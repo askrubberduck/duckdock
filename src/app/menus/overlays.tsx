@@ -156,6 +156,7 @@ export const boards = (
           project={overlay.project}
           at={overlay.at}
           close={() => setOverlay(null)}
+          openTicket={(item) => setOverlay({ k: 'work', item })}
         />
       </Boundary>
     )}

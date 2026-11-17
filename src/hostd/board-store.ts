@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 
 import { asProjectId, asSessionId } from '../ids.ts'
-import type { Post, PostAuthor, PostId, PostTag, ProjectId, SessionId } from '../protocol.ts'
+import type { FactoryNote, Post, PostAuthor, PostId, PostTag, ProjectId, SessionId } from '../protocol.ts'
 import { table } from './schema.ts'
 
 type PostRow = {
@@ -16,10 +16,13 @@ type PostRow = {
   woke: string
   stopped: number
   ts: number
+  call: string
+  note: string
 }
 type TagRow = { post: string; kind: PostTag['kind']; ref: string }
 
-const POST_COLS = 'p.id, p.project, p.author, p.parent, p.text, p.depth, p.hidden, p.woke, p.stopped, p.ts'
+const POST_COLS =
+  'p.id, p.project, p.author, p.parent, p.text, p.depth, p.hidden, p.woke, p.stopped, p.ts, p.call, p.note'
 // The human's read cursor of a project's board, in board_seen beside the chats'.
 const humanKey = (project: string) => `human:${project}`
 
@@ -40,7 +43,9 @@ export function createBoardStore(raw: Database) {
       hidden INTEGER NOT NULL DEFAULT 0,
       woke TEXT NOT NULL DEFAULT '[]',
       stopped INTEGER NOT NULL DEFAULT 0,
-      ts INTEGER NOT NULL
+      ts INTEGER NOT NULL,
+      call TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT ''
     )
   `,
   )
@@ -83,6 +88,8 @@ export function createBoardStore(raw: Database) {
     hidden: !!r.hidden,
     woke: (JSON.parse(r.woke) as string[]).map(asSessionId),
     stopped: !!r.stopped,
+    ...(r.call && { call: JSON.parse(r.call) as NonNullable<Post['call']> }),
+    ...(r.note && { note: r.note as FactoryNote }),
   })
   // A post's ts is unique in its project and grows: a cursor at one ts never skips a post written in the same ms.
   const nextTs = (project: string) =>
@@ -98,7 +105,7 @@ export function createBoardStore(raw: Database) {
       raw.transaction(() => {
         raw
           .query(
-            'INSERT INTO posts (id, project, author, by_chat, parent, text, depth, ts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO posts (id, project, author, by_chat, parent, text, depth, ts, call, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           )
           .run(
             id,
@@ -109,6 +116,8 @@ export function createBoardStore(raw: Database) {
             p.text,
             p.depth,
             nextTs(p.project),
+            p.call ? JSON.stringify(p.call) : '',
+            p.note ?? '',
           )
         for (const t of p.tags)
           raw.query('INSERT INTO post_tags (post, kind, ref) VALUES (?, ?, ?)').run(id, t.kind, 'ref' in t ? t.ref : '')

@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { LinkHost, Markdown, queueHighlight } from './markdown.tsx'
+import { LinkHost, Markdown, queueHighlight, TicketRefs } from './markdown.tsx'
 
 const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }))
 
@@ -141,4 +141,21 @@ test('highlights queue one per task, in order, a failed one not stopping the res
   expect(ran).toEqual([0])
   for (let i = 0; i < 10 && ran.length < 4; i++) await new Promise((r) => setTimeout(r, 1))
   expect(ran).toEqual([0, 1, 2, 3])
+})
+
+test("ticket keys: a known one (#KEY too) becomes the provider's chip; an unknown one, code, and no provider stay text", () => {
+  const chip = (k: string) => k === 'DD-1' && createElement('b', null, k)
+  const h = renderToStaticMarkup(
+    createElement(
+      TicketRefs.Provider,
+      { value: chip },
+      createElement(Markdown, { text: 'see #DD-1, DD-1 and X-2 `DD-1`' }),
+    ),
+  )
+  expect(h).toContain('see <span><b>DD-1</b></span>, <span><b>DD-1</b></span> and X-2 <code>DD-1</code>')
+  expect(html('see DD-1')).toContain('see DD-1')
+  const link = renderToStaticMarkup(
+    createElement(TicketRefs.Provider, { value: chip }, createElement(Markdown, { text: '[DD-1](https://x.dev)' })),
+  )
+  expect(link).not.toContain('<b>') // no button inside a link
 })
