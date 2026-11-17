@@ -4,7 +4,7 @@
 // (main.tsx laneAnswer).
 import { useState, type ReactNode } from 'react'
 
-import { PIP_BOLD, PIP_GLYPH, PIP_ROLE } from '../client/lane.ts'
+import { PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, needText } from '../client/ticket-lane.ts'
@@ -154,7 +154,7 @@ const cardText = (c: Card): [ReactNode, string] => {
       ]
     }
     case 'reviewing':
-      return [<span fg={C.dim}>◐</span>, t('lane.card.reviewing', { round: c.round, done: c.seat, n: c.seats })]
+      return [<span fg={C.dim}>◐</span>, `${t('lane.card.reviewers')} ${roundLine(c)}`]
     default:
       return [<span fg={C.ok}>✓</span>, t(`lane.card.${c.k}`)]
   }

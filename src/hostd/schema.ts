@@ -25,3 +25,5 @@ export function table(db: Database, sql: string) {
     db.run('DETACH table_want')
   }
 }
+// An SQL IN list from a constant (a state set, a note set): never from input.
+export const sqlIn = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(', ')

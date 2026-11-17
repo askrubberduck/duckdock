@@ -14,9 +14,10 @@ import {
   type FactoryState,
   type FactoryWhy,
 } from '../protocol.ts'
-import { factoryItem, item as pageItem, log, tk, view } from './lane-fixture.ts'
+import { factoryItem, item as pageItem, log, logRow, tk, view } from './lane-fixture.ts'
 import {
   acceptable,
+  roundLine,
   backlogOf,
   blockersOf,
   byText,
@@ -731,4 +732,22 @@ test('a claimed refusal names the host that holds the key', () => {
     t('factory.claimed', { key: 'ENG-1', host: 'm2' }),
   )
   expect(refusalText('ENG-1', new HostError('hub', 'no hub'))).toBe('no hub')
+})
+
+test("the ticket page's reviewers station: the round under way on the current one, never on a failed earlier one", () => {
+  const r2 = [...log, logRow(2, 95, 'working', 'claimed'), logRow(2, 96, 'claimed', 'reviewing')]
+  const round = { round: 2, seat: 1, seats: 2 }
+  const i = pageItem({ state: 'reviewing', asking: null, run: 2, review: round, verdict: undefined })
+  const revs = railOf(card, i, r2).filter((s) => s.kind === 'reviewers' && s.run === 2)
+  expect(revs.map((s) => [s.mark, s.round])).toEqual([
+    ['x', undefined], // round 1's, failed: keeps its own
+    ['c', round],
+  ])
+  expect(roundLine(round)).toBe(t('lane.roundProgress', { round: 2, done: 1, n: 2 }))
+  // the broadcast ahead of its log row: the last station is the failed one, and it stays as it was
+  expect(
+    railOf(card, i, log)
+      .filter((s) => s.kind === 'reviewers' && s.run === 2)
+      .map((s) => s.round),
+  ).toEqual([undefined])
 })

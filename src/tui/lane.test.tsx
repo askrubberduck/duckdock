@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 
+import { roundLine } from '../client/lane.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryReview } from '../protocol.ts'
 import { CardLine } from './lane.tsx'
@@ -82,7 +83,7 @@ test('the round under way: one line, how many reviewers passed, no time', async 
   )
   await s.renderOnce()
   expect(s.captureCharFrame().split('\n')[0]!.trimEnd()).toBe(
-    `◐ ${t('lane.card.reviewing', { round: 2, done: 1, n: 2 })}`,
+    `◐ ${`${t('lane.card.reviewers')} ${roundLine({ round: 2, seat: 1, seats: 2 })}`}`,
   )
   s.renderer.destroy()
 })
