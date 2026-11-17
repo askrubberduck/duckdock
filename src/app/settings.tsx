@@ -1,12 +1,12 @@
 /** @jsxImportSource react */
 // Settings screen (⌘,): full screen. On the left search and pages in groups: personal (this browser, every host),
 // agents & environment (per host till their app layer lands: a host picker in the head; picking one never switches the
-// app's current host), repositories (one row per repo across hosts, sidebar.ts's groups), hosts (one page each:
-// connection and advanced) and more. Atomic values (segments, radios, one-line fields on blur/Enter) save at once with a
-// small saved/failed mark; composite edits (env tables, scripts, local overrides) collect in a draft
-// with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from the loaded copy to the edited
-// one; hostd validates and its error shows inline. App prefs live in this browser only, except the loadout (models.tsx);
-// groups and pins are serve's state.db's (shared.ts).
+// app's current host), repositories (one row per repo across hosts, sidebar.ts's groups; the open one's row lists
+// its sub-pages, SUBS, under it), hosts (one page each: connection and advanced) and more. Atomic values (segments,
+// radios, one-line fields on blur/Enter) save at once with a small saved/failed mark; composite edits (env tables,
+// scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
+// the loaded copy to the edited one; hostd validates and its error shows inline. App prefs live in this browser only,
+// except the loadout (models.tsx); groups and pins are serve's state.db's (shared.ts).
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
 import type { Installable } from '../client/install.ts'
@@ -21,20 +21,20 @@ import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
 import { lab, Loadout } from './models.tsx'
 import { navGroups, prefs } from './prefs.ts'
+import { AccountPage, type TicketsApi } from './settings-account.tsx'
 import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostWarning } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
 import { Ctx, Sec, type WsClient } from './settings-kit.tsx'
-import { ProjectPage } from './settings-project.tsx'
-import { type TicketsApi, TrackersPage } from './settings-trackers.tsx'
+import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import type { MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
-const PERSONAL = ['general', 'appearance', 'notifications', 'editor', 'trackers'] as const
+const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
 const DOCK = ['agents', 'models', 'env', 'mcp', 'factory', 'git'] as const
 const MORE = ['hub', 'devices'] as const
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
@@ -48,7 +48,7 @@ const shown = (ks: readonly PageK[]) =>
     isRemote ? REMOTE_PAGES.includes(k) : (k !== 'devices' || lab('remote')) && (k !== 'factory' || lab('factory')),
   )
 // The deep-link vocabulary main.tsx uses: a page, a host's, or a project's ("host/projectId", its repo's page on that
-// host).
+// host; sec: the sub-page holding that section, else Git).
 export type SettingsTab = PageK | 'host' | 'project'
 // The repositories: the sidebar's project groups, in its order; a project without an origin is its host's own.
 const repoRows = () => navGroups(state.hosts)
@@ -62,7 +62,7 @@ const ICON = {
   notifications: 'bell',
   models: 'listChecks',
   editor: 'pencil',
-  trackers: 'plug',
+  account: 'plug',
   hub: 'layers',
   devices: 'phone',
   agents: 'terminal',
@@ -111,8 +111,10 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
   ],
   models: () => [t('loadout.title'), 'model loadout slot effort fast', t('models.effort'), t('models.fast')],
   editor: () => [t('settings.app.openWith'), t('settings.app.customCommand'), 'vs code zed'],
-  trackers: () => [
-    'linear jira atlassian ticket issue token api key agents mcp relay sync repo repository project team filter',
+  account: () => [
+    'github gh login linear jira atlassian ticket issue token api key',
+    'agents mcp relay sync repo repository project team filter',
+    t('account.manage'),
     t('trackers.test'),
     t('trackers.agents'),
     t('trackers.repos'),
@@ -180,7 +182,36 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('settings.hosts.remove'),
   ],
 }
-type Page = { k: PageK } | { k: 'repo'; key: string; id: Project['id'] } | { k: 'host' }
+// A repo's sub-pages' search terms beyond their titles.
+const SUB_TERMS: Record<Sub, () => string[]> = {
+  git: () => [t('settings.project.branchPrefix'), t('settings.project.autoArchive'), 'branch prefix archive merge'],
+  env: () => [t('settings.sec.variables'), 'variables env secret'],
+  scripts: () => [
+    t('settings.project.setup'),
+    t('settings.project.teardown'),
+    t('settings.project.runMode'),
+    t('settings.project.runScripts'),
+    'settings.toml conductor setup teardown run',
+  ],
+  actions: () => [t('settings.project.prompt'), 'prompt instructions'],
+  factory: () => ['line wip limits classes roles'],
+  hosts: () => [
+    t('settings.sec.trust'),
+    t('settings.project.file'),
+    t('settings.project.workspaces'),
+    t('side.removeProject'),
+    'trust path settings.toml remove',
+  ],
+  misc: () => [
+    t('settings.project.files'),
+    t('settings.plan'),
+    t('settings.style'),
+    t('settings.sec.views'),
+    t('settings.project.effective'),
+    'files copy gitignored views plan style',
+  ],
+}
+type Page = { k: PageK } | { k: 'repo'; key: string; id: Project['id']; sub: Sub } | { k: 'host' }
 
 export function Settings({
   client,
@@ -215,7 +246,9 @@ export function Settings({
     if (isRemote && !REMOTE_PAGES.includes(init.tab as PageK)) return { k: 'general' }
     if (init.tab !== 'project') return { k: init.tab }
     const g = repoRows().find((x) => x.on.some((o) => key(o.h.name, o.p.id) === pk))
-    return g ? { k: 'repo', key: g.key, id: g.on.find((o) => key(o.h.name, o.p.id) === pk)!.p.id } : { k: 'general' }
+    return g
+      ? { k: 'repo', key: g.key, id: g.on.find((o) => key(o.h.name, o.p.id) === pk)!.p.id, sub: subOf(init.sec) }
+      : { k: 'general' }
   })
   // The project the host's Factory page opens on: a deep link's, or the project page's that opened it.
   const [facPick, setFacPick] = useState(() =>
@@ -231,8 +264,11 @@ export function Settings({
   const search = useRef<HTMLInputElement>(null)
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go())
   const pickAgent = (a: AgentKind | 'gh' | 'typesafe') => a !== agent && guard(() => setAgent(a)) // the draft is the open agent's
-  const go = (to: Page, toHost = host, a?: AgentKind) => {
+  const go = (to: Page, toHost = host, a?: AgentKind | 'gh') => {
     if (JSON.stringify(to) === JSON.stringify(page) && toHost === host) return a && pickAgent(a)
+    // another sub-page of the same copy: its draft is one for all of them, kept
+    if (to.k === 'repo' && page.k === 'repo' && to.key === page.key && to.id === page.id && toHost === host)
+      return (setLeaving(null), setPage(to))
     guard(() => {
       setPage(to)
       setHost(toHost)
@@ -272,18 +308,21 @@ export function Settings({
   const repos = isRemote ? [] : repoRows()
   const repo = page.k === 'repo' ? repos.find((g) => g.key === page.key) : undefined
   const proj = page.k === 'repo' ? repo?.on.find((o) => o.h.name === host && o.p.id === page.id)?.p : undefined
-  const cur = state.hosts.some((x) => x.name === prefs().host) ? prefs().host : 'local' // the app's, as main.tsx's
+  const cur = state.hosts.find((x) => x.name === prefs().host)?.name ?? 'local' // the app's, as main.tsx's
   const perHost = page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
   const hostPage = page.k === 'repo' || page.k === 'host' || perHost
   const gone = hostPage && (!h || (page.k === 'repo' && !proj) || (page.k === 'factory' && !lab('factory')))
   useEffect(() => void (gone && dirty && notify(t('settings.lost'), 'error')), [gone]) // its page unmounted with the draft
-  // A repo's page opens on its copy on the screen's host, else on its first host's.
+  // A repo's page opens on its copy on the screen's host, else on its first host's, on its Git sub-page.
   const toRepo = (g: Group) => {
     const o = g.on.find((x) => x.h.name === host) ?? g.on[0]!
-    return [{ k: 'repo', key: g.key, id: o.p.id } as Page, o.h.name] as const
+    return [{ k: 'repo', key: g.key, id: o.p.id, sub: 'git' } as Page, o.h.name] as const
   }
+  const subs = (Object.keys(SUBS) as Sub[]).filter((x) => x !== 'factory' || lab('factory'))
   // Every page, a per-host one of every host, for search; a pick switches the host.
-  const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string }[] = [
+  // only: matched on its terms alone, not its path (a repo's sub-page: its repo's name and its title match the copy's
+  // own entry, once).
+  const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string; only?: boolean }[] = [
     ...shown([...PERSONAL, ...DOCK, ...MORE])
       .filter((k) => !PER_HOST.includes(k))
       .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
@@ -311,24 +350,28 @@ export function Settings({
       },
     ]),
     ...repos.flatMap((g) =>
-      g.on.map((o) => ({
-        page: { k: 'repo', key: g.key, id: o.p.id } as Page,
-        host: o.h.name,
-        path: originOf(g) ? `${repoName(g)} · ${copyName(g, o)}` : repoName(g),
-        terms: [
-          t('settings.sec.trust'),
-          t('settings.project.file'),
-          t('settings.sec.scripts'),
-          t('settings.sec.variables'),
-          ...(lab('factory') ? [t('settings.sec.factory'), 'factory line wip limits'] : []),
-          t('settings.page.advanced'),
-          'settings.toml conductor setup teardown env',
-        ].join(' '),
-      })),
+      g.on.flatMap((o) => {
+        const copy = originOf(g) ? ` · ${copyName(g, o)}` : ''
+        return [
+          {
+            page: { k: 'repo', key: g.key, id: o.p.id, sub: 'git' } as Page,
+            host: o.h.name,
+            path: `${repoName(g)}${copy}`,
+            terms: '',
+          },
+          ...subs.map((sub) => ({
+            page: { k: 'repo', key: g.key, id: o.p.id, sub } as Page,
+            host: o.h.name,
+            path: `${repoName(g)} › ${t(`settings.repo.${sub}`)}${copy}`,
+            terms: SUB_TERMS[sub]().join(' '),
+            only: true,
+          })),
+        ]
+      }),
     ),
   ]
   const ql = q.trim().toLowerCase()
-  const found = ql ? all.filter((x) => `${x.path} ${x.terms}`.toLowerCase().includes(ql)) : []
+  const found = ql ? all.filter((x) => (x.only ? x.terms : `${x.path} ${x.terms}`).toLowerCase().includes(ql)) : []
   const pick = (x: (typeof all)[number]) => (go(x.page, x.host, x.agent), setQ(''))
   const navBtn = (
     key: string,
@@ -386,7 +429,7 @@ export function Settings({
       repo
       && proj && (
         <>
-          <span className="mono">{repoName(repo)}</span>{' '}
+          <span className="mono">{repoName(repo)}</span> › {t(`settings.repo.${page.sub}`)}{' '}
           <span className="scope">
             · {proj.path} · {t('settings.on', { host })}
           </span>
@@ -462,7 +505,7 @@ export function Settings({
             {group(t('settings.group.personal'), PERSONAL)}
             {group(t('settings.group.dock'), DOCK)}
             {!!repos.length && <div className="nav-group">{t('settings.group.repos')}</div>}
-            {repos.map((g) =>
+            {repos.flatMap((g) => [
               navBtn(
                 `r/${g.key}`,
                 page.k === 'repo' && page.key === g.key,
@@ -481,7 +524,20 @@ export function Settings({
                   ))}
                 </>,
               ),
-            )}
+              ...(page.k === 'repo' && page.key === g.key
+                ? subs.map((x) =>
+                    navBtn(
+                      `s/${x}`,
+                      page.sub === x,
+                      { ...page, sub: x },
+                      host,
+                      null,
+                      t(`settings.repo.${x}`),
+                      ' nav-sub',
+                    ),
+                  )
+                : []),
+            ])}
             {!isRemote && <div className="nav-group">{t('settings.group.hosts')}</div>}
             {(isRemote ? [] : state.hosts).map((x) =>
               navBtn(
@@ -541,7 +597,9 @@ export function Settings({
                   <Tab
                     key={key(o.h.name, o.p.id)}
                     on={o.h.name === host && o.p.id === proj?.id}
-                    onClick={() => go({ k: 'repo', key: repo.key, id: o.p.id }, o.h.name)}
+                    onClick={() =>
+                      go({ k: 'repo', key: repo.key, id: o.p.id, sub: page.k === 'repo' ? page.sub : 'git' }, o.h.name)
+                    }
                   >
                     {copyName(repo, o)}
                   </Tab>
@@ -568,7 +626,14 @@ export function Settings({
             {page.k === 'notifications' && <NotificationsPage push={isRemote ? client.push : undefined} />}
             {page.k === 'appearance' && <AppearancePage />}
             {page.k === 'editor' && <EditorPage />}
-            {page.k === 'trackers' && <TrackersPage api={tickets} />}
+            {page.k === 'account' && (
+              <AccountPage
+                api={tickets}
+                client={client}
+                host={cur}
+                toGh={() => go({ k: 'agents' }, cur, 'gh')}
+              />
+            )}
             {page.k === 'hub' && (
               <HubPage
                 api={client.hub}
@@ -675,6 +740,7 @@ export function Settings({
                   )}
                   {page.k === 'repo' && proj && (
                     <ProjectPage
+                      sub={page.sub}
                       client={client}
                       host={host}
                       p={proj}
@@ -682,6 +748,7 @@ export function Settings({
                       removed={() => setPage({ k: 'general' })}
                       toEnv={() => go({ k: 'env' })}
                       toFactory={() => (setFacPick(proj.id), go({ k: 'factory' }))}
+                      toMisc={() => go({ ...page, sub: 'misc' })}
                     />
                   )}
                 </fieldset>

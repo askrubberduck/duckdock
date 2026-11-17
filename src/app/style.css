@@ -2754,6 +2754,10 @@ button.link.omitted {
 .settings-nav .nav-host {
   color: var(--fg);
 }
+/* the open repo's sub-pages, under its row */
+.settings-nav .nav-sub {
+  padding-left: var(--sp-6);
+}
 .settings-nav .pad {
   padding: var(--sp-1) var(--sp-2);
 }
@@ -2847,6 +2851,10 @@ button.link.omitted {
 }
 .settings .card.row > header > .hint {
   overflow-wrap: anywhere;
+}
+/* a long control (text, a form) goes under its title */
+.settings .card.row:has(> :is(textarea, .wide)) {
+  grid-template-columns: minmax(0, 1fr);
 }
 /* a field as a section row: label left, control right; a long one (text, a list) under its label */
 .settings .field {
