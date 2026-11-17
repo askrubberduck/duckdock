@@ -1,12 +1,12 @@
 import { type KeyEvent } from '@opentui/core'
 import { useEffect, useRef, useState } from 'react'
 
-import { merged, onPost, termText, toastable, withPost } from '../../client/board.ts'
+import { merged, onPost, termText, toastable, who, withPost } from '../../client/board.ts'
 import { notifyAct } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Post, ProjectId } from '../../protocol.ts'
-import { boardOf, filterOf, nextFilter, sessionsOf, who, type BoardPop } from '../items/board.ts'
+import { boardOf, filterOf, nextFilter, sessionsOf, threadDoc, type BoardPop } from '../items/board.ts'
 import { type Item } from '../items/pop.ts'
 import { findProject, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
@@ -65,13 +65,13 @@ export function useBoard(m: BoardModel) {
   )
   const openBoard = (host: string, project: ProjectId) =>
     setPop({ k: 'menu', kind: 'board', q: '', idx: 0, host, project })
-  // →: the whole post, over the board.
-  const view = (p: Post) =>
+  // →: the whole post, with its replies when it heads its thread, over the board.
+  const view = ([p, ...replies]: Post[]) =>
     setPop((m) => ({
       k: 'choose',
-      title: who(p.author, sessionsOf(host ?? '')),
-      text: new Date(p.ts).toLocaleString(),
-      doc: p.text,
+      title: who(p!.author, sessionsOf(host ?? '')),
+      text: new Date(p!.ts).toLocaleString(),
+      doc: threadDoc([p!, ...replies], sessionsOf(host ?? '')),
       opts: {},
       at: Date.now(),
       hint: `↑↓ ${t('factory.scroll')}  esc`,

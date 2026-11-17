@@ -33,7 +33,7 @@ test('complete: @ offers the project chats by id or title and inserts the id; # 
   expect(complete('@zz', 3, chats, [])).toBeNull()
 })
 
-test('the board: rows with a reply under its post, chips, the foot, hidden only under Hidden, the composer says', async () => {
+test('the board: threads, heads, filters, hidden only under Hidden, what a post is, the thread aside, the composer', async () => {
   state.hosts = [
     {
       name: 'local',
@@ -44,20 +44,29 @@ test('the board: rows with a reply under its post, chips, the foot, hidden only 
       ],
     },
   ] as never
+  const criteria = [{ id: 'c1', pass: true, evidence: 'ran it' }]
   const posts: Post[] = [
     boardPost('g', 1, { ...chat(s2, 'clean build'), hidden: true, text: 'ok' }),
     boardPost('a', 2, { ...chat(s1, 'router split'), tags: [{ kind: 'ticket', ref: 'DD-148' }] }),
     boardPost('b', 3, { ...chat(s2, 'clean build'), tags: [{ kind: 'chat', ref: s1 }], woke: [s1] }),
-    boardPost('c', 4, {
-      ...chat(s1, 'router split'),
-      parent: 'a',
-      tags: [{ kind: 'ticket', ref: 'DD-148' }],
-      woke: [s2],
-      depth: 1,
+    boardPost('c', 4, { ...chat(s1, 'router split'), parent: 'a', tags: [{ kind: 'ticket', ref: 'DD-148' }] }),
+    boardPost('d', 5, {
+      author: { kind: 'factory' },
+      tags: [
+        { kind: 'chat', ref: s1 },
+        { kind: 'ticket', ref: 'DD-150' },
+      ],
+      note: 'review',
+      text: 'duckdock factory: review the work',
     }),
-    boardPost('d', 5, { author: { kind: 'factory' }, tags: [{ kind: 'ticket', ref: 'DD-150' }] }),
     boardPost('e', 6, { ...chat(s1, 'router split'), tags: [{ kind: 'human' }] }),
     boardPost('f', 7, { stopped: true }),
+    boardPost('v', 8, {
+      ...chat(s1, 'router split'),
+      call: { method: 'factory.verdict', args: { criteria, notes: '' } },
+    }),
+    boardPost('r', 9, { author: { kind: 'factory' }, tags: [{ kind: 'chat', ref: s1 }], note: 'remind' }),
+    ...['x', 'y', 'z'].map((id, i) => boardPost(id, 10 + i, { parent: 'v' })),
   ]
   const calls: [string, unknown][] = []
   let push: (u: ClientUpdate) => void = () => {}
@@ -65,7 +74,8 @@ test('the board: rows with a reply under its post, chips, the foot, hidden only 
     call: async (_h: string, m: string, p: any) => {
       calls.push([m, p])
       if (m === 'board.list') return posts.toReversed()
-      if (m === 'board.say') return boardPost('n', 9, { text: p.text, parent: p.parent ?? null })
+      if (m === 'board.say') return boardPost('n', 20, { text: p.text, parent: p.parent ?? null })
+      if (m === 'factory.list') return { items: [{ key: 'DD-148', state: 'working', prompt: 'DD-148: split' }] }
       return {}
     },
     on: (fn: (u: ClientUpdate) => void) => ((push = fn), () => {}),
@@ -84,42 +94,58 @@ test('the board: rows with a reply under its post, chips, the foot, hidden only 
     })
   await settle()
   const els = () => all(el)
-  const shown = () =>
-    els()
-      .filter((e) => e.props['data-post'])
-      .map((e) => `${e.props['data-post']}${/ reply/.test(e.props.className) ? '>' : ''}`)
+  const shown = (scope?: ReactElement<any>) =>
+    all(scope ?? els().find((e) => e.props.className === 'bd-feed')!)
+      .map((e) => e.props['data-post'])
+      .filter(Boolean)
   const post = (id: string) => els().find((e) => e.props['data-post'] === id)!
   const text = (e: ReactElement<any>) =>
     all(e)
       .flatMap((x) => [x.props.children].flat())
       .filter((x) => typeof x === 'string' || typeof x === 'number')
       .join(' ')
+  // a button by its text, or an IconButton by its label
   const button = (label: string, scope?: ReactElement<any>) =>
-    all(scope ?? el).find((e) => e.type === 'button' && text(e).includes(label))!
+    all(scope ?? el).find((e) => e.props.label === label || (e.type === 'button' && text(e).includes(label)))!
   const press = async (label: string, scope?: ReactElement<any>) => (
     await act(async () => button(label, scope).props.onClick()),
     await settle()
   )
 
-  expect(calls.map((c) => c[0])).toEqual(['board.list', 'board.seen'])
-  expect(shown()).toEqual(['a', 'c>', 'b', 'd', 'e', 'f'])
-  // chips: All, @you with its count, the tickets, Hidden
+  expect(calls.map((c) => c[0])).toEqual(['board.list', 'factory.list', 'board.seen'])
+  // a thread: c under a; v's last two replies under it, the third behind "1 more"
+  expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r'])
+  const under = (id: string) =>
+    shown(els().find((e) => e.props.className === 'bd-thread' && e.key === id)!.props.children[1])
+  expect(under('a')).toEqual(['c'])
+  expect(under('v')).toEqual(['y', 'z'])
+  // filters: All, @you with its count, a ticket picker, Hidden
   const chips = els().filter((e) => e.type === 'button' && 'aria-pressed' in e.props)
-  expect(chips.map(text)).toEqual(['All', '@you 1', '#DD-148', '#DD-150', 'Hidden'])
+  expect(chips.map(text)).toEqual(['All', '@you 1', 'Hidden'])
+  const pick = els().find((e) => e.type === 'select')!
+  expect(all(pick).map(text).slice(1)).toEqual([t('board.ticket'), '# DD-148', '# DD-150'])
   expect(post('e').props.className).toContain(' you')
   expect(post('f').props.className).toContain(' me')
-  // authors, tags as chips, the foot
-  expect(text(post('b'))).toContain('@router split')
+  // heads: author → recipients (woke: a check), tickets with their state, muted, stopped
+  expect(text(post('b'))).toContain('clean build')
+  expect(text(post('b'))).toContain('router split')
   expect(text(post('b'))).toContain(t('board.muted'))
-  expect(text(post('b'))).toContain(t('board.unmute'))
-  expect(text(post('c'))).toContain(t('board.woke', { who: 'clean build' }))
-  expect(text(post('c'))).toContain(t('board.depth', { n: 1 }))
-  expect(text(post('d'))).toContain(t('board.factory'))
+  expect(button(t('board.unmute'), post('b'))).toBeDefined()
+  expect(all(post('a')).find((e) => e.props.k === 'DD-148')?.props.state).toBe('working')
   expect(text(post('f'))).toContain(t('board.me'))
   expect(text(post('f'))).toContain(t('board.stopped'))
+  // a reply by the same author moments after goes on without its head
+  expect(post('z').props.head).toBe(false)
+  // what a post is: a verdict its card, a factory brief one folded line, a reminder a grey line
+  expect(all(post('v')).find((e) => e.props.criteria)?.props.criteria).toEqual(criteria)
+  expect(text(post('d'))).toContain(t('board.factory'))
+  expect(text(post('d'))).toContain(t('board.note.review'))
+  expect(all(post('d')).find((e) => e.type === 'details')).toBeDefined()
+  expect(post('r').props.className).toContain('bd-sys')
 
-  await press('#DD-148')
-  expect(shown()).toEqual(['a', 'c>'])
+  await act(async () => pick.props.onChange({ target: { value: 'DD-148' } }))
+  await settle()
+  expect(shown()).toEqual(['a', 'c'])
   await press('@you')
   expect(shown()).toEqual(['e'])
   await press('Hidden')
@@ -129,7 +155,14 @@ test('the board: rows with a reply under its post, chips, the foot, hidden only 
   expect(calls.at(-1)).toEqual(['board.hide', { id: 'g', hidden: false }])
   await press('All')
 
-  // the composer: a reply to b, posted; the new post joins the feed
+  // "1 more" opens the thread aside, whole; the composer replies into it
+  await press(t('board.replies', { n: 1 }))
+  const side = () => els().find((e) => e.type === 'aside')
+  expect(shown(side())).toEqual(['v', 'x', 'y', 'z'])
+  await press(t('settings.close'), side())
+  expect(side()).toBeUndefined()
+
+  // the composer: a reply to b, posted; the new post joins the feed under b
   await press(t('board.reply'), post('b'))
   expect(text(els().find((e) => e.props.className === 'bd-re')!)).toContain(
     t('board.replying', { who: 'clean build', at: '' }).split(' · ')[0]!,
@@ -142,12 +175,12 @@ test('the board: rows with a reply under its post, chips, the foot, hidden only 
     'board.say',
     { project: p1, text: 'keep it @s1', parent: 'b' },
   ])
-  expect(shown()).toContain('n>')
+  expect(under('b')).toEqual(['n'])
   expect(box().props.value).toBe('')
   expect(els().some((e) => e.props.className === 'bd-re')).toBe(false)
 
   // a new live post tagging the human: in the feed, and the board seen again; its rebroadcast (woke) is not new
-  const l = boardPost('l', 10, { tags: [{ kind: 'human' }] })
+  const l = boardPost('l', 30, { tags: [{ kind: 'human' }] })
   await act(async () => push({ type: 'post', host: 'local', ...l, new: true }))
   await settle()
   expect(shown().at(-1)).toBe('l')

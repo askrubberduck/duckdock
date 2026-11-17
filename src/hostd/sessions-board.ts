@@ -4,6 +4,7 @@ import {
   BOARD_PAGE,
   BOARD_WAKES,
   BOARD_WINDOW_MS,
+  type FactoryNote,
   MAX_MESSAGE,
   type Method,
   type Params,
@@ -52,13 +53,22 @@ export const BOARD_TOOLS: ReadonlySet<Method> = new Set<Method>([
   'factory.decide',
   'factory.revise',
 ])
-export const toolPost = (method: string, p: object) =>
+const toolPost = (method: string, p: object) =>
   [
     method,
     ...Object.entries(p)
       .filter(([k]) => k !== 'token')
       .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`),
   ].join('\n')
+// Each string in a call's arguments through f (redaction); the rest as it is.
+const leaves = (v: unknown, f: (s: string) => string): unknown =>
+  typeof v === 'string'
+    ? f(v)
+    : Array.isArray(v)
+      ? v.map((x) => leaves(x, f))
+      : v && typeof v === 'object'
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, leaves(x, f)]))
+        : v
 
 // What a woken agent gets: one post, fenced as session.start's task is, the human's said to be the human's.
 const framed = (p: Post, unread: number) => {
@@ -184,11 +194,14 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   }
 
   // A line chat's factory_* call as its post (boardTool): what it said, tagging its item's ticket; it wakes nobody.
-  function tool(token: unknown, text: string) {
+  function tool(token: unknown, method: string, params: object) {
     const me = db.get(mods().caller(token))
     if (!me) return
     const ticket = keyOf(me.workspace.branch) ?? undefined
-    const red = capRedacted(text, (x) => redact(x, mods().liveSecrets(me.id)), MAX_MESSAGE, 'head')
+    const hide = (x: string) => redact(x, mods().liveSecrets(me.id))
+    const red = capRedacted(toolPost(method, params), hide, MAX_MESSAGE, 'head')
+    const { token: _, rid: __, ...rest } = params as Record<string, unknown>
+    const args = leaves(rest, hide) as Record<string, unknown>
     const post = store.insert({
       project: me.workspace.projectId,
       author: { kind: 'chat', id: me.id, title: me.title },
@@ -199,6 +212,8 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
         ...tagsIn(red, new Set()).filter((t) => t.kind === 'ticket' && t.ref !== ticket),
       ],
       depth: 0,
+      // A call too long for a post keeps only its text.
+      ...(JSON.stringify(args).length <= MAX_MESSAGE && { call: { method, args } }),
     })
     broadcast('post', { ...post, new: true })
   }
@@ -208,7 +223,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // ticket), sent to it at once. None of the board's limits apply (depth, the wake window, mute, hide): the line keeps
     // its own fence (still) and counts. The chat gets the text as the factory wrote it; the post is written once the
     // chat took it, and not if still dropped it.
-    async boardFactory(p: { to: SessionId; text: string; ticket?: string; still?: () => boolean }) {
+    async boardFactory(p: { to: SessionId; text: string; note: FactoryNote; ticket?: string; still?: () => boolean }) {
       let dropped = false // still refused it: the chat never got it (asked once, by send, before it stores the text)
       const still = p.still && (() => p.still!() || ((dropped = true), false))
       const r = await mods().api.send({ session: p.to, text: p.text }, undefined, still)
@@ -223,6 +238,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
           text: capRedacted(p.text, (x) => redact(x), MAX_MESSAGE, 'head'), // the chat got it whole
           tags: [{ kind: 'chat', ref: p.to }, ...(p.ticket ? [{ kind: 'ticket' as const, ref: p.ticket }] : [])],
           depth: 0,
+          note: p.note,
         })
         broadcast('post', { ...store.woke(post.id, p.to)!, new: true })
       } catch (e) {
@@ -235,9 +251,9 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // A line chat's factory_* call, on the board as its chat's post: what it decided, tagging its item's ticket. Wakes
     // nobody (no chat tag is read from it).
     // Best effort: the call itself succeeded and was answered; a failure here is logged.
-    boardTool(token: unknown, text: string) {
+    boardTool(token: unknown, method: string, params: object) {
       try {
-        tool(token, text)
+        tool(token, method, params)
       } catch (e) {
         console.warn(`duckdock hostd: board: a factory call's post not written: ${(e as Error)?.message ?? e}`)
       }

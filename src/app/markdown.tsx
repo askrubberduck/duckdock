@@ -19,6 +19,22 @@ export const links = {
   view: (_: ShownView): void => {},
 }
 export const LinkHost = createContext<string | undefined>(undefined)
+// A ticket key in text (DD-151, #DD-151) as its chip, where a provider knows the key (the board); null: as text.
+export const TicketRefs = createContext<((key: string) => ReactNode) | undefined>(undefined)
+const KEY = /#?\b([A-Z][A-Z0-9]*-\d+)\b/g
+function Refs({ s }: { s: string }) {
+  const chip = useContext(TicketRefs)
+  if (!chip) return s
+  const out: ReactNode[] = []
+  let at = 0
+  for (const m of s.matchAll(KEY)) {
+    const c = chip(m[1]!)
+    if (!c) continue
+    out.push(s.slice(at, m.index), <span key={m.index}>{c}</span>)
+    at = m.index + m[0].length
+  }
+  return [...out, s.slice(at)]
+}
 const WEB = /^https?:/i
 
 function Link({ href, title, children }: { href: string; title?: string | null; children: ReactNode }) {
@@ -61,7 +77,16 @@ function inline(ts: Token[] | undefined, d = 0): ReactNode {
     const k = x as Tokens.Generic
     switch (x.type) {
       case 'text':
-        return x.tokens ? <span key={i}>{inline(x.tokens, d + 1)}</span> : decode(x.text)
+        return x.tokens ? (
+          <span key={i}>{inline(x.tokens, d + 1)}</span>
+        ) : /[A-Z]-\d/.test(x.text) ? (
+          <Refs
+            key={i}
+            s={decode(x.text)}
+          />
+        ) : (
+          decode(x.text)
+        )
       case 'escape':
         return x.text
       case 'strong':

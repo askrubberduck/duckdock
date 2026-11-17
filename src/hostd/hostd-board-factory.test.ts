@@ -24,16 +24,19 @@ test("the builder's task is a factory post tagging its chat and ticket, woke it;
   ])
   expect(task.woke).toEqual([builder])
   expect(task.text).toBe(l.a.sends[0]!) // the text the builder got, as the factory wrote it
+  expect(task.note).toBe('task')
   // the builder reads the board and posts; its factory_ask is on the board as its post
   expect(await l.c.call('board.read', { token })).toEqual([task])
   await l.c.call('factory.ask', { token, to: 'architect', question: 'Is the router split right?' })
   const ask = (await posts()).find((p) => p.author.kind === 'chat' && p.text.startsWith('factory.ask'))!
   expect(ask.text).toBe('factory.ask\nto: architect\nquestion: Is the router split right?')
   expect(ask.tags).toEqual([{ kind: 'ticket', ref: 'ENG-1' }])
+  // the call itself, for a client to draw: no token, no rid
+  expect(ask.call).toEqual({ method: 'factory.ask', args: { to: 'architect', question: 'Is the router split right?' } })
   expect(ask.woke).toEqual([])
   // the role's chat got the question as a factory post; it posts, but reads no board
   const role = await until(() => (l.a.roles[0]?.sends.length ? l.a.roles[0] : null), 10_000, "the role's chat")
-  expect((await posts()).filter((p) => p.author.kind === 'factory').map((p) => p.text)).toContain(role.sends[0]!)
+  expect((await posts()).find((p) => p.text === role.sends[0])?.note).toBe('ask')
   await expect(l.c.call('board.read', { token: role.token })).rejects.toThrow(
     "a reviewer's or role's chat reads no board",
   )

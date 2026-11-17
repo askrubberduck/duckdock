@@ -1,6 +1,9 @@
-// The project board as both frontends show it: order, filters, live updates. Rendering is theirs.
-import type { Post, PostId, ProjectId } from '../protocol.ts'
+// The project board as both frontends show it: order, filters, threads, what a post is, live updates. Rendering is
+// theirs.
+import { t } from '../i18n/index.ts'
+import type { FactoryNote, Post, PostAuthor, PostId, ProjectId, Session } from '../protocol.ts'
 import { ANSI } from './store.ts'
+import { disputeCallOf, factoryOf, verdictCallOf } from './tools.ts'
 import type { Client } from './types.ts'
 
 export type BoardFilter = { k: 'all' } | { k: 'you' } | { k: 'ticket'; key: string } | { k: 'hidden' }
@@ -41,6 +44,71 @@ export function boardRows(posts: readonly Post[], f: BoardFilter): BoardRow[] {
     for (const r of under.get(p.id) ?? []) rows.push({ post: r, reply: true })
   }
   return rows
+}
+
+// A post with its replies (boardRows' reply rows), oldest first.
+export type Thread = { post: Post; replies: Post[] }
+export function threads(posts: readonly Post[], f: BoardFilter): Thread[] {
+  const out: Thread[] = []
+  for (const r of boardRows(posts, f))
+    if (r.reply && out.length) out.at(-1)!.replies.push(r.post)
+    else out.push({ post: r.post, replies: [] })
+  return out
+}
+// A thread's replies shown under its post; the rest behind "N more".
+export const REPLIES_SHOWN = 2
+
+// Who wrote a post: the human, the factory, or the chat by its title now (as it was, once the chat is gone).
+export const who = (a: PostAuthor, sessions: readonly Pick<Session, 'id' | 'title'>[] = []) =>
+  a.kind === 'human'
+    ? t('board.me')
+    : a.kind === 'factory'
+      ? t('board.factory')
+      : sessions.find((s) => s.id === a.id)?.title || a.title || a.id
+
+// Within this of the one before, by the same author, a post goes on without its head.
+const GROUP_MS = 5 * 60_000
+const authorKey = (a: PostAuthor) => (a.kind === 'chat' ? a.id : a.kind)
+export const groupHead = (prev: Post | undefined, p: Post) =>
+  !prev || authorKey(prev.author) !== authorKey(p.author) || p.ts - prev.ts > GROUP_MS
+
+// What a post is, as both frontends draw it. call: a line chat's factory_* call (verdict and dispute as their cards,
+// any other as its fields); note: a factory message, its body (the prefix gone) folded under one line, a reminder
+// quiet (no body); text: anything else.
+export type PostView =
+  | {
+      kind: 'call'
+      method: string
+      verdict?: NonNullable<ReturnType<typeof verdictCallOf>>
+      dispute?: NonNullable<ReturnType<typeof disputeCallOf>>
+      fields: [string, string][]
+    }
+  | { kind: 'note'; note: FactoryNote; summary: string; body: string; quiet: boolean }
+  | { kind: 'text'; text: string }
+// factory.dispute_open is the factory_dispute tool's method.
+const toolName = (method: string) => `duckdock.${method.replace('.', '_').replace(/_open$/, '')}`
+export function postView(p: Post): PostView {
+  if (p.call) {
+    const name = toolName(p.call.method),
+      verdict = verdictCallOf(name, p.call.args),
+      dispute = disputeCallOf(name, p.call.args)
+    return {
+      kind: 'call',
+      method: p.call.method,
+      ...(verdict && { verdict }),
+      ...(dispute && { dispute }),
+      fields: Object.entries(p.call.args).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]),
+    }
+  }
+  if (p.note)
+    return {
+      kind: 'note',
+      note: p.note,
+      summary: t(`board.note.${p.note}`),
+      body: factoryOf(p.text)?.text ?? p.text,
+      quiet: p.note === 'remind',
+    }
+  return { kind: 'text', text: p.text }
 }
 
 // The ticket keys a page of posts tags, for the filter chips: most tagged first.

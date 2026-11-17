@@ -18,7 +18,7 @@ test('the board: B opens it, enter posts, r replies, h hides, tab filters', asyn
   await h.until('replying', (s) => /replying to You · \d\d:\d\d/.test(s))
   await h.type('a reply')
   await h.keys('Enter')
-  await h.until('the reply', (s) => s.includes('↳ You') && s.includes('a reply'))
+  await h.until('the reply', (s) => s.includes('│ You') && s.includes('a reply'))
   const first = (await h.idle(), says())
   expect(first[1]).toMatchObject({ text: 'a reply', parent: expect.any(String) })
   await h.keys('h') // the newest, the reply, selected

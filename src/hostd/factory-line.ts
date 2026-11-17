@@ -468,7 +468,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (!db.lastEvent(s.id, 'user')) {
       if (await gated(r, s)) return
       const b = blocksOf(r)
-      return void (await send(r, s.id, b.lessons + b.instruction + b.kind + b.why + r.prompt + b.similar))
+      return void (await send(r, s.id, b.lessons + b.instruction + b.kind + b.why + r.prompt + b.similar, 'task'))
     }
     const turn = db.lastEvent(s.id, 'turn_start')?.seq,
       bg = sessions.bgOf(s.id) // before the awaits: tasks that end meanwhile start a turn not shown yet
@@ -524,6 +524,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       r,
       s.id,
       `duckdock factory: not done yet: ${defect}. ${isDoc(at) ? 'Hand in your document with the factory_result tool' : 'Commit your work on this branch, leave the tree clean'}, then stop.`,
+      'rework',
     )
   }
 
@@ -614,7 +615,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     }
     const text = n.text === 'remind' ? REMIND : briefOf(r)
     set(r, { review_sent: r.review_sent + 1, wait_until: null }) // first: a verdict is taken only while a sent turn is unfinished
-    await send(r, s.id, text)
+    await send(r, s.id, text, n.text === 'remind' ? 'remind' : 'review')
   }
   // The branch's paths matching a protected glob, as a park reason; fails closed when git cannot list them.
   const touched = async (
@@ -685,6 +686,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       r,
       s.id,
       `duckdock factory: the project's check \`${command}\` failed on your work (${how}). Its output's end:\n\n---\n${tail || '(no output)'}\n---\n\nFix it on this branch, commit, leave the tree clean, then stop.`,
+      'check',
     )
   }
 
@@ -764,7 +766,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     const s = chat(r)
     if (!s) return gone(r)
     move(r, 'working', what, { attempts: r.attempts + 1, stall: 0 })
-    await send(r, s.id, reworkText(r, failed, v.notes))
+    await send(r, s.id, reworkText(r, failed, v.notes), 'rework')
   }
   // What a failed review sends its builder: by settle, or by the human's rework of the parked fail (with a note).
   const reworkText = (r: ItemRow, failed: FactoryVerdict['criteria'], notes: string, human?: string) =>
@@ -1103,7 +1105,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         out = why?.code === 'outage' ? why.args.err : undefined
       set(r, { wait_until: null, ...(out !== undefined && said(null)) })
       if (out === undefined) return judgeNow(r)
-      await send(r, s.id, `duckdock factory: the provider was out (${out}). Carry on with the task.`)
+      await send(r, s.id, `duckdock factory: the provider was out (${out}). Carry on with the task.`, 'notice')
     })
   // Queued items start while the host (its factory.wip) and their project (wip) have room, the projects in turn (after:
   // the last to get a place); claimed and reviewing ones step (after a halt, a restart).
@@ -1267,7 +1269,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             p.note,
           )
           // not delivered: parked again as it was, so the human can rework again
-          await send(now, s.id, text).catch((e) => {
+          await send(now, s.id, text, 'rework').catch((e) => {
             if (must(r.project, r.key).state === 'working') park(now, why)
             throw e
           })

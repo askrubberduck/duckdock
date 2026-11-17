@@ -3948,98 +3948,131 @@ details.plan:not([open]) > summary::after {
   margin-left: var(--sp-1);
   font: 500 var(--text-2xs)/1 var(--font-mono);
 }
-.bd-feed {
+.bd-cols {
   flex: 1;
   min-height: 0;
+  display: flex;
+}
+.bd-feed {
+  flex: 1;
+  min-width: 0;
   overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-3);
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-2) 0 var(--sp-3);
 }
-.bd-post {
+/* the thread beside the feed (a phone: over it) */
+.bd-side {
+  width: 400px;
+  flex: none;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
-  padding-left: var(--sp-3);
-  border-left: 2px solid var(--border-strong);
+  border-left: 1px solid var(--border);
+  background: var(--bg);
 }
-.bd-post.me {
-  border-left-color: var(--accent);
+.bd-side > .bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+@media (max-width: 720px) {
+  .bd-cols {
+    position: relative;
+  }
+  .bd-side {
+    position: absolute;
+    inset: 0;
+    width: auto;
+  }
+}
+.bd-thread {
+  display: flex;
+  flex-direction: column;
+}
+.bd-replies {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0 var(--sp-4) var(--sp-1) 48px;
+  padding-left: var(--sp-2);
+  border-left: 2px solid var(--border);
+}
+.bd-replies > .msg {
+  align-self: stretch;
+  padding-left: 0;
 }
 .bd-post.you {
   background: color-mix(in srgb, var(--accent) 7%, transparent);
-  border-left-color: var(--accent);
-  border-radius: 0 var(--r-md) var(--r-md) 0;
-  padding: var(--sp-1-5) var(--sp-2) var(--sp-1-5) var(--sp-3);
+  box-shadow: inset 2px 0 0 var(--accent);
 }
 .bd-post.hid {
   opacity: 0.45;
 }
-.bd-post.reply {
-  margin-left: 22px;
+.bd-me {
+  font: 600 var(--text-xs)/1 var(--font-sans);
+  color: var(--accent-text);
 }
-.bd-head {
+.bd-to {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 180px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--border);
+  color: var(--fg);
+  font-size: var(--text-2xs);
+}
+.bd-to > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bd-to svg {
+  color: var(--ok);
+}
+.bd-to.me {
+  background: var(--accent-soft);
+  box-shadow: none;
+  color: var(--accent-text);
+}
+/* a reminder: one grey line, no body */
+.bd-sys {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-1-5);
+  padding: 2px var(--sp-4) 2px 48px;
+  font-size: var(--text-xs);
+  color: var(--fg-faint);
+}
+.bd-sys .t {
+  font-variant-numeric: tabular-nums;
+}
+.bd-note summary {
+  cursor: pointer;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.bd-call {
+  margin: 0;
   font-size: var(--text-xs);
   color: var(--fg-muted);
 }
-.bd-head b {
-  font-weight: 500;
-  color: var(--fg);
+.bd-call dt {
+  font-family: var(--font-mono);
 }
-.bd-ts {
-  margin-left: auto;
-  color: var(--fg-muted);
-  font-variant-numeric: tabular-nums;
-}
-.bd-acts {
-  display: none;
-  gap: var(--sp-2);
-  margin-left: auto;
-}
-.bd-acts + .bd-ts {
-  margin-left: 0;
-}
-.bd-post:hover .bd-acts,
-.bd-post:focus-within .bd-acts {
-  display: flex;
-}
-.bd-acts .link {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-}
-.bd-tag {
-  font: 500 var(--text-2xs)/1 var(--font-mono);
-  padding: 2px 5px;
-  border-radius: var(--r-sm);
-  box-shadow: inset 0 0 0 1px var(--border);
-  color: var(--fg-muted);
-}
-.bd-tag.chat {
-  color: var(--accent-text);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
-}
-.bd-tag.ticket {
-  color: var(--ok);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ok) 40%, transparent);
-}
-.bd-body {
-  white-space: pre-wrap;
+.bd-call dd {
+  margin: 0;
   overflow-wrap: anywhere;
 }
-.bd-foot {
-  display: flex;
-  gap: var(--sp-2);
-  font-size: var(--text-2xs);
-  color: var(--fg-muted);
-}
-.bd-foot .woke {
-  color: var(--warn);
+.bd-call dd b {
+  font: 500 var(--text-2xs)/1 var(--font-mono);
+  color: var(--fg);
 }
 .bd-compose {
   position: relative;
@@ -6261,10 +6294,6 @@ button.alias[aria-selected="true"] {
   margin: 2px 0 6px;
   font: 600 var(--text-md)/1.3 var(--font-sans);
   color: var(--fg);
-}
-.ecard .eb .fold {
-  max-height: 6em;
-  overflow: hidden;
 }
 .ecard .crit {
   list-style: none;
