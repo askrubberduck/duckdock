@@ -719,7 +719,11 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     )
     return {
       ...i,
-      limits: limitsOf(r, config(r.project) ?? DEFAULTS),
+      // reviewers: its seats (a document's at least one), the count its review line and its class tip both show
+      limits: {
+        ...limitsOf(r, config(r.project) ?? DEFAULTS),
+        reviewers: seatsOf(r, config(r.project) ?? DEFAULTS, isDoc(r)),
+      },
       ...(r.state === 'reviewing' && {
         review: { round: r.round, seat: r.seat, seats: seatsOf(r, config(r.project) ?? DEFAULTS, isDoc(r)) },
       }),

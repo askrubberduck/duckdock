@@ -1011,6 +1011,8 @@ export const classLimits = (cls: string, c: Pick<FactorySettings, 'classes' | 'm
     reviewers: k.reviewers ?? 1,
   }
 }
+// An item's reviewer seats from its class's reviewers: a document always has one (no review, no delivery).
+export const seatsFor = (reviewers: number, doc: boolean) => Math.max(doc ? 1 : 0, reviewers)
 export const FACTORY_CLASS = 'standard', // FactorySettings.class when unset
   FACTORY_PROTECTED_CLASS = 'deep' // FactorySettings.protectedClass when unset
 export const FACTORY_WATCH = {
