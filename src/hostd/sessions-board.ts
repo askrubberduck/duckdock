@@ -184,6 +184,13 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     return id
   }
 
+  // A line reviewer's posts (its calls, the factory's messages to it) go in its builder's thread: the review belongs to
+  // the builder's branch, as on a PR. The thread's root is the factory's post to the builder, which wakes nobody.
+  // null: no reviewer, or the builder has no thread yet (top level, as before).
+  const threadFor = (id: SessionId, project: ProjectId) => {
+    const o = db.sessionOpts(id)
+    return o.factory && o.reviewer && o.itemReviewOf ? store.threadOf(project, o.itemReviewOf) : null
+  }
   // A line chat's factory_* call as its post (boardTool): what it said, tagging its item's ticket; it wakes nobody.
   function tool(token: unknown, method: string, params: Record<string, unknown>) {
     const me = db.get(mods().caller(token))
@@ -193,16 +200,17 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const red = capRedacted(toolPost(method, params), (x) => redact(x, secrets), MAX_MESSAGE, 'head')
     const { token: _, rid: __, ...rest } = params
     const args = redact(rest, secrets)
+    const root = threadFor(me.id, me.workspace.projectId)
     const post = store.insert({
       project: me.workspace.projectId,
       author: { kind: 'chat', id: me.id, title: me.title },
-      parent: null,
+      parent: root?.id ?? null,
       text: red,
       tags: [
         ...(ticket ? [{ kind: 'ticket' as const, ref: ticket }] : []),
         ...tagsIn(red, new Set()).filter((t) => t.kind === 'ticket' && t.ref !== ticket),
       ],
-      depth: 0,
+      depth: 0, // outside the wake chain
       // A call too long for a post keeps only its text.
       ...(JSON.stringify(args).length <= MAX_MESSAGE && { call: { method, args } }),
     })
@@ -222,13 +230,14 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       if (dropped || !s) return r
       // The post records a send that happened: its failure is logged, never the send's (the line would send again).
       try {
+        const root = threadFor(p.to, s.workspace.projectId)
         const post = store.insert({
           project: s.workspace.projectId,
           author: { kind: 'factory' },
-          parent: null,
+          parent: root?.id ?? null,
           text: capRedacted(p.text, (x) => redact(x), MAX_MESSAGE, 'head'), // the chat got it whole
           tags: [{ kind: 'chat', ref: p.to }, ...(p.ticket ? [{ kind: 'ticket' as const, ref: p.ticket }] : [])],
-          depth: 0,
+          depth: 0, // outside the wake chain
           note: p.note,
         })
         broadcast('post', { ...store.woke(post.id, p.to)!, new: true })

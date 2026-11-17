@@ -2,8 +2,17 @@ import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 
 import { asProjectId, asSessionId } from '../ids.ts'
-import type { FactoryNote, Post, PostAuthor, PostId, PostTag, ProjectId, SessionId } from '../protocol.ts'
-import { table } from './schema.ts'
+import {
+  THREAD_NOTES,
+  type FactoryNote,
+  type Post,
+  type PostAuthor,
+  type PostId,
+  type PostTag,
+  type ProjectId,
+  type SessionId,
+} from '../protocol.ts'
+import { sqlIn, table } from './schema.ts'
 
 type PostRow = {
   id: string
@@ -123,6 +132,19 @@ export function createBoardStore(raw: Database) {
           raw.query('INSERT INTO post_tags (post, kind, ref) VALUES (?, ?, ?)').run(id, t.kind, 'ref' in t ? t.ref : '')
       })()
       return this.get(id)!
+    },
+    // A builder chat's review thread on the board: the factory's newest top-level task or rework to it (THREAD_NOTES).
+    threadOf(project: ProjectId, chat: SessionId): Post | null {
+      const sql = `
+        SELECT ${POST_COLS} FROM posts p
+        WHERE p.project = ? AND p.parent IS NULL AND json_extract(p.author, '$.kind') = 'factory'
+          AND p.note IN (${sqlIn(THREAD_NOTES)})
+          AND EXISTS (SELECT 1 FROM post_tags t WHERE t.post = p.id AND t.kind = 'chat' AND t.ref = ?)
+        ORDER BY p.ts DESC
+        LIMIT 1
+      `
+      const r = raw.query<PostRow, [string, string]>(sql).get(project, chat)
+      return r ? postOf(r) : null
     },
     get(id: PostId): Post | null {
       const r = raw.query<PostRow, [string]>(`SELECT ${POST_COLS} FROM posts p WHERE p.id = ?`).get(id)

@@ -31,10 +31,9 @@ import {
   whyText,
 } from '../protocol.ts'
 import { isDoc, notReady, unready } from './factory-policy.ts'
-import { table } from './schema.ts'
+import { sqlIn, table } from './schema.ts'
 
 // A constant list (states, outcomes) as SQL's IN list: never input.
-const sqlIn = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(', ')
 // A journal row's matter: its item's run, subject, ask and criterion (journalSince's decision).
 const MATTER = "key || ' ' || run || ' ' || subject || ' ' || at || ' ' || criterion"
 

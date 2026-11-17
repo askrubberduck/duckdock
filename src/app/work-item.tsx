@@ -15,6 +15,7 @@ import {
   type Station,
   stationLabel as label,
   whyLine,
+  roundLine,
 } from '../client/lane.ts'
 import { CRITERION_LOOK, REVIEW_ROLE, spent } from '../client/look.ts'
 import { chatMark, state, notifyError } from '../client/store.ts'
@@ -206,6 +207,7 @@ export function Item({
       return [s.ws && s.ws.sessions.find((x) => x.id === s.item!.session)?.agent, spent(s.item.turns, s.item.costUsd)]
         .filter(Boolean)
         .join(' · ')
+    if (s.round) return roundLine(s.round)
     if (s.kind === 'reviewers' && s.verdict)
       return t('page.verdict', { k: s.verdict.criteria.filter((x) => x.pass).length, n: s.verdict.criteria.length })
     if (s.review) return `${t(`lane.verdict.${s.review.verdict}`)} · ${reviewLine(s.review)}`
@@ -312,14 +314,24 @@ export function Item({
           <div className="wi-sum">
             <Pips ps={pips} />
             {i && <StatePip state={i.state} />}
-            {crits.length > 0 && (
-              <span>
-                {t('page.criteria')}{' '}
-                <b data-criteria>
-                  {passed}/{crits.length}
-                </b>
-              </span>
+            {i?.review && <span>{roundLine(i.review)}</span>}
+            {i && chatOf(i.session) && (
+              <button
+                className="link"
+                onClick={() => openChat(host, chatOf(i.session)!)}
+              >
+                {t('page.inChat')} ›
+              </button>
             )}
+            {crits.length > 0
+              && !i?.review && ( // a round under way: the last round's count would read as its own
+                <span>
+                  {t('page.criteria')}{' '}
+                  <b data-criteria>
+                    {passed}/{crits.length}
+                  </b>
+                </span>
+              )}
             <span>
               {t('work.spent')} <b>{usd(c)}</b>
             </span>
@@ -517,7 +529,6 @@ export function Item({
                           <Verdict
                             criteria={s.verdict.criteria}
                             notes={s.verdict.notes}
-                            open
                           />
                         )}
                         {s.ws && chats(s.ws)}

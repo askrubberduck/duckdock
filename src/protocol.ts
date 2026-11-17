@@ -818,6 +818,8 @@ export interface Post {
 // yet; answer: an answer or a dispute's outcome; rework: back to work (not done, review failed, not accepted);
 // check: the project's check failed; notice: anything else (tracker writes, an outage).
 export type FactoryNote = 'task' | 'review' | 'ask' | 'remind' | 'answer' | 'rework' | 'check' | 'notice'
+// The factory's posts to a builder that start a review's thread on the board: its task, a rework after a failed round.
+export const THREAD_NOTES: readonly FactoryNote[] = ['task', 'rework']
 export const BOARD_DEPTH = 3,
   BOARD_WAKES = 10, // wakes of one chat per BOARD_WINDOW_MS
   BOARD_WINDOW_MS = 10 * 60_000,

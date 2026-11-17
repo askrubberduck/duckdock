@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { AGENT_METHODS, type FactoryItem, type Session } from '../protocol.ts'
+import { AGENT_METHODS, type FactoryItem, type Post, type Session } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-line.ts'
@@ -55,6 +55,25 @@ const reviewing = (item: (key: string) => Promise<FactoryItem>, key: string) =>
 const prs = () => ghCalls().filter((l) => l.startsWith('pr '))
 const reviewer = (revs: Reviewer[], n = 0) =>
   until(() => (revs[n]?.sends.length ? revs[n]! : null), 10_000, "the reviewer's prompt")
+
+test("the review goes in the builder's thread on the board: the factory's brief to the reviewer, the reviewer's verdict", async () => {
+  const { c, a, p, item, enqueue } = await line('commit', ON)
+  await enqueue('ENG-3', BODY)
+  const it = await reviewing(item, 'ENG-3')
+  const i = await reviewer(a.revs)
+  await answer(c, i)
+  const posts = () => c.call<Post[]>('board.list', { project: p.id })
+  const tagsChat = (x: Post, id: string | null) => x.tags.some((t) => t.kind === 'chat' && t.ref === id)
+  const all = await until(
+    async () => ((ps) => (ps.some((x) => x.call?.method === 'factory.verdict') ? ps : null))(await posts()),
+    10_000,
+    "the verdict's post",
+  )
+  const root = all.find((x) => x.author.kind === 'factory' && tagsChat(x, it.session))! // the builder's task
+  const brief = all.find((x) => x.author.kind === 'factory' && tagsChat(x, it.reviewer))!
+  const verdict = all.find((x) => x.call?.method === 'factory.verdict')!
+  expect([root.parent, brief.parent, verdict.parent]).toEqual([null, root.id, root.id])
+})
 
 test("criteria: the prompt's acceptance bullets, else the task; always the two fixed ones", () => {
   expect(criteriaOf(acceptanceOf(BODY)).map((x) => `${x.id} ${x.text}`)).toEqual([

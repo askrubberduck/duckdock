@@ -15,6 +15,7 @@ import {
   reworkOk,
   STAGES,
   toPrOk,
+  roundLine,
 } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime, fullTime } from '../client/look.ts'
 import { notifyError } from '../client/store.ts'
@@ -240,7 +241,7 @@ const head = (c: Card): [string, string, ReactNode] => {
     case 'closed':
       return ['no', '✗', t('lane.card.closed')]
     case 'reviewing':
-      return ['mid', '◐', t('lane.card.reviewing', { round: c.round, done: c.seat, n: c.seats })]
+      return ['mid', '◐', `${t('lane.card.reviewers')} ${roundLine(c)}`]
     case 'review':
       return [
         c.r.verdict === 'approve' ? 'ok' : c.r.verdict === 'changes' ? 'no' : 'mid',

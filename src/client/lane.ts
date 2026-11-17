@@ -542,6 +542,7 @@ export interface Station {
   verdict?: FactoryVerdict
   plan?: TodoItem[]
   item?: FactoryItem
+  round?: NonNullable<FactoryItem['review']> // the reviewers' station while its round is under way
   review?: FactoryReview
   folded?: Station[] // an earlier run's own stations
   agent?: AgentKind // the current run's builder (run) or reviewer (reviewers): pathOf
@@ -583,6 +584,10 @@ export const classTip = (i: FactoryItem) =>
     turns: i.limits.maxTurns,
     n: i.limits.reviewers,
   })
+
+// The round under way, one line: "r2 · passed: 1 of 2" (the ticket page, the lane's card after "Reviewers").
+export const roundLine = (r: NonNullable<FactoryItem['review']>) =>
+  t('lane.roundProgress', { round: r.round, done: r.seat, n: r.seats })
 
 export function railOf(
   c: Pick<Card, 'key' | 'workspaces' | 'prs'>,
@@ -633,8 +638,11 @@ export function railOf(
         now = needsHuman(i) ? 'w' : 'c'
       if (last && i.state !== 'working' && !ENDS.includes(i.state)) last.mark = i.state === 'merged' ? 'h' : now
       else if (i.state === 'working') head.mark = now
+      // the reviewers' station: the round under way (FactoryItem.review), else the run's latest verdict
       const revs = st.filter((s) => s.kind === 'reviewers').at(-1)
-      if (revs && i.verdict) revs.verdict = i.verdict
+      // the current station only: the run's last move went to reviewing (a broadcast can come ahead of its log row)
+      if (revs && i.review && moves.at(-1)?.to === 'reviewing') revs.round = i.review
+      else if (revs && i.verdict) revs.verdict = i.verdict
       const w = wsOf(i.workspace)
       if (w) ((head.ws = w), usedWs.add(w))
       const plan = w?.sessions.find((s) => s.id === i.session)?.todos
