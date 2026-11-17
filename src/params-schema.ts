@@ -456,6 +456,7 @@ export const PARAMS = {
   'settings.setLocal': P({ ...project, patch: z.unknown() }),
   'settings.trust': P({ ...project, hash: str }),
   'settings.untrust': P(project),
+  'settings.useRepo': P({ ...project, on: bool }),
   'secret.set': P({ name: str, value: str }), // the name's form: settings.ts
   'secret.delete': P({ name: str }),
   'secret.list': P({}),

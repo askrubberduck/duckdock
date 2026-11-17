@@ -411,7 +411,12 @@ export function openDb(home: string) {
     setProjectName: (id: ProjectId, name: string) =>
       db.query('UPDATE projects SET name = ? WHERE id = ?').run(name, id),
     removeProject: (id: ProjectId) => {
-      db.query('DELETE FROM settings WHERE scope IN (?, ?, ?)').run(`local:${id}`, `trust:${id}`, `mode:${id}`)
+      db.query('DELETE FROM settings WHERE scope IN (?, ?, ?, ?)').run(
+        `local:${id}`,
+        `trust:${id}`,
+        `mode:${id}`,
+        `repo:${id}`,
+      )
       db.query('DELETE FROM projects WHERE id = ?').run(id)
     },
     deleteSettings: (scope: keyof Scopes) => db.query('DELETE FROM settings WHERE scope = ?').run(scope),
@@ -607,6 +612,7 @@ type Scopes = { host: HostSettings; dock: DockSettings; trackers: SyncedTrackers
 >
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>
+  & Record<`repo:${string}`, { on?: true }>
   & Record<`factory:${string}`, FactorySwitches>
 export type TodoNotes = Record<string, { comment: string; text: string }>
 

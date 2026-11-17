@@ -17,6 +17,7 @@ test('a row reads each layer and the layer hostd names; a file value a local one
   expect(rowOf(view, key('maxUsd'))).toEqual({
     app: undefined,
     host: 8,
+    repo: undefined,
     file: 12,
     local: 9,
     eff: 9,

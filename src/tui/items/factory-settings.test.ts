@@ -53,6 +53,32 @@ test('a row per factory key, from the descriptors', () => {
   expect(items([], []).find((x) => x.id === 'key/retries/')!.left).toMatch(/\s2\*\s/)
 })
 
+test("the project column shows a repo layer's value with its source", () => {
+  const v: SettingsView = {
+    ...view,
+    repo: { factory: { retries: 3 } },
+    from: { ...view.from, 'factory.retries': 'repo' },
+  }
+  const row = factorySettingsItems(
+    { host: 'box', project: p1, view: v, providers: [], projects: [{ id: p1, name: 'demo' }], slots: undefined },
+    acts([], []),
+  ).find((x) => x.id === 'key/retries/')!
+  expect(row.left).toMatch(/\s3 repo\s/)
+  expect(row.right).toBe('repo')
+  // Held (the copy neither trusted nor opted in): marked so, the role too.
+  const held: SettingsView = {
+    ...view,
+    repo: { factory: { retries: 3 }, roles: { pm: { agent: 'claude', brief: 'b' } } },
+    repoHeld: true,
+  }
+  const its = factorySettingsItems(
+    { host: 'box', project: p1, view: held, providers: [], projects: [{ id: p1, name: 'demo' }], slots: undefined },
+    acts([], []),
+  )
+  expect(its.find((x) => x.id === 'key/retries/')!.left).toContain(`3 ${t('factorySettings.held')}`)
+  expect(its.find((x) => x.id === 'role/pm')!.right).toBe(t('factorySettings.held'))
+})
+
 test('r resets the project value (setLocal with null); h writes the host value (setHost)', async () => {
   const pops: Pop[] = [],
     calls: unknown[][] = []

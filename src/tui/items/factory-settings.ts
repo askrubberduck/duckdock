@@ -60,7 +60,14 @@ export type FacSettingsActions = {
   dock: (patch: unknown) => Promise<unknown> // a merge patch into the app layer
 }
 type Opt = [key: string, label: string, pick: () => unknown]
-const LAYER: Record<From, string> = { default: C.faint, app: C.dim, host: C.link, file: C.warn, local: C.ok }
+const LAYER: Record<From, string> = {
+  default: C.faint,
+  app: C.dim,
+  host: C.link,
+  repo: C.plan,
+  file: C.warn,
+  local: C.ok,
+}
 
 // The host's factory settings: a project row (enter picks one, or the host only), then each group's keys, one row a
 // key (FACTORY_KEYS): its host value (* the default), its project value, the layer it comes from. Enter on a row: its
@@ -161,7 +168,9 @@ export function factorySettingsItems(
           ? val(r.local)
           : r.file !== undefined
             ? `${val(r.file)}${r.struck ? '✕' : ''}`
-            : '·'
+            : r.repo !== undefined
+              ? `${val(r.repo)} ${view.repoHeld ? t('factorySettings.held') : from('repo')}` // held: not applied here
+              : '·'
     const name = label(k)
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'builder' ? effortOff(view, !project, (a) => listing(call, host, a, project), app) : ''
@@ -298,7 +307,8 @@ export function factorySettingsItems(
         id: `role/${r.name}`,
         glyph: ['●', LAYER[f]],
         left: `${r.name.padEnd(12)} ${col([role?.model, role?.effort, role?.fast && 'fast'].filter(Boolean).join(' '))}  ${cut((role?.brief ?? '').split('\n')[0]!, 50)}`,
-        right: from(f),
+        // a role the copy's held repo layer alone has: not applied here
+        right: project && view.repoHeld && r.repo && r.eff === undefined ? t('factorySettings.held') : from(f),
         run: () =>
           choose(r.name, [
             [

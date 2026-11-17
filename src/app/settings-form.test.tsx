@@ -6,10 +6,12 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import type { DockSettings } from '../protocol.ts'
 import { setLinks } from './models.tsx'
 import { host, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { ConnectionPage } from './settings-host.tsx'
+import { Ctx } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
 import { Tab } from './ui/ui.tsx'
@@ -353,6 +355,107 @@ test("a dirty draft: another sub-page of the same copy keeps it and asks nothing
     expect([page().sub, page().host, ctx().leaving]).toEqual(['git', 'server-1', true])
     r.done()
   } finally {
+    state.hosts = was
+  }
+})
+
+test("a repo's sub-page saves to its repository's layer (dock.set's repos); \"on this host only\" to the local one", async () => {
+  let d: DockSettings = {}
+  const mock = createMockClient(() => d),
+    was = state.hosts
+  state.hosts = mock.hosts()
+  const p = state.hosts.find((h) => h.name === 'local')!.projects.find((x) => x.name === 'demo')!
+  const sent: unknown[] = []
+  let push = false // the hosts get the dock: off, a push that missed them
+  const dock = async (patch: unknown) => (
+    sent.push(patch),
+    (d = patch as DockSettings),
+    push && (await mock.dockChanged!()),
+    d
+  )
+  // The page's hooks under a Host, inside the screen's context; a mount is a fresh page.
+  const mount = async () => {
+    let el: ReactNode
+    function Host() {
+      el = ProjectPage({
+        sub: 'git',
+        client: { call: mock.call } as never,
+        host: 'local',
+        p,
+        workspaces: 0,
+        removed() {},
+        toEnv() {},
+        toFactory() {},
+        toMisc() {},
+        dock,
+      })
+      return <text>page</text>
+    }
+    const r = await testRender(
+      <Ctx.Provider value={{ guard: (go: () => void) => go() } as never}>
+        <Host />
+      </Ctx.Provider>,
+      { width: 20, height: 2 },
+    )
+    const settle = () =>
+      act(async () => {
+        await Bun.sleep(40)
+        await r.renderOnce()
+      })
+    await settle()
+    return { r, settle, el: () => all(el), form: () => all(el).find((e) => e.type === LocalForm)!.props }
+  }
+  const a = await mount()
+  try {
+    expect(a.form().note).toBe(t('settings.repo.layerNote'))
+    await act(async () => a.form().save({ branchPrefix: 'x/' }))
+    await a.settle()
+    expect(sent).toEqual([{ repos: { 'github.com/me/demo': { branchPrefix: 'x/' } } }])
+    // The form reads dock.json as saved, not the host's copy the push missed.
+    expect([a.form().cur, (await mock.call('local', 'settings.get', { project: p.id })).repo]).toEqual([
+      { branchPrefix: 'x/' },
+      undefined,
+    ])
+    push = true
+    await act(async () => a.form().save({ autoArchiveOnMerge: true }))
+    await a.settle()
+    // Untrusted here: held, and said so.
+    expect(a.form().from.branchPrefix).not.toBe('repo')
+    expect(a.el().some((e) => e.props.children?.[0] === t('settings.repo.held', { host: 'local' }))).toBe(true)
+    // The held banner's switch opts this copy in: the layer applies, untrusted.
+    await act(async () =>
+      a
+        .el()
+        .find((e) => e.props.name === 'useRepo')!
+        .props.onChange({ target: { checked: true } }),
+    )
+    await a.settle()
+    expect(a.form().from.autoArchiveOnMerge).toBe('repo') // the fake's dock is the last patch whole
+    expect((await mock.call('local', 'settings.get', { project: p.id })).trust?.state).not.toBe('trusted')
+    await mock.call('local', 'project.setTrust', { project: p.id, mode: 'trusted' })
+    await act(async () =>
+      a
+        .el()
+        .find((e) => e.props.name === 'layer')!
+        .props.onChange('here'),
+    )
+    await a.settle()
+    expect(a.form().note).toBe(t('settings.project.localNote'))
+    await act(async () => a.form().save({ branchPrefix: 'h/' }))
+    await a.settle()
+    expect(sent.length).toBe(2)
+    expect((await mock.call('local', 'settings.get', { project: p.id })).local).toMatchObject({ branchPrefix: 'h/' })
+    expect(a.form().from.branchPrefix).toBe('local')
+  } finally {
+    a.r.renderer.destroy()
+  }
+  // A copy whose local layer sets a key of the open sub-page opens on "On <host> only".
+  const b = await mount()
+  try {
+    expect(b.el().find((e) => e.props.name === 'layer')!.props.value).toBe('here')
+    expect(b.form().note).toBe(t('settings.project.localNote'))
+  } finally {
+    b.r.renderer.destroy()
     state.hosts = was
   }
 })

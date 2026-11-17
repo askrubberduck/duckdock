@@ -8,6 +8,9 @@ import {
   layersFrom,
   mcpMissing,
   merge,
+  repoApplies,
+  repoEnv,
+  repoLayer,
   SECRET_NAME,
   trustColor,
   trustState,
@@ -107,6 +110,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     ['server-1/p2', { factory: { wip: 2, builder: { agent: 'codex' } } }],
   ]) // "host/project"
   const dock = new Map<string, DockSettings>() // by host: the app layer its client sent (settings.dock)
+  const useRepo = new Set<string>() // "host/project": opted in to the repo layer (settings.useRepo)
   const secrets = new Map<string, Map<string, number>>() // host -> name -> updatedAt; values are dropped
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
 
@@ -293,18 +297,31 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const f = files.get(x.id)
       const trust = trustOf(x)
       const local = localSettings.get(`${host}/${p.project}`) ?? {}
-      const gated = x.trustMode !== 'unsafe' && trust.state === 'trusted' ? f?.settings : null
+      const trusted = x.trustMode !== 'unsafe' && trust.state === 'trusted'
+      const gated = trusted ? f?.settings : null
+      const opted = useRepo.has(`${host}/${x.id}`)
+      // as hostd's layers: a trusted or opted-in copy's only, its env without a missing secret
+      const stored = repoLayer(a, x.origin)
+      const run =
+        repoApplies(x.trustMode, trust.state, opted) && stored
+          ? repoEnv(stored.env, (n) => secretsOf(host).has(n))
+          : null
+      const repo = run ? { ...stored, ...(stored!.env && { env: run.env }) } : undefined
       return {
         app: a,
         host: h,
+        ...(stored && { repo: stored }),
+        ...(stored && !repo && { repoHeld: true as const }),
+        ...(opted && { useRepo: true as const }),
+        ...(run?.missing.length && { repoMissing: run.missing }),
         local,
-        effective: effective(h, gated, local, a),
+        effective: effective(h, gated, local, a, repo),
         source: f?.source ?? null,
         trust,
         ...(f && { fileText: f.text }),
         ...(f?.error && { error: f.error }),
         ...(fileLayer(f?.settings) && { file: fileLayer(f?.settings) }),
-        from: layersFrom(h, gated, local, a),
+        from: layersFrom(h, gated, local, a, repo),
         ...(f?.warning && { warning: f.warning }),
         ...(x.id === 'p1'
           && trust.state !== 'trusted' && { warning: 'branchPrefix ignored: must be a valid git ref prefix' }),
@@ -315,7 +332,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       hostSettings.set(host, v)
       return v
     },
-    'settings.dock': (host, p) => (dock.set(host, parse(dockSettings, p.dock, 'dock')), {}), // server.ts dispatch's parse
+    'settings.dock': (host, p) => {
+      const d = parse(dockSettings, p.dock, 'dock') // server.ts dispatch's parse
+      dock.set(host, d)
+      return {}
+    },
     'settings.setLocal': (host, p) => {
       const v = checkProject(merge(localSettings.get(`${host}/${proj(host, p.project).id}`) ?? {}, p.patch), 'local')
       localSettings.set(`${host}/${p.project}`, v)
@@ -333,6 +354,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const x = proj(host, p.project)
       approved.delete(x.id)
       return trustOf(recolor(x))
+    },
+    'settings.useRepo': (host, p) => {
+      const k = `${host}/${proj(host, p.project).id}`
+      if (p.on) useRepo.add(k)
+      else useRepo.delete(k)
+      return {}
     },
     'secret.set': (host, p) => {
       if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`)

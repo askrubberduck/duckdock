@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { FACTORY_WHY, hubJoins, hubLeaves, whyText, type FactoryWhyCode } from './protocol.ts'
+import { FACTORY_WHY, hubJoins, hubLeaves, repoKey, whyText, type FactoryWhyCode } from './protocol.ts'
 
 // whyText says every code (FACTORY_WHY), each arg in its text: hostd's reason, log and status read it.
 test('whyText is total over FACTORY_WHY and drops no arg', () => {
@@ -41,4 +41,29 @@ test('hubJoins and hubLeaves: by epoch', () => {
     hubLeaves(at, { hub: 'b', epoch: 2 }),
     hubLeaves(at, { hub: 'b', epoch: 3 }),
   ]).toEqual([true, false, true])
+})
+
+// Only a network origin keys a repo layer (dockSettings.repos): a local path, file://, a remote helper's or a Windows
+// drive names no repository every host shares.
+test('repoKey: network origins key a repo, local ones none', () => {
+  for (const [o, k] of [
+    ['git@github.com:Me/x.git', 'github.com/me/x'],
+    ['github.com:me/x', 'github.com/me/x'],
+    ['https://github.com/me/x.git', 'github.com/me/x'],
+    ['ssh://git@github.com:22/me/x', 'github.com/me/x'],
+    ['git://gitlab.example/me/x', 'gitlab.example/me/x'],
+  ])
+    expect(repoKey(o!)).toBe(k!)
+  for (const o of [
+    '/srv/x',
+    'file:///srv/x',
+    '../x',
+    'x',
+    'C:\\src\\x',
+    'c:/src/x',
+    'ext::ssh -i k host x',
+    'h:x',
+    null,
+  ])
+    expect([o, repoKey(o)]).toEqual([o, null])
 })

@@ -1,7 +1,7 @@
 import { expect, setSystemTime, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { FACTORY_KINDS, type HostError, isKind, midTurn, ONCE_MS } from '../protocol.ts'
+import { type DockSettings, FACTORY_KINDS, type HostError, isKind, midTurn, ONCE_MS } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { createMockClient, mockTickets } from './mock.ts'
 
@@ -312,6 +312,64 @@ test("the mock's app layer: the client's dock.json on every host, merged under t
   })
   await c.call('local', 'settings.setHost', { patch: { branchPrefix: 'me/' } })
   expect((await c.call('local', 'settings.get', {})).from).toMatchObject({ branchPrefix: 'host' })
+})
+
+test("the mock's repo layer: dock.json's repos by origin on every host's trusted copy, as hostd's", async () => {
+  let d: DockSettings = {
+    branchPrefix: 'app/',
+    repos: {
+      'github.com/me/demo': { branchPrefix: 'demo/', env: { T: '${secret:NPM}' }, factory: { on: true, maxTurns: 4 } },
+    },
+  }
+  const c = createMockClient(() => d)
+  const demo = (h: string) =>
+    c
+      .hosts()
+      .find((x) => x.name === h)!
+      .projects.find((p) => p.name === 'demo')!
+  expect(await c.call('local', 'settings.get', { project: demo('local').id })).toMatchObject({
+    repoHeld: true,
+    effective: { branchPrefix: 'app/' },
+  })
+  await c.call('local', 'secret.set', { name: 'NPM', value: 'n' })
+  for (const [h, missing] of [
+    ['local', undefined],
+    ['server-1', ['NPM']],
+  ] as [string, string[] | undefined][]) {
+    await c.call(h, 'project.setTrust', { project: demo(h).id, mode: 'trusted' })
+    const v = await c.call(h, 'settings.get', { project: demo(h).id })
+    expect(v).toMatchObject({
+      repo: d.repos!['github.com/me/demo'],
+      effective: { branchPrefix: 'demo/', factory: { maxTurns: 4 } },
+      from: { branchPrefix: 'repo', 'factory.maxTurns': 'repo' },
+    })
+    expect([v.repoHeld, v.repoMissing]).toEqual([undefined, missing])
+  }
+  const notes = await c.call('local', 'settings.get', { project: asProjectId('p3') })
+  expect(notes.repo).toBeUndefined()
+  expect(notes.from).toMatchObject({ branchPrefix: 'app' })
+  // A dock every host refuses: each host's in failed, none thrown; the hosts keep the one before.
+  d = { repos: { x: { env: { PATH: '/x' } } } }
+  const failed = await c.dockChanged!()
+  expect(failed.map((f) => f.host)).toEqual(c.hosts().map((h) => h.name))
+  expect(failed[0]!.error).toContain('dock.repos.x.env.PATH may only be set')
+  expect((await c.call('local', 'settings.get', { project: demo('local').id })).effective.branchPrefix).toBe('demo/')
+})
+
+test("the mock's settings.useRepo: an untrusted copy opts in to its repo layer alone, as hostd's", async () => {
+  const c = createMockClient(() => ({ repos: { 'github.com/me/demo': { branchPrefix: 'demo/' } } }))
+  const p = c
+    .hosts()
+    .find((x) => x.name === 'local')!
+    .projects.find((x) => x.name === 'demo')!
+  const get = () => c.call('local', 'settings.get', { project: p.id })
+  expect(await get()).toMatchObject({ repoHeld: true, effective: { branchPrefix: 'duckdock/' } })
+  await c.call('local', 'settings.useRepo', { project: p.id, on: true })
+  const v = await get()
+  expect(v).toMatchObject({ useRepo: true, effective: { branchPrefix: 'demo/' } })
+  expect([v.repoHeld, v.trust?.state === 'trusted']).toEqual([undefined, false])
+  await c.call('local', 'settings.useRepo', { project: p.id, on: false })
+  expect(await get()).toMatchObject({ repoHeld: true, effective: { branchPrefix: 'duckdock/' } })
 })
 
 test("the mock's app MCP servers: a secret a host lacks marks the server there, as hostd's mcpMissing", async () => {
