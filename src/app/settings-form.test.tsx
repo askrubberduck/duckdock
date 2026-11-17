@@ -10,11 +10,12 @@ import type { DockSettings } from '../protocol.ts'
 import { setLinks } from './models.tsx'
 import { host, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
+import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage } from './settings-host.tsx'
 import { Ctx } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
-import { Tab } from './ui/ui.tsx'
+import { Switch, Tab } from './ui/ui.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))
@@ -27,7 +28,6 @@ test("a save on the project page leaves the local [factory] and [roles] alone: t
   setLinks({ labs: ['factory'] })
   let el: ReactNode,
     saved: unknown,
-    opened = 0,
     sub: Sub = 'factory',
     redraw = () => {}
   function Host() {
@@ -42,7 +42,6 @@ test("a save on the project page leaves the local [factory] and [roles] alone: t
       s,
       host: 'local',
       toEnv() {},
-      toFactory: () => void opened++,
       effective: {},
     })
     return <text>form</text>
@@ -55,10 +54,6 @@ test("a save on the project page leaves the local [factory] and [roles] alone: t
     })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
   await settle()
-  all(find((e) => e.props.id === 'factory').props.head)
-    .find((e) => e.props.children === t('factorySettings.open'))!
-    .props.onClick()
-  expect(opened).toBe(1)
   await act(async () => ((sub = 'scripts'), redraw())) // another sub-page of the same draft
   await settle()
   await act(async () =>
@@ -126,7 +121,6 @@ test("Views: the section only with its lab on; the file's read only, a preset ad
       s,
       host: 'local',
       toEnv() {},
-      toFactory() {},
       effective: { views: { floorplan: file, mine } },
     })
     return <text>form</text>
@@ -181,7 +175,6 @@ test("the project's writing style: the host's by default; a pick saves it, the h
       s,
       host: 'local',
       toEnv() {},
-      toFactory() {},
       effective: {},
     } as never)
     return <text>form</text>
@@ -222,7 +215,6 @@ test("the project's writing style: a saved one, set back to the host's, saves it
       s,
       host: 'local',
       toEnv() {},
-      toFactory() {},
       effective: { style: 'none' },
     } as never)
     return <text>form</text>
@@ -385,7 +377,6 @@ test("a repo's sub-page saves to its repository's layer (dock.set's repos); \"on
         workspaces: 0,
         removed() {},
         toEnv() {},
-        toFactory() {},
         toMisc() {},
         dock,
       })
@@ -457,5 +448,120 @@ test("a repo's sub-page saves to its repository's layer (dock.set's repos); \"on
   } finally {
     b.r.renderer.destroy()
     state.hosts = was
+  }
+})
+
+test("a repo's Factory sub-page writes its repository's layer: on, off and a gate's Off false, ↺ null, roles, a held pool from its own list; \"on this host only\" the local one", async () => {
+  setLinks({ labs: ['factory'] })
+  const mock = createMockClient(() => ({})),
+    was = state.hosts
+  state.hosts = mock.hosts()
+  const p = state.hosts.find((h) => h.name === 'local')!.projects.find((x) => x.name === 'demo')!
+  const sent: unknown[] = []
+  const calls: unknown[] = []
+  const call = ((h: string, m: string, x: unknown) => (
+    m.startsWith('settings.set') && calls.push([m, x]),
+    mock.call(h, m as never, x as never)
+  )) as never
+  let page: ReactNode, fac: ReactNode
+  function Page() {
+    page = ProjectPage({
+      sub: 'factory',
+      client: { call } as never,
+      host: 'local',
+      p,
+      workspaces: 0,
+      removed() {},
+      toEnv() {},
+      toMisc() {},
+      dock: async (x) => (sent.push(x), x as DockSettings),
+    })
+    const f = all(page).find((e) => e.type === FactoryPage)
+    fac = f && FactoryPage(f.props) // its hooks under this one: the page's tree, read
+    return <text>page</text>
+  }
+  const r = await testRender(
+    <Ctx.Provider value={{ guard: (go: () => void) => go() } as never}>
+      <Page />
+    </Ctx.Provider>,
+    { width: 20, height: 2 },
+  )
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(40)
+      await r.renderOnce()
+    })
+  const on = (col: string) => all(fac).find((e) => e.type === Switch && e.props['aria-label'] === `on · ${col}`)!
+  const flip = async (col: string, checked: boolean) => {
+    await act(async () => on(col).props.onChange({ target: { checked } }))
+    await settle()
+  }
+  try {
+    await settle()
+    // The copy's local layer sets [factory]: "On <host> only" first, its local layer.
+    expect(all(page).find((e) => e.props.name === 'layer')!.props.value).toBe('here')
+    await flip(t('factorySettings.project'), true)
+    expect(calls).toEqual([['settings.setLocal', { project: p.id, patch: { factory: { on: true } } }]])
+    await act(async () =>
+      all(page)
+        .find((e) => e.props.name === 'layer')!
+        .props.onChange(''),
+    )
+    await settle()
+    const repo = t('factorySettings.from.repo')
+    await flip(repo, true)
+    await flip(repo, false)
+    await act(async () =>
+      all(fac)
+        .find((e) => e.props['aria-label'] === t('factorySettings.clearRepo'))!
+        .props.onClick(),
+    )
+    await settle()
+    expect(sent).toEqual([
+      { repos: { 'github.com/me/demo': { factory: { on: true } } } },
+      { repos: { 'github.com/me/demo': { factory: { on: false } } } },
+      { repos: { 'github.com/me/demo': { factory: { on: null } } } },
+    ])
+    expect(calls.length).toBe(1)
+    // Held here (untrusted, not opted in): two pool adds each start from the repo's own list, not the effective one.
+    const btn = (text: string) => all(fac).find((e) => e.type === 'button' && [e.props.children].flat()[0] === text)!
+    const base = all(fac)
+      .filter((e) => e.props['data-entry'] !== undefined)
+      .map((e) => e.props['data-entry'])
+    sent.length = 0
+    await act(async () => btn(t('factorySettings.pool.add')).props.onClick())
+    await settle()
+    await act(async () => btn(t('factorySettings.pool.add')).props.onClick())
+    await settle()
+    const pools = sent.map((x: any) => x.repos['github.com/me/demo'].factory.reviewers.pool.length)
+    expect(pools).toEqual([base.length + 1, base.length + 2])
+    const poolHead = all(fac).find((e) => e.props.id === 'factory-pool')!.props.head
+    expect(all(poolHead).some((e) => e.props.children === t('factorySettings.notApplied'))).toBe(true)
+    // A role and a gate's Off go to the repo layer too: Off is false, over the host's.
+    sent.length = 0
+    await act(async () =>
+      all(fac)
+        .find((e) => e.props['aria-label'] === t('factorySettings.role.name'))!
+        .props.onChange({ target: { value: 'qa' } }),
+    )
+    await settle()
+    await act(async () => btn(t('factorySettings.role.add')).props.onClick())
+    await settle()
+    await act(async () =>
+      all(fac)
+        .find((e) => e.props.note === `decide.model · ${repo}`)!
+        .props.head.find((x: { id: string }) => x.id === 'off')
+        .pick(),
+    )
+    await settle()
+    expect(sent).toEqual([
+      { repos: { 'github.com/me/demo': { roles: { qa: { agent: 'claude', brief: '' } } } } },
+      { repos: { 'github.com/me/demo': { factory: { decide: { model: false } } } } },
+    ])
+    expect(calls.length).toBe(1)
+  } finally {
+    r.renderer.destroy()
+    state.hosts = was
+    setLinks({ labs: [] })
   }
 })

@@ -2,8 +2,9 @@
 // Settings › Factory: each factory key a row (FACTORY_KEYS) with the edited layer's value, the picked project's and the
 // layer the effective one comes from (settings.get's from); then the reviewer pool and the roles. Every edit writes one
 // merge patch at once: the project column to the local layer (settings.setLocal), the top column to the host's, or with
-// app (All hosts) to the app layer (serve's dock.json, every host's); ↺ writes null. A value the trusted project file sets
-// is the file's to change. "host only" drops the project column; the app layer has none, nor on or the host's wip.
+// app (All hosts) to the app layer (serve's dock.json, every host's), or on a repository's page to its layer (dock.json's
+// repos); ↺ writes null. A value the trusted project file sets is the file's to change. "host only" drops the project
+// column; the app layer has none, nor on or the host's wip.
 import { useState, useSyncExternalStore } from 'react'
 
 import {
@@ -45,7 +46,7 @@ import { navProjects } from './prefs.ts'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
-type Layer = 'app' | 'host' | 'local'
+type Layer = 'app' | 'host' | 'repo' | 'local'
 
 export const chip = (f: From, struck = false) => (
   <span
@@ -58,18 +59,22 @@ export const chip = (f: From, struck = false) => (
 )
 const rowId = (k: FacKey) => (k.scope ? `${k.path}@${k.scope}` : k.path)
 
-// init: the project picked when the page opens (a project page's Factory button, the Factory screen's set-up). app: writes
-// a patch to the app layer, which the top column then edits (h: the host read for the effective values).
+// init: the project picked when the page opens (a repository's Factory sub-page, the Factory screen's set-up). app: writes
+// a patch to the app layer, which the top column then edits (h: the host read for the effective values). copy: a
+// repository's Factory sub-page, its copy init alone (no picker); with repo the project column writes the repository's
+// layer through it, and dock (dock.json as last saved) gives its entry over the host's copy.
 export function FactoryPage({
   client,
   h,
   init,
   app,
+  copy,
 }: {
   client: Pick<Client, 'call'>
   h: HostState
   init?: string
   app?: (patch: unknown) => Promise<DockSettings>
+  copy?: { key: string | null; dock?: DockSettings; repo?: (patch: unknown) => Promise<unknown> }
 }) {
   useSyncExternalStore(subscribe, getVersion) // the model listings the effort cells read
   const host = h.name,
@@ -87,7 +92,11 @@ export function FactoryPage({
   )
   // The app layer as last saved here (dock.set's), over the host's copy: a host the push missed still has the old one.
   const [saved, setSaved] = useState<DockSettings>()
-  const v = got && saved ? { ...got, app: saved } : got
+  const v = got && {
+    ...got,
+    ...(saved && { app: saved }),
+    ...(copy?.dock && { repo: copy.dock.repos?.[copy.key!] }),
+  }
   const [list, , reloadList] = useLoad(
     () => remember(`${host}/factory.list`, client.call(host, 'factory.list', {})),
     [host, h.connected],
@@ -106,13 +115,15 @@ export function FactoryPage({
       const p: Promise<unknown> =
         layer === 'local' && pid
           ? client.call(host, 'settings.setLocal', { project: pid, patch })
-          : layer === 'app' && app
-            ? app(patch).then(setSaved)
-            : client.call(host, 'settings.setHost', { patch })
+          : layer === 'repo' && copy?.repo
+            ? copy.repo(patch)
+            : layer === 'app' && app
+              ? app(patch).then(setSaved)
+              : client.call(host, 'settings.setHost', { patch })
       return p.then(reload)
     })
   }
-  const edited: Layer = pid ? 'local' : top
+  const edited: Layer = pid ? (copy?.repo ? 'repo' : 'local') : top
   const providers = list?.providers ?? []
   // One agent pick, as the chat's (ModelMenu): agents limits it (a role's, claude's alone).
   const menu = (c: AgentConfig, set: (c: AgentConfig) => void, note: string, agents?: readonly AgentKind[]) => (
@@ -260,7 +271,23 @@ export function FactoryPage({
               </span>
             ) : (
               <>
-                {editor(k, 'local', r.local, r.from === 'local' ? undefined : r.eff)}
+                {edited === 'repo'
+                  ? editor(k, 'repo', r.repo, shownIn(r, k, false))
+                  : editor(k, 'local', r.local, r.from === 'local' ? undefined : r.eff)}
+                {edited === 'repo' && r.repo !== undefined && (
+                  <button
+                    type="button"
+                    className="ghost sm"
+                    title={t('factorySettings.clearRepo')}
+                    aria-label={t('factorySettings.clearRepo')}
+                    onClick={() => void write('repo', patchAt(k.path, null))}
+                  >
+                    ↺
+                  </button>
+                )}
+                {edited === 'repo' && r.repo !== undefined && from !== 'repo' && (
+                  <span className="ovr">{t('factorySettings.notApplied')}</span>
+                )}
                 {r.struck && r.from !== 'local' && (
                   <span className="ovr">
                     {t('factorySettings.inFileIgnored')}: {val(r.file)}
@@ -307,9 +334,11 @@ export function FactoryPage({
     </thead>
   )
 
-  // The reviewer pool: one list per layer; a change writes the whole list to the edited layer.
+  // The reviewer pool: one list per layer; a change writes the whole list to the edited layer. The repo layer's list is
+  // its own, else the one under it, applied or not (held, or a file's or local one over it).
   const pool = v && poolOf(v)
   const poolFrom: From = pool?.from ?? 'default'
+  const xs = pool && (edited === 'repo' ? (pool.repo ?? pool.host ?? pool.app ?? FACTORY_REVIEWERS) : pool.list)
   const setPool = (xs: ReviewerEntry[]) => void write(edited, poolPatch(xs))
   const resumeBtn = (key: string) => (
     <button
@@ -391,9 +420,9 @@ export function FactoryPage({
   const roles = v ? rolesOf(v) : []
   const roleCell = (r: (typeof roles)[number], layer: Layer) => {
     const own = r[layer],
-      inh = layer === 'local' ? (r.file ?? r.repo ?? r.host ?? r.app) : undefined
-    if (layer !== 'local' && !own) return <span className="dim">—</span>
-    if (layer === 'local' && !own && r.from === 'file')
+      inh = layer === 'local' ? (r.file ?? r.repo ?? r.host ?? r.app) : layer === 'repo' ? (r.host ?? r.app) : undefined
+    if (layer === top && !own) return <span className="dim">—</span>
+    if (layer !== top && !own && r.from === 'file')
       return (
         <span className="fileval">
           <span className="mono">{r.file?.model}</span>
@@ -421,6 +450,7 @@ export function FactoryPage({
           onBlur={(e) => brief(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && brief(e.currentTarget.value)}
         />
+        {layer === 'repo' && own && r.from !== 'repo' && <span className="ovr">{t('factorySettings.notApplied')}</span>}
         {own && (
           <IconButton
             icon="x"
@@ -437,8 +467,8 @@ export function FactoryPage({
   return (
     <>
       <div className="row-actions fac-pick">
-        {!app && <b>{t('factorySettings.project')}</b>}
-        {!app && (
+        {!app && !copy && <b>{t('factorySettings.project')}</b>}
+        {!app && !copy && (
           <select
             name="factory-project"
             aria-label={t('factorySettings.project')}
@@ -492,7 +522,7 @@ export function FactoryPage({
             </table>
           </Sec>
         ))}
-      {v && pool && (
+      {v && pool && xs && (
         <Sec
           id="factory-pool"
           title={t('factorySettings.group.pool')}
@@ -501,6 +531,20 @@ export function FactoryPage({
             <>
               <span className="grow" />
               {chip(poolFrom)}
+              {edited === 'repo' && pool.repo && (
+                <>
+                  {pool.from !== 'repo' && <span className="ovr">{t('factorySettings.notApplied')}</span>}
+                  <button
+                    type="button"
+                    className="ghost sm"
+                    title={t('factorySettings.clearRepo')}
+                    aria-label={t('factorySettings.clearRepo')}
+                    onClick={() => void write('repo', poolPatch(null))}
+                  >
+                    ↺
+                  </button>
+                </>
+              )}
               {pid && pool.from === 'local' && (
                 <button
                   type="button"
@@ -514,7 +558,7 @@ export function FactoryPage({
             </>
           }
         >
-          {pid && pool.from === 'local' && (
+          {pid && edited === 'local' && pool.from === 'local' && (
             <small className="dim">
               {t('factorySettings.pool.hostList', {
                 list: (pool.repo ?? pool.host ?? pool.app ?? FACTORY_REVIEWERS).map(configText).join(', '),
@@ -533,9 +577,9 @@ export function FactoryPage({
               </tr>
             </thead>
             <tbody>
-              {pool.list.map((e, i) => poolRow(e, i, pool.list))}
+              {xs.map((e, i) => poolRow(e, i, xs))}
               {providers
-                .filter((p) => !pool.list.some((e) => e.agent === p.agent))
+                .filter((p) => !xs.some((e) => e.agent === p.agent))
                 .map((p) => (
                   <tr
                     key={p.key}
@@ -559,7 +603,7 @@ export function FactoryPage({
             <button
               type="button"
               className="sm"
-              onClick={() => setPool([...pool.list, add])}
+              onClick={() => setPool([...xs, add])}
             >
               {t('factorySettings.pool.add')}
             </button>
@@ -586,7 +630,7 @@ export function FactoryPage({
                     >
                       <td className="key">{r.name}</td>
                       <td>{roleCell(r, top)}</td>
-                      {pid && <td>{roleCell(r, 'local')}</td>}
+                      {pid && <td>{roleCell(r, edited)}</td>}
                       <td>
                         {chip(from)}
                         {pid && r.file && r.from !== 'file' && chip('file', true)}
