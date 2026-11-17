@@ -2845,6 +2845,9 @@ button.link.omitted {
 .settings .card.row > header > .dim {
   font-size: var(--text-xs);
 }
+.settings .card.row > header > .hint {
+  overflow-wrap: anywhere;
+}
 /* a field as a section row: label left, control right; a long one (text, a list) under its label */
 .settings .field {
   display: grid;
@@ -2999,52 +3002,15 @@ fieldset.host-page {
   flex-direction: column;
   gap: var(--sp-3);
 }
-/* Agents page (agents.tsx) */
-.agents-head {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
+/* Agents page (agents.tsx): a tool installed on no host dims its tab; an offline host's row is dimmed */
+.tab.off {
+  opacity: 0.55;
 }
-.agents-head > b {
-  font-weight: 500;
+.agent-hosts tr.off td {
+  color: var(--fg-muted);
 }
-.agents-head button {
-  gap: var(--sp-1);
-}
-.agent-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-}
-.agent-row {
-  border-bottom: 1px solid var(--border);
-}
-.agent-sum {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-  width: 100%;
-  min-height: 48px;
-  padding: var(--sp-2) var(--sp-3);
-  color: var(--fg);
-  text-align: left;
-}
-button.agent-sum {
-  border-radius: inherit;
-}
-.agent-id {
-  display: flex;
-  gap: var(--sp-1-5);
-  align-items: baseline;
-}
-.agent-id b {
-  font-weight: 500;
-}
-.agent-model {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.agent-hosts .row-actions {
+  justify-content: flex-end;
 }
 .mini-meter {
   display: inline-flex;
@@ -3053,23 +3019,6 @@ button.agent-sum {
 }
 .mini-meter .meter {
   width: 72px;
-}
-.agent-body {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-3);
-  padding: 0 var(--sp-3) var(--sp-3);
-}
-details.agents-avail > summary {
-  display: flex;
-  gap: var(--sp-1);
-  align-items: center;
-  cursor: pointer;
-  color: var(--fg-muted);
-  padding: var(--sp-1) 0;
-}
-details.agents-avail[open] > summary {
-  margin-bottom: var(--sp-2);
 }
 .auth-cards {
   display: grid;
@@ -3098,26 +3047,6 @@ button.auth-card b {
   right: var(--sp-2);
   color: var(--fg);
   display: inline-flex;
-}
-.status-line {
-  display: flex;
-  gap: var(--sp-2);
-  align-items: center;
-}
-.status-line button {
-  gap: var(--sp-1);
-}
-.table.details {
-  width: 100%;
-}
-.table.details th {
-  width: var(--label-w);
-  text-transform: none;
-  letter-spacing: 0;
-  font: var(--text-sm)/var(--lh-sm) var(--font-sans);
-}
-.table.details td {
-  overflow-wrap: anywhere;
 }
 .row-actions {
   display: flex;

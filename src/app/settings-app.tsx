@@ -7,7 +7,7 @@ import { locale, t } from '../i18n/index.ts'
 import { links } from './markdown.tsx'
 import { hostBrowsing, setLinks } from './models.tsx'
 import { prefs, setPrefs } from './prefs.ts'
-import { Sec, Err, Field, type WsClient } from './settings-kit.tsx'
+import { Row, Sec, Err, Field, type WsClient } from './settings-kit.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -23,10 +23,9 @@ export function GeneralPage({ openFile, push }: { openFile: (path: string) => vo
     l = hostBrowsing()
   return (
     <>
-      <Sec
+      <Row
         id="language"
         title={t('settings.app.language')}
-        className="row"
       >
         <Seg
           name="lang"
@@ -38,12 +37,11 @@ export function GeneralPage({ openFile, push }: { openFile: (path: string) => vo
             { value: 'ru', label: 'Русский' },
           ]}
         />
-      </Sec>
-      <Sec
+      </Row>
+      <Row
         id="links"
         title={t('settings.app.openLinks')}
-        note={t('settings.app.openLinksNote')}
-        className="row"
+        desc={t('settings.app.openLinksNote')}
       >
         <Seg
           name="openLinks"
@@ -55,12 +53,11 @@ export function GeneralPage({ openFile, push }: { openFile: (path: string) => vo
             { value: 'host', label: t('settings.app.linksHost') },
           ]}
         />
-      </Sec>
-      <Sec
+      </Row>
+      <Row
         id="hostBrowser"
         title={t('settings.app.hostBrowser')}
-        note={t('settings.app.hostBrowserNote')}
-        className="row"
+        desc={t('settings.app.hostBrowserNote')}
       >
         {l.browsers.length ? (
           <Seg
@@ -72,12 +69,11 @@ export function GeneralPage({ openFile, push }: { openFile: (path: string) => vo
         ) : (
           <small className="dim">{t('settings.app.noHostBrowser')}</small>
         )}
-      </Sec>
-      <Sec
+      </Row>
+      <Row
         id="browserProfile"
         title={t('settings.app.browserProfile')}
-        note={t('settings.app.browserProfileNote')}
-        className="row"
+        desc={t('settings.app.browserProfileNote')}
       >
         <Seg
           name="browserProfile"
@@ -89,12 +85,11 @@ export function GeneralPage({ openFile, push }: { openFile: (path: string) => vo
             { value: 'shared', label: t('settings.app.profileShared') },
           ]}
         />
-      </Sec>
-      <Sec
+      </Row>
+      <Row
         id="chat"
         title={t('settings.app.showCost')}
-        note={t('settings.app.showCostHint')}
-        className="row"
+        desc={t('settings.app.showCostHint')}
       >
         <Switch
           name="showCost"
@@ -102,7 +97,7 @@ export function GeneralPage({ openFile, push }: { openFile: (path: string) => vo
           checked={p.showCost}
           onChange={(e) => setPrefs({ showCost: e.target.checked })}
         />
-      </Sec>
+      </Row>
       <Sec
         id="about"
         title={t('settings.about')}
@@ -250,11 +245,10 @@ export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
           ['board', t('settings.app.notifyBoard')],
         ] as const
       ).map(([k, label]) => (
-        <Sec
+        <Row
           key={k}
           id={`notify-${k}`}
           title={label}
-          className="row"
         >
           <Switch
             name={`notify-${k}`}
@@ -262,7 +256,7 @@ export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
             checked={p.notify[k]}
             onChange={(e) => setPrefs({ notify: { ...p.notify, [k]: e.target.checked } })}
           />
-        </Sec>
+        </Row>
       ))}
     </>
   )
@@ -278,10 +272,9 @@ export function AppearancePage() {
   ] as const
   return (
     <>
-      <Sec
+      <Row
         id="theme"
         title={t('settings.app.theme')}
-        className="row"
       >
         <Seg
           name="theme"
@@ -293,11 +286,10 @@ export function AppearancePage() {
             { value: 'dark', label: t('settings.app.themeDark') },
           ]}
         />
-      </Sec>
-      <Sec
+      </Row>
+      <Row
         id="chatWidth"
         title={t('settings.app.chatWidth')}
-        className="row"
       >
         <Seg
           name="chatWidth"
@@ -305,7 +297,7 @@ export function AppearancePage() {
           onChange={(chatWidth) => setPrefs({ chatWidth })}
           options={(['narrow', 'medium', 'full'] as const).map((w) => ({ value: w, label: t(`bar.width.${w}`) }))}
         />
-      </Sec>
+      </Row>
       {!isRemote && (
         <Sec
           id="terminal"

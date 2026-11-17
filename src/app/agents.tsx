@@ -1,14 +1,14 @@
 /** @jsxImportSource react */
-// Settings › Agents (host): one row per agent (and gh, and TypeSafe: the factory's decision model), opened in place: its sign-in (CLI login or an API key kept
-// as a hostd secret behind a ${secret:NAME} env reference), details from the CLI, plan usage, defaults, proxy and
-// paths, and the agent's own env. Everything here is the switched host's; the loadout is app-wide (models.tsx).
-import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react'
+// Settings › Agents: a tab per agent (and gh, and TypeSafe: the factory's decision model): its sign-in (CLI login or an
+// API key kept as a hostd secret behind a ${secret:NAME} env reference), every host's install and login, then the
+// picked host's plan usage, defaults, proxy and paths, and the agent's own env. The loadout is app-wide (models.tsx).
+import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Installable } from '../client/install.ts'
 import type { Slot } from '../client/models.ts'
 import { loginCmd, type LoginKind } from '../client/native.ts'
-import { getVersion, loadUpdates, state, subscribe } from '../client/store.ts'
+import { getVersion, loadUpdates, msg, state, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
 import {
@@ -37,18 +37,18 @@ import {
   objOf,
   patch,
   remember,
+  Row,
   rowsOf,
   Sec,
   useLoad,
   useSave,
-  useStatus,
   empty,
   type Rows,
 } from './settings-kit.tsx'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
-import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
-import { type UsageOf, Usage, useUsage, MiniUsage } from './usage.tsx'
+import { ConfirmDialog, IconButton, Switch, Tab, Tabs } from './ui/ui.tsx'
+import { Usage, useUsage, MiniUsage } from './usage.tsx'
 
 // API-key sign-in: the env name the agent reads and the hostd secret that holds the key. codex: app-server
 // reads neither CODEX_API_KEY nor OPENAI_API_KEY (account/read stays empty with either), and logging in with a
@@ -227,82 +227,14 @@ export function defaultModel(list: ReturnType<typeof peek>, slot: Slot | undefin
   return list?.models.find((x) => x.id === id)?.name ?? id
 }
 
-type Row = AgentKind | 'gh' | 'typesafe'
-type Chip = 'ok' | 'missing' | 'unknown' | 'notInstalled' | 'offline' | 'keySet' | 'noKey'
-const chipOf = (st: HostStatus | null, connected: boolean, tool: unknown, auth?: AgentAuth): Chip =>
-  !st ? (connected ? 'unknown' : 'offline') : !tool ? 'notInstalled' : (auth?.auth ?? 'unknown')
-const CHIP_CLASS: Record<Chip, string> = {
-  ok: 'ok',
-  missing: 'warn',
-  unknown: '',
-  notInstalled: '',
-  offline: '',
-  keySet: 'ok',
-  noKey: 'warn',
-}
+type AgentTab = AgentKind | 'gh' | 'typesafe'
+const TABS: AgentTab[] = [...AGENTS, 'gh', 'typesafe']
+type Chip = 'unknown' | 'offline' | 'keySet' | 'noKey'
+const CHIP_CLASS: Record<Chip, string> = { unknown: '', offline: '', keySet: 'ok', noKey: 'warn' }
 const shortVersion = (v?: string | null) => v?.match(/\d+(\.\d+)+/)?.[0] ?? v ?? ''
 
-// One line per tool; a press opens it in place (one at a time).
-function RowHead({
-  id,
-  chip,
-  version,
-  model,
-  usage,
-  open,
-  toggle,
-  action,
-}: {
-  id: Row
-  chip: Chip
-  version?: string | null
-  model?: string
-  usage?: ReactNode
-  open?: boolean
-  toggle?: () => void
-  action?: ReactNode
-}) {
-  const inner = (
-    <>
-      {id === 'gh' || id === 'typesafe' ? (
-        <Icon
-          name="plug"
-          size={18}
-        />
-      ) : (
-        <AgentGlyph
-          agent={id}
-          size={18}
-        />
-      )}
-      <span className="agent-id">
-        <b>{id === 'gh' ? 'GitHub' : id === 'typesafe' ? 'TypeSafe' : id}</b>
-        {version && <span className="dim small mono">{shortVersion(version)}</span>}
-      </span>
-      <span className={`badge ${CHIP_CLASS[chip]}`}>{t(`agents.chip.${chip}`)}</span>
-      {model && <span className="dim small agent-model">{model}</span>}
-      <span className="grow" />
-      {usage}
-    </>
-  )
-  return toggle ? (
-    <button
-      type="button"
-      className="agent-sum ghost"
-      aria-expanded={open}
-      onClick={toggle}
-    >
-      {inner}
-      <Chev />
-    </button>
-  ) : (
-    <div className="agent-sum">
-      {inner}
-      {action}
-    </div>
-  )
-}
-
+// An agent's tab under its hosts table, for the host picked in the head: its sign-in choice, usage, defaults, paths
+// and env. A fieldset disables them while the host is offline.
 function AgentBody({
   client,
   h,
@@ -310,12 +242,9 @@ function AgentBody({
   hs,
   st,
   setHost,
-  recheck,
   reloadSettings,
-  login,
-  install,
   file,
-  usage,
+  model,
 }: {
   client: Client
   h: HostState
@@ -323,17 +252,15 @@ function AgentBody({
   hs: HostSettings
   st: HostStatus | null
   setHost: (p: unknown) => Promise<unknown>
-  recheck: () => void
   reloadSettings: () => void
-  login: (device?: boolean) => void
-  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
   file?: ReactNode
-  usage: UsageOf
+  model?: string
 }) {
   const host = h.name
   const cur: AgentSettings = hs.agents?.[a] ?? {}
   const auth: AgentAuth | undefined = st?.agents[a]
   const tool = st?.tools[a]
+  const usage = useUsage(client, host, a, h.connected && !!tool)
   const s = useSave()
   const sign = useSave()
   const adv = useSave()
@@ -377,344 +304,433 @@ function AgentBody({
   const toCli = () => (setWant('cli'), api && key(API_KEY[a]!.env, API_KEY[a]!.secret)(undefined, false))
   const envRows = draft ?? rowsOf(cur.env)
   const envPatch = patch(cur.env, objOf(envRows))
-  const cmd = loginCmd(a, tool?.path).join(' ')
+  const a2 = ADV[a]
+  const traits = AGENT_TRAITS[a]
+  const local = (c: ReactNode) => (
+    <fieldset
+      className="host-page"
+      disabled={!h.connected}
+    >
+      {c}
+    </fieldset>
+  )
+  return (
+    <>
+      {(traits.apiChoice || traits.providers || auth?.warning)
+        && local(
+          <Sec
+            id="signin"
+            title={t('agents.signin')}
+            head={
+              <>
+                <span className="grow" />
+                <Mark s={sign} />
+              </>
+            }
+          >
+            {traits.apiChoice && (
+              <div
+                className="auth-cards"
+                role="radiogroup"
+                aria-label={t('agents.signin')}
+              >
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === 'cli'}
+                  className={`auth-card${mode === 'cli' ? ' on' : ''}`}
+                  onClick={toCli}
+                  disabled={sign.busy}
+                >
+                  <Icon
+                    name="terminal"
+                    size={18}
+                  />
+                  <b>{t('agents.cli')}</b>
+                  {mode === 'cli' && (
+                    <span className="tick">
+                      <Icon name="check" />
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === 'api'}
+                  className={`auth-card${mode === 'api' ? ' on' : ''}`}
+                  disabled={!API_KEY[a] || sign.busy}
+                  title={API_KEY[a] ? undefined : t('agents.apiNoKey')}
+                  onClick={() => setWant('api')}
+                >
+                  <Icon
+                    name="key"
+                    size={18}
+                  />
+                  <b>{t('agents.api')}</b>
+                  {mode === 'api' && (
+                    <span className="tick">
+                      <Icon name="check" />
+                    </span>
+                  )}
+                </button>
+              </div>
+            )}
+            {traits.apiChoice && !API_KEY[a] && <small className="dim">{t('agents.apiNoKey')}</small>}
+            {mode === 'api' && API_KEY[a] ? (
+              <KeyField
+                name={API_KEY[a]!.secret}
+                envVar={API_KEY[a]!.env}
+                secrets={secrets}
+                used={api}
+                save={key(API_KEY[a]!.env, API_KEY[a]!.secret)}
+              />
+            ) : (
+              <>
+                {traits.providers && (
+                  <div className="field-block">
+                    <b>{t('agents.providerKeys')}</b>
+                    <small className="dim">{t('agents.providerKeysNote')}</small>
+                    {PROVIDER_KEYS.map((v) => (
+                      <KeyField
+                        key={v}
+                        name={`OPENCODE_${v}`}
+                        envVar={v}
+                        secrets={secrets}
+                        used={cur.env?.[v] === ref(`OPENCODE_${v}`)}
+                        save={key(v, `OPENCODE_${v}`)}
+                      />
+                    ))}
+                    <small className="dim">{t('agents.providersLogin')}</small>
+                  </div>
+                )}
+                {auth?.warning && <div className="banner warn">{auth.warning}</div>}
+              </>
+            )}
+            <Err e={sign.err} />
+          </Sec>,
+        )}
+      {local(
+        <>
+          <Usage
+            usage={usage}
+            a={a}
+            connected={h.connected && !!tool}
+            api={api}
+            off={
+              !h.connected
+                ? t('usage.offline', { host })
+                : st && !tool
+                  ? t('agents.notInstalled', { agent: a })
+                  : undefined
+            }
+          />
+          <Row
+            id="defaults"
+            title={t('settings.agents.defaultPermission')}
+            desc={t('agents.permissionHint')}
+            mark={<Mark s={s} />}
+          >
+            {/* unset is bypass: one option for both, a saved "bypass" stays until ask is picked */}
+            <Seg
+              name={`${a}-permission`}
+              value={cur.defaultPermission === 'bypass' ? '' : (cur.defaultPermission ?? '')}
+              onChange={set('defaultPermission')}
+              options={[
+                { value: '', label: t('chat.permDefault', { mode: t('perm.bypass') }) },
+                { value: 'ask', label: t('perm.ask') },
+              ]}
+            />
+          </Row>
+          <Err e={s.err} />
+          {model && (
+            <Row
+              id="model"
+              title={t('agents.model')}
+              desc={t('agents.modelHint')}
+            >
+              <span className="dim">{model}</span>
+            </Row>
+          )}
+          {file}
+          <details className="card adv agent-adv">
+            <summary>
+              <Chev />
+              <b>{t('agents.advTitle')}</b>
+              <Mark s={adv} />
+            </summary>
+            <small className="dim">{t('agents.advNote')}</small>
+            <AutoField
+              label={t('agents.home', { v: traits.homeEnv })}
+              value={cur.env?.[traits.homeEnv] ?? ''}
+              save={envSet(traits.homeEnv, homeS)}
+              hint={homeS.err || undefined}
+              placeholder={t('agents.homePlaceholder')}
+              className="mono"
+              name={`${a}-home`}
+            />
+            <div className="exe">
+              <AutoField
+                label={t('agents.executable')}
+                value={cur.binary ?? ''}
+                save={(v) => adv.go(() => setHost({ agents: { [a]: { binary: v || null } } }))}
+                placeholder={tool?.path ?? t('settings.agents.binaryPlaceholder')}
+                className="mono"
+                name={`${a}-binary`}
+              />
+              <button
+                disabled={!cur.binary}
+                onClick={() => adv.go(() => setHost({ agents: { [a]: { binary: null } } }))}
+              >
+                {t('agents.useSystem')}
+              </button>
+            </div>
+            {a2.base && (
+              <AutoField
+                label={t('agents.baseUrl', { v: a2.base })}
+                value={cur.env?.[a2.base] ?? ''}
+                save={envSet(a2.base)}
+                placeholder="https://proxy.example.com/v1"
+                className="mono"
+                name={`${a}-base`}
+              />
+            )}
+            {a2.keys.map((v) => {
+              const name = `${a.toUpperCase()}_${v}`
+              return (
+                <KeyField
+                  key={v}
+                  name={name}
+                  envVar={v}
+                  secrets={secrets}
+                  used={cur.env?.[v] === ref(name)}
+                  save={key(v, name)}
+                />
+              )
+            })}
+            <Err e={adv.err} />
+          </details>
+          <details
+            className="card adv"
+            open={!!draft}
+          >
+            <summary>
+              <Chev />
+              <b>{t('agents.envFor', { agent: a })}</b>
+              <span className="dim small">{t('agents.envNote')}</span>
+              <Mark s={envSave} />
+            </summary>
+            <KV
+              rows={envRows}
+              set={setDraft}
+              err={envSave.err}
+              at={`host.agents.${a}.env`}
+            />
+            <Dirty
+              on={!empty(envPatch)}
+              s={envSave}
+              discard={() => setDraft(null)}
+              save={() =>
+                envSave
+                  .go(() => setHost({ agents: { [a]: { env: envPatch } } }))
+                  .then((ok) => ok && (setDraft(null), reloadSettings()))
+              }
+            />
+          </details>
+        </>,
+      )}
+    </>
+  )
+}
+
+type Known = { st: HostStatus | null; err: string }
+type HostRowProps = {
+  id: AgentKind | 'gh'
+  h: HostState
+  st: HostStatus | null
+  err: string
+  recheck: () => void
+  login: (device?: boolean) => void
+  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
+}
+// One host in a tool's hosts table: its state, version, sign-in and account (the CLI's detail), and Run login,
+// Install or Update, Refresh (hostd asks each CLI's status command again: versions and sign-in, no model call, no
+// tokens). Offline: dimmed, no actions.
+function HostRow({ id, h, st, err, recheck, login, install }: HostRowProps) {
+  const tool = st?.tools[id],
+    auth = id === 'gh' ? st?.gh : st?.agents[id]
+  const dot = !st ? '' : auth?.auth === 'ok' ? 'ok' : auth?.auth === 'missing' || !tool ? 'err' : ''
+  // No status (offline and never seen, failed or still loading): unknown, not "not installed".
+  const status = !st
+    ? err
+      ? err
+      : h.connected
+        ? t('common.loading')
+        : t('agents.offline', { host: h.name })
+    : !tool
+      ? t('agents.notInstalled', { agent: id })
+      : t(`agents.status.${auth?.auth ?? 'unknown'}` as MsgKey)
+  const detail = tool && (id === 'gh' || auth?.auth !== 'ok') ? auth?.detail : ''
   const run = (
     // the bare command; its path in the tooltip
     <button
-      disabled={!h.connected || !tool}
-      title={t('settings.hosts.loginTip', { host, command: cmd })}
+      title={t('settings.hosts.loginTip', { host: h.name, command: loginCmd(id, tool?.path).join(' ') })}
       onClick={() => login()}
     >
       <Icon
         name="play"
         size={10}
       />{' '}
-      {t('agents.run', { command: loginCmd(a).join(' ') })}
+      {id === 'gh' ? t('menu.login', { agent: 'GitHub' }) : t('agents.run', { command: loginCmd(id).join(' ') })}
     </button>
   )
-  const a2 = ADV[a]
   return (
-    <>
-      <Sec
-        id="signin"
-        title={t('agents.signin')}
-        head={
-          <>
-            <span className="grow" />
-            {file}
-            <Mark s={sign} />
-          </>
-        }
+    <tr
+      className={h.connected ? undefined : 'off'}
+      data-host={h.name}
+    >
+      <td>
+        <span className={`dot ${dot}`} /> <span className="mono">{h.name}</span>
+      </td>
+      <td
+        className="mono"
+        title={tool?.version ?? undefined}
       >
-        {AGENT_TRAITS[a].apiChoice && (
-          <div
-            className="auth-cards"
-            role="radiogroup"
-            aria-label={t('agents.signin')}
-          >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={mode === 'cli'}
-              className={`auth-card${mode === 'cli' ? ' on' : ''}`}
-              onClick={toCli}
-              disabled={sign.busy}
-            >
-              <Icon
-                name="terminal"
-                size={18}
-              />
-              <b>{t('agents.cli')}</b>
-              {mode === 'cli' && (
-                <span className="tick">
-                  <Icon name="check" />
-                </span>
-              )}
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={mode === 'api'}
-              className={`auth-card${mode === 'api' ? ' on' : ''}`}
-              disabled={!API_KEY[a] || sign.busy}
-              title={API_KEY[a] ? undefined : t('agents.apiNoKey')}
-              onClick={() => setWant('api')}
-            >
-              <Icon
-                name="key"
-                size={18}
-              />
-              <b>{t('agents.api')}</b>
-              {mode === 'api' && (
-                <span className="tick">
-                  <Icon name="check" />
-                </span>
-              )}
-            </button>
+        {shortVersion(tool?.version)}
+      </td>
+      <td>
+        {status}
+        {detail && <small className="dim"> {detail}</small>}
+      </td>
+      <td>
+        {auth?.info
+          ?.filter(([k]) => k !== 'version')
+          .map(([k, v]) => (
+            <div key={k}>
+              <span className="dim">{t(`agents.info.${k}` as MsgKey)}:</span> {v}
+            </div>
+          ))}
+      </td>
+      <td>
+        {h.connected && (
+          <div className="row-actions">
+            {st
+              && (toInstall(id, tool) ? (
+                <InstallButton
+                  tool={id}
+                  host={h.name}
+                  install={install}
+                  upgrade={!!tool}
+                />
+              ) : (
+                <>
+                  {id !== 'gh' && AGENT_TRAITS[id].deviceLogin && h.name !== 'local' ? ( // a remote one can log in with a device code too
+                    <span className="split">
+                      {run}
+                      <MenuButton
+                        label={t('agents.loginMenu')}
+                        items={() => [
+                          {
+                            label: t('menu.loginDevice'),
+                            hint: loginCmd(id, undefined, true).join(' '),
+                            act: () => login(true),
+                          },
+                        ]}
+                      >
+                        <Icon
+                          name="chevronDown"
+                          size={12}
+                        />
+                      </MenuButton>
+                    </span>
+                  ) : (
+                    run
+                  )}
+                  <UpdateButton
+                    tool={id}
+                    host={h.name}
+                    x={tool}
+                    install={install}
+                  />
+                </>
+              ))}
+            <IconButton
+              icon="refresh"
+              label={t('common.refresh')}
+              onClick={recheck}
+            />
           </div>
         )}
-        {AGENT_TRAITS[a].apiChoice && !API_KEY[a] && <small className="dim">{t('agents.apiNoKey')}</small>}
-        {mode === 'api' && API_KEY[a] ? (
-          <KeyField
-            name={API_KEY[a]!.secret}
-            envVar={API_KEY[a]!.env}
-            secrets={secrets}
-            used={api}
-            save={key(API_KEY[a]!.env, API_KEY[a]!.secret)}
-          />
-        ) : (
-          <>
-            <StatusLine
-              id={a}
-              h={h}
-              st={st}
-              auth={auth}
-              detail={auth?.auth !== 'ok' && tool ? auth?.detail : ''}
-              install={install}
-              recheck={recheck}
+      </td>
+    </tr>
+  )
+}
+// A tool on every host, connected or not: one row each, from the page's statuses.
+export function HostsTable({
+  id,
+  hosts,
+  sts,
+  recheck,
+  login,
+  install,
+}: {
+  id: AgentKind | 'gh'
+  hosts: HostState[]
+  sts: Record<string, Known>
+  recheck: (host: string) => void
+  login: (host: string, device?: boolean) => void
+  install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
+}) {
+  return (
+    <Sec
+      id="hosts"
+      title={t('agents.hosts')}
+    >
+      <table className="table agent-hosts">
+        <thead>
+          <tr>
+            <th>{t('agents.col.host')}</th>
+            <th>{t('agents.info.version')}</th>
+            <th>{t('agents.signin')}</th>
+            <th>{t('agents.info.account')}</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          {hosts.map((o) => (
+            <HostRow
+              key={o.name}
+              id={id}
+              h={o}
+              st={sts[o.name]?.st ?? null}
+              err={sts[o.name]?.err ?? ''}
+              recheck={() => recheck(o.name)}
+              login={(device) => login(o.name, device)}
+              install={(x, up) => install(o.name, x, up)}
             />
-            {auth?.info && auth.info.length > 0 && <Info info={auth.info} />}
-            {AGENT_TRAITS[a].providers && (
-              <div className="field-block">
-                <b>{t('agents.providerKeys')}</b>
-                <small className="dim">{t('agents.providerKeysNote')}</small>
-                {PROVIDER_KEYS.map((v) => (
-                  <KeyField
-                    key={v}
-                    name={`OPENCODE_${v}`}
-                    envVar={v}
-                    secrets={secrets}
-                    used={cur.env?.[v] === ref(`OPENCODE_${v}`)}
-                    save={key(v, `OPENCODE_${v}`)}
-                  />
-                ))}
-              </div>
-            )}
-            <div className="row-actions">
-              {AGENT_TRAITS[a].deviceLogin && host !== 'local' ? ( // a remote one can log in with a device code too
-                <span className="split">
-                  {run}
-                  <MenuButton
-                    label={t('agents.loginMenu')}
-                    items={() => [
-                      {
-                        label: t('menu.loginDevice'),
-                        hint: loginCmd(a, undefined, true).join(' '),
-                        disabled: !h.connected || !tool,
-                        act: () => login(true),
-                      },
-                    ]}
-                  >
-                    <Icon
-                      name="chevronDown"
-                      size={12}
-                    />
-                  </MenuButton>
-                </span>
-              ) : (
-                run
-              )}
-              {AGENT_TRAITS[a].providers && <span className="dim small">{t('agents.providersLogin')}</span>}
-            </div>
-            {auth?.warning && <div className="banner warn">{auth.warning}</div>}
-          </>
-        )}
-        <Err e={sign.err} />
-      </Sec>
-      <Usage
-        usage={usage}
-        a={a}
-        connected={h.connected && !!tool}
-        api={api}
-        off={
-          !h.connected ? t('usage.offline', { host }) : st && !tool ? t('agents.notInstalled', { agent: a }) : undefined
-        }
-      />
-      <Sec
-        id="defaults"
-        title={t('agents.defaults')}
-        head={
-          <>
-            <span className="grow" />
-            <Mark s={s} />
-          </>
-        }
-      >
-        <div className="field">
-          <span>{t('settings.agents.defaultPermission')}</span>
-          {/* unset is bypass: one option for both, a saved "bypass" stays until ask is picked */}
-          <Seg
-            name={`${a}-permission`}
-            value={cur.defaultPermission === 'bypass' ? '' : (cur.defaultPermission ?? '')}
-            onChange={set('defaultPermission')}
-            options={[
-              { value: '', label: t('chat.permDefault', { mode: t('perm.bypass') }) },
-              { value: 'ask', label: t('perm.ask') },
-            ]}
-          />
-        </div>
-        <Err e={s.err} />
-      </Sec>
-      <details className="card adv agent-adv">
-        <summary>
-          <Chev />
-          <b>{t('agents.advTitle')}</b>
-          <Mark s={adv} />
-        </summary>
-        <small className="dim">{t('agents.advNote')}</small>
-        <AutoField
-          label={t('agents.home', { v: AGENT_TRAITS[a].homeEnv })}
-          value={cur.env?.[AGENT_TRAITS[a].homeEnv] ?? ''}
-          save={envSet(AGENT_TRAITS[a].homeEnv, homeS)}
-          hint={homeS.err || undefined}
-          placeholder={t('agents.homePlaceholder')}
-          className="mono"
-          name={`${a}-home`}
-        />
-        <div className="exe">
-          <AutoField
-            label={t('agents.executable')}
-            value={cur.binary ?? ''}
-            save={(v) => adv.go(() => setHost({ agents: { [a]: { binary: v || null } } }))}
-            placeholder={tool?.path ?? t('settings.agents.binaryPlaceholder')}
-            className="mono"
-            name={`${a}-binary`}
-          />
-          <button
-            disabled={!cur.binary}
-            onClick={() => adv.go(() => setHost({ agents: { [a]: { binary: null } } }))}
-          >
-            {t('agents.useSystem')}
-          </button>
-        </div>
-        {a2.base && (
-          <AutoField
-            label={t('agents.baseUrl', { v: a2.base })}
-            value={cur.env?.[a2.base] ?? ''}
-            save={envSet(a2.base)}
-            placeholder="https://proxy.example.com/v1"
-            className="mono"
-            name={`${a}-base`}
-          />
-        )}
-        {a2.keys.map((v) => {
-          const name = `${a.toUpperCase()}_${v}`
-          return (
-            <KeyField
-              key={v}
-              name={name}
-              envVar={v}
-              secrets={secrets}
-              used={cur.env?.[v] === ref(name)}
-              save={key(v, name)}
-            />
-          )
-        })}
-        <Err e={adv.err} />
-      </details>
-      <details
-        className="card adv"
-        open={!!draft}
-      >
-        <summary>
-          <Chev />
-          <b>{t('agents.envFor', { agent: a })}</b>
-          <span className="dim small">{t('agents.envNote')}</span>
-          <Mark s={envSave} />
-        </summary>
-        <KV
-          rows={envRows}
-          set={setDraft}
-          err={envSave.err}
-          at={`host.agents.${a}.env`}
-        />
-        <Dirty
-          on={!empty(envPatch)}
-          s={envSave}
-          discard={() => setDraft(null)}
-          save={() =>
-            envSave
-              .go(() => setHost({ agents: { [a]: { env: envPatch } } }))
-              .then((ok) => ok && (setDraft(null), reloadSettings()))
-          }
-        />
-      </details>
+          ))}
+        </tbody>
+      </table>
+      {id === 'gh' && <small className="dim">{t('agents.ghNote')}</small>}
+    </Sec>
+  )
+}
+
+// An agent's tab label: its usage as cached or as it arrives live (the open tab's body asks for it).
+function TabLabel({ client, host, a }: { client: Client; host: string; a: AgentKind }) {
+  const [u] = useUsage(client, host, a, false)
+  return (
+    <>
+      <AgentGlyph
+        agent={a}
+        size={14}
+      />{' '}
+      {a} <MiniUsage u={u} />
     </>
   )
 }
 
-// A tool's sign-in: its state, the CLI's detail, Install or Update, and Refresh (hostd asks each CLI's status command
-// again: versions and sign-in, no model call, no tokens).
-function StatusLine({
-  id,
-  h,
-  st,
-  auth,
-  detail,
-  install,
-  recheck,
-}: {
-  id: Installable
-  h: HostState
-  st: HostStatus | null
-  auth?: AgentAuth
-  detail?: string
-  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
-  recheck: () => void
-}) {
-  const tool = st?.tools[id]
-  const dot = !st ? '' : auth?.auth === 'ok' ? 'ok' : auth?.auth === 'missing' || !tool ? 'err' : ''
-  // No status (offline and never seen, or still loading): unknown, not "not installed".
-  const status = !st
-    ? h.connected
-      ? t('common.loading')
-      : t('agents.offline', { host: h.name })
-    : !tool
-      ? t('agents.notInstalled', { agent: id })
-      : t(`agents.status.${auth?.auth ?? 'unknown'}` as MsgKey)
-  return (
-    <div className="status-line">
-      <span className={`dot ${dot}`} />
-      <span>{status}</span>
-      <span className="dim small grow">{detail}</span>
-      {st
-        && (toInstall(id, tool) ? (
-          <InstallButton
-            tool={id}
-            host={h.name}
-            install={install}
-            upgrade={!!tool}
-          />
-        ) : (
-          <UpdateButton
-            tool={id}
-            host={h.name}
-            x={tool}
-            install={install}
-          />
-        ))}
-      <IconButton
-        icon="refresh"
-        label={t('common.refresh')}
-        onClick={recheck}
-      />
-    </div>
-  )
-}
-const Info = ({ info }: { info: [string, string][] }) => (
-  <table className="table details">
-    <tbody>
-      {info.map(([k, v]) => (
-        <tr key={k}>
-          <th scope="row">{t(`agents.info.${k}` as MsgKey)}</th>
-          <td className={k === 'version' ? 'mono' : ''}>{v}</td>
-        </tr>
-      ))}
-    </tbody>
-  </table>
-)
-
-// Settings › Agents: Installed (one row per agent, and gh) and Available (not installed: Install). open: the expanded row.
+// Settings › Agents: plan and style for the picked host, then a tab per agent, gh and TypeSafe. An agent's or gh's tab
+// lists every host; a tool installed on no host it knows has its tab dimmed.
 export function AgentsPage({
   client,
   h,
@@ -727,310 +743,201 @@ export function AgentsPage({
 }: {
   client: Client
   h: HostState
-  agent: Row | null
-  setAgent: (a: Row | null) => void
-  login: (a: LoginKind, device?: boolean) => void
-  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  agent: AgentTab
+  setAgent: (a: AgentTab) => void
+  login: (host: string, a: LoginKind, device?: boolean) => void
+  install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
   openFile: (path: string) => void
   fileItems: (path: string) => MenuItems
 }) {
   useSyncExternalStore(subscribe, getVersion)
   const host = h.name
   const { hs: got, err, setHost, reload, loading } = useHostSettings(client, h)
-  const [st, stErr, recheck] = useStatus(client, host, h.connected)
   const hs = got ?? {}
   const planS = useSave(),
     styleS = useSave()
+  // Every host's status, for every tab: asked when the page opens and when the host (re)connects, the cached answer
+  // (useStatus's); Refresh asks it fresh. Its tools' updates once a page, when it is first connected.
+  const [sts, setSts] = useState<Record<string, Known>>({})
+  const asked = useRef(new Map<string, boolean>()),
+    updated = useRef(new Set<string>())
+  const ask = (n: string, refresh = false) =>
+    remember(`${n}/status`, client.call(n, 'host.status', refresh ? { refresh } : {})).then(
+      (x) => setSts((o) => ({ ...o, [n]: { st: x, err: '' } })),
+      (e) => setSts((o) => ({ ...o, [n]: { st: null, err: msg(e) } })),
+    )
+  const links = state.hosts.map((o) => `${o.name}:${o.connected}`).join()
+  useEffect(() => {
+    for (const o of state.hosts) {
+      if (asked.current.get(o.name) !== o.connected) (asked.current.set(o.name, o.connected), void ask(o.name))
+      if (o.connected && !updated.current.has(o.name)) (updated.current.add(o.name), void loadUpdates(client, o.name))
+    }
+  }, [links])
+  const st = sts[host]?.st ?? null,
+    stErr = sts[host]?.err ?? ''
+  // A tool on no host whose status is known dims its tab.
+  const known = state.hosts.flatMap((o) => sts[o.name]?.st ?? [])
+  const off = (x: AgentTab) => x !== 'typesafe' && known.length > 0 && known.every((x2) => !x2.tools[x])
   useEffect(
     () => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && load((...x) => client.call(...x), host, a))),
     [host, h.connected, st],
   )
-  useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected])
-  const rows: Row[] = [...AGENTS, 'gh', 'typesafe']
-  const installed = rows.filter((x) => x === 'typesafe' || !st || st.tools[x]),
-    avail = rows.filter((x) => x !== 'typesafe' && st && !st.tools[x])
-  const toggle = (x: Row) => () => setAgent(agent === x ? null : x)
   const fileOf = (a: AgentKind) => {
     const file = st?.agents[a].configFile
     return (
       file && (
-        <span className="split">
-          <button onClick={() => openFile(file)}>
-            <Icon
-              name="file"
-              size={12}
-            />{' '}
-            {t('agents.open', { file: file.split('/').pop()! })}
-          </button>
-          <MenuButton
-            label={t('bar.editorTip')}
-            items={() => fileItems(file)}
-          >
-            <Icon
-              name="chevronDown"
-              size={12}
-            />
-          </MenuButton>
-        </span>
+        <Row
+          id="file"
+          title={t('agents.settingsFile')}
+          desc={t('agents.settingsFileHint')}
+          hint={file}
+        >
+          <span className="split">
+            <button onClick={() => openFile(file)}>
+              <Icon
+                name="file"
+                size={12}
+              />{' '}
+              {t('agents.open', { file: file.split('/').pop()! })}
+            </button>
+            <MenuButton
+              label={t('bar.editorTip')}
+              items={() => fileItems(file)}
+            >
+              <Icon
+                name="chevronDown"
+                size={12}
+              />
+            </MenuButton>
+          </span>
+        </Row>
       )
     )
   }
-  const row = (x: Row) =>
-    x === 'typesafe' ? (
-      <TypeSafeRow
-        key={x}
-        client={client}
-        h={h}
-        hs={hs}
-        setHost={setHost}
-        open={agent === x}
-        toggle={toggle(x)}
-      />
-    ) : x === 'gh' ? (
-      <div
-        key={x}
-        className={`agent-row${agent === x ? ' open' : ''}`}
-        data-agent={x}
-      >
-        <RowHead
-          id={x}
-          chip={chipOf(st, h.connected, st?.tools.gh, st?.gh)}
-          version={st?.tools.gh?.version}
-          open={agent === x}
-          toggle={toggle(x)}
-        />
-        {agent === x && (
-          <div className="agent-body">
-            <GitHub
-              h={h}
-              st={st}
-              recheck={recheck}
-              login={() => login('gh')}
-              install={install}
-            />
-          </div>
-        )}
-      </div>
-    ) : (
-      <AgentRow
-        key={x}
-        a={x}
-        open={agent === x}
-        toggle={toggle(x)}
-        client={client}
-        h={h}
-        hs={hs}
-        st={st}
-        loading={loading}
-        setHost={setHost}
-        recheck={recheck}
-        reloadSettings={reload}
-        login={(device) => login(x, device)}
-        install={install}
-        file={fileOf(x)}
-      />
-    )
+  const table = (id: AgentKind | 'gh') => (
+    <HostsTable
+      id={id}
+      hosts={state.hosts}
+      sts={sts}
+      recheck={(n) => void ask(n, true)}
+      login={(on, device) => login(on, id, device)}
+      install={install}
+    />
+  )
   return (
     <>
-      <div className="agents-head">
-        <b>{st ? t('agents.installed', { n: installed.length }) : t('settings.page.agents')}</b>
-        <span className="grow" />
-        <IconButton
-          icon="refresh"
-          label={t('common.refresh')}
-          onClick={recheck}
-        />
-      </div>
       <Err e={h.connected ? err || stErr : ''} />{' '}
       {/* offline: "is disconnected", which the screen's banner says with why */}
-      <Sec
-        id="plan"
-        title={t('settings.plan')}
-        note={t('settings.planHint')}
-        className="row"
-        head={<Mark s={planS} />}
+      <fieldset
+        className="host-page"
+        disabled={!h.connected}
       >
-        <Switch
-          name="plan"
-          aria-label={t('settings.plan')}
-          checked={hs.plan ?? true}
-          disabled={!got}
-          onChange={(e) => planS.go(() => setHost({ plan: e.target.checked ? null : false }))}
-        />
-      </Sec>
-      <Err e={planS.err} />
-      <Sec
-        id="style"
-        title={t('settings.style')}
-        note={t('settings.styleHint')}
-        className="row"
-        head={<Mark s={styleS} />}
-      >
-        <Seg
-          name="style"
-          label={t('settings.style')}
-          value={hs.style ?? 'askrubberduck'}
-          onChange={(v) => styleS.go(() => setHost({ style: v === 'askrubberduck' ? null : v }))}
-          options={STYLES.map((v) => ({
-            value: v,
-            label: t(`settings.style.${v}`),
-            title: t(`settings.style.${v}Hint`),
-            disabled: !got,
-          }))}
-        />
-      </Sec>
-      <Err e={styleS.err} />
-      <div className="agent-list">{installed.map(row)}</div>
-      {avail.length > 0 && (
-        <details
-          className="agents-avail"
-          open={!AGENTS.some((a) => st?.tools[a])}
+        <Row
+          id="plan"
+          title={t('settings.plan')}
+          desc={t('settings.planHint')}
+          mark={<Mark s={planS} />}
         >
-          <summary>
-            <Chev />
-            {t('agents.available', { n: avail.length })}
-          </summary>
-          <div className="agent-list">
-            {avail.map(
-              (x) =>
-                x !== 'typesafe' && (
-                  <div
-                    key={x}
-                    className="agent-row"
-                    data-agent={x}
-                  >
-                    <RowHead
-                      id={x}
-                      chip="notInstalled"
-                      action={
-                        <InstallButton
-                          tool={x}
-                          host={host}
-                          install={install}
-                        />
-                      }
-                    />
-                  </div>
-                ),
+          <Switch
+            name="plan"
+            aria-label={t('settings.plan')}
+            checked={hs.plan ?? true}
+            disabled={!got}
+            onChange={(e) => planS.go(() => setHost({ plan: e.target.checked ? null : false }))}
+          />
+        </Row>
+        <Err e={planS.err} />
+        <Row
+          id="style"
+          title={t('settings.style')}
+          desc={t('settings.styleHint')}
+          mark={<Mark s={styleS} />}
+        >
+          <Seg
+            name="style"
+            label={t('settings.style')}
+            value={hs.style ?? 'askrubberduck'}
+            onChange={(v) => styleS.go(() => setHost({ style: v === 'askrubberduck' ? null : v }))}
+            options={STYLES.map((v) => ({
+              value: v,
+              label: t(`settings.style.${v}`),
+              title: t(`settings.style.${v}Hint`),
+              disabled: !got,
+            }))}
+          />
+        </Row>
+        <Err e={styleS.err} />
+      </fieldset>
+      <Tabs>
+        {TABS.map((x) => (
+          <Tab
+            key={x}
+            on={agent === x}
+            className={off(x) ? 'off' : ''}
+            data-agent={x}
+            onClick={() => setAgent(x)}
+          >
+            {isAgent(x) ? (
+              <TabLabel
+                client={client}
+                host={host}
+                a={x}
+              />
+            ) : x === 'gh' ? (
+              'GitHub'
+            ) : (
+              'TypeSafe'
             )}
-          </div>
-        </details>
-      )}
-    </>
-  )
-}
-// An agent's row. Its usage is fetched while it is open and shared with the body; closed, it shows what is
-// cached or arrives live.
-function AgentRow({
-  a,
-  open,
-  toggle,
-  loading,
-  ...p
-}: Omit<Parameters<typeof AgentBody>[0], 'a' | 'usage'> & {
-  a: AgentKind
-  open: boolean
-  toggle: () => void
-  loading: boolean
-}) {
-  const { client, h, st, hs } = p
-  const usage = useUsage(client, h.name, a, open && h.connected && !!st?.tools[a])
-  return (
-    <div
-      className={`agent-row${open ? ' open' : ''}`}
-      data-agent={a}
-    >
-      <RowHead
-        id={a}
-        chip={chipOf(st, h.connected, st?.tools[a], st?.agents[a])}
-        version={st?.tools[a]?.version}
-        model={defaultModel(peek(h.name, a), slotsFor(a)[0], hs.agents?.[a] ?? {})}
-        open={open}
-        toggle={toggle}
-        usage={<MiniUsage u={usage[0]} />}
-      />
-      {open && (
-        <div className="agent-body">
-          {loading ? (
-            <div className="dim">{t('common.loading')}</div>
-          ) : (
-            <AgentBody
-              key={`${h.name}/${a}`}
-              a={a}
-              usage={usage}
-              {...p}
-            />
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-// gh on the host: git over HTTPS and PRs. Its login goes like the agents' (through the host when remote).
-function GitHub({
-  h,
-  st,
-  recheck,
-  login,
-  install,
-}: {
-  h: HostState
-  st: HostStatus | null
-  recheck: () => void
-  login: () => void
-  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
-}) {
-  const tool = st?.tools.gh,
-    auth = st?.gh
-  const command = loginCmd('gh', tool?.path).join(' ')
-  return (
-    <Sec
-      id="github"
-      title={t('agents.signin')}
-    >
-      <StatusLine
-        id="gh"
-        h={h}
-        st={st}
-        auth={auth}
-        detail={tool ? auth?.detail : ''}
-        install={install}
-        recheck={recheck}
-      />
-      {auth?.info && auth.info.length > 0 && <Info info={auth.info} />}
-      <div className="row-actions">
-        <button
-          disabled={!h.connected || !tool}
-          title={t('settings.hosts.loginTip', { host: h.name, command })}
-          onClick={login}
+          </Tab>
+        ))}
+      </Tabs>
+      {agent === 'typesafe' ? (
+        <fieldset
+          className="host-page"
+          disabled={!h.connected}
         >
-          <Icon
-            name="play"
-            size={10}
-          />{' '}
-          {t('menu.login', { agent: 'GitHub' })}
-        </button>
-        <span className="dim small">{t('agents.ghNote')}</span>
-      </div>
-    </Sec>
+          <TypeSafe
+            client={client}
+            h={h}
+            hs={hs}
+            setHost={setHost}
+          />
+        </fieldset>
+      ) : (
+        table(agent)
+      )}
+      {isAgent(agent)
+        && (loading ? (
+          <div className="dim">{t('common.loading')}</div>
+        ) : (
+          <AgentBody
+            key={`${host}/${agent}`}
+            client={client}
+            h={h}
+            a={agent}
+            hs={hs}
+            st={st}
+            setHost={setHost}
+            reloadSettings={reload}
+            file={fileOf(agent)}
+            model={defaultModel(peek(host, agent), slotsFor(agent)[0], hs.agents?.[agent] ?? {})}
+          />
+        ))}
+    </>
   )
 }
 // TypeSafe on the host: the System One decisions API the factory's watch and decide may use (protocol.ts GateConfig), not a
 // chat agent. Its key the host secret TYPESAFE_KEY; its model and base URL HostSettings.typesafe.
-export function TypeSafeRow({
+export function TypeSafe({
   client,
   h,
   hs,
   setHost,
-  open,
-  toggle,
 }: {
   client: Client
   h: HostState
   hs: HostSettings
   setHost: (p: unknown) => Promise<unknown>
-  open: boolean
-  toggle: () => void
 }) {
   const host = h.name,
     s = useSave(),
@@ -1047,18 +954,19 @@ export function TypeSafeRow({
       if (value === null) await client.call(host, 'secret.delete', { name: TYPESAFE_KEY })
       await reloadSecrets()
     })
-  // The models the API lists, asked each time the row opens with a key set (and when the URL or the key changes); a
-  // closed row keeps the last list; a failure keeps the text field.
+  // The models the API lists, asked each time the tab opens with a key set (and when the URL or the key changes); a
+  // failure keeps the text field.
   const url = hs.typesafe?.url
   const [listed, listErr] = useLoad(
     (): Promise<Result<'typesafe.models'> | null> =>
-      open && h.connected && set ? client.call(host, 'typesafe.models', {}) : Promise.resolve(listed),
-    [host, h.connected, open, url, set],
+      h.connected && set ? client.call(host, 'typesafe.models', {}) : Promise.resolve(listed),
+    [host, h.connected, url, set],
     [host, url, set],
   )
   const model = hs.typesafe?.model ?? '',
     names = listed?.models ?? [],
     listFail = listed?.error || listErr
+  const chip: Chip = !h.connected ? 'offline' : !secrets ? 'unknown' : set ? 'keySet' : 'noKey'
   const field = (k: 'model' | 'url', placeholder: string) => (
     <AutoField
       label={t(`agents.typesafe.${k}`)}
@@ -1070,64 +978,48 @@ export function TypeSafeRow({
     />
   )
   return (
-    <div
-      className={`agent-row${open ? ' open' : ''}`}
-      data-agent="typesafe"
+    <Sec
+      id="signin"
+      title={t('agents.signin')}
+      head={
+        <>
+          <span className={`badge ${CHIP_CLASS[chip]}`}>{t(`agents.chip.${chip}`)}</span>
+          <span className="dim small mono">{hs.typesafe?.model ?? TYPESAFE_MODEL}</span>
+          <span className="grow" />
+          <Mark s={sign} />
+          <Mark s={s} />
+        </>
+      }
     >
-      <RowHead
-        id="typesafe"
-        chip={!h.connected ? 'offline' : !secrets ? 'unknown' : set ? 'keySet' : 'noKey'}
-        model={hs.typesafe?.model ?? TYPESAFE_MODEL}
-        open={open}
-        toggle={toggle}
+      <KeyField
+        name={TYPESAFE_KEY}
+        envVar={TYPESAFE_KEY}
+        secrets={secrets}
+        used={set}
+        save={(v) => save(v)}
       />
-      {open && (
-        <div className="agent-body">
-          <Sec
-            id="signin"
-            title={t('agents.signin')}
-            head={
-              <>
-                <span className="grow" />
-                <Mark s={sign} />
-                <Mark s={s} />
-              </>
-            }
-          >
-            <KeyField
-              name={TYPESAFE_KEY}
-              envVar={TYPESAFE_KEY}
-              secrets={secrets}
-              used={set}
-              save={(v) => save(v)}
-            />
-            {names.length ? (
-              <div className="field">
-                <span>{t('agents.typesafe.model')}</span>
-                <Chip
-                  name="typesafe-model"
-                  value={model}
-                  options={[
-                    { value: '', label: `${t('common.default')} · ${TYPESAFE_MODEL}` },
-                    ...(model && !names.includes(model) ? [model] : [])
-                      .concat(names)
-                      .map((m) => ({ value: m, label: m })),
-                  ]}
-                  onChange={(v) => void s.go(() => setHost({ typesafe: { model: v || null } }))}
-                />
-              </div>
-            ) : (
-              <>
-                {field('model', TYPESAFE_MODEL)}
-                {listFail && <small className="dim">{t('agents.typesafe.modelsFailed', { error: listFail })}</small>}
-              </>
-            )}
-            {field('url', TYPESAFE_URL)}
-            <small className="dim">{t('agents.typesafe.note')}</small>
-            <Err e={sign.err || s.err} />
-          </Sec>
+      {names.length ? (
+        <div className="field">
+          <span>{t('agents.typesafe.model')}</span>
+          <Chip
+            name="typesafe-model"
+            value={model}
+            options={[
+              { value: '', label: `${t('common.default')} · ${TYPESAFE_MODEL}` },
+              ...(model && !names.includes(model) ? [model] : []).concat(names).map((m) => ({ value: m, label: m })),
+            ]}
+            onChange={(v) => void s.go(() => setHost({ typesafe: { model: v || null } }))}
+          />
         </div>
+      ) : (
+        <>
+          {field('model', TYPESAFE_MODEL)}
+          {listFail && <small className="dim">{t('agents.typesafe.modelsFailed', { error: listFail })}</small>}
+        </>
       )}
-    </div>
+      {field('url', TYPESAFE_URL)}
+      <small className="dim">{t('agents.typesafe.note')}</small>
+      <Err e={sign.err || s.err} />
+    </Sec>
   )
 }

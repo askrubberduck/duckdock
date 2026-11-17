@@ -199,7 +199,7 @@ export function Settings({
   init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string } // project: "host/projectId"; sec: a section to scroll to
   close: () => void
   login: (host: string, kind: LoginKind, device?: boolean) => void
-  install: (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) => void
+  install: (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back?: string) => void
   addHost: () => void
   reconnect: (host: string) => void
   openFile: (host: string, path: string) => void // an agent's settings file or the app's (About), in the user's editor
@@ -221,7 +221,7 @@ export function Settings({
   const [facPick, setFacPick] = useState(() =>
     init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined,
   )
-  const [agent, setAgent] = useState<AgentKind | 'gh' | 'typesafe' | null>(init.agent ?? 'claude') // the open row on Agents
+  const [agent, setAgent] = useState<AgentKind | 'gh' | 'typesafe'>(init.agent ?? 'claude') // the open tab on Agents
   const [q, setQ] = useState('')
   const [dirty, setDirty] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
@@ -230,7 +230,7 @@ export function Settings({
   const sec = useRef(init.sec)
   const search = useRef<HTMLInputElement>(null)
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go())
-  const pickAgent = (a: AgentKind | 'gh' | 'typesafe' | null) => a !== agent && guard(() => setAgent(a)) // the draft is the open agent's
+  const pickAgent = (a: AgentKind | 'gh' | 'typesafe') => a !== agent && guard(() => setAgent(a)) // the draft is the open agent's
   const go = (to: Page, toHost = host, a?: AgentKind) => {
     if (JSON.stringify(to) === JSON.stringify(page) && toHost === host) return a && pickAgent(a)
     guard(() => {
@@ -617,6 +617,25 @@ export function Settings({
                     {hostPart}
                   </fieldset>
                 </>
+              ) : page.k === 'agents' ? (
+                <>
+                  {/* not in a fieldset: its hosts table lists every host; it disables the picked one's parts itself */}
+                  <HostWarning
+                    client={client}
+                    h={h!}
+                  />
+                  <AgentsPage
+                    key={host}
+                    client={client}
+                    h={h!}
+                    agent={agent}
+                    setAgent={pickAgent}
+                    login={(on, a, device) => guard(() => login(on, a, device))}
+                    install={(on, x, up) => guard(() => install(on, x, up, host))}
+                    openFile={(path) => openFile(host, path)}
+                    fileItems={(path) => fileItems(host, path)}
+                  />
+                </>
               ) : (
                 <fieldset
                   className="host-page"
@@ -627,18 +646,6 @@ export function Settings({
                     <HostWarning
                       client={client}
                       h={h!}
-                    />
-                  )}
-                  {page.k === 'agents' && (
-                    <AgentsPage
-                      client={client}
-                      h={h!}
-                      agent={agent}
-                      setAgent={pickAgent}
-                      login={(a, device) => guard(() => login(host, a, device))}
-                      install={(x, up) => guard(() => install(host, x, up))}
-                      openFile={(path) => openFile(host, path)}
-                      fileItems={(path) => fileItems(host, path)}
                     />
                   )}
                   {page.k === 'env' && (
