@@ -35,8 +35,7 @@ export type SidebarMenuDeps = Pick<WorkspaceState, 'wsRow'> & {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
   openEditor: LinkActs['openEditor']
   projectSettings: (host: string, p: Project) => void
-  quickWs: WorkspaceActs['quickWs']
-  createFrom: (host: string, p: Project) => void
+  newWsIn: WorkspaceActs['newWsIn']
   setTrust: (h: string, p: Project, mode: TrustMode) => Promise<Project>
   removeProject: WorkspaceActs['removeProject']
   setRenaming: Dispatch<SetStateAction<string | null>>
@@ -63,8 +62,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
   const projectMenu = (h: HostState, p: Project): MenuItems => {
     const add = canAddWs(h, p) && h.connected
     return [
-      { label: t('menu.newWs'), kbd: kbd('N'), disabled: !add, act: () => deps.quickWs(h.name, p) },
-      { label: t('menu.newWsDetails'), disabled: !add, act: () => deps.createFrom(h.name, p) },
+      { label: t('menu.newWs'), kbd: kbd('N'), disabled: !add, act: () => deps.newWsIn(h.name, p) },
       null,
       ...(isRemote ? [] : [{ label: t('menu.openEditor'), act: () => deps.openEditor(h.name, p.path) }]),
       { label: t('menu.copyPath'), hint: p.path, act: () => copy(`${h.name}:${p.path}`) },
@@ -118,8 +116,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
     }
     const none = !addable(g).length
     return [
-      { label: t('menu.newWs'), disabled: none, sub: hostPick(g, (h, p) => deps.quickWs(h.name, p)) },
-      { label: t('menu.newWsDetails'), disabled: none, sub: hostPick(g, (h, p) => deps.createFrom(h.name, p)) },
+      { label: t('menu.newWs'), disabled: none, sub: hostPick(g, (h, p) => deps.newWsIn(h.name, p)) },
       add,
       rename,
       // settings and remove per host up here too, not only in the host's submenu

@@ -232,7 +232,7 @@ export interface SideActions {
   settings: () => void
   palette: (q: string) => void
   addProject: () => void
-  quickWs: (host: string, p: Project) => void
+  newWsIn: (host: string, p: Project) => void
   canAddWs: (h: HostState, p: Project) => boolean
   addable: (g: Group) => { h: HostState; p: Project }[]
   newWs: (g: Group, at: Anchor) => void
@@ -315,7 +315,7 @@ export function Sidebar({
     settings,
     palette,
     addProject,
-    quickWs,
+    newWsIn,
     canAddWs,
     addable,
     newWs,
@@ -597,7 +597,7 @@ export function Sidebar({
             icon="plus"
             label={t('side.newWsTip')}
             disabled={!here.h.connected || !canAddWs(here.h, here.p)}
-            onClick={() => quickWs(here.h.name, here.p)}
+            onClick={() => newWsIn(here.h.name, here.p)}
           />
         ) : (
           !isRemote && (
@@ -629,8 +629,8 @@ export function Sidebar({
             <b>{t('work.title')}</b>
           </span>
           {work.n > 0 && (
-            <span className="need-n">
-              <span className="badge solid">{work.n}</span> {t('work.needYou')}
+            <span className="need-n wait">
+              <span className="badge">{work.n}</span> {t('work.waiting')}
             </span>
           )}
         </div>

@@ -3883,6 +3883,10 @@ details.plan:not([open]) > summary::after {
   color: var(--accent-text);
   white-space: nowrap;
 }
+/* Work's count: branches waiting on the board, not the Needs you queue: no accent */
+.work-row .need-n.wait {
+  color: var(--fg-muted);
+}
 .work-link {
   display: flex;
   align-items: center;
