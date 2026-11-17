@@ -407,7 +407,7 @@ export function createClient(
     let dockError: string | undefined
     const syncDock = latest(async () => {
       const d = dock!()
-      if (!d) return void log?.(`${name}: dock.json unreadable: app settings not sent`) // an unparseable file wipes nothing
+      if (!d) return void log?.(`${name}: no readable dock.json: app settings not sent`) // a missing or unparseable file wipes nothing
       dockError = await rpc('settings.dock', { dock: d }).then(
         () => undefined,
         (e: unknown) => String((e as Error)?.message ?? e),

@@ -13,7 +13,7 @@ import type {
 import type { Ask } from './hostlogin.ts'
 import type { StateMsg } from './journal.ts'
 import type { Slot } from './models.ts'
-import type { BrowserProfile, Lab, OpenLinks } from './prefs.ts'
+import type { BrowserProfile, DockRead, Lab, OpenLinks } from './prefs.ts'
 
 export interface HostState {
   name: string
@@ -55,6 +55,7 @@ export type ClientUpdate =
       version?: string
       prefsFile?: string
     }
+  | ({ type: 'dock' } & DockRead) // ws.ts only: serve's dock.json, on connect and on every change (wire.ts dock.get)
   // ws.ts only: a login in serve's PTY pty wants url opened (hostlogin.ts); answered with openUrl(url, {pty}) for the host.
   | { type: 'openAsk'; host: string; pty: number; url: string }
   | StateMsg // ws.ts only: serve's state.db (app/shared.ts)

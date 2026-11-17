@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -830,4 +830,29 @@ test("loadout: the app's edit lands in the TUI's file; a TUI edit reaches the ap
   expect(readFileSync(file, 'utf8')).toBe(
     '{\n  "loadout": [\n    {\n      "agent": "codex",\n      "model": "gpt"\n    }\n  ]\n}\n',
   ) // normalized
+})
+
+test('dock.get: dock.json as the settings forms show it, or why it does not parse; sent again on connect and on every change; a take only into an empty one', async () => {
+  const file = join(home, 'duckdock-mock', 'dock.json')
+  const got: Extract<ClientUpdate, { type: 'dock' }>[] = []
+  const c = await connect(s.url)
+  c.on((u) => void (u.type === 'dock' && got.push(u)))
+  try {
+    expect(await c.getDock()).toEqual({ dock: {}, missing: true })
+    mkdirSync(join(home, 'duckdock-mock'), { recursive: true })
+    writeFileSync(file, '{}')
+    expect(await c.getDock()).toEqual({ dock: {} }) // there, empty: not missing
+    writeFileSync(file, JSON.stringify({ branchPrefix: 'x/' }))
+    await until(() => got.some((g) => 'dock' in g && g.dock.branchPrefix === 'x/'))
+    // A host's copy taken back: refused once the file has settings, which stay.
+    await expect(c.setDock({ branchPrefix: 'host/' }, true)).rejects.toThrow('has app settings now')
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ branchPrefix: 'x/' })
+    writeFileSync(file, '{ broken')
+    await until(() => got.some((g) => 'error' in g))
+    expect(got.at(-1)).toEqual({ type: 'dock', error: expect.stringContaining(`${file}: `) })
+    expect(await c.getDock()).toEqual({ error: expect.stringContaining(`${file}: `) })
+  } finally {
+    await rm(file, { force: true })
+    c.disconnect()
+  }
 })

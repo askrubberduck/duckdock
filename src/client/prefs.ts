@@ -161,8 +161,9 @@ export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) =
 export const writeTrackers = (c: Trackers, file = TRACKERS) => write(file, JSON.stringify(c, null, 2) + '\n', 0o600)
 
 // The app layer (settings.dock), beside the prefs: what every host gets under its own settings. Read leniently, as
-// trackers.json: a key off dockSettings' shape drops alone, logged once. Missing counts as none set; unparseable is
-// undefined, so nothing is sent (a push of none would wipe every host's), and dock.set (refuse) throws. Two clients with
+// trackers.json: a key off dockSettings' shape drops alone, logged once. Missing (or blank) and unparseable are
+// undefined, so nothing is sent: a push of none would wipe every host's copy (the settings forms offer to take one back,
+// dockRead). dock.set (refuse) starts a missing one from none and throws on an unparseable one. Two clients with
 // different files overwrite each other on the hosts: one human, the last connect wins.
 export const DOCK = join(dirname(PREFS), 'dock.json')
 export function readDock(file: string | undefined, refuse: true, log?: (s: string) => void): DockSettings
@@ -170,21 +171,38 @@ export function readDock(file?: string, refuse?: boolean, log?: (s: string) => v
 export function readDock(file = DOCK, refuse = false, log: (s: string) => void = () => {}): DockSettings | undefined {
   const say = (s: string) => !logged.has(s) && (logged.add(s), log(s))
   try {
+    const text = readFileSync(file, 'utf8')
+    if (!text.trim()) return refuse ? {} : undefined
     const dropped: string[] = []
-    const c = parse(dockSettings, JSON.parse(readFileSync(file, 'utf8')), file, dropped)
+    const c = parse(dockSettings, JSON.parse(text), file, dropped)
     if (dropped.length) say(`${file}: dropped ${dropped.join('; ')}`)
     return c
   } catch (e) {
-    if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return {}
+    if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return refuse ? {} : undefined
     const why = `${file}: ${(e as Error)?.message ?? e}`
     if (refuse) throw new Error(`${why}: fix or remove it before saving app settings`)
     say(`${why}; not sent to the hosts`)
     return undefined
   }
 }
-// A merge patch into dock.json (serve's dock.set, the TUI's All hosts), checked whole; refused when the file does not parse.
-export function patchDock(patch: unknown, file = DOCK, log?: (s: string) => void): DockSettings {
-  const c = parse(dockSettings, merge(readDock(file, true, log), patch), 'dock')
+// dock.json for the settings forms (serve's dock.get, the TUI): its layer ({} when missing or blank: then missing), or
+// why it does not parse (then no form edits it).
+export const dockRead = (file = DOCK): DockRead => {
+  try {
+    const dock = readDock(file, true)
+    return readDock(file) === undefined ? { dock, missing: true } : { dock } // parsed: undefined is missing or blank
+  } catch (e) {
+    return { error: (e as Error).message }
+  }
+}
+export type DockRead = { dock: DockSettings; missing?: true } | { error: string }
+// A merge patch into dock.json (serve's dock.set, the TUI's All hosts), checked whole; refused when the file does not
+// parse. ifEmpty (a host's copy taken back, takeFrom): refused too once the file has settings, whoever wrote them since.
+export function patchDock(patch: unknown, file = DOCK, log?: (s: string) => void, ifEmpty = false): DockSettings {
+  const was = readDock(file, true, log)
+  if (ifEmpty && Object.keys(was).length)
+    throw new Error(`${file} has app settings now: not replaced by a host's copy; reopen the settings to see them`)
+  const c = parse(dockSettings, merge(was, patch), 'dock')
   write(file, JSON.stringify(c, null, 2) + '\n', 0o600) // as trackers.json: an env may hold a value
   return c
 }

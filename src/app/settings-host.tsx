@@ -189,22 +189,23 @@ export function EnvPage({ client, h }: { client: Client; h: HostState }) {
   )
 }
 
-// app: writes a patch to the app layer (All hosts), which the page then edits; else the host's layer.
+// app: writes a patch to the app layer (All hosts), which the page then edits, read from dock (dock.json), not the
+// host's copy (a host a push missed has the old one); else the host's layer.
 export function GitPage({
   client,
   h,
   app,
+  dock,
 }: {
   client: Client
   h: HostState
-  app?: (patch: unknown) => Promise<DockSettings>
+  app?: (patch: unknown) => Promise<unknown>
+  dock?: DockSettings
 }) {
   const { v: got, err, setHost, reload, loading } = useHostSettings(client, h)
   const s = useSave()
-  // The app layer as last saved here (dock.set's), over the host's copy: a host the push missed still has the old one.
-  const [saved, setSaved] = useState<DockSettings>()
-  const v = got && saved ? { ...got, app: saved } : got
-  const set = (p: unknown) => (app ? app(p).then((d) => (setSaved(d), reload())) : setHost(p)),
+  const v = got && app && dock ? { ...got, app: dock } : got
+  const set = (p: unknown) => (app ? app(p).then(reload) : setHost(p)),
     own = app ? v?.app : v?.host
   // Commit signing: read-only, the host's git config decides.
   const [sign, signErr] = useLoad(() => client.call(h.name, 'git.signing', {}), [h.name, h.connected])

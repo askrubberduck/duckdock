@@ -30,6 +30,7 @@ import {
   TABLETS,
   unreachable,
   width,
+  noDock,
   type Device,
 } from './phone-harness.tsx'
 import { PhoneTabs, WIDE } from './phone.tsx'
@@ -263,7 +264,7 @@ async function render() {
   fd.done()
   const s = await host(() =>
     Settings({
-      client: { call: mock.call } as never,
+      client: { call: mock.call, ...noDock } as never,
       tickets: mockTickets() as never,
       init: { tab: 'general' },
       close() {},

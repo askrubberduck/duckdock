@@ -21,7 +21,7 @@ import type { CheckStep } from './deploy.ts'
 import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
 import type { MoveOpts, MoveResult } from './move.ts'
-import type { Links } from './prefs.ts'
+import type { DockRead, Links } from './prefs.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never
@@ -108,6 +108,7 @@ export function createWsClient(
       || m.type === 'factory'
       || m.type === 'post'
       || m.type === 'loadout'
+      || m.type === 'dock'
       || m.type === 'openAsk'
       || m.type === 'state'
     )
@@ -266,9 +267,14 @@ export function createWsClient(
     setLinks(links: Links): Promise<unknown> {
       return rpc({ op: 'links.set', ...links })
     },
+    // serve's dock.json, as the settings forms show it; its changes come as dock updates.
+    getDock: (): Promise<DockRead> => rpc({ op: 'dock.get' }),
     // A merge patch into serve's dock.json (the app layer); answers once the connected hosts have it.
-    setDock: (patch: unknown): Promise<{ dock: DockSettings; failed: { host: string; error: string }[] }> =>
-      rpc({ op: 'dock.set', patch }),
+    setDock: (
+      patch: unknown,
+      ifEmpty?: boolean,
+    ): Promise<{ dock: DockSettings; failed: { host: string; error: string }[] }> =>
+      rpc({ op: 'dock.set', patch, ifEmpty }),
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: 'loadout.set', loadout, ifAbsent })
     },

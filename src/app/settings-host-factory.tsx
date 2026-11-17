@@ -63,19 +63,22 @@ const rowId = (k: FacKey) => (k.scope ? `${k.path}@${k.scope}` : k.path)
 // init: the project picked when the page opens (a repository's Factory sub-page, the Factory screen's set-up). app: writes
 // a patch to the app layer, which the top column then edits (h: the host read for the effective values). copy: a
 // repository's Factory sub-page, its copy init alone (no picker); with repo the project column writes the repository's
-// layer through it, and dock (dock.json as last saved) gives its entry over the host's copy.
+// layer through it. dock: dock.json, the app layer and the repository's entry shown over the host's copy (a host a push
+// missed has the old one).
 export function FactoryPage({
   client,
   h,
   init,
   app,
   copy,
+  dock,
 }: {
   client: Pick<Client, 'call'>
   h: HostState
   init?: string
-  app?: (patch: unknown) => Promise<DockSettings>
-  copy?: { key: string | null; dock?: DockSettings; repo?: (patch: unknown) => Promise<unknown> }
+  app?: (patch: unknown) => Promise<unknown>
+  copy?: { key: string | null; repo?: (patch: unknown) => Promise<unknown> }
+  dock?: DockSettings
 }) {
   useSyncExternalStore(subscribe, getVersion) // the model listings the effort cells read
   const host = h.name,
@@ -91,12 +94,10 @@ export function FactoryPage({
     [host, pid, h.connected, proj?.trustColor],
     [host, pid],
   )
-  // The app layer as last saved here (dock.set's), over the host's copy: a host the push missed still has the old one.
-  const [saved, setSaved] = useState<DockSettings>()
   const v = got && {
     ...got,
-    ...(saved && { app: saved }),
-    ...(copy?.dock && { repo: copy.dock.repos?.[copy.key!] }),
+    ...(app && dock && { app: dock }),
+    ...(copy?.key && dock && { repo: dock.repos?.[copy.key] }),
   }
   const [list, , reloadList] = useLoad(
     () => remember(`${host}/factory.list`, client.call(host, 'factory.list', {})),
@@ -119,7 +120,7 @@ export function FactoryPage({
           : layer === 'repo' && copy?.repo
             ? copy.repo(patch)
             : layer === 'app' && app
-              ? app(patch).then(setSaved)
+              ? app(patch)
               : client.call(host, 'settings.setHost', { patch })
       return p.then(reload)
     })

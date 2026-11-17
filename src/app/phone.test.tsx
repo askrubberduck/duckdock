@@ -19,7 +19,7 @@ import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { linkVia } from './modals.tsx'
 import { syncLoadout } from './models.tsx'
 import { Pair } from './pair.tsx'
-import { board, host, html, text, width } from './phone-harness.tsx'
+import { board, host, html, text, noDock, width } from './phone-harness.tsx'
 import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc, PhoneTabs } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { Settings } from './settings.tsx'
@@ -230,7 +230,7 @@ test("settings on a paired phone: its own pages only; no host's (ssh, secrets, t
   state.hosts = mock.hosts()
   const settings = () =>
     Settings({
-      client: { call: mock.call } as never,
+      client: { call: mock.call, ...noDock } as never,
       tickets: mockTickets() as never,
       init: { tab: 'env', host: 'local' },
       close() {},
@@ -259,7 +259,7 @@ test("settings on a paired phone: its own pages only; no host's (ssh, secrets, t
   r.done()
   const ap = await host(() =>
     Settings({
-      client: { call: mock.call } as never,
+      client: { call: mock.call, ...noDock } as never,
       tickets: mockTickets() as never,
       init: { tab: 'appearance' },
       close() {},
@@ -278,7 +278,7 @@ test("settings on a paired phone: its own pages only; no host's (ssh, secrets, t
   // Push to this device: on the phone's Notifications only; no push manager here (Safari, not added to the Home Screen).
   const notif = () =>
     Settings({
-      client: { call: mock.call, push: {} } as never,
+      client: { call: mock.call, ...noDock, push: {} } as never,
       tickets: mockTickets() as never,
       init: { tab: 'notifications' },
       close() {},
@@ -655,7 +655,7 @@ test('a paired device opens nothing on the Mac or a host: no About › Open file
   state.hosts = mock.hosts()
   const general = () =>
     Settings({
-      client: { call: mock.call } as never,
+      client: { call: mock.call, ...noDock } as never,
       tickets: mockTickets() as never,
       init: { tab: 'general' },
       close() {},

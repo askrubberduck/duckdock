@@ -639,10 +639,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const warning =
       [file.warning, badPrefix, gone.get('host'), gone.get(`local:${projectId}`)].filter(Boolean).join('; ')
       || undefined
-    // The repo layer: the human's own, but for a copy trusted or opted in here at its approved origin (usesRepo); its env
-    // without what names a secret this host lacks (repoEnv).
+    // The repo layer of its approved origin's repository (a moved copy's too: the one its editor shows, held): the human's
+    // own, but for a copy trusted or opted in here, not moved (usesRepo); its env without what names a secret this host
+    // lacks (repoEnv).
     const a = app(),
-      stored = repoLayer(a, originOf(p))
+      stored = repoLayer(a, approvedOf(p))
     const have = secrets.values()
     const run = usesRepo(p, mode, trust.state) && stored ? repoEnv(stored.env, (n) => Object.hasOwn(have, n)) : null
     return {

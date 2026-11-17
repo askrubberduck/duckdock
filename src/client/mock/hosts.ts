@@ -307,8 +307,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const gated = trusted ? f?.settings : null
       const opted = useRepo.has(`${host}/${x.id}`)
       // as hostd's layers: a trusted or opted-in copy's only, at its approved origin, its env without a missing secret
-      const stored = repoLayer(a, x.origin)
       const moved = movedOf(x)
+      const stored = repoLayer(a, x.approvedOrigin)
       const run =
         repoApplies(x.trustMode, trust.state, opted) && !moved && stored
           ? repoEnv(stored.env, (n) => secretsOf(host).has(n))

@@ -10,7 +10,7 @@ import { VERSION, type DockSettings, type SyncedTrackers } from '../protocol.ts'
 import { testHome, until } from '../test-hostd.ts'
 import type { Trackers } from '../tickets.ts'
 import { createClient } from './conn.ts'
-import { patchDock, readDock } from './prefs.ts'
+import { dockRead, patchDock, readDock } from './prefs.ts'
 
 const home = await testHome('dd-ctrk-')
 const was = process.env.DUCKDOCK_HOME
@@ -168,12 +168,15 @@ test('the app layer: the whole dock.json on connect, again on dockChanged', asyn
   expect(docks.length).toBe(n)
 })
 
-test('readDock: missing is none set, unparseable is undefined (nothing to send), refused for dock.set', async () => {
+test('readDock: missing, blank or unparseable is undefined (nothing to send); dock.set starts a missing one from none, refuses an unparseable one', async () => {
   const f = join(home, 'dock.json')
-  expect(readDock(f)).toEqual({})
+  expect([readDock(f), readDock(f, true), dockRead(f)]).toEqual([undefined, {}, { dock: {}, missing: true }])
+  await Bun.write(f, ' \n')
+  expect([readDock(f), readDock(f, true)]).toEqual([undefined, {}])
   await Bun.write(f, '{ "branchPrefix": ')
   expect(readDock(f)).toBeUndefined()
   expect(() => readDock(f, true)).toThrow('fix or remove it before saving app settings')
+  expect(dockRead(f)).toEqual({ error: expect.stringContaining(`${f}: `) })
   await Bun.write(f, JSON.stringify({ branchPrefix: 'x/', factory: { on: true, wip: 2, maxUsd: 1 } }))
   expect(readDock(f)).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 1 } })
 })

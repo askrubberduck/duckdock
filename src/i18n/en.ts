@@ -1073,6 +1073,17 @@ export const en = {
   'settings.hash': 'hash',
   'settings.gone': 'This host or project is gone.',
   'settings.dockFailed': 'App settings not sent to {host}: {error}',
+  'settings.dockNone': 'This computer has no app settings file; {host} has one.',
+  'settings.dockTake': 'Take from {host}',
+  'settings.dockBad': 'The app settings file does not parse; fix it to edit these settings. {error}',
+  'settings.dockEmpty': "This computer's app settings file is empty; {host} has app settings.",
+  'settings.dockDiffer': "The hosts' copies differ: take the one you want.",
+  'settings.dockSaveNone':
+    'This computer has no app settings file: this save replaces the app settings on every host. Take from {host} first, or save anyway?',
+  'settings.dockSaveEmpty':
+    "This computer's app settings file is empty: this save replaces the app settings on every host. Take from {host} first, or save anyway?",
+  'settings.dockSaveAnyway': 'Save anyway',
+  'settings.dockNotSaved': "Not saved: take a host's app settings first, or save anyway.",
   'settings.lost': 'Unsaved settings changes were lost: their host or project is gone',
   'models.model': 'model',
   'models.effort': 'effort',
