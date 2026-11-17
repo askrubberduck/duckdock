@@ -662,6 +662,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         resume: resumed ?? undefined,
         ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
+        instructions: [start.instructions, mods().boardRules(s.id)].filter(Boolean).join('\n\n'),
         spawned: scripts.track,
         emit: (e) => {
           if (l.gen !== gen) return

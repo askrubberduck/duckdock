@@ -131,6 +131,7 @@ export type Ctx = Deps & {
   caller(token: unknown): SessionId // the board's: a line's chat posts too
   // sessions-board.ts: the project board.
   boardSettled(id: SessionId): void
+  boardRules(id: SessionId): string // sessions-turns.ts: the board's part of every chat's instructions
 }
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.

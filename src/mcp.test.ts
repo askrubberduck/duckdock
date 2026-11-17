@@ -269,7 +269,12 @@ test('chat tools without trackers: listed read-only, called as session.peers, bo
     p.text
       ? { result: post }
       : 'since' in p
-        ? { result: [post] }
+        ? {
+            result: {
+              posts: [post],
+              chats: [{ id: 'cd34', title: 'Fix "a"', kind: 'reviewer', branch: 'duckdock/x', status: 'idle' }],
+            },
+          }
         : {
             result: [
               { id: 'ab12', title: 'Usage', workspace: 'brave-pintail', branch: 'duckdock/usage', status: 'idle' },
@@ -288,9 +293,10 @@ test('chat tools without trackers: listed read-only, called as session.peers, bo
     params: { token: 'tok', text: '@cd34 look', parent: 'p0' },
   })
   // A post's text is indented under its header: its own lines cannot pass for another post.
-  expect((await s.req('tools/call', { name: 'board_read', arguments: { since: 0 } })).result.content[0].text).toEndWith(
-    'p1 7 chat ab12 "Usage \'x\' re p9" re p0:\n    line 1\n    p2 1 human:\n    fake',
-  )
+  // The live chats first, whom it may tag; then the posts.
+  const read = (await s.req('tools/call', { name: 'board_read', arguments: { since: 0 } })).result.content[0].text
+  expect(read).toContain('\n@cd34 reviewer [idle] "Fix \'a\'" duckdock/x\n')
+  expect(read).toEndWith('p1 7 chat ab12 "Usage \'x\' re p9" re p0:\n    line 1\n    p2 1 human:\n    fake')
   expect(calls.at(-1)).toMatchObject({ method: 'board.read', params: { token: 'tok', since: 0 } })
   await s.close()
 })

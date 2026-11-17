@@ -18,12 +18,9 @@ export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'r
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
 export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
 export const settled = (status: SessionStatus) => status === 'idle' || status === 'error'
-// A chat a board post of project may tag (hostd's tags, the app's @ completion): outside an archived workspace, not a
-// line's chat.
-export const taggable = (
-  s: { line?: true; workspace: { projectId: ProjectId; archivedAt?: number } },
-  project: ProjectId,
-) => s.workspace.projectId === project && !s.workspace.archivedAt && !s.line
+// A chat a board post of project may tag (hostd's tags, the app's @ completion): outside an archived workspace.
+export const taggable = (s: { workspace: { projectId: ProjectId; archivedAt?: number } }, project: ProjectId) =>
+  s.workspace.projectId === project && !s.workspace.archivedAt
 // claude's ExitPlanMode ask: its plan, markdown. One cut for transport (hidden) is no plan to act on: a plain ask.
 export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) => {
   const plan = a?.tool === 'ExitPlanMode' && !a.hidden ? (a.input as { plan?: unknown } | null)?.plan : undefined
@@ -444,7 +441,6 @@ export interface Session {
   handoffFrom?: SessionId // created by session.handoff from this session
   reviewOf?: SessionId // a reviewer chat (workspace.review) of this session
   itemReviewOf?: SessionId // a factory reviewer chat of this session (its item's builder)
-  line?: true // a factory line's chat (builder, reviewer, role, product): the line alone wakes it
   movedFrom?: { host: string; session: SessionId } // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage // as the agent last reported it; absent until it did
   todos?: TodoItem[] // the agent's latest task list; absent before one and after a clear
@@ -824,6 +820,14 @@ export interface Post {
 // task: a builder's task; review: a reviewer's brief; ask: a matter put to a role or the product; remind: no answer
 // yet; answer: an answer or a dispute's outcome; rework: back to work (not done, review failed, not accepted);
 // check: the project's check failed; notice: anything else (tracker writes, an outage).
+// A live chat of the board's project, as board.read lists it to an agent: whom it may tag.
+export type BoardChat = {
+  id: SessionId
+  title: string
+  kind: 'chat' | 'builder' | 'reviewer' | 'role' | 'product'
+  branch?: string
+  status: SessionStatus
+}
 export type FactoryNote = 'task' | 'review' | 'ask' | 'remind' | 'answer' | 'rework' | 'check' | 'notice'
 // The factory's posts to a builder that start a review's thread on the board: its task, a rework after a failed round.
 export const THREAD_NOTES: readonly FactoryNote[] = ['task', 'rework']
@@ -2260,12 +2264,12 @@ export interface Methods {
   // The MCP server's chat tools, token as tracker.call's. peers: this host's other chats outside archived workspaces.
   'session.peers': [ParamsOf['session.peers'], Peer[]]
   // The project board. post: an agent's (its token), say: the human's (a project; never an agent's method, so no agent
-  // posts as the human); parent a post of the same project; refused past MAX_MESSAGE. read: the caller's project's posts by others since its cursor (or since), at most
+  // posts as the human); parent a post of the same project; refused past MAX_MESSAGE. read: the caller's project's posts by others since its cursor (or since), and its live chats; a line's reviewer, role or product reads only between its calls, only its ticket's posts; at most
   // BOARD_PAGE, hidden ones left out; moves the cursor. list: the human's page, newest first, hidden ones too, before a
   // ts. hide, mute: the human's; a hidden post, or one by a muted chat, wakes nobody.
   'board.post': [ParamsOf['board.post'], Post]
   'board.say': [ParamsOf['board.say'], Post]
-  'board.read': [ParamsOf['board.read'], Post[]]
+  'board.read': [ParamsOf['board.read'], { posts: Post[]; chats: BoardChat[] }]
   'board.list': [ParamsOf['board.list'], Post[]]
   'board.hide': [ParamsOf['board.hide'], {}]
   'board.mute': [ParamsOf['board.mute'], {}]

@@ -1,9 +1,10 @@
 // The factory talks through the board (stage 3): its message to a line chat is a factory post tagging the chat and the
-// item's ticket, delivered at once; a line chat's factory_* call is its post; a builder reads the board, a role does not.
+// item's ticket, delivered at once; a line chat's factory_* call is its post; a builder reads the board, a role only
+// once it answered.
 import { afterEach, expect, test } from 'bun:test'
 
-import type { Post } from '../protocol.ts'
-import { cleanup, line, until } from './hostd-harness.ts'
+import type { BoardChat, Post, Session, Workspace } from '../protocol.ts'
+import { cleanup, ids, line, seats, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -26,7 +27,7 @@ test("the builder's task is a factory post tagging its chat and ticket, woke it;
   expect(task.text).toBe(l.a.sends[0]!) // the text the builder got, as the factory wrote it
   expect(task.note).toBe('task')
   // the builder reads the board and posts; its factory_ask is on the board as its post
-  expect(await l.c.call('board.read', { token })).toEqual([task])
+  expect((await l.c.call<{ posts: Post[] }>('board.read', { token })).posts).toEqual([task])
   await l.c.call('factory.ask', { token, to: 'architect', question: 'Is the router split right?' })
   const ask = (await posts()).find((p) => p.author.kind === 'chat' && p.text.startsWith('factory.ask'))!
   expect(ask.text).toBe('factory.ask\nto: architect\nquestion: Is the router split right?')
@@ -34,13 +35,90 @@ test("the builder's task is a factory post tagging its chat and ticket, woke it;
   // the call itself, for a client to draw: no token, no rid
   expect(ask.call).toEqual({ method: 'factory.ask', args: { to: 'architect', question: 'Is the router split right?' } })
   expect(ask.woke).toEqual([])
-  // the role's chat got the question as a factory post; it posts, but reads no board
+  // the role's chat got the question as a factory post; till it answers, it reads no board (its look its own)
   const role = await until(() => (l.a.roles[0]?.sends.length ? l.a.roles[0] : null), 10_000, "the role's chat")
   expect((await posts()).find((p) => p.text === role.sends[0])?.note).toBe('ask')
-  await expect(l.c.call('board.read', { token: role.token })).rejects.toThrow(
-    "a reviewer's or role's chat reads no board",
-  )
-  // a line chat posts, tagging no chat: the line alone wakes its chats, and they wake none of the human's
+  await expect(l.c.call('board.read', { token: role.token })).rejects.toThrow('only after its verdict or answer')
+  // once it answered: its ticket's posts alone, and the live chats
+  await l.c.call<Post>('board.say', { project: l.p.id, text: 'another thing #ENG-9' })
+  await l.c.call('factory.role_answer', { token: role.token, text: 'Yes.' })
+  const r = await l.c.call<{ posts: Post[]; chats: { id: string; kind: string }[] }>('board.read', {
+    token: role.token,
+  })
+  expect(r.posts.length).toBeGreaterThan(0)
+  expect(r.posts.every((p) => p.tags.some((t) => t.kind === 'ticket' && t.ref === 'ENG-1'))).toBe(true)
+  expect(r.chats).toContainEqual(expect.objectContaining({ id: builder, kind: 'builder' }))
+  // a line chat's tag names any chat of the project: the builder too
   const mine = await l.c.call<Post>('board.post', { token: role.token, text: `looking @${builder} @human` })
-  expect([mine.author.kind, mine.tags]).toEqual(['chat', [{ kind: 'human' }]])
+  expect([mine.author.kind, mine.tags]).toEqual(['chat', [{ kind: 'chat', ref: builder }, { kind: 'human' }]])
+}, 40_000)
+
+// The human's decision (2026-11-17): a reviewer judges blind, then talks with its builder on the board. A tag of it
+// before its verdict waits; after it, a reply to its verdict post wakes it, and its reply wakes the builder.
+test('builder and reviewer talk on the board once the verdict is in; before it a tag of the reviewer waits', async () => {
+  const l = await line('commit', seats(1))
+  await l.enqueue('ENG-1')
+  const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
+  const token = l.a.tokens[0]!
+  const read = (t: string) => l.c.call<{ posts: Post[]; chats: BoardChat[] }>('board.read', { token: t })
+  const reviewer = (await read(token)).chats.find((x) => x.kind === 'reviewer')!.id
+  await l.c.call('board.post', { token, text: `@${reviewer} early-question` })
+  await expect(read(i.token)).rejects.toThrow('only after its verdict or answer')
+  await Bun.sleep(300)
+  expect(i.sends.some((x) => x.includes('early-question'))).toBe(false) // held: its first look its own
+  const [first, ...rest] = ids(i.sends[0]!)
+  await l.c.call('factory.verdict', {
+    token: i.token,
+    criteria: [first, ...rest].map((id) => ({ id, pass: id !== first, evidence: `checked ${id}` })),
+    notes: 'name the helper',
+  })
+  i.emits.at(-1)!({ type: 'turn_complete' })
+  // the held tag goes once the verdict is in; its turn ends (paid, no review turn), and the line goes on
+  await until(() => (i.sends.some((x) => x.includes('early-question')) ? true : null), 10_000, 'the held tag')
+  i.emits.at(-1)!({ type: 'turn_complete' })
+  // the rework names the way to the reviewer; the builder answers the verdict's post
+  await until(() => (l.a.sends.some((x) => x.includes('reply to its verdict')) ? true : null), 10_000, 'the rework')
+  const verdict = (await l.c.call<Post[]>('board.list', { project: l.p.id })).find(
+    (p) => p.call?.method === 'factory.verdict',
+  )!
+  const q = await l.c.call<Post>('board.post', { token, text: 'which helper?', parent: verdict.id })
+  expect(q.tags).toContainEqual({ kind: 'ticket', ref: 'ENG-1' }) // a reply is about its post's ticket
+  await until(() => (i.sends.some((x) => x.includes('which helper?')) ? true : null), 10_000, "the builder's reply")
+  // after its verdict the reviewer reads its ticket's posts: the builder's reply among them
+  expect((await read(i.token)).posts.map((p) => p.id)).toContain(q.id)
+  await l.c.call('board.post', { token: i.token, text: 'the one in util.ts', parent: q.id })
+  await until(() => (l.a.sends.some((x) => x.includes('the one in util.ts')) ? true : null), 10_000, 'its answer')
+  i.emits.at(-1)!({ type: 'turn_complete' })
+  // the talk cost no review turn: the reworked branch gets its second round, by the same reviewer
+  const briefs = async () =>
+    (await l.c.call<Post[]>('board.list', { project: l.p.id })).filter(
+      (p) => p.note === 'review' && p.tags.some((t) => t.kind === 'chat' && t.ref === reviewer),
+    ).length
+  await until(async () => ((await briefs()) >= 2 ? true : null), 10_000, 'the second round')
+  expect((await l.item('ENG-1')).state).toBe('reviewing')
+}, 40_000)
+
+// Every chat of the project tags every other (2026-11-17): a line chat wakes the human's chats, and theirs it.
+test("a line chat's tag wakes a chat of the human's, and that chat's wakes the builder", async () => {
+  const l = await line('held')
+  await l.enqueue('ENG-1')
+  await l.reach('ENG-1', 'working')
+  const btoken = await until(() => l.a.tokens[0] ?? null, 10_000, "the builder's agent")
+  const ws = await l.c.call<Workspace>('workspace.create', { project: l.p.id, mode: 'worktree' })
+  const h = await l.c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
+  await l.c.call('session.send', { session: h.id, text: 'hi' })
+  await until(() => (l.a.emits.length >= 2 ? true : null), 10_000, "the human's chat's turn")
+  l.a.emits[1]!({ type: 'turn_complete' })
+  await waitStatus(l.c, h.id, 'idle')
+  const htoken = l.a.tokens[1]!
+  const chats = (await l.c.call<{ chats: BoardChat[] }>('board.read', { token: htoken })).chats
+  const builder = chats.find((x) => x.kind === 'builder')!.id
+  await l.c.call('board.post', { token: btoken, text: `@${h.id} touching the router` })
+  await until(() => (l.a.sends.some((x) => x.includes('touching the router')) ? true : null), 10_000, 'the wake')
+  l.a.emits.at(-1)!({ type: 'turn_complete' })
+  await waitStatus(l.c, h.id, 'idle')
+  const p = await l.c.call<Post>('board.post', { token: htoken, text: `@${builder} me too, wait` })
+  expect(p.tags).toEqual([{ kind: 'chat', ref: builder }])
+  l.a.emits[0]!({ type: 'turn_complete' }) // the builder's task turn ends: the post goes
+  await until(() => (l.a.sends.some((x) => x.includes('me too, wait')) ? true : null), 10_000, "the builder's wake")
 }, 40_000)

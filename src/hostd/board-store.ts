@@ -55,7 +55,8 @@ export function createBoardStore(raw: Database) {
       stopped INTEGER NOT NULL DEFAULT 0,
       ts INTEGER NOT NULL,
       call TEXT NOT NULL DEFAULT '',
-      note TEXT NOT NULL DEFAULT ''
+      note TEXT NOT NULL DEFAULT '',
+      tool INTEGER NOT NULL DEFAULT 0
     )
   `,
   )
@@ -110,12 +111,12 @@ export function createBoardStore(raw: Database) {
     )
 
   return {
-    insert(p: Omit<Post, 'id' | 'ts' | 'hidden' | 'woke' | 'stopped'>): Post {
+    insert(p: Omit<Post, 'id' | 'ts' | 'hidden' | 'woke' | 'stopped'> & { tool?: true }): Post {
       const id = randomUUID()
       raw.transaction(() => {
         raw
           .query(
-            'INSERT INTO posts (id, project, author, by_chat, parent, text, depth, ts, call, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO posts (id, project, author, by_chat, parent, text, depth, ts, call, note, tool) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           )
           .run(
             id,
@@ -128,6 +129,7 @@ export function createBoardStore(raw: Database) {
             nextTs(p.project),
             p.call ? JSON.stringify(p.call) : '',
             p.note ?? '',
+            p.tool ? 1 : 0,
           )
         for (const t of p.tags)
           raw.query('INSERT INTO post_tags (post, kind, ref) VALUES (?, ?, ?)').run(id, t.kind, 'ref' in t ? t.ref : '')
@@ -146,6 +148,15 @@ export function createBoardStore(raw: Database) {
       `
       const r = raw.query<PostRow, [string, string]>(sql).get(project, chat)
       return r ? postOf(r) : null
+    },
+    // A chat the factory has put something to since its own last factory_* call: a verdict or answer under way.
+    judging(chat: SessionId): boolean {
+      const sql = `
+        SELECT coalesce((SELECT MAX(p.ts) FROM posts p JOIN post_tags t ON t.post = p.id
+          WHERE json_extract(p.author, '$.kind') = 'factory' AND t.kind = 'chat' AND t.ref = ?), 0)
+          > coalesce((SELECT MAX(ts) FROM posts WHERE by_chat = ? AND tool = 1), 0) AS j
+      `
+      return !!raw.query<{ j: number }, [string, string]>(sql).get(chat, chat)?.j
     },
     get(id: PostId): Post | null {
       const r = raw.query<PostRow, [string]>(`SELECT ${POST_COLS} FROM posts p WHERE p.id = ?`).get(id)
