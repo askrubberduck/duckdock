@@ -10,7 +10,7 @@ import { VERSION, type DockSettings, type SyncedTrackers } from '../protocol.ts'
 import { testHome, until } from '../test-hostd.ts'
 import type { Trackers } from '../tickets.ts'
 import { createClient } from './conn.ts'
-import { readDock } from './prefs.ts'
+import { patchDock, readDock } from './prefs.ts'
 
 const home = await testHome('dd-ctrk-')
 const was = process.env.DUCKDOCK_HOME
@@ -176,4 +176,18 @@ test('readDock: missing is none set, unparseable is undefined (nothing to send),
   expect(() => readDock(f, true)).toThrow('fix or remove it before saving app settings')
   await Bun.write(f, JSON.stringify({ branchPrefix: 'x/', factory: { on: true, wip: 2, maxUsd: 1 } }))
   expect(readDock(f)).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 1 } })
+})
+
+test('patchDock: a patch merges into dock.json, checked whole; a file that does not parse is refused and kept', async () => {
+  const f = join(home, 'dock-patch.json')
+  await Bun.write(f, JSON.stringify({ branchPrefix: 'x/', factory: { maxUsd: 2 } }))
+  expect(patchDock({ factory: { maxUsd: 5, retries: 1 } }, f)).toEqual({
+    branchPrefix: 'x/',
+    factory: { maxUsd: 5, retries: 1 },
+  })
+  expect(patchDock({ factory: { retries: null } }, f)).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 5 } })
+  expect(await Bun.file(f).json()).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 5 } })
+  await Bun.write(f, '{ broken')
+  expect(() => patchDock({ factory: { maxUsd: 6 } }, f)).toThrow('fix or remove it before saving app settings')
+  expect(await Bun.file(f).text()).toBe('{ broken')
 })

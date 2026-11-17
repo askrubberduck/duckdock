@@ -301,7 +301,7 @@ export function App({ deps }: { deps: AppDeps }) {
     late: { act: () => act.ACT },
   })
   const factory = useFactory({ call, client, tickets, pop: nav.pop, viewSaid: views.viewSaid, viewsOn: views.viewsOn })
-  const facSettings = useFactorySettings({ call, setPop: nav.setPop })
+  const facSettings = useFactorySettings({ call, client, setPop: nav.setPop })
   const devices = useDevices({ remotePanel })
   const tk = useTickets({
     call,
@@ -593,7 +593,8 @@ export function App({ deps }: { deps: AppDeps }) {
                                               run,
                                               setPop,
                                               clock: Date.now,
-                                              load: (p) => facSettings.load(m.host!, p),
+                                              load: (p, app) => facSettings.load(m.host!, p, app),
+                                              dock: facSettings.dock,
                                             },
                                           )
                                         : m.kind === 'modelPick'

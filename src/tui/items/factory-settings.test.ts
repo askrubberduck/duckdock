@@ -23,6 +23,7 @@ function acts(pops: Pop[], calls: unknown[][]): FacSettingsActions {
     setPop: (p) => void pops.push(typeof p === 'function' ? p(pops.at(-1) ?? null)! : p!),
     clock: () => 0,
     load: async () => {},
+    dock: async (patch) => void calls.push(['dock', patch]),
   }
 }
 const items = (pops: Pop[], calls: unknown[][], project: typeof p1 | 'host' = p1) =>
@@ -178,4 +179,72 @@ test("the builder's pick, as the chat's menu: effort and fast cycle in place, ea
   ])
   delete view.host.factory!.builder
   listings.clear()
+})
+
+// All hosts: the host column edits the app layer through dock (dock.json), never settings.setHost.
+const appItems = (pops: Pop[], a: FacSettingsActions) =>
+  factorySettingsItems(
+    {
+      host: 'box',
+      app: true,
+      view: { ...view, app: { factory: { maxUsd: 3 } } },
+      providers: [],
+      projects: [],
+      slots: undefined,
+    },
+    a,
+  )
+const prompted = (pops: Pop[], rows: ReturnType<typeof appItems>, id: string) => {
+  rows.find((x) => x.id === id)!.run!()
+  void choice(pops).opts.h!()
+  const r = pops.at(-1)!
+  if (r.k !== 'rename') throw new Error(`a prompt, not ${r.k}`)
+  return r
+}
+
+test('All hosts: an edit is a dock patch; a gate off is null there (the bottom layer); no on, no host wip', async () => {
+  const pops: Pop[] = [],
+    calls: unknown[][] = []
+  const rows = appItems(pops, acts(pops, calls))
+  expect(rows.some((x) => x.id === 'key/on/' || x.id === 'key/wip/host' || x.id === 'key/wip/project')).toBe(false)
+  expect(rows.find((x) => x.id === 'key/maxUsd/')!.left).toMatch(/\s3\s/)
+  const r = prompted(pops, rows, 'key/maxUsd/')
+  expect(r.q).toBe('3')
+  await r.save('5')
+  expect(calls).toEqual([['dock', { factory: { maxUsd: 5 } }]])
+  for (const a of AGENTS) listings.set(`box/${a}/`, { models: [], until: Infinity })
+  rows.find((x) => x.id === 'key/decide.model/')!.run!()
+  void choice(pops).opts.h!()
+  const m = pops.at(-1)!
+  if (m.k !== 'menu' || m.kind !== 'modelPick') throw new Error('the model menu')
+  await modelPickItems({ host: 'box', q: '', pop: m }, acts(pops, calls))[0]!.run!()
+  expect(calls.at(-1)).toEqual(['dock', { factory: { decide: { model: null } } }])
+  listings.clear()
+})
+
+test("c clears the shown layer's value (the app's, the host's); r drops its pool; no provider rows for All hosts", async () => {
+  const pops: Pop[] = [],
+    calls: unknown[][] = []
+  const app = appItems(pops, acts(pops, calls))
+  expect(app[0]!.left).toBe(`${t('factorySettings.layer')}: ${t('settings.allHosts')}`)
+  app.find((x) => x.id === 'key/maxUsd/')!.run!()
+  await choice(pops).opts.c!()
+  expect(calls.at(-1)).toEqual(['dock', { factory: { maxUsd: null } }])
+  app.find((x) => x.id === 'key/retries/')!.run!()
+  expect(choice(pops).opts.c).toBeUndefined() // unset there: nothing to clear
+  app.find((x) => x.id === 'pool/0')!.run!()
+  expect(choice(pops).opts.r).toBeUndefined() // the app layer has no pool
+  items(pops, calls, 'host').find((x) => x.id === 'key/maxUsd/')!.run!()
+  await choice(pops).opts.c!()
+  expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { maxUsd: null } } }])
+  items(pops, calls, 'host').find((x) => x.id === 'pool/0')!.run!()
+  await choice(pops).opts.r!()
+  expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { reviewers: { pool: null } } } }])
+  const out = { key: 'k', agent: 'codex', account: 'a', until: 0 } as never
+  const rows = (a: boolean) =>
+    factorySettingsItems(
+      { host: 'box', app: a, view, providers: [out], projects: [], slots: undefined },
+      acts(pops, calls),
+    ).filter((x) => x.id?.startsWith('provider/')).length
+  expect([rows(false), rows(true)]).toEqual([1, 0])
 })

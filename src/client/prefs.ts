@@ -5,6 +5,7 @@ import { tmpdir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { loadout } from '../client-schema.ts'
+import { merge } from '../hostd/settings.ts'
 import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
 import { CONFIG } from './hosts.ts'
 import { LABS, type Lab } from './labs.ts'
@@ -181,7 +182,12 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
     return undefined
   }
 }
-export const writeDock = (c: DockSettings, file = DOCK) => write(file, JSON.stringify(c, null, 2) + '\n')
+// A merge patch into dock.json (serve's dock.set, the TUI's All hosts), checked whole; refused when the file does not parse.
+export function patchDock(patch: unknown, file = DOCK, log?: (s: string) => void): DockSettings {
+  const c = parse(dockSettings, merge(readDock(file, true, log), patch), 'dock')
+  write(file, JSON.stringify(c, null, 2) + '\n')
+  return c
+}
 
 // fn on every change of the file, whoever wrote it.
 // ponytail: stat polling (250ms); fs.watch on the dir if that lag ever matters.
