@@ -143,7 +143,7 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   own: before its first call, and while the factory's latest message to it has no call of its after
   it, it reads no board and wakes for none; between its calls it reads its ticket's posts alone (a
   judge of no ticket, a product's, none). A builder's wakes wait while the line judges or lands its
-  commit (`TREE_HELD`, `boardHold`). A turn a wake started is paid but no turn of the line's work
+  commit (`TREE_HELD`, `boardHold`); one held for a reviewer whose item left review without its verdict is dropped. A turn a wake started is paid but no turn of the line's work
   (`boardTurn`). Line chats waking the human's chats is the human's choice: the frame is the guard.
 - A chat message is delivered at least once. `session.deliver` resolves it on the agent's receipt
   (`Adapter.send`'s promise), and hostd's start sends again one a stop or kill cut before that. A kill

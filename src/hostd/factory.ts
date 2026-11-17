@@ -268,7 +268,13 @@ export function createFactory(
   const store = createFactoryStore(raw),
     { get, must } = store
   // A builder's board wakes wait while the line judges or lands its commit (move lets them go).
-  sessions.boardHold((id) => store.ofChat(id).some((r) => TREE_HELD.includes(r.state)))
+  sessions.boardHold((id) =>
+    store.ofChat(id).some((r) => TREE_HELD.includes(r.state))
+      ? 'held'
+      : db.sessionOpts(id).reviewer && !store.reviewingWith(id).length
+        ? 'retired' // no item it reviews now (stopped, parked, its seat given to another): a stale ask
+        : null,
+  )
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
   const resultOf = (r: ItemRow): string | null => (r.doc ? settings.redactStored(store.resultText(r.doc)) : null)
   // A move (from is not to) rewrites the ticket's status, once the move is stored (status).
@@ -336,6 +342,8 @@ export function createFactory(
     // Let go: its waiting wakes go now; back to working, after the turn of the line's message (its end drains them).
     if (s && TREE_HELD.includes(now.state) && !TREE_HELD.includes(to) && to !== 'working')
       queueMicrotask(() => sessions.boardWake(s))
+    const rev = now.reviewer // its review over: what waits for its reviewer is dropped, or goes
+    if (rev && now.state === 'reviewing' && to !== 'reviewing') queueMicrotask(() => sessions.boardWake(rev))
   }
   const heldDaysOf = (project: ProjectId) => config(project)?.heldDays ?? DEFAULTS.heldDays
   // The project's switches (db.ts FactorySwitches).
