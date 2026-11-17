@@ -1,13 +1,23 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import type { Op } from '../../client/journal.ts'
-import { groups, groupWss, inProjOrder, liveKey, needsYou, prune, waitingOf, type Group } from '../../client/sidebar.ts'
+import {
+  groups,
+  groupWss,
+  inProjOrder,
+  liveKey,
+  needsYou,
+  prune,
+  quiet,
+  waitingOf,
+  type Group,
+} from '../../client/sidebar.ts'
 import { key, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { workCards } from '../../client/work.ts'
 import type { Project } from '../../protocol.ts'
 import type { Overlay } from '../modals.tsx'
-import { prefs } from '../prefs.ts'
+import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
 // The sidebar as App lays it out: the current host's groups, pins and user groups, Needs you and other hosts'
 // waiting chats, the workspaces in ⌘1…9 order, and a workspace row's hover card.
@@ -56,11 +66,22 @@ export function useSidebar({
   }
   const pinned = pins.flatMap(wsAt)
   const projWss = (g: Group) => groupWss(g).filter((x) => !x.w.archivedAt && !placed.has(key(x.h.name, x.w.id)))
-  // Workspaces in sidebar order, for ⌘1…9.
+  // A project the human did not fold or open: open unless quiet (sidebar.ts), or while it holds the open workspace.
+  const selKey = wsRow && key(wsRow.host.name, wsRow.ws.id),
+    selIn = (g: Group) => projWss(g).some((x) => key(x.h.name, x.w.id) === selKey) // its row is the project's
+  const projOpen = (g: Group) => prefs().projOpen?.[g.key] ?? (!quiet(g) || selIn(g))
+  // A workspace opened elsewhere (palette, search, Needs you) shows its row: its folded project or the archive opens.
+  useEffect(() => {
+    if (!wsRow) return
+    if (wsRow.ws.archivedAt) return void (prefs().archOpen || setPrefs({ archOpen: true }))
+    const g = side.find(selIn)
+    if (g && prefs().projOpen?.[g.key] === false) setPrefs({ projOpen: { ...prefs().projOpen, [g.key]: true } })
+  }, [selKey])
+  // Workspaces in sidebar order, for ⌘1…9: a folded project's are hidden, as a collapsed group's.
   const wsOrder = [
     ...pinned,
     ...ugs.flatMap((g) => (g.collapsed ? [] : g.members.flatMap(wsAt))),
-    ...side.flatMap(projWss),
+    ...side.flatMap((g) => (projOpen(g) ? projWss(g) : [])),
   ]
   useEffect(() => {
     const n = prune(shelf(), state.hosts) // removed workspaces leave pins and groups
@@ -96,6 +117,7 @@ export function useSidebar({
     wsAt,
     pinned,
     projWss,
+    projOpen,
     wsOrder,
     peekSoon,
     unpeek,

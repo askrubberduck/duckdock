@@ -37,10 +37,23 @@ export function inProjOrder<T>(xs: T[], keyOf: (x: T) => string, order: string[]
 export const hostProjects = (h: HostState, order?: string[]) =>
   inProjOrder(h.projects, (p) => groupKey(h.name, p), order)
 
-// A group's workspaces from every host, in host order, each host's oldest first (hostd lists them by creation): an order
-// activity never changes, so ⌘1…9 keep their targets.
+// A group's workspaces from every host, in host order, each host's folder workspace (its main) first, then oldest first
+// (hostd lists them by creation): an order activity never changes, so ⌘1…9 keep their targets.
 export const groupWss = (g: Group) =>
-  g.on.flatMap(({ h, p }) => h.workspaces.filter((w) => w.projectId === p.id).map((w) => ({ h, p, w })))
+  g.on.flatMap(({ h, p }) =>
+    h.workspaces
+      .filter((w) => w.projectId === p.id)
+      .sort((a, b) => +(b.mode === 'folder') - +(a.mode === 'folder'))
+      .map((w) => ({ h, p, w })),
+  )
+
+// Quiet: nothing in the group but its folder workspaces, none of their chats marked (an archived one counts as nothing).
+// The sidebar folds a quiet project till the human opens it.
+export const quiet = (g: Group, mark = chatMark) =>
+  groupWss(g).every(
+    ({ h, w }) =>
+      !!w.archivedAt || (w.mode === 'folder' && h.sessions.every((s) => s.workspace.id !== w.id || !mark(h.name, s))),
+  )
 
 // "Needs you": every chat asking or failed, in that order (MARKS'), latest activity first within; only: just that host's.
 // An unread reply is not a need: its workspace's row goes bold instead.

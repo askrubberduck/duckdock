@@ -7,10 +7,10 @@ import { act, useMemo, useState } from 'react'
 
 import { recordedEdits } from '../adapters/recorded-edits.ts'
 import { useCleared } from '../client/cleared.ts'
-import { fmtTime } from '../client/look.ts'
+import { fmtTime, TRUST_LOOK } from '../client/look.ts'
 import { report, state } from '../client/store.ts'
 import { capDiff } from '../diff.ts'
-import { tn } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
   VERSION,
@@ -21,7 +21,7 @@ import {
   type SessionEvent,
   type Workspace,
 } from '../protocol.ts'
-import { wsRows } from './panel.tsx'
+import { reveal, toggleRow, wsRows } from './panel.tsx'
 import { cardsBefore, Entry, Omitted, RemoteLine, tree, useLinkClick } from './transcript.tsx'
 import { C, Click } from './views.tsx'
 
@@ -777,7 +777,7 @@ test("host rows: hostd's version dim, a warn badge when it differs (* if only th
   const warnBg = bgOf(C.warn)
   expect(f[0]).toBe(`same ${short} !`) // the badge takes the space before it
   expect(bgOf(C.accent)(0)).toBe(' ! ') // needs-approval: accent (look.ts MARK_LOOK)
-  expect(f[1]).toBe('  proj !') // no trust ●
+  expect(f[1]).toBe('  ▾ proj !') // open; no trust mark (green)
   expect(warnBg(3)).toBe(' hostd 0.0.1 outdated R ')
   expect(warnBg(4)).toBe(` hostd ${short}* newer `) // disconnected: no R
 })
@@ -942,4 +942,94 @@ test("a lane card between a turn's opening message and its turn_start goes after
   expect(nodes.map((n) => n.e.type)).toEqual(['user', 'turn_start', 'assistant_text'])
   expect(nodes.map((_, j) => cardsBefore(cards, nodes, j).length)).toEqual([0, 1, 0])
   expect(cardsBefore(cards, nodes, nodes.length)).toEqual([])
+})
+
+test('workspaces panel: main first, enter folds a project, one folded archive row per host; board count, yellow trust only', async () => {
+  const proj = (id: string, o: Partial<Project> = {}): Project => ({
+    id: asProjectId(id),
+    path: `/x/${id}`,
+    name: id,
+    git: true,
+    createdAt: 0,
+    trustMode: 'ask',
+    trustColor: 'green',
+    origin: null,
+    ...o,
+  })
+  const ws = (id: string, p: Project, o: Partial<Workspace> = {}): Workspace => ({
+    id: asWorkspaceId(id),
+    projectId: p.id,
+    name: id,
+    repoPath: p.path,
+    dir: `${p.path}/${id}`,
+    mode: 'worktree',
+    branch: id,
+    baseBranch: null,
+    ...o,
+  })
+  const [a, b] = [proj('web', { boardYou: 3 }), proj('lib', { trustColor: 'yellow' })]
+  const was = state.hosts
+  state.hosts = [
+    {
+      name: 'local',
+      connected: true,
+      projects: [a, b],
+      workspaces: [
+        ws('feat', a),
+        ws('main', a, { mode: 'folder' }),
+        ws('gone', a, { archivedAt: 1 }),
+        ws('old', b, { archivedAt: 1 }),
+      ],
+      sessions: [],
+    },
+  ]
+  const frame = async () => {
+    const s = await testRender(
+      <box flexDirection="column">
+        {wsRows('').map((r, i) => (
+          <box key={i}>{r.node(false, false)}</box>
+        ))}
+      </box>,
+      { width: 40, height: 8 },
+    )
+    await act(async () => {
+      await s.renderOnce()
+    })
+    const f = s
+      .captureCharFrame()
+      .split('\n')
+      .map((l) => l.trimEnd())
+      .filter(Boolean)
+    s.renderer.destroy()
+    return f
+  }
+  try {
+    expect(await frame()).toEqual([
+      'local',
+      '  ▾ web ✉3',
+      '  · main',
+      '  · feat',
+      `    lib ${TRUST_LOOK.yellow.glyph}`,
+      `  ▸ ${t('side.archived', { n: 2 })}`,
+    ])
+    toggleRow('p:local/web')
+    toggleRow('a:local/')
+    expect(await frame()).toEqual([
+      'local',
+      '  ▸ web ✉3 2',
+      `    lib ${TRUST_LOOK.yellow.glyph}`,
+      `  ▾ ${t('side.archived', { n: 2 })}`,
+      `  · gone${' '.repeat(29)}web`,
+      `  · old${' '.repeat(30)}lib`,
+    ])
+    expect(toggleRow('p:local/lib')).toBe(false) // no rows: nothing to fold
+    toggleRow('a:local/')
+    reveal('w:local/feat') // picked elsewhere (search, a ticket): its folded project opens
+    reveal('w:local/old') // an archived one: the archive opens
+    expect((await frame()).slice(1, 4)).toEqual(['  ▾ web ✉3', '  · main', '  · feat'])
+    expect((await frame()).at(-1)).toBe(`  · old${' '.repeat(30)}lib`)
+  } finally {
+    toggleRow('a:local/')
+    state.hosts = was
+  }
 })

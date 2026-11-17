@@ -311,7 +311,7 @@ input.rename {
   color: var(--fg-muted);
 }
 .project {
-  margin-top: var(--sp-1);
+  margin-top: var(--sp-2);
 }
 .project:is(.drop-t, .drop-b) {
   position: relative;
@@ -340,7 +340,7 @@ input.rename {
   font: 600 var(--text-xs)/1 var(--font-mono);
 }
 .proj-name .name {
-  flex: 1;
+  flex: 0 1 auto; /* the trust mark beside it; .grow pushes the rest right */
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -350,7 +350,62 @@ input.rename {
 }
 .row.ws {
   position: relative;
-  padding-left: var(--sp-4);
+  padding-left: var(--sp-6); /* the glyph under the project's name, past its chevron */
+}
+/* the selected row: a bar at its left edge as well as the fill */
+.side .row.ws.sel::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 7px;
+  bottom: 7px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--fg-muted);
+}
+.proj-name {
+  cursor: pointer;
+}
+.proj-name > .chev {
+  width: 12px;
+}
+.proj-name .count {
+  color: var(--fg-faint);
+  font: var(--text-2xs)/1 var(--font-mono);
+}
+/* the project's board: its count of posts for the human in the accent, else only on hover */
+button.board-ic {
+  gap: 3px;
+  width: auto;
+  min-width: var(--h-xs);
+  padding: 0 var(--sp-1);
+  color: var(--fg-faint);
+  font: 600 var(--text-2xs)/1 var(--font-mono);
+}
+button.board-ic.hot {
+  color: var(--accent-text);
+}
+button.board-ic.on {
+  color: var(--fg);
+  background: var(--selected);
+}
+button.board-ic .icon {
+  width: 12px;
+  height: 12px;
+}
+.project.archived {
+  margin-top: var(--sp-4);
+}
+.project.archived > .proj-name {
+  color: var(--fg-faint);
+  font-weight: 500;
+}
+.project.archived .row.ws .name {
+  color: var(--fg-muted);
+}
+.arch-p {
+  color: var(--fg-faint);
+  font: var(--text-2xs)/1 var(--font-mono);
 }
 /* the name ellipsizes first: badges, PR and age keep their width */
 .row.ws > :not(.name, .rename) {
@@ -2176,13 +2231,6 @@ button.link.omitted {
 .stack-row.off:hover {
   background: none;
 }
-.archived > summary {
-  color: var(--fg-muted);
-  font-size: var(--text-xs);
-}
-.archived .row.ws .name {
-  color: var(--fg-muted);
-}
 
 /* right panel */
 /* the right column (dock.tsx Side): the panel over the dock */
@@ -3872,13 +3920,7 @@ details.plan:not([open]) > summary::after {
   width: 240px;
   font-size: var(--text-xs);
 }
-/* a project's board (board.tsx): the feed over the human's composer; a sidebar row under each project */
-.row.board-row {
-  color: var(--fg-muted);
-}
-.row.board-row .need-n {
-  margin-left: auto;
-}
+/* a project's board (board.tsx): the feed over the human's composer */
 .bd-chips {
   display: flex;
   flex-wrap: wrap;

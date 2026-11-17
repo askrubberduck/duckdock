@@ -6,7 +6,7 @@ import { withChecks, key, type Key, selectedRow, chatMark, select } from '../../
 import { type Pop } from '../items/pop.ts'
 import { type View, type Mode } from '../keys.ts'
 import { type Focus, type Tab, place, wsId, ctxOf } from '../nav.ts'
-import { wsRows } from '../panel.tsx'
+import { reveal, wsRows } from '../panel.tsx'
 
 // Focus, the popup chain and the selection: the workspaces row, its chat tabs and what the main view shows.
 export function useNav() {
@@ -50,6 +50,14 @@ export function useNav() {
   // Selection: the workspaces row (picked, else the selected chat's workspace, else the first row) scopes the
   // chat tabs, in creation order (stable: a tab never moves), a reviewer's (review or factory) right after the chat it checks.
   const q = filter?.q.toLowerCase() ?? ''
+  // The picked workspace, else (no row picked) the selected chat's, shows its row (panel.tsx reveal).
+  const showPicked = () => {
+    const pick = wsPickRef.current,
+      sel = !pick && selectedRow()
+    const id = pick ?? (sel && wsId(sel.host.name, sel.session.workspace.id))
+    if (id) reveal(id)
+  }
+  showPicked()
   const wsList = wsRows(q)
   const chatsOf = (k: string | undefined) => {
     const p = place(k)
@@ -65,6 +73,7 @@ export function useNav() {
   const chatKeys = (k: string | undefined): Key[] => chatsOf(k).map((x) => x.k)
   // From live state (the store, wsPickRef): a key handler compares it with this render's (see stale).
   const selection = () => {
+    showPicked()
     const ids = wsRows(q).flatMap((x) => (x.id ? [x.id] : []))
     const sel = selectedRow(),
       pick = wsPickRef.current

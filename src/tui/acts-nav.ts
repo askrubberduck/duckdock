@@ -9,6 +9,7 @@ import { type Scripts } from './hooks/use-scripts.ts'
 import { type Scroll } from './hooks/use-scroll.ts'
 import { unbang } from './nav.ts'
 import { dismissShown } from './notices.ts'
+import { toggleRow } from './panel.tsx'
 
 type NavActsModel = Pick<
   Nav,
@@ -91,7 +92,8 @@ export function navActs(m: NavActsModel) {
   } // the destroy listener exits
   const openPalette = () => setPop({ k: 'menu', kind: 'palette', q: '', idx: 0 })
   const ACT: Record<string, (id?: string) => unknown> = {
-    open: () => (w ? focusOn('composer') : at ? setFocus('main') : false),
+    // enter on a project row or a host's archive row folds or opens it (panel.tsx)
+    open: () => (w ? focusOn('composer') : wsCur && !filter?.q ? toggleRow(wsCur) : false), // a filter opens every row
     info: () => (w ? setFocus('main') : false),
     tabPrev: () => tabStep(-1),
     tabNext: () => tabStep(1),
