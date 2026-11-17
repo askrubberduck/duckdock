@@ -2,7 +2,7 @@ import { type ScrollBoxRenderable } from '@opentui/core'
 import { useState, useRef } from 'react'
 
 import { reopen } from '../../client/last.ts'
-import { withChecks, key, type Key, selectedRow, chatMark, select } from '../../client/store.ts'
+import { withChecks, key, type Key, selectedRow, chatMark, select, tabbed } from '../../client/store.ts'
 import { type Pop } from '../items/pop.ts'
 import { type View, type Mode } from '../keys.ts'
 import { type Focus, type Tab, place, wsId, ctxOf } from '../nav.ts'
@@ -67,7 +67,9 @@ export function useNav() {
             .filter((s) => (p.w ? s.workspace.id === p.w.id : s.workspace.projectId === p.p.id))
             .sort((a, b) => a.createdAt - b.createdAt),
           (s) => s,
-        ).map((s) => ({ s, k: key(p.h.name, s.id), h: p.h }))
+        )
+          .filter((s) => tabbed(s, key(p.h.name, s.id) === selectedRow()?.key)) // a checker: only while open
+          .map((s) => ({ s, k: key(p.h.name, s.id), h: p.h }))
       : []
   }
   const chatKeys = (k: string | undefined): Key[] => chatsOf(k).map((x) => x.k)

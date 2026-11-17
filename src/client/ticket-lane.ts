@@ -107,9 +107,11 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
   const out: Card[] = []
   let pr: string | null = null
   for (const l of runLog(i, log)) {
+    const prot = /^protected paths changed: (.+)$/.exec(l.reason ?? '')
     if (l.from === 'reviewing' && l.to === 'working' && l.reason?.startsWith('check failed'))
       out.push({ k: 'check', ts: l.ts, why: l.reason })
-    else if (l.from === 'reviewing' && l.to !== 'reviewing')
+    // a park for protected paths is the parked card's to say: no failed reviewers card beside it
+    else if (l.from === 'reviewing' && l.to !== 'reviewing' && !prot)
       out.push({
         k: 'reviewers',
         ts: l.ts,
@@ -118,8 +120,7 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
       })
     if (l.to === 'waiting-human' && l.from !== 'waiting-human') {
       // a note on a parked item ("to PR by the human") is no new park
-      const m = /^protected paths changed: (.+)$/.exec(l.reason ?? '')
-      out.push({ k: 'parked', ts: l.ts, why: l.reason ?? '', ...(m && { paths: m[1] }) })
+      out.push({ k: 'parked', ts: l.ts, why: l.reason ?? '', ...(prot && { paths: prot[1] }) })
     }
     if (l.to === 'pr' && l.from !== 'pr')
       out.push({ k: 'pr', ts: l.ts, url: (pr = l.reason && /^https:\/\/\S+$/.test(l.reason) ? l.reason : null) })
@@ -132,12 +133,9 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
   if (v && last?.k === 'reviewers' && last.pass === v.pass) last.v = v
   return [...out, ...reviews.map((r): Card => ({ k: 'review', ts: r.ts, r }))].sort((a, b) => a.ts - b.ts)
 }
-// A card opens by itself on a failed criterion (or a fail with no verdict to show), a review round on an open finding.
-export const opens = (c: Card) =>
-  (c.k === 'reviewers' && !c.pass)
-  || c.k === 'check'
-  || c.k === 'parked'
-  || (c.k === 'review' && c.r.findings.some((f) => f.status === 'open'))
+// A card opens by itself only where the human is wanted (a failed check, a park). Reviews stay one line, their
+// verdict and findings a click away: the chat is the builder's, not the reviewers'.
+export const opens = (c: Card) => c.k === 'check' || c.k === 'parked'
 
 // The pin: the ticket at a glance.
 export interface Pin {

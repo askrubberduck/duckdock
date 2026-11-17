@@ -218,8 +218,21 @@ function App({ client }: { client: Client }) {
 
   const call: Client['call'] = (h, m, p) => client.call(h, m, p)
   const workspace = useWorkspace({ wsSel, projSel })
-  const { wsKey, bare, wsRow, project, pinnedChat, pinChat, chats, checked, dragChat, setDragChat, dropChat, cur } =
-    workspace
+  const {
+    wsKey,
+    bare,
+    wsRow,
+    project,
+    pinnedChat,
+    pinChat,
+    chats,
+    chatTabs,
+    checked,
+    dragChat,
+    setDragChat,
+    dropChat,
+    cur,
+  } = workspace
   const chatState = useChat({
     client,
     view,
@@ -822,7 +835,7 @@ function App({ client }: { client: Client }) {
     wsKey,
     wsRow,
     project,
-    chats,
+    chats: chatTabs,
     dragChat,
     cur,
     composing,

@@ -16,7 +16,7 @@ const review = (findings: FactoryReview['findings'], verdict: FactoryReview['ver
   url: 'https://github.com/o/r/pull/1#r2',
 })
 
-test("a review round's line: round, reviewer, sha, changed since the last, verdict; an open finding opens it at file:line; a click opens the review", async () => {
+test("a review round's line: round, reviewer, sha, changed since the last, verdict, findings counted; a click unfolds them at file:line and the review's link", async () => {
   const opened: string[] = []
   const r = review(
     [
@@ -39,17 +39,20 @@ test("a review round's line: round, reviewer, sha, changed since the last, verdi
     />,
     {
       width: 130,
-      height: 4,
+      height: 5,
     },
   )
   await s.renderOnce()
-  const f = s.captureCharFrame()
-  expect(f).toMatch(
-    /r2 Review r2 · codex · 9c41d02 · changed since r1: 3 files · CHANGES · 1 fixed · 1 open · ↗ reviewer chat/,
-  )
+  let f = s.captureCharFrame()
+  expect(f).toMatch(/r2 Review r2 · codex · 9c41d02 · changed since r1: 3 files · CHANGES · 1 fixed · 1 open/)
+  expect(f).not.toContain('└') // one line till clicked
+  await s.mockMouse.click(5, 0)
+  await s.renderOnce()
+  f = s.captureCharFrame()
   expect(f).toMatch(/└ open src\/hostd\/hostd-harness\.ts:120 no test fails on the old leak/)
   expect(f).toMatch(/└ fixed src\/a\.ts:3 done/)
-  await s.mockMouse.click(5, 0)
+  expect(f).toContain('↗ reviewer chat')
+  await s.mockMouse.click(5, 3)
   expect(opened).toEqual(['https://github.com/o/r/pull/1#r2'])
   s.renderer.destroy()
   const one = await testRender(

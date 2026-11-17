@@ -6,7 +6,7 @@ import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
 import { prOf } from '../../client/prs.ts'
 import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
-import { chatMark, key, notify, rows, select, wsLabel, removeProjectText } from '../../client/store.ts'
+import { chatMark, key, notify, rows, select, tabbed, wsLabel, removeProjectText } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { isKind, type Project, type PullRequest, type Session, type Workspace } from '../../protocol.ts'
@@ -47,7 +47,10 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.setProjSel(null)
     deps.resetComposer()
     setPrefs({ recent: [k, ...prefs().recent.filter((x) => x !== k)].slice(0, 5) })
-    const here = rows().filter((r) => r.host.name === host && r.session.workspace.id === wsId)
+    // its chats with tabs (store.ts tabbed): a reviewer's reply never reopens over the human's chat
+    const here = rows().filter(
+      (r) => r.host.name === host && r.session.workspace.id === wsId && tabbed(r.session, false),
+    )
     const open = reopen(
       here.map((r) => r.key),
       deps.lastChat.current.get(k),

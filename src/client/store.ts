@@ -321,6 +321,9 @@ export function withChecks<T>(xs: T[], s: (x: T) => Session): T[] {
     .filter((x) => !ids.has(checkOf(s(x)) ?? ''))
     .flatMap((x) => [x, ...xs.filter((y) => checkOf(s(y)) === s(x).id)])
 }
+// A chat with a tab: the human's own; a checker only while it is the open one (a passing tab, closed back to the chat
+// it checks). Its verdict shows in that chat's lane (lane.tsx), not as a tab of its own.
+export const tabbed = (s: Session, open: boolean) => !checkOf(s) || open
 // A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
 export const checkTitle = (s: Session, of?: Session) =>
   (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id

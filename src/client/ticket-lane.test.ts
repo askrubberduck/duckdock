@@ -131,7 +131,7 @@ test("task: the run's reading with the latest verdicts; what the previous run le
   expect(t2.left).toEqual(['no timeout above 5 s'])
 })
 
-test("cards: the run's review rounds by time, one with an open finding opened", () => {
+test("cards: the run's review rounds by time, one line each: a review never opens by itself", () => {
   const r = (round: number, ts: number, status: 'open' | 'fixed'): FactoryReview => ({
     round,
     reviewer: 'codex',
@@ -153,7 +153,7 @@ test("cards: the run's review rounds by time, one with an open finding opened", 
     ['review', 20],
     ['review', 30],
   ])
-  expect(cs.filter((c) => c.k === 'review').map(opens)).toEqual([true, false])
+  expect(cs.map(opens)).toEqual([false, false, false, false]) // the open finding is counted in its line
   expect(hasPr(item(), [log(2, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/9')])).toBe(true)
   expect(hasPr(item(), [log(1, 10, 'reviewing', 'pr', 'https://github.com/me/x/pull/1')])).toBe(false) // another run's
 })
@@ -164,4 +164,12 @@ test("a merged or closed card keeps its run's PR", () => {
     sha: 'dfd0f10aa',
     url: 'https://github.com/me/x/pull/9',
   })
+})
+
+test('a park for protected paths is one parked card, no failed reviewers card beside it', () => {
+  const cs = cardsOf(item({ state: 'waiting-human' }), [
+    log(2, 10, 'reviewing', 'waiting-human', 'protected paths changed: AGENTS.md'),
+  ])
+  expect(cs.map((c) => c.k)).toEqual(['parked'])
+  expect(opens(cs[0]!)).toBe(true)
 })

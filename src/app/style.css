@@ -6238,10 +6238,10 @@ button.alias[aria-selected="true"] {
 }
 .ecard {
   border: 1px solid var(--border);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-md);
   background: var(--surface-1);
   overflow: hidden;
-  margin: var(--sp-2) 0;
+  margin: var(--sp-1) 0; /* a run of them reads as one list */
   font-size: var(--text-xs);
 }
 .ecard .eh {
@@ -6249,7 +6249,7 @@ button.alias[aria-selected="true"] {
   align-items: center;
   gap: var(--sp-2);
   width: 100%;
-  padding: var(--sp-1-5) var(--sp-3);
+  padding: var(--sp-1) var(--sp-2);
   text-align: left;
   font-size: var(--text-xs);
   border-radius: 0;

@@ -22,6 +22,7 @@ import {
   waits,
   checkTitle,
   withChecks,
+  tabbed,
   loadPrs,
   loadTickets,
   connect,
@@ -697,4 +698,12 @@ test('event reads: one per host at a time, the open chat next whatever its place
   release()
   await Bun.sleep(10)
   expect(read).toEqual(['a', 'c', 'b'])
+})
+
+test("tabbed: the human's chats have tabs; a checker only while it is the open one", () => {
+  const S = (id: string, x: Partial<Session> = {}) => ({ id, title: id, ...x }) as Session
+  expect(tabbed(S('a'), false)).toBe(true)
+  expect(tabbed(S('r', { reviewOf: asSessionId('a') }), false)).toBe(false)
+  expect(tabbed(S('i', { itemReviewOf: asSessionId('a') }), false)).toBe(false)
+  expect(tabbed(S('i', { itemReviewOf: asSessionId('a') }), true)).toBe(true)
 })

@@ -3,7 +3,7 @@ import { type ReactNode, Fragment } from 'react'
 
 import { strip } from '../../client/running.ts'
 import { nowStep, openTodos } from '../../client/steps.ts'
-import { state, checkOf, checkTitle, outputOf, received, imgExt, kb, asksHuman } from '../../client/store.ts'
+import { state, checkOf, checkTitle, outputOf, received, imgExt, kb, asksHuman, key } from '../../client/store.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { lineCall as lineCallOf } from '../../client/tools.ts'
 import { t, tn } from '../../i18n/index.ts'
@@ -20,12 +20,12 @@ import { type Running } from '../hooks/use-running.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { shortModel, cut, type Seg, statusSegs, asks } from '../keys.ts'
-import { TaskBox, CardLine, PinLine, PlanLine } from '../lane.tsx'
+import { TaskBox, CardLine, cardKey, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS } from '../nav.ts'
 import { chatNear, Duck, RemoteLine, cardsBefore, Entry, Omitted, Working } from '../transcript.tsx'
 import { C, Click } from '../views.tsx'
 
-type TranscriptViewModel = Pick<Nav, 'at' | 'cur'>
+type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
   & Pick<
     Chat,
     | 'briefSeq'
@@ -47,6 +47,7 @@ type TranscriptViewModel = Pick<Nav, 'at' | 'cur'>
 // The chat view: the transcript with its lane; under it the composer (or the open prompt) and its status line.
 export function transcriptView(m: TranscriptViewModel) {
   const {
+    tabTo,
     at,
     briefSeq,
     cleared,
@@ -127,9 +128,24 @@ export function transcriptView(m: TranscriptViewModel) {
           </text>
         )}
         {by.length > 0 && (
-          <text fg={C.dim}>
-            ◆ {t('check.by')} {by.map((s) => checkTitle(s, cur!.session)).join(' · ')}
-          </text>
+          // each opens its checker as a passing tab (store.ts tabbed)
+          <box
+            flexDirection="row"
+            flexShrink={0}
+          >
+            <text fg={C.dim}>◆ {t('check.by')}</text>
+            {by.map((s, n) => (
+              <Click
+                key={s.id}
+                click={() => tabTo(key(cur!.host.name, s.id))}
+              >
+                <text fg={C.dim}>
+                  {n ? ' · ' : ' '}
+                  {checkTitle(s, cur!.session)}
+                </text>
+              </Click>
+            ))}
+          </box>
         )}
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
         {cleared.hidden > 0 && (
@@ -168,9 +184,9 @@ export function transcriptView(m: TranscriptViewModel) {
         {nodes.map((n, j) => (
           <Fragment key={n.e.seq}>
             {lane
-              && cardsBefore(lane.cards, nodes, j).map((c, m) => (
+              && cardsBefore(lane.cards, nodes, j).map((c) => (
                 <CardLine
-                  key={`c${m}`}
+                  key={cardKey(c)} // its unfold state stays with it as cards come
                   c={c}
                   width={mainW - 5}
                   open={openLink}
@@ -213,9 +229,9 @@ export function transcriptView(m: TranscriptViewModel) {
           </Fragment>
         ))}
         {lane
-          && cardsBefore(lane.cards, nodes, nodes.length).map((c, m) => (
+          && cardsBefore(lane.cards, nodes, nodes.length).map((c) => (
             <CardLine
-              key={`c${m}`}
+              key={cardKey(c)} // its unfold state stays with it as cards come
               c={c}
               width={mainW - 5}
               open={openLink}

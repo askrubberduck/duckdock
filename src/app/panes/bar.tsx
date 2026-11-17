@@ -207,8 +207,15 @@ export const mainBar = (
               <Tab
                 key={c.key}
                 on={on}
-                close={c.host.connected && !pin && !isRemote ? () => remove(c) : undefined}
-                closeLabel={t('cmd.removeChat')}
+                // a checker's passing tab (store.ts tabbed) closes back to the chat it checks; it stays, its verdict there
+                close={
+                  ofS
+                    ? () => pickChat(c.host.name, ofS)
+                    : c.host.connected && !pin && !isRemote
+                      ? () => remove(c)
+                      : undefined
+                }
+                closeLabel={t(ofS ? 'tab.close' : 'cmd.removeChat')}
                 extra={
                   <MenuButton
                     className="x more"
@@ -240,6 +247,7 @@ export const mainBar = (
                 {...menuOn(() => chatMenu(c))}
                 onKeyDown={(e) =>
                   c.host.connected
+                  && !ofS
                   && !pin
                   && !isRemote
                   && (e.key === 'Delete' || e.key === 'Backspace')
