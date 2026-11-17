@@ -60,15 +60,6 @@ const toolPost = (method: string, p: object) =>
       .filter(([k]) => k !== 'token')
       .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`),
   ].join('\n')
-// Each string in a call's arguments through f (redaction); the rest as it is.
-const leaves = (v: unknown, f: (s: string) => string): unknown =>
-  typeof v === 'string'
-    ? f(v)
-    : Array.isArray(v)
-      ? v.map((x) => leaves(x, f))
-      : v && typeof v === 'object'
-        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, leaves(x, f)]))
-        : v
 
 // What a woken agent gets: one post, fenced as session.start's task is, the human's said to be the human's.
 const framed = (p: Post, unread: number) => {
@@ -194,14 +185,14 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   }
 
   // A line chat's factory_* call as its post (boardTool): what it said, tagging its item's ticket; it wakes nobody.
-  function tool(token: unknown, method: string, params: object) {
+  function tool(token: unknown, method: string, params: Record<string, unknown>) {
     const me = db.get(mods().caller(token))
     if (!me) return
     const ticket = keyOf(me.workspace.branch) ?? undefined
-    const hide = (x: string) => redact(x, mods().liveSecrets(me.id))
-    const red = capRedacted(toolPost(method, params), hide, MAX_MESSAGE, 'head')
-    const { token: _, rid: __, ...rest } = params as Record<string, unknown>
-    const args = leaves(rest, hide) as Record<string, unknown>
+    const secrets = mods().liveSecrets(me.id)
+    const red = capRedacted(toolPost(method, params), (x) => redact(x, secrets), MAX_MESSAGE, 'head')
+    const { token: _, rid: __, ...rest } = params
+    const args = redact(rest, secrets)
     const post = store.insert({
       project: me.workspace.projectId,
       author: { kind: 'chat', id: me.id, title: me.title },
@@ -251,7 +242,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // A line chat's factory_* call, on the board as its chat's post: what it decided, tagging its item's ticket. Wakes
     // nobody (no chat tag is read from it).
     // Best effort: the call itself succeeded and was answered; a failure here is logged.
-    boardTool(token: unknown, method: string, params: object) {
+    boardTool(token: unknown, method: string, params: Record<string, unknown>) {
       try {
         tool(token, method, params)
       } catch (e) {

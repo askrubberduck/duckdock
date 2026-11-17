@@ -154,4 +154,8 @@ test("ticket keys: a known one (#KEY too) becomes the provider's chip; an unknow
   )
   expect(h).toContain('see <span><b>DD-1</b></span>, <span><b>DD-1</b></span> and X-2 <code>DD-1</code>')
   expect(html('see DD-1')).toContain('see DD-1')
+  const link = renderToStaticMarkup(
+    createElement(TicketRefs.Provider, { value: chip }, createElement(Markdown, { text: '[DD-1](https://x.dev)' })),
+  )
+  expect(link).not.toContain('<b>') // no button inside a link
 })

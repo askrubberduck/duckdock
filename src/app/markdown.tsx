@@ -71,15 +71,16 @@ const decode = (s: string) =>
 const DEPTH = 32
 const raw = (ts: Token[]) => ts.map((x) => x.raw).join('')
 
-function inline(ts: Token[] | undefined, d = 0): ReactNode {
+// refs: ticket keys may become chips (not inside a link: a button in an <a>).
+function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
   if (ts && d > DEPTH) return raw(ts)
   return (ts as MarkedToken[] | undefined)?.map((x, i) => {
     const k = x as Tokens.Generic
     switch (x.type) {
       case 'text':
         return x.tokens ? (
-          <span key={i}>{inline(x.tokens, d + 1)}</span>
-        ) : /[A-Z]-\d/.test(x.text) ? (
+          <span key={i}>{inline(x.tokens, d + 1, refs)}</span>
+        ) : refs && /[A-Z]-\d/.test(x.text) ? (
           <Refs
             key={i}
             s={decode(x.text)}
@@ -90,11 +91,11 @@ function inline(ts: Token[] | undefined, d = 0): ReactNode {
       case 'escape':
         return x.text
       case 'strong':
-        return <strong key={i}>{inline(x.tokens, d + 1)}</strong>
+        return <strong key={i}>{inline(x.tokens, d + 1, refs)}</strong>
       case 'em':
-        return <em key={i}>{inline(x.tokens, d + 1)}</em>
+        return <em key={i}>{inline(x.tokens, d + 1, refs)}</em>
       case 'del':
-        return <del key={i}>{inline(x.tokens, d + 1)}</del>
+        return <del key={i}>{inline(x.tokens, d + 1, refs)}</del>
       case 'codespan':
         return <code key={i}>{x.text}</code>
       case 'br':
@@ -106,7 +107,7 @@ function inline(ts: Token[] | undefined, d = 0): ReactNode {
             href={x.href}
             title={x.title}
           >
-            {inline(x.tokens, d + 1)}
+            {inline(x.tokens, d + 1, false)}
           </Link>
         )
       case 'image':
@@ -132,7 +133,7 @@ function inline(ts: Token[] | undefined, d = 0): ReactNode {
       case 'html':
         return x.text
       default:
-        return k.tokens ? <span key={i}>{inline(k.tokens, d + 1)}</span> : k.raw
+        return k.tokens ? <span key={i}>{inline(k.tokens, d + 1, refs)}</span> : k.raw
     }
   })
 }

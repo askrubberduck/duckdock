@@ -11,6 +11,7 @@ import {
   postView,
   REPLIES_SHOWN,
   tagsYou,
+  threadOf,
   threads,
   ticketsOf,
   toastable,
@@ -112,7 +113,7 @@ export function Board({
   const chat = (id: string) => h?.sessions.find((s) => s.id === id)
   const projName = h?.projects.find((p) => p.id === project)?.name ?? project
   const feedThreads = threads(posts, f)
-  const thread = open ? threads(posts, { k: 'all' }).find((x) => x.post.id === open) : undefined
+  const thread = open ? threadOf(posts, open) : undefined
   const tickets = ticketsOf(posts)
   const youN = posts.filter((p) => !p.hidden && tagsYou(p)).length
   const comp = complete(text, caret, chats, tickets)
@@ -152,7 +153,10 @@ export function Board({
         ),
     ).finally(() => setBusy(false))
   }
-  const openThread = (p: Post | null) => (setOpen(p?.id ?? null), setReply(p))
+  const openThread = (p: Post | null) => {
+    const th = p && threadOf(posts, p.id)
+    ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
+  }
   const ticket = (key: string) => {
     const i = items.find((x) => x.key === key)
     return (
@@ -461,7 +465,7 @@ export function Board({
             {t('board.replying', { who: who(reply.author, chats), at: clock(reply.ts) })}
             <button
               className="link"
-              onClick={() => openThread(null)}
+              onClick={() => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))}
             >
               {t('common.cancel')}
             </button>

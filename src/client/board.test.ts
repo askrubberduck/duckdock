@@ -1,7 +1,19 @@
 import { expect, test } from 'bun:test'
 
 import { boardPost as p } from './board-fixture.ts'
-import { boardRows, groupHead, merged, postView, termText, threads, ticketsOf, toastable, withPost } from './board.ts'
+import {
+  boardRows,
+  groupHead,
+  merged,
+  postView,
+  termPost,
+  termText,
+  threadOf,
+  threads,
+  ticketsOf,
+  toastable,
+  withPost,
+} from './board.ts'
 
 const ids = (rows: ReturnType<typeof boardRows>) => rows.map((r) => `${r.reply ? '↳' : ''}${r.post.id}`)
 
@@ -80,4 +92,13 @@ test('postView: a verdict call is its card, another call its fields; a factory n
   expect(brief).toMatchObject({ kind: 'note', body: 'review the work', quiet: false })
   expect(postView(p('e', 1, { note: 'remind' }))).toMatchObject({ quiet: true })
   expect(postView(p('f', 1))).toEqual({ kind: 'text', text: 'post f' })
+})
+
+test("threadOf: from its post or any reply, hidden posts too; termPost cleans the call's strings too", () => {
+  const posts = [p('a', 1, { hidden: true }), p('b', 2, { parent: 'a' }), p('c', 3, { parent: 'b' }), p('d', 4)]
+  const ids = (id: string) => ((x) => x && [x.post.id, ...x.replies.map((r) => r.id)])(threadOf(posts, id))
+  expect([ids('a'), ids('c'), ids('d'), ids('zz')]).toEqual([['a', 'b', 'c'], ['a', 'b', 'c'], ['d'], undefined])
+  const bad = 'q\x1b]52;c;ZXZpbA==\x07'
+  const t = termPost(p('e', 1, { call: { method: 'factory.ask', args: { question: bad, list: [{ x: bad }], n: 1 } } }))
+  expect(t.call).toEqual({ method: 'factory.ask', args: { question: 'q', list: [{ x: 'q' }], n: 1 } })
 })

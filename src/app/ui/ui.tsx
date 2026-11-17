@@ -406,7 +406,7 @@ export function Fold({ children }: { children: ReactNode }) {
     <>
       <div
         ref={box}
-        className={`fold-box${open ? '' : ' shut'}`}
+        className={`fold-box${open ? '' : ' shut'}${over && !open ? ' over' : ''}`}
       >
         {children}
       </div>
