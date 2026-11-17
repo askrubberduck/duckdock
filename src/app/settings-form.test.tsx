@@ -3,11 +3,16 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
+import { createMockClient, mockTickets } from '../client/mock.ts'
+import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { setLinks } from './models.tsx'
+import { host, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { ConnectionPage } from './settings-host.tsx'
 import { LocalForm } from './settings-project.tsx'
+import { Settings } from './settings.tsx'
+import { Tab } from './ui/ui.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))
@@ -219,4 +224,42 @@ test("the project's writing style: a saved one, set back to the host's, saves it
   await settle()
   find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
   expect(saved).toMatchObject({ style: null })
+})
+
+test("settings' repositories: one row per origin across hosts, a folder its host's; a project's deep link opens its repo there", async () => {
+  const mock = createMockClient()
+  const was = state.hosts
+  state.hosts = mock.hosts()
+  try {
+    const r = await host(() =>
+      Settings({
+        client: { call: mock.call } as never,
+        tickets: mockTickets() as never,
+        init: { tab: 'project', host: 'server-1', project: 'server-1/p5' },
+        close() {},
+        login() {},
+        install() {},
+        addHost() {},
+        reconnect() {},
+        openFile() {},
+        fileItems: () => [],
+      }),
+    )
+    const nav = r.find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith('r/'))
+    expect(nav.map((e) => text(e.props.children))).toEqual([
+      'demolocalserver-1',
+      'notes · local',
+      'legacylocal',
+      'appserver-1',
+    ])
+    expect(nav.filter((e) => e.props['aria-current']).map((e) => e.key)).toEqual(['r/o:github.com/me/demo'])
+    expect(text(r.find((e) => e.type === 'h2')[0]!.props.children)).toContain(t('settings.on', { host: 'server-1' }))
+    expect(r.find((e) => e.type === Tab).map((e) => [text(e.props.children), e.props.on])).toEqual([
+      ['local', false],
+      ['server-1', true],
+    ])
+    r.done()
+  } finally {
+    state.hosts = was
+  }
 })

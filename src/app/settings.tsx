@@ -1,49 +1,61 @@
 /** @jsxImportSource react */
 // Settings screen (⌘,): full screen. On the left search and pages in groups: personal (this browser, every host),
-// hosts (each configured host, expanding to its agents, environment, git, advanced and projects; picking one never
-// switches the app's current host). Atomic values (segments, radios, one-line fields on blur/Enter) save at once with a
+// agents & environment (per host till their app layer lands: a host picker in the head; picking one never switches the
+// app's current host), repositories (one row per repo across hosts, sidebar.ts's groups), hosts (one page each:
+// connection and advanced) and more. Atomic values (segments, radios, one-line fields on blur/Enter) save at once with a
 // small saved/failed mark; composite edits (env tables, scripts, local overrides) collect in a draft
 // with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from the loaded copy to the edited
 // one; hostd validates and its error shows inline. App prefs live in this browser only, except the loadout (models.tsx);
 // groups and pins are serve's state.db's (shared.ts).
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 
 import type { Installable } from '../client/install.ts'
 import { fmtTime } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
-import { getVersion, notify, state, subscribe, notifyError } from '../client/store.ts'
+import { originOf, type Group } from '../client/sidebar.ts'
+import { getVersion, key, notify, state, subscribe, notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { AGENTS, type AgentKind, type ToolStatus } from '../protocol.ts'
+import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
 import { AgentsPage } from './agents.tsx'
 import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
 import { lab, Loadout } from './models.tsx'
-import { prefs, navProjects } from './prefs.ts'
+import { navGroups, prefs } from './prefs.ts'
 import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostWarning } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
-import { Ctx, type WsClient } from './settings-kit.tsx'
+import { Ctx, Sec, type WsClient } from './settings-kit.tsx'
 import { ProjectPage } from './settings-project.tsx'
 import { type TicketsApi, TrackersPage } from './settings-trackers.tsx'
 import { isRemote } from './tauri.ts'
-import { Chev, Icon, type IconName } from './ui/icons.tsx'
+import { Icon, type IconName } from './ui/icons.tsx'
 import type { MenuItems } from './ui/menu.tsx'
-import { Empty, IconButton } from './ui/ui.tsx'
+import { Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
-const APP_PAGES = ['general', 'appearance', 'notifications', 'models', 'editor', 'trackers', 'hub', 'devices'] as const
-const HOST_PAGES = ['connection', 'agents', 'env', 'mcp', 'git', 'factory', 'advanced'] as const
-type PageK = (typeof APP_PAGES)[number] | (typeof HOST_PAGES)[number]
-// Devices only with the "remote" lab on. A paired phone keeps the pages of its own: serve --remote refuses what the rest
-// write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
+const PERSONAL = ['general', 'appearance', 'notifications', 'editor', 'trackers'] as const
+const DOCK = ['agents', 'models', 'env', 'mcp', 'factory', 'git'] as const
+const MORE = ['hub', 'devices'] as const
+type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
+// Pages of one host's data till their app layer lands: a host picker in the head.
+const PER_HOST: readonly PageK[] = ['agents', 'env', 'mcp', 'factory', 'git']
+// Devices only with the "remote" lab on, Factory with the "factory" one. A paired phone keeps the pages of its own: serve
+// --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
 const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications']
-const appPages = () => APP_PAGES.filter((k) => (isRemote ? REMOTE_PAGES.includes(k) : k !== 'devices' || lab('remote')))
-// A host's pages: no Connection for local (no ssh), Factory only with the "factory" lab on.
-const hostPages = (host: string) =>
-  HOST_PAGES.filter((k) => (k !== 'connection' || host !== 'local') && (k !== 'factory' || lab('factory')))
-// The deep-link vocabulary main.tsx uses: a page, or a project's.
-export type SettingsTab = PageK | 'project'
+const shown = (ks: readonly PageK[]) =>
+  ks.filter((k) =>
+    isRemote ? REMOTE_PAGES.includes(k) : (k !== 'devices' || lab('remote')) && (k !== 'factory' || lab('factory')),
+  )
+// The deep-link vocabulary main.tsx uses: a page, a host's, or a project's ("host/projectId", its repo's page on that
+// host).
+export type SettingsTab = PageK | 'host' | 'project'
+// The repositories: the sidebar's project groups, in its order; a project without an origin is its host's own.
+const repoRows = () => navGroups(state.hosts)
+const repoName = (g: Group) => (originOf(g) ? g.name : `${g.name} · ${g.on[0]!.h.name}`)
+// A repo's copy: its host, with its path when the host has two clones of it.
+const copyName = (g: Group, o: Group['on'][number]) =>
+  g.on.filter((x) => x.h === o.h).length > 1 ? `${o.h.name} · ${o.p.path}` : o.h.name
 const ICON = {
   general: 'settings',
   appearance: 'sparkles',
@@ -53,17 +65,15 @@ const ICON = {
   trackers: 'plug',
   hub: 'layers',
   devices: 'phone',
-  connection: 'plug',
   agents: 'terminal',
   env: 'key',
   mcp: 'plug',
   git: 'file',
   factory: 'layers',
-  advanced: 'wrench',
 } as const
-const pageTitle = (k: PageK) => t(`settings.page.${k}`)
+const pageTitle = (k: PageK | 'connection' | 'advanced') => t(`settings.page.${k}`)
 // Search terms per page beyond its title: its field labels, in the current language.
-const TERMS: Record<PageK, () => string[]> = {
+const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
   general: () => [
     t('settings.about'),
     t('settings.openFile'),
@@ -170,7 +180,7 @@ const TERMS: Record<PageK, () => string[]> = {
     t('settings.hosts.remove'),
   ],
 }
-type Page = { k: PageK } | { k: 'project'; id: string }
+type Page = { k: PageK } | { k: 'repo'; key: string; id: Project['id'] } | { k: 'host' }
 
 export function Settings({
   client,
@@ -201,16 +211,12 @@ export function Settings({
     const want = pk ? pk.slice(0, pk.indexOf('/')) : init.host
     return state.hosts.some((h) => h.name === want) ? want! : (state.hosts[0]?.name ?? 'local')
   })
-  // Expanded hosts in the nav: the opener's and the app's current one.
-  const [open, setOpen] = useState(() => new Set([host, prefs().host ?? 'local']))
-  const toggle = (x: string) => setOpen((o) => (o.has(x) ? (o.delete(x), new Set(o)) : new Set(o.add(x))))
-  const [page, setPage] = useState<Page>(() =>
-    isRemote && !REMOTE_PAGES.includes(init.tab as PageK)
-      ? { k: 'general' }
-      : init.tab === 'project' && pk
-        ? { k: 'project', id: pk.slice(pk.indexOf('/') + 1) }
-        : { k: init.tab === 'project' ? 'general' : init.tab },
-  )
+  const [page, setPage] = useState<Page>(() => {
+    if (isRemote && !REMOTE_PAGES.includes(init.tab as PageK)) return { k: 'general' }
+    if (init.tab !== 'project') return { k: init.tab }
+    const g = repoRows().find((x) => x.on.some((o) => key(o.h.name, o.p.id) === pk))
+    return g ? { k: 'repo', key: g.key, id: g.on.find((o) => key(o.h.name, o.p.id) === pk)!.p.id } : { k: 'general' }
+  })
   // The project the host's Factory page opens on: a deep link's, or the project page's that opened it.
   const [facPick, setFacPick] = useState(() =>
     init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined,
@@ -230,7 +236,6 @@ export function Settings({
     guard(() => {
       setPage(to)
       setHost(toHost)
-      setOpen((o) => new Set(o.add(toHost)))
       if (a) setAgent(a)
       setLeaving(null)
     })
@@ -264,36 +269,52 @@ export function Settings({
   })
 
   const h = state.hosts.find((x) => x.name === host)
-  const proj = page.k === 'project' ? h?.projects.find((p) => p.id === page.id) : undefined
+  const repos = isRemote ? [] : repoRows()
+  const repo = page.k === 'repo' ? repos.find((g) => g.key === page.key) : undefined
+  const proj = page.k === 'repo' ? repo?.on.find((o) => o.h.name === host && o.p.id === page.id)?.p : undefined
   const cur = state.hosts.some((x) => x.name === prefs().host) ? prefs().host : 'local' // the app's, as main.tsx's
-  const hostPage = page.k === 'project' || (HOST_PAGES as readonly string[]).includes(page.k)
-  const gone =
-    hostPage
-    && (!h || (page.k === 'project' && !proj) || (page.k !== 'project' && !hostPages(host).some((k) => k === page.k)))
+  const perHost = page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
+  const hostPage = page.k === 'repo' || page.k === 'host' || perHost
+  const gone = hostPage && (!h || (page.k === 'repo' && !proj) || (page.k === 'factory' && !lab('factory')))
   useEffect(() => void (gone && dirty && notify(t('settings.lost'), 'error')), [gone]) // its page unmounted with the draft
-  // Every page of every host, for search; a pick switches the host.
+  // A repo's page opens on its copy on the screen's host, else on its first host's.
+  const toRepo = (g: Group) => {
+    const o = g.on.find((x) => x.h.name === host) ?? g.on[0]!
+    return [{ k: 'repo', key: g.key, id: o.p.id } as Page, o.h.name] as const
+  }
+  // Every page, a per-host one of every host, for search; a pick switches the host.
   const all: { page: Page; host: string; agent?: AgentKind; path: string; terms: string }[] = [
-    ...appPages().map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
+    ...shown([...PERSONAL, ...DOCK, ...MORE])
+      .filter((k) => !PER_HOST.includes(k))
+      .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
     ...(isRemote ? [] : state.hosts).flatMap((x) => [
       ...AGENTS.map((a) => ({
         page: { k: 'agents' } as Page,
         host: x.name,
         agent: a,
-        path: `${x.name} › ${pageTitle('agents')} › ${a}`,
+        path: `${pageTitle('agents')} › ${a} · ${x.name}`,
         terms: TERMS.agents().join(' '),
       })),
-      ...hostPages(x.name)
+      ...shown(PER_HOST)
         .filter((k) => k !== 'agents')
         .map((k) => ({
           page: { k } as Page,
           host: x.name,
-          path: `${x.name} › ${pageTitle(k)}`,
+          path: `${pageTitle(k)} · ${x.name}`,
           terms: TERMS[k]().join(' '),
         })),
-      ...navProjects(x).map((p) => ({
-        page: { k: 'project', id: p.id } as Page,
+      {
+        page: { k: 'host' } as Page,
         host: x.name,
-        path: `${x.name} › ${p.name}`,
+        path: x.name,
+        terms: [...(x.name === 'local' ? [] : TERMS.connection()), ...TERMS.advanced()].join(' '),
+      },
+    ]),
+    ...repos.flatMap((g) =>
+      g.on.map((o) => ({
+        page: { k: 'repo', key: g.key, id: o.p.id } as Page,
+        host: o.h.name,
+        path: originOf(g) ? `${repoName(g)} · ${copyName(g, o)}` : repoName(g),
         terms: [
           t('settings.sec.trust'),
           t('settings.project.file'),
@@ -304,48 +325,103 @@ export function Settings({
           'settings.toml conductor setup teardown env',
         ].join(' '),
       })),
-    ]),
+    ),
   ]
   const ql = q.trim().toLowerCase()
   const found = ql ? all.filter((x) => `${x.path} ${x.terms}`.toLowerCase().includes(ql)) : []
   const pick = (x: (typeof all)[number]) => (go(x.page, x.host, x.agent), setQ(''))
-  const navBtn = (key: string, on: boolean, to: Page, toHost: string, icon: IconName, label: string, cls = '') => (
+  const navBtn = (
+    key: string,
+    on: boolean,
+    to: Page,
+    toHost: string,
+    icon: IconName | null,
+    label: ReactNode,
+    cls = '',
+  ) => (
     <button
       key={key}
       className={`ghost nav-item${cls}${on ? ' on' : ''}`}
       aria-current={on ? 'page' : undefined}
       onClick={() => go(to, toHost)}
     >
-      <Icon
-        name={icon}
-        size={14}
-      />
+      {icon && (
+        <Icon
+          name={icon}
+          size={14}
+        />
+      )}
       {label}
     </button>
   )
-  const item = (k: PageK) => navBtn(k, page.k === k, { k }, host, ICON[k], pageTitle(k))
-  const on = t('settings.on', { host })
+  const group = (title: string, ks: readonly PageK[]) =>
+    shown(ks).length > 0 && [
+      <div
+        key={title}
+        className="nav-group"
+      >
+        {title}
+      </div>,
+      ...shown(ks).map((k) => navBtn(k, page.k === k, { k }, host, ICON[k], pageTitle(k))),
+    ]
+  // A per-host page's host, in its head: switching keeps the page.
+  const picker = perHost && !isRemote && (
+    <select
+      aria-label={t('common.host')}
+      value={host}
+      onChange={(e) => go(page, e.target.value)}
+    >
+      {state.hosts.map((x) => (
+        <option
+          key={x.name}
+          value={x.name}
+        >
+          {x.connected ? x.name : `${x.name} · ${t('settings.nav.offline')}`}
+        </option>
+      ))}
+    </select>
+  )
   const title =
-    page.k === 'project' ? (
-      proj && (
+    page.k === 'repo' ? (
+      repo
+      && proj && (
         <>
-          <span className="mono">{proj.name}</span>{' '}
+          <span className="mono">{repoName(repo)}</span>{' '}
           <span className="scope">
-            · {proj.path} · {on}
+            · {proj.path} · {t('settings.on', { host })}
           </span>
         </>
       )
+    ) : page.k === 'host' ? (
+      <span className="mono">{host}</span>
     ) : (
-      <>
-        {pageTitle(page.k)}
-        {hostPage && (
-          <>
-            {' '}
-            <span className="scope">· {on}</span>
-          </>
-        )}
-      </>
+      pageTitle(page.k)
     )
+  const hostPart = (
+    <>
+      <HostWarning
+        client={client}
+        h={h!}
+      />
+      <Sec
+        id="advanced"
+        title={pageTitle('advanced')}
+        className="host-part"
+      >
+        <AdvancedPage
+          client={client}
+          h={h!}
+          install={(x, up) => guard(() => install(host, x, up))}
+          remove={() =>
+            client.removeHost(host).then(
+              () => (setHost(state.hosts[0]?.name ?? 'local'), setPage({ k: 'general' })),
+              (e) => notifyError(e),
+            )
+          }
+        />
+      </Sec>
+    </>
+  )
 
   return (
     <div
@@ -372,7 +448,7 @@ export function Settings({
           <div className="found">
             {found.map((x) => (
               <button
-                key={`${x.host}${x.path}`}
+                key={JSON.stringify([x.page, x.host, x.agent])}
                 className="ghost nav-item"
                 onClick={() => pick(x)}
               >
@@ -383,52 +459,49 @@ export function Settings({
           </div>
         ) : (
           <>
-            <div className="nav-group">{t('settings.group.personal')}</div>
-            {appPages().map(item)}
+            {group(t('settings.group.personal'), PERSONAL)}
+            {group(t('settings.group.dock'), DOCK)}
+            {!!repos.length && <div className="nav-group">{t('settings.group.repos')}</div>}
+            {repos.map((g) =>
+              navBtn(
+                `r/${g.key}`,
+                page.k === 'repo' && page.key === g.key,
+                ...toRepo(g),
+                'folder',
+                <>
+                  <span className="mono">{repoName(g)}</span>
+                  <span className="grow" />
+                  {[...new Set(originOf(g) ? g.on.map((o) => o.h.name) : [])].map((x) => (
+                    <span
+                      key={x}
+                      className="badge"
+                    >
+                      {x}
+                    </span>
+                  ))}
+                </>,
+              ),
+            )}
             {!isRemote && <div className="nav-group">{t('settings.group.hosts')}</div>}
-            {(isRemote ? [] : state.hosts).map((x) => [
-              <button
-                key={x.name}
-                className="ghost nav-item nav-host"
-                aria-expanded={open.has(x.name)}
-                onClick={() => toggle(x.name)}
-              >
-                <span className={`dot ${x.connected ? 'ok' : 'hollow'}`} />
-                <span className="mono">{x.name}</span>
-                {!!x.hub?.length && <span className="badge accent">{t('settings.page.hub')}</span>}
-                <Chev />
-                <span className="grow" />
-                <span className="dim">
-                  {x.name === cur ? t('settings.nav.current') : x.connected ? '' : t('settings.nav.offline')}
-                </span>
-              </button>,
-              ...(open.has(x.name)
-                ? [
-                    ...hostPages(x.name).map((k) =>
-                      navBtn(
-                        `${x.name}/${k}`,
-                        page.k === k && host === x.name,
-                        { k },
-                        x.name,
-                        ICON[k],
-                        pageTitle(k),
-                        ' sub',
-                      ),
-                    ),
-                    ...navProjects(x).map((p) =>
-                      navBtn(
-                        `${x.name}/p/${p.id}`,
-                        page.k === 'project' && page.id === p.id && host === x.name,
-                        { k: 'project', id: p.id },
-                        x.name,
-                        'folder',
-                        p.name,
-                        ' sub mono',
-                      ),
-                    ),
-                  ]
-                : []),
-            ])}
+            {(isRemote ? [] : state.hosts).map((x) =>
+              navBtn(
+                `h/${x.name}`,
+                page.k === 'host' && host === x.name,
+                { k: 'host' },
+                x.name,
+                null,
+                <>
+                  <span className={`dot ${x.connected ? 'ok' : 'hollow'}`} />
+                  <span className="mono">{x.name}</span>
+                  {!!x.hub?.length && <span className="badge accent">{t('settings.page.hub')}</span>}
+                  <span className="grow" />
+                  <span className="dim">
+                    {x.name === cur ? t('settings.nav.current') : x.connected ? '' : t('settings.nav.offline')}
+                  </span>
+                </>,
+                ' nav-host',
+              ),
+            )}
             {!isRemote && (
               <button
                 className="ghost nav-item"
@@ -441,6 +514,7 @@ export function Settings({
                 {t('cmd.addHost')}
               </button>
             )}
+            {group(t('settings.group.more'), MORE)}
           </>
         )}
       </nav>
@@ -450,6 +524,7 @@ export function Settings({
           data-tauri-drag-region
         >
           <h2>{title}</h2>
+          {picker}
           <IconButton
             icon="x"
             label={`${t('settings.close')} (esc)`}
@@ -460,6 +535,19 @@ export function Settings({
           value={{ foot, setDirty, save, leaving: !!leaving, stay: () => setLeaving(null), leave, sec, guard }}
         >
           <div className="settings-body">
+            {repo && repo.on.length > 1 && (
+              <Tabs>
+                {repo.on.map((o) => (
+                  <Tab
+                    key={key(o.h.name, o.p.id)}
+                    on={o.h.name === host && o.p.id === proj?.id}
+                    onClick={() => go({ k: 'repo', key: repo.key, id: o.p.id }, o.h.name)}
+                  >
+                    {copyName(repo, o)}
+                  </Tab>
+                ))}
+              </Tabs>
+            )}
             {hostPage && h && !h.connected && (
               <div className="banner warn">
                 <span className="grow">
@@ -487,7 +575,7 @@ export function Settings({
                 call={(...x) => client.call(...x)}
               />
             )}
-            {page.k === 'devices' && appPages().includes('devices') && (
+            {page.k === 'devices' && shown(MORE).includes('devices') && (
               <DevicesPage
                 api={client.devices}
                 hosts={client
@@ -506,19 +594,36 @@ export function Settings({
             {hostPage
               && (gone ? (
                 <div className="dim">{t('settings.gone')}</div>
-              ) : page.k === 'connection' ? (
-                <ConnectionPage
-                  key={host}
-                  client={client}
-                  host={host}
-                />
+              ) : page.k === 'host' ? (
+                <>
+                  {host !== 'local' && (
+                    <Sec
+                      key={`c/${host}`}
+                      id="connection"
+                      title={pageTitle('connection')}
+                      className="host-part"
+                    >
+                      <ConnectionPage
+                        client={client}
+                        host={host}
+                      />
+                    </Sec>
+                  )}
+                  <fieldset
+                    className="host-page"
+                    disabled={!h!.connected}
+                    key={host}
+                  >
+                    {hostPart}
+                  </fieldset>
+                </>
               ) : (
                 <fieldset
                   className="host-page"
                   disabled={!h!.connected}
                   key={host}
                 >
-                  {page.k !== 'factory' && page.k !== 'project' && (
+                  {page.k !== 'factory' && page.k !== 'repo' && (
                     <HostWarning
                       client={client}
                       h={h!}
@@ -554,19 +659,6 @@ export function Settings({
                       h={h!}
                     />
                   )}
-                  {page.k === 'advanced' && (
-                    <AdvancedPage
-                      client={client}
-                      h={h!}
-                      install={(x, up) => guard(() => install(host, x, up))}
-                      remove={() =>
-                        client.removeHost(host).then(
-                          () => (setHost(state.hosts[0]?.name ?? 'local'), setPage({ k: 'general' })),
-                          (e) => notifyError(e),
-                        )
-                      }
-                    />
-                  )}
                   {page.k === 'factory' && (
                     <FactoryPage
                       client={client}
@@ -574,7 +666,7 @@ export function Settings({
                       init={facPick}
                     />
                   )}
-                  {page.k === 'project' && proj && (
+                  {page.k === 'repo' && proj && (
                     <ProjectPage
                       client={client}
                       host={host}

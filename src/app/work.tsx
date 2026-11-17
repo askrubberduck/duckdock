@@ -5,7 +5,7 @@
 // screen's enqueue form on it. A mapped project's filter carries its tickets' scope (tickets.ts RepoMap).
 import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 
-import { groups, urgentChat, type Group } from '../client/sidebar.ts'
+import { groups, originOf, urgentChat, type Group } from '../client/sidebar.ts'
 import { key, loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, notifyError } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { closed, COLUMNS, dropAct, matches, workCards, type Card, type Column, type WorkWs } from '../client/work.ts'
@@ -76,7 +76,7 @@ export function Work({
       && (!proj
         || (proj === '-' ? c.rule === 'none' || c.rule === 'ambiguous' : c.projects.some((g) => g.key === proj))),
   )
-  const rk = (g: Group) => (g.key.startsWith('o:') ? g.key.slice(2) : '') // sidebar.ts groupKey: o:<originKey>
+  const rk = (g: Group) => originOf(g) ?? ''
   // the projects cards belong to, and mapped ones without any (their scope may be what hides their tickets)
   const projects = groups(state.hosts).filter(
     (g) => !!repos?.[rk(g)] || cards.some((c) => c.projects.some((x) => x.key === g.key)),
