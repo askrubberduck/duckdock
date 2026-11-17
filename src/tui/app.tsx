@@ -593,7 +593,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                               run,
                                               setPop,
                                               clock: Date.now,
-                                              load: (p, app) => facSettings.load(m.host!, p, app),
+                                              load: (p, app, repo) => facSettings.load(m.host!, p, app, repo),
                                               dock: facSettings.dock,
                                             },
                                           )

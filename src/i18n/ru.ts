@@ -1435,6 +1435,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.tui.editProject': 'значение проекта',
   'factorySettings.tui.editHost': 'значение хоста',
   'factorySettings.tui.editApp': 'значение для всех хостов',
+  'factorySettings.tui.editRepo': 'значение репозитория',
   'factorySettings.project': 'Проект',
   'factorySettings.hostOnly': 'только хост',
   'factorySettings.col.key': 'ключ',
