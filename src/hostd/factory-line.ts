@@ -777,7 +777,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
   // What a failed review sends its builder: by settle, or by the human's rework of the parked fail (with a note).
   const reworkText = (r: ItemRow, failed: FactoryVerdict['criteria'], notes: string, human?: string) =>
-    `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\nThe reviewer's notes: ${notes.trim()}` : ''}${human?.trim() ? `\n\nThe human's note: ${human.trim()}` : ''}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides.`
+    `duckdock factory: a review of your work found these criteria not met:\n\n${failed.map((x) => `- ${x.id}: ${x.text}\n  ${x.evidence || '(no evidence given)'}`).join('\n')}${notes.trim() ? `\n\nThe reviewer's notes: ${notes.trim()}` : ''}${human?.trim() ? `\n\nThe human's note: ${human.trim()}` : ''}\n\n${isDoc(r) ? 'Fix them and hand in the revised document with the factory_result tool' : 'Fix them on this branch, commit, leave the tree clean'}, then stop. A criterion wrong for this task you may dispute with the factory_dispute tool instead: the human decides. To ask the reviewer what it meant, reply to its verdict's post on the board (board_read #${r.key} shows it; board_post with that parent wakes it).`
   // A pass on done already: the item ends without a PR, its ticket done, told what did it.
   function doneAlready(r: ItemRow, w?: By) {
     const { ref } = alreadyOf(r)!
@@ -996,6 +996,20 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     store.chargeRun(id, usd)
   }
 
+  function boardTurnEnd(e: Extract<SessionEvent, { type: 'turn_end' }>) {
+    const usd = costOf(e),
+      q = byReviewer(e.session, true),
+      o = q ? null : mods().byRole(e.session),
+      r = q ?? o?.r ?? bySession(e.session)
+    if (!r) return charge(e.session, usd)
+    set(r, paid(r, usd))
+    const over = overOf(r, config(r.project))
+    if (over) return park(r, over)
+    if (q) return again(q)
+    if (o) return void setTimeout(() => void serial(r, () => mods().roleStep(r)))
+    if (!r.asking && !r.dispute) setTimeout(() => void serial(r, () => judgeNow(r)))
+  }
+
   // After each turn: the limits, then the artifacts.
   function onEvent(e: SessionEvent) {
     if (cx.down || !ours(e.session)) return
@@ -1025,6 +1039,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       if (!mine.length) store.setRunModel(e.session, e.model)
     }
     for (const r of mine) if (r.ask) (log(r, r.state, r.state, 'question dropped (turn ended)'), set(r, { ask: null })) // its waits end with it
+    // A turn a board post woke it to (a reply to the reviewer, say): paid, but no turn of its work to count; what
+    // waited on its chat's turn goes on as after any.
+    if (sessions.boardTurn(e.session)) return boardTurnEnd(e)
     const q = byReviewer(e.session, true)
     if (q) return onReviewerTurn(q, e)
     if (store.reviewedRun(e.session)) return charge(e.session, costOf(e)) // a reviewer its key was enqueued again over

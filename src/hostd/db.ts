@@ -263,7 +263,6 @@ export function openDb(home: string) {
       ...(o.fast && { fast: true }),
       ...(o.options && { options: o.options }),
       ...(o.plan && { plan: true }),
-      ...(o.factory && { line: true as const }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
       ...(o.reviewOf && { reviewOf: o.reviewOf }),
       ...(o.itemReviewOf && { itemReviewOf: o.itemReviewOf }),

@@ -55,7 +55,8 @@ export function createBoardStore(raw: Database) {
       stopped INTEGER NOT NULL DEFAULT 0,
       ts INTEGER NOT NULL,
       call TEXT NOT NULL DEFAULT '',
-      note TEXT NOT NULL DEFAULT ''
+      note TEXT NOT NULL DEFAULT '',
+      tool INTEGER NOT NULL DEFAULT 0
     )
   `,
   )
@@ -74,6 +75,7 @@ export function createBoardStore(raw: Database) {
   table(raw, 'CREATE TABLE IF NOT EXISTS board_chain (session TEXT PRIMARY KEY, depth INTEGER NOT NULL)')
   raw.run('CREATE INDEX IF NOT EXISTS posts_project_ts ON posts (project, ts)')
   raw.run('CREATE INDEX IF NOT EXISTS post_tags_post ON post_tags (post)')
+  raw.run('CREATE INDEX IF NOT EXISTS post_tags_ref ON post_tags (kind, ref)')
 
   const tagsOf = (id: string) =>
     raw
@@ -110,12 +112,12 @@ export function createBoardStore(raw: Database) {
     )
 
   return {
-    insert(p: Omit<Post, 'id' | 'ts' | 'hidden' | 'woke' | 'stopped'>): Post {
+    insert(p: Omit<Post, 'id' | 'ts' | 'hidden' | 'woke' | 'stopped'> & { tool?: true }): Post {
       const id = randomUUID()
       raw.transaction(() => {
         raw
           .query(
-            'INSERT INTO posts (id, project, author, by_chat, parent, text, depth, ts, call, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO posts (id, project, author, by_chat, parent, text, depth, ts, call, note, tool) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           )
           .run(
             id,
@@ -128,6 +130,7 @@ export function createBoardStore(raw: Database) {
             nextTs(p.project),
             p.call ? JSON.stringify(p.call) : '',
             p.note ?? '',
+            p.tool ? 1 : 0,
           )
         for (const t of p.tags)
           raw.query('INSERT INTO post_tags (post, kind, ref) VALUES (?, ?, ?)').run(id, t.kind, 'ref' in t ? t.ref : '')
@@ -147,6 +150,17 @@ export function createBoardStore(raw: Database) {
       const r = raw.query<PostRow, [string, string]>(sql).get(project, chat)
       return r ? postOf(r) : null
     },
+    // The ts of the factory's newest post to the chat, and of its own newest factory_* call (0: none).
+    lastPut: (chat: SessionId) =>
+      raw
+        .query<{ ts: number | null }, [string]>(
+          "SELECT MAX(p.ts) AS ts FROM posts p JOIN post_tags t ON t.post = p.id WHERE t.kind = 'chat' AND t.ref = ? AND json_extract(p.author, '$.kind') = 'factory'",
+        )
+        .get(chat)?.ts ?? 0,
+    lastCall: (chat: SessionId) =>
+      raw
+        .query<{ ts: number | null }, [string]>('SELECT MAX(ts) AS ts FROM posts WHERE by_chat = ? AND tool = 1')
+        .get(chat)?.ts ?? 0,
     get(id: PostId): Post | null {
       const r = raw.query<PostRow, [string]>(`SELECT ${POST_COLS} FROM posts p WHERE p.id = ?`).get(id)
       return r ? postOf(r) : null
@@ -166,7 +180,7 @@ export function createBoardStore(raw: Database) {
       after: number,
       f: { ticket?: string; mention?: SessionId; notBy?: SessionId; limit: number },
     ): Post[] {
-      const tag = f.ticket ? ['ticket', f.ticket] : f.mention ? ['chat', f.mention] : null
+      const tag = f.ticket !== undefined ? ['ticket', f.ticket] : f.mention ? ['chat', f.mention] : null
       const sql = `
         SELECT ${POST_COLS} FROM posts p
         WHERE p.project = ? AND p.ts > ? AND p.hidden = 0 AND p.by_chat != ?

@@ -61,8 +61,23 @@ async function rig(perm: { a?: string; b?: string } = {}) {
   const allow = (session: string, id: string) => c.call('session.approve', { session, id, decision: 'allow' })
   const post = (token: string, text: string, parent?: string) =>
     c.call<Post>('board.post', { token, text, ...(parent && { parent }) })
-  return { c, p, q, a, b, x, evs, post, busy, allow, home, agent, factory }
+  return { c, p, q, a, b, x, evs, post, busy, allow, home, agent, factory, starts }
 }
+
+test("every chat's instructions carry the board's rules", async () => {
+  const { starts } = await rig()
+  expect(starts.length).toBeGreaterThan(0)
+  for (const o of starts) expect(o.instructions).toContain('duckdock board:')
+})
+
+test("a reply is about its post's tickets: it gets their tags, a longer key it names besides", async () => {
+  const { a, b, post } = await rig()
+  const p = await post(a.token, 'see #ENG-1')
+  expect((await post(b.token, 'and #ENG-12', p.id)).tags).toEqual([
+    { kind: 'ticket', ref: 'ENG-12' },
+    { kind: 'ticket', ref: 'ENG-1' },
+  ])
+})
 
 test('tagsIn: @<chat id> of the project, @human, #KEY upper-cased; each once; mail and unknown ids are no tags', () => {
   const s1 = asSessionId('s1'),
@@ -79,12 +94,16 @@ test("a post is stored with its tags; board.read gives others' posts since the c
   const r = await post(a.token, `on #dd-7: @${b.id} look; @${x.id} @${a.id} @human`)
   expect(r.tags).toEqual([{ kind: 'ticket', ref: 'DD-7' }, { kind: 'chat', ref: b.id }, { kind: 'human' }])
   expect(r.author).toEqual({ kind: 'chat', id: a.id, title: a.title })
-  expect((await c.call<Post[]>('board.read', { token: b.token })).map((p) => p.id)).toEqual([r.id])
-  expect(await c.call('board.read', { token: b.token })).toEqual([])
-  expect(await c.call('board.read', { token: a.token })).toEqual([]) // its own
-  expect(await c.call('board.read', { token: x.token })).toEqual([]) // another project's board
-  expect((await c.call<Post[]>('board.read', { token: b.token, since: 0, ticket: 'dd-7' })).length).toBe(1)
-  expect(await c.call('board.read', { token: b.token, since: 0, ticket: 'DD-8' })).toEqual([])
+  expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts.map((p) => p.id)).toEqual([r.id])
+  expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts).toEqual([])
+  expect((await c.call<{ posts: Post[] }>('board.read', { token: a.token })).posts).toEqual([]) // its own
+  expect((await c.call<{ posts: Post[] }>('board.read', { token: x.token })).posts).toEqual([]) // another project's board
+  expect(
+    (await c.call<{ posts: Post[] }>('board.read', { token: b.token, since: 0, ticket: 'dd-7' })).posts.length,
+  ).toBe(1)
+  expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token, since: 0, ticket: 'DD-8' })).posts).toEqual(
+    [],
+  )
 })
 
 test('refused: a post over MAX_MESSAGE, a parent of another project', async () => {
@@ -104,7 +123,7 @@ test('the human posts by project; board.list pages newest first, hidden ones too
     [m.id, true],
     [h.id, false],
   ])
-  expect((await c.call<Post[]>('board.read', { token: b.token })).map((x) => x.id)).toEqual([h.id])
+  expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts.map((x) => x.id)).toEqual([h.id])
 })
 
 test('a tag wakes an idle chat with the framed post; an untagged post and a tag of another project wake nobody', async () => {
@@ -251,9 +270,16 @@ test('a filtered read leaves the cursor: a plain read still gives what the filte
   const { c, a, b, post } = await rig()
   const p1 = await post(a.token, 'untagged')
   const p2 = await post(a.token, `@${b.id} tagged`)
-  expect((await c.call<Post[]>('board.read', { token: b.token, mentions: true })).map((x) => x.id)).toEqual([p2.id])
-  expect((await c.call<Post[]>('board.read', { token: b.token, since: p2.ts })).map((x) => x.id)).toEqual([])
-  expect((await c.call<Post[]>('board.read', { token: b.token })).map((x) => x.id)).toEqual([p1.id, p2.id])
+  expect(
+    (await c.call<{ posts: Post[] }>('board.read', { token: b.token, mentions: true })).posts.map((x) => x.id),
+  ).toEqual([p2.id])
+  expect(
+    (await c.call<{ posts: Post[] }>('board.read', { token: b.token, since: p2.ts })).posts.map((x) => x.id),
+  ).toEqual([])
+  expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts.map((x) => x.id)).toEqual([
+    p1.id,
+    p2.id,
+  ])
 })
 
 test("the human's tag wakes a chat past the agents' cap", async () => {

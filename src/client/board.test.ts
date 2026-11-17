@@ -102,12 +102,3 @@ test("threadOf: from its post or any reply, hidden posts too; termPost cleans th
   const t = termPost(p('e', 1, { call: { method: 'factory.ask', args: { question: bad, list: [{ x: bad }], n: 1 } } }))
   expect(t.call).toEqual({ method: 'factory.ask', args: { question: 'q', list: [{ x: 'q' }], n: 1 } })
 })
-
-test('taggable: a chat of the project, outside an archived workspace, not a line chat', async () => {
-  const { taggable } = await import('../protocol.ts')
-  const { asProjectId } = await import('../ids.ts')
-  const p1 = asProjectId('p1'),
-    s = (o: object = {}, ws: object = {}) => ({ ...o, workspace: { projectId: p1, ...ws } })
-  expect([taggable(s(), p1), taggable(s(), asProjectId('p2'))]).toEqual([true, false])
-  expect([taggable(s({ line: true }), p1), taggable(s({}, { archivedAt: 1 }), p1)]).toEqual([false, false])
-})
