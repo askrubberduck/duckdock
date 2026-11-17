@@ -5044,6 +5044,10 @@ details.plan:not([open]) > summary::after {
 .src.host {
   color: var(--fg);
 }
+.src.repo {
+  color: var(--tag-1);
+  border-color: currentColor;
+}
 .src.file {
   color: var(--series-3, var(--accent-text));
   border-color: currentColor;

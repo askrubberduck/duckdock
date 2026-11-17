@@ -105,19 +105,21 @@ export const patchAt = (path: string, v: unknown) => ({
 export interface FacRow {
   app: unknown
   host: unknown
+  repo: unknown
   file: unknown
   local: unknown
   eff: unknown
   from: From
   struck: boolean
 }
-type View = Pick<SettingsView, 'app' | 'host' | 'local' | 'file' | 'from' | 'effective'>
+type View = Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from' | 'effective'>
 export function rowOf(v: View, k: FacKey): FacRow {
   const host = at(v.host.factory, k.path)
   if (k.scope === 'host')
     return {
       app: undefined,
       host,
+      repo: undefined,
       file: undefined,
       local: undefined,
       eff: host,
@@ -125,11 +127,13 @@ export function rowOf(v: View, k: FacKey): FacRow {
       struck: false,
     }
   const app = at(v.app?.factory, k.path),
+    repo = at(v.repo?.factory, k.path),
     file = at(v.file?.factory, k.path),
     local = at(v.local?.factory, k.path)
   const from: From = v.from?.[`factory.${k.path}`] ?? 'default'
-  const eff = k.path === 'on' ? !!v.effective.factory : from === 'default' ? k.def : { app, host, file, local }[from]
-  return { app, host, file, local, eff, from, struck: file !== undefined && from !== 'file' }
+  const eff =
+    k.path === 'on' ? !!v.effective.factory : from === 'default' ? k.def : { app, host, repo, file, local }[from]
+  return { app, host, repo, file, local, eff, from, struck: file !== undefined && from !== 'file' }
 }
 // The default's value of a key: on's is off.
 const def = (k: FacKey) => (k.path === 'on' ? false : k.def)
@@ -170,14 +174,16 @@ export function valueOf(k: FacKey, s: string): unknown {
 export const shown = (x: unknown) => (x === undefined ? '' : typeof x === 'boolean' ? (x ? 'on' : 'off') : String(x))
 
 // The reviewer pool: one value per layer, a later one replaces an earlier one's whole.
-export function poolOf(v: Pick<SettingsView, 'app' | 'host' | 'local' | 'file' | 'from'>) {
+export function poolOf(v: Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from'>) {
   const app = v.app?.factory?.reviewers?.pool,
     host = v.host.factory?.reviewers?.pool,
+    repo = v.repo?.factory?.reviewers?.pool,
     file = v.file?.factory?.reviewers?.pool,
     local = v.local?.factory?.reviewers?.pool
   const from: From = v.from?.['factory.reviewers.pool'] ?? 'default'
-  const list: ReviewerEntry[] = (from === 'default' ? undefined : { app, host, file, local }[from]) ?? FACTORY_REVIEWERS
-  return { app, host, file, local, list, from }
+  const list: ReviewerEntry[] =
+    (from === 'default' ? undefined : { app, host, repo, file, local }[from]) ?? FACTORY_REVIEWERS
+  return { app, host, repo, file, local, list, from }
 }
 export const poolPatch = (list: ReviewerEntry[] | null) => ({ factory: { reviewers: { pool: list } } })
 export const moved = <T>(xs: T[], i: number, by: -1 | 1) => {
@@ -192,11 +198,12 @@ type Role = NonNullable<HostSettings['roles']>[string]
 // Roles by name over every layer; a later layer's role merges over an earlier one's of the same name.
 export function rolesOf(v: View) {
   const layer = (s: Pick<ProjectSettings, 'roles'> | undefined) => s?.roles ?? {}
-  const names = [...new Set([v.app, v.host, v.file, v.local].flatMap((s) => Object.keys(layer(s))))]
+  const names = [...new Set([v.app, v.host, v.repo, v.file, v.local].flatMap((s) => Object.keys(layer(s))))]
   return names.map((name) => ({
     name,
     app: layer(v.app)[name] as Role | undefined,
     host: layer(v.host)[name] as Role | undefined,
+    repo: layer(v.repo)[name] as Role | undefined,
     file: layer(v.file)[name] as Role | undefined,
     local: layer(v.local)[name] as Role | undefined,
     eff: v.effective.roles?.[name],

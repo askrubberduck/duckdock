@@ -500,6 +500,7 @@ export async function startServer(
       h.env,
       h.agents?.[a]?.env,
       ...db.projects().map((p) => db.settings(`local:${p.id}`).env),
+      ...settings.repoLayers().map((r) => r.env),
       ...chats,
     ]
       .map((e) => e?.[AGENT_TRAITS[a].homeEnv])
@@ -1081,6 +1082,7 @@ export async function startServer(
     'settings.setLocal': settings.setLocal,
     'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),
     'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),
+    'settings.useRepo': settings.useRepo,
     'secret.set': (p) => mcpChanged(settings.secretSet(p), p.name), // a server's secret: it runs now, or no longer
     'secret.delete': (p) => mcpChanged(settings.secretDelete(p), p.name),
     'secret.list': settings.secretList,

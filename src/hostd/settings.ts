@@ -23,6 +23,7 @@ import { AGENT_TRAITS } from '../agents.ts'
 import { sessionOpts } from '../params-schema.ts'
 import {
   AGENTS,
+  repoKey,
   TRACKER_SECRETS,
   type AgentKind,
   type DockSettings,
@@ -45,10 +46,13 @@ import {
 import {
   BRANCH_PREFIX,
   BRANCH_PREFIX_RULE,
+  ENV_ONLY_HOST,
+  EXEC_ENV,
   hostSettings,
   isObj,
   parse,
   projectSettings,
+  PROVIDER_ENV,
   syncedTrackers,
 } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
@@ -60,11 +64,6 @@ import { redact, redactStored, secretLines } from './redact.ts'
 export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/
 const SECRET_REF = /\$\{secret:([^}]*)\}/g
 export const usesSecret = (v: string) => v.includes('${secret:')
-// Env names that run code, redirect TLS/network or reach into git/tmux/the shell. Only the host and
-// session layers may set them; the local layer may still set provider config (PROVIDER_ENV).
-const EXEC_ENV =
-  /^(PATH|HOME|SHELL|USER|NODE_OPTIONS|NODE_PATH|NODE_EXTRA_CA_CERTS|NODE_TLS_REJECT_UNAUTHORIZED|LD_.*|DYLD_.*|BASH_ENV|ENV|ZDOTDIR|PROMPT_COMMAND|GIT_.*|SSL_CERT_.*|REQUESTS_CA_BUNDLE|CURL_CA_BUNDLE|.*_PROXY|.*_proxy|TMUX.*|TERM.*|XDG_.*|PYTHON.*|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|EDITOR|VISUAL|PAGER|LESSOPEN|LESSCLOSE|.*ASKPASS|SHELLOPTS|BASHOPTS|PS4|npm_config_.*|NPM_CONFIG_.*|BUN_.*|CC|CXX|RUSTC_WRAPPER|RUSTC|TMPDIR|DOCKER_HOST|KUBECONFIG|SSH_AUTH_SOCK)$/
-const PROVIDER_ENV = /^(ANTHROPIC_.*|CLAUDE_.*|OPENAI_.*|CODEX_.*|AWS_.*|GOOGLE_.*)$/
 const MAX_PROJECT_FILE = 256 << 10
 
 type Obj = Record<PropertyKey, unknown>
@@ -111,7 +110,7 @@ export const checkProject = (v: unknown, at: 'project' | 'local' = 'project', dr
   const p = parse(projectSettings, v, at, dropped)
   for (const k of Object.keys(p.env ?? {})) {
     if (EXEC_ENV.test(k) || (at === 'project' && PROVIDER_ENV.test(k)))
-      throw new Error(`${at}.env.${k} may only be set in host settings or per session`)
+      throw new Error(`${at}.env.${k} ${ENV_ONLY_HOST}`)
   }
   if (at === 'project' && usesSecret(JSON.stringify(p)))
     throw new Error('project file may not reference secrets; set it in local settings')
@@ -295,21 +294,44 @@ const hostFactory = (host: HostSettings) => {
   const { wip: _, ...hf } = host.factory ?? {}
   return hf
 }
-// Layers in order: default < app < host < project (the gated file) < local.
+// The repo layer of a project with this origin (Project.origin): the app's for its repository (repoKey).
+export const repoLayer = (app: DockSettings, origin: string | null): ProjectSettings | undefined => {
+  const k = repoKey(origin)
+  return k ? app.repos?.[k] : undefined
+}
+// Whether a copy gets its repository's layer: trusted, or opted in (settings.useRepo); never an unsafe one. hostd's and
+// the mock's.
+export const repoApplies = (mode: TrustMode, state: Trust['state'], optedIn: boolean) =>
+  mode !== 'unsafe' && (state === 'trusted' || optedIn)
+// The repo layer's env as a host runs it: an entry naming a secret has() lacks is left out, so its chats still start;
+// missing: those secrets (SettingsView.repoMissing), hostd's and the mock's.
+export const repoEnv = (env: Record<string, string> = {}, has: (secret: string) => boolean) => {
+  const missing = new Set<string>()
+  const kept = Object.entries(env).filter(([, v]) => {
+    const lack = [...v.matchAll(SECRET_REF)].map((x) => x[1]!).filter((n) => !n || !has(n))
+    for (const n of lack) if (n) missing.add(n) // an empty ${secret:} names none: its variable alone goes
+    return !lack.length
+  })
+  return { env: Object.fromEntries(kept), missing: [...missing].sort() }
+}
+// Layers in order: default < app < host < repo < project (the gated file) < local. The repo layer applies to a trusted
+// copy only (createSettings layers); it turns the line on only by its factory.on, a project's own [factory] does by
+// being there.
 export const effective = (
   host: HostSettings,
   project?: ProjectSettings | null,
   local?: ProjectSettings,
   app: DockSettings = {},
+  repo?: ProjectSettings,
 ): EffectiveSettings => {
   const { factory: _, ...h } = host
-  const { factory: appFactory, mcp: _m, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
-  const { factory: own, ...e } = merge<EffectiveSettings>(
-    merge<EffectiveSettings>(merge<EffectiveSettings>({ branchPrefix: 'duckdock/', ...a }, h), project ?? {}),
-    local ?? {},
+  const { factory: appFactory, mcp: _m, repos: _r, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
+  const { factory: own, ...e } = [repo, project, local].reduce<EffectiveSettings>(
+    (x, l) => merge(x, l ?? {}),
+    merge<EffectiveSettings>({ branchPrefix: 'duckdock/', ...a }, h),
   )
   const f = merge(merge<FactorySettings>(appFactory ?? {}, hostFactory(host)), own ?? {})
-  return (f.on ?? !!own) ? { ...e, factory: f } : e
+  return (f.on ?? !!(project?.factory || local?.factory)) ? { ...e, factory: f } : e
 }
 
 // SettingsView.file: the file's factory and roles, none when it has neither.
@@ -317,12 +339,25 @@ export const fileLayer = (s: ProjectSettings | null | undefined) =>
   s?.factory || s?.roles ? { ...(s.factory && { factory: s.factory }), ...(s.roles && { roles: s.roles }) } : undefined
 
 // SettingsView.from: the layers in effective's order, each path's last setter wins.
-type Sourced = Pick<ProjectSettings, 'factory' | 'roles' | 'branchPrefix' | 'autoArchiveOnMerge'>
+const SOURCED = [
+  'factory',
+  'roles',
+  'branchPrefix',
+  'autoArchiveOnMerge',
+  'env',
+  'scripts',
+  'files',
+  'prompt',
+  'plan',
+  'style',
+] as const
+type Sourced = Pick<ProjectSettings, (typeof SOURCED)[number]>
 export const layersFrom = (
   host: HostSettings,
   project?: ProjectSettings | null,
   local?: ProjectSettings,
   app: DockSettings = {},
+  repo?: ProjectSettings,
 ) => {
   const from: Record<string, SettingsLayer> = {}
   const walk = (v: unknown, at: string, l: SettingsLayer) => {
@@ -333,11 +368,11 @@ export const layersFrom = (
   const layers: [SettingsLayer, Sourced | null | undefined][] = [
     ['app', app],
     ['host', { ...host, factory: hostFactory(host) }],
+    ['repo', repo],
     ['file', project],
     ['local', local],
   ]
-  for (const [l, s] of layers)
-    for (const k of ['factory', 'roles', 'branchPrefix', 'autoArchiveOnMerge'] as const) walk(s?.[k], k, l)
+  for (const [l, s] of layers) for (const k of SOURCED) walk(s?.[k], k, l)
   delete from.factory
   delete from.roles
   return from
@@ -490,6 +525,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     hash: file.hash ?? null,
     source: file.source,
   })
+  const usesRepo = (projectId: string, mode: TrustMode, state: Trust['state']) =>
+    repoApplies(mode, state, !!db.settings(`repo:${projectId}`).on)
   // Last trustColor and views each project was shown with; any re-read that changes them notifies every client.
   const colors = new Map<string, string>()
   // Read once per project per hostd run (the app groups projects across hosts by it): a later set-url shows after a restart.
@@ -514,6 +551,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const state = trustOf(p.id, file).state,
       color = trustColor(trustMode, file.source, state)
     const views = Object.keys({
+      ...(usesRepo(p.id, trustMode, state) && repoLayer(app(), originOf(p))?.views),
       ...(trustMode !== 'unsafe' && state === 'trusted' && file.settings?.views),
       ...db.settings(`local:${p.id}`).views,
     })
@@ -552,9 +590,19 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const warning =
       [file.warning, badPrefix, gone.get('host'), gone.get(`local:${projectId}`)].filter(Boolean).join('; ')
       || undefined
+    // The repo layer: the human's own, but for a copy trusted or opted in here (usesRepo); its env without what names a
+    // secret this host lacks (repoEnv).
+    const a = app(),
+      stored = repoLayer(a, originOf(p))
+    const have = secrets.values()
+    const run =
+      usesRepo(projectId, mode, trust.state) && stored ? repoEnv(stored.env, (n) => Object.hasOwn(have, n)) : null
     return {
-      app: app(),
+      app: a,
       host: host(),
+      stored,
+      repo: run ? { ...stored, ...(stored!.env && { env: run.env }) } : undefined,
+      repoMissing: run?.missing ?? [],
       local: db.settings(`local:${projectId}`),
       file,
       trust,
@@ -588,10 +636,13 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   ) {
     const l = strict(projectId)
     const ag = l.host.agents?.[a] ?? {},
-      eff = effective(l.host, l.gated, l.local, l.app)
+      eff = effective(l.host, l.gated, l.local, l.app, l.repo)
     const used: Record<string, string> = {}
     return {
-      env: secrets.resolve({ ...l.host.env, ...ag.env, ...l.gated?.env, ...l.local.env, ...s.env }, used),
+      env: secrets.resolve(
+        { ...l.host.env, ...ag.env, ...l.repo?.env, ...l.gated?.env, ...l.local.env, ...s.env },
+        used,
+      ),
       binary: ag.binary,
       model: s.model ?? ag.model,
       effort: s.effort ?? ag.effort,
@@ -610,7 +661,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T => redactStored(v, secrets.values(), extra)
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
-    return effective(l.host, l.gated, l.local, l.app)
+    return effective(l.host, l.gated, l.local, l.app, l.repo)
   }
 
   // The MCP servers this host runs for its chats (mcp-run.ts): the app's under the host's, by name, the host's winning
@@ -651,14 +702,18 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return {
         app: l.app,
         host: l.host,
+        ...(l.stored && { repo: l.stored }),
+        ...(l.stored && !l.repo && { repoHeld: true }),
+        ...(db.settings(`repo:${p.project}`).on && { useRepo: true }),
+        ...(l.repoMissing.length && { repoMissing: l.repoMissing }),
         local: l.local,
-        effective: effective(l.host, l.gated, l.local, l.app),
+        effective: effective(l.host, l.gated, l.local, l.app, l.repo),
         source: l.file.source,
         trust: l.trust,
         ...(l.file.text !== undefined && { fileText: l.file.text }),
         ...(l.file.error && { error: l.file.error }),
         ...(fileLayer(l.file.settings) && { file: fileLayer(l.file.settings) }),
-        from: layersFrom(l.host, l.gated, l.local, l.app),
+        from: layersFrom(l.host, l.gated, l.local, l.app, l.repo),
         ...(l.warning && { warning: l.warning }),
       }
     },
@@ -667,9 +722,17 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       db.setSettings('host', v)
       return v
     },
-    // The client's whole dock.json; parsed at the RPC's door (params-schema.ts).
+    // The client's whole dock.json; parsed at the RPC's door (params-schema.ts), a repo's as a local layer is.
     setDock(p: Params<'settings.dock'>) {
       db.setSettings('dock', p.dock)
+      for (const row of db.projects()) view(row) // a repo's views added or gone: broadcast
+      return {}
+    },
+    useRepo(p: Params<'settings.useRepo'>) {
+      const row = project(p.project)
+      if (p.on) db.setSettings(`repo:${row.id}`, { on: true })
+      else db.deleteSettings(`repo:${row.id}`)
+      view(row)
       return {}
     },
     setLocal(p: Params<'settings.setLocal'>) {
@@ -694,6 +757,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return trustOf(p.project, file)
     },
     view: (p: ProjectRow) => view(p),
+    // The repo layers this host's projects get (usesRepo), by their origins (server.ts agentHomes).
+    repoLayers: () =>
+      (app().repos ? db.projects() : []).flatMap((p) => {
+        const r = repoLayer(app(), originOf(p))
+        return r && usesRepo(p.id, modeOf(p.id), trustOf(p.id, readProjectFile(p.path)).state) ? [r] : []
+      }),
     // What spawn's trusted would say now: a running adapter started otherwise is restarted (sessions.ts).
     trusted(projectId: ProjectId) {
       try {
@@ -767,12 +836,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     // Project scripts: the commands come from the gated settings (effective), the env from the same
     // layers as an agent's minus agent/session ones. Secrets resolve here: they can only come from the
-    // host and local layers (checkProject refuses them in the repo file), which the user wrote, and the
+    // host, repo and local layers (checkProject refuses them in the project file), which the user wrote, and the
     // command is repo content the user approved (or trusted) and chose to run.
     // withSecrets false (setup/teardown, which run unasked): entries using a secret are left out.
     scriptEnv(projectId: ProjectId, withSecrets: boolean) {
       const l = strict(projectId)
-      const all = { ...l.host.env, ...l.gated?.env, ...l.local.env }
+      const all = { ...l.host.env, ...l.repo?.env, ...l.gated?.env, ...l.local.env }
       if (!withSecrets)
         return { env: Object.fromEntries(Object.entries(all).filter(([, v]) => !usesSecret(v))), secrets: {} }
       const used: Record<string, string> = {}

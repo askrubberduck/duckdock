@@ -391,7 +391,7 @@ export function FactoryPage({
   const roles = v ? rolesOf(v) : []
   const roleCell = (r: (typeof roles)[number], layer: Layer) => {
     const own = r[layer],
-      inh = layer === 'local' ? (r.file ?? r.host ?? r.app) : undefined
+      inh = layer === 'local' ? (r.file ?? r.repo ?? r.host ?? r.app) : undefined
     if (layer !== 'local' && !own) return <span className="dim">—</span>
     if (layer === 'local' && !own && r.from === 'file')
       return (
@@ -460,7 +460,7 @@ export function FactoryPage({
         <Mark s={s} />
       </div>
       <div className="fac-legend dim small">
-        {(['default', 'app', 'host', 'file', 'local'] as const).map((f) => chip(f))}
+        {(['default', 'app', 'host', 'repo', 'file', 'local'] as const).map((f) => chip(f))}
         {pid && <span>{t('factorySettings.legend')}</span>}
       </div>
       {!h.connected && <div className="banner warn">{t('factorySettings.offline', { host })}</div>}
@@ -517,7 +517,7 @@ export function FactoryPage({
           {pid && pool.from === 'local' && (
             <small className="dim">
               {t('factorySettings.pool.hostList', {
-                list: (pool.host ?? pool.app ?? FACTORY_REVIEWERS).map(configText).join(', '),
+                list: (pool.repo ?? pool.host ?? pool.app ?? FACTORY_REVIEWERS).map(configText).join(', '),
               })}
             </small>
           )}
@@ -590,12 +590,12 @@ export function FactoryPage({
                       <td>
                         {chip(from)}
                         {pid && r.file && r.from !== 'file' && chip('file', true)}
-                        {pid && (r.host || r.app) && (r.local || r.file) && (
+                        {pid && (r.host || r.app || r.repo) && (r.local || r.file) && (
                           <span className="ovr">{t('factorySettings.role.merged')}</span>
                         )}
                       </td>
                       <td>
-                        {pid && r.from === 'local' && (r.host || r.app) && (
+                        {pid && r.from === 'local' && (r.host || r.app || r.repo) && (
                           <button
                             type="button"
                             className="sm"

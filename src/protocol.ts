@@ -150,6 +150,14 @@ export const OUTPUT_LINES = 10,
 // ssh:// and https:// forms all become host/o/r, without .git, user or port; a local path stays a path. null when
 // unparseable.
 // ponytail: lower-cased whole, so two repos differing only in case on a case-sensitive server match.
+// The repository a project's origin names for its repo layer (dockSettings.repos): originKey of a network origin only
+// (scheme://… but file://, or scp's host:path, its host 2 characters or more); a local path (a Windows drive's too) or
+// a remote helper's (ext::…) names no repository every host shares.
+const netOrigin = (o: string) =>
+  /^[a-z][a-z0-9+.-]*:\/\//i.test(o)
+    ? !/^file:/i.test(o)
+    : !/^[a-z]:[\\/]/i.test(o) && !/^[a-z][a-z0-9+.-]*::/i.test(o) && /^(?:[^@/:]+@)?[^/:.][^/:]+:/.test(o)
+export const repoKey = (origin: string | null) => (origin && netOrigin(origin) ? originKey(origin) : null)
 export function originKey(url: string): string | null {
   const u = url
     .trim()
@@ -1832,7 +1840,7 @@ export const whyText = (w: FactoryWhy) =>
 export type FactoryNext = { project: ProjectId; key: string } | 'full' | 'empty'
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string }
 export type SettingsSource = 'duckdock' | 'conductor' | 'conductor.json' | null
-export type SettingsLayer = 'app' | 'host' | 'file' | 'local'
+export type SettingsLayer = 'app' | 'host' | 'repo' | 'file' | 'local'
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
 // the user approved this exact content (hash: sha256 of source name + file bytes), or the project's
 // trustMode is "trusted" (with or without a file: agents also get ticket writes). "changed": approved once,
@@ -1846,15 +1854,23 @@ export interface Trust {
 export interface SettingsView {
   app?: DockSettings // the app layer, under host (settings.dock); absent: none synced
   host: HostSettings
+  // With project: its repository's layer (app.repos by originKey), applied or not; absent: none set, or no network origin.
+  // repoHeld: set but not applied here. repoMissing: the secrets its env names that this host
+  // lacks; the variables naming them are left out here.
+  repo?: ProjectSettings
+  repoHeld?: true // neither trusted nor opted in (useRepo)
+  useRepo?: true // the copy's opt-in (settings.useRepo): the repo layer applies, untrusted as it is
+  repoMissing?: string[]
   local?: ProjectSettings
-  effective: EffectiveSettings // app + host + project (if trusted) + local; env values keep their ${secret:NAME} references
+  effective: EffectiveSettings // app + host + repo + project (if trusted) + local; env values keep their ${secret:NAME} references
   source: SettingsSource
   trust?: Trust // with project
   fileText?: string // the raw project file, for review before settings.trust
   error?: string // unreadable or invalid project file
   file?: Pick<ProjectSettings, 'factory' | 'roles'> // the project file's [factory] and [roles], applied or not (trust)
-  // The layer each effective factory.*, roles.*, branchPrefix and autoArchiveOnMerge value comes from, by dotted path;
-  // an object's path names the last layer that touches it, an array is one value. A path absent here is the default's.
+  // The layer each effective factory.*, roles.*, env.*, scripts.*, branchPrefix, autoArchiveOnMerge, files, prompt, plan
+  // and style value comes from, by dotted path; an object's path names the last layer that touches it, an array is one
+  // value. A path absent here is the default's.
   from?: Record<string, SettingsLayer>
   // Without project: this host's MCP servers (app.mcp under host.mcp) whose env names a secret this host lacks, by
   // name, with those secrets' names. Such a server is not run here: its chats are told so (notice).
@@ -2221,6 +2237,8 @@ export interface Methods {
   // hash: Trust.hash as shown by settings.get; refused if the file changed since.
   'settings.trust': [ParamsOf['settings.trust'], Trust]
   'settings.untrust': [ParamsOf['settings.untrust'], Trust]
+  // A copy's opt-in to its repository's layer (SettingsView.useRepo) without trusting it: no other trust follows.
+  'settings.useRepo': [ParamsOf['settings.useRepo'], {}]
   // Write-only: values never leave hostd.
   'secret.set': [ParamsOf['secret.set'], {}]
   'secret.delete': [ParamsOf['secret.delete'], {}]

@@ -44,6 +44,7 @@ import {
   layersFrom,
   merge,
   readProjectFile,
+  repoLayer,
   secretStore,
 } from './settings.ts'
 
@@ -1193,6 +1194,167 @@ test("settings.dock: the client's app layer, kept apart from the host's, under i
   const w = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree', name: 'a' })
   expect(w.branch).toBe('me/a')
   await expect(h.call('settings.dock', { dock: { factory: { wip: 1 } } })).rejects.toThrow('dock.factory.wip')
+})
+
+test('the repo layer sits between host and file: default < app < host < repo < file < local', () => {
+  const app: DockSettings = { branchPrefix: 'app/', factory: { maxUsd: 1, maxTurns: 1, retries: 1, stallTurns: 1 } }
+  const host = checkHost({ branchPrefix: 'host/', factory: { maxTurns: 2, retries: 2, stallTurns: 2 } })
+  const repo = { branchPrefix: 'repo/', factory: { retries: 5, stallTurns: 5 } },
+    file = { factory: { stallTurns: 3 } },
+    local = { factory: { stallTurns: 4 } }
+  expect(effective(host, null, undefined, app, repo)).toMatchObject({ branchPrefix: 'repo/' })
+  expect(effective(host, { branchPrefix: 'file/', ...file }, local, app, repo)).toMatchObject({
+    branchPrefix: 'file/',
+    factory: { maxUsd: 1, maxTurns: 2, retries: 5, stallTurns: 4 },
+  })
+  expect(layersFrom(host, file, undefined, app, repo)).toMatchObject({
+    'factory.maxUsd': 'app',
+    'factory.maxTurns': 'host',
+    'factory.retries': 'repo',
+    'factory.stallTurns': 'file',
+    branchPrefix: 'repo',
+  })
+  // A repo's factory table turns no line on: only factory.on = true does, there or in the host, file or local layer
+  // (a file's or local [factory] still does by being there).
+  expect(effective({}, null, undefined, {}, { factory: { maxTurns: 3 } }).factory).toBeUndefined()
+  expect(effective({}, null, undefined, {}, { factory: { on: true, maxTurns: 3 } }).factory).toEqual({
+    on: true,
+    maxTurns: 3,
+  })
+  expect(effective({ factory: { on: true } }, null, undefined, {}, { factory: { maxTurns: 3 } }).factory).toEqual({
+    on: true,
+    maxTurns: 3,
+  })
+  expect(effective({}, null, { factory: { retries: 1 } }, {}, { factory: { maxTurns: 3 } }).factory).toEqual({
+    maxTurns: 3,
+    retries: 1,
+  })
+  expect(parse(dockSettings, { repos: { 'github.com/me/x': { factory: { on: true, wip: 2 } } } }, 'dock')).toBeTruthy()
+})
+
+test('repoLayer: only a network origin keys a repo layer, never a local path, file:// or a relative path', () => {
+  const app: DockSettings = { repos: { 'github.com/me/x': { prompt: 'x' }, '/srv/x': { prompt: 'p' }, '../x': {} } }
+  for (const o of ['git@github.com:me/x.git', 'https://github.com/me/x', 'ssh://git@github.com/me/x.git'])
+    expect(repoLayer(app, o)).toEqual({ prompt: 'x' })
+  for (const o of ['/srv/x', 'file:///srv/x', '../x', null]) expect(repoLayer(app, o)).toBeUndefined()
+})
+
+test('from: the layer of env, its names, scripts, files, prompt, plan and style', () => {
+  const host = checkHost({ env: { H: 'h' }, plan: false })
+  const repo = { env: { R: 'r' }, scripts: { setup: 's' }, files: ['.env'], style: 'none' as const }
+  expect(
+    layersFrom(host, { prompt: 'p' }, { scripts: { run: { dev: { command: 'd' } } }, plan: true }, {}, repo),
+  ).toEqual({
+    env: 'repo',
+    'env.H': 'host',
+    'env.R': 'repo',
+    scripts: 'local',
+    'scripts.setup': 'repo',
+    'scripts.run': 'local',
+    'scripts.run.dev': 'local',
+    'scripts.run.dev.command': 'local',
+    files: 'repo',
+    prompt: 'file',
+    plan: 'local',
+    style: 'repo',
+  })
+})
+
+// Two hosts with a copy of one repository, its origin in two forms.
+async function repoHosts() {
+  const withOrigin = async (url: string) => {
+    const d = await repo()
+    await git(d, ['remote', 'add', 'origin', url])
+    return d
+  }
+  const [a, b] = [await hostd(), await hostd()]
+  const pa = await a.call<Project>('project.add', { path: await withOrigin('git@github.com:Me/x.git') })
+  const pb = await b.call<Project>('project.add', { path: await withOrigin('https://github.com/me/x') })
+  return { a, b, pa, pb }
+}
+
+test("settings.dock's repos: one origin's layer on every host's trusted copy, an untrusted one's or a folder's none", async () => {
+  const { a, b, pa, pb } = await repoHosts()
+  const folder = await a.call<Project>('project.add', { path: await temp() })
+  const x = { branchPrefix: 'x/', env: { FOO: 'bar' }, scripts: { setup: 'make' }, factory: { on: true } }
+  const dock = { branchPrefix: 'app/', repos: { 'github.com/me/x': x } }
+  for (const h of [a, b]) await h.call('settings.dock', { dock })
+  // Untrusted: defaults < app < host < local, the repo layer held.
+  const held = await a.call<SettingsView>('settings.get', { project: pa.id })
+  expect(held).toMatchObject({ repo: x, repoHeld: true, effective: { branchPrefix: 'app/' } })
+  expect([held.effective.env, held.effective.scripts, held.effective.factory, held.from?.branchPrefix]).toEqual([
+    undefined,
+    undefined,
+    undefined,
+    'app',
+  ])
+  for (const [h, p] of [
+    [a, pa],
+    [b, pb],
+  ] as const) {
+    await h.call('project.setTrust', { project: p.id, mode: 'trusted' })
+    const v = await h.call<SettingsView>('settings.get', { project: p.id })
+    expect(v).toMatchObject({
+      repo: x,
+      effective: { branchPrefix: 'x/', env: { FOO: 'bar' }, scripts: { setup: 'make' }, factory: { on: true } },
+      from: { branchPrefix: 'repo' },
+    })
+    expect(v.repoHeld).toBeUndefined()
+  }
+  const w = await a.call<Workspace>('workspace.create', { project: pa.id, mode: 'worktree', name: 'a' })
+  expect(w.branch).toBe('x/a')
+  const f = await a.call<SettingsView>('settings.get', { project: folder.id })
+  expect(f.repo).toBeUndefined()
+  expect(f).toMatchObject({ effective: { branchPrefix: 'app/' }, from: { branchPrefix: 'app' } })
+  // A refused dock is the schema's, named where it is; the host keeps the one before.
+  await expect(
+    a.call('settings.dock', { dock: { repos: { 'github.com/me/x': { env: { PATH: '/x' } } } } }),
+  ).rejects.toThrow('dock.repos.github.com/me/x.env.PATH may only be set in host settings or per session')
+  expect((await a.call<SettingsView>('settings.get', { project: pa.id })).repo).toEqual(x)
+})
+
+test('settings.useRepo: an untrusted fileless copy opts in to its repo layer alone, no other trust; off again, none', async () => {
+  const { a, pa } = await repoHosts()
+  const x = { env: { FOO: 'bar' }, scripts: { setup: 'make' }, factory: { on: true, maxTurns: 3 } }
+  await a.call('settings.dock', { dock: { repos: { 'github.com/me/x': x } } })
+  const get = () => a.call<SettingsView>('settings.get', { project: pa.id })
+  const none = (v: SettingsView) => [v.effective.env, v.effective.scripts, v.effective.factory]
+  expect(await get()).toMatchObject({ repoHeld: true, trust: { state: 'none' } })
+  expect(none(await get())).toEqual([undefined, undefined, undefined])
+  await a.call('settings.useRepo', { project: pa.id, on: true })
+  const v = await get()
+  expect(v).toMatchObject({ useRepo: true, trust: { state: 'none' }, effective: x })
+  expect(v.repoHeld).toBeUndefined()
+  const ws = await a.call<Workspace>('workspace.create', { project: pa.id, mode: 'worktree', name: 'a' })
+  await a.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
+  expect(a.starts.at(-1)).toMatchObject({ env: { FOO: 'bar' }, trusted: false })
+  await a.call('settings.useRepo', { project: pa.id, on: false })
+  expect(await get()).toMatchObject({ repoHeld: true })
+  expect(none(await get())).toEqual([undefined, undefined, undefined])
+  expect((await get()).useRepo).toBeUndefined()
+})
+
+test("a repo env's secret a host lacks: its variable left out there, the chat starts, settings.get names it", async () => {
+  const { a, b, pa, pb } = await repoHosts()
+  const dock = { repos: { 'github.com/me/x': { env: { NPM_TOKEN: '${secret:NPM}', E: '${secret:}', FOO: 'bar' } } } }
+  await a.call('secret.set', { name: 'NPM', value: 'n' })
+  for (const [h, p] of [
+    [a, pa],
+    [b, pb],
+  ] as const) {
+    await h.call('settings.dock', { dock })
+    await h.call('project.setTrust', { project: p.id, mode: 'trusted' })
+  }
+  expect((await b.call<SettingsView>('settings.get', { project: pb.id })).repoMissing).toEqual(['NPM'])
+  expect((await a.call<SettingsView>('settings.get', { project: pa.id })).repoMissing).toBeUndefined()
+  for (const [h, p, env] of [
+    [b, pb, { FOO: 'bar' }],
+    [a, pa, { FOO: 'bar', NPM_TOKEN: 'n' }],
+  ] as const) {
+    const ws = await h.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', name: 'a' })
+    await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude', prompt: 'hi' })
+    expect(h.starts.at(-1)!.env).toEqual(env)
+  }
 })
 
 test("layersFrom: the layer of each effective factory and roles value; the host wip is no project's", () => {

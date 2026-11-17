@@ -129,10 +129,18 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said
+  // As conn.ts: each host's refusal is its own, in failed.
   const syncDock = async () => {
     const d = dock?.()
-    if (d) for (const h of hosts) handlers['settings.dock'](h.name, { dock: d })
-    return []
+    if (!d) return []
+    return hosts.flatMap((h) => {
+      try {
+        handlers['settings.dock'](h.name, { dock: d })
+        return []
+      } catch (e) {
+        return [{ host: h.name, error: (e as Error).message }]
+      }
+    })
   }
   void syncDock()
   return {

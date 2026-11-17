@@ -757,6 +757,7 @@ export function Settings({
                   )}
                   {page.k === 'repo' && proj && (
                     <ProjectPage
+                      key={`${host}/${proj.id}`}
                       sub={page.sub}
                       client={client}
                       host={host}
@@ -766,6 +767,7 @@ export function Settings({
                       toEnv={() => go({ k: 'env' })}
                       toFactory={() => (setFacPick(proj.id), setDock(false), go({ k: 'factory' }))}
                       toMisc={() => go({ ...page, sub: 'misc' })}
+                      dock={saveDock}
                     />
                   )}
                 </fieldset>

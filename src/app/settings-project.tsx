@@ -1,6 +1,8 @@
 /** @jsxImportSource react */
-// Settings › a repository's copy on a host: its sub-pages (SUBS) over its trust, its local overrides (LocalForm, one
-// draft for every sub-page: it stays mounted while they switch) and its removal; the trust icon the sidebar shows.
+// Settings › a repository's copy on a host: its sub-pages (SUBS) over its trust, its layer's settings (LocalForm, one
+// draft for every sub-page: it stays mounted while they switch) and its removal; the trust icon the sidebar shows. A
+// copy with an origin edits its repository's layer (dock.json's repos, every host's) unless "on this host only" picks
+// its local layer; one without edits the local layer alone.
 import { useContext, useEffect, useRef, useState } from 'react'
 
 import { TRUST_LOOK } from '../client/look.ts'
@@ -9,16 +11,20 @@ import type { Client } from '../client/types.ts'
 import { lastLine } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
 import {
+  type DockSettings,
   type EffectiveSettings,
   type Project,
   type ProjectSettings,
+  type SettingsLayer,
   type TrustMode,
+  repoKey,
   STYLES,
   type Style,
 } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import { lab } from './models.tsx'
 import { viewDraft, viewsNext, viewsBad, ViewsSec } from './settings-factory.tsx'
+import { chip } from './settings-host-factory.tsx'
 import {
   useLoad,
   useSave,
@@ -90,11 +96,20 @@ export const subOf = (sec?: string): Sub =>
   ) ?? 'git'
 
 const MODES: TrustMode[] = ['ask', 'trusted', 'unsafe']
+// The keys each sub-page edits: the copy's local layer setting one opens that sub-page on "On <host> only".
+const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
+  git: ['branchPrefix', 'autoArchiveOnMerge'],
+  env: ['env'],
+  scripts: ['scripts'],
+  actions: ['prompt'],
+  misc: ['files', 'plan', 'style', 'views'],
+}
 
 const TRUST = { none: '', trusted: 'ok', changed: 'err', untrusted: 'warn' } as const
 
-// The local overrides, the sections of the open sub-page (one draft for all); Misc ends with the effective result, the
-// Factory sub-page only opens the host's Factory page. Hosts has none: its Dirty footer stays.
+// A layer's settings (cur: the repo's or the local one), the sections of the open sub-page (one draft for all); Misc ends
+// with the effective result, the Factory sub-page only opens the host's Factory page. Hosts has none: its Dirty footer
+// stays. from: settings.get's, each row's source chip; note: where the layer is kept.
 export function LocalForm({
   sub,
   cur,
@@ -107,6 +122,8 @@ export function LocalForm({
   toFactory,
   toMisc,
   build,
+  from,
+  note = t('settings.project.localNote'),
 }: {
   sub: Sub
   cur: ProjectSettings
@@ -119,6 +136,8 @@ export function LocalForm({
   toFactory: () => void
   toMisc?: () => void // the sub-page with the views, whose error blocks the save
   build?: (name: string) => void
+  from?: Record<string, SettingsLayer>
+  note?: string
 }) {
   const [env, setEnv] = useState(rowsOf(cur.env))
   const [f, setF] = useState({
@@ -177,6 +196,13 @@ export function LocalForm({
   const p = patch(cur, next),
     viewErr = lab('views') ? viewsBad(views) : undefined
   const mark = <Mark s={sv} />
+  // A row's source chip, then its save's mark if it carries it.
+  const src = (k: string, m?: boolean) => (
+    <>
+      {chip(from?.[k] ?? 'default')}
+      {m && mark}
+    </>
+  )
   return (
     <>
       {sub === 'git' && (
@@ -185,7 +211,7 @@ export function LocalForm({
             id="branchPrefix"
             title={t('settings.project.branchPrefix')}
             desc={t('settings.project.branchPrefixHint')}
-            mark={mark}
+            mark={src('branchPrefix', true)}
           >
             <input
               className="mono"
@@ -199,6 +225,7 @@ export function LocalForm({
             id="autoArchive"
             title={t('settings.project.autoArchive')}
             desc={t('settings.project.autoArchiveHint')}
+            mark={src('autoArchiveOnMerge')}
           >
             <Switch
               name="autoArchiveOnMerge"
@@ -213,11 +240,11 @@ export function LocalForm({
         <Sec
           id="variables"
           title={t('settings.sec.variables')}
-          note={t('settings.project.localNote')}
+          note={note}
           head={
             <>
               <span className="grow" />
-              {mark}
+              {src('env', true)}
             </>
           }
         >
@@ -245,7 +272,7 @@ export function LocalForm({
             id="scripts"
             title={t('settings.project.setup')}
             desc={t('settings.project.setupPlaceholder')}
-            mark={mark}
+            mark={src('scripts.setup', true)}
           >
             <input
               className="mono"
@@ -258,6 +285,7 @@ export function LocalForm({
             id="teardown"
             title={t('settings.project.teardown')}
             desc={t('settings.project.teardownPlaceholder')}
+            mark={src('scripts.teardown')}
           >
             <input
               className="mono"
@@ -269,6 +297,7 @@ export function LocalForm({
           <Row
             id="runMode"
             title={t('settings.project.runMode')}
+            mark={src('scripts.runMode')}
           >
             {/* "" is concurrent: one option for both, a saved "concurrent" stays until another is picked */}
             <Seg
@@ -284,6 +313,12 @@ export function LocalForm({
           <Sec
             id="runScripts"
             title={t('settings.project.runScripts')}
+            head={
+              <>
+                <span className="grow" />
+                {src('scripts.run')}
+              </>
+            }
           >
             <div className="kv">
               {run.map((r, i) => (
@@ -349,7 +384,7 @@ export function LocalForm({
           id="prompt"
           title={t('settings.project.prompt')}
           desc={t('settings.project.promptPlaceholder')}
-          mark={mark}
+          mark={src('prompt', true)}
         >
           <textarea
             rows={3}
@@ -385,7 +420,7 @@ export function LocalForm({
             id="files"
             title={t('settings.project.files')}
             desc={t('settings.project.filesHint')}
-            mark={mark}
+            mark={src('files', true)}
           >
             <textarea
               rows={3}
@@ -398,6 +433,7 @@ export function LocalForm({
           <Row
             id="plan"
             title={t('settings.plan')}
+            mark={src('plan')}
           >
             <Seg
               name="plan"
@@ -413,6 +449,7 @@ export function LocalForm({
           <Row
             id="style"
             title={t('settings.style')}
+            mark={src('style')}
           >
             <Seg
               name="style"
@@ -478,6 +515,7 @@ export function ProjectPage({
   toEnv,
   toFactory,
   toMisc,
+  dock,
 }: {
   client: Client
   host: string
@@ -488,6 +526,7 @@ export function ProjectPage({
   toFactory: () => void
   toMisc: () => void
   sub: Sub
+  dock?: (patch: unknown) => Promise<DockSettings> // a merge patch into the app layer (Settings' saveDock)
 }) {
   const [v, err, reload] = useLoad(
     () => client.call(host, 'settings.get', { project: p.id }),
@@ -499,6 +538,15 @@ export function ProjectPage({
   const local = useSave()
   const [ask, setAsk] = useState<'trusted' | 'remove' | null>(null)
   const [gen, setGen] = useState(0) // bumped by Discard: the local form starts over
+  // The repository's layer, when the copy has a network origin; here: "on this host only", its local layer, by default
+  // where that layer sets a key of the open sub-page, till the human picks (chose). saved: dock.json as dock.set last
+  // returned it, over the host's copy (a host a push missed has the old one).
+  const repo = dock ? repoKey(p.origin) : null
+  const [here, setHere] = useState<boolean>(),
+    chose = useRef(false)
+  const [saved, setSaved] = useState<DockSettings>()
+  const auto = !!(SUB_KEYS[sub] ?? []).some((k) => v?.local?.[k] !== undefined)
+  const onHost = !repo || (here ?? auto)
   const setMode = (m: TrustMode) => (
     setAsk(null),
     mode.go(() => client.call(host, 'project.setTrust', { project: p.id, mode: m }))
@@ -512,7 +560,47 @@ export function ProjectPage({
   // A tab of that workspace in place of Settings, the draft guarded as on leaving the page.
   const c = useContext(Ctx),
     ctx = useRef(c)
+  const save = (patch: unknown) =>
+    local.go(() =>
+      (onHost
+        ? client.call(host, 'settings.setLocal', { project: p.id, patch })
+        : dock!({ repos: { [repo!]: patch } }).then(setSaved)
+      ).then(reload),
+    )
   ctx.current = c
+  // A sub-page opened before the human picks follows its own default; a draft is asked about first.
+  useEffect(() => {
+    if (v && !chose.current && here !== auto) ctx.current.guard(() => setHere(auto))
+  }, [sub, !!v])
+  const pick = (h: boolean) => ctx.current.guard(() => ((chose.current = true), setHere(h)))
+  // The copy's opt-in to its repository's layer (settings.useRepo), on the Hosts sub-page and in the held banner.
+  const opt = useSave()
+  const useRepo = repo && v && p.trustMode !== 'unsafe' && (
+    <label className="row-actions">
+      <Switch
+        name="useRepo"
+        aria-label={t('settings.repo.use', { host })}
+        checked={!!v.useRepo}
+        disabled={opt.busy}
+        onChange={(e) =>
+          opt.go(() => client.call(host, 'settings.useRepo', { project: p.id, on: e.target.checked }).then(reload))
+        }
+      />
+      {t('settings.repo.use', { host })}
+      <Mark s={opt} />
+    </label>
+  )
+  const held = v?.repoHeld && (
+    <div className="banner warn">
+      {t('settings.repo.held', { host })}
+      {useRepo}
+    </div>
+  )
+  // The repo env's variables whose secret this host lacks: left out here.
+  const lack = v?.repoMissing
+  const lackVars = Object.entries(v?.repo?.env ?? {})
+    .filter(([, x]) => lack?.some((n) => x.includes(`\${secret:${n}}`)))
+    .map(([k]) => k)
   const openView = (name: string) =>
     buildIn
     && ctx.current.guard(() =>
@@ -578,6 +666,8 @@ export function ProjectPage({
             />
           )}
           <Err e={mode.err} />
+          {held || useRepo}
+          <Err e={opt.err} />
           {v && (
             <>
               <div className="row-actions trust-file">
@@ -631,11 +721,35 @@ export function ProjectPage({
         e={err}
         retry={reload}
       />
+      {repo && sub !== 'hosts' && sub !== 'factory' && (
+        <Row
+          id="layer"
+          title={t('settings.repo.layer')}
+        >
+          <Seg
+            name="layer"
+            value={onHost ? 'here' : ''}
+            onChange={(x) => pick(x === 'here')}
+            options={[
+              { value: '', label: t('settings.repo.layerAll') },
+              { value: 'here', label: t('settings.repo.layerHere', { host }) },
+            ]}
+          />
+        </Row>
+      )}
+      {repo && !onHost && sub !== 'hosts' && held}
+      {repo && sub === 'env' && !!lackVars.length && (
+        <div className="banner warn">
+          {t('settings.repo.secretMissing', { names: lack!.join(', '), vars: lackVars.join(', '), host })}
+        </div>
+      )}
       {v && (
         <LocalForm
-          key={gen}
+          key={`${gen}${onHost}`}
           sub={sub}
-          cur={v.local ?? {}}
+          cur={(onHost ? v.local : saved ? saved.repos?.[repo!] : v.repo) ?? {}}
+          from={v.from}
+          note={t(onHost ? 'settings.project.localNote' : 'settings.repo.layerNote')}
           s={local}
           host={host}
           toEnv={toEnv}
@@ -644,9 +758,7 @@ export function ProjectPage({
           toFactory={toFactory}
           toMisc={toMisc}
           build={buildIn && ((name) => buildView(name))}
-          save={(patch) =>
-            local.go(() => client.call(host, 'settings.setLocal', { project: p.id, patch }).then(reload))
-          }
+          save={save}
         />
       )}
       {sub === 'hosts' && (
