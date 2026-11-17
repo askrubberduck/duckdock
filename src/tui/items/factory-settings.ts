@@ -1,3 +1,4 @@
+import type { Take } from '../../client/dock-take.ts'
 import {
   asConfig,
   configPatch,
@@ -46,7 +47,9 @@ import type { ConfigPick, Item, Pop, Run, SetPop } from './pop.ts'
 // view: settings.get of the host (and project), undefined while it loads; providers: factory.list's out ones; slots:
 // the loadout, listed first in each agent pick. app: All hosts, the host column edits the app layer (dock.json) instead.
 // repoKey: the project's repository (repoKey of its network origin); repo: the project column edits its layer (dock.json's
-// repos, every host's) instead of the local one.
+// repos, every host's) instead of the local one. dockNote: dock.json does not parse (error: All hosts shows nothing to
+// edit, a project's column its local layer), or is missing (missing) or empty while connected hosts keep a copy (takes:
+// each distinct one, offered back into it).
 export type FacSettingsModel = {
   host: string
   project?: ProjectId
@@ -54,6 +57,7 @@ export type FacSettingsModel = {
   repoKey?: string
   repo?: boolean
   view?: SettingsView
+  dockNote?: { error: string } | { takes: Take[]; missing: boolean }
   providers: ProviderOut[]
   projects: Pick<Project, 'id' | 'name' | 'trustMode'>[]
   slots: Slot[] | undefined
@@ -65,7 +69,7 @@ export type FacSettingsActions = {
   clock: () => number
   // reads the view again, of this project (undefined: the host only); repo: its column edits the repo layer
   load: (project?: ProjectId, app?: boolean, repo?: boolean) => Promise<unknown>
-  dock: (patch: unknown) => Promise<unknown> // a merge patch into dock.json
+  dock: (patch: unknown, ifEmpty?: boolean) => Promise<unknown> // a merge patch into dock.json; ifEmpty: refused once it has settings
 }
 type Opt = [key: string, label: string, pick: () => unknown]
 const LAYER: Record<From, string> = {
@@ -83,7 +87,7 @@ const LAYER: Record<From, string> = {
 // host column is the app layer's, without a project, on or the host's wip (not app keys: dockSettings). A project with a
 // repository: a row picks its column's layer, the repository's (every host) or the local one (this host only).
 export function factorySettingsItems(
-  { host, project, app, repoKey, repo: repoOn, view, providers, projects, slots }: FacSettingsModel,
+  { host, project, app, repoKey, repo: repoOn, view, dockNote, providers, projects, slots }: FacSettingsModel,
   { call, run, setPop, clock, load, dock }: FacSettingsActions,
 ): Item[] {
   const pname = projects.find((p) => p.id === project)?.name ?? project
@@ -112,7 +116,8 @@ export function factorySettingsItems(
       }),
   }
   if (!view) return [projectRow, { left: t('common.loading'), right: '', fg: C.dim }]
-  const repo = project && repoKey && repoOn ? repoKey : undefined
+  const bad = !!dockNote && 'error' in dockNote
+  const repo = project && repoKey && repoOn && !bad ? repoKey : undefined // unparseable: the local column
   const reload = () => load(project, app, repoOn)
   // A write to the host's layer (All hosts: the app layer), or this project's local one (its repository's); then the
   // view again.
@@ -466,8 +471,41 @@ export function factorySettingsItems(
           : []),
       ]
     : []
+  // The layer shown is dock.json's (All hosts, the repository's): its trouble said; unparseable, nothing to edit.
+  const dockRows: Item[] = !dockNote
+    ? []
+    : 'error' in dockNote
+      ? app || (project && repoKey)
+        ? [{ left: t('settings.dockBad', { error: dockNote.error }), right: '', fg: C.err, keep: true }]
+        : []
+      : app || repo
+        ? [
+            {
+              left: [
+                t(dockNote.missing ? 'settings.dockNone' : 'settings.dockEmpty', {
+                  host: dockNote.takes.flatMap((x) => x.hosts).join(', '),
+                }),
+                dockNote.takes.length > 1 && t('settings.dockDiffer'),
+              ]
+                .filter(Boolean)
+                .join(' '),
+              right: '',
+              fg: C.warn,
+              keep: true,
+            },
+            ...dockNote.takes.map((x) => ({
+              id: `takeDock/${x.hosts.join(',')}`,
+              left: `+ ${t('settings.dockTake', { host: x.hosts.join(', ') })}`,
+              right: '',
+              keep: true,
+              run: () => run(dock(x.app, true).then(reload)),
+            })),
+          ]
+        : []
+  if (app && bad) return [projectRow, ...dockRows]
   return [
     projectRow,
+    ...dockRows,
     ...movedRows,
     ...layerRow,
     ...(view.warning ? [{ left: view.warning, right: '', fg: C.warn, keep: true }] : []),

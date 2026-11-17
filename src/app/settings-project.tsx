@@ -498,6 +498,8 @@ export function ProjectPage({
   toEnv,
   toMisc,
   dock,
+  layer,
+  locked,
 }: {
   client: Client
   host: string
@@ -507,7 +509,9 @@ export function ProjectPage({
   toEnv: () => void
   toMisc: () => void
   sub: Sub
-  dock?: (patch: unknown) => Promise<DockSettings> // a merge patch into the app layer (Settings' saveDock)
+  dock?: (patch: unknown) => Promise<unknown> // a merge patch into the app layer (Settings' saveDock)
+  layer?: DockSettings // dock.json, whose repos entry the repository's layer shows (not the host's copy)
+  locked?: boolean // dock.json does not parse: the repository's layer is not edited (the copy's own settings are)
 }) {
   const [v, err, reload] = useLoad(
     () => client.call(host, 'settings.get', { project: p.id }),
@@ -520,12 +524,10 @@ export function ProjectPage({
   const [ask, setAsk] = useState<'trusted' | 'remove' | null>(null)
   const [gen, setGen] = useState(0) // bumped by Discard: the local form starts over
   // The repository's layer, when the copy has a network origin; here: "on this host only", its local layer, by default
-  // where that layer sets a key of the open sub-page, till the human picks (chose). saved: dock.json as dock.set last
-  // returned it, over the host's copy (a host a push missed has the old one).
+  // where that layer sets a key of the open sub-page, till the human picks (chose).
   const repo = dock ? repoKey(p.approvedOrigin) : null // the approved repository's layer, not an agent's set-url
   const [here, setHere] = useState<boolean>(),
     chose = useRef(false)
-  const [saved, setSaved] = useState<DockSettings>()
   const auto = !!(SUB_KEYS[sub] ?? []).some((k) => v?.local?.[k] !== undefined)
   const onHost = !repo || (here ?? auto)
   const setMode = (m: TrustMode) => (
@@ -545,7 +547,7 @@ export function ProjectPage({
     local.go(() =>
       (onHost
         ? client.call(host, 'settings.setLocal', { project: p.id, patch })
-        : dock!({ repos: { [repo!]: patch } }).then(setSaved)
+        : dock!({ repos: { [repo!]: patch } })
       ).then(reload),
     )
   ctx.current = c
@@ -757,36 +759,38 @@ export function ProjectPage({
           {t('settings.repo.secretMissing', { names: lack!.join(', '), vars: lackVars.join(', '), host })}
         </div>
       )}
-      {v && (
-        <LocalForm
-          key={`${gen}${onHost}`}
-          sub={sub}
-          cur={(onHost ? v.local : saved ? saved.repos?.[repo!] : v.repo) ?? {}}
-          from={v.from}
-          note={t(onHost ? 'settings.project.localNote' : 'settings.repo.layerNote')}
-          s={local}
-          host={host}
-          toEnv={toEnv}
-          discard={() => setGen(gen + 1)}
-          effective={v.effective}
-          toMisc={toMisc}
-          build={buildIn && ((name) => buildView(name))}
-          save={save}
-        />
-      )}
-      {sub === 'factory' && lab('factory') && h && (
-        <FactoryPage
-          key={`${onHost}${!!v?.useRepo}`}
-          client={client}
-          h={h}
-          init={p.id}
-          copy={{
-            key: repo,
-            dock: saved,
-            repo: onHost ? undefined : (x) => dock!({ repos: { [repo!]: x } }).then(setSaved),
-          }}
-        />
-      )}
+      <fieldset
+        className="host-page"
+        disabled={!onHost && locked}
+      >
+        {v && (onHost || layer) && (
+          <LocalForm
+            key={`${gen}${onHost}`}
+            sub={sub}
+            cur={(onHost ? v.local : layer!.repos?.[repo!]) ?? {}}
+            from={v.from}
+            note={t(onHost ? 'settings.project.localNote' : 'settings.repo.layerNote')}
+            s={local}
+            host={host}
+            toEnv={toEnv}
+            discard={() => setGen(gen + 1)}
+            effective={v.effective}
+            toMisc={toMisc}
+            build={buildIn && ((name) => buildView(name))}
+            save={save}
+          />
+        )}
+        {sub === 'factory' && lab('factory') && h && (
+          <FactoryPage
+            key={`${onHost}${!!v?.useRepo}`}
+            client={client}
+            h={h}
+            init={p.id}
+            copy={{ key: repo, repo: onHost ? undefined : (x) => dock!({ repos: { [repo!]: x } }) }}
+            dock={layer}
+          />
+        )}
+      </fieldset>
       {sub === 'hosts' && (
         <>
           <Row

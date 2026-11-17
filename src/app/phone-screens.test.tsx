@@ -11,7 +11,7 @@ import { asWorkspaceId } from '../ids.ts'
 import { useChanges } from './changes.tsx'
 import { Composer } from './composer.tsx'
 import ChangesView from './diff.tsx'
-import { host, html, layout, width } from './phone-harness.tsx'
+import { host, html, layout, noDock, width } from './phone-harness.tsx'
 import { Report } from './report.tsx'
 import { pushLang } from './settings-app.tsx'
 import { Settings } from './settings.tsx'
@@ -104,7 +104,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
   const notifications = await until(
     await host(() =>
       Settings({
-        client: { call: mock.call, push } as never,
+        client: { call: mock.call, ...noDock, push } as never,
         tickets: mockTickets() as never,
         init: { tab: 'notifications' },
         close() {},

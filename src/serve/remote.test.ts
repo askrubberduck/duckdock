@@ -195,6 +195,7 @@ test('allowlist: hostd methods and serve ops off it are refused, rights never ra
   await refused({ op: 'host.add', alias: 'x' })
   await refused({ op: 'trackers.set', patch: {} })
   await refused({ op: 'url.open', url: 'https://example.com' })
+  await refused({ op: 'dock.get' }) // the app layer's file is the Mac's settings forms'
   // Pairing and revoking are the Mac's (Settings › Devices): a device can neither mint a code nor list or revoke devices.
   const before = devices.list().length
   await refused({ op: 'devices.pair', name: 'evil' })

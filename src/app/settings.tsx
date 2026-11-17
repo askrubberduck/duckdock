@@ -23,6 +23,7 @@ import { lab, Loadout } from './models.tsx'
 import { navGroups, prefs } from './prefs.ts'
 import { AccountPage, type TicketsApi } from './settings-account.tsx'
 import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
+import { DockBanner, useDock } from './settings-dock.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostWarning } from './settings-host.tsx'
@@ -256,6 +257,8 @@ export function Settings({
   const facPick = init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined
   const [dock, setDock] = useState(!facPick) // APP_LAYER pages: All hosts picked; a project's factory opens on its host
   const [agent, setAgent] = useState<AgentKind | 'gh' | 'typesafe'>(init.agent ?? 'claude') // the open tab on Agents
+  const dockFile = useDock(client),
+    file = dockFile.file
   const [q, setQ] = useState('')
   const [dirty, setDirty] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
@@ -312,12 +315,13 @@ export function Settings({
   const cur = state.hosts.find((x) => x.name === prefs().host)?.name ?? 'local' // the app's, as main.tsx's
   const perHost = page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
   // The app layer's save: the layer saved; a host its push missed, a notice (it reads the old layer till its next connect).
-  const saveDock = (patch: unknown) =>
-    client.setDock(patch).then(({ dock, failed }) => {
-      for (const f of failed) notify(t('settings.dockFailed', f), 'error')
-      return dock
-    })
+  const saveDock = dockFile.save
   const appLayer = perHost && dock && APP_LAYER.includes(page.k) && !isRemote ? saveDock : undefined
+  // The forms of dock.json's layers (the app's, a repository's): its own; while it does not parse, the app layer's pages
+  // locked showing none, a repository's layer locked on its page (the copy's own settings stay editable).
+  const onFile = !!appLayer || page.k === 'repo'
+  const bad = !!file && 'error' in file
+  const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
   const hostPage = page.k === 'repo' || page.k === 'host' || perHost
   const gone = hostPage && (!h || (page.k === 'repo' && !proj) || (page.k === 'factory' && !lab('factory')))
   useEffect(() => void (gone && dirty && notify(t('settings.lost'), 'error')), [gone]) // its page unmounted with the draft
@@ -615,6 +619,13 @@ export function Settings({
                 ))}
               </Tabs>
             )}
+            {onFile && file && (
+              <DockBanner
+                file={file}
+                takes={dockFile.takes}
+                take={dockFile.take}
+              />
+            )}
             {hostPage && h && !h.connected && (
               <div className="banner warn">
                 <span className="grow">
@@ -713,7 +724,7 @@ export function Settings({
               ) : (
                 <fieldset
                   className="host-page"
-                  disabled={!h!.connected}
+                  disabled={!h!.connected || (!!appLayer && bad)}
                   key={host}
                 >
                   {page.k !== 'factory' && page.k !== 'repo' && (
@@ -734,6 +745,7 @@ export function Settings({
                       client={client}
                       h={h!}
                       app={appLayer}
+                      dock={layer}
                     />
                   )}
                   {page.k === 'git' && (
@@ -742,6 +754,7 @@ export function Settings({
                       client={client}
                       h={h!}
                       app={appLayer}
+                      dock={layer}
                     />
                   )}
                   {page.k === 'factory' && (
@@ -751,6 +764,7 @@ export function Settings({
                       h={h!}
                       init={facPick}
                       app={appLayer}
+                      dock={layer}
                     />
                   )}
                   {page.k === 'repo' && proj && (
@@ -765,6 +779,8 @@ export function Settings({
                       toEnv={() => go({ k: 'env' })}
                       toMisc={() => go({ ...page, sub: 'misc' })}
                       dock={saveDock}
+                      layer={layer}
+                      locked={bad}
                     />
                   )}
                 </fieldset>
@@ -774,6 +790,7 @@ export function Settings({
             className="settings-foot"
             ref={setFoot}
           />
+          {dockFile.dialog}
         </Ctx.Provider>
       </main>
     </div>

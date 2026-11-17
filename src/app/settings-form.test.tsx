@@ -5,10 +5,12 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
+import type { ClientUpdate } from '../client/types.ts'
+import { merge } from '../hostd/settings.ts'
 import { t } from '../i18n/index.ts'
 import type { DockSettings } from '../protocol.ts'
 import { setLinks } from './models.tsx'
-import { host, text } from './phone-harness.tsx'
+import { host, noDock, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage } from './settings-host.tsx'
@@ -241,7 +243,7 @@ test("settings' repositories: one row per origin across hosts, a folder its host
   try {
     const r = await host(() =>
       Settings({
-        client: { call: mock.call } as never,
+        client: { call: mock.call, ...noDock } as never,
         tickets: mockTickets() as never,
         init: { tab: 'project', host: 'server-1', project: 'server-1/p5' },
         close() {},
@@ -279,7 +281,7 @@ test("a repo's sub-pages: listed under the open repo only, Git by default; a dee
   const open = (sec?: string) =>
     host(() =>
       Settings({
-        client: { call: mock.call } as never,
+        client: { call: mock.call, ...noDock } as never,
         tickets: mockTickets() as never,
         init: { tab: 'project', host: 'server-1', project: 'server-1/p5', sec },
         close() {},
@@ -322,7 +324,7 @@ test("a dirty draft: another sub-page of the same copy keeps it and asks nothing
   try {
     const r = await host(() =>
       Settings({
-        client: { call: mock.call } as never,
+        client: { call: mock.call, ...noDock } as never,
         tickets: mockTickets() as never,
         init: { tab: 'project', host: 'server-1', project: 'server-1/p5', sec: 'scripts' },
         close() {},
@@ -361,7 +363,7 @@ test("a repo's sub-page saves to its repository's layer (dock.set's repos); \"on
   let push = false // the hosts get the dock: off, a push that missed them
   const dock = async (patch: unknown) => (
     sent.push(patch),
-    (d = patch as DockSettings),
+    (d = merge(d, patch) as DockSettings),
     push && (await mock.dockChanged!()),
     d
   )
@@ -379,6 +381,7 @@ test("a repo's sub-page saves to its repository's layer (dock.set's repos); \"on
         toEnv() {},
         toMisc() {},
         dock,
+        layer: d, // dock.json: the patches merged
       })
       return <text>page</text>
     }
@@ -402,7 +405,7 @@ test("a repo's sub-page saves to its repository's layer (dock.set's repos); \"on
     await act(async () => a.form().save({ branchPrefix: 'x/' }))
     await a.settle()
     expect(sent).toEqual([{ repos: { 'github.com/me/demo': { branchPrefix: 'x/' } } }])
-    // The form reads dock.json as saved, not the host's copy the push missed.
+    // The form reads dock.json, not the host's copy the push missed.
     expect([a.form().cur, (await mock.call('local', 'settings.get', { project: p.id })).repo]).toEqual([
       { branchPrefix: 'x/' },
       undefined,
@@ -458,6 +461,7 @@ test("a repo's Factory sub-page writes its repository's layer: on, off and a gat
   state.hosts = mock.hosts()
   const p = state.hosts.find((h) => h.name === 'local')!.projects.find((x) => x.name === 'demo')!
   const sent: unknown[] = []
+  let d: DockSettings = {} // dock.json: the patches merged
   const calls: unknown[] = []
   const call = ((h: string, m: string, x: unknown) => (
     m.startsWith('settings.set') && calls.push([m, x]),
@@ -474,7 +478,8 @@ test("a repo's Factory sub-page writes its repository's layer: on, off and a gat
       removed() {},
       toEnv() {},
       toMisc() {},
-      dock: async (x) => (sent.push(x), x as DockSettings),
+      dock: async (x) => (sent.push(x), (d = merge(d, x) as DockSettings)),
+      layer: d,
     })
     const f = all(page).find((e) => e.type === FactoryPage)
     fac = f && FactoryPage(f.props) // its hooks under this one: the page's tree, read
@@ -563,5 +568,92 @@ test("a repo's Factory sub-page writes its repository's layer: on, off and a gat
     r.renderer.destroy()
     state.hosts = was
     setLinks({ labs: [] })
+  }
+})
+
+test("All hosts reads dock.json (dock.get, then its updates), not the host's copy; missing while a host has one: Take writes it, a save asks first; unparseable: said, locked, no values", async () => {
+  const mock = createMockClient(() => ({ branchPrefix: 'host/' })), // the host's stored copy
+    was = state.hosts
+  state.hosts = mock.hosts()
+  let on: (u: ClientUpdate) => void = () => {}
+  const set: unknown[][] = []
+  const client = {
+    call: mock.call,
+    getDock: async () => ({ dock: {}, missing: true }), // this computer's: none
+    on: (fn: typeof on) => ((on = fn), () => {}),
+    setDock: async (patch: unknown, ifEmpty?: boolean) => (
+      set.push([patch, ...(ifEmpty ? [true] : [])]),
+      { dock: patch, failed: [] }
+    ),
+  }
+  try {
+    const r = await host(() =>
+      Settings({
+        client: client as never,
+        tickets: mockTickets() as never,
+        init: { tab: 'git', host: 'local' },
+        close() {},
+        login() {},
+        install() {},
+        addHost() {},
+        reconnect() {},
+        openFile() {},
+        fileItems: () => [],
+      }),
+    )
+    const git = () => r.find((e) => e.props.app !== undefined && e.props.h !== undefined)[0]!
+    // The page's own field, from what it is given: dock.json's, not the host's.
+    const page = async <T,>(f: (g: Awaited<ReturnType<typeof host>>) => T) => {
+      const g = await host(() => (git().type as (p: object) => ReactNode)(git().props))
+      await g.settle()
+      const v = await f(g)
+      g.done()
+      return v
+    }
+    const field = () => page((g) => g.find((e) => e.props.name === 'branchPrefix')[0]?.props.value)
+    expect(git().props.dock).toEqual({})
+    expect(await field()).toBe('')
+    // A save now would replace every host's copy: asked first; no, nothing sent.
+    const save = await page(
+      (g) => g.find((e) => e.props.name === 'branchPrefix')[0]!.props.save as (x: string) => Promise<boolean>,
+    )
+    let saving!: Promise<boolean>
+    await act(async () => void (saving = save('mine/')))
+    await r.settle()
+    const ask = () => r.find((e) => e.props.label === t('settings.dockSaveAnyway'))[0]
+    expect(ask()!.props.text).toBe(t('settings.dockSaveNone', { host: 'local, server-1' }))
+    await act(async () => ask()!.props.close())
+    await saving
+    expect(set).toEqual([])
+    const banner = r.find((e) => e.props.take !== undefined && e.props.takes !== undefined)[0]!
+    expect(banner.props.takes).toEqual([{ hosts: ['local', 'server-1'], app: { branchPrefix: 'host/' } }])
+    const b = await host(() => (banner.type as (p: object) => ReactNode)(banner.props))
+    expect(text(b.el())).toContain(t('settings.dockNone', { host: 'local, server-1' }))
+    await act(async () =>
+      b
+        .find(
+          (e) => e.type === 'button' && text(e.props.children) === t('settings.dockTake', { host: 'local, server-1' }),
+        )[0]!
+        .props.onClick(),
+    )
+    await b.settle()
+    b.done()
+    expect(set).toEqual([[{ branchPrefix: 'host/' }, true]]) // only into an empty file
+    // The file as serve's watch sends it; an edit elsewhere (the TUI, by hand) reaches the open form too.
+    await act(async () => on({ type: 'dock', dock: { branchPrefix: 'z/' } }))
+    await r.settle()
+    expect(await field()).toBe('z/')
+    expect(r.find((e) => e.props.take !== undefined && e.props.takes !== undefined)[0]!.props.takes).toEqual([])
+    await act(async () => on({ type: 'dock', error: '/x/dock.json: JSON Parse error' }))
+    await r.settle()
+    expect(r.find((e) => e.type === 'fieldset')[0]!.props.disabled).toBe(true)
+    expect(await field()).toBe('') // none shown, not the host's copy
+    const bad = r.find((e) => e.props.take !== undefined && e.props.takes !== undefined)[0]!
+    const c = await host(() => (bad.type as (p: object) => ReactNode)(bad.props))
+    expect(text(c.el())).toBe(t('settings.dockBad', { error: '/x/dock.json: JSON Parse error' }))
+    c.done()
+    r.done()
+  } finally {
+    state.hosts = was
   }
 })

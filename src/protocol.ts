@@ -1859,7 +1859,8 @@ export interface Trust {
 export interface SettingsView {
   app?: DockSettings // the app layer, under host (settings.dock); absent: none synced
   host: HostSettings
-  // With project: its repository's layer (app.repos by originKey), applied or not; absent: none set, or no network origin.
+  // With project: its approved origin's repository's layer (app.repos by originKey), applied or not (a moved copy's:
+  // held); absent: none set, or no network origin.
   // repoHeld: set but not applied here. repoMissing: the secrets its env names that this host
   // lacks; the variables naming them are left out here.
   repo?: ProjectSettings

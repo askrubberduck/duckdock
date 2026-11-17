@@ -1366,8 +1366,9 @@ test("a set-url off the approved origin holds the repo layer, the new origin's M
   expect(before).toEqual({ servers: ['mx'], tracker: 'github.com/me/x' })
   await git(pa.path, ['remote', 'set-url', 'origin', 'https://github.com/me/y.git'])
   const v = await get()
+  // Held, the approved repository's layer: the one the editor (keyed by approvedOrigin) shows.
   expect(v).toMatchObject({
-    repo: y,
+    repo: x,
     repoHeld: true,
     originChanged: { was: expect.stringContaining('Me/x'), now: 'https://github.com/me/y.git' },
     effective: { branchPrefix: 'duckdock/' },

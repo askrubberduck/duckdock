@@ -5,7 +5,12 @@ import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import { AGENTS, type ModelInfo, type SettingsView } from '../../protocol.ts'
 import { listings } from '../listing.ts'
-import { factorySettingsItems, modelPickItems, type FacSettingsActions } from './factory-settings.ts'
+import {
+  factorySettingsItems,
+  modelPickItems,
+  type FacSettingsActions,
+  type FacSettingsModel,
+} from './factory-settings.ts'
 import type { Pop } from './pop.ts'
 
 const p1 = asProjectId('p1')
@@ -23,7 +28,7 @@ function acts(pops: Pop[], calls: unknown[][]): FacSettingsActions {
     setPop: (p) => void pops.push(typeof p === 'function' ? p(pops.at(-1) ?? null)! : p!),
     clock: () => 0,
     load: async () => {},
-    dock: async (patch) => void calls.push(['dock', patch]),
+    dock: async (patch, ifEmpty) => void calls.push(['dock', patch, ...(ifEmpty ? [true] : [])]),
   }
 }
 const items = (pops: Pop[], calls: unknown[][], project: typeof p1 | 'host' = p1) =>
@@ -416,4 +421,51 @@ test("the layer row and the opt-in keep the popup and run through run; a file-se
   expect(choice(pops).opts.p).toBeUndefined()
   rows.find((x) => x.id === 'role/pm')!.run!()
   expect(choice(pops).opts.d).toBeUndefined() // the host's role, not the repo's
+})
+
+test('dock.json missing while hosts keep a copy: Take writes one (only into an empty file); copies that differ, one each; unparseable: All hosts shows nothing, a project its local layer', async () => {
+  const calls: unknown[][] = []
+  const model = (dockNote: FacSettingsModel['dockNote'], app = true) =>
+    factorySettingsItems(
+      {
+        host: 'box',
+        app,
+        project: app ? undefined : p1,
+        repoKey: app ? undefined : 'github.com/me/demo',
+        repo: !app,
+        view,
+        dockNote,
+        providers: [],
+        projects: [{ id: p1, name: 'demo', trustMode: 'ask' }],
+        slots: undefined,
+      },
+      acts([], calls),
+    )
+  const take = { branchPrefix: 'box/', factory: { maxUsd: 3 } }
+  const rows = model({ takes: [{ hosts: ['box', 'b2'], app: take }], missing: true })
+  expect(rows.map((x) => x.left)).toContain(t('settings.dockNone', { host: 'box, b2' }))
+  await rows.find((x) => x.id === 'takeDock/box,b2')!.run!()
+  expect(calls).toEqual([['dock', take, true]])
+  // Copies that differ: said, one Take each.
+  const two = model({
+    takes: [
+      { hosts: ['box'], app: take },
+      { hosts: ['b2'], app: {} },
+    ],
+    missing: false,
+  })
+  expect(two.find((x) => x.left.startsWith(t('settings.dockEmpty', { host: 'box, b2' })))?.left).toContain(
+    t('settings.dockDiffer'),
+  )
+  expect(two.filter((x) => x.id?.startsWith('takeDock/')).map((x) => x.id)).toEqual(['takeDock/box', 'takeDock/b2'])
+  const error = '/x/dock.json: JSON Parse error'
+  expect(model({ error }).map((x) => x.left)).toEqual([
+    `${t('factorySettings.layer')}: ${t('settings.allHosts')}`,
+    t('settings.dockBad', { error }),
+  ])
+  // A project's column: its local layer, editable, the repository's layer not offered.
+  const local = model({ error }, false)
+  expect(local.map((x) => x.left)).toContain(t('settings.dockBad', { error }))
+  expect(local.find((x) => x.id === 'layer')!.left).toContain(t('settings.repo.layerHere', { host: 'box' }))
+  expect(local.find((x) => x.id === 'key/maxUsd/')!.left).toMatch(/\s8\s+9/)
 })

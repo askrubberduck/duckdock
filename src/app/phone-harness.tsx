@@ -87,6 +87,8 @@ export function stretch<T>(x: T): T {
     Object.entries(x).map(([k, v]) => [k, typeof v === 'string' && LONG[k] ? LONG[k](v) : stretch(v)]),
   ) as T
 }
+// Settings' serve ops beside call: dock.json (dock.get) as none, and no updates.
+export const noDock = { getDock: async () => ({ dock: {} }), on: () => () => {} }
 // The mock client, stretched (long) or not: its hosts in state, its calls' and tickets' answers.
 export function mockClient(long = false) {
   const mock = createMockClient(),

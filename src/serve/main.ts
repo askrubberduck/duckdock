@@ -23,6 +23,8 @@ import { mockSsh } from '../client/mock.ts'
 import { normalize } from '../client/models.ts'
 import { moveWorkspace } from '../client/move.ts'
 import {
+  DOCK,
+  dockRead,
   LABS,
   PREFS,
   readHostBrowser,
@@ -130,6 +132,7 @@ export async function main() {
     sent = s
   }
   life.add(watchLoadout(() => sendLoadout()))
+  life.add(watchLoadout(() => send({ type: 'dock', ...dockRead() }), DOCK)) // the settings forms read it (dock.get)
   // Seen marks, drafts and the shelf in state.db (client/state.ts; mock: a fresh one per run), shared with the TUIs:
   // a socket gets the snapshot once, then what changed since what it was sent (a full one is up to ~100 MB). The app
   // needs it: one that does not open stops serve.
@@ -383,8 +386,10 @@ export async function main() {
         })
         sendLoadout()
         return {}
+      case 'dock.get':
+        return dockRead()
       case 'dock.set': {
-        const dock = patchDock(m.patch, undefined, console.error)
+        const dock = patchDock(m.patch, undefined, console.error, m.ifEmpty === true)
         return { dock, failed: (await client.dockChanged?.()) ?? [] }
       }
       case 'trackers.get':
@@ -465,6 +470,7 @@ export async function main() {
     fullState(ws)
     to(ws, { type: 'hosts', hosts: client.hosts() })
     sendLoadout(ws)
+    to(ws, { type: 'dock', ...dockRead() }) // a page back after a drop reads it again
     // The client's projects date from its connect; a reload re-lists them so hostd re-reads each
     // project file and notifies any trust color that changed since.
     for (const h of client.hosts()) if (h.connected) client.call(h.name, 'project.list', {}).catch(() => {})

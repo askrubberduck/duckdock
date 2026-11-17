@@ -116,22 +116,23 @@ const literalSecrets = (env: Rows) =>
     .filter(([k, v]) => k.trim() && SECRET_LIKE.test(k) && v && !/^\$\{secret:[^}]+\}$/.test(v.trim()))
     .map(([k]) => k.trim())
 
-// app: writes a patch to the app layer (All hosts), which the page then edits; else the host's layer.
+// app: writes a patch to the app layer (All hosts), which the page then edits, read from dock (dock.json), as GitPage's;
+// else the host's layer.
 export function McpPage({
   client,
   h,
   app,
+  dock,
 }: {
   client: Client
   h: HostState
-  app?: (patch: unknown) => Promise<DockSettings>
+  app?: (patch: unknown) => Promise<unknown>
+  dock?: DockSettings
 }) {
   const { v: got, err, setHost, reload, loading } = useHostSettings(client, h)
-  // The app layer as last saved here (dock.set's), over the host's copy, as GitPage's.
-  const [saved, setSaved] = useState<DockSettings>()
-  const v = got && saved ? { ...got, app: saved } : got
+  const v = got && app && dock ? { ...got, app: dock } : got
   const mcp = (app ? v?.app : v?.host)?.mcp
-  const setLayer = (p: unknown) => (app ? app(p).then((d) => (setSaved(d), reload())) : setHost(p))
+  const setLayer = (p: unknown) => (app ? app(p).then(reload) : setHost(p))
   // All hosts: each host's incomplete servers, from its own settings.get; a disconnected or failing one is not checked.
   // Loaded again as hosts come and go.
   const up = state.hosts.map((x) => `${x.name}:${x.connected}`).join(' ')
@@ -149,7 +150,7 @@ export function McpPage({
             ),
           )
         : Promise.resolve(null),
-    [!!app, saved, up],
+    [!!app, JSON.stringify(dock?.mcp), up],
   )
   // A host's own server of the name runs there instead: its marks are the host page's.
   const missing = (name: string) =>

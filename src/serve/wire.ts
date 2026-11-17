@@ -2,7 +2,7 @@ import type { CheckStep, SshKey } from '../client/deploy.ts'
 import type { Op, StateMsg } from '../client/journal.ts'
 import type { Slot } from '../client/models.ts'
 import type { MoveOpts } from '../client/move.ts'
-import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
+import type { BrowserProfile, DockRead, Lab, Links, OpenLinks } from '../client/prefs.ts'
 import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
@@ -106,7 +106,11 @@ export type ToServe =
   | { id: number; op: 'loadout.set'; loadout: Slot[]; ifAbsent?: boolean }
   // A merge patch into dock.json (client/prefs.ts), the app layer: checked whole once merged, then sent to every
   // connected host (settings.dock). Result {dock, failed}: the layer saved, the hosts whose push failed. Never REMOTE_OPS.
-  | { id: number; op: 'dock.set'; patch: unknown }
+  // ifEmpty: a host's copy taken back (client/dock-take.ts), refused once the file has settings.
+  | { id: number; op: 'dock.set'; patch: unknown; ifEmpty?: boolean }
+  // dock.json as the settings forms show it (prefs.ts dockRead), sent again as a dock message on every change of the file.
+  // Never REMOTE_OPS.
+  | { id: number; op: 'dock.get' }
   // trackers.json (tickets.ts), on serve's machine. get and set answer a TrackersView: no secret leaves serve.
   // test: {user} the saved credentials sign in as.
   | { id: number; op: 'trackers.get' }
@@ -170,6 +174,7 @@ export type FromServe =
       prefsFile?: string
     }
   | { type: 'openAsk'; host: string; pty: number; url: string }
+  | ({ type: 'dock' } & DockRead) // dock.get's answer, on connect and on every change of dock.json
   | StateMsg
   | { type: 'log'; text: string }
   | ({ type: 'check'; check: number } & CheckStep)
