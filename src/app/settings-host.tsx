@@ -8,10 +8,11 @@ import { loadUpdates, notify, msg, notifyError } from '../client/store.ts'
 import { systemRows } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
-import type { HostSystem, ToolStatus } from '../protocol.ts'
+import type { DockSettings, HostSystem, ToolStatus } from '../protocol.ts'
 import { InstallButton, toInstall, UpdateButton } from './agents.tsx'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
+import { chip } from './settings-host-factory.tsx'
 import {
   useLoad,
   remember,
@@ -29,11 +30,12 @@ import {
   type Rows,
   Loading,
   AutoField,
+  Row,
   useStatus,
   type WsClient,
 } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
-import { ConfirmDialog, IconButton } from './ui/ui.tsx'
+import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 
 function Secrets({ client, host }: { client: Client; host: string }) {
   const [list, err, reload] = useLoad(() => remember(`${host}/secrets`, client.call(host, 'secret.list', {})), [host])
@@ -129,7 +131,7 @@ export function useHostSettings(client: Pick<Client, 'call'>, h: HostState) {
     [h.name],
   )
   const setHost = (p: unknown) => client.call(h.name, 'settings.setHost', { patch: p }).then(reload)
-  return { hs: v?.host, warning: v?.warning, err, setHost, reload, loading: !v && !err }
+  return { v, hs: v?.host, warning: v?.warning, err, setHost, reload, loading: !v && !err }
 }
 
 // What hostd dropped from the saved host settings at start (settings.get's warning), over each host page.
@@ -187,9 +189,23 @@ export function EnvPage({ client, h }: { client: Client; h: HostState }) {
   )
 }
 
-export function GitPage({ client, h }: { client: Client; h: HostState }) {
-  const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
+// app: writes a patch to the app layer (All hosts), which the page then edits; else the host's layer.
+export function GitPage({
+  client,
+  h,
+  app,
+}: {
+  client: Client
+  h: HostState
+  app?: (patch: unknown) => Promise<DockSettings>
+}) {
+  const { v: got, err, setHost, reload, loading } = useHostSettings(client, h)
   const s = useSave()
+  // The app layer as last saved here (dock.set's), over the host's copy: a host the push missed still has the old one.
+  const [saved, setSaved] = useState<DockSettings>()
+  const v = got && saved ? { ...got, app: saved } : got
+  const set = (p: unknown) => (app ? app(p).then((d) => (setSaved(d), reload())) : setHost(p)),
+    own = app ? v?.app : v?.host
   // Commit signing: read-only, the host's git config decides.
   const [sign, signErr] = useLoad(() => client.call(h.name, 'git.signing', {}), [h.name, h.connected])
   const how =
@@ -214,18 +230,36 @@ export function GitPage({ client, h }: { client: Client; h: HostState }) {
           retry={err ? reload : undefined}
         />
         <Loading on={loading} />
-        {hs && (
-          <AutoField
-            label={t('settings.project.branchPrefix')}
-            value={hs.branchPrefix ?? ''}
-            placeholder="duckdock/"
-            className="mono"
-            name="branchPrefix"
-            hint={t('settings.git.hint')}
-            save={(v) => s.go(() => setHost({ branchPrefix: v || null }))}
-          />
+        {v && (
+          <>
+            <AutoField
+              label={t('settings.project.branchPrefix')}
+              value={own?.branchPrefix ?? ''}
+              placeholder={(!app && v.app?.branchPrefix) || 'duckdock/'}
+              className="mono"
+              name="branchPrefix"
+              hint={t('settings.git.hint')}
+              save={(x) => s.go(() => set({ branchPrefix: x || null }))}
+            />
+            {chip(v.from?.branchPrefix ?? 'default')}
+          </>
         )}
       </Sec>
+      {app && v && (
+        <Row
+          id="autoArchive"
+          title={t('settings.project.autoArchive')}
+          desc={t('settings.project.autoArchiveHint')}
+          mark={chip(v.from?.autoArchiveOnMerge ?? 'default')}
+        >
+          <Switch
+            name="autoArchiveOnMerge"
+            aria-label={t('settings.project.autoArchive')}
+            checked={!!v.app?.autoArchiveOnMerge}
+            onChange={(e) => void s.go(() => set({ autoArchiveOnMerge: e.target.checked || null }))}
+          />
+        </Row>
+      )}
       {(sign || signErr) && (
         <Sec
           id="signing"

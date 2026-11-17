@@ -14,6 +14,7 @@ import {
 import type {
   AgentKind,
   AgentUsage,
+  DockSettings,
   HostSettings,
   HostStatus,
   Project,
@@ -22,6 +23,7 @@ import type {
   Trust,
 } from '../../protocol.ts'
 import { HostError, hubJoins, hubLeaves } from '../../protocol.ts'
+import { dockSettings, parse } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, modelsOf, usageOf, usageReportOf } from './seed.ts'
 
@@ -103,6 +105,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     ['local/p1', { factory: { wip: 1, merge: { signoff: 'always' }, release: { test: 'bun test', signoff: true } } }],
     ['server-1/p2', { factory: { wip: 2, builder: { agent: 'codex' } } }],
   ]) // "host/project"
+  const dock = new Map<string, DockSettings>() // by host: the app layer its client sent (settings.dock)
   const secrets = new Map<string, Map<string, number>>() // host -> name -> updatedAt; values are dropped
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
 
@@ -272,23 +275,32 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       fetchedAt: Date.now(),
     }),
     'settings.get': (host, p) => {
-      const h = hostSettings.get(host) ?? {}
-      if (!p.project) return { host: h, effective: effective(h), source: null }
+      const h = hostSettings.get(host) ?? {},
+        a = dock.get(host) ?? {}
+      if (!p.project)
+        return {
+          app: a,
+          host: h,
+          effective: effective(h, null, undefined, a),
+          source: null,
+          from: layersFrom(h, null, undefined, a),
+        }
       const x = proj(host, p.project)
       const f = files.get(x.id)
       const trust = trustOf(x)
       const local = localSettings.get(`${host}/${p.project}`) ?? {}
       const gated = x.trustMode !== 'unsafe' && trust.state === 'trusted' ? f?.settings : null
       return {
+        app: a,
         host: h,
         local,
-        effective: effective(h, gated, local),
+        effective: effective(h, gated, local, a),
         source: f?.source ?? null,
         trust,
         ...(f && { fileText: f.text }),
         ...(f?.error && { error: f.error }),
         ...(fileLayer(f?.settings) && { file: fileLayer(f?.settings) }),
-        from: layersFrom(h, gated, local),
+        from: layersFrom(h, gated, local, a),
         ...(f?.warning && { warning: f.warning }),
         ...(x.id === 'p1'
           && trust.state !== 'trusted' && { warning: 'branchPrefix ignored: must be a valid git ref prefix' }),
@@ -299,6 +311,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       hostSettings.set(host, v)
       return v
     },
+    'settings.dock': (host, p) => (dock.set(host, parse(dockSettings, p.dock, 'dock')), {}), // server.ts dispatch's parse
     'settings.setLocal': (host, p) => {
       const v = checkProject(merge(localSettings.get(`${host}/${proj(host, p.project).id}`) ?? {}, p.patch), 'local')
       localSettings.set(`${host}/${p.project}`, v)

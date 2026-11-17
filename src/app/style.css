@@ -5038,6 +5038,9 @@ details.plan:not([open]) > summary::after {
 .src.default {
   color: var(--fg-faint);
 }
+.src.app {
+  color: var(--fg-muted);
+}
 .src.host {
   color: var(--fg);
 }

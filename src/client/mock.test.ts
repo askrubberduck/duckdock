@@ -301,3 +301,15 @@ test("the mock's board refuses an unknown project, as hostd does", async () => {
     kind: 'human',
   })
 })
+
+test("the mock's app layer: the client's dock.json on every host, merged under the host as hostd's", async () => {
+  const c = createMockClient(() => ({ branchPrefix: 'app/', factory: { maxTurns: 7 } }))
+  const p1 = asProjectId('p1')
+  expect(await c.call('local', 'settings.get', { project: p1 })).toMatchObject({
+    app: { branchPrefix: 'app/' },
+    effective: { branchPrefix: 'app/', factory: { maxTurns: 7 } },
+    from: { branchPrefix: 'app', 'factory.maxTurns': 'app' },
+  })
+  await c.call('local', 'settings.setHost', { patch: { branchPrefix: 'me/' } })
+  expect((await c.call('local', 'settings.get', {})).from).toMatchObject({ branchPrefix: 'host' })
+})

@@ -13,6 +13,7 @@ import type {
   FactoryHalt,
   FactoryWhy,
   Params,
+  DockSettings,
   HostSettings,
   PermissionMode,
   Project,
@@ -196,8 +197,8 @@ export function openDb(home: string) {
     )
   `,
   )
-  // scope: "host", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json: HostSettings /
-  // SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
+  // scope: "host", "dock", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json:
+  // HostSettings / DockSettings / SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
   table(db, 'CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)')
 
   // Running script process groups (pgid = leader pid) and the leader's `ps -o lstart=`, so a hostd
@@ -600,7 +601,10 @@ export type FactorySwitches = {
   rel?: { cand: string | null; tags: { tag: string; sha: string }[] }
 }
 // The settings table's json by scope (openDb's comment); a scope with no row reads as {}.
-type Scopes = { host: HostSettings; trackers: SyncedTrackers } & Record<`local:${string}`, ProjectSettings>
+type Scopes = { host: HostSettings; dock: DockSettings; trackers: SyncedTrackers } & Record<
+  `local:${string}`,
+  ProjectSettings
+>
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>
   & Record<`factory:${string}`, FactorySwitches>

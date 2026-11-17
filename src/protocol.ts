@@ -729,11 +729,12 @@ import type {
   TrackerArgs,
   WorkspaceId,
 } from './params-schema.ts'
-// Settings layers, later wins: host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
+// Settings layers, later wins: app (the client's dock.json, settings.dock; factory, roles and git keys) -> host (hostd) -> project file (<project>/.duckdock/settings.toml, else a
 // Conductor file) -> project local override (hostd) -> session.create params. Env values may reference
 // ${secret:NAME}; only hostd resolves them, when it spawns an agent. No RPC returns a secret value.
 import type {
   AgentConfig,
+  DockSettings,
   FactoryAcceptor,
   FactorySettings,
   GateConfig,
@@ -1831,7 +1832,7 @@ export const whyText = (w: FactoryWhy) =>
 export type FactoryNext = { project: ProjectId; key: string } | 'full' | 'empty'
 export type EffectiveSettings = HostSettings & ProjectSettings & { branchPrefix: string }
 export type SettingsSource = 'duckdock' | 'conductor' | 'conductor.json' | null
-export type SettingsLayer = 'host' | 'file' | 'local'
+export type SettingsLayer = 'app' | 'host' | 'file' | 'local'
 // The project file is repo content. Its env, prompt, files and scripts apply only while "trusted":
 // the user approved this exact content (hash: sha256 of source name + file bytes), or the project's
 // trustMode is "trusted" (with or without a file: agents also get ticket writes). "changed": approved once,
@@ -1843,16 +1844,17 @@ export interface Trust {
   source: SettingsSource
 }
 export interface SettingsView {
+  app?: DockSettings // the app layer, under host (settings.dock); absent: none synced
   host: HostSettings
   local?: ProjectSettings
-  effective: EffectiveSettings // host + project (if trusted) + local; env values keep their ${secret:NAME} references
+  effective: EffectiveSettings // app + host + project (if trusted) + local; env values keep their ${secret:NAME} references
   source: SettingsSource
   trust?: Trust // with project
   fileText?: string // the raw project file, for review before settings.trust
   error?: string // unreadable or invalid project file
   file?: Pick<ProjectSettings, 'factory' | 'roles'> // the project file's [factory] and [roles], applied or not (trust)
-  // The layer each effective factory.* and roles.* value comes from, by dotted path; an object's path names the last
-  // layer that touches it, an array is one value. A path absent here is the default's.
+  // The layer each effective factory.*, roles.*, branchPrefix and autoArchiveOnMerge value comes from, by dotted path;
+  // an object's path names the last layer that touches it, an array is one value. A path absent here is the default's.
   from?: Record<string, SettingsLayer>
   warning?: string // e.g. an untrusted file's invalid branchPrefix, ignored
 }
@@ -2210,6 +2212,8 @@ export interface Methods {
   'settings.get': [ParamsOf['settings.get'], SettingsView]
   // JSON merge patch: null deletes a key. Returns the new host settings.
   'settings.setHost': [ParamsOf['settings.setHost'], HostSettings]
+  // Replaces the app layer (SettingsView.app): the client's dock.json, whole, sent on connect and on each change.
+  'settings.dock': [ParamsOf['settings.dock'], {}]
   'settings.setLocal': [ParamsOf['settings.setLocal'], ProjectSettings]
   // hash: Trust.hash as shown by settings.get; refused if the file changed since.
   'settings.trust': [ParamsOf['settings.trust'], Trust]

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Settings screen (⌘,): full screen. On the left search and pages in groups: personal (this browser, every host),
-// agents & environment (per host till their app layer lands: a host picker in the head; picking one never switches the
-// app's current host), repositories (one row per repo across hosts, sidebar.ts's groups; the open one's row lists
+// agents & environment (per host till their app layer lands: a host picker in the head, whose All hosts edits the app
+// layer on Factory and Git; picking one never switches the app's current host), repositories (one row per repo across hosts, sidebar.ts's groups; the open one's row lists
 // its sub-pages, SUBS, under it), hosts (one page each: connection and advanced) and more. Atomic values (segments,
 // radios, one-line fields on blur/Enter) save at once with a small saved/failed mark; composite edits (env tables,
 // scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
@@ -40,6 +40,8 @@ const MORE = ['hub', 'devices'] as const
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'mcp', 'factory', 'git']
+// Pages with the app layer too: their picker's All hosts (the default) edits it, a host its own layer.
+const APP_LAYER: readonly Page['k'][] = ['factory', 'git']
 // Devices only with the "remote" lab on, Factory with the "factory" one. A paired phone keeps the pages of its own: serve
 // --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
 const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications']
@@ -254,6 +256,7 @@ export function Settings({
   const [facPick, setFacPick] = useState(() =>
     init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined,
   )
+  const [dock, setDock] = useState(!facPick) // APP_LAYER pages: All hosts picked; a project's factory opens on its host
   const [agent, setAgent] = useState<AgentKind | 'gh' | 'typesafe'>(init.agent ?? 'claude') // the open tab on Agents
   const [q, setQ] = useState('')
   const [dirty, setDirty] = useState(false)
@@ -310,6 +313,13 @@ export function Settings({
   const proj = page.k === 'repo' ? repo?.on.find((o) => o.h.name === host && o.p.id === page.id)?.p : undefined
   const cur = state.hosts.find((x) => x.name === prefs().host)?.name ?? 'local' // the app's, as main.tsx's
   const perHost = page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
+  // The app layer's save: the layer saved; a host its push missed, a notice (it reads the old layer till its next connect).
+  const saveDock = (patch: unknown) =>
+    client.setDock(patch).then(({ dock, failed }) => {
+      for (const f of failed) notify(t('settings.dockFailed', f), 'error')
+      return dock
+    })
+  const appLayer = perHost && dock && APP_LAYER.includes(page.k) && !isRemote ? saveDock : undefined
   const hostPage = page.k === 'repo' || page.k === 'host' || perHost
   const gone = hostPage && (!h || (page.k === 'repo' && !proj) || (page.k === 'factory' && !lab('factory')))
   useEffect(() => void (gone && dirty && notify(t('settings.lost'), 'error')), [gone]) // its page unmounted with the draft
@@ -411,9 +421,10 @@ export function Settings({
   const picker = perHost && !isRemote && (
     <select
       aria-label={t('common.host')}
-      value={host}
-      onChange={(e) => go(page, e.target.value)}
+      value={appLayer ? '' : host}
+      onChange={(e) => (e.target.value ? (setDock(false), go(page, e.target.value)) : setDock(true))}
     >
+      {APP_LAYER.includes(page.k) && <option value="">{t('settings.allHosts')}</option>}
       {state.hosts.map((x) => (
         <option
           key={x.name}
@@ -727,15 +738,19 @@ export function Settings({
                   )}
                   {page.k === 'git' && (
                     <GitPage
+                      key={appLayer ? '' : host}
                       client={client}
                       h={h!}
+                      app={appLayer}
                     />
                   )}
                   {page.k === 'factory' && (
                     <FactoryPage
+                      key={appLayer ? '' : host}
                       client={client}
                       h={h!}
                       init={facPick}
+                      app={appLayer}
                     />
                   )}
                   {page.k === 'repo' && proj && (
@@ -747,7 +762,7 @@ export function Settings({
                       workspaces={h!.workspaces.filter((w) => w.projectId === proj.id).length}
                       removed={() => setPage({ k: 'general' })}
                       toEnv={() => go({ k: 'env' })}
-                      toFactory={() => (setFacPick(proj.id), go({ k: 'factory' }))}
+                      toFactory={() => (setFacPick(proj.id), setDock(false), go({ k: 'factory' }))}
                       toMisc={() => go({ ...page, sub: 'misc' })}
                     />
                   )}

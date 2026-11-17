@@ -78,4 +78,7 @@ export interface Client {
   restartHost?(name: string): Promise<void>
   // The trackers config changed: the hosts' agents follow it (conn.ts; others have none).
   trackersChanged?(): Promise<void> // resolves once the connected hosts are synced
+  // dock.json (the app layer) changed: every connected host gets it again (conn.ts, the mock). Resolves once they are
+  // synced, with the hosts whose push failed.
+  dockChanged?(): Promise<{ host: string; error: string }[]>
 }

@@ -57,7 +57,7 @@ export type FacSettingsActions = {
   load: (project?: ProjectId) => Promise<unknown> // reads the view again, of this project (undefined: the host only)
 }
 type Opt = [key: string, label: string, pick: () => unknown]
-const LAYER: Record<From, string> = { default: C.faint, host: C.link, file: C.warn, local: C.ok }
+const LAYER: Record<From, string> = { default: C.faint, app: C.dim, host: C.link, file: C.warn, local: C.ok }
 
 // The host's factory settings: a project row (enter picks one, or the host only), then each group's keys, one row a
 // key (FACTORY_KEYS): its host value (* the default), its project value, the layer it comes from. Enter on a row: its
@@ -134,10 +134,12 @@ export function factorySettingsItems(
   const keyRow = (k: FacKey): Item => {
     const r = rowOf(view, k)
     const val = (x: unknown) => valueText(k, x, typesafe)
-    // the host only: a project's own layer is not read, the host's value or the default applies
-    const f: From = project ? r.from : r.host === undefined ? 'default' : 'host'
+    // the host only: a project's own layer is not read (hostd's from leaves it out)
+    const f = r.from
     const hs = hostShown(r, k)
-    const hv = k.scope === 'project' ? '' : hs === undefined ? '·' : `${val(hs)}${r.host === undefined ? '*' : ''}`
+    // its own; else the app's, so marked; else the default, *
+    const mark = r.host !== undefined ? '' : r.app !== undefined ? ` ${from('app')}` : '*'
+    const hv = k.scope === 'project' ? '' : hs === undefined ? '·' : `${val(hs)}${mark}`
     const pv =
       !project || k.scope === 'host'
         ? ''
@@ -149,7 +151,7 @@ export function factorySettingsItems(
     const name = label(k)
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'builder' ? effortOff(view, !project, (a) => listing(call, host, a, project)) : ''
-    const write = (onHost: boolean) => (c: AgentConfig | GateConfig | null) => put(configPatch(k, onHost, c), onHost)
+    const write = (onHost: boolean) => (c: AgentConfig | GateConfig | null) => put(configPatch(k, false, c), onHost)
     const gate = (onHost: boolean) => {
       const cur = configIn(view, k, onHost) as GateConfig | null
       return pickModel(`${name} · ${layerName(onHost)}`, {
@@ -212,7 +214,7 @@ export function factorySettingsItems(
   // The pool: one list in the edited layer (the project's replaces the host's whole); r drops the project's.
   const pool = poolOf(view)
   const list = project ? pool.list : (pool.host ?? pool.list)
-  const poolFrom: From = project ? pool.from : pool.host ? 'host' : 'default'
+  const poolFrom = pool.from
   const putPool = (l: ReviewerEntry[] | null) => put(poolPatch(l), !project)
   const poolRows: Item[] = [
     header('pool'),
@@ -264,12 +266,12 @@ export function factorySettingsItems(
 
   // Roles: each name over the layers; a write goes to the edited layer (a project's merges over the host's).
   const putRole = (name: string, r: Parameters<typeof rolePatch>[1]) => put(rolePatch(name, r), !project)
-  const roles = rolesOf(view).filter((r) => project || r.host)
+  const roles = rolesOf(view).filter((r) => project || r.host || r.app)
   const roleRows: Item[] = [
     header('roles'),
     ...roles.map((r): Item => {
-      const role = project ? r.eff : r.host,
-        f: From = project ? r.from : 'host'
+      const role = project ? r.eff : (r.host ?? r.app),
+        f = r.from
       return {
         id: `role/${r.name}`,
         glyph: ['●', LAYER[f]],

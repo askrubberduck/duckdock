@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
+import { effective, merge } from '../hostd/settings.ts'
 import type { SettingsView } from '../protocol.ts'
-import { FACTORY_KEYS, patchAt, poolOf, rolesOf, rowOf, valueOf, type FacKey } from './factory-keys.ts'
+import { configPatch, FACTORY_KEYS, patchAt, poolOf, rolesOf, rowOf, valueOf, type FacKey } from './factory-keys.ts'
 
 const key = (path: string, scope?: FacKey['scope']) => FACTORY_KEYS.find((k) => k.path === path && k.scope === scope)!
 const view: Pick<SettingsView, 'host' | 'local' | 'file' | 'from' | 'effective'> = {
@@ -13,7 +14,15 @@ const view: Pick<SettingsView, 'host' | 'local' | 'file' | 'from' | 'effective'>
 }
 
 test('a row reads each layer and the layer hostd names; a file value a local one beats is struck', () => {
-  expect(rowOf(view, key('maxUsd'))).toEqual({ host: 8, file: 12, local: 9, eff: 9, from: 'local', struck: true })
+  expect(rowOf(view, key('maxUsd'))).toEqual({
+    app: undefined,
+    host: 8,
+    file: 12,
+    local: 9,
+    eff: 9,
+    from: 'local',
+    struck: true,
+  })
   expect(rowOf(view, key('stallTurns'))).toMatchObject({ eff: 6, from: 'file', struck: false })
   expect(rowOf(view, key('retries'))).toMatchObject({ eff: 2, from: 'default' })
   expect(rowOf(view, key('on'))).toMatchObject({ eff: true, from: 'host' })
@@ -40,4 +49,12 @@ test("the pool is one value: the project's replaces the host's; roles list every
     'pm',
     'qa',
   ])
+})
+
+test("a gate's off is false over a lower layer's gate, so a host turns off the app's; null only in the app layer", () => {
+  const k = key('decide.model'),
+    app = { factory: { decide: { model: { agent: 'typesafe' as const } } } }
+  expect(configPatch(k, true, null)).toEqual(patchAt(k.path, null))
+  const host = merge({ factory: { on: true } }, configPatch(k, false, null))
+  expect(effective(host, null, undefined, app).factory?.decide?.model).toBe(false)
 })

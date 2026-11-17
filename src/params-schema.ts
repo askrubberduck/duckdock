@@ -19,6 +19,7 @@ import {
 } from './protocol.ts'
 import {
   bool,
+  dockSettings,
   env,
   intRange,
   isNum,
@@ -451,6 +452,7 @@ export const PARAMS = {
   'pr.checkLog': P({ ...project, url: str }),
   'settings.get': P({ project: projectId.optional() }),
   'settings.setHost': P({ patch: z.unknown() }),
+  'settings.dock': P({ dock: dockSettings }),
   'settings.setLocal': P({ ...project, patch: z.unknown() }),
   'settings.trust': P({ ...project, hash: str }),
   'settings.untrust': P(project),

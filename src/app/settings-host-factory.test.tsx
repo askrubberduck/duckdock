@@ -154,8 +154,8 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
     ],
   ])
 
-  // A gate: claude's models only, Off and TypeSafe above them. Off in the project writes false (over the host's), off
-  // on the host removes it.
+  // A gate: claude's models only, Off and TypeSafe above them. Off writes false in the project and on the host (over the
+  // layers under it); only the app layer's off removes it.
   const [hostDecide, hereDecide] = all(row('decide.model')).filter((e) => e.type === ModelMenu)
   expect(hereDecide!.props.agents).toEqual(['claude'])
   const head = (m: ReactElement<any>, id: string) => m.props.head.find((x: { id: string }) => x.id === id)
@@ -163,7 +163,7 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
     ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: false } } } }],
   ])
   expect(await sent(() => head(hostDecide!, 'off').pick())).toEqual([
-    ['settings.setHost', { patch: { factory: { decide: { model: null } } } }],
+    ['settings.setHost', { patch: { factory: { decide: { model: false } } } }],
   ])
   expect(await sent(() => head(hereDecide!, 'typesafe').pick())).toEqual([
     ['settings.setLocal', { project: 'p1', patch: { factory: { decide: { model: { agent: 'typesafe' } } } } }],

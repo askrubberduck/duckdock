@@ -3,6 +3,7 @@ import { ttlCache } from '../../cache.ts'
 import type {
   AgentEvent,
   AgentKind,
+  DockSettings,
   HostSettings,
   Method,
   Params,
@@ -55,7 +56,8 @@ export type Ctx = Deps & {
 }
 export type Seed = ReturnType<typeof seedHosts>
 
-export function createMockClient(): Client {
+// dock: the client's dock.json (prefs.ts readDock), sent to every host now and on dockChanged, as conn.ts does.
+export function createMockClient(dock?: () => DockSettings | undefined): Client {
   const seed = seedHosts(),
     { hosts } = seed
   const listeners = new Set<(u: ClientUpdate) => void>()
@@ -127,7 +129,14 @@ export function createMockClient(): Client {
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said
+  const syncDock = async () => {
+    const d = dock?.()
+    if (d) for (const h of hosts) handlers['settings.dock'](h.name, { dock: d })
+    return []
+  }
+  void syncDock()
   return {
+    dockChanged: syncDock,
     hosts: () => hosts,
     on(fn) {
       listeners.add(fn)

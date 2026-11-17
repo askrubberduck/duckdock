@@ -8,11 +8,13 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import {
   BROWSER_IDS,
   BROWSER_PROFILES,
+  DOCK,
   type Links,
   OPEN_LINKS,
   readHostBrowser,
   readLabs,
   readLoadout,
+  readDock,
   readOpenLinks,
   readTrackers,
   TRACKERS,
@@ -25,16 +27,24 @@ import { VERSION } from '../protocol.ts'
 import { createTickets, type TicketAct, ticketAct, type Tickets, trackersView } from '../tickets.ts'
 import type { FromServe, ToServe } from './wire.ts'
 
-// The client and tickets (mock under DUCKDOCK_MOCK); trackers.json edited by anyone (another client, by hand): the
-// hosts follow, the tickets are fetched again.
+// The client and tickets (mock under DUCKDOCK_MOCK); trackers.json or dock.json edited by anyone (another client, by
+// hand): the hosts follow, the tickets are fetched again.
 export function backend(log?: (s: string) => void) {
+  const dock = () => readDock(undefined, false, console.error)
   const client = process.env.DUCKDOCK_MOCK
-    ? createMockClient()
-    : createClient(['local', ...readHosts()], { read: () => readTrackers(undefined, false, console.error) }, log)
+    ? createMockClient(dock)
+    : createClient(
+        ['local', ...readHosts()],
+        { read: () => readTrackers(undefined, false, console.error) },
+        log,
+        undefined,
+        dock,
+      )
   const tickets = process.env.DUCKDOCK_MOCK
     ? mockTickets()
     : createTickets(() => readTrackers(undefined, false, console.error))
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS)
+  watchLoadout(() => void client.dockChanged?.(), DOCK)
   return { client, tickets }
 }
 
