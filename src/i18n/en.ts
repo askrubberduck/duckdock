@@ -118,6 +118,7 @@ export const en = {
   'side.projects': 'projects',
   'side.groupName': 'New group',
   'side.dropHere': 'Drag a workspace here',
+  'side.noWs': 'No workspaces',
   'side.dropPin': 'Drop here to pin',
   'side.otherHosts': '{n} on other hosts|{n} on other hosts',
   'side.boardYou': '{n} post for you|{n} posts for you',

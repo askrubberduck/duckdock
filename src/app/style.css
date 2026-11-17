@@ -683,13 +683,18 @@ button.board-ic .icon {
 .grp-h:hover {
   background: var(--hover);
 }
-.grp-elsewhere {
+.grp-elsewhere,
+.proj-empty {
   min-height: var(--h-xs);
   display: flex;
   align-items: center;
   padding-left: var(--sp-6);
   color: var(--fg-muted);
   font: var(--text-2xs)/1 var(--font-mono);
+}
+.proj-empty {
+  width: 100%;
+  justify-content: flex-start;
 }
 .dropzone {
   display: flex;
