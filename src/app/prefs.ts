@@ -28,6 +28,8 @@ export interface Prefs {
   dockHeight?: number // px, dragged
   dockMin?: boolean // the dock under the panel folded down to its tab row (dock.tsx)
   projOrder?: string[] // the sidebar's projects (sidebar.ts Group keys) as dragged; new projects go last
+  projOpen?: Record<string, boolean> // a sidebar project (Group key) opened or folded by the human; absent: open unless quiet
+  archOpen?: boolean // the sidebar's Archived section, unfolded
   diffStyle?: 'unified' | 'split' // All changes (diff.tsx); absent: unified
   hostExpert?: boolean // the host form's Expert switch (hostform.tsx), Add host's and Settings › Connection's
 }

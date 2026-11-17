@@ -255,6 +255,7 @@ export interface SideActions {
   putWs: (k: string, to: Place) => void
   wsAt: (k: string) => Placed[]
   projWss: (g: Group) => Placed[]
+  projOpen: (g: Group) => boolean // unfolded: as the human set it, else not quiet
   archiveWs: (h: HostState, w: Workspace) => void
   restoreWs: (h: HostState, w: Workspace) => void
   prFor: (host: string, w: Workspace) => PullRequest | undefined
@@ -334,6 +335,7 @@ export function Sidebar({
     putWs,
     wsAt,
     projWss,
+    projOpen,
     archiveWs,
     restoreWs,
     prFor,
@@ -825,11 +827,22 @@ export function Sidebar({
           )}
         </div>
         {side.map((g) => {
-          const all = groupWss(g),
-            live = projWss(g),
-            archived = all.filter((x) => x.w.archivedAt),
+          const live = projWss(g),
             pid = `p${g.key}`
           const { h: h0, p: p0 } = g.on[0]!
+          // Something to fold: its rows here (pinned and grouped ones sit elsewhere).
+          const folds = live.length > 0,
+            open = folds && projOpen(g)
+          const press = folds
+            ? () => setPrefs({ projOpen: { ...prefs().projOpen, [g.key]: !open } })
+            : () => pickProject(h0.name, p0.id)
+          // ponytail: one board, the first connected host's; a project on several hosts shows only that one
+          const bd = g.on.find((x) => x.h.connected) ?? g.on[0]!,
+            boardN = bd.p.boardYou ?? 0,
+            boardOn = board.on === key(bd.h.name, bd.p.id),
+            boardTip = boardN ? `${t('board.title')} · ${tn('side.boardYou', boardN)}` : t('board.title')
+          // the project file waiting for approval: the one trust state the sidebar shows
+          const ask = g.on.find((x) => x.p.trustColor === 'yellow')
           return (
             <div
               key={g.key}
@@ -848,13 +861,11 @@ export function Sidebar({
                 )}
                 onDragEnd={() => setDragP(null)}
                 {...menuOn(() => groupMenu(g))}
-                onClick={() => !all.length && pickProject(h0.name, p0.id)}
-                {...(!all.length && pressKeys(() => pickProject(h0.name, p0.id)))}
+                onClick={(e) => e.detail < 2 && press()}
+                {...pressKeys(press)}
+                aria-expanded={folds ? open : undefined}
               >
-                <TrustIcon
-                  p={p0}
-                  open={isRemote ? undefined : () => projectSettings(h0.name, p0)}
-                />
+                {folds ? <Chev /> : <span className="chev" />}
                 {renaming === pid ? (
                   <Rename
                     value={g.name}
@@ -871,16 +882,40 @@ export function Sidebar({
                 ) : (
                   <span
                     className="name"
-                    onDoubleClick={(e) => (e.stopPropagation(), g.on.some((x) => x.h.connected) && setRenaming(pid))}
+                    onDoubleClick={(e) => (
+                      e.stopPropagation(),
+                      folds
+                        && press(), // its first click folded or opened it: back as it was
+                      g.on.some((x) => x.h.connected) && setRenaming(pid)
+                    )}
                   >
                     {g.name}
                   </span>
                 )}
-                {!all.some((x) => !x.w.archivedAt) && (
+                {ask && (
+                  <TrustIcon
+                    p={ask.p}
+                    open={isRemote ? undefined : () => projectSettings(ask.h.name, ask.p)}
+                  />
+                )}
+                <span className="grow" />
+                {!open && (
                   <Marks
                     on={g.on.map(({ h, p }) => ({ h, ss: h.sessions.filter((s) => s.workspace.projectId === p.id) }))}
                   />
                 )}
+                {!open && live.length > 0 && <span className="count">{live.length}</span>}
+                <button
+                  type="button"
+                  className={`x board-ic${boardN ? ' hot' : ' reveal'}${boardOn ? ' on' : ''}`}
+                  title={boardTip}
+                  aria-label={boardTip}
+                  aria-pressed={boardOn}
+                  onClick={(e) => (e.stopPropagation(), board.open(bd.h.name, bd.p.id))}
+                >
+                  <Icon name="board" />
+                  {boardN > 0 && boardN}
+                </button>
                 {addable(g).length > 0 && (
                   <IconButton
                     icon="plus"
@@ -891,69 +926,63 @@ export function Sidebar({
                 )}
                 {dots(() => groupMenu(g))}
               </div>
-              {(() => {
-                // ponytail: one board row, the first connected host's; a project on several hosts shows only that one
-                const { h, p } = g.on.find((x) => x.h.connected) ?? g.on[0]!,
-                  open = () => board.open(h.name, p.id),
-                  n = p.boardYou ?? 0
-                return (
-                  <div
-                    className={`row board-row${board.on === key(h.name, p.id) ? ' sel' : ''}`}
-                    onClick={open}
-                    {...pressKeys(open)}
-                  >
-                    <span className="glyph">
-                      <Icon
-                        name="board"
-                        size={13}
-                      />
-                    </span>
-                    <span className="name">{t('board.title')}</span>
-                    {n > 0 && (
-                      <span className="need-n">
-                        <span className="badge solid">{n}</span>
-                      </span>
-                    )}
-                  </div>
-                )
-              })()}
-              {live.map(wsLine)}
-              {archived.length > 0 && (
-                <details className="archived">
-                  <summary className="row ws">{t('side.archived', { n: archived.length })}</summary>
-                  {archived.map(({ h, w }) => (
-                    <div
-                      key={key(h.name, w.id)}
-                      className={`row ws${key(h.name, w.id) === wsKey ? ' sel' : ''}`}
-                      onClick={() => pickWs(h.name, w.id)}
-                      {...pressKeys(() => pickWs(h.name, w.id))}
-                      {...menuOn(() => wsMenu(h, w))}
-                      title={`${h.name} · ${w.branch} · ${w.dir}`}
-                    >
-                      <StatusDot />
-                      <span className="name">
-                        {wsLabel(w)}
-                        {w.movedTo && <span className="dim small"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
-                      </span>
-                      <span className="ws-end">
-                        <span className="ws-acts">
-                          {h.connected && (
-                            <IconButton
-                              icon="undo"
-                              label={t('side.restore')}
-                              onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}
-                            />
-                          )}
-                          {dots(() => wsMenu(h, w))}
-                        </span>
-                      </span>
-                    </div>
-                  ))}
-                </details>
-              )}
+              {open && live.map(wsLine)}
             </div>
           )
         })}
+        {(() => {
+          // Every project's archived workspaces, in the projects' order, in one section after them.
+          const arch = side.flatMap((g) =>
+            groupWss(g).flatMap((x) => (x.w.archivedAt ? [{ ...x, at: x.w.archivedAt }] : [])),
+          )
+          if (!arch.length) return null
+          const open = !!prefs().archOpen,
+            press = () => setPrefs({ archOpen: !open })
+          return (
+            <div className="project archived">
+              <div
+                className="proj-name"
+                onClick={press}
+                {...pressKeys(press)}
+                aria-expanded={open}
+              >
+                <Chev />
+                <span className="name">{t('side.archived', { n: arch.length })}</span>
+              </div>
+              {open
+                && arch.map(({ h, p, w, at }) => (
+                  <div
+                    key={key(h.name, w.id)}
+                    className={`row ws${key(h.name, w.id) === wsKey ? ' sel' : ''}`}
+                    onClick={() => pickWs(h.name, w.id)}
+                    {...pressKeys(() => pickWs(h.name, w.id))}
+                    {...menuOn(() => wsMenu(h, w))}
+                    title={`${h.name} · ${w.branch} · ${w.dir}`}
+                  >
+                    <StatusDot idle />
+                    <span className="name">
+                      {wsLabel(w)}
+                      {w.movedTo && <span className="dim small"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
+                    </span>
+                    <span className="ws-end">
+                      <span className="arch-p">{p.name}</span>
+                      <span className="ws-acts">
+                        <span className="small age">{ago(Date.now() - at)}</span>
+                        {h.connected && (
+                          <IconButton
+                            icon="undo"
+                            label={t('side.restore')}
+                            onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}
+                          />
+                        )}
+                        {dots(() => wsMenu(h, w))}
+                      </span>
+                    </span>
+                  </div>
+                ))}
+            </div>
+          )
+        })()}
       </div>
     </aside>
   )

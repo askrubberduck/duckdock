@@ -16,6 +16,7 @@ import {
   place,
   placeOf,
   prune,
+  quiet,
   rekey,
   type Shelf,
   urgentChat,
@@ -263,4 +264,24 @@ test('Add to host offers only hosts the project is not on, whichever host the si
   const demo = groups(hosts, 'local').find((g) => g.name === 'demo')!
   expect(demo.on.map((x) => x.h.name)).toEqual(['local'])
   expect(everywhere(hosts, demo).on.map((x) => x.h.name)).toEqual(['local', 'server-1'])
+})
+
+test("a host's folder workspace (its main) leads the group's rows, made before or after the worktrees", () => {
+  const p = proj('1', '/a/web')
+  const main = { ...ws('m', p), mode: 'folder' as const }
+  const g = groups([host('local', [p], [ws('w1', p), main, ws('w2', p)])])[0]!
+  expect(groupWss(g).map((x) => x.w.id)).toEqual([asWorkspaceId('m'), asWorkspaceId('w1'), asWorkspaceId('w2')])
+})
+
+test('quiet: only folder workspaces with no marked chat (archived ones aside); a worktree or a mark wakes it', () => {
+  const p = proj('1', '/a/web')
+  const main = { ...ws('m', p), mode: 'folder' as const },
+    old = ws('w0', p, 1),
+    wt = ws('w1', p)
+  const q = (wss: Workspace[], ss: Session[] = []) => quiet(groups([host('local', [p], wss, ss)])[0]!, mark)
+  const mark = (_: string, s: Session) => (s.status === 'error' ? ('error' as const) : undefined)
+  expect(q([])).toBe(true)
+  expect(q([main, old], [chat(main, 'idle')])).toBe(true)
+  expect(q([main], [chat(main, 'error')])).toBe(false)
+  expect(q([main, wt])).toBe(false)
 })

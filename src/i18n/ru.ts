@@ -121,6 +121,7 @@ export const ru: Record<keyof typeof en, string> = {
   'side.dropHere': 'Перетащите сюда воркспейс',
   'side.dropPin': 'Отпустите, чтобы закрепить',
   'side.otherHosts': '{n} на других хостах|{n} на других хостах|{n} на других хостах',
+  'side.boardYou': '{n} пост для тебя|{n} поста для тебя|{n} постов для тебя',
   'menu.pin': 'Закрепить',
   'menu.unpin': 'Открепить',
   'menu.addToGroup': 'Добавить в группу',

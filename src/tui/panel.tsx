@@ -1,9 +1,10 @@
 import type { ChangedFile } from '../client/changes.ts'
-import { hostLook, prState, syncState } from '../client/look.ts'
+import { hostLook, prState, syncState, TRUST_LOOK } from '../client/look.ts'
 import { prOf, stackOf } from '../client/prs.ts'
 import {
   ago,
   byActivity,
+  changed,
   chatMark,
   checkOf,
   checkTitle,
@@ -19,7 +20,14 @@ import {
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn, usd } from '../i18n/index.ts'
-import { VERSION, type PullRequest, type Session, type Workspace, type WorkspaceStatus } from '../protocol.ts'
+import {
+  VERSION,
+  type Project,
+  type PullRequest,
+  type Session,
+  type Workspace,
+  type WorkspaceStatus,
+} from '../protocol.ts'
 import { cut, cutStart, shortVer, tabBorder, width as cols, windowStart } from './keys.ts'
 import { MarkText, C, type Row, bg, mark, prsOf, prChip, Click, MARK } from './views.tsx'
 
@@ -69,24 +77,49 @@ function HostVer({ h }: { h: HostState }) {
   )
 }
 
-// Workspaces panel: host > project (p:host/id) > workspace (w:host/id). A filter keeps matching workspaces
-// and their project.
+// Folded or opened by the human (enter), this run only: a project row (p:host/id) and a host's archive row (a:host/).
+// Unset: a project open (the keys walk every row; the app folds a quiet one), the archive folded.
+const folds = new Map<string, boolean>()
+const rowOpen = (id: string) => folds.get(id) ?? id.startsWith('p:')
+const fold = (id: string, can = true) => (!can ? '  ' : rowOpen(id) ? '▾ ' : '▸ ')
+// A row with something to fold: a project with a live workspace, a host's archive row with an archived one.
+function foldable(id: string) {
+  const i = id.lastIndexOf('/'),
+    h = state.hosts.find((x) => x.name === id.slice(2, i))
+  if (id.startsWith('a:')) return !!h?.workspaces.some((w) => w.archivedAt)
+  return id.startsWith('p:') && !!h?.workspaces.some((w) => w.projectId === id.slice(i + 1) && !w.archivedAt)
+}
+// false: nothing to fold there
+export const toggleRow = (id: string) => foldable(id) && (folds.set(id, !rowOpen(id)), changed(), true)
+// A workspace picked or selected elsewhere (search, a ticket, a move) shows its row: its project or archive row opens.
+export function reveal(id: string) {
+  const i = id.lastIndexOf('/'),
+    host = id.slice(2, i)
+  const w =
+    id.startsWith('w:') && state.hosts.find((h) => h.name === host)?.workspaces.find((x) => x.id === id.slice(i + 1))
+  if (w) folds.set(w.archivedAt ? `a:${host}/` : `p:${host}/${w.projectId}`, true)
+}
+
+// Workspaces panel: host > project (p:host/id) > workspace (w:host/id), the main first; then the host's archived
+// workspaces under one row (a:host/). A filter keeps matching workspaces and their project, every row open.
 export function wsRows(q: string): Row[] {
   return state.hosts.flatMap((h) => {
     const on = h.connected
+    const hit = (p: Project, w: Workspace) =>
+      w.projectId === p.id && (!q || fuzzy(q, `${h.name} ${p.name} ${wsLabel(w)} ${w.name} ${w.branch ?? ''}`))
     const projects = h.projects
       .map((p) => ({
         p,
         wss: byActivity(
           h,
-          h.workspaces.filter(
-            (w) =>
-              w.projectId === p.id && (!q || fuzzy(q, `${h.name} ${p.name} ${wsLabel(w)} ${w.name} ${w.branch ?? ''}`)),
-          ),
-        ),
+          h.workspaces.filter((w) => !w.archivedAt && hit(p, w)),
+        ).sort((a, b) => +(b.mode === 'folder') - +(a.mode === 'folder')),
       }))
       .filter(({ p, wss }) => !q || wss.length || fuzzy(q, `${h.name} ${p.name}`))
-    if (q && !projects.length) return []
+    const archived = h.projects.flatMap((p) =>
+      h.workspaces.filter((w) => w.archivedAt && hit(p, w)).map((w) => ({ p, w })),
+    )
+    if (q && !projects.length && !archived.length) return []
     const host: Row = {
       node: () => (
         <box
@@ -109,124 +142,165 @@ export function wsRows(q: string): Row[] {
         </box>
       ),
     }
+    const aid = `a:${h.name}/`
     return [
       host,
-      ...projects.flatMap(({ p, wss }): Row[] => [
-        {
-          id: `p:${h.name}/${p.id}`,
-          node: (sel, f) => (
-            <box
-              key={p.id}
-              backgroundColor={bg(sel, f)}
-              flexDirection="row"
-              height={1}
-              flexShrink={0}
-            >
-              <text
-                fg={on ? C.text : C.dim}
-                wrapMode="none"
-                flexShrink={0}
-              >
-                {mark(sel)} {p.name}
-              </text>
-              {marksTail(
-                h,
-                h.sessions.filter((s) => s.workspace.projectId === p.id),
-                sel,
-              )}
-            </box>
-          ),
-        },
-        ...wss.map((w): Row => ({
-          id: `w:${h.name}/${w.id}`,
-          node: (sel, f) => {
-            const ss = h.sessions.filter((s) => s.workspace.id === w.id)
-            const { mark: m, unread } = marksOf(h.name, ss)
-            const pr = prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
-            const label = wsLabel(w),
-              at = wsActive(h, w)
-            return (
+      ...projects.flatMap(({ p, wss }): Row[] => {
+        const id = `p:${h.name}/${p.id}`,
+          open = !!q || rowOpen(id)
+        return [
+          {
+            id,
+            node: (sel, f) => (
               <box
-                key={w.id}
+                key={p.id}
                 backgroundColor={bg(sel, f)}
                 flexDirection="row"
                 height={1}
                 flexShrink={0}
               >
-                <MarkText
-                  m={m}
-                  on={on}
-                  none={ss.length ? ' ' : '·'}
-                  pre={`${mark(sel)} `}
-                  post=" "
-                />
                 <text
-                  fg={on && !w.archivedAt ? C.text : C.dim}
-                  flexGrow={1}
+                  fg={on ? C.text : C.dim}
                   wrapMode="none"
+                  flexShrink={0}
                 >
-                  {unread ? <b>{label}</b> : label}
+                  {mark(sel)} {q ? '' : fold(id, wss.length > 0)}
+                  {p.name}
+                  {p.trustColor === 'yellow' && <span fg={on ? C.warn : C.dim}> {TRUST_LOOK.yellow.glyph}</span>}
+                  {p.boardYou ? <span fg={on ? C.accentText : C.dim}> ✉{p.boardYou}</span> : ''}
+                  {!open && wss.length ? <span fg={C.dim}> {wss.length}</span> : ''}
                 </text>
-                {w.archivedAt ? (
-                  <text
-                    fg={C.dim}
-                    flexShrink={0}
-                  >
-                    {' '}
-                    {w.movedTo ? t('move.movedTo', { host: w.movedTo.host }) : t('tui.archived')}
-                  </text>
-                ) : pr ? (
-                  <text
-                    fg={C.dim}
-                    flexShrink={0}
-                  >
-                    {on ? prChip(pr) : ` #${pr.number}`}
-                    {pr.state === 'open' && pr.checks === 'pending' && <span fg={C.dim}>…</span>}
-                  </text>
-                ) : null}
-                {w.setup?.state === 'failed' ? (
-                  <text
-                    fg={C.err}
-                    flexShrink={0}
-                  >
-                    {' '}
-                    {t('side.setupFailed')} ✕
-                  </text>
-                ) : null}
-                {w.running ? (
-                  <text
-                    fg={on ? C.ok : C.dim}
-                    flexShrink={0}
-                  >
-                    {' '}
-                    ▶{w.running}
-                  </text>
-                ) : null}
-                {unread ? (
-                  <text
-                    fg={sel && on ? C.text : C.dim}
-                    flexShrink={0}
-                  >
-                    {' '}
-                    {unread}
-                  </text>
-                ) : null}
-                {at ? (
-                  <text
-                    fg={C.dim}
-                    flexShrink={0}
-                  >
-                    {' '}
-                    {ago(Date.now() - at)}
-                  </text>
-                ) : null}
+                {marksTail(
+                  h,
+                  h.sessions.filter((s) => s.workspace.projectId === p.id),
+                  sel,
+                )}
               </box>
-            )
+            ),
           },
-        })),
-      ]),
+          ...(open ? wss.map((w) => wsRow(h, p, w)) : []),
+        ]
+      }),
+      ...(archived.length
+        ? [
+            {
+              id: aid,
+              node: (sel: boolean, f: boolean) => (
+                <box
+                  key={aid}
+                  backgroundColor={bg(sel, f)}
+                  flexDirection="row"
+                  height={1}
+                  flexShrink={0}
+                >
+                  <text
+                    fg={C.dim}
+                    wrapMode="none"
+                  >
+                    {mark(sel)} {q ? '' : fold(aid)}
+                    {t('side.archived', { n: archived.length })}
+                  </text>
+                </box>
+              ),
+            },
+            ...(q || rowOpen(aid) ? archived.map(({ p, w }) => wsRow(h, p, w)) : []),
+          ]
+        : []),
     ]
   })
+}
+
+// A workspace row: its chats' mark, label (bold while unread), and at its end the PR (an archived one: its project,
+// or the host it moved to), setup failed, scripts running, unread count, age.
+function wsRow(h: HostState, p: Project, w: Workspace): Row {
+  const on = h.connected
+  return {
+    id: `w:${h.name}/${w.id}`,
+    node: (sel, f) => {
+      const ss = h.sessions.filter((s) => s.workspace.id === w.id)
+      const { mark: m, unread } = marksOf(h.name, ss)
+      const pr = prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
+      const label = wsLabel(w),
+        at = wsActive(h, w)
+      return (
+        <box
+          key={w.id}
+          backgroundColor={bg(sel, f)}
+          flexDirection="row"
+          height={1}
+          flexShrink={0}
+        >
+          <MarkText
+            m={m}
+            on={on}
+            none={ss.length ? ' ' : '·'}
+            pre={`${mark(sel)} `}
+            post=" "
+          />
+          <text
+            fg={on && !w.archivedAt ? C.text : C.dim}
+            flexGrow={1}
+            wrapMode="none"
+          >
+            {unread ? <b>{label}</b> : label}
+          </text>
+          {w.archivedAt ? (
+            <text
+              fg={C.dim}
+              flexShrink={0}
+            >
+              {' '}
+              {w.movedTo ? t('move.movedTo', { host: w.movedTo.host }) : p.name}
+            </text>
+          ) : pr ? (
+            <text
+              fg={C.dim}
+              flexShrink={0}
+            >
+              {on ? prChip(pr) : ` #${pr.number}`}
+              {pr.state === 'open' && pr.checks === 'pending' && <span fg={C.dim}>…</span>}
+            </text>
+          ) : null}
+          {w.setup?.state === 'failed' ? (
+            <text
+              fg={C.err}
+              flexShrink={0}
+            >
+              {' '}
+              {t('side.setupFailed')} ✕
+            </text>
+          ) : null}
+          {w.running ? (
+            <text
+              fg={on ? C.ok : C.dim}
+              flexShrink={0}
+            >
+              {' '}
+              ▶{w.running}
+            </text>
+          ) : null}
+          {unread ? (
+            <text
+              fg={sel && on ? C.text : C.dim}
+              flexShrink={0}
+            >
+              {' '}
+              {unread}
+            </text>
+          ) : null}
+          {at ? (
+            <text
+              fg={C.dim}
+              flexShrink={0}
+            >
+              {' '}
+              {ago(Date.now() - at)}
+            </text>
+          ) : null}
+        </box>
+      )
+    },
+  }
 }
 
 // The open workspace's chats as tabs in the chat view's top border (keys.ts tabBorder), the chat's info dim at its

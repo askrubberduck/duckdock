@@ -120,6 +120,7 @@ export const en = {
   'side.dropHere': 'Drag a workspace here',
   'side.dropPin': 'Drop here to pin',
   'side.otherHosts': '{n} on other hosts|{n} on other hosts',
+  'side.boardYou': '{n} post for you|{n} posts for you',
   'menu.pin': 'Pin',
   'menu.unpin': 'Unpin',
   'menu.addToGroup': 'Add to group',
