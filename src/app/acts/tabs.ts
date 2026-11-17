@@ -152,9 +152,9 @@ export function tabActs(deps: TabDeps) {
             ok(t(`${k}.ok`, { tool, host }))
             if (up) void loadUpdates(deps.client, host, true) // before the page below asks: hostd hands it this check
             closeTab(id)
-            deps.settings(isAgent(tool) ? 'agents' : 'advanced', {
+            deps.settings(isAgent(tool) ? 'agents' : 'host', {
               host,
-              ...(isAgent(tool) && { agent: tool }),
+              ...(isAgent(tool) ? { agent: tool } : { sec: 'tools' }),
             })
           })(),
         ),

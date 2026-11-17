@@ -1,23 +1,13 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import type { Op } from '../../client/journal.ts'
-import {
-  groups,
-  groupWss,
-  inProjOrder,
-  liveKey,
-  needsYou,
-  prune,
-  quiet,
-  waitingOf,
-  type Group,
-} from '../../client/sidebar.ts'
+import { groupWss, liveKey, needsYou, prune, quiet, waitingOf, type Group } from '../../client/sidebar.ts'
 import { key, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { workCards } from '../../client/work.ts'
 import type { Project } from '../../protocol.ts'
 import type { Overlay } from '../modals.tsx'
-import { prefs, setPrefs } from '../prefs.ts'
+import { navGroups, prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
 // The sidebar as App lays it out: the current host's groups, pins and user groups, Needs you and other hosts'
 // waiting chats, the workspaces in ⌘1…9 order, and a workspace row's hover card.
@@ -45,7 +35,7 @@ export function useSidebar({
   curHost: string
 }) {
   const here = wsRow && project ? { h: wsRow.host, p: project } : bare // the project ⌘⇧N adds to
-  const side = inProjOrder(groups(state.hosts, curHost), (g) => g.key, prefs().projOrder),
+  const side = navGroups(state.hosts, curHost),
     needs = needsYou(state.hosts, curHost)
   const working = overlay?.k === 'work',
     workN = workCards(state.hosts, state.prs, state.tickets).filter((c) => c.column === 'needs').length

@@ -2754,16 +2754,6 @@ button.link.omitted {
 .settings-nav .nav-host {
   color: var(--fg);
 }
-.settings-nav .nav-host > .icon {
-  color: var(--fg-faint);
-}
-.settings-nav .nav-item.sub {
-  padding-left: var(--sp-6);
-}
-.settings-nav .nav-item.mono {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-}
 .settings-nav .pad {
   padding: var(--sp-1) var(--sp-2);
 }
@@ -2987,6 +2977,17 @@ button.link.omitted {
 .confirm {
   display: inline-flex;
   gap: var(--sp-1);
+}
+/* a host page's parts (Connection, Advanced): a section of sections */
+.settings .card.host-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  border-bottom: 0;
+  padding: 0;
+}
+.settings .card.host-part > header > b {
+  font-size: var(--text-md);
 }
 /* host pages: a disconnected host's controls are disabled by the fieldset */
 fieldset.host-page {
@@ -7102,9 +7103,6 @@ html:is(.phone, .tablet.slim) .settings-nav .nav-item.on {
   background: var(--fg);
   color: var(--bg);
   border-color: var(--fg);
-}
-html:is(.phone, .tablet.slim) .settings-nav .nav-item.sub {
-  padding-left: 14px;
 }
 html.phone .settings .card.row,
 html.phone .settings .field,

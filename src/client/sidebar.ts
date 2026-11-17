@@ -15,6 +15,9 @@ function groupKey(host: string, p: Project) {
   return o ? `o:${o}` : `f:${host}:${p.path}`
 }
 
+// A git project group's originKey; null: a folder's (or a repo without an origin), never merged across hosts.
+export const originOf = (g: Group) => (g.key.startsWith('o:') ? g.key.slice(2) : null)
+
 // In host order (local first), each project where it first appears; only: just that host's.
 export function groups(hosts: HostState[], only?: string | null): Group[] {
   const m = new Map<string, Group>()

@@ -1,6 +1,6 @@
 // The app's preferences (localStorage), read once and cached; the language and theme follow them. And last.ts's store.
 import type { LastStore } from '../client/last.ts'
-import { hostProjects } from '../client/sidebar.ts'
+import { groups, hostProjects, inProjOrder } from '../client/sidebar.ts'
 import { changed } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { langOf, setLang } from '../i18n/index.ts'
@@ -84,6 +84,9 @@ export function prefs(): Prefs {
 
 // A host's projects in the nav and search as the sidebar orders them.
 export const navProjects = (h: HostState) => hostProjects(h, prefs().projOrder)
+// The project groups across hosts (only: just that host's) in the order they were dragged into.
+export const navGroups = (hosts: HostState[], only?: string | null) =>
+  inProjOrder(groups(hosts, only), (g) => g.key, prefs().projOrder)
 
 export function setPrefs(p: Partial<Prefs>) {
   cached = { ...prefs(), ...p }
