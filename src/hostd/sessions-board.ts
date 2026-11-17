@@ -170,7 +170,8 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const s = db.get(id)
     if (!s || !settled(s.status) || s.workspace.archivedAt || sending.has(id)) return
     const word = lineSays(id)
-    if (judging(id)) return void (word === 'retired' && retire(id)) // held till its verdict or answer: its own
+    // Held till its verdict or answer (its own); a reviewer briefed and since retired never gives one.
+    if (judging(id)) return void (word === 'retired' && store.lastPut(id) && retire(id))
     if (word === 'held') return // till the line lets go of its tree
     const next = nextFor(id)
     if (!next) return
@@ -387,7 +388,10 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // A line chat's turn just ended: did a board wake start it (the line counts it as no turn of its work)? Asked once.
     boardTurn: (id: SessionId) => woken.delete(id),
     // The factory's: which of its chats' wakes wait (set once), and a chat it let go of, whose waiting wakes go now.
-    boardHold: (f: typeof lineSays) => void (lineSays = f),
+    boardHold(f: typeof lineSays) {
+      lineSays = f
+      for (const id of queued.keys()) void drain(id) // the start's redrive ran before the factory's word
+    },
     boardWake: (id: SessionId) => void drain(id),
     boardList(p: Params<'board.list'>): Post[] {
       if (!db.project(p.project)) throw new Error(`no project ${p.project}`)

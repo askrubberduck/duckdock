@@ -271,8 +271,8 @@ export function createFactory(
   sessions.boardHold((id) =>
     store.ofChat(id).some((r) => TREE_HELD.includes(r.state))
       ? 'held'
-      : store.ofReviewer(id).length && !store.reviewingWith(id).length
-        ? 'retired'
+      : db.sessionOpts(id).reviewer && !store.reviewingWith(id).length
+        ? 'retired' // no item it reviews now (stopped, parked, its seat given to another): a stale ask
         : null,
   )
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
