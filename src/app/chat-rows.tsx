@@ -48,7 +48,7 @@ import {
 import { Markdown } from './markdown.tsx'
 import { copy, isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { IconButton, Stat } from './ui/ui.tsx'
+import { Fold, IconButton, Message, Stat } from './ui/ui.tsx'
 
 export function Elapsed({ from, fmt = clock }: { from: number; fmt?: (ms: number) => string }) {
   const [now, setNow] = useState(Date.now)
@@ -402,32 +402,42 @@ export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => 
   </div>
 )
 
-// A message the agent got that is not the user's words: the factory's, or another chat's once delivered.
+// A message the agent got that is not the user's words: the factory's, or another chat's once delivered. A Message,
+// as the board's posts are: its mark, its head, the text folded when long.
 function SysMsg({
   i,
+  mark,
   head,
   text,
   bad,
 }: {
   i: Extract<Item, { k: 'user' }>
+  mark: ReactNode
   head: ReactNode
   text: string
   bad?: boolean
 }) {
   return (
-    <div className={`msg-sys${bad ? ' bad' : ''}`}>
-      <div className="msg-head">
-        {head}
-        <span
-          className="t"
-          title={fullTime(i.e.ts)}
-        >
-          {fmtTime(i.e.ts)}
-        </span>
-        <CopyBtn text={text} />
-      </div>
-      <Markdown text={text} />
-    </div>
+    <Message
+      className={`msg-sys${bad ? ' bad' : ''}`}
+      mark={mark}
+      head={
+        <>
+          {head}
+          <span
+            className="t"
+            title={fullTime(i.e.ts)}
+          >
+            {fmtTime(i.e.ts)}
+          </span>
+        </>
+      }
+      acts={<CopyBtn text={text} />}
+    >
+      <Fold>
+        <Markdown text={text} />
+      </Fold>
+    </Message>
   )
 }
 
@@ -694,12 +704,14 @@ function ItemBody({
         return (
           <SysMsg
             i={i}
+            mark={
+              <Icon
+                name="mail"
+                size={13}
+              />
+            }
             head={
               <>
-                <Icon
-                  name="mail"
-                  size={12}
-                />
                 <span>
                   {t(i.e.text.startsWith('The human delivered this task') ? 'msg.taskFrom' : 'msg.fromChat')}{' '}
                   {(() => {
@@ -727,15 +739,13 @@ function ItemBody({
         return (
           <SysMsg
             i={i}
-            head={
-              <>
-                <Icon
-                  name="zap"
-                  size={12}
-                />
-                <b>{t('msg.factory')}</b>
-              </>
+            mark={
+              <Icon
+                name="zap"
+                size={13}
+              />
             }
+            head={<b>{t('msg.factory')}</b>}
             text={f.text}
             bad={f.bad}
           />

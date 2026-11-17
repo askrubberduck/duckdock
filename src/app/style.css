@@ -953,23 +953,16 @@ button.board-ic .icon {
 .msg-user.steer > .who {
   visibility: visible;
 }
-/* Not the user's words: received (factory, another chat) on the agent's side with a rule; sent to another chat outlined. */
-.msg-sys {
-  border-left: 2px solid var(--border-strong);
-  padding: var(--sp-0-5) 0 var(--sp-0-5) var(--sp-3);
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-1-5);
-  min-width: 0;
+/* Not the user's words: received (factory, another chat) on the agent's side, a Message (ui.tsx) as the board's posts;
+   sent to another chat outlined. */
+.msg.msg-sys {
+  padding-inline: 0;
 }
-.msg-sys.bad {
-  border-left-color: var(--err);
+.msg.msg-sys:hover {
+  background: none;
 }
-.msg-sys.bad > .msg-head > svg:first-child {
+.msg-sys.bad > .msg-mark {
   color: var(--err);
-}
-.msg-sys:hover .reveal {
-  visibility: visible;
 }
 .msg-head {
   display: flex;

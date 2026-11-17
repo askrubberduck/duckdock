@@ -976,6 +976,18 @@ button.chip[aria-expanded="true"] {
 .msg:focus-within > .msg-acts {
   display: flex;
 }
+.msg-acts > .reveal {
+  visibility: visible;
+}
+/* no hover on a touch screen: the acts stay, in the flow */
+html:is(.phone, .tablet) .msg-acts {
+  display: flex;
+  position: static;
+  grid-column: 2;
+  justify-self: start;
+  box-shadow: none;
+  background: none;
+}
 /* TicketChip (ui.tsx) */
 .tk-chip {
   display: inline-flex;
