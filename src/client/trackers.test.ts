@@ -1,15 +1,16 @@
 // The client's side of agent ticket access (conn.ts): the agents mode applied to a host on connect and on change,
-// and tracker.ask answered. Against a fake hostd that records what it is told.
+// and tracker.ask answered; the app layer (dock.json) sent the same way. Against a fake hostd that records what it is told.
 import { afterAll, expect, test } from 'bun:test'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { Socket } from 'bun'
 
-import { VERSION, type SyncedTrackers } from '../protocol.ts'
+import { VERSION, type DockSettings, type SyncedTrackers } from '../protocol.ts'
 import { testHome, until } from '../test-hostd.ts'
 import type { Trackers } from '../tickets.ts'
 import { createClient } from './conn.ts'
+import { readDock } from './prefs.ts'
 
 const home = await testHome('dd-ctrk-')
 const was = process.env.DUCKDOCK_HOME
@@ -18,7 +19,8 @@ process.env.DUCKDOCK_HOME = home
 const secrets = new Map<string, string>()
 let synced: SyncedTrackers | null = null
 const offers: boolean[] = [],
-  answers: any[] = []
+  answers: any[] = [],
+  docks: DockSettings[] = []
 let sock: Socket<{ buf: string }> | undefined
 let lag = 0 // ms before each answer: a slow host
 const handlers: Record<string, (p: any) => unknown> = {
@@ -32,6 +34,7 @@ const handlers: Record<string, (p: any) => unknown> = {
   'tracker.sync': (p) => ((synced = p.trackers), {}),
   'tracker.offer': (p) => (offers.push(p.on), {}),
   'tracker.answer': (p) => (answers.push(p), {}),
+  'settings.dock': (p) => (docks.push(p.dock), {}),
 }
 const server = Bun.listen<{ buf: string }>({
   unix: join(home, 'hostd.sock'),
@@ -75,7 +78,8 @@ const fakeFetch = (async (url: string) => {
     }),
   )
 }) as unknown as typeof fetch
-const client = createClient(['local'], { read: () => cfg, fetch: fakeFetch })
+let dock: DockSettings | undefined = { branchPrefix: 'app/' }
+const client = createClient(['local'], { read: () => cfg, fetch: fakeFetch }, undefined, undefined, () => dock)
 afterAll(async () => {
   await client.removeHost('local')
   server.stop(true)
@@ -149,4 +153,27 @@ test('runs on one host never overlap: sync then relay on a slow host ends with n
   } finally {
     lag = 0
   }
+})
+
+test('the app layer: the whole dock.json on connect, again on dockChanged', async () => {
+  await until(() => docks.length >= 1)
+  expect(docks[0]).toEqual({ branchPrefix: 'app/' })
+  dock = { branchPrefix: 'app/', factory: { maxUsd: 4 } }
+  expect(await client.dockChanged!()).toEqual([])
+  expect(docks.at(-1)).toEqual(dock)
+  // dock.json unparseable (readDock's undefined): nothing sent, the hosts keep the layer they have
+  const n = docks.length
+  dock = undefined
+  expect(await client.dockChanged!()).toEqual([])
+  expect(docks.length).toBe(n)
+})
+
+test('readDock: missing is none set, unparseable is undefined (nothing to send), refused for dock.set', async () => {
+  const f = join(home, 'dock.json')
+  expect(readDock(f)).toEqual({})
+  await Bun.write(f, '{ "branchPrefix": ')
+  expect(readDock(f)).toBeUndefined()
+  expect(() => readDock(f, true)).toThrow('fix or remove it before saving app settings')
+  await Bun.write(f, JSON.stringify({ branchPrefix: 'x/', factory: { on: true, wip: 2, maxUsd: 1 } }))
+  expect(readDock(f)).toEqual({ branchPrefix: 'x/', factory: { maxUsd: 1 } })
 })

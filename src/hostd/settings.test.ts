@@ -20,6 +20,7 @@ import {
   gateSpec,
   type AdapterFactory,
   type AdapterStart,
+  type DockSettings,
   type Project,
   type Session,
   type SessionEvent,
@@ -27,6 +28,7 @@ import {
   type Trust,
   type Workspace,
 } from '../protocol.ts'
+import { dockSettings, parse } from '../settings-schema.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
@@ -1128,6 +1130,69 @@ test("host [factory] without on fills in a project's own and turns no line on; h
   })
   expect(() => checkHost({ factory: { wipp: 1 } })).toThrow('factory.wipp')
   expect(() => checkHost({ roles: { pm: { agent: 'codex', brief: 'x' } } })).toThrow('"claude"')
+})
+
+test('the app layer sits under the host: default < app < host < file < local, for a factory key and branchPrefix', () => {
+  const app: DockSettings = {
+    branchPrefix: 'app/',
+    autoArchiveOnMerge: true,
+    factory: { maxUsd: 1, maxTurns: 1, retries: 1, stallTurns: 1 },
+  }
+  const host = checkHost({ branchPrefix: 'host/', factory: { maxTurns: 2, retries: 2, stallTurns: 2 } })
+  const file = { branchPrefix: 'file/', factory: { retries: 3, stallTurns: 3 } },
+    local = { factory: { stallTurns: 4 } }
+  expect(effective({}).branchPrefix).toBe('duckdock/')
+  expect(effective({}, null, undefined, app)).toMatchObject({ branchPrefix: 'app/', autoArchiveOnMerge: true })
+  expect(effective(host, null, undefined, app).branchPrefix).toBe('host/')
+  expect(effective(host, file, local, app)).toMatchObject({
+    branchPrefix: 'file/',
+    autoArchiveOnMerge: true,
+    factory: { maxUsd: 1, maxTurns: 2, retries: 3, stallTurns: 4 },
+  })
+  expect(layersFrom(host, file, local, app)).toMatchObject({
+    'factory.maxUsd': 'app',
+    'factory.maxTurns': 'host',
+    'factory.retries': 'file',
+    'factory.stallTurns': 'local',
+    branchPrefix: 'file',
+    autoArchiveOnMerge: 'app',
+  })
+  // An app factory alone turns no line on: only a host's, a file's or a local on, or a project [factory], does; then
+  // the app's limits apply. The app has neither on nor wip.
+  const limits: DockSettings = { factory: { maxUsd: 2, maxTurns: 3 } }
+  expect(effective({}, null, undefined, limits).factory).toBeUndefined()
+  expect(effective({}, {}, {}, limits).factory).toBeUndefined()
+  expect(effective({ factory: { on: true } }, null, undefined, limits).factory).toEqual({
+    on: true,
+    maxUsd: 2,
+    maxTurns: 3,
+  })
+  expect(effective({}, null, { factory: { maxTurns: 9 } }, limits).factory).toEqual({ maxUsd: 2, maxTurns: 9 })
+  expect(effective({}, { factory: { on: true } }, undefined, limits).factory).toEqual({
+    on: true,
+    maxUsd: 2,
+    maxTurns: 3,
+  })
+  for (const k of ['on', 'wip'])
+    expect(() => parse(dockSettings, { factory: { [k]: 1 } }, 'dock')).toThrow(`unknown setting dock.factory.${k}`)
+})
+
+test("settings.dock: the client's app layer, kept apart from the host's, under it in every project", async () => {
+  const h = await hostd()
+  const project = await h.call<Project>('project.add', { path: await repo() })
+  await h.call('settings.dock', { dock: { branchPrefix: 'app/', factory: { maxTurns: 7 } } })
+  await h.call('settings.setLocal', { project: project.id, patch: { factory: { retries: 1 } } })
+  const v = await h.call<SettingsView>('settings.get', { project: project.id })
+  expect(v).toMatchObject({
+    app: { branchPrefix: 'app/' },
+    host: {},
+    effective: { branchPrefix: 'app/', factory: { maxTurns: 7, retries: 1 } },
+    from: { branchPrefix: 'app', 'factory.maxTurns': 'app', 'factory.retries': 'local' },
+  })
+  await h.call('settings.setHost', { patch: { branchPrefix: 'me/' } })
+  const w = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree', name: 'a' })
+  expect(w.branch).toBe('me/a')
+  await expect(h.call('settings.dock', { dock: { factory: { wip: 1 } } })).rejects.toThrow('dock.factory.wip')
 })
 
 test("layersFrom: the layer of each effective factory and roles value; the host wip is no project's", () => {

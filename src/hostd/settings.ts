@@ -25,7 +25,9 @@ import {
   AGENTS,
   TRACKER_SECRETS,
   type AgentKind,
+  type DockSettings,
   type EffectiveSettings,
+  type FactorySettings,
   type HostSettings,
   type Notifications,
   type Params,
@@ -286,23 +288,27 @@ export const STYLE_TEXT: Record<Style, string> = {
   none: '',
 }
 
-// The host's factory reaches every project but its wip (the host's shared places, factory-line.ts tick); the line runs
-// where factory.on says so, else where the project's own layers have a [factory]. No factory in the result: no line.
+// The app's and the host's factory reach every project, the host's but its wip (the host's shared places, factory-line.ts
+// tick); the line runs where factory.on says so, else where the project's own layers have a [factory]. No factory in the
+// result: no line.
 const hostFactory = (host: HostSettings) => {
   const { wip: _, ...hf } = host.factory ?? {}
   return hf
 }
+// Layers in order: default < app < host < project (the gated file) < local.
 export const effective = (
   host: HostSettings,
   project?: ProjectSettings | null,
   local?: ProjectSettings,
+  app: DockSettings = {},
 ): EffectiveSettings => {
   const { factory: _, ...h } = host
+  const { factory: appFactory, ...a } = app
   const { factory: own, ...e } = merge<EffectiveSettings>(
-    merge<EffectiveSettings>({ branchPrefix: 'duckdock/', ...h }, project ?? {}),
+    merge<EffectiveSettings>(merge<EffectiveSettings>({ branchPrefix: 'duckdock/', ...a }, h), project ?? {}),
     local ?? {},
   )
-  const f = merge(hostFactory(host), own ?? {})
+  const f = merge(merge<FactorySettings>(appFactory ?? {}, hostFactory(host)), own ?? {})
   return (f.on ?? !!own) ? { ...e, factory: f } : e
 }
 
@@ -311,22 +317,27 @@ export const fileLayer = (s: ProjectSettings | null | undefined) =>
   s?.factory || s?.roles ? { ...(s.factory && { factory: s.factory }), ...(s.roles && { roles: s.roles }) } : undefined
 
 // SettingsView.from: the layers in effective's order, each path's last setter wins.
-export const layersFrom = (host: HostSettings, project?: ProjectSettings | null, local?: ProjectSettings) => {
+type Sourced = Pick<ProjectSettings, 'factory' | 'roles' | 'branchPrefix' | 'autoArchiveOnMerge'>
+export const layersFrom = (
+  host: HostSettings,
+  project?: ProjectSettings | null,
+  local?: ProjectSettings,
+  app: DockSettings = {},
+) => {
   const from: Record<string, SettingsLayer> = {}
   const walk = (v: unknown, at: string, l: SettingsLayer) => {
     if (v === undefined) return
     from[at] = l
     if (isObj(v)) for (const [k, x] of Object.entries(v)) walk(x, `${at}.${k}`, l)
   }
-  const layers: [SettingsLayer, Pick<ProjectSettings, 'factory' | 'roles'> | null | undefined][] = [
-    ['host', { factory: hostFactory(host), roles: host.roles }],
+  const layers: [SettingsLayer, Sourced | null | undefined][] = [
+    ['app', app],
+    ['host', { ...host, factory: hostFactory(host) }],
     ['file', project],
     ['local', local],
   ]
-  for (const [l, s] of layers) {
-    walk(s?.factory, 'factory', l)
-    walk(s?.roles, 'roles', l)
-  }
+  for (const [l, s] of layers)
+    for (const k of ['factory', 'roles', 'branchPrefix', 'autoArchiveOnMerge'] as const) walk(s?.[k], k, l)
   delete from.factory
   delete from.roles
   return from
@@ -448,7 +459,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     gone.set(scope, `dropped from saved settings: ${dropped.join('; ')}`)
     console.warn(`duckdock hostd: ${gone.get(scope)}`)
   }
-  const host = () => db.settings('host')
+  const host = () => db.settings('host'),
+    app = () => db.settings('dock')
   const project = (id: ProjectId) => {
     const p = db.project(id)
     if (!p) throw new Error(`no project ${id}`)
@@ -523,6 +535,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       [file.warning, badPrefix, gone.get('host'), gone.get(`local:${projectId}`)].filter(Boolean).join('; ')
       || undefined
     return {
+      app: app(),
       host: host(),
       local: db.settings(`local:${projectId}`),
       file,
@@ -557,7 +570,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   ) {
     const l = strict(projectId)
     const ag = l.host.agents?.[a] ?? {},
-      eff = effective(l.host, l.gated, l.local)
+      eff = effective(l.host, l.gated, l.local, l.app)
     const used: Record<string, string> = {}
     return {
       env: secrets.resolve({ ...l.host.env, ...ag.env, ...l.gated?.env, ...l.local.env, ...s.env }, used),
@@ -579,7 +592,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T => redactStored(v, secrets.values(), extra)
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
-    return effective(l.host, l.gated, l.local)
+    return effective(l.host, l.gated, l.local, l.app)
   }
 
   return {
@@ -596,19 +609,28 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {
         const warning = gone.get('host')
-        return { host: host(), effective: effective(host()), source: null, ...(warning && { warning }) }
+        const [a, h] = [app(), host()]
+        return {
+          app: a,
+          host: h,
+          effective: effective(h, null, undefined, a),
+          source: null,
+          from: layersFrom(h, null, undefined, a),
+          ...(warning && { warning }),
+        }
       }
       const l = layers(p.project)
       return {
+        app: l.app,
         host: l.host,
         local: l.local,
-        effective: effective(l.host, l.gated, l.local),
+        effective: effective(l.host, l.gated, l.local, l.app),
         source: l.file.source,
         trust: l.trust,
         ...(l.file.text !== undefined && { fileText: l.file.text }),
         ...(l.file.error && { error: l.file.error }),
         ...(fileLayer(l.file.settings) && { file: fileLayer(l.file.settings) }),
-        from: layersFrom(l.host, l.gated, l.local),
+        from: layersFrom(l.host, l.gated, l.local, l.app),
         ...(l.warning && { warning: l.warning }),
       }
     },
@@ -616,6 +638,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const v = checkHost(merge(host(), p.patch))
       db.setSettings('host', v)
       return v
+    },
+    // The client's whole dock.json; parsed at the RPC's door (params-schema.ts).
+    setDock(p: Params<'settings.dock'>) {
+      db.setSettings('dock', p.dock)
+      return {}
     },
     setLocal(p: Params<'settings.setLocal'>) {
       const v = checkProject(merge(db.settings(`local:${project(p.project).id}`), p.patch), 'local')

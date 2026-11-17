@@ -395,6 +395,17 @@ export const syncedTrackers = table({
   repos,
 })
 export type SyncedTrackers = z.infer<typeof syncedTrackers>
+// The app layer: the client's dock.json (client/prefs.ts), the same on every host (settings.dock), under each host's own
+// layer (hostd/settings.ts effective). Its factory holds limits, classes, roles' and gates' picks: no on (a line is turned
+// on per repository or per host, the human's 2026-11-17) and no wip (the host's shared places), both refused here. Kept
+// apart from HostSettings, as SyncedTrackers.
+export const dockSettings = table({
+  factory: factorySettings.omit({ on: true, wip: true }),
+  roles,
+  branchPrefix,
+  autoArchiveOnMerge: bool,
+})
+export type DockSettings = z.infer<typeof dockSettings>
 
 // The client's own trackers.json (client/prefs.ts): the tokens, the repos' maps, the agents' mode (tickets-shared.ts).
 const agentsMode = oneOf(AGENTS_MODES)

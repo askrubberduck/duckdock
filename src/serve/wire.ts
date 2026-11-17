@@ -104,6 +104,9 @@ export type ToServe =
   // Writes client/prefs.ts's file, which the TUI shares. ifAbsent (seeding): only if it has no loadout yet;
   // otherwise the file's loadout is sent back. Result {written}.
   | { id: number; op: 'loadout.set'; loadout: Slot[]; ifAbsent?: boolean }
+  // A merge patch into dock.json (client/prefs.ts), the app layer: checked whole once merged, then sent to every
+  // connected host (settings.dock). Result {dock, failed}: the layer saved, the hosts whose push failed. Never REMOTE_OPS.
+  | { id: number; op: 'dock.set'; patch: unknown }
   // trackers.json (tickets.ts), on serve's machine. get and set answer a TrackersView: no secret leaves serve.
   // test: {user} the saved credentials sign in as.
   | { id: number; op: 'trackers.get' }

@@ -3,7 +3,7 @@ import { createRoot } from '@opentui/react'
 import { Component, type ReactNode } from 'react'
 
 import { endLogins } from '../client/hostlogin.ts'
-import { readTrackers, watchLoadout, TRACKERS, lastFile } from '../client/prefs.ts'
+import { DOCK, readDock, readTrackers, watchLoadout, TRACKERS, lastFile } from '../client/prefs.ts'
 import { openState } from '../client/state.ts'
 import { changed, subscribe, connect, notify, flushSeen } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
@@ -41,14 +41,18 @@ let client: Client, tickets: Tickets
 if (process.env.DUCKDOCK_MOCK) {
   const mock = await import('../client/mock.ts')
   mock.mockLimits.speed = Number(process.env.DUCKDOCK_MOCK_SPEED) || 1
-  ;[client, tickets] = [mock.createMockClient(), mock.mockTickets()]
+  ;[client, tickets] = [mock.createMockClient(() => readDock()), mock.mockTickets()]
 } else {
   client = (await import('../client/conn.ts')).createClient(
     ['local', ...(await import('../client/hosts.ts')).readHosts()],
     { read: () => readTrackers() },
+    undefined,
+    undefined,
+    () => readDock(),
   )
   tickets = createTickets(() => readTrackers())
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS) // as serve: the hosts follow trackers.json
+  watchLoadout(() => void client.dockChanged?.(), DOCK) // and dock.json
 }
 const rpc = client.call.bind(client)
 client.call = ((host, m, p) => {

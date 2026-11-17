@@ -80,7 +80,7 @@ const picker = (pops: Pop[], calls: unknown[][], project: typeof p1 | 'host', id
   }
 }
 
-test("a gate: Off and TypeSafe over claude's models; project off writes false (over the host's), host off removes it", async () => {
+test("a gate: Off and TypeSafe over claude's models; off writes false on the host and in a project, over the layers under it", async () => {
   for (const a of AGENTS) for (const k of [`box/${a}/p1`, `box/${a}/`]) listings.set(k, { models: [], until: Infinity })
   const pops: Pop[] = [],
     calls: unknown[][] = []
@@ -98,7 +98,7 @@ test("a gate: Off and TypeSafe over claude's models; project off writes false (o
     { project: p1, patch: { factory: { decide: { model: false } } } },
   ])
   await picker(pops, calls, 'host', 'key/decide.model/', 'h')()[0]!.run!()
-  expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { decide: { model: null } } } }])
+  expect(calls.at(-1)).toEqual(['box', 'settings.setHost', { patch: { factory: { decide: { model: false } } } }])
   await picker(pops, calls, p1, 'key/watch.model/', 'p')()[1]!.run!()
   expect(calls.at(-1)).toEqual([
     'box',

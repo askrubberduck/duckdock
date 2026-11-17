@@ -103,6 +103,7 @@ export const patchAt = (path: string, v: unknown) => ({
 // A row: each layer's own value (undefined: unset there), the effective one and its layer. struck: the file sets it, but
 // it does not apply (not trusted, or a local value wins).
 export interface FacRow {
+  app: unknown
   host: unknown
   file: unknown
   local: unknown
@@ -110,10 +111,12 @@ export interface FacRow {
   from: From
   struck: boolean
 }
-export function rowOf(v: Pick<SettingsView, 'host' | 'local' | 'file' | 'from' | 'effective'>, k: FacKey): FacRow {
+type View = Pick<SettingsView, 'app' | 'host' | 'local' | 'file' | 'from' | 'effective'>
+export function rowOf(v: View, k: FacKey): FacRow {
   const host = at(v.host.factory, k.path)
   if (k.scope === 'host')
     return {
+      app: undefined,
       host,
       file: undefined,
       local: undefined,
@@ -121,35 +124,30 @@ export function rowOf(v: Pick<SettingsView, 'host' | 'local' | 'file' | 'from' |
       from: host === undefined ? 'default' : 'host',
       struck: false,
     }
-  const file = at(v.file?.factory, k.path),
+  const app = at(v.app?.factory, k.path),
+    file = at(v.file?.factory, k.path),
     local = at(v.local?.factory, k.path)
   const from: From = v.from?.[`factory.${k.path}`] ?? 'default'
-  const eff =
-    k.path === 'on'
-      ? !!v.effective.factory
-      : from === 'local'
-        ? local
-        : from === 'file'
-          ? file
-          : from === 'host'
-            ? host
-            : k.def
-  return { host, file, local, eff, from, struck: file !== undefined && from !== 'file' }
+  const eff = k.path === 'on' ? !!v.effective.factory : from === 'default' ? k.def : { app, host, file, local }[from]
+  return { app, host, file, local, eff, from, struck: file !== undefined && from !== 'file' }
 }
-// The host column's shown value: its own, else the default.
-export const hostShown = (r: FacRow, k: FacKey) => r.host ?? (k.path === 'on' ? false : k.def)
+// The default's value of a key: on's is off.
+const def = (k: FacKey) => (k.path === 'on' ? false : k.def)
+// The app column's shown value: its own, else the default; the host column's: its own, else the app's.
+export const appShown = (r: FacRow, k: FacKey) => r.app ?? def(k)
+export const hostShown = (r: FacRow, k: FacKey) => r.host ?? appShown(r, k)
 // An agent or gate key's config in a layer (the host's column, else the project's effective one); null: none (off).
-export function configIn(v: Parameters<typeof rowOf>[0], k: FacKey, onHost: boolean): AgentConfig | null {
+export function configIn(v: View, k: FacKey, onHost: boolean): AgentConfig | null {
   const r = rowOf(v, k),
     x = onHost ? hostShown(r, k) : r.eff
   return x && typeof x === 'object' ? (x as AgentConfig) : null
 }
 // An agent or gate key set in a layer, whole (settings.ts merge: a config replaces); null unsets it there. A gate's
-// off: null on the host (nothing under it), false in a project (over the host's).
-export const configPatch = (k: FacKey, onHost: boolean, c: AgentConfig | GateConfig | null) =>
-  patchAt(k.path, c ?? (k.kind === 'gate' && !onHost ? false : null))
+// off: null in the bottom layer (app: nothing under it), else false, so a lower layer's gate stays off (↺ writes null itself).
+export const configPatch = (k: FacKey, bottom: boolean, c: AgentConfig | GateConfig | null) =>
+  patchAt(k.path, c ?? (k.kind === 'gate' && !bottom ? false : null))
 // The layer's builder effort its model, listed by models, lacks; '' none. models is asked only with an effort set.
-export function effortOff(v: Parameters<typeof rowOf>[0], onHost: boolean, models: (agent: AgentKind) => ModelInfo[]) {
+export function effortOff(v: View, onHost: boolean, models: (agent: AgentKind) => ModelInfo[]) {
   const c = configIn(v, BUILDER_KEY, onHost)
   return c?.effort && effortLost(models(c.agent), c.model ?? '', c.effort) ? c.effort : ''
 }
@@ -171,15 +169,15 @@ export function valueOf(k: FacKey, s: string): unknown {
 }
 export const shown = (x: unknown) => (x === undefined ? '' : typeof x === 'boolean' ? (x ? 'on' : 'off') : String(x))
 
-// The reviewer pool: one value per layer, a project's replaces the host's whole.
-export function poolOf(v: Pick<SettingsView, 'host' | 'local' | 'file' | 'from'>) {
-  const host = v.host.factory?.reviewers?.pool,
+// The reviewer pool: one value per layer, a later one replaces an earlier one's whole.
+export function poolOf(v: Pick<SettingsView, 'app' | 'host' | 'local' | 'file' | 'from'>) {
+  const app = v.app?.factory?.reviewers?.pool,
+    host = v.host.factory?.reviewers?.pool,
     file = v.file?.factory?.reviewers?.pool,
     local = v.local?.factory?.reviewers?.pool
-  const from: From = v.from?.['factory.reviewers.pool'] ?? (host ? 'host' : 'default')
-  const list: ReviewerEntry[] =
-    (from === 'local' ? local : from === 'file' ? file : from === 'host' ? host : undefined) ?? FACTORY_REVIEWERS
-  return { host, file, local, list, from }
+  const from: From = v.from?.['factory.reviewers.pool'] ?? 'default'
+  const list: ReviewerEntry[] = (from === 'default' ? undefined : { app, host, file, local }[from]) ?? FACTORY_REVIEWERS
+  return { app, host, file, local, list, from }
 }
 export const poolPatch = (list: ReviewerEntry[] | null) => ({ factory: { reviewers: { pool: list } } })
 export const moved = <T>(xs: T[], i: number, by: -1 | 1) => {
@@ -191,14 +189,13 @@ export const moved = <T>(xs: T[], i: number, by: -1 | 1) => {
 }
 
 type Role = NonNullable<HostSettings['roles']>[string]
-// Roles by name over every layer; a project role merges over the host's of the same name.
-export function rolesOf(v: Pick<SettingsView, 'host' | 'local' | 'file' | 'from' | 'effective'>) {
+// Roles by name over every layer; a later layer's role merges over an earlier one's of the same name.
+export function rolesOf(v: View) {
   const layer = (s: Pick<ProjectSettings, 'roles'> | undefined) => s?.roles ?? {}
-  const names = [
-    ...new Set([...Object.keys(layer(v.host)), ...Object.keys(layer(v.file)), ...Object.keys(layer(v.local))]),
-  ]
+  const names = [...new Set([v.app, v.host, v.file, v.local].flatMap((s) => Object.keys(layer(s))))]
   return names.map((name) => ({
     name,
+    app: layer(v.app)[name] as Role | undefined,
     host: layer(v.host)[name] as Role | undefined,
     file: layer(v.file)[name] as Role | undefined,
     local: layer(v.local)[name] as Role | undefined,

@@ -2,7 +2,7 @@ import { t } from '../i18n/index.ts'
 // Client over `duckdock serve` (wire.ts), for the web UI and tests. Browser-safe: global WebSocket only.
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
 // meanwhile its store reads again (store.ts).
-import { HostError, type Method, type Params, type Result } from '../protocol.ts'
+import { type DockSettings, HostError, type Method, type Params, type Result } from '../protocol.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
@@ -266,6 +266,9 @@ export function createWsClient(
     setLinks(links: Links): Promise<unknown> {
       return rpc({ op: 'links.set', ...links })
     },
+    // A merge patch into serve's dock.json (the app layer); answers once the connected hosts have it.
+    setDock: (patch: unknown): Promise<{ dock: DockSettings; failed: { host: string; error: string }[] }> =>
+      rpc({ op: 'dock.set', patch }),
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: 'loadout.set', loadout, ifAbsent })
     },

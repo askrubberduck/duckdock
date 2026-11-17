@@ -10,6 +10,7 @@ import { redact } from '../hostd/redact.ts'
 import { lifetime } from '../lifetime.ts'
 import {
   ALIVE,
+  type DockSettings,
   HostError,
   type HostInfo,
   isKind,
@@ -150,8 +151,28 @@ export function verdict(version: string, self = VERSION): 'ok' | 'restart' | 'ne
 // tracker.ask's answer is kept by its id
 export const connLimits = { initMs: 30_000, retryMs: 1000, onceMs: 60_000, askMs: 600_000 }
 
+// One run at a time; asked for meanwhile, one more runs after it: the last run sees the latest state.
+const latest = (run: () => Promise<void>) => {
+  let running: Promise<void> | null = null,
+    again = false
+  return (): Promise<void> => {
+    if (running) return ((again = true), running)
+    return (running = (async () => {
+      try {
+        do {
+          again = false
+          await run()
+        } while (again)
+      } finally {
+        running = null
+      }
+    })())
+  }
+}
+
 // trackers: the client's trackers.json (prefs.ts readTrackers), read at each use, for the hosts' agents (tickets.ts
-// AgentsMode); without it, hosts are left as they are. fetch: tests'. log: where serve --remote traces the link to each
+// AgentsMode); without it, hosts are left as they are. dock: the client's dock.json (prefs.ts readDock), the app layer
+// every host gets (settings.dock), undefined when unreadable (none sent then); without it, none is sent. fetch: tests'. log: where serve --remote traces the link to each
 // hostd (its phone once showed removed chats and no new events until it restarted; cause not found yet). via: the
 // hub's hosts (Via).
 export function createClient(
@@ -159,6 +180,7 @@ export function createClient(
   trackers?: { read: () => Trackers; fetch?: typeof fetch },
   log?: (s: string) => void,
   via?: Via,
+  dock?: () => DockSettings | undefined,
 ): Client {
   const listeners = new Set<(u: ClientUpdate) => void>()
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
@@ -324,21 +346,7 @@ export function createClient(
     // A hub (hub.ts) gets the tokens whatever the mode, short of off: it serves its members' agents. Through via (the
     // hub's own connections) only the offer: the member's secrets and synced trackers stay its client's to set. A
     // member (host.info's member) gets neither from a client: its hub serves its agents, the client only offers.
-    let syncing: Promise<void> | null = null,
-      again = false
-    const syncTrackers = (): Promise<void> => {
-      if (syncing) return ((again = true), syncing)
-      return (syncing = (async () => {
-        try {
-          do {
-            again = false
-            await syncOnce()
-          } while (again)
-        } finally {
-          syncing = null
-        }
-      })())
-    }
+    const syncTrackers = latest(() => syncOnce())
     const syncOnce = async () => {
       const c = trackers!.read(),
         mode = state.hub?.length && c.agents !== 'off' ? 'sync' : (c.agents ?? 'relay'),
@@ -394,6 +402,18 @@ export function createClient(
       })
       await rpc('tracker.answer', { id: a.id, ...r }).catch(() => {})
     }
+
+    // The app layer, whole, on each connect and change. dockError: the last push's failure, none when it went through.
+    let dockError: string | undefined
+    const syncDock = latest(async () => {
+      const d = dock!()
+      if (!d) return void log?.(`${name}: dock.json unreadable: app settings not sent`) // an unparseable file wipes nothing
+      dockError = await rpc('settings.dock', { dock: d }).then(
+        () => undefined,
+        (e: unknown) => String((e as Error)?.message ?? e),
+      )
+      if (dockError) log?.(`${name}: app settings not synced: ${dockError}`)
+    })
 
     const onClose = () => {
       log?.(
@@ -530,6 +550,7 @@ export function createClient(
         said = ''
         upAt = Date.now()
         log?.(`${name}: connected to hostd ${info!.version}, ${state.sessions.length} chats`)
+        if (dock) void syncDock() // sent first: a settings.get after the emit finds the app layer
         emit({ type: 'hosts' })
         ups.forEach((f) => f())
         if (trackers) void syncTrackers()
@@ -573,6 +594,8 @@ export function createClient(
         })
       },
       trackersChanged: () => (trackers && state.connected ? syncTrackers() : Promise.resolve()),
+      // The push's failure, if any; a host not connected gets it on connect.
+      dockChanged: async () => (dock && state.connected ? (await syncDock(), dockError) : undefined),
       // Asked for (Reconnect now): the pending retry runs at once, its backoff starts over, and a failure is noticed again.
       retryNow() {
         if (!waiting || removed) return
@@ -626,6 +649,11 @@ export function createClient(
     async trackersChanged() {
       tickets?.clear()
       await Promise.all(hosts.map((h) => h.trackersChanged()))
+    },
+    // dock.json changed (serve's dock.set, the TUI's watch): connected hosts follow at once, the others on connect.
+    async dockChanged() {
+      const errors = await Promise.all(hosts.map((h) => h.dockChanged()))
+      return hosts.flatMap((h, i) => (errors[i] ? [{ host: h.state.name, error: errors[i] }] : []))
     },
     async addHost(name) {
       const had = hosts.find((x) => x.state.name === name)

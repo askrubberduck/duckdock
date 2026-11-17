@@ -1,11 +1,13 @@
 /** @jsxImportSource react */
-// Settings › a host › Factory: each factory key a row (FACTORY_KEYS) with the host's value, the picked project's and the
+// Settings › Factory: each factory key a row (FACTORY_KEYS) with the edited layer's value, the picked project's and the
 // layer the effective one comes from (settings.get's from); then the reviewer pool and the roles. Every edit writes one
-// merge patch at once: the project column to the local layer (settings.setLocal), the host column to the host's; ↺ writes
-// null. A value the trusted project file sets is the file's to change. "host only" drops the project column.
+// merge patch at once: the project column to the local layer (settings.setLocal), the top column to the host's, or with
+// app (All hosts) to the app layer (serve's dock.json, every host's); ↺ writes null. A value the trusted project file sets
+// is the file's to change. "host only" drops the project column; the app layer has none, nor on or the host's wip.
 import { useState, useSyncExternalStore } from 'react'
 
 import {
+  appShown,
   configPatch,
   effortOff,
   FACTORY_GROUPS,
@@ -33,6 +35,7 @@ import {
   FACTORY_REVIEWERS,
   type AgentConfig,
   type AgentKind,
+  type DockSettings,
   type GateConfig,
   type ProjectId,
   type ReviewerEntry,
@@ -43,9 +46,9 @@ import { navProjects } from './prefs.ts'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
-type Layer = 'host' | 'local'
+type Layer = 'app' | 'host' | 'local'
 
-const chip = (f: From, struck = false) => (
+export const chip = (f: From, struck = false) => (
   <span
     key={`${f}${struck}`}
     className={`src ${f}${struck ? ' struck' : ''}`}
@@ -56,18 +59,36 @@ const chip = (f: From, struck = false) => (
 )
 const rowId = (k: FacKey) => (k.scope ? `${k.path}@${k.scope}` : k.path)
 
-// init: the project picked when the page opens (a project page's Factory button, the Factory screen's set-up).
-export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>; h: HostState; init?: string }) {
+// init: the project picked when the page opens (a project page's Factory button, the Factory screen's set-up). app: writes
+// a patch to the app layer, which the top column then edits (h: the host read for the effective values).
+export function FactoryPage({
+  client,
+  h,
+  init,
+  app,
+}: {
+  client: Pick<Client, 'call'>
+  h: HostState
+  init?: string
+  app?: (patch: unknown) => Promise<DockSettings>
+}) {
   useSyncExternalStore(subscribe, getVersion) // the model listings the effort cells read
   const host = h.name,
     projects = navProjects(h)
-  const [pid, setPid] = useState<ProjectId | ''>(() => projects.find((p) => p.id === init)?.id ?? projects[0]?.id ?? '')
+  const [picked, setPid] = useState<ProjectId | ''>(
+    () => projects.find((p) => p.id === init)?.id ?? projects[0]?.id ?? '',
+  )
+  const pid = app ? '' : picked,
+    top: Layer = app ? 'app' : 'host'
   const proj = projects.find((p) => p.id === pid)
-  const [v, err, reload] = useLoad(
+  const [got, err, reload] = useLoad(
     () => remember(`${host}/factory/${pid}`, client.call(host, 'settings.get', pid ? { project: pid } : {})),
     [host, pid, h.connected, proj?.trustColor],
     [host, pid],
   )
+  // The app layer as last saved here (dock.set's), over the host's copy: a host the push missed still has the old one.
+  const [saved, setSaved] = useState<DockSettings>()
+  const v = got && saved ? { ...got, app: saved } : got
   const [list, , reloadList] = useLoad(
     () => remember(`${host}/factory.list`, client.call(host, 'factory.list', {})),
     [host, h.connected],
@@ -86,11 +107,13 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
       const p: Promise<unknown> =
         layer === 'local' && pid
           ? client.call(host, 'settings.setLocal', { project: pid, patch })
-          : client.call(host, 'settings.setHost', { patch })
+          : layer === 'app' && app
+            ? app(patch).then(setSaved)
+            : client.call(host, 'settings.setHost', { patch })
       return p.then(reload)
     })
   }
-  const edited: Layer = pid ? 'local' : 'host'
+  const edited: Layer = pid ? 'local' : top
   const providers = list?.providers ?? []
   // One agent pick, as the chat's (ModelMenu): agents limits it (a role's, claude's alone).
   const menu = (c: AgentConfig, set: (c: AgentConfig) => void, note: string, agents?: readonly AgentKind[]) => (
@@ -134,7 +157,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
   // One key's editor in a layer: own is that layer's value (undefined: unset), inh what shows through it.
   const editor = (k: FacKey, layer: Layer, own: unknown, inh: unknown) => {
     const set = (x: unknown) => void write(layer, patchAt(k.path, x))
-    const aria = `${k.path} · ${t(layer === 'host' ? 'factorySettings.from.host' : 'factorySettings.project')}`
+    const aria = `${k.path} · ${t(layer === 'local' ? 'factorySettings.project' : `factorySettings.from.${layer}`)}`
     if (k.kind === 'bool')
       return (
         <>
@@ -147,7 +170,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
         </>
       )
     if (k.kind === 'agent' || k.kind === 'gate') {
-      const patch = (c: AgentConfig | GateConfig | null) => void write(layer, configPatch(k, layer === 'host', c))
+      const patch = (c: AgentConfig | GateConfig | null) => void write(layer, configPatch(k, layer === 'app', c))
       return (
         <>
           {k.kind === 'gate'
@@ -195,7 +218,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
 
   const keyRow = (k: FacKey) => {
     const r = rowOf(v!, k)
-    const from: From = pid ? r.from : r.host === undefined ? 'default' : 'host'
+    const from = r.from
     const fromFile = pid && r.from === 'file'
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'builder' && effortOff(v!, !pid, listed)
@@ -214,14 +237,14 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
         <td>
           {k.scope !== 'project' && (
             <>
-              {editor(k, 'host', r.host, hostShown(r, k))}
-              {r.host !== undefined && (
+              {editor(k, top, r[top], top === 'app' ? appShown(r, k) : hostShown(r, k))}
+              {r[top] !== undefined && (
                 <button
                   type="button"
                   className="ghost sm"
                   title={t('factorySettings.clearHost')}
                   aria-label={t('factorySettings.clearHost')}
-                  onClick={() => void write('host', patchAt(k.path, null))}
+                  onClick={() => void write(top, patchAt(k.path, null))}
                 >
                   ↺
                 </button>
@@ -277,7 +300,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
     <thead>
       <tr>
         <th>{t('factorySettings.col.key')}</th>
-        <th>{t('factorySettings.col.host', { host })}</th>
+        <th>{app ? t('settings.allHosts') : t('factorySettings.col.host', { host })}</th>
         {pid && <th>{t('factorySettings.col.project', { project: proj?.name ?? pid })}</th>}
         <th>{t('factorySettings.col.from')}</th>
         <th />
@@ -287,7 +310,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
 
   // The reviewer pool: one list per layer; a change writes the whole list to the edited layer.
   const pool = v && poolOf(v)
-  const poolFrom: From = pid ? (pool?.from ?? 'default') : pool?.host ? 'host' : 'default'
+  const poolFrom: From = pool?.from ?? 'default'
   const setPool = (xs: ReviewerEntry[]) => void write(edited, poolPatch(xs))
   const resumeBtn = (key: string) => (
     <button
@@ -369,8 +392,8 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
   const roles = v ? rolesOf(v) : []
   const roleCell = (r: (typeof roles)[number], layer: Layer) => {
     const own = r[layer],
-      inh = layer === 'local' ? (r.file ?? r.host) : undefined
-    if (layer === 'host' && !own) return <span className="dim">—</span>
+      inh = layer === 'local' ? (r.file ?? r.host ?? r.app) : undefined
+    if (layer !== 'local' && !own) return <span className="dim">—</span>
     if (layer === 'local' && !own && r.from === 'file')
       return (
         <span className="fileval">
@@ -386,7 +409,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
     // the role's config whole (a project's over another layer's keeps that one's brief)
     const pick = ({ agent: _, ...c }: AgentConfig) =>
       void write(layer, rolePatch(r.name, { brief: base?.brief ?? '', model: null, effort: null, fast: null, ...c }))
-    const lay = t(layer === 'host' ? 'factorySettings.from.host' : 'factorySettings.project')
+    const lay = t(layer === 'local' ? 'factorySettings.project' : `factorySettings.from.${layer}`)
     return (
       <span className="role-cell">
         {menu(base ?? { agent: 'claude' }, pick, `${r.name} · ${t('factorySettings.role.model')} · ${lay}`, ['claude'])}
@@ -415,28 +438,30 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
   return (
     <>
       <div className="row-actions fac-pick">
-        <b>{t('factorySettings.project')}</b>
-        <select
-          name="factory-project"
-          aria-label={t('factorySettings.project')}
-          value={pid}
-          onChange={(e) => (setBad(''), setPid(projects.find((p) => p.id === e.target.value)?.id ?? ''))}
-        >
-          {projects.map((p) => (
-            <option
-              key={p.id}
-              value={p.id}
-            >
-              {p.name}
-            </option>
-          ))}
-          <option value="">{t('factorySettings.hostOnly')}</option>
-        </select>
+        {!app && <b>{t('factorySettings.project')}</b>}
+        {!app && (
+          <select
+            name="factory-project"
+            aria-label={t('factorySettings.project')}
+            value={pid}
+            onChange={(e) => (setBad(''), setPid(projects.find((p) => p.id === e.target.value)?.id ?? ''))}
+          >
+            {projects.map((p) => (
+              <option
+                key={p.id}
+                value={p.id}
+              >
+                {p.name}
+              </option>
+            ))}
+            <option value="">{t('factorySettings.hostOnly')}</option>
+          </select>
+        )}
         <span className="grow" />
         <Mark s={s} />
       </div>
       <div className="fac-legend dim small">
-        {(['default', 'host', 'file', 'local'] as const).map((f) => chip(f))}
+        {(['default', 'app', 'host', 'file', 'local'] as const).map((f) => chip(f))}
         {pid && <span>{t('factorySettings.legend')}</span>}
       </div>
       {!h.connected && <div className="banner warn">{t('factorySettings.offline', { host })}</div>}
@@ -457,7 +482,14 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
           >
             <table className={`fac-table${pid ? '' : ' host-only'}`}>
               {head}
-              <tbody>{FACTORY_KEYS.filter((k) => k.group === g && (pid || k.scope !== 'project')).map(keyRow)}</tbody>
+              <tbody>
+                {FACTORY_KEYS.filter(
+                  (k) =>
+                    k.group === g
+                    && (pid || k.scope !== 'project')
+                    && !(app && (k.scope === 'host' || k.path === 'on')),
+                ).map(keyRow)}
+              </tbody>
             </table>
           </Sec>
         ))}
@@ -486,7 +518,7 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
           {pid && pool.from === 'local' && (
             <small className="dim">
               {t('factorySettings.pool.hostList', {
-                list: (pool.host ?? FACTORY_REVIEWERS).map(configText).join(', '),
+                list: (pool.host ?? pool.app ?? FACTORY_REVIEWERS).map(configText).join(', '),
               })}
             </small>
           )}
@@ -545,26 +577,26 @@ export function FactoryPage({ client, h, init }: { client: Pick<Client, 'call'>;
             {head}
             <tbody>
               {roles
-                .filter((r) => pid || r.host)
+                .filter((r) => pid || r.host || r.app)
                 .map((r) => {
-                  const from: From = pid ? r.from : 'host'
+                  const from = r.from
                   return (
                     <tr
                       key={r.name}
                       data-role={r.name}
                     >
                       <td className="key">{r.name}</td>
-                      <td>{roleCell(r, 'host')}</td>
+                      <td>{roleCell(r, top)}</td>
                       {pid && <td>{roleCell(r, 'local')}</td>}
                       <td>
                         {chip(from)}
                         {pid && r.file && r.from !== 'file' && chip('file', true)}
-                        {pid && r.host && (r.local || r.file) && (
+                        {pid && (r.host || r.app) && (r.local || r.file) && (
                           <span className="ovr">{t('factorySettings.role.merged')}</span>
                         )}
                       </td>
                       <td>
-                        {pid && r.from === 'local' && r.host && (
+                        {pid && r.from === 'local' && (r.host || r.app) && (
                           <button
                             type="button"
                             className="sm"

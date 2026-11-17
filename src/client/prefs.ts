@@ -5,7 +5,7 @@ import { tmpdir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { loadout } from '../client-schema.ts'
-import { isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
+import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
 import { CONFIG } from './hosts.ts'
 import { LABS, type Lab } from './labs.ts'
 import type { LastStore } from './last.ts'
@@ -158,6 +158,30 @@ export function readTrackers(file = TRACKERS, refuse = false, log: (s: string) =
   }
 }
 export const writeTrackers = (c: Trackers, file = TRACKERS) => write(file, JSON.stringify(c, null, 2) + '\n', 0o600)
+
+// The app layer (settings.dock), beside the prefs: what every host gets under its own settings. Read leniently, as
+// trackers.json: a key off dockSettings' shape drops alone, logged once. Missing counts as none set; unparseable is
+// undefined, so nothing is sent (a push of none would wipe every host's), and dock.set (refuse) throws. Two clients with
+// different files overwrite each other on the hosts: one human, the last connect wins.
+export const DOCK = join(dirname(PREFS), 'dock.json')
+export function readDock(file: string | undefined, refuse: true, log?: (s: string) => void): DockSettings
+export function readDock(file?: string, refuse?: boolean, log?: (s: string) => void): DockSettings | undefined
+export function readDock(file = DOCK, refuse = false, log: (s: string) => void = () => {}): DockSettings | undefined {
+  const say = (s: string) => !logged.has(s) && (logged.add(s), log(s))
+  try {
+    const dropped: string[] = []
+    const c = parse(dockSettings, JSON.parse(readFileSync(file, 'utf8')), file, dropped)
+    if (dropped.length) say(`${file}: dropped ${dropped.join('; ')}`)
+    return c
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') return {}
+    const why = `${file}: ${(e as Error)?.message ?? e}`
+    if (refuse) throw new Error(`${why}: fix or remove it before saving app settings`)
+    say(`${why}; not sent to the hosts`)
+    return undefined
+  }
+}
+export const writeDock = (c: DockSettings, file = DOCK) => write(file, JSON.stringify(c, null, 2) + '\n')
 
 // fn on every change of the file, whoever wrote it.
 // ponytail: stat polling (250ms); fs.watch on the dir if that lag ever matters.
