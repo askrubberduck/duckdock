@@ -18,6 +18,7 @@ import { type Slash } from '../hooks/use-slash.ts'
 import { type WsOps } from '../hooks/use-ws-ops.ts'
 import { boardHead, boardOf, filterOf, hhmm, sessionsOf } from '../items/board.ts'
 import { legendLines } from '../items/factory.ts'
+import { newWsSrcs } from '../items/new-ws.ts'
 import { type Pop, type Item, type Cell } from '../items/pop.ts'
 import { width, selAt, windowStart, cut, fit } from '../keys.ts'
 import { laneLines, optionLine } from '../lane.ts'
@@ -116,27 +117,33 @@ export function popupView(m: PopupViewModel) {
                         ? t('tui.trust', { name: findProject(p.host!, p.project!)?.name ?? '' })
                         : p.kind === 'tickets'
                           ? t('tui.ticketsTitle')
-                          : p.kind === 'board'
-                            ? t('tui.boardTitle', { project: findProject(p.host!, p.project!)?.name ?? '' })
-                            : p.kind === 'factory'
-                              ? t('factory.title')
-                              : p.kind === 'facSettings'
-                                ? `${t('factorySettings.open')} · ${p.host}`
-                                : p.kind === 'labs'
-                                  ? t('labs.title')
-                                  : p.kind === 'devices'
-                                    ? t('settings.page.devices')
-                                    : p.kind === 'turns'
-                                      ? t(
-                                          p.how === 'review'
-                                            ? 'review.turn'
-                                            : p.how === 'reset'
-                                              ? 'fork.reset'
-                                              : p.how === 'workspace'
-                                                ? 'fork.workspace'
-                                                : 'fork.tab',
-                                        )
-                                      : t('tui.k.log')
+                          : p.kind === 'newWs'
+                            ? `${t('modal.newWs', { name: findProject(p.host!, p.project!)?.name ?? '' })} · ${newWsSrcs(
+                                findProject(p.host!, p.project!),
+                              )
+                                .map((s) => (s === (p.src ?? 'new') ? `[${t(`modal.src.${s}`)}]` : t(`modal.src.${s}`)))
+                                .join(' ')}`
+                            : p.kind === 'board'
+                              ? t('tui.boardTitle', { project: findProject(p.host!, p.project!)?.name ?? '' })
+                              : p.kind === 'factory'
+                                ? t('factory.title')
+                                : p.kind === 'facSettings'
+                                  ? `${t('factorySettings.open')} · ${p.host}`
+                                  : p.kind === 'labs'
+                                    ? t('labs.title')
+                                    : p.kind === 'devices'
+                                      ? t('settings.page.devices')
+                                      : p.kind === 'turns'
+                                        ? t(
+                                            p.how === 'review'
+                                              ? 'review.turn'
+                                              : p.how === 'reset'
+                                                ? 'fork.reset'
+                                                : p.how === 'workspace'
+                                                  ? 'fork.workspace'
+                                                  : 'fork.tab',
+                                          )
+                                        : t('tui.k.log')
   }
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).
   const trail = (p: Pop | undefined): string =>
@@ -167,13 +174,21 @@ export function popupView(m: PopupViewModel) {
             ? t('tui.helpKeys')
             : pop.kind === 'tickets'
               ? t('tui.ticketKeys')
-              : pop.kind === 'board'
-                ? t('tui.boardKeys')
-                : fac
-                  ? t(pop.legend ? 'factory.legend.keys' : pop.metrics ? 'factory.met.keys' : 'tui.factoryKeys')
-                  : pop.kind === 'facSettings'
-                    ? t('factorySettings.tui.keys')
-                    : t('tui.menuKeys')
+              : pop.kind === 'newWs'
+                ? t(
+                    pop.src === 'ticket'
+                      ? 'tui.newWsTicketKeys'
+                      : pop.src === 'new' || !pop.src
+                        ? 'tui.newWsKeys'
+                        : 'tui.newWsPickKeys',
+                  )
+                : pop.kind === 'board'
+                  ? t('tui.boardKeys')
+                  : fac
+                    ? t(pop.legend ? 'factory.legend.keys' : pop.metrics ? 'factory.met.keys' : 'tui.factoryKeys')
+                    : pop.kind === 'facSettings'
+                      ? t('factorySettings.tui.keys')
+                      : t('tui.menuKeys')
     const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected
     popup = fac ? (
       factoryScreen({
@@ -198,7 +213,13 @@ export function popupView(m: PopupViewModel) {
           items={items}
           idx={selAt(pop, items)}
           height={h - 4 - more}
-          prompt={pop.kind === 'add' ? `${pop.host}:` : '/'}
+          prompt={
+            pop.kind === 'add'
+              ? `${pop.host}:`
+              : pop.kind === 'newWs' && (pop.src ?? 'new') === 'new' && findProject(pop.host!, pop.project!)?.git
+                ? `${t('common.name')}: `
+                : '/'
+          }
           noFilter={board}
           pick={pick}
         />

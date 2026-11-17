@@ -19,11 +19,14 @@ export type ConfigPick = {
   head?: { label: string; checked: boolean; pick: () => Promise<unknown> }[]
   set: (c: AgentConfig) => Promise<unknown>
 }
+export const NEW_WS_SRC = ['new', 'branch', 'pr', 'ticket'] as const
+export type NewWsSrc = (typeof NEW_WS_SRC)[number]
 export type FormPop = { k: 'form'; kind: 'new' | 'import'; values: Record<string, string>; focus: number; ws?: string }
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
 // opens one), board (B: the project's posts; q the post typed), host (H: the machine and its hostd, logins,
-// installs), usage (/usage: context and plan limits), trust (p: the project's trust mode), tickets (T: a new workspace from one), facSettings (the host popup's factory settings),
+// installs), usage (/usage: context and plan limits), trust (p: the project's trust mode), tickets (T: a new workspace from one), newWs (n: a new
+// workspace, as the app's dialog: a new branch, a branch, a PR or a ticket), facSettings (the host popup's factory settings),
 // modelPick (a factory setting's model: pick's agents' listed models on host and project, set writes the one picked).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 export type Pop = { up?: Pop } & (
@@ -52,6 +55,7 @@ export type Pop = { up?: Pop } & (
         | 'views'
         | 'search'
         | 'board'
+        | 'newWs'
       q: string
       idx: number
       sel?: string
@@ -67,6 +71,7 @@ export type Pop = { up?: Pop } & (
       metrics?: true // /factory's m: the numbers over the screen
       bf?: 'you' | 'hidden' // the board's filter (none: all); q is its post typed, reply the post it answers
       reply?: PostId
+      src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is a new branch's name or the filter
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

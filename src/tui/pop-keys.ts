@@ -12,9 +12,10 @@ import { type Running } from './hooks/use-running.ts'
 import { type Scripts } from './hooks/use-scripts.ts'
 import { type Slash } from './hooks/use-slash.ts'
 import { boardOf } from './items/board.ts'
+import { newWsSrcs } from './items/new-ws.ts'
 import { type Pop, type Item } from './items/pop.ts'
 import { latin, CONFIRM_DELAY, ESC_AGAIN, selAt, parentDir, pathParts } from './keys.ts'
-import { run, parentOf, connectedHosts, scrolls } from './nav.ts'
+import { run, parentOf, connectedHosts, findProject, scrolls } from './nav.ts'
 
 type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' | 'pickWs' | 'popRef' | 'setPop'>
   & Pick<Composer, 'compose'>
@@ -114,7 +115,13 @@ export function popKeys(m: PopKeysModel) {
         const idx = Math.max(0, Math.min(items.length - 1, at + dir))
         setPop({ ...pop, idx, sel: items[idx]?.id })
       } else if (pop.kind === 'add' && id === 'return') it ? it.run?.() : listed(pop) && addProject(pop) // a typed path nothing matched
-      else if ((pop.kind === 'add' || pop.kind === 'tickets') && id === 'tab') it?.add?.()
+      else if (pop.kind === 'newWs' && (id === 'tab' || id === 'shift+tab')) {
+        // the next source (a folder project has only the new one), the query cleared
+        const srcs = newWsSrcs(findProject(pop.host!, pop.project!)),
+          i = srcs.indexOf(pop.src ?? 'new') + (id === 'tab' ? 1 : -1)
+        setPop({ ...pop, src: srcs[(i + srcs.length) % srcs.length], q: '', idx: 0, sel: undefined })
+      } else if ((pop.kind === 'add' || pop.kind === 'tickets') && id === 'tab') it?.add?.()
+      else if (pop.kind === 'newWs' && pop.src === 'ticket' && id === 'right') it?.view?.()
       else if ((pop.kind === 'tickets' || pop.kind === 'factory') && id === 'right') it?.view?.()
       else if (pop.kind === 'facSettings' && id === 'tab') {
         const idx = items.findIndex((x, n) => n > at && x.id?.startsWith('group/'))
