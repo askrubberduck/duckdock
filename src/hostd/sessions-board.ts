@@ -16,6 +16,7 @@ import {
   type Session,
   type SessionId,
   settled,
+  taggable,
 } from '../protocol.ts'
 import { keyOf } from '../tickets.ts'
 import { boardYou, createBoardStore } from './board-store.ts'
@@ -84,22 +85,18 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     if (p) settings.view(p)
   }
   // A chat its project's board may tag: live, outside an archived workspace, not a line's chat (the line wakes those).
-  const chatsOf = (project: ProjectId) =>
-    db
-      .list()
-      .filter((s) => s.workspace.projectId === project && !s.workspace.archivedAt && !db.sessionOpts(s.id).factory)
+  const chatsOf = (project: ProjectId) => db.list().filter((s) => taggable(s, project))
   const queued = new Map<SessionId, PostId[]>() // chat -> posts waiting for it to settle
   const sending = new Set<SessionId>() // chat -> a wake's send under way: a second drain waits for it
   const wakes = ttlCache<number>(BOARD_WINDOW_MS) // chat -> agents' wakes in the window its first began
   // Whom a post wakes: its tagged chats and its parent's chat author, less its own author, live in its project.
-  const targets = (p: Post) => {
+  const targets = (p: Post, live = new Set(chatsOf(p.project).map((s) => s.id))) => {
     const parent = p.parent ? store.get(p.parent) : null
     const ids = new Set<SessionId>([
       ...p.tags.flatMap((t) => (t.kind === 'chat' ? [t.ref] : [])),
       ...(parent?.author.kind === 'chat' ? [parent.author.id] : []),
     ])
     if (p.author.kind === 'chat') ids.delete(p.author.id)
-    const live = new Set(chatsOf(p.project).map((s) => s.id))
     return [...ids].filter((id) => live.has(id))
   }
   function wakeFor(p: Post) {
@@ -111,7 +108,8 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   }
   const unread = (s: Session) =>
     store.since(s.workspace.projectId, store.seen(s.id), { notBy: s.id, limit: BOARD_PAGE }).length
-  // The next post the chat gets: not hidden, not by a muted chat; an agent's past the window's cap is dropped.
+  // The next post the chat gets: not hidden; one by a muted chat, or an agent's past the window's cap, is dropped for
+  // good (recorded, so a restart does not queue it again).
   function nextFor(id: SessionId): Post | null {
     for (;;) {
       const ids = queued.get(id) ?? []
@@ -120,12 +118,20 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       if (left.length) queued.set(id, left)
       else queued.delete(id)
       const p = store.get(first)
-      if (!p || p.hidden || (p.author.kind === 'chat' && db.get(p.author.id)?.muted)) continue
-      if (p.author.kind === 'human') return p
-      const n = wakes.get(id) ?? 0
-      if (n < BOARD_WAKES) return (wakes.set(id, n + 1, Date.now() - (wakes.age(id) ?? 0)), p) // the window keeps its start
-      console.warn(`duckdock hostd: board: chat ${id} woken ${n} times in the window; post ${p.id} not sent`)
+      if (!p || p.hidden) continue
+      if (p.author.kind === 'chat' && db.get(p.author.id)?.muted) {
+        store.drop(p.id, id)
+        continue
+      }
+      if (p.author.kind === 'human' || (wakes.get(id) ?? 0) < BOARD_WAKES) return p
+      store.drop(p.id, id)
+      console.warn(`duckdock hostd: board: chat ${id} woken ${BOARD_WAKES} times in the window; post ${p.id} not sent`)
     }
+  }
+  // A wake sent: counted in the chat's window (an agent's; the window keeps its start) and its chain.
+  const counted = (id: SessionId, p: Post) => {
+    if (p.author.kind !== 'human') wakes.set(id, (wakes.get(id) ?? 0) + 1, Date.now() - (wakes.age(id) ?? 0))
+    store.setChain(id, p.depth + 1)
   }
   // One post per wake, once the chat is settled; the next waits for it to settle again (boardSettled).
   async function drain(id: SessionId) {
@@ -134,19 +140,39 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const next = nextFor(id)
     if (!next) return
     sending.add(id)
-    store.setChain(id, next.depth + 1)
     try {
       await mods().api.send({ session: id, text: framed(next, Math.max(0, unread(s) - 1)) })
     } catch (e) {
-      console.warn(`duckdock hostd: board: post ${next.id} not sent to chat ${id}: ${(e as Error)?.message ?? e}`)
+      // Kept first in the chat's queue: it goes once the chat settles again (an agent that would not start, say).
+      queued.set(id, [next.id, ...(queued.get(id) ?? [])])
+      console.warn(`duckdock hostd: board: post ${next.id} not sent to chat ${id} yet: ${(e as Error)?.message ?? e}`)
       return
     } finally {
       sending.delete(id)
     }
+    counted(id, next)
     broadcast('post', store.woke(next.id, id)!)
   }
   // Any way a chat settles (a turn's end, an exit, a failed start, a reclaim): its next queued post goes.
   const boardSettled = (id: SessionId) => void drain(id)
+  // hostd started: the wakes the last one queued (in memory) are queued again from the posts of the last window, each
+  // to the chats it would wake and has not woken; a chat that is settled gets its first now.
+  function boardRedrive() {
+    const since = Date.now() - BOARD_WINDOW_MS,
+      LIMIT = 1000
+    for (const proj of db.projects()) {
+      const ps = store.since(proj.id, since, { limit: LIMIT })
+      if (ps.length === LIMIT) console.warn(`duckdock hostd: board: over ${LIMIT} posts in project ${proj.id}'s window`)
+      const live = new Set(chatsOf(proj.id).map((s) => s.id))
+      for (const p of ps) {
+        if (p.author.kind === 'factory' || p.stopped || p.depth > BOARD_DEPTH) continue
+        const done = new Set([...p.woke, ...store.dropped(p.id)])
+        for (const id of targets(p, live))
+          if (!done.has(id) && p.ts > store.seen(id)) queued.set(id, [...(queued.get(id) ?? []), p.id]) // not read since
+      }
+    }
+    for (const id of queued.keys()) void drain(id)
+  }
 
   function write(project: ProjectId, me: Session | null, text: string, parentId?: string): Post {
     if (text.length > MAX_MESSAGE) throw new Error(`post too long (${text.length} characters, at most ${MAX_MESSAGE})`)
@@ -155,7 +181,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const author: PostAuthor = me ? { kind: 'chat', id: me.id, title: me.title } : { kind: 'human' }
     const red = me ? redact(text, mods().liveSecrets(me.id)) : redact(text)
     // A line chat's post tags no chat: the line alone wakes its chats, and its chats wake none of the human's.
-    const chats = new Set(me && db.sessionOpts(me.id).factory ? [] : chatsOf(project).map((s) => s.id))
+    const chats = new Set(me?.line ? [] : chatsOf(project).map((s) => s.id))
     if (me) chats.delete(me.id)
     const tags = tagsIn(red, chats),
       depth = me ? store.chain(me.id) : 0
@@ -304,5 +330,5 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       return {}
     },
   }
-  return { api, boardSettled }
+  return { api, boardSettled, boardRedrive }
 }

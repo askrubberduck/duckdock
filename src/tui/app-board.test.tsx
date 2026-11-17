@@ -26,3 +26,15 @@ test('the board: B opens it, enter posts, r replies, h hides, tab filters', asyn
   await h.keys('Tab', 'Tab')
   await h.until('the hidden filter', (s) => s.includes('a reply') && !s.includes('hello board'))
 })
+
+test('a paste goes to the board prompt, its lines as one line, and posts with enter', async () => {
+  const h = await onPr42('B')
+  await h.until('the board', (s) => s.includes('post: '))
+  await h.paste('pasted\r\nlines\r\x07')
+  await h.until('the pasted text', (s) => s.includes('post: pasted lines '))
+  await h.keys('Enter')
+  await h.until('posted', (s) => /\d\d:\d\d You/.test(s))
+  expect(h.calls.filter(([, m]) => m === 'board.say').map(([, , p]) => p)).toEqual([
+    expect.objectContaining({ text: 'pasted lines' }), // trimmed by enter
+  ])
+})

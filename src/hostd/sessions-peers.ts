@@ -18,7 +18,7 @@ import type { Ctx, Deps } from './sessions.ts'
 
 // What a delivered session.start task's receiving agent gets: the text fenced, with no fence marker left inside it or in
 // the title and workspace (those also lose quotes, line breaks and >), so it can neither close the fence nor fake a frame.
-export const unfence = (s: string) => s.replace(/<(\/?duckdock-message)/gi, '‹$1')
+export const unfence = (s: string) => s.replace(/<(\s*\/?\s*duckdock-message)/gi, '‹$1') // spaced spellings too
 export const attr = (s: string) =>
   unfence(s)
     .replace(/>/g, '›')

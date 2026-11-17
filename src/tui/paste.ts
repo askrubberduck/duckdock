@@ -2,6 +2,7 @@ import { type PasteEvent, stripAnsiSequences, decodePasteBytes } from '@opentui/
 
 import { selectedRow } from '../client/store.ts'
 import { clipText, clipAtt } from './clip.ts'
+import { type Board } from './hooks/use-board.ts'
 import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
@@ -10,10 +11,12 @@ import { run } from './nav.ts'
 type PasteActsModel = Pick<Nav, 'cur' | 'filter' | 'focusRef' | 'mode' | 'popRef'>
   & Pick<Prompts, 'prompt' | 'qRef' | 'setQ'>
   & Pick<Composer, 'attach' | 'attachPath' | 'compose' | 'inputRef'>
+  & Pick<Board, 'boardPaste'>
 // Pastes: ^v's clipboard image or text, and a bracketed paste: to the prompt (dropped), "Other…"'s field, the
-// composer (image paths attach) or, with no input focused, into the composer.
+// composer (image paths attach), the board's prompt or, with no input focused, into the composer.
 export function pasteActs(m: PasteActsModel) {
-  const { attach, attachPath, compose, cur, filter, focusRef, inputRef, mode, popRef, prompt, qRef, setQ } = m
+  const { attach, attachPath, boardPaste, compose, cur, filter, focusRef, inputRef, mode, popRef, prompt, qRef, setQ } =
+    m
   // ctrl+v: the clipboard's image or copied file, else its text (a terminal's own paste is a bracketed one, below).
   function pasteClip() {
     const k = cur?.key,
@@ -40,6 +43,7 @@ export function pasteActs(m: PasteActsModel) {
     if (qRef.current.id && !popRef.current) return qRef.current.other ? false : ((qRef.current.at = Date.now()), true) // "Other…": its field's
     if (focusRef.current === 'composer' && !popRef.current && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes))))
       return true
+    if (boardPaste(stripAnsiSequences(decodePasteBytes(e.bytes)))) return true
     if (popRef.current || filter?.typing || focusRef.current === 'composer') return false
     compose(stripAnsiSequences(decodePasteBytes(e.bytes)))
     return true

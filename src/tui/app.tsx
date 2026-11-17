@@ -690,6 +690,7 @@ export function App({ deps }: { deps: AppDeps }) {
     attachPath: comp.attachPath,
     compose: comp.compose,
     inputRef: comp.inputRef,
+    boardPaste: board.boardPaste,
   })
   const keys = useKeys({
     mainW,

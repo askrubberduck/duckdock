@@ -84,6 +84,11 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   }
 
   const board = new Map<string, Post[]>() // by host
+  // A board's project, refused unknown as hostd refuses it.
+  const known = (host: string, project: string) => {
+    if (!hosts.find((x) => x.name === host)?.projects.some((x) => x.id === project))
+      throw new Error(`no project ${project}`)
+  }
   const find = (host: string, id: string) => {
     const h = hosts.find((x) => x.name === host)
     const s = h?.sessions.find((x) => x.id === id)
@@ -471,6 +476,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       throw new Error('no agents in mock mode')
     },
     'board.say': (host, p) => {
+      known(host, p.project)
       if (p.text.length > MAX_MESSAGE)
         throw new Error(`post too long (${p.text.length} characters, at most ${MAX_MESSAGE})`)
       const list = board.get(host) ?? []
@@ -515,7 +521,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       emit({ type: 'hosts' })
       return {}
     },
-    'board.seen': () => ({}), // the mock's posts are the human's: none tags @human
+    'board.seen': (host, p) => (known(host, p.project), {}), // the mock's posts are the human's: none tags @human
     'session.start': () => {
       throw new Error('no agents in mock mode')
     },

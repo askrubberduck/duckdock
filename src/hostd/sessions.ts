@@ -184,7 +184,7 @@ export function createSessions(
   const { api: diff, diffSweep, diffsDone, ...d } = createDiff(deps, mods)
   const { api: transfer } = createTransfer(deps, mods)
   const { api: peers, redrive, ...p } = createPeers(deps, mods)
-  const { api: board, ...b } = createBoard(deps, mods)
+  const { api: board, boardRedrive, ...b } = createBoard(deps, mods)
   const api = {
     ...peers,
     ...board,
@@ -211,6 +211,7 @@ export function createSessions(
       cx.append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })
   }
   redrive()
+  boardRedrive()
   for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
   const life = lifetime()
   sweep(life)
