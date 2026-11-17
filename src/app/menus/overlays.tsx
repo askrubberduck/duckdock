@@ -95,7 +95,7 @@ export type DialogsActions = {
   install: TabActs['install']
   addProject: AddProjectAct
   addProjectAt: WorkspaceActs['addProjectAt']
-  quickWs: WorkspaceActs['quickWs']
+  newWsIn: WorkspaceActs['newWsIn']
   addHost: () => void
   unpeek: () => void
 }
@@ -210,7 +210,7 @@ export const dialogs = (
     install,
     addProject,
     addProjectAt,
-    quickWs,
+    newWsIn,
     addHost,
     unpeek,
   }: DialogsActions,
@@ -248,7 +248,7 @@ export const dialogs = (
             paletteItems(
               overlay.q,
               { curHost, wsRow, curStack, cmds, msgs },
-              { addProject, pickWs, pickChat, switchPr, createWs, quickWs, projectSettings, settings, login, prsOf },
+              { addProject, pickWs, pickChat, switchPr, createWs, newWsIn, projectSettings, settings, login, prsOf },
             )
           }
         />

@@ -439,7 +439,6 @@ function App({ client }: { client: Client }) {
     curHost = curH?.name ?? 'local'
   const addProject: AddProject = (host = curHost, q = '~/') => setOverlay({ k: 'project', host, q })
   const newChat = () => (wsRow ? (setCompose(true), toChat()) : addProject())
-  const createFrom = (host: string, p: Project) => setOverlay({ k: 'workspace', host, project: p })
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
@@ -465,7 +464,7 @@ function App({ client }: { client: Client }) {
     restoreWs,
     addProjectAt,
     pickProject,
-    quickWs,
+    newWsIn,
     removeProject,
     newWs,
     addTo,
@@ -676,8 +675,7 @@ function App({ client }: { client: Client }) {
     setOverlay,
     openEditor,
     projectSettings,
-    quickWs,
-    createFrom,
+    newWsIn,
     setTrust,
     removeProject,
     setRenaming,
@@ -720,7 +718,7 @@ function App({ client }: { client: Client }) {
     settings: () => settings(),
     palette: (q) => setOverlay({ k: 'palette', q }),
     addProject: () => addProject(),
-    quickWs,
+    newWsIn,
     canAddWs,
     addable,
     newWs,
@@ -806,9 +804,8 @@ function App({ client }: { client: Client }) {
       wsViewRun,
       viewsOf,
       addProject,
-      quickWs,
+      newWsIn,
       newChat,
-      createFrom,
       addHost,
       hostItems,
       statusItems,
@@ -890,8 +887,7 @@ function App({ client }: { client: Client }) {
     forkAt,
     settings,
     addProject,
-    quickWs,
-    createFrom,
+    newWsIn,
     addHost,
   }
   const changesAndTermsModel: ChangesAndTermsModel = {
@@ -997,7 +993,7 @@ function App({ client }: { client: Client }) {
     install,
     addProject,
     addProjectAt,
-    quickWs,
+    newWsIn,
     addHost,
     unpeek,
   }

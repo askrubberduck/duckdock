@@ -64,8 +64,7 @@ test("a project group's menu on one host is its project's, with add-to-host and 
     setOverlay: rec('setOverlay'),
     openEditor: run('openEditor'),
     projectSettings: rec('projectSettings'),
-    quickWs: run('quickWs'),
-    createFrom: rec('createFrom'),
+    newWsIn: run('newWsIn'),
     setTrust: async (_h, p) => p,
     removeProject: rec('removeProject'),
     setRenaming: rec('setRenaming'),
@@ -89,13 +88,10 @@ test("a project group's menu on one host is its project's, with add-to-host and 
   }
   const g = groups(hosts, h.name).find((x) => x.on.length === 1)!
   const items = sidebarMenus(deps).groupMenu(g)
-  expect(labels(items).slice(0, 5)).toEqual([
-    t('menu.newWs'),
-    t('menu.newWsDetails'),
-    t('side.addToHost'),
-    t('menu.rename'),
-    null,
-  ])
+  expect(labels(items).slice(0, 4)).toEqual([t('menu.newWs'), t('side.addToHost'), t('menu.rename'), null])
+  press(items, t('menu.newWs')) // the one way in: its dialog (acts/workspace.ts newWsIn)
+  expect(did).toEqual([['newWsIn', g.on[0]!.h.name, g.on[0]!.p]])
+  did.length = 0
   press(items, t('menu.rename'))
   expect(did).toEqual([['setRenaming', `p${g.key}`]])
   press(items, t('board.title'))

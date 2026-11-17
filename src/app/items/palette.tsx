@@ -31,7 +31,7 @@ export type PaletteActions = {
   pickChat: (host: string, s: Session) => void
   switchPr: (h: HostState, w: Workspace, pr: PullRequest) => Promise<unknown>
   createWs: (host: string, p: Project, v: WsParams) => Promise<unknown>
-  quickWs: (host: string, p: Project) => unknown
+  newWsIn: (host: string, p: Project) => unknown
   projectSettings: (host: string, p: Project) => void
   settings: (tab: SettingsTab, extra: { host: string }) => void
   login: (host: string, kind: LoginKind, device: boolean) => unknown
@@ -64,7 +64,7 @@ export function paletteItems(
     pickChat,
     switchPr,
     createWs,
-    quickWs,
+    newWsIn,
     projectSettings,
     settings,
     login,
@@ -199,7 +199,7 @@ export function paletteItems(
                   id: `nw${h.name}/${p.id}`,
                   label: t('pal.newWsIn', { name: p.name }),
                   hint: h.name,
-                  run: () => quickWs(h.name, p),
+                  run: () => newWsIn(h.name, p),
                 },
               ]
             : []),

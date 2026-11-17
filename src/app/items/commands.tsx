@@ -68,9 +68,8 @@ export type CommandItemsActions = {
   wsViewRun: LinkActs['wsViewRun']
   viewsOf: (h: HostState, projectId: string) => string[]
   addProject: AddProject
-  quickWs: WorkspaceActs['quickWs']
+  newWsIn: WorkspaceActs['newWsIn']
   newChat: () => void
-  createFrom: (host: string, p: Project) => void
   addHost: () => void
   hostItems: () => MenuItems
   statusItems: () => MenuItems
@@ -121,9 +120,8 @@ export const commandItems = (
     wsViewRun,
     viewsOf,
     addProject,
-    quickWs,
+    newWsIn,
     newChat,
-    createFrom,
     addHost,
     hostItems,
     statusItems,
@@ -138,13 +136,7 @@ export const commandItems = (
       id: 'newWs',
       key: 'N',
       label: t('cmd.newWs'),
-      run: () => here && quickWs(here.h.name, here.p),
-      off: !here || !canAddWs(here.h, here.p),
-    },
-    {
-      id: 'createFrom',
-      label: t('cmd.createFrom'),
-      run: () => here && createFrom(here.h.name, here.p),
+      run: () => here && newWsIn(here.h.name, here.p),
       off: !here || !canAddWs(here.h, here.p),
       keywords: 'branch pull request pr',
     },
@@ -342,7 +334,6 @@ export const commandItems = (
 // On a paired device (serve --remote, REMOTE_METHODS) what it may not do is never offered: terminals and the agent's own
 // CLI, hosts and projects, installs, removal, the editor, forks, handoffs, review, model and plan switches.
 const REMOTE_OFF = new Set([
-  'createFrom',
   'hosts',
   'addProject',
   'editor',

@@ -82,8 +82,7 @@ export type ChatBodyActions = {
   forkAt: ChatActs['forkAt']
   settings: OpenSettings
   addProject: AddProject
-  quickWs: WorkspaceActs['quickWs']
-  createFrom: (host: string, p: Project) => void
+  newWsIn: WorkspaceActs['newWsIn']
   addHost: () => void
 }
 export type ChangesAndTermsModel = {
@@ -221,8 +220,7 @@ export const chatBody = (
     forkAt,
     settings,
     addProject,
-    quickWs,
-    createFrom,
+    newWsIn,
     addHost,
   }: ChatBodyActions,
 ) => (
@@ -357,19 +355,13 @@ export const chatBody = (
                 <button
                   className="primary"
                   disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)}
-                  onClick={() => quickWs(bare.h.name, bare.p)}
+                  onClick={() => newWsIn(bare.h.name, bare.p)}
                 >
                   <Icon
                     name="plus"
                     size={12}
                   />{' '}
                   {t('empty.newWs')} <kbd>{kbd('N')}</kbd>
-                </button>
-                <button
-                  disabled={!bare.h.connected || !canAddWs(bare.h, bare.p)}
-                  onClick={() => createFrom(bare.h.name, bare.p)}
-                >
-                  {t('menu.newWsDetails')}
                 </button>
               </div>
             </>

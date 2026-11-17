@@ -22,7 +22,7 @@ const acts = (did: string[]): PaletteActions => ({
   pickChat: none,
   switchPr: async () => {},
   createWs: async () => {},
-  quickWs: (h, x) => void did.push(`quick ${h} ${x.id}`),
+  newWsIn: (h, x) => void did.push(`newWs ${h} ${x.id}`),
   projectSettings: (h, x) => void did.push(`settings ${h} ${x.id}`),
   settings: (tab, x) => void did.push(`${tab} ${x.host}`),
   login: none,
@@ -36,7 +36,7 @@ test("the palette's project and host rows run their actions; a path adds a proje
   const did: string[] = []
   const items = paletteItems('', model, acts(did))
   for (const x of items.slice(0, 4)) x.run()
-  expect(did).toEqual(['quick box p1', 'settings box p1', 'add box undefined', 'agents box'])
+  expect(did).toEqual(['newWs box p1', 'settings box p1', 'add box undefined', 'agents box'])
   paletteItems('~/w', model, acts(did))[0]!.run()
   expect(did.at(-1)).toBe('add box ~/w')
 })

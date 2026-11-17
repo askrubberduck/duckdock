@@ -19,6 +19,7 @@ import { parent, run, type WsParams, type Overlay, type Client } from '../modals
 import { ok, undoable } from '../notices.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
+import { isRemote } from '../tauri.ts'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
 
 // What workspaceActs reads from App.
@@ -173,8 +174,12 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.resetComposer()
     deps.toChat()
   }
-  // One click: a worktree (or the folder workspace) named by its id, then the composer.
-  const quickWs = (host: string, p: Project) =>
+  // New workspace: its dialog (branch, ticket, PR, name). A paired device has no dialog (commands.tsx REMOTE_OFF):
+  // it creates one at once.
+  const newWsIn = (host: string, p: Project) =>
+    isRemote ? createNow(host, p) : deps.setOverlay({ k: 'workspace', host, project: p })
+  // At once: a worktree (or the folder workspace) named by its id, then the composer.
+  const createNow = (host: string, p: Project) =>
     run(
       deps
         .call(host, 'workspace.create', { project: p.id, mode: p.git ? 'worktree' : 'folder' })
@@ -191,7 +196,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     })
   }
   const newWs = (g: Group, at: Anchor) => {
-    const go = (h: HostState, p: Project) => quickWs(h.name, p)
+    const go = (h: HostState, p: Project) => newWsIn(h.name, p)
     const on = addable(g)
     if (on.length === 1) void go(on[0]!.h, on[0]!.p)
     else if (on.length) deps.setCtx({ at, items: hostPickItems(g, go, deps.wsRow) })
@@ -258,7 +263,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     restoreWs,
     addProjectAt,
     pickProject,
-    quickWs,
+    newWsIn,
     removeProject,
     newWs,
     addTo,
