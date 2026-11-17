@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { LABS } from '../client/labs.ts'
-import { prOf } from '../client/prs.ts'
+import { branchRows, liveWss, prRows } from '../client/new-ws.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { aliasOf } from '../client/sshconfig.ts'
 import { key, loadPrs, loadTickets, notify, rows, shownDir, state, wsLabel, msg, notifyError } from '../client/store.ts'
@@ -528,28 +528,25 @@ export function NewWorkspace({
       (e) => (notifyError(e), setBusy(false)),
     )
   }
-  const wss =
-    state.hosts.find((h) => h.name === host)?.workspaces.filter((w) => w.projectId === p.id && !w.archivedAt) ?? []
+  const wss = liveWss(host, p)
   const hasFolder = wss.some((w) => w.mode === 'folder')
   const open = (w: Workspace) => (close(), jump(w))
   const list = state.prs.get(key(host, p.id))
-  const held = (b: string) => wss.find((w) => w.branch === b)
   const inWs = (w?: Workspace) => (w ? t('pr.inWs', { name: wsLabel(w) }) : undefined)
   const branches = br
-    ? [
-        ...br.local.map((b) => ({ b, hint: t('modal.local') })),
-        ...br.remote.filter((b) => !br.local.includes(b)).map((b) => ({ b, hint: t('modal.origin') })),
-      ].map(({ b, hint }) => ({ id: `${hint}/${b}`, label: b, hint, b, badge: inWs(held(b)) }))
+    ? branchRows(br, wss).map(({ b, origin, w }) => {
+        const hint = t(origin ? 'modal.origin' : 'modal.local')
+        return { id: `${hint}/${b}`, label: b, hint, b, w, badge: inWs(w) }
+      })
     : []
-  const prs = (list?.prs ?? [])
-    .filter((x) => x.state === 'open')
-    .map((x) => ({
-      id: String(x.number),
-      label: `#${x.number} ${x.title}`,
-      hint: `${x.head} · ${x.author}`,
-      x,
-      badge: inWs(wss.find((w) => prOf([x], w.branch, w.createdAt))) ?? (x.draft ? t('pr.state.draft') : undefined),
-    }))
+  const prs = prRows(list, wss).map(({ x, w }) => ({
+    id: String(x.number),
+    label: `#${x.number} ${x.title}`,
+    hint: `${x.head} · ${x.author}`,
+    x,
+    w,
+    badge: inWs(w) ?? (x.draft ? t('pr.state.draft') : undefined),
+  }))
   const tl = state.tickets.get(p.origin ?? '')
   const ticketWs = (x: Ticket) => wss.find((w) => ticketKey(w.branch) === x.key)
   // the preselected one even where this project's listing lacks it (Start work picked the project)
@@ -615,7 +612,7 @@ export function NewWorkspace({
             setQ={setQ}
             placeholder={t('modal.filterBranches')}
             empty={br ? t('modal.noBranches') : t('common.loading')}
-            onPick={(x) => (held(x.b) ? open(held(x.b)!) : go({ branch: x.b }))}
+            onPick={(x) => (x.w ? open(x.w) : go({ branch: x.b }))}
           />
           <div className="dim small">{t('modal.srcKeys')}</div>
         </>
@@ -629,10 +626,7 @@ export function NewWorkspace({
             empty={
               list?.error ? <span className="err">{list.error}</span> : list ? t('modal.noPrs') : t('common.loading')
             }
-            onPick={({ x }) => {
-              const w = wss.find((w) => prOf([x], w.branch, w.createdAt))
-              w ? open(w) : go({ pr: x.number })
-            }}
+            onPick={({ x, w }) => (w ? open(w) : go({ pr: x.number }))}
           />
           <div className="dim small">{t('modal.srcKeys')}</div>
         </>

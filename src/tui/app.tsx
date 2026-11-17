@@ -32,6 +32,7 @@ import { useLastChat } from './hooks/use-last-chat.ts'
 import { useLinks } from './hooks/use-links.ts'
 import { useLoadout } from './hooks/use-loadout.ts'
 import { useNav } from './hooks/use-nav.ts'
+import { useNewWs } from './hooks/use-new-ws.ts'
 import { usePopsGone } from './hooks/use-pops-gone.ts'
 import { usePrompts } from './hooks/use-prompts.ts'
 import { useRunning } from './hooks/use-running.ts'
@@ -53,6 +54,7 @@ import { factorySettingsItems, modelPickItems } from './items/factory-settings.t
 import { factoryItems, factoryLayout, factoryOf, paint } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
+import { newWsItems } from './items/new-ws.ts'
 import { paletteItems } from './items/palette.ts'
 import { type Pop, type Item } from './items/pop.ts'
 import { searchItems, messageRows } from './items/search.ts'
@@ -318,6 +320,15 @@ export function App({ deps }: { deps: AppDeps }) {
     openForm: form.openForm,
   })
   const board = useBoard({ call, client, pop: nav.pop, popRef: nav.popRef, setPop: nav.setPop })
+  const nws = useNewWs({
+    call,
+    client,
+    tickets,
+    focusOn: nav.focusOn,
+    pop: nav.pop,
+    setWsPick: nav.setWsPick,
+    openForm: form.openForm,
+  })
   const actsNav = navActs({
     r,
     lines,
@@ -382,7 +393,6 @@ export function App({ deps }: { deps: AppDeps }) {
     cur: nav.cur,
     focusRef: nav.focusRef,
     setPop: nav.setPop,
-    setWsPick: nav.setWsPick,
     openForm: form.openForm,
     baseStep: changes.baseStep,
     file: changes.file,
@@ -434,6 +444,26 @@ export function App({ deps }: { deps: AppDeps }) {
     openFacSettings: facSettings.openFacSettings,
   })
   const { hostRows, helpRows } = act
+  // n's rows: its source's (items/new-ws.ts); a ticket's are T's.
+  const newWsMenu = (m: Extract<Pop, { k: 'menu' }>): Item[] => {
+    const host = m.host!,
+      p = findProject(host, m.project!)
+    if (!p) return []
+    return newWsItems(
+      {
+        host,
+        p,
+        src: m.src ?? 'new',
+        q: m.q,
+        branches: nws.branchesOf(host, p.id),
+        tickets:
+          m.src === 'ticket'
+            ? ticketItems({ host, id: p.id }, { run, setPop, fromTicket: tk.fromTicket, showTicket: tk.showTicket })
+            : [],
+      },
+      { create: (v) => nws.create(host, p, v), open: (w) => nws.open(host, w) },
+    )
+  }
   // A menu's rows, from its builder, filtered by its query.
   const menuItems = (m: Extract<Pop, { k: 'menu' }>): Item[] =>
     m.kind === 'add'
@@ -522,76 +552,78 @@ export function App({ deps }: { deps: AppDeps }) {
                                       { host: m.host!, id: m.project! },
                                       { run, setPop, fromTicket: tk.fromTicket, showTicket: tk.showTicket },
                                     )
-                                  : m.kind === 'factory'
-                                    ? factoryItems(
-                                        {
-                                          fac: factory.fac,
-                                          fv: m.fv,
-                                          cols,
-                                          lines,
-                                          now: Date.now(),
-                                          sel: m.sel,
-                                        },
-                                        {
-                                          setFac: factory.setFac,
-                                          setPop,
-                                          call,
-                                          run,
-                                          tabTo: nav.tabTo,
-                                          connectedHosts,
-                                          findProject,
-                                          showTicket: tk.showTicket,
-                                          viewsOf: views.viewsOf,
-                                          openView: views.openView,
-                                          viewsPop: views.viewsPop,
-                                          rebuildView: views.rebuildView,
-                                        },
-                                      )
-                                    : m.kind === 'facSettings'
-                                      ? factorySettingsItems(
+                                  : m.kind === 'newWs'
+                                    ? newWsMenu(m)
+                                    : m.kind === 'factory'
+                                      ? factoryItems(
                                           {
-                                            host: m.host!,
-                                            providers: [],
-                                            slots: loadout.slots,
-                                            ...(facSettings.fs?.host === m.host && facSettings.fs),
-                                            projects: facSettings.projectsOf(m.host!),
+                                            fac: factory.fac,
+                                            fv: m.fv,
+                                            cols,
+                                            lines,
+                                            now: Date.now(),
+                                            sel: m.sel,
                                           },
                                           {
+                                            setFac: factory.setFac,
+                                            setPop,
                                             call,
                                             run,
-                                            setPop,
-                                            clock: Date.now,
-                                            load: (p) => facSettings.load(m.host!, p),
+                                            tabTo: nav.tabTo,
+                                            connectedHosts,
+                                            findProject,
+                                            showTicket: tk.showTicket,
+                                            viewsOf: views.viewsOf,
+                                            openView: views.openView,
+                                            viewsPop: views.viewsPop,
+                                            rebuildView: views.rebuildView,
                                           },
                                         )
-                                      : m.kind === 'modelPick'
-                                        ? modelPickItems(
-                                            { host: m.host!, project: m.project, q: m.q, pop: m },
-                                            { call, run, setPop },
+                                      : m.kind === 'facSettings'
+                                        ? factorySettingsItems(
+                                            {
+                                              host: m.host!,
+                                              providers: [],
+                                              slots: loadout.slots,
+                                              ...(facSettings.fs?.host === m.host && facSettings.fs),
+                                              projects: facSettings.projectsOf(m.host!),
+                                            },
+                                            {
+                                              call,
+                                              run,
+                                              setPop,
+                                              clock: Date.now,
+                                              load: (p) => facSettings.load(m.host!, p),
+                                            },
                                           )
-                                        : m.kind === 'labs'
-                                          ? labsItems({ on: readLabs() }, { setPop })
-                                          : m.kind === 'devices'
-                                            ? devicesItems(
-                                                {
-                                                  devList: devices.devList,
-                                                  access: devices.access,
-                                                  moving: devices.moving,
-                                                  remotePanel,
-                                                  now: Date.now(),
-                                                },
-                                                {
-                                                  clock: Date.now,
-                                                  setPop,
-                                                  setAccess: devices.setAccess,
-                                                  setMoving: devices.setMoving,
-                                                  refreshDevices: devices.refreshDevices,
-                                                  connectedHosts,
-                                                },
-                                              )
-                                            : m.kind === 'statuses' || m.kind === 'views'
-                                              ? (m.rows ?? [])
-                                              : activity.map((a): Item => ({ left: a, right: '' }))
+                                        : m.kind === 'modelPick'
+                                          ? modelPickItems(
+                                              { host: m.host!, project: m.project, q: m.q, pop: m },
+                                              { call, run, setPop },
+                                            )
+                                          : m.kind === 'labs'
+                                            ? labsItems({ on: readLabs() }, { setPop })
+                                            : m.kind === 'devices'
+                                              ? devicesItems(
+                                                  {
+                                                    devList: devices.devList,
+                                                    access: devices.access,
+                                                    moving: devices.moving,
+                                                    remotePanel,
+                                                    now: Date.now(),
+                                                  },
+                                                  {
+                                                    clock: Date.now,
+                                                    setPop,
+                                                    setAccess: devices.setAccess,
+                                                    setMoving: devices.setMoving,
+                                                    refreshDevices: devices.refreshDevices,
+                                                    connectedHosts,
+                                                  },
+                                                )
+                                              : m.kind === 'statuses' || m.kind === 'views'
+                                                ? (m.rows ?? [])
+                                                : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // The full list: the selection on its last row loads the next page.
   useEffect(() => {

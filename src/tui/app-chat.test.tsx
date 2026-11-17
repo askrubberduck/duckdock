@@ -249,7 +249,7 @@ test("no command mode: the composer types the old verbs, one esc interrupts, esc
     "the composer's keys",
     (s) => s.includes('keys · chat view') && /│[› ] \^k {6}palette/.test(s) && /│[› ] esc esc clear the draft/.test(s),
   )
-  await h.keys('Escape', 'Tab', 'n') // the workspaces list: n is a new workspace
+  await h.keys('Escape', 'Tab', 'n', 'Enter') // the workspaces list: n, enter is a new workspace (a new branch)
   await h.until('its new-chat form', (s) => s.includes('─new chat─'))
   await h.keys('Escape', 'Up', 'Enter') // the form (the workspace left without a chat), then the chat's row: its composer
   await h.until(
@@ -334,12 +334,12 @@ test("during a turn the lists' hint says esc interrupts", async () => {
   )
 })
 
-test('n opens the new-chat form on the new workspace: esc leaves it chatless; the message field has the slash menu and keeps lines', async () => {
+test('n, enter (a new branch, its name made up) opens the new-chat form on the new workspace: esc leaves it chatless; the message field has the slash menu and keeps lines', async () => {
   const h = await appHarness()
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.keys('Tab') // the workspaces panel's keys
   await h.until("the workspaces panel's keys", (s) => s.includes('n new workspace') && s.includes('I import chat'))
-  await h.keys('n')
+  await h.keys('n', 'Enter')
   await h.until(
     'the new-chat form on the new workspace',
     (s) => s.includes('─new chat─') && s.includes('mallard · local') && s.includes('open the workspace without a chat'),
@@ -349,7 +349,7 @@ test('n opens the new-chat form on the new workspace: esc leaves it chatless; th
     'the workspace without a chat',
     (s) => !s.includes('─new chat─') && /›\s+· mallard\s+│/.test(s) && s.includes('0 chats'),
   )
-  await h.keys('n')
+  await h.keys('n', 'Enter')
   await h.until("the second workspace's form", (s) => s.includes('─new chat─') && s.includes('teal · local'))
   await h.keys('/', 'r')
   await h.until(
@@ -514,7 +514,7 @@ test("the composer and the form's message grow with a wrapping line and shrink w
   )
   await h.keys('C-c') // clear: back to one row
   await h.until('the composer shrunk to one row', (s) => /├─+┤\n(.*│ [◐⧗▶] .*\n)*.*│ › \S/.test(s)) // under the running strip
-  await h.keys('Tab', 'n')
+  await h.keys('Tab', 'n', 'Enter')
   await h.until('the new-chat form', (s) => s.includes('─new chat─'))
   for (let i = 0; i < 12 && !/│› prompt/.test(await h.frame()); i++) await h.keys('Tab')
   await h.type('a')

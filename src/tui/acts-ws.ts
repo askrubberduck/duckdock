@@ -12,9 +12,9 @@ import { type Nav } from './hooks/use-nav.ts'
 import { type Scripts } from './hooks/use-scripts.ts'
 import { type TicketOps } from './hooks/use-tickets.ts'
 import { type WsOps } from './hooks/use-ws-ops.ts'
-import { run, wsId, connectedHosts } from './nav.ts'
+import { run, connectedHosts } from './nav.ts'
 
-type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop' | 'setWsPick'>
+type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop'>
   & Pick<ChatForm, 'openForm'>
   & Pick<
     Changes,
@@ -54,7 +54,6 @@ export function wsActs(m: WsActsModel) {
     setAsTree,
     setDiffTick,
     setPop,
-    setWsPick,
     showTicket,
     stackStep,
     suspended,
@@ -64,18 +63,11 @@ export function wsActs(m: WsActsModel) {
   } = m
   const w = at?.w
   const ACT: Record<string, (id?: string) => unknown> = {
-    // A new workspace opens the new-chat form on it, filled in as the form fills itself; esc or its "no chat" row
-    // leave the workspace without a chat.
+    // A new workspace: its popup (items/new-ws.ts), as the app's dialog; the workspace made, the new-chat form on it
+    // (use-new-ws.ts), filled in as the form fills itself; esc or its "no chat" row leave it without a chat.
     newWs: () => {
       if (!at) return false
-      const host = at.h.name,
-        p = at.p
-      void run(
-        call(host, 'workspace.create', { project: p.id, mode: p.git ? 'worktree' : 'folder' }).then((x) => {
-          setWsPick(wsId(host, x.id))
-          openForm('new', { host, id: x.id })
-        }),
-      )
+      setPop({ k: 'menu', kind: 'newWs', q: '', idx: 0, host: at.h.name, project: at.p.id, src: 'new' })
     },
     addProject: () => {
       const hosts = connectedHosts()

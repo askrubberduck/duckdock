@@ -1698,6 +1698,11 @@ export const en = {
   'modal.breakdown': 'Break down into tickets: the draft asks for options and work items, created after your approval',
   'tui.factoryKeys':
     'j/k ↑↓ move  shift+↑↓ reorder the queue  enter card  → ticket  tab view  A halt or resume the line  R resume providers  m numbers  ? legend  esc back',
+  'tui.newWsKeys': 'type a name (empty: one made up)  ↑↓ move  enter create  tab source  esc back',
+  'tui.newWsPickKeys': 'type to filter  ↑↓ move  enter create (or open its workspace)  tab source  esc back',
+  'tui.newWsTicketKeys': 'type to filter  ↑↓ move  enter start  → read  tab source  esc back',
+  'tui.nw.auto': 'New branch, a name made up',
+  'tui.nw.named': 'New branch {name}',
   'tui.ticketKeys': 'type to filter  ↑↓ move  enter start  → read  tab break down into tickets  esc back',
   'tui.ticketsTitle': 'New workspace from a ticket',
   'report.period': 'Period',

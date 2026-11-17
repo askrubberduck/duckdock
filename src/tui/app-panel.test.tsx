@@ -15,3 +15,48 @@ test('enter on a project row folds it; again opens it', async () => {
   await h.keys('Enter')
   await h.until('demo open', (s) => /›\s*▾ demo/.test(s) && s.includes('Request logging'))
 })
+
+// n: the new-workspace popup, as the app's dialog. A typed name makes that branch; tab goes to the project's branches,
+// enter on one makes a workspace on it.
+test('n: a named new branch, or tab to a branch to create from', async () => {
+  const h = await appHarness()
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.idle()
+  await h.keys('Tab', 'n')
+  await h.until('the popup', (s) => s.includes('New workspace in demo') && s.includes('[New branch]'))
+  await h.type('tidy')
+  await h.until('the named row', (s) => s.includes('New branch tidy'))
+  await h.keys('Enter')
+  await h.until('the new-chat form', (s) => s.includes('─new chat─'))
+  expect(h.calls.filter(([, m]) => m === 'workspace.create').at(-1)).toEqual([
+    'local',
+    'workspace.create',
+    expect.objectContaining({ mode: 'worktree', name: 'tidy' }),
+  ])
+  await h.keys('Escape')
+  await h.until('the form closed', (s) => !s.includes('─new chat─'))
+  await h.keys('n', 'Tab')
+  await h.until('the branches, fetched', (s) => s.includes('[Branch]') && s.includes('feat/log-rotate'))
+  await h.type('rotate')
+  await h.keys('Enter')
+  await h.until('its new-chat form', (s) => s.includes('─new chat─'))
+  expect(h.calls.filter(([, m]) => m === 'workspace.create').at(-1)).toEqual([
+    'local',
+    'workspace.create',
+    expect.objectContaining({ mode: 'worktree', branch: 'feat/log-rotate' }),
+  ])
+})
+
+// A branch some workspace already has opens that workspace (client/new-ws.ts): no second one.
+test('n: a branch held by a workspace opens it', async () => {
+  const h = await appHarness()
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.idle()
+  await h.keys('Tab', 'n', 'Tab')
+  await h.until('the held branch', (s) => /dd\/a3f9\s+in /.test(s))
+  await h.type('a3f9')
+  await h.keys('Enter')
+  await h.until('the popup closed', (s) => !s.includes('[Branch]'))
+  expect(h.calls.some(([, m]) => m === 'workspace.create')).toBe(false)
+  expect(await h.frame()).not.toContain('─new chat─')
+})
