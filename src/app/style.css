@@ -352,16 +352,18 @@ input.rename {
   position: relative;
   padding-left: var(--sp-6); /* the glyph under the project's name, past its chevron */
 }
-/* the selected row: a bar at its left edge as well as the fill */
-.side .row.ws.sel::before {
-  content: "";
+/* the selected row (a workspace, a project, Work, Usage, Factory): the duck's beak, an accent › at its left edge */
+.side :is(.row, .proj-name).sel {
+  position: relative;
+}
+.side :is(.row, .proj-name).sel::before {
+  content: "›";
   position: absolute;
-  left: 3px;
-  top: 7px;
-  bottom: 7px;
-  width: 2px;
-  border-radius: 2px;
-  background: var(--fg-muted);
+  left: 1px;
+  top: 50%;
+  transform: translateY(-52%);
+  font: 700 13px/1 var(--font-mono);
+  color: var(--accent);
 }
 .proj-name {
   cursor: pointer;
@@ -3871,6 +3873,7 @@ details.plan:not([open]) > summary::after {
 }
 .row.work-row {
   margin-bottom: var(--sp-1);
+  padding-left: var(--sp-3); /* room for the selected one's beak */
 }
 .row.work-row .glyph {
   color: var(--fg-muted);
