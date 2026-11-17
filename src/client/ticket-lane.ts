@@ -41,8 +41,9 @@ export function itemOf(items: FactoryItem[], s: Pick<Session, 'id' | 'workspace'
     ? items.filter((i) => i.key === k && i.project === s.workspace.projectId).sort((a, b) => b.run - a.run)[0]
     : undefined
 }
-// The chat runs the item's current run (its builder or reviewer); a chat merely on the ticket's branch runs none.
-export const runsIt = (i: FactoryItem, s: Pick<Session, 'id'>) => i.session === s.id || i.reviewer === s.id
+// The chat that builds the item: its lane (cards, needs, the brief) is its alone. A reviewer's chat holds only its own
+// review, the builder's lane is not its (the human's decision, 2026-11-17).
+const runsIt = (i: FactoryItem, s: Pick<Session, 'id'>) => i.session === s.id
 
 // The task card: the ticket as the run read it. criteria: each with the latest verdict on it (pass undefined: none
 // yet); left: what the previous run's last verdict failed.
@@ -192,7 +193,8 @@ export function chatLane(
   const items = fl?.items ?? [],
     log = fl?.log ?? [],
     item = itemOf(items, s),
-    mine = !!item && runsIt(item, s)
+    mine = !!item && runsIt(item, s),
+    judges = item?.reviewer === s.id // the run's reviewer: its task is the run's, no need of the builder's is its
   // an open blocker: not landed on this line (one off it is the tracker's to say; hostd keeps the item blocked)
   const live = (k: string) => {
     const b = items.find((x) => x.key === k)
@@ -200,8 +202,8 @@ export function chatLane(
   }
   const name = (item && taskOf(key, null, item, log)?.title) || ticket?.title || title
   return {
-    pin: pinOf(item?.key ?? key, name, item, log, live),
-    task: taskOf(key, ticket, item, log, mine || !ticket),
+    pin: ((p) => (judges ? { ...p, need: null } : p))(pinOf(item?.key ?? key, name, item, log, live)),
+    task: taskOf(key, ticket, item, log, mine || judges || !ticket),
     cards: item && mine ? cardsOf(item, log, reviews) : [],
     item,
     log,

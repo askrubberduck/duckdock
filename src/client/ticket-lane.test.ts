@@ -96,8 +96,15 @@ test("cards: only this chat's run; another run's events are not shown", () => {
   expect(cs[0]).toMatchObject({ why: 'check failed: exit 2' })
   expect(cs[1]).toMatchObject({ pass: false, v: { run: 2 } })
   expect(cs[2]).toMatchObject({ paths: 'src/protocol.ts' })
-  // a chat on the branch that runs neither builder nor reviewer: no cards
+  // a chat on the branch that is not the builder's, its reviewer's too: no cards, not its lane
   expect(chatLane(chat('other', 'dd-29'), { items: [i], log: l }, null)!.cards).toEqual([])
+  // the builder's question to the human: its need, the builder's; the reviewer sees the task as the run read it
+  const asked = { ...i, reviewer: asSessionId('r9'), asking: { to: 'human' as const, question: '?', ts: 1 } }
+  const tracker = { title: 'renamed since', body: 'edited since', read: 999 }
+  expect(chatLane(chat('s2', 'dd-29'), { items: [asked], log: l }, tracker)!.pin.need).not.toBeNull()
+  const rv = chatLane(chat('r9', 'dd-29'), { items: [asked], log: l }, tracker)!
+  expect([rv.cards, rv.mine, rv.pin.need]).toEqual([[], false, null])
+  expect([rv.task?.title, rv.task?.read]).toEqual(['Flakes under load', 10]) // the run's first log row, not the tracker's
   expect(chatLane(chat('s2', 'dd-29'), { items: [i], log: l }, null)!.cards.length).toBe(3)
 })
 
