@@ -36,7 +36,7 @@ export const state = {
   selected: null as Key | null,
   notices: [] as Notice[], // oldest first, the last 50; a new array on every change
   prs: new Map<Key, Result<'pr.list'>>(), // "host/projectId"; see loadPrs
-  tickets: new Map<string, TicketList>(), // by Project.origin; see loadTickets
+  tickets: new Map<string, TicketList>(), // by Project.approvedOrigin (its tracker scope); see loadTickets
   updates: new Map<string, Result<'tool.updates'>>(), // by host; see loadUpdates
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock

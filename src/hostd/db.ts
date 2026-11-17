@@ -411,11 +411,12 @@ export function openDb(home: string) {
     setProjectName: (id: ProjectId, name: string) =>
       db.query('UPDATE projects SET name = ? WHERE id = ?').run(name, id),
     removeProject: (id: ProjectId) => {
-      db.query('DELETE FROM settings WHERE scope IN (?, ?, ?, ?)').run(
+      db.query('DELETE FROM settings WHERE scope IN (?, ?, ?, ?, ?)').run(
         `local:${id}`,
         `trust:${id}`,
         `mode:${id}`,
         `repo:${id}`,
+        `origin:${id}`,
       )
       db.query('DELETE FROM projects WHERE id = ?').run(id)
     },
@@ -613,6 +614,7 @@ type Scopes = { host: HostSettings; dock: DockSettings; trackers: SyncedTrackers
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>
   & Record<`repo:${string}`, { on?: true }>
+  & Record<`origin:${string}`, { origin?: string }> // the approved origin (hostd/settings.ts approvedOf)
   & Record<`factory:${string}`, FactorySwitches>
 export type TodoNotes = Record<string, { comment: string; text: string }>
 
@@ -623,7 +625,7 @@ export const newWorkspaceId = () => asWorkspaceId(hex(4))
 export const newSessionId = () => asSessionId(hex(2)) // short: sessions-turns.ts newId draws again on a clash
 const one = <R, T>(r: R | null, f: (r: R) => T) => (r ? f(r) : null)
 // Project without the trust fields, which settings computes from the project file.
-export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin'>
+export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin' | 'approvedOrigin'>
 // Default worktree names (sessions.ts duckName): an epithet and a duck, brave-mallard.
 const EPITHETS = [
   'brave',

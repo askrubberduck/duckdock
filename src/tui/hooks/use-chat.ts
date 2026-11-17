@@ -39,10 +39,12 @@ export function useChat(m: ChatModel) {
   useEffect(() => {
     if (!cur || !laneKey) return
     let live = true
-    tickets.view(laneKey, findProject(cur.host.name, cur.session.workspace.projectId)?.origin ?? undefined).then(
-      (v) => live && setLaneView({ dep: laneDep, v }),
-      () => live && setLaneView({ dep: laneDep, v: null }),
-    )
+    tickets
+      .view(laneKey, findProject(cur.host.name, cur.session.workspace.projectId)?.approvedOrigin ?? undefined)
+      .then(
+        (v) => live && setLaneView({ dep: laneDep, v }),
+        () => live && setLaneView({ dep: laneDep, v: null }),
+      )
     return () => void (live = false)
   }, [laneDep])
   const lv = laneView?.dep === laneDep ? laneView.v : null

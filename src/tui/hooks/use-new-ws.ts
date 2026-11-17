@@ -30,7 +30,7 @@ export function useNewWs(m: NewWsModel) {
         (e) => live && setBr({ for: at, r: { local: [], remote: [], error: msg(e) } }),
       )
     if (nw.src === 'pr') void loadPrs(client, host, project)
-    if (nw.src === 'ticket') void loadTickets((o) => tickets.list(o), findProject(host, project)?.origin ?? '')
+    if (nw.src === 'ticket') void loadTickets((o) => tickets.list(o), findProject(host, project)?.approvedOrigin ?? '')
     return () => void (live = false)
   }, [at, nw?.src])
   const branchesOf = (host: string, project: string) => (br?.for === `${host}/${project}` ? br.r : undefined)

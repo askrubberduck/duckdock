@@ -9,9 +9,10 @@ export interface Group {
   on: { h: HostState; p: Project }[]
 }
 
-// A git project is its origin; a repo without one and a plain folder are never merged across hosts.
+// A git project is its approved origin (else git's); a repo without one and a plain folder are never merged across hosts.
 function groupKey(host: string, p: Project) {
-  const o = p.git && p.origin && originKey(p.origin)
+  const at = p.approvedOrigin ?? p.origin,
+    o = p.git && at && originKey(at)
   return o ? `o:${o}` : `f:${host}:${p.path}`
 }
 
@@ -105,8 +106,8 @@ export const cloneDir = (name: string) => `~/code/${name}`
 // Set the group's project up on host: a clone of its origin, or null when there is none to clone (the caller
 // asks for a folder there instead).
 export function addToHost(call: Client['call'], g: Group, host: string): Promise<Project> | null {
-  const src = g.on.find((x) => x.p.git && x.p.origin)?.p
-  return src ? call(host, 'project.clone', { url: src.origin!, path: cloneDir(src.name) }) : null
+  const src = g.on.find((x) => x.p.git && x.p.approvedOrigin)?.p // the repository approved, not an agent's set-url
+  return src ? call(host, 'project.clone', { url: src.approvedOrigin!, path: cloneDir(src.name) }) : null
 }
 
 // The user's groups and pins (state.db, global across hosts): members are "host/workspaceId" keys. A workspace sits

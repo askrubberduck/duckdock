@@ -355,7 +355,9 @@ function App({ client }: { client: Client }) {
   usePoll(
     [
       ...new Set(
-        state.hosts.flatMap((h) => (h.connected ? h.projects.flatMap((p) => (p.origin ? [p.origin] : [])) : [])),
+        state.hosts.flatMap((h) =>
+          h.connected ? h.projects.flatMap((p) => (p.approvedOrigin ? [p.approvedOrigin] : [])) : [],
+        ),
       ),
     ],
     (o) => void loadTickets(client.tickets.list, o),

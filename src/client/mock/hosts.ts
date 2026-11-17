@@ -8,6 +8,7 @@ import {
   layersFrom,
   mcpMissing,
   merge,
+  originMoved,
   repoApplies,
   repoEnv,
   repoLayer,
@@ -111,6 +112,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   ]) // "host/project"
   const dock = new Map<string, DockSettings>() // by host: the app layer its client sent (settings.dock)
   const useRepo = new Set<string>() // "host/project": opted in to the repo layer (settings.useRepo)
+  // As hostd's approvedOf: a copy that never had an origin adopts its first; past that, settings.approveOrigin alone.
+  const movedOf = (x: Project) => {
+    if (!x.approvedOrigin && x.origin) x.approvedOrigin = x.origin
+    return originMoved(x.approvedOrigin, x.origin)
+  }
   const secrets = new Map<string, Map<string, number>>() // host -> name -> updatedAt; values are dropped
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
 
@@ -300,10 +306,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const trusted = x.trustMode !== 'unsafe' && trust.state === 'trusted'
       const gated = trusted ? f?.settings : null
       const opted = useRepo.has(`${host}/${x.id}`)
-      // as hostd's layers: a trusted or opted-in copy's only, its env without a missing secret
+      // as hostd's layers: a trusted or opted-in copy's only, at its approved origin, its env without a missing secret
       const stored = repoLayer(a, x.origin)
+      const moved = movedOf(x)
       const run =
-        repoApplies(x.trustMode, trust.state, opted) && stored
+        repoApplies(x.trustMode, trust.state, opted) && !moved && stored
           ? repoEnv(stored.env, (n) => secretsOf(host).has(n))
           : null
       const repo = run ? { ...stored, ...(stored!.env && { env: run.env }) } : undefined
@@ -313,6 +320,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         ...(stored && { repo: stored }),
         ...(stored && !repo && { repoHeld: true as const }),
         ...(opted && { useRepo: true as const }),
+        ...(moved && { originChanged: moved }),
         ...(run?.missing.length && { repoMissing: run.missing }),
         local,
         effective: effective(h, gated, local, a, repo),
@@ -359,6 +367,13 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const k = `${host}/${proj(host, p.project).id}`
       if (p.on) useRepo.add(k)
       else useRepo.delete(k)
+      return {}
+    },
+    'settings.approveOrigin': (host, p) => {
+      const x = proj(host, p.project)
+      if (x.origin !== p.now)
+        throw new HostError('stale', `the origin is ${x.origin ?? 'none'} now, not ${p.now}: look again`)
+      x.approvedOrigin = x.origin
       return {}
     },
     'secret.set': (host, p) => {

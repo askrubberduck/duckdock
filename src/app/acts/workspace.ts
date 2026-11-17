@@ -118,7 +118,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
   const fillTicket = (host: string, p: Project, w: Workspace, x: Ticket, breakdown: boolean) =>
     (breakdown
       ? deps.client.tickets
-          .view(x.key, p.origin ?? undefined)
+          .view(x.key, p.approvedOrigin ?? undefined)
           .catch(() => ({ ticket: x, body: '', comments: [] }))
           .then(decomposeDraft)
       : Promise.resolve(t('lane.startDraft', { key: x.key, title: x.title }))

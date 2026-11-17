@@ -15,7 +15,6 @@ import { wilson } from '../stats.ts'
 import { byKind, nextTag, overReason, routeFrom } from './factory-policy.ts'
 import { askingOf, type LogRow } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { tryGit } from './git.ts'
 
 // What the line shows: its list, metrics and router.
 export function createMetrics(cx: Deps, mods: () => Ctx) {
@@ -36,7 +35,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
         const held = mods().held()
         const projects = await Promise.all(
           db.projects().map(async (x) => {
-            const o = x.git ? await tryGit(x.path, ['remote', 'get-url', 'origin']) : null,
+            const o = x.git ? settings.approvedOrigin(x) : null, // which origin's tickets a hub places here: tracker scope
               origin = o && originKey(o)
             if (!origin) return []
             const c = config(x.id),

@@ -684,7 +684,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         return { items, skipped, ...(notes.length && { notes }) }
       }
       // hostd's claim before the put (factory-gate.ts claim): a member with a hub asks it
-      const origin = ((o) => o && originKey(o))(cx.proj(host, p.project).origin)
+      const origin = ((o) => o && originKey(o))(cx.proj(host, p.project).approvedOrigin) // hostd's claim: the approved one
       if (joined?.name && origin)
         mods().hubAsk(host, joined.epoch, joined.name, origin, p.key.toUpperCase(), p.hub !== undefined)
       const old = fItems.find((i) => i.project === p.project && i.key === p.key)
@@ -728,7 +728,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     'factory.room': (host) => {
       const held = cx.call(host, 'factory.list', {}).slots.held
       const projects = H(host).projects.flatMap((x) => {
-        const origin = x.origin && originKey(x.origin)
+        const origin = x.approvedOrigin && originKey(x.approvedOrigin) // hostd's room: the approved one
         if (!origin) return []
         const c = cx.call(host, 'settings.get', { project: x.id }).effective.factory,
           mine = fItems.filter((i) => i.project === x.id),

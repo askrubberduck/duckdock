@@ -35,6 +35,7 @@ import {
   type ProviderOut,
   type ReviewerEntry,
   configText,
+  isKind,
   type SettingsView,
 } from '../../protocol.ts'
 import { cut, width } from '../keys.ts'
@@ -433,8 +434,41 @@ export function factorySettingsItems(
             : []),
         ]
       : []
+  // The copy's origin off the one approved: said, and confirmed with the origin shown (a remote removed: nothing to confirm).
+  const shift = project && !app && view.originChanged ? { ...view.originChanged, project } : undefined,
+    seen = shift?.now
+  const movedRows: Item[] = shift
+    ? [
+        {
+          left: t('settings.repo.originChanged', { was: shift.was, now: shift.now ?? '—' }),
+          right: '',
+          fg: C.warn,
+          keep: true,
+        },
+        ...(seen
+          ? [
+              {
+                id: 'approveOrigin',
+                left: `+ ${t('settings.repo.originConfirm', { now: seen })}`,
+                right: '',
+                keep: true,
+                run: () =>
+                  run(
+                    call(host, 'settings.approveOrigin', { project: shift.project, now: seen })
+                      .catch((e: unknown) => {
+                        if (isKind(e, 'stale')) void reload() // it moved again: shown as it is now
+                        throw e
+                      })
+                      .then(reload),
+                  ),
+              },
+            ]
+          : []),
+      ]
+    : []
   return [
     projectRow,
+    ...movedRows,
     ...layerRow,
     ...(view.warning ? [{ left: view.warning, right: '', fg: C.warn, keep: true }] : []),
     {

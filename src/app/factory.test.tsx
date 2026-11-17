@@ -524,7 +524,7 @@ test('the board: a queued card drags to a new place (factory.rank before), a bac
     was = state.hosts
   state.hosts = mock.hosts().map((h) => ({
     ...h,
-    projects: h.projects.map((p) => (p.id === 'p1' ? { ...p, origin: 'o' } : p)),
+    projects: h.projects.map((p) => (p.id === 'p1' ? { ...p, origin: 'o', approvedOrigin: 'o' } : p)),
   }))
   state.tickets.set('o', {
     fetchedAt: 0,

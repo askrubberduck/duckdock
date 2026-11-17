@@ -518,7 +518,7 @@ export function NewWorkspace({
         .call(host, 'project.branches', { project: p.id, fetch: true })
         .then(setBr, (e) => setBr({ local: [], remote: [], error: msg(e) }))
     if (src === 'pr') void loadPrs(client, host, p.id)
-    if (src === 'ticket') void loadTickets(client.tickets.list, p.origin ?? '')
+    if (src === 'ticket') void loadTickets(client.tickets.list, p.approvedOrigin ?? '')
   }, [src])
   const go = (v: Omit<WsParams, 'mode'>, x?: Ticket) => {
     if (busy) return
@@ -547,7 +547,7 @@ export function NewWorkspace({
     w,
     badge: inWs(w) ?? (x.draft ? t('pr.state.draft') : undefined),
   }))
-  const tl = state.tickets.get(p.origin ?? '')
+  const tl = state.tickets.get(p.approvedOrigin ?? '')
   const ticketWs = (x: Ticket) => wss.find((w) => ticketKey(w.branch) === x.key)
   // the preselected one even where this project's listing lacks it (Start work picked the project)
   const tickets = [
@@ -780,11 +780,12 @@ export function MoveModal({
     let live = true
     setInfo(null)
     setDiverged(null)
+    // The source project's approved origin: what it clones and matches, never an agent's set-url.
+    const approved = state.hosts
+      .find((x) => x.name === host)
+      ?.projects.find((p) => p.id === w.projectId)?.approvedOrigin
     void Promise.all([
-      client.call(host, 'workspace.status', { id: w.id }).then(
-        (s) => s.origin ?? null,
-        () => null,
-      ),
+      Promise.resolve(approved ?? null),
       client.call(host, 'settings.get', { project: w.projectId }).then(
         (v) => secretNames(v.effective),
         (): string[] => [],

@@ -102,12 +102,12 @@ export function wsActs(m: WsActsModel) {
     ticketWs: () => {
       if (!at?.p.git) return false
       setPop({ k: 'menu', kind: 'tickets', q: '', idx: 0, host: at.h.name, project: at.p.id })
-      void loadTickets((o) => tickets.list(o), at.p.origin ?? '')
+      void loadTickets((o) => tickets.list(o), at.p.approvedOrigin ?? '')
     },
     ticketView: () => {
       const k = at?.w && ticketKey(at.w.branch)
       if (!k) return at?.w ? void notify(t('ticket.none')) : false
-      void run(showTicket(k, at!.p.origin ?? undefined, undefined, { host: at!.h.name, project: at!.p.id }))
+      void run(showTicket(k, at!.p.approvedOrigin ?? undefined, undefined, { host: at!.h.name, project: at!.p.id }))
     },
     removeWs,
     restoreWs,

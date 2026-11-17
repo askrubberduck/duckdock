@@ -257,6 +257,7 @@ export const project = (id: string, path: string): Project => {
     trustMode: 'ask',
     trustColor: 'grey',
     origin: git ? `git@github.com:me/${name}.git` : null,
+    approvedOrigin: git ? `git@github.com:me/${name}.git` : null,
   }
 }
 // Folder tree for fs.list, the same on every host; "name*" is a git repo.
@@ -407,7 +408,11 @@ export function seedHosts() {
   const wh = workspace('h1st', app, 'dd/h1st') // a long chat: older pages load on scroll (loadOlder)
   wh.label = 'Long refactor'
   // demo cloned on server-1 too (its origin in https form): the app shows one demo with both hosts' workspaces
-  const demo2 = { ...project('p5', '/home/me/src/demo'), origin: 'https://github.com/me/demo.git' }
+  const demo2 = {
+    ...project('p5', '/home/me/src/demo'),
+    origin: 'https://github.com/me/demo.git',
+    approvedOrigin: 'https://github.com/me/demo.git',
+  }
   const wd = workspace('d201', demo2, 'api-91-retry-failed-payouts') // MOCK_TICKETS' API-91: done with changes, no PR (Work's Needs you)
   wd.label = 'Benchmark on the big box'
   wd.diff = { added: 42, removed: 7, ahead: 2 }

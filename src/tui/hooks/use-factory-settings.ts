@@ -21,7 +21,8 @@ export function useFactorySettings({ call, client, setPop }: FactorySettingsMode
   const load = (host: string, project?: ProjectId, app = false, repo?: boolean) =>
     Promise.all([call(host, 'settings.get', project ? { project } : {}), call(host, 'factory.list', {})]).then(
       ([view, l]) => {
-        const key = (project && repoKey(projectsOf(host).find((p) => p.id === project)?.origin ?? null)) || undefined
+        const key =
+          (project && repoKey(projectsOf(host).find((p) => p.id === project)?.approvedOrigin ?? null)) || undefined
         const dock = app || key ? readDock() : undefined
         setFs({
           host,

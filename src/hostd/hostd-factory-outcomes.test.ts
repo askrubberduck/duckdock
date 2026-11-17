@@ -83,6 +83,7 @@ test('an origin it cannot fetch decides nothing: merged past its window, noted o
   const { c, p, src, end, item, list, reach } = await merged()
   const url = (await git(src, ['remote', 'get-url', 'origin'])).trim()
   await git(src, ['remote', 'set-url', 'origin', '/nonexistent/origin'])
+  await c.call('settings.approveOrigin', { project: p.id, now: '/nonexistent/origin' }) // the human's: unfetchable, not moved
   end(Date.now() - 1000)
   await Bun.sleep(1500) // several polls
   expect((await item('ENG-1')).state).toBe('merged')
@@ -91,6 +92,7 @@ test('an origin it cannot fetch decides nothing: merged past its window, noted o
     'ENG-1 is past its held window',
   )
   await git(src, ['remote', 'set-url', 'origin', url])
+  await c.call('settings.approveOrigin', { project: p.id, now: url })
   await reach('ENG-1', 'kept')
 }, 30_000)
 

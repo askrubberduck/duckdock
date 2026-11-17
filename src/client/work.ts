@@ -117,7 +117,9 @@ export function workCards(
   const listing = (g: Group) =>
     new Set(
       g.on.flatMap(({ p }) =>
-        p.origin && repos[originKey(p.origin) ?? ''] ? (tickets.get(p.origin)?.tickets.map((x) => x.key) ?? []) : [],
+        p.approvedOrigin && repos[originKey(p.approvedOrigin) ?? '']
+          ? (tickets.get(p.approvedOrigin)?.tickets.map((x) => x.key) ?? [])
+          : [],
       ),
     )
   const lists = gs.map((g) => [g, listing(g)] as const).filter(([, s]) => s.size)

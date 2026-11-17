@@ -48,6 +48,8 @@ export function createHubMember<S>(o: {
   return {
     check,
     epoch: () => cur().epoch,
+    // This host has a hub (joined, or named in its settings): the hub places its intake, never its own poll.
+    hubbed: () => !!cur().name,
     join(p: Params<'hub.join'>, s: S) {
       const h = cur()
       if (!hubJoins(h, p))

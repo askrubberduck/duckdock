@@ -6,6 +6,7 @@ import { ttlCache } from '../cache.ts'
 import { gh as GH, type GhLanded, type GhMerged } from '../external-schema.ts'
 import {
   because,
+  HostError,
   canMove,
   factOf,
   OFF_LINE,
@@ -275,8 +276,15 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const w = db.workspace(r.workspace!)
     if (!w?.branch) return park(r, because('noBranch', {}))
     if (!r.sha) return park(r, because('noSha', {}))
+    // git's origin is not the approved one (an agent's set-url): no push, no PR there till the human confirms it; the
+    // human's To PR of an item parked so is refused, said why
+    const to = settings.pushUrl(r.project)
+    if (!to) {
+      if (from === 'waiting-human') throw new HostError('refused', whyText(because('originChanged', {})))
+      return park(r, because('originChanged', {}))
+    }
     const h = settings.hostEnv()
-    const push = await gitRun(w.dir, ['push', 'origin', `${r.sha}:refs/heads/${w.branch}`], gitEnv(h))
+    const push = await gitRun(w.dir, ['push', to, `${r.sha}:refs/heads/${w.branch}`], gitEnv(h))
     if (push.code !== 0)
       throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
     if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !still(r, from)) return // the human's: no limit holds it
@@ -287,7 +295,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     // another base's.
     const out: string =
       had
-      ?? (await gh(w.dir, ['pr', 'create', '--draft', '--fill', '--head', w.branch], h.env)
+      ?? (await gh(
+        w.dir,
+        ['pr', 'create', '--draft', '--fill', '--head', w.branch, ...settings.ghRepo(r.project)],
+        h.env,
+      )
         .catch((e) => {
           const url = /already exists:\s*\n\s*(https:\/\/\S+)/.exec(e?.stderr ?? '')?.[1]
           if (!url) throw e
@@ -386,7 +398,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       .get(dir)!
   async function held(r: ItemRow | RunRow, heads: Map<string, Promise<string>>, fetched: Fetched) {
     const dir = db.project(r.project)?.path
-    if (!dir) return
+    if (!dir || settings.isMoved(r.project)) return // git's origin off the approved one: undecided till confirmed
     let reverts: string | null = null
     if (SHA.test(r.reason ?? '')) {
       const h = settings.hostEnv(),
@@ -425,7 +437,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     // Its end as heldDays is now, after the git calls above: a change during them moves the row's held_until only.
     const d = heldOf(r, reverts, heldUntil(r, heldDaysOf(r.project)), Date.now()) // held_until: never null on a merged row
-    if (d) decide(r, d.to, d.to === 'escaped' ? d.reason : null)
+    if (d && !settings.isMoved(r.project)) decide(r, d.to, d.to === 'escaped' ? d.reason : null) // a set-url since: undecided
   }
   // A queued item's blockers as they are now (protocol.ts FactoryItem.blockedBy): all cleared, it may start; one that
   // never will, it needs the human; else reason says what it waits for. A git or tracker failure: not cleared, the next
@@ -469,6 +481,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (w === 'ticket') w = blockerWhy(k, b, await tracked(k))
       if (w && typeof w === 'object' && 'dead' in w) dead ??= w.dead
       else if (w && typeof w === 'object') why.set(k, w.wait)
+      else if (w === 'landed' && settings.isMoved(r.project)) why.set(k, whyText(because('originChanged', {})))
       else if (w === 'landed' && b) {
         // Its landed SHA (the merge's log row: kept has none on the item) in the branch the dependent starts from
         // (the project's, else origin's default), as origin has it now.
@@ -488,6 +501,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
             : await headOf(dir, heads, env)
         if ((await gitRun(dir, ['merge-base', '--is-ancestor', sha!, `origin/${base}`], env)).code !== 0)
           why.set(k, `${b.state}, not in origin/${base}`)
+        else if (settings.isMoved(r.project)) why.set(k, whyText(because('originChanged', {}))) // a set-url since
       }
     }
     let now = get(r.project, r.key)
@@ -592,7 +606,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (v.isDraft !== false) await gh(dir, ['pr', 'ready', r.reason!], h.env)
         await gh(
           dir,
-          ['pr', 'merge', r.reason!, '--squash', '--match-head-commit', r.sha!, ...(m.admin ? ['--admin'] : [])],
+          [
+            'pr',
+            'merge',
+            r.reason!,
+            '--squash',
+            '--match-head-commit',
+            r.sha!,
+            ...(m.admin ? ['--admin'] : []),
+            ...settings.ghRepo(r.project),
+          ],
           h.env,
         )
         log(r, 'pr', 'pr', `merged by rule at ${r.sha}`, { by: 'rule merge' })
@@ -631,6 +654,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   async function cut(project: ProjectId, rel: FactoryRelease, heads: Map<string, Promise<string>>, fetched: Fetched) {
     const dir = db.project(project)?.path
     if (!dir || halted(project)) return
+    // the candidate's events, once a change (not an item's)
+    const event = (text: string) => store.candidateWait(project) !== text && store.putEvent(project, 'wait', text)
+    const moved = () => settings.isMoved(project) && (event(whyText(because('originChanged', {}))), true)
+    if (moved()) return // git's origin unapproved: no cut
     const h = settings.hostEnv(),
       env = gitEnv(h)
     const read = (args: string[]) => tryGit(dir, args, env, 60_000) // null: failed, nothing decided
@@ -672,7 +699,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const shown = included.filter((x) => 'release' in x && !x.release) // items, not earlier runs: a ticket each
     const say = (wait: FactoryWhy) => {
       const text = whyText(wait)
-      if (store.candidateWait(project) !== text) store.putEvent(project, 'wait', text) // once a change, not an item
+      event(text)
       const r5 = wait.code === 'R5' ? cand : undefined
       if (switches(project).awaiting !== r5) flip(project, { awaiting: r5 })
       for (const x of shown) {
@@ -730,6 +757,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       next = releaseNext(rel, { ...sw, tested }, cand)
       if ('wait' in next) return say(next.wait)
     }
+    if (moved()) return // a set-url while it read and tested: checked again before the recipe
     if ((await read(['ls-remote', '--exit-code', 'origin', `refs/heads/${base}`]))?.split(/\s/)[0] !== cand) return // moved on: the next poll's candidate
     const running = because('recipeRunning', { sha: at })
     flip(project, { cut: { sha: cand, out: running } })
@@ -767,6 +795,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     heads: Map<string, Promise<string>>,
     pr?: Pick<GhMerged, 'state' | 'headRefName'>,
   ) {
+    if (settings.isMoved(r.project)) return 'failed' // git's origin unapproved: undecided till confirmed
     const start = store.runStart(r)
     if (start === null) return null
     const h = settings.hostEnv(),
@@ -790,6 +819,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           'merged',
           '--json',
           'number,mergeCommit,mergedAt,baseRefName,isCrossRepository',
+          ...settings.ghRepo(r.project),
         ],
         h.env,
       ).catch(() => null)
@@ -807,6 +837,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // turns' ends find no running item. A move refused after the close: the next poll finds its own PR closed and lands.
   // Its own PR changed since the read (one opened meanwhile): nothing, the next poll reads it.
   async function land(r: ItemRow, l: Exclude<Awaited<ReturnType<typeof landedOf>>, null | 'failed'>, dir: string) {
+    if (settings.isMoved(r.project)) return // a set-url since the read: undecided till the human confirms
     const ok = () => {
       const now = get(r.project, r.key)
       return !cx.down
@@ -844,7 +875,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   function prPoll() {
     if (cx.down) return
     for (const x of db.projects()) {
-      const st = x.git && !db.settings('host').hub?.name && config(x.id)?.intake?.status // a hub's member: the hub places
+      const st = x.git && !cx.member.hubbed() && config(x.id)?.intake?.status // a hub's member: the hub places
       if (st) once(`intake\n${x.id}`, () => mods().intakePoll(x.id, st)) // a tracker outage: nothing enters
     }
     for (const r of store.unready()) if (!FP.test(r.key)) once(`regate\n${runKey(r)}`, () => mods().recheck(r))
@@ -921,6 +952,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           ),
           ticket(r, 'done'))
         if (halted(r.project)) return // its own closed one too: landed or closed once the line resumes
+        // git's origin off the approved one: no landing read, no merge, said as its wait till the human confirms
+        if (settings.isMoved(r.project)) return setWait(r, because('originChanged', {}))
         // Another PR from its branches merged: before a rereview of its own, and over its own closed unmerged.
         const l = await landedOf(r, dir, heads, v)
         if (l === 'failed') return // undecided: not closed on a failed read

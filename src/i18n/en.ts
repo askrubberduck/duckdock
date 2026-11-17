@@ -495,6 +495,9 @@ export const en = {
   'settings.repo.layerNote': 'stored in the app, sent to every host with this repository',
   'settings.repo.held': 'Repository settings apply on {host} once this copy is trusted or uses them.',
   'settings.repo.use': 'Use repository settings on {host}',
+  'settings.repo.originChanged':
+    "This copy's origin changed from {was} to {now}: its repository settings, MCP servers and tracker stay {was}'s till you confirm.",
+  'settings.repo.originConfirm': "Use {now}'s settings",
   'settings.repo.secretMissing': 'secret {names} missing on {host}: {vars} left out there',
 
   'settings.app.theme': 'Theme',
@@ -898,7 +901,6 @@ export const en = {
   'settings.views.intro':
     "Who builds the map and when. Written to the project's local settings. Views from .duckdock/settings.toml are read only.",
   'settings.views.add': 'Add',
-  'settings.views.fromFile': 'from settings.toml',
   'settings.views.gate': 'gate',
   'settings.views.accept': 'acceptance',
   'settings.views.manual': 'on click',
@@ -2522,6 +2524,7 @@ export const en = {
   'factory.why.rejected': 'rejected by {by}',
   'factory.why.rejectedNote': 'rejected by {by}: {note}',
   'factory.why.noBranch': 'the workspace has no branch',
+  'factory.why.originChanged': "the project's origin changed; confirm it in settings",
   'factory.why.noSha': 'no candidate SHA',
   'factory.why.pr': '{url}',
   'factory.why.headMoved': 'PR head moved to {sha}',

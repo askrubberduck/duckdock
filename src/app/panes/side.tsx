@@ -196,7 +196,7 @@ export const sidePane = (
               }}
               ticket={
                 curTicket && tl && !tl.unset
-                  ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.origin ?? undefined) }
+                  ? { key: curTicket, view: () => client.tickets.view(curTicket, project?.approvedOrigin ?? undefined) }
                   : undefined
               }
               work={curTicket ? { key: curTicket, open: () => setOverlay({ k: 'work', item: curTicket }) } : undefined}

@@ -112,13 +112,13 @@ test('workspace.export: thin bundle of the checkpoint, secret names, refusals; p
   await c.call('workspace.archive', { id: w.id })
   await expect(c.call('workspace.export', { id: w.id })).rejects.toThrow(/archived/)
 
-  // project.match: by origin, whatever its form; status shows origin without credentials.
-  expect((await c.call<Project[]>('project.match', { origin })).map((x) => x.id)).toEqual([p.id])
+  // project.match: by the approved origin, whatever its form; status shows origin without credentials.
+  const match = async (o: string) => (await c.call<Project[]>('project.match', { origin: o })).map((x) => x.id)
+  expect(await match(origin)).toEqual([p.id])
   await git(src, ['remote', 'set-url', 'origin', 'https://ci:tok12345@example.com/o/r.git'])
-  expect((await c.call<Project[]>('project.match', { origin: 'git@example.com:o/r.git' })).map((x) => x.id)).toEqual([
-    p.id,
-  ])
-  expect(await c.call<Project[]>('project.match', { origin })).toEqual([])
+  expect([await match(origin), await match('git@example.com:o/r.git')]).toEqual([[p.id], []]) // till the human confirms
+  await c.call('settings.approveOrigin', { project: p.id, now: 'https://example.com/o/r.git' })
+  expect([await match(origin), await match('git@example.com:o/r.git')]).toEqual([[], [p.id]])
   expect((await c.call<WorkspaceStatus>('workspace.status', { id: w2.id })).origin).toBe('https://example.com/o/r.git')
   c.close()
 })
