@@ -305,7 +305,7 @@ function UsageBody({ u, a, off, api }: { u: AgentUsage | null; a: AgentKind; off
   )
 }
 
-export type UsageOf = ReturnType<typeof useUsage>
+type UsageOf = ReturnType<typeof useUsage>
 
 export function Usage({
   usage: [u, get],

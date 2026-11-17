@@ -329,6 +329,41 @@ export function Sec({
   )
 }
 
+// A settings row: its title, one grey line, an optional hint line, the control on the right, a hairline under it.
+// mark: its save's (Mark), after the text.
+export const Row = ({
+  id,
+  title,
+  desc,
+  hint,
+  mark,
+  children,
+}: {
+  id: string
+  title: string
+  desc?: string
+  hint?: string
+  mark?: ReactNode
+  children: ReactNode
+}) => (
+  <Sec
+    id={id}
+    title={title}
+    note={desc}
+    className="row"
+    head={
+      (hint || mark) && (
+        <>
+          {hint && <span className="dim hint">{hint}</span>}
+          {mark}
+        </>
+      )
+    }
+  >
+    {children}
+  </Sec>
+)
+
 // Sticky footer while a page's draft differs from the saved settings; ⌘S saves it. When the user
 // leaves the page meanwhile, it asks to discard first.
 // label: the save button's; blocked: why the draft can't be saved yet (save disabled).

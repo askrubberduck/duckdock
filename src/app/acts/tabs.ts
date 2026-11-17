@@ -128,8 +128,9 @@ export function tabActs(deps: TabDeps) {
   }
   // A missing tool installed, or one updated (up: the way it was installed), on the host in a terminal tab (sudo and
   // installer prompts work there). Then hostd re-reads its login PATH and says whether the tool is there; a failed
-  // run keeps its tab, which says why. After an update, hostd checks for updates again.
-  async function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
+  // run keeps its tab, which says why. After an update, hostd checks for updates again. back: the host Settings was
+  // on (its Agents page lists every host), opened again there; else the tool's own.
+  async function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back = host) {
     const argv = await installArgv(deps.client, host, tool, up),
       k = up ? 'update' : 'install'
     if (!argv) return
@@ -146,14 +147,14 @@ export function tabActs(deps: TabDeps) {
             const r = await installDone(deps.client, host, tool, code, !!up)
             if (r !== 'ok')
               return (
-                patchTab(id, { retry: () => (closeTab(id), install(host, tool, up)) }),
+                patchTab(id, { retry: () => (closeTab(id), install(host, tool, up, back)) }),
                 notify(t(`${k}.${r}`, { tool, host, code }), 'error')
               )
             ok(t(`${k}.ok`, { tool, host }))
             if (up) void loadUpdates(deps.client, host, true) // before the page below asks: hostd hands it this check
             closeTab(id)
             deps.settings(isAgent(tool) ? 'agents' : 'host', {
-              host,
+              host: isAgent(tool) ? back : host,
               ...(isAgent(tool) ? { agent: tool } : { sec: 'tools' }),
             })
           })(),

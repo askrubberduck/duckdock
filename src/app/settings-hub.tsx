@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { dockHub, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostInfo } from '../protocol.ts'
-import { Err, Mark, Sec, useLoad, useSave, type WsClient } from './settings-kit.tsx'
+import { Err, Mark, Row, Sec, useLoad, useSave, type WsClient } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 
 const POLL_MS = 5000 // the members' connections, while the page is open
@@ -39,10 +39,10 @@ export function HubPage({ api, call }: { api: WsClient['hub']; call: WsClient['c
   return (
     <>
       <p className="dim">{t('hub.intro')}</p>
-      <Sec
+      <Row
         id="hub-host"
         title={t('hub.host')}
-        note={
+        desc={
           pick === null
             ? t('hub.noneHint')
             : pick === 'local'
@@ -51,8 +51,7 @@ export function HubPage({ api, call }: { api: WsClient['hub']; call: WsClient['c
                 ? t('hub.current')
                 : ''
         }
-        className="row"
-        head={<Mark s={s} />}
+        mark={<Mark s={s} />}
       >
         <Seg
           name="hub"
@@ -60,7 +59,7 @@ export function HubPage({ api, call }: { api: WsClient['hub']; call: WsClient['c
           onChange={(v) => setPick(v || null)}
           options={choices.map((n) => ({ value: n ?? '', label: n ?? t('hub.none') }))}
         />
-      </Sec>
+      </Row>
       <Err e={s.err} />
       {pick === null && hub && (
         <div>

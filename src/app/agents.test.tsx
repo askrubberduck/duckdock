@@ -5,12 +5,13 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 
 import { createMockClient } from '../client/mock.ts'
+import { t } from '../i18n/index.ts'
 import { TYPESAFE_KEY } from '../protocol.ts'
-import { defaultModel, TypeSafeRow } from './agents.tsx'
-import { all } from './factory-harness.tsx'
+import { defaultModel, HostsTable, TypeSafe } from './agents.tsx'
+import { all, html } from './factory-harness.tsx'
 import { Chip } from './ui/menu.tsx'
 
-// Settings › Agents' row names an agent's default model: the loadout's slot, else the host's setting, else the CLI's own.
+// Settings › Agents' tab names an agent's default model: the loadout's slot, else the host's setting, else the CLI's own.
 test("defaultModel: loadout slot, then host setting, then the CLI's default", () => {
   const list = {
     models: [
@@ -26,15 +27,15 @@ test("defaultModel: loadout slot, then host setting, then the CLI's default", ()
   expect(defaultModel(undefined, undefined, {})).toBeUndefined()
 })
 
-// The TypeSafe row: its chip no key, then key set once the key is saved as the host secret; model and URL saved to HostSettings.typesafe.
-test('TypeSafe row: key set by secret.set, model and base URL by setHost typesafe', async () => {
+// The TypeSafe tab: its chip no key, then key set once the key is saved as the host secret; model and URL saved to HostSettings.typesafe.
+test('TypeSafe tab: key set by secret.set, model and base URL by setHost typesafe', async () => {
   const mock = createMockClient(),
     patches: unknown[] = []
   const client = { call: mock.call } as never,
     h = { name: 'local', connected: true } as never
   let el: ReactNode
   function Host() {
-    el = TypeSafeRow({ client, h, hs: {}, setHost: async (p) => void patches.push(p), open: true, toggle() {} })
+    el = TypeSafe({ client, h, hs: {}, setHost: async (p) => void patches.push(p) })
     return <text>typesafe</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
@@ -45,11 +46,11 @@ test('TypeSafe row: key set by secret.set, model and base URL by setHost typesaf
     })
   const find = (f: (e: any) => boolean) => all(el).find(f)!
   await settle()
-  const chip = () => find((e) => e.props.id === 'typesafe' && e.props.chip).props
-  expect([chip().chip, chip().model]).toEqual(['noKey', 'jev-latest'])
+  const chip = () => find((e) => String(e.props.className).startsWith('badge')).props.children
+  expect([chip(), all(el).some((e) => e.props.children === 'jev-latest')]).toEqual([t('agents.chip.noKey'), true])
   await act(async () => void (await find((e) => e.props.name === TYPESAFE_KEY).props.save('sk-1', true)))
   await settle()
-  expect(chip().chip).toBe('keySet')
+  expect(chip()).toBe(t('agents.chip.keySet'))
   expect((await mock.call('local', 'secret.list', {})).map((x) => x.name)).toContain(TYPESAFE_KEY)
   // the model: a pick of what typesafe.models lists (the mock's), blank the default
   const pick = find((e) => e.type === Chip && e.props.name === 'typesafe-model').props
@@ -61,7 +62,7 @@ test('TypeSafe row: key set by secret.set, model and base URL by setHost typesaf
 })
 
 // The API refuses the listing: the model stays a text field, the error beside it.
-test('TypeSafe row: a failed typesafe.models keeps the text field and shows the error', async () => {
+test('TypeSafe tab: a failed typesafe.models keeps the text field and shows the error', async () => {
   const mock = createMockClient()
   await mock.call('local', 'secret.set', { name: TYPESAFE_KEY, value: 'k' }) // no key, no listing asked
   const client = {
@@ -71,14 +72,7 @@ test('TypeSafe row: a failed typesafe.models keeps the text field and shows the 
     h = { name: 'local', connected: true } as never
   let el: ReactNode
   function Host() {
-    el = TypeSafeRow({
-      client,
-      h,
-      hs: { typesafe: { model: 'jev-9' } },
-      setHost: async () => {},
-      open: true,
-      toggle() {},
-    })
+    el = TypeSafe({ client, h, hs: { typesafe: { model: 'jev-9' } }, setHost: async () => {} })
     return <text>typesafe</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
@@ -89,4 +83,36 @@ test('TypeSafe row: a failed typesafe.models keeps the text field and shows the 
   expect(all(el).find((e) => e.props.name === 'typesafe-model')!.props.value).toBe('jev-9')
   expect(all(el).some((e) => e.type === 'small' && String(e.props.children).includes('HTTP 403'))).toBe(true)
   r.renderer.destroy()
+})
+
+// An agent's hosts table: one row per host, connected or not, from the page's statuses. A host missing claude offers
+// Install and Refresh, its account as "Label: value"; a failed status shows its error; an offline row has no actions.
+test('hosts table: a row per host; Install where missing, the error where failed, no actions offline', () => {
+  const hosts = [
+    { name: 'local', connected: true },
+    { name: 'box1', connected: false },
+    { name: 'box2', connected: true },
+  ] as never[]
+  const st = { tools: {}, agents: { claude: { auth: 'missing', info: [['email', 'a@b.c']] } }, gh: {} } as never
+  const out = html(
+    <HostsTable
+      id="claude"
+      hosts={hosts}
+      sts={{ local: { st, err: '' }, box2: { st: null, err: 'ssh: timeout' } }}
+      recheck={() => {}}
+      login={() => {}}
+      install={() => {}}
+    />,
+  )
+  const rows = [...out.matchAll(/<tr[^>]*data-host="([^"]+)"[^>]*>(.*?)<\/tr>/g)].map((m) => [m[1], m[2]!])
+  expect(rows.map(([n]) => n)).toEqual(['local', 'box1', 'box2'])
+  const [local, box1, box2] = rows.map(([, r]) => r!)
+  expect(local).toContain(t('install.button'))
+  expect(local).toContain(t('common.refresh'))
+  expect(local).toContain(`${t('agents.info.email')}:</span> a@b.c`)
+  expect(out).toContain('<tr class="off" data-host="box1">')
+  expect(box1).not.toContain('<button')
+  expect(box1).toContain(t('agents.offline', { host: 'box1' }))
+  expect(box2).toContain('ssh: timeout')
+  expect(box2).not.toContain(t('common.loading'))
 })
