@@ -964,9 +964,6 @@ button.board-ic .icon {
 .msg-sys.bad > .msg-mark {
   color: var(--err);
 }
-.msg-sys:hover .reveal {
-  visibility: visible;
-}
 .msg-head {
   display: flex;
   align-items: center;
