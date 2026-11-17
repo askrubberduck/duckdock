@@ -7,14 +7,12 @@
 import { useState, useSyncExternalStore } from 'react'
 
 import {
-  appShown,
   configPatch,
   effortOff,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   type FacKey,
   type From,
-  hostShown,
   moved,
   patchAt,
   poolOf,
@@ -23,6 +21,7 @@ import {
   rolesOf,
   rowOf,
   shown,
+  shownIn,
   valueOf,
   valueText,
 } from '../client/factory-keys.ts'
@@ -221,7 +220,7 @@ export function FactoryPage({
     const from = r.from
     const fromFile = pid && r.from === 'file'
     // the shown column's effort its builder model lacks: its chat would be refused
-    const off = k.path === 'builder' && effortOff(v!, !pid, listed)
+    const off = k.path === 'builder' && effortOff(v!, !pid, listed, top === 'app')
     const val = (x: unknown) => valueText(k, x, v!.host.typesafe?.model)
     return (
       <tr
@@ -237,7 +236,7 @@ export function FactoryPage({
         <td>
           {k.scope !== 'project' && (
             <>
-              {editor(k, top, r[top], top === 'app' ? appShown(r, k) : hostShown(r, k))}
+              {editor(k, top, r[top], shownIn(r, k, top === 'app'))}
               {r[top] !== undefined && (
                 <button
                   type="button"

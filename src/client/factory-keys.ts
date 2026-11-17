@@ -133,13 +133,13 @@ export function rowOf(v: View, k: FacKey): FacRow {
 }
 // The default's value of a key: on's is off.
 const def = (k: FacKey) => (k.path === 'on' ? false : k.def)
-// The app column's shown value: its own, else the default; the host column's: its own, else the app's.
-export const appShown = (r: FacRow, k: FacKey) => r.app ?? def(k)
-export const hostShown = (r: FacRow, k: FacKey) => r.host ?? appShown(r, k)
-// An agent or gate key's config in a layer (the host's column, else the project's effective one); null: none (off).
-export function configIn(v: View, k: FacKey, onHost: boolean): AgentConfig | null {
+// The top column's shown value: app's, its own, else the default; the host's, its own, else the app's.
+export const shownIn = (r: FacRow, k: FacKey, app: boolean) => (app ? undefined : r.host) ?? r.app ?? def(k)
+// An agent or gate key's config in a layer (the host's column, app: the app's; else the project's effective one); null:
+// none (off).
+export function configIn(v: View, k: FacKey, onHost: boolean, app = false): AgentConfig | null {
   const r = rowOf(v, k),
-    x = onHost ? hostShown(r, k) : r.eff
+    x = onHost ? shownIn(r, k, app) : r.eff
   return x && typeof x === 'object' ? (x as AgentConfig) : null
 }
 // An agent or gate key set in a layer, whole (settings.ts merge: a config replaces); null unsets it there. A gate's
@@ -147,8 +147,8 @@ export function configIn(v: View, k: FacKey, onHost: boolean): AgentConfig | nul
 export const configPatch = (k: FacKey, bottom: boolean, c: AgentConfig | GateConfig | null) =>
   patchAt(k.path, c ?? (k.kind === 'gate' && !bottom ? false : null))
 // The layer's builder effort its model, listed by models, lacks; '' none. models is asked only with an effort set.
-export function effortOff(v: View, onHost: boolean, models: (agent: AgentKind) => ModelInfo[]) {
-  const c = configIn(v, BUILDER_KEY, onHost)
+export function effortOff(v: View, onHost: boolean, models: (agent: AgentKind) => ModelInfo[], app = false) {
+  const c = configIn(v, BUILDER_KEY, onHost, app)
   return c?.effort && effortLost(models(c.agent), c.model ?? '', c.effort) ? c.effort : ''
 }
 const BUILDER_KEY = FACTORY_KEYS.find((k) => k.path === 'builder')!

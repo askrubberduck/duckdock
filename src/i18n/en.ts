@@ -1418,6 +1418,7 @@ export const en = {
   'factorySettings.tui.keys': 'type to filter  ↑↓ move  tab next group  shift+↑↓ move a reviewer  enter edit  esc back',
   'factorySettings.tui.editProject': 'project value',
   'factorySettings.tui.editHost': 'host value',
+  'factorySettings.tui.editApp': 'all hosts value',
   'factorySettings.openHint':
     "The line's settings live on the host's Factory page: host values and this project's overrides.",
   'factorySettings.project': 'Project',
@@ -1440,6 +1441,8 @@ export const en = {
   'factorySettings.reset': '↺ host',
   'factorySettings.resetTip': "Reset to the host's value",
   'factorySettings.clearHost': 'Clear the host value: back to the default',
+  'factorySettings.clearApp': 'Clear the all hosts value: back to the default',
+  'factorySettings.layer': 'Layer',
   'factorySettings.inherits': 'inherits',
   'factorySettings.inFile': 'set in the project file',
   'factorySettings.inFileIgnored': 'in the file, ignored: not trusted',

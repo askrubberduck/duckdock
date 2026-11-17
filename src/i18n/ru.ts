@@ -1428,6 +1428,7 @@ export const ru: Record<keyof typeof en, string> = {
     'ввод — фильтр  ↑↓ выбор  tab следующая группа  shift+↑↓ сдвинуть ревьюера  enter изменить  esc назад',
   'factorySettings.tui.editProject': 'значение проекта',
   'factorySettings.tui.editHost': 'значение хоста',
+  'factorySettings.tui.editApp': 'значение для всех хостов',
   'factorySettings.openHint':
     'Настройки линии — на странице хоста «Фабрика»: значения хоста и переопределения этого проекта.',
   'factorySettings.project': 'Проект',
@@ -1450,6 +1451,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.reset': '↺ хост',
   'factorySettings.resetTip': 'Сбросить к значению хоста',
   'factorySettings.clearHost': 'Убрать значение хоста: вернуть встроенное',
+  'factorySettings.clearApp': 'Убрать значение для всех хостов: вернуть встроенное',
+  'factorySettings.layer': 'Слой',
   'factorySettings.inherits': 'наследует',
   'factorySettings.inFile': 'задано в файле проекта',
   'factorySettings.inFileIgnored': 'в файле, не применяется: файлу нет доверия',

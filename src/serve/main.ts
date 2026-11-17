@@ -26,22 +26,20 @@ import {
   LABS,
   PREFS,
   readHostBrowser,
-  readDock,
+  patchDock,
   readLabs,
   readLoadout,
   readOpenLinks,
   readTrackers,
   watchLoadout,
-  writeDock,
   writeLinks,
   writeLoadout,
 } from '../client/prefs.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import { exitOf } from '../hostd/proc.ts'
-import { merge } from '../hostd/settings.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, type Method } from '../protocol.ts'
-import { dockSettings, parse, tracker } from '../settings-schema.ts'
+import { parse, tracker } from '../settings-schema.ts'
 import { patchTrackers, trackersView } from '../tickets.ts'
 // `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
 // plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
@@ -386,8 +384,7 @@ export async function main() {
         sendLoadout()
         return {}
       case 'dock.set': {
-        const dock = parse(dockSettings, merge(readDock(undefined, true, console.error), m.patch), 'dock')
-        writeDock(dock)
+        const dock = patchDock(m.patch, undefined, console.error)
         return { dock, failed: (await client.dockChanged?.()) ?? [] }
       }
       case 'trackers.get':
