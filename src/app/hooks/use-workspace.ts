@@ -2,7 +2,7 @@
 // chat, and the chat open last in each workspace.
 import { useRef, useState } from 'react'
 
-import { checkOf, withChecks, key, rows, selectedRow, state } from '../../client/store.ts'
+import { checkOf, withChecks, key, rows, selectedRow, state, tabbed } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import type { Session, Workspace } from '../../protocol.ts'
 import { shelf, shelfOp } from '../shared.ts'
@@ -44,6 +44,7 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
     shelfOp({ t: 'chat.order', ws: wsKey, keys: ks })
   }
   const cur = chats.find((r) => r.key === state.selected)
+  const chatTabs = chats.filter((c) => tabbed(c.session, c === cur)) // store.ts tabbed
   // The chat open last in each workspace, reopened on coming back to it (this run only, as the TUI's).
   const lastChat = useRef(new Map<string, string>())
   if (wsRow && cur) lastChat.current.set(key(wsRow.host.name, wsRow.ws.id), cur.key)
@@ -55,6 +56,7 @@ export function useWorkspace({ wsSel, projSel }: { wsSel: string | null; projSel
     pinnedChat,
     pinChat,
     chats,
+    chatTabs,
     checked,
     dragChat,
     setDragChat,

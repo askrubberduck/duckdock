@@ -8,9 +8,9 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
 import { because, type FactoryItem, type FactoryReview, type Session } from '../protocol.ts'
-import { LineQuestion } from './chat-cards.tsx'
+import { LineQuestion, Verdict } from './chat-cards.tsx'
 import { all, html } from './factory-harness.tsx'
-import { EventCard, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from './lane.tsx'
+import { EventCard, Findings, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from './lane.tsx'
 
 // useLane in OpenTUI's test renderer (as factory-harness), the lane read without a DOM.
 async function mount(client: never, s: Session) {
@@ -113,16 +113,19 @@ test("answering needs-you from the chat's card clears it in the chat and in the 
   m.done()
 })
 
-test("a review round card lists its findings with file:line and status, and links the reviewer's conversation", async () => {
+test("a review round card is one line (its findings counted, a click away); its findings: file:line, status, the reviewer's conversation", async () => {
   const mock = createMockClient()
   const [r1, r2] = (await mock.call('local', 'factory.reviews', {
     project: asProjectId('p1'),
     key: 'ENG-160',
   })) as FactoryReview[]
-  const h = html(<EventCard c={{ k: 'review', ts: r1!.ts, r: r1! }} />) // an open finding: opened
-  expect(h).toContain('Review r1')
-  expect(h).toContain('codex-reviewer')
-  expect(h).toContain('CHANGES')
+  const line = html(<EventCard c={{ k: 'review', ts: r1!.ts, r: r1! }} />) // an open finding too: closed
+  expect(line).toContain('Review r1')
+  expect(line).toContain('codex-reviewer')
+  expect(line).toContain('CHANGES')
+  expect(line).toContain('1 fixed · 1 open')
+  expect(line).not.toContain('class="eb"')
+  const h = html(<Findings r={r1!} />) // what a click opens
   expect(h).toMatch(
     /fixed<\/span><span class="what">legacy_id is dropped from the header<\/span><span class="loc mono">src\/export.ts:41/,
   )
@@ -136,8 +139,8 @@ test("a review round card lists its findings with file:line and status, and link
   expect(h2).not.toContain('class="eb"')
 })
 
-// DD-55: the lane's cards are the Factory's: a failed review's card opens on the Verdict, a dispute's need is the
-// Dispute card (its evidence too), the criterion marks look.ts's.
+// DD-55: the lane's cards are the Factory's: a failed review's card (one line, closed) opens on the Verdict, a
+// dispute's need is the Dispute card (its evidence too), the criterion marks look.ts's.
 test("the lane's review card and dispute need are the Factory's Verdict and Dispute", async () => {
   const v = {
     run: 1,
@@ -151,7 +154,16 @@ test("the lane's review card and dispute need are the Factory's Verdict and Disp
       { id: 'c2', text: 'under 1 s', pass: false, evidence: '1.8 s' },
     ],
   }
-  const h = html(<EventCard c={{ k: 'reviewers', ts: 1, pass: false, why: null, v }} />)
+  const line = html(<EventCard c={{ k: 'reviewers', ts: 1, pass: false, why: null, v }} />)
+  expect(line).toContain('criteria 1/2')
+  expect(line).not.toContain('class="eb"')
+  const h = html(
+    <Verdict
+      criteria={v.criteria}
+      notes={v.notes}
+      open
+    />,
+  )
   expect(h).toContain('class="fac-verdict" data-verdict="1/2" data-pass="false" open=""')
   expect(h).toContain('<b class="err">✗</b> under 1 s<pre>1.8 s</pre>')
   const mock = createMockClient()

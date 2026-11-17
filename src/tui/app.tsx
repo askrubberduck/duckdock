@@ -801,6 +801,7 @@ export function App({ deps }: { deps: AppDeps }) {
             syntax,
             at: nav.at,
             cur: nav.cur,
+            tabTo: nav.tabTo,
             briefSeq: chat.briefSeq,
             cleared: chat.cleared,
             evs: chat.evs,

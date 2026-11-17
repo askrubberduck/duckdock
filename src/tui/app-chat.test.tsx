@@ -140,7 +140,7 @@ test('/review: the verdict card in the chat and on its header; a second round st
   )
   expect(s).toContain('✗ c1 the task in the prompt is done')
   expect(s).toContain('src/log.ts:1 console.log left in · r1f2')
-  expect(s).toMatch(/│ 2 +↳ review r1 │/) // the reviewer's tab, after the chat it checks
+  expect(s).not.toMatch(/↳ review r1 │/) // no tab of its own (store.ts tabbed): its line here opens it
   expect(s).toContain('◆ Checked by: review r1')
   await send(h, '/findings')
   await h.until('the findings popup', (s) => s.includes('Review findings') && s.includes('r1f1'))

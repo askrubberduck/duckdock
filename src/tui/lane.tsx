@@ -2,12 +2,12 @@
 // The ticket lane in a TUI chat (DD-41, client/ticket-lane.ts): the pin as an inverted line under the title, the task box
 // first in the transcript, this run's events one line each, the plan line above the prompt. ^a answers the needs-you
 // (main.tsx laneAnswer).
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 
 import { PIP_BOLD, PIP_GLYPH, PIP_ROLE } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
-import { type Card, type LaneData, needText, opens } from '../client/ticket-lane.ts'
+import { type Card, type LaneData, needText } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import type { TodoItem } from '../protocol.ts'
 import { Verdict } from './cards.tsx'
@@ -148,7 +148,6 @@ const cardText = (c: Card): [ReactNode, string] => {
           r.changed && t('lane.review.changed', { prev: r.round - 1, n: r.changed.length }),
           t(`lane.verdict.${r.verdict}`),
           ...(['fixed', 'open', 'declined'] as const).flatMap((s) => (n(s) ? [`${n(s)} ${t(`lane.find.${s}`)}`] : [])),
-          r.url && `↗ ${t('lane.review.chat')}`,
         ]
           .filter(Boolean)
           .join(' · '),
@@ -158,32 +157,40 @@ const cardText = (c: Card): [ReactNode, string] => {
       return [<span fg={C.ok}>✓</span>, t(`lane.card.${c.k}`)]
   }
 }
-// One line; a failed review or a review round's open finding opens it: its verdict (views.tsx Verdict, as the
-// reviewer's chat and /factory show it) or each finding under it (lane.ts opens). A click on a
-// review round opens the reviewer's conversation (open: the review's URL).
+// One line, its text all a check or a park says; a click unfolds the rest:
+// a failed review's verdict (views.tsx Verdict, as the reviewer's chat and /factory show it), a review round's
+// findings and its line to the reviewer's conversation (open: the review's URL).
+export const cardKey = (c: Card) => `${c.k}-${c.ts}${c.k === 'review' ? `-${c.r.round}-${c.r.reviewer}` : ''}`
 const FIND_FG = { open: C.text, fixed: C.ok, declined: C.dim } as const
 export function CardLine({ c, width, open }: { c: Card; width: number; open?: (url: string) => void }) {
+  const [unfolded, setUnfolded] = useState(false)
   const [glyph, text] = cardText(c),
-    at = fmtTime(c.ts)
+    at = Number.isFinite(c.ts) ? fmtTime(c.ts) : ''
   const v = c.k === 'reviewers' && !c.pass ? c.v : undefined
-  const finds = c.k === 'review' && opens(c) ? c.r.findings : []
+  const finds = c.k === 'review' ? c.r.findings : []
   const url = c.k === 'review' ? c.r.url : null
+  const has = !!v || finds.length > 0 || !!url
   return (
-    <Click
+    <box
       flexDirection="column"
       flexShrink={0}
-      click={() => url && open?.(url)}
     >
-      <text
-        height={1}
+      <Click
         flexShrink={0}
-        wrapMode="none"
-        fg={C.text}
+        click={() => has && setUnfolded(!unfolded)}
       >
-        {glyph} {cut(text, width - at.length - 4)}
-        <span fg={C.dim}>{` ${at}`}</span>
-      </text>
-      {v && (
+        <text
+          height={1}
+          flexShrink={0}
+          wrapMode="none"
+          fg={C.text}
+        >
+          {glyph} {cut(text, width - at.length - 6)}
+          {at && <span fg={C.dim}>{` ${at}`}</span>}
+          {has && <span fg={C.dim}>{unfolded ? ' ▾' : ' ▸'}</span>}
+        </text>
+      </Click>
+      {unfolded && v && (
         <box
           paddingLeft={2}
           flexShrink={0}
@@ -194,20 +201,29 @@ export function CardLine({ c, width, open }: { c: Card; width: number; open?: (u
           />
         </box>
       )}
-      {finds.map((f, n) => (
-        <text
-          key={`f${n}`}
+      {unfolded
+        && finds.map((f, n) => (
+          <text
+            key={`f${n}`}
+            flexShrink={0}
+            wrapMode="none"
+            fg={C.dim}
+          >
+            {'  └ '}
+            <span fg={FIND_FG[f.status]}>{t(`lane.find.${f.status}`)}</span>{' '}
+            <span fg={C.text}>{`${f.path}${f.line !== null ? `:${f.line}` : ''}`}</span>{' '}
+            <span fg={C.text}>{cut(f.text, Math.max(10, width - f.path.length - 20))}</span>
+          </text>
+        ))}
+      {unfolded && url && (
+        <Click
           flexShrink={0}
-          wrapMode="none"
-          fg={C.dim}
+          click={() => open?.(url)}
         >
-          {'  └ '}
-          <span fg={FIND_FG[f.status]}>{t(`lane.find.${f.status}`)}</span>{' '}
-          <span fg={C.text}>{`${f.path}${f.line !== null ? `:${f.line}` : ''}`}</span>{' '}
-          <span fg={C.text}>{cut(f.text, Math.max(10, width - f.path.length - 20))}</span>
-        </text>
-      ))}
-    </Click>
+          <text fg={C.dim}>{`  ↗ ${t('lane.review.chat')}`}</text>
+        </Click>
+      )}
+    </box>
   )
 }
 

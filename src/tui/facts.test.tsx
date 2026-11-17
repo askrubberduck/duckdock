@@ -102,7 +102,7 @@ test("the dispute: its block in the builder's chat is /factory's, which adds the
   expect(fac).toContain("The reviewer's evidence")
 })
 
-test("the chat's review card (DD-41's lane): a failed one opens on the same verdict block", async () => {
+test("the chat's review card (DD-41's lane): a failed one unfolds on a click to the same verdict block", async () => {
   const v = {
     run: 1,
     round: 1,
@@ -115,12 +115,32 @@ test("the chat's review card (DD-41's lane): a failed one opens on the same verd
       { id: 'c2', text: 'c2', pass: false, evidence: '1.8 s' },
     ],
   }
-  const card = await draw(
-    <CardLine
-      c={{ k: 'reviewers', ts: 1, pass: false, why: null, v }}
-      width={70}
-    />,
+  const r = await testRender(
+    <box flexDirection="column">
+      <CardLine
+        c={{ k: 'reviewers', ts: 1, pass: false, why: null, v }}
+        width={70}
+      />
+    </box>,
+    { width: 70, height: 20 },
   )
+  await act(async () => {
+    await r.renderOnce()
+  })
+  expect(r.captureCharFrame()).not.toContain('slow') // one line till clicked
+  await act(async () => {
+    await r.mockMouse.click(2, 0)
+    await Bun.sleep(10)
+  })
+  await act(async () => {
+    await r.renderOnce()
+  })
+  const card = r
+    .captureCharFrame()
+    .split('\n')
+    .map((l) => l.trimEnd())
+    .join('\n')
+  r.renderer.destroy()
   const block = await draw(
     <Verdict
       criteria={v.criteria}

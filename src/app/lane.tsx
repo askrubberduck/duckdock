@@ -285,7 +285,7 @@ export const Findings = ({ r }: { r: FactoryReview }) => (
     )}
   </>
 )
-// One line; a failed criterion, a fail's why or an open finding opens it.
+// One line; only a failed check or a park opens by itself (ticket-lane.ts opens), a review a click away.
 export function EventCard({ c }: { c: Card }) {
   const [open, setOpen] = useState(opens(c))
   const [cls, ic, what] = head(c)
