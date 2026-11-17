@@ -9,12 +9,14 @@ import { useState, useSyncExternalStore } from 'react'
 
 import {
   configPatch,
+  editableIn,
   effortOff,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   type FacKey,
   type From,
   moved,
+  notApplied,
   patchAt,
   poolOf,
   poolPatch,
@@ -32,7 +34,6 @@ import { getVersion, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import {
-  FACTORY_REVIEWERS,
   type AgentConfig,
   type AgentKind,
   type DockSettings,
@@ -229,7 +230,7 @@ export function FactoryPage({
   const keyRow = (k: FacKey) => {
     const r = rowOf(v!, k)
     const from = r.from
-    const fromFile = pid && r.from === 'file'
+    const fromFile = pid && !editableIn(r, edited)
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'builder' && effortOff(v!, !pid, listed, top === 'app')
     const val = (x: unknown) => valueText(k, x, v!.host.typesafe?.model)
@@ -285,7 +286,7 @@ export function FactoryPage({
                     ↺
                   </button>
                 )}
-                {edited === 'repo' && r.repo !== undefined && from !== 'repo' && (
+                {edited === 'repo' && notApplied(r.repo, from) && (
                   <span className="ovr">{t('factorySettings.notApplied')}</span>
                 )}
                 {r.struck && r.from !== 'local' && (
@@ -338,7 +339,7 @@ export function FactoryPage({
   // its own, else the one under it, applied or not (held, or a file's or local one over it).
   const pool = v && poolOf(v)
   const poolFrom: From = pool?.from ?? 'default'
-  const xs = pool && (edited === 'repo' ? (pool.repo ?? pool.host ?? pool.app ?? FACTORY_REVIEWERS) : pool.list)
+  const xs = pool && (edited === 'repo' ? pool.under : pool.list)
   const setPool = (xs: ReviewerEntry[]) => void write(edited, poolPatch(xs))
   const resumeBtn = (key: string) => (
     <button
@@ -450,7 +451,7 @@ export function FactoryPage({
           onBlur={(e) => brief(e.currentTarget.value)}
           onKeyDown={(e) => e.key === 'Enter' && brief(e.currentTarget.value)}
         />
-        {layer === 'repo' && own && r.from !== 'repo' && <span className="ovr">{t('factorySettings.notApplied')}</span>}
+        {layer === 'repo' && notApplied(own, r.from) && <span className="ovr">{t('factorySettings.notApplied')}</span>}
         {own && (
           <IconButton
             icon="x"
@@ -533,7 +534,7 @@ export function FactoryPage({
               {chip(poolFrom)}
               {edited === 'repo' && pool.repo && (
                 <>
-                  {pool.from !== 'repo' && <span className="ovr">{t('factorySettings.notApplied')}</span>}
+                  {notApplied(pool.repo, pool.from) && <span className="ovr">{t('factorySettings.notApplied')}</span>}
                   <button
                     type="button"
                     className="ghost sm"
@@ -561,7 +562,7 @@ export function FactoryPage({
           {pid && edited === 'local' && pool.from === 'local' && (
             <small className="dim">
               {t('factorySettings.pool.hostList', {
-                list: (pool.repo ?? pool.host ?? pool.app ?? FACTORY_REVIEWERS).map(configText).join(', '),
+                list: pool.under.map(configText).join(', '),
               })}
             </small>
           )}

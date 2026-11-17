@@ -135,17 +135,27 @@ export function rowOf(v: View, k: FacKey): FacRow {
     k.path === 'on' ? !!v.effective.factory : from === 'default' ? k.def : { app, host, repo, file, local }[from]
   return { app, host, repo, file, local, eff, from, struck: file !== undefined && from !== 'file' }
 }
+// Whether a layer may edit a row: a key the trusted project file sets is the file's, read-only in a project's layers.
+export const editableIn = (r: Pick<FacRow, 'from'>, layer: SettingsLayer) =>
+  r.from !== 'file' || (layer !== 'repo' && layer !== 'local')
+// A repo layer's own value that the copy's effective one does not come from: not applied here.
+export const notApplied = (own: unknown, from: From) => own !== undefined && from !== 'repo'
+// The project settings a copy's factory reads; a form edits the repo layer first unless its local layer sets one of them.
+export const FACTORY_SETTINGS = ['factory', 'roles'] as const
+export const repoFirst = (local: Pick<ProjectSettings, (typeof FACTORY_SETTINGS)[number]> | undefined) =>
+  FACTORY_SETTINGS.every((k) => local?.[k] === undefined)
 // The default's value of a key: on's is off.
 const def = (k: FacKey) => (k.path === 'on' ? false : k.def)
 // The top column's shown value: app's, its own, else the default; the host's, its own, else the app's.
 export const shownIn = (r: FacRow, k: FacKey, app: boolean) => (app ? undefined : r.host) ?? r.app ?? def(k)
 // An agent or gate key's config in a layer (the host's column, app: the app's; else the project's effective one); null:
 // none (off).
-export function configIn(v: View, k: FacKey, onHost: boolean, app = false): AgentConfig | null {
-  const r = rowOf(v, k),
-    x = onHost ? shownIn(r, k, app) : r.eff
-  return x && typeof x === 'object' ? (x as AgentConfig) : null
+const configIn = (v: View, k: FacKey, onHost: boolean, app = false) => {
+  const r = rowOf(v, k)
+  return asConfig(onHost ? shownIn(r, k, app) : r.eff)
 }
+// A row value as an agent or gate config; null: none (off).
+export const asConfig = (x: unknown) => (x && typeof x === 'object' ? (x as AgentConfig) : null)
 // An agent or gate key set in a layer, whole (settings.ts merge: a config replaces); null unsets it there. A gate's
 // off: null in the bottom layer (app: nothing under it), else false, so a lower layer's gate stays off (↺ writes null itself).
 export const configPatch = (k: FacKey, bottom: boolean, c: AgentConfig | GateConfig | null) =>
@@ -173,7 +183,8 @@ export function valueOf(k: FacKey, s: string): unknown {
 }
 export const shown = (x: unknown) => (x === undefined ? '' : typeof x === 'boolean' ? (x ? 'on' : 'off') : String(x))
 
-// The reviewer pool: one value per layer, a later one replaces an earlier one's whole.
+// The reviewer pool: one value per layer, a later one replaces an earlier one's whole. under: the list under the
+// project's file and local layers (the repo's own, else the host's, the app's, the default), applied or not.
 export function poolOf(v: Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from'>) {
   const app = v.app?.factory?.reviewers?.pool,
     host = v.host.factory?.reviewers?.pool,
@@ -183,7 +194,8 @@ export function poolOf(v: Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' |
   const from: From = v.from?.['factory.reviewers.pool'] ?? 'default'
   const list: ReviewerEntry[] =
     (from === 'default' ? undefined : { app, host, repo, file, local }[from]) ?? FACTORY_REVIEWERS
-  return { app, host, repo, file, local, list, from }
+  const under = repo ?? host ?? app ?? FACTORY_REVIEWERS
+  return { app, host, repo, file, local, list, from, under }
 }
 export const poolPatch = (list: ReviewerEntry[] | null) => ({ factory: { reviewers: { pool: list } } })
 export const moved = <T>(xs: T[], i: number, by: -1 | 1) => {

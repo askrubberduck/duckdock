@@ -6,6 +6,7 @@
 // its project column that layer.
 import { useContext, useEffect, useRef, useState } from 'react'
 
+import { FACTORY_SETTINGS } from '../client/factory-keys.ts'
 import { TRUST_LOOK } from '../client/look.ts'
 import { notify, notifyAct, state, removeProjectText, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -103,7 +104,7 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   env: ['env'],
   scripts: ['scripts'],
   actions: ['prompt'],
-  factory: ['factory', 'roles'],
+  factory: [...FACTORY_SETTINGS],
   misc: ['files', 'plan', 'style', 'views'],
 }
 

@@ -1,10 +1,12 @@
 import {
-  configIn,
+  asConfig,
   configPatch,
+  editableIn,
   effortOff,
   FACTORY_GROUPS,
   FACTORY_KEYS,
   moved,
+  notApplied,
   patchAt,
   poolOf,
   poolPatch,
@@ -42,13 +44,17 @@ import type { ConfigPick, Item, Pop, Run, SetPop } from './pop.ts'
 
 // view: settings.get of the host (and project), undefined while it loads; providers: factory.list's out ones; slots:
 // the loadout, listed first in each agent pick. app: All hosts, the host column edits the app layer (dock.json) instead.
+// repoKey: the project's repository (repoKey of its network origin); repo: the project column edits its layer (dock.json's
+// repos, every host's) instead of the local one.
 export type FacSettingsModel = {
   host: string
   project?: ProjectId
   app?: boolean
+  repoKey?: string
+  repo?: boolean
   view?: SettingsView
   providers: ProviderOut[]
-  projects: Pick<Project, 'id' | 'name'>[]
+  projects: Pick<Project, 'id' | 'name' | 'trustMode'>[]
   slots: Slot[] | undefined
 }
 export type FacSettingsActions = {
@@ -56,8 +62,9 @@ export type FacSettingsActions = {
   run: Run
   setPop: SetPop
   clock: () => number
-  load: (project?: ProjectId, app?: boolean) => Promise<unknown> // reads the view again, of this project (undefined: the host only)
-  dock: (patch: unknown) => Promise<unknown> // a merge patch into the app layer
+  // reads the view again, of this project (undefined: the host only); repo: its column edits the repo layer
+  load: (project?: ProjectId, app?: boolean, repo?: boolean) => Promise<unknown>
+  dock: (patch: unknown) => Promise<unknown> // a merge patch into dock.json
 }
 type Opt = [key: string, label: string, pick: () => unknown]
 const LAYER: Record<From, string> = {
@@ -72,9 +79,10 @@ const LAYER: Record<From, string> = {
 // The host's factory settings: a project row (enter picks one, or the host only), then each group's keys, one row a
 // key (FACTORY_KEYS): its host value (* the default), its project value, the layer it comes from. Enter on a row: its
 // choice (p the project value, h the host's, c clears the host's, r back to the host's); the pool's entries move by shift+↑↓. All hosts: the
-// host column is the app layer's, without a project, on or the host's wip (not app keys: dockSettings).
+// host column is the app layer's, without a project, on or the host's wip (not app keys: dockSettings). A project with a
+// repository: a row picks its column's layer, the repository's (every host) or the local one (this host only).
 export function factorySettingsItems(
-  { host, project, app, view, providers, projects, slots }: FacSettingsModel,
+  { host, project, app, repoKey, repo: repoOn, view, providers, projects, slots }: FacSettingsModel,
   { call, run, setPop, clock, load, dock }: FacSettingsActions,
 ): Item[] {
   const pname = projects.find((p) => p.id === project)?.name ?? project
@@ -103,15 +111,22 @@ export function factorySettingsItems(
       }),
   }
   if (!view) return [projectRow, { left: t('common.loading'), right: '', fg: C.dim }]
-  const reload = () => load(project, app)
-  // A write to the host's layer (All hosts: the app layer), or this project's local one; then the view again.
+  const repo = project && repoKey && repoOn ? repoKey : undefined
+  const reload = () => load(project, app, repoOn)
+  // A write to the host's layer (All hosts: the app layer), or this project's local one (its repository's); then the
+  // view again.
   const put = (patch: unknown, onHost: boolean) =>
     (onHost
       ? app
         ? dock(patch)
         : call(host, 'settings.setHost', { patch })
-      : call(host, 'settings.setLocal', { project: project!, patch })
+      : repo
+        ? dock({ repos: { [repo]: patch } })
+        : call(host, 'settings.setLocal', { project: project!, patch })
     ).then(reload)
+  // a repo layer's own value the copy's effective one does not come from: held (the whole layer), else not applied here
+  const unapplied = (own: unknown, f: From) =>
+    notApplied(own, f) ? t(view.repoHeld ? 'factorySettings.held' : 'factorySettings.notApplied') : ''
   const layerName = (onHost: boolean) => (onHost ? topName : pname!)
   // A typed value: its prompt over this choice's menu; blank resets it in that layer.
   const prompt = (text: string, q: string, save: (v: string) => Promise<unknown>) =>
@@ -161,23 +176,28 @@ export function factorySettingsItems(
     // its own; else the app's, so marked; else the default, *
     const mark = top !== undefined ? '' : !app && r.app !== undefined ? ` ${from('app')}` : '*'
     const hv = k.scope === 'project' ? '' : hs === undefined ? '·' : `${val(hs)}${mark}`
+    const own = repo ? r.repo : r.local
     const pv =
       !project || k.scope === 'host'
         ? ''
-        : r.local !== undefined
-          ? val(r.local)
-          : r.file !== undefined
-            ? `${val(r.file)}${r.struck ? '✕' : ''}`
-            : r.repo !== undefined
-              ? `${val(r.repo)} ${view.repoHeld ? t('factorySettings.held') : from('repo')}` // held: not applied here
-              : '·'
+        : repo
+          ? r.repo === undefined
+            ? '·'
+            : val(r.repo)
+          : r.local !== undefined
+            ? val(r.local)
+            : r.file !== undefined
+              ? `${val(r.file)}${r.struck ? '✕' : ''}`
+              : r.repo !== undefined
+                ? `${val(r.repo)} ${view.repoHeld ? t('factorySettings.held') : from('repo')}` // held: not applied here
+                : '·'
     const name = label(k)
     // the shown column's effort its builder model lacks: its chat would be refused
     const off = k.path === 'builder' ? effortOff(view, !project, (a) => listing(call, host, a, project), app) : ''
     const write = (onHost: boolean) => (c: AgentConfig | GateConfig | null) =>
       put(configPatch(k, !!app && onHost, c), onHost)
     const gate = (onHost: boolean) => {
-      const cur = configIn(view, k, onHost, app) as GateConfig | null
+      const cur = asConfig(under(onHost)) as GateConfig | null
       return pickModel(`${name} · ${layerName(onHost)}`, {
         agents: ['claude'],
         cur: cur?.agent === 'claude' ? { ...cur, agent: 'claude' } : null,
@@ -193,26 +213,28 @@ export function factorySettingsItems(
         set: write(onHost),
       })
     }
+    // the project column's own value, else what it inherits (the repo layer's: the host's, the app's, the default)
+    const under = (onHost: boolean) => (onHost ? hs : repo ? (r.repo ?? shownIn(r, k, false)) : r.eff)
     const set = (onHost: boolean) => () =>
       k.kind === 'gate'
         ? gate(onHost)
         : k.kind === 'agent'
           ? pickModel(`${name} · ${layerName(onHost)}`, {
               agents: AGENTS,
-              cur: configIn(view, k, onHost, app),
+              cur: asConfig(under(onHost)),
               set: write(onHost),
             })
           : k.kind === 'bool'
-            ? put(patchAt(k.path, !(onHost ? hs : r.eff)), onHost)
-            : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? top : r.local), (s) => {
+            ? put(patchAt(k.path, !under(onHost)), onHost)
+            : prompt(`${name} · ${layerName(onHost)}`, shown(onHost ? top : own), (s) => {
                 const x = valueOf(k, s)
                 return s.trim() && x === undefined
                   ? Promise.reject(new Error(t('factorySettings.bad', { key: name })))
                   : put(patchAt(k.path, x ?? null), onHost)
               })
     const opts: Opt[] = [
-      ...(project && k.scope !== 'host' && f !== 'file'
-        ? [['p', t('factorySettings.tui.editProject'), set(false)] as Opt]
+      ...(project && k.scope !== 'host' && editableIn(r, repo ? 'repo' : 'local')
+        ? [['p', t(repo ? 'factorySettings.tui.editRepo' : 'factorySettings.tui.editProject'), set(false)] as Opt]
         : []),
       ...(k.scope !== 'project'
         ? [['h', t(app ? 'factorySettings.tui.editApp' : 'factorySettings.tui.editHost'), set(true)] as Opt]
@@ -220,13 +242,13 @@ export function factorySettingsItems(
       ...(k.scope !== 'project' && top !== undefined
         ? [['c', clearTop, () => put(patchAt(k.path, null), true)] as Opt]
         : []),
-      ...(project && r.local !== undefined
+      ...(project && own !== undefined
         ? [
-            ['r', t('factorySettings.resetTip'), () => put(patchAt(k.path, null), false)] as [
-              string,
-              string,
-              () => unknown,
-            ],
+            [
+              'r',
+              t(repo ? 'factorySettings.clearRepo' : 'factorySettings.resetTip'),
+              () => put(patchAt(k.path, null), false),
+            ] as Opt,
           ]
         : []),
     ]
@@ -234,15 +256,24 @@ export function factorySettingsItems(
       id: `key/${k.path}/${k.scope ?? ''}`,
       glyph: ['●', LAYER[f]],
       left: `${cut(name, pad).padEnd(pad)}  ${col(hv)}${project ? `  ${col(pv)}` : ''}`,
-      right: off ? `${t('factorySettings.effortOff', { effort: off })} · ${from(f)}` : from(f),
+      right: [off && t('factorySettings.effortOff', { effort: off }), from(f), repo && unapplied(r.repo, f)]
+        .filter(Boolean)
+        .join(' · '),
       fg: off ? C.warn : r.struck && f !== 'file' ? C.dim : undefined,
       run: () => choose(`${name}: ${val(project ? r.eff : hs)} · ${from(f)}`, opts),
     }
   }
 
-  // The pool: one list in the edited layer (the project's replaces the host's whole); r drops the project's.
+  // The pool: one list in the edited layer (the project's replaces the host's whole); r drops the project's. The repo
+  // layer's: its own, else the one under it.
   const pool = poolOf(view)
-  const list = project ? pool.list : app ? (pool.app ?? FACTORY_REVIEWERS) : (pool.host ?? pool.list)
+  const list = repo
+    ? pool.under
+    : project
+      ? pool.list
+      : app
+        ? (pool.app ?? FACTORY_REVIEWERS)
+        : (pool.host ?? pool.list)
   const poolFrom = pool.from
   const putPool = (l: ReviewerEntry[] | null) => put(poolPatch(l), !project)
   const poolRows: Item[] = [
@@ -260,7 +291,13 @@ export function factorySettingsItems(
       id: `pool/${i}`,
       glyph: ['●', LAYER[poolFrom]],
       left: `${i + 1}. ${configText(e)}`,
-      right: `${t(e.off ? 'factorySettings.pool.off' : 'factorySettings.pool.on')} · ${from(poolFrom)}`,
+      right: [
+        t(e.off ? 'factorySettings.pool.off' : 'factorySettings.pool.on'),
+        from(poolFrom),
+        repo && unapplied(pool.repo, poolFrom),
+      ]
+        .filter(Boolean)
+        .join(' · '),
       fg: e.off ? C.dim : undefined,
       shift: (d) => run(putPool(moved(list, i, d))),
       run: () =>
@@ -282,7 +319,8 @@ export function factorySettingsItems(
               }),
           ],
           ['d', t('factorySettings.pool.remove'), () => putPool(list.filter((_, j) => j !== i))],
-          ...(project && pool.local ? [['r', t('factorySettings.resetTip'), () => putPool(null)] as Opt] : []),
+          ...(repo && pool.repo ? [['r', t('factorySettings.clearRepo'), () => putPool(null)] as Opt] : []),
+          ...(project && !repo && pool.local ? [['r', t('factorySettings.resetTip'), () => putPool(null)] as Opt] : []),
           ...(!project && (app ? pool.app : pool.host) ? [['r', clearTop, () => putPool(null)] as Opt] : []),
         ]),
     })),
@@ -301,14 +339,19 @@ export function factorySettingsItems(
   const roleRows: Item[] = [
     header('roles'),
     ...roles.map((r): Item => {
-      const role = project ? r.eff : app ? r.app : (r.host ?? r.app),
+      const role = repo ? (r.repo ?? r.host ?? r.app) : project ? r.eff : app ? r.app : (r.host ?? r.app),
+        own = repo ? r.repo : project ? r.local : app ? r.app : r.host,
         f = r.from
       return {
         id: `role/${r.name}`,
         glyph: ['●', LAYER[f]],
         left: `${r.name.padEnd(12)} ${col([role?.model, role?.effort, role?.fast && 'fast'].filter(Boolean).join(' '))}  ${cut((role?.brief ?? '').split('\n')[0]!, 50)}`,
         // a role the copy's held repo layer alone has: not applied here
-        right: project && view.repoHeld && r.repo && r.eff === undefined ? t('factorySettings.held') : from(f),
+        right: repo
+          ? [from(f), unapplied(r.repo, f)].filter(Boolean).join(' · ')
+          : project && view.repoHeld && r.repo && r.eff === undefined
+            ? t('factorySettings.held')
+            : from(f),
         run: () =>
           choose(r.name, [
             [
@@ -330,7 +373,8 @@ export function factorySettingsItems(
                   set: ({ agent: _, ...c }) => putRole(r.name, { model: null, effort: null, fast: null, ...c }),
                 }),
             ],
-            ['d', t('factorySettings.role.remove'), () => putRole(r.name, null)],
+            // the edited layer's own role alone
+            ...(own ? [['d', t('factorySettings.role.remove'), () => putRole(r.name, null)] as Opt] : []),
           ]),
       }
     }),
@@ -360,11 +404,41 @@ export function factorySettingsItems(
     },
   ]
 
+  const layerRow: Item[] =
+    project && repoKey && !app
+      ? [
+          {
+            id: 'layer',
+            left: `${t('settings.repo.layer')}: ${repo ? t('settings.repo.layerAll') : t('settings.repo.layerHere', { host })}`,
+            right: '',
+            keep: true,
+            run: () => run(load(project, false, !repo)),
+          },
+          ...(repo && view.repoHeld
+            ? [
+                { left: t('settings.repo.held', { host }), right: '', fg: C.warn, keep: true },
+                // the copy's opt-in (settings.useRepo); an unsafe one never gets the layer
+                ...(projects.find((p) => p.id === project)?.trustMode === 'unsafe'
+                  ? []
+                  : [
+                      {
+                        id: 'useRepo',
+                        left: `+ ${t('settings.repo.use', { host })}`,
+                        right: '',
+                        keep: true,
+                        run: () => run(call(host, 'settings.useRepo', { project, on: true }).then(reload)),
+                      },
+                    ]),
+              ]
+            : []),
+        ]
+      : []
   return [
     projectRow,
+    ...layerRow,
     ...(view.warning ? [{ left: view.warning, right: '', fg: C.warn, keep: true }] : []),
     {
-      left: `  ${t('factorySettings.col.key').padEnd(pad)}  ${col(app ? topName : t('factorySettings.from.host'))}${project ? `  ${col(t('factorySettings.project'))}` : ''}`,
+      left: `  ${t('factorySettings.col.key').padEnd(pad)}  ${col(app ? topName : t('factorySettings.from.host'))}${project ? `  ${col(repo ? from('repo') : t('factorySettings.project'))}` : ''}`,
       right: t('factorySettings.col.from'),
       fg: C.dim,
       keep: true,

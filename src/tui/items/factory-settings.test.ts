@@ -33,7 +33,7 @@ const items = (pops: Pop[], calls: unknown[][], project: typeof p1 | 'host' = p1
       project: project === 'host' ? undefined : project,
       view,
       providers: [],
-      projects: [{ id: p1, name: 'demo' }],
+      projects: [{ id: p1, name: 'demo', trustMode: 'ask' }],
       slots: undefined,
     },
     acts(pops, calls),
@@ -60,7 +60,14 @@ test("the project column shows a repo layer's value with its source", () => {
     from: { ...view.from, 'factory.retries': 'repo' },
   }
   const row = factorySettingsItems(
-    { host: 'box', project: p1, view: v, providers: [], projects: [{ id: p1, name: 'demo' }], slots: undefined },
+    {
+      host: 'box',
+      project: p1,
+      view: v,
+      providers: [],
+      projects: [{ id: p1, name: 'demo', trustMode: 'ask' }],
+      slots: undefined,
+    },
     acts([], []),
   ).find((x) => x.id === 'key/retries/')!
   expect(row.left).toMatch(/\s3 repo\s/)
@@ -72,7 +79,14 @@ test("the project column shows a repo layer's value with its source", () => {
     repoHeld: true,
   }
   const its = factorySettingsItems(
-    { host: 'box', project: p1, view: held, providers: [], projects: [{ id: p1, name: 'demo' }], slots: undefined },
+    {
+      host: 'box',
+      project: p1,
+      view: held,
+      providers: [],
+      projects: [{ id: p1, name: 'demo', trustMode: 'ask' }],
+      slots: undefined,
+    },
     acts([], []),
   )
   expect(its.find((x) => x.id === 'key/retries/')!.left).toContain(`3 ${t('factorySettings.held')}`)
@@ -273,4 +287,107 @@ test("c clears the shown layer's value (the app's, the host's); r drops its pool
       acts(pops, calls),
     ).filter((x) => x.id?.startsWith('provider/')).length
   expect([rows(false), rows(true)]).toEqual([1, 0])
+})
+
+// A project with a repository: its column edits the repo layer (dock.json's repos) or, this host only, the local one.
+const repoItems = (pops: Pop[], calls: unknown[][], v: SettingsView, repo = true) =>
+  factorySettingsItems(
+    {
+      host: 'box',
+      project: p1,
+      repoKey: 'github.com/o/r',
+      repo,
+      view: v,
+      providers: [],
+      projects: [{ id: p1, name: 'demo', trustMode: 'ask' }],
+      slots: undefined,
+    },
+    acts(pops, calls),
+  )
+
+test('the repo layer: on writes true, then Off false, into dock.json repos; this host only writes local', async () => {
+  const pops: Pop[] = [],
+    calls: unknown[][] = []
+  repoItems(pops, calls, view).find((x) => x.id === 'key/on/')!.run!()
+  await choice(pops).opts.p!()
+  expect(calls.at(-1)).toEqual(['dock', { repos: { 'github.com/o/r': { factory: { on: true } } } }])
+  const on: SettingsView = { ...view, repo: { factory: { on: true } }, from: { ...view.from, 'factory.on': 'repo' } }
+  repoItems(pops, calls, on).find((x) => x.id === 'key/on/')!.run!()
+  await choice(pops).opts.p!()
+  expect(calls.at(-1)).toEqual(['dock', { repos: { 'github.com/o/r': { factory: { on: false } } } }])
+  // the pool: the repo's own list, else the host's
+  await repoItems(pops, calls, view).find((x) => x.id === 'pool/1')!.shift!(-1)
+  expect(calls.at(-1)).toEqual([
+    'dock',
+    {
+      repos: {
+        'github.com/o/r': {
+          factory: { reviewers: { pool: [{ agent: 'claude', model: 'opus' }, { agent: 'codex' }] } },
+        },
+      },
+    },
+  ])
+  const local = repoItems(pops, calls, view, false)
+  expect(local.find((x) => x.id === 'layer')!.left).toBe(
+    `${t('settings.repo.layer')}: ${t('settings.repo.layerHere', { host: 'box' })}`,
+  )
+  local.find((x) => x.id === 'key/on/')!.run!()
+  await choice(pops).opts.p!() // the effective on's opposite: view's factory is on
+  expect(calls.at(-1)).toEqual(['box', 'settings.setLocal', { project: p1, patch: { factory: { on: false } } }])
+})
+
+test('the repo layer: a held copy shows held; a value another layer overrides, not applied here', () => {
+  const v: SettingsView = {
+    ...view,
+    repo: { factory: { maxUsd: 4, retries: 3 }, roles: { pm: { agent: 'claude', brief: 'b' } } },
+    from: { ...view.from, 'factory.retries': 'repo' },
+  }
+  const rows = repoItems([], [], v)
+  expect(rows.find((x) => x.id === 'key/maxUsd/')!.right).toBe(`local · ${t('factorySettings.notApplied')}`)
+  expect(rows.find((x) => x.id === 'key/retries/')!.right).toBe('repo')
+  const held = repoItems([], [], { ...v, from: view.from, repoHeld: true }) // held: nothing comes from it
+  expect(held.some((x) => x.left === t('settings.repo.held', { host: 'box' }))).toBe(true)
+  expect(held.find((x) => x.id === 'key/retries/')!.right).toBe(
+    `${t('factorySettings.from.default')} · ${t('factorySettings.held')}`,
+  )
+  expect(held.find((x) => x.id === 'role/pm')!.right).toContain(t('factorySettings.held'))
+})
+
+test("the layer row and the opt-in keep the popup and run through run; a file-set key and a role it lacks are not the repo's to edit", async () => {
+  const pops: Pop[] = [],
+    calls: unknown[][] = [],
+    ran: unknown[] = []
+  const a = { ...acts(pops, calls), run: (p: Promise<unknown>) => (ran.push(p), p) }
+  const v: SettingsView = {
+    ...view,
+    file: { factory: { stallTurns: 6 } },
+    from: { ...view.from, 'factory.stallTurns': 'file' },
+    host: { ...view.host, roles: { pm: { agent: 'claude', brief: 'h' } } },
+    repoHeld: true,
+  }
+  const rows = factorySettingsItems(
+    {
+      host: 'box',
+      project: p1,
+      repoKey: 'github.com/o/r',
+      repo: true,
+      view: v,
+      providers: [],
+      projects: [{ id: p1, name: 'demo', trustMode: 'ask' }],
+      slots: undefined,
+    },
+    a,
+  )
+  const layer = rows.find((x) => x.id === 'layer')!
+  expect(layer.keep).toBe(true)
+  await layer.run!()
+  const opt = rows.find((x) => x.id === 'useRepo')!
+  expect(opt.keep).toBe(true)
+  await opt.run!()
+  expect(calls.at(-1)).toEqual(['box', 'settings.useRepo', { project: p1, on: true }])
+  expect(ran.length).toBe(2)
+  rows.find((x) => x.id === 'key/stallTurns/')!.run!()
+  expect(choice(pops).opts.p).toBeUndefined()
+  rows.find((x) => x.id === 'role/pm')!.run!()
+  expect(choice(pops).opts.d).toBeUndefined() // the host's role, not the repo's
 })

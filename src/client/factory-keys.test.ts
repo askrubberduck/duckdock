@@ -2,7 +2,19 @@ import { expect, test } from 'bun:test'
 
 import { effective, merge } from '../hostd/settings.ts'
 import type { SettingsView } from '../protocol.ts'
-import { configPatch, FACTORY_KEYS, patchAt, poolOf, rolesOf, rowOf, valueOf, type FacKey } from './factory-keys.ts'
+import {
+  configPatch,
+  editableIn,
+  FACTORY_KEYS,
+  notApplied,
+  patchAt,
+  poolOf,
+  repoFirst,
+  rolesOf,
+  rowOf,
+  valueOf,
+  type FacKey,
+} from './factory-keys.ts'
 
 const key = (path: string, scope?: FacKey['scope']) => FACTORY_KEYS.find((k) => k.path === path && k.scope === scope)!
 const view: Pick<SettingsView, 'host' | 'local' | 'file' | 'from' | 'effective'> = {
@@ -58,4 +70,28 @@ test("a gate's off is false over a lower layer's gate, so a host turns off the a
   expect(configPatch(k, true, null)).toEqual(patchAt(k.path, null))
   const host = merge({ factory: { on: true } }, configPatch(k, false, null))
   expect(effective(host, null, undefined, app).factory?.decide?.model).toBe(false)
+})
+
+test("a key the trusted file sets is read-only in a project's layers, the repo's and the local one", () => {
+  const r = rowOf(view, key('stallTurns'))
+  expect([editableIn(r, 'repo'), editableIn(r, 'local'), editableIn(r, 'host'), editableIn(r, 'app')]).toEqual([
+    false,
+    false,
+    true,
+    true,
+  ])
+  expect(editableIn(rowOf(view, key('maxUsd')), 'repo')).toBe(true)
+})
+
+test('the repo layer: not applied where its own value does not win; first unless the local layer sets factory or roles', () => {
+  expect([notApplied(3, 'local'), notApplied(3, 'repo'), notApplied(undefined, 'host')]).toEqual([true, false, false])
+  expect([repoFirst(undefined), repoFirst({}), repoFirst({ roles: {} }), repoFirst({ factory: {} })]).toEqual([
+    true,
+    true,
+    false,
+    false,
+  ])
+  expect(poolOf({ host: { factory: { reviewers: { pool: [{ agent: 'codex' }] } } } }).under).toEqual([
+    { agent: 'codex' },
+  ])
 })

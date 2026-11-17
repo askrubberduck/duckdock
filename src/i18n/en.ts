@@ -1425,6 +1425,7 @@ export const en = {
   'factorySettings.tui.editProject': 'project value',
   'factorySettings.tui.editHost': 'host value',
   'factorySettings.tui.editApp': 'all hosts value',
+  'factorySettings.tui.editRepo': 'repository value',
   'factorySettings.project': 'Project',
   'factorySettings.hostOnly': 'host only',
   'factorySettings.col.key': 'key',
