@@ -1108,6 +1108,8 @@ export const GATE: readonly FactoryState[] = ['proposed', 'deferred'] // at the 
 // Not started: kept as the tracker has it (sync), and what a hub may move (factory.release).
 export const SYNCED: readonly FactoryState[] = ['proposed', 'deferred', 'queued']
 export const RUNNING: readonly FactoryState[] = ['working', 'claimed', 'reviewing']
+// The line judges or lands its builder's commit: the builder's board wakes wait (it would move its tree).
+export const TREE_HELD: readonly FactoryState[] = ['claimed', 'reviewing', 'pr']
 // A chat bound to an item in one of these may write to the tracker (FactoryWrite) and propose.
 export const LIVE: readonly FactoryState[] = ['working', 'claimed', 'reviewing', 'pr', 'waiting-human']
 export const STARTED: readonly FactoryState[] = [...LIVE, 'delivered'] // a blocker then holds its merge, not its start

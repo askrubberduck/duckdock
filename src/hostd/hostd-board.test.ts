@@ -70,6 +70,15 @@ test("every chat's instructions carry the board's rules", async () => {
   for (const o of starts) expect(o.instructions).toContain('duckdock board:')
 })
 
+test("a reply is about its post's tickets: it gets their tags, a longer key it names besides", async () => {
+  const { a, b, post } = await rig()
+  const p = await post(a.token, 'see #ENG-1')
+  expect((await post(b.token, 'and #ENG-12', p.id)).tags).toEqual([
+    { kind: 'ticket', ref: 'ENG-12' },
+    { kind: 'ticket', ref: 'ENG-1' },
+  ])
+})
+
 test('tagsIn: @<chat id> of the project, @human, #KEY upper-cased; each once; mail and unknown ids are no tags', () => {
   const s1 = asSessionId('s1'),
     s2 = asSessionId('s2')

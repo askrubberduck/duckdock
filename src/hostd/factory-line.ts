@@ -997,13 +997,17 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
 
   function boardTurnEnd(e: Extract<SessionEvent, { type: 'turn_end' }>) {
-    charge(e.session, costOf(e))
-    const q = byReviewer(e.session, true)
+    const usd = costOf(e),
+      q = byReviewer(e.session, true),
+      o = q ? null : mods().byRole(e.session),
+      r = q ?? o?.r ?? bySession(e.session)
+    if (!r) return charge(e.session, usd)
+    set(r, paid(r, usd))
+    const over = overOf(r, config(r.project))
+    if (over) return park(r, over)
     if (q) return again(q)
-    const o = mods().byRole(e.session)
-    if (o) return void setTimeout(() => void serial(o.r, () => mods().roleStep(o.r)))
-    const r = bySession(e.session)
-    if (r && !r.asking && !r.dispute) setTimeout(() => void serial(r, () => judgeNow(r)))
+    if (o) return void setTimeout(() => void serial(r, () => mods().roleStep(r)))
+    if (!r.asking && !r.dispute) setTimeout(() => void serial(r, () => judgeNow(r)))
   }
 
   // After each turn: the limits, then the artifacts.

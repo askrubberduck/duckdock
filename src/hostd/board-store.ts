@@ -75,6 +75,7 @@ export function createBoardStore(raw: Database) {
   table(raw, 'CREATE TABLE IF NOT EXISTS board_chain (session TEXT PRIMARY KEY, depth INTEGER NOT NULL)')
   raw.run('CREATE INDEX IF NOT EXISTS posts_project_ts ON posts (project, ts)')
   raw.run('CREATE INDEX IF NOT EXISTS post_tags_post ON post_tags (post)')
+  raw.run('CREATE INDEX IF NOT EXISTS post_tags_ref ON post_tags (kind, ref)')
 
   const tagsOf = (id: string) =>
     raw
@@ -149,15 +150,17 @@ export function createBoardStore(raw: Database) {
       const r = raw.query<PostRow, [string, string]>(sql).get(project, chat)
       return r ? postOf(r) : null
     },
-    // A chat the factory has put something to since its own last factory_* call: a verdict or answer under way.
-    judging(chat: SessionId): boolean {
-      const sql = `
-        SELECT coalesce((SELECT MAX(p.ts) FROM posts p JOIN post_tags t ON t.post = p.id
-          WHERE json_extract(p.author, '$.kind') = 'factory' AND t.kind = 'chat' AND t.ref = ?), 0)
-          > coalesce((SELECT MAX(ts) FROM posts WHERE by_chat = ? AND tool = 1), 0) AS j
-      `
-      return !!raw.query<{ j: number }, [string, string]>(sql).get(chat, chat)?.j
-    },
+    // The ts of the factory's newest post to the chat, and of its own newest factory_* call (0: none).
+    lastPut: (chat: SessionId) =>
+      raw
+        .query<{ ts: number | null }, [string]>(
+          "SELECT MAX(p.ts) AS ts FROM posts p JOIN post_tags t ON t.post = p.id WHERE t.kind = 'chat' AND t.ref = ? AND json_extract(p.author, '$.kind') = 'factory'",
+        )
+        .get(chat)?.ts ?? 0,
+    lastCall: (chat: SessionId) =>
+      raw
+        .query<{ ts: number | null }, [string]>('SELECT MAX(ts) AS ts FROM posts WHERE by_chat = ? AND tool = 1')
+        .get(chat)?.ts ?? 0,
     get(id: PostId): Post | null {
       const r = raw.query<PostRow, [string]>(`SELECT ${POST_COLS} FROM posts p WHERE p.id = ?`).get(id)
       return r ? postOf(r) : null
@@ -177,7 +180,7 @@ export function createBoardStore(raw: Database) {
       after: number,
       f: { ticket?: string; mention?: SessionId; notBy?: SessionId; limit: number },
     ): Post[] {
-      const tag = f.ticket ? ['ticket', f.ticket] : f.mention ? ['chat', f.mention] : null
+      const tag = f.ticket !== undefined ? ['ticket', f.ticket] : f.mention ? ['chat', f.mention] : null
       const sql = `
         SELECT ${POST_COLS} FROM posts p
         WHERE p.project = ? AND p.ts > ? AND p.hidden = 0 AND p.by_chat != ?

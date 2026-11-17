@@ -22,6 +22,7 @@ import {
   because,
   canMove,
   ENDS,
+  TREE_HELD,
   factoryOf,
   FACTORY_DEFAULTS as DEFAULTS,
   type Account,
@@ -266,6 +267,8 @@ export function createFactory(
   const raw = db.raw
   const store = createFactoryStore(raw),
     { get, must } = store
+  // A builder's board wakes wait while the line judges or lands its commit (move lets them go).
+  sessions.boardHold((id) => store.ofChat(id).some((r) => TREE_HELD.includes(r.state)))
   // doc's, never a later row; redacted again with today's secrets (a value stored before it was one).
   const resultOf = (r: ItemRow): string | null => (r.doc ? settings.redactStored(store.resultText(r.doc)) : null)
   // A move (from is not to) rewrites the ticket's status, once the move is stored (status).
@@ -329,6 +332,10 @@ export function createFactory(
       ...(now.dispute && { dispute: null }),
       ...(to === 'working' && now.already && { already: null }), // a claim of done already holds one working stint
     })
+    const s = r.session
+    // Let go: its waiting wakes go now; back to working, after the turn of the line's message (its end drains them).
+    if (s && TREE_HELD.includes(now.state) && !TREE_HELD.includes(to) && to !== 'working')
+      queueMicrotask(() => sessions.boardWake(s))
   }
   const heldDaysOf = (project: ProjectId) => config(project)?.heldDays ?? DEFAULTS.heldDays
   // The project's switches (db.ts FactorySwitches).

@@ -62,10 +62,13 @@ test('builder and reviewer talk on the board once the verdict is in; before it a
   const token = l.a.tokens[0]!
   const read = (t: string) => l.c.call<{ posts: Post[]; chats: BoardChat[] }>('board.read', { token: t })
   const reviewer = (await read(token)).chats.find((x) => x.kind === 'reviewer')!.id
+  const builder = (await l.item('ENG-1')).session!
   await l.c.call('board.post', { token, text: `@${reviewer} early-question` })
+  await l.c.call('board.say', { project: l.p.id, text: `@${builder} ping-in-review` }) // its tree is under review
   await expect(read(i.token)).rejects.toThrow('only after its verdict or answer')
   await Bun.sleep(300)
   expect(i.sends.some((x) => x.includes('early-question'))).toBe(false) // held: its first look its own
+  expect(l.a.sends.some((x) => x.includes('ping-in-review'))).toBe(false)
   const [first, ...rest] = ids(i.sends[0]!)
   await l.c.call('factory.verdict', {
     token: i.token,
@@ -78,6 +81,8 @@ test('builder and reviewer talk on the board once the verdict is in; before it a
   i.emits.at(-1)!({ type: 'turn_complete' })
   // the rework names the way to the reviewer; the builder answers the verdict's post
   await until(() => (l.a.sends.some((x) => x.includes('reply to its verdict')) ? true : null), 10_000, 'the rework')
+  // the line let go of the builder's tree: the human's tag of it goes
+  await until(() => (l.a.sends.some((x) => x.includes('ping-in-review')) ? true : null), 10_000, "the builder's tag")
   const verdict = (await l.c.call<Post[]>('board.list', { project: l.p.id })).find(
     (p) => p.call?.method === 'factory.verdict',
   )!
