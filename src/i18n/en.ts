@@ -2315,6 +2315,7 @@ export const en = {
   'lane.card.delivered': 'Document delivered',
   'lane.card.accepted': 'Accepted',
   'lane.card.review': 'Review r{round}',
+  'lane.card.reviewing': 'Reviewers r{round} · passed: {done} of {n}',
   'lane.review.changed': 'changed since r{prev}: {n} files',
   'lane.review.chat': 'reviewer chat',
   'lane.find.open': 'open',

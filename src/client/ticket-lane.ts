@@ -102,6 +102,7 @@ export type Card =
   | { k: 'merged' | 'closed'; ts: number; sha: string | null; url: string | null } // url: the run's PR
   | { k: 'delivered' | 'accepted'; ts: number }
   | { k: 'review'; ts: number; r: FactoryReview } // a review round on the run's PR (factory.reviews)
+  | { k: 'reviewing'; ts: number; round: number; seat: number; seats: number } // the round under way (FactoryItem.review), last
 // reviews: the run's PR's rounds (factory.reviews), each a card at its time.
 export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryReview[] = []): Card[] {
   const out: Card[] = []
@@ -131,7 +132,10 @@ export function cardsOf(i: FactoryItem, log: FactoryLog[], reviews: FactoryRevie
   const v = i.verdict?.run === i.run ? i.verdict : undefined,
     last = out.findLast((c) => c.k === 'reviewers')
   if (v && last?.k === 'reviewers' && last.pass === v.pass) last.v = v
-  return [...out, ...reviews.map((r): Card => ({ k: 'review', ts: r.ts, r }))].sort((a, b) => a.ts - b.ts)
+  return [
+    ...[...out, ...reviews.map((r): Card => ({ k: 'review', ts: r.ts, r }))].sort((a, b) => a.ts - b.ts),
+    ...(i.review ? [{ k: 'reviewing' as const, ts: Infinity, ...i.review }] : []),
+  ]
 }
 // A card opens by itself only where the human is wanted (a failed check, a park). Reviews stay one line, their
 // verdict and findings a click away: the chat is the builder's, not the reviewers'.

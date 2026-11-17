@@ -153,6 +153,8 @@ const cardText = (c: Card): [ReactNode, string] => {
           .join(' · '),
       ]
     }
+    case 'reviewing':
+      return [<span fg={C.dim}>◐</span>, t('lane.card.reviewing', { round: c.round, done: c.seat, n: c.seats })]
     default:
       return [<span fg={C.ok}>✓</span>, t(`lane.card.${c.k}`)]
   }

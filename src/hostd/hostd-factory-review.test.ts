@@ -174,18 +174,24 @@ test('DD-104: two reviewers in turn, the other family first: a pass needs both; 
   const chats = await c.call<Session[]>('session.list')
   expect([agentOf2(chats, first.reviewer), agentOf2(chats, second.reviewer)]).toEqual(['codex', 'claude'])
   expect(chats.find((s) => s.id === second.reviewer)?.title).toStartWith('reviewer 2: ')
+  // FactoryItem.review: the round, the seats passed, how many it has
+  expect([first.review, second.review]).toEqual([
+    { round: 1, seat: 0, seats: 2 },
+    { round: 1, seat: 1, seats: 2 },
+  ])
   await answer(c, i2, ['c2'])
   end(i2)
   await until(async () => ((await item('ENG-9')).attempts === 1 ? true : null), 10_000, 'the fail')
   const i3 = await reviewer(a.revs, 2) // round 2 from seat 1: a new chat of its entry, not the last seat's
   const again = await reviewing(item, 'ENG-9')
   expect([again.attempts, agentOf2(await c.call<Session[]>('session.list'), again.reviewer)]).toEqual([1, 'codex'])
+  expect(again.review).toEqual({ round: 2, seat: 0, seats: 2 })
   await answer(c, i3)
   end(i3)
   const i4 = await reviewer(a.revs, 3)
   await answer(c, i4)
   end(i4)
-  await reach('ENG-9', 'pr')
+  expect((await reach('ENG-9', 'pr')).review).toBeUndefined() // not reviewing: none
   expect(a.revs).toHaveLength(4)
   expect((await list()).log.map((l) => l.reason).filter((x) => x?.includes('next'))).toEqual([
     'reviewer 1 passed, reviewer 2 next',

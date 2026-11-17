@@ -239,6 +239,8 @@ const head = (c: Card): [string, string, ReactNode] => {
       ]
     case 'closed':
       return ['no', '✗', t('lane.card.closed')]
+    case 'reviewing':
+      return ['mid', '◐', t('lane.card.reviewing', { round: c.round, done: c.seat, n: c.seats })]
     case 'review':
       return [
         c.r.verdict === 'approve' ? 'ok' : c.r.verdict === 'changes' ? 'no' : 'mid',
@@ -343,12 +345,14 @@ export function EventCard({ c }: { c: Card }) {
             {c.url.replace(/^https:\/\/github\.com\//, '')}
           </a>
         )}
-        <span
-          className="dim"
-          title={fullTime(c.ts)}
-        >
-          {fmtTime(c.ts)}
-        </span>
+        {Number.isFinite(c.ts) && ( // the round under way has no time of its own
+          <span
+            className="dim"
+            title={fullTime(c.ts)}
+          >
+            {fmtTime(c.ts)}
+          </span>
+        )}
       </button>
       {open && body && <div className="eb">{body}</div>}
     </div>

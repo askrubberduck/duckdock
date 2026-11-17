@@ -1287,6 +1287,9 @@ export interface FactoryItem {
   reviewerAgent: AgentKind | null
   fallback: AgentKind | null
   verdict?: FactoryVerdict // this run's latest
+  // The round under way, while reviewing: its number, the seats passed (one reviewer at a time, the next once one
+  // passes) and how many it has. Absent: not reviewing.
+  review?: { round: number; seat: number; seats: number }
   reason: string | null // why it is where it is, as hostd's text (whyText of why): a limit, a defect, the PR's URL, the landed SHA
   why: FactoryWhy | null // the same as its code: what the clients read
   notReady?: true // a fact of its ticket failed, in any state: why's code notReady

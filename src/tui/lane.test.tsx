@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 
+import { t } from '../i18n/index.ts'
 import type { FactoryReview } from '../protocol.ts'
 import { CardLine } from './lane.tsx'
 
@@ -69,4 +70,19 @@ test("a review round's line: round, reviewer, sha, changed since the last, verdi
   await one.renderOnce()
   expect(one.captureCharFrame()).not.toContain('└') // nothing open: one line
   one.renderer.destroy()
+})
+
+test('the round under way: one line, how many reviewers passed, no time', async () => {
+  const s = await testRender(
+    <CardLine
+      c={{ k: 'reviewing', ts: Infinity, round: 2, seat: 1, seats: 2 }}
+      width={80}
+    />,
+    { width: 80, height: 2 },
+  )
+  await s.renderOnce()
+  expect(s.captureCharFrame().split('\n')[0]!.trimEnd()).toBe(
+    `◐ ${t('lane.card.reviewing', { round: 2, done: 1, n: 2 })}`,
+  )
+  s.renderer.destroy()
 })

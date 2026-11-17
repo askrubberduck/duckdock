@@ -83,6 +83,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       p: null,
     })
     Object.assign(i, { state: to, reason, why, updatedAt: Date.now() })
+    if (to !== 'reviewing') delete i.review // hostd's view has it only while reviewing
   }
   {
     const at = Date.now() - 40 * 60_000,
@@ -271,6 +272,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }),
       // its second review under way; the first one's verdict stands meanwhile
       item('ENG-169', 'reviewing', {
+        review: { round: 2, seat: 1, seats: 2 }, // reviewer 1 passed, reviewer 2 at it
         views: [
           {
             name: 'floorplan',
