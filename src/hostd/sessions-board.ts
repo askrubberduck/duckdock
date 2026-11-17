@@ -110,8 +110,9 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   // A judge's verdict or answer under way: it made no factory_* call yet, or the factory put something to it since.
   const judging = (id: SessionId) =>
     judge(id) && (sendingTo.has(id) || ((c) => !c || store.lastPut(id) > c)(store.lastCall(id)))
-  // A line chat the factory holds (a builder whose branch the line judges or lands: boardHold): its wakes wait.
-  let held: (id: SessionId) => boolean = () => false
+  // The factory's word on one of its chats (boardHold): held, a builder whose branch the line judges or lands (its
+  // wakes wait); retired, a reviewer whose item moved on without its verdict (what waits for it never goes).
+  let lineSays: (id: SessionId) => 'held' | 'retired' | null = () => null
   // Whom a post wakes: its tagged chats and its parent's chat author, less its own author, live in its project.
   const targets = (p: Post, live = new Set(chatsOf(p.project).map((s) => s.id))) => {
     const parent = p.parent ? store.get(p.parent) : null
@@ -168,7 +169,9 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   async function drain(id: SessionId) {
     const s = db.get(id)
     if (!s || !settled(s.status) || s.workspace.archivedAt || sending.has(id)) return
-    if (judging(id) || held(id)) return // held till the verdict or answer (a judge's is its own), or the line lets go
+    const word = lineSays(id)
+    if (judging(id)) return void (word === 'retired' && retire(id)) // held till its verdict or answer: its own
+    if (word === 'held') return // till the line lets go of its tree
     const next = nextFor(id)
     if (!next) return
     sending.add(id)
@@ -187,6 +190,13 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     }
     counted(id, next)
     broadcast('post', store.woke(next.id, id)!)
+  }
+  // A judge that will not call again: what waited for it is dropped for good, its posters told in the log.
+  function retire(id: SessionId) {
+    const ids = queued.get(id) ?? []
+    queued.delete(id)
+    for (const p of ids) store.drop(p, id)
+    if (ids.length) console.warn(`duckdock hostd: board: ${ids.length} post(s) to chat ${id} dropped: its review ended`)
   }
   // Any way a chat settles (a turn's end, an exit, a failed start, a reclaim): its next queued post goes.
   const boardSettled = (id: SessionId) => {
@@ -377,7 +387,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // A line chat's turn just ended: did a board wake start it (the line counts it as no turn of its work)? Asked once.
     boardTurn: (id: SessionId) => woken.delete(id),
     // The factory's: which of its chats' wakes wait (set once), and a chat it let go of, whose waiting wakes go now.
-    boardHold: (f: (id: SessionId) => boolean) => void (held = f),
+    boardHold: (f: typeof lineSays) => void (lineSays = f),
     boardWake: (id: SessionId) => void drain(id),
     boardList(p: Params<'board.list'>): Post[] {
       if (!db.project(p.project)) throw new Error(`no project ${p.project}`)

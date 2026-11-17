@@ -4,6 +4,8 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import type { BoardChat, Post, Session, Workspace } from '../protocol.ts'
+import { createBoardStore } from './board-store.ts'
+import { openDb } from './db.ts'
 import { cleanup, ids, line, seats, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -126,4 +128,21 @@ test("a line chat's tag wakes a chat of the human's, and that chat's wakes the b
   expect(p.tags).toEqual([{ kind: 'chat', ref: builder }])
   l.a.emits[0]!({ type: 'turn_complete' }) // the builder's task turn ends: the post goes
   await until(() => (l.a.sends.some((x) => x.includes('me too, wait')) ? true : null), 10_000, "the builder's wake")
+}, 40_000)
+
+// A reviewer whose item moved on without its verdict (stopped): the tag that waited for it is dropped, not kept.
+test('a tag held for a reviewer is dropped once its item leaves review without a verdict', async () => {
+  const l = await line('commit', seats(1))
+  await l.enqueue('ENG-1')
+  const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
+  const token = l.a.tokens[0]!
+  const reviewer = (await l.c.call<{ chats: BoardChat[] }>('board.read', { token })).chats.find(
+    (x) => x.kind === 'reviewer',
+  )!.id
+  const p = await l.c.call<Post>('board.post', { token, text: `@${reviewer} still there?` })
+  await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-1' })
+  i.emits.at(-1)!({ type: 'turn_complete' })
+  const store = createBoardStore(openDb(l.home).raw)
+  await until(() => (store.dropped(p.id).includes(reviewer) ? true : null), 10_000, 'the drop')
+  expect(i.sends.some((x) => x.includes('still there?'))).toBe(false)
 }, 40_000)
