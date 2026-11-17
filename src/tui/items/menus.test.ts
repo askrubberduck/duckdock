@@ -273,4 +273,9 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
   expect(
     rows('b', { mcpOpen: true }).some((r) => r.left.includes('figma      npx figma-mcp  github.com/acme/app')),
   ).toBe(true)
+  const lin = { command: 'lin', repos: ['github.com/acme/app'] }
+  Object.assign(mcp, { own: { lin }, app: { lin, gh: { command: 'gh', repos: [] } }, missing: { gh: ['GH_TOKEN'] } })
+  const c = rows('a', { mcpOpen: true })
+  expect(c[c.findIndex((r) => r.left.startsWith('MCP servers'))]!.left).toBe('MCP servers: lin · gh from the app') // the host's lin wins
+  expect(c.find((r) => r.left.startsWith('  gh '))).toMatchObject({ right: 'secret GH_TOKEN missing on a' })
 })

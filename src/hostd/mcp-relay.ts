@@ -2,6 +2,8 @@
 // `duckdock mcp --relay <name>` (AdapterStart.servers), with its duckdock token. A call runs where a server of that name
 // lists the chat's origin: this host's own (mcp-run.ts) first, else the newest connection that offered one (a hub,
 // hub.ts) as mcp.ask, the origin with it for the runner to check again. A read-only chat (allowed false) gets none.
+// A server of this host's left out for a secret it lacks (skipped) is said in the chat's workspace (note), unless an
+// offerer serves the name: once a chat, server and missing set, till forget (the servers changed) or hostd's restart.
 // An offerer that lets an ask time out goes first in the order, as trackers.ts's: the next call goes to another one, and
 // a tools/list is asked of it at once. A tools/call is not: the silent one may still run it, so it ends unknown.
 // A tools/call stays open by (token, server, tool and arguments) until its answer: the same call meanwhile waits for it,
@@ -27,12 +29,15 @@ export function createMcpRelay<S>(o: {
   who: (token: string) => SessionId | undefined // the chat whose agent holds a duckdock token
   origin: (session: SessionId) => string | null | undefined // its project's git origin
   allowed: (session: SessionId) => boolean // false: a read-only chat (a role, a reviewer)
+  skipped: () => (Server & { missing: string[] })[] // this host's servers not run: the secrets they lack
+  note: (session: SessionId, text: string) => void
   ask: (
     s: S,
     p: { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string },
   ) => void
 }) {
   const offers = new Map<S, Server[]>() // in offer order: the newest is asked
+  const noted = new Set<string>() // `${session} ${server} ${missing}` said (note)
   const offerer = (name: string, origin: string, tried: Set<S>) =>
     [...offers].findLast(([s, xs]) => !tried.has(s) && xs.some((x) => x.name === name && lists(x.repos, origin)))?.[0]
   const demote = (s: S) => {
@@ -57,6 +62,13 @@ export function createMcpRelay<S>(o: {
       const names = new Set(
         [...o.run.servers(), ...[...offers.values()].flat()].filter((s) => lists(s.repos, origin)).map((s) => s.name),
       )
+      for (const x of o.skipped())
+        if (!names.has(x.name) && lists(x.repos, origin)) {
+          const k = `${session} ${x.name} ${x.missing.join(',')}`
+          if (noted.has(k)) continue
+          noted.add(k)
+          o.note(session, `MCP server ${x.name} not started: secret ${x.missing.join(', ')} missing on this host`)
+        }
       if (!names.size) return undefined
       const { DUCKDOCK_HOME, DUCKDOCK_MCP_TOKEN, DUCKDOCK_BUILD } = duckdock.env
       const env = {
@@ -68,6 +80,7 @@ export function createMcpRelay<S>(o: {
         [...names].map((n) => [n, { command: duckdock.command, args: [...duckdock.args, '--relay', n], env }]),
       )
     },
+    forget: () => noted.clear(),
     offer(p: Params<'mcp.offer'>, s: S) {
       offers.delete(s) // re-added: the newest
       if (p.servers.length) offers.set(s, p.servers)

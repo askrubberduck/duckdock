@@ -452,7 +452,14 @@ export async function startServer(
     product: (id) => db.sessionOpts(id).factory === true && db.sessionOpts(id).product === true,
     once,
   })
-  const runner = createMcpRunner(() => settings.get({}).host.mcp, settings.mcpEnv, home)
+  const runner = createMcpRunner(
+    () => {
+      const { all, missing } = settings.mcp()
+      return Object.fromEntries(Object.entries(all).filter(([n]) => !missing[n]))
+    },
+    settings.mcpEnv,
+    home,
+  )
   const relay = createMcpRelay<Sock>({
     run: runner,
     who: (t) => trackers.who(t),
@@ -462,6 +469,14 @@ export async function startServer(
       return p && settings.view(p).origin
     },
     allowed: (id) => !db.sessionOpts(id).role && !db.sessionOpts(id).reviewOf, // read-only chats: none
+    skipped: () => {
+      const { all, missing } = settings.mcp()
+      return Object.entries(missing).map(([name, m]) => ({ name, repos: all[name]!.repos, missing: m }))
+    },
+    note: (id, text) => {
+      const s = db.get(id)
+      if (s) broadcast('notice', { workspace: s.workspace.id, text })
+    },
     ask: (s, p) => send(s, { method: 'mcp.ask', params: p }),
   })
   const member = createHubMember<Sock>({
@@ -922,6 +937,20 @@ export async function startServer(
   }
 
   const busy = () => ({ sessions: sessions.busy(), scripts: scripts.running() })
+  // The MCP servers changed (a layer, a secret): a server changed or gone stops; the members get the new list.
+  // Only when they did: the servers, what they miss, the host env they resolve over, or a secret one of them names (a
+  // rotated value). Each client's connect sets secrets: a re-offer for each would re-sync every hub member.
+  const mcpNow = () => JSON.stringify([settings.mcp(), settings.get({}).host.env])
+  let mcpWas = mcpNow()
+  const mcpChanged = <T>(r: T, secret?: string) => {
+    const now = mcpNow()
+    if (now === mcpWas && !(secret && now.includes(`\${secret:${secret}}`))) return r
+    mcpWas = now
+    relay.forget()
+    runner.prune()
+    void hub.trackersChanged()?.catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`))
+    return r
+  }
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     'host.info': async () => {
       const members = hub.members()
@@ -1044,21 +1073,16 @@ export async function startServer(
     'pr.merge': prAct('merge', '--squash'),
     'pr.checkLog': prCheckLog,
     'settings.get': settings.get,
-    'settings.setHost': (p) => {
-      const r = settings.setHost(p)
-      runner.prune() // a server changed or gone stops; the members get the new list
-      void hub.trackersChanged()?.catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`))
-      return r
-    },
+    'settings.setHost': (p) => mcpChanged(settings.setHost(p)),
     'mcp.offer': relay.offer,
     'mcp.relay': relay.relay,
     'mcp.answer': relay.answer,
-    'settings.dock': settings.setDock,
+    'settings.dock': (p) => mcpChanged(settings.setDock(p)),
     'settings.setLocal': settings.setLocal,
     'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),
     'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),
-    'secret.set': settings.secretSet,
-    'secret.delete': settings.secretDelete,
+    'secret.set': (p) => mcpChanged(settings.secretSet(p), p.name), // a server's secret: it runs now, or no longer
+    'secret.delete': (p) => mcpChanged(settings.secretDelete(p), p.name),
     'secret.list': settings.secretList,
     'hub.set': async (p) => {
       const r = await hub.set(p)

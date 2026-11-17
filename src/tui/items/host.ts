@@ -47,25 +47,30 @@ function hubItems(
   const what = [membersOf(state.hosts, host).join(', '), ...(old ? [`(${t('tui.hub.stops', { hub: old })})`] : [])]
   return [two(t('tui.hub.make'), '⏎', `${t('tui.hub.make')}: ${what.join(' ')}?`, () => run(setHub(host)))]
 }
-// The host popup's MCP row (⏎ lists them below it): its own servers, and its hub's.
+// The host popup's MCP row (⏎ lists them below it): its own servers, the app's it runs beside them, and its hub's.
 function mcpItems(
   { host, mcp, mcpOpen }: { host: string } & Pick<HostInfo, 'mcp' | 'mcpOpen'>,
   { setMcpOpen }: Pick<HostInfo, 'setMcpOpen'>,
 ): Item[] {
   if (mcp?.host !== host) return []
   const hub = hubOf(host)
+  const app = Object.entries(mcp.app ?? {}).filter(([n]) => !Object.hasOwn(mcp.own ?? {}, n)) // a host's of the name wins
   const own = Object.keys(mcp.own ?? {}),
     theirs = Object.keys(mcp.fromHub ?? {})
   const names = [
     ...(own.length ? [own.join(', ')] : []),
+    ...(app.length ? [t('tui.mcp.fromApp', { names: app.map(([n]) => n).join(', ') })] : []),
     ...(hub && theirs.length ? [t('tui.mcp.fromHub', { names: theirs.join(', '), hub })] : []),
   ]
-  const line = ([n, d]: [string, NonNullable<HostSettings['mcp']>[string]]) => ({
-    left: `  ${n.padEnd(10)} ${[d.command, ...(d.args ?? [])].join(' ')}  ${d.repos.join(' ')}`,
-    right: '',
-    fg: C.dim,
-    keep: true,
-  })
+  const line = ([n, d]: [string, NonNullable<HostSettings['mcp']>[string]]) => {
+    const lack = mcp.missing?.[n]
+    return {
+      left: `  ${n.padEnd(10)} ${[d.command, ...(d.args ?? [])].join(' ')}  ${d.repos.join(' ')}`,
+      right: lack ? t('mcp.missing', { names: lack.join(', '), host }) : '',
+      fg: lack ? C.err : C.dim,
+      keep: true,
+    }
+  }
   return [
     {
       left: t('tui.mcp.row', { names: names.join(' · ') || t('tui.mcp.none') }),
@@ -76,6 +81,7 @@ function mcpItems(
     ...(mcpOpen
       ? [
           ...Object.entries(mcp.own ?? {}).map(line),
+          ...app.map(line),
           ...Object.entries(hub ? (mcp.fromHub ?? {}) : {}).map(line),
           { left: `  ${t('tui.mcp.editHint', { host: hub ?? host })}`, right: '', fg: C.dim, keep: true },
         ]

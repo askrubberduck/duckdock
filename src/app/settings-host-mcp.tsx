@@ -1,12 +1,14 @@
 /** @jsxImportSource react */
-// Settings › host › MCP servers: the host's project MCP servers (HostSettings.mcp, hostd/mcp-run.ts), and on a hub's
-// member the hub's, read-only: they run there.
-import { useState } from 'react'
+// Settings › host › MCP servers: the app's project MCP servers (All hosts: DockSettings.mcp) or a host's (HostSettings.mcp,
+// hostd/mcp-run.ts) with the app's it runs beside them, read-only; on a hub's member the hub's, read-only: they run
+// there. A server marked incomplete (SettingsView.mcpMissing) lacks a secret on that host: it does not run there.
+import { useState, type ReactNode } from 'react'
 
 import { hubOf, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { originKey, type HostSettings } from '../protocol.ts'
+import { originKey, type DockSettings, type HostSettings } from '../protocol.ts'
+import { chip } from './settings-host-factory.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import { Err, KV, Loading, Mark, objOf, rowsOf, Sec, useLoad, useSave, type Rows } from './settings-kit.tsx'
 
@@ -54,9 +56,22 @@ function origins() {
   return by
 }
 
-function List({ mcp, edit }: { mcp: HostSettings['mcp']; edit?: (name: string) => void }) {
+// missing: by server name, its incomplete marks; mark: beside each server's name (its layer's chip).
+function List({
+  mcp,
+  edit,
+  missing,
+  mark,
+  hide,
+}: {
+  mcp: HostSettings['mcp']
+  edit?: (name: string) => void
+  missing?: (name: string) => string[]
+  mark?: ReactNode
+  hide?: boolean // none: no "None." line (the app's servers follow)
+}) {
   const xs = Object.entries(mcp ?? {})
-  if (!xs.length) return <p className="dim small">{t('mcp.none')}</p>
+  if (!xs.length) return hide ? null : <p className="dim small">{t('mcp.none')}</p>
   return (
     <>
       {xs.map(([n, d]) => (
@@ -65,8 +80,17 @@ function List({ mcp, edit }: { mcp: HostSettings['mcp']; edit?: (name: string) =
           className="secret-row mcp-row"
         >
           <b className="mono">{n}</b>
+          {mark}
           <code className="dim grow">{[d.command, ...(d.args ?? [])].join(' ')}</code>
           <span className="dim small mono">{d.repos.map((r) => originKey(r) ?? r).join(', ')}</span>
+          {missing?.(n).map((x) => (
+            <span
+              key={x}
+              className="err small"
+            >
+              {x}
+            </span>
+          ))}
           {edit && (
             <button
               className="sm"
@@ -81,8 +105,66 @@ function List({ mcp, edit }: { mcp: HostSettings['mcp']; edit?: (name: string) =
   )
 }
 
-export function McpPage({ client, h }: { client: Client; h: HostState }) {
-  const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
+const missingText = (m: Record<string, string[]> | undefined, host: string, name: string) =>
+  m?.[name] ? [t('mcp.missing', { names: m[name].join(', '), host })] : []
+// ponytail: a name heuristic; a literal value under another name goes unwarned.
+const SECRET_LIKE = /TOKEN|KEY|SECRET|PASSWORD|PASS|AUTH/i
+// The All hosts env's literal values whose name looks secret: they reach every host and are never masked.
+const literalSecrets = (env: Rows) =>
+  env
+    .filter(([k, v]) => k.trim() && SECRET_LIKE.test(k) && v && !/^\$\{secret:[^}]+\}$/.test(v.trim()))
+    .map(([k]) => k.trim())
+
+// app: writes a patch to the app layer (All hosts), which the page then edits; else the host's layer.
+export function McpPage({
+  client,
+  h,
+  app,
+}: {
+  client: Client
+  h: HostState
+  app?: (patch: unknown) => Promise<DockSettings>
+}) {
+  const { v: got, err, setHost, reload, loading } = useHostSettings(client, h)
+  // The app layer as last saved here (dock.set's), over the host's copy, as GitPage's.
+  const [saved, setSaved] = useState<DockSettings>()
+  const v = got && saved ? { ...got, app: saved } : got
+  const mcp = (app ? v?.app : v?.host)?.mcp
+  const setLayer = (p: unknown) => (app ? app(p).then((d) => (setSaved(d), reload())) : setHost(p))
+  // All hosts: each host's incomplete servers, from its own settings.get; a disconnected or failing one is not checked.
+  // Loaded again as hosts come and go.
+  const up = state.hosts.map((x) => `${x.name}:${x.connected}`).join(' ')
+  const [each] = useLoad(
+    () =>
+      app
+        ? Promise.all(
+            state.hosts.map((x) =>
+              x.connected
+                ? client.call(x.name, 'settings.get', {}).then(
+                    (r) => ({ host: x.name, v: r }),
+                    () => ({ host: x.name, v: undefined }),
+                  )
+                : Promise.resolve({ host: x.name, v: undefined }),
+            ),
+          )
+        : Promise.resolve(null),
+    [!!app, saved, up],
+  )
+  // A host's own server of the name runs there instead: its marks are the host page's.
+  const missing = (name: string) =>
+    app
+      ? (each ?? []).flatMap(({ host, v: r }) =>
+          !r
+            ? [t('mcp.unchecked', { host })]
+            : Object.hasOwn(r.host.mcp ?? {}, name)
+              ? []
+              : missingText(r.mcpMissing, host, name),
+        )
+      : missingText(v?.mcpMissing, h.name, name)
+  const fromApp = !app && v?.app?.mcp
+  const appOnly = fromApp
+    ? Object.fromEntries(Object.entries(fromApp).filter(([n]) => !Object.hasOwn(v.host.mcp ?? {}, n)))
+    : undefined
   const [d, setD] = useState<Draft | null>(null)
   const s = useSave()
   const hub = hubOf(h.name)
@@ -94,12 +176,12 @@ export function McpPage({ client, h }: { client: Client; h: HostState }) {
   const save = (x: Draft) =>
     s
       .go(async () => {
-        const p = mcpPatch(hs?.mcp ?? {}, x)
+        const p = mcpPatch(mcp ?? {}, x)
         if (typeof p === 'string') throw new Error(p)
-        return setHost({ mcp: p })
+        return setLayer({ mcp: p })
       })
       .then((ok) => ok && setD(null))
-  const remove = (name: string) => s.go(() => setHost({ mcp: { [name]: null } })).then((ok) => ok && setD(null))
+  const remove = (name: string) => s.go(() => setLayer({ mcp: { [name]: null } })).then((ok) => ok && setD(null))
   const os = origins()
   const picks = d ? [...new Set([...[...os.values()].map((o) => o.origin), ...d.repos])] : []
   return (
@@ -122,17 +204,27 @@ export function McpPage({ client, h }: { client: Client; h: HostState }) {
           </>
         }
       >
-        <p className="dim">{t('mcp.intro', { host: h.name })}</p>
-        {!!h.hub?.length && <p className="small">{t('mcp.onHub', { members: h.hub.join(', ') })}</p>}
+        <p className="dim">{app ? t('mcp.introApp') : t('mcp.intro', { host: h.name })}</p>
+        {!app && !!h.hub?.length && <p className="small">{t('mcp.onHub', { members: h.hub.join(', ') })}</p>}
         <Err
           e={err}
           retry={reload}
         />
         <Loading on={loading} />
-        {hs && (
+        {v && (
           <List
-            mcp={hs.mcp}
-            edit={(n) => setD(draftOf(n, hs.mcp?.[n]))}
+            mcp={mcp}
+            edit={(n) => setD(draftOf(n, mcp?.[n]))}
+            missing={missing}
+            hide={!!appOnly && Object.keys(appOnly).length > 0}
+          />
+        )}
+        {appOnly && (
+          <List
+            mcp={appOnly}
+            missing={missing}
+            mark={chip('app')}
+            hide
           />
         )}
         {d && (
@@ -171,9 +263,18 @@ export function McpPage({ client, h }: { client: Client; h: HostState }) {
                 rows={d.env}
                 set={(env) => set({ env })}
                 err={s.err}
-                at={`host.mcp.${d.name.trim()}.env`}
+                at={`${app ? 'dock' : 'host'}.mcp.${d.name.trim()}.env`}
               />
-              <small className="dim">{t('mcp.envHint', { host: h.name })}</small>
+              <small className="dim">{app ? t('mcp.envHintApp') : t('mcp.envHint', { host: h.name })}</small>
+              {app
+                && literalSecrets(d.env).map((k) => (
+                  <small
+                    key={k}
+                    className="err"
+                  >
+                    {t('mcp.literalSecret', { name: k })}
+                  </small>
+                ))}
             </div>
             <div className="mcp-field">
               <span>{t('mcp.repos')}</span>
@@ -223,7 +324,7 @@ export function McpPage({ client, h }: { client: Client; h: HostState }) {
         )}
         <small className="dim">{t('mcp.how')}</small>
       </Sec>
-      {hub && (
+      {!app && hub && (
         <Sec
           id="mcp-hub"
           title={t('mcp.fromHub')}

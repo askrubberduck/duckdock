@@ -404,6 +404,9 @@ export const dockSettings = table({
   roles,
   branchPrefix,
   autoArchiveOnMerge: bool,
+  // Every host's MCP servers, under each host's own of the name (hostd/settings.ts mcp). Its env names secrets
+  // (${secret:…}) that each host resolves from its own; a value itself is never written here.
+  mcp: z.record(mcpName, mcpServer, TABLE),
 })
 export type DockSettings = z.infer<typeof dockSettings>
 

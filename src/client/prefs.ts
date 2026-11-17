@@ -185,7 +185,7 @@ export function readDock(file = DOCK, refuse = false, log: (s: string) => void =
 // A merge patch into dock.json (serve's dock.set, the TUI's All hosts), checked whole; refused when the file does not parse.
 export function patchDock(patch: unknown, file = DOCK, log?: (s: string) => void): DockSettings {
   const c = parse(dockSettings, merge(readDock(file, true, log), patch), 'dock')
-  write(file, JSON.stringify(c, null, 2) + '\n')
+  write(file, JSON.stringify(c, null, 2) + '\n', 0o600) // as trackers.json: an env may hold a value
   return c
 }
 

@@ -6,6 +6,7 @@ import {
   effective,
   fileLayer,
   layersFrom,
+  mcpMissing,
   merge,
   SECRET_NAME,
   trustColor,
@@ -277,14 +278,17 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'settings.get': (host, p) => {
       const h = hostSettings.get(host) ?? {},
         a = dock.get(host) ?? {}
-      if (!p.project)
+      if (!p.project) {
+        const missing = mcpMissing({ ...a.mcp, ...h.mcp }, (n) => secretsOf(host).has(n), h.env)
         return {
           app: a,
           host: h,
           effective: effective(h, null, undefined, a),
           source: null,
           from: layersFrom(h, null, undefined, a),
+          ...(Object.keys(missing).length && { mcpMissing: missing }),
         }
+      }
       const x = proj(host, p.project)
       const f = files.get(x.id)
       const trust = trustOf(x)

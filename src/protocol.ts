@@ -1856,6 +1856,9 @@ export interface SettingsView {
   // The layer each effective factory.*, roles.*, branchPrefix and autoArchiveOnMerge value comes from, by dotted path;
   // an object's path names the last layer that touches it, an array is one value. A path absent here is the default's.
   from?: Record<string, SettingsLayer>
+  // Without project: this host's MCP servers (app.mcp under host.mcp) whose env names a secret this host lacks, by
+  // name, with those secrets' names. Such a server is not run here: its chats are told so (notice).
+  mcpMissing?: Record<string, string[]>
   warning?: string // e.g. an untrusted file's invalid branchPrefix, ignored
 }
 export interface ToolStatus {
@@ -2246,7 +2249,7 @@ export interface Methods {
   // The human's end of a conflict claim: the key held by host (one of its hosts).
   'hub.resolve': [ParamsOf['hub.resolve'], HubClaim]
   'hub.lines': [ParamsOf['hub.lines'], HubLines]
-  // Project MCP servers (HostSettings.mcp) for this host's chats whose repo they list. offer: this connection runs
+  // Project MCP servers (DockSettings.mcp under HostSettings.mcp, but SettingsView.mcpMissing's) for this host's chats whose repo they list. offer: this connection runs
   // these (a hub, hub.ts): it answers their mcp.ask, the newest offerer of a name first. relay: `duckdock mcp --relay`'s
   // call, token as tracker.call's: this host's own server of that name for the chat's origin, else asked of the newest
   // offerer of one (an error when none, or no answer in 80 s). answer: an mcp.ask's, from the connection it went to.

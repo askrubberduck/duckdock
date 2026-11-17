@@ -313,3 +313,18 @@ test("the mock's app layer: the client's dock.json on every host, merged under t
   await c.call('local', 'settings.setHost', { patch: { branchPrefix: 'me/' } })
   expect((await c.call('local', 'settings.get', {})).from).toMatchObject({ branchPrefix: 'host' })
 })
+
+test("the mock's app MCP servers: a secret a host lacks marks the server there, as hostd's mcpMissing", async () => {
+  const env = { T: '${secret:LINEAR_TOKEN}' }
+  const c = createMockClient(() => ({ mcp: { lin: { command: 'lin', env, repos: [] } } }))
+  await c.call('local', 'settings.setHost', { patch: { env: null } }) // the seed's
+  await c.call('local', 'settings.setHost', { patch: { env: { GH: '${secret:GH_TOKEN}' } } }) // spread under its env
+  expect((await c.call('local', 'settings.get', {})).mcpMissing).toEqual({ lin: ['GH_TOKEN', 'LINEAR_TOKEN'] })
+  await c.call('local', 'settings.setHost', { patch: { env: null } })
+  expect((await c.call('local', 'settings.get', {})).mcpMissing).toEqual({ lin: ['LINEAR_TOKEN'] })
+  await c.call('local', 'secret.set', { name: 'LINEAR_TOKEN', value: 'v' })
+  expect((await c.call('local', 'settings.get', {})).mcpMissing).toBeUndefined()
+  await c.call('local', 'settings.setHost', { patch: { mcp: { lin: { command: 'lin', repos: [] } } } }) // the host's wins
+  await c.call('local', 'secret.delete', { name: 'LINEAR_TOKEN' })
+  expect((await c.call('local', 'settings.get', {})).mcpMissing).toBeUndefined()
+})

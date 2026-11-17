@@ -303,7 +303,7 @@ export const effective = (
   app: DockSettings = {},
 ): EffectiveSettings => {
   const { factory: _, ...h } = host
-  const { factory: appFactory, ...a } = app
+  const { factory: appFactory, mcp: _m, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
   const { factory: own, ...e } = merge<EffectiveSettings>(
     merge<EffectiveSettings>(merge<EffectiveSettings>({ branchPrefix: 'duckdock/', ...a }, h), project ?? {}),
     local ?? {},
@@ -341,6 +341,24 @@ export const layersFrom = (
   delete from.factory
   delete from.roles
   return from
+}
+
+// By server, the secrets its env over the host's (as mcpEnv spreads them) names (${secret:…}) that has() lacks:
+// SettingsView.mcpMissing, hostd's and the mock's.
+export const mcpMissing = (
+  servers: NonNullable<HostSettings['mcp']>,
+  has: (secret: string) => boolean,
+  hostEnv: Record<string, string> = {},
+) => {
+  const missing: Record<string, string[]> = {}
+  for (const [name, d] of Object.entries(servers)) {
+    const names = new Set(
+      Object.values({ ...hostEnv, ...d.env }).flatMap((v) => [...v.matchAll(SECRET_REF)].map((x) => x[1]!)),
+    )
+    const lack = [...names].filter((n) => !has(n))
+    if (lack.length) missing[name] = lack
+  }
+  return missing
 }
 
 // $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt}}. Values only ever leave through resolve().
@@ -595,6 +613,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     return effective(l.host, l.gated, l.local, l.app)
   }
 
+  // The MCP servers this host runs for its chats (mcp-run.ts): the app's under the host's, by name, the host's winning
+  // whole; missing (mcpMissing) are not run.
+  const mcp = () => {
+    const all = { ...app().mcp, ...host().mcp },
+      have = secrets.values()
+    return { all, missing: mcpMissing(all, (n) => Object.hasOwn(have, n), host().env) }
+  }
+
   return {
     board,
     secretSet: secrets.set,
@@ -609,13 +635,15 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {
         const warning = gone.get('host')
-        const [a, h] = [app(), host()]
+        const [a, h] = [app(), host()],
+          { missing } = mcp()
         return {
           app: a,
           host: h,
           effective: effective(h, null, undefined, a),
           source: null,
           from: layersFrom(h, null, undefined, a),
+          ...(Object.keys(missing).length && { mcpMissing: missing }),
           ...(warning && { warning }),
         }
       }
@@ -725,6 +753,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ...(t.repos && { repos: t.repos }),
       }
     },
+    mcp,
     // A project MCP server's env (HostSettings.mcp) over the host layer, secrets resolved (mcp-run.ts); secrets: the
     // values, for masking them in what it answers.
     mcpEnv(e: Record<string, string>) {
