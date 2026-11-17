@@ -1,17 +1,61 @@
 /** @jsxImportSource react */
-// Settings › Trackers: each tracker's sign-in and the repos mapped to its projects.
+// Settings › Account: the connections as rows (GitHub: gh's sign-in on the app's current host; Linear and Jira: their
+// tokens), then the trackers' agents mode and the repos mapped to their projects.
 import { useState } from 'react'
 
 import { loadTickets, state } from '../client/store.ts'
+import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { originKey } from '../protocol.ts'
 import { AGENTS_MODES, type RepoMap, type Tracker, type TrackersPatch } from '../tickets-shared.ts'
-import { useLoad, useSave, Sec, Mark, Err, type Save, type WsClient } from './settings-kit.tsx'
+import { useLoad, useSave, useStatus, Row, Sec, Mark, Err, type Save, type WsClient } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 
 export type TicketsApi = WsClient['tickets']
 
-export function TrackersPage({ api }: { api: TicketsApi }) {
+// host: the app's current one; toGh: Agents › GitHub on it (sign-in, the hosts table).
+export function AccountPage({
+  api,
+  client,
+  host,
+  toGh,
+}: {
+  api: TicketsApi
+  client: Pick<Client, 'call'>
+  host: string
+  toGh: () => void
+}) {
+  const connected = !!state.hosts.find((h) => h.name === host)?.connected
+  const [st, stErr, refresh] = useStatus(client, host, connected)
+  const gh = st?.gh
+  const [busy, setBusy] = useState(false)
+  return (
+    <>
+      <Row
+        id="github"
+        icon="pullRequest"
+        title="GitHub"
+        desc={[stErr || (st ? t(`agents.status.${gh?.auth ?? 'unknown'}`) : t('common.loading')), gh?.detail]
+          .filter(Boolean)
+          .join(' · ')}
+        hint={t('settings.on', { host })}
+      >
+        <span className="row-actions">
+          <button
+            disabled={busy}
+            onClick={() => (setBusy(true), void refresh().finally(() => setBusy(false)))}
+          >
+            {t('common.refresh')}
+          </button>
+          <button onClick={toGh}>{t('account.manage')}</button>
+        </span>
+      </Row>
+      <Trackers api={api} />
+    </>
+  )
+}
+
+function Trackers({ api }: { api: TicketsApi }) {
   const [v, err, reload] = useLoad(() => api.config(), [])
   const [user, setUser] = useState<Partial<Record<Tracker, string>>>({})
   const sl = useSave(),
@@ -57,96 +101,92 @@ export function TrackersPage({ api }: { api: TicketsApi }) {
         e={err}
         retry={reload}
       />
-      <Sec
+      <Row
         id="linear"
+        icon="listChecks"
         title="Linear"
-        note={t('trackers.linearNote')}
-        head={
-          <>
-            <span className="grow" />
-            <Mark s={sl} />
-          </>
-        }
+        desc={t('trackers.linearNote')}
+        mark={<Mark s={sl} />}
       >
-        <form
-          className="secret-add"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const f = e.currentTarget
-            void save(sl, { linear: { apiKey: String(new FormData(f).get('apiKey')) } }).then((ok) => ok && f.reset())
-          }}
-        >
-          <input
-            type="password"
-            name="apiKey"
-            autoComplete="new-password"
-            placeholder={v?.linear ? t('trackers.replaceKey') : 'lin_api_…'}
-            required
-          />
-          <button
-            className="primary"
-            disabled={sl.busy}
+        <div className="wide">
+          <form
+            className="secret-add"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const f = e.currentTarget
+              void save(sl, { linear: { apiKey: String(new FormData(f).get('apiKey')) } }).then((ok) => ok && f.reset())
+            }}
           >
-            {t('common.save')}
-          </button>
-        </form>
-        {v?.linear && saved(sl, 'linear')}
-        <Err e={sl.err} />
-      </Sec>
-      <Sec
+            <input
+              type="password"
+              name="apiKey"
+              autoComplete="new-password"
+              placeholder={v?.linear ? t('trackers.replaceKey') : 'lin_api_…'}
+              required
+            />
+            <button
+              className="primary"
+              disabled={sl.busy}
+            >
+              {t('common.save')}
+            </button>
+          </form>
+          {v?.linear && saved(sl, 'linear')}
+          <Err e={sl.err} />
+        </div>
+      </Row>
+      <Row
         id="jira"
+        icon="board"
         title="Jira Cloud"
-        note={t('trackers.jiraNote')}
-        head={
-          <>
-            <span className="grow" />
-            <Mark s={sj} />
-          </>
-        }
+        desc={t('trackers.jiraNote')}
+        mark={<Mark s={sj} />}
       >
-        <form
-          key={JSON.stringify(v?.jira)}
-          className="secret-add"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const f = new FormData(e.currentTarget),
-              token = String(f.get('token'))
-            void save(sj, {
-              jira: { site: String(f.get('site')), email: String(f.get('email')), ...(token && { token }) },
-            })
-          }}
-        >
-          <input
-            name="site"
-            defaultValue={v?.jira?.site}
-            placeholder="https://acme.atlassian.net"
-            required
-            spellCheck={false}
-          />
-          <input
-            name="email"
-            type="email"
-            defaultValue={v?.jira?.email}
-            placeholder="me@acme.com"
-            required
-          />
-          <input
-            type="password"
-            name="token"
-            autoComplete="new-password"
-            placeholder={v?.jira ? t('trackers.replaceKey') : t('trackers.jiraToken')}
-            required={!v?.jira}
-          />
-          <button
-            className="primary"
-            disabled={sj.busy}
+        <div className="wide">
+          <form
+            key={JSON.stringify(v?.jira)}
+            className="secret-add"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const f = new FormData(e.currentTarget),
+                token = String(f.get('token'))
+              void save(sj, {
+                jira: { site: String(f.get('site')), email: String(f.get('email')), ...(token && { token }) },
+              })
+            }}
           >
-            {t('common.save')}
-          </button>
-        </form>
-        {v?.jira && saved(sj, 'jira')}
-        <Err e={sj.err} />
-      </Sec>
+            <input
+              name="site"
+              defaultValue={v?.jira?.site}
+              placeholder="https://acme.atlassian.net"
+              required
+              spellCheck={false}
+            />
+            <input
+              name="email"
+              type="email"
+              defaultValue={v?.jira?.email}
+              placeholder="me@acme.com"
+              required
+            />
+            <input
+              type="password"
+              name="token"
+              autoComplete="new-password"
+              placeholder={v?.jira ? t('trackers.replaceKey') : t('trackers.jiraToken')}
+              required={!v?.jira}
+            />
+            <button
+              className="primary"
+              disabled={sj.busy}
+            >
+              {t('common.save')}
+            </button>
+          </form>
+          {v?.jira && saved(sj, 'jira')}
+          <Err e={sj.err} />
+        </div>
+      </Row>
       <Sec
         id="trackerAgents"
         title={t('trackers.agents')}

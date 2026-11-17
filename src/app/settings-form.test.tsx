@@ -10,7 +10,7 @@ import { setLinks } from './models.tsx'
 import { host, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { ConnectionPage } from './settings-host.tsx'
-import { LocalForm } from './settings-project.tsx'
+import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
 import { Tab } from './ui/ui.tsx'
 
@@ -25,10 +25,15 @@ test("a save on the project page leaves the local [factory] and [roles] alone: t
   setLinks({ labs: ['factory'] })
   let el: ReactNode,
     saved: unknown,
-    opened = 0
+    opened = 0,
+    sub: Sub = 'factory',
+    redraw = () => {}
   function Host() {
+    const [, bump] = useState(0)
+    redraw = () => bump((n) => n + 1)
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
+      sub,
       cur: { factory: { on: false, maxUsd: 5 }, roles: { qa: { agent: 'claude', brief: 'b' } } },
       save: (p) => void (saved = p),
       discard() {},
@@ -52,7 +57,13 @@ test("a save on the project page leaves the local [factory] and [roles] alone: t
     .find((e) => e.props.children === t('factorySettings.open'))!
     .props.onClick()
   expect(opened).toBe(1)
-  await act(async () => find((e) => e.props.label === t('settings.project.setup')).props.set('make dev'))
+  await act(async () => ((sub = 'scripts'), redraw())) // another sub-page of the same draft
+  await settle()
+  await act(async () =>
+    find((e) => e.props.title === t('settings.project.setup')).props.children.props.onChange({
+      target: { value: 'make dev' },
+    }),
+  )
   await settle()
   find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
   expect(saved).toEqual({ scripts: { setup: 'make dev' } })
@@ -106,6 +117,7 @@ test("Views: the section only with its lab on; the file's read only, a preset ad
     redraw = () => bump((n) => n + 1)
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
+      sub: 'misc',
       cur: { views: { mine } },
       save: (p) => void (saved = p),
       discard() {},
@@ -158,6 +170,7 @@ test("the project's writing style: the host's by default; a pick saves it, the h
   function Host() {
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
+      sub: 'misc',
       cur: {},
       save(p: unknown) {
         saved = p
@@ -198,6 +211,7 @@ test("the project's writing style: a saved one, set back to the host's, saves it
   function Host() {
     const s = { busy: false, ok: false, err: null, go() {} } as never
     el = LocalForm({
+      sub: 'misc',
       cur: { style: 'none' },
       save(p: unknown) {
         saved = p
@@ -258,6 +272,85 @@ test("settings' repositories: one row per origin across hosts, a folder its host
       ['local', false],
       ['server-1', true],
     ])
+    r.done()
+  } finally {
+    state.hosts = was
+  }
+})
+
+test("a repo's sub-pages: listed under the open repo only, Git by default; a deep link's sec opens the page that holds it", async () => {
+  const mock = createMockClient()
+  const was = state.hosts
+  state.hosts = mock.hosts()
+  const open = (sec?: string) =>
+    host(() =>
+      Settings({
+        client: { call: mock.call } as never,
+        tickets: mockTickets() as never,
+        init: { tab: 'project', host: 'server-1', project: 'server-1/p5', sec },
+        close() {},
+        login() {},
+        install() {},
+        addHost() {},
+        reconnect() {},
+        openFile() {},
+        fileItems: () => [],
+      }),
+    )
+  const subs = (r: Awaited<ReturnType<typeof open>>) =>
+    r
+      .find((e) => e.props.className?.startsWith?.('ghost nav-item') && e.key?.startsWith('s/'))
+      .map((e) => [e.key, !!e.props['aria-current']])
+  try {
+    const r = await open()
+    expect(subs(r)).toEqual([
+      ['s/git', true],
+      ['s/env', false],
+      ['s/scripts', false],
+      ['s/actions', false],
+      ['s/hosts', false],
+      ['s/misc', false],
+    ])
+    r.done()
+    const h = await open('trust')
+    expect(subs(h).filter(([, on]) => on)).toEqual([['s/hosts', true]])
+    expect(text(h.find((e) => e.type === 'h2')[0]!.props.children)).toContain(t('settings.repo.hosts'))
+    h.done()
+  } finally {
+    state.hosts = was
+  }
+})
+
+test("a dirty draft: another sub-page of the same copy keeps it and asks nothing; another host's copy asks first", async () => {
+  const mock = createMockClient()
+  const was = state.hosts
+  state.hosts = mock.hosts()
+  try {
+    const r = await host(() =>
+      Settings({
+        client: { call: mock.call } as never,
+        tickets: mockTickets() as never,
+        init: { tab: 'project', host: 'server-1', project: 'server-1/p5', sec: 'scripts' },
+        close() {},
+        login() {},
+        install() {},
+        addHost() {},
+        reconnect() {},
+        openFile() {},
+        fileItems: () => [],
+      }),
+    )
+    const ctx = () => r.find((e) => e.props.value?.setDirty)[0]!.props.value
+    const page = () => r.find((e) => e.type === ProjectPage)[0]!.props
+    const form = () => r.find((e) => e.type === 'fieldset')[0]!.key
+    await act(async () => ctx().setDirty(true))
+    await r.settle()
+    await act(async () => r.find((e) => e.key === 's/git')[0]!.props.onClick())
+    await r.settle()
+    expect([page().sub, page().host, form(), ctx().leaving]).toEqual(['git', 'server-1', 'server-1', false])
+    await act(async () => r.find((e) => e.type === Tab && !e.props.on)[0]!.props.onClick())
+    await r.settle()
+    expect([page().sub, page().host, ctx().leaving]).toEqual(['git', 'server-1', true])
     r.done()
   } finally {
     state.hosts = was

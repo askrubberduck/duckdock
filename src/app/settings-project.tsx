@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
-// Settings › a project: its trust, its local overrides (LocalForm) and its page; the trust icon the sidebar shows.
-import { useContext, useRef, useState } from 'react'
+// Settings › a repository's copy on a host: its sub-pages (SUBS) over its trust, its local overrides (LocalForm, one
+// draft for every sub-page: it stays mounted while they switch) and its removal; the trust icon the sidebar shows.
+import { useContext, useEffect, useRef, useState } from 'react'
 
 import { TRUST_LOOK } from '../client/look.ts'
 import { notify, notifyAct, state, removeProjectText, notifyError } from '../client/store.ts'
@@ -24,7 +25,7 @@ import {
   Sec,
   Mark,
   Err,
-  Field,
+  Row,
   type Save,
   rowsOf,
   objOf,
@@ -71,13 +72,31 @@ export function TrustIcon({ p, open }: { p: Project; open?: () => void }) {
   )
 }
 
+// A repo's sub-pages in the nav's order, each with its sections' ids: a deep link's sec opens the page that holds it.
+export const SUBS = {
+  git: ['branchPrefix', 'autoArchive'],
+  env: ['variables'],
+  scripts: ['scripts', 'teardown', 'runMode', 'runScripts'],
+  actions: ['prompt'],
+  factory: ['factory'],
+  hosts: ['trust', 'workspaces', 'danger'],
+  misc: ['files', 'plan', 'style', 'views'],
+} as const
+export type Sub = keyof typeof SUBS
+// Factory only with its lab on.
+export const subOf = (sec?: string): Sub =>
+  (Object.keys(SUBS) as Sub[]).find(
+    (k) => (k !== 'factory' || lab('factory')) && (SUBS[k] as readonly string[]).includes(sec ?? ''),
+  ) ?? 'git'
+
 const MODES: TrustMode[] = ['ask', 'trusted', 'unsafe']
 
 const TRUST = { none: '', trusted: 'ok', changed: 'err', untrusted: 'warn' } as const
 
-// The local overrides as the page's sections (one draft): scripts, variables, views, advanced (with the effective
-// result); the Factory section only opens the host's Factory page.
+// The local overrides, the sections of the open sub-page (one draft for all); Misc ends with the effective result, the
+// Factory sub-page only opens the host's Factory page. Hosts has none: its Dirty footer stays.
 export function LocalForm({
+  sub,
   cur,
   save,
   discard,
@@ -86,8 +105,10 @@ export function LocalForm({
   toEnv,
   effective,
   toFactory,
+  toMisc,
   build,
 }: {
+  sub: Sub
   cur: ProjectSettings
   save: (patch: unknown) => void
   discard: () => void
@@ -96,6 +117,7 @@ export function LocalForm({
   toEnv: () => void
   effective: unknown
   toFactory: () => void
+  toMisc?: () => void // the sub-page with the views, whose error blocks the save
   build?: (name: string) => void
 }) {
   const [env, setEnv] = useState(rowsOf(cur.env))
@@ -123,7 +145,8 @@ export function LocalForm({
   const s = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v })
   const editRun = (i: number, p: Partial<(typeof run)[number]>) =>
     setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)))
-  const addedRun = useRef(false) // as KV's added
+  const addedRun = useRef(false) // as KV's added; off once that row took the focus, so a return to Scripts takes none
+  useEffect(() => void (addedRun.current = false))
   const files = f.files
     .split('\n')
     .map((x) => x.trim())
@@ -153,126 +176,190 @@ export function LocalForm({
   }
   const p = patch(cur, next),
     viewErr = lab('views') ? viewsBad(views) : undefined
+  const mark = <Mark s={sv} />
   return (
     <>
-      <Sec
-        id="scripts"
-        title={t('settings.sec.scripts')}
-        note={t('settings.project.localNote')}
-        head={
-          <>
-            <span className="grow" />
-            <Mark s={sv} />
-          </>
-        }
-      >
-        <Field
-          label={t('settings.project.setup')}
-          value={f.setup}
-          set={s('setup')}
-          className="mono"
-          placeholder={t('settings.project.setupPlaceholder')}
-        />
-        <Field
-          label={t('settings.project.teardown')}
-          value={f.teardown}
-          set={s('teardown')}
-          className="mono"
-          placeholder={t('settings.project.teardownPlaceholder')}
-        />
-        <div className="field">
-          <span>{t('settings.project.runMode')}</span>
-          {/* "" is concurrent: one option for both, a saved "concurrent" stays until another is picked */}
-          <Seg
-            value={f.runMode === 'concurrent' ? '' : f.runMode}
-            onChange={s('runMode')}
-            options={[
-              { value: '', label: t('settings.project.runModeDefault') },
-              { value: 'nonconcurrent', label: t('settings.project.nonconcurrent') },
-            ]}
-          />
-        </div>
-        <div className="field">
-          <span>{t('settings.project.runScripts')}</span>
-          <div className="kv">
-            {run.map((r, i) => (
-              <div
-                key={i}
-                className="kv-row run-row"
-              >
-                <input
-                  className="mono"
-                  value={r.name}
-                  placeholder={t('common.name')}
-                  autoFocus={addedRun.current && i === run.length - 1}
-                  onChange={(e) => editRun(i, { name: e.target.value })}
-                />
-                <input
-                  className="mono"
-                  value={r.command}
-                  placeholder={t('common.command')}
-                  onChange={(e) => editRun(i, { command: e.target.value })}
-                />
-                <input
-                  className="mono"
-                  value={r.cwd}
-                  placeholder={t('settings.project.cwd')}
-                  onChange={(e) => editRun(i, { cwd: e.target.value })}
-                />
-                <label title={t('settings.project.defaultTip')}>
-                  <input
-                    type="radio"
-                    checked={r.default}
-                    onChange={() => setRun(run.map((x, n) => ({ ...x, default: n === i })))}
-                  />{' '}
-                  {t('common.default')}
-                </label>
-                <IconButton
-                  icon="x"
-                  className="rm"
-                  label={t('common.remove')}
-                  onClick={() => setRun(run.filter((_, n) => n !== i))}
-                />
-              </div>
-            ))}
-            <button
-              className="sm"
-              onClick={() => (
-                (addedRun.current = true),
-                setRun([...run, { name: '', command: '', cwd: '', default: !run.length }])
-              )}
-            >
-              <Icon
-                name="plus"
-                size={12}
-              />{' '}
-              {t('settings.project.addScript')}
-            </button>
-          </div>
-        </div>
-      </Sec>
-      <Sec
-        id="variables"
-        title={t('settings.sec.variables')}
-      >
-        <KV
-          rows={env}
-          set={setEnv}
-          err={sv.err}
-          at="local.env"
-        />
-        <small className="dim">
-          {t('settings.project.envOverrides')}{' '}
-          <button
-            type="button"
-            className="link"
-            onClick={toEnv}
+      {sub === 'git' && (
+        <>
+          <Row
+            id="branchPrefix"
+            title={t('settings.project.branchPrefix')}
+            desc={t('settings.project.branchPrefixHint')}
+            mark={mark}
           >
-            {t('settings.project.envLink', { host })}
-          </button>
-        </small>
-      </Sec>
-      {lab('factory') && (
+            <input
+              className="mono"
+              aria-label={t('settings.project.branchPrefix')}
+              value={f.branchPrefix}
+              onChange={(e) => s('branchPrefix')(e.target.value)}
+              placeholder="duckdock/"
+            />
+          </Row>
+          <Row
+            id="autoArchive"
+            title={t('settings.project.autoArchive')}
+            desc={t('settings.project.autoArchiveHint')}
+          >
+            <Switch
+              name="autoArchiveOnMerge"
+              aria-label={t('settings.project.autoArchive')}
+              checked={auto}
+              onChange={(e) => setAuto(e.target.checked)}
+            />
+          </Row>
+        </>
+      )}
+      {sub === 'env' && (
+        <Sec
+          id="variables"
+          title={t('settings.sec.variables')}
+          note={t('settings.project.localNote')}
+          head={
+            <>
+              <span className="grow" />
+              {mark}
+            </>
+          }
+        >
+          <KV
+            rows={env}
+            set={setEnv}
+            err={sv.err}
+            at="local.env"
+          />
+          <small className="dim">
+            {t('settings.project.envOverrides')}{' '}
+            <button
+              type="button"
+              className="link"
+              onClick={toEnv}
+            >
+              {t('settings.project.envLink', { host })}
+            </button>
+          </small>
+        </Sec>
+      )}
+      {sub === 'scripts' && (
+        <>
+          <Row
+            id="scripts"
+            title={t('settings.project.setup')}
+            desc={t('settings.project.setupPlaceholder')}
+            mark={mark}
+          >
+            <input
+              className="mono"
+              aria-label={t('settings.project.setup')}
+              value={f.setup}
+              onChange={(e) => s('setup')(e.target.value)}
+            />
+          </Row>
+          <Row
+            id="teardown"
+            title={t('settings.project.teardown')}
+            desc={t('settings.project.teardownPlaceholder')}
+          >
+            <input
+              className="mono"
+              aria-label={t('settings.project.teardown')}
+              value={f.teardown}
+              onChange={(e) => s('teardown')(e.target.value)}
+            />
+          </Row>
+          <Row
+            id="runMode"
+            title={t('settings.project.runMode')}
+          >
+            {/* "" is concurrent: one option for both, a saved "concurrent" stays until another is picked */}
+            <Seg
+              name="runMode"
+              value={f.runMode === 'concurrent' ? '' : f.runMode}
+              onChange={s('runMode')}
+              options={[
+                { value: '', label: t('settings.project.runModeDefault') },
+                { value: 'nonconcurrent', label: t('settings.project.nonconcurrent') },
+              ]}
+            />
+          </Row>
+          <Sec
+            id="runScripts"
+            title={t('settings.project.runScripts')}
+          >
+            <div className="kv">
+              {run.map((r, i) => (
+                <div
+                  key={i}
+                  className="kv-row run-row"
+                >
+                  <input
+                    className="mono"
+                    value={r.name}
+                    placeholder={t('common.name')}
+                    autoFocus={addedRun.current && i === run.length - 1}
+                    onChange={(e) => editRun(i, { name: e.target.value })}
+                  />
+                  <input
+                    className="mono"
+                    value={r.command}
+                    placeholder={t('common.command')}
+                    onChange={(e) => editRun(i, { command: e.target.value })}
+                  />
+                  <input
+                    className="mono"
+                    value={r.cwd}
+                    placeholder={t('settings.project.cwd')}
+                    onChange={(e) => editRun(i, { cwd: e.target.value })}
+                  />
+                  <label title={t('settings.project.defaultTip')}>
+                    <input
+                      type="radio"
+                      checked={r.default}
+                      onChange={() => setRun(run.map((x, n) => ({ ...x, default: n === i })))}
+                    />{' '}
+                    {t('common.default')}
+                  </label>
+                  <IconButton
+                    icon="x"
+                    className="rm"
+                    label={t('common.remove')}
+                    onClick={() => setRun(run.filter((_, n) => n !== i))}
+                  />
+                </div>
+              ))}
+              <button
+                className="sm"
+                onClick={() => (
+                  (addedRun.current = true),
+                  setRun([...run, { name: '', command: '', cwd: '', default: !run.length }])
+                )}
+              >
+                <Icon
+                  name="plus"
+                  size={12}
+                />{' '}
+                {t('settings.project.addScript')}
+              </button>
+            </div>
+          </Sec>
+          <small className="dim">{t('settings.project.scriptsShare', { page: t('settings.repo.hosts') })}</small>
+        </>
+      )}
+      {sub === 'actions' && (
+        <Row
+          id="prompt"
+          title={t('settings.project.prompt')}
+          desc={t('settings.project.promptPlaceholder')}
+          mark={mark}
+        >
+          <textarea
+            rows={3}
+            aria-label={t('settings.project.prompt')}
+            value={f.prompt}
+            onChange={(e) => s('prompt')(e.target.value)}
+          />
+        </Row>
+      )}
+      {sub === 'factory' && lab('factory') && (
         <Sec
           id="factory"
           title={t('settings.sec.factory')}
@@ -292,98 +379,97 @@ export function LocalForm({
           <small className="dim">{t('factorySettings.openHint')}</small>
         </Sec>
       )}
-      {lab('views') && !isRemote && (
-        <ViewsSec
-          views={views}
-          set={setViews}
-          file={fileViews}
-          build={empty(p) ? build : undefined}
-        />
+      {sub === 'misc' && (
+        <>
+          <Row
+            id="files"
+            title={t('settings.project.files')}
+            desc={t('settings.project.filesHint')}
+            mark={mark}
+          >
+            <textarea
+              rows={3}
+              aria-label={t('settings.project.files')}
+              value={f.files}
+              onChange={(e) => s('files')(e.target.value)}
+              placeholder={'.env\nconfig/*.local.json'}
+            />
+          </Row>
+          <Row
+            id="plan"
+            title={t('settings.plan')}
+          >
+            <Seg
+              name="plan"
+              value={plan}
+              onChange={setPlan}
+              options={[
+                { value: '', label: t('settings.project.planHost') },
+                { value: 'on', label: t('tui.on') },
+                { value: 'off', label: t('tui.off') },
+              ]}
+            />
+          </Row>
+          <Row
+            id="style"
+            title={t('settings.style')}
+          >
+            <Seg
+              name="style"
+              value={style}
+              onChange={setStyle}
+              options={[
+                { value: '', label: t('settings.project.planHost') },
+                ...STYLES.map((v) => ({
+                  value: v,
+                  label: t(`settings.style.${v}`),
+                  title: t(`settings.style.${v}Hint`),
+                })),
+              ]}
+            />
+          </Row>
+          {lab('views') && !isRemote && (
+            <ViewsSec
+              views={views}
+              set={setViews}
+              file={fileViews}
+              build={empty(p) ? build : undefined}
+            />
+          )}
+          <details>
+            <summary>
+              <Chev /> {t('settings.project.effective')}{' '}
+              <span className="dim">{t('settings.project.effectiveNote')}</span>
+            </summary>
+            <pre className="log">{JSON.stringify(effective, null, 2)}</pre>
+          </details>
+        </>
       )}
-      <Sec
-        id="advanced"
-        title={t('settings.page.advanced')}
-      >
-        <Field
-          label={t('settings.project.files')}
-          area
-          value={f.files}
-          set={s('files')}
-          placeholder={'.env\nconfig/*.local.json'}
-          hint={t('settings.project.filesHint')}
-        />
-        <Field
-          label={t('settings.project.branchPrefix')}
-          value={f.branchPrefix}
-          set={s('branchPrefix')}
-          placeholder="duckdock/"
-          className="mono"
-        />
-        <Field
-          label={t('common.prompt')}
-          area
-          value={f.prompt}
-          set={s('prompt')}
-          placeholder={t('settings.project.promptPlaceholder')}
-        />
-        <label className="field">
-          <span>{t('settings.project.autoArchive')}</span>
-          <Switch
-            name="autoArchiveOnMerge"
-            checked={auto}
-            onChange={(e) => setAuto(e.target.checked)}
-          />
-          <small className="dim">{t('settings.project.autoArchiveHint')}</small>
-        </label>
-        <div className="field">
-          <span>{t('settings.plan')}</span>
-          <Seg
-            name="plan"
-            value={plan}
-            onChange={setPlan}
-            options={[
-              { value: '', label: t('settings.project.planHost') },
-              { value: 'on', label: t('tui.on') },
-              { value: 'off', label: t('tui.off') },
-            ]}
-          />
-        </div>
-        <div className="field">
-          <span>{t('settings.style')}</span>
-          <Seg
-            name="style"
-            value={style}
-            onChange={setStyle}
-            options={[
-              { value: '', label: t('settings.project.planHost') },
-              ...STYLES.map((v) => ({
-                value: v,
-                label: t(`settings.style.${v}`),
-                title: t(`settings.style.${v}Hint`),
-              })),
-            ]}
-          />
-        </div>
-        <details>
-          <summary>
-            <Chev /> {t('settings.project.effective')}{' '}
-            <span className="dim">{t('settings.project.effectiveNote')}</span>
-          </summary>
-          <pre className="log">{JSON.stringify(effective, null, 2)}</pre>
-        </details>
-      </Sec>
       <Dirty
         on={!empty(p)}
         s={sv}
         discard={discard}
         save={() => save(p)}
         blocked={viewErr}
+        at={
+          sub !== 'misc'
+          && toMisc && (
+            <button
+              type="button"
+              className="link"
+              onClick={toMisc}
+            >
+              {t('settings.repo.misc')}
+            </button>
+          )
+        }
       />
     </>
   )
 }
 
 export function ProjectPage({
+  sub,
   client,
   host,
   p,
@@ -391,6 +477,7 @@ export function ProjectPage({
   removed,
   toEnv,
   toFactory,
+  toMisc,
 }: {
   client: Client
   host: string
@@ -399,6 +486,8 @@ export function ProjectPage({
   removed: () => void
   toEnv: () => void
   toFactory: () => void
+  toMisc: () => void
+  sub: Sub
 }) {
   const [v, err, reload] = useLoad(
     () => client.call(host, 'settings.get', { project: p.id }),
@@ -446,96 +535,98 @@ export function ProjectPage({
   const removeText = removeProjectText(p.name, workspaces)
   return (
     <>
-      <Sec
-        id="trust"
-        title={t('settings.sec.trust')}
-        head={
-          <>
-            <TrustIcon p={p} />
-            <span className="dim mono">
-              {host}:{p.path}
-            </span>
-            <span className="grow" />
-            <Mark s={mode} />
-          </>
-        }
-      >
-        <div className="modes">
-          {MODES.map((m) => (
-            <label
-              key={m}
-              className={`mode${p.trustMode === m ? ' on' : ''}`}
-            >
-              <input
-                type="radio"
-                name="mode"
-                value={m}
-                checked={p.trustMode === m}
-                disabled={mode.busy}
-                onChange={() => (m === 'trusted' ? setAsk('trusted') : setMode(m))}
-              />
-              <b>{t(`trust.mode.${m}`)}</b> <span className="dim">{t(`settings.project.${m}`)}</span>
-            </label>
-          ))}
-        </div>
-        {ask === 'trusted' && (
-          <ConfirmDialog
-            text={t('confirm.trusted', { name: p.name })}
-            label={t('trust.mode.trusted')}
-            danger={false}
-            act={() => setMode('trusted')}
-            close={() => setAsk(null)}
-          />
-        )}
-        <Err e={mode.err} />
-        {v && (
-          <>
-            <div className="row-actions trust-file">
-              <b>{t('settings.project.file')}</b>
-              <span className="dim">{v.source ?? t('settings.project.none')}</span>
-              {tr && <span className={`badge ${TRUST[tr.state]}`}>{t(`settings.project.state.${tr.state}`)}</span>}
+      {sub === 'hosts' && (
+        <Sec
+          id="trust"
+          title={t('settings.sec.trust')}
+          head={
+            <>
+              <TrustIcon p={p} />
+              <span className="dim mono">
+                {host}:{p.path}
+              </span>
               <span className="grow" />
-              <Mark s={file} />
-              {p.trustMode === 'ask' && tr?.hash && tr.state !== 'trusted' && (
-                <button
-                  className="primary"
-                  disabled={file.busy || !!v.error}
-                  title={t('settings.project.approveTip')}
-                  onClick={() =>
-                    file.go(() =>
-                      client.call(host, 'settings.trust', { project: p.id, hash: tr.hash! }).finally(reload),
-                    )
-                  }
-                >
-                  {t('settings.project.approve')}
-                </button>
-              )}
-              {p.trustMode === 'ask' && tr?.state === 'trusted' && (
-                <Confirm
-                  label={t('settings.project.revoke')}
-                  act={() => file.go(() => client.call(host, 'settings.untrust', { project: p.id }).then(reload))}
+              <Mark s={mode} />
+            </>
+          }
+        >
+          <div className="modes">
+            {MODES.map((m) => (
+              <label
+                key={m}
+                className={`mode${p.trustMode === m ? ' on' : ''}`}
+              >
+                <input
+                  type="radio"
+                  name="mode"
+                  value={m}
+                  checked={p.trustMode === m}
+                  disabled={mode.busy}
+                  onChange={() => (m === 'trusted' ? setAsk('trusted') : setMode(m))}
                 />
-              )}
-            </div>
-            {tr?.hash && (
-              <div className="dim small mono hash">
-                {t('settings.hash')} {tr.hash}
+                <b>{t(`trust.mode.${m}`)}</b> <span className="dim">{t(`settings.project.${m}`)}</span>
+              </label>
+            ))}
+          </div>
+          {ask === 'trusted' && (
+            <ConfirmDialog
+              text={t('confirm.trusted', { name: p.name })}
+              label={t('trust.mode.trusted')}
+              danger={false}
+              act={() => setMode('trusted')}
+              close={() => setAsk(null)}
+            />
+          )}
+          <Err e={mode.err} />
+          {v && (
+            <>
+              <div className="row-actions trust-file">
+                <b>{t('settings.project.file')}</b>
+                <span className="dim">{v.source ?? t('settings.project.none')}</span>
+                {tr && <span className={`badge ${TRUST[tr.state]}`}>{t(`settings.project.state.${tr.state}`)}</span>}
+                <span className="grow" />
+                <Mark s={file} />
+                {p.trustMode === 'ask' && tr?.hash && tr.state !== 'trusted' && (
+                  <button
+                    className="primary"
+                    disabled={file.busy || !!v.error}
+                    title={t('settings.project.approveTip')}
+                    onClick={() =>
+                      file.go(() =>
+                        client.call(host, 'settings.trust', { project: p.id, hash: tr.hash! }).finally(reload),
+                      )
+                    }
+                  >
+                    {t('settings.project.approve')}
+                  </button>
+                )}
+                {p.trustMode === 'ask' && tr?.state === 'trusted' && (
+                  <Confirm
+                    label={t('settings.project.revoke')}
+                    act={() => file.go(() => client.call(host, 'settings.untrust', { project: p.id }).then(reload))}
+                  />
+                )}
               </div>
-            )}
-            <Err e={file.err} />
-            {v.error && <div className="banner err">{v.error}</div>}
-            {v.warning && <div className="banner warn">{v.warning}</div>}
-            {p.trustMode === 'unsafe' && v.fileText !== undefined && (
-              <div className="banner err">{t('settings.project.unsafeIgnored')}</div>
-            )}
-            {v.fileText !== undefined ? (
-              <pre className="log">{v.fileText}</pre>
-            ) : (
-              <div className="dim">{t('settings.project.noFile')}</div>
-            )}
-          </>
-        )}
-      </Sec>
+              {tr?.hash && (
+                <div className="dim small mono hash">
+                  {t('settings.hash')} {tr.hash}
+                </div>
+              )}
+              <Err e={file.err} />
+              {v.error && <div className="banner err">{v.error}</div>}
+              {v.warning && <div className="banner warn">{v.warning}</div>}
+              {p.trustMode === 'unsafe' && v.fileText !== undefined && (
+                <div className="banner err">{t('settings.project.unsafeIgnored')}</div>
+              )}
+              {v.fileText !== undefined ? (
+                <pre className="log">{v.fileText}</pre>
+              ) : (
+                <div className="dim">{t('settings.project.noFile')}</div>
+              )}
+            </>
+          )}
+        </Sec>
+      )}
       <Err
         e={err}
         retry={reload}
@@ -543,6 +634,7 @@ export function ProjectPage({
       {v && (
         <LocalForm
           key={gen}
+          sub={sub}
           cur={v.local ?? {}}
           s={local}
           host={host}
@@ -550,38 +642,49 @@ export function ProjectPage({
           discard={() => setGen(gen + 1)}
           effective={v.effective}
           toFactory={toFactory}
+          toMisc={toMisc}
           build={buildIn && ((name) => buildView(name))}
           save={(patch) =>
             local.go(() => client.call(host, 'settings.setLocal', { project: p.id, patch }).then(reload))
           }
         />
       )}
-      <Sec
-        id="danger"
-        title={t('settings.danger')}
-        className="danger-zone"
-      >
-        <div className="danger-row">
-          <span className="grow">{removeText}</span>
-          <button
-            className="danger"
-            onClick={() => setAsk('remove')}
+      {sub === 'hosts' && (
+        <>
+          <Row
+            id="workspaces"
+            title={t('settings.project.workspaces')}
           >
-            {t('side.removeProject')}
-          </button>
-        </div>
-        {ask === 'remove' && (
-          <ConfirmDialog
-            text={removeText}
-            close={() => setAsk(null)}
-            act={() =>
-              mode
-                .go(() => client.call(host, 'project.remove', { id: p.id, force: true }))
-                .then((ok) => ok && removed())
-            }
-          />
-        )}
-      </Sec>
+            <span className="mono">{workspaces}</span>
+          </Row>
+          <Sec
+            id="danger"
+            title={t('settings.danger')}
+            className="danger-zone"
+          >
+            <div className="danger-row">
+              <span className="grow">{removeText}</span>
+              <button
+                className="danger"
+                onClick={() => setAsk('remove')}
+              >
+                {t('side.removeProject')}
+              </button>
+            </div>
+            {ask === 'remove' && (
+              <ConfirmDialog
+                text={removeText}
+                close={() => setAsk(null)}
+                act={() =>
+                  mode
+                    .go(() => client.call(host, 'project.remove', { id: p.id, force: true }))
+                    .then((ok) => ok && removed())
+                }
+              />
+            )}
+          </Sec>
+        </>
+      )}
     </>
   )
 }

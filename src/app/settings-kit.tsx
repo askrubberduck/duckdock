@@ -9,7 +9,7 @@ import type { Client } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { kbd } from './keys.ts'
-import { Icon } from './ui/icons.tsx'
+import { Icon, type IconName } from './ui/icons.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -304,7 +304,7 @@ export function Sec({
   className = '',
 }: {
   id: string
-  title: string
+  title: ReactNode
   note?: string
   head?: ReactNode
   children: ReactNode
@@ -330,9 +330,10 @@ export function Sec({
 }
 
 // A settings row: its title, one grey line, an optional hint line, the control on the right, a hairline under it.
-// mark: its save's (Mark), after the text.
+// mark: its save's (Mark), after the text; icon: before the title (a connection's).
 export const Row = ({
   id,
+  icon,
   title,
   desc,
   hint,
@@ -340,6 +341,7 @@ export const Row = ({
   children,
 }: {
   id: string
+  icon?: IconName
   title: string
   desc?: string
   hint?: string
@@ -348,7 +350,19 @@ export const Row = ({
 }) => (
   <Sec
     id={id}
-    title={title}
+    title={
+      icon ? (
+        <>
+          <Icon
+            name={icon}
+            size={14}
+          />{' '}
+          {title}
+        </>
+      ) : (
+        title
+      )
+    }
     note={desc}
     className="row"
     head={
@@ -366,7 +380,7 @@ export const Row = ({
 
 // Sticky footer while a page's draft differs from the saved settings; ⌘S saves it. When the user
 // leaves the page meanwhile, it asks to discard first.
-// label: the save button's; blocked: why the draft can't be saved yet (save disabled).
+// label: the save button's; blocked: why the draft can't be saved yet (save disabled); at: a link to where that is.
 export function Dirty({
   on,
   save,
@@ -374,6 +388,7 @@ export function Dirty({
   s,
   label = t('common.save'),
   blocked,
+  at,
 }: {
   on: boolean
   save: () => void
@@ -381,6 +396,7 @@ export function Dirty({
   s: Save
   label?: string
   blocked?: string
+  at?: ReactNode
 }) {
   const c = useContext(Ctx)
   const ref = useRef(save)
@@ -416,6 +432,7 @@ export function Dirty({
           <span className="grow">
             {t('settings.unsaved')}
             {blocked && ` · ${blocked}`}
+            {blocked && at && <> · {at}</>}
           </span>
           <button
             onClick={() => (s.reset(), discard())}
