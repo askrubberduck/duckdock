@@ -67,7 +67,7 @@ export const AGENT_TRAITS = {
     plan: true,
     roles: false,
     decides: false,
-    commands: false,
+    commands: true,
     steersCommand: true,
     autoTitle: true,
     providers: false,

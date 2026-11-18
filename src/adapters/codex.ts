@@ -30,10 +30,12 @@ import {
   type ApprovalDecision,
   type BgTask,
   type FileDiff,
+  type ListCommands,
   type ListModels,
   type ListUsage,
   type ModelInfo,
   type Question,
+  type SlashCommand,
   type TokenCounts,
   type TurnUsage,
   type UsageWindow,
@@ -120,6 +122,8 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
   const it = params.item
   if (method === 'item/completed' && (it.type === 'agentMessage' || it.type === 'plan'))
     return [{ type: 'assistant_text', text: it.text }] // plan: plan mode's proposed plan
+  if (method === 'item/completed' && it.type === 'exitedReviewMode')
+    return [{ type: 'assistant_text', text: it.review }]
   if (method === 'item/completed' && it.type === 'reasoning') {
     const text = (it.summary.length ? it.summary : it.content).join('\n\n').trim()
     return text ? [{ type: 'thinking', text }] : []
@@ -337,13 +341,57 @@ export function decisionReply(d: ApprovalDecision, legacy: boolean, mcp?: boolea
   return { decision: d === 'allow' ? 'accept' : d === 'always' ? 'acceptForSession' : 'decline' }
 }
 
-type UserInput = { type: 'text'; text: string; text_elements: never[] } | { type: 'localImage'; path: string }
+type UserInput =
+  | { type: 'text'; text: string; text_elements: never[] }
+  | { type: 'localImage'; path: string }
+  | { type: 'skill'; name: string; path: string }
+type Skill = { name: string; path: string; description: string }
 
-// A turn's input: the text, then images as hostd's stored files (codex reads them itself).
-export const codexInput = (text: string, images?: AdapterImage[]): UserInput[] => [
-  ...(text || !images?.length ? [{ type: 'text' as const, text, text_elements: [] }] : []),
-  ...(images ?? []).map((i) => ({ type: 'localImage' as const, path: i.path })),
+// A turn's input: the text, then images as hostd's stored files (codex reads them itself), then the skill a leading
+// "/name" names (the text keeps it: the model reads what was asked).
+export const codexInput = (text: string, images?: AdapterImage[], skills: Skill[] = []): UserInput[] => {
+  const name = /^\/(\S+)/.exec(text.trim())?.[1]
+  const k = name && skills.find((x) => x.name === name)
+  return [
+    ...(text || !images?.length ? [{ type: 'text' as const, text, text_elements: [] }] : []),
+    ...(images ?? []).map((i) => ({ type: 'localImage' as const, path: i.path })),
+    ...(k ? [{ type: 'skill' as const, name: k.name, path: k.path }] : []),
+  ]
+}
+
+// codex's own slash commands: /review (review/start), then its skills (skills/list) as /name.
+const REVIEW: SlashCommand = {
+  name: 'review',
+  description: 'Review the uncommitted changes, the branch against a base, a commit, or by your instructions',
+  argumentHint: '[base-branch | commit-sha | instructions]',
+}
+export const codexCommands = (ks: Skill[]): SlashCommand[] => [
+  REVIEW,
+  ...ks.map((k) => ({ name: k.name, description: k.description })),
 ]
+// /review's argument: none, the uncommitted changes; a hex sha that names no branch, that commit; one word, the
+// branch against that base; more words, the instructions. null: not a /review.
+export function codexReview(text: string, isBranch: (name: string) => boolean) {
+  const m = /^\/review(?:\s+([\s\S]*))?$/.exec(text.trim())
+  if (!m) return null
+  const a = (m[1] ?? '').trim()
+  if (!a) return { type: 'uncommittedChanges' as const }
+  if (/^[0-9a-f]{7,40}$/i.test(a) && !isBranch(a)) return { type: 'commit' as const, sha: a }
+  if (/^\S+$/.test(a)) return { type: 'baseBranch' as const, branch: a }
+  return { type: 'custom' as const, instructions: a }
+}
+// The enabled skills codex finds for cwd; untrusted: none of the repo's own.
+async function skillsOf(call: (method: string, params: unknown) => Promise<unknown>, cwd: string, untrusted?: boolean) {
+  const r = parse(CX.skills, await call('skills/list', { cwds: [cwd] }), 'codex skills/list')
+  return r.data
+    .flatMap((e) => e.skills)
+    .filter((k) => k.enabled && !(untrusted && k.scope === 'repo'))
+    .map((k) => ({
+      name: k.name,
+      path: k.path,
+      description: k.interface?.shortDescription ?? k.shortDescription ?? k.description,
+    }))
+}
 
 export const codexModels = (ms: CodexModel[]): ModelInfo[] =>
   ms.map((m) => ({
@@ -519,6 +567,8 @@ async function withAppServer<T>(
 
 export const listModels: ListModels = (o) =>
   withAppServer(o, async (call) => ({ models: codexModels(await allModels(call)) }))
+export const listCommands: ListCommands = (o) =>
+  withAppServer(o, async (call) => codexCommands(await skillsOf(call, o.cwd, o.untrusted)))
 
 // account/read only reads the stored login; it never logs in (account/login/start would replace it).
 export const listUsage: ListUsage = (o) =>
@@ -781,14 +831,56 @@ export const codex: AdapterFactory = async (opts) => {
   }
 
   const fail = (e: Error) => opts.emit({ type: 'error', message: `codex: ${e.message}` })
+  // The last skills/list, for a /name's path; asked if no menu asked first. A failure: no skill, plain text, asked again
+  // next time. An untrusted project's own skills are never offered or sent.
+  let skills: Skill[] | undefined
+  const input = async (text: string, images?: AdapterImage[]) =>
+    codexInput(
+      text,
+      images,
+      text.trim().startsWith('/')
+        ? (skills
+            ?? (await skillsOf(call, opts.cwd, !opts.trusted).then(
+              (k) => (skills = k),
+              () => [],
+            )))
+        : [],
+    )
+  // A turn started by run: a failure ends it here (no turn/completed will follow), after undo.
+  const begin = (run: () => Promise<unknown>, undo: () => void) => {
+    turn = opts
+      .beforeTool()
+      .then(run)
+      .then((r) => parse(CX.turn, r, 'codex turn').turn.id)
+    turn.catch((e) => {
+      undo()
+      turn = null
+      fail(e)
+      opts.emit({ type: 'turn_complete' })
+    })
+    return quiet(turn.then(() => {}))
+  }
 
   const adapter = {
     get agentSessionId() {
       return threadId
     },
     send(text: string, images?: AdapterImage[]): Promise<void> {
+      // codex has no pre-tool hook without approvals, so the start checkpoint precedes the whole turn.
+      const review =
+        !turn
+        && !images?.length
+        && codexReview(
+          text,
+          (b) =>
+            Bun.spawnSync(['git', 'show-ref', '--verify', '--quiet', `refs/heads/${b}`], { cwd: opts.cwd }).success,
+        )
+      if (review)
+        return begin(
+          () => call('review/start', { threadId, target: review }),
+          () => {},
+        )
       if (!turn) {
-        // codex has no pre-tool hook without approvals, so the start checkpoint precedes the whole turn.
         const o = next
         next = null
         sent = o?.model
@@ -804,27 +896,24 @@ export const codex: AdapterFactory = async (opts) => {
             : {}
         const was = planned
         planned = plan
-        turn = opts
-          .beforeTool()
-          .then(() => call('turn/start', { threadId, input: codexInput(text, images), ...o, ...mode }))
-          .then((r) => parse(CX.turn, r, 'codex turn/start').turn.id)
-        turn.catch((e) => {
-          next ??= o // not applied: the next turn tries again
-          planned = was
-          sent = undefined
-          turn = null
-          fail(e)
-          opts.emit({ type: 'turn_complete' }) // no turn/completed will follow
-        })
-        return quiet(turn.then(() => {}))
+        return begin(
+          async () => call('turn/start', { threadId, input: await input(text, images), ...o, ...mode }),
+          () => {
+            next ??= o // not applied: the next turn tries again
+            planned = was
+            sent = undefined
+          },
+        )
       }
       return quiet(
         turn
-          .then((expectedTurnId) => call('turn/steer', { threadId, input: codexInput(text, images), expectedTurnId }))
-          .then(
-            () => {},
-            // Turn finished between our check and the steer: start a new one.
-            (e): Promise<void> | void => (turn ? (fail(e), Promise.reject(e)) : adapter.send(text, images)),
+          // The turn never started: its failure is reported (begin); the text is not sent as a turn of its own.
+          .then(async (expectedTurnId) =>
+            call('turn/steer', { threadId, input: await input(text, images), expectedTurnId }).then(
+              () => {},
+              // Turn finished between our check and the steer: start a new one.
+              (e): Promise<void> | void => (turn ? (fail(e), Promise.reject(e)) : adapter.send(text, images)),
+            ),
           ),
       )
     },
@@ -853,6 +942,10 @@ export const codex: AdapterFactory = async (opts) => {
     },
     async rename(title: string) {
       await call('thread/name/set', { threadId, name: title })
+    },
+    async commands() {
+      skills = await skillsOf(call, opts.cwd, !opts.trusted)
+      return codexCommands(skills)
     },
     async stop() {
       stopped = true
