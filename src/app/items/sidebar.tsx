@@ -3,11 +3,18 @@
 // items they share.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { everywhere, placeOf, type Group, type UserGroup } from '../../client/sidebar.ts'
+import { type chatRows, everywhere, groupLayout, placeOf, type Group, type UserGroup } from '../../client/sidebar.ts'
 import { key, rows, state, removeWsText } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Project, Workspace, TrustMode } from '../../protocol.ts'
+import {
+  LAYOUTS,
+  type Project,
+  type ProjectLayout,
+  type PullRequest,
+  type Workspace,
+  type TrustMode,
+} from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
@@ -26,6 +33,8 @@ import { canAddWs } from './palette.tsx'
 
 // A project on several hosts asks which one gets the new workspace (the selected workspace's host, else local, first).
 export const addable = (g: Group) => g.on.filter(({ h, p }) => h.connected && canAddWs(h, p))
+// Where a new chat may start (the chats layout): any connected copy.
+export const chatable = (g: Group) => g.on.filter(({ h }) => h.connected)
 // A host with two of the group's projects (two clones of one origin) names each by its path.
 export const onName = (g: Group, h: HostState, p: Project) =>
   g.on.filter((x) => x.h === h).length > 1 ? `${h.name}:${p.path}` : h.name
@@ -56,14 +65,42 @@ export type SidebarMenuDeps = Pick<WorkspaceState, 'wsRow'> & {
   wsViewOpen: LinkActs['wsViewOpen']
   viewsOf: (h: HostState, projectId: string) => string[]
   removeWs: WorkspaceActs['removeWs']
+  curHost: string
+  newChatIn: WorkspaceActs['newChatIn']
+  setLayout: (h: string, p: Project, layout: ProjectLayout) => Promise<unknown>
+  pinnedChat: (k: string) => boolean
+  pinChat: (k: string) => void
+  remove: ChatActs['remove']
+  prFor: (host: string, w: Workspace) => PullRequest | undefined
 }
+// A chat's row in a project of the chats layout (client/sidebar.ts chatRows).
+export type ChatRow = ReturnType<typeof chatRows>[number]
 
 export function sidebarMenus(deps: SidebarMenuDeps) {
   const projectMenu = (h: HostState, p: Project): MenuItems => {
     const add = canAddWs(h, p) && h.connected
     return [
+      // the chats layout: a new chat first, then a workspace for one
+      ...(p.layout === 'chats'
+        ? [{ label: t('cmd.newChat'), kbd: kbd('n'), disabled: !h.connected, act: () => deps.newChatIn(h.name, p) }]
+        : []),
       { label: t('menu.newWs'), kbd: kbd('N'), disabled: !add, act: () => deps.newWsIn(h.name, p) },
       null,
+      // what the sidebar lists under it, this copy's own setting (settings.setLocal); a paired device has no settings
+      ...(isRemote
+        ? []
+        : [
+            {
+              label: t('menu.layout'),
+              disabled: !h.connected,
+              sub: LAYOUTS.map((l) => ({
+                label: t(`layout.${l}`),
+                checked: p.layout === l,
+                act: () => void run(deps.setLayout(h.name, p, l)),
+              })),
+            },
+            null,
+          ]),
       ...(isRemote ? [] : [{ label: t('menu.openEditor'), act: () => deps.openEditor(h.name, p.path) }]),
       { label: t('menu.copyPath'), hint: p.path, act: () => copy(`${h.name}:${p.path}`) },
       { label: t('board.title'), act: () => deps.setOverlay({ k: 'board', host: h.name, project: p.id }) },
@@ -116,6 +153,15 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
     }
     const none = !addable(g).length
     return [
+      ...(groupLayout(g, deps.curHost) === 'chats'
+        ? [
+            {
+              label: t('cmd.newChat'),
+              disabled: !chatable(g).length,
+              sub: hostPickItems(g, (h, p) => deps.newChatIn(h.name, p), deps.wsRow, chatable(g)),
+            },
+          ]
+        : []),
       { label: t('menu.newWs'), disabled: none, sub: hostPick(g, (h, p) => deps.newWsIn(h.name, p)) },
       add,
       rename,
@@ -287,8 +333,31 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       },
     ]
   }
+  // A chat row's: pin, rename and remove the chat (no chat archive: a removed chat stays in its workspace's history),
+  // then, for a chat outside the project's folder, its workspace's branch, PR and archive.
+  const chatRowMenu = ({ h, w, s, key: k, folder }: ChatRow): MenuItems => {
+    const pr = folder ? undefined : deps.prFor(h.name, w)
+    return [
+      { label: t(deps.pinnedChat(k) ? 'menu.unpin' : 'menu.pin'), act: () => deps.pinChat(k) },
+      { label: t('menu.rename'), disabled: !h.connected, act: () => deps.setRenaming(`c${k}`) },
+      // a paired device may not remove a chat (REMOTE_METHODS)
+      ...(isRemote
+        ? []
+        : [{ label: t('cmd.removeChat'), danger: true, act: () => deps.remove({ host: h, session: s, key: k }) }]),
+      ...(folder
+        ? []
+        : [
+            null,
+            ...(w.branch ? [{ label: t('menu.copyBranch'), hint: w.branch, act: () => copy(w.branch!) }] : []),
+            ...(pr ? [{ label: t('work.menu.openPr', { n: pr.number }), act: () => links.open(pr.url) }] : []),
+            ...(w.mode === 'worktree' && !w.archivedAt
+              ? [{ label: t('cmd.archive'), disabled: !h.connected, act: () => deps.archiveWs(h, w) }]
+              : []),
+          ]),
+    ]
+  }
   const hostPick = (g: Group, go: (h: HostState, p: Project) => void): MenuItems => hostPickItems(g, go, deps.wsRow)
-  return { groupMenu, userGroupMenu, wsMenu }
+  return { groupMenu, userGroupMenu, wsMenu, chatRowMenu }
 }
 export type SidebarMenus = ReturnType<typeof sidebarMenus>
 
@@ -296,9 +365,9 @@ export const hostPickItems = (
   g: Group,
   go: (h: HostState, p: Project) => void,
   wsRow: { host: HostState } | undefined,
+  on = addable(g),
 ): MenuItems => {
-  const on = addable(g),
-    first = on.find((x) => x.h.name === wsRow?.host.name) ?? on.find((x) => x.h.name === 'local') ?? on[0]
+  const first = on.find((x) => x.h.name === wsRow?.host.name) ?? on.find((x) => x.h.name === 'local') ?? on[0]
   return [...on.filter((x) => x === first), ...on.filter((x) => x !== first)].map(({ h, p }) => ({
     label: t('side.onHost', { host: onName(g, h, p) }),
     act: () => go(h, p),

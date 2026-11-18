@@ -35,6 +35,7 @@ import {
   parent,
 } from '../modals.tsx'
 import { lab } from '../models.tsx'
+import { NewChat } from '../new-chat.tsx'
 import { ok } from '../notices.ts'
 import { AllMatches, Palette } from '../palette.tsx'
 import { Report } from '../report.tsx'
@@ -333,6 +334,16 @@ export const dialogs = (
         create={(v) => createWs(overlay.host, overlay.project, v)}
         jump={(w) => pickWs(overlay.host, w.id)}
         filled={(w, x, b) => void fillTicket(overlay.host, overlay.project, w, x, b)}
+      />
+    )}
+    {overlay?.k === 'chat' && (
+      <NewChat
+        client={client}
+        host={overlay.host}
+        p={overlay.project}
+        close={() => setOverlay(null)}
+        done={(s) => pickChat(overlay.host, s)}
+        settings={settings}
       />
     )}
     {overlay?.k === 'handoff' && (

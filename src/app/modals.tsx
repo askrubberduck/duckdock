@@ -1,12 +1,11 @@
 /** @jsxImportSource react */
 // The app's dialogs (main.tsx's overlays) and what they share with it.
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 
 import { LABS } from '../client/labs.ts'
-import { branchRows, liveWss, prRows } from '../client/new-ws.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { aliasOf } from '../client/sshconfig.ts'
-import { key, loadPrs, loadTickets, notify, rows, shownDir, state, wsLabel, msg, notifyError } from '../client/store.ts'
+import { notify, rows, shownDir, state, wsLabel, msg, notifyError } from '../client/store.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -23,7 +22,7 @@ import {
   type ProjectId,
   type PostId,
 } from '../protocol.ts'
-import { keyOf as ticketKey, slugOf, type Ticket } from '../tickets-shared.ts'
+import type { Ticket } from '../tickets-shared.ts'
 import type { Enqueue, FactoryView } from './factory.tsx'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { ALT, kbd, letter, MAC, MOD } from './keys.ts'
@@ -37,6 +36,7 @@ import { isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
 import { Chip, PickList, Seg } from './ui/menu.tsx'
 import { Confirm, Dialog, Empty, IconButton, Switch } from './ui/ui.tsx'
+import { pickParams, SourceList, SourceSeg, useSources } from './ws-source.tsx'
 
 export type Row = ReturnType<typeof rows>[number]
 export type Client = ReturnType<typeof createWsClient>
@@ -50,6 +50,7 @@ export type Overlay =
   | { k: 'host' }
   | { k: 'project'; host: string; q: string }
   | { k: 'workspace'; host: string; project: Project; ticket?: Ticket } // ticket: Start work's, picked in the Ticket source
+  | { k: 'chat'; host: string; project: Project } // New chat in a git project of the chats layout (new-chat.tsx)
   | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that key
   | { k: 'factory'; pre?: Enqueue; fv?: FactoryView } // the Factory (factory.tsx) in its view (default floor); pre: its enqueue form filled in
   | { k: 'import' }
@@ -504,22 +505,10 @@ export function NewWorkspace({
   filled: (w: Workspace, x: Ticket, breakdown: boolean) => void
 }) {
   const [mode, setMode] = useState<WorkspaceMode>(p.git ? 'worktree' : 'folder')
-  const [src, setSrc] = useState<'new' | 'branch' | 'pr' | 'ticket'>(ticket && p.git ? 'ticket' : 'new')
-  const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
   const [breakdown, setBreakdown] = useState(false)
-  const [br, setBr] = useState<Result<'project.branches'> | null>(null)
-  const pre = useRef(ticket?.key ?? '') // the preselected ticket's filter, once
-  useEffect(() => {
-    setQ(pre.current)
-    pre.current = ''
-    if (src === 'branch' && !br)
-      client
-        .call(host, 'project.branches', { project: p.id, fetch: true })
-        .then(setBr, (e) => setBr({ local: [], remote: [], error: msg(e) }))
-    if (src === 'pr') void loadPrs(client, host, p.id)
-    if (src === 'ticket') void loadTickets(client.tickets.list, p.approvedOrigin ?? '')
-  }, [src])
+  const s = useSources(client, host, p, ticket),
+    { src, wss } = s
   const go = (v: Omit<WsParams, 'mode'>, x?: Ticket) => {
     if (busy) return
     setBusy(true)
@@ -528,38 +517,8 @@ export function NewWorkspace({
       (e) => (notifyError(e), setBusy(false)),
     )
   }
-  const wss = liveWss(host, p)
   const hasFolder = wss.some((w) => w.mode === 'folder')
   const open = (w: Workspace) => (close(), jump(w))
-  const list = state.prs.get(key(host, p.id))
-  const inWs = (w?: Workspace) => (w ? t('pr.inWs', { name: wsLabel(w) }) : undefined)
-  const branches = br
-    ? branchRows(br, wss).map(({ b, origin, w }) => {
-        const hint = t(origin ? 'modal.origin' : 'modal.local')
-        return { id: `${hint}/${b}`, label: b, hint, b, w, badge: inWs(w) }
-      })
-    : []
-  const prs = prRows(list, wss).map(({ x, w }) => ({
-    id: String(x.number),
-    label: `#${x.number} ${x.title}`,
-    hint: `${x.head} · ${x.author}`,
-    x,
-    w,
-    badge: inWs(w) ?? (x.draft ? t('pr.state.draft') : undefined),
-  }))
-  const tl = state.tickets.get(p.approvedOrigin ?? '')
-  const ticketWs = (x: Ticket) => wss.find((w) => ticketKey(w.branch) === x.key)
-  // the preselected one even where this project's listing lacks it (Start work picked the project)
-  const tickets = [
-    ...(tl?.tickets ?? []),
-    ...(ticket && !tl?.tickets.some((x) => x.key === ticket.key) ? [ticket] : []),
-  ].map((x) => ({
-    id: x.key,
-    label: `${x.key} ${x.title}`,
-    hint: `${x.state} · ${x.tracker}`,
-    x,
-    badge: inWs(ticketWs(x)),
-  }))
   const tree = mode === 'worktree'
   return (
     <Dialog
@@ -591,77 +550,30 @@ export function NewWorkspace({
       {tree && (
         <div className="frow">
           {t('modal.source')}
-          <Seg
-            value={src}
-            onChange={setSrc}
-            options={[
-              { value: 'new', label: t('modal.src.new') },
-              { value: 'branch', label: t('modal.src.branch') },
-              { value: 'pr', label: t('modal.src.pr') },
-              { value: 'ticket', label: t('modal.src.ticket') },
-            ]}
-          />
+          <SourceSeg s={s} />
         </div>
       )}
-      {tree && src === 'branch' ? (
+      {tree && src !== 'new' ? (
         <>
-          {br?.error && <div className="banner warn">{br.error}</div>}
-          <PickList
-            items={branches}
-            q={q}
-            setQ={setQ}
-            placeholder={t('modal.filterBranches')}
-            empty={br ? t('modal.noBranches') : t('common.loading')}
-            onPick={(x) => (x.w ? open(x.w) : go({ branch: x.b }))}
-          />
-          <div className="dim small">{t('modal.srcKeys')}</div>
-        </>
-      ) : tree && src === 'pr' ? (
-        <>
-          <PickList
-            items={prs}
-            q={q}
-            setQ={setQ}
-            placeholder={t('modal.filterPrs')}
-            empty={
-              list?.error ? <span className="err">{list.error}</span> : list ? t('modal.noPrs') : t('common.loading')
+          <SourceList
+            s={s}
+            pick={(x) =>
+              x.w
+                ? (open(x.w), x.k === 'ticket' && breakdown && filled(x.w, x.x, true))
+                : go(pickParams(x), x.k === 'ticket' ? x.x : undefined)
             }
-            onPick={({ x, w }) => (w ? open(w) : go({ pr: x.number }))}
           />
-          <div className="dim small">{t('modal.srcKeys')}</div>
-        </>
-      ) : tree && src === 'ticket' ? (
-        <>
-          {tl?.error && <div className="banner warn">{tl.error}</div>}
-          <PickList
-            items={tickets}
-            q={q}
-            setQ={setQ}
-            placeholder={t('modal.filterTickets')}
-            empty={tl?.unset ? t('modal.noTrackers') : tl ? t('modal.noTickets') : t('common.loading')}
-            onPick={({ x }) => {
-              const w = ticketWs(x)
-              // Linear's own branch name links the PR to it; else <branchPrefix>eng-123-title
-              w
-                ? (open(w), breakdown && filled(w, x, true))
-                : go(
-                    {
-                      ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }),
-                      ...(x.title.trim() && { label: x.title.slice(0, 100) }),
-                    },
-                    x,
-                  )
-            }}
-          />
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={breakdown}
-              onChange={(e) => setBreakdown(e.target.checked)}
-            />{' '}
-            {t('modal.breakdown')}
-          </label>
-          <div className="dim small">{t('modal.ticketKeys')}</div>
+          {src === 'ticket' && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={breakdown}
+                onChange={(e) => setBreakdown(e.target.checked)}
+              />{' '}
+              {t('modal.breakdown')}
+            </label>
+          )}
+          <div className="dim small">{t(src === 'ticket' ? 'modal.ticketKeys' : 'modal.srcKeys')}</div>
         </>
       ) : (
         <form

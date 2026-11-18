@@ -31,7 +31,7 @@ import type { HostState } from '../client/types.ts'
 import { lastLine } from '../client/views.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, PermissionMode, Project, TrustMode } from '../protocol.ts'
+import type { AgentKind, PermissionMode, Project, ProjectLayout, TrustMode } from '../protocol.ts'
 import { chatActs } from './acts/chat.ts'
 import { linkActs } from './acts/links.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
@@ -455,7 +455,6 @@ function App({ client }: { client: Client }) {
   // No host on: Settings, whose Hosts list turns one on.
   const addProject: AddProject = (host = curH?.name, q = '~/') =>
     host ? setOverlay({ k: 'project', host, q }) : settings()
-  const newChat = () => (wsRow ? (setCompose(true), toChat()) : addProject())
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
@@ -482,8 +481,10 @@ function App({ client }: { client: Client }) {
     addProjectAt,
     pickProject,
     newWsIn,
+    newChatIn,
     removeProject,
     newWs,
+    newChat: newChatOf,
     addTo,
     removeWs,
     newGroup,
@@ -505,6 +506,7 @@ function App({ client }: { client: Client }) {
     setCtx,
     addProject,
     setRenaming,
+    setCompose,
   })
   // A tab in its workspace's row, opened at once (it builds there), whatever it was opened from. An item's workspace
   // gone (archived, removed): the open one's row.
@@ -568,11 +570,17 @@ function App({ client }: { client: Client }) {
     pinned,
     projWss,
     projOpen,
+    chatsOf,
+    projChats,
+    hereChats,
     wsOrder,
     peekSoon,
     unpeek,
     peekAt,
   } = sidebar
+  // ⌘N: in a project of the chats layout its new chat (new-chat.tsx), else the open workspace's composer.
+  const newChat = () =>
+    here && hereChats ? newChatIn(here.h.name, here.p) : wsRow ? (setCompose(true), toChat()) : addProject()
   const cmd = (id: string) => cmds.find((c) => c.id === id)!
 
   // Right-click and the hover ⋯ button open the same menu.
@@ -617,6 +625,8 @@ function App({ client }: { client: Client }) {
     )
   }
   const setTrust = (h: string, p: Project, mode: TrustMode) => call(h, 'project.setTrust', { project: p.id, mode })
+  const setLayout = (h: string, p: Project, layout: ProjectLayout) =>
+    call(h, 'settings.setLocal', { project: p.id, patch: { layout } })
   const chatKeys = new Set(chats.map((c) => c.key))
   const wsTabs = tabs.filter((t) => (t.ws ? t.ws === wsKey : !t.k || chatKeys.has(t.k)))
   const activeTab = wsTabs.find((t) => view === `t${t.id}`)
@@ -688,7 +698,7 @@ function App({ client }: { client: Client }) {
   const goTab = (x: PhoneTab) =>
     x === 'chats' ? (setOverlay(null), setPane('list')) : x === 'work' ? setOverlay({ k: 'work' }) : openFactory()
   const { editorItems, fileMenu } = fileMenus({ ...workspace, ...git, openEditor })
-  const { groupMenu, userGroupMenu, wsMenu } = sidebarMenus({
+  const { groupMenu, userGroupMenu, wsMenu, chatRowMenu } = sidebarMenus({
     ...workspace,
     setOverlay,
     openEditor,
@@ -714,6 +724,13 @@ function App({ client }: { client: Client }) {
     wsViewOpen,
     viewsOf,
     removeWs,
+    curHost,
+    newChatIn,
+    setLayout,
+    pinnedChat,
+    pinChat,
+    remove,
+    prFor,
   })
   const chatMenuActs: ChatMenuActions = {
     setRenaming,
@@ -740,6 +757,7 @@ function App({ client }: { client: Client }) {
     canAddWs,
     addable,
     newWs,
+    newChat: newChatOf,
     pickChat,
     pickWs,
     pickProject,
@@ -757,6 +775,12 @@ function App({ client }: { client: Client }) {
     wsAt,
     projWss,
     projOpen,
+    chatsOf,
+    projChats,
+    chatRowMenu,
+    pinnedChat,
+    pinChat,
+    removeChat: (r) => remove({ host: r.h, session: r.s, key: r.key }),
     archiveWs,
     restoreWs,
     prFor,
@@ -794,6 +818,7 @@ function App({ client }: { client: Client }) {
       dock,
       defScript,
       here,
+      hereChats,
     },
     {
       setOverlay,
@@ -847,6 +872,8 @@ function App({ client }: { client: Client }) {
     changes,
     wsTabs,
     activeTab,
+    chatsView: hereChats,
+    thePr,
   }
   const barActs: BarActions = {
     setView,
@@ -1072,6 +1099,7 @@ function App({ client }: { client: Client }) {
         isLive={isLive}
         side={side}
         wsKey={page ? null : wsKey}
+        chatKey={page ? null : (cur?.key ?? null)}
         projSel={page ? null : projSel}
         flash={flash}
         renaming={renaming}

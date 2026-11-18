@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
-// The main area's bar: the crumb with the workspace's menu, the chat tab row and the panel toggles.
+// The main area's bar: the crumb with the workspace's menu, the chat tab row and the panel toggles; in the chats layout
+// (chatsView) no chat tabs: the crumb names the project and the chat, its workspace's branch and git summary beside it.
 import type { Dispatch, SetStateAction } from 'react'
 
 import { ago, chatMark, checkOf, checkTitle, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { Project, Session } from '../../protocol.ts'
+import type { Project, PullRequest, Session } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
@@ -16,12 +17,13 @@ import type { SidebarMenus } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
 import type { MenuOn } from '../main.tsx'
 import type { Row, Client } from '../modals.tsx'
+import { PrBadge } from '../panel.tsx'
 import { TrustIcon } from '../settings-project.tsx'
 import { MarkGlyph, Rename } from '../side.tsx'
 import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
-import { IconButton, Tab, Tabs } from '../ui/ui.tsx'
+import { IconButton, Stat, Tab, Tabs } from '../ui/ui.tsx'
 export type BarModel = {
   view: string
   allOpen: boolean
@@ -39,6 +41,8 @@ export type BarModel = {
   changes: ReturnType<typeof useChanges>
   wsTabs: TermTab[]
   activeTab: TermTab | undefined
+  chatsView: boolean // the project's chats layout (sidebar.ts groupLayout)
+  thePr: PullRequest | undefined
 }
 export type BarActions = {
   setView: Dispatch<SetStateAction<string>>
@@ -80,6 +84,8 @@ export const mainBar = (
     changes,
     wsTabs,
     activeTab,
+    chatsView,
+    thePr,
   }: BarModel,
   {
     setView,
@@ -140,7 +146,11 @@ export const mainBar = (
                 />
               )}
               <span className="tt">
-                {wsLabel(wsRow.ws) === project?.name ? project.name : `${project?.name ?? '?'} / ${wsLabel(wsRow.ws)}`}
+                {chatsView
+                  ? `${project?.name ?? '?'} › ${composing || !cur ? t('cmd.newChat') : cur.session.title.trim() || cur.session.id}`
+                  : wsLabel(wsRow.ws) === project?.name
+                    ? project.name
+                    : `${project?.name ?? '?'} / ${wsLabel(wsRow.ws)}`}
               </span>
               {wsRow.ws.review
                 && (() => {
@@ -164,6 +174,25 @@ export const mainBar = (
             >
               <Icon name="more" />
             </MenuButton>
+            {chatsView && project?.git && (
+              <span className="bar-git">
+                {wsRow.ws.branch && (
+                  <span
+                    className="branch"
+                    title={wsRow.ws.branch}
+                  >
+                    {wsRow.ws.branch}
+                  </span>
+                )}
+                {thePr && <PrBadge pr={thePr} />}
+                {wsRow.ws.diff && (wsRow.ws.diff.added || wsRow.ws.diff.removed) ? (
+                  <Stat
+                    add={wsRow.ws.diff.added}
+                    del={wsRow.ws.diff.removed}
+                  />
+                ) : null}
+              </span>
+            )}
           </>
         )}
       <div className="tabrow">
@@ -184,7 +213,7 @@ export const mainBar = (
               {changes.count !== null && <span className="count">{changes.count}</span>}
             </Tab>
           )}
-          {chats.map((c) => {
+          {(chatsView ? [] : chats).map((c) => {
             const m = chatMark(c.host.name, c.session)
             const title = c.session.title.replace(/\s+/g, ' ').trim() || c.session.id // one line, also for titles made before hostd kept only the first
             const of = checkOf(c.session),

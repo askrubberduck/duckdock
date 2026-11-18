@@ -715,10 +715,19 @@ export async function newChat(
 // Where a new chat of a project runs: its folder workspace (made if it has none, with: what that create also sends, for
 // hostd to refuse as it does; hostd keeps one, never archived), a workspace of it, or a new one (workspace.create's
 // params but its project).
-type ChatPlace =
+export type ChatPlace =
   | { k: 'folder'; with?: { branch?: string; pr?: number } }
   | { k: 'workspace'; id: WorkspaceId }
   | { k: 'create'; params: Omit<Params<'workspace.create'>, 'project' | 'rid'> }
+// A project's folder workspace on host, made if it has none: startChat's folder, the app's new chat outside git.
+export const folderWs = async (
+  call: Client['call'],
+  host: string,
+  project: ProjectId,
+  extra?: { branch?: string; pr?: number },
+) =>
+  (await call(host, 'workspace.list', { project })).find((w) => w.mode === 'folder')
+  ?? (await call(host, 'workspace.create', { project, mode: 'folder', ...extra }))
 // A chat started in project on host, at place (the factory's refine, the chats layout's new chat).
 export async function startChat(
   call: Client['call'],
@@ -732,10 +741,7 @@ export async function startChat(
       ? place.id
       : place.k === 'create'
         ? (await call(host, 'workspace.create', { project, ...place.params })).id
-        : (
-            (await call(host, 'workspace.list', { project })).find((w) => w.mode === 'folder')
-            ?? (await call(host, 'workspace.create', { project, mode: 'folder', ...place.with }))
-          ).id
+        : (await folderWs(call, host, project, place.with)).id
   return call(host, 'session.create', { workspace: ws, ...chat })
 }
 

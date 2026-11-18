@@ -7,6 +7,7 @@ import { key, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import { projectsOf } from '../factory-parts.tsx'
+import { asRemote } from '../tauri.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
 import { chipMenu, lineMenu, type LineMenuActions } from './factory.ts'
@@ -86,6 +87,13 @@ test("a project group's menu on one host is its project's, with add-to-host and 
     wsViewOpen: rec('wsViewOpen'),
     viewsOf: () => [],
     removeWs: run('removeWs'),
+    curHost: h.name,
+    newChatIn: rec('newChatIn'),
+    setLayout: run('setLayout'),
+    pinnedChat: () => false,
+    pinChat: rec('pinChat'),
+    remove: rec('remove'),
+    prFor: () => undefined,
   }
   const g = groups(hosts, h.name).find((x) => x.on.length === 1)!
   const items = sidebarMenus(deps).groupMenu(g)
@@ -198,5 +206,69 @@ test("a host's menu disables it: this Mac after a confirm, a remote host at once
   expect(did).toEqual([
     ['setOverlay', 'confirm', t('confirm.disableLocal')],
     ['enableHost', 'box', false],
+  ])
+})
+
+test("the chats layout: the project's menu starts with New chat, its Layout writes the copy's setting; a chat row's menu", () => {
+  const did: unknown[][] = []
+  const deps = new Proxy(
+    { wsRow: undefined, curHost: h.name, pinnedChat: () => false, prFor: () => undefined } as Record<string, unknown>,
+    {
+      get: (o, k: string) => (k in o ? o[k] : (...a: unknown[]) => (did.push([k, ...a]), Promise.resolve())),
+    },
+  ) as unknown as SidebarMenuDeps
+  const p = { ...h.projects.find((x) => x.git)!, layout: 'chats' as const }
+  const g = { key: 'g', name: p.name, on: [{ h, p }] }
+  const items = sidebarMenus(deps).groupMenu(g)
+  expect(labels(items).slice(0, 2)).toEqual([t('cmd.newChat'), t('menu.newWs')])
+  press(items, t('cmd.newChat'))
+  const layout = items.find((x) => x?.label === t('menu.layout'))!.sub!
+  expect(layout.map((x) => [x?.label, x?.checked])).toEqual([
+    [t('layout.chats'), true],
+    [t('layout.workspaces'), false],
+  ])
+  press(layout, t('layout.workspaces'))
+  expect(did).toEqual([
+    ['newChatIn', h.name, p],
+    ['setLayout', h.name, p, 'workspaces'],
+  ])
+  // the workspaces layout: no New chat; Layout still there to switch back
+  const ws = sidebarMenus(deps).groupMenu({ ...g, on: [{ h, p: { ...p, layout: 'workspaces' } }] })
+  expect(labels(ws)[0]).toBe(t('menu.newWs'))
+  expect(labels(ws)).toContain(t('menu.layout'))
+
+  const w = h.workspaces.find((x) => x.mode === 'worktree' && !x.archivedAt)!
+  const s = h.sessions.find((x) => x.workspace.id === w.id) ?? h.sessions[0]!
+  const row = { h, p, w, s, key: key(h.name, s.id), folder: false }
+  did.length = 0
+  const chat = sidebarMenus(deps).chatRowMenu(row)
+  expect(labels(chat)).toEqual([
+    t('menu.pin'),
+    t('menu.rename'),
+    t('cmd.removeChat'),
+    null,
+    ...(w.branch ? [t('menu.copyBranch')] : []),
+    t('cmd.archive'),
+  ])
+  press(chat, t('menu.pin'))
+  press(chat, t('cmd.removeChat'))
+  press(chat, t('cmd.archive'))
+  expect(did).toEqual([
+    ['pinChat', row.key],
+    ['remove', { host: h, session: s, key: row.key }],
+    ['archiveWs', h, w],
+  ])
+  // a paired device may not remove a chat
+  asRemote(true)
+  try {
+    expect(labels(sidebarMenus(deps).chatRowMenu(row))).not.toContain(t('cmd.removeChat'))
+  } finally {
+    asRemote(false)
+  }
+  // a chat in the project's folder: the chat's items only
+  expect(labels(sidebarMenus(deps).chatRowMenu({ ...row, folder: true }))).toEqual([
+    t('menu.pin'),
+    t('menu.rename'),
+    t('cmd.removeChat'),
   ])
 })

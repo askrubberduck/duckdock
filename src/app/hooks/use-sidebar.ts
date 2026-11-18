@@ -1,16 +1,26 @@
 import { useEffect, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import type { Op } from '../../client/journal.ts'
-import { groupWss, liveKey, needsYou, prune, quiet, waitingOf, type Group } from '../../client/sidebar.ts'
+import {
+  chatRows,
+  groupLayout,
+  groupWss,
+  liveKey,
+  needsYou,
+  prune,
+  quiet,
+  waitingOf,
+  type Group,
+} from '../../client/sidebar.ts'
 import { key, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { workCards } from '../../client/work.ts'
-import type { Project } from '../../protocol.ts'
+import type { Project, Session, Workspace } from '../../protocol.ts'
 import type { Overlay } from '../modals.tsx'
 import { navGroups, prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
 // The sidebar as App lays it out: the current host's groups, pins and user groups, Needs you and other hosts'
-// waiting chats, the workspaces in ⌘1…9 order, and a workspace row's hover card.
+// waiting chats, the workspaces (a chats-layout project's chats) in ⌘1…9 order, and a workspace row's hover card.
 import type { WsRow } from './use-workspace.ts'
 
 export function useSidebar({
@@ -60,6 +70,10 @@ export function useSidebar({
   const selKey = wsRow && key(wsRow.host.name, wsRow.ws.id),
     selIn = (g: Group) => projWss(g).some((x) => key(x.h.name, x.w.id) === selKey) // its row is the project's
   const projOpen = (g: Group) => prefs().projOpen?.[g.key] ?? (!quiet(g, curHost) || selIn(g))
+  // A project of the chats layout (the current host's copy decides) lists its chats: pinned first, then the latest.
+  const chatsOf = (g: Group) => groupLayout(g, curHost) === 'chats'
+  const projChats = (g: Group) => chatRows(g, shelf().chatPins, state.selected)
+  const hereChats = !!here && side.some((g) => g.on.some((x) => x.p === here.p) && chatsOf(g)) // ⌘N's: a new chat there
   // A workspace opened elsewhere (palette, search, Needs you) shows its row: its folded project or the archive opens.
   useEffect(() => {
     if (!wsRow) return
@@ -67,11 +81,13 @@ export function useSidebar({
     const g = side.find(selIn)
     if (g && prefs().projOpen?.[g.key] === false) setPrefs({ projOpen: { ...prefs().projOpen, [g.key]: true } })
   }, [selKey])
-  // Workspaces in sidebar order, for ⌘1…9: a folded project's are hidden, as a collapsed group's.
-  const wsOrder = [
+  // Workspaces in sidebar order, for ⌘1…9: a folded project's are hidden, as a collapsed group's; s: a chat's row.
+  const wsOrder: { h: HostState; p: Project; w: Workspace; s?: Session }[] = [
     ...pinned,
     ...ugs.flatMap((g) => (g.collapsed ? [] : g.members.flatMap(wsAt))),
-    ...side.flatMap((g) => (projOpen(g) ? projWss(g) : [])),
+    ...side.flatMap((g) =>
+      !projOpen(g) ? [] : chatsOf(g) ? projChats(g).map(({ h, p, w, s }) => ({ h, p, w, s })) : projWss(g),
+    ),
   ]
   useEffect(() => {
     const n = prune(shelf(), state.hosts) // removed workspaces leave pins and groups
@@ -108,6 +124,9 @@ export function useSidebar({
     pinned,
     projWss,
     projOpen,
+    chatsOf,
+    projChats,
+    hereChats,
     wsOrder,
     peekSoon,
     unpeek,

@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
-// App's window keys: the keymap's commands, ⌘1…9, the loadout's slots, Esc, ⌥↑/↓ and the approval keys.
+// App's window keys: the keymap's commands, ⌘1…9 (workspaces, a chats-layout project's chats), the loadout's slots,
+// Esc, ⌥↑/↓ and the approval keys.
 import { useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react'
 
 import { rows, state } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
-import type { Project, Workspace } from '../../protocol.ts'
+import type { Project, Session, Workspace } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Ev } from '../chat-turns.ts'
@@ -24,7 +25,7 @@ export type KeysModel = {
   held: Ev<'message'> | undefined
   hostDown: boolean
   thePlan: string | undefined
-  wsOrder: { h: HostState; p: Project; w: Workspace }[]
+  wsOrder: { h: HostState; p: Project; w: Workspace; s?: Session }[] // s: a chats-layout project's chat row
   cmds: Cmd[]
 }
 export type KeysActions = {
@@ -96,7 +97,8 @@ export function useAppKeys(
       }
       if (mod && !e.altKey && !(e.ctrlKey && e.metaKey) && !ov && /^[1-9]$/.test(k)) {
         const x = wsOrder[Number(k) - 1]
-        if (x) pickWs(x.h.name, x.w.id)
+        if (x?.s) pickChat(x.h.name, x.s)
+        else if (x) pickWs(x.h.name, x.w.id)
         return e.preventDefault()
       }
       // settings guards its draft; a form waits for its submit; the report's rename field cancels only itself

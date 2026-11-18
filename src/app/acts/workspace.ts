@@ -4,9 +4,20 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
+import { liveWss } from '../../client/new-ws.ts'
 import { prOf } from '../../client/prs.ts'
 import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
-import { chatMark, key, notify, rows, select, tabbed, wsLabel, removeProjectText } from '../../client/store.ts'
+import {
+  chatMark,
+  folderWs,
+  key,
+  notify,
+  rows,
+  select,
+  tabbed,
+  wsLabel,
+  removeProjectText,
+} from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { isKind, type Project, type PullRequest, type Session, type Workspace } from '../../protocol.ts'
@@ -14,7 +25,7 @@ import { decomposeDraft, type Ticket } from '../../tickets-shared.ts'
 import type { Confirm } from '../changes.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
-import { addable, hostPickItems } from '../items/sidebar.tsx'
+import { addable, chatable, hostPickItems } from '../items/sidebar.tsx'
 import { parent, run, type WsParams, type Overlay, type Client } from '../modals.tsx'
 import { ok, undoable } from '../notices.ts'
 import { prefs, setPrefs } from '../prefs.ts'
@@ -36,6 +47,7 @@ export type WorkspaceDeps = Pick<WorkspaceState, 'lastChat' | 'wsRow'>
     setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
     addProject: (host?: string, q?: string) => void
     setRenaming: Dispatch<SetStateAction<string | null>>
+    setCompose: Dispatch<SetStateAction<boolean>>
   }
 
 export function workspaceActs(deps: WorkspaceDeps) {
@@ -190,6 +202,16 @@ export function workspaceActs(deps: WorkspaceDeps) {
           (w) => (ok(t('toast.wsCreated', { name: wsLabel(w) })), pickWs(host, w.id), deps.flashWs(key(host, w.id))),
         ),
     )
+  // New chat in a project of the chats layout: a git one's dialog (where it runs, new-chat.tsx); outside git, the
+  // composer at once in the project's folder workspace (made if it has none).
+  // A paired device makes no workspace (serve's remote.ts): there only a folder workspace that exists.
+  const newChatIn = (host: string, p: Project) => {
+    if (p.git) return deps.setOverlay({ k: 'chat', host, project: p })
+    const compose = (w: Workspace) => (pickWs(host, w.id), deps.setCompose(true))
+    if (!isRemote) return run(folderWs(deps.call, host, p.id).then(compose))
+    const w = liveWss(host, p).find((x) => x.mode === 'folder')
+    return w ? compose(w) : notify(t('newChat.remoteNone'), 'error')
+  }
   const removeProject = (h: HostState, p: Project) => {
     const wss = h.workspaces.filter((w) => w.projectId === p.id)
     deps.setOverlay({
@@ -198,12 +220,16 @@ export function workspaceActs(deps: WorkspaceDeps) {
       act: () => deps.call(h.name, 'project.remove', { id: p.id, force: true }),
     })
   }
-  const newWs = (g: Group, at: Anchor) => {
-    const go = (h: HostState, p: Project) => newWsIn(h.name, p)
-    const on = addable(g)
-    if (on.length === 1) void go(on[0]!.h, on[0]!.p)
-    else if (on.length) deps.setCtx({ at, items: hostPickItems(g, go, deps.wsRow) })
+  // The group's new workspace (on: where one may be added) or new chat (any connected copy): on its one host at once,
+  // else on the host picked.
+  const inGroup = (go: (host: string, p: Project) => unknown, ok: typeof addable) => (g: Group, at: Anchor) => {
+    const on = ok(g),
+      pick = (h: HostState, p: Project) => void go(h.name, p)
+    if (on.length === 1) pick(on[0]!.h, on[0]!.p)
+    else if (on.length) deps.setCtx({ at, items: hostPickItems(g, pick, deps.wsRow, on) })
   }
+  const newWs = inGroup(newWsIn, addable),
+    newChat = inGroup(newChatIn, chatable)
   // Not set up there: a clone of the origin (the new project joins this one), else a folder picked on that host.
   const addTo = (g: Group, host: string) => {
     const p = addToHost(deps.call, g, host)
@@ -267,8 +293,10 @@ export function workspaceActs(deps: WorkspaceDeps) {
     addProjectAt,
     pickProject,
     newWsIn,
+    newChatIn,
     removeProject,
     newWs,
+    newChat,
     addTo,
     removeWs,
     newGroup,

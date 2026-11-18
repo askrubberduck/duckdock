@@ -5,11 +5,12 @@ import { afterEach, expect, test } from 'bun:test'
 
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { groups, groupWss, quiet, type Group } from '../client/sidebar.ts'
+import { chatRows, groupLayout, groups, groupWss, quiet, type Group } from '../client/sidebar.ts'
+import { state } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import { asProjectId, asWorkspaceId } from '../ids.ts'
-import type { Project, Workspace } from '../protocol.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
+import type { Project, Session, Workspace } from '../protocol.ts'
 import { workspaceActs, type WorkspaceDeps } from './acts/workspace.ts'
 import { prefs, setPrefs } from './prefs.ts'
 import { Sidebar, type SideActions } from './side.tsx'
@@ -60,7 +61,7 @@ const h: HostState = {
 }
 
 // Every action a no-op but the ones the projects read.
-const acts = (opened: string[]) =>
+const acts = (opened: string[], more: Record<string, unknown> = {}) =>
   new Proxy(
     {
       projWss: (g: Group) => groupWss(g).filter((x) => !x.w.archivedAt),
@@ -72,15 +73,16 @@ const acts = (opened: string[]) =>
       work: { n: 0, on: false, open() {} },
       report: { on: false, open() {} },
       factory: { on: false, fv: 'floor', n: { needs: 0 }, open() {} },
+      ...more,
     } as Record<string, unknown>,
     { get: (o, k: string) => (k in o ? o[k] : () => {}) },
   ) as unknown as SideActions
 
-const render = () =>
+const render = (x = h, more?: Record<string, unknown>) =>
   renderToStaticMarkup(
     <Sidebar
       behind={false}
-      curH={h}
+      curH={x}
       curHost="local"
       otherN={0}
       needs={[]}
@@ -89,13 +91,13 @@ const render = () =>
       pinned={[]}
       ugs={[]}
       isLive={() => true}
-      side={groups([h])}
+      side={groups([x])}
       wsKey={null}
       projSel={null}
       flash={null}
       renaming={null}
       card={null}
-      a={acts([])}
+      a={acts([], more)}
     />,
   )
 // A project's block: from its data-key to the next project's.
@@ -168,4 +170,122 @@ test('New workspace opens its dialog; a paired device, which has none, creates o
     asRemote(false)
   }
   expect(did).toEqual([['call', 'local', 'workspace.create', { project: web.id, mode: 'worktree' }]])
+})
+
+// The chats layout (Project.layout): a project's rows are its chats, its workspace a branch label (none in its folder).
+const chat = (id: string, w: Workspace, o: Partial<Session> = {}): Session => ({
+  id: asSessionId(id),
+  agent: 'claude',
+  agentSessionId: null,
+  status: 'idle',
+  permission: 'ask',
+  workspace: w,
+  title: id,
+  lastSeq: 0,
+  createdAt: 1,
+  replySeq: 0,
+  ...o,
+})
+const notes = proj('notes', { git: false, layout: 'chats' }),
+  dd = proj('dd', { layout: 'chats' }),
+  app = proj('app')
+const fNotes = ws('f-notes', notes, { mode: 'folder', branch: null }),
+  fDd = ws('f-dd', dd, { mode: 'folder', branch: 'main' }),
+  brin = ws('brin', dd, { branch: 'dd/brin' }),
+  mainApp = ws('main-app', app, { mode: 'folder', branch: 'main', label: 'app' })
+const hc: HostState = {
+  name: 'local',
+  connected: true,
+  projects: [notes, dd, app],
+  workspaces: [fNotes, fDd, brin, ws('bare', dd, { label: 'no chats' }), mainApp],
+  sessions: [
+    chat('Vacation plan', fNotes, { status: 'working', activeAt: 5 }),
+    chat('Plan review', fDd, { activeAt: 9 }),
+    chat('Brin prototype', brin, { activeAt: 3 }),
+    chat('App fix', mainApp, { activeAt: 7 }),
+  ],
+}
+const chatActs = {
+  chatsOf: (g: Group) => groupLayout(g, 'local') === 'chats',
+  projChats: (g: Group) => chatRows(g),
+  pinnedChat: () => false,
+  projOpen: () => true,
+}
+
+test('a project of the chats layout lists its chats, a worktree one with its branch; the workspaces layout its workspaces', () => {
+  const html = render(hc, chatActs)
+  const n = block(html, 'notes'),
+    d = block(html, 'dd'),
+    a = block(html, 'app')
+  expect(n).toContain('class="row ws side-chat')
+  expect(n).toContain('Vacation plan')
+  expect(n).not.toContain('class="branch"') // its folder: no label
+  expect(d.indexOf('Plan review')).toBeLessThan(d.indexOf('Brin prototype')) // the latest active first
+  expect(d).toContain('<span class="branch">dd/brin</span>')
+  expect(d).not.toContain('<span class="branch">main</span>')
+  expect(d).not.toContain('no chats') // a workspace without chats has no row
+  expect(a).not.toContain('row ws side-chat')
+  expect(a).toContain('class="row ws')
+  expect(a).not.toContain('App fix')
+})
+
+test('a chats-layout project without chats says so and offers a new chat', () => {
+  const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== dd.id) }
+  expect(block(render(empty, chatActs), 'dd')).toContain(t('side.noChats'))
+})
+
+test("New chat: a git project asks where (its dialog); outside git it opens the folder workspace's composer at once", async () => {
+  const did: unknown[][] = []
+  const deps = new Proxy(
+    {
+      setOverlay: (o: unknown) => did.push(['overlay', o]),
+      setCompose: (v: unknown) => did.push(['compose', v]),
+      setWsSel: (k: unknown) => did.push(['wsSel', k]),
+      lastChat: { current: new Map() },
+      call: async (...a: unknown[]) => (did.push(['call', ...a]), a[1] === 'workspace.list' ? [] : fNotes),
+    } as Record<string, unknown>,
+    { get: (o, k: string) => (k in o ? o[k] : () => {}) },
+  ) as unknown as WorkspaceDeps
+  const { newChatIn } = workspaceActs(deps)
+  void newChatIn('local', dd)
+  expect(did).toEqual([['overlay', { k: 'chat', host: 'local', project: dd }]])
+  did.length = 0
+  await newChatIn('local', notes)
+  expect(did.filter((x) => typeof x[1] !== 'function')).toEqual([
+    // pickWs's leaving a board aside
+    ['call', 'local', 'workspace.list', { project: notes.id }],
+    ['call', 'local', 'workspace.create', { project: notes.id, mode: 'folder' }],
+    ['wsSel', 'local/f-notes'],
+    ['compose', true],
+  ])
+})
+
+test('New chat outside git on a paired device: only a folder workspace that exists, never made there', () => {
+  const did: unknown[][] = []
+  const deps = new Proxy(
+    {
+      setCompose: (v: unknown) => did.push(['compose', v]),
+      setWsSel: (k: unknown) => did.push(['wsSel', k]),
+      lastChat: { current: new Map() },
+      call: async (...a: unknown[]) => did.push(['call', ...a]),
+    } as Record<string, unknown>,
+    { get: (o, k: string) => (k in o ? o[k] : () => {}) },
+  ) as unknown as WorkspaceDeps
+  const was = state.hosts
+  asRemote(true)
+  try {
+    state.hosts = [hc]
+    void workspaceActs(deps).newChatIn('local', notes)
+    expect(did).toEqual([
+      ['wsSel', 'local/f-notes'],
+      ['compose', true],
+    ])
+    did.length = 0
+    state.hosts = [{ ...hc, workspaces: hc.workspaces.filter((w) => w !== fNotes) }]
+    void workspaceActs(deps).newChatIn('local', notes)
+    expect(did).toEqual([])
+  } finally {
+    asRemote(false)
+    state.hosts = was
+  }
 })

@@ -20,6 +20,9 @@ import {
   type SettingsLayer,
   type TrustMode,
   isKind,
+  LAYOUTS,
+  layoutOf,
+  type ProjectLayout,
   repoKey,
   STYLES,
   type Style,
@@ -89,7 +92,7 @@ export const SUBS = {
   actions: ['prompt'],
   factory: ['factory-line', 'factory-classes', 'factory-queue', 'factory-decide', 'factory-pool', 'factory-roles'],
   hosts: ['trust', 'workspaces', 'danger'],
-  misc: ['files', 'plan', 'style', 'views'],
+  misc: ['layout', 'files', 'plan', 'style', 'views'],
 } as const
 export type Sub = keyof typeof SUBS
 // Factory only with its lab on.
@@ -106,7 +109,7 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   scripts: ['scripts'],
   actions: ['prompt'],
   factory: [...FACTORY_SETTINGS],
-  misc: ['files', 'plan', 'style', 'views'],
+  misc: ['layout', 'files', 'plan', 'style', 'views'],
 }
 
 const TRUST = { none: '', trusted: 'ok', changed: 'err', untrusted: 'warn' } as const
@@ -127,6 +130,7 @@ export function LocalForm({
   build,
   from,
   note = t('settings.project.localNote'),
+  git = false,
 }: {
   sub: Sub
   cur: ProjectSettings
@@ -140,6 +144,7 @@ export function LocalForm({
   build?: (name: string) => void
   from?: Record<string, SettingsLayer>
   note?: string
+  git?: boolean // the copy is a git repository: the layout's default (layoutOf)
 }) {
   const [env, setEnv] = useState(rowsOf(cur.env))
   const [f, setF] = useState({
@@ -153,6 +158,7 @@ export function LocalForm({
   const [auto, setAuto] = useState(!!cur.autoArchiveOnMerge)
   const [plan, setPlan] = useState(cur.plan === undefined ? '' : cur.plan ? 'on' : 'off')
   const [style, setStyle] = useState<'' | Style>(cur.style ?? '')
+  const [layout, setLayout] = useState<'' | ProjectLayout>(cur.layout ?? '')
   const [run, setRun] = useState(
     Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({
       name,
@@ -190,6 +196,7 @@ export function LocalForm({
     ...(auto && { autoArchiveOnMerge: true }),
     ...(plan && { plan: plan === 'on' }),
     ...(style && { style }),
+    ...(layout && { layout }),
     views: viewsNext(views),
     // the host's Factory page writes these: kept as they are
     factory: cur.factory,
@@ -398,6 +405,25 @@ export function LocalForm({
       )}
       {sub === 'misc' && (
         <>
+          <Row
+            id="layout"
+            title={t('settings.project.layout')}
+            desc={t('settings.project.layoutHint')}
+            mark={src('layout')}
+          >
+            <Seg
+              name="layout"
+              value={layout}
+              onChange={setLayout}
+              options={[
+                {
+                  value: '',
+                  label: t('settings.project.layoutDefault', { layout: t(`layout.${layoutOf(git)}`) }),
+                },
+                ...LAYOUTS.map((v) => ({ value: v, label: t(`layout.${v}`) })),
+              ]}
+            />
+          </Row>
           <Row
             id="files"
             title={t('settings.project.files')}
@@ -776,6 +802,7 @@ export function ProjectPage({
             discard={() => setGen(gen + 1)}
             effective={v.effective}
             toMisc={toMisc}
+            git={p.git}
             build={buildIn && ((name) => buildView(name))}
             save={save}
           />

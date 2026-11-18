@@ -696,6 +696,9 @@ button.board-ic .icon {
   width: 100%;
   justify-content: flex-start;
 }
+.proj-empty > button {
+  margin-left: var(--sp-2);
+}
 .dropzone {
   display: flex;
   align-items: center;
@@ -885,6 +888,26 @@ button.board-ic .icon {
 .bar > .ws-menu {
   flex-shrink: 0;
   margin-right: auto;
+}
+/* the chats layout: the chat's workspace's branch, PR and diff, right of the crumb */
+.bar > .bar-git {
+  display: inline-flex;
+  min-width: 0;
+  flex-shrink: 1;
+  align-items: center;
+  gap: var(--sp-1-5);
+  padding: 0 var(--sp-2);
+  font-size: var(--text-xs);
+}
+/* a long branch gives way first: ellipsized, in full in its title */
+.bar-git > .branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bar-git > :not(.branch) {
+  flex-shrink: 0;
 }
 .crumb > .tt {
   min-width: 0;

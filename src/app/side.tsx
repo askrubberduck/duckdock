@@ -37,6 +37,7 @@ import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
+import type { ChatRow } from './items/sidebar.tsx'
 import { kbd } from './keys.ts'
 import { type Client, run } from './modals.tsx'
 import { lab } from './models.tsx'
@@ -236,6 +237,7 @@ export interface SideActions {
   canAddWs: (h: HostState, p: Project) => boolean
   addable: (g: Group) => { h: HostState; p: Project }[]
   newWs: (g: Group, at: Anchor) => void
+  newChat: (g: Group, at: Anchor) => void // the chats layout's + (acts/workspace.ts)
   pickChat: (host: string, s: Session) => void
   pickWs: (host: string, wsId: string) => void
   pickProject: (host: string, id: string) => void
@@ -256,6 +258,12 @@ export interface SideActions {
   wsAt: (k: string) => Placed[]
   projWss: (g: Group) => Placed[]
   projOpen: (g: Group) => boolean // unfolded: as the human set it, else not quiet
+  chatsOf: (g: Group) => boolean // the chats layout: its rows are its chats (projChats), not its workspaces
+  projChats: (g: Group) => ChatRow[]
+  chatRowMenu: (r: ChatRow) => MenuItems
+  pinnedChat: (k: string) => boolean
+  pinChat: (k: string) => void
+  removeChat: (r: ChatRow) => void
   archiveWs: (h: HostState, w: Workspace) => void
   restoreWs: (h: HostState, w: Workspace) => void
   prFor: (host: string, w: Workspace) => PullRequest | undefined
@@ -284,6 +292,7 @@ export function Sidebar({
   isLive,
   side,
   wsKey,
+  chatKey,
   projSel,
   flash,
   renaming,
@@ -303,6 +312,7 @@ export function Sidebar({
   isLive: ReturnType<typeof liveKey>
   side: Group[]
   wsKey: string | null
+  chatKey?: string | null // the open chat: its row's in the chats layout
   projSel: string | null
   flash: string | null
   renaming: string | null
@@ -336,6 +346,13 @@ export function Sidebar({
     wsAt,
     projWss,
     projOpen,
+    chatsOf,
+    projChats,
+    chatRowMenu,
+    pinnedChat,
+    pinChat,
+    removeChat,
+    newChat,
     archiveWs,
     restoreWs,
     prFor,
@@ -533,6 +550,83 @@ export function Sidebar({
               />
             )}
             {dots(() => wsMenu(h, w))}
+          </span>
+        </span>
+      </div>
+    )
+  }
+
+  // A chat's row (the chats layout): its mark, title, and at its end the branch of its workspace when that is not the
+  // project's folder, with its PR; hover covers that with the age and the actions.
+  const chatLine = (r: ChatRow) => {
+    const { h, w, s, key: k, folder } = r
+    const { mark: m, unread } = marksOf(h.name, [s])
+    const pr = folder ? undefined : prFor(h.name, w),
+      pin = pinnedChat(k),
+      rk = `c${k}`,
+      released = s.status === 'released'
+    const title = s.title.replace(/\s+/g, ' ').trim() || s.id
+    const open = () => pickChat(h.name, s)
+    return (
+      <div
+        key={k}
+        className={`row ws side-chat${h.connected ? '' : ' off'}${m ? ` mk-${m}` : released ? ' st-released' : ''}${unread ? ' unread' : ''}${k === chatKey ? ' sel' : ''}`}
+        onClick={open}
+        {...pressKeys(open)}
+        {...menuOn(() => chatRowMenu(r))}
+        title={`${title}\n${s.agent} · ${t(`status.${s.status}`)}`}
+      >
+        <MarkGlyph
+          m={m}
+          released={released}
+        />
+        {renaming === rk ? (
+          <Rename
+            value={s.title}
+            label={t('rename.chat')}
+            done={() => setRenaming(null)}
+            save={(v) => call(h.name, 'session.rename', { session: s.id, title: v })}
+          />
+        ) : (
+          <span
+            className="name"
+            onDoubleClick={() => h.connected && setRenaming(rk)}
+          >
+            {title}
+          </span>
+        )}
+        {h.name !== curHost && (
+          <span
+            className="remote"
+            title={t('side.onHost', { host: h.name })}
+            aria-label={t('side.onHost', { host: h.name })}
+          >
+            <Icon
+              name="server"
+              size={12}
+            />
+          </span>
+        )}
+        <span className="ws-end">
+          {!folder && <span className="branch">{w.branch ?? wsLabel(w)}</span>}
+          {pr && <PrBadge pr={pr} />}
+          <span className="ws-acts">
+            <span className="small age">{ago(Date.now() - lastActive(h.name, s))}</span>
+            <IconButton
+              icon="pin"
+              className={pin ? 'on' : ''}
+              aria-pressed={pin}
+              label={t(pin ? 'menu.unpin' : 'menu.pin')}
+              onClick={(e) => (e.stopPropagation(), pinChat(k))}
+            />
+            {h.connected && !isRemote && (
+              <IconButton
+                icon="archive"
+                label={t('cmd.removeChat')}
+                onClick={(e) => (e.stopPropagation(), removeChat(r))}
+              />
+            )}
+            {dots(() => chatRowMenu(r))}
           </span>
         </span>
       </div>
@@ -828,6 +922,7 @@ export function Sidebar({
         </div>
         {side.map((g) => {
           const live = projWss(g),
+            chats = chatsOf(g) ? projChats(g) : null,
             pid = `p${g.key}`
           const { h: h0, p: p0 } = g.on[0]!
           // Every project folds; open with no rows here (pinned and grouped ones sit elsewhere), it says so.
@@ -900,6 +995,7 @@ export function Sidebar({
                     on={g.on.map(({ h, p }) => ({ h, ss: h.sessions.filter((s) => s.workspace.projectId === p.id) }))}
                   />
                 )}
+                {!open && chats && <span className="count">{chats.length}</span>}
                 <button
                   type="button"
                   className={`x board-ic${boardN ? ' hot' : ' reveal'}${boardOn ? ' on' : ''}`}
@@ -911,18 +1007,47 @@ export function Sidebar({
                   <Icon name="board" />
                   {boardN > 0 && boardN}
                 </button>
-                {addable(g).length > 0 && (
-                  <IconButton
-                    icon="plus"
-                    className="add-ws reveal"
-                    label={t('side.newWsTip')}
-                    onClick={(e) => (e.stopPropagation(), newWs(g, e.currentTarget.getBoundingClientRect()))}
-                  />
-                )}
+                {chats
+                  ? g.on.some((x) => x.h.connected) && (
+                      <IconButton
+                        icon="plus"
+                        className="add-ws reveal"
+                        label={`${t('cmd.newChat')} (${kbd('n')})`}
+                        onClick={(e) => (e.stopPropagation(), newChat(g, e.currentTarget.getBoundingClientRect()))}
+                      />
+                    )
+                  : addable(g).length > 0 && (
+                      <IconButton
+                        icon="plus"
+                        className="add-ws reveal"
+                        label={t('side.newWsTip')}
+                        onClick={(e) => (e.stopPropagation(), newWs(g, e.currentTarget.getBoundingClientRect()))}
+                      />
+                    )}
                 {dots(() => groupMenu(g))}
               </div>
               {open
-                && (live.length ? (
+                && (chats ? (
+                  chats.length ? (
+                    chats.map(chatLine)
+                  ) : (
+                    <div className="proj-empty">
+                      {t('side.noChats')}
+                      <button
+                        type="button"
+                        className="ghost sm"
+                        disabled={!g.on.some((x) => x.h.connected)}
+                        onClick={(e) => newChat(g, e.currentTarget.getBoundingClientRect())}
+                      >
+                        <Icon
+                          name="plus"
+                          size={12}
+                        />{' '}
+                        {t('side.newChatBtn')}
+                      </button>
+                    </div>
+                  )
+                ) : live.length ? (
                   live.map(wsLine)
                 ) : (
                   // the project's page: its empty state offers a new workspace

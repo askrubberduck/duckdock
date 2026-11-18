@@ -303,6 +303,8 @@ async function render() {
           changes: { count: 3 } as never,
           wsTabs: [],
           activeTab: undefined,
+          chatsView: false,
+          thePr: undefined,
         },
         new Proxy({} as never, {
           get: (_, k) =>

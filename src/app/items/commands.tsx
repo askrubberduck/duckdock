@@ -40,6 +40,7 @@ export type CommandItemsModel = {
   dock: ReturnType<typeof useDock>
   defScript: ScriptState | undefined
   here: { h: HostState; p: Project } | undefined
+  hereChats: boolean // here is a project of the chats layout: New chat starts there (main.tsx newChat)
 }
 export type CommandItemsActions = {
   setOverlay: Dispatch<SetStateAction<Overlay | null>>
@@ -92,6 +93,7 @@ export const commandItems = (
     dock,
     defScript,
     here,
+    hereChats,
   }: CommandItemsModel,
   {
     setOverlay,
@@ -131,7 +133,7 @@ export const commandItems = (
   remoteCut([
     { id: 'palette', key: 'k', label: t('cmd.palette'), run: () => setOverlay({ k: 'palette', q: '' }) },
     { id: 'searchMessages', key: 'F', label: t('cmd.searchMessages'), run: () => setOverlay({ k: 'search', q: '' }) },
-    { id: 'newChat', key: 'n', label: t('cmd.newChat'), run: newChat, off: !wsRow },
+    { id: 'newChat', key: 'n', label: t('cmd.newChat'), run: newChat, off: !wsRow && !(here && hereChats) },
     {
       id: 'newWs',
       key: 'N',
