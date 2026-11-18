@@ -1,6 +1,6 @@
 // Where the remote panel (serve --remote) runs, a setting of the client's (prefs "remoteAt"): this machine, or one
 // connected host that stays up when a MacBook sleeps. Settings › Devices and the TUI's /devices go through here: on a
-// host each is `duckdock remote … --json` over ssh, run by the full build deployed beside its hostd (PANEL).
+// host each is `duckdock remote … --json` over ssh, run by the host build deployed beside its hostd (PANEL).
 // The panel's address is its own tailnet node's (tsnode.ts), so it is the same wherever the panel runs: phones keep it.
 // move checks the target first and refuses with every missing thing, the target as it was. Then the old panel stops
 // (its node's keys free), the new machine takes its devices and node (and, on a host, the client's prefs, hosts,
@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { buildFor, ssh, TARGETS, upload } from '../client/deploy.ts'
+import { buildFor, payload, ssh, TARGETS, upload } from '../client/deploy.ts'
 import { readHosts, remoteBin, SSH_CONFIG } from '../client/hosts.ts'
 import { PREFS, readPrefs, readRemote, TRACKERS, writePrefs } from '../client/prefs.ts'
 import type { HostState } from '../client/types.ts'
@@ -72,7 +72,7 @@ const locked = <T>(fn: () => Promise<T>) =>
     fn,
   )
 
-// build: the full build and the tailscaled for a target, to deploy (either absent: missing).
+// build: the host build and the tailscaled for a target, to deploy (either absent: missing).
 // Tailnet HTTPS (one setting for the whole tailnet): why it is off, asked of the running panel's node, else this
 // machine's Tailscale; neither answering, the target's node says so once it runs (and the move is undone).
 function tailnetHttps() {
@@ -84,7 +84,7 @@ function tailnetHttps() {
 export function panel(
   run: Run = sshRun,
   deploy = deployPanel,
-  build = (target: string) => ({ panel: buildFor(target, false), tailscaled: tailscaledFor(target, false) }),
+  build = (target: string) => ({ panel: buildFor(target), tailscaled: tailscaledFor(target, false) }),
   startMs = 30_000,
   https = tailnetHttps,
   compiled = Bun.main.includes('$bunfs'),
@@ -163,7 +163,7 @@ export function panel(
       missing: string[] = no ? [no] : []
     const b = target ? build(target) : undefined
     if (!target) missing.push(`unsupported platform "${uname.out}"`)
-    else if (!b?.panel) missing.push(`no duckdock-${target} build here to deploy (bun run dist)`)
+    else if (!b?.panel) missing.push(`no duckdock-host-${target} build here to deploy (bun run dist)`)
     else if (!b.tailscaled) missing.push(`no tailscaled-${target} build here to deploy (bun run dist)`)
     if (!coord.ok) missing.push(`Tailscale's coordination server: ${coord.out || 'unreachable'}`)
     if (target?.startsWith('linux')) {
@@ -185,15 +185,16 @@ export function panel(
     if (trackers !== undefined) {
       const bin = b!.panel!,
         n = Buffer.byteLength(trackers)
+      const { bytes, unpack } = await payload(bin, bin.endsWith('.zst') && (await run(to, 'command -v zstd')).ok)
       const r = await run(
         to,
         `t=$(mktemp -d) && trap 'rm -rf "$t"' EXIT && trap 'exit 1' HUP INT TERM PIPE && dd bs=1 count=${n} of="$t/tr" 2>/dev/null && `
-          + `${bin.endsWith('.gz') ? 'gunzip -c' : 'cat'} > "$t/p" && chmod +x "$t/p" && "$t/p" remote trackers < "$t/tr" > "$t/out" && cat "$t/out"`
+          + `${unpack} > "$t/p" && chmod +x "$t/p" && "$t/p" remote trackers < "$t/tr" > "$t/out" && cat "$t/out"`
           + (keep
             ? ` && { [ "$(cat "$t/out")" != "[]" ] || { mkdir -p "$(dirname ${PANEL})" && mv -f "$t/p" ${PANEL}; }; }`
             : ''),
-        new Blob([trackers, await Bun.file(bin).bytes()]),
-        60_000 + Bun.file(bin).size / 50,
+        new Blob([trackers, bytes]),
+        60_000 + bytes.length / 50,
       ) // a file part of a Blob is sent empty
       let failing: string[] | undefined
       try {
@@ -288,7 +289,7 @@ export function panel(
         const uname = await run(m, 'uname -sm'),
           target = TARGETS[uname.out]
         if (!target) throw new Error(`${m}: unsupported platform "${uname.out}"`)
-        if (!build(target).panel) throw new Error(`no duckdock-${target} build here to deploy (bun run dist)`)
+        if (!build(target).panel) throw new Error(`no duckdock-host-${target} build here to deploy (bun run dist)`)
         await deploy(m, target, log)
       }
     }
@@ -344,11 +345,11 @@ export function panel(
 }
 export type Panel = ReturnType<typeof panel>
 
-// The full build (serve --remote and its web app) to PANEL on the host, its tailscaled beside it.
+// The host build (serve --remote and its web app) to PANEL on the host, its tailscaled beside it.
 // panelThere: put in place by check's trial already.
 async function deployPanel(alias: string, target: string, log: (s: string) => void = () => {}, panelThere = false) {
   for (const [bin, to] of [
-    [buildFor(target, false)!, PANEL],
+    [buildFor(target)!, PANEL],
     [tailscaledFor(target, false)!, PANEL_TSD],
   ] as const) {
     if (panelThere && to === PANEL) continue

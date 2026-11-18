@@ -2,7 +2,9 @@
 
 `src-tauri/` is a thin shell: it starts the bundled `duckdock serve` sidecar (`Contents/MacOS/duckdock`),
 serves the web UI from `dist/app`, and stops the sidecar on exit (a killed app closes serve's stdin, which
-also stops it). The host builds `dist/duckdock-host-{linux-x64,linux-arm64,darwin-arm64}` (`src/hostd/entry.ts`, no TUI) ship in `Contents/Resources` for `host add`.
+also stops it). The host builds `dist/duckdock-host-{linux-x64,linux-arm64,darwin-arm64}` (`src/hostd/entry.ts`: hostd and the
+remote panel, no TUI) ship zstd-packed in `Contents/Resources` for `host add` and a panel move; a host without `zstd`
+gets them gzipped on the way. `zstd` must be on the build machine (`brew install zstd`).
 
 ```sh
 export PATH=/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH

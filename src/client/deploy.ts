@@ -24,39 +24,49 @@ export const TARGETS: Record<string, string> = {
   'Darwin arm64': 'darwin-arm64',
 }
 
-// The build for a target found beside this binary (or in dist/): host, the host build (src/hostd/entry.ts, no TUI, ~25 MB
-// smaller) first; else the full one (serve --remote and its web app). No build next to it (brew, `bun run build`): a
-// compiled duckdock stands in for its own platform.
+// The build for a target found beside this binary (or in dist/): the host build (src/hostd/entry.ts: hostd and the
+// remote panel, no TUI) first; else the full one. No build next to it (brew, `bun run build`): a compiled duckdock
+// stands in for its own platform.
 // Where a build named so may be: beside this binary, the .app's Resources, the .deb's lib, dist/ from source; each also
-// gzipped unless plain (one to run here).
-export const builds = (name: string, gz = true) => {
+// compressed (.zst: the .app; .gz: the .deb) unless plain (one to run here).
+export const builds = (name: string, packed = true) => {
   const exeDir = dirname(process.execPath) // .app: sidecar in Contents/MacOS, host builds in Contents/Resources; .deb: /usr/bin, /usr/lib/duckdock
   return [
     join(exeDir, name),
     join(exeDir, '../Resources', name),
     join(exeDir, '../lib/duckdock', name),
     join(import.meta.dir, '../../dist', name),
-  ].flatMap((p) => (gz ? [p, p + '.gz'] : [p]))
+  ].flatMap((p) => (packed ? [p, p + '.zst', p + '.gz'] : [p]))
 }
-export function buildFor(target: string, host = true) {
+export function buildFor(target: string) {
   const self = Bun.main.includes('$bunfs') && target === `${process.platform}-${process.arch}` ? [process.execPath] : []
-  return [
-    ...(host ? [...builds(`duckdock-host-${target}`), ...self] : []),
-    ...builds(`duckdock-${target}`),
-    ...self,
-  ].find(existsSync)
+  return [...builds(`duckdock-host-${target}`), ...self, ...builds(`duckdock-${target}`)].find(existsSync)
 }
+// What goes over ssh for a build, and the host's command that unpacks it from stdin: the fewest bytes the host can
+// unpack. A .zst as is where the host has zstd; else gzip (a .gz as is, the rest gzipped here).
+export async function payload(bin: string, zstd: boolean): Promise<{ bytes: Uint8Array<ArrayBuffer>; unpack: string }> {
+  const raw = await Bun.file(bin).bytes()
+  if (bin.endsWith('.gz')) return { bytes: raw, unpack: 'gunzip -c' }
+  if (bin.endsWith('.zst') && zstd) return { bytes: raw, unpack: 'zstd -dc' }
+  const plain = bin.endsWith('.zst') ? new Uint8Array(Bun.zstdDecompressSync(raw)) : raw
+  return { bytes: new Uint8Array(Bun.gzipSync(plain)), unpack: 'gunzip -c' }
+}
+// Whether the host can unpack zstd; asked only for a .zst.
+export const hasZstd = async (alias: string, bin: string) =>
+  bin.endsWith('.zst') && (await runFile([...ssh(), alias, 'command -v zstd'], { timeoutMs: 30_000 })).code === 0
 // Streamed over ssh (not scp) so DUCKDOCK_SSH covers every hop; `then` runs after it is in place.
-export const upload = (alias: string, bin: string, to: string, then = '') =>
-  run(
+export async function upload(alias: string, bin: string, to: string, then = '') {
+  const { bytes, unpack } = await payload(bin, await hasZstd(alias, bin))
+  return run(
     [
       ...ssh(),
       alias,
-      `mkdir -p $(dirname ${to}) && ${bin.endsWith('.gz') ? 'gunzip -c' : 'cat'} > ${to}.tmp.$$ && chmod +x ${to}.tmp.$$ && mv ${to}.tmp.$$ ${to}${then}`,
+      `mkdir -p $(dirname ${to}) && ${unpack} > ${to}.tmp.$$ && chmod +x ${to}.tmp.$$ && mv ${to}.tmp.$$ ${to}${then}`,
     ],
-    60_000 + Bun.file(bin).size / 50,
-    Bun.file(bin),
+    60_000 + bytes.length / 50,
+    new Blob([bytes]),
   ) // at least ~50 KB/s, plus a minute; $$: two clients at once don't share a tmp
+}
 
 async function run(argv: string[], timeoutMs: number, stdin?: Blob) {
   const { code, stdout, stderr } = await runFile(argv, { stdin, timeoutMs })
