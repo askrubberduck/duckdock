@@ -15,6 +15,7 @@ import {
   type HostInfo,
   isKind,
   type Method,
+  midTurn,
   type Notifications,
   ONCE,
   type Params,
@@ -276,15 +277,19 @@ export function createClient(
         } else if (m.method === 'event') emit({ type: 'event', host: name, event: m.params })
         else if (m.method === 'session') {
           const s = m.params
+          const was = quiet()
           const i = state.sessions.findIndex((x) => x.id === s.id)
           if (i < 0) state.sessions.push(s)
           else state.sessions[i] = s
           emit({ type: 'hosts' })
+          if (!was && quiet()) tryReplace(false)
         } else if (m.method === 'removed') {
           const { session } = m.params
           log?.(`${name}: removed ${session}`)
+          const was = quiet()
           state.sessions = state.sessions.filter((x) => x.id !== session)
           emit({ type: 'hosts' })
+          if (!was && quiet()) tryReplace(false)
         } else if (m.method === 'project') {
           const p = m.params
           const i = state.projects.findIndex((x) => x.id === p.id)
@@ -313,6 +318,7 @@ export function createClient(
           || m.method === 'post'
         ) {
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate) // TS does not correlate method and params here
+          if (m.method === 'scriptExit' && quiet()) tryReplace(false)
         } else if (m.method === 'ping') {
           void rpc('pong', m.params).catch(() => {})
         } else if (m.method === 'tracker.ask') {
@@ -453,14 +459,29 @@ export function createClient(
     // Stops hostd with host.shutdown, which rechecks busy itself (remote: deploys this build first), and lets
     // the reconnect start the new one.
     const replace = async (force: boolean) => {
+      const at = t
       if (name !== 'local') {
         if (!deployed) await deploy(name, notice, false)
         deployed = true
       }
+      // Reconnected during the upload (a restart, another client): that hostd is not the one this replace was for.
+      if (t !== at) throw new Error('reconnected meanwhile')
       await rpc('host.shutdown', { force })
       replaced = true
       delay = 0
       t?.close() // -> onClose -> reconnect
+    }
+    // An outdated hostd is replaced on connect unless busy, else once it turns quiet: a chat settles or its background
+    // work ends, a script exits. Its host.shutdown rechecks busy (scripts too) and refuses till then; say: notice that.
+    const quiet = () => state.sessions.every((s) => !midTurn(s.status) && !s.bg)
+    let replacing = false
+    const tryReplace = (say: boolean) => {
+      if (replacing || replaced || via || !state.connected || state.outdated !== 'hostd') return
+      if (name !== 'local' && !Bun.main.includes('$bunfs')) return // from source: dist would be pushed every launch
+      replacing = true
+      void replace(false)
+        .catch((e: Error) => void (say && notice(`${name}: hostd not replaced yet: ${e.message}`)))
+        .finally(() => (replacing = false))
     }
     let shutdown: Promise<{}> | null = null
     const restartHostd = async (force: boolean) => {
@@ -563,11 +584,8 @@ export function createClient(
         ups.forEach((f) => f())
         if (trackers) void syncTrackers()
         // After connecting: the host stays usable while a remote upload runs. A failed replace (busy meanwhile,
-        // deploy error) leaves it flagged; tried again on the next connect. Remotes only from a compiled client: one
-        // from source would push whatever dist holds, every launch.
-        if (v === 'restart' && !replaced && !via && (name === 'local' || Bun.main.includes('$bunfs'))) {
-          if (!busy()) void replace(false).catch((e: Error) => notice(`${name}: hostd not replaced yet: ${e.message}`))
-        }
+        // deploy error) leaves it flagged; tried again once it turns quiet, or on the next connect.
+        if (!busy() || (!info!.busy!.scripts && quiet())) tryReplace(true) // or a chat settled since host.info
       } catch (e) {
         stale = false // this connect is over: the next one starts on the new config anyway
         if (closed) return // onClose already scheduled the retry
