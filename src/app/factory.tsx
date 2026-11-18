@@ -37,6 +37,7 @@ import { feed } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
 import {
   GATE,
+  OFF_LINE,
   RUNNING,
   type FactoryItem,
   type FactoryKind,
@@ -60,7 +61,7 @@ import type { Client } from './modals.tsx'
 import { loadout } from './models.tsx'
 import { isRemote } from './tauri.ts'
 import { Menu, Popover, type Anchor, type MenuItems } from './ui/menu.tsx'
-import { Empty, IconButton } from './ui/ui.tsx'
+import { IconButton } from './ui/ui.tsx'
 
 export interface Enqueue {
   host: string
@@ -69,7 +70,7 @@ export interface Enqueue {
 } // host, project: "" when not settled
 export type Lists = Record<string, Result<'factory.list'>> // by host
 
-export type SetUp = (host: string, project: string) => void
+export type SetUp = (host: string, project?: string) => void // no project: the host's and the app's factory settings
 
 export type FactoryView = 'floor' | 'board'
 // What the sidebar shows of the Factory: the human's entries, the gate's, the first set-up project (its settings).
@@ -522,6 +523,8 @@ export function Factory({
   const gateN = every.reduce((n, p) => n + p.items.filter((i) => GATE.includes(i.state)).length, 0)
   const first = every.find((p) => p.config)
   const firstK = first ? `${first.host}/${first.id}` : ''
+  const none = up.length > 0 && up.every((h) => lists[h]) && !every.length,
+    unset = every.filter((p) => !p.config && p.items.some((i) => !OFF_LINE.includes(i.state)))
   useEffect(
     () =>
       void onCounts?.({ needs: yous.length, gate: gateN, ...(first && { first: { host: first.host, id: first.id } }) }),
@@ -793,70 +796,73 @@ export function Factory({
           {err}
         </div>
       )}
-      {shown.length > 0 && !first && (
-        // nothing set up: the git projects to set up
-        <div className="sec fac-setup">
-          <Empty>{t('factory.empty')}</Empty>
-          {state.hosts
-            .filter((h) => h.connected)
-            .flatMap((h) => h.projects.filter((p) => p.git).map((p) => ({ host: h.name, p })))
-            .map(({ host, p }) => (
-              <div
-                key={`${host}/${p.id}`}
-                className="wsb-h"
-              >
-                <b>{p.name}</b>
-                <span className="dim">{host}</span>
-                <span className="grow" />
-                {!isRemote && (
-                  <button
-                    className="sm"
-                    onClick={() => setUp(host, p.id)}
-                  >
-                    {t('factory.setUp')}
-                  </button>
-                )}
-              </div>
-            ))}
+      {unset.length > 0 && (
+        // items on the line, but hostd applies no factory settings for the project (an untrusted or broken file)
+        <div className="fac-empty">
+          <p>{t('factory.unset', { names: unset.map((p) => p.name).join(', ') })}</p>
+          {!isRemote && (
+            <button
+              className="sm"
+              onClick={() => setUp(unset[0]!.host, unset[0]!.id)}
+            >
+              {t('factory.settings')}
+            </button>
+          )}
         </div>
       )}
-      {fv === 'floor'
-        ? floor({
-            ui: floorUi,
-            setUi: setFloorUi,
-            toks,
-            projects: projects.map((p) => ({ p, pc: pc.get(p)! })),
-            open: setOpen,
-            menu,
-            openRelease: (p) => setRel(`${p.host}/${p.id}`),
-            stopped,
-            board: () => go('board'),
-            toast: toast.text,
-          })
-        : boardView({
-            ui: boardUi,
-            setUi: setBoardUi,
-            toks,
-            backlog,
-            rows: projects.map((p) => ({
-              p,
-              pc: pc.get(p)!,
-              you: yous.some((y) => y.k.startsWith(`${p.host}/${p.id}/`)),
-            })),
-            open: setOpen,
-            menu,
-            rank: (p, key, before) => act(client.call(p.host, 'factory.rank', { project: p.id, key, before })),
-            enqueue: (p, key, before) => enqueueAt(client, act, p, key, before),
-            backMenu: (b, at) =>
-              setCtx({
-                at,
-                items: chipMenu(
-                  { key: b.x.key, projects: fitting(projects, b.origin, b.x.key) },
-                  { put: (p) => enqueueAt(client, act, p, b.x.key, null) },
-                ),
-              }),
-            toast: toast.text,
-          })}
+      {none ? (
+        // hostd's lists are in: no project has the factory on, nor anything on a line
+        <div className="fac-empty">
+          <b>{t('factory.empty')}</b>
+          <p className="dim">{t('factory.emptyHow')}</p>
+          {!isRemote && (
+            <button
+              className="sm"
+              onClick={() => setUp(up[0]!)}
+            >
+              {t('factory.settings')}
+            </button>
+          )}
+        </div>
+      ) : fv === 'floor' ? (
+        floor({
+          ui: floorUi,
+          setUi: setFloorUi,
+          toks,
+          projects: projects.map((p) => ({ p, pc: pc.get(p)! })),
+          open: setOpen,
+          menu,
+          openRelease: (p) => setRel(`${p.host}/${p.id}`),
+          stopped,
+          board: () => go('board'),
+          toast: toast.text,
+        })
+      ) : (
+        boardView({
+          ui: boardUi,
+          setUi: setBoardUi,
+          toks,
+          backlog,
+          rows: projects.map((p) => ({
+            p,
+            pc: pc.get(p)!,
+            you: yous.some((y) => y.k.startsWith(`${p.host}/${p.id}/`)),
+          })),
+          open: setOpen,
+          menu,
+          rank: (p, key, before) => act(client.call(p.host, 'factory.rank', { project: p.id, key, before })),
+          enqueue: (p, key, before) => enqueueAt(client, act, p, key, before),
+          backMenu: (b, at) =>
+            setCtx({
+              at,
+              items: chipMenu(
+                { key: b.x.key, projects: fitting(projects, b.origin, b.x.key) },
+                { put: (p) => enqueueAt(client, act, p, b.x.key, null) },
+              ),
+            }),
+          toast: toast.text,
+        })
+      )}
       {cur
         && ticketCard({
           client,
@@ -910,7 +916,7 @@ export function Factory({
           title: `${t('factory.met.title')} · ${proj ? (projects[0]?.name ?? '') : t('factory.projects.all')}`,
           pc: proj && projects[0] ? pc.get(projects[0]) : undefined,
           checks: Object.fromEntries(shown.map(([h, r]) => [h, r.items.find((i) => i.state === 'claimed')?.key])),
-          settings: settingsOf && !isRemote ? () => setUp(settingsOf.host, settingsOf.id) : undefined,
+          settings: isRemote ? undefined : () => (settingsOf ? setUp(settingsOf.host, settingsOf.id) : setUp(up[0]!)),
           close: () => setMet(false),
         })}
       {ctx && (

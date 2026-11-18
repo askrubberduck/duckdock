@@ -26,7 +26,7 @@ export async function mount(
   o: {
     fv?: FactoryView
     pre?: Enqueue
-    setUp?: (h: string, p: string) => void
+    setUp?: (h: string, p?: string) => void
     openTicket?: (key: string) => void
     onCounts?: (n: FactoryCounts) => void
     extra?: (v: V) => ReactNode
