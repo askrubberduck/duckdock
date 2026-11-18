@@ -690,6 +690,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.menuKeys': 'ввод — фильтр  ↑↓ выбор  enter выполнить  esc назад',
   'tui.confirm': 'подтверждение',
   'tui.confirmKeys': 'y да  n/esc нет',
+  'tui.dockSaveKeys': 'y всё равно сохранить  n/esc назад',
   'tui.renameWs': 'Название воркспейса {name}',
   'tui.renameChat': 'Название чата {id}',
   'tui.renameProject': 'Название проекта {name}',

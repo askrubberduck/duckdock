@@ -1,4 +1,4 @@
-import type { Take } from '../../client/dock-take.ts'
+import { saveAsk, type Take } from '../../client/dock-take.ts'
 import {
   asConfig,
   configPatch,
@@ -119,15 +119,33 @@ export function factorySettingsItems(
   const bad = !!dockNote && 'error' in dockNote
   const repo = project && repoKey && repoOn && !bad ? repoKey : undefined // unparseable: the local column
   const reload = () => load(project, app, repoOn)
+  // A save into dock.json while its takes are offered: asked first (saveAsk), y saves and back to this menu, else back.
+  const q = dockNote && 'takes' in dockNote ? saveAsk(dockNote.missing, dockNote.takes) : undefined
+  const toDock = (patch: unknown): Promise<unknown> => {
+    if (!q) return dock(patch)
+    setPop((m) => {
+      let up = m
+      while (up && !(up.k === 'menu' && up.kind === 'facSettings')) up = up.up ?? null
+      return {
+        k: 'choose',
+        at: clock(),
+        text: t(...q),
+        hint: t('tui.dockSaveKeys'),
+        opts: { y: () => dock(patch).then(reload) },
+        up: up ?? undefined,
+      }
+    })
+    return Promise.resolve()
+  }
   // A write to the host's layer (All hosts: the app layer), or this project's local one (its repository's); then the
   // view again.
   const put = (patch: unknown, onHost: boolean) =>
     (onHost
       ? app
-        ? dock(patch)
+        ? toDock(patch)
         : call(host, 'settings.setHost', { patch })
       : repo
-        ? dock({ repos: { [repo]: patch } })
+        ? toDock({ repos: { [repo]: patch } })
         : call(host, 'settings.setLocal', { project: project!, patch })
     ).then(reload)
   // a repo layer's own value the copy's effective one does not come from: held (the whole layer), else not applied here
