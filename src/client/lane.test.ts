@@ -14,7 +14,8 @@ import {
   type FactoryState,
   type FactoryWhy,
 } from '../protocol.ts'
-import { factoryItem, item as pageItem, log, logRow, tk, view } from './lane-fixture.ts'
+import { fmtText } from './fmt.ts'
+import { decision, factoryItem, item as pageItem, log, logRow, tk, unsureClass, view } from './lane-fixture.ts'
 import {
   acceptable,
   roundLine,
@@ -69,7 +70,21 @@ test("a host's Factory counts: Needs you (lost admission, lesson, pending decisi
     decisions: [{ pending: true }, { pending: false }],
     admission: { p: { lost: true }, q: { lost: false } },
   } as never
-  expect(factoryCounts(r)).toEqual({ needs: 4, gate: 2 })
+  expect(factoryCounts(r)).toEqual({ needs: 5, gate: 2 }) // G1, proposed, waits for the human's go
+})
+
+test("DD-165: a proposal decide was unsure of, no product asked, is the human's go: counted, YOU on its card", () => {
+  const p = asProjectId('p1'),
+    g = factoryItem(p, 'DD-1', 'proposed', now),
+    asked = decision({ outcome: 'asked' }) // the product took the matter: its, not the human's
+  const counts = (decisions: FactoryDecision[]) => factoryCounts({ items: [g], decisions } as never).needs
+  expect([counts([unsureClass()]), counts([unsureClass(), asked]), counts([])]).toEqual([1, 0, 1])
+  // not ready: its author's, not counted
+  expect(factoryCounts({ items: [{ ...g, notReady: true }], decisions: [] } as never).needs).toBe(0)
+  // the card names the same party: the human's go, the product while it decides
+  const card = (decisions: FactoryDecision[]) => fmtText(g, { now, decisions }).replace(/ +/g, ' ')
+  expect(card([unsureClass()])).toMatch(/^GATE YOU put on line\?/)
+  expect(card([unsureClass(), asked])).toMatch(/^GATE WAIT product gate/)
 })
 
 test('a spark: a block a value, lowest to highest; all equal the lowest; null a blank', () => {
@@ -686,7 +701,7 @@ test("stagesOf: the run's decide answers in question order, the latest a questio
   expect(stagesOf([], i)).toEqual({ fast: [], product: undefined })
 })
 
-test('decidingOf: who decides a matter now: you, the product, the watch, decide; none once settled', () => {
+test("decidingOf: who decides a matter now: you, the product, the watch; none on decide's answers alone or once settled", () => {
   const d = (o: Partial<FactoryDecision>): FactoryDecision => ({
     id: 1,
     project: asProjectId('p'),
@@ -717,7 +732,7 @@ test('decidingOf: who decides a matter now: you, the product, the watch, decide;
       { fast: [q('applied')], product: undefined },
       { fast: [], product: d({}) },
     ].map(decidingOf),
-  ).toEqual(['you', 'product', 'product', 'watch', 'decide', null])
+  ).toEqual(['you', 'product', null, 'watch', null, null])
 })
 
 test("a direct enqueue of a key on another host's line warns which host", () => {

@@ -106,14 +106,19 @@ export const titleOf = (i: FactoryItem) => {
 
 // Waits for the human: what needOf says it owes (an answered question no more), a To PR under way or not.
 export const needsHuman = (i: FactoryItem) => !!needOf({ ...i, busy: undefined })
-// A host's Factory counts, as its screen lists them: Needs you (lost admissions, proposed lessons, pending decisions,
-// items waiting) and the Gate; the sidebar's while the screen is closed.
+// Waits at the gate for the human's go: proposed, ready (not its author's to fix), and no product or watch deciding it.
+// Decide's answers alone, sure or not, leave the go to the human; a product decision pending the human counts as
+// itself (factoryCounts' pending decisions).
+export const awaitsGo = (i: FactoryItem, ds: readonly FactoryDecision[]) =>
+  i.state === 'proposed' && !i.notReady && !decidingOf(stagesOf(ds, i))
+// A host's Factory counts: Needs you (lost admissions, proposed lessons, pending decisions, items waiting, the gate's
+// go included) and the Gate; the sidebar's, the Factory screen open or closed.
 export const factoryCounts = (r: Result<'factory.list'>) => ({
   needs:
     Object.values(r.admission ?? {}).filter((a) => a.lost).length
     + (r.lessons ?? []).length
     + (r.decisions ?? []).filter((d) => d.pending).length
-    + r.items.filter(needsHuman).length,
+    + r.items.filter((i) => needsHuman(i) || awaitsGo(i, r.decisions ?? [])).length,
   gate: r.items.filter((i) => GATE.includes(i.state)).length,
 })
 
@@ -779,19 +784,12 @@ export function stagesOf(ds: readonly FactoryDecision[], i: Pick<FactoryItem, 'p
     .sort((a, b) => DECIDE_QUESTIONS.indexOf(a.question) - DECIDE_QUESTIONS.indexOf(b.question))
   return { fast, product: mine.find((d) => !d.question) }
 }
-// Who decides a matter now (stagesOf): you (pending the human), the product (asked of it, or a decide answer unsure
-// with no decision of its yet), the watch (on the product's decision), decide (its answers alone); null: no one.
-export const decidingOf = (s: ReturnType<typeof stagesOf>): 'you' | 'product' | 'watch' | 'decide' | null => {
+// Who decides a matter now (stagesOf): you (the product's decision pending the human), the product (asked of it), the
+// watch (on the product's decision); null: no one of them. Decide's answers are in by the time they show: an unsure one
+// asks the product in the same step (a product decision), else the matter is the human's, as the item's need says.
+export const decidingOf = (s: ReturnType<typeof stagesOf>): 'you' | 'product' | 'watch' | null => {
   const d = s.product
-  return d?.pending
-    ? 'you'
-    : d?.outcome === 'asked' || (!d && s.fast.some((x) => x.outcome === 'unsure'))
-      ? 'product'
-      : d?.outcome === 'watching'
-        ? 'watch'
-        : !d && s.fast.length
-          ? 'decide'
-          : null
+  return d?.pending ? 'you' : d?.outcome === 'asked' ? 'product' : d?.outcome === 'watching' ? 'watch' : null
 }
 // A decide answer as its rung says it: a yes/no/none is its bar alone, a choice (class, route) its word.
 export const answerWord = (v: string | null) => (v && !['yes', 'no', 'none'].includes(v) ? v : '')

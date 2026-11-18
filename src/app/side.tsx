@@ -767,7 +767,7 @@ export function Sidebar({
               <span className="name">
                 <b>{t('factory.title')}</b>
               </span>
-              {!factory.on && factory.n.needs > 0 && (
+              {factory.n.needs > 0 && (
                 <span className="need-n">
                   <span className="badge solid">{factory.n.needs}</span>
                 </span>
