@@ -176,6 +176,15 @@ export function createHub(cx: Deps) {
     if (!c || c.state === 'free' || (c.state === 'moving' && !placing))
       setClaim(hubName, { origin, key, state: 'held', host: member })
   }
+  // hub-line's drop: the member's own held claim, gone
+  const drop = (member: string, hubName: string, origin: string, key: string) => {
+    const c = claimOf(hubName, origin, key)
+    if (c?.state === 'held' && c.host === member)
+      claims.set(
+        hubName,
+        claimsOf(hubName).filter((x) => x !== c),
+      )
+  }
   const decided = (hub: string, origin: string) => {
     if (!activeOf(hub).has(origin)) throw new HostError('hub', `${origin} is not active in epoch ${epochOf(hub)} yet`)
   }
@@ -245,5 +254,5 @@ export function createHub(cx: Deps) {
       }
     },
   } satisfies Partial<Handlers>
-  return { api, tick, ask }
+  return { api, tick, ask, drop }
 }

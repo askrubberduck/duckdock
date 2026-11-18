@@ -413,7 +413,8 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
       answers.clear()
     },
     // A member's hub.ask (protocol.ts), answered in one transaction (claimFor): granted (none or free: held by it now),
-    // or refused (kind claimed with the holder; kind hub out of the epoch or before its origin is active).
+    // or refused (kind claimed with the holder; kind hub out of the epoch or before its origin is active). A drop: its
+    // held claim gone (no row: placed nowhere; its intake frees it again).
     ask(host: string, p: Notifications['hub.ask']): Params<'hub.answer'> {
       const had = answers.get(p.id)
       if (had) return had
@@ -421,6 +422,13 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
       const no = (error: string): Params<'hub.answer'> => ({ id: p.id, epoch: e, error, kind: 'hub' })
       const a = raw.transaction((): Params<'hub.answer'> => {
         if (!e || p.epoch !== e) return no(`the hub's epoch is ${e}, not ${p.epoch}`)
+        if (p.op === 'drop') {
+          // only host's own held claim (no item made): one moving or another's stays as it is
+          const c = claimOf(p.origin, p.key)
+          if (c?.state === 'held' && c.host === host)
+            raw.query('DELETE FROM hub_claims WHERE origin = ? AND key = ?').run(p.origin, p.key)
+          return { id: p.id, epoch: e }
+        }
         if (!active().has(p.origin)) return no(`${p.origin} is not active in epoch ${e} yet`)
         const c = claimOf(p.origin, p.key),
           f = c && claimed(c, host)

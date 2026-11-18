@@ -12,6 +12,7 @@ import {
 } from '../protocol.ts'
 
 type Ask = {
+  op: Notifications['hub.ask']['op']
   origin: string
   key: string
   epoch: number
@@ -34,8 +35,7 @@ export function createHubMember<S>(o: {
       if (a.epoch !== keep) (asks.delete(id), clearTimeout(a.timer), a.rej(new HostError('hub', why)))
   }
   const send = (id: string, a: Ask) =>
-    sock
-    && o.send(sock, { id, op: 'claim', origin: a.origin, key: a.key, epoch: a.epoch, ...(a.rid && { rid: a.rid }) })
+    sock && o.send(sock, { id, op: a.op, origin: a.origin, key: a.key, epoch: a.epoch, ...(a.rid && { rid: a.rid }) })
   // A call that only the joined hub makes: its connection, its name if given, its epoch.
   const check = (p: { hub?: string; epoch?: number }, s: S) => {
     const h = cur()
@@ -44,6 +44,29 @@ export function createHubMember<S>(o: {
         'hub',
         `this host's hub is ${h.name ?? 'none'} in epoch ${h.epoch}, not ${p.hub ?? 'this connection'} in epoch ${p.epoch ?? 'none'}: refused`,
       )
+  }
+  const ask = (op: Ask['op'], origin: string, key: string, rid?: string) => {
+    const h = cur()
+    if (!sock)
+      return Promise.reject(new HostError('hub', `this host's hub ${h.name} is not connected: ${key} waits for it`))
+    const id = crypto.randomUUID()
+    return new Promise<number>((res, rej) => {
+      const a: Ask = {
+        op,
+        origin,
+        key,
+        epoch: h.epoch,
+        rid,
+        res,
+        rej,
+        timer: setTimeout(() => {
+          asks.delete(id)
+          rej(new HostError('hub', `this host's hub ${h.name} did not answer for ${key}`))
+        }, HUB_ASK_MS),
+      }
+      asks.set(id, a)
+      send(id, a)
+    })
   }
   return {
     check,
@@ -86,29 +109,12 @@ export function createHubMember<S>(o: {
     closed: (s: S) => void (s === sock && (sock = null)), // its asks wait for a rejoin, HUB_ASK_MS at most
     // The hub's claim on key before a put: its epoch, to check again just before the put; null: no hub, no claim.
     // rid: the hub's factory.enqueue's whose put it is (none: this host's own).
-    claim(origin: string, key: string, rid?: string): Promise<number> | null {
-      const h = cur()
-      if (!h.name) return null
-      if (!sock)
-        return Promise.reject(new HostError('hub', `this host's hub ${h.name} is not connected: ${key} waits for it`))
-      const id = crypto.randomUUID()
-      return new Promise<number>((res, rej) => {
-        const a: Ask = {
-          origin,
-          key,
-          epoch: h.epoch,
-          rid,
-          res,
-          rej,
-          timer: setTimeout(() => {
-            asks.delete(id)
-            rej(new HostError('hub', `this host's hub ${h.name} did not answer for ${key}`))
-          }, HUB_ASK_MS),
-        }
-        asks.set(id, a)
-        send(id, a)
-      })
-    },
+    claim: (origin: string, key: string, rid?: string): Promise<number> | null =>
+      cur().name ? ask('claim', origin, key, rid) : null,
+    // A claim of epoch whose put failed, no item made: the hub frees it (dropped). Another epoch: built from the
+    // rooms, it has none.
+    drop: (origin: string, key: string, epoch: number) =>
+      cur().name && cur().epoch === epoch ? ask('drop', origin, key) : Promise.resolve(epoch),
   }
 }
 export type HubMember = ReturnType<typeof createHubMember>

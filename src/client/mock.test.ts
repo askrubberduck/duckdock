@@ -193,6 +193,25 @@ test("the mock's hub places a ticket on one member and moves a queued one, as ho
   expect((await item('local'))?.state).toBe('queued')
 })
 
+// hostd's drop: a member's put refused after its claim (no item made) frees the key for another member.
+test("the mock's member drops its claim when its put is refused: another member's enqueue goes on", async () => {
+  const c = createMockClient(),
+    t = mockTickets()
+  await c.call('server-1', 'settings.setLocal', { project: asProjectId('p5'), patch: { factory: { wip: 3 } } })
+  await c.call('local', 'hub.set', { members: [m('local'), m('server-1')], epoch: 1 })
+  await t.edit('API-88', { body: 'No kind line.' }) // readOf refuses it, after the claim
+  try {
+    const no = await c
+      .call('local', 'factory.enqueue', { project: asProjectId('p1'), key: 'API-88' })
+      .catch((x: unknown) => x)
+    expect([no instanceof Error, isKind(no, 'claimed')]).toEqual([true, false])
+  } finally {
+    await t.edit('API-88', { body: undefined })
+  }
+  const r = await c.call('server-1', 'factory.enqueue', { project: asProjectId('p5'), key: 'API-88' })
+  expect(r.items[0]).toMatchObject({ key: 'API-88' })
+})
+
 // Its tick, as hostd's: a member's intake ticket taken in and placed; a free claim (its member halted) placed once it
 // can be.
 test("the mock's hub tick places the members' intake and its free claims", async () => {

@@ -100,7 +100,7 @@ export type Deps = {
   listOf: (project: ProjectId) => Promise<TicketList | null>
   writeOf: (project: ProjectId, op: FactoryWriteOp, args: TrackerArgs) => Promise<unknown>
   probe: (agent: AgentKind, project: ProjectId) => Promise<Omit<AgentUsage, 'fetchedAt'>>
-  member: Pick<HubMember, 'claim' | 'epoch' | 'hubbed'> // this host's hub (hub-member.ts): a tracker key's claim before its put
+  member: Pick<HubMember, 'claim' | 'drop' | 'epoch' | 'hubbed'> // this host's hub (hub-member.ts): a tracker key's claim before its put
   down: boolean // hostd stopping: the db closes under work in flight
   // The item as stored, its one write (set) and its one state change (move), the log, and what every module reads.
   get(project: ProjectId, key: string): ItemRow | null

@@ -565,18 +565,41 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     }
     return toLine(r, because('by', { by: 'the human' }), { by: 'the human' })
   }
-  // This host's hub's claim on a tracker key before its put (hub-member.ts): its epoch, which the put checks again with no
-  // await between (held), so a hub moved meanwhile refuses it; null: no hub (or no origin), no claim. The origin: the
-  // approved one (settings.approvedOrigin), a tracker scope as the line's own calls'.
-  const claim = async (project: ProjectId, key: string, rid?: string) => {
+  // A tracker key's put under this host's hub's claim (hub-member.ts): f gets the fence its put calls with no await
+  // between, which refuses it once the hub moved (another epoch) or, claimed with no hub, once one joined (its room
+  // may lack the key). f done and the key on no line here (a read failed, an epic, a refusal), the claim is dropped,
+  // unless another put of it is under way. The origin: the approved one (settings.approvedOrigin), a tracker scope
+  // as the line's own calls'. ponytail: a drop lost (the hub cut off) holds the key till the next epoch; check held
+  // claims against the rooms if that bites.
+  const claiming = new Map<string, number>()
+  async function claimed<T>(
+    project: ProjectId,
+    key: string,
+    rid: string | undefined,
+    f: (fence: () => void) => Promise<T> | T,
+  ): Promise<T> {
     const proj = db.project(project),
       o = proj?.git && !FP.test(key) ? settings.approvedOrigin(proj) : null,
       origin = o && originKey(o)
-    return origin ? cx.member.claim(origin, key, rid) : null
-  }
-  const held = (key: string, epoch: number | null) => {
-    if (epoch !== null && cx.member.epoch() !== epoch)
-      throw new HostError('hub', `this host's hub moved to epoch ${cx.member.epoch()} meanwhile: ${key} is refused`)
+    if (!origin) return f(() => {})
+    const n = `${project}\n${key}`
+    claiming.set(n, (claiming.get(n) ?? 0) + 1) // before the ask: a drop never frees a claim a put still awaits
+    let e: number | null | undefined
+    try {
+      e = await cx.member.claim(origin, key, rid)
+      const at = e
+      return await f(() => {
+        if (at === null ? cx.member.hubbed() : cx.member.epoch() !== at)
+          throw new HostError('hub', `this host's hub moved to epoch ${cx.member.epoch()} meanwhile: ${key} is refused`)
+      })
+    } finally {
+      const left = claiming.get(n)! - 1,
+        r = get(project, key)
+      if (left) claiming.set(n, left)
+      else claiming.delete(n)
+      if (!left && typeof e === 'number' && !(r && !OFF_LINE.includes(r.state)))
+        void cx.member.drop(origin, key, e).catch(() => {})
+    }
   }
   const readTicket = async (project: ProjectId, k: string) =>
     (await ticketOf(project, k))
@@ -600,11 +623,12 @@ export function createGate(cx: Deps, mods: () => Ctx) {
     for (const x of open) {
       const k = x.key.toUpperCase()
       try {
-        const e = await claim(project, k),
-          c = await readTicket(project, k)
-        if (c.children?.length) throw new Error(`${k} is an epic itself: enqueue it on its own`)
-        held(k, e)
-        items.push(put(project, k, c, p, pick))
+        await claimed(project, k, undefined, async (fence) => {
+          const c = await readTicket(project, k)
+          if (c.children?.length) throw new Error(`${k} is an epic itself: enqueue it on its own`)
+          fence()
+          items.push(put(project, k, c, p, pick))
+        })
       } catch (e) {
         skipped.push({ key: k, reason: (e as Error)?.message ?? String(e) })
       }
@@ -948,11 +972,12 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         const queue = () => queueOf(store.queuedRanks(proj.id), (x) => x.created_at)
         // before: a queued key of this project, checked first (nothing enqueued on a wrong one)
         if (before && !queue().some((x) => x.key === before)) throw new Error(`${before} is not queued in this project`)
-        const e = await claim(proj.id, key, p.hub !== undefined ? p.rid : undefined),
-          v = await readTicket(proj.id, key)
-        const out = v.children?.length
-          ? await split(proj.id, v, p, pick)
-          : (held(key, e), { items: [put(proj.id, key, v, p, pick)], skipped: [] })
+        const out = await claimed(proj.id, key, p.hub !== undefined ? p.rid : undefined, async (fence) => {
+          const v = await readTicket(proj.id, key)
+          return v.children?.length
+            ? split(proj.id, v, p, pick)
+            : (fence(), { items: [put(proj.id, key, v, p, pick)], skipped: [] })
+        })
         if (before === undefined) return out
         // each one that went to the queue, in order, before it, or last (one transaction a move, as factory.rank's);
         // before checked again here, no await between (read and split awaited): gone from the queue, last, said so.
@@ -1184,17 +1209,18 @@ export function createGate(cx: Deps, mods: () => Ctx) {
         if (!proj.git) throw new Error(`factory_enqueue: project ${proj.name} is not a git repo`)
         if (!config(project))
           throw new Error(`factory_enqueue: project ${proj.name} has no factory settings ([factory] in its settings)`)
-        const key = p.key.toUpperCase(),
-          e = await claim(project, key),
-          v = await ticketOf(project, key)
-        if (!v) throw new Error(`factory_enqueue: ${key} is no ticket of this repo's tracker`)
-        if (v.children?.length) throw new Error(`factory_enqueue: ${key} is an epic: the human enqueues it`)
-        const old = get(project, key)
-        if (old)
-          throw new Error(`factory_enqueue: ${key} has been on the line (${old.state}); the human enqueues it again`)
-        held(key, e)
-        const r = atGate(project, key, v, 1, 'chat', `chat ${s.title}`, `from chat ${s.title}`)
-        if (!regate(r, v)) autopass(r)
+        const key = p.key.toUpperCase()
+        await claimed(project, key, undefined, async (fence) => {
+          const v = await ticketOf(project, key)
+          if (!v) throw new Error(`factory_enqueue: ${key} is no ticket of this repo's tracker`)
+          if (v.children?.length) throw new Error(`factory_enqueue: ${key} is an epic: the human enqueues it`)
+          const old = get(project, key)
+          if (old)
+            throw new Error(`factory_enqueue: ${key} has been on the line (${old.state}); the human enqueues it again`)
+          fence()
+          const r = atGate(project, key, v, 1, 'chat', `chat ${s.title}`, `from chat ${s.title}`)
+          if (!regate(r, v)) autopass(r)
+        })
         const now = must(project, key)
         return {
           key,
