@@ -147,6 +147,7 @@ export function createSessions(
   usage: (agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) => void = () => {},
   mcp?: Mcp,
   done: (rid: string, r: unknown) => void = () => {},
+  held = false, // host.shutdown's hold: no resend, no board wake at this start
 ) {
   const deps = {
     db,
@@ -211,8 +212,7 @@ export function createSessions(
     for (const e of db.openShells(s.id))
       cx.append(s.id, { type: 'shell_end', id: e.id, output: 'hostd restarted', exitCode: null })
   }
-  redrive()
-  boardRedrive()
+  if (!held) (redrive(), boardRedrive())
   for (const w of db.workspaces()) if (!w.archivedAt) cx.queueDiff(w.id) // its branch too: a renameBranch cut between git and the db
   const life = lifetime()
   sweep(life)

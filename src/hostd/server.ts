@@ -534,6 +534,8 @@ export async function startServer(
   })
   // Live rows a hostd stopped before their account resolved: the host's account now.
   void settlePending(db.raw, hostAccount)
+  // host.shutdown's hold: this start, once, starts no chat by itself and halts the factory lines.
+  const held = !!db.settings('hold').on
   const sessions = createSessions(
     db,
     home,
@@ -546,6 +548,7 @@ export async function startServer(
     (agent, e) => liveUsage(agent, e),
     { ...trackers, servers: relay.specs },
     once.done,
+    held,
   )
   remote = createRemote(db, { ...sessions, configure: (p) => sessions.configure(p, checkModel) })
   remote.resume()
@@ -572,7 +575,9 @@ export async function startServer(
       }))
     },
     member,
+    held,
   )
+  if (held) db.deleteSettings('hold') // taken once both started held: a start that throws before keeps it
   // A workspace's view: in its dir, stage manual; port its last.
   const wsView = (id: WorkspaceId) => {
     const w = db.workspace(id),
@@ -964,7 +969,15 @@ export async function startServer(
         throw new Error(
           `hostd is busy: ${b.sessions} chats working or with background tasks, ${b.scripts} running scripts`,
         )
-      setTimeout(() => void server.stop().then(onShutdown)) // after the reply is written
+      if (p.hold) db.setSettings('hold', { on: true })
+      // after the reply is written. A stop that fails leaves this hostd running: no hold for a later start.
+      setTimeout(
+        () =>
+          void server.stop().then(onShutdown, (e: Error) => {
+            if (p.hold) db.deleteSettings('hold')
+            console.error(`duckdock hostd: shutdown: ${e.message}`)
+          }),
+      )
       return {}
     },
     'project.add': sessions.projectAdd,

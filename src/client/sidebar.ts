@@ -85,9 +85,13 @@ export function urgentChat(host: string, ss: Session[], mark = chatMark, at = la
 // The host's asking or failed chats, asking first (needsYou's order): the switcher's counts; the first is the one to open.
 export const waitingOf = (h: HostState, mark = chatMark, at = lastActive) => needsYou([h], null, mark, at)
 
-// The current host: the open workspace's (however it was opened, a restore too), else the pref's while configured, else local.
+// The current host: the open workspace's (however it was opened, a restore too), else the pref's while configured, else local, else
+// (local off) the first.
 export const currentHost = (hosts: HostState[], open: string | undefined, pref: string | undefined) =>
-  hosts.find((h) => h.name === open) ?? hosts.find((h) => h.name === pref) ?? hosts.find((h) => h.name === 'local')
+  hosts.find((h) => h.name === open)
+  ?? hosts.find((h) => h.name === pref)
+  ?? hosts.find((h) => h.name === 'local')
+  ?? hosts[0]
 
 // Switching to h opens its first waiting chat (an asking one first), else its last workspace, else its first, else nothing.
 export function landing(h: HostState, last: string | undefined, mark = chatMark, at = lastActive) {

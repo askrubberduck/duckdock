@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
-import { connectHostd } from '../hostd/bridge.ts'
+import { connectHostd, shutdownHeld } from '../hostd/bridge.ts'
 import { exitOf, runFile } from '../hostd/proc.ts'
 import { redact } from '../hostd/redact.ts'
 import { lifetime } from '../lifetime.ts'
@@ -30,6 +30,7 @@ import { createTickets, runOp, trackerSecrets, type Trackers } from '../tickets.
 import { deploy, ssh } from './deploy.ts'
 import { interactiveLogin, loginLog } from './hostlogin.ts'
 import { blocks, remoteBin } from './hosts.ts'
+import { readOff } from './prefs.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
@@ -64,7 +65,14 @@ async function open(
   via?: Via,
 ): Promise<Transport> {
   if (host === 'local') {
+    // Off (prefs.ts setHostOn): no client starts it. One that started it meanwhile stops it held, as the off did.
+    if (readOff().includes('local')) throw new Error('local is off')
     const s = await connectHostd()
+    if (readOff().includes('local')) {
+      s.destroy()
+      await shutdownHeld()
+      throw new Error('local is off')
+    }
     s.setEncoding('utf8')
     s.on('data', onData)
     s.on('close', () => onClose()) // not its hadError flag as a reason

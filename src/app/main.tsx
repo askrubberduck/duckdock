@@ -65,7 +65,7 @@ import {
   type DialogsModel,
 } from './menus/overlays.tsx'
 import { type Client, homes, type Overlay, type PlanPick, type Row } from './modals.tsx'
-import { lab, peekStatus, type Slot, syncLoadout } from './models.tsx'
+import { lab, offHosts, peekStatus, type Slot, syncLoadout } from './models.tsx'
 import { ok } from './notices.ts'
 import { remoteBoot, stillPairs } from './pair.tsx'
 import type { PanelTab } from './panel.tsx'
@@ -452,7 +452,9 @@ function App({ client }: { client: Client }) {
   const hostNames = state.hosts.filter((h) => h.connected).map((h) => h.name)
   const curH = currentHost(state.hosts, wsRow?.host.name, prefs().host),
     curHost = curH?.name ?? 'local'
-  const addProject: AddProject = (host = curHost, q = '~/') => setOverlay({ k: 'project', host, q })
+  // No host on: Settings, whose Hosts list turns one on.
+  const addProject: AddProject = (host = curH?.name, q = '~/') =>
+    host ? setOverlay({ k: 'project', host, q }) : settings()
   const newChat = () => (wsRow ? (setCompose(true), toChat()) : addProject())
   const addHost = () => setOverlay({ k: 'host' })
 
@@ -619,8 +621,9 @@ function App({ client }: { client: Client }) {
   const wsTabs = tabs.filter((t) => (t.ws ? t.ws === wsKey : !t.k || chatKeys.has(t.k)))
   const activeTab = wsTabs.find((t) => view === `t${t.id}`)
   const noProjects = state.hosts.every((h) => !h.projects.length)
-  const connecting = !curH || (!curH.connected && !curH.error && !curH.projects.length) // nothing to list until it answers
-  const localSt = noProjects ? peekStatus('local') : null // first launch: say when no agent is installed
+  const noHosts = !state.hosts.length && offHosts().length > 0 // "local" is one unless off: every host off
+  const connecting = !noHosts && (!curH || (!curH.connected && !curH.error && !curH.projects.length)) // nothing to list until it answers
+  const localSt = noProjects && state.hosts.some((h) => h.name === 'local') ? peekStatus('local') : null // first launch: say when no agent is installed
   const behind = overlay?.k === 'settings' // full screen: what it covers takes no focus, keys or clicks
   const sendWarn = agentMissing({ wsRow, bang, sendAgent, missing }, { settings, install })
   // What both composers share; why: a refused Send's reason under it (a missing agent has the banner above).
@@ -885,6 +888,7 @@ function App({ client }: { client: Client }) {
     waiting,
     curHost,
     noProjects,
+    noHosts,
     connecting,
     localSt,
     composerEl,

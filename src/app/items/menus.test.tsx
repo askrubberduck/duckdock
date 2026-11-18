@@ -10,6 +10,7 @@ import { projectsOf } from '../factory-parts.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
 import { chipMenu, lineMenu, type LineMenuActions } from './factory.ts'
+import { hostMenu, type HostActions } from './host.tsx'
 import { sidebarMenus, type SidebarMenuDeps } from './sidebar.tsx'
 
 const labels = (items: MenuItems) => items.map((x) => x?.label ?? null)
@@ -174,4 +175,28 @@ test("a backlog chip's menu: last in the queue of each project of its tracker", 
   expect(labels(items)).toEqual(ps.map((p) => t('factory.pool.putIn', { project: p.name })))
   items[0]!.act!()
   expect(put).toEqual([ps[0]!.id])
+})
+
+test("a host's menu disables it: this Mac after a confirm, a remote host at once; Remove only for a remote", () => {
+  const did: unknown[][] = []
+  const acts = {
+    client: { enableHost: async (n: string, on: boolean) => void did.push(['enableHost', n, on]) },
+    setOverlay: (o: { k: string; text?: string }) => void did.push(['setOverlay', o.k, o.text]),
+    addProject: () => {},
+    settings: () => {},
+    login: () => {},
+  } as unknown as HostActions
+  const at = (name: string) => ({ ...h, name, connected: true, outdated: undefined })
+  const local = hostMenu(at('local'), acts),
+    box = hostMenu(at('box'), acts)
+  expect([labels(local).includes(t('side.removeHost')), labels(box).includes(t('side.removeHost'))]).toEqual([
+    false,
+    true,
+  ])
+  press(local, t('side.disableLocal'))
+  press(box, t('side.disableHost'))
+  expect(did).toEqual([
+    ['setOverlay', 'confirm', t('confirm.disableLocal')],
+    ['enableHost', 'box', false],
+  ])
 })

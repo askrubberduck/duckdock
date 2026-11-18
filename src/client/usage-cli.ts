@@ -27,7 +27,7 @@ export async function main(argv: string[]) {
   const from = a.from ? day(a.from, '--from') : new Date(start).setDate(start.getDate() - 30)
   const to = a.to ? day(a.to, '--to', 1) : new Date(start).setDate(start.getDate() + 1) // the last day included, as in the app
 
-  const names = ['local', ...(await import('./hosts.ts')).readHosts()].filter((h) => !a.host || h === a.host)
+  const names = (await import('./prefs.ts')).hostNames().filter((h) => !a.host || h === a.host)
   const c = (await import('./conn.ts')).createClient(names)
   const until = Date.now() + 15_000
   while (Date.now() < until && !c.hosts().every((h) => h.connected)) await Bun.sleep(100)

@@ -109,6 +109,7 @@ export const ru: Record<keyof typeof en, string> = {
 
   'confirm.removeChat': 'Удалить чат {id} ({title})?',
   'confirm.removeHost': 'Удалить хост {name}?',
+  'confirm.disableLocal': 'Отключить этот Mac? Чаты на этом Mac остановятся.',
   'confirm.removeProject': 'Удалить проект {name}?',
   'confirm.removeSecret': 'Удалить секрет {name}? Ссылки на него останутся без значения.',
   'confirm.removeProjectWs':
@@ -140,6 +141,8 @@ export const ru: Record<keyof typeof en, string> = {
   'side.needsYou': 'Ждут вас',
   'side.addProjectTip': 'Добавить проект',
   'side.removeHost': 'Удалить хост',
+  'side.disableHost': 'Отключить хост',
+  'side.disableLocal': 'Отключить этот Mac',
   'side.removeProject': 'Удалить проект',
   'side.removeWs': 'Удалить воркспейс',
   'side.setupFailedTip': 'setup: {state} — см. вкладку Setup в доке',
@@ -435,6 +438,8 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.addVar': 'Добавить переменную',
 
   'settings.hosts.remove': 'Удалить хост',
+  'settings.hosts.disable': 'Отключить',
+  'settings.hosts.enable': 'Включить',
   'settings.hosts.missing': 'не найден',
   'settings.hosts.loginTip': 'Открыть терминал на {host} с командой {command}',
 
@@ -972,7 +977,9 @@ export const ru: Record<keyof typeof en, string> = {
   'confirm.trusted':
     'Доверять файлу проекта {name} как есть, включая будущие правки? Его скрипты и env будут применяться без проверки.',
   'empty.noProjects': 'Проектов пока нет.',
-  'empty.addLocal': 'Добавить проект на local',
+  'empty.addOn': 'Добавить проект на {host}',
+  'empty.noHosts': 'Все хосты отключены.',
+  'empty.openHosts': 'Настройки › Хосты',
   'empty.noWs': 'Воркспейсов пока нет. Воркспейс — это worktree на своей ветке (для обычной папки — сама папка).',
   'empty.newWs': 'Новый воркспейс…',
   'empty.paletteHint': '⌘K находит чаты, воркспейсы и все действия · ⌘/ — горячие клавиши.',
@@ -1079,6 +1086,10 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.stay': 'Остаться',
   'settings.danger': 'Опасная зона',
   'settings.removeHostNote': 'Забыть хост: duckdock перестанет к нему подключаться.',
+  'settings.disableHostNote':
+    'Отключиться от хоста, не удаляя его: его hostd продолжит работать там. Включить снова — в Настройках › Хосты.',
+  'settings.disableLocalNote':
+    'Остановить hostd этого Mac, сохранив чаты: они дождутся вас, когда он снова будет включён.',
   'settings.secrets.replace': 'Заменить',
   'settings.secrets.newValue': 'новое значение',
   'settings.hash': 'хеш',
@@ -1120,6 +1131,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.allHosts': 'Все хосты',
   'settings.nav.current': 'текущий',
   'settings.nav.offline': 'не в сети',
+  'settings.nav.off': 'отключён',
   'settings.on': 'на {host}',
   'settings.page.notifications': 'Уведомления',
   'settings.project.envOverrides': 'Переопределяет окружение хоста для этого проекта.',

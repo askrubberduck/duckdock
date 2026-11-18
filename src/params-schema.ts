@@ -285,7 +285,7 @@ const rid = { rid: chars(1, 100).optional() }
 
 export const PARAMS = {
   'host.info': P({}),
-  'host.shutdown': P({ force: bool.optional() }),
+  'host.shutdown': P({ force: bool.optional(), hold: bool.optional() }),
   'project.add': P({ path: str }),
   'project.list': P({}),
   'fs.list': P({ path: rule<string>('a non-empty string', (v) => isStr(v) && !!v && v.length <= 4096).optional() }),

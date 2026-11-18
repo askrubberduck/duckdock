@@ -1,4 +1,4 @@
-// `duckdock host add|rm|ls`: ssh aliases in ~/.config/duckdock/hosts, one per line. "local" is implicit. Hosts set up in
+// `duckdock host add|rm|on|off|ls`: ssh aliases in ~/.config/duckdock/hosts, one per line. "local" is implicit. Hosts set up in
 // the app have their Host block in duckdock's own ssh_config (deploy.ts ssh() passes it with -F).
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -39,17 +39,24 @@ export const readSshAliases = () => {
     return []
   }
 }
-// Under ssh_config's lock (editOwn): two processes adding at once would each write back the list it read.
+// Under ssh_config's lock (editOwn): two processes adding at once would each write back the list it read. Added or
+// removed, a host is off no more (prefs.ts imports this module: loaded here once called).
+const onAgain = async (alias: string) => {
+  const { readOff, writeOff } = await import('./prefs.ts')
+  if (readOff().includes(alias)) writeOff(readOff().filter((h) => h !== alias))
+}
 export const addAlias = (alias: string) =>
-  editOwn(() => {
+  editOwn(async () => {
     const hosts = readHosts()
     if (!hosts.includes(alias)) save([...hosts, alias])
+    await onAgain(alias)
   })
 export const removeAlias = (alias: string) =>
-  editOwn(() => {
+  editOwn(async () => {
     const hosts = readHosts()
     if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`)
     save(hosts.filter((h) => h !== alias))
+    await onAgain(alias)
   })
 
 // duckdock's ssh_config: its blocks first, then the user's config. ssh keeps the first value it finds, so a block here
@@ -137,26 +144,31 @@ export const remoteBin = (alias: string) => extra(readOwn().get(alias) ?? '', 'b
 
 export async function main([cmd, alias]: string[]) {
   const { deploy, info } = await import('./deploy.ts') // deploy.ts imports this module
-  const hosts = readHosts()
+  const { hostNames, readOff, readTrackers, setHostOn } = await import('./prefs.ts')
+  const hosts = readHosts(),
+    off = readOff()
   try {
     if (cmd === 'ls') {
-      console.log('local')
+      console.log(off.includes('local') ? 'local\toff' : 'local')
       for (const h of hosts) {
-        const r = await info(h).then(
-          (i) => `ok ${i.version} ${i.platform}`,
-          (e) => `unreachable: ${(e as Error).message}`,
-        )
+        const r = off.includes(h)
+          ? 'off'
+          : await info(h).then(
+              (i) => `ok ${i.version} ${i.platform}`,
+              (e) => `unreachable: ${(e as Error).message}`,
+            )
         console.log(`${h}\t${r}`)
       }
       return
     }
+    const named = !!alias && (alias === 'local' || validAlias(alias))
+    if (named && off.includes(alias) && (cmd === 'hub' || cmd === 'unhub')) throw new Error(`host ${alias} is off`)
     // The hub (hub.ts): "local" may be one; the other hosts are its members. unhub: no hub. moveHub over every host
     // that connects in 15 s: their epochs give the move's; one off line keeps the epoch it has.
-    if ((cmd === 'hub' || cmd === 'unhub') && alias && (alias === 'local' || validAlias(alias))) {
+    if ((cmd === 'hub' || cmd === 'unhub') && named) {
       const { createClient } = await import('./conn.ts'),
         { moveHub } = await import('./hub.ts')
-      const { readTrackers } = await import('./prefs.ts')
-      const all = [...new Set([alias, ...hosts])]
+      const all = [...new Set([alias, ...hostNames().filter((h) => h !== 'local')])]
       const c = createClient(all, { read: () => readTrackers() }),
         until = Date.now() + 15_000,
         up = () => c.hosts().filter((h) => h.connected)
@@ -171,8 +183,16 @@ export async function main([cmd, alias]: string[]) {
       if (failed) console.error(failed)
       return process.exit(failed ? 1 : 0) // exit: the client's reconnect timers would keep it running
     }
+    // A host off or on (prefs.ts setHostOn); a running client sees it once it starts again (serve: at once). Off local:
+    // its hostd, if one answers, stopped held.
+    if ((cmd === 'off' || cmd === 'on') && named) {
+      if (alias !== 'local' && !hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`)
+      return void (await setHostOn(alias, cmd === 'on'))
+    }
     if (!alias || !validAlias(alias) || (cmd !== 'add' && cmd !== 'rm'))
-      throw new Error('usage: duckdock host add|rm|hub|unhub <ssh-alias> | host ls')
+      throw new Error(
+        'usage: duckdock host add|rm|on|off|hub|unhub <ssh-alias> | host on|off|hub|unhub local | host ls',
+      )
     if (cmd === 'add') {
       await deploy(alias)
       await addAlias(alias)

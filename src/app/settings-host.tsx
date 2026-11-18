@@ -322,16 +322,18 @@ export function AdvancedPage({
   h,
   install,
   remove,
+  disable,
 }: {
   client: Client
   h: HostState
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
   remove: () => void
+  disable: () => void
 }) {
   const host = h.name
   const { hs, err, setHost, reload, loading } = useHostSettings(client, h)
   const [st, stErr, recheck] = useStatus(client, host, h.connected)
-  const [ask, setAsk] = useState(false)
+  const [ask, setAsk] = useState<'remove' | 'disable' | null>(null)
   const [restart, setRestart] = useState(false)
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected])
   const s = useSave(),
@@ -450,30 +452,40 @@ export function AdvancedPage({
           </table>
         )}
       </Sec>
-      {host !== 'local' && (
-        <Sec
-          id="danger"
-          title={t('settings.danger')}
-          className="danger-zone"
-        >
+      <Sec
+        id="danger"
+        title={t('settings.danger')}
+        className="danger-zone"
+      >
+        <div className="danger-row">
+          <span className="grow">{t(host === 'local' ? 'settings.disableLocalNote' : 'settings.disableHostNote')}</span>
+          <button
+            className="danger"
+            onClick={() => (host === 'local' ? setAsk('disable') : disable())}
+          >
+            {t('settings.hosts.disable')}
+          </button>
+        </div>
+        {host !== 'local' && (
           <div className="danger-row">
             <span className="grow">{t('settings.removeHostNote')}</span>
             <button
               className="danger"
-              onClick={() => setAsk(true)}
+              onClick={() => setAsk('remove')}
             >
               {t('settings.hosts.remove')}
             </button>
           </div>
-          {ask && (
-            <ConfirmDialog
-              text={t('confirm.removeHost', { name: host })}
-              act={remove}
-              close={() => setAsk(false)}
-            />
-          )}
-        </Sec>
-      )}
+        )}
+        {ask && (
+          <ConfirmDialog
+            text={ask === 'remove' ? t('confirm.removeHost', { name: host }) : t('confirm.disableLocal')}
+            label={ask === 'remove' ? undefined : t('settings.hosts.disable')}
+            act={ask === 'remove' ? remove : disable}
+            close={() => setAsk(null)}
+          />
+        )}
+      </Sec>
     </>
   )
 }

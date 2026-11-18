@@ -53,7 +53,12 @@ export function useHostSync({
     [overlay?.k === 'settings', statusHost],
   )
   useEffect(
-    () => void (state.hosts.every((h) => !h.projects.length) && loadStatus(call, 'local', true)),
+    () =>
+      void (
+        state.hosts.every((h) => !h.projects.length)
+        && state.hosts.some((h) => h.name === 'local')
+        && loadStatus(call, 'local', true)
+      ),
     [overlay?.k === 'settings', connected.join()],
   )
   useEffect(() => {

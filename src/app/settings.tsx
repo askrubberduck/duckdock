@@ -12,14 +12,14 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import type { Installable } from '../client/install.ts'
 import { fmtTime } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
-import { originOf, type Group } from '../client/sidebar.ts'
+import { currentHost, originOf, type Group } from '../client/sidebar.ts'
 import { getVersion, key, notify, state, subscribe, notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
 import { AgentsPage } from './agents.tsx'
 import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
-import { lab, Loadout } from './models.tsx'
+import { lab, Loadout, offHosts } from './models.tsx'
 import { navGroups, prefs } from './prefs.ts'
 import { AccountPage, type TicketsApi } from './settings-account.tsx'
 import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
@@ -33,7 +33,7 @@ import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import type { MenuItems } from './ui/menu.tsx'
-import { Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
+import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
 const DOCK = ['agents', 'models', 'env', 'mcp', 'factory', 'git'] as const
@@ -46,9 +46,12 @@ const APP_LAYER: readonly Page['k'][] = ['mcp', 'factory', 'git']
 // Devices only with the "remote" lab on, Factory with the "factory" one. A paired phone keeps the pages of its own: serve
 // --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
 const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications']
+// A page of a host's (per host, or its models): none while every host is off.
 const shown = (ks: readonly PageK[]) =>
-  ks.filter((k) =>
-    isRemote ? REMOTE_PAGES.includes(k) : (k !== 'devices' || lab('remote')) && (k !== 'factory' || lab('factory')),
+  ks.filter(
+    (k) =>
+      (isRemote ? REMOTE_PAGES.includes(k) : (k !== 'devices' || lab('remote')) && (k !== 'factory' || lab('factory')))
+      && (!!state.hosts.length || (k !== 'models' && !PER_HOST.includes(k))),
   )
 // The deep-link vocabulary main.tsx uses: a page, a host's, or a project's ("host/projectId", its repo's page on that
 // host; sec: the sub-page holding that section, else Git).
@@ -243,7 +246,7 @@ export function Settings({
   const pk = init.project
   const [host, setHost] = useState(() => {
     const want = pk ? pk.slice(0, pk.indexOf('/')) : init.host
-    return state.hosts.some((h) => h.name === want) ? want! : (state.hosts[0]?.name ?? 'local')
+    return state.hosts.some((h) => h.name === want) ? want! : (state.hosts[0]?.name ?? '') // '': none (all off)
   })
   const [page, setPage] = useState<Page>(() => {
     if (isRemote && !REMOTE_PAGES.includes(init.tab as PageK)) return { k: 'general' }
@@ -262,6 +265,7 @@ export function Settings({
   const [q, setQ] = useState('')
   const [dirty, setDirty] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
+  const [rmOff, setRmOff] = useState<string | null>(null) // an off host's Remove, asked
   const [foot, setFoot] = useState<HTMLDivElement | null>(null)
   const save = useRef<(() => void) | null>(null) // the open draft's (Dirty)
   const sec = useRef(init.sec)
@@ -312,7 +316,7 @@ export function Settings({
   const repos = isRemote ? [] : repoRows()
   const repo = page.k === 'repo' ? repos.find((g) => g.key === page.key) : undefined
   const proj = page.k === 'repo' ? repo?.on.find((o) => o.h.name === host && o.p.id === page.id)?.p : undefined
-  const cur = state.hosts.find((x) => x.name === prefs().host)?.name ?? 'local' // the app's, as main.tsx's
+  const cur = currentHost(state.hosts, undefined, prefs().host)?.name ?? 'local' // the app's, as main.tsx's
   const perHost = page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
   // The app layer's save: the layer saved; a host its push missed, a notice (it reads the old layer till its next connect).
   const saveDock = dockFile.save
@@ -470,7 +474,13 @@ export function Settings({
           install={(x, up) => guard(() => install(host, x, up))}
           remove={() =>
             client.removeHost(host).then(
-              () => (setHost(state.hosts[0]?.name ?? 'local'), setPage({ k: 'general' })),
+              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
+              (e) => notifyError(e),
+            )
+          }
+          disable={() =>
+            client.enableHost(host, false).then(
+              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
               (e) => notifyError(e),
             )
           }
@@ -571,6 +581,38 @@ export function Settings({
                 ' nav-host',
               ),
             )}
+            {(isRemote ? [] : offHosts()).map((x) => (
+              <div
+                key={`off/${x}`}
+                className="nav-host host-off"
+              >
+                <span className="dot hollow" />
+                <span className="mono dim">{x}</span>
+                <span className="grow" />
+                <span className="dim">{t('settings.nav.off')}</span>
+                <button
+                  className="sm"
+                  onClick={() => client.enableHost(x, true).catch(notifyError)}
+                >
+                  {t('settings.hosts.enable')}
+                </button>
+                {x !== 'local' && (
+                  <button
+                    className="sm danger"
+                    onClick={() => setRmOff(x)}
+                  >
+                    {t('settings.hosts.remove')}
+                  </button>
+                )}
+              </div>
+            ))}
+            {rmOff && (
+              <ConfirmDialog
+                text={t('confirm.removeHost', { name: rmOff })}
+                act={() => client.removeHost(rmOff).catch(notifyError)}
+                close={() => setRmOff(null)}
+              />
+            )}
             {!isRemote && (
               <button
                 className="ghost nav-item"
@@ -669,7 +711,7 @@ export function Settings({
                   .map((h) => h.name)}
               />
             )}
-            {page.k === 'models' && (
+            {page.k === 'models' && h && (
               <Loadout
                 call={(...x) => client.call(...x)}
                 host={host}

@@ -7,10 +7,11 @@ import { dirname, join } from 'node:path'
 import { loadout } from '../client-schema.ts'
 import { merge } from '../hostd/settings.ts'
 import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
-import { CONFIG } from './hosts.ts'
+import { CONFIG, readHosts } from './hosts.ts'
 import { LABS, type Lab } from './labs.ts'
 import type { LastStore } from './last.ts'
 import { normalize, type Slot } from './models.ts'
+import type { Client } from './types.ts'
 
 export { LABS, type Lab }
 
@@ -122,6 +123,34 @@ export const writePrefs = (v: Record<string, unknown>, file = PREFS) => {
   write(file, JSON.stringify(p, null, 2) + '\n')
 }
 export const readPrefs = (file = PREFS): Record<string, unknown> => prefs(file)
+
+// The hosts turned off ("off"): kept (an alias stays in hosts, its block in ssh_config), not connected to.
+export const readOff = (file = PREFS): string[] =>
+  ((o) => (Array.isArray(o) ? o.filter((x): x is string => typeof x === 'string') : []))(prefs(file).off)
+// ponytail: read-modify-write of prefs.json without a lock: two clients toggling hosts at once may lose one's change;
+// a lock (hosts.ts editOwn's) if that is ever seen.
+export const writeOff = (names: string[], file = PREFS) => writePrefs({ off: [...new Set(names)] }, file)
+// The hosts a client connects to: "local" and the added ones, less those off.
+export const hostNames = (file = PREFS) =>
+  ((off) => ['local', ...readHosts()].filter((h) => !off.includes(h)))(readOff(file))
+// A host turned off or back on, and the client's connection with it. Off: a local hostd is stopped held (its chats wait
+// for the human's Deliver, its factory halted), after the off is written: from then no client starts one (conn.ts open);
+// a remote one keeps running, headless. stop: the mock's own.
+export async function setHostOn(
+  name: string,
+  on: boolean,
+  client?: Pick<Client, 'addHost' | 'removeHost'>,
+  stop = async () => void (await (await import('../hostd/bridge.ts')).shutdownHeld()),
+) {
+  const was = readOff()
+  writeOff(on ? was.filter((h) => h !== name) : [...was, name])
+  if (!on && name === 'local')
+    await stop().catch((e: unknown) => {
+      writeOff(was) // still running: not off
+      throw e
+    })
+  await (on ? client?.addHost(name) : client?.removeHost(name))
+}
 
 // The TUI's last open chat (last.ts), beside the prefs.
 export const lastFile = (file = join(dirname(PREFS), 'last.json')): LastStore => ({

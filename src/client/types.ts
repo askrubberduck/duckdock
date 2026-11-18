@@ -51,6 +51,7 @@ export type ClientUpdate =
       hostBrowser?: string
       browserProfile?: BrowserProfile
       labs?: Lab[]
+      off?: string[] // the hosts turned off
       browsers?: { id: string; name: string }[]
       version?: string
       prefsFile?: string

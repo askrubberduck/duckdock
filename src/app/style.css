@@ -2771,6 +2771,16 @@ button.link.omitted {
 .settings-nav .nav-host {
   color: var(--fg);
 }
+/* an off host: not a page; Enable (and Remove) beside its name */
+.settings-nav .host-off {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-2);
+}
+.settings-nav .host-off button:not(.x) {
+  width: auto;
+}
 /* the open repo's sub-pages, under its row */
 .settings-nav .nav-sub {
   padding-left: var(--sp-6);
