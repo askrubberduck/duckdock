@@ -112,6 +112,8 @@ export function helpItems(
 ): Item[] {
   const first: Ctx = ctx === 'main' ? (also ?? 'chats') : ctx,
     seen = new Set<Binding>()
+  // A binding with a keyless twin of its id (newWs's chats-layout label): live picks one of the two in every section.
+  const twin = (b: Binding) => KEYS.some((x) => x !== b && x.id === b.id && (!x.keys.length || !b.keys.length))
   const name = (c: Ctx) => (c === 'chats' ? t('tui.h.message') : c === 'global' ? t('tui.h.anywhere') : t(`tui.p.${c}`))
   return [
     ...verItems({ host }),
@@ -122,7 +124,11 @@ export function helpItems(
       const rows = (
         c === 'global' ? [...helpKeys(KEYS, 'global'), ...helpKeys(KEYS, 'main')] : helpKeys(KEYS, c)
       ).filter(
-        ({ b }) => (c === 'global' || b.ctx.includes(c)) && !seen.has(b) && (c !== first || live(b)) && !!seen.add(b),
+        ({ b }) =>
+          (c === 'global' || b.ctx.includes(c))
+          && !seen.has(b)
+          && ((c !== first && !twin(b)) || live(b))
+          && !!seen.add(b),
       )
       return rows.length
         ? [

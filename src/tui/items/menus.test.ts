@@ -11,7 +11,7 @@ import { checkItems } from './checks.ts'
 import { hostItems } from './host.ts'
 import { modelItems } from './models.ts'
 import { newChatItems } from './new-chat.ts'
-import { paletteItems } from './palette.ts'
+import { helpItems, paletteItems } from './palette.ts'
 import type { Item, Pop } from './pop.ts'
 import { trustItems } from './trust.ts'
 import { usageItems } from './usage.ts'
@@ -254,6 +254,17 @@ test("the new chat's Where: the folder, the workspaces' list, a new workspace; a
   expect(by(list, 'Request').right).toBe('dd/a3f9 · 1 chat')
   by(list, 'Request').run!()
   expect(started.at(-1)).toEqual([{ k: 'workspace', id: 'a3f9' }, 'Request logging'])
+})
+
+// ? from the composer: n's two labels (new workspace, the chats layout's new chat) show once, the one live picks.
+test('help lists one of n’s two labels in a section other than the focused one', () => {
+  const ns = (chats: boolean) =>
+    helpItems(
+      { ctx: 'chats', also: undefined, live: (b) => b.id !== 'newWs' || (b.label === 'tui.k.newChat') === chats },
+      { ACT: {} },
+    ).filter((r) => r.left.startsWith('n '))
+  expect(ns(false).map((r) => r.left)).toEqual([expect.stringContaining('new workspace')])
+  expect(ns(true).map((r) => r.left)).toEqual([expect.stringContaining('new chat')])
 })
 
 test("the PR's checks (pr.view): a row each, its glyph and its time or skipped", async () => {
