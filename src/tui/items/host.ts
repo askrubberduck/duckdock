@@ -1,3 +1,4 @@
+import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
 import { membersOf } from '../../client/hub.ts'
 import { type Installable } from '../../client/install.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
@@ -135,7 +136,7 @@ function authItems(
     ]
   })
 }
-// The host popup's rows: log in each agent and GitHub (codex by device code too, remote), install what is missing, update what is old,
+// The host popup's rows: a browser through a remote host, its sign-in rows, install what is missing, update what is old,
 // its hub and MCP servers, its factory settings (the factory's lab on), then the machine's facts.
 export function hostItems(
   {
@@ -178,6 +179,9 @@ export function hostItems(
   const pad = Math.max(...facts.map(([k]) => width(k)))
   return [
     ...verItems({ host }),
+    ...(host !== 'local'
+      ? [{ left: t('tui.browserRow'), right: '', run: () => run(hostBrowse(host, undefined, undefined, loginLog)) }]
+      : []),
     ...authItems({ host, missing }, { run, login, logout }),
     ...(style?.host === host
       ? [

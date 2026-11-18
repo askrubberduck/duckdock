@@ -96,8 +96,9 @@ export type ToServe =
       template?: string
     }
   // http(s) only, in this machine's browser. Result {argv}. pty: through that login's host (openAsk); host (no pty):
-  // through that remote host, a tunnel of its own (hostBrowse). Result {argv: []} for both.
-  | { id: number; op: 'url.open'; url: string; pty?: number; host?: string }
+  // through that remote host, a tunnel of its own (hostBrowse); no url with a remote host: a bare browser there.
+  // Result {argv: []} for both.
+  | { id: number; op: 'url.open'; url?: string; pty?: number; host?: string }
   // A host's port here, for the app's iframe of a view: local, the same; else forwarded (hostForward). Result {port, id?}:
   // id, a forward's, given back by url.unforward (its last ref closes it). Result {}.
   | { id: number; op: 'url.forward'; host: string; port: number }

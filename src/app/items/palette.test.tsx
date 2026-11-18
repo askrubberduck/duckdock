@@ -28,6 +28,7 @@ const acts = (did: string[]): PaletteActions => ({
   projectSettings: (h, x) => void did.push(`settings ${h} ${x.id}`),
   settings: (tab, x) => void did.push(`${tab} ${x.host}`),
   login: none,
+  hostBrowser: (h) => void did.push(`browse ${h}`),
   prsOf: () => [],
 })
 const model = { curHost: 'box', wsRow: undefined, curStack: null, cmds: [] }
@@ -38,7 +39,7 @@ test("the palette's project and host rows run their actions; a path adds a proje
   const did: string[] = []
   const items = paletteItems('', model, acts(did))
   for (const x of items.slice(0, 4)) x.run()
-  expect(did).toEqual(['newWs box p1', 'settings box p1', 'add box undefined', 'agents box'])
+  expect(did).toEqual(['newWs box p1', 'settings box p1', 'add box undefined', 'host box'])
   paletteItems('~/w', model, acts(did))[0]!.run()
   expect(did.at(-1)).toBe('add box ~/w')
 })
@@ -47,5 +48,5 @@ test('a host down offers its settings only', () => {
   state.hosts = [{ name: 'box', connected: false, projects: [p], workspaces: [], sessions: [] }]
   const did: string[] = []
   for (const x of paletteItems('', model, acts(did))) x.run()
-  expect(did).toEqual(['settings box p1', 'agents box'])
+  expect(did).toEqual(['settings box p1', 'host box'])
 })

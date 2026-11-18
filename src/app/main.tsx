@@ -610,7 +610,7 @@ function App({ client }: { client: Client }) {
       onClick={(e) => (e.stopPropagation(), setCtx({ at: e.currentTarget.getBoundingClientRect(), items: items() }))}
     />
   )
-  const hostActs = { client, setOverlay, addProject, settings, login }
+  const hostActs = { client, setOverlay, addProject, settings }
   const hostItems = () => switcherItems({ curHost, curH }, { ...hostActs, switchHost, addHost })
   const statusItems = () => summaryItems(curHost, { client, switchHost, pickProject, pickChat, pickWs })
   // One line per other host with chats waiting: a click switches there and opens the first (an asking one first).

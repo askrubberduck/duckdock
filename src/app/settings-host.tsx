@@ -323,9 +323,11 @@ export function AdvancedPage({
   install,
   remove,
   disable,
+  browse,
 }: {
   client: Client
   h: HostState
+  browse: () => Promise<unknown> // a bare browser through this host (serve's url.open with no url)
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
   remove: () => void
   disable: () => void
@@ -337,7 +339,8 @@ export function AdvancedPage({
   const [restart, setRestart] = useState(false)
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected])
   const s = useSave(),
-    rs = useSave()
+    rs = useSave(),
+    bs = useSave()
   return (
     <>
       <SystemSec
@@ -373,6 +376,29 @@ export function AdvancedPage({
           />
         )}
       </Sec>
+      {host !== 'local' && (
+        <Sec
+          id="browser"
+          title={t('settings.app.hostBrowser')}
+          head={
+            <>
+              <span className="grow" />
+              <Mark s={bs} />
+            </>
+          }
+        >
+          <Err e={bs.err} />
+          <div className="danger-row">
+            <span className="grow dim small">{t('settings.adv.browserNote')}</span>
+            <button
+              disabled={!h.connected || bs.busy}
+              onClick={() => void bs.go(browse)}
+            >
+              {t('menu.hostBrowser')}
+            </button>
+          </div>
+        </Sec>
+      )}
       <Sec
         id="shell"
         title={t('settings.adv.shell')}

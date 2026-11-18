@@ -35,6 +35,7 @@ export type PaletteActions = {
   projectSettings: (host: string, p: Project) => void
   settings: (tab: SettingsTab, extra: { host: string }) => void
   login: (host: string, kind: LoginKind, device: boolean) => unknown
+  hostBrowser: (host: string) => unknown
   prsOf: (host: string, projectId: string) => PullRequest[]
 }
 
@@ -68,6 +69,7 @@ export function paletteItems(
     projectSettings,
     settings,
     login,
+    hostBrowser,
     prsOf,
   }: PaletteActions,
 ): (PickItem & { run: () => void })[] {
@@ -225,8 +227,11 @@ export function paletteItems(
         {
           id: `hs${h.name}`,
           label: t('pal.hostSettings', { host: h.name }),
-          run: () => settings('agents', { host: h.name }),
+          run: () => settings('host', { host: h.name }),
         },
+        ...(h.connected && h.name !== 'local'
+          ? [{ id: `hb${h.name}`, label: t('pal.hostBrowser', { host: h.name }), run: () => hostBrowser(h.name) }]
+          : []),
         ...(h.connected
           ? loginsOf(h).map(({ a, device }) => ({
               id: `${device ? 'ld' : 'li'}${h.name}${a}`,

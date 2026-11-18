@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 import { hostLook, restartText } from '../../client/look.ts'
-import { loginName, LOGINS, type LoginKind } from '../../client/native.ts'
+import { LOGINS } from '../../client/native.ts'
 import { urgentChat, waitingOf } from '../../client/sidebar.ts'
 import { byActivity, chatMark, MARKS, state, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
@@ -13,13 +13,12 @@ import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 
-// What a host's menu runs: App's overlays, settings and logins.
+// What a host's menu runs: App's overlays and settings.
 export type HostActions = {
   client: Client
   setOverlay: (o: Overlay) => void
   addProject: (host: string) => void
   settings: (tab: SettingsTab, extra: { host: string }) => void
-  login: (host: string, kind: LoginKind, device: boolean) => unknown
 }
 export type SummaryActions = {
   client: Client
@@ -34,7 +33,7 @@ export const loginsOf = (h: HostState) => [
   ...LOGINS.map((a) => ({ a, device: false })),
   ...(h.name === 'local' ? [] : [{ a: 'codex' as const, device: true }]),
 ]
-export const hostMenu = (h: HostState, { client, setOverlay, addProject, settings, login }: HostActions): MenuItems => [
+export const hostMenu = (h: HostState, { client, setOverlay, addProject, settings }: HostActions): MenuItems => [
   ...(!h.connected && h.error ? [{ label: h.error, glyph: <Icon name="alert" />, disabled: true }, null] : []),
   ...(!h.connected ? [{ label: t('menu.reconnect'), act: () => run(client.reconnectHost(h.name)) }] : []),
   ...(h.connected
@@ -55,12 +54,17 @@ export const hostMenu = (h: HostState, { client, setOverlay, addProject, setting
       ]
     : []),
   { label: t('menu.addProjectHere'), disabled: !h.connected, act: () => addProject(h.name) },
-  { label: t('menu.hostSettings'), act: () => settings('agents', { host: h.name }) },
-  ...loginsOf(h).map(({ a, device }) => ({
-    label: device ? t('menu.loginDevice') : t('menu.login', { agent: loginName(a) }),
-    disabled: !h.connected,
-    act: () => login(h.name, a, device),
-  })),
+  { label: t('menu.hostSettings'), act: () => settings('host', { host: h.name }) },
+  { label: t('menu.agents'), act: () => settings('agents', { host: h.name }) },
+  ...(h.name === 'local'
+    ? []
+    : [
+        {
+          label: t('menu.hostBrowser'),
+          disabled: !h.connected,
+          act: () => run(client.openUrl(undefined, { host: h.name })),
+        },
+      ]),
   null,
   h.name === 'local'
     ? {

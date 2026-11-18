@@ -182,6 +182,8 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
   advanced: () => [
     'hostd',
     t('menu.restartHostd'),
+    t('menu.hostBrowser'),
+    'browser tunnel socks',
     t('settings.adv.shell'),
     'shell git tmux version tools',
     t('settings.hosts.missing'),
@@ -473,6 +475,7 @@ export function Settings({
         <AdvancedPage
           client={client}
           h={h!}
+          browse={() => client.openUrl(undefined, { host })}
           install={(x, up) => guard(() => install(host, x, up))}
           remove={() =>
             client.removeHost(host).then(

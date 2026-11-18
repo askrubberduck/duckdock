@@ -164,7 +164,8 @@ export function browserProfile(b?: HostBrowser, host = '') {
   writeFileSync(f, JSON.stringify({ ...p, net: { ...p.net, network_prediction_options: 2 } }))
   return dir
 }
-export const browserArgv = (exe: string, profile: string, port: number, url: string) => [
+// No url: the browser's own new-tab page (hostBrowse's bare browser).
+export const browserArgv = (exe: string, profile: string, port: number, url?: string) => [
   exe,
   `--user-data-dir=${profile}`,
   `--proxy-server=socks5://127.0.0.1:${port}`,
@@ -174,7 +175,7 @@ export const browserArgv = (exe: string, profile: string, port: number, url: str
   '--no-first-run',
   '--no-default-browser-check',
   '--new-window',
-  url,
+  ...(url ? [url] : []),
 ]
 const spawnBrowser = (argv: string[]) => Bun.spawn(argv, { stdio: ['ignore', 'ignore', 'ignore'], env: process.env })
 
@@ -464,14 +465,15 @@ export async function interactiveLogin(
 type Browse = { host: string; port: number; profile: string; procs: Subprocess[]; close(): Promise<void> }
 const browsing = new Map<string, Browse>()
 const queue = new Map<string, Promise<unknown>>() // ponytail: one settled promise kept per profile ever used
+// No url: a bare browser on the tunnel (the host menu's Open a browser).
 export async function hostBrowse(
   host: string,
-  url: string,
+  url: string | undefined,
   browser: HostBrowser | null = findBrowser(),
   log: (line: string) => void = () => {},
 ) {
   if (ending) throw new Error(t('login.ending'))
-  if (!/^https?:\/\//.test(url)) throw new Error(`refusing to open ${url}`)
+  if (url !== undefined && !/^https?:\/\//.test(url)) throw new Error(`refusing to open ${url}`)
   if (!browser) throw new Error(t('open.noBrowser', { host }))
   const key = browser.profile === 'once' ? `once ${browser.id} ${host}` : browserProfile(browser, host)
   const run = (queue.get(key) ?? Promise.resolve())
@@ -480,7 +482,7 @@ export async function hostBrowse(
       if (ending) throw new Error(t('login.ending'))
       const b = browsing.get(key)
       if (b?.host === host) {
-        log(`${host}: browse ${logUrl(url)} (open browser)`)
+        log(`${host}: browse ${url ? logUrl(url) : '(no url)'} (open browser)`)
         b.procs.push(spawnBrowser(browserArgv(browser.exe, b.profile, b.port, url).filter((a) => a !== '--new-window')))
         return
       }
@@ -494,7 +496,7 @@ export async function hostBrowse(
 async function startBrowse(
   key: string,
   host: string,
-  url: string,
+  url: string | undefined,
   browser: HostBrowser,
   restore: boolean,
   log: (line: string) => void,
@@ -502,7 +504,7 @@ async function startBrowse(
   if (ending) throw new Error(t('login.ending')) // the client exited while the last browser closed
   const port = freePort(),
     procs: Subprocess[] = []
-  log(`${host}: browse ${logUrl(url)} port=${port} profile=${browser.profile}`)
+  log(`${host}: browse ${url ? logUrl(url) : '(no url)'} port=${port} profile=${browser.profile}`)
   const tunnel = Bun.spawn([...ssh(), '-N', '-D', `127.0.0.1:${port}`, '-o', 'ExitOnForwardFailure=yes', host], {
     stdio: ['ignore', 'ignore', 'pipe'],
   })
@@ -541,7 +543,7 @@ async function startBrowse(
     if (closing) throw new Error(t('login.ending')) // closed meanwhile (a client exiting): nothing starts after
     me.profile = browserProfile(browser, host) // after the last browser on it is gone: its prefs can't be saved over
     const argv = browserArgv(browser.exe, me.profile, port, url)
-    if (restore) argv.splice(-1, 0, '--restore-last-session')
+    if (restore) argv.splice(1, 0, '--restore-last-session')
     procs.push(spawnBrowser(argv))
   } catch (e) {
     await close()

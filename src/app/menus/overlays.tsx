@@ -252,7 +252,19 @@ export const dialogs = (
             paletteItems(
               overlay.q,
               { curHost, wsRow, curStack, cmds, msgs },
-              { addProject, pickWs, pickChat, switchPr, createWs, newWsIn, projectSettings, settings, login, prsOf },
+              {
+                addProject,
+                pickWs,
+                pickChat,
+                switchPr,
+                createWs,
+                newWsIn,
+                projectSettings,
+                settings,
+                login,
+                hostBrowser: (host) => run(client.openUrl(undefined, { host })),
+                prsOf,
+              },
             )
           }
         />
