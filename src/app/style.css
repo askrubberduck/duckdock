@@ -209,6 +209,10 @@
 .row.ws.off {
   color: var(--fg-faint) !important;
 }
+.row .factory-mark {
+  flex: none;
+  color: var(--fg-muted);
+}
 .row .remote {
   flex: none;
   display: inline-flex;

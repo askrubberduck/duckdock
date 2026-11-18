@@ -6,6 +6,7 @@ import {
   settled,
   type AgentKind,
   type BgTask,
+  type ChatKind,
   type ContextUsage,
   type Params,
   type PermissionMode,
@@ -306,6 +307,9 @@ export const waits = (s: Session) => s.status === 'needs-approval' || asksHuman(
 export const chatMark = (host: string, s: Session) =>
   markOf(waits(s) ? 'needs-approval' : s.status, unreadOf(key(host, s.id), s), !!s.bg)
 
+// The ⚙ of a factory chat's row: its kind (Session.kind), on a workspace's row its first factory chat's; null: none.
+export const factoryKind = (ss: Session[]) => ss.find((s) => s.kind !== 'chat')?.kind ?? null
+export const factoryTip = (k: ChatKind) => t('side.factoryChat', { kind: t(`history.kind.${k}`) })
 export const wsLabel = (w: Workspace) => w.label || w.name // label: absent from older hostds
 // The confirm before project.remove (n: its workspaces) and workspace.remove (n: its chats; a worktree's dir goes too).
 export const removeProjectText = (name: string, n: number) =>

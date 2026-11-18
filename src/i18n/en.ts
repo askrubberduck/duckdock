@@ -175,6 +175,7 @@ export const en = {
   'side.addToHost': 'Add to host…',
   'side.cloning': 'Cloning {name} to {host}…',
   'side.cloned': '{name} is set up on {host}',
+  'side.factoryChat': 'factory chat: {kind}',
   'side.onHost': 'On {host}',
   'side.connected': 'connected',
   'side.connecting': 'connecting…',

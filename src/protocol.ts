@@ -428,6 +428,15 @@ export const saidOf = (text: string) => text.trim().split('\n').at(-1)!.slice(0,
 
 // Who a chat worked for: the human's own, or the factory's builder, reviewer (a review's too), role or product chat.
 export type ChatKind = 'chat' | 'builder' | 'reviewer' | 'role' | 'product'
+// A chat's kind, from what started it (hostd's sessions.opts; the mock's own flags).
+export const chatKind = (o: {
+  role?: string
+  product?: boolean
+  reviewer?: boolean
+  reviewOf?: SessionId
+  factory?: boolean
+}): ChatKind =>
+  o.role ? 'role' : o.product ? 'product' : o.reviewer || o.reviewOf ? 'reviewer' : o.factory ? 'builder' : 'chat'
 
 export interface Session {
   id: SessionId
@@ -439,6 +448,7 @@ export interface Session {
   title: string
   lastSeq: number
   createdAt: number
+  kind: ChatKind // derived by hostd (chatKind); not 'chat': a factory chat, marked ⚙ in the sidebar
   // Derived by hostd from the log, so a client reads no chat's events but the one it opens. replySeq: the seq of the
   // last REPLY event (0: none); activeAt: the ts of the last ACTIVITY one (absent: none); said: the last line of the
   // last assistant text (saidOf; absent: none).

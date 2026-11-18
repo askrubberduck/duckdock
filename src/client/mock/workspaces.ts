@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { DUCKS } from '../../hostd/db.ts'
-import { cleanName, HostError, midTurn, originKey, otherAgent, secretNames } from '../../protocol.ts'
+import { chatKind, cleanName, HostError, midTurn, originKey, otherAgent, secretNames } from '../../protocol.ts'
 import type { BlobInfo, MovedChat, PrCheck, Review, Session, Workspace, WorkspaceId } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
@@ -346,6 +346,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         plan: false,
       })
       r.reviewOf = target.id
+      r.kind = chatKind(r)
       const v: Review = reviews.get(target.id) ?? { session: target.id, workspace: w.id, rounds: [] }
       r.title = `review r${v.rounds.length + 1}: ${target.title}` // as hostd titles it
       for (const f of v.rounds.flatMap((x) => x.findings))

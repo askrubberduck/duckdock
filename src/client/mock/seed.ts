@@ -1,7 +1,7 @@
 // The demo's data: its hosts, projects, workspaces and chats, the chats' scripted turns, PRs, models and usage.
 import { periodOf } from '../../hostd/usage.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
-import { layoutOf, VERSION } from '../../protocol.ts'
+import { chatKind, layoutOf, VERSION } from '../../protocol.ts'
 import type {
   Account,
   AgentEvent,
@@ -320,6 +320,7 @@ export function session(
     lastSeq: 0,
     replySeq: 0,
     createdAt: Date.now(),
+    kind: 'chat',
     workspace,
   }
 }
@@ -463,9 +464,14 @@ export function seedHosts() {
         },
         {
           ...session('f00e', 'claude', 'idle', 'Review the session cookie flags', wf),
+          kind: chatKind({ factory: true }), // ENG-166's builder
           createdAt: Date.now() - 4 * 24 * HOUR,
         },
-        { ...session('f00f', 'claude', 'idle', 'CSV speed', wf), createdAt: Date.now() - 4 * 24 * HOUR - 1000 },
+        {
+          ...session('f00f', 'claude', 'idle', 'CSV speed', wf),
+          kind: chatKind({ factory: true }), // ENG-167's builder
+          createdAt: Date.now() - 4 * 24 * HOUR - 1000,
+        },
         session('n001', 'claude', 'idle', 'summarise meeting notes', wn), // stays working
         session('l001', 'codex', 'idle', 'port to node 22', wl), // its turn fails
       ],

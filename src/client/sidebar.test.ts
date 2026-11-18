@@ -53,6 +53,7 @@ const ws = (id: string, p: Project, archivedAt?: number): Workspace => ({
 const chat = (w: Workspace, status: Session['status']): Session => ({
   id: asSessionId(`s${w.id}${status}`),
   agent: 'claude',
+  kind: 'chat',
   agentSessionId: 'x',
   status,
   permission: 'ask',

@@ -51,3 +51,42 @@ test('a removed chat keeps its kind by agent session; the human’s own keeps no
   ])
   db.close()
 })
+
+// Session.kind: hostd derives it from what started the chat, so a client marks a factory chat (⚙) without its opts.
+test('a live chat carries its kind: a builder’s, the human’s own', () => {
+  const home = mkdtempSync(join(tmpdir(), 'dd-kinds-'))
+  dirs.push(home)
+  const db = openDb(home)
+  db.insertProject({ id: asProjectId('p'), path: home, name: 'p', git: false, createdAt: 0 })
+  db.insertWorkspace(
+    {
+      id: asWorkspaceId('w'),
+      projectId: asProjectId('p'),
+      repoPath: home,
+      dir: home,
+      mode: 'folder',
+      name: 'w',
+      branch: null,
+      baseBranch: null,
+    },
+    false,
+  )
+  const chat = (id: string, opts: Parameters<typeof db.insert>[2]) =>
+    db.insert(
+      {
+        id: asSessionId(id),
+        agent: 'claude',
+        agentSessionId: null,
+        status: 'idle',
+        permission: 'bypass',
+        title: id,
+        createdAt: 0,
+      },
+      asWorkspaceId('w'),
+      opts,
+    )
+  chat('b', { factory: true })
+  chat('h', {})
+  expect([db.get(asSessionId('b'))?.kind, db.get(asSessionId('h'))?.kind]).toEqual(['builder', 'chat'])
+  db.close()
+})
