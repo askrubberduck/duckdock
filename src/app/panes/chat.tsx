@@ -65,6 +65,7 @@ export type ChatBodyModel = {
   waiting: Row[]
   curHost: string
   noProjects: boolean
+  noHosts: boolean // every host off: Settings › Hosts turns one back on
   connecting: boolean
   localSt: HostStatus | null | undefined
   composerEl: ReactNode
@@ -203,6 +204,7 @@ export const chatBody = (
     waiting,
     curHost,
     noProjects,
+    noHosts,
     connecting,
     localSt,
     composerEl,
@@ -365,6 +367,8 @@ export const chatBody = (
                 </button>
               </div>
             </>
+          ) : noHosts ? (
+            <p>{t('empty.noHosts')}</p>
           ) : connecting ? (
             <p className="dim">{t('side.connectingTo', { host: curHost })}</p>
           ) : noProjects ? (
@@ -374,13 +378,23 @@ export const chatBody = (
           )}
           {!bare && !isRemote && (
             <div className="actions">
-              <button
-                className="primary"
-                autoFocus={noProjects}
-                onClick={() => addProject('local')}
-              >
-                {t('empty.addLocal')} <kbd>{kbd('O')}</kbd>
-              </button>
+              {noHosts ? (
+                <button
+                  className="primary"
+                  autoFocus
+                  onClick={() => settings()}
+                >
+                  {t('empty.openHosts')}
+                </button>
+              ) : (
+                <button
+                  className="primary"
+                  autoFocus={noProjects}
+                  onClick={() => addProject('local')}
+                >
+                  {t('empty.addLocal')} <kbd>{kbd('O')}</kbd>
+                </button>
+              )}
               <button onClick={addHost}>{t('cmd.addHost')}</button>
             </div>
           )}

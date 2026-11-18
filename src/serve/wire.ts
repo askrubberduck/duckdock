@@ -68,6 +68,8 @@ export type ToServe =
   // host.add deploys (log frames), then saves and connects; raw: its block, saved first (as ssh.host.set).
   | { id: number; op: 'host.add'; alias: string; raw?: string }
   | { id: number; op: 'host.rm'; alias: string }
+  // A host off or back on (prefs.ts setHostOn): off kept in the prefs file, sent back as a loadout message. Result {}.
+  | { id: number; op: 'host.enable'; alias: string; on: boolean }
   | { id: number; op: 'ssh.aliases' } // Result SshAlias[] (mock: made up).
   | { id: number; op: 'ssh.host.get'; alias: string } // Result SshHost
   // Writes the block into duckdock's ssh_config once ssh reads it; a connected host reconnects with it.
@@ -169,6 +171,7 @@ export type FromServe =
       hostBrowser?: string
       browserProfile?: BrowserProfile
       labs?: Lab[]
+      off?: string[] // the hosts turned off
       browsers?: { id: string; name: string }[]
       version?: string
       prefsFile?: string

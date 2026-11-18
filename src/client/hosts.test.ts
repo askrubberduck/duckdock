@@ -243,6 +243,17 @@ test("duckdock host rm forgets the host's block too", () => {
   expect(inBun(`console.log(JSON.stringify([h.readHosts(), [...h.readOwn().keys()]]))`, s.env)).toEqual([[], ['keep']])
 })
 
+test('hostNames: local and the added hosts, less those off; host off and on; host rm takes it off the list too', () => {
+  const s = stub('')
+  const prefs = JSON.stringify(join(import.meta.dir, 'prefs.ts'))
+  expect(
+    inBun(
+      `const p = await import(${prefs}); await h.addAlias("a"); await h.addAlias("b"); const r = [p.hostNames()]; await h.main(["off", "local"]); await h.main(["off", "a"]); r.push(p.hostNames()); await h.main(["on", "local"]); r.push(p.hostNames()); await h.removeAlias("a"); r.push(p.readOff(), h.readHosts()); console.log(JSON.stringify(r))`,
+      { ...s.env, DUCKDOCK_MOCK: undefined, DUCKDOCK_HOME: join(s.d, 'home') }, // no hostd there: off local stops none
+    ),
+  ).toEqual([['local', 'a', 'b'], ['b'], ['local', 'b'], [], ['b']])
+})
+
 // The real OpenSSH: its reading of duckdock's file and of a draft. Nothing connects anywhere it could reach.
 const real = Bun.which('ssh') ? test : test.skip
 real("OpenSSH reads the draft's -F file; a bad option is refused on save and the file keeps its other blocks", () => {

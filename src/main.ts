@@ -64,7 +64,7 @@ switch (cmd) {
     break
   default:
     console.error(
-      'usage: duckdock [hostd [--bridge] | host add|rm|hub|unhub <ssh-alias> | usage | factory | serve [--remote] | remote | mcp | --version]',
+      'usage: duckdock [hostd [--bridge] | host add|rm|on|off|hub|unhub <ssh-alias> | host on|off local | host ls | usage | factory | serve [--remote] | remote | mcp | --version]',
     )
     process.exit(2)
 }

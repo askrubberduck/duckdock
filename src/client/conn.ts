@@ -575,8 +575,8 @@ export function createClient(
       async call<M extends Method>(method: M, params: Params<M>): Promise<Result<M>> {
         if (!state.connected) throw new HostError('disconnected', `${name} is disconnected`)
         // A remote gets this build first. Resolves once reconnected to the new hostd. Asked again meanwhile (a second
-        // click during a slow upload): the same restart, not a second one.
-        if (method === 'host.shutdown')
+        // click during a slow upload): the same restart, not a second one. hold: a stop for good (prefs.ts setHostOn).
+        if (method === 'host.shutdown' && !(params as Params<'host.shutdown'>).hold)
           return (shutdown ??= restartHostd(!!(params as Params<'host.shutdown'>).force).finally(
             () => (shutdown = null),
           )) as Promise<Result<M>>

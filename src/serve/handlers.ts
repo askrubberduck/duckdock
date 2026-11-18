@@ -2,19 +2,20 @@
 // REMOTE_OPS, scopeOnly; main.ts's labs) before calling in here.
 import { createClient } from '../client/conn.ts'
 import { findBrowsers } from '../client/hostlogin.ts'
-import { readHosts } from '../client/hosts.ts'
 import { validOps } from '../client/journal.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import {
   BROWSER_IDS,
   BROWSER_PROFILES,
   DOCK,
+  hostNames,
   type Links,
   OPEN_LINKS,
   readHostBrowser,
   readLabs,
   readLoadout,
   readDock,
+  readOff,
   readOpenLinks,
   readTrackers,
   TRACKERS,
@@ -33,13 +34,7 @@ export function backend(log?: (s: string) => void) {
   const dock = () => readDock(undefined, false, console.error)
   const client = process.env.DUCKDOCK_MOCK
     ? createMockClient(dock)
-    : createClient(
-        ['local', ...readHosts()],
-        { read: () => readTrackers(undefined, false, console.error) },
-        log,
-        undefined,
-        dock,
-      )
+    : createClient(hostNames(), { read: () => readTrackers(undefined, false, console.error) }, log, undefined, dock)
   const tickets = process.env.DUCKDOCK_MOCK
     ? mockTickets()
     : createTickets(() => readTrackers(undefined, false, console.error))
@@ -62,6 +57,7 @@ export function loadoutMsg() {
     hostBrowser,
     browserProfile,
     labs: readLabs(),
+    off: readOff(),
     browsers: findBrowsers().map(({ id, name }) => ({ id, name })),
     version: VERSION,
   } satisfies FromServe

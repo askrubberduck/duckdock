@@ -19,7 +19,7 @@ import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protoc
 import { AgentsPage } from './agents.tsx'
 import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
-import { lab, Loadout } from './models.tsx'
+import { lab, Loadout, offHosts } from './models.tsx'
 import { navGroups, prefs } from './prefs.ts'
 import { AccountPage, type TicketsApi } from './settings-account.tsx'
 import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
@@ -33,7 +33,7 @@ import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import type { MenuItems } from './ui/menu.tsx'
-import { Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
+import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
 const DOCK = ['agents', 'models', 'env', 'mcp', 'factory', 'git'] as const
@@ -243,7 +243,7 @@ export function Settings({
   const pk = init.project
   const [host, setHost] = useState(() => {
     const want = pk ? pk.slice(0, pk.indexOf('/')) : init.host
-    return state.hosts.some((h) => h.name === want) ? want! : (state.hosts[0]?.name ?? 'local')
+    return state.hosts.some((h) => h.name === want) ? want! : (state.hosts[0]?.name ?? '') // '': none (all off)
   })
   const [page, setPage] = useState<Page>(() => {
     if (isRemote && !REMOTE_PAGES.includes(init.tab as PageK)) return { k: 'general' }
@@ -262,6 +262,7 @@ export function Settings({
   const [q, setQ] = useState('')
   const [dirty, setDirty] = useState(false)
   const [leaving, setLeaving] = useState<(() => void) | null>(null)
+  const [rmOff, setRmOff] = useState<string | null>(null) // an off host's Remove, asked
   const [foot, setFoot] = useState<HTMLDivElement | null>(null)
   const save = useRef<(() => void) | null>(null) // the open draft's (Dirty)
   const sec = useRef(init.sec)
@@ -470,7 +471,13 @@ export function Settings({
           install={(x, up) => guard(() => install(host, x, up))}
           remove={() =>
             client.removeHost(host).then(
-              () => (setHost(state.hosts[0]?.name ?? 'local'), setPage({ k: 'general' })),
+              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
+              (e) => notifyError(e),
+            )
+          }
+          disable={() =>
+            client.enableHost(host, false).then(
+              () => (setHost(state.hosts[0]?.name ?? ''), setPage({ k: 'general' })),
               (e) => notifyError(e),
             )
           }
@@ -570,6 +577,38 @@ export function Settings({
                 </>,
                 ' nav-host',
               ),
+            )}
+            {(isRemote ? [] : offHosts()).map((x) => (
+              <div
+                key={`off/${x}`}
+                className="nav-host host-off"
+              >
+                <span className="dot hollow" />
+                <span className="mono dim">{x}</span>
+                <span className="grow" />
+                <span className="dim">{t('settings.nav.off')}</span>
+                <button
+                  className="sm"
+                  onClick={() => client.enableHost(x, true).catch(notifyError)}
+                >
+                  {t('settings.hosts.enable')}
+                </button>
+                {x !== 'local' && (
+                  <button
+                    className="sm danger"
+                    onClick={() => setRmOff(x)}
+                  >
+                    {t('settings.hosts.remove')}
+                  </button>
+                )}
+              </div>
+            ))}
+            {rmOff && (
+              <ConfirmDialog
+                text={t('confirm.removeHost', { name: rmOff })}
+                act={() => client.removeHost(rmOff).catch(notifyError)}
+                close={() => setRmOff(null)}
+              />
             )}
             {!isRemote && (
               <button

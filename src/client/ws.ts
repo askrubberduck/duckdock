@@ -229,6 +229,9 @@ export function createWsClient(
     async removeHost(alias: string) {
       await rpc({ op: 'host.rm', alias })
     },
+    async enableHost(alias: string, on: boolean) {
+      await rpc({ op: 'host.enable', alias, on })
+    },
     async openPty(
       host: string,
       argv: string[],

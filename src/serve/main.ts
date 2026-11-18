@@ -33,6 +33,7 @@ import {
   readLoadout,
   readOpenLinks,
   readTrackers,
+  setHostOn,
   watchLoadout,
   writeLinks,
   writeLoadout,
@@ -126,7 +127,7 @@ export async function main() {
   // force: to that page, changed or not
   const sendLoadout = (force?: Sock) => {
     const msg = loadoutMsg()
-    const s = linksSent(msg.loadout, msg.openLinks, msg.hostBrowser, msg.browserProfile, msg.labs)
+    const s = linksSent(msg.loadout, msg.openLinks, msg.hostBrowser, msg.browserProfile, msg.labs, msg.off)
     if (force) to(force, { ...msg, prefsFile: PREFS })
     else if (s !== sent) send({ ...msg, prefsFile: PREFS })
     sent = s
@@ -290,6 +291,13 @@ export async function main() {
           if (!process.env.DUCKDOCK_MOCK) await removeAlias(m.alias)
           await sshOps.unset(m.alias)
           await client.removeHost(m.alias)
+          return {}
+        })
+      case 'host.enable':
+        if (m.alias !== 'local') alias(m.alias)
+        return byAlias(m.alias, async () => {
+          await setHostOn(m.alias, m.on, client)
+          sendLoadout() // its off list with the hosts message, not a poll later
           return {}
         })
       case 'pty.open': {

@@ -3,7 +3,7 @@ import { createRoot } from '@opentui/react'
 import { Component, type ReactNode } from 'react'
 
 import { endLogins } from '../client/hostlogin.ts'
-import { DOCK, readDock, readTrackers, watchLoadout, TRACKERS, lastFile } from '../client/prefs.ts'
+import { DOCK, hostNames, readDock, readTrackers, watchLoadout, TRACKERS, lastFile } from '../client/prefs.ts'
 import { openState } from '../client/state.ts'
 import { changed, subscribe, connect, notify, flushSeen } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
@@ -44,7 +44,7 @@ if (process.env.DUCKDOCK_MOCK) {
   ;[client, tickets] = [mock.createMockClient(() => readDock()), mock.mockTickets()]
 } else {
   client = (await import('../client/conn.ts')).createClient(
-    ['local', ...(await import('../client/hosts.ts')).readHosts()],
+    hostNames(),
     { read: () => readTrackers() },
     undefined,
     undefined,

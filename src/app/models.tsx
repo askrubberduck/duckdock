@@ -74,15 +74,17 @@ type LinksState = {
   hostBrowser?: string
   browserProfile: BrowserProfile
   labs: Lab[]
+  off: string[] // the hosts turned off (Settings › Hosts lists them)
   browsers: { id: string; name: string }[]
   version?: string
   prefsFile?: string
 }
-let links: LinksState = { openLinks: 'ask', browserProfile: 'host', labs: [], browsers: [] }
+let links: LinksState = { openLinks: 'ask', browserProfile: 'host', labs: [], off: [], browsers: [] }
 let saveLinks = (_: Links) => {}
 export const openLinks = () => links.openLinks
 export const hostBrowsing = () => links
 export const lab = (id: Lab) => links.labs.includes(id)
+export const offHosts = () => links.off
 export function setLinks(v: Links) {
   links = { ...links, ...v }
   changed()
@@ -104,6 +106,7 @@ export function syncLoadout(
       hostBrowser: u.hostBrowser,
       browserProfile: u.browserProfile ?? 'host',
       labs: u.labs ?? [],
+      off: u.off ?? [],
       browsers: u.browsers ?? [],
       version: u.version,
       prefsFile: u.prefsFile,

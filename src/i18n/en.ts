@@ -109,6 +109,7 @@ export const en = {
 
   'confirm.removeChat': 'Remove chat {id} ({title})?',
   'confirm.removeHost': 'Remove host {name}?',
+  'confirm.disableLocal': 'Disable this Mac? Chats on this Mac will stop.',
   'confirm.removeProject': 'Remove project {name}?',
   'confirm.removeSecret': 'Remove secret {name}? What references it gets no value.',
   'confirm.removeProjectWs':
@@ -139,6 +140,8 @@ export const en = {
   'side.needsYou': 'Needs you',
   'side.addProjectTip': 'Add a project',
   'side.removeHost': 'Remove host',
+  'side.disableHost': 'Disable host',
+  'side.disableLocal': 'Disable this Mac',
   'side.removeProject': 'Remove project',
   'side.removeWs': 'Remove workspace',
   'side.setupFailedTip': "setup {state} — see the dock's Setup tab",
@@ -431,6 +434,8 @@ export const en = {
   'settings.addVar': 'Add variable',
 
   'settings.hosts.remove': 'Remove host',
+  'settings.hosts.disable': 'Disable',
+  'settings.hosts.enable': 'Enable',
   'settings.hosts.missing': 'missing',
   'settings.hosts.loginTip': 'Open a terminal on {host} running {command}',
 
@@ -967,6 +972,8 @@ export const en = {
     "Trust {name}'s project file as is, later edits included? Its scripts and env will apply without review.",
   'empty.noProjects': 'No projects yet.',
   'empty.addLocal': 'Add project on local',
+  'empty.noHosts': 'Every host is disabled.',
+  'empty.openHosts': 'Settings › Hosts',
   'empty.noWs':
     'No workspace yet. A workspace is a worktree on its own branch (or, for a plain folder, the folder itself).',
   'empty.newWs': 'New workspace…',
@@ -1073,6 +1080,9 @@ export const en = {
   'settings.stay': 'Stay',
   'settings.danger': 'Danger zone',
   'settings.removeHostNote': 'Forget this host: duckdock stops connecting to it.',
+  'settings.disableHostNote':
+    'Disconnect from this host and keep it: its hostd keeps running there. Enable it again in Settings › Hosts.',
+  'settings.disableLocalNote': "Stop this Mac's hostd and keep its chats; they wait for you when it is enabled again.",
   'settings.secrets.replace': 'Replace',
   'settings.secrets.newValue': 'new value',
   'settings.hash': 'hash',
@@ -1114,6 +1124,7 @@ export const en = {
   'settings.allHosts': 'All hosts',
   'settings.nav.current': 'current',
   'settings.nav.offline': 'offline',
+  'settings.nav.off': 'off',
   'settings.on': 'on {host}',
   'settings.page.notifications': 'Notifications',
   'settings.project.envOverrides': "Overrides the host's Environment for this project.",
