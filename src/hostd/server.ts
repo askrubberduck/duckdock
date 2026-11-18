@@ -536,7 +536,6 @@ export async function startServer(
   void settlePending(db.raw, hostAccount)
   // host.shutdown's hold: this start, once, starts no chat by itself and halts the factory lines.
   const held = !!db.settings('hold').on
-  if (held) db.deleteSettings('hold')
   const sessions = createSessions(
     db,
     home,
@@ -578,6 +577,7 @@ export async function startServer(
     member,
     held,
   )
+  if (held) db.deleteSettings('hold') // taken once both started held: a start that throws before keeps it
   // A workspace's view: in its dir, stage manual; port its last.
   const wsView = (id: WorkspaceId) => {
     const w = db.workspace(id),
@@ -970,7 +970,14 @@ export async function startServer(
           `hostd is busy: ${b.sessions} chats working or with background tasks, ${b.scripts} running scripts`,
         )
       if (p.hold) db.setSettings('hold', { on: true })
-      setTimeout(() => void server.stop().then(onShutdown)) // after the reply is written
+      // after the reply is written. A stop that fails leaves this hostd running: no hold for a later start.
+      setTimeout(
+        () =>
+          void server.stop().then(onShutdown, (e: Error) => {
+            if (p.hold) db.deleteSettings('hold')
+            console.error(`duckdock hostd: shutdown: ${e.message}`)
+          }),
+      )
       return {}
     },
     'project.add': sessions.projectAdd,

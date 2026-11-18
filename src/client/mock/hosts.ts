@@ -137,7 +137,14 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         antigravity: '1.4.8',
       },
     }),
-    'host.shutdown': () => ({}),
+    // hold: hostd's next start halts every factory line (server.ts); the mock keeps its state over a stop, so at once.
+    'host.shutdown': (host, p) => {
+      if (p.hold)
+        for (const x of cx.H(host).projects)
+          if (cx.call(host, 'settings.get', { project: x.id }).effective.factory)
+            cx.call(host, 'factory.halt', { project: x.id, on: true })
+      return {}
+    },
     'host.system': (host) => ({
       hostname: `${host}.mock`,
       os: 'Mock OS 1.0',

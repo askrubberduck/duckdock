@@ -15,7 +15,7 @@ import {
   loginLog,
   type Relay,
 } from '../client/hostlogin.ts'
-import { addAlias, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
+import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
 import { checkMembers, membersOf, moveHub } from '../client/hub.ts'
 import { INSTALLABLE, installCmd, updateCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
@@ -25,12 +25,14 @@ import { moveWorkspace } from '../client/move.ts'
 import {
   DOCK,
   dockRead,
+  hostNames,
   LABS,
   PREFS,
   readHostBrowser,
   patchDock,
   readLabs,
   readLoadout,
+  readOff,
   readOpenLinks,
   readTrackers,
   setHostOn,
@@ -132,7 +134,15 @@ export async function main() {
     else if (s !== sent) send({ ...msg, prefsFile: PREFS })
     sent = s
   }
-  life.add(watchLoadout(() => sendLoadout()))
+  // A CLI's host on or off (hosts.ts main) reaches this client too; local off, the CLI stopped it already.
+  const syncHosts = () => {
+    if (process.env.DUCKDOCK_MOCK) return // its hosts are made up: none in the hosts file
+    const want = hostNames(),
+      have = client.hosts().map((h) => h.name)
+    for (const h of want) if (!have.includes(h)) void client.addHost(h)
+    for (const h of have) if (!want.includes(h)) void client.removeHost(h)
+  }
+  life.add(watchLoadout(() => (sendLoadout(), syncHosts())))
   life.add(watchLoadout(() => send({ type: 'dock', ...dockRead() }), DOCK)) // the settings forms read it (dock.get)
   // Seen marks, drafts and the shelf in state.db (client/state.ts; mock: a fresh one per run), shared with the TUIs:
   // a socket gets the snapshot once, then what changed since what it was sent (a full one is up to ~100 MB). The app
@@ -293,13 +303,20 @@ export async function main() {
           await client.removeHost(m.alias)
           return {}
         })
-      case 'host.enable':
-        if (m.alias !== 'local') alias(m.alias)
+      case 'host.enable': {
+        if (typeof m.on !== 'boolean') throw new Error('on must be a boolean')
+        const mock = !!process.env.DUCKDOCK_MOCK,
+          named = mock ? [...client.hosts().map((h) => h.name), ...readOff()] : readHosts()
+        if (m.alias !== 'local' && !named.includes(m.alias)) throw new Error(`unknown host ${JSON.stringify(m.alias)}`)
+        const stop = mock
+          ? async () => void (await client.call('local', 'host.shutdown', { force: true, hold: true }))
+          : undefined
         return byAlias(m.alias, async () => {
-          await setHostOn(m.alias, m.on, client)
+          await setHostOn(m.alias, m.on, client, stop)
           sendLoadout() // its off list with the hosts message, not a poll later
           return {}
         })
+      }
       case 'pty.open': {
         known(client, m.host)
         const id = ++ptyId

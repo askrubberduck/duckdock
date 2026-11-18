@@ -49,6 +49,31 @@ export async function connectHostd(): Promise<Socket> {
   throw new Error(`hostd did not start; see ${logPath}${why ? `: ${why.slice(0, 200)}` : ''}`)
 }
 
+// Local turned off (client/prefs.ts setHostOn): the hostd answering here, if any, stopped with host.shutdown's hold. One
+// raw call: a client's connect would replace an outdated hostd first. False: none answered.
+export async function shutdownHeld(): Promise<boolean> {
+  const s = await tryConnect(join(duckdockHome(), 'hostd.sock'))
+  if (!s) return false
+  s.setEncoding('utf8')
+  s.write(JSON.stringify({ id: 1, method: 'host.shutdown', params: { force: true, hold: true } }) + '\n')
+  let buf = ''
+  const m = await new Promise<{ error?: { message?: string } } | null>((res) => {
+    s.on('data', (c: string) => {
+      const lines = (buf += c).split('\n')
+      buf = lines.pop()!
+      for (const l of lines) {
+        const x = JSON.parse(l)
+        if (x?.id === 1) res(x) // a ping or a notification: not the reply
+      }
+    })
+    s.on('close', () => res(null))
+  })
+  s.destroy()
+  if (!m) throw new Error('local hostd closed the connection before it stopped')
+  if (m.error) throw new Error(`local hostd did not stop: ${m.error.message}`)
+  return true
+}
+
 // `duckdock hostd --bridge`: stdio <-> hostd socket, byte for byte.
 export async function bridge() {
   const s = await connectHostd()

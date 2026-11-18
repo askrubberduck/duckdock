@@ -71,7 +71,7 @@ export const hostMenu = (h: HostState, { client, setOverlay, addProject, setting
             k: 'confirm',
             text: t('confirm.disableLocal'),
             label: t('settings.hosts.disable'),
-            act: () => client.enableHost(h.name, false),
+            act: () => run(client.enableHost(h.name, false)),
           }),
       }
     : { label: t('side.disableHost'), act: () => run(client.enableHost(h.name, false)) },

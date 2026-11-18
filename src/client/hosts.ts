@@ -39,20 +39,24 @@ export const readSshAliases = () => {
     return []
   }
 }
-// Under ssh_config's lock (editOwn): two processes adding at once would each write back the list it read.
+// Under ssh_config's lock (editOwn): two processes adding at once would each write back the list it read. Added or
+// removed, a host is off no more (prefs.ts imports this module: loaded here once called).
+const onAgain = async (alias: string) => {
+  const { readOff, writeOff } = await import('./prefs.ts')
+  if (readOff().includes(alias)) writeOff(readOff().filter((h) => h !== alias))
+}
 export const addAlias = (alias: string) =>
-  editOwn(() => {
+  editOwn(async () => {
     const hosts = readHosts()
     if (!hosts.includes(alias)) save([...hosts, alias])
+    await onAgain(alias)
   })
-// Off no more either (prefs.ts imports this module: loaded here once called).
 export const removeAlias = (alias: string) =>
   editOwn(async () => {
     const hosts = readHosts()
     if (!hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`)
     save(hosts.filter((h) => h !== alias))
-    const { readOff, writeOff } = await import('./prefs.ts')
-    if (readOff().includes(alias)) writeOff(readOff().filter((h) => h !== alias))
+    await onAgain(alias)
   })
 
 // duckdock's ssh_config: its blocks first, then the user's config. ssh keeps the first value it finds, so a block here
@@ -140,7 +144,7 @@ export const remoteBin = (alias: string) => extra(readOwn().get(alias) ?? '', 'b
 
 export async function main([cmd, alias]: string[]) {
   const { deploy, info } = await import('./deploy.ts') // deploy.ts imports this module
-  const { readOff, readTrackers, setHostOn } = await import('./prefs.ts')
+  const { hostNames, readOff, readTrackers, setHostOn } = await import('./prefs.ts')
   const hosts = readHosts(),
     off = readOff()
   try {
@@ -164,7 +168,7 @@ export async function main([cmd, alias]: string[]) {
     if ((cmd === 'hub' || cmd === 'unhub') && named) {
       const { createClient } = await import('./conn.ts'),
         { moveHub } = await import('./hub.ts')
-      const all = [...new Set([alias, ...hosts.filter((h) => !off.includes(h))])]
+      const all = [...new Set([alias, ...hostNames().filter((h) => h !== 'local')])]
       const c = createClient(all, { read: () => readTrackers() }),
         until = Date.now() + 15_000,
         up = () => c.hosts().filter((h) => h.connected)
@@ -179,26 +183,11 @@ export async function main([cmd, alias]: string[]) {
       if (failed) console.error(failed)
       return process.exit(failed ? 1 : 0) // exit: the client's reconnect timers would keep it running
     }
-    // A host off or on (prefs.ts setHostOn); a running client sees it once it starts again. Off local: its hostd, if its
-    // socket answers, stopped held through a client of its own.
+    // A host off or on (prefs.ts setHostOn); a running client sees it once it starts again (serve: at once). Off local:
+    // its hostd, if one answers, stopped held.
     if ((cmd === 'off' || cmd === 'on') && named) {
       if (alias !== 'local' && !hosts.includes(alias)) throw new Error(`${alias} is not in ${FILE}`)
-      if (cmd === 'on' || alias !== 'local') return void (await setHostOn(alias, cmd === 'on'))
-      const { connect } = await import('node:net'),
-        { duckdockHome } = await import('../hostd/db.ts')
-      const up = await new Promise<boolean>((res) => {
-        const s = connect(join(duckdockHome(), 'hostd.sock'))
-        s.once('connect', () => (s.destroy(), res(true)))
-        s.once('error', () => res(false))
-      })
-      if (!up) return void (await setHostOn('local', false))
-      const { createClient } = await import('./conn.ts')
-      const c = createClient(['local'], { read: () => readTrackers() }),
-        until = Date.now() + 15_000
-      while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(100)
-      if (!c.hosts()[0]?.connected) throw new Error('local hostd is not answering')
-      await setHostOn('local', false, c)
-      return process.exit(0) // as hub: the client's timers would keep it running
+      return void (await setHostOn(alias, cmd === 'on'))
     }
     if (!alias || !validAlias(alias) || (cmd !== 'add' && cmd !== 'rm'))
       throw new Error(

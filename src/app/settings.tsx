@@ -46,9 +46,12 @@ const APP_LAYER: readonly Page['k'][] = ['mcp', 'factory', 'git']
 // Devices only with the "remote" lab on, Factory with the "factory" one. A paired phone keeps the pages of its own: serve
 // --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
 const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications']
+// A page of a host's (per host, or its models): none while every host is off.
 const shown = (ks: readonly PageK[]) =>
-  ks.filter((k) =>
-    isRemote ? REMOTE_PAGES.includes(k) : (k !== 'devices' || lab('remote')) && (k !== 'factory' || lab('factory')),
+  ks.filter(
+    (k) =>
+      (isRemote ? REMOTE_PAGES.includes(k) : (k !== 'devices' || lab('remote')) && (k !== 'factory' || lab('factory')))
+      && (!!state.hosts.length || (k !== 'models' && !PER_HOST.includes(k))),
   )
 // The deep-link vocabulary main.tsx uses: a page, a host's, or a project's ("host/projectId", its repo's page on that
 // host; sec: the sub-page holding that section, else Git).
@@ -708,7 +711,7 @@ export function Settings({
                   .map((h) => h.name)}
               />
             )}
-            {page.k === 'models' && (
+            {page.k === 'models' && h && (
               <Loadout
                 call={(...x) => client.call(...x)}
                 host={host}

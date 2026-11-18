@@ -466,7 +466,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (s.status !== 'idle' || r.wait_until || must(r.project, r.key).asking || must(r.project, r.key).dispute) return
     // Its prompt not sent yet (a new chat; one kept from a stop or a restart before it went): nothing to judge.
     if (!db.lastEvent(s.id, 'user')) {
-      if (await gated(r, s)) return
+      if (halted(r.project) || (await gated(r, s))) return
       const b = blocksOf(r)
       return void (await send(r, s.id, b.lessons + b.instruction + b.kind + b.why + r.prompt + b.similar, 'task'))
     }

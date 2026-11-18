@@ -243,15 +243,19 @@ test("duckdock host rm forgets the host's block too", () => {
   expect(inBun(`console.log(JSON.stringify([h.readHosts(), [...h.readOwn().keys()]]))`, s.env)).toEqual([[], ['keep']])
 })
 
-test('hostNames: local and the added hosts, less those off; host off and on; host rm takes it off the list too', () => {
+test('hostNames: local and the added hosts, less those off; host off and on; off local starts no hostd; host rm or add takes it off the list too', () => {
   const s = stub('')
-  const prefs = JSON.stringify(join(import.meta.dir, 'prefs.ts'))
+  const prefs = JSON.stringify(join(import.meta.dir, 'prefs.ts')),
+    conn = JSON.stringify(join(import.meta.dir, 'conn.ts')),
+    home = join(s.d, 'home')
   expect(
     inBun(
-      `const p = await import(${prefs}); await h.addAlias("a"); await h.addAlias("b"); const r = [p.hostNames()]; await h.main(["off", "local"]); await h.main(["off", "a"]); r.push(p.hostNames()); await h.main(["on", "local"]); r.push(p.hostNames()); await h.removeAlias("a"); r.push(p.readOff(), h.readHosts()); console.log(JSON.stringify(r))`,
-      { ...s.env, DUCKDOCK_MOCK: undefined, DUCKDOCK_HOME: join(s.d, 'home') }, // no hostd there: off local stops none
+      `const p = await import(${prefs}); await h.addAlias("a"); await h.addAlias("b"); const r = [p.hostNames()]; await h.main(["off", "local"]); await h.main(["off", "a"]); r.push(p.hostNames());
+      const c = (await import(${conn})).createClient(["local"]); while (!c.hosts()[0].error) await Bun.sleep(20); r.push(c.hosts()[0].error, (await import("node:fs")).existsSync(${JSON.stringify(join(home, 'hostd.sock'))})); await c.removeHost("local");
+      await h.main(["on", "local"]); r.push(p.hostNames()); await h.removeAlias("a"); await h.main(["off", "b"]); await h.addAlias("b"); r.push(p.readOff(), h.readHosts()); console.log(JSON.stringify(r))`,
+      { ...s.env, DUCKDOCK_MOCK: undefined, DUCKDOCK_HOME: home }, // no hostd there: off local stops none
     ),
-  ).toEqual([['local', 'a', 'b'], ['b'], ['local', 'b'], [], ['b']])
+  ).toEqual([['local', 'a', 'b'], ['b'], 'local is off', false, ['local', 'b'], [], ['b']])
 })
 
 // The real OpenSSH: its reading of duckdock's file and of a draft. Nothing connects anywhere it could reach.
