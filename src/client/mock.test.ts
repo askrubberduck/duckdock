@@ -1,7 +1,7 @@
 import { expect, setSystemTime, test } from 'bun:test'
 
 import { asProjectId } from '../ids.ts'
-import { type DockSettings, FACTORY_KINDS, type HostError, isKind, midTurn, ONCE_MS } from '../protocol.ts'
+import { type DockSettings, FACTORY_KINDS, type HostError, isKind, LIVE, midTurn, ONCE_MS } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { createMockClient, mockTickets } from './mock.ts'
 import { newChat } from './store.ts'
@@ -407,4 +407,34 @@ test('a folder chat with a PR and no folder workspace yet is refused at workspac
     newChat(c, 'local', { path: '/Users/me/code/web', mode: 'folder', pr: 7, agent: 'claude' }),
   ).rejects.toThrow('pr takes a worktree workspace and no branch')
   expect(calls).toEqual(['project.add', 'workspace.list', 'workspace.create'])
+})
+
+test('the mock archives and restores a chat as hostd does: its turn stopped, the same refusals', async () => {
+  const c = createMockClient()
+  const h = c.hosts().find((h) => h.name === 'local')!
+  const { items } = await c.call(h.name, 'factory.list', {})
+  const line = new Set(
+    items.flatMap((i) => [
+      ...(i.session && LIVE.includes(i.state) ? [i.session] : []),
+      ...(i.reviewer && i.state === 'reviewing' ? [i.reviewer] : []),
+    ]),
+  )
+  const s = h.sessions.find((s) => midTurn(s.status) && !line.has(s.id) && !s.workspace.archivedAt)!
+  const err = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (e: Error) => e.message,
+    )
+  expect(await err(c.call(h.name, 'session.restore', { session: s.id }))).toBe(`chat ${s.title} is not archived`)
+  const a = await c.call(h.name, 'session.archive', { session: s.id })
+  expect([a.status, typeof a.archivedAt]).toEqual(['idle', 'number'])
+  expect(await err(c.call(h.name, 'session.archive', { session: s.id }))).toBe(`chat ${s.title} is archived already`)
+  expect(await err(c.call(h.name, 'session.send', { session: s.id, text: 'x' }))).toBe(
+    `chat ${s.title} is archived; restore it first`,
+  )
+  expect((await c.call(h.name, 'session.restore', { session: s.id })).archivedAt).toBeUndefined()
+  const held = h.sessions.find((s) => line.has(s.id))!
+  expect(await err(c.call(h.name, 'session.archive', { session: held.id }))).toBe(
+    `chat ${held.title} works for a factory item; resolve the item first`,
+  )
 })

@@ -545,6 +545,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const { s } = find(host, p.session)
       if (s.status === 'released') throw new Error('session is released')
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
       const title =
         s.title === s.workspace.name && p.text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
       if (title) retitle(s, title)
@@ -777,6 +778,27 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       find(host, p.session)
       push(host, p.session, { type: 'status', status: 'idle' })
       return {}
+    },
+    'session.archive': (host, p) => {
+      const { s } = find(host, p.session)
+      if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
+      if (mods().onLine(s.id)) throw new Error(`chat ${s.title} works for a factory item; resolve the item first`)
+      mods().halt(s.id)
+      if (midTurn(s.status)) {
+        push(host, s.id, { type: 'error', message: 'stopped: chat archived' })
+        push(host, s.id, { type: 'status', status: 'idle' })
+      }
+      s.archivedAt = Date.now()
+      emit({ type: 'hosts' })
+      return s
+    },
+    'session.restore': (host, p) => {
+      const { s } = find(host, p.session)
+      if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
+      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      delete s.archivedAt
+      emit({ type: 'hosts' })
+      return s
     },
     'session.remove': (host, p) => {
       const { h, s } = find(host, p.session)

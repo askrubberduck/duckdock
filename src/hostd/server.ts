@@ -1053,6 +1053,13 @@ export async function startServer(
     'session.release': sessions.release,
     'session.reclaim': sessions.reclaim,
     'session.remove': sessions.remove,
+    async 'session.archive'(p) {
+      const s = db.get(p.session)
+      if (s && line?.onLine(s.id)) throw new Error(`chat ${s.title} works for a factory item; resolve the item first`)
+      await sessions.archive(p)
+      return remote.set({ session: p.session, on: false }) // Remote Control goes off with the agent
+    },
+    'session.restore': sessions.restore,
     'session.remote': remote.set,
     // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
     'host.status': async (p) => {

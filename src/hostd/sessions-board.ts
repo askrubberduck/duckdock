@@ -19,6 +19,7 @@ import {
   settled,
   THREAD_NOTES,
   taggable,
+  shelved,
 } from '../protocol.ts'
 import { keyOf } from '../tickets.ts'
 import { boardYou, createBoardStore } from './board-store.ts'
@@ -168,7 +169,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   // One post per wake, once the chat is settled; the next waits for it to settle again (boardSettled).
   async function drain(id: SessionId) {
     const s = db.get(id)
-    if (!s || !settled(s.status) || s.workspace.archivedAt || sending.has(id)) return
+    if (!s || !settled(s.status) || shelved(s) || sending.has(id)) return
     const word = lineSays(id)
     // Held till its verdict or answer (its own); a reviewer briefed and since retired never gives one.
     if (judging(id)) return void (word === 'retired' && store.lastPut(id) && retire(id))

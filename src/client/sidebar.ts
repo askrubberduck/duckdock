@@ -1,4 +1,4 @@
-import { originKey, type Project, type Session } from '../protocol.ts'
+import { originKey, type Project, type Session, type Workspace } from '../protocol.ts'
 import { chatMark, checkOf, key, lastActive, MARKS, tabbed, withChecks } from './store.ts'
 // The sidebar's model: projects across hosts (one repo on several hosts is one project), what waits on each host.
 import type { Client, HostState } from './types.ts'
@@ -59,7 +59,8 @@ export const quiet = (g: Group, host: string | undefined, mark = chatMark) => {
   return groupWss(g).every(
     ({ h, w }) =>
       !!w.archivedAt
-      || ((chats || w.mode === 'folder') && h.sessions.every((s) => s.workspace.id !== w.id || !mark(h.name, s))),
+      || ((chats || w.mode === 'folder')
+        && h.sessions.every((s) => s.workspace.id !== w.id || !!s.archivedAt || !mark(h.name, s))),
   )
 }
 
@@ -68,15 +69,15 @@ export const quiet = (g: Group, host: string | undefined, mark = chatMark) => {
 export const groupLayout = (g: Group, host: string | undefined) =>
   (g.on.find((x) => x.h.name === host) ?? g.on[0]!).p.layout
 
-// A group's rows in the chats layout: every chat of its live workspaces on every host, the pinned (pins: Shelf.chatPins)
-// first, then the latest active; a checker only while it is the open chat (open: its key), right after the chat it
+// A group's rows in the chats layout: every live chat of its live workspaces on every host, the pinned (pins:
+// Shelf.chatPins) first, then the latest active; a checker only while it is the open chat (open: its key), right after the chat it
 // checks, as in the tab bar. folder: the chat runs in its project's folder workspace (no branch label).
 export function chatRows(g: Group, pins: string[] = [], open?: string | null, at = lastActive) {
   const rows = g.on.flatMap(({ h, p }) =>
     h.sessions.flatMap((s) => {
       const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace,
         k = key(h.name, s.id)
-      return w.projectId === p.id && !w.archivedAt && tabbed(s, k === open)
+      return w.projectId === p.id && !w.archivedAt && !s.archivedAt && tabbed(s, k === open)
         ? [{ h, p, w, s, key: k, folder: w.mode === 'folder' }]
         : []
     }),
@@ -93,6 +94,28 @@ export function chatRows(g: Group, pins: string[] = [], open?: string | null, at
   )
 }
 
+// The sidebar's shared "Archived" section, group by group: its archived workspaces (hostd's order), then the archived
+// chats (s) of its live workspaces, newest first; a chat in an archived workspace goes with its workspace.
+export interface ArchivedRow {
+  h: HostState
+  p: Project
+  w: Workspace
+  at: number
+  s?: Session
+}
+export const archivedRows = (gs: Group[]): ArchivedRow[] =>
+  gs.flatMap((g) => [
+    ...groupWss(g).flatMap((x) => (x.w.archivedAt ? [{ ...x, at: x.w.archivedAt }] : [])),
+    ...g.on
+      .flatMap(({ h, p }) =>
+        h.sessions.flatMap((s) => {
+          const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace
+          return s.archivedAt && w.projectId === p.id && !w.archivedAt ? [{ h, p, w, s, at: s.archivedAt }] : []
+        }),
+      )
+      .sort((a, b) => b.at - a.at),
+  ])
+
 // "Needs you": every chat asking or failed, in that order (MARKS'), latest activity first within; only: just that host's.
 // An unread reply is not a need: its workspace's row goes bold instead.
 const NEEDS = MARKS.filter((m) => m === 'input' || m === 'error')
@@ -103,7 +126,7 @@ export function needsYou(hosts: HostState[], only?: string | null, mark = chatMa
   return NEEDS.flatMap((m) => all.filter((x) => x.m === m).sort((a, b) => b.t - a.t)).flatMap(({ h, s, m }) => {
     const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace,
       p = h.projects.find((x) => x.id === w.projectId)
-    return p && !w.archivedAt ? [{ h, p, w, s, m: m! }] : []
+    return p && !w.archivedAt && !s.archivedAt ? [{ h, p, w, s, m: m! }] : []
   })
 }
 

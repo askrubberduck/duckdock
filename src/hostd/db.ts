@@ -89,6 +89,7 @@ type SessionRow = {
   renamed: number | null
   answers: string | null
   board_muted: number
+  chat_archived_at: number | null
 }
 type SessionJoinRow = SessionRow
   & Omit<WorkspaceCols, 'id' | 'name' | 'base_branch' | 'moved_from' | 'created_at'> & {
@@ -169,7 +170,8 @@ export function openDb(home: string) {
       remote TEXT,
       renamed INTEGER,
       answers TEXT,
-      board_muted INTEGER NOT NULL DEFAULT 0
+      board_muted INTEGER NOT NULL DEFAULT 0,
+      chat_archived_at INTEGER
     )
   `,
   )
@@ -265,6 +267,7 @@ export function openDb(home: string) {
       ...(r.said != null && { said: saidOf(r.said) }),
       ...(pending > 0 && { pending }),
       ...(r.board_muted && { muted: true }),
+      ...(r.chat_archived_at != null && { archivedAt: r.chat_archived_at }),
       workspace: toWorkspace({
         ...r,
         id: r.workspace_id,
@@ -376,6 +379,9 @@ export function openDb(home: string) {
     setAnswers: (id: SessionId, answers: Record<string, string>) =>
       db.query('UPDATE sessions SET answers = ? WHERE id = ?').run(JSON.stringify(answers), id),
     // A chat moved back here: its agent session and context stayed on the other host.
+    // session.archive (at) and session.restore (null).
+    setChatArchived: (id: SessionId, at: number | null) =>
+      db.query('UPDATE sessions SET chat_archived_at = ? WHERE id = ?').run(at, id),
     resetAgent: (id: SessionId) =>
       db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),
     remove(id: SessionId) {

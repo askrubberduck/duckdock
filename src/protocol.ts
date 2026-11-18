@@ -23,9 +23,15 @@ export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'r
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
 export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
 export const settled = (status: SessionStatus) => status === 'idle' || status === 'error'
-// A chat a board post of project may tag (hostd's tags, the app's @ completion): outside an archived workspace.
-export const taggable = (s: { workspace: { projectId: ProjectId; archivedAt?: number } }, project: ProjectId) =>
-  s.workspace.projectId === project && !s.workspace.archivedAt
+// A chat archived itself (session.archive) or in an archived workspace: its agent is off, and it takes no send, tag,
+// wake, peer or Remote Control till restored.
+export const shelved = (s: { archivedAt?: number; workspace: { archivedAt?: number } }) =>
+  !!s.archivedAt || !!s.workspace.archivedAt
+// A chat a board post of project may tag (hostd's tags, the app's @ completion): a live one of the project.
+export const taggable = (
+  s: { archivedAt?: number; workspace: { projectId: ProjectId; archivedAt?: number } },
+  project: ProjectId,
+) => s.workspace.projectId === project && !shelved(s)
 // claude's ExitPlanMode ask: its plan, markdown. One cut for transport (hidden) is no plan to act on: a plain ask.
 export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) => {
   const plan = a?.tool === 'ExitPlanMode' && !a.hidden ? (a.input as { plan?: unknown } | null)?.plan : undefined
@@ -452,6 +458,7 @@ export interface Session {
   fast?: boolean // fast mode, where the model has one (ModelInfo.fast)
   options?: Record<string, string> // AgentOption id -> value id; an absent one: the agent's default
   muted?: boolean // board.mute: its board posts wake nobody
+  archivedAt?: number // session.archive: its agent stopped, its transcript kept; session.restore undoes it
   // Plan mode (AGENT_TRAITS plan only). It ends by session.configure, or by claude itself once its plan is approved.
   plan?: boolean
   handoffFrom?: SessionId // created by session.handoff from this session
@@ -2190,6 +2197,10 @@ export interface Methods {
   'session.reclaim': [ParamsOf['session.reclaim'], {}]
   // Removes the chat only; its workspace stays.
   'session.remove': [ParamsOf['session.remove'], {}]
+  // Archive stops the chat's agent (mid-turn too) and keeps its transcript; restore lets it go on, the same agent
+  // session. Archive refuses a chat a factory item on the line holds; restore one in an archived workspace.
+  'session.archive': [ParamsOf['session.archive'], Session]
+  'session.restore': [ParamsOf['session.restore'], Session]
   // Remote Control: on mirrors the chat to a claude.ai code session made with the host's claude.ai login (hostd reads
   // it; it never leaves the host), both ways: the chat's events out (redacted, as session.events gives them, its
   // history first), and what is done there in as a client's would be: messages with their images, approval answers
@@ -2674,6 +2685,8 @@ export const REMOTE_METHODS: readonly Method[] = [
   'workspace.rename',
   'workspace.archive',
   'workspace.restore',
+  'session.archive',
+  'session.restore',
   'workspace.git',
   'pr.ready',
   'pr.merge',

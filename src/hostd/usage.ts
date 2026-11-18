@@ -262,7 +262,7 @@ export function usageReport(
   p: { from: number; to: number; by: 'day' | 'week'; tz: string },
   names?: Record<string, { name: string }>,
 ): Omit<UsageReport, 'missing' | 'scanning'> {
-  // State is read now: session gone → removed, its workspace archived → archived.
+  // State is read now: session gone → removed, it or its workspace archived → archived.
   const rows = db
     .query<UsageDbRow, Bind>(`
       SELECT
@@ -270,7 +270,7 @@ export function usageReport(
         CASE
           WHEN u.session_id IS NULL THEN 'external'
           WHEN s.id IS NULL THEN 'removed'
-          WHEN w.archived_at IS NOT NULL THEN 'archived'
+          WHEN w.archived_at IS NOT NULL OR s.chat_archived_at IS NOT NULL THEN 'archived'
           ELSE 'live'
         END AS state
       FROM usage u

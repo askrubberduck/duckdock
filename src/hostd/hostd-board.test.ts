@@ -367,3 +367,47 @@ test("spaced spellings of the fence's tag are neutralised too; an archived chat'
   await c.call('workspace.archive', { id: a.workspace.id })
   await expect(post(a.token, 'from the archive')).rejects.toThrow('invalid token') // archiving stops its agent
 })
+
+test('archive stops a chat mid-turn and keeps it; archived it takes no send, tag or wake; restore resumes it', async () => {
+  const { c, p, a, b, evs, post, busy } = await rig({ b: 'ask' })
+  const sid = b.agentSessionId
+  await busy(b.id)
+  await expect(c.call('session.restore', { session: b.id })).rejects.toThrow(`chat ${b.title} is not archived`)
+  const s = await c.call<Session>('session.archive', { session: b.id })
+  expect([s.status, typeof s.archivedAt]).toEqual(['idle', 'number'])
+  expect(s.approval).toBeUndefined()
+  expect((await evs(b.id)).filter((e) => e.type === 'error').map((e) => (e as { message: string }).message)).toEqual([
+    'stopped: chat archived',
+  ])
+  await expect(c.call('session.archive', { session: b.id })).rejects.toThrow(`chat ${b.title} is archived already`)
+  await expect(c.call('session.send', { session: b.id, text: 'no' })).rejects.toThrow(
+    `chat ${b.title} is archived; restore it first`,
+  )
+  // not a live chat of the board: no tag, no wake, not listed
+  fakeSends.length = 0
+  expect((await post(a.token, `@${b.id} still there?`)).tags).toEqual([])
+  expect(
+    (await c.call<{ chats: { id: string }[] }>('board.read', { token: a.token })).chats.map((x) => x.id),
+  ).not.toContain(b.id)
+  await Bun.sleep(300)
+  expect(wakes()).toEqual([])
+  // kept: in the list with its log
+  expect((await c.call<Session[]>('session.list')).find((x) => x.id === b.id)?.archivedAt).toBe(s.archivedAt)
+
+  const back = await c.call<Session>('session.restore', { session: b.id })
+  expect(back.archivedAt).toBeUndefined()
+  expect(back.workspace.projectId).toBe(p.id)
+  await c.call('session.send', { session: b.id, text: 'again' })
+  const ask = await until(async () => (await evs(b.id)).findLast((e) => e.type === 'approval_request'))
+  await c.call('session.approve', { session: b.id, id: (ask as { id: string }).id, decision: 'allow' })
+  expect((await waitStatus(c, b.id, 'idle')).agentSessionId).toBe(sid) // the same conversation
+})
+
+test('restore refuses a chat in an archived workspace', async () => {
+  const { c, b } = await rig()
+  await c.call('session.archive', { session: b.id })
+  await c.call('workspace.archive', { id: b.workspace.id })
+  await expect(c.call('session.restore', { session: b.id })).rejects.toThrow(
+    `workspace ${b.workspace.name} is archived; restore it first`,
+  )
+})

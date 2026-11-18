@@ -61,6 +61,8 @@ export const KEYS: Binding[] = [
   // row's project).
   { id: 'newWs', ctx: ['ws'], keys: [], label: 'tui.k.newChat', footer: true, show: 'n', desc: 'tui.d.newChatIn' },
   { id: 'removeWs', ctx: ['ws'], keys: ['d'], label: 'tui.k.removeWs', footer: true },
+  // A live chat's row's d, as the footer and ? say it: it archives (acts.ts live: one of the two, by the row).
+  { id: 'removeWs', ctx: ['ws'], keys: [], label: 'tui.k.archiveChat', footer: true, show: 'd' },
   { id: 'rename', ctx: ['ws'], keys: ['l'], label: 'tui.k.rename', footer: true, desc: 'tui.d.rename' },
   { id: 'info', ctx: ['ws'], keys: ['w'], label: 'tui.k.wsInfo', footer: true },
   { id: 'addProject', ctx: ['ws'], keys: ['a'], label: 'tui.k.addProject', footer: true },

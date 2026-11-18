@@ -48,6 +48,7 @@ export type Ctx = Deps & {
   // factory.ts: the line's items.
   lineAsk(s: Session, id: string, input: unknown): void
   answered(session: string, ask: string): void
+  onLine(session: string): boolean
   // hosts.ts: host settings and the agents' usage.
   hostOf(host: string): HostSettings | undefined
   liveUsage(host: string, agent: AgentKind): void

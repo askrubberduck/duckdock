@@ -1,6 +1,7 @@
 import type { ChangedFile } from '../client/changes.ts'
 import { hostLook, prState, syncState, TRUST_LOOK } from '../client/look.ts'
 import { prOf, stackOf } from '../client/prs.ts'
+import { archivedRows } from '../client/sidebar.ts'
 import {
   ago,
   byActivity,
@@ -90,7 +91,7 @@ type ChatRow = ReturnType<typeof chatsIn>[number]
 function foldable(id: string) {
   const i = id.lastIndexOf('/'),
     h = state.hosts.find((x) => x.name === id.slice(2, i))
-  if (id.startsWith('a:')) return !!h?.workspaces.some((w) => w.archivedAt)
+  if (id.startsWith('a:')) return !!h && archivedOf(h).length > 0
   const p = id.startsWith('p:') ? h?.projects.find((x) => x.id === id.slice(i + 1)) : undefined
   if (!h || !p) return false
   return p.layout === 'chats'
@@ -110,12 +111,16 @@ export function reveal(id: string) {
     : id.startsWith('c:')
       ? h?.sessions.find((x) => x.id === id.slice(i + 1))?.workspace
       : undefined
-  if (w) folds.set(w.archivedAt && id.startsWith('w:') ? `a:${host}/` : `p:${host}/${w.projectId}`, true)
+  const s = id.startsWith('c:') ? h?.sessions.find((x) => x.id === id.slice(i + 1)) : undefined
+  const archived = id.startsWith('w:') ? w?.archivedAt : s?.archivedAt && !w?.archivedAt
+  if (w) folds.set(archived ? `a:${host}/` : `p:${host}/${w.projectId}`, true)
 }
+// A host's archive row's rows (client/sidebar.ts archivedRows): its archived workspaces, then its archived chats.
+const archivedOf = (h: HostState) => archivedRows(h.projects.map((p) => ({ key: p.id, name: p.name, on: [{ h, p }] })))
 
 // Workspaces panel: host > project (p:host/id) > workspace (w:host/id), the main first, or in the chats layout its
-// chats (c:host/id); then the host's archived workspaces under one row (a:host/). A filter keeps matching workspaces
-// (chats: by title and branch) and their project, every row open.
+// chats (c:host/id); then the host's archived workspaces and chats under one row (a:host/). A filter keeps matching
+// workspaces (chats: by title and branch) and their project, every row open.
 export function wsRows(q: string): Row[] {
   return state.hosts.flatMap((h) => {
     const on = h.connected
@@ -136,8 +141,8 @@ export function wsRows(q: string): Row[] {
         return { p, n: wss.length, rows: () => wss.map((w) => wsRow(h, p, w)) }
       })
       .filter(({ p, n }) => !q || n || fuzzy(q, `${h.name} ${p.name}`))
-    const archived = h.projects.flatMap((p) =>
-      h.workspaces.filter((w) => w.archivedAt && hit(p, w)).map((w) => ({ p, w })),
+    const archived = archivedOf(h).filter(({ p, w, s }) =>
+      s ? !q || fuzzy(q, `${h.name} ${p.name} ${chatTitle(s)} ${w.branch ?? ''}`) : hit(p, w),
     )
     if (q && !projects.length && !archived.length) return []
     const host: Row = {
@@ -223,7 +228,11 @@ export function wsRows(q: string): Row[] {
                 </box>
               ),
             },
-            ...(q || rowOpen(aid) ? archived.map(({ p, w }) => wsRow(h, p, w)) : []),
+            ...(q || rowOpen(aid)
+              ? archived.map(({ p, w, s }) =>
+                  s ? chatRow({ h, p, w, s, key: key(h.name, s.id), folder: w.mode === 'folder' }) : wsRow(h, p, w),
+                )
+              : []),
           ]
         : []),
     ]

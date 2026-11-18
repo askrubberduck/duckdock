@@ -3,7 +3,15 @@
 // items they share.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { type chatRows, everywhere, groupLayout, placeOf, type Group, type UserGroup } from '../../client/sidebar.ts'
+import {
+  type ArchivedRow,
+  type chatRows,
+  everywhere,
+  groupLayout,
+  placeOf,
+  type Group,
+  type UserGroup,
+} from '../../client/sidebar.ts'
 import { key, rows, state, removeWsText } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -12,6 +20,7 @@ import {
   type Project,
   type ProjectLayout,
   type PullRequest,
+  type Session,
   type Workspace,
   type TrustMode,
 } from '../../protocol.ts'
@@ -71,6 +80,8 @@ export type SidebarMenuDeps = Pick<WorkspaceState, 'wsRow'> & {
   pinnedChat: (k: string) => boolean
   pinChat: (k: string) => void
   remove: ChatActs['remove']
+  archiveChat: ChatActs['archiveChat']
+  restoreChat: ChatActs['restoreChat']
   prFor: (host: string, w: Workspace) => PullRequest | undefined
 }
 // A chat's row in a project of the chats layout (client/sidebar.ts chatRows).
@@ -333,17 +344,14 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       },
     ]
   }
-  // A chat row's: pin, rename and remove the chat (no chat archive: a removed chat stays in its workspace's history),
-  // then, for a chat outside the project's folder, its workspace's branch, PR and archive.
+  // A chat row's: pin, rename and archive the chat, then, for a chat outside the project's folder, its workspace's
+  // branch, PR and archive.
   const chatRowMenu = ({ h, w, s, key: k, folder }: ChatRow): MenuItems => {
     const pr = folder ? undefined : deps.prFor(h.name, w)
     return [
       { label: t(deps.pinnedChat(k) ? 'menu.unpin' : 'menu.pin'), act: () => deps.pinChat(k) },
       { label: t('menu.rename'), disabled: !h.connected, act: () => deps.setRenaming(`c${k}`) },
-      // a paired device may not remove a chat (REMOTE_METHODS)
-      ...(isRemote
-        ? []
-        : [{ label: t('cmd.removeChat'), danger: true, act: () => deps.remove({ host: h, session: s, key: k }) }]),
+      { label: t('cmd.archiveChat'), disabled: !h.connected, act: () => deps.archiveChat(h, s) },
       ...(folder
         ? []
         : [
@@ -356,8 +364,24 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
           ]),
     ]
   }
+  // An archived chat's row (the Archived section): restore it, or remove it for good.
+  const archivedChatMenu = ({ h, s }: ArchivedRow & { s: Session }): MenuItems => [
+    { label: t('side.restore'), disabled: !h.connected, act: () => deps.restoreChat(h, s) },
+    // a paired device may not remove a chat (REMOTE_METHODS)
+    ...(isRemote
+      ? []
+      : [
+          null,
+          {
+            label: t('cmd.removeChat'),
+            danger: true,
+            disabled: !h.connected,
+            act: () => deps.remove({ host: h, session: s, key: key(h.name, s.id) }),
+          },
+        ]),
+  ]
   const hostPick = (g: Group, go: (h: HostState, p: Project) => void): MenuItems => hostPickItems(g, go, deps.wsRow)
-  return { groupMenu, userGroupMenu, wsMenu, chatRowMenu }
+  return { groupMenu, userGroupMenu, wsMenu, chatRowMenu, archivedChatMenu }
 }
 export type SidebarMenus = ReturnType<typeof sidebarMenus>
 
