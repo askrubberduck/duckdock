@@ -133,6 +133,17 @@ test('a chat with a message waiting (Session.pending) stays unread once seen, un
   state.seen.delete('ph/p0')
 })
 
+test('marksOf: a chat without a tab (a checker, an archived chat) counts no unread; its other marks stay', () => {
+  const ss = [
+    { id: 'c0', status: 'idle' },
+    { id: 'c1', status: 'idle', replySeq: 3, reviewOf: 'c0' },
+    { id: 'c2', status: 'idle', replySeq: 3, itemReviewOf: 'c0' },
+    { id: 'c3', status: 'idle', replySeq: 3, archivedAt: 1 },
+  ].map((s) => ({ ...s, workspace: { id: 'w' } }) as Session)
+  expect(marksOf('ch', ss)).toEqual({ mark: undefined, unread: 0, waiting: 0 })
+  expect(marksOf('ch', [...ss, { ...ss[1]!, id: asSessionId('c4'), status: 'working' }]).mark).toBe('working')
+})
+
 // A client whose chats have a backlog; emit() delivers a live event as conn.ts would, then the chat's row as hostd
 // derives it (Session.replySeq, activeAt). reads: the chats session.events was called for.
 function fake(host: string, logs: Record<string, AgentEvent[]>) {
