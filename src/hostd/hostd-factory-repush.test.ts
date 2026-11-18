@@ -3,7 +3,7 @@
 // head reviewed last. Scripted agents (the reviewer held), a fake gh, a real origin.
 import { afterEach, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 
 import { openDb } from './db.ts'
 import { git } from './git.ts'
@@ -184,14 +184,16 @@ test('an origin off the approved one before the PR: parked for the human, nothin
   expect((await git(other, ['branch', '--list', BRANCH])).trim()).toBe(BRANCH)
 }, 40_000)
 
-test("a pushurl to another repository is not pushed to: the line pushes to the approved origin's URL", async () => {
+// A line whose project copy's git config gets key = value (of the approved origin and another bare copy of it, of the
+// same name in another directory) before the reviewer passes the item.
+async function passWith(config: (origin: string, other: string) => [string, string]) {
   ghReset()
   const l = await line('commit', { ...seats(1), merge: {} })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   const origin = (await git(l.src, ['remote', 'get-url', 'origin'])).trim()
-  const other = await temp()
-  await git(other, ['clone', '-q', '--bare', origin, '.'])
-  await git(l.src, ['config', 'remote.origin.pushurl', other])
+  const other = join(await temp(), basename(origin))
+  await git(dirname(other), ['clone', '-q', '--bare', origin, other])
+  await git(l.src, ['config', ...config(origin, other)])
   await l.enqueue('ENG-1')
   const i = await until(() => (l.a.revs[0]?.sends.length ? l.a.revs[0]! : null), 10_000, "the reviewer's prompt")
   await l.c.call('factory.verdict', {
@@ -200,7 +202,35 @@ test("a pushurl to another repository is not pushed to: the line pushes to the a
     notes: '',
   })
   i.emits.at(-1)!({ type: 'turn_complete' })
-  await l.reach('ENG-1', 'pr')
+  return { ...l, origin, other }
+}
+
+test("a pushurl to another repository is not pushed to: the line pushes to the approved origin's URL", async () => {
+  const { reach, origin, other } = await passWith((_, other) => ['remote.origin.pushurl', other])
+  await reach('ENG-1', 'pr')
   expect(await git(other, ['branch', '--list', BRANCH])).toBe('')
   expect((await git(origin, ['branch', '--list', BRANCH])).trim()).toBe(BRANCH)
+}, 40_000)
+
+// DD-162: git rewrites an explicit URL by url.<base>.(push)insteadOf; the line's push is pinned to the approved URL.
+for (const rule of ['pushInsteadOf', 'insteadOf'])
+  test(`a url.<other>.${rule} of the approved origin is not followed by the line's push; the human's own push keeps it`, async () => {
+    const { reach, origin, other, src } = await passWith((origin, other) => [
+      `url.${dirname(other)}/.${rule}`,
+      `${dirname(origin)}/`,
+    ])
+    await reach('ENG-1', 'pr')
+    expect(await git(other, ['branch', '--list', BRANCH])).toBe('')
+    expect((await git(origin, ['branch', '--list', BRANCH])).trim()).toBe(BRANCH)
+    await git(src, ['push', '-q', origin, 'HEAD:refs/heads/human'])
+    expect((await git(other, ['branch', '--list', 'human'])).trim()).toBe('human')
+    expect(await git(origin, ['branch', '--list', 'human'])).toBe('')
+  }, 40_000)
+
+test("a url.<other>.pushInsteadOf of exactly the approved URL ties with the line's pin: parked, no push, no PR", async () => {
+  const { reach, origin, other } = await passWith((origin, other) => [`url.${other}.pushInsteadOf`, origin])
+  expect(JSON.stringify(await reach('ENG-1', 'waiting-human'))).toContain('rewrites the approved URL itself')
+  expect(ghCalls().filter((x) => x.startsWith('pr create'))).toEqual([])
+  expect(await git(other, ['branch', '--list', BRANCH])).toBe('')
+  expect(await git(origin, ['branch', '--list', BRANCH])).toBe('')
 }, 40_000)

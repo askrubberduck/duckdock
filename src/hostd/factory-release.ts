@@ -284,7 +284,25 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       return park(r, because('originChanged', {}))
     }
     const h = settings.hostEnv()
-    const push = await gitRun(w.dir, ['push', to, `${r.sha}:refs/heads/${w.branch}`], gitEnv(h))
+    // git rewrites an explicit URL by the config's url.<base>.(push)insteadOf too: a rule mapping the approved URL to
+    // itself is the longest match, so it wins over any other. Only for this push: the human's own keep their rules.
+    // Set through GIT_CONFIG_* (a URL may hold '=', which -c splits on). A rule of another base whose value is the
+    // approved URL itself ties with it and may win: refused.
+    const pinned = {
+      ...gitEnv(h),
+      GIT_CONFIG_COUNT: '2',
+      GIT_CONFIG_KEY_0: `url.${to}.insteadOf`,
+      GIT_CONFIG_VALUE_0: to,
+      GIT_CONFIG_KEY_1: `url.${to}.pushInsteadOf`,
+      GIT_CONFIG_VALUE_1: to,
+    }
+    const rules = await gitRun(w.dir, ['config', '-z', '--get-regexp', '^url\\..*\\.(push)?insteadof$'], pinned)
+    const ties = rules.stdout.split('\0').filter((e) => {
+      const [k = '', v] = e.split('\n')
+      return v === to && k.slice(4, k.lastIndexOf('.')) !== to
+    })
+    if (ties.length) throw new Error('git push: a url.*.insteadOf rule in git config rewrites the approved URL itself')
+    const push = await gitRun(w.dir, ['push', to, `${r.sha}:refs/heads/${w.branch}`], pinned)
     if (push.code !== 0)
       throw new Error(`git push: ${settings.redact(push.stderr.trim() || `exit ${push.code}`, h.secrets)}`)
     if (from === 'waiting-human' ? must(r.project, r.key).state !== from : !still(r, from)) return // the human's: no limit holds it
