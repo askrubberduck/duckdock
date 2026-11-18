@@ -258,7 +258,7 @@ export function createWsClient(
     ): Promise<{ argv: string[]; fallback: boolean }> {
       return rpc({ op: 'editor.open', host, dir, file, editor, template })
     },
-    openUrl(url: string, via: { pty?: number; host?: string } = {}): Promise<{ argv: string[] }> {
+    openUrl(url: string | undefined, via: { pty?: number; host?: string } = {}): Promise<{ argv: string[] }> {
       return rpc({ op: 'url.open', url, ...via })
     },
     forwardPort(host: string, port: number): Promise<{ port: number; id?: number }> {

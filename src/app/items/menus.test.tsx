@@ -187,14 +187,16 @@ test("a backlog chip's menu: last in the queue of each project of its tracker", 
   expect(put).toEqual([ps[0]!.id])
 })
 
-test("a host's menu disables it: this Mac after a confirm, a remote host at once; Remove only for a remote", () => {
+test("a host's menu disables it: this Mac after a confirm, a remote host at once; Remove only for a remote; its settings, agents and browser rows", () => {
   const did: unknown[][] = []
   const acts = {
-    client: { enableHost: async (n: string, on: boolean) => void did.push(['enableHost', n, on]) },
+    client: {
+      enableHost: async (n: string, on: boolean) => void did.push(['enableHost', n, on]),
+      openUrl: async (u: string | undefined, via: { host: string }) => void did.push(['openUrl', u, via.host]),
+    },
     setOverlay: (o: { k: string; text?: string }) => void did.push(['setOverlay', o.k, o.text]),
     addProject: () => {},
-    settings: () => {},
-    login: () => {},
+    settings: (tab: string, x: { host: string }) => void did.push(['settings', tab, x.host]),
   } as unknown as HostActions
   const at = (name: string) => ({ ...h, name, connected: true, outdated: undefined })
   const local = hostMenu(at('local'), acts),
@@ -203,11 +205,22 @@ test("a host's menu disables it: this Mac after a confirm, a remote host at once
     false,
     true,
   ])
+  // One Agents row instead of the logins; Host settings opens the host's page; a browser only through a remote host
+  expect([labels(local).includes(t('menu.hostBrowser')), labels(box).includes(t('menu.hostBrowser'))]).toEqual([
+    false,
+    true,
+  ])
   press(local, t('side.disableLocal'))
   press(box, t('side.disableHost'))
+  press(box, t('menu.hostSettings'))
+  press(box, t('menu.agents'))
+  press(box, t('menu.hostBrowser'))
   expect(did).toEqual([
     ['setOverlay', 'confirm', t('confirm.disableLocal')],
     ['enableHost', 'box', false],
+    ['settings', 'host', 'box'],
+    ['settings', 'agents', 'box'],
+    ['openUrl', undefined, 'box'],
   ])
 })
 

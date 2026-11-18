@@ -297,6 +297,10 @@ test('url.open: http(s) only, argv without a shell (mock never spawns)', async (
     process.platform === 'darwin' ? 'open' : 'xdg-open',
     'https://example.com/a%20b?q=1;rm%20-rf',
   ])
+  // No url: a bare browser through a remote host only (the host menu's Open a browser)
+  await until(() => c.hosts().some((h) => h.name === 'server-1'))
+  expect(await c.openUrl(undefined, { host: 'server-1' })).toEqual({ argv: [] })
+  await expect(c.openUrl(undefined, { host: 'local' })).rejects.toThrow('invalid URL')
   // url.forward (a view's port for the app's iframe): a local one as is; a remote one forwards (forward.test), not in mock
   expect(await c.forwardPort('local', 4321)).toEqual({ port: 4321 })
   await expect(c.forwardPort('local', 0)).rejects.toThrow('invalid port')

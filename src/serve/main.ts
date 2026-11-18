@@ -467,6 +467,11 @@ export async function main() {
           throw new Error(`invalid host alias ${JSON.stringify(m.to)}`)
         return remotePanel.move(m.to, log)
       case 'url.open': {
+        if (m.url === undefined && m.host !== undefined && m.host !== 'local' && m.pty === undefined) {
+          known(client, m.host)
+          if (!process.env.DUCKDOCK_MOCK) await hostBrowse(m.host, undefined, undefined, loginLog)
+          return { argv: [] }
+        }
         const argv = urlArgv(m.url)
         if (m.pty !== undefined) {
           const r = by.data.ptys.has(m.pty) ? relays.get(m.pty) : undefined

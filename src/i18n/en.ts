@@ -804,6 +804,7 @@ export const en = {
   'tui.hostTitle': 'host · {host}',
   'tui.loginRow': 'log in {agent}',
   'tui.deviceRow': 'log in codex with a device code',
+  'tui.browserRow': 'open a browser through the host',
   'tui.logoutRow': 'log out {agent}',
   'tui.installRow': 'install {tool}',
   'tui.updateRow': 'update {tool} → {version}',
@@ -1060,6 +1061,8 @@ export const en = {
   'menu.more': 'More',
   'menu.addProjectHere': 'Add project here…',
   'menu.hostSettings': 'Host settings',
+  'menu.agents': 'Set up agents…',
+  'menu.hostBrowser': 'Open a browser through the host',
   'menu.reconnect': 'Reconnect now',
   'menu.restartHostd': 'Reinstall hostd',
   'menu.login': 'Log in {agent}',
@@ -1103,6 +1106,7 @@ export const en = {
   'pal.hostSettings': 'Host settings: {host}',
   'pal.login': 'Log in {agent} on {host}',
   'pal.loginDevice': 'Log in codex on {host} with a device code',
+  'pal.hostBrowser': 'Open a browser through {host}',
 
   'pick.empty': 'nothing matches',
   'pick.noDirs': 'no folders here',
@@ -1193,6 +1197,8 @@ export const en = {
   'settings.sys.mem': 'memory used',
   'settings.sys.uptime': 'uptime',
   'settings.adv.shell': 'Scripts',
+  'settings.adv.browserNote':
+    "A browser on an SSH tunnel: sites see the host's IP. Settings › General picks the browser.",
   'settings.adv.shellLabel': 'shell',
   'settings.adv.shellHint': 'Runs project scripts as <shell> -lc <command>',
   'settings.adv.tools': 'Tools',
