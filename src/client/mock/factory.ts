@@ -686,43 +686,51 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       }
       // hostd's claim before the put (factory-gate.ts claim): a member with a hub asks it
       const origin = ((o) => o && originKey(o))(cx.proj(host, p.project).approvedOrigin) // hostd's claim: the approved one
-      if (joined?.name && origin)
-        mods().hubAsk(host, joined.epoch, joined.name, origin, p.key.toUpperCase(), p.hub !== undefined)
-      const old = fItems.find((i) => i.project === p.project && i.key === p.key)
-      // at the gate: the human's go (hostd's put, gated)
-      if (old && GATE.includes(old.state)) return (fMove(old, 'queued', HUMAN, 'the human'), place(old))
-      if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
-      if (old?.report)
-        throw new Error(
-          `${p.key} waits for you to see its acceptance by ${String(old.acceptedBy).replace(/^role:/, '')}`,
-        )
-      // hostd's read of the ticket: open, its kind one of the project's, its criteria
-      const t = readOf(kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory), v)
-      const i = factoryItem(p.project, p.key, 'queued', Date.now(), {
-        kind: t.kind,
-        ...(t.done === 'document' && { doc: true as const }),
-        prompt: t.prompt,
-        url: t.url,
-        run: (old?.run ?? 0) + 1,
-        parent: t.parent,
-        parentTitle: t.parent_title,
-        blockedBy: t.blockers,
-        blocked: !!t.blockers.length,
-        rank: old?.rank ?? rankOf(v.ticket), // hostd's atGate
-      })
-      fItems.splice(0, fItems.length, ...fItems.filter((x) => x.project !== p.project || x.key !== p.key), i)
-      fLog.push({
-        project: p.project,
-        key: p.key,
-        run: i.run,
-        ts: Date.now(),
-        from: null,
-        to: 'queued',
-        reason: null,
-        by: 'the human',
-        p: null,
-      })
-      return place(i)
+      const asked = joined?.name && origin ? { hub: joined.name, epoch: joined.epoch, origin } : null
+      if (asked) mods().hubAsk(host, asked.epoch, asked.hub, asked.origin, p.key.toUpperCase(), p.hub !== undefined)
+      try {
+        const old = fItems.find((i) => i.project === p.project && i.key === p.key)
+        // at the gate: the human's go (hostd's put, gated)
+        if (old && GATE.includes(old.state)) return (fMove(old, 'queued', HUMAN, 'the human'), place(old))
+        if (old && !OFF_LINE.includes(old.state)) throw new Error(`${p.key} is on the line already`)
+        if (old?.report)
+          throw new Error(
+            `${p.key} waits for you to see its acceptance by ${String(old.acceptedBy).replace(/^role:/, '')}`,
+          )
+        // hostd's read of the ticket: open, its kind one of the project's, its criteria
+        const t = readOf(kindsFrom(cx.call(host, 'settings.get', { project: p.project }).effective.factory), v)
+        const i = factoryItem(p.project, p.key, 'queued', Date.now(), {
+          kind: t.kind,
+          ...(t.done === 'document' && { doc: true as const }),
+          prompt: t.prompt,
+          url: t.url,
+          run: (old?.run ?? 0) + 1,
+          parent: t.parent,
+          parentTitle: t.parent_title,
+          blockedBy: t.blockers,
+          blocked: !!t.blockers.length,
+          rank: old?.rank ?? rankOf(v.ticket), // hostd's atGate
+        })
+        fItems.splice(0, fItems.length, ...fItems.filter((x) => x.project !== p.project || x.key !== p.key), i)
+        fLog.push({
+          project: p.project,
+          key: p.key,
+          run: i.run,
+          ts: Date.now(),
+          from: null,
+          to: 'queued',
+          reason: null,
+          by: 'the human',
+          p: null,
+        })
+        return place(i)
+      } catch (e) {
+        // hostd's drop: no item on the line, the claim freed
+        const r = fItems.find((x) => x.project === p.project && x.key === p.key)
+        if (asked && !(r && !OFF_LINE.includes(r.state)))
+          mods().hubDrop(host, asked.hub, asked.origin, p.key.toUpperCase())
+        throw e
+      }
     },
     // hostd's room: the git projects with an origin, their line as the mock holds it; the builder's account: the
     // mock's of its agent.

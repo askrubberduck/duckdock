@@ -54,6 +54,7 @@ export type Ctx = Deps & {
   liveUsage(host: string, agent: AgentKind): void
   // hub.ts: a member's claim ask before its put (hub-line.ts ask); refused, thrown.
   hubAsk(member: string, epoch: number, hub: string, origin: string, key: string, placing: boolean): void
+  hubDrop(member: string, hub: string, origin: string, key: string): void // its held claim whose put failed: gone
 }
 export type Seed = ReturnType<typeof seedHosts>
 
@@ -124,8 +125,8 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
   }, 60000)
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces } = createWorkspaces(deps, mods, seed)
-  const { api: hub, ask: hubAsk } = createHub(deps)
-  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, hubAsk }
+  const { api: hub, ask: hubAsk, drop: hubDrop } = createHub(deps)
+  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, hubAsk, hubDrop }
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub }
 

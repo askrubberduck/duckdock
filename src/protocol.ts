@@ -2743,7 +2743,8 @@ export interface Notifications {
   'hub.lines': HubLines // the hub's view changed (a tick, hub.enqueue, hub.move)
   // To the hub's connection (the one whose hub.join this host took): its claim on key of origin, in epoch, before a
   // put; answer with hub.answer, the same answer for the same id. rid: the hub's factory.enqueue's whose put it is.
-  'hub.ask': { id: string; op: 'claim'; origin: string; key: string; epoch: number; rid?: string }
+  // drop: a claim this host holds whose put failed (no item): the key free of it, placed by no one.
+  'hub.ask': { id: string; op: 'claim' | 'drop'; origin: string; key: string; epoch: number; rid?: string }
   // To the newest connection that offered server for origin: run method with params there for a chat of that git
   // origin, answer with mcp.answer.
   'mcp.ask': { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string }

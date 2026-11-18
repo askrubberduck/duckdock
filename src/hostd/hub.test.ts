@@ -342,6 +342,49 @@ test("the hub restarts while a member that holds a claim awaits readTicket: anot
   expect(await ms.m2!.item('ENG-1')).toBeUndefined()
 }, 60_000)
 
+test('a direct enqueue that awaits its ticket while the hub first joins is refused kind hub; the key goes elsewhere once', async () => {
+  const { ms } = await members(2)
+  for (const m of Object.values(ms)) m.tk.put('ENG-1', 'One.')
+  const read = Promise.withResolvers<void>(),
+    at = { reading: false }
+  ms.m1!.tk.onGet = async (k) => {
+    if (k === 'ENG-1') ((at.reading = true), await read.promise)
+  }
+  const first = enq(ms.m1!, 'ENG-1') // no hub yet: no claim
+  await until(() => at.reading || null, 10_000, 'm1 reads ENG-1')
+  const hub = await hubOf(ms, 'hub', new Database(':memory:'))
+  await hub.tick() // joined, its rooms without ENG-1
+  read.resolve()
+  expect(isKind(await first, 'hub')).toBe(true)
+  ms.m1!.tk.onGet = null
+  expect(await ms.m1!.item('ENG-1')).toBeUndefined()
+  expect(isKind(await enq(ms.m2!, 'ENG-1'), 'claimed')).toBe(false)
+  expect(await ms.m2!.item('ENG-1')).toBeDefined()
+  hub.close()
+}, 60_000)
+
+test("a direct enqueue whose put fails drops its claim: another member's enqueue of the key goes on; an epic's own key keeps none", async () => {
+  const { ms } = await members(2)
+  const hub = await hubOf(ms, 'hub', new Database(':memory:'))
+  await hub.tick()
+  ms.m1!.tk.strict = true // ENG-1 no ticket there: its read fails after the claim
+  ms.m2!.tk.put('ENG-1', 'One.')
+  expect(await enq(ms.m1!, 'ENG-1')).toBeInstanceOf(Error)
+  await until(() => (hub.lines().claims.some((c) => c.key === 'ENG-1') ? null : true), 10_000, 'the claim dropped')
+  expect(isKind(await enq(ms.m2!, 'ENG-1'), 'claimed')).toBe(false)
+  expect(await ms.m2!.item('ENG-1')).toBeDefined()
+  ms.m1!.tk.put('ENG-6', 'Six.')
+  ms.m1!.tk.put('ENG-5', 'Epic.', { children: ['ENG-6'] })
+  await enq(ms.m1!, 'ENG-5')
+  await until(
+    () => (hub.lines().claims.some((c) => c.key === 'ENG-5') ? null : true),
+    10_000,
+    "the epic's claim dropped",
+  )
+  expect(hub.lines().claims.map((c) => `${c.key} ${c.host} ${c.state}`)).toEqual(['ENG-1 m2 held', 'ENG-6 m1 held'])
+  hub.close()
+}, 60_000)
+
 // Its whole db gone (no epoch), or only its claims or the origins they were built for (its epoch blind, a restart
 // after that too): it decides nothing till a move gives it a new epoch.
 test('a hub whose claims are lost places nothing until a new epoch is activated', async () => {
