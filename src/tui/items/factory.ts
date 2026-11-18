@@ -217,7 +217,8 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
     v === fv ? [`[${t(`factory.tab.${v}`)}]`, C.text, 'b'] : [` ${t(`factory.tab.${v}`)} `, C.dim]
   rows.push([], [tab('floor'), [' ', C.dim], tab('board')])
   if (!o.projects.length) {
-    rows.push([], [[Object.keys(m.fac).length ? t('factory.empty') : t('common.loading'), C.dim]])
+    if (!Object.keys(m.fac).length) rows.push([], [[t('common.loading'), C.dim]])
+    else rows.push([], [[t('factory.empty'), C.text, 'b']], [[t('factory.emptyHow'), C.dim]])
     return { ...o, rows: rows.map((l) => cutSegs(l, w)), order }
   }
   const room = Math.max(4, h - rows.length - 1)

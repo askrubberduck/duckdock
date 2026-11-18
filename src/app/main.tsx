@@ -421,10 +421,14 @@ function App({ client }: { client: Client }) {
   const settings: OpenSettings = (tab = 'general', extra = {}) =>
     setOverlay({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
   const projectSettings = (host: string, p: Project) => settings('project', { host, project: key(host, p.id) })
-  const facSetUp = (host: string, id: string) => settings('factory', { host, project: key(host, id) })
-  // The Factory in a view; settings: the host's Factory page on the first set-up project.
+  const facSetUp = (host: string, id?: string) => settings('factory', { host, ...(id && { project: key(host, id) }) })
+  // The Factory in a view; settings: the host's Factory page, on the first set-up project if one is.
   const openFactory: OpenFactory = (fv, pre) =>
-    fv === 'settings' ? facN.first && facSetUp(facN.first.host, facN.first.id) : setOverlay({ k: 'factory', fv, pre })
+    fv === 'settings'
+      ? facN.first
+        ? facSetUp(facN.first.host, facN.first.id)
+        : settings('factory')
+      : setOverlay({ k: 'factory', fv, pre })
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab('factory')
   // Views (the "views" lab): a workspace's from its menu and the palette; their builds' ends as toasts. Not on a

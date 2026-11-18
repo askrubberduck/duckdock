@@ -7535,6 +7535,18 @@ button.ac {
 .ff-err {
   padding: var(--sp-1) var(--sp-3);
 }
+/* nothing on the line: what hostd says, how to turn it on, the settings */
+.fac-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  max-width: 60ch;
+  padding: var(--sp-3);
+}
+.fac-empty p {
+  margin: 0;
+}
 /* the YOU strip: an entry a thing the human owes, one line of question, one button */
 .ff-you-more {
   align-self: center;

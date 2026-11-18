@@ -56,7 +56,7 @@ export type BoardsActions = {
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   pickChat: WorkspaceActs['pickChat']
   archiveWs: WorkspaceActs['archiveWs']
-  facSetUp: (host: string, id: string) => void
+  facSetUp: (host: string, id?: string) => void
   openFactory: OpenFactory
   menuOn: MenuOn
   dots: (items: () => MenuItems) => JSX.Element

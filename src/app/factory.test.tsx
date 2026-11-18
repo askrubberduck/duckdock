@@ -281,23 +281,40 @@ test('Put a ticket on the line: the form under the bar from the menu, toggled by
   pre.done()
 })
 
-test('nothing set up: the screen says so and lists the git projects to set up; the items on the line stay', async () => {
+test('no settings apply: the line names the projects whose items run without them; nothing on any line: the screen says so and opens the host settings', async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
-  const client = { tickets: mockTickets(), call: mock.call } as never
   const setUps: string[] = []
   for (const [h, p] of [
     ['local', asProjectId('p1')],
     ['server-1', asProjectId('p2')],
   ] as const)
     await mock.call(h, 'settings.setLocal', { project: p, patch: { factory: null } })
-  const none = await mount(client, { setUp: (h, p) => void setUps.push(`${h}/${p}`) })
-  expect(html(none.v.el)).toContain('No project runs a factory yet.')
-  const ups = all(none.v.el).filter((e) => e.type === 'button' && e.props.children === 'Set up')
-  expect(ups.length).toBe(4) // demo, legacy on local; app, demo on server-1 (notes is no git repo)
-  ups[2]!.props.onClick()
-  expect(setUps).toEqual(['server-1/p2'])
-  expect(none.stateOf('ENG-160')).toBe('pr')
+  const unset = await mount({ tickets: mockTickets(), call: mock.call } as never, {
+    setUp: (h, p) => void setUps.push(`${h}/${p}`),
+  })
+  const out = html(unset.v.el)
+  expect(out).not.toContain(t('factory.empty'))
+  expect(out).toContain('no factory settings apply to')
+  const btn = () => all(unset.v.el).filter((e) => e.type === 'button' && e.props.children === t('factory.settings'))
+  expect(btn().length).toBe(1)
+  btn()[0]!.props.onClick()
+  expect(setUps).toEqual(['local/p1'])
+  expect(unset.stateOf('ENG-160')).toBe('pr')
+  unset.done()
+
+  const call = async (h: string, k: string, p: unknown) => {
+    const r = await mock.call(h as never, k as never, p as never)
+    return k === 'factory.list' ? { ...(r as object), items: [], configured: {}, halted: {}, paused: [] } : r
+  }
+  const none = await mount({ tickets: mockTickets(), call } as never, {
+    setUp: (h, p) => void setUps.push(`${h}/${p}`),
+  })
+  expect(html(none.v.el)).toContain(t('factory.empty'))
+  const go = all(none.v.el).filter((e) => e.type === 'button' && e.props.children === t('factory.settings'))
+  expect(go.length).toBe(1)
+  go[0]!.props.onClick()
+  expect(setUps.at(-1)).toBe('local/undefined')
   none.done()
 })
 

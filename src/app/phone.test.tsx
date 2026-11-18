@@ -170,7 +170,7 @@ test('the factory at 390 px on a paired phone: no line settings, no set up, no e
   const m = await mount(client)
   expect(await gear(m)).toBe(0)
   const out = html(m.v.el)
-  for (const k of ['factory.setUp', 'factory.evalAgain'] as const) expect(out).not.toContain(`>${t(k)}<`)
+  for (const k of ['factory.settings', 'factory.evalAgain'] as const) expect(out).not.toContain(`>${t(k)}<`)
   expect((await m.lineMenu()).map((x) => x?.label)).toContain(t('factory.haltAll'))
   m.done()
 })
