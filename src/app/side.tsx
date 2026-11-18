@@ -22,7 +22,6 @@ import {
   ago,
   chatMark,
   factoryKind,
-  factoryTip,
   key,
   lastActive,
   MARKS,
@@ -1158,7 +1157,7 @@ export function Sidebar({
 // ⚙ after a factory chat's branch (null: the human's chat, none); its tooltip names the kind.
 function FactoryMark({ k }: { k: ChatKind | null }) {
   if (!k) return null
-  const tip = factoryTip(k)
+  const tip = t('side.factoryChat', { kind: t(`history.kind.${k}`) })
   return (
     <span
       className="factory-mark"
