@@ -20,8 +20,8 @@ test('a chats-layout project lists its chats, a workspaces one its workspaces; e
   const f = await h.frame()
   expect(f).not.toContain('explain build') // demo's chats stay in its workspaces' tabs
   await to(h, /│›[^│]*summarise meeting notes/)
-  await h.keys('d') // a chat's row removes its chat, not its workspace
-  await h.until('its confirm', (s) => s.includes('Remove chat n001 (summarise meeting notes)?'))
+  await h.keys('d') // a chat's row archives its chat, not its workspace
+  await h.until('its confirm', (s) => s.includes('archive chat summarise meeting notes?'))
   await h.keys('Escape')
   await h.keys('Enter')
   await h.until('its head: project › title, no tabs', (s) => /notes › summarise meeting notes/.test(s))
@@ -82,11 +82,13 @@ test("a chats-layout project's workspace picked in the palette selects its row: 
   await h.idle()
   await to(h, /│›[^│]*summarise meeting notes/)
   await h.keys('d')
-  await h.until('its confirm', (s) => s.includes('Remove chat n001'))
+  await h.until('its confirm', (s) => s.includes('archive chat summarise meeting notes?'))
   h.later(400)
   await h.keys('y')
   await h.until('notes empty', (s) => s.includes('No chats · n new chat'))
-  await to(h, /│›[^│]*Request logging/, 'Up') // demo's open again
+  // the archived chat stays open, its row in Archived: back to the panel, then up to demo's
+  for (let i = 0; i < 4 && !(await h.frame()).includes('» workspaces'); i++) await h.keys('Tab')
+  await to(h, /│›[^│]*Request logging/, 'Up', false)
   await h.keys('C-k')
   await h.type('notes')
   await h.until('its workspace in the palette', (s) => /workspace\s*│/.test(s) && s.includes('notes'))

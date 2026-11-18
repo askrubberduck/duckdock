@@ -5,7 +5,8 @@ import { useState } from 'react'
 
 import { hostLook } from '../client/look.ts'
 import {
-  groupWss,
+  type ArchivedRow,
+  archivedRows,
   membersOn,
   type Group,
   type liveKey,
@@ -263,7 +264,9 @@ export interface SideActions {
   chatRowMenu: (r: ChatRow) => MenuItems
   pinnedChat: (k: string) => boolean
   pinChat: (k: string) => void
-  removeChat: (r: ChatRow) => void
+  archiveChat: (h: HostState, s: Session) => void
+  restoreChat: (h: HostState, s: Session) => void
+  archivedChatMenu: (r: ArchivedRow & { s: Session }) => MenuItems
   archiveWs: (h: HostState, w: Workspace) => void
   restoreWs: (h: HostState, w: Workspace) => void
   prFor: (host: string, w: Workspace) => PullRequest | undefined
@@ -351,7 +354,9 @@ export function Sidebar({
     chatRowMenu,
     pinnedChat,
     pinChat,
-    removeChat,
+    archiveChat,
+    restoreChat,
+    archivedChatMenu,
     newChat,
     archiveWs,
     restoreWs,
@@ -619,11 +624,11 @@ export function Sidebar({
               label={t(pin ? 'menu.unpin' : 'menu.pin')}
               onClick={(e) => (e.stopPropagation(), pinChat(k))}
             />
-            {h.connected && !isRemote && (
+            {h.connected && (
               <IconButton
                 icon="archive"
-                label={t('cmd.removeChat')}
-                onClick={(e) => (e.stopPropagation(), removeChat(r))}
+                label={t('cmd.archiveChat')}
+                onClick={(e) => (e.stopPropagation(), archiveChat(h, s))}
               />
             )}
             {dots(() => chatRowMenu(r))}
@@ -1063,10 +1068,8 @@ export function Sidebar({
           )
         })}
         {(() => {
-          // Every project's archived workspaces, in the projects' order, in one section after them.
-          const arch = side.flatMap((g) =>
-            groupWss(g).flatMap((x) => (x.w.archivedAt ? [{ ...x, at: x.w.archivedAt }] : [])),
-          )
+          // Every project's archived workspaces and chats, in the projects' order, in one section after them.
+          const arch = archivedRows(side)
           if (!arch.length) return null
           const open = !!prefs().archOpen,
             press = () => setPrefs({ archOpen: !open })
@@ -1082,36 +1085,64 @@ export function Sidebar({
                 <span className="name">{t('side.archived', { n: arch.length })}</span>
               </div>
               {open
-                && arch.map(({ h, p, w, at }) => (
-                  <div
-                    key={key(h.name, w.id)}
-                    className={`row ws${key(h.name, w.id) === wsKey ? ' sel' : ''}`}
-                    onClick={() => pickWs(h.name, w.id)}
-                    {...pressKeys(() => pickWs(h.name, w.id))}
-                    {...menuOn(() => wsMenu(h, w))}
-                    title={`${h.name} · ${w.branch} · ${w.dir}`}
-                  >
-                    <StatusDot idle />
-                    <span className="name">
-                      {wsLabel(w)}
-                      {w.movedTo && <span className="dim small"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
-                    </span>
-                    <span className="ws-end">
-                      <span className="arch-p">{p.name}</span>
-                      <span className="ws-acts">
-                        <span className="small age">{ago(Date.now() - at)}</span>
-                        {h.connected && (
-                          <IconButton
-                            icon="undo"
-                            label={t('side.restore')}
-                            onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}
-                          />
-                        )}
-                        {dots(() => wsMenu(h, w))}
+                && arch.map(({ h, p, w, at, s }) =>
+                  s ? (
+                    <div
+                      key={key(h.name, s.id)}
+                      className={`row ws side-chat${key(h.name, s.id) === chatKey ? ' sel' : ''}`}
+                      onClick={() => pickChat(h.name, s)}
+                      {...pressKeys(() => pickChat(h.name, s))}
+                      {...menuOn(() => archivedChatMenu({ h, p, w, at, s }))}
+                      title={`${s.title}\n${s.agent} · ${h.name} · ${w.branch ?? wsLabel(w)}`}
+                    >
+                      <StatusDot idle />
+                      <span className="name">{s.title.replace(/\s+/g, ' ').trim() || s.id}</span>
+                      <span className="ws-end">
+                        <span className="arch-p">{p.name}</span>
+                        <span className="ws-acts">
+                          <span className="small age">{ago(Date.now() - at)}</span>
+                          {h.connected && (
+                            <IconButton
+                              icon="undo"
+                              label={t('side.restore')}
+                              onClick={(e) => (e.stopPropagation(), restoreChat(h, s))}
+                            />
+                          )}
+                          {dots(() => archivedChatMenu({ h, p, w, at, s }))}
+                        </span>
                       </span>
-                    </span>
-                  </div>
-                ))}
+                    </div>
+                  ) : (
+                    <div
+                      key={key(h.name, w.id)}
+                      className={`row ws${key(h.name, w.id) === wsKey ? ' sel' : ''}`}
+                      onClick={() => pickWs(h.name, w.id)}
+                      {...pressKeys(() => pickWs(h.name, w.id))}
+                      {...menuOn(() => wsMenu(h, w))}
+                      title={`${h.name} · ${w.branch} · ${w.dir}`}
+                    >
+                      <StatusDot idle />
+                      <span className="name">
+                        {wsLabel(w)}
+                        {w.movedTo && <span className="dim small"> {t('move.movedTo', { host: w.movedTo.host })}</span>}
+                      </span>
+                      <span className="ws-end">
+                        <span className="arch-p">{p.name}</span>
+                        <span className="ws-acts">
+                          <span className="small age">{ago(Date.now() - at)}</span>
+                          {h.connected && (
+                            <IconButton
+                              icon="undo"
+                              label={t('side.restore')}
+                              onClick={(e) => (e.stopPropagation(), restoreWs(h, w))}
+                            />
+                          )}
+                          {dots(() => wsMenu(h, w))}
+                        </span>
+                      </span>
+                    </div>
+                  ),
+                )}
             </div>
           )
         })()}

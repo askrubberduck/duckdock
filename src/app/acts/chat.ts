@@ -1,13 +1,16 @@
-// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, remove, Remote.
+// App's chat acts: the model and effort, approvals and plans, sending and the sent history, forks, archive, remove,
+// Remote.
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../client/store.ts'
 import { answerPlan, type PlanAct } from '../../client/tools.ts'
+import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
   type ApprovalDecision,
   type PermissionMode,
+  type Session,
   midTurn,
   type SessionId,
   type WorkspaceId,
@@ -19,6 +22,7 @@ import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
 import { type Row, run, type Client, type Overlay, type PlanPick } from '../modals.tsx'
 import { fastOf, loadout, nextEffort, peek, type Slot, switchBy } from '../models.tsx'
+import { ok, undoable } from '../notices.ts'
 import { setPrefs } from '../prefs.ts'
 import type { WorkspaceActs } from './workspace.ts'
 
@@ -141,6 +145,19 @@ export function chatActs(deps: ChatDeps) {
       act: () => deps.call(host.name, 'session.remove', { session: s.id }),
     })
   }
+  // At once, its agent stopped; Undo in its toast restores it.
+  const archiveChat = (h: HostState, s: Session) =>
+    run(
+      deps
+        .call(h.name, 'session.archive', { session: s.id })
+        .then(() => undoable(t('toast.archived', { name: s.title }), () => restoreChat(h, s))),
+    )
+  const restoreChat = (h: HostState, s: Session) =>
+    run(
+      deps
+        .call(h.name, 'session.restore', { session: s.id })
+        .then((now) => (ok(t('toast.restored', { name: s.title })), deps.pickChat(h.name, now))),
+    )
   function remote(r: Row) {
     if (deps.remoteBusy.has(r.key)) return // one switch at a time: hostd refuses a second while the first runs
     deps.setRemoteBusy((s) => new Set(s).add(r.key))
@@ -300,6 +317,8 @@ export function chatActs(deps: ChatDeps) {
     askAlways,
     planAct,
     remove,
+    archiveChat,
+    restoreChat,
     remote,
     forkAt,
     histKey,

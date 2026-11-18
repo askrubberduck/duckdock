@@ -58,7 +58,7 @@ export function useWsOps(m: WsOpsModel) {
   // A worktree asks archive (a) or remove (r) first; remove then wants its y.
   function removeWs() {
     if (!at || !onWs()) return false
-    if (at.s) return removeChat(at.h.name, at.s)
+    if (at.s) return at.s.archivedAt ? removeChat(at.h.name, at.s) : archiveChat(at.h.name, at.s)
     if (!w) {
       const p = at.p,
         host = at.h.name,
@@ -114,22 +114,44 @@ export function useWsOps(m: WsOpsModel) {
         t('confirm.archiveBusy', { name: wsLabel(w) }),
       ),
     )
-  // d on a chat's row (the chats layout): removes the chat after a y, as the chat view's remove; a chat in a live
-  // worktree also offers archiving that workspace (a), the app's chat row menu's.
-  function removeChat(host: string, s: Session) {
-    const y = () => call(host, 'session.remove', { session: s.id }).then(() => setWsPick(null))
-    const text = t('confirm.removeChat', { id: s.id, title: s.title })
+  // d on a chat's row (the chats layout): archives the chat after a y, its agent stopped, as the app's chat row menu; a
+  // chat in a live worktree also offers archiving that workspace (a).
+  function archiveChat(host: string, s: Session) {
+    const y = () =>
+      call(host, 'session.archive', { session: s.id }).then(
+        () => (setWsPick(null), notify(t('toast.archived', { name: s.title }))),
+      )
+    const text = t('tui.archiveChat', { title: s.title })
     if (w?.mode !== 'worktree' || w.archivedAt) return setPop({ k: 'choose', text, opts: { y }, at: Date.now() })
     setPop({
       k: 'choose',
       text,
-      hint: t('tui.removeChatKeys', { name: wsLabel(w) }),
+      hint: t('tui.archiveChatKeys', { name: wsLabel(w) }),
       opts: { y, a: () => archive(host, w) },
       at: Date.now(),
     })
   }
+  // d on an archived chat's row: removes it for good after a y.
+  function removeChat(host: string, s: Session) {
+    const y = () => call(host, 'session.remove', { session: s.id }).then(() => setWsPick(null))
+    setPop({ k: 'choose', text: t('confirm.removeChat', { id: s.id, title: s.title }), opts: { y }, at: Date.now() })
+  }
   // r on an archived worktree: workspace.restore after a y, as the app's Restore; a refusal (branch gone) is the notice.
+  // On an archived chat's row: session.restore after a y.
   function restoreWs() {
+    const s = at?.s
+    if (at && s?.archivedAt && onWs()) {
+      const host = at.h.name
+      return setPop({
+        k: 'choose',
+        at: Date.now(),
+        text: t('tui.restoreChat', { title: s.title }),
+        opts: {
+          y: () =>
+            call(host, 'session.restore', { session: s.id }).then(() => notify(t('toast.restored', { name: s.title }))),
+        },
+      })
+    }
     if (!at || !w || !onWs() || !w.archivedAt || w.mode !== 'worktree') return false
     const host = at.h.name,
       ws = w

@@ -22,6 +22,7 @@ import {
   FACTORY_PROTECTED,
   GATE,
   HELD,
+  LIVE,
   listed,
   OFF_LINE,
   rankRoute,
@@ -1275,5 +1276,10 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
     answered: (session: string, ask: string) => {
       for (const i of fItems) if (i.session === session && i.ask?.id === ask) i.ask = null
     },
+    // As hostd's: an item on the line works or reviews with the chat.
+    onLine: (session: string) =>
+      fItems.some(
+        (i) => (i.session === session && LIVE.includes(i.state)) || (i.reviewer === session && i.state === 'reviewing'),
+      ),
   }
 }

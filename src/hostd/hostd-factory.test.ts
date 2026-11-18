@@ -707,3 +707,15 @@ test('enqueue before: its key claimed during the read, last and said so; one wai
   const g = await c.call<Result<'factory.enqueue'>>('factory.enqueue', { project: p.id, key: 'ENG-4', before: 'ENG-2' })
   expect([g.items[0]!.state, g.notes]).toEqual(['proposed', [{ key: 'ENG-4', why: 'gate' }]])
 }, 30_000)
+
+test('archive refuses a chat an item on the line works with; the item resolved, it archives', async () => {
+  const { c, p, reach } = await line('noop', { retries: 0 })
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
+  const it = await reach('ENG-23', 'waiting-human')
+  const s = (await c.call<Session[]>('session.list')).find((x) => x.id === it.session)!
+  await expect(c.call('session.archive', { session: s.id })).rejects.toThrow(
+    `chat ${s.title} works for a factory item; resolve the item first`,
+  )
+  await c.call('factory.resolve', { project: p.id, key: 'ENG-23', to: 'dropped' })
+  expect((await c.call<Session>('session.archive', { session: s.id })).archivedAt).toEqual(expect.any(Number))
+})

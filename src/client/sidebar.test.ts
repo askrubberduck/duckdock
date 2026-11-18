@@ -5,6 +5,7 @@ import type { Project, Session, Workspace } from '../protocol.ts'
 import { createMockClient } from './mock.ts'
 import {
   addToHost,
+  archivedRows,
   chatRows,
   groupLayout,
   currentHost,
@@ -327,6 +328,25 @@ test('chats layout: every chat of the live workspaces on every host, pinned firs
   const mark = (_: string, s: Session) => (s.status === 'error' ? ('error' as const) : undefined)
   expect(quiet(groups([host('local', [p], [main, wt], [a, b])])[0]!, 'local', mark)).toBe(true)
   expect(quiet(groups([host('local', [p], [main, wt], [a, { ...b, status: 'error' }])])[0]!, 'local', mark)).toBe(false)
+})
+
+test("an archived chat leaves the chat rows and Needs you for Archived: after its project's archived workspaces, newest first", () => {
+  const p = proj('1', '/a/web', { layout: 'chats' })
+  const main = { ...ws('m', p), mode: 'folder' as const },
+    old = ws('w0', p, 5)
+  const live = chat(main, 'idle'),
+    a1 = { ...chat(main, 'error'), archivedAt: 10 },
+    a2 = { ...chat(main, 'working'), archivedAt: 20 },
+    inOld = { ...chat(old, 'idle'), archivedAt: 30 } // goes with its archived workspace
+  const g = groups([host('local', [p], [main, old], [live, a1, a2, inOld])])[0]!
+  expect(chatRows(g).map((r) => r.s.id)).toEqual([live.id])
+  expect(chatRows(g, [], `local/${a1.id}`).map((r) => r.s.id)).toEqual([live.id]) // open, it stays in Archived
+  expect(needsYou(g.on.map((x) => x.h))).toEqual([])
+  expect(archivedRows([g]).map((r) => [r.w.id, r.s?.id, r.at])).toEqual([
+    [old.id, undefined, 5],
+    [main.id, a2.id, 20],
+    [main.id, a1.id, 10],
+  ])
 })
 
 test("a group's layout where its copies differ: the current host's copy's, else the first copy's", () => {

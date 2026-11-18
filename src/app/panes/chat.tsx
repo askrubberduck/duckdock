@@ -46,6 +46,7 @@ export type ChatBannersModel = {
 export type ChatBannersActions = {
   setPane: Dispatch<SetStateAction<'list' | 'main' | 'side'>>
   restoreWs: WorkspaceActs['restoreWs']
+  restoreChat: ChatActs['restoreChat']
   showPanel: (x: PanelTab) => void
 }
 export type ChatBodyModel = {
@@ -107,7 +108,7 @@ export type ChangesAndTermsActions = {
 
 export const chatBanners = (
   { client, view, phone, wsRow, cur, composing, draftFor, hostDown, lane }: ChatBannersModel,
-  { setPane, restoreWs, showPanel }: ChatBannersActions,
+  { setPane, restoreWs, restoreChat, showPanel }: ChatBannersActions,
 ) => (
   <>
     {!client.connected() && (
@@ -147,6 +148,18 @@ export const chatBanners = (
           className="link"
           disabled={!wsRow.host.connected}
           onClick={() => restoreWs(wsRow.host, wsRow.ws)}
+        >
+          {t('side.restore')}
+        </button>
+      </div>
+    )}
+    {cur?.session.archivedAt && !wsRow?.ws.archivedAt && (
+      <div className="banner warn flat">
+        {t('side.chatArchivedNote')}{' '}
+        <button
+          className="link"
+          disabled={!cur.host.connected}
+          onClick={() => restoreChat(cur.host, cur.session)}
         >
           {t('side.restore')}
         </button>

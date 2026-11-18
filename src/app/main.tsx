@@ -532,6 +532,8 @@ function App({ client }: { client: Client }) {
     askAlways,
     planAct,
     remove,
+    archiveChat,
+    restoreChat,
     remote,
     forkAt,
     histKey,
@@ -702,7 +704,7 @@ function App({ client }: { client: Client }) {
   const goTab = (x: PhoneTab) =>
     x === 'chats' ? (setOverlay(null), setPane('list')) : x === 'work' ? setOverlay({ k: 'work' }) : openFactory()
   const { editorItems, fileMenu } = fileMenus({ ...workspace, ...git, openEditor })
-  const { groupMenu, userGroupMenu, wsMenu, chatRowMenu } = sidebarMenus({
+  const { groupMenu, userGroupMenu, wsMenu, chatRowMenu, archivedChatMenu } = sidebarMenus({
     ...workspace,
     setOverlay,
     openEditor,
@@ -734,6 +736,8 @@ function App({ client }: { client: Client }) {
     pinnedChat,
     pinChat,
     remove,
+    archiveChat,
+    restoreChat,
     prFor,
   })
   const chatMenuActs: ChatMenuActions = {
@@ -784,7 +788,9 @@ function App({ client }: { client: Client }) {
     chatRowMenu,
     pinnedChat,
     pinChat,
-    removeChat: (r) => remove({ host: r.h, session: r.s, key: r.key }),
+    archiveChat,
+    restoreChat,
+    archivedChatMenu,
     archiveWs,
     restoreWs,
     prFor,
@@ -902,7 +908,7 @@ function App({ client }: { client: Client }) {
     chatMenu: chatTabMenu,
   }
   const chatBannersModel: ChatBannersModel = { client, view, phone, wsRow, cur, composing, draftFor, hostDown, lane }
-  const chatBannersActs: ChatBannersActions = { setPane, restoreWs, showPanel }
+  const chatBannersActs: ChatBannersActions = { setPane, restoreWs, restoreChat, showPanel }
   const chatBodyModel: ChatBodyModel = {
     view,
     overlay,

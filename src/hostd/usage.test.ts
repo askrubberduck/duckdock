@@ -6,7 +6,7 @@ import { periodOf, recordUsage, settlePending, usageReport, usageTables } from '
 
 const db = () => {
   const d = new Database(':memory:')
-  d.run('CREATE TABLE sessions (id TEXT PRIMARY KEY, workspace_id TEXT)')
+  d.run('CREATE TABLE sessions (id TEXT PRIMARY KEY, workspace_id TEXT, chat_archived_at INTEGER)')
   d.run('CREATE TABLE workspaces (id TEXT PRIMARY KEY, archived_at INTEGER)')
   usageTables(d)
   return d
@@ -26,7 +26,7 @@ test('periods: local day, Monday weeks, DST week', () => {
 test('rows group by period, project, account and model; a turn is a message of its primary model only', () => {
   const d = db()
   d.run("INSERT INTO workspaces VALUES ('w1', NULL)")
-  d.run("INSERT INTO sessions VALUES ('s1', 'w1')")
+  d.run("INSERT INTO sessions (id, workspace_id) VALUES ('s1', 'w1')")
   const base = {
     agent: 'claude' as const,
     agentSession: 'A',
@@ -75,7 +75,7 @@ test('rows group by period, project, account and model; a turn is a message of i
 test('removed, archived and external rows stay and are told apart; model without a price is unpriced', () => {
   const d = db()
   d.run("INSERT INTO workspaces VALUES ('w2', 123)")
-  d.run("INSERT INTO sessions VALUES ('s2', 'w2')")
+  d.run("INSERT INTO sessions (id, workspace_id) VALUES ('s2', 'w2')")
   const base = {
     agent: 'claude' as const,
     turn: 1,

@@ -197,6 +197,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const liveSession = (id: SessionId) => {
     const s = must(id)
     if (removingSessions.has(id)) throw new Error(`session ${id} is being removed`)
+    if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
     return s
   }
 
@@ -1593,6 +1594,26 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         attachments.drop(s.workspace.dir, s.id) // a gone dir: nothing to drop
         broadcast('removed', { session: s.id })
       })
+    },
+    // Flagged first, so liveSession refuses a send from here on; then its agent and shells stop, a turn cut short.
+    // Its row, log, agent session and attachments stay: restore goes on with them.
+    async archive(p: Params<'session.archive'>) {
+      const s = must(p.session)
+      if (removingSessions.has(s.id)) throw new Error(`session ${s.id} is being removed`)
+      if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
+      db.setChatArchived(s.id, Date.now())
+      stopShells(s.id)
+      await stopAdapter(s.id, 'archived')
+      cutShort(must(s.id), 'stopped: chat archived')
+      return api.changed(s.id)
+    },
+    // Its next send resumes the agent session it had.
+    restore(p: Params<'session.restore'>) {
+      const s = must(p.session)
+      if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
+      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      db.setChatArchived(s.id, null)
+      return api.changed(s.id)
     },
     // A project's trust was set: its idle chats' agents stop, to start again with it on their next send (a working
     // one, or one with background tasks, at a later send; see retrust).

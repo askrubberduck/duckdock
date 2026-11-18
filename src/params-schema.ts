@@ -434,6 +434,8 @@ export const PARAMS = {
   'session.release': P(session),
   'session.reclaim': P(session),
   'session.remove': P(session),
+  'session.archive': P(session),
+  'session.restore': P(session),
   'session.remote': P({ ...session, on: bool }),
   'host.status': P(refresh),
   'tool.updates': P(refresh),

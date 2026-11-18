@@ -12,6 +12,7 @@ import {
   type Workspace,
   type SessionId,
   type ProjectId,
+  shelved,
 } from '../protocol.ts'
 import { keyOf, slugOf as ticketSlug, type TicketView } from '../tickets.ts'
 import type { Ctx, Deps } from './sessions.ts'
@@ -82,10 +83,10 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
               resolve(s.id, m, true)
             })
   }
-  // A chat an agent may see and write to: one outside an archived workspace.
+  // A chat an agent may see and write to: one not archived, nor in an archived workspace.
   const peer = (id: SessionId) => {
     const s = typeof id === 'string' ? db.get(id) : undefined
-    if (!s || s.workspace.archivedAt) throw new Error(`no session ${id}`)
+    if (!s || shelved(s)) throw new Error(`no session ${id}`)
     return s
   }
 
@@ -152,7 +153,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       const me = chatCaller(p.token)
       return db
         .list()
-        .filter((s) => s.id !== me && !s.workspace.archivedAt)
+        .filter((s) => s.id !== me && !shelved(s))
         .map((s) => ({
           id: s.id,
           title: s.title,
@@ -185,10 +186,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
       // Live ones (an archived workspace's chat no longer counts), and those still being made: checked and counted in
       // one tick, so calls in parallel never pass the cap together.
       const n = starting.get(from.id) ?? 0
-      if (
-        n + db.list().filter((s) => !s.workspace.archivedAt && db.sessionOpts(s.id).startedBy === from.id).length
-        >= MAX_STARTS
-      )
+      if (n + db.list().filter((s) => !shelved(s) && db.sessionOpts(s.id).startedBy === from.id).length >= MAX_STARTS)
         throw new Error(`this chat has started ${MAX_STARTS} chats already`)
       starting.set(from.id, n + 1)
       try {

@@ -1184,6 +1184,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   return {
     api: {
       holds: (session: SessionId) => db.sessionOpts(session).factory === true, // a chat the line started
+      // A chat an item on the line works or reviews with: session.archive refuses it.
+      onLine: (session: SessionId) => !!byChat(session) || !!byReviewer(session),
       // A workspace an item still on the line works in: session.start never puts a user's chat there.
       busy: (workspace: string) => store.inWorkspace(workspace).some((r) => !OFF_LINE.includes(r.state)),
       documents: (session: string) => ((r) => !!r && isDoc(r))(bySession(session)), // a builder whose result is a document: its MCP server lists factory_result

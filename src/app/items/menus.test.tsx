@@ -93,6 +93,8 @@ test("a project group's menu on one host is its project's, with add-to-host and 
     pinnedChat: () => false,
     pinChat: rec('pinChat'),
     remove: rec('remove'),
+    archiveChat: run('archiveChat'),
+    restoreChat: run('restoreChat'),
     prFor: () => undefined,
   }
   const g = groups(hosts, h.name).find((x) => x.on.length === 1)!
@@ -245,23 +247,32 @@ test("the chats layout: the project's menu starts with New chat, its Layout writ
   expect(labels(chat)).toEqual([
     t('menu.pin'),
     t('menu.rename'),
-    t('cmd.removeChat'),
+    t('cmd.archiveChat'),
     null,
     ...(w.branch ? [t('menu.copyBranch')] : []),
     t('cmd.archive'),
   ])
   press(chat, t('menu.pin'))
-  press(chat, t('cmd.removeChat'))
+  press(chat, t('cmd.archiveChat'))
   press(chat, t('cmd.archive'))
   expect(did).toEqual([
     ['pinChat', row.key],
-    ['remove', { host: h, session: s, key: row.key }],
+    ['archiveChat', h, s],
     ['archiveWs', h, w],
   ])
-  // a paired device may not remove a chat
+  // an archived chat's row: restore, or remove it for good; a paired device may not remove a chat
+  did.length = 0
+  const arch = sidebarMenus(deps).archivedChatMenu({ h, p, w, s, at: 1 })
+  expect(labels(arch)).toEqual([t('side.restore'), null, t('cmd.removeChat')])
+  press(arch, t('side.restore'))
+  press(arch, t('cmd.removeChat'))
+  expect(did).toEqual([
+    ['restoreChat', h, s],
+    ['remove', { host: h, session: s, key: row.key }],
+  ])
   asRemote(true)
   try {
-    expect(labels(sidebarMenus(deps).chatRowMenu(row))).not.toContain(t('cmd.removeChat'))
+    expect(labels(sidebarMenus(deps).archivedChatMenu({ h, p, w, s, at: 1 }))).toEqual([t('side.restore')])
   } finally {
     asRemote(false)
   }
@@ -269,6 +280,6 @@ test("the chats layout: the project's menu starts with New chat, its Layout writ
   expect(labels(sidebarMenus(deps).chatRowMenu({ ...row, folder: true }))).toEqual([
     t('menu.pin'),
     t('menu.rename'),
-    t('cmd.removeChat'),
+    t('cmd.archiveChat'),
   ])
 })

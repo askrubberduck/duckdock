@@ -389,6 +389,7 @@ export function createRemote(db: Db, chat: Chat) {
       if (enabling.has(s.id)) throw new Error('Remote Control is still being switched on; try again')
       if (db.remote(s.id)) return s
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
       const pending: { off?: boolean } = {}
       enabling.set(s.id, pending)
       try {
