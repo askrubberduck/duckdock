@@ -247,6 +247,35 @@ const prompted = (pops: Pop[], rows: ReturnType<typeof appItems>, id: string) =>
   return r
 }
 
+test('dock.json missing while a host keeps a copy: a save into it asks first, y saves, any other key writes nothing', async () => {
+  const pops: Pop[] = [],
+    calls: unknown[][] = []
+  const takes = [{ hosts: ['box'], app: { branchPrefix: 'box/' } }]
+  const menu: Pop = { k: 'menu', kind: 'facSettings', q: '', idx: 0, host: 'box' }
+  const rows = factorySettingsItems(
+    {
+      host: 'box',
+      app: true,
+      view: { ...view, app: { factory: { maxUsd: 3 } } },
+      dockNote: { takes, missing: true },
+      providers: [],
+      projects: [],
+      slots: undefined,
+    },
+    acts(pops, calls),
+  )
+  const r = prompted(pops, rows, 'key/maxUsd/')
+  pops.push({ ...r, up: menu })
+  await r.save('5')
+  const ask = choice(pops)
+  expect(ask.text).toBe(t('settings.dockSaveNone', { host: 'box' }))
+  expect(Object.keys(ask.opts)).toEqual(['y']) // n, esc or any other key: back, dock.json unchanged
+  expect(ask.up).toBe(menu)
+  expect(calls).toEqual([])
+  await ask.opts.y!()
+  expect(calls).toEqual([['dock', { factory: { maxUsd: 5 } }]])
+})
+
 test('All hosts: an edit is a dock patch; a gate off is null there (the bottom layer); no on, no host wip', async () => {
   const pops: Pop[] = [],
     calls: unknown[][] = []

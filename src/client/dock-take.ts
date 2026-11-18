@@ -20,3 +20,9 @@ export function takeFrom(file: DockRead | undefined, apps: { host: string; app?:
   }
   return [...out.values()]
 }
+
+// A save into dock.json while takes are offered replaces every host's copy: the forms ask this first (missing: no file,
+// else an empty one). None: save at once.
+export const saveAsk = (missing: boolean, takes: Take[]) =>
+  takes[0]
+  && ([missing ? 'settings.dockSaveNone' : 'settings.dockSaveEmpty', { host: takes[0].hosts.join(', ') }] as const)

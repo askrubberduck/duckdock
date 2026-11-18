@@ -3,7 +3,7 @@
 // messages), its save, and what is said over those forms when it is missing, empty or unparseable.
 import { useEffect, useState } from 'react'
 
-import { dockNone, takeFrom, type Take } from '../client/dock-take.ts'
+import { dockNone, saveAsk, takeFrom, type Take } from '../client/dock-take.ts'
 import type { DockRead } from '../client/prefs.ts'
 import { msg, notify, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -43,22 +43,23 @@ export function useDock(client: Pick<WsClient, 'getDock' | 'on' | 'call' | 'setD
     client.setDock(patch, ifEmpty).then(({ failed }) => {
       for (const f of failed) notify(t('settings.dockFailed', f), 'error')
     })
-  const [ask, setAsk] = useState<{ ok: () => void; no: () => void }>()
-  const save = (patch: unknown) =>
-    takes.length
+  const [ask, setAsk] = useState<{ text: string; ok: () => void; no: () => void }>()
+  const save = (patch: unknown) => {
+    const q = saveAsk(!!file && 'missing' in file, takes)
+    return q
       ? new Promise<void>((res, rej) => {
           let sure = false // ConfirmDialog closes before it acts
           setAsk({
+            text: t(...q),
             ok: () => ((sure = true), send(patch).then(res, rej)),
             no: () => void queueMicrotask(() => sure || rej(new Error(t('settings.dockNotSaved')))),
           })
         })
       : send(patch)
+  }
   const dialog = ask && (
     <ConfirmDialog
-      text={t(file && 'missing' in file ? 'settings.dockSaveNone' : 'settings.dockSaveEmpty', {
-        host: takes[0]?.hosts.join(', ') ?? '',
-      })}
+      text={ask.text}
       label={t('settings.dockSaveAnyway')}
       act={ask.ok}
       close={() => (setAsk(undefined), ask.no())}

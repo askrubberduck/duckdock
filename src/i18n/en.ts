@@ -685,6 +685,7 @@ export const en = {
   'tui.menuKeys': 'type to filter  ↑↓ move  enter run  esc back',
   'tui.confirm': 'confirm',
   'tui.confirmKeys': 'y yes  n/esc no',
+  'tui.dockSaveKeys': 'y save anyway  n/esc back',
   'tui.renameWs': 'Label for workspace {name}',
   'tui.renameChat': 'Title for chat {id}',
   'tui.renameProject': 'Name for project {name}',
