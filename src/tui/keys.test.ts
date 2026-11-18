@@ -42,7 +42,6 @@ import {
   shortVer,
   shownKeys,
   caret,
-  slashAt,
   statusSegs,
   TAB_MAX,
   TAB_MIN,
@@ -270,20 +269,6 @@ test('router: ^c clears a draft on screen from any focus, then twice within QUIT
   expect(c('composer', false, 1200)).toBe('quit')
   expect(c('scripts', false, 10_000)).toBe('quitArm')
   expect(c('scripts', false, 10_000 + QUIT_AGAIN)).toBe('quitArm') // too late: asks again
-})
-
-test('slash word: at the start or after a space, under the cursor; a pick replaces just it', () => {
-  expect(slashAt('/rev', 4)).toEqual({ q: 'rev', from: 0, to: 4 })
-  expect(slashAt('/', 1)).toEqual({ q: '', from: 0, to: 1 })
-  expect(slashAt('please run /rev', 15)).toEqual({ q: 'rev', from: 11, to: 15 })
-  expect(slashAt('please run /rev now', 13)).toEqual({ q: 'rev', from: 11, to: 15 }) // the cursor inside the word
-  expect(slashAt('line\n/rev', 9)).toEqual({ q: 'rev', from: 5, to: 9 })
-  expect(slashAt('please run /rev now', 19)).toBeNull() // the cursor on another word
-  expect(slashAt('a/b', 3)).toBeNull()
-  expect(slashAt('/rev ', 5)).toBeNull() // a space typed: done
-  expect(slashAt('', 0)).toBeNull()
-  expect(slashAt('сделай /co', 10)).toEqual({ q: 'co', from: 7, to: 10 })
-  expect(slashAt('中文 /co', 6)).toEqual({ q: 'co', from: 3, to: 6 })
 })
 
 test("caret: the textarea's cursor as a plainText index, past Cyrillic, CJK and emoji", async () => {

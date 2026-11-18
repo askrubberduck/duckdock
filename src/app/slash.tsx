@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
-// The chat composer's command popup: while the text is "/" plus a name and no space, it lists matching commands.
-import { useEffect, useState, type KeyboardEvent } from 'react'
+// The chat composer's command popup: while the word at the cursor is "/" plus a name, it lists matching commands.
+import { useEffect, useRef, useState, type KeyboardEvent, type SyntheticEvent } from 'react'
 
 import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -21,6 +21,15 @@ export function slashMatches(cmds: SlashCommand[], text: string): SlashCommand[]
   return [...all.filter((c) => at(c) === 0), ...all.filter((c) => at(c) > 0)]
 }
 
+// The word at the cursor, at the start or after whitespace, when it is "/" plus a name (the TUI's composer too).
+// q: the name typed; from, to: the word, which a pick replaces.
+export function slashAt(text: string, at: number): { q: string; from: number; to: number } | null {
+  const m = /(^|\s)\/(\S*)$/.exec(text.slice(0, at))
+  if (!m) return null
+  const after = /^\S*/.exec(text.slice(at))![0]
+  return { q: m[2]! + after, from: m.index + m[1]!.length, to: at + after.length }
+}
+
 const cache = new Map<string, SlashCommand[]>() // by host/session or host/agent/project: shown while a fresh list loads
 
 // src: a chat's own commands (session.commands), or a new chat's (agent.commands: the new-chat composer, before
@@ -34,11 +43,15 @@ export function useSlash(
   setText: (s: string) => void,
 ) {
   const key = host && src ? `${host}/${'session' in src ? src.session : `${src.agent}/${src.project ?? ''}`}` : ''
-  const typing = !!key && /^\/\S*$/.test(text)
   const [cmds, setCmds] = useState<SlashCommand[]>([])
   const [err, setErr] = useState('') // why the agent's list is missing
   const [idx, setIdx] = useState(0)
-  const [shut, setShut] = useState<string | null>(null) // the text Esc closed it at
+  const [shut, setShut] = useState<string | null>(null) // the query Esc closed it at
+  const [caret, setCaret] = useState(text.length)
+  const ta = useRef<HTMLTextAreaElement | null>(null)
+  const place = useRef<number | null>(null) // where a pick puts the cursor, once its text renders
+  const at = slashAt(text, Math.min(caret, text.length))
+  const typing = !!key && !!at
   // Asked on each opening: claude's list changes as skills are found.
   useEffect(() => {
     if (!typing) return
@@ -57,20 +70,41 @@ export function useSlash(
     )
     return () => void (live = false)
   }, [key, typing])
-  useEffect(() => setIdx(0), [text])
+  useEffect(() => setIdx(0), [text, at?.from])
+  // A pick's cursor first, then the caret read back: any text change (typed, a pick, a chat switch, a recall)
+  // leaves the cursor where the textarea has it, or at the end while it has no focus.
+  useEffect(() => {
+    const p = place.current,
+      el = ta.current
+    place.current = null
+    if (p !== null) return void (el?.setSelectionRange(p, p), setCaret(p))
+    setCaret(el && document.activeElement === el ? el.selectionStart : text.length)
+  }, [text])
+  const onSelect = (e: SyntheticEvent<HTMLTextAreaElement>) => (
+    (ta.current = e.currentTarget),
+    setCaret(e.currentTarget.selectionStart)
+  )
 
-  const list =
-    (typing && shut !== text && slashMatches([...(src && 'session' in src ? builtins() : []), ...cmds], text)) || []
-  const pick = (c: SlashCommand) => setText(`/${c.name} `)
+  // Mid-text: the agent's commands only; duckdock's own act on the chat, so only as the whole message.
+  const own = at?.from === 0 && at.to === text.length && src && 'session' in src ? builtins() : []
+  const list = (typing && shut !== at.q && slashMatches([...own, ...cmds], `/${at.q}`)) || []
+  const pick = (c: SlashCommand) => {
+    const head = `${text.slice(0, at!.from)}/${c.name} `
+    const next = head + text.slice(at!.to).replace(/^ /, '')
+    // the same text renders nothing new, so its cursor goes now
+    if (next === text) return void (ta.current?.setSelectionRange(head.length, head.length), setCaret(head.length))
+    place.current = head.length
+    setText(next)
+  }
   // true: the key was the popup's.
   const onKey = (e: KeyboardEvent) => {
     if (!list.length || imeKey(e.nativeEvent)) return false
     const k = e.key
-    if (k === 'Enter' && list.some((c) => `/${c.name}` === text)) return false // complete already: main.tsx sends it
+    if (k === 'Enter' && list.some((c) => c.name === at!.q)) return false // complete already: main.tsx sends it
     if (k === 'ArrowDown' || k === 'ArrowUp')
       setIdx((i) => (i + (k === 'ArrowDown' ? 1 : list.length - 1)) % list.length)
     else if (k === 'Tab' || (k === 'Enter' && !e.shiftKey)) pick(list[Math.min(idx, list.length - 1)]!)
-    else if (k === 'Escape') setShut(text)
+    else if (k === 'Escape') setShut(at!.q)
     else return false
     e.preventDefault()
     e.stopPropagation()
@@ -82,7 +116,7 @@ export function useSlash(
       stretch
       focus={false}
       anchor={(el) => el.parentElement!.getBoundingClientRect()}
-      close={() => setShut(text)}
+      close={() => setShut(at!.q)}
       className="menu slash"
       role="listbox"
     >
@@ -107,5 +141,5 @@ export function useSlash(
       {err && <div className="dim small slash-note">{t('chat.slashUnavailable', { error: err })}</div>}
     </Popover>
   )
-  return { popup, onKey }
+  return { popup, onKey, onSelect }
 }

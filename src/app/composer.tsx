@@ -69,6 +69,7 @@ export function Composer({
           placeholder={placeholder}
           onChange={(e) => setText(e.target.value)}
           onPaste={att.onPaste}
+          onSelect={slash.onSelect}
           onKeyDown={(e) => {
             if (slash.onKey(e) || onKey?.(e)) return
             if (e.key === 'Enter' && !e.shiftKey && !imeKey(e.nativeEvent)) (e.preventDefault(), send())
