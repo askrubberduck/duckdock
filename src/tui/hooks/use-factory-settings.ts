@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { dockNone, takeFrom } from '../../client/dock-take.ts'
 import { repoFirst } from '../../client/factory-keys.ts'
 import { dockRead, patchDock } from '../../client/prefs.ts'
+import { hostProjects } from '../../client/sidebar.ts'
 import { notify, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -18,7 +19,7 @@ type FactorySettingsModel = Pick<Nav, 'setPop'> & { call: Client['call']; client
 // project column edits that layer; by default unless the local layer sets factory keys or roles (repoFirst).
 export function useFactorySettings({ call, client, setPop }: FactorySettingsModel) {
   const [fs, setFs] = useState<Omit<FacSettingsModel, 'projects' | 'slots'>>()
-  const projectsOf = (host: string) => state.hosts.find((h) => h.name === host)?.projects ?? []
+  const projectsOf = (host: string) => hostProjects(state.hosts.find((h) => h.name === host) ?? { projects: [] })
   const load = (host: string, project?: ProjectId, app = false, repo?: boolean) =>
     Promise.all([call(host, 'settings.get', project ? { project } : {}), call(host, 'factory.list', {})]).then(
       async ([view, l]) => {

@@ -30,6 +30,7 @@ import {
 } from '../client/factory-keys.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
 import { configLabel, configOf, slotOf } from '../client/models.ts'
+import { hostProjects } from '../client/sidebar.ts'
 import { getVersion, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -43,7 +44,6 @@ import {
   configText,
 } from '../protocol.ts'
 import { load, ModelMenu, peek } from './models.tsx'
-import { navProjects } from './prefs.ts'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
@@ -82,7 +82,7 @@ export function FactoryPage({
 }) {
   useSyncExternalStore(subscribe, getVersion) // the model listings the effort cells read
   const host = h.name,
-    projects = navProjects(h)
+    projects = hostProjects(h)
   const [picked, setPid] = useState<ProjectId | ''>(
     () => projects.find((p) => p.id === init)?.id ?? projects[0]?.id ?? '',
   )

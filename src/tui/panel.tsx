@@ -1,7 +1,7 @@
 import type { ChangedFile } from '../client/changes.ts'
 import { hostLook, prState, syncState, TRUST_LOOK } from '../client/look.ts'
 import { prOf, stackOf } from '../client/prs.ts'
-import { archivedRows } from '../client/sidebar.ts'
+import { archivedRows, hostProjects } from '../client/sidebar.ts'
 import {
   ago,
   byActivity,
@@ -127,7 +127,7 @@ export function wsRows(q: string): Row[] {
     const on = h.connected
     const hit = (p: Project, w: Workspace) =>
       w.projectId === p.id && (!q || fuzzy(q, `${h.name} ${p.name} ${wsLabel(w)} ${w.name} ${w.branch ?? ''}`))
-    const projects = h.projects
+    const projects = hostProjects(h)
       .map((p) => {
         if (p.layout === 'chats') {
           const cs = chatsIn(h, p).filter(

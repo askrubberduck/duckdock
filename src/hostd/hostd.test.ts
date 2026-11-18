@@ -106,6 +106,28 @@ test('a stopped hostd reads its DB no more: the diffs its start queued are dropp
   }
 })
 
+test('project.order: the listed projects take their index as rank, the rest none; a restart keeps them', async () => {
+  const home = await temp()
+  const first = await start(home)
+  const c = await client(first.path)
+  const [a, b, d] = [
+    await c.call<Project>('project.add', { path: await temp() }),
+    await c.call<Project>('project.add', { path: await temp() }),
+    await c.call<Project>('project.add', { path: await temp() }),
+  ]
+  await expect(c.call('project.order', { ids: [b.id, 'nope'] })).rejects.toThrow('nope')
+  await c.call('project.order', { ids: [d.id, a.id] })
+  c.close()
+  await first.stop()
+  const c2 = await client((await start(home)).path)
+  const ranks = (await c2.call<Project[]>('project.list')).map((p) => [p.id, p.rank])
+  expect(ranks).toEqual([
+    [a.id, 1],
+    [b.id, undefined],
+    [d.id, 0],
+  ])
+})
+
 test('start clears temp indexes a killed hostd left in <home>/tmp', async () => {
   const home = await temp()
   mkdirSync(join(home, 'tmp', 'index-stale'), { recursive: true })

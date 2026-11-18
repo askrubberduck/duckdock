@@ -131,6 +131,16 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       emit({ type: 'hosts' })
       return x
     },
+    'project.order': (host, p) => {
+      for (const id of p.ids) proj(host, id)
+      for (const x of H(host).projects) {
+        const i = p.ids.indexOf(x.id)
+        if (i < 0) delete x.rank
+        else x.rank = i
+      }
+      emit({ type: 'hosts' })
+      return {}
+    },
     'workspace.create': (host, p) => {
       if (p.pr !== undefined && (p.branch !== undefined || p.mode !== 'worktree'))
         throw new Error('pr takes a worktree workspace and no branch') // hostd's makeWorkspace

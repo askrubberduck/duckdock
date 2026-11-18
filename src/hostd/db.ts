@@ -46,7 +46,7 @@ export function ensureHome(home: string) {
 
 type Bind = SQLQueryBindings[]
 // The tables' rows as the queries select them; JSON columns as text, decoded by toSession, toWorkspace, toEvent.
-type ProjectDbRow = { id: ProjectId; path: string; name: string; git: number; created_at: number }
+type ProjectDbRow = { id: ProjectId; path: string; name: string; git: number; created_at: number; rank: number | null }
 // Without the columns sessionSql leaves out.
 type WorkspaceCols = {
   id: WorkspaceId
@@ -119,7 +119,8 @@ export function openDb(home: string) {
       path TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
       git INTEGER NOT NULL,
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      rank INTEGER
     )
   `,
   )
@@ -454,9 +455,15 @@ export function openDb(home: string) {
     projectByPath: (path: string) =>
       one(db.query<ProjectDbRow, Bind>('SELECT * FROM projects WHERE path = ?').get(path), toProject),
     insertProject: (p: ProjectRow) =>
-      db.query('INSERT INTO projects VALUES (?, ?, ?, ?, ?)').run(p.id, p.path, p.name, p.git ? 1 : 0, p.createdAt),
+      db
+        .query('INSERT INTO projects (id, path, name, git, created_at) VALUES (?, ?, ?, ?, ?)')
+        .run(p.id, p.path, p.name, p.git ? 1 : 0, p.createdAt),
     setProjectName: (id: ProjectId, name: string) =>
       db.query('UPDATE projects SET name = ? WHERE id = ?').run(name, id),
+    setProjectRanks: db.transaction((ids: ProjectId[]) => {
+      db.run('UPDATE projects SET rank = NULL')
+      ids.forEach((id, i) => db.query('UPDATE projects SET rank = ? WHERE id = ?').run(i, id))
+    }),
     removeProject: (id: ProjectId) => {
       db.query('DELETE FROM settings WHERE scope IN (?, ?, ?, ?, ?)').run(
         `local:${id}`,
@@ -770,6 +777,7 @@ const toProject = (r: ProjectDbRow): ProjectRow => ({
   name: r.name,
   git: !!r.git,
   createdAt: r.created_at,
+  ...(r.rank !== null && { rank: r.rank }),
 })
 const toWorkspace = (r: WorkspaceCols & Partial<WorkspaceRow>): Workspace => ({
   id: r.id,

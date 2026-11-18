@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import type { Installable } from '../client/install.ts'
 import { fmtTime } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
-import { currentHost, originOf, type Group } from '../client/sidebar.ts'
+import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
 import { getVersion, key, notify, state, subscribe, notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
@@ -20,7 +20,7 @@ import { AgentsPage } from './agents.tsx'
 import { DevicesPage } from './devices.tsx'
 import { keyChar } from './keys.ts'
 import { lab, Loadout, offHosts } from './models.tsx'
-import { navGroups, prefs } from './prefs.ts'
+import { prefs } from './prefs.ts'
 import { AccountPage, type TicketsApi } from './settings-account.tsx'
 import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
@@ -57,7 +57,7 @@ const shown = (ks: readonly PageK[]) =>
 // host; sec: the sub-page holding that section, else Git).
 export type SettingsTab = PageK | 'host' | 'project'
 // The repositories: the sidebar's project groups, in its order; a project without an origin is its host's own.
-const repoRows = () => navGroups(state.hosts)
+const repoRows = () => groups(state.hosts)
 const repoName = (g: Group) => (originOf(g) ? g.name : `${g.name} · ${g.on[0]!.h.name}`)
 // A repo's copy: its host, with its path when the host has two clones of it.
 const copyName = (g: Group, o: Group['on'][number]) =>

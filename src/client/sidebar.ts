@@ -19,12 +19,18 @@ function groupKey(host: string, p: Project) {
 // A git project group's originKey; null: a folder's (or a repo without an origin), never merged across hosts.
 export const originOf = (g: Group) => (g.key.startsWith('o:') ? g.key.slice(2) : null)
 
-// In host order (local first), each project where it first appears; only: just that host's.
+// A host's projects as the human dragged them (Project.rank), the rest after in the host's order: the app's sidebar,
+// its settings, the phone and the TUI all list them so.
+export const hostProjects = (h: Pick<HostState, 'projects'>) =>
+  [...h.projects].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity))
+
+// In host order (local first), each project where it first appears, each host's in hostProjects' order; only: just
+// that host's.
 export function groups(hosts: HostState[], only?: string | null): Group[] {
   const m = new Map<string, Group>()
   for (const h of hosts) {
     if (only && h.name !== only) continue
-    for (const p of h.projects) {
+    for (const p of hostProjects(h)) {
       const k = groupKey(h.name, p)
       if (!m.has(k)) m.set(k, { key: k, name: p.name, on: [] })
       m.get(k)!.on.push({ h, p })
@@ -32,14 +38,6 @@ export function groups(hosts: HostState[], only?: string | null): Group[] {
   }
   return [...m.values()]
 }
-
-// The order projects were dragged into (Group keys, the app's prefs().projOrder); the rest after, in their own order.
-export function inProjOrder<T>(xs: T[], keyOf: (x: T) => string, order: string[] = []): T[] {
-  const at = (x: T) => order.indexOf(keyOf(x)) + 1 || order.length + 1
-  return [...xs].sort((a, b) => at(a) - at(b))
-}
-export const hostProjects = (h: HostState, order?: string[]) =>
-  inProjOrder(h.projects, (p) => groupKey(h.name, p), order)
 
 // A group's workspaces from every host, in host order, each host's folder workspace (its main) first, then oldest first
 // (hostd lists them by creation): an order activity never changes, so ⌘1…9 keep their targets.
