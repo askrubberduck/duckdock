@@ -9,6 +9,7 @@ import { ACTIVITY, REPLY, saidOf } from '../protocol.ts'
 import type {
   AgentEvent,
   AgentKind,
+  ChatKind,
   ContextUsage,
   FactoryHalt,
   FactoryWhy,
@@ -197,6 +198,18 @@ export function openDb(home: string) {
     )
   `,
   )
+  // A removed chat's kind (ChatKind, absent: 'chat') by its agent sessions: workspace.history tells whose it was.
+  table(
+    db,
+    `
+    CREATE TABLE IF NOT EXISTS chat_kinds (
+      agent TEXT NOT NULL,
+      agent_session TEXT NOT NULL,
+      kind TEXT NOT NULL,
+      PRIMARY KEY (agent, agent_session)
+    )
+  `,
+  )
   // scope: "host", "dock", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json:
   // HostSettings / DockSettings / SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
   table(db, 'CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)')
@@ -366,11 +379,33 @@ export function openDb(home: string) {
       db.query("UPDATE sessions SET agent_session_id = NULL, context = NULL, status = 'idle' WHERE id = ?").run(id),
     remove(id: SessionId) {
       db.transaction(() => {
+        const s = db
+            .query<Pick<SessionRow, 'agent' | 'agent_session_id' | 'opts'>, Bind>(
+              'SELECT agent, agent_session_id, opts FROM sessions WHERE id = ?',
+            )
+            .get(id),
+          kind = s && kindOf(JSON.parse(s.opts ?? '{}'))
+        if (kind && kind !== 'chat')
+          db.query(`
+            INSERT OR REPLACE INTO chat_kinds (agent, agent_session, kind)
+            SELECT agent, agent_session, ?2 FROM agent_sessions WHERE session_id = ?1
+            UNION SELECT agent, agent_session_id, ?2 FROM sessions WHERE id = ?1 AND agent_session_id IS NOT NULL
+          `).run(id, kind)
         db.query('DELETE FROM events WHERE session_id = ?').run(id)
         db.query('DELETE FROM agent_sessions WHERE session_id = ?').run(id)
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },
+    // The kinds removed chats of agent had, by agent session (absent: 'chat').
+    kinds: (agent: AgentKind) =>
+      new Map(
+        db
+          .query<{ agent_session: string; kind: ChatKind }, Bind>(
+            'SELECT agent_session, kind FROM chat_kinds WHERE agent = ?',
+          )
+          .all(agent)
+          .map((r) => [r.agent_session, r.kind]),
+      ),
     // Remote Control (remote.ts): the claude.ai session id and the last inbound sequence number, for a re-attach.
     remote: (id: SessionId): RemoteRow | null =>
       one(
@@ -573,6 +608,9 @@ interface RemoteRow {
   seq: number
 }
 // sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions.ts create's link).
+// A chat's kind, as its opts made it.
+export const kindOf = (o: SessionOpts): ChatKind =>
+  o.role ? 'role' : o.product ? 'product' : o.reviewer || o.reviewOf ? 'reviewer' : o.factory ? 'builder' : 'chat'
 type SessionOpts = {
   env?: Record<string, string>
   model?: string
