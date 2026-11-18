@@ -214,3 +214,20 @@ export async function loginDone(
   }
   return code === 0 ? 'notYet' : 'fail'
 }
+
+// After a logout: done once host.status says signed out (an unknown status is no proof); still: another login or an
+// API key in the env keeps it.
+export async function logoutDone(
+  client: Pick<Client, 'call'>,
+  host: string,
+  kind: LoginKind,
+  code: number,
+): Promise<'ok' | 'still' | 'fail' | 'lost'> {
+  if (code === -1) return 'lost'
+  for (const ms of [0, 500, 1000]) {
+    await new Promise((r) => setTimeout(r, ms))
+    const st = await client.call(host, 'host.status', { refresh: kind === 'gh' }).catch(() => null)
+    if (loginAuth(st, kind)?.auth === 'missing') return 'ok'
+  }
+  return code === 0 ? 'still' : 'fail'
+}

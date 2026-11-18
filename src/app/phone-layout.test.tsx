@@ -269,6 +269,7 @@ async function render() {
       init: { tab: 'general' },
       close() {},
       login() {},
+      logout() {},
       install() {},
       addHost() {},
       reconnect() {},

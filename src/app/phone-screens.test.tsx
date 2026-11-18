@@ -109,6 +109,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
         init: { tab: 'notifications' },
         close() {},
         login() {},
+        logout() {},
         install() {},
         addHost() {},
         reconnect() {},

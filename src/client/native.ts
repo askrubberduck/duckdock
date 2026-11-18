@@ -29,6 +29,18 @@ export const loginCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_TRAI
 export function loginArgv(a: LoginKind, s: HostSettings | null | undefined, exe?: string, device = false): string[] {
   return [...(a === 'gh' ? [] : homeEnv(a, s)), ...loginCmd(a, exe, device)]
 }
+// Its CLI's logout, in the same home dir. opencode and gh pick the account in the terminal; antigravity has none.
+const LOGOUT_ARGS: Partial<Record<LoginKind, string[]>> = {
+  claude: ['auth', 'logout'],
+  codex: ['logout'],
+  opencode: ['auth', 'logout', '--standalone'],
+  gh: ['auth', 'logout', '--hostname', 'github.com'],
+}
+export const logoutCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_TRAITS[a].exe) => [exe, ...LOGOUT_ARGS[a]!]
+export function logoutArgv(a: LoginKind, s: HostSettings | null | undefined, exe?: string): string[] {
+  return [...(a === 'gh' ? [] : homeEnv(a, s)), ...logoutCmd(a, exe)]
+}
+export const canLogout = (a: LoginKind) => !!LOGOUT_ARGS[a]
 // `env VAR=home`, the agent's home-dir override from the host's settings, or nothing.
 export function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
   const v = AGENT_TRAITS[a].homeEnv,

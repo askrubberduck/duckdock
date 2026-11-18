@@ -2,8 +2,8 @@ import { type useRenderer } from '@opentui/react'
 import { useState } from 'react'
 
 import { findBrowser, type Ask as LoginAsk } from '../../client/hostlogin.ts'
-import { loginDone, type Installable, installArgv, installDone } from '../../client/install.ts'
-import { nativeCmd, type LoginKind, loginArgv, loginName } from '../../client/native.ts'
+import { loginDone, logoutDone, type Installable, installArgv, installDone } from '../../client/install.ts'
+import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
 import { notify, loadUpdates } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -104,6 +104,21 @@ export function useAway(m: AwayModel) {
     notify(r === 'ok' ? t('login.ok', { agent, host }) : `✕ ${t(`login.${r}`, { agent, host, code })}`)
   }
 
+  // A logout row in the host popup: its CLI's logout in this terminal (opencode and gh pick the account there).
+  async function logout(host: string, kind: LoginKind) {
+    const [st, hs] = await Promise.all([
+      call(host, 'host.status', {}).catch(() => null),
+      kind === 'gh' ? null : call(host, 'settings.get', {}).catch(() => null),
+    ])
+    const agent = loginName(kind)
+    let code = -1
+    await suspended(
+      async () => void (code = await client.interactive(host, logoutArgv(kind, hs?.host, st?.tools[kind]?.path))),
+    )
+    const r = await logoutDone(client, host, kind, code)
+    notify(r === 'ok' ? t('logout.ok', { agent, host }) : `✕ ${t(`logout.${r}`, { agent, host, code })}`)
+  }
+
   // A row in the host popup per missing tool, and per newer version (up: the way it was installed): its install or
   // update in this terminal (sudo prompts work); then hostd re-reads its login PATH and says whether the tool is there.
   async function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
@@ -117,6 +132,6 @@ export function useAway(m: AwayModel) {
     if (up) await loadUpdates(client, host, true)
   }
 
-  return { away, suspended, native, login, install }
+  return { away, suspended, native, login, logout, install }
 }
 export type Away = ReturnType<typeof useAway>

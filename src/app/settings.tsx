@@ -225,6 +225,7 @@ export function Settings({
   init,
   close,
   login,
+  logout,
   install,
   addHost,
   reconnect,
@@ -236,6 +237,7 @@ export function Settings({
   init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string } // project: "host/projectId"; sec: a section to scroll to
   close: () => void
   login: (host: string, kind: LoginKind, device?: boolean) => void
+  logout: (host: string, kind: LoginKind) => void
   install: (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back?: string) => void
   addHost: () => void
   reconnect: (host: string) => void
@@ -758,6 +760,7 @@ export function Settings({
                     agent={agent}
                     setAgent={pickAgent}
                     login={(on, a, device) => guard(() => login(on, a, device))}
+                    logout={(on, a) => guard(() => logout(on, a))}
                     install={(on, x, up) => guard(() => install(on, x, up, host))}
                     openFile={(path) => openFile(host, path)}
                     fileItems={(path) => fileItems(host, path)}
