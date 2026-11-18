@@ -147,7 +147,9 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   (`boardTurn`). Line chats waking the human's chats is the human's choice: the frame is the guard.
 - A chat message is delivered at least once. `session.deliver` resolves it on the agent's receipt
   (`Adapter.send`'s promise), and hostd's start sends again one a stop or kill cut before that. A kill
-  between receipt and resolution sends it twice: the human chose that over a lost message.
+  between receipt and resolution sends it twice: the human chose that over a lost message. A
+  `host.shutdown` with `hold` makes the next start, once, start no chat by itself: no such resend,
+  no board wake, and every factory line halted; the human delivers and resumes by hand.
 - A call whose second run repeats an effect is a `ONCE` method (`src/protocol.ts`); its params take
   `rid`. `src/hostd/once.ts` runs a rid once and keeps its row for good. A sync run's writes and its
   done share one transaction. A run awaiting an effect is running till done; after a restart it is

@@ -211,7 +211,8 @@ export function openDb(home: string) {
   `,
   )
   // scope: "host", "dock", "trackers", "local:<project id>", "trust:<project id>" or "mode:<project id>"; json:
-  // HostSettings / DockSettings / SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask").
+  // HostSettings / DockSettings / SyncedTrackers / ProjectSettings / {hash} / {mode: TrustMode} (absent: "ask");
+  // "hold": host.shutdown's hold ({on}), which the next start takes (server.ts).
   table(db, 'CREATE TABLE IF NOT EXISTS settings (scope TEXT PRIMARY KEY, json TEXT NOT NULL)')
 
   // Running script process groups (pgid = leader pid) and the leader's `ps -o lstart=`, so a hostd
@@ -645,7 +646,7 @@ export type FactorySwitches = {
   rel?: { cand: string | null; tags: { tag: string; sha: string }[] }
 }
 // The settings table's json by scope (openDb's comment); a scope with no row reads as {}.
-type Scopes = { host: HostSettings; dock: DockSettings; trackers: SyncedTrackers } & Record<
+type Scopes = { host: HostSettings; dock: DockSettings; trackers: SyncedTrackers; hold: { on?: true } } & Record<
   `local:${string}`,
   ProjectSettings
 >

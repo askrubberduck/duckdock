@@ -1960,7 +1960,8 @@ export interface GitSigning {
 export interface Methods {
   'host.info': [ParamsOf['host.info'], HostInfo]
   // Stops hostd (sessions resume from the DB on the next start; scripts die). Refused while
-  // host.info's busy is non-zero unless force.
+  // host.info's busy is non-zero unless force. With hold, the next start alone starts no chat by itself (no resend of a
+  // delivery the stop cut, no board wake) and halts every factory line of the host (factory.halt, by the human).
   'host.shutdown': [ParamsOf['host.shutdown'], {}]
   // Returns the existing project when the path is already added. A leading ~ is hostd's home.
   'project.add': [ParamsOf['project.add'], Project]

@@ -263,6 +263,7 @@ export function createFactory(
   writeOf: Deps['writeOf'],
   probe: Deps['probe'],
   member: Deps['member'],
+  held = false, // host.shutdown's hold: every line halts before its first step
 ) {
   const raw = db.raw
   const store = createFactoryStore(raw),
@@ -483,6 +484,7 @@ export function createFactory(
   const helpers: Omit<Ctx, keyof Deps> = { ...l, ...o, ...g, ...pd, ...rl, ...ls, ...m }
   const cx: Ctx = Object.assign(deps, helpers)
 
+  if (held) for (const p of db.projects()) if (config(p.id) && !halted(p.id)) line.halt({ project: p.id, on: true })
   const life = lifetime()
   life.every(limits.prPollMs, prPoll, { unref: true })
   life.after(0, prPoll) // a restart: no wait of a whole interval
