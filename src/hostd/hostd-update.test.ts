@@ -1,6 +1,6 @@
 import { afterEach, expect, mock, test } from 'bun:test'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 
 import { fake, fakeSends } from '../adapters/fake.ts'
 import { createClient } from '../client/conn.ts'
@@ -156,6 +156,35 @@ test('an outdated hostd whose idle chat has background work is not replaced unde
     expect(old.exitCode).toBeNull()
     await c.call('local', 'host.shutdown', { force: true })
     await old.exited
+  })
+})
+
+test('a busy outdated hostd is replaced once it turns quiet: its working chat settles', async () => {
+  const home = await temp(),
+    bin = await temp(),
+    dir = await repo(),
+    fixtures = join(import.meta.dir, '../adapters/fixtures'),
+    slow = join(await temp(), 'slow.jsonl')
+  writeFileSync(slow, `{"sleep":2500}\n${readFileSync(join(fixtures, 'claude-turn.jsonl'), 'utf8')}`)
+  writeFileSync(join(bin, 'claude'), `#!/bin/sh\nexec ${process.execPath} ${join(fixtures, 'fake-claude.ts')} "$@"\n`)
+  chmodSync(join(bin, 'claude'), 0o755)
+  const old = await oldHostd(home, 'dev-old', {
+    HOME: await temp(),
+    PATH: `${bin}:${process.env.PATH}`,
+    FAKE_CLAUDE_TURN: relative(fixtures, slow),
+  })
+  const raw = await client(join(home, 'hostd.sock'))
+  const s = await chat(raw, dir, 'folder')
+  await raw.call('session.send', { session: s.id, text: 'take a while' })
+  await waitStatus(raw, s.id, 'working')
+  raw.close()
+
+  await localClient(home, async (c) => {
+    await until(() => c.hosts()[0]!.connected)
+    expect(c.hosts()[0]!.outdated).toBe('hostd')
+    expect(old.exitCode).toBeNull() // busy at connect: left running
+    await old.exited
+    await until(() => c.hosts()[0]!.connected && !c.hosts()[0]!.outdated)
   })
 })
 
