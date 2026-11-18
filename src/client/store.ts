@@ -289,10 +289,13 @@ export const markOf = (status: SessionStatus, unread: boolean, bg = false): Mark
             ? 'unread'
             : undefined
 // A workspace, project or host: its chats' most urgent mark, how many chats have an unread reply (a working or asking
-// one too: its row goes bold), and how many ask the user (the app's Dock badge; an unread reply does not).
+// one too: its row goes bold), and how many ask the user (the app's Dock badge; an unread reply does not). A chat
+// without a tab (tabbed: a checker, an archived chat) counts no unread: the human cannot read it there.
 export function marksOf(host: string, ss: Session[]) {
-  const ms = ss.map((s) => chatMark(host, s))
-  const unread = ss.filter((s) => unreadOf(key(host, s.id), s)).length
+  const ms = ss.map((s) =>
+    tabbed(s, false) ? chatMark(host, s) : markOf(waits(s) ? 'needs-approval' : s.status, false, !!s.bg),
+  )
+  const unread = ss.filter((s) => tabbed(s, false) && unreadOf(key(host, s.id), s)).length
   return { mark: MARKS.find((m) => ms.includes(m)), unread, waiting: ms.filter((m) => m === 'input').length }
 }
 const lastReply = (k: Key) => sessionOf(k)?.replySeq ?? 0
