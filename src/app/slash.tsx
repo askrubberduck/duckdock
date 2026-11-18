@@ -22,12 +22,15 @@ export function slashMatches(cmds: SlashCommand[], text: string): SlashCommand[]
 }
 
 // The word at the cursor, at the start or after whitespace, when it is "/" plus a name (the TUI's composer too).
-// q: the name typed; from, to: the word, which a pick replaces.
-export function slashAt(text: string, at: number): { q: string; from: number; to: number } | null {
+// q: the name typed; from, to: the word, which a pick replaces; whole: the word is all the text, the only place
+// duckdock's own commands run (a send takes them only as the whole message).
+export function slashAt(text: string, at: number): { q: string; from: number; to: number; whole: boolean } | null {
   const m = /(^|\s)\/(\S*)$/.exec(text.slice(0, at))
   if (!m) return null
   const after = /^\S*/.exec(text.slice(at))![0]
-  return { q: m[2]! + after, from: m.index + m[1]!.length, to: at + after.length }
+  const from = m.index + m[1]!.length,
+    to = at + after.length
+  return { q: m[2]! + after, from, to, whole: from === 0 && to === text.length }
 }
 
 const cache = new Map<string, SlashCommand[]>() // by host/session or host/agent/project: shown while a fresh list loads
@@ -86,7 +89,7 @@ export function useSlash(
   )
 
   // Mid-text: the agent's commands only; duckdock's own act on the chat, so only as the whole message.
-  const own = at?.from === 0 && at.to === text.length && src && 'session' in src ? builtins() : []
+  const own = at?.whole && src && 'session' in src ? builtins() : []
   const list = (typing && shut !== at.q && slashMatches([...own, ...cmds], `/${at.q}`)) || []
   const pick = (c: SlashCommand) => {
     const head = `${text.slice(0, at!.from)}/${c.name} `

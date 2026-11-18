@@ -119,7 +119,7 @@ export function useSlash(m: SlashModel) {
       s = ta?.plainText ?? ''
     const at = ta && (form || !(cur && isShell(drafts.current.get(cur.key)))) ? slashAt(s, caret(ta)) : null
     const q = at?.q ?? null,
-      list = q === slashQ ? slashList : slashOf(q, !!at?.from),
+      list = q === slashQ ? slashList : slashOf(q, !!at && !at.whole),
       idx = q === slashQ ? slashIdx : 0
     if (!ta || !at || !list.length) return false
     const enter = id === 'return' || id === 'kpenter'

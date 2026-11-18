@@ -58,8 +58,8 @@ export function useComposer(m: ComposerModel) {
   const [inRows, setInRows] = useState(1)
   // Only the slash query is state: plain typing re-renders nothing, "/…" typing the popup.
   const [slashQ, setSlashQ] = useState<string | null>(null)
-  const [slashMid, setSlashMid] = useState(false) // the "/" word is not at the start: no duckdock builtins
-  const setSlash = (x: ReturnType<typeof slashAt>) => (setSlashQ(x?.q ?? null), setSlashMid(!!x?.from))
+  const [slashMid, setSlashMid] = useState(false) // the "/" word is not the whole text: no duckdock builtins
+  const setSlash = (x: ReturnType<typeof slashAt>) => (setSlashQ(x?.q ?? null), setSlashMid(!!x && !x.whole))
   const [bang, setBang] = useState(false) // mirrors isShell(the draft), for the render
   const plan = !!cur?.session.plan && !bang // plan mode tints the composer; a ! line goes to the shell
   // A clean draft changed elsewhere, open in the composer: shown (onText then finds the draft unchanged, no op). cur, not
