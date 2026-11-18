@@ -1546,3 +1546,22 @@ test("an agent config replaces whole across layers and in a patch: a project's a
   })
   expect(roles({ agent: 'claude', brief: 'here' })).toEqual({ ...pm, brief: 'here' })
 })
+
+test("Project.layout: a folder's chats, a repo's workspaces, unless the gated layers set it; a change is broadcast", async () => {
+  const a = await hostd()
+  const dir = await temp()
+  expect((await a.call<Project>('project.add', { path: dir })).layout).toBe('chats')
+  const p = await a.call<Project>('project.add', {
+    path: await repo({ '.duckdock/settings.toml': 'layout = "chats"\n' }),
+  })
+  expect(p.layout).toBe('workspaces') // the file's, not trusted yet
+  const shown = () => a.notes.filter((n) => n.method === 'project' && n.params.id === p.id).at(-1)?.params.layout
+  await a.trust(p.id)
+  expect(shown()).toBe('chats')
+  await a.call('settings.setLocal', { project: p.id, patch: { layout: 'workspaces' } })
+  expect(shown()).toBe('workspaces')
+  await a.call('settings.setLocal', { project: p.id, patch: { layout: null } })
+  expect(shown()).toBe('chats')
+  await a.call('settings.untrust', { project: p.id })
+  expect(shown()).toBe('workspaces')
+})

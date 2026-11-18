@@ -5,6 +5,8 @@ import type { Project, Session, Workspace } from '../protocol.ts'
 import { createMockClient } from './mock.ts'
 import {
   addToHost,
+  chatRows,
+  groupLayout,
   currentHost,
   everywhere,
   groups,
@@ -33,6 +35,7 @@ const proj = (id: string, path: string, o: Partial<Project> = {}): Project => ({
   trustColor: 'grey',
   origin: null,
   approvedOrigin: null,
+  layout: 'workspaces',
   ...o,
 })
 const ws = (id: string, p: Project, archivedAt?: number): Workspace => ({
@@ -279,10 +282,87 @@ test('quiet: only folder workspaces with no marked chat (archived ones aside); a
   const main = { ...ws('m', p), mode: 'folder' as const },
     old = ws('w0', p, 1),
     wt = ws('w1', p)
-  const q = (wss: Workspace[], ss: Session[] = []) => quiet(groups([host('local', [p], wss, ss)])[0]!, mark)
+  const q = (wss: Workspace[], ss: Session[] = []) => quiet(groups([host('local', [p], wss, ss)])[0]!, 'local', mark)
   const mark = (_: string, s: Session) => (s.status === 'error' ? ('error' as const) : undefined)
   expect(q([])).toBe(true)
   expect(q([main, old], [chat(main, 'idle')])).toBe(true)
   expect(q([main], [chat(main, 'error')])).toBe(false)
   expect(q([main, wt])).toBe(false)
+})
+
+test('chats layout: every chat of the live workspaces on every host, pinned first, then the latest; a checker only open, after its chat', () => {
+  const o = { origin: 'git@github.com:me/web.git', layout: 'chats' as const }
+  const p = proj('1', '/a/web', o),
+    q = proj('2', '/b/web', o),
+    other = proj('3', '/a/api', { layout: 'chats' })
+  const main = { ...ws('m', p), mode: 'folder' as const },
+    wt = ws('w1', p),
+    old = ws('w0', p, 1),
+    b1 = ws('b1', q),
+    api = ws('x', other)
+  const at = (s: Session, activeAt: number, o: Partial<Session> = {}) => ({ ...s, activeAt, ...o })
+  const a = at(chat(main, 'idle'), 10),
+    b = at(chat(wt, 'idle'), 30),
+    gone = at(chat(old, 'idle'), 50),
+    d = at(chat(b1, 'idle'), 20),
+    r = at(chat(main, 'error'), 5, { reviewOf: a.id }),
+    x = at(chat(api, 'idle'), 60)
+  const g = groups([
+    host('local', [p, other], [main, wt, old, api], [a, b, gone, r, x]),
+    host('box', [q], [b1], [d]),
+  ])[0]!
+  const rows = (open?: string) => chatRows(g, [`local/${a.id}`], open).map((x) => [x.key, x.folder])
+  expect(rows()).toEqual([
+    [`local/${a.id}`, true],
+    [`local/${b.id}`, false],
+    [`box/${d.id}`, false],
+  ])
+  expect(rows(`local/${r.id}`).map((x) => x[0])).toEqual([
+    `local/${a.id}`,
+    `local/${r.id}`,
+    `local/${b.id}`,
+    `box/${d.id}`,
+  ])
+  // Quiet in the chats layout: no chat marked, a worktree's included.
+  const mark = (_: string, s: Session) => (s.status === 'error' ? ('error' as const) : undefined)
+  expect(quiet(groups([host('local', [p], [main, wt], [a, b])])[0]!, 'local', mark)).toBe(true)
+  expect(quiet(groups([host('local', [p], [main, wt], [a, { ...b, status: 'error' }])])[0]!, 'local', mark)).toBe(false)
+})
+
+test("a group's layout where its copies differ: the current host's copy's, else the first copy's", () => {
+  const o = { origin: 'git@github.com:me/web.git' }
+  const g = groups([
+    host('local', [proj('1', '/a/web', { ...o, layout: 'workspaces' })]),
+    host('box', [proj('2', '/b/web', { ...o, layout: 'chats' })]),
+  ])[0]!
+  expect([groupLayout(g, 'box'), groupLayout(g, 'local'), groupLayout(g, 'gone')]).toEqual([
+    'chats',
+    'workspaces',
+    'workspaces',
+  ])
+})
+
+test("chats layout across hosts: a checker follows its own host's chat, not one of the same id on another host", () => {
+  const o = { origin: 'git@github.com:me/web.git', layout: 'chats' as const }
+  const p = proj('1', '/a/web', o),
+    q = proj('2', '/b/web', o)
+  const w = { ...ws('m', p), mode: 'folder' as const },
+    v = { ...ws('n', q), mode: 'folder' as const }
+  const same = asSessionId('s1')
+  const a = { ...chat(w, 'idle'), id: same, activeAt: 30 },
+    b = { ...chat(v, 'idle'), id: same, activeAt: 20 },
+    r = { ...chat(v, 'idle'), id: asSessionId('r1'), activeAt: 10, reviewOf: same }
+  const g = groups([host('local', [p], [w], [a]), host('box', [q], [v], [b, r])])[0]!
+  expect(chatRows(g, [], 'box/r1').map((x) => x.key)).toEqual(['local/s1', 'box/s1', 'box/r1'])
+})
+
+test("quiet across hosts reads the group's layout on the current host: local's chats over box's workspaces", () => {
+  const o = { origin: 'git@github.com:me/web.git' }
+  const p = proj('1', '/a/web', { ...o, layout: 'chats' }),
+    q = proj('2', '/b/web', { ...o, layout: 'workspaces' })
+  const w = ws('w1', p),
+    v = ws('v1', q)
+  const g = groups([host('local', [p], [w], [chat(w, 'idle')]), host('box', [q], [v], [chat(v, 'idle')])])[0]!
+  const mark = () => undefined
+  expect([quiet(g, 'local', mark), quiet(g, 'box', mark)]).toEqual([true, false])
 })

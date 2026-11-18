@@ -59,7 +59,7 @@ export function useSidebar({
   // A project the human did not fold or open: open unless quiet (sidebar.ts), or while it holds the open workspace.
   const selKey = wsRow && key(wsRow.host.name, wsRow.ws.id),
     selIn = (g: Group) => projWss(g).some((x) => key(x.h.name, x.w.id) === selKey) // its row is the project's
-  const projOpen = (g: Group) => prefs().projOpen?.[g.key] ?? (!quiet(g) || selIn(g))
+  const projOpen = (g: Group) => prefs().projOpen?.[g.key] ?? (!quiet(g, curHost) || selIn(g))
   // A workspace opened elsewhere (palette, search, Needs you) shows its row: its folded project or the archive opens.
   useEffect(() => {
     if (!wsRow) return

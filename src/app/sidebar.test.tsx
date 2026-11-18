@@ -27,6 +27,7 @@ const proj = (id: string, o: Partial<Project> = {}): Project => ({
   trustColor: 'grey',
   origin: null,
   approvedOrigin: null,
+  layout: 'workspaces',
   ...o,
 })
 const ws = (id: string, p: Project, o: Partial<Workspace> = {}): Workspace => ({
@@ -63,7 +64,7 @@ const acts = (opened: string[]) =>
   new Proxy(
     {
       projWss: (g: Group) => groupWss(g).filter((x) => !x.w.archivedAt),
-      projOpen: (g: Group) => prefs().projOpen?.[g.key] ?? !quiet(g),
+      projOpen: (g: Group) => prefs().projOpen?.[g.key] ?? !quiet(g, 'local'),
       addable: () => [],
       menuOn: () => ({}),
       dots: () => null,

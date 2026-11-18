@@ -18,6 +18,7 @@ import {
   type UsageWindow,
   type Workspace,
   type WorkspaceMode,
+  type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
 import { keyOf, type Ticket, type TicketList } from '../tickets-shared.ts'
@@ -315,11 +316,15 @@ export const removeWsText = (w: Workspace, n: number) =>
 // A checker: a review's reviewer chat or the factory's reviewer; checkOf names the chat it checks.
 export const checkOf = (s: Session) => s.reviewOf ?? s.itemReviewOf
 // Chats in their order, each one's checkers right after it (in theirs); a checker of a chat not among them keeps its place.
-export function withChecks<T>(xs: T[], s: (x: T) => Session): T[] {
-  const ids = new Set<string>(xs.map((x) => s(x).id))
-  return xs
-    .filter((x) => !ids.has(checkOf(s(x)) ?? ''))
-    .flatMap((x) => [x, ...xs.filter((y) => checkOf(s(y)) === s(x).id)])
+// k, of: a chat's key and the key of the chat it checks; a list across hosts keys them by host too (ids are per hostd).
+export function withChecks<T>(
+  xs: T[],
+  s: (x: T) => Session,
+  k: (x: T) => string = (x) => s(x).id,
+  of: (x: T) => string | undefined = (x) => checkOf(s(x)),
+): T[] {
+  const ids = new Set<string>(xs.map(k))
+  return xs.filter((x) => !ids.has(of(x) ?? '')).flatMap((x) => [x, ...xs.filter((y) => of(y) === k(x))])
 }
 // A chat with a tab: the human's own; a checker only while it is the open one (a passing tab, closed back to the chat
 // it checks). Its verdict shows in that chat's lane (lane.tsx), not as a tab of its own.
@@ -688,29 +693,50 @@ export async function newChat(
   },
 ): Promise<Session> {
   const project = await client.call(host, 'project.add', { path: p.path })
-  const folder =
-    p.mode === 'folder'
-      ? (await client.call(host, 'workspace.list', { project: project.id })).find((w) => w.mode === 'folder')
-      : undefined
+  const extra = { ...(p.branch && { branch: p.branch }), ...(p.pr && { pr: p.pr }) }
+  return startChat(
+    client.call,
+    host,
+    project.id,
+    p.mode === 'folder' ? { k: 'folder', with: extra } : { k: 'create', params: { mode: p.mode, ...extra } },
+    {
+      agent: p.agent,
+      ...(p.permission && { permission: p.permission }),
+      ...(p.prompt && { prompt: p.prompt }),
+      ...(p.model && { model: p.model }),
+      ...(p.effort && { effort: p.effort }),
+      ...(p.fast && { fast: true }),
+      ...(p.options && { options: p.options }),
+      ...(p.plan !== undefined && { plan: p.plan }),
+    },
+  )
+}
+
+// Where a new chat of a project runs: its folder workspace (made if it has none, with: what that create also sends, for
+// hostd to refuse as it does; hostd keeps one, never archived), a workspace of it, or a new one (workspace.create's
+// params but its project).
+type ChatPlace =
+  | { k: 'folder'; with?: { branch?: string; pr?: number } }
+  | { k: 'workspace'; id: WorkspaceId }
+  | { k: 'create'; params: Omit<Params<'workspace.create'>, 'project' | 'rid'> }
+// A chat started in project on host, at place (the factory's refine, the chats layout's new chat).
+export async function startChat(
+  call: Client['call'],
+  host: string,
+  project: ProjectId,
+  place: ChatPlace,
+  chat: Omit<Params<'session.create'>, 'workspace' | 'rid'>,
+): Promise<Session> {
   const ws =
-    folder
-    ?? (await client.call(host, 'workspace.create', {
-      project: project.id,
-      mode: p.mode,
-      ...(p.branch && { branch: p.branch }),
-      ...(p.pr && { pr: p.pr }),
-    }))
-  return client.call(host, 'session.create', {
-    workspace: ws.id,
-    agent: p.agent,
-    ...(p.permission && { permission: p.permission }),
-    ...(p.prompt && { prompt: p.prompt }),
-    ...(p.model && { model: p.model }),
-    ...(p.effort && { effort: p.effort }),
-    ...(p.fast && { fast: true }),
-    ...(p.options && { options: p.options }),
-    ...(p.plan !== undefined && { plan: p.plan }),
-  })
+    place.k === 'workspace'
+      ? place.id
+      : place.k === 'create'
+        ? (await call(host, 'workspace.create', { project, ...place.params })).id
+        : (
+            (await call(host, 'workspace.list', { project })).find((w) => w.mode === 'folder')
+            ?? (await call(host, 'workspace.create', { project, mode: 'folder', ...place.with }))
+          ).id
+  return call(host, 'session.create', { workspace: ws, ...chat })
 }
 
 export function connect(client: Client, seen?: SeenStore) {

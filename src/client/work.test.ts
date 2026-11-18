@@ -16,6 +16,7 @@ const proj = (id: string, name: string, origin: string | null = `git@github.com:
   trustColor: 'grey',
   origin,
   approvedOrigin: origin,
+  layout: 'workspaces',
 })
 const ws = (id: string, p: Project, branch: string, o: Partial<Workspace> = {}): Workspace => ({
   id: asWorkspaceId(id),

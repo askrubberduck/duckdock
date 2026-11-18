@@ -24,6 +24,7 @@ import { sessionOpts } from '../params-schema.ts'
 import {
   AGENTS,
   HostError,
+  layoutOf,
   originKey,
   repoKey,
   TRACKER_SECRETS,
@@ -359,6 +360,7 @@ const SOURCED = [
   'prompt',
   'plan',
   'style',
+  'layout',
   'views',
 ] as const
 type Sourced = Pick<ProjectSettings, (typeof SOURCED)[number]>
@@ -598,11 +600,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const state = trustOf(p.id, file).state,
       color = trustColor(trustMode, file.source, state)
     const origin = originOf(p)
-    const views = Object.keys({
-      ...(usesRepo(p, trustMode, state) && repoLayer(app(), origin)?.views),
-      ...(trustMode !== 'unsafe' && state === 'trusted' && file.settings?.views),
-      ...db.settings(`local:${p.id}`).views,
-    })
+    // The gated layers, as layers() gates them (it calls view, so view reads them itself); views and layout from them.
+    const repo = usesRepo(p, trustMode, state) ? repoLayer(app(), origin) : undefined,
+      gated = trustMode !== 'unsafe' && state === 'trusted' ? file.settings : null,
+      local = db.settings(`local:${p.id}`)
+    const views = Object.keys({ ...repo?.views, ...gated?.views, ...local.views })
+    const layout = layoutOf(p.git, effective(host(), gated, local, app(), repo).layout)
     const you = board.you(p.id)
     const v = {
       ...p,
@@ -610,10 +613,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       trustColor: color,
       origin,
       approvedOrigin: approvedOf(p),
+      layout,
       ...(views.length && { views }),
       ...(you && { boardYou: you }),
     }
-    const seen = `${color} ${views} ${you} ${origin} ${v.approvedOrigin}`
+    const seen = `${color} ${views} ${you} ${origin} ${v.approvedOrigin} ${layout}`
     if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast('project', v)
     colors.set(p.id, seen)
     return v
@@ -789,6 +793,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     setLocal(p: Params<'settings.setLocal'>) {
       const v = checkProject(merge(db.settings(`local:${project(p.project).id}`), p.patch), 'local')
       db.setSettings(`local:${p.project}`, v)
+      view(project(p.project)) // its layout or views changed: broadcast
       return v
     },
     // hash: the one settings.get showed; a file changed since then is refused.

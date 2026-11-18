@@ -8,6 +8,7 @@ import {
   FACTORY_KIND,
   FACTORY_KINDS,
   FACTORY_WRITE_PARTS,
+  LAYOUTS,
   MAX_KIND_CRITERIA,
   MAX_KIND_CRITERION,
   MAX_KIND_INSTRUCTION,
@@ -500,6 +501,7 @@ export const projectSettings = table({
   autoArchiveOnMerge: bool,
   plan: bool, // over the host's plan
   style, // over the host's style
+  layout: oneOf(LAYOUTS), // Project.layout: the sidebar lists its chats or its workspaces; unset, by git (layoutOf)
   // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
   // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, reviewing or waiting for the human at once in this project, its ceiling under the host's shared wip (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
   // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,

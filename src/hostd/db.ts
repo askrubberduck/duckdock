@@ -664,7 +664,7 @@ export const newWorkspaceId = () => asWorkspaceId(hex(4))
 export const newSessionId = () => asSessionId(hex(2)) // short: sessions-turns.ts newId draws again on a clash
 const one = <R, T>(r: R | null, f: (r: R) => T) => (r ? f(r) : null)
 // Project without the trust fields, which settings computes from the project file.
-export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin' | 'approvedOrigin'>
+export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin' | 'approvedOrigin' | 'layout'>
 // Default worktree names (sessions.ts duckName): an epithet and a duck, brave-mallard.
 const EPITHETS = [
   'brave',

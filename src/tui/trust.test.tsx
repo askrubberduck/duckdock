@@ -28,6 +28,7 @@ test("Trust: each state's glyph and words in its role's colour", async () => {
       trustColor: c,
       origin: null,
       approvedOrigin: null,
+      layout: 'workspaces',
     }
     const s = await testRender(
       <Trust

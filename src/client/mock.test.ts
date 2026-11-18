@@ -4,6 +4,8 @@ import { asProjectId } from '../ids.ts'
 import { type DockSettings, FACTORY_KINDS, type HostError, isKind, midTurn, ONCE_MS } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { createMockClient, mockTickets } from './mock.ts'
+import { newChat } from './store.ts'
+import type { Client } from './types.ts'
 
 // The mock reads a ticket as hostd does (factory-policy readOf): a Kind the project does not define stays off the line.
 test("the mock's factory.enqueue refuses a Kind the project does not define", async () => {
@@ -385,4 +387,24 @@ test("the mock's app MCP servers: a secret a host lacks marks the server there, 
   await c.call('local', 'settings.setHost', { patch: { mcp: { lin: { command: 'lin', repos: [] } } } }) // the host's wins
   await c.call('local', 'secret.delete', { name: 'LINEAR_TOKEN' })
   expect((await c.call('local', 'settings.get', {})).mcpMissing).toBeUndefined()
+})
+
+test("the mock's Project.layout follows hostd's: a folder's chats, a repo's workspaces, a local layout over both", async () => {
+  const c = createMockClient()
+  const layout = (id: string) => c.hosts()[0]!.projects.find((p) => p.id === id)?.layout
+  expect([layout('p1'), layout('p3')]).toEqual(['workspaces', 'chats']) // demo, notes
+  await c.call('local', 'settings.setLocal', { project: asProjectId('p1'), patch: { layout: 'chats' } })
+  expect(layout('p1')).toBe('chats')
+  await c.call('local', 'settings.setLocal', { project: asProjectId('p1'), patch: { layout: null } })
+  expect(layout('p1')).toBe('workspaces')
+})
+
+test('a folder chat with a PR and no folder workspace yet is refused at workspace.create, as hostd does: no chat starts', async () => {
+  const m = createMockClient(),
+    calls: string[] = []
+  const c: Client = { ...m, call: (host, method, p) => (calls.push(method), m.call(host, method, p)) }
+  await expect(
+    newChat(c, 'local', { path: '/Users/me/code/web', mode: 'folder', pr: 7, agent: 'claude' }),
+  ).rejects.toThrow('pr takes a worktree workspace and no branch')
+  expect(calls).toEqual(['project.add', 'workspace.list', 'workspace.create'])
 })

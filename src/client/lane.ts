@@ -39,7 +39,7 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
-import { ago, msg } from './store.ts'
+import { ago, msg, startChat } from './store.ts'
 import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
 
@@ -196,12 +196,8 @@ export const refinePrompt = (i: FactoryItem) =>
       ? 'Then tell me to press Queue again on its card.'
       : 'The gate reads it again once it changes.',
   ].join('\n\n')
-export async function refine(call: Client['call'], host: string, i: FactoryItem) {
-  const ws =
-    (await call(host, 'workspace.list', { project: i.project })).find((w) => w.mode === 'folder' && !w.archivedAt)
-    ?? (await call(host, 'workspace.create', { project: i.project, mode: 'folder' }))
-  return call(host, 'session.create', { workspace: ws.id, agent: 'claude', plan: false, prompt: refinePrompt(i) })
-}
+export const refine = (call: Client['call'], host: string, i: FactoryItem) =>
+  startChat(call, host, i.project, { k: 'folder' }, { agent: 'claude', plan: false, prompt: refinePrompt(i) })
 // A why (FactoryItem.why, mergeWhy, releaseWhy) as the screens say it: its code's phrase with its args, those hostd
 // words by a fixed set in the language too (by the human, how done or canceled).
 export const whyLine = (w: FactoryWhy | null | undefined) =>

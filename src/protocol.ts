@@ -13,6 +13,11 @@ export const AGENTS = ['claude', 'codex', 'opencode', 'antigravity'] as const
 export type AgentKind = (typeof AGENTS)[number]
 export type Tool = 'git' | 'tmux' | 'gh' | 'codegraph' | 'graphify' | 'floorplan' | AgentKind
 export type WorkspaceMode = 'worktree' | 'folder'
+// Project.layout: what the sidebar lists under a project, its chats or its workspaces. set: the effective setting
+// (ProjectSettings.layout); unset, a git project's are workspaces, a folder's chats. hostd's and the mock's.
+export const LAYOUTS = ['chats', 'workspaces'] as const
+export type ProjectLayout = (typeof LAYOUTS)[number]
+export const layoutOf = (git: boolean, set?: ProjectLayout): ProjectLayout => set ?? (git ? 'workspaces' : 'chats')
 export type PermissionMode = 'bypass' | 'ask'
 export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'released'
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
@@ -576,6 +581,7 @@ export interface Project {
   // The origin the human approved for this copy (hostd's settings.approvedOrigin): its tracker scope, MCP servers, hub
   // placing and clones follow it; origin is for display. Differs from origin's repository while SettingsView.originChanged.
   approvedOrigin: string | null
+  layout: ProjectLayout // hostd's layoutOf of the gated layers' layout, as views; a change is sent as a project notification
   views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
   boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
 }
@@ -1880,8 +1886,8 @@ export interface SettingsView {
   fileText?: string // the raw project file, for review before settings.trust
   error?: string // unreadable or invalid project file
   file?: Pick<ProjectSettings, 'factory' | 'roles'> // the project file's [factory] and [roles], applied or not (trust)
-  // The layer each effective factory.*, roles.*, env.*, scripts.*, branchPrefix, autoArchiveOnMerge, files, prompt, plan
-  // and style value comes from, by dotted path; an object's path names the last layer that touches it, an array is one
+  // The layer each effective factory.*, roles.*, env.*, scripts.*, branchPrefix, autoArchiveOnMerge, files, prompt, plan,
+  // style and layout value comes from, by dotted path; an object's path names the last layer that touches it, an array is one
   // value. A path absent here is the default's.
   from?: Record<string, SettingsLayer>
   // Without project: this host's MCP servers (app.mcp under host.mcp) whose env names a secret this host lacks, by

@@ -77,7 +77,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       const path = expand(host, p.path)
       if (!path.startsWith('/')) throw new Error(`path must be absolute or start with ~: ${p.path}`)
       let x = h.projects.find((x) => x.path === path)
-      if (!x) h.projects.push((x = { ...project(rid(), path), ...(entry(path) && { git: isGit(path) }) }))
+      if (!x) h.projects.push((x = project(rid(), path, entry(path) ? isGit(path) : undefined)))
       emit({ type: 'hosts' })
       return x
     },
@@ -132,6 +132,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return x
     },
     'workspace.create': (host, p) => {
+      if (p.pr !== undefined && (p.branch !== undefined || p.mode !== 'worktree'))
+        throw new Error('pr takes a worktree workspace and no branch') // hostd's makeWorkspace
       const h = H(host)
       const proj = h.projects.find((x) => x.id === p.project)
       if (!proj) throw new Error(`no project ${p.project}`)

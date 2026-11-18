@@ -15,6 +15,7 @@ const p: Project = {
   trustColor: 'grey',
   origin: null,
   approvedOrigin: null,
+  layout: 'workspaces',
 }
 const none = () => {}
 const acts = (did: string[]): PaletteActions => ({

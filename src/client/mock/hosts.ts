@@ -27,7 +27,7 @@ import type {
   SettingsSource,
   Trust,
 } from '../../protocol.ts'
-import { HostError, hubJoins, hubLeaves } from '../../protocol.ts'
+import { HostError, hubJoins, hubLeaves, layoutOf } from '../../protocol.ts'
 import { dockSettings, parse } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, modelsOf, usageOf, usageReportOf } from './seed.ts'
@@ -81,6 +81,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     const source = files.get(p.id)?.source ?? null
     const hash = hashOf(p.id)
     return { state: trustState(p.trustMode, source, hash, approved.get(p.id)), hash, source }
+  }
+  // Project.layout as hostd's view derives it, again after a layer changed: the gated layers' layout, else by git.
+  const relayout = (host: string) => {
+    for (const x of cx.H(host).projects)
+      x.layout = layoutOf(x.git, cx.call(host, 'settings.get', { project: x.id }).effective.layout)
+    emit({ type: 'hosts' })
   }
   const recolor = (p: Project) => {
     const t = trustOf(p)
@@ -165,7 +171,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const x = proj(host, p.project)
       if (!['trusted', 'ask', 'unsafe'].includes(p.mode)) throw new Error(`mode must be "trusted", "ask" or "unsafe"`)
       x.trustMode = p.mode
-      return recolor(x)
+      recolor(x)
+      relayout(host)
+      return x
     },
     'agent.models': (host, p) => modelsOf(host, p.agent),
     'typesafe.models': () => ({ models: ['jev-latest', 'jev-2', 'jev-mini'] }),
@@ -350,11 +358,13 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'settings.dock': (host, p) => {
       const d = parse(dockSettings, p.dock, 'dock') // server.ts dispatch's parse
       dock.set(host, d)
+      relayout(host)
       return {}
     },
     'settings.setLocal': (host, p) => {
       const v = checkProject(merge(localSettings.get(`${host}/${proj(host, p.project).id}`) ?? {}, p.patch), 'local')
       localSettings.set(`${host}/${p.project}`, v)
+      relayout(host)
       return v
     },
     'settings.trust': (host, p) => {
@@ -363,17 +373,20 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       if (!hashOf(x.id)) throw new Error('project has no settings file to trust')
       if (p.hash !== hashOf(x.id)) throw new Error('project settings file changed since it was shown; review it again')
       approved.set(x.id, p.hash)
+      relayout(host)
       return trustOf(recolor(x))
     },
     'settings.untrust': (host, p) => {
       const x = proj(host, p.project)
       approved.delete(x.id)
+      relayout(host)
       return trustOf(recolor(x))
     },
     'settings.useRepo': (host, p) => {
       const k = `${host}/${proj(host, p.project).id}`
       if (p.on) useRepo.add(k)
       else useRepo.delete(k)
+      relayout(host)
       return {}
     },
     'settings.approveOrigin': (host, p) => {
@@ -381,6 +394,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       if (x.origin !== p.now)
         throw new HostError('stale', `the origin is ${x.origin ?? 'none'} now, not ${p.now}: look again`)
       x.approvedOrigin = x.origin
+      relayout(host)
       return {}
     },
     'secret.set': (host, p) => {

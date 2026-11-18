@@ -1,7 +1,7 @@
 // The demo's data: its hosts, projects, workspaces and chats, the chats' scripted turns, PRs, models and usage.
 import { periodOf } from '../../hostd/usage.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
-import { VERSION } from '../../protocol.ts'
+import { layoutOf, VERSION } from '../../protocol.ts'
 import type {
   Account,
   AgentEvent,
@@ -245,9 +245,8 @@ export const DEMO_PRS: PullRequest[] = [
 
 export const rid = () => Math.random().toString(16).slice(2, 6)
 // Paths under /notes stand for plain (non-git) folders. Every git project's origin is me/<name> on GitHub.
-export const project = (id: string, path: string): Project => {
-  const name = path.split('/').pop()!,
-    git = !path.includes('/notes')
+export const project = (id: string, path: string, git = !path.includes('/notes')): Project => {
+  const name = path.split('/').pop()!
   return {
     id: asProjectId(id),
     path,
@@ -258,6 +257,7 @@ export const project = (id: string, path: string): Project => {
     trustColor: 'grey',
     origin: git ? `git@github.com:me/${name}.git` : null,
     approvedOrigin: git ? `git@github.com:me/${name}.git` : null,
+    layout: layoutOf(git),
   }
 }
 // Folder tree for fs.list, the same on every host; "name*" is a git repo.
