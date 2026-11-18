@@ -459,7 +459,7 @@ test("] in changes steps to what is not committed, then each of the branch's com
 // The changes are a tab beside the chat's: the file list on the left (status, name, dir, +/-), every file's diff on
 // the right under its header. An edit mid-turn shows without leaving it.
 test('changes: a main-view tab with the file list and the stacked diff; t tree, enter folds; a mid-turn edit refreshes it', async () => {
-  const h = await fresh({ speed: 1 }) // the turn's write lands after the keys below: at 10x it would come first
+  const h = await fresh({ speed: 3 }) // the turn's write lands after the keys below: at 10x it would come first
   const left = (s: string) =>
     s
       .split('\n')
@@ -481,7 +481,6 @@ test('changes: a main-view tab with the file list and the stacked diff; t tree, 
   s = await h.until(
     'the file the turn wrote, while it still runs',
     (s) => /│ A notes\.md\s+\+1 −0 │/.test(s) && s.includes('3 files changed +9 −1'),
-    8000,
   )
   expect(s).not.toContain('echo: write notes.md') // the turn has not ended (nor is its chat on screen)
   expect(s.indexOf('A notes.md')).toBeLessThan(s.indexOf('M app.ts')) // listed before the file picked
@@ -597,7 +596,7 @@ test('a click behind the new-chat form leaves the form and the selection alone',
 
 // DD-88: after a reset, the rewound events' line shows them and hides them again, a click each; /expand too.
 test("a reset chat: the rewound events' line shows them, then hides them again", async () => {
-  const h = await fresh()
+  const h = await fresh({ speed: 3 }) // the rewound event lands before the Write the turn plays next
   await h.until('the chat', (s) => s.includes('✻ Thinking'))
   const k = h.store.state.selected!,
     es = h.store.state.events.get(k)!
