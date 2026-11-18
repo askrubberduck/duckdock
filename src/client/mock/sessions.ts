@@ -417,7 +417,13 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const w = ws(host, p.id)
       return gone
         .filter((s) => s.workspace.id === w.id && s.agentSessionId)
-        .map((s) => ({ agent: s.agent, agentSessionId: s.agentSessionId!, title: s.title, at: s.createdAt }))
+        .map((s) => ({
+          agent: s.agent,
+          agentSessionId: s.agentSessionId!,
+          title: s.title,
+          at: s.createdAt,
+          kind: s.reviewOf || s.itemReviewOf ? ('reviewer' as const) : ('chat' as const),
+        }))
     },
     'session.import': (host, p) => {
       const was = gone.findIndex((x) => x.agentSessionId === p.agentSessionId)

@@ -415,6 +415,9 @@ export const ACTIVITY: ReadonlySet<SessionEvent['type']> = new Set(['user', 'tur
 // Session.said of an assistant text: its last line, at most 300 characters.
 export const saidOf = (text: string) => text.trim().split('\n').at(-1)!.slice(0, 300)
 
+// Who a chat worked for: the human's own, or the factory's builder, reviewer (a review's too), role or product chat.
+export type ChatKind = 'chat' | 'builder' | 'reviewer' | 'role' | 'product'
+
 export interface Session {
   id: SessionId
   agent: AgentKind
@@ -2061,10 +2064,11 @@ export interface Methods {
   'workspace.git': [ParamsOf['workspace.git'], WorkspaceStatus]
   // The agents' own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host
   // holds (a removed chat's comes back here): claude's and codex's; an agent that cannot be asked is left out. At most
-  // 100 per agent. session.import with workspace takes one back.
+  // 100 per agent. kind: the removed chat's (ChatKind); one no chat held is the human's ('chat'). session.import with
+  // workspace takes one back.
   'workspace.history': [
     ParamsOf['workspace.history'],
-    { agent: AgentKind; agentSessionId: string; title: string; at: number }[],
+    { agent: AgentKind; agentSessionId: string; title: string; at: number; kind: ChatKind }[],
   ]
   // A move's first step (worktree only). Refused when archived, on a detached HEAD, while a chat works or awaits
   // approval or a script runs, and during a merge or rebase. Stops its chats' agents, saves the tree (tracked and
