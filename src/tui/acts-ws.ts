@@ -62,12 +62,38 @@ export function wsActs(m: WsActsModel) {
     turnStep,
   } = m
   const w = at?.w
+  // A new chat in a project of the chats layout (the app's newChatIn): a git one's Where (items/new-chat.ts); outside
+  // git, the new-chat form in the project's folder at once (startChat makes its workspace if it has none).
+  const chatIn = () => {
+    if (!at?.h.connected) return false
+    const host = at.h.name,
+      project = at.p.id
+    if (at.p.git)
+      return setPop({
+        k: 'menu',
+        kind: 'newChat',
+        q: '',
+        idx: 0,
+        host,
+        project,
+        title: t('newChat.title', { name: at.p.name }),
+      })
+    openForm('new', undefined, undefined, { host, project, at: { k: 'folder' }, label: t('newChat.folder') })
+  }
   const ACT: Record<string, (id?: string) => unknown> = {
     // A new workspace: its popup (items/new-ws.ts), as the app's dialog; the workspace made, the new-chat form on it
-    // (use-new-ws.ts), filled in as the form fills itself; esc or its "no chat" row leave it without a chat.
+    // (use-new-ws.ts), filled in as the form fills itself; esc or its "no chat" row leave it without a chat. The chats
+    // layout: a new chat (chatIn).
     newWs: () => {
       if (!at) return false
+      if (at.p.layout === 'chats') return chatIn()
       setPop({ k: 'menu', kind: 'newWs', q: '', idx: 0, host: at.h.name, project: at.p.id, src: 'new' })
+    },
+    // v: the row's project switches its layout, this copy's own setting (settings.setLocal), as the app's Layout menu.
+    layout: () => {
+      if (!at?.h.connected) return false
+      const layout = at.p.layout === 'chats' ? 'workspaces' : 'chats'
+      void run(call(at.h.name, 'settings.setLocal', { project: at.p.id, patch: { layout } }))
     },
     addProject: () => {
       const hosts = connectedHosts()
@@ -118,10 +144,11 @@ export function wsActs(m: WsActsModel) {
     gitPush: () => gitOp('push'),
     stackDown: () => stackStep(-1),
     stackUp: () => stackStep(1),
-    newChat: () => openForm('new'),
+    newChat: () => (at?.p.layout === 'chats' ? chatIn() : openForm('new')),
     import: () => openForm('import'),
     rename: () => {
-      if (focusRef.current === 'ws' || alsoOf(focusRef.current) === 'ws') {
+      // a chat's row (the chats layout) renames its chat, as the chat view does
+      if (!at?.s && (focusRef.current === 'ws' || alsoOf(focusRef.current) === 'ws')) {
         if (!at) return false
         if (!w) {
           const host = at.h.name,

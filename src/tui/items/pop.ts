@@ -1,5 +1,5 @@
 import type { Slot } from '../../client/models.ts'
-import type { Key, selectedRow } from '../../client/store.ts'
+import type { ChatPlace, Key, selectedRow } from '../../client/store.ts'
 import type { AgentConfig, AgentKind, FactoryItem, PostId, ProjectId, Result } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 
@@ -21,12 +21,22 @@ export type ConfigPick = {
 }
 export const NEW_WS_SRC = ['new', 'branch', 'pr', 'ticket'] as const
 export type NewWsSrc = (typeof NEW_WS_SRC)[number]
-export type FormPop = { k: 'form'; kind: 'new' | 'import'; values: Record<string, string>; focus: number; ws?: string }
+// A new chat's place, fixed by n in a project of the chats layout: startChat's on host, labelled for the form.
+export type ChatAt = { host: string; project: ProjectId; at: ChatPlace; label: string }
+export type FormPop = {
+  k: 'form'
+  kind: 'new' | 'import'
+  values: Record<string, string>
+  focus: number
+  ws?: string
+  place?: ChatAt
+}
 // Menus: the palette (^k: chats, workspaces, actions) and its views help (?) and activity (/log), models (/model;
 // back: the new-chat form it fills), add (add project; q is the path), checks (c: the workspace PR's CI checks; enter
 // opens one), board (B: the project's posts; q the post typed), host (H: the machine and its hostd, logins,
 // installs), usage (/usage: context and plan limits), trust (p: the project's trust mode), tickets (T: a new workspace from one), newWs (n: a new
-// workspace, as the app's dialog: a new branch, a branch, a PR or a ticket), facSettings (the host popup's factory settings),
+// workspace, as the app's dialog: a new branch, a branch, a PR or a ticket; chat: the workspace of a new chat, made
+// when the chat starts), newChat (n in a git project of the chats layout: where the chat runs), facSettings (the host popup's factory settings),
 // modelPick (a factory setting's model: pick's agents' listed models on host and project, set writes the one picked).
 // up: the popup this one was opened from (a menu's row, a tasks' x): esc goes back to it, its query and row kept.
 export type Pop = { up?: Pop } & (
@@ -56,6 +66,7 @@ export type Pop = { up?: Pop } & (
         | 'search'
         | 'board'
         | 'newWs'
+        | 'newChat'
       q: string
       idx: number
       sel?: string
@@ -72,6 +83,7 @@ export type Pop = { up?: Pop } & (
       bf?: 'you' | 'hidden' // the board's filter (none: all); q is its post typed, reply the post it answers
       reply?: PostId
       src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is a new branch's name or the filter
+      chat?: true // newWs: a new chat's workspace (startChat makes it); newChat: its list of the project's workspaces
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

@@ -57,6 +57,9 @@ export const KEYS: Binding[] = [
   // The footer's order, most used first: a narrow one drops from the end.
   { id: 'open', ctx: ['ws'], keys: ['return'], label: 'tui.k.open', footer: true },
   { id: 'newWs', ctx: ['ws'], keys: ['n'], label: 'tui.k.newWs', footer: true },
+  // The chats layout's n, as the footer and ? say it: n itself is newWs's key (acts.ts live: one of the two, by the
+  // row's project).
+  { id: 'newWs', ctx: ['ws'], keys: [], label: 'tui.k.newChat', footer: true, show: 'n', desc: 'tui.d.newChatIn' },
   { id: 'removeWs', ctx: ['ws'], keys: ['d'], label: 'tui.k.removeWs', footer: true },
   { id: 'rename', ctx: ['ws'], keys: ['l'], label: 'tui.k.rename', footer: true, desc: 'tui.d.rename' },
   { id: 'info', ctx: ['ws'], keys: ['w'], label: 'tui.k.wsInfo', footer: true },
@@ -77,6 +80,7 @@ export const KEYS: Binding[] = [
   { id: 'ticketWs', ctx: ['ws'], keys: ['T'], label: 'tui.k.ticket', desc: 'tui.d.ticket' },
   { id: 'ticketView', ctx: ['ws'], keys: ['t'], label: 'tui.k.ticketView', desc: 'tui.d.ticketView' },
   { id: 'board', ctx: ['ws'], keys: ['B'], label: 'tui.k.board', desc: 'tui.d.board' }, // the project's board
+  { id: 'layout', ctx: ['ws'], keys: ['v'], label: 'tui.k.layout', desc: 'tui.d.layout' }, // chats or workspaces
   // The selected workspace's chats, shown in the main view while the panel has focus.
   // From the changes and scripts tabs: back to the chats' (← the last, → the first).
   { id: 'tabPrev', ctx: LISTS, keys: ['left'], label: 'tui.k.tabPrev' },

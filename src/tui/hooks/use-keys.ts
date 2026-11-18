@@ -270,7 +270,7 @@ export function useKeys(m: KeysModel) {
     if (!filter?.typing) return
     setFilter({ ...filter, q: v })
     const ids = wsRows(v.toLowerCase()).flatMap((x) => (x.id ? [x.id] : []))
-    pickWs(ids.find((id) => id.startsWith('w:')) ?? ids[0]) // a workspace, not its project's row
+    pickWs(ids.find((id) => /^[wc]:/.test(id)) ?? ids[0]) // a workspace or chat, not its project's row
   }
 
   return { press, pickRow, pickScript, onFilter }

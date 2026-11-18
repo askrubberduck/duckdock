@@ -3,11 +3,11 @@
 // fetched first), an open PR or a ticket. New workspace's dialog (modals.tsx) and New chat's (new-chat.tsx) share it.
 import { useEffect, useRef, useState } from 'react'
 
-import { branchRows, liveWss, prRows } from '../client/new-ws.ts'
+import { branchRows, liveWss, prRows, ticketParams } from '../client/new-ws.ts'
 import { key, loadPrs, loadTickets, msg, state, wsLabel } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { Project, PullRequest, Result, Workspace } from '../protocol.ts'
-import { keyOf as ticketKey, slugOf, type Ticket } from '../tickets-shared.ts'
+import { keyOf as ticketKey, type Ticket } from '../tickets-shared.ts'
 import type { Client, WsParams } from './modals.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
 
@@ -17,17 +17,9 @@ export type SourcePick =
   | { k: 'branch'; b: string; w?: Workspace }
   | { k: 'pr'; x: PullRequest; w?: Workspace }
   | { k: 'ticket'; x: Ticket; w?: Workspace }
-// What a pick with no workspace on it makes: a ticket's by Linear's own branch name (it links the PR to the ticket),
-// else <branchPrefix>eng-123-title, labelled by its title.
+// What a pick with no workspace on it makes (a ticket's: ticketParams).
 export const pickParams = (x: SourcePick): Omit<WsParams, 'mode'> =>
-  x.k === 'branch'
-    ? { branch: x.b }
-    : x.k === 'pr'
-      ? { pr: x.x.number }
-      : {
-          ...(x.x.branch ? { branch: x.x.branch } : { name: slugOf(x.x) }),
-          ...(x.x.title.trim() && { label: x.x.title.slice(0, 100) }),
-        }
+  x.k === 'branch' ? { branch: x.b } : x.k === 'pr' ? { pr: x.x.number } : ticketParams(x.x)
 
 // The project's sources on host: the picked one's list loads as it is picked. ticket: one preselected (Start work's).
 export function useSources(client: Client, host: string, p: Project, ticket?: Ticket) {

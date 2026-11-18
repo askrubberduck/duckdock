@@ -1,6 +1,7 @@
 import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
+import { prOf } from '../../client/prs.ts'
 import { strip } from '../../client/running.ts'
 import { nowStep, openTodos } from '../../client/steps.ts'
 import { state, checkOf, checkTitle, outputOf, received, imgExt, kb, asksHuman, key } from '../../client/store.ts'
@@ -23,7 +24,7 @@ import { shortModel, cut, type Seg, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS } from '../nav.ts'
 import { chatNear, Duck, RemoteLine, cardsBefore, Entry, Omitted, Working } from '../transcript.tsx'
-import { C, Click } from '../views.tsx'
+import { C, Click, prsOf } from '../views.tsx'
 
 type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
   & Pick<
@@ -607,4 +608,23 @@ export function composerView(m: ComposerViewModel) {
     )
   }
   return { composer, slash, typed, segs }
+}
+
+// The main view's head in the chats layout (the app's bar): no chat tabs, on a chat's row "project › title" in their
+// place; for a git project the branch, PR and diff of the chat's workspace at the right.
+export function chatsHead({ at, cur }: Pick<Nav, 'at' | 'cur'>) {
+  if (at?.p.layout !== 'chats') return
+  const w = at.w,
+    pr = at.p.git && w && prOf(prsOf(at.h.name, at.p.id)?.prs ?? [], w.branch, w.createdAt),
+    d = w?.diff
+  const title = cur && (cur.session.title.replace(/\s+/g, ' ').trim() || cur.session.id)
+  return {
+    head: at.s && title ? `${at.p.name} › ${title} ` : `${at.p.name} `, // a project's row: its name
+    info:
+      at.p.git && w
+        ? [w.branch, pr && `#${pr.number}`, d && (d.added || d.removed) && `+${d.added} −${d.removed}`]
+            .filter(Boolean)
+            .join(' ')
+        : '',
+  }
 }

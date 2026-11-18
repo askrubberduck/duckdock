@@ -6,10 +6,11 @@ import { useSyncExternalStore, useMemo, useEffect } from 'react'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readLabs } from '../client/prefs.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
-import { subscribe, getVersion, fuzzy } from '../client/store.ts'
+import { subscribe, getVersion, fuzzy, wsLabel, type ChatPlace } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { useMessageSearch } from '../client/use-search.ts'
 import { t } from '../i18n/index.ts'
+import type { Project, ProjectId } from '../protocol.ts'
 import { type panel } from '../serve/panel.ts'
 import { type Tickets } from '../tickets.ts'
 import { chatActs } from './acts-chat.ts'
@@ -54,6 +55,7 @@ import { factorySettingsItems, modelPickItems } from './items/factory-settings.t
 import { factoryItems, factoryLayout, factoryOf, paint } from './items/factory.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
+import { newChatItems } from './items/new-chat.ts'
 import { newWsItems } from './items/new-ws.ts'
 import { paletteItems } from './items/palette.ts'
 import { type Pop, type Item } from './items/pop.ts'
@@ -65,7 +67,7 @@ import { sideCols, footBorder, selAt } from './keys.ts'
 import { wsId, run, connectedHosts, findProject } from './nav.ts'
 import { pasteActs } from './paste.ts'
 import { popKeys } from './pop-keys.ts'
-import { composerView, transcriptView } from './screen/chat.tsx'
+import { chatsHead, composerView, transcriptView } from './screen/chat.tsx'
 import { frameView } from './screen/frame.tsx'
 import { wsView, changesView, scriptsView } from './screen/lists.tsx'
 import { popupView } from './screen/popups.tsx'
@@ -334,7 +336,7 @@ export function App({ deps }: { deps: AppDeps }) {
     lines,
     activity,
     at: nav.at,
-    chats: nav.chats,
+    steps: nav.steps,
     cur: nav.cur,
     cycle: nav.cycle,
     filter: nav.filter,
@@ -444,11 +446,15 @@ export function App({ deps }: { deps: AppDeps }) {
     openFacSettings: facSettings.openFacSettings,
   })
   const { hostRows, helpRows } = act
-  // n's rows: its source's (items/new-ws.ts); a ticket's are T's.
+  // n's rows: its source's (items/new-ws.ts); a ticket's are T's. A new chat's (chat): each pick opens the new-chat
+  // form there (start), the workspace made as the chat starts. newChat: n's Where in the chats layout.
   const newWsMenu = (m: Extract<Pop, { k: 'menu' }>): Item[] => {
     const host = m.host!,
       p = findProject(host, m.project!)
     if (!p) return []
+    if (m.kind === 'newChat') return newChatMenu(host, p, m.chat)
+    const start = startIn(host, p.id),
+      fromTicket: typeof tk.fromTicket = m.chat ? (h, p, x, b) => tk.fromTicket(h, p, x, b, start) : tk.fromTicket
     return newWsItems(
       {
         host,
@@ -458,10 +464,34 @@ export function App({ deps }: { deps: AppDeps }) {
         branches: nws.branchesOf(host, p.id),
         tickets:
           m.src === 'ticket'
-            ? ticketItems({ host, id: p.id }, { run, setPop, fromTicket: tk.fromTicket, showTicket: tk.showTicket })
+            ? ticketItems({ host, id: p.id }, { run, setPop, fromTicket, showTicket: tk.showTicket })
             : [],
       },
-      { create: (v) => nws.create(host, p, v), open: (w) => nws.open(host, w) },
+      m.chat
+        ? {
+            create: (v) =>
+              start(
+                { k: 'create', params: v },
+                `${t('newChat.newWs')} ${v.branch ?? v.name ?? (v.pr ? `#${v.pr}` : '')}`.trim(),
+              ),
+            open: (w) => start({ k: 'workspace', id: w.id }, wsLabel(w)),
+          }
+        : { create: (v) => nws.create(host, p, v), open: (w) => nws.open(host, w) },
+    )
+  }
+  // The new-chat form at a place of the project's (the chats layout's n), sent through startChat.
+  const startIn = (host: string, project: ProjectId) => (at: ChatPlace, label: string, prompt?: string) =>
+    form.openForm('new', undefined, prompt, { host, project, at, label })
+  // n in a git project of the chats layout: where the chat runs (items/new-chat.ts); its Workspace… lists theirs (list).
+  const newChatMenu = (host: string, p: Project, list?: boolean): Item[] => {
+    const go = { host, project: p.id, q: '', idx: 0 }
+    return newChatItems(
+      { host, p, ...(list && { list }) },
+      {
+        start: startIn(host, p.id),
+        pickWs: () => setPop({ k: 'menu', kind: 'newChat', ...go, chat: true, title: t('newChat.ws') }),
+        newWs: () => setPop({ k: 'menu', kind: 'newWs', ...go, src: 'new', chat: true }),
+      },
     )
   }
   // A menu's rows, from its builder, filtered by its query.
@@ -552,7 +582,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                       { host: m.host!, id: m.project! },
                                       { run, setPop, fromTicket: tk.fromTicket, showTicket: tk.showTicket },
                                     )
-                                  : m.kind === 'newWs'
+                                  : m.kind === 'newWs' || m.kind === 'newChat'
                                     ? newWsMenu(m)
                                     : m.kind === 'factory'
                                       ? factoryItems(
@@ -895,8 +925,9 @@ export function App({ deps }: { deps: AppDeps }) {
     below && view === 'chats' ? t('tui.newBelow', { n: below }) : '',
     mainW,
   )
-  const head = mainOn ? '» ' : '',
-    info = shown.title
+  const crumb = chatsHead({ at: nav.at, cur: nav.cur }) // the chats layout: no chat tabs
+  const head = (mainOn ? '» ' : '') + (crumb?.head ?? ''),
+    info = crumb ? crumb.info : shown.title
   const { popup, keysHint } = popupView({
     cols,
     menuItems,
@@ -981,7 +1012,7 @@ export function App({ deps }: { deps: AppDeps }) {
     status,
     popup,
     at: nav.at,
-    chats: nav.chats,
+    chats: crumb ? [] : nav.chats,
     cur: nav.cur,
     filter: nav.filter,
     focus: nav.focus,
@@ -995,7 +1026,6 @@ export function App({ deps }: { deps: AppDeps }) {
     ACT: act.ACT,
     lift: prompts.lift,
     pickRow: keys.pickRow,
-    openForm: form.openForm,
     frameRef: scroll.frameRef,
     onEdge: scroll.onEdge,
     toBottom: scroll.toBottom,

@@ -606,7 +606,7 @@ test("workspace rows show only the label: no branch (a folder workspace's, a wor
     trustColor: 'grey',
     origin: null,
     approvedOrigin: null,
-    layout: git ? 'workspaces' : 'chats',
+    layout: 'workspaces', // the rows under test: a workspaces-layout project's
   })
   const folder = (id: string, p: Project, branch: string | null): Workspace => ({
     id: asWorkspaceId(id),

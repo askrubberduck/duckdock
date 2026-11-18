@@ -6,7 +6,7 @@ import { prOf } from '../../client/prs.ts'
 import { removeProjectText, removeWsText, msg, wsLabel, notify, state, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { isKind, type Result } from '../../protocol.ts'
+import { isKind, type Result, type Session, type Workspace } from '../../protocol.ts'
 import { SLASH } from '../keys.ts'
 import { run, wsId } from '../nav.ts'
 import { wsStack } from '../panel.tsx'
@@ -58,6 +58,7 @@ export function useWsOps(m: WsOpsModel) {
   // A worktree asks archive (a) or remove (r) first; remove then wants its y.
   function removeWs() {
     if (!at || !onWs()) return false
+    if (at.s) return removeChat(at.h.name, at.s)
     if (!w) {
       const p = at.p,
         host = at.h.name,
@@ -73,13 +74,6 @@ export function useWsOps(m: WsOpsModel) {
     const n = at.h.sessions.filter((s) => s.workspace.id === w.id).length
     const text = removeWsText(w, n)
     const host = at.h.name
-    // A busy workspace (an agent mid-turn, a task or shell) is refused without force: a second confirm says what
-    // force does, then retries with it.
-    const orForce = (go: (force: boolean) => Promise<unknown>, ask: string) =>
-      go(false).catch((e) => {
-        if (!isKind(e, 'busy')) throw e
-        setPop({ k: 'choose', text: ask, opts: { y: () => go(true) }, at: Date.now() })
-      })
     const remove = () =>
       setPop({
         k: 'choose',
@@ -100,19 +94,38 @@ export function useWsOps(m: WsOpsModel) {
       text: t('tui.archiveOrRemove', { name: wsLabel(w) }),
       hint: t('tui.archiveKeys'),
       at: Date.now(),
-      opts: {
-        a: () =>
-          run(
-            orForce(
-              (force) =>
-                call(host, 'workspace.archive', { id: w.id, ...(force && { force }) }).then(() =>
-                  notify(t('toast.archived', { name: wsLabel(w) })),
-                ),
-              t('confirm.archiveBusy', { name: wsLabel(w) }),
-            ),
+      opts: { a: () => archive(host, w), r: remove },
+    })
+  }
+  // A busy workspace (an agent mid-turn, a task or shell) is refused without force: a second confirm says what force
+  // does, then retries with it.
+  const orForce = (go: (force: boolean) => Promise<unknown>, ask: string) =>
+    go(false).catch((e) => {
+      if (!isKind(e, 'busy')) throw e
+      setPop({ k: 'choose', text: ask, opts: { y: () => go(true) }, at: Date.now() })
+    })
+  const archive = (host: string, w: Workspace) =>
+    run(
+      orForce(
+        (force) =>
+          call(host, 'workspace.archive', { id: w.id, ...(force && { force }) }).then(() =>
+            notify(t('toast.archived', { name: wsLabel(w) })),
           ),
-        r: remove,
-      },
+        t('confirm.archiveBusy', { name: wsLabel(w) }),
+      ),
+    )
+  // d on a chat's row (the chats layout): removes the chat after a y, as the chat view's remove; a chat in a live
+  // worktree also offers archiving that workspace (a), the app's chat row menu's.
+  function removeChat(host: string, s: Session) {
+    const y = () => call(host, 'session.remove', { session: s.id }).then(() => setWsPick(null))
+    const text = t('confirm.removeChat', { id: s.id, title: s.title })
+    if (w?.mode !== 'worktree' || w.archivedAt) return setPop({ k: 'choose', text, opts: { y }, at: Date.now() })
+    setPop({
+      k: 'choose',
+      text,
+      hint: t('tui.removeChatKeys', { name: wsLabel(w) }),
+      opts: { y, a: () => archive(host, w) },
+      at: Date.now(),
     })
   }
   // r on an archived worktree: workspace.restore after a y, as the app's Restore; a refusal (branch gone) is the notice.

@@ -4,7 +4,6 @@ import { t } from '../../i18n/index.ts'
 import { VERSION } from '../../protocol.ts'
 import { type Acts } from '../acts.ts'
 import { type Changes } from '../hooks/use-changes.ts'
-import { type ChatForm } from '../hooks/use-form.tsx'
 import { type Keys } from '../hooks/use-keys.ts'
 import { type Nav } from '../hooks/use-nav.ts'
 import { type Prompts } from '../hooks/use-prompts.ts'
@@ -23,7 +22,6 @@ type FrameViewModel = Pick<
   & Pick<Acts, 'ACT'>
   & Pick<Prompts, 'lift'>
   & Pick<Keys, 'pickRow'>
-  & Pick<ChatForm, 'openForm'>
   & Pick<Scroll, 'frameRef' | 'onEdge' | 'toBottom'> & {
     approval: ReactNode
     body: ReactNode
@@ -71,7 +69,6 @@ export function frameView(m: FrameViewModel) {
     mainOn,
     mainW,
     onEdge,
-    openForm,
     pickRow,
     popRef,
     popup,
@@ -149,7 +146,7 @@ export function frameView(m: FrameViewModel) {
               info={info}
               focused={mainOn}
               pick={(k) => popRef.current || tabTo(k)}
-              add={() => popRef.current || openForm('new')}
+              add={() => popRef.current || ACT.newChat!()}
               extra={extra}
             />
             <box

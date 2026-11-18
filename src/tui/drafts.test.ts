@@ -65,7 +65,7 @@ it('the terminal killed under it keeps the draft too; sending it removes it', as
   start() // kill-session: SIGHUP
   await until('the longer draft after the kill', (s) => s.includes('half a thought more'))
   await keys('Enter', 'Enter') // the chats list's enter: the composer; then send
-  await until('the composer emptied', (s) => !s.includes('› half a thought more'))
+  await until('the composer emptied', (s) => !s.includes('││ › half a thought more')) // the panel's chat row keeps the title
   await quit()
   expect(drafts()).toEqual({})
 }, 30_000)

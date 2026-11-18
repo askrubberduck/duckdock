@@ -1,21 +1,15 @@
 import { useEffect } from 'react'
 
 import { refusalText, whyLine } from '../../client/lane.ts'
+import { ticketParams } from '../../client/new-ws.ts'
 import { readyDoc } from '../../client/ready.ts'
-import { notify, state } from '../../client/store.ts'
+import { type ChatPlace, notify, state, wsLabel } from '../../client/store.ts'
 import { type Changed, fileOf, parseFile, saveTicket, type Rel } from '../../client/ticket-edit.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type Project } from '../../protocol.ts'
-import {
-  type Tickets,
-  type TicketView,
-  type Ticket,
-  keyOf as ticketKey,
-  slugOf,
-  decomposeDraft,
-} from '../../tickets.ts'
+import { type Tickets, type TicketView, type Ticket, keyOf as ticketKey, decomposeDraft } from '../../tickets.ts'
 import { type Lists, type Line, lanePop } from '../items/lane-pop.ts'
 import { type Pop } from '../items/pop.ts'
 import { roundsFor } from '../lane.ts'
@@ -149,28 +143,38 @@ export function useTickets(m: TicketsModel) {
       off = onFactory(client, relist)
     return () => void ((live = false), clearInterval(timer), off())
   }, [pop])
-  // Its own branch (Linear's) or <branchPrefix>eng-123-title; then the new-chat form with the ticket as the message
-  // (its key and title), to read and send.
+  // Its own branch (Linear's) or <branchPrefix>eng-123-title (ticketParams); then the new-chat form with the ticket as
+  // the message (its key and title), to read and send.
   // breakdown (tab): a draft to break it into tickets, in the ticket's workspace if one has it.
-  async function fromTicket(host: string, p: Project, x: Ticket, breakdown = false) {
+  // to: a new chat's place (the chats layout's n): the form there, the workspace made as the chat starts.
+  async function fromTicket(
+    host: string,
+    p: Project,
+    x: Ticket,
+    breakdown = false,
+    to?: (at: ChatPlace, label: string, prompt: string) => unknown,
+  ) {
     const held = state.hosts
       .find((h) => h.name === host)
       ?.workspaces.find((w) => w.projectId === p.id && !w.archivedAt && ticketKey(w.branch) === x.key)
-    if (held && !breakdown) return (pickWs(wsId(host, held.id)), focusOn('ws'))
-    const w =
-      held
-      ?? (await call(host, 'workspace.create', {
-        project: p.id,
-        mode: 'worktree',
-        ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }),
-        ...(x.title.trim() && { label: x.title.slice(0, 100) }),
-      }))
-    const v = breakdown
-      ? await tickets.view(x.key, p.approvedOrigin ?? undefined).catch(() => ({ ticket: x, body: '', comments: [] }))
-      : undefined
-    setWsPick(wsId(host, w.id))
+    if (held && !breakdown && !to) return (pickWs(wsId(host, held.id)), focusOn('ws'))
+    const view = async () =>
+      breakdown
+        ? await tickets.view(x.key, p.approvedOrigin ?? undefined).catch(() => ({ ticket: x, body: '', comments: [] }))
+        : undefined
     // its key and title: the agent reads it with ticket_get, the chat's task box shows it (no pasted copy)
-    openForm('new', { host, id: w.id }, v ? decomposeDraft(v) : t('lane.startDraft', { key: x.key, title: x.title }))
+    const draft = (v?: Parameters<typeof decomposeDraft>[0]) =>
+      v ? decomposeDraft(v) : t('lane.startDraft', { key: x.key, title: x.title })
+    if (to)
+      return to(
+        held ? { k: 'workspace', id: held.id } : { k: 'create', params: { mode: 'worktree', ...ticketParams(x) } },
+        held ? wsLabel(held) : x.key,
+        draft(await view()),
+      )
+    const w = held ?? (await call(host, 'workspace.create', { project: p.id, mode: 'worktree', ...ticketParams(x) }))
+    const v = await view()
+    setWsPick(wsId(host, w.id))
+    openForm('new', { host, id: w.id }, draft(v))
   }
 
   return { roundsOf, showTicket, toLine, editTicket, saveLinks, fromTicket }

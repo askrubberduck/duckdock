@@ -5,7 +5,7 @@ import { reopen } from '../../client/last.ts'
 import { withChecks, key, type Key, selectedRow, chatMark, select, tabbed } from '../../client/store.ts'
 import { type Pop } from '../items/pop.ts'
 import { type View, type Mode } from '../keys.ts'
-import { type Focus, type Tab, place, wsId, ctxOf } from '../nav.ts'
+import { type Focus, type Tab, place, rowOf, ctxOf, chatsIn, shownRow } from '../nav.ts'
 import { reveal, wsRows } from '../panel.tsx'
 
 // Focus, the popup chain and the selection: the workspaces row, its chat tabs and what the main view shows.
@@ -43,7 +43,8 @@ export function useNav() {
   const docRef = useRef<ScrollBoxRenderable>(null) // a choose popup's doc
   const [wsPick, setWsPickState] = useState<string | null>(null)
   const wsPickRef = useRef(wsPick)
-  const setWsPick = (id: string | null) => setWsPickState((wsPickRef.current = id))
+  // a workspace with no row (the chats layout) picks the row that shows it (nav.ts shownRow)
+  const setWsPick = (id: string | null) => setWsPickState((wsPickRef.current = id && shownRow(id)))
   // The key router (route in keys.ts): the double esc and the double ^c live in mode.
   const mode = useRef<Mode>({ escAt: 0, quitAt: 0 })
 
@@ -54,13 +55,14 @@ export function useNav() {
   const showPicked = () => {
     const pick = wsPickRef.current,
       sel = !pick && selectedRow()
-    const id = pick ?? (sel && wsId(sel.host.name, sel.session.workspace.id))
+    const id = pick ?? (sel && rowOf(sel.host.name, sel.session))
     if (id) reveal(id)
   }
   showPicked()
   const wsList = wsRows(q)
   const chatsOf = (k: string | undefined) => {
     const p = place(k)
+    if (p?.s) return [{ s: p.s, k: key(p.h.name, p.s.id), h: p.h }] // a chat's row: that chat alone, no tabs
     return p
       ? withChecks(
           p.h.sessions
@@ -79,7 +81,7 @@ export function useNav() {
     const ids = wsRows(q).flatMap((x) => (x.id ? [x.id] : []))
     const sel = selectedRow(),
       pick = wsPickRef.current
-    const selWs = sel && wsId(sel.host.name, sel.session.workspace.id)
+    const selWs = sel && rowOf(sel.host.name, sel.session)
     const wsCur = pick && ids.includes(pick) ? pick : selWs && ids.includes(selWs) ? selWs : ids[0]
     return { ids, sel, wsCur, cur: sel && chatKeys(wsCur).includes(sel.key) ? sel : undefined }
   }
@@ -87,6 +89,8 @@ export function useNav() {
   const at = place(wsCur)
   const chats = chatKeys(wsCur)
   const cur = sel && chats.includes(sel.key) ? sel : undefined
+  // What ← → and M-1…9 step through: the row's chats; in the chats layout the project's, in panel order.
+  const steps = at?.p.layout === 'chats' ? chatsIn(at.h, at.p).map((r) => r.key) : chats
   // The workspaces panel shows the workspace's tab (a chat, or its details on w when it has none), a project row its
   // trust page.
   const view: View =
@@ -112,8 +116,9 @@ export function useNav() {
     if (f === 'composer' || f === 'changes' || f === 'scripts') setMainTab(f === 'composer' ? 'chats' : f)
   }
   // Chats in the scope of a workspaces row; picking a row reopens its chat (keys.ts reopen).
-  function pickWs(id: string | undefined) {
-    if (!id) return
+  function pickWs(to: string | undefined) {
+    if (!to) return
+    const id = shownRow(to)
     setWsPick(id)
     const xs = chatsOf(id)
     const k = reopen(
@@ -130,7 +135,7 @@ export function useNav() {
     if (!k) return
     select(k)
     const x = selectedRow()
-    if (x) setWsPick(wsId(x.host.name, x.session.workspace.id))
+    if (x) setWsPick(rowOf(x.host.name, x.session))
   }
   // A chat tab (the tab bar, ← → with nothing typed, alt+1-9 from anywhere): that chat in the chat view, its composer
   // focused unless the workspaces panel has focus.
@@ -143,9 +148,9 @@ export function useNav() {
   const tabStep = (d: number) => {
     if (focusRef.current === 'ws' && !at?.w) return false // a project row's chats are its workspaces'
     const i =
-        focusRef.current === 'changes' || focusRef.current === 'scripts' ? -1 : chats.indexOf(selectedRow()?.key ?? ''),
-      n = chats.length
-    tabTo(chats[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n])
+        focusRef.current === 'changes' || focusRef.current === 'scripts' ? -1 : steps.indexOf(selectedRow()?.key ?? ''),
+      n = steps.length
+    tabTo(steps[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n])
   }
   // Tab: between the two zones, the workspaces list and the main view's tab (a chat's composer, the changes' or
   // scripts' list). No chat open: the changes.
@@ -183,6 +188,7 @@ export function useNav() {
     wsCur,
     at,
     chats,
+    steps,
     cur,
     view,
     lastChat,

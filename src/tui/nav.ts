@@ -1,7 +1,10 @@
 import { type TextareaRenderable, type KeyBinding as TextareaKeyBinding } from '@opentui/core'
 
+import { chatRows } from '../client/sidebar.ts'
 import { state, notify } from '../client/store.ts'
+import type { HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
+import type { Project, Session } from '../protocol.ts'
 // What App's modules share without React: focus and tab names, workspaces rows, the popup chain, and the
 // host and project lookups on the store.
 import type { Pop } from './items/pop.ts'
@@ -16,16 +19,37 @@ export const parentOf = (p: Pop) => p.up ?? (p.k === 'menu' ? p.back : undefined
 // A choice that scrolls (↑↓ and page keys): its doc, dispute or verdict in a scrollbox (docRef).
 export const scrolls = (p: Pop) => p.k === 'choose' && (p.doc !== undefined || !!p.dispute || !!p.verdict || !!p.story)
 
-// "p:host/projectId" or "w:host/workspaceId" (a workspaces panel row) -> what it points at.
+// "p:host/projectId", "w:host/workspaceId" or "c:host/sessionId" (a workspaces panel row) -> what it points at; a
+// chat's row (the chats layout): its chat (s) and the workspace it runs in.
 export function place(id: string | undefined) {
   if (!id) return
   const i = id.lastIndexOf('/')
   const h = state.hosts.find((x) => x.name === id.slice(2, i))
-  const w = id[0] === 'w' ? h?.workspaces.find((x) => x.id === id.slice(i + 1)) : undefined
+  const s = id[0] === 'c' ? h?.sessions.find((x) => x.id === id.slice(i + 1)) : undefined
+  const w =
+    id[0] === 'w'
+      ? h?.workspaces.find((x) => x.id === id.slice(i + 1))
+      : s && (h!.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace)
   const p = h?.projects.find((x) => x.id === (w ? w.projectId : id.slice(i + 1)))
-  return h && p ? { h, p, w } : undefined
+  return h && p ? { h, p, w, s } : undefined
 }
 export const wsId = (host: string, id: string) => `w:${host}/${id}`
+export const chatId = (host: string, id: string) => `c:${host}/${id}`
+// A chat's row: its own in a project of the chats layout, else its workspace's.
+export const rowOf = (host: string, s: Session) =>
+  findProject(host, s.workspace.projectId)?.layout === 'chats' ? chatId(host, s.id) : wsId(host, s.workspace.id)
+// A project of the chats layout on its host (each host lists its own copy): its chat rows, in panel order
+// (client/sidebar.ts chatRows).
+export const chatsIn = (h: HostState, p: Project) =>
+  chatRows({ key: p.id, name: p.name, on: [{ h, p }] }, [], state.selected)
+// The row an explicit open (the palette, a ticket, a move) shows: a live workspace of a chats-layout project has none,
+// so its latest chat's, else its project's (an empty project: its "no chats" line under it).
+export function shownRow(id: string) {
+  const x = id[0] === 'w' ? place(id) : undefined
+  if (!x?.w || x.p.layout !== 'chats' || x.w.archivedAt) return id
+  const r = chatsIn(x.h, x.p).find((c) => c.w.id === x.w!.id)
+  return r ? chatId(x.h.name, r.s.id) : `p:${x.h.name}/${x.p.id}`
+}
 export type Place = NonNullable<ReturnType<typeof place>>
 
 // Diff and script loads wait this long after the selection last changed.

@@ -11,6 +11,7 @@ import {
   fuzzy,
   isUnread,
   key,
+  lastActive,
   marksOf,
   setupText,
   state,
@@ -29,6 +30,7 @@ import {
   type WorkspaceStatus,
 } from '../protocol.ts'
 import { cut, cutStart, shortVer, tabBorder, width as cols, windowStart } from './keys.ts'
+import { chatId, chatsIn } from './nav.ts'
 import { MarkText, C, type Row, bg, mark, prsOf, prChip, Click, MARK } from './views.tsx'
 
 // Project and host rows: their chats' most urgent mark after the name, and how many are unread.
@@ -82,40 +84,58 @@ function HostVer({ h }: { h: HostState }) {
 const folds = new Map<string, boolean>()
 const rowOpen = (id: string) => folds.get(id) ?? id.startsWith('p:')
 const fold = (id: string, can = true) => (!can ? '  ' : rowOpen(id) ? '▾ ' : '▸ ')
-// A row with something to fold: a project with a live workspace, a host's archive row with an archived one.
+type ChatRow = ReturnType<typeof chatsIn>[number]
+// A row with something to fold: a project with a live workspace (the chats layout: a chat), a host's archive row with
+// an archived one.
 function foldable(id: string) {
   const i = id.lastIndexOf('/'),
     h = state.hosts.find((x) => x.name === id.slice(2, i))
   if (id.startsWith('a:')) return !!h?.workspaces.some((w) => w.archivedAt)
-  return id.startsWith('p:') && !!h?.workspaces.some((w) => w.projectId === id.slice(i + 1) && !w.archivedAt)
+  const p = id.startsWith('p:') ? h?.projects.find((x) => x.id === id.slice(i + 1)) : undefined
+  if (!h || !p) return false
+  return p.layout === 'chats'
+    ? chatsIn(h, p).length > 0
+    : h.workspaces.some((w) => w.projectId === p.id && !w.archivedAt)
 }
 // false: nothing to fold there
 export const toggleRow = (id: string) => foldable(id) && (folds.set(id, !rowOpen(id)), changed(), true)
-// A workspace picked or selected elsewhere (search, a ticket, a move) shows its row: its project or archive row opens.
+// A workspace or chat picked or selected elsewhere (search, a ticket, a move) shows its row: its project or archive row
+// opens.
 export function reveal(id: string) {
   const i = id.lastIndexOf('/'),
-    host = id.slice(2, i)
-  const w =
-    id.startsWith('w:') && state.hosts.find((h) => h.name === host)?.workspaces.find((x) => x.id === id.slice(i + 1))
-  if (w) folds.set(w.archivedAt ? `a:${host}/` : `p:${host}/${w.projectId}`, true)
+    host = id.slice(2, i),
+    h = state.hosts.find((x) => x.name === host)
+  const w = id.startsWith('w:')
+    ? h?.workspaces.find((x) => x.id === id.slice(i + 1))
+    : id.startsWith('c:')
+      ? h?.sessions.find((x) => x.id === id.slice(i + 1))?.workspace
+      : undefined
+  if (w) folds.set(w.archivedAt && id.startsWith('w:') ? `a:${host}/` : `p:${host}/${w.projectId}`, true)
 }
 
-// Workspaces panel: host > project (p:host/id) > workspace (w:host/id), the main first; then the host's archived
-// workspaces under one row (a:host/). A filter keeps matching workspaces and their project, every row open.
+// Workspaces panel: host > project (p:host/id) > workspace (w:host/id), the main first, or in the chats layout its
+// chats (c:host/id); then the host's archived workspaces under one row (a:host/). A filter keeps matching workspaces
+// (chats: by title and branch) and their project, every row open.
 export function wsRows(q: string): Row[] {
   return state.hosts.flatMap((h) => {
     const on = h.connected
     const hit = (p: Project, w: Workspace) =>
       w.projectId === p.id && (!q || fuzzy(q, `${h.name} ${p.name} ${wsLabel(w)} ${w.name} ${w.branch ?? ''}`))
     const projects = h.projects
-      .map((p) => ({
-        p,
-        wss: byActivity(
+      .map((p) => {
+        if (p.layout === 'chats') {
+          const cs = chatsIn(h, p).filter(
+            (r) => !q || fuzzy(q, `${h.name} ${p.name} ${chatTitle(r.s)} ${r.w.branch ?? ''}`),
+          )
+          return { p, n: cs.length, rows: () => (cs.length ? cs.map(chatRow) : [noChats(p)]) }
+        }
+        const wss = byActivity(
           h,
           h.workspaces.filter((w) => !w.archivedAt && hit(p, w)),
-        ).sort((a, b) => +(b.mode === 'folder') - +(a.mode === 'folder')),
-      }))
-      .filter(({ p, wss }) => !q || wss.length || fuzzy(q, `${h.name} ${p.name}`))
+        ).sort((a, b) => +(b.mode === 'folder') - +(a.mode === 'folder'))
+        return { p, n: wss.length, rows: () => wss.map((w) => wsRow(h, p, w)) }
+      })
+      .filter(({ p, n }) => !q || n || fuzzy(q, `${h.name} ${p.name}`))
     const archived = h.projects.flatMap((p) =>
       h.workspaces.filter((w) => w.archivedAt && hit(p, w)).map((w) => ({ p, w })),
     )
@@ -145,7 +165,7 @@ export function wsRows(q: string): Row[] {
     const aid = `a:${h.name}/`
     return [
       host,
-      ...projects.flatMap(({ p, wss }): Row[] => {
+      ...projects.flatMap(({ p, n, rows }): Row[] => {
         const id = `p:${h.name}/${p.id}`,
           open = !!q || rowOpen(id)
         return [
@@ -164,11 +184,11 @@ export function wsRows(q: string): Row[] {
                   wrapMode="none"
                   flexShrink={0}
                 >
-                  {mark(sel)} {q ? '' : fold(id, wss.length > 0)}
+                  {mark(sel)} {q ? '' : fold(id, n > 0)}
                   {p.name}
                   {p.trustColor === 'yellow' && <span fg={on ? C.warn : C.dim}> {TRUST_LOOK.yellow.glyph}</span>}
                   {p.boardYou ? <span fg={on ? C.accentText : C.dim}> ✉{p.boardYou}</span> : ''}
-                  {!open && wss.length ? <span fg={C.dim}> {wss.length}</span> : ''}
+                  {!open && n ? <span fg={C.dim}> {n}</span> : ''}
                 </text>
                 {marksTail(
                   h,
@@ -178,7 +198,7 @@ export function wsRows(q: string): Row[] {
               </box>
             ),
           },
-          ...(open ? wss.map((w) => wsRow(h, p, w)) : []),
+          ...(open ? rows() : []),
         ]
       }),
       ...(archived.length
@@ -209,6 +229,84 @@ export function wsRows(q: string): Row[] {
     ]
   })
 }
+
+const chatTitle = (s: Session) => s.title.replace(/\s+/g, ' ').trim() || s.id
+// A chat's row (the chats layout): its mark, title (bold while unread), and at its end, dim, its workspace's branch
+// when that is not the project's folder, the PR, its age.
+function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
+  const on = h.connected
+  return {
+    id: chatId(h.name, s.id),
+    node: (sel, f) => {
+      const pr = folder ? undefined : prOf(prsOf(h.name, p.id)?.prs ?? [], w.branch, w.createdAt)
+      const title = chatTitle(s),
+        at = lastActive(h.name, s)
+      return (
+        <box
+          key={k}
+          backgroundColor={bg(sel, f)}
+          flexDirection="row"
+          height={1}
+          flexShrink={0}
+        >
+          <MarkText
+            m={chatMark(h.name, s)}
+            on={on}
+            none={s.status === 'released' ? '◌' : ' '}
+            pre={`${mark(sel)} `}
+            post=" "
+          />
+          <text
+            fg={on ? C.text : C.dim}
+            flexGrow={1}
+            wrapMode="none"
+          >
+            {isUnread(k) ? <b>{title}</b> : title}
+          </text>
+          {folder ? null : (
+            <text
+              fg={C.dim}
+              flexShrink={0}
+              wrapMode="none"
+            >
+              {' '}
+              {cut(w.branch ?? wsLabel(w), 16)}
+            </text>
+          )}
+          {pr ? (
+            <text
+              fg={C.dim}
+              flexShrink={0}
+            >
+              {on ? prChip(pr) : ` #${pr.number}`}
+            </text>
+          ) : null}
+          <text
+            fg={C.dim}
+            flexShrink={0}
+          >
+            {' '}
+            {ago(Date.now() - at)}
+          </text>
+        </box>
+      )
+    },
+  }
+}
+// A chats-layout project with none: a note under it (n starts one).
+const noChats = (p: Project): Row => ({
+  node: () => (
+    <text
+      key={`${p.id}/none`}
+      fg={C.dim}
+      height={1}
+      flexShrink={0}
+      wrapMode="none"
+    >
+      {`    ${t('side.noChats')} · n ${t('side.newChatBtn')}`}
+    </text>
+  ),
+})
 
 // A workspace row: its chats' mark, label (bold while unread), and at its end the PR (an archived one: its project,
 // or the host it moved to), setup failed, scripts running, unread count, age.

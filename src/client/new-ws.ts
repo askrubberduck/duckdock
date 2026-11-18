@@ -1,4 +1,5 @@
 import type { Project, Result, Workspace } from '../protocol.ts'
+import { slugOf, type Ticket } from '../tickets-shared.ts'
 import { prOf } from './prs.ts'
 import { state } from './store.ts'
 
@@ -16,3 +17,9 @@ export const prRows = (list: Result<'pr.list'> | undefined, wss: Workspace[]) =>
   (list?.prs ?? [])
     .filter((x) => x.state === 'open')
     .map((x) => ({ x, w: wss.find((w) => prOf([x], w.branch, w.createdAt)) }))
+// A new workspace from a ticket: by Linear's own branch name (it links the PR to the ticket), else
+// <branchPrefix>eng-123-title, labelled by its title.
+export const ticketParams = (x: Ticket) => ({
+  ...(x.branch ? { branch: x.branch } : { name: slugOf(x) }),
+  ...(x.title.trim() && { label: x.title.slice(0, 100) }),
+})

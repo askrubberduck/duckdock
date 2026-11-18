@@ -14,7 +14,7 @@ import { toggleRow } from './panel.tsx'
 type NavActsModel = Pick<
   Nav,
   | 'at'
-  | 'chats'
+  | 'steps'
   | 'cur'
   | 'cycle'
   | 'filter'
@@ -42,7 +42,6 @@ export function navActs(m: NavActsModel) {
     activity,
     at,
     atts,
-    chats,
     cur,
     cycle,
     drafts,
@@ -64,6 +63,7 @@ export function navActs(m: NavActsModel) {
     setPop,
     setScriptIdx,
     side,
+    steps,
     tabStep,
     tabTo,
     toBottom,
@@ -97,7 +97,7 @@ export function navActs(m: NavActsModel) {
     info: () => (w ? setFocus('main') : false),
     tabPrev: () => tabStep(-1),
     tabNext: () => tabStep(1),
-    tab: (id) => void tabTo(chats[Number(id?.slice(-1)) - 1]), // never passes: a digit here is a tab, not a panel
+    tab: (id) => void tabTo(steps[Number(id?.slice(-1)) - 1]), // never passes: a digit here is a tab, not a panel
     showMain: () => setFocus('main'),
     changesTab: () => (w ? focusOn('changes') : false),
     scriptsTab: () => (w ? focusOn('scripts') : false),

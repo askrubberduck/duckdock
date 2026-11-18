@@ -1,10 +1,10 @@
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { newChat, select, key } from '../../client/store.ts'
+import { newChat, select, key, startChat } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, type AgentKind } from '../../protocol.ts'
-import { type Pop, type FormPop } from '../items/pop.ts'
-import { wsChoices, NEW, connectedHosts, COMPOSER_KEYS, run, textRows, wsId } from '../nav.ts'
+import { type Pop, type FormPop, type ChatAt } from '../items/pop.ts'
+import { wsChoices, NEW, connectedHosts, COMPOSER_KEYS, run, textRows, wsId, rowOf } from '../nav.ts'
 import { type Field } from '../popup.tsx'
 import { C } from '../views.tsx'
 import { type Composer } from './use-composer.ts'
@@ -101,6 +101,16 @@ export function useForm(m: FormModel) {
       ),
     }
     const skip = m.ws ? [{ key: 'skip', label: t('tui.noChat'), shown: t('tui.noChatHint') }] : []
+    // n's place (the chats layout): fixed, shown as its one choice
+    if (m.place)
+      return [
+        { key: 'where', label: t('newChat.where'), choices: [m.place.label] },
+        agent,
+        model,
+        permission,
+        ...plan,
+        prompt,
+      ]
     return [
       host,
       {
@@ -125,10 +135,11 @@ export function useForm(m: FormModel) {
     reslash()
   }
 
-  // made: a workspace just created (n), preselected; the form can leave it without a chat.
-  function openForm(kind: 'new' | 'import', made?: { host: string; id: string }, prompt?: string) {
+  // made: a workspace just created (n), preselected; the form can leave it without a chat. place: where n's chat runs
+  // (the chats layout), sent through startChat.
+  function openForm(kind: 'new' | 'import', made?: { host: string; id: string }, prompt?: string, place?: ChatAt) {
     const hosts = connectedHosts()
-    const host = made?.host ?? (at && hosts.includes(at.h.name) ? at.h.name : (hosts[0] ?? ''))
+    const host = place?.host ?? made?.host ?? (at && hosts.includes(at.h.name) ? at.h.name : (hosts[0] ?? ''))
     const ws = made ? (wsChoices(host).find((c) => c.id === made.id)?.label ?? defaultWs(host)) : defaultWs(host)
     const values = {
       host,
@@ -139,9 +150,17 @@ export function useForm(m: FormModel) {
       plan: t('common.default'),
       path: w?.repoPath ?? at?.p.path ?? '',
       ...(prompt && { prompt }),
+      ...(place && { where: place.label }),
     }
     setFormRows(1)
-    const m: FormPop = { k: 'form', kind, values, focus: 0, ...(made && { ws: wsId(made.host, made.id) }) }
+    const m: FormPop = {
+      k: 'form',
+      kind,
+      values,
+      focus: 0,
+      ...(made && { ws: wsId(made.host, made.id) }),
+      ...(place && { place }),
+    }
     setPop({ ...m, focus: formFields(m).findIndex((f) => !f.choices && f.shown === undefined) })
   }
   async function submitForm(m: FormPop, values: Record<string, string>) {
@@ -165,7 +184,8 @@ export function useForm(m: FormModel) {
         && v('plan') && { plan: v('plan') === t('tui.on') }),
     }
     let s
-    if (m.kind === 'import') {
+    if (m.place) s = await startChat(call, m.place.host, m.place.project, m.place.at, { agent, ...permission, ...opts })
+    else if (m.kind === 'import') {
       if (!v('id')) throw new Error(t('tui.idRequired'))
       s = await call(v('host'), 'session.import', { agent, ...permission, agentSessionId: v('id') })
     } else if (v('workspace') === NEW()) {
@@ -188,7 +208,7 @@ export function useForm(m: FormModel) {
     }
     setPop(null)
     setFilter(null)
-    setWsPick(wsId(v('host'), s.workspace.id))
+    setWsPick(rowOf(v('host'), s))
     select(key(v('host'), s.id))
     focusOn('composer')
   }

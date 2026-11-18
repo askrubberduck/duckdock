@@ -10,6 +10,7 @@ import { listing } from '../listing.ts'
 import { checkItems } from './checks.ts'
 import { hostItems } from './host.ts'
 import { modelItems } from './models.ts'
+import { newChatItems } from './new-chat.ts'
 import { paletteItems } from './palette.ts'
 import type { Item, Pop } from './pop.ts'
 import { trustItems } from './trust.ts'
@@ -201,6 +202,58 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
   const c = d.top()
   if (c?.k !== 'choose') throw new Error(`a confirm, not ${c?.k}`)
   expect(c.text).toContain("ignore demo's project file entirely?")
+})
+
+// The project popup's layout rows: this copy's own setting (settings.setLocal), the default cleared with null; ✓ on
+// the one set, with the layer the layout in effect comes from.
+test("the project popup's layout: default ✓ from the default; a pick writes this copy's setting", async () => {
+  const d = demo()
+  const project = state.hosts[0]!.projects[0]!.id
+  const trust = trustItems(
+    { host: 'local', project, trustV: await d.mock.call('local', 'settings.get', { project }), now: 0 },
+    { call: d.call, run: d.run, setPop: d.setPop, loadTrust: async () => {} },
+  )
+  expect(trust.filter((r) => r.left.startsWith('Layout')).map((r) => [r.left, r.right])).toEqual([
+    ['Layout: Default (Workspaces)', '✓ default'],
+    ['Layout: Chats', ''],
+    ['Layout: Workspaces', ''],
+  ])
+  by(trust, 'Layout: Chats').run!()
+  await d.ran()
+  expect(d.calls.at(0)).toEqual(['local', 'settings.setLocal', { project, patch: { layout: 'chats' } }])
+  by(trust, 'Layout: Default').run!()
+  expect(d.calls.at(-1)).toEqual(['local', 'settings.setLocal', { project, patch: { layout: null } }])
+})
+
+// n's Where in a git project of the chats layout: the folder, a workspace (its list), a new one; each place picked is
+// startChat's.
+test("the new chat's Where: the folder, the workspaces' list, a new workspace; a pick starts there", () => {
+  demo()
+  const h = state.hosts[0]!,
+    p = h.projects[0]!
+  const started: unknown[] = [],
+    opened: string[] = []
+  const acts = {
+    start: (at: unknown, label: string) => void started.push([at, label]),
+    pickWs: () => void opened.push('list'),
+    newWs: () => void opened.push('newWs'),
+  }
+  const rows = newChatItems({ host: 'local', p }, acts)
+  expect(rows.map((r) => [r.left, r.right])).toEqual([
+    ['Project folder', '/Users/me/code/demo'],
+    ['Workspace…', '3'],
+    ['New workspace…', 'branch, PR, ticket'],
+  ])
+  rows[0]!.run!()
+  rows[1]!.run!()
+  rows[2]!.run!()
+  expect(started).toEqual([[{ k: 'folder' }, 'Project folder']])
+  expect(opened).toEqual(['list', 'newWs'])
+  const list = newChatItems({ host: 'local', p, list: true }, acts)
+  expect(list.map((r) => r.left)).toEqual(['Request logging', 'e441', 'Fix the login redirect loop'])
+  expect(by(list, 'Request').right).toBe('dd/a3f9 · 1 chat')
+  by(list, 'Request').run!()
+  expect(started.at(-1)).toEqual([{ k: 'workspace', id: 'a3f9' }, 'Request logging'])
 })
 
 test("the PR's checks (pr.view): a row each, its glyph and its time or skipped", async () => {
