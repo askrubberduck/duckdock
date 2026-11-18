@@ -311,15 +311,18 @@ export const mainBar = (
             </Tab>
           ))}
         </Tabs>
-        <button
-          className={`new-chat${composing && view === 'chat' ? ' on' : ''}`}
-          disabled={!wsRow}
-          aria-label={t('cmd.newChat')}
-          title={`${t('cmd.newChat')} (${kbd('n')})`}
-          onClick={newChat}
-        >
-          <Icon name="plus" />
-        </button>
+        {/* the chats layout's new chat: its project's + in the sidebar and ⌘N */}
+        {!chatsView && (
+          <button
+            className={`new-chat${composing && view === 'chat' ? ' on' : ''}`}
+            disabled={!wsRow}
+            aria-label={t('cmd.newChat')}
+            title={`${t('cmd.newChat')} (${kbd('n')})`}
+            onClick={newChat}
+          >
+            <Icon name="plus" />
+          </button>
+        )}
         {wsRow && !isRemote && (
           <ChatHistory
             key={wsKey}
