@@ -835,11 +835,17 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // (factory-release.ts).
     isMoved: (projectId: ProjectId) => !!moved(project(projectId)),
     // Where a release pushes: git's origin read now, credentials kept, only while it names the approved repository;
-    // null otherwise. Pushed to as a URL, so a pushurl or a remote's other config cannot redirect it.
+    // null otherwise. Pushed to as a URL, so a pushurl or a remote's other config cannot redirect it. The URL as an
+    // insteadOf rewrites it (a host's ssh rule) while that names the approved repository, else as written: a rule to
+    // another repository is not followed (the push pins the URL, factory-release.ts).
     pushUrl: (projectId: ProjectId) => {
-      const p = project(projectId),
-        raw = p.git ? gitOut(p.path, ['remote', 'get-url', 'origin']) : ''
-      return raw && !originMoved(approvedOf(p), cleanOrigin(raw)) ? raw : null
+      const p = project(projectId)
+      if (!p.git) return null
+      const urls = [
+        ['remote', 'get-url', 'origin'],
+        ['config', '--get', 'remote.origin.url'],
+      ].map((a) => gitOut(p.path, a))
+      return urls.find((u) => u && !originMoved(approvedOf(p), cleanOrigin(u))) ?? null
     },
     // gh's --repo: the approved repository (a network origin's host/owner/repo), whatever gh's default; none for a
     // local origin.
