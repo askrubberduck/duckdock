@@ -11,7 +11,17 @@ import {
   type FactoryState,
   type ProviderOut,
 } from '../protocol.ts'
-import { decidingOf, heldWindow, needOf, openBlockers, prOfItem, queueIn, roleName, stagesOf } from './lane.ts'
+import {
+  awaitsGo,
+  decidingOf,
+  heldWindow,
+  needOf,
+  openBlockers,
+  prOfItem,
+  queueIn,
+  roleName,
+  stagesOf,
+} from './lane.ts'
 
 export const PHASES = [
   'BACKLOG',
@@ -136,9 +146,8 @@ function youOf(i: FactoryItem, x: FmtCtx): string | null {
               : n.k === 'resolve' && n.paths
                 ? 'protected paths'
                 : 'resolve'
-  const deciding = decidingOf(stagesOf(x.decisions ?? [], i))
-  if (deciding === 'you') return 'confirm'
-  if (i.state === 'proposed' && !deciding && !i.notReady) return 'put on line?' // not ready: its author's
+  if (decidingOf(stagesOf(x.decisions ?? [], i)) === 'you') return 'confirm'
+  if (awaitsGo(i, x.decisions ?? [])) return 'put on line?'
   const m = factOf(i.mergeWhy)
   if (i.state === 'pr' && (m === 'M5' || m === 'M6') && i.sha && i.signed !== i.sha) return `merge ${prN(i)}?`
   if (factOf(i.releaseWhy) === 'R5' && x.signoff) return `sign off ${x.release?.next ?? 'release'}`

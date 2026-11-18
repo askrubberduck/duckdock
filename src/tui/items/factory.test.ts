@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { factoryItem } from '../../client/lane-fixture.ts'
+import { decision, factoryItem, unsureClass } from '../../client/lane-fixture.ts'
 import { asProjectId, asSessionId } from '../../ids.ts'
 import { because, type FactoryDecision, type FactoryItem, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
@@ -319,4 +319,18 @@ test('the card: h halts its project, or resumes it', async () => {
   expect(held.c.hint).toContain('h Resume')
   await pick(held.c, 'h')
   expect(held.calls[0]).toEqual(['box', 'factory.halt', { project: p1, on: false }])
+})
+
+test("DD-165: a proposal decide was unsure of is the human's go, a YOU; one the product decides waits on it", () => {
+  const s = screen({
+    box: list([factoryItem(p1, 'DD-1', 'proposed', 0), factoryItem(p1, 'DD-2', 'proposed', 0)], {
+      decisions: [
+        unsureClass(),
+        unsureClass({ id: 2, key: 'DD-2' }),
+        decision({ id: 3, key: 'DD-2', outcome: 'asked' }),
+      ],
+    }),
+  })
+  expect(s.text[0]).toBe('LINE RUN · WORK 0/3 · YOU 1 · WAIT 1 · FAIL 0')
+  expect(s.text.some((l) => /YOU .*DD-1/.test(l))).toBe(true)
 })

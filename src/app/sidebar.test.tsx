@@ -12,6 +12,7 @@ import { t, tn } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
 import { workspaceActs, type WorkspaceDeps } from './acts/workspace.ts'
+import { setLinks } from './models.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { Sidebar, type SideActions } from './side.tsx'
 import { asRemote } from './tauri.ts'
@@ -314,4 +315,18 @@ test('New chat outside git on a paired device: only a folder workspace that exis
     asRemote(false)
     state.hosts = was
   }
+})
+
+test('DD-165: the Factory row shows its Needs you count, the Factory screen open or closed', () => {
+  setLinks({ labs: ['factory'] })
+  const row = (on: boolean, needs: number) =>
+    render(h, { factory: { on, fv: 'floor', n: { needs, gate: 3 }, open() {} } })
+      .split('class="row work-row')
+      .find((b) => b.includes(`<b>${t('factory.title')}</b>`))!
+  expect([row(false, 2), row(true, 2)].map((b) => b.includes('<span class="badge solid">2</span>'))).toEqual([
+    true,
+    true,
+  ])
+  expect(row(true, 0)).not.toContain('badge')
+  setLinks({ labs: [] })
 })

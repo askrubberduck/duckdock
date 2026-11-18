@@ -1,7 +1,14 @@
 import { asProjectId } from '../ids.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
 // working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
-import { whyText, type FactoryItem, type FactoryLog, type FactoryState, type ProjectId } from '../protocol.ts'
+import {
+  whyText,
+  type FactoryDecision,
+  type FactoryItem,
+  type FactoryLog,
+  type FactoryState,
+  type ProjectId,
+} from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
 
 const T0 = Date.UTC(2026, 10, 3, 11, 0)
@@ -168,3 +175,28 @@ export const item = (o: Partial<FactoryItem> = {}): FactoryItem =>
     updatedAt: T0 + 91 * 60_000,
     ...o,
   })
+
+// A decision on an item's matter (factory.list's decisions): the gate's of DD-1 in p1, run 1, by default.
+export const decision = (o: Partial<FactoryDecision> = {}): FactoryDecision => ({
+  id: 1,
+  project: asProjectId('p1'),
+  key: 'DD-1',
+  run: 1,
+  subject: 'gate',
+  matter: 'm',
+  verdict: null,
+  reason: null,
+  text: null,
+  by: 'product:pm',
+  watch: null,
+  outcome: 'applied',
+  pending: false,
+  watchUsd: 0,
+  ts: 0,
+  updatedAt: 0,
+  revises: null,
+  ...o,
+})
+// Decide's unsure answer on the gate's class: no product asked, the go is the human's (DD-165).
+export const unsureClass = (o: Partial<FactoryDecision> = {}) =>
+  decision({ by: 'decide:typesafe', outcome: 'unsure', question: 'class', verdict: 'standard', p: 0.65, ...o })

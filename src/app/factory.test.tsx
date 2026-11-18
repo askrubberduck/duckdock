@@ -2,12 +2,13 @@ import { expect, test } from 'bun:test'
 
 import { act } from 'react'
 
+import { decision, factoryItem, unsureClass } from '../client/lane-fixture.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { MOTION_MS, noteMotion } from '../client/motion.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
-import { because, type FactoryDecision } from '../protocol.ts'
+import { because, type FactoryDecision, type Result } from '../protocol.ts'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
 import { InspectBody } from './factory-inspect.tsx'
@@ -659,5 +660,32 @@ test('review fixes: a not-ready proposal offers no go; a To PR under way waits f
   const dec = m.find((e) => e.props['data-decision'] === 99)!
   await m.press('Confirm', dec)
   expect(sent).toEqual([['factory.confirm', { project: 'p1', decision: 99, ok: true }]])
+  m.done()
+})
+
+test("DD-165: a proposal decide was unsure of is the human's go, counted for the sidebar; one the product decides is not", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const p1 = asProjectId('p1')
+  const call = (async (h: string, m: string, a: unknown) => {
+    const r = await mock.call(h as never, m as never, a as never)
+    if (m !== 'factory.list' || h !== 'local') return r
+    const l = r as Result<'factory.list'>
+    return {
+      ...l,
+      items: [factoryItem(p1, 'DD-1', 'proposed', 0), factoryItem(p1, 'DD-2', 'proposed', 0)],
+      admission: {},
+      lessons: [],
+      decisions: [
+        unsureClass(),
+        unsureClass({ id: 2, key: 'DD-2' }),
+        decision({ id: 3, key: 'DD-2', outcome: 'asked' }),
+      ],
+    }
+  }) as never
+  const counts: FactoryCounts[] = []
+  const m = await mount({ tickets: mockTickets(), call } as never, { onCounts: (n) => counts.push(n) })
+  expect(await m.you()).toEqual(['DD-1'])
+  expect(counts.at(-1)).toMatchObject({ needs: 1, gate: 2 })
   m.done()
 })
