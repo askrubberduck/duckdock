@@ -977,7 +977,7 @@ export const ru: Record<keyof typeof en, string> = {
   'confirm.trusted':
     'Доверять файлу проекта {name} как есть, включая будущие правки? Его скрипты и env будут применяться без проверки.',
   'empty.noProjects': 'Проектов пока нет.',
-  'empty.addLocal': 'Добавить проект на local',
+  'empty.addOn': 'Добавить проект на {host}',
   'empty.noHosts': 'Все хосты отключены.',
   'empty.openHosts': 'Настройки › Хосты',
   'empty.noWs': 'Воркспейсов пока нет. Воркспейс — это worktree на своей ветке (для обычной папки — сама папка).',

@@ -12,7 +12,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import type { Installable } from '../client/install.ts'
 import { fmtTime } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
-import { originOf, type Group } from '../client/sidebar.ts'
+import { currentHost, originOf, type Group } from '../client/sidebar.ts'
 import { getVersion, key, notify, state, subscribe, notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
@@ -313,7 +313,7 @@ export function Settings({
   const repos = isRemote ? [] : repoRows()
   const repo = page.k === 'repo' ? repos.find((g) => g.key === page.key) : undefined
   const proj = page.k === 'repo' ? repo?.on.find((o) => o.h.name === host && o.p.id === page.id)?.p : undefined
-  const cur = state.hosts.find((x) => x.name === prefs().host)?.name ?? 'local' // the app's, as main.tsx's
+  const cur = currentHost(state.hosts, undefined, prefs().host)?.name ?? 'local' // the app's, as main.tsx's
   const perHost = page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
   // The app layer's save: the layer saved; a host its push missed, a notice (it reads the old layer till its next connect).
   const saveDock = dockFile.save

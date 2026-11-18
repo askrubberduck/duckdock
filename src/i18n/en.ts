@@ -971,7 +971,7 @@ export const en = {
   'confirm.trusted':
     "Trust {name}'s project file as is, later edits included? Its scripts and env will apply without review.",
   'empty.noProjects': 'No projects yet.',
-  'empty.addLocal': 'Add project on local',
+  'empty.addOn': 'Add project on {host}',
   'empty.noHosts': 'Every host is disabled.',
   'empty.openHosts': 'Settings › Hosts',
   'empty.noWs':

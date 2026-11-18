@@ -390,9 +390,9 @@ export const chatBody = (
                 <button
                   className="primary"
                   autoFocus={noProjects}
-                  onClick={() => addProject('local')}
+                  onClick={() => addProject(curHost)}
                 >
-                  {t('empty.addLocal')} <kbd>{kbd('O')}</kbd>
+                  {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
                 </button>
               )}
               <button onClick={addHost}>{t('cmd.addHost')}</button>
