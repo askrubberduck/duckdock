@@ -65,7 +65,7 @@ test("workspace.history lists the dir's agent sessions no chat holds; a removed 
     await c.call('settings.setHost', { patch: { agents: { codex: { binary: '/nonexistent/codex' } } } }) // not asked of a real one
     const s = await c.call<Session>('session.import', { agent: 'claude', agentSessionId: CL1 })
     const ids = async () =>
-      (await c.call<{ agentSessionId: string }[]>('workspace.history', { id: s.workspace.id })).map(
+      (await c.call<{ agentSessionId: string }[]>('workspace.history', { id: s.workspace.id, agent: 'claude' })).map(
         (x) => x.agentSessionId,
       )
     expect(await ids()).toEqual([CL2])

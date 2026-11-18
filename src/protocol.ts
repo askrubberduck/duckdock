@@ -2069,9 +2069,9 @@ export interface Methods {
   // forced. abort: the merge, rebase, cherry-pick or revert under way. pull and abort are refused while the workspace
   // is busy (as workspace.revert); pull also mid op, and outside a branch.
   'workspace.git': [ParamsOf['workspace.git'], WorkspaceStatus]
-  // The agents' own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host
-  // holds (a removed chat's comes back here): claude's and codex's; an agent that cannot be asked is left out. At most
-  // 100 per agent. kind: the removed chat's (ChatKind); one no chat held is the human's ('chat'). session.import with
+  // One agent's own stored conversations whose cwd is the workspace's dir, newest first, less those a chat on this host
+  // holds (a removed chat's comes back here); an agent with none to list, or that cannot be asked, gives []. At most
+  // 100. One call per agent: codex's list can take seconds, claude's should not wait for it. kind: the removed chat's (ChatKind); one no chat held is the human's ('chat'). session.import with
   // workspace takes one back.
   'workspace.history': [
     ParamsOf['workspace.history'],
