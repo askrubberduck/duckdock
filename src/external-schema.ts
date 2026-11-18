@@ -291,6 +291,7 @@ const codexItem = z.discriminatedUnion(
       receiverThreadIds: list(s),
       agentsStates: z.record(z.string(), obj({ message: s.nullish(), status: s.nullish() }).nullish()),
     }),
+    item('exitedReviewMode', { review: s }), // review/start's findings, as text
   ],
   { error: 'a known item' },
 )
@@ -408,7 +409,24 @@ export const codexResult = {
     reasoningEffort: s.nullish(),
     collaborationMode: obj({ mode: s.nullish() }).nullish(),
   }),
-  turn: obj({ turn: id }),
+  turn: obj({ turn: id }), // turn/start and review/start
+  skills: obj({
+    data: list(
+      obj({
+        skills: list(
+          obj({
+            name: s,
+            description: s,
+            path: s,
+            enabled: b,
+            scope: s,
+            shortDescription: s.nullish(),
+            interface: obj({ shortDescription: s.nullish() }).nullish(),
+          }),
+        ),
+      }),
+    ),
+  }),
   read: obj({
     thread: obj({
       cwd: s,

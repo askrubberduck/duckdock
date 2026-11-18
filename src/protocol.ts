@@ -2219,7 +2219,7 @@ export interface Methods {
     { models: ModelInfo[]; options?: AgentOption[]; error?: string; fetchedAt: number },
   ]
   // The slash commands a new chat of the agent would offer (the new-chat window's, before there is a session to ask
-  // with session.commands): asked, cached and failing as agent.models, from the same env and dir. codex has none.
+  // with session.commands): asked, cached and failing as agent.models, from the same env and dir. antigravity has none.
   'agent.commands': [ParamsOf['agent.commands'], { commands: SlashCommand[]; error?: string; fetchedAt: number }]
   // The model ids TypeSafe's API lists (GET <HostSettings.typesafe.url>/models, with the host's TYPESAFE_KEY), asked each call. A failure
   // returns error and no models.

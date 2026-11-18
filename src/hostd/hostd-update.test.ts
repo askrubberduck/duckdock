@@ -449,7 +449,7 @@ test('liveEvents: rewinds compose; one to before a clear brings what preceded it
   )
 })
 
-test('session.commands: a failed quiet start records nothing; codex spawns nothing', async () => {
+test('session.commands: a failed quiet start records nothing; an agent without commands spawns nothing', async () => {
   const src = await repo()
   const started: string[] = []
   const server = (await startServer(
@@ -464,7 +464,7 @@ test('session.commands: a failed quiet start records nothing; codex spawns nothi
   expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.status).toBe('idle')
   const x = await c.call<Session>('session.create', {
     workspace: s.workspace.id,
-    agent: 'codex',
+    agent: 'antigravity',
     permission: 'bypass',
   })
   expect(await c.call('session.commands', { session: x.id })).toEqual({ commands: [] })

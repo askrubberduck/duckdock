@@ -2,7 +2,8 @@
 // pages model/list through codex-models.json, answers account/read and account/rateLimits/read from their fixtures.
 // FAKE_CODEX_TURN: another fixture to replay (its lines verbatim, a broken one too); FAKE_CODEX_LOG: a file each
 // request is appended to. FAKE_CODEX_THREADS: a json file of threads by id, which thread/read answers (turns only when
-// asked for); any other id is not found. thread/name/set echoes thread/name/updated.
+// asked for); any other id is not found. thread/name/set echoes thread/name/updated. skills/list lists a user, a repo and
+// a disabled skill; review/start replays the turn as turn/start does.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -11,6 +12,14 @@ const turn = process.env.FAKE_CODEX_TURN ? all : all.filter((l) => JSON.parse(l)
 const pages: { nextCursor: string | null }[] = await Bun.file(join(import.meta.dir, "codex-models.json")).json();
 const results: Record<string, unknown> = {
   initialize: {}, "thread/start": { thread: { id: "th-1" } }, "thread/resume": { thread: { id: "th-1" } }, "turn/start": { turn: { id: "tu-1" } },
+  "review/start": { turn: { id: "tu-1" }, reviewThreadId: "th-1" },
+  "skills/list": {
+    data: [{ cwd: "/x", errors: [], skills: [
+      { name: "fix-it", description: "Fix the failing tests", path: "/u/fix-it/SKILL.md", enabled: true, scope: "user", interface: { shortDescription: "Fix tests" } },
+      { name: "deploy", description: "Ship it", path: "/x/.agents/skills/deploy/SKILL.md", enabled: true, scope: "repo" },
+      { name: "old", description: "Off", path: "/u/old/SKILL.md", enabled: false, scope: "user" },
+    ] }],
+  },
   "account/read": await Bun.file(join(import.meta.dir, "codex-account.json")).json(),
   "account/rateLimits/read": await Bun.file(join(import.meta.dir, "codex-rate-limits.json")).json(),
 };
@@ -26,6 +35,6 @@ for await (const line of console) {
   }
   const page = m.method === "model/list" && pages[m.params.cursor ? pages.findIndex((p) => p.nextCursor === m.params.cursor) + 1 : 0];
   console.log(JSON.stringify({ id: m.id, result: page || (results[m.method] ?? {}) }));
-  if (m.method === "turn/start") for (const l of turn) console.log(l);
+  if (m.method === "turn/start" || m.method === "review/start") for (const l of turn) console.log(l);
   if (m.method === "thread/name/set") console.log(JSON.stringify({ method: "thread/name/updated", params: { threadId: m.params.threadId, threadName: m.params.name } }));
 }

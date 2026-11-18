@@ -36,6 +36,8 @@ import {
   codexConfig,
   neverKey,
   codexInput,
+  codexReview,
+  listCommands as listCodexCommands,
   codexUsage,
   decisionReply,
   listModels as listCodexModels,
@@ -759,6 +761,9 @@ test('an agent event not of its shape throws naming the field; one duckdock does
     'turn/completed.params.turn.status must be a string',
   )
   expect(mapCodexNotification('item/completed', { item: { type: 'webSearch', id: 'w' } })).toEqual([])
+  expect(
+    mapCodexNotification('item/completed', { item: { type: 'exitedReviewMode', id: 'r', review: 'LGTM' } }),
+  ).toEqual([{ type: 'assistant_text', text: 'LGTM' }]) // review/start's findings
   expect(() => approvalOf('execCommandApproval', { callId: 'c', command: 'ls' })).toThrow(
     'execCommandApproval.params.command must be a list',
   )
@@ -2439,6 +2444,50 @@ async function fakeCodex(o: Partial<AdapterStart>, env: Record<string, string> =
     spy.mockRestore()
   }
 }
+
+test('codex slash commands: /review, then the enabled skills; an untrusted project lists none of its own', async () => {
+  const names = async (untrusted?: boolean) =>
+    (await withFake('fake-codex.ts', () => listCodexCommands({ cwd: tmpdir(), untrusted }))).map((c) => c.name)
+  expect(await names()).toEqual(['review', 'fix-it', 'deploy'])
+  expect(await names(true)).toEqual(['review', 'fix-it'])
+})
+
+test('codex /review: its argument picks the target; anything else is no review', () => {
+  const r = (text: string) => codexReview(text, (b) => b === 'deadbeef')
+  expect(r('/review')).toEqual({ type: 'uncommittedChanges' })
+  expect(r(' /review main ')).toEqual({ type: 'baseBranch', branch: 'main' })
+  expect(r('/review 3fadffb')).toEqual({ type: 'commit', sha: '3fadffb' })
+  expect(r('/review deadbeef')).toEqual({ type: 'baseBranch', branch: 'deadbeef' }) // a branch's name wins
+  expect(r('/review look at the auth code')).toEqual({ type: 'custom', instructions: 'look at the auth code' })
+  expect(r('/reviewer')).toBeNull()
+  expect(r('please /review')).toBeNull()
+})
+
+test('codex: /review starts a review; /skill sends the skill with the text', async () => {
+  const dir = await temp('dd-codex-')
+  const { a, done } = await fakeCodex({ trusted: true }, { FAKE_CODEX_LOG: join(dir, 'log') })
+  try {
+    void a.send('/review main')
+    await done
+    void a.send('/fix-it now')
+    await until(async () => (await Bun.file(join(dir, 'log')).text()).includes('"turn/start"'))
+    const sent = (await Bun.file(join(dir, 'log')).text())
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l))
+    expect(sent.find((m) => m.method === 'review/start').params).toEqual({
+      threadId: 'th-1',
+      target: { type: 'baseBranch', branch: 'main' },
+    })
+    expect(sent.find((m) => m.method === 'turn/start').params.input).toEqual([
+      { type: 'text', text: '/fix-it now', text_elements: [] },
+      { type: 'skill', name: 'fix-it', path: '/u/fix-it/SKILL.md' },
+    ])
+    expect(codexInput('/nope x', undefined, [])).toEqual([{ type: 'text', text: '/nope x', text_elements: [] }])
+  } finally {
+    await a.stop()
+  }
+})
 
 test('codex: a request not of its shape is answered with an error, and is one in the chat', async () => {
   const dir = await temp('dd-codex-')

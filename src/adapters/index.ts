@@ -15,7 +15,7 @@ export const listers: Record<AgentKind, ListModels> = {
 }
 export const commanders: Record<AgentKind, ListCommands> = {
   claude: async (o) => (await import('./claude.ts')).listCommands(o),
-  codex: async () => [],
+  codex: async (o) => (await import('./codex.ts')).listCommands(o),
   opencode: async (o) => (await import('./opencode.ts')).listCommands(o),
   antigravity: async () => [],
 }
