@@ -661,3 +661,110 @@ test("All hosts reads dock.json (dock.get, then its updates), not the host's cop
     state.hosts = was
   }
 })
+
+test("a repo's page while dock.json does not parse: its error said; the repository layer's forms locked; trust, remove and the local layer usable", async () => {
+  setLinks({ labs: ['factory'] })
+  const mock = createMockClient(),
+    was = state.hosts
+  state.hosts = mock.hosts()
+  const error = '/x/dock.json: JSON Parse error'
+  const client = { call: mock.call, getDock: async () => ({ error }), on: () => () => {} }
+  // Each element with whether it is disabled, itself or by a disabled fieldset over it.
+  const off = (n: ReactNode, under = false, out: [ReactElement<any>, boolean][] = []) => {
+    if (Array.isArray(n)) n.forEach((x) => off(x, under, out))
+    else if (isValidElement(n)) {
+      const e = n as ReactElement<any>,
+        o = under || (e.type === 'fieldset' && !!e.props.disabled)
+      out.push([e, o || !!e.props.disabled])
+      off(e.props.children, o, out)
+    }
+    return out
+  }
+  try {
+    const r = await host(() =>
+      Settings({
+        client: client as never,
+        tickets: mockTickets() as never,
+        init: { tab: 'project', host: 'server-1', project: 'server-1/p5' },
+        close() {},
+        login() {},
+        logout() {},
+        install() {},
+        addHost() {},
+        reconnect() {},
+        openFile() {},
+        fileItems: () => [],
+      }),
+    )
+    const banner = r.find((e) => e.props.take !== undefined && e.props.takes !== undefined)[0]!
+    const b = await host(() => (banner.type as (p: object) => ReactNode)(banner.props))
+    expect(text(b.el())).toBe(t('settings.dockBad', { error }))
+    b.done()
+    const props = r.find((e) => e.type === ProjectPage)[0]!.props
+    expect([props.locked, props.layer]).toEqual([true, {}])
+    expect(r.find((e) => e.type === 'fieldset').map((e) => !!e.props.disabled)).toEqual([false])
+    r.done()
+    // The page's hooks under a Host, inside the screen's context.
+    const mount = async (sub: Sub) => {
+      let el: ReactNode
+      function Host() {
+        el = ProjectPage({ ...props, sub })
+        return <text>page</text>
+      }
+      const m = await testRender(
+        <Ctx.Provider value={{ guard: (go: () => void) => go() } as never}>
+          <Host />
+        </Ctx.Provider>,
+        { width: 20, height: 2 },
+      )
+      const settle = () =>
+        act(async () => {
+          await Bun.sleep(40)
+          await m.renderOnce()
+        })
+      await settle()
+      const all = () => off(el)
+      const layer = async (v: '' | 'here') => {
+        await act(async () =>
+          all()
+            .find(([e]) => e.props.name === 'layer')![0]
+            .props.onChange(v),
+        )
+        await settle()
+      }
+      return { all, layer, done: () => m.renderer.destroy() }
+    }
+    const is = (ok: (e: ReactElement<any>) => boolean) => (all: [ReactElement<any>, boolean][]) =>
+      all.filter(([e]) => ok(e)).map(([, o]) => o)
+    const forms = is((e) => e.type === LocalForm || e.type === FactoryPage),
+      pick = is((e) => e.props.name === 'layer')
+    const form = (all: [ReactElement<any>, boolean][]) => {
+      const o = forms(all)
+      expect(o.length).toBeGreaterThan(0)
+      return [...new Set(o)]
+    }
+    for (const sub of ['git', 'factory'] as const) {
+      const p = await mount(sub)
+      try {
+        await p.layer('')
+        expect([pick(p.all()), form(p.all())]).toEqual([[false], [true]]) // the repository's layer: locked
+        await p.layer('here')
+        expect([pick(p.all()), form(p.all())]).toEqual([[false], [false]]) // the local layer: usable
+      } finally {
+        p.done()
+      }
+    }
+    const h = await mount('hosts')
+    try {
+      const modes = is((e) => e.type === 'input' && e.props.type === 'radio')(h.all())
+      expect(modes.length).toBe(3)
+      expect(modes.every((x) => !x)).toBe(true)
+      expect(is((e) => e.type === 'button' && e.props.className === 'danger')(h.all())).toEqual([false])
+    } finally {
+      h.done()
+    }
+  } finally {
+    setLinks({ labs: [] })
+    state.hosts = was
+  }
+})
