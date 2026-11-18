@@ -1,5 +1,6 @@
 // Entry for the binary deployed to hosts (`bun run dist`): only what a host runs, so the TUI, React
-// and OpenTUI's native libraries stay out of it. Compiled only (the build id comes from --define).
+// and OpenTUI's native libraries stay out of it. It is also the remote panel (serve --remote, its web app embedded)
+// that a host runs as PANEL. Compiled only (the build id comes from --define).
 const [cmd, ...rest] = process.argv.slice(2)
 switch (cmd) {
   case '--version':
@@ -11,7 +12,17 @@ switch (cmd) {
   case 'mcp': // started by hostd (trackers.ts)
     await (await import('../mcp.ts')).main()
     break
+  case 'serve':
+    if (rest[0] !== '--remote') usage()
+    await (await import('../serve/remote.ts')).main()
+    break
+  case 'remote':
+    await (await import('../serve/remote-cli.ts')).main(rest)
+    break
   default:
-    console.error('usage: duckdock [hostd [--bridge] | mcp | --version] (host build)')
-    process.exit(2)
+    usage()
+}
+function usage(): never {
+  console.error('usage: duckdock [hostd [--bridge] | mcp | serve --remote | remote | --version] (host build)')
+  process.exit(2)
 }

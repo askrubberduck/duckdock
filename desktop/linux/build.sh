@@ -13,7 +13,8 @@ docker run --rm --cpus 3 --memory 3g -v "$PWD:/src:ro" -v "$PWD/dist/linux:/out"
     rsync -a --delete --exclude node_modules --exclude dist --exclude target --exclude binaries /src/ /cache/src/
     cd /cache/src && bun install --frozen-lockfile --os="*" --cpu="*"
     triple=$(rustc -vV | sed -n "s/^host: //p")
-    for t in linux-x64 linux-arm64 darwin-arm64; do bun build --compile --minify --target=bun-$t --define DUCKDOCK_BUILD=\"$BUILD\" src/hostd/entry.ts --outfile dist/duckdock-host-$t; done
+    bun run app:pack
+    for t in linux-x64 linux-arm64 darwin-arm64; do bun build --compile --minify --target=bun-$t --define DUCKDOCK_BUILD=\"$BUILD\" src/hostd/entry.ts dist/app.pack --outfile dist/duckdock-host-$t; done
     gzip -kf9 dist/duckdock-host-linux-x64 dist/duckdock-host-linux-arm64 dist/duckdock-host-darwin-arm64
     mkdir -p desktop/src-tauri/binaries
     bun build --compile --minify --define DUCKDOCK_BUILD=\"$BUILD\" src/main.ts --outfile desktop/src-tauri/binaries/duckdock-$triple
