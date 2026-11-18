@@ -685,6 +685,7 @@ export function Settings({
               <GeneralPage
                 openFile={(path) => openFile('local', path)}
                 push={isRemote ? client.push : undefined}
+                checkUpdate={client.checkUpdate}
               />
             )}
             {page.k === 'notifications' && <NotificationsPage push={isRemote ? client.push : undefined} />}

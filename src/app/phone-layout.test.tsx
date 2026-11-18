@@ -349,7 +349,7 @@ async function render() {
   const status = html(
     statusBar(
       { facN: { needs: 0, gate: 0 }, phone: false, curHost: 'local', behind: false, phoneTab: 'chats' },
-      { setCtx() {}, cmd: () => ({ run() {} }) as never, statusItems: () => [], goTab() {} },
+      { setCtx() {}, cmd: () => ({ run() {} }) as never, statusItems: () => [], goTab() {}, selfUpdate() {} },
     ),
   )
   asRemote(true)

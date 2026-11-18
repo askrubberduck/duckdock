@@ -36,6 +36,11 @@
 .statusbar button.sbtn:not(.dim, .err) {
   color: var(--fg);
 }
+/* a newer duckdock (footer.tsx): never clipped */
+.statusbar button.sbtn.update {
+  flex-shrink: 0;
+  color: var(--accent-text);
+}
 .need-other .go {
   color: var(--accent-text);
 }

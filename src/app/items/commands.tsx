@@ -73,6 +73,7 @@ export type CommandItemsActions = {
   newChat: () => void
   addHost: () => void
   hostItems: () => MenuItems
+  checkUpdate: TabActs['checkUpdate']
   statusItems: () => MenuItems
   putWs: WorkspaceActs['putWs']
 }
@@ -126,6 +127,7 @@ export const commandItems = (
     newChat,
     addHost,
     hostItems,
+    checkUpdate,
     statusItems,
     putWs,
   }: CommandItemsActions,
@@ -234,6 +236,7 @@ export const commandItems = (
     { id: 'import', key: 'i', label: t('cmd.import'), run: () => setOverlay({ k: 'import' }) },
     { id: 'addHost', label: t('cmd.addHost'), run: addHost, keywords: 'ssh' },
     { id: 'settings', key: ',', label: t('cmd.settings'), run: () => settings() },
+    { id: 'checkUpdate', label: t('cmd.checkUpdate'), run: checkUpdate, keywords: 'update upgrade version brew' },
     {
       id: 'notices',
       label: t('cmd.notices'),

@@ -6,7 +6,7 @@ import type { BrowserProfile, DockRead, Lab, Links, OpenLinks } from '../client/
 import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
-import type { ClientUpdate, HostState } from '../client/types.ts'
+import type { ClientUpdate, HostState, SelfUpdate } from '../client/types.ts'
 import { type ErrorKind, HostError, type SessionEvent } from '../protocol.ts'
 import type { TicketAct, Tracker, TrackersPatch } from '../tickets.ts'
 
@@ -106,6 +106,8 @@ export type ToServe =
   // Writes client/prefs.ts's file, which the TUI shares. ifAbsent (seeding): only if it has no loadout yet;
   // otherwise the file's loadout is sent back. Result {written}.
   | { id: number; op: 'loadout.set'; loadout: Slot[]; ifAbsent?: boolean }
+  // The tap asked now (client/self-update.ts). Result SelfUpdate | null, sent to every page as the loadout's update too.
+  | { id: number; op: 'selfUpdate.check' }
   // A merge patch into dock.json (client/prefs.ts), the app layer: checked whole once merged, then sent to every
   // connected host (settings.dock). Result {dock, failed}: the layer saved, the hosts whose push failed. Never REMOTE_OPS.
   // ifEmpty: a host's copy taken back (client/dock-take.ts), refused once the file has settings.
@@ -163,7 +165,7 @@ export type FromServe =
       { type: 'script' | 'scriptExit' | 'output' | 'pending' | 'usage' | 'notice' | 'factory' | 'post' }
     >
   // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
-  // serve's VERSION; prefsFile: that file (Settings › About).
+  // serve's VERSION; prefsFile: that file (Settings › About); update: a newer duckdock (self-update.ts), null: none.
   | {
       type: 'loadout'
       loadout?: Slot[]
@@ -175,6 +177,7 @@ export type FromServe =
       browsers?: { id: string; name: string }[]
       version?: string
       prefsFile?: string
+      update?: SelfUpdate | null
     }
   | { type: 'openAsk'; host: string; pty: number; url: string }
   | ({ type: 'dock' } & DockRead) // dock.get's answer, on connect and on every change of dock.json

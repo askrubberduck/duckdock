@@ -1,17 +1,20 @@
-// App's terminal tabs: open and close, the agent's native TUI, an event's pager, a login, an install; and a view's page.
+// App's terminal tabs: open and close, the agent's native TUI, an event's pager, a login, an install, duckdock's own
+// update; and a view's page.
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { isAgent } from '../../agents.ts'
-import { installArgv, installDone, loginDone, logoutDone, type Installable } from '../../client/install.ts'
+import { installArgv, installDone, loginDone, logoutDone, upgradeCmd, type Installable } from '../../client/install.ts'
 import { loginArgv, loginName, logoutArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
-import { key, loadUpdates, notify, type Key } from '../../client/store.ts'
+import { key, loadUpdates, notify, notifyAct, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { ToolStatus } from '../../protocol.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { OpenSettings } from '../main.tsx'
 import { run, type Client, type Overlay } from '../modals.tsx'
+import { hostBrowsing } from '../models.tsx'
 import { ok } from '../notices.ts'
+import { isRemote, tauri } from '../tauri.ts'
 import { viewKey, type ShownView } from '../view.tsx'
 
 // What tabActs reads from App.
@@ -187,9 +190,40 @@ export function tabActs(deps: TabDeps) {
         ),
     })
   }
+  // A newer duckdock by brew, in a terminal tab on this machine (local). Done: the desktop app starts again as the new
+  // one (its relaunch); a browser's serve keeps running the old one, so it says to restart it. Failed: the tab stays.
+  function selfUpdate(latest: string, brew: 'cask' | 'formula') {
+    const id = openTab({
+      k: null,
+      host: 'local',
+      title: ['tab.selfUpdate', { version: latest }],
+      argv: upgradeCmd(brew),
+      onExit: (code) => {
+        if (code !== 0) {
+          patchTab(id, { retry: () => (closeTab(id), selfUpdate(latest, brew)) })
+          return notify(t('selfUpdate.failed', { code }), 'error')
+        }
+        if (tauri) return void tauri.invoke('relaunch').catch((e) => notify(String(e), 'error'))
+        closeTab(id)
+        ok(t('selfUpdate.restartServe', { version: latest }))
+      },
+    })
+  }
+  // The tap asked now (Settings › About, the palette): a newer one is offered with its install, else this one is the
+  // newest. The status bar shows it either way (the loadout's update).
+  function checkUpdate() {
+    void run(
+      deps.client.checkUpdate().then((u) => {
+        if (!u) return ok(t('selfUpdate.none', { version: hostBrowsing().version ?? '' }))
+        const text = t('sbar.updateTip', { version: u.latest })
+        if (u.brew && !isRemote) notifyAct(text, 'info', t('selfUpdate.install'), () => selfUpdate(u.latest, u.brew!))
+        else notify(t('selfUpdate.byHand', { version: u.latest }))
+      }),
+    )
+  }
   const patchTab = (id: number, p: Partial<TabBase>) =>
     deps.setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)))
-  return { closeTab, openView, native, openEvent, login, logout, install, patchTab }
+  return { closeTab, openView, native, openEvent, login, logout, install, selfUpdate, checkUpdate, patchTab }
 }
 export type TabActs = ReturnType<typeof tabActs>
 

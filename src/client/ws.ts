@@ -22,7 +22,7 @@ import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
 import type { MoveOpts, MoveResult } from './move.ts'
 import type { DockRead, Links } from './prefs.ts'
-import type { Client, ClientUpdate, HostState } from './types.ts'
+import type { Client, ClientUpdate, HostState, SelfUpdate } from './types.ts'
 
 type Req = ToServe extends infer T ? (T extends { id: number } ? Omit<T, 'id'> : never) : never
 export interface Pty {
@@ -278,6 +278,7 @@ export function createWsClient(
       ifEmpty?: boolean,
     ): Promise<{ dock: DockSettings; failed: { host: string; error: string }[] }> =>
       rpc({ op: 'dock.set', patch, ifEmpty }),
+    checkUpdate: (): Promise<SelfUpdate | null> => rpc({ op: 'selfUpdate.check' }),
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: 'loadout.set', loadout, ifAbsent })
     },

@@ -2,10 +2,10 @@ import { type useRenderer } from '@opentui/react'
 import { useState } from 'react'
 
 import { findBrowser, type Ask as LoginAsk } from '../../client/hostlogin.ts'
-import { loginDone, logoutDone, type Installable, installArgv, installDone } from '../../client/install.ts'
+import { loginDone, logoutDone, type Installable, installArgv, installDone, upgradeCmd } from '../../client/install.ts'
 import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
-import { notify, loadUpdates } from '../../client/store.ts'
+import { flushSeen, notify, loadUpdates } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type ToolStatus } from '../../protocol.ts'
@@ -132,6 +132,16 @@ export function useAway(m: AwayModel) {
     if (up) await loadUpdates(client, host, true)
   }
 
-  return { away, suspended, native, login, logout, install }
+  // A newer duckdock by brew, in this terminal; done, the TUI quits and says to start the new one.
+  async function selfUpdate(latest: string, brew: 'cask' | 'formula') {
+    let code = -1
+    await suspended(async () => void (code = await client.interactive('local', upgradeCmd(brew))))
+    if (code !== 0) return notify(`✕ ${t('selfUpdate.failed', { code })}`)
+    process.on('exit', () => process.stdout.write(`${t('tui.selfUpdate.done', { version: latest })}\n`))
+    flushSeen()
+    r.destroy() // the destroy listener exits
+  }
+
+  return { away, suspended, native, login, logout, install, selfUpdate }
 }
 export type Away = ReturnType<typeof useAway>

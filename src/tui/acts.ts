@@ -14,7 +14,7 @@ import { type HostInfo } from './hooks/use-host-info.ts'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
 import { type Running } from './hooks/use-running.ts'
-import { hostItems } from './items/host.ts'
+import { hostItems, type Ver, type VerActs } from './items/host.ts'
 import { helpItems } from './items/palette.ts'
 import { type Binding } from './keys.ts'
 import { connectedHosts, run } from './nav.ts'
@@ -26,8 +26,10 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   & Pick<Running, 'details'>
   & Pick<ChatActs, 'lostHere'>
   & Pick<HostInfo, 'missing' | 'setStyle' | 'style' | 'sys' | 'mcp' | 'mcpOpen' | 'setMcpOpen' | 'hubArm' | 'setHubArm'>
-  & Pick<Away, 'install' | 'login' | 'logout'>
-  & Pick<FactorySettings, 'openFacSettings'> & {
+  & Pick<Away, 'install' | 'login' | 'logout' | 'selfUpdate'>
+  & Pick<FactorySettings, 'openFacSettings'>
+  & Pick<Ver, 'update'>
+  & Pick<VerActs, 'check'> & {
     call: Client['call']
     chatACT: ChatActs['ACT']
     navACT: NavActs['ACT']
@@ -46,6 +48,9 @@ export function acts(m: ActsModel) {
     cur,
     details,
     install,
+    selfUpdate,
+    update,
+    check,
     login,
     logout,
     lostHere,
@@ -149,10 +154,24 @@ export function acts(m: ActsModel) {
   // the host and help popups' rows (their first selectable one is where they open)
   const hostRows = (h: string) =>
     hostItems(
-      { host: h, sys, style, missing, lab: readLabs().includes('factory'), mcp, mcpOpen, hubArm },
-      { call, run, login, logout, install, setStyle, openFacSettings, setHub, setHubArm, setMcpOpen },
+      { host: h, sys, style, missing, lab: readLabs().includes('factory'), mcp, mcpOpen, hubArm, update },
+      {
+        call,
+        run,
+        login,
+        logout,
+        install,
+        setStyle,
+        openFacSettings,
+        setHub,
+        setHubArm,
+        setMcpOpen,
+        selfUpdate,
+        check,
+      },
     )
-  const helpRows = () => helpItems({ ctx, also, host: cur?.host.name ?? at?.h.name, live }, { ACT })
+  const helpRows = () =>
+    helpItems({ ctx, also, host: cur?.host.name ?? at?.h.name, live, update }, { ACT, selfUpdate, check })
   return { ACT, live, hostRows, helpRows }
 }
 export type Acts = ReturnType<typeof acts>

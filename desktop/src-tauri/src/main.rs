@@ -5,6 +5,7 @@ use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
+use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::{webview::PageLoadEvent, Manager, RunEvent};
 use tauri_plugin_notification::NotificationExt;
 
@@ -33,6 +34,14 @@ fn notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), Stri
 #[tauri::command]
 fn badge(window: tauri::Window, n: i64) -> Result<(), String> {
     window.set_badge_count((n > 0).then_some(n)).map_err(|e| e.to_string())
+}
+
+// UI: invoke("relaunch") — after brew upgraded the app: serve stopped first (taken out, so the watcher does not start
+// it again), then the new app's binary at the same path.
+#[tauri::command]
+fn relaunch(app: tauri::AppHandle) {
+    if let Some(mut c) = app.state::<Sidecar>().0.lock().unwrap().take() { stop(&mut c); }
+    app.restart();
 }
 
 fn start() -> (Option<Child>, Result<String, String>) {
@@ -83,6 +92,12 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
+            // The default menu with Check for Updates… after About: the page runs its check (window.ddMenu, main.tsx).
+            let menu = Menu::default(app.handle())?;
+            if let Some(MenuItemKind::Submenu(m)) = menu.items()?.into_iter().next() {
+                m.insert(&MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?, 1)?;
+            }
+            app.set_menu(menu)?;
             let (child, ep) = start();
             if let Err(e) = &ep { eprintln!("{e}"); }
             app.manage(Endpoint(Mutex::new(ep)));
@@ -130,7 +145,12 @@ fn main() {
                 let _ = webview.eval(js);
             }
         })
-        .invoke_handler(tauri::generate_handler![endpoint, notify, badge])
+        .on_menu_event(|app, e| {
+            if e.id() == "check-update" {
+                if let Some(w) = app.get_webview_window("main") { let _ = w.eval("window.ddMenu?.('check-update')"); }
+            }
+        })
+        .invoke_handler(tauri::generate_handler![endpoint, notify, badge, relaunch])
         .build(tauri::generate_context!())
         .expect("tauri build")
         .run(|app, ev| {

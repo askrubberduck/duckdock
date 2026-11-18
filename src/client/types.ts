@@ -55,12 +55,16 @@ export type ClientUpdate =
       browsers?: { id: string; name: string }[]
       version?: string
       prefsFile?: string
+      update?: SelfUpdate | null
     }
   | ({ type: 'dock' } & DockRead) // ws.ts only: serve's dock.json, on connect and on every change (wire.ts dock.get)
   // ws.ts only: a login in serve's PTY pty wants url opened (hostlogin.ts); answered with openUrl(url, {pty}) for the host.
   | { type: 'openAsk'; host: string; pty: number; url: string }
   | StateMsg // ws.ts only: serve's state.db (app/shared.ts)
   | { type: 'ptyExit'; pty: number } // ws.ts only: serve's PTY pty ended (its login's asks are moot)
+
+// A newer duckdock (self-update.ts); brew: how this one was installed, null when not by brew (no install button).
+export type SelfUpdate = { latest: string; brew: 'cask' | 'formula' | null }
 
 // What the TUI and web app consume. Implemented by conn.ts, mock.ts and ws.ts (over `duckdock serve`).
 export interface Client {

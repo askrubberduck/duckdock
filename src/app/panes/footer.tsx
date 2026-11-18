@@ -2,7 +2,8 @@
 // The status bar (hosts, the phone's tabs) and the toasts.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { dismiss, noticeActs, state } from '../../client/store.ts'
+import { dismiss, noticeActs, notify, state } from '../../client/store.ts'
+import type { SelfUpdate } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { markCounts } from '../items/host.tsx'
@@ -12,6 +13,7 @@ import { lab } from '../models.tsx'
 import { notices, shown as shownNotices } from '../notices.ts'
 import { PhoneTabs, type PhoneTab } from '../phone.tsx'
 import { hostSt, MarkGlyph } from '../side.tsx'
+import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
@@ -21,17 +23,19 @@ export type FooterModel = {
   curHost: string
   behind: boolean
   phoneTab: PhoneTab
+  update?: SelfUpdate | null
 }
 export type FooterActions = {
   setCtx: Dispatch<SetStateAction<{ at: Anchor; items: MenuItems } | null>>
   cmd: (id: string) => Cmd
   statusItems: () => MenuItems
   goTab: (x: PhoneTab) => void
+  selfUpdate: (latest: string, brew: 'cask' | 'formula') => void
 }
 
 export const statusBar = (
-  { facN, phone, curHost, behind, phoneTab }: FooterModel,
-  { setCtx, cmd, statusItems, goTab }: FooterActions,
+  { facN, phone, curHost, behind, phoneTab, update }: FooterModel,
+  { setCtx, cmd, statusItems, goTab, selfUpdate }: FooterActions,
 ) => (
   <>
     <footer
@@ -66,6 +70,24 @@ export const statusBar = (
         )
       })}
       <span className="grow" />
+      {update && (
+        // Not by brew, or a paired device (its brew is another machine's): what to run, by hand.
+        <button
+          className="ghost sbtn update"
+          title={t('sbar.updateTip', { version: update.latest })}
+          onClick={() =>
+            update.brew && !isRemote
+              ? selfUpdate(update.latest, update.brew)
+              : notify(t('selfUpdate.byHand', { version: update.latest }))
+          }
+        >
+          <Icon
+            name="arrowDown"
+            size={12}
+          />
+          {t('sbar.update', { version: update.latest })}
+        </button>
+      )}
       <span
         className="hints dim"
         aria-label={t('cmd.keys')}
