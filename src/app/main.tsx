@@ -65,7 +65,7 @@ import {
   type DialogsModel,
 } from './menus/overlays.tsx'
 import { type Client, homes, type Overlay, type PlanPick, type Row } from './modals.tsx'
-import { lab, offHosts, peekStatus, type Slot, syncLoadout } from './models.tsx'
+import { hostBrowsing, lab, offHosts, peekStatus, type Slot, syncLoadout } from './models.tsx'
 import { ok } from './notices.ts'
 import { remoteBoot, stillPairs } from './pair.tsx'
 import type { PanelTab } from './panel.tsx'
@@ -195,6 +195,10 @@ function App({ client }: { client: Client }) {
   // The Dock icon's badge: chats waiting for the human (input marks; an unread reply does not count; no-op in a browser).
   const attention = state.hosts.reduce((n, h) => n + marksOf(h.name, h.sessions).waiting, 0)
   useEffect(() => invoke('badge', { n: attention }), [attention])
+  // The desktop app menu's items (desktop/src-tauri main.rs on_menu_event).
+  useEffect(() => {
+    ;(globalThis as { ddMenu?: (id: string) => void }).ddMenu = (id) => id === 'check-update' && checkUpdate()
+  })
   // New chat composer: shown for a workspace without chats, or after ⌘N.
   const [compose, setCompose] = useState(false)
   const [perm, setPerm] = useState<'' | PermissionMode>('')
@@ -458,7 +462,7 @@ function App({ client }: { client: Client }) {
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
-  const { closeTab, openView, native, openEvent, login, logout, install, patchTab } = tabActs({
+  const { closeTab, openView, native, openEvent, login, logout, install, selfUpdate, checkUpdate, patchTab } = tabActs({
     ...workspace,
     nextTab,
     setView,
@@ -851,6 +855,7 @@ function App({ client }: { client: Client }) {
       newChat,
       addHost,
       hostItems,
+      checkUpdate,
       statusItems,
       putWs,
     },
@@ -990,8 +995,8 @@ function App({ client }: { client: Client }) {
     menuOn,
     dots,
   }
-  const footerModel: FooterModel = { facN, phone, curHost, behind, phoneTab }
-  const footerActs: FooterActions = { setCtx, cmd, statusItems, goTab }
+  const footerModel: FooterModel = { facN, phone, curHost, behind, phoneTab, update: hostBrowsing().update }
+  const footerActs: FooterActions = { setCtx, cmd, statusItems, goTab, selfUpdate }
   const boardsModel: BoardsModel = { client, overlay }
   const boardsActs: BoardsActions = {
     setOverlay,

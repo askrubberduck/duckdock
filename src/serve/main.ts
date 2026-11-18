@@ -17,7 +17,7 @@ import {
 } from '../client/hostlogin.ts'
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
 import { checkMembers, membersOf, moveHub } from '../client/hub.ts'
-import { INSTALLABLE, installCmd, updateCmd } from '../client/install.ts'
+import { INSTALLABLE, installCmd, updateCmd, upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
 import { mockSsh } from '../client/mock.ts'
 import { normalize } from '../client/models.ts'
@@ -40,7 +40,9 @@ import {
   writeLinks,
   writeLoadout,
 } from '../client/prefs.ts'
+import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
+import type { SelfUpdate } from '../client/types.ts'
 import { exitOf } from '../hostd/proc.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, type Method } from '../protocol.ts'
@@ -127,13 +129,15 @@ export async function main() {
   let sent = ''
   const linksSent = (...a: unknown[]) => JSON.stringify(a.map((x) => x ?? null))
   // force: to that page, changed or not
+  let update: SelfUpdate | null = null // pollSelfUpdate's last answer
   const sendLoadout = (force?: Sock) => {
-    const msg = loadoutMsg()
-    const s = linksSent(msg.loadout, msg.openLinks, msg.hostBrowser, msg.browserProfile, msg.labs, msg.off)
-    if (force) to(force, { ...msg, prefsFile: PREFS })
-    else if (s !== sent) send({ ...msg, prefsFile: PREFS })
+    const msg = { ...loadoutMsg(), prefsFile: PREFS, update }
+    const s = linksSent(msg.loadout, msg.openLinks, msg.hostBrowser, msg.browserProfile, msg.labs, msg.off, update)
+    if (force) to(force, msg)
+    else if (s !== sent) send(msg)
     sent = s
   }
+  const checkUpdate = pollSelfUpdate(life.every, (u) => ((update = u), sendLoadout()))
   // A CLI's host on or off (hosts.ts main) reaches this client too; local off, the CLI stopped it already.
   const syncHosts = () => {
     if (process.env.DUCKDOCK_MOCK) return // its hosts are made up: none in the hosts file
@@ -346,7 +350,8 @@ export async function main() {
                   updateCmd(x, { by: 'brew', pkg: '', cask: false }),
                   updateCmd(x, { by: 'npm', pkg: '' }),
                 ].some((a) => m.argv[0] === 'sh' && a?.[2] === m.argv[2]),
-              ) // the script; a package is an argument
+              )
+              || [upgradeCmd('cask'), upgradeCmd('formula')].some((a) => a[2] === m.argv[2]) // the script; a package is an argument
             ? [
                 'sh',
                 '-c',
@@ -384,6 +389,8 @@ export async function main() {
       case 'editor.open':
         known(client, m.host)
         return openEditor(m.host, m.dir, m.file, m.editor, m.template)
+      case 'selfUpdate.check':
+        return checkUpdate()
       case 'loadout.set':
         if (!loadout.safeParse(m.loadout).success) throw new Error('invalid loadout')
         if (m.ifAbsent && readLoadout() !== undefined) {

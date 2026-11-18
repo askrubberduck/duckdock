@@ -7,7 +7,7 @@ import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'rea
 import { MAX_SLOTS, modelLabel, same, windowLabel, type Slot } from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
 import { changed, getVersion, notify, subscribe, msg, notifyError } from '../client/store.ts'
-import type { Client } from '../client/types.ts'
+import type { Client, SelfUpdate } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
 import {
   AGENTS,
@@ -78,6 +78,7 @@ type LinksState = {
   browsers: { id: string; name: string }[]
   version?: string
   prefsFile?: string
+  update?: SelfUpdate | null // a newer duckdock, serve's check
 }
 let links: LinksState = { openLinks: 'ask', browserProfile: 'host', labs: [], off: [], browsers: [] }
 let saveLinks = (_: Links) => {}
@@ -110,6 +111,7 @@ export function syncLoadout(
       browsers: u.browsers ?? [],
       version: u.version,
       prefsFile: u.prefsFile,
+      update: u.update,
     }
     shared = u.loadout
     changed()

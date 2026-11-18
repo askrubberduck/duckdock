@@ -2,7 +2,7 @@
 // Settings › the app's own pages: General, Appearance, Notifications (with this device's push), Editor.
 import { useEffect, useState } from 'react'
 
-import { msg } from '../client/store.ts'
+import { msg, notify, notifyError } from '../client/store.ts'
 import { locale, t } from '../i18n/index.ts'
 import { links } from './markdown.tsx'
 import { hostBrowsing, setLinks } from './models.tsx'
@@ -18,7 +18,16 @@ const REPO = 'https://github.com/askrubberduck/duckdock'
 
 // openFile: a file on serve's machine, in the user's editor.
 // push: serve --remote's, its phrase then follows a language picked here (pushLang).
-export function GeneralPage({ openFile, push }: { openFile: (path: string) => void; push?: WsClient['push'] }) {
+// checkUpdate: the tap asked now; a newer one shows in the status bar (its install), else a toast says this is newest.
+export function GeneralPage({
+  openFile,
+  push,
+  checkUpdate,
+}: {
+  openFile: (path: string) => void
+  push?: WsClient['push']
+  checkUpdate: WsClient['checkUpdate']
+}) {
   const p = prefs(),
     l = hostBrowsing()
   return (
@@ -112,6 +121,23 @@ export function GeneralPage({ openFile, push }: { openFile: (path: string) => vo
             <span>
               <b>duckdock</b> <span className="mono dim">{l.version ?? '…'}</span>
             </span>
+            <button
+              className="sm"
+              onClick={() =>
+                void checkUpdate().then(
+                  (u) =>
+                    notify(
+                      u
+                        ? t('sbar.updateTip', { version: u.latest })
+                        : t('selfUpdate.none', { version: l.version ?? '' }),
+                      u ? 'info' : 'ok',
+                    ),
+                  (e) => notifyError(e),
+                )
+              }
+            >
+              {t('cmd.checkUpdate')}
+            </button>
             <button
               className="link"
               onClick={() => links.open(REPO, 'local')}

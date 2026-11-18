@@ -9,7 +9,7 @@ import { type Ctx, type Binding, KEYS, keyText, SLASH, helpKeys } from '../keys.
 import { wsId, run } from '../nav.ts'
 import { type ViewsLab } from '../views-lab.ts'
 import { C } from '../views.tsx'
-import { verItems } from './host.ts'
+import { updateItems, type Ver, type VerActs, verItems } from './host.ts'
 import { type Cur, type Item } from './pop.ts'
 
 // The palette: every chat and workspace, best match first (store.ts find; nothing typed: the ones waiting first),
@@ -107,8 +107,14 @@ export function paletteItems(
 // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then
 // anywhere's (global and the main view's, runnable too); each binding once, under the first section that shows it.
 export function helpItems(
-  { ctx, also, host, live }: { ctx: Ctx; also: Ctx | undefined; host?: string; live: (b: Binding) => boolean },
-  { ACT }: { ACT: Record<string, (id?: string) => unknown> },
+  {
+    ctx,
+    also,
+    host,
+    live,
+    update,
+  }: { ctx: Ctx; also: Ctx | undefined; host?: string; live: (b: Binding) => boolean } & Ver,
+  { ACT, selfUpdate, check }: { ACT: Record<string, (id?: string) => unknown> } & VerActs,
 ): Item[] {
   const first: Ctx = ctx === 'main' ? (also ?? 'chats') : ctx,
     seen = new Set<Binding>()
@@ -151,5 +157,6 @@ export function helpItems(
         ['esc esc', 'tui.h.pop4'],
       ] as const
     ).map(([k, d]) => ({ left: `${k.padEnd(7)} ${t(d)}`, right: '' })),
+    ...updateItems({ update }, { selfUpdate, check }),
   ]
 }

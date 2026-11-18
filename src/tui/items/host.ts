@@ -1,15 +1,16 @@
 import { membersOf } from '../../client/hub.ts'
 import { type Installable } from '../../client/install.ts'
 import { canLogout, LOGINS, loginName } from '../../client/native.ts'
-import { dockHub, hubOf, state } from '../../client/store.ts'
+import { dockHub, hubOf, notify, state } from '../../client/store.ts'
 import { systemRows } from '../../client/system.ts'
-import { type Client } from '../../client/types.ts'
+import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { VERSION, STYLES, type HostSettings } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettings } from '../hooks/use-factory-settings.ts'
 import { type HostInfo } from '../hooks/use-host-info.ts'
 import { width } from '../keys.ts'
+import { run } from '../nav.ts'
 import { C } from '../views.tsx'
 import { type Item, type Run } from './pop.ts'
 
@@ -19,6 +20,21 @@ export function verItems({ host }: { host?: string }): Item[] {
   return [
     { left: `duckdock ${VERSION}`, right: '', fg: C.dim, keep: true },
     ...(host ? [{ left: `hostd ${v || '?'}`, right: host, fg: C.dim, keep: true }] : []),
+  ]
+}
+// Their duckdock row, below the rows they open on: a newer one's update (not by brew: what to run, by hand), else a
+// check now.
+export type Ver = { update?: SelfUpdate | null }
+export type VerActs = Pick<Away, 'selfUpdate'> & { check: () => Promise<unknown> }
+export function updateItems({ update }: Ver, { selfUpdate, check }: VerActs): Item[] {
+  if (!update) return [{ left: t('tui.selfUpdate.check'), right: '⏎', keep: true, run: () => run(check()) }]
+  const { latest, brew } = update
+  return [
+    {
+      left: t('tui.selfUpdate.row', { version: latest }),
+      right: '⏎',
+      run: () => (brew ? run(selfUpdate(latest, brew)) : notify(t('selfUpdate.byHand', { version: latest }))),
+    },
   ]
 }
 // The host popup's hub row: this host the hub (its members, ⏎ stops it), a member (its hub), else ⏎ makes it one: a
@@ -101,7 +117,9 @@ export function hostItems(
     mcp,
     mcpOpen,
     hubArm,
-  }: { host: string; lab?: boolean } & Pick<HostInfo, 'sys' | 'style' | 'missing' | 'mcp' | 'mcpOpen' | 'hubArm'>,
+    update,
+  }: { host: string; lab?: boolean } & Pick<Ver, 'update'>
+    & Pick<HostInfo, 'sys' | 'style' | 'missing' | 'mcp' | 'mcpOpen' | 'hubArm'>,
   {
     call,
     run,
@@ -113,12 +131,15 @@ export function hostItems(
     setHub,
     setHubArm,
     setMcpOpen,
+    selfUpdate,
+    check,
   }: {
     call: Client['call']
     run: Run
     setStyle: HostInfo['setStyle']
     setHub: (hub: string | null) => Promise<unknown>
   } & Pick<Away, 'login' | 'logout' | 'install'>
+    & VerActs
     & Pick<FactorySettings, 'openFacSettings'>
     & Pick<HostInfo, 'setHubArm' | 'setMcpOpen'>,
 ): Item[] {
@@ -173,6 +194,7 @@ export function hostItems(
         right: '',
         run: () => run(install(host, tool, { via: missing!.st.tools[tool]!.via })),
       })),
+    ...updateItems({ update }, { selfUpdate, check }),
     ...facts.map(([k, v]) => ({
       left: `${k.padEnd(pad)}  ${v}`,
       right: '',

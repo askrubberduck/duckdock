@@ -40,6 +40,7 @@ import { useRunning } from './hooks/use-running.ts'
 import { useScripts } from './hooks/use-scripts.ts'
 import { useScroll } from './hooks/use-scroll.ts'
 import { useSeen } from './hooks/use-seen.ts'
+import { useSelfUpdate } from './hooks/use-self-update.ts'
 import { useSlash } from './hooks/use-slash.ts'
 import { useTickets } from './hooks/use-tickets.ts'
 import { useTitle } from './hooks/use-title.ts'
@@ -167,6 +168,7 @@ export function App({ deps }: { deps: AppDeps }) {
     linkWays: links.linkWays,
     late: { leaveTick: () => title.leave() },
   })
+  const selfUp = useSelfUpdate()
   const seen = useSeen({ cur: nav.cur, focus: nav.focus, pop: nav.pop, view: nav.view, away: away.away })
   const title = useTitle({ r, away: away.away, cur: nav.cur, pop: nav.pop, view: nav.view })
   const scroll = useScroll({
@@ -444,6 +446,9 @@ export function App({ deps }: { deps: AppDeps }) {
     install: away.install,
     login: away.login,
     logout: away.logout,
+    selfUpdate: away.selfUpdate,
+    update: selfUp.update,
+    check: selfUp.check,
     openFacSettings: facSettings.openFacSettings,
   })
   const { hostRows, helpRows } = act

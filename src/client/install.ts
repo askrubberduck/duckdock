@@ -171,6 +171,14 @@ export function updateCmd(t: Installable, via?: ToolStatus['via']): string[] | n
   return null
 }
 
+// duckdock's own update (SelfUpdate.brew), on the app's machine. The tap fetched first: brew's own auto-update can
+// skip a tap it fetched within the day.
+export const upgradeCmd = (brew: 'cask' | 'formula') => [
+  'sh',
+  '-c',
+  `${BREW_PATH}; brew update --quiet && exec brew upgrade ${brew === 'cask' ? '--cask ' : ''}askrubberduck/tap/duckdock`,
+]
+
 // The install or update tab's argv, null where there is no update. floorplan installs into the claude home its chats
 // get (homeEnv, as a login), where hostd looks for it.
 export async function installArgv(

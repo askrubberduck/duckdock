@@ -8,7 +8,7 @@ import type { Style } from '../../protocol.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
 import { listing } from '../listing.ts'
 import { checkItems } from './checks.ts'
-import { hostItems } from './host.ts'
+import { hostItems, updateItems } from './host.ts'
 import { modelItems } from './models.ts'
 import { newChatItems } from './new-chat.ts'
 import { helpItems, paletteItems } from './palette.ts'
@@ -52,6 +52,8 @@ test("the host popup's writing style: askrubberduck by default, enter turns it t
         login: async () => {},
         logout: async () => {},
         install: async () => {},
+        selfUpdate: async () => {},
+        check: async () => {},
         setStyle,
         openFacSettings: none,
         setHub: async () => {},
@@ -171,6 +173,8 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       login: async () => {},
       logout: async () => {},
       install: async () => {},
+      selfUpdate: async () => {},
+      check: async () => {},
       setStyle: none,
       openFacSettings: none,
       setHub: async () => {},
@@ -268,7 +272,7 @@ test('help lists one of n’s two labels in a section other than the focused one
   const ns = (chats: boolean) =>
     helpItems(
       { ctx: 'chats', also: undefined, live: (b) => b.id !== 'newWs' || (b.label === 'tui.k.newChat') === chats },
-      { ACT: {} },
+      { ACT: {}, selfUpdate: async () => {}, check: async () => {} },
     ).filter((r) => r.left.startsWith('n '))
   expect(ns(false).map((r) => r.left)).toEqual([expect.stringContaining('new workspace')])
   expect(ns(true).map((r) => r.left)).toEqual([expect.stringContaining('new chat')])
@@ -310,6 +314,8 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
         login: async () => {},
         logout: async () => {},
         install: async () => {},
+        selfUpdate: async () => {},
+        check: async () => {},
         setStyle: none,
         openFacSettings: none,
         setHub: async (x) => void hubs.push(x),
@@ -350,4 +356,16 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
   const c = rows('a', { mcpOpen: true })
   expect(c[c.findIndex((r) => r.left.startsWith('MCP servers'))]!.left).toBe('MCP servers: lin · gh from the app') // the host's lin wins
   expect(c.find((r) => r.left.startsWith('  gh '))).toMatchObject({ right: 'secret GH_TOKEN missing on a' })
+})
+
+// The help and host popups' duckdock row: a check now while none is known, else the newer one's brew update.
+test("duckdock's row checks now, or updates by the way brew installed it", async () => {
+  const did: string[] = []
+  const acts = {
+    check: async () => void did.push('check'),
+    selfUpdate: async (v: string, brew: 'cask' | 'formula') => void did.push(`${v} ${brew}`),
+  }
+  await updateItems({ update: null }, acts)[0]!.run!()
+  await updateItems({ update: { latest: '0.3.0', brew: 'cask' } }, acts)[0]!.run!()
+  expect(did).toEqual(['check', '0.3.0 cask'])
 })
