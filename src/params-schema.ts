@@ -340,7 +340,7 @@ export const PARAMS = {
       ['fetch', 'pull', 'push', 'abort'].includes(v as string),
     ),
   }),
-  'workspace.history': P(ws),
+  'workspace.history': P({ ...ws, agent }),
   'workspace.export': P({ ...ws, chats: bool.optional(), full: bool.optional() }),
   'workspace.import': P({
     ...project,

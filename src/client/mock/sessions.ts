@@ -416,7 +416,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     'workspace.history': (host, p) => {
       const w = ws(host, p.id)
       return gone
-        .filter((s) => s.workspace.id === w.id && s.agentSessionId)
+        .filter((s) => s.workspace.id === w.id && s.agent === p.agent && s.agentSessionId)
         .map((s) => ({
           agent: s.agent,
           agentSessionId: s.agentSessionId!,

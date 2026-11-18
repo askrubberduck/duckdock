@@ -980,24 +980,20 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     async workspaceHistory(p: Params<'workspace.history'>) {
       const w = mustWs(p.id)
       const { agentSessions } = await import('../adapters/import.ts')
-      const held = new Set(db.list().map((s) => `${s.agent}:${s.agentSessionId}`))
-      const per = await Promise.all(
-        (['claude', 'codex'] as const).map(async (agent) => {
-          const o = settings.listEnv(agent) // the host layers, as session.import asks with
-          const found = await agentSessions(agent, w.dir, o).catch(() => []),
-            kinds = db.kinds(agent)
-          return found
-            .filter((x) => !held.has(`${agent}:${x.id}`))
-            .map((x) => ({
-              agent,
-              agentSessionId: x.id,
-              title: redact(x.title, o.secrets),
-              at: x.at,
-              kind: kinds.get(x.id) ?? 'chat',
-            }))
-        }),
-      )
-      return per.flat().sort((a, b) => b.at - a.at)
+      const o = settings.listEnv(p.agent) // the host layers, as session.import asks with
+      const found = await agentSessions(p.agent, w.dir, o).catch(() => [])
+      const held = new Set(db.list().map((s) => `${s.agent}:${s.agentSessionId}`)),
+        kinds = db.kinds(p.agent)
+      return found
+        .filter((x) => !held.has(`${p.agent}:${x.id}`))
+        .map((x) => ({
+          agent: p.agent,
+          agentSessionId: x.id,
+          title: redact(x.title, o.secrets),
+          at: x.at,
+          kind: kinds.get(x.id) ?? 'chat',
+        }))
+        .sort((a, b) => b.at - a.at)
     },
 
     workspaceStatus: (p: Params<'workspace.status'>) => wsStatus(p.id),
