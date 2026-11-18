@@ -378,15 +378,6 @@ export function askDetail(tool: string, input: unknown): string {
     : t('tool.updated', { path: ch.path, adds: tn('tool.adds', ch.add), dels: tn('tool.dels', ch.del) })
 }
 
-// The composer's command popup (app/slash.tsx's rules): the word at the cursor, at the start or after a space, is "/"
-// plus a name. q: the name typed; from, to: the word, which a pick replaces.
-export function slashAt(text: string, at: number): { q: string; from: number; to: number } | null {
-  const m = /(^|\s)\/(\S*)$/.exec(text.slice(0, at))
-  if (!m) return null
-  const after = /^\S*/.exec(text.slice(at))![0]
-  return { q: m[2]! + after, from: m.index + m[1]!.length, to: at + after.length }
-}
-
 // The textarea's cursor as an index into its plainText: cursorOffset counts its columns (中 is 2, a newline 1).
 export const caret = (ta: { cursorOffset: number; getTextRange(from: number, to: number): string }) =>
   ta.getTextRange(0, ta.cursorOffset).length
