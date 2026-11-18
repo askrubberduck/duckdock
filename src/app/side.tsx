@@ -21,6 +21,7 @@ import { openTodos, todoCount } from '../client/steps.ts'
 import {
   ago,
   chatMark,
+  factoryKind,
   key,
   lastActive,
   MARKS,
@@ -36,7 +37,7 @@ import {
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
+import type { ChatKind, Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
 import type { ChatRow } from './items/sidebar.tsx'
 import { kbd } from './keys.ts'
@@ -470,6 +471,7 @@ export function Sidebar({
             {byBranch(p, w) ? <span className="branch">{w.branch}</span> : label}
           </span>
         )}
+        <FactoryMark k={factoryKind(ss)} />
         {todo && (
           <span
             className="todo-prog"
@@ -614,6 +616,7 @@ export function Sidebar({
         )}
         <span className="ws-end">
           {!folder && <span className="branch">{w.branch ?? wsLabel(w)}</span>}
+          <FactoryMark k={factoryKind([s])} />
           {pr && <PrBadge pr={pr} />}
           <span className="ws-acts">
             <span className="small age">{ago(Date.now() - lastActive(h.name, s))}</span>
@@ -1148,5 +1151,20 @@ export function Sidebar({
         })()}
       </div>
     </aside>
+  )
+}
+
+// ⚙ after a factory chat's branch (null: the human's chat, none); its tooltip names the kind.
+function FactoryMark({ k }: { k: ChatKind | null }) {
+  if (!k) return null
+  const tip = t('side.factoryChat', { kind: t(`history.kind.${k}`) })
+  return (
+    <span
+      className="factory-mark"
+      title={tip}
+      aria-label={tip}
+    >
+      ⚙
+    </span>
   )
 }

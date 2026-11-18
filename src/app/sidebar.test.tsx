@@ -176,6 +176,7 @@ test('New workspace opens its dialog; a paired device, which has none, creates o
 const chat = (id: string, w: Workspace, o: Partial<Session> = {}): Session => ({
   id: asSessionId(id),
   agent: 'claude',
+  kind: 'chat',
   agentSessionId: null,
   status: 'idle',
   permission: 'ask',
@@ -227,6 +228,31 @@ test('a project of the chats layout lists its chats, a worktree one with its bra
   expect(a).not.toContain('row ws side-chat')
   expect(a).toContain('class="row ws')
   expect(a).not.toContain('App fix')
+})
+
+test('a factory chat carries ⚙ after its branch, named by its kind, in both layouts; the human’s chat none', () => {
+  const html = render(
+    {
+      ...hc,
+      sessions: hc.sessions.map((x) =>
+        x.title === 'Brin prototype'
+          ? { ...x, kind: 'builder' }
+          : x.title === 'App fix'
+            ? { ...x, kind: 'reviewer' }
+            : x,
+      ),
+    },
+    chatActs,
+  )
+  const gear = (k: 'builder' | 'reviewer') => {
+    const tip = t('side.factoryChat', { kind: t(`history.kind.${k}`) })
+    return `<span class="factory-mark" title="${tip}" aria-label="${tip}">⚙</span>`
+  }
+  const d = block(html, 'dd')
+  expect(d).toContain(`<span class="branch">dd/brin</span>${gear('builder')}`)
+  expect(d.match(/factory-mark/g)).toHaveLength(1) // Plan review: the human's
+  expect(block(html, 'app')).toContain(gear('reviewer'))
+  expect(block(render(hc, chatActs), 'app')).not.toContain('factory-mark')
 })
 
 test('a chats-layout project without chats says so and offers a new chat', () => {

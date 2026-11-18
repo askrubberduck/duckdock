@@ -320,6 +320,7 @@ export function session(
     lastSeq: 0,
     replySeq: 0,
     createdAt: Date.now(),
+    kind: 'chat',
     workspace,
   }
 }
@@ -463,9 +464,14 @@ export function seedHosts() {
         },
         {
           ...session('f00e', 'claude', 'idle', 'Review the session cookie flags', wf),
+          kind: 'builder', // ENG-166's
           createdAt: Date.now() - 4 * 24 * HOUR,
         },
-        { ...session('f00f', 'claude', 'idle', 'CSV speed', wf), createdAt: Date.now() - 4 * 24 * HOUR - 1000 },
+        {
+          ...session('f00f', 'claude', 'idle', 'CSV speed', wf),
+          kind: 'builder', // ENG-167's
+          createdAt: Date.now() - 4 * 24 * HOUR - 1000,
+        },
         session('n001', 'claude', 'idle', 'summarise meeting notes', wn), // stays working
         session('l001', 'codex', 'idle', 'port to node 22', wl), // its turn fails
       ],

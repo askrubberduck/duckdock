@@ -11,8 +11,8 @@ afterEach(() => {
   for (const d of dirs.splice(0)) rmSync(d, { recursive: true, force: true })
 })
 
-// workspace.history tells whose a removed chat was: its kind outlives the row, for each of its agent sessions.
-test('a removed chat keeps its kind by agent session; the human’s own keeps none', () => {
+// A db with project p and its folder workspace w.
+function setup() {
   const home = mkdtempSync(join(tmpdir(), 'dd-kinds-'))
   dirs.push(home)
   const db = openDb(home)
@@ -30,6 +30,12 @@ test('a removed chat keeps its kind by agent session; the human’s own keeps no
     },
     false,
   )
+  return db
+}
+
+// workspace.history tells whose a removed chat was: its kind outlives the row, for each of its agent sessions.
+test('a removed chat keeps its kind by agent session; the human’s own keeps none', () => {
+  const db = setup()
   // next: a /clear's agent session; the first stays the chat's (agent_sessions)
   const chat = (id: string, a: string, opts: Parameters<typeof db.insert>[2], next?: string) => {
     const sid = asSessionId(id)
@@ -49,5 +55,28 @@ test('a removed chat keeps its kind by agent session; the human’s own keeps no
     ['r1', 'reviewer'],
     ['r2', 'reviewer'],
   ])
+  db.close()
+})
+
+// Session.kind: hostd derives it from what started the chat, so a client marks a factory chat (⚙) without its opts.
+test('a live chat carries its kind: a builder’s, the human’s own', () => {
+  const db = setup()
+  const chat = (id: string, opts: Parameters<typeof db.insert>[2]) =>
+    db.insert(
+      {
+        id: asSessionId(id),
+        agent: 'claude',
+        agentSessionId: null,
+        status: 'idle',
+        permission: 'bypass',
+        title: id,
+        createdAt: 0,
+      },
+      asWorkspaceId('w'),
+      opts,
+    )
+  chat('b', { factory: true })
+  chat('h', {})
+  expect([db.get(asSessionId('b'))?.kind, db.get(asSessionId('h'))?.kind]).toEqual(['builder', 'chat'])
   db.close()
 })

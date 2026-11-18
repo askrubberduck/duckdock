@@ -422,7 +422,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           agentSessionId: s.agentSessionId!,
           title: s.title,
           at: s.createdAt,
-          kind: s.reviewOf || s.itemReviewOf ? ('reviewer' as const) : ('chat' as const),
+          kind: s.kind,
         }))
     },
     'session.import': (host, p) => {

@@ -176,6 +176,7 @@ export const ru: Record<keyof typeof en, string> = {
   'side.addToHost': 'Добавить на хост…',
   'side.cloning': 'Клонирую {name} на {host}…',
   'side.cloned': '{name} настроен на {host}',
+  'side.factoryChat': 'чат фабрики: {kind}',
   'side.onHost': 'На {host}',
   'side.connected': 'подключён',
   'side.connecting': 'подключается…',

@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
-import { ACTIVITY, REPLY, saidOf } from '../protocol.ts'
+import { ACTIVITY, chatKind, REPLY, saidOf } from '../protocol.ts'
 import type {
   AgentEvent,
   AgentKind,
@@ -262,6 +262,7 @@ export function openDb(home: string) {
       title: r.title,
       lastSeq: r.last_seq,
       createdAt: r.created_at,
+      kind: chatKind(o),
       replySeq: r.reply_seq ?? 0,
       ...(r.active_at != null && { activeAt: r.active_at }),
       ...(r.said != null && { said: saidOf(r.said) }),
@@ -324,7 +325,11 @@ export function openDb(home: string) {
     },
     list: () => db.query<SessionJoinRow, Bind>(`${sessionSql} ORDER BY s.created_at`).all().map(toSession),
     waiting: waitingIn,
-    insert(s: Omit<Session, 'lastSeq' | 'replySeq' | 'workspace'>, workspaceId: WorkspaceId, opts: SessionOpts = {}) {
+    insert(
+      s: Omit<Session, 'lastSeq' | 'replySeq' | 'workspace' | 'kind'>,
+      workspaceId: WorkspaceId,
+      opts: SessionOpts = {},
+    ) {
       db.query(`
         INSERT INTO sessions (
           id, workspace_id, agent, agent_session_id, status, permission, title, created_at, opts, moved_from
@@ -391,7 +396,7 @@ export function openDb(home: string) {
               'SELECT agent, agent_session_id, opts FROM sessions WHERE id = ?',
             )
             .get(id),
-          kind = s && kindOf(JSON.parse(s.opts ?? '{}'))
+          kind = s && chatKind(JSON.parse(s.opts ?? '{}'))
         if (kind && kind !== 'chat')
           db.query(`
             INSERT OR REPLACE INTO chat_kinds (agent, agent_session, kind)
@@ -615,9 +620,6 @@ interface RemoteRow {
   seq: number
 }
 // sessions.opts: session.create's settings layer (checkSessionOpts) and what started the chat (sessions.ts create's link).
-// A chat's kind, as its opts made it.
-export const kindOf = (o: SessionOpts): ChatKind =>
-  o.role ? 'role' : o.product ? 'product' : o.reviewer || o.reviewOf ? 'reviewer' : o.factory ? 'builder' : 'chat'
 type SessionOpts = {
   env?: Record<string, string>
   model?: string

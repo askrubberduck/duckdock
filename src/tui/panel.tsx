@@ -9,6 +9,7 @@ import {
   chatMark,
   checkOf,
   checkTitle,
+  factoryKind,
   fuzzy,
   isUnread,
   key,
@@ -239,6 +240,16 @@ export function wsRows(q: string): Row[] {
   })
 }
 
+// ⚙ after a factory chat's branch, dim (factoryKind; the human's chat: none).
+const gear = (ss: Session[]) =>
+  factoryKind(ss) ? (
+    <text
+      fg={C.dim}
+      flexShrink={0}
+    >
+      {' ⚙'}
+    </text>
+  ) : null
 const chatTitle = (s: Session) => s.title.replace(/\s+/g, ' ').trim() || s.id
 // A chat's row (the chats layout): its mark, title (bold while unread), and at its end, dim, its workspace's branch
 // when that is not the project's folder, the PR, its age.
@@ -282,6 +293,7 @@ function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {
               {cut(w.branch ?? wsLabel(w), 16)}
             </text>
           )}
+          {gear([s])}
           {pr ? (
             <text
               fg={C.dim}
@@ -351,6 +363,7 @@ function wsRow(h: HostState, p: Project, w: Workspace): Row {
           >
             {unread ? <b>{label}</b> : label}
           </text>
+          {gear(ss)}
           {w.archivedAt ? (
             <text
               fg={C.dim}

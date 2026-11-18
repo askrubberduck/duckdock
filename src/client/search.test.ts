@@ -34,6 +34,7 @@ const ws = (id: string, o: Partial<Workspace> = {}): Workspace => ({
 const chat = (id: string, w: Workspace, o: Partial<Session> = {}): Session => ({
   id: asSessionId(id),
   agent: 'claude',
+  kind: 'chat',
   agentSessionId: null,
   status: 'idle',
   permission: 'ask',
