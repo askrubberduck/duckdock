@@ -55,6 +55,7 @@ test('no host on: the chat pane says so and opens Settings; Settings lists the o
       init: { tab: 'general' },
       close() {},
       login() {},
+      logout() {},
       install() {},
       addHost() {},
       reconnect() {},

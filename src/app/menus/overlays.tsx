@@ -93,6 +93,7 @@ export type DialogsActions = {
   settings: OpenSettings
   projectSettings: (host: string, p: Project) => void
   login: TabActs['login']
+  logout: TabActs['logout']
   install: TabActs['install']
   addProject: AddProjectAct
   addProjectAt: WorkspaceActs['addProjectAt']
@@ -209,6 +210,7 @@ export const dialogs = (
     settings,
     projectSettings,
     login,
+    logout,
     install,
     addProject,
     addProjectAt,
@@ -297,6 +299,7 @@ export const dialogs = (
           init={overlay}
           close={() => setOverlay(null)}
           login={login}
+          logout={logout}
           install={install}
           addHost={addHost}
           reconnect={(h) => run(client.reconnectHost(h))}

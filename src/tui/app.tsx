@@ -443,6 +443,7 @@ export function App({ deps }: { deps: AppDeps }) {
     setHubArm: host.setHubArm,
     install: away.install,
     login: away.login,
+    logout: away.logout,
     openFacSettings: facSettings.openFacSettings,
   })
   const { hostRows, helpRows } = act

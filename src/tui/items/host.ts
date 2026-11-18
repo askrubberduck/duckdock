@@ -1,6 +1,6 @@
 import { membersOf } from '../../client/hub.ts'
 import { type Installable } from '../../client/install.ts'
-import { LOGINS, loginName } from '../../client/native.ts'
+import { canLogout, LOGINS, loginName } from '../../client/native.ts'
 import { dockHub, hubOf, state } from '../../client/store.ts'
 import { systemRows } from '../../client/system.ts'
 import { type Client } from '../../client/types.ts'
@@ -106,6 +106,7 @@ export function hostItems(
     call,
     run,
     login,
+    logout,
     install,
     setStyle,
     openFacSettings,
@@ -117,7 +118,7 @@ export function hostItems(
     run: Run
     setStyle: HostInfo['setStyle']
     setHub: (hub: string | null) => Promise<unknown>
-  } & Pick<Away, 'login' | 'install'>
+  } & Pick<Away, 'login' | 'logout' | 'install'>
     & Pick<FactorySettings, 'openFacSettings'>
     & Pick<HostInfo, 'setHubArm' | 'setMcpOpen'>,
 ): Item[] {
@@ -132,6 +133,11 @@ export function hostItems(
       run: () => run(login(host, kind)),
     })),
     ...(host !== 'local' ? [{ left: t('tui.deviceRow'), right: '', run: () => run(login(host, 'codex', true)) }] : []),
+    ...LOGINS.filter(canLogout).map((kind) => ({
+      left: t('tui.logoutRow', { agent: loginName(kind) }),
+      right: '',
+      run: () => run(logout(host, kind)),
+    })),
     ...(style?.host === host
       ? [
           {

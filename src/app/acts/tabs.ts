@@ -2,8 +2,8 @@
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { isAgent } from '../../agents.ts'
-import { installArgv, installDone, loginDone, type Installable } from '../../client/install.ts'
-import { loginArgv, loginName, nativeCmd, type LoginKind } from '../../client/native.ts'
+import { installArgv, installDone, loginDone, logoutDone, type Installable } from '../../client/install.ts'
+import { loginArgv, loginName, logoutArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, loadUpdates, notify, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -126,6 +126,32 @@ export function tabActs(deps: TabDeps) {
         ),
     })
   }
+  // Its CLI's logout in a terminal tab (opencode and gh pick the account there). A failed one keeps its tab.
+  async function logout(host: string, kind: LoginKind) {
+    deps.setOverlay(null)
+    const [st, hs] = await Promise.all([
+      deps.call(host, 'host.status', {}).catch(() => null),
+      kind === 'gh' ? null : deps.call(host, 'settings.get', {}).catch(() => null),
+    ])
+    const agent = loginName(kind)
+    const id = openTab({
+      k: null,
+      host,
+      title: ['tab.logout', { agent, host }],
+      argv: logoutArgv(kind, hs?.host, st?.tools[kind]?.path),
+      onExit: (code) =>
+        run(
+          (async () => {
+            if (!deps.tabsRef.current.some((x) => x.id === id)) return
+            const r = await logoutDone(deps.client, host, kind, code)
+            if (!deps.tabsRef.current.some((x) => x.id === id)) return
+            if (r === 'ok') return (ok(t('logout.ok', { agent, host })), closeTab(id))
+            patchTab(id, { retry: () => (closeTab(id), logout(host, kind)) })
+            notify(t(`logout.${r}`, { agent, host, code }), 'error')
+          })(),
+        ),
+    })
+  }
   // A missing tool installed, or one updated (up: the way it was installed), on the host in a terminal tab (sudo and
   // installer prompts work there). Then hostd re-reads its login PATH and says whether the tool is there; a failed
   // run keeps its tab, which says why. After an update, hostd checks for updates again. back: the host Settings was
@@ -163,7 +189,7 @@ export function tabActs(deps: TabDeps) {
   }
   const patchTab = (id: number, p: Partial<TabBase>) =>
     deps.setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)))
-  return { closeTab, openView, native, openEvent, login, install, patchTab }
+  return { closeTab, openView, native, openEvent, login, logout, install, patchTab }
 }
 export type TabActs = ReturnType<typeof tabActs>
 

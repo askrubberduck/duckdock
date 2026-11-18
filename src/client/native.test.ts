@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { loginArgv, nativeCmd, withDir } from './native.ts'
+import { canLogout, loginArgv, logoutArgv, nativeCmd, withDir } from './native.ts'
 
 test("a login runs with the agent's config dir from the host's settings (the agent's own over the host's), never a secret", () => {
   expect(
@@ -18,6 +18,24 @@ test("a login runs with the agent's config dir from the host's settings (the age
   ])
   expect(loginArgv('claude', { env: { CLAUDE_CONFIG_DIR: '${secret:X}' } })).toEqual(['claude', 'auth', 'login'])
   expect(loginArgv('gh', { env: { CLAUDE_CONFIG_DIR: '/h' } })[0]).toBe('gh')
+})
+
+test("a logout runs in the login's config dir; antigravity has none", () => {
+  expect(logoutArgv('codex', { env: { CODEX_HOME: '/c' } }, '/bin/codex')).toEqual([
+    'env',
+    'CODEX_HOME=/c',
+    '/bin/codex',
+    'logout',
+  ])
+  expect(logoutArgv('claude', {})).toEqual(['claude', 'auth', 'logout'])
+  expect(logoutArgv('gh', { env: { CLAUDE_CONFIG_DIR: '/h' } })).toEqual([
+    'gh',
+    'auth',
+    'logout',
+    '--hostname',
+    'github.com',
+  ])
+  expect(canLogout('antigravity')).toBe(false)
 })
 
 test('an agent given by path runs with its dir first in PATH; a bare name as is', () => {

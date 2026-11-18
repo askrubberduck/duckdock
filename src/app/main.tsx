@@ -458,7 +458,7 @@ function App({ client }: { client: Client }) {
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
-  const { closeTab, openView, native, openEvent, login, install, patchTab } = tabActs({
+  const { closeTab, openView, native, openEvent, login, logout, install, patchTab } = tabActs({
     ...workspace,
     nextTab,
     setView,
@@ -1036,6 +1036,7 @@ function App({ client }: { client: Client }) {
     settings,
     projectSettings,
     login,
+    logout,
     install,
     addProject,
     addProjectAt,

@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Installable } from '../client/install.ts'
 import type { Slot } from '../client/models.ts'
-import { loginCmd, type LoginKind } from '../client/native.ts'
+import { canLogout, loginCmd, loginName, logoutCmd, type LoginKind } from '../client/native.ts'
 import { getVersion, loadUpdates, msg, state, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
@@ -550,12 +550,13 @@ type HostRowProps = {
   err: string
   recheck: () => void
   login: (device?: boolean) => void
+  logout: () => void
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
 }
 // One host in a tool's hosts table: its state, version, sign-in and account (the CLI's detail), and Run login,
 // Install or Update, Refresh (hostd asks each CLI's status command again: versions and sign-in, no model call, no
 // tokens). Offline: dimmed, no actions.
-function HostRow({ id, h, st, err, recheck, login, install }: HostRowProps) {
+function HostRow({ id, h, st, err, recheck, login, logout, install }: HostRowProps) {
   const tool = st?.tools[id],
     auth = id === 'gh' ? st?.gh : st?.agents[id]
   const dot = !st ? '' : auth?.auth === 'ok' ? 'ok' : auth?.auth === 'missing' || !tool ? 'err' : ''
@@ -645,6 +646,17 @@ function HostRow({ id, h, st, err, recheck, login, install }: HostRowProps) {
                   ) : (
                     run
                   )}
+                  {auth?.auth === 'ok' && canLogout(id) && (
+                    <button
+                      title={t('settings.hosts.loginTip', {
+                        host: h.name,
+                        command: logoutCmd(id, tool?.path).join(' '),
+                      })}
+                      onClick={logout}
+                    >
+                      {t('menu.logout', { agent: loginName(id) })}
+                    </button>
+                  )}
                   <UpdateButton
                     tool={id}
                     host={h.name}
@@ -671,6 +683,7 @@ export function HostsTable({
   sts,
   recheck,
   login,
+  logout,
   install,
 }: {
   id: AgentKind | 'gh'
@@ -678,6 +691,7 @@ export function HostsTable({
   sts: Record<string, Known>
   recheck: (host: string) => void
   login: (host: string, device?: boolean) => void
+  logout: (host: string) => void
   install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
 }) {
   return (
@@ -705,6 +719,7 @@ export function HostsTable({
               err={sts[o.name]?.err ?? ''}
               recheck={() => recheck(o.name)}
               login={(device) => login(o.name, device)}
+              logout={() => logout(o.name)}
               install={(x, up) => install(o.name, x, up)}
             />
           ))}
@@ -737,6 +752,7 @@ export function AgentsPage({
   agent,
   setAgent,
   login,
+  logout,
   install,
   openFile,
   fileItems,
@@ -746,6 +762,7 @@ export function AgentsPage({
   agent: AgentTab
   setAgent: (a: AgentTab) => void
   login: (host: string, a: LoginKind, device?: boolean) => void
+  logout: (host: string, a: LoginKind) => void
   install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
   openFile: (path: string) => void
   fileItems: (path: string) => MenuItems
@@ -821,6 +838,7 @@ export function AgentsPage({
       sts={sts}
       recheck={(n) => void ask(n, true)}
       login={(on, device) => login(on, id, device)}
+      logout={(on) => logout(on, id)}
       install={install}
     />
   )

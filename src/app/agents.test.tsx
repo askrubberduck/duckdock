@@ -101,6 +101,7 @@ test('hosts table: a row per host; Install where missing, the error where failed
       sts={{ local: { st, err: '' }, box2: { st: null, err: 'ssh: timeout' } }}
       recheck={() => {}}
       login={() => {}}
+      logout={() => {}}
       install={() => {}}
     />,
   )

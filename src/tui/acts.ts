@@ -26,7 +26,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   & Pick<Running, 'details'>
   & Pick<ChatActs, 'lostHere'>
   & Pick<HostInfo, 'missing' | 'setStyle' | 'style' | 'sys' | 'mcp' | 'mcpOpen' | 'setMcpOpen' | 'hubArm' | 'setHubArm'>
-  & Pick<Away, 'install' | 'login'>
+  & Pick<Away, 'install' | 'login' | 'logout'>
   & Pick<FactorySettings, 'openFacSettings'> & {
     call: Client['call']
     chatACT: ChatActs['ACT']
@@ -47,6 +47,7 @@ export function acts(m: ActsModel) {
     details,
     install,
     login,
+    logout,
     lostHere,
     missing,
     navACT,
@@ -149,7 +150,7 @@ export function acts(m: ActsModel) {
   const hostRows = (h: string) =>
     hostItems(
       { host: h, sys, style, missing, lab: readLabs().includes('factory'), mcp, mcpOpen, hubArm },
-      { call, run, login, install, setStyle, openFacSettings, setHub, setHubArm, setMcpOpen },
+      { call, run, login, logout, install, setStyle, openFacSettings, setHub, setHubArm, setMcpOpen },
     )
   const helpRows = () => helpItems({ ctx, also, host: cur?.host.name ?? at?.h.name, live }, { ACT })
   return { ACT, live, hostRows, helpRows }

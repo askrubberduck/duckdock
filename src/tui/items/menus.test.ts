@@ -50,6 +50,7 @@ test("the host popup's writing style: askrubberduck by default, enter turns it t
         call: d.call,
         run: d.run,
         login: async () => {},
+        logout: async () => {},
         install: async () => {},
         setStyle,
         openFacSettings: none,
@@ -69,6 +70,11 @@ test("the host popup's writing style: askrubberduck by default, enter turns it t
   expect(d.calls).toEqual([['local', 'settings.setHost', { patch: { style: 'none' } }]])
   expect(set).toEqual([{ host: 'local', v: 'none' }])
   expect(by(rows(await style()), 'Writing style').left).toStartWith("Writing style: None · The agent's own style")
+  expect(
+    rows(await style())
+      .filter((x) => x.left.startsWith('log out '))
+      .map((x) => x.left),
+  ).toEqual(['log out claude', 'log out codex', 'log out opencode', 'log out GitHub'])
 })
 
 test("the model menu cycles the chat's agent options in place: values, then back to the default", async () => {
@@ -163,6 +169,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       call: d.call,
       run: d.run,
       login: async () => {},
+      logout: async () => {},
       install: async () => {},
       setStyle: none,
       openFacSettings: none,
@@ -301,6 +308,7 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
         call: d.call,
         run: (p) => p,
         login: async () => {},
+        logout: async () => {},
         install: async () => {},
         setStyle: none,
         openFacSettings: none,
