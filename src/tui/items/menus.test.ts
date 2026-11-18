@@ -43,9 +43,13 @@ test("the host popup's writing style: askrubberduck by default, enter turns it t
     host: 'local',
     v: (await d.mock.call('local', 'settings.get', {})).host.style ?? 'askrubberduck',
   })
-  const rows = (s: { host: string; v: Style }, setStyle: HostInfo['setStyle'] = none) =>
+  const rows = (
+    s: { host: string; v: Style },
+    setStyle: HostInfo['setStyle'] = none,
+    missing: HostInfo['missing'] = null,
+  ) =>
     hostItems(
-      { host: 'local', sys: null, style: s, missing: null, mcp: null, mcpOpen: false, hubArm: false },
+      { host: 'local', sys: null, style: s, missing, mcp: null, mcpOpen: false, hubArm: false },
       {
         call: d.call,
         run: d.run,
@@ -72,11 +76,16 @@ test("the host popup's writing style: askrubberduck by default, enter turns it t
   expect(d.calls).toEqual([['local', 'settings.setHost', { patch: { style: 'none' } }]])
   expect(set).toEqual([{ host: 'local', v: 'none' }])
   expect(by(rows(await style()), 'Writing style').left).toStartWith("Writing style: None · The agent's own style")
-  expect(
-    rows(await style())
-      .filter((x) => x.left.startsWith('log out '))
-      .map((x) => x.left),
-  ).toEqual(['log out claude', 'log out codex', 'log out opencode', 'log out GitHub'])
+  // Sign-in rows: before the status, log in each; then one row a tool, log out (the account beside it) or log in.
+  const auth = (xs: Item[]) => xs.filter((x) => /^log (in|out) /.test(x.left)).map((x) => [x.left, x.right])
+  expect(auth(rows(await style())).every(([l]) => l!.startsWith('log in '))).toBe(true)
+  const st = await d.mock.call('local', 'host.status', {})
+  expect(auth(rows(await style(), none, { host: 'local', tools: [], st }))).toEqual([
+    ['log out claude', 'me@example.com'],
+    ['log out codex', st.agents.codex!.detail],
+    ['log in opencode', ''],
+    ['log out GitHub', 'octocat'],
+  ])
 })
 
 test("the model menu cycles the chat's agent options in place: values, then back to the default", async () => {

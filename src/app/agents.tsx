@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Installable } from '../client/install.ts'
 import type { Slot } from '../client/models.ts'
-import { canLogout, loginCmd, loginName, logoutCmd, type LoginKind } from '../client/native.ts'
+import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
 import { getVersion, loadUpdates, msg, state, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
@@ -185,13 +185,15 @@ export function UpdateButton({
   host,
   x,
   install,
+  short,
 }: {
   tool: Installable
   host: string
   x: ToolStatus | null | undefined
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  short?: boolean // the version alone after the arrow
 }) {
-  useSyncExternalStore(subscribe, getVersion)
+  useSyncExternalStore(subscribe, getVersion, getVersion)
   const version = state.updates.get(host)?.latest[tool]
   return version && x ? (
     <button
@@ -203,7 +205,7 @@ export function UpdateButton({
         name="arrowUp"
         size={12}
       />{' '}
-      {t('install.update', { version })}
+      {short ? version : t('install.update', { version })}
     </button>
   ) : null
 }
@@ -570,20 +572,33 @@ function HostRow({ id, h, st, err, recheck, login, logout, install }: HostRowPro
     : !tool
       ? t('agents.notInstalled', { agent: id })
       : t(`agents.status.${auth?.auth ?? 'unknown'}` as MsgKey)
-  const detail = tool && (id === 'gh' || auth?.auth !== 'ok') ? auth?.detail : ''
+  // One line: signed in, the account (all the CLI's rows in the tooltip); else the state, the CLI's hint in the tooltip.
+  const info = new Map(auth?.info)
+  const account = st && tool && auth?.auth === 'ok' ? (info.get('email') ?? info.get('account') ?? auth.detail) : status
+  const tip =
+    auth?.auth === 'ok'
+      ? auth.info
+          ?.filter(([k]) => k !== 'version')
+          .map(([k, v]) => `${t(`agents.info.${k}` as MsgKey)}: ${v}`)
+          .join('\n')
+      : auth?.detail
   const run = (
-    // the bare command; its path in the tooltip
+    // the command in the tooltip
     <button
       title={t('settings.hosts.loginTip', { host: h.name, command: loginCmd(id, tool?.path).join(' ') })}
       onClick={() => login()}
     >
-      <Icon
-        name="play"
-        size={10}
-      />{' '}
-      {id === 'gh' ? t('menu.login', { agent: 'GitHub' }) : t('agents.run', { command: loginCmd(id).join(' ') })}
+      {t('agents.login')}
     </button>
   )
+  const more = [
+    id !== 'gh' && AGENT_TRAITS[id].deviceLogin && h.name !== 'local' // a remote one can log in with a device code too
+      ? { label: t('menu.loginDevice'), hint: loginCmd(id, undefined, true).join(' '), act: () => login(true) }
+      : null,
+    auth?.auth === 'ok' && canLogout(id)
+      ? { label: t('agents.logout'), hint: logoutCmd(id, tool?.path).join(' '), danger: true, act: logout }
+      : null,
+  ].filter((x) => x !== null)
   return (
     <tr
       className={h.connected ? undefined : 'off'}
@@ -598,19 +613,7 @@ function HostRow({ id, h, st, err, recheck, login, logout, install }: HostRowPro
       >
         {shortVersion(tool?.version)}
       </td>
-      <td>
-        {status}
-        {detail && <small className="dim"> {detail}</small>}
-      </td>
-      <td>
-        {auth?.info
-          ?.filter(([k]) => k !== 'version')
-          .map(([k, v]) => (
-            <div key={k}>
-              <span className="dim">{t(`agents.info.${k}` as MsgKey)}:</span> {v}
-            </div>
-          ))}
-      </td>
+      <td title={tip || undefined}>{account}</td>
       <td>
         {h.connected && (
           <div className="row-actions">
@@ -624,18 +627,12 @@ function HostRow({ id, h, st, err, recheck, login, logout, install }: HostRowPro
                 />
               ) : (
                 <>
-                  {id !== 'gh' && AGENT_TRAITS[id].deviceLogin && h.name !== 'local' ? ( // a remote one can log in with a device code too
+                  {more.length ? (
                     <span className="split">
                       {run}
                       <MenuButton
                         label={t('agents.loginMenu')}
-                        items={() => [
-                          {
-                            label: t('menu.loginDevice'),
-                            hint: loginCmd(id, undefined, true).join(' '),
-                            act: () => login(true),
-                          },
-                        ]}
+                        items={() => more}
                       >
                         <Icon
                           name="chevronDown"
@@ -646,22 +643,12 @@ function HostRow({ id, h, st, err, recheck, login, logout, install }: HostRowPro
                   ) : (
                     run
                   )}
-                  {auth?.auth === 'ok' && canLogout(id) && (
-                    <button
-                      title={t('settings.hosts.loginTip', {
-                        host: h.name,
-                        command: logoutCmd(id, tool?.path).join(' '),
-                      })}
-                      onClick={logout}
-                    >
-                      {t('menu.logout', { agent: loginName(id) })}
-                    </button>
-                  )}
                   <UpdateButton
                     tool={id}
                     host={h.name}
                     x={tool}
                     install={install}
+                    short
                   />
                 </>
               ))}
@@ -704,7 +691,6 @@ export function HostsTable({
           <tr>
             <th>{t('agents.col.host')}</th>
             <th>{t('agents.info.version')}</th>
-            <th>{t('agents.signin')}</th>
             <th>{t('agents.info.account')}</th>
             <th />
           </tr>

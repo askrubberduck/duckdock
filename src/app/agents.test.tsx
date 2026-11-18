@@ -86,31 +86,49 @@ test('TypeSafe tab: a failed typesafe.models keeps the text field and shows the 
 })
 
 // An agent's hosts table: one row per host, connected or not, from the page's statuses. A host missing claude offers
-// Install and Refresh, its account as "Label: value"; a failed status shows its error; an offline row has no actions.
+// Install and Refresh; a signed-in one shows its email, the CLI's rows in the tooltip, and Log out only in its menu; a
+// failed status shows its error; an offline row has no actions.
 test('hosts table: a row per host; Install where missing, the error where failed, no actions offline', () => {
   const hosts = [
     { name: 'local', connected: true },
     { name: 'box1', connected: false },
     { name: 'box2', connected: true },
+    { name: 'box3', connected: true },
   ] as never[]
-  const st = { tools: {}, agents: { claude: { auth: 'missing', info: [['email', 'a@b.c']] } }, gh: {} } as never
+  const st = { tools: {}, agents: { claude: { auth: 'missing' } }, gh: {} } as never
+  const ok = {
+    tools: { claude: { version: '2.1.0' } },
+    agents: {
+      claude: {
+        auth: 'ok',
+        detail: 'claude.ai (max)',
+        info: [
+          ['provider', 'firstParty'],
+          ['email', 'a@b.c'],
+        ],
+      },
+    },
+    gh: {},
+  } as never
   const out = html(
     <HostsTable
       id="claude"
       hosts={hosts}
-      sts={{ local: { st, err: '' }, box2: { st: null, err: 'ssh: timeout' } }}
+      sts={{ local: { st, err: '' }, box2: { st: null, err: 'ssh: timeout' }, box3: { st: ok, err: '' } }}
       recheck={() => {}}
       login={() => {}}
       logout={() => {}}
       install={() => {}}
     />,
   )
-  const rows = [...out.matchAll(/<tr[^>]*data-host="([^"]+)"[^>]*>(.*?)<\/tr>/g)].map((m) => [m[1], m[2]!])
-  expect(rows.map(([n]) => n)).toEqual(['local', 'box1', 'box2'])
-  const [local, box1, box2] = rows.map(([, r]) => r!)
+  const rows = [...out.matchAll(/<tr[^>]*data-host="([^"]+)"[^>]*>(.*?)<\/tr>/gs)].map((m) => [m[1], m[2]!])
+  expect(rows.map(([n]) => n)).toEqual(['local', 'box1', 'box2', 'box3'])
+  const [local, box1, box2, box3] = rows.map(([, r]) => r!)
   expect(local).toContain(t('install.button'))
   expect(local).toContain(t('common.refresh'))
-  expect(local).toContain(`${t('agents.info.email')}:</span> a@b.c`)
+  expect(box3).toContain(`>a@b.c</td>`)
+  expect(box3).toContain(`${t('agents.info.provider')}: firstParty`)
+  expect(box3).not.toContain(t('agents.logout'))
   expect(out).toContain('<tr class="off" data-host="box1">')
   expect(box1).not.toContain('<button')
   expect(box1).toContain(t('agents.offline', { host: 'box1' }))

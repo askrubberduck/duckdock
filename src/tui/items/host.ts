@@ -1,6 +1,6 @@
 import { membersOf } from '../../client/hub.ts'
 import { type Installable } from '../../client/install.ts'
-import { canLogout, LOGINS, loginName } from '../../client/native.ts'
+import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { dockHub, hubOf, notify, state } from '../../client/store.ts'
 import { systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
@@ -105,6 +105,36 @@ function mcpItems(
   ]
 }
 
+// The host popup's sign-in rows, one per tool its status found: signed in, log out (red, the account beside it); else
+// log in (codex by device code too, remote). Before the status: log in each; a missing tool has its install row.
+function authItems(
+  { host, missing }: { host: string } & Pick<HostInfo, 'missing'>,
+  { run, login, logout }: { run: Run } & Pick<Away, 'login' | 'logout'>,
+): Item[] {
+  const st = missing?.host === host ? missing.st : null
+  return LOGINS.flatMap((kind): Item[] => {
+    if (st && !st.tools[kind]) return []
+    const a = loginAuth(st, kind)
+    if (a?.auth === 'ok' && canLogout(kind)) {
+      const info = new Map(a.info)
+      return [
+        {
+          left: t('tui.logoutRow', { agent: loginName(kind) }),
+          right: info.get('email') ?? info.get('account') ?? a.detail,
+          fg: C.err,
+          run: () => run(logout(host, kind)),
+        },
+      ]
+    }
+    if (a?.auth === 'ok') return []
+    return [
+      { left: t('tui.loginRow', { agent: loginName(kind) }), right: '', run: () => run(login(host, kind)) },
+      ...(kind === 'codex' && host !== 'local'
+        ? [{ left: t('tui.deviceRow'), right: '', run: () => run(login(host, 'codex', true)) }]
+        : []),
+    ]
+  })
+}
 // The host popup's rows: log in each agent and GitHub (codex by device code too, remote), install what is missing, update what is old,
 // its hub and MCP servers, its factory settings (the factory's lab on), then the machine's facts.
 export function hostItems(
@@ -148,17 +178,7 @@ export function hostItems(
   const pad = Math.max(...facts.map(([k]) => width(k)))
   return [
     ...verItems({ host }),
-    ...LOGINS.map((kind) => ({
-      left: t('tui.loginRow', { agent: loginName(kind) }),
-      right: '',
-      run: () => run(login(host, kind)),
-    })),
-    ...(host !== 'local' ? [{ left: t('tui.deviceRow'), right: '', run: () => run(login(host, 'codex', true)) }] : []),
-    ...LOGINS.filter(canLogout).map((kind) => ({
-      left: t('tui.logoutRow', { agent: loginName(kind) }),
-      right: '',
-      run: () => run(logout(host, kind)),
-    })),
+    ...authItems({ host, missing }, { run, login, logout }),
     ...(style?.host === host
       ? [
           {
