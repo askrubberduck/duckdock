@@ -64,6 +64,8 @@ import {
   zoneOf,
   type FactoryConfig,
   type Kinds,
+  mergeBlockers,
+  serialHolds,
 } from './factory-policy.ts'
 import type { Out, WatchEvalRow } from './factory-store.ts'
 
@@ -1027,4 +1029,24 @@ test('stillProbed: only the entry as it was probed', () => {
   expect(stillProbed(out({ until: 1 }), 1)).toBe(true)
   expect(stillProbed(null, 1)).toBe(false) // resumed meanwhile
   expect(stillProbed(out({ until: NOW + 5 * MIN }), 1)).toBe(false) // out again meanwhile
+})
+
+test('mergeBlockers: an open blocker on the line or in the tracker holds the merge; a merged or done one does not', () => {
+  const rows = new Map([
+    ['A-1', { state: 'pr' as const, done: 'commits' }],
+    ['A-2', { state: 'merged' as const, done: 'commits' }],
+  ])
+  const links = [
+    { key: 'B-1', category: 'todo' as const, state: 'Todo' },
+    { key: 'B-2', category: 'done' as const, state: 'Done' },
+  ]
+  expect(mergeBlockers(['A-1', 'A-2', 'B-1', 'B-2'], rows, links)).toEqual(['A-1 (pr)', 'B-1 (Todo)'])
+  expect(mergeBlockers([], rows, links)).toEqual([])
+})
+
+test('serialHolds: only a code item, only with serial on, only while a PR is open', () => {
+  expect(serialHolds(true, false, 1)).toBe(true)
+  expect(serialHolds(true, false, 0)).toBe(false)
+  expect(serialHolds(true, true, 1)).toBe(false)
+  expect(serialHolds(undefined, false, 1)).toBe(false)
 })

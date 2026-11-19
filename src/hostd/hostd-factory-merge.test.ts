@@ -179,3 +179,23 @@ test("a protected path: merged only with the human's accept on that sha (M5), wh
   await c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })
   await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
 }, 30_000)
+
+test("a started item's open blocker holds its merge; once the blocker's ticket is done, it merges", async () => {
+  const { view, waits, merges, tk } = await atPr({})
+  tk.put('ENG-1', 'x', { blockedBy: ['ENG-9'] })
+  view()
+  await waits('ENG-9 (Todo)')
+  expect(merges()).toEqual([])
+  tk.put('ENG-1', 'x', { blockedBy: [{ key: 'ENG-9', category: 'done', state: 'Done' }] })
+  await until(() => (merges().length === 2 ? true : null), 10_000, 'the merge')
+}, 30_000)
+
+test('serial: a code item starts only once its project has no PR open', async () => {
+  const { c, p, db, reach, item } = await atPr({ serial: true })
+  await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
+  await reach('ENG-2', 'queued')
+  await Bun.sleep(1500) // several ticks
+  expect((await item('ENG-2')).state).toBe('queued')
+  db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-1'")
+  await reach('ENG-2', 'pr')
+}, 30_000)

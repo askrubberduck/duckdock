@@ -30,6 +30,7 @@ import { COMMENT_MAX, FP } from './factory-gate.ts'
 import { tableOf } from './factory-line.ts'
 import {
   blockerWhy,
+  mergeBlockers,
   descOf,
   seatsOf,
   fastLines,
@@ -594,13 +595,18 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (hit) return because('M5unlisted', { sha: at })
       if (m.signoff === 'always') return because('M6', { sha: at })
     }
+    let links: Ticket[] = []
     if (!FP.test(r.key)) {
       // an FP-<n> has no ticket: its run's text is all there is
       const t = await ticketOf(r.project, r.key).catch((e) => `${(e as Error)?.message ?? e}`)
       if (!t || typeof t === 'string') return because('M7', { text: t ?? "not in the repo's mapped tracker here" })
       if (specOf(kindOfBody(t.body), acceptanceOf(t.body)) !== r.spec) return because('M7changed', {})
       if (t.ticket.category === 'canceled') return because('M8', {})
+      links = t.blockedBy ?? []
     }
+    const keys = [...new Set([...keysOf(r.blocked_by), ...links.map((x) => x.key.toUpperCase())])]
+    const held = mergeBlockers(keys, new Map(keys.map((k) => [k, get(r.project, k)])), links)
+    if (held.length) return because('blockers', { keys: held.join(', ') })
     if (v.mergeable !== 'MERGEABLE') return because('M9', { state: String(v.mergeable ?? 'unknown').toLowerCase() })
     return null
   }

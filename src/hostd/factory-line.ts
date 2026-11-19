@@ -61,6 +61,7 @@ import {
   probed,
   stillProbed,
   isDoc,
+  serialHolds,
   type Act,
   type FactoryConfig,
 } from './factory-policy.ts'
@@ -1159,6 +1160,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
   // A blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place. One
   // whose builder's provider is (maybe) out holds none either: busy would count it; nor one of a halted project.
+  const inPr = (p: ProjectId) => store.inPr().filter((x) => x.project === p).length
   const canStart =
     (outs = store.providersOut().length) =>
     (r: ItemRow) => {
@@ -1168,6 +1170,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         && !halted(r.project)
         && !(r.wait_until! > Date.now())
         && !!c
+        && !serialHolds(c.merge?.serial, isDoc(r), inPr(r.project))
         && !(outs && outNow(builderAgentOf(r, c).agent, r.project))
       )
     }

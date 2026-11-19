@@ -614,6 +614,22 @@ export const blockerWhy = (
   return isDoc(b) ? null : 'landed'
 }
 
+// A pr item's blockers (keys: its run's and its ticket's now; rows: the line's item of each; links: its ticket's
+// blocked-by) that hold its merge: each "key (what it waits for)"; a code blocker holds it till merged, one off the
+// line till its ticket is done. [] : none holds it.
+export const mergeBlockers = (
+  keys: string[],
+  rows: Map<string, Pick<ItemRow, 'state' | 'done'> | null | undefined>,
+  links: Pick<Ticket, 'key' | 'category' | 'state'>[],
+) =>
+  keys.flatMap((k) => {
+    const l = links.find((x) => x.key.toUpperCase() === k)
+    const w = blockerWhy(k, rows.get(k), l ? (blockerCleared(l) ? null : l.state || l.category) : null)
+    return w && typeof w === 'object' ? [`${k} (${'wait' in w ? w.wait : w.dead.code})`] : []
+  })
+// [factory.merge] serial: a code item starts only while its project has no item in pr (inPr: its count).
+export const serialHolds = (serial: boolean | undefined, doc: boolean, inPr: number) => !!serial && !doc && inPr > 0
+
 // role:<name> or role+report:<name>: the role; else (the human) null.
 export const roleAcceptor = (a: string | null | undefined) => {
   const m = /^role(\+report)?:(.+)$/.exec(a ?? '')
