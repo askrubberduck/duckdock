@@ -601,6 +601,7 @@ export interface Project {
   layout: ProjectLayout // hostd's layoutOf of the gated layers' layout, as views; a change is sent as a project notification
   views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
   boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
+  rank?: number // its place among the host's projects as the human dragged them (project.order); absent: after those, by creation
 }
 // How the project file is gated. ask (default): applies once the user approved this exact content
 // (settings.trust). trusted: applies as is, edits included; a file that fails validation blocks
@@ -2009,6 +2010,8 @@ export interface Methods {
   'project.setTrust': [ParamsOf['project.setTrust'], Project]
   // The display name only (default: the folder name); the path stays.
   'project.rename': [ParamsOf['project.rename'], Project]
+  // The host's projects in the order the human dragged them: ids get their index as rank, the rest lose theirs.
+  'project.order': [ParamsOf['project.order'], {}]
   // worktree: needs a git project; branch defaults to <branchPrefix setting><name>, name to a duck species
   // free in the project (no workspace, branch here or on origin, or worktree dir has it; then <duck>-2…), which also
   // names the dir. Copies the project's `files` (gitignored only; at most 1000 files / 100 MB) into

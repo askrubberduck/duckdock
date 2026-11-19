@@ -987,6 +987,7 @@ export async function startServer(
     'fs.list': listDirs,
     'project.remove': sessions.projectRemove,
     'project.rename': sessions.projectRename,
+    'project.order': sessions.projectOrder,
     'project.setTrust': (p: Params<'project.setTrust'>) => trusted(p.project, settings.setTrust(p)),
     'project.branches': sessions.projectBranches,
     'workspace.create': sessions.workspaceCreate,

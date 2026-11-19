@@ -4,6 +4,7 @@ import type { Op } from '../../client/journal.ts'
 import {
   chatRows,
   groupLayout,
+  groups,
   groupWss,
   liveKey,
   needsYou,
@@ -17,7 +18,7 @@ import type { HostState } from '../../client/types.ts'
 import { workCards } from '../../client/work.ts'
 import type { Project, Session, Workspace } from '../../protocol.ts'
 import type { Overlay } from '../modals.tsx'
-import { navGroups, prefs, setPrefs } from '../prefs.ts'
+import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
 // The sidebar as App lays it out: the current host's groups, pins and user groups, Needs you and other hosts'
 // waiting chats, the workspaces (a chats-layout project's chats) in ⌘1…9 order, and a workspace row's hover card.
@@ -45,7 +46,7 @@ export function useSidebar({
   curHost: string
 }) {
   const here = wsRow && project ? { h: wsRow.host, p: project } : bare // the project ⌘⇧N adds to
-  const side = navGroups(state.hosts, curHost),
+  const side = groups(state.hosts, curHost),
     needs = needsYou(state.hosts, curHost)
   const working = overlay?.k === 'work',
     workN = workCards(state.hosts, state.prs, state.tickets).filter((c) => c.column === 'needs').length

@@ -393,8 +393,8 @@ export function Sidebar({
       setOver(null)
     },
   })
-  // A project's header dragged onto another project: dropped before it, or after it past its middle. Keys of projects
-  // not listed here (another host's) keep their saved order after these.
+  // A project's header dragged onto another project: dropped before it, or after it past its middle. Each host keeps the
+  // order of its projects (project.order); another host's projects keep theirs.
   const [dragP, setDragP] = useState<{ k: string; to?: string; after?: boolean } | null>(null)
   const dropProj = {
     onDragOver: (e: React.DragEvent) => {
@@ -410,7 +410,9 @@ export function Sidebar({
       if (!dragP?.to || dragP.to === dragP.k) return
       const ks = side.map((g) => g.key).filter((k) => k !== dragP.k)
       ks.splice(ks.indexOf(dragP.to) + (dragP.after ? 1 : 0), 0, dragP.k)
-      setPrefs({ projOrder: [...ks, ...(prefs().projOrder ?? []).filter((k) => !ks.includes(k))] })
+      const on = ks.flatMap((k) => side.find((g) => g.key === k)!.on).filter((x) => x.h.connected)
+      for (const host of new Set(on.map((x) => x.h.name)))
+        void run(call(host, 'project.order', { ids: on.filter((x) => x.h.name === host).map((x) => x.p.id) }))
     },
   }
   // A workspace named as its project (the folder workspace) goes by its branch, in mono: no "app / app".

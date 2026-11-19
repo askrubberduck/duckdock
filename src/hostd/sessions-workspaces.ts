@@ -796,6 +796,12 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       broadcast('project', v)
       return v
     },
+    projectOrder(p: Params<'project.order'>) {
+      for (const id of p.ids) mustProject(id)
+      db.setProjectRanks(p.ids)
+      for (const row of db.projects()) broadcast('project', settings.view(row))
+      return {}
+    },
     projectRemove(p: Params<'project.remove'>) {
       return once(removingProjects, p.id, async () => {
         const proj = mustProject(p.id)

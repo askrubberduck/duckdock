@@ -1,8 +1,6 @@
 // The app's preferences (localStorage), read once and cached; the language and theme follow them. And last.ts's store.
 import type { LastStore } from '../client/last.ts'
-import { groups, hostProjects, inProjOrder } from '../client/sidebar.ts'
 import { changed } from '../client/store.ts'
-import type { HostState } from '../client/types.ts'
 import { langOf, setLang } from '../i18n/index.ts'
 
 export interface Prefs {
@@ -27,7 +25,6 @@ export interface Prefs {
   bypassNoted?: boolean // the first chat's "runs in bypass" line was shown (main.tsx)
   dockHeight?: number // px, dragged
   dockMin?: boolean // the dock under the panel folded down to its tab row (dock.tsx)
-  projOrder?: string[] // the sidebar's projects (sidebar.ts Group keys) as dragged; new projects go last
   projOpen?: Record<string, boolean> // a sidebar project (Group key) opened or folded by the human; absent: open unless quiet
   archOpen?: boolean // the sidebar's Archived section, unfolded
   diffStyle?: 'unified' | 'split' // All changes (diff.tsx); absent: unified
@@ -81,12 +78,6 @@ export function prefs(): Prefs {
   if ((saved as { dockOpen?: boolean }).dockOpen === false) saved.dockMin ??= true // before 0.2.69 the dock hid apart: it stays out of the way, folded
   return apply((cached = { ...DEFAULTS, ...saved, notify: { ...DEFAULTS.notify, ...saved.notify } }))
 }
-
-// A host's projects in the nav and search as the sidebar orders them.
-export const navProjects = (h: HostState) => hostProjects(h, prefs().projOrder)
-// The project groups across hosts (only: just that host's) in the order they were dragged into.
-export const navGroups = (hosts: HostState[], only?: string | null) =>
-  inProjOrder(groups(hosts, only), (g) => g.key, prefs().projOrder)
 
 export function setPrefs(p: Partial<Prefs>) {
   cached = { ...prefs(), ...p }

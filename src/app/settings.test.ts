@@ -3,11 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { patchAt } from '../client/factory-keys.ts'
-import { groups, inProjOrder } from '../client/sidebar.ts'
+import { groups, hostProjects } from '../client/sidebar.ts'
 import type { HostState } from '../client/types.ts'
 import { effective, merge } from '../hostd/settings.ts'
 import { asProjectId } from '../ids.ts'
-import { navProjects, setPrefs } from './prefs.ts'
 import { diffPatch, prune } from './settings-kit.tsx'
 
 test('diffPatch + prune: the patch merges the old settings into the edited ones', () => {
@@ -57,27 +56,19 @@ test('every Settings section title is in sentence case, en and ru', async () => 
   for (const k of keys) for (const s of [en[k], ru[k]]) expect([k, s[0]]).toEqual([k, s[0]!.toUpperCase()])
 })
 
-test("the settings nav lists a host's projects in the sidebar's dragged order, the undragged after in host order", () => {
-  const p = (id: string, origin?: string) => ({ id, name: id, path: `/r/${id}`, git: !!origin, origin })
+test("the settings nav, the sidebar and the TUI list a host's projects by their dragged rank, the unranked after in host order", () => {
+  const p = (id: string, rank?: number, origin?: string) => ({
+    id,
+    name: id,
+    path: `/r/${id}`,
+    git: !!origin,
+    origin,
+    rank,
+  })
   const h = {
     name: 'box',
-    projects: [p('a'), p('b', 'git@github.com:x/b.git'), p('c'), p('d')],
+    projects: [p('a'), p('b', 1, 'git@github.com:x/b.git'), p('c', 0), p('d')],
   } as unknown as HostState
-  const [a, b, c, d] = groups([h]).map((g) => g.key)
-  setPrefs({ projOrder: [c!, 'gone', b!] })
-  expect(navProjects(h).map((x) => x.id)).toEqual([
-    asProjectId('c'),
-    asProjectId('b'),
-    asProjectId('a'),
-    asProjectId('d'),
-  ])
-  expect(inProjOrder(groups([h]), (g) => g.key, [c!, 'gone', b!]).map((g) => g.name)).toEqual(['c', 'b', 'a', 'd']) // main.tsx's sidebar
-  setPrefs({ projOrder: [d!, a!] })
-  expect(navProjects(h).map((x) => x.id)).toEqual([
-    asProjectId('d'),
-    asProjectId('a'),
-    asProjectId('b'),
-    asProjectId('c'),
-  ])
-  setPrefs({ projOrder: undefined })
+  expect(hostProjects(h).map((x) => x.id)).toEqual(['c', 'b', 'a', 'd'].map(asProjectId)) // settings, the TUI
+  expect(groups([h]).map((g) => g.name)).toEqual(['c', 'b', 'a', 'd']) // the sidebar, settings' repositories
 })

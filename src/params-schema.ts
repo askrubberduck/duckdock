@@ -295,6 +295,7 @@ export const PARAMS = {
   'project.branches': P({ ...project, fetch: bool.optional() }),
   'project.setTrust': P({ ...project, mode: oneOf(['trusted', 'ask', 'unsafe']) }),
   'project.rename': P({ ...id, name: name100 }),
+  'project.order': P({ ids: z.array(projectId, { error: 'an array' }).max(10_000) }),
   'workspace.create': P({
     ...rid,
     ...project,
