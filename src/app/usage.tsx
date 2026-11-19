@@ -3,10 +3,11 @@
 import { useEffect, useState } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
+import { usd } from '../client/look.ts'
 import { creditsText, resetText, usageNote, windowLabel } from '../client/models.ts'
 import { ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { locale, t, usd } from '../i18n/index.ts'
+import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
 import { Sec } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'

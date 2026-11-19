@@ -1,5 +1,5 @@
 import type { ChangedFile } from '../client/changes.ts'
-import { hostLook, prState, syncState, TRUST_LOOK } from '../client/look.ts'
+import { hostLook, prState, syncState, TRUST_LOOK, usd } from '../client/look.ts'
 import { prOf, stackOf } from '../client/prs.ts'
 import { archivedRows, hostProjects } from '../client/sidebar.ts'
 import {
@@ -22,7 +22,7 @@ import {
   type Key,
 } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
-import { t, tn, usd } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import {
   VERSION,
   type Project,

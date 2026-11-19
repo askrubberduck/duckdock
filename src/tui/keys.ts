@@ -1,10 +1,10 @@
-import { MARK_LOOK } from '../client/look.ts'
+import { MARK_LOOK, usd } from '../client/look.ts'
 import { windowLabel } from '../client/models.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { ctxLevel, ctxPct, MARKS, span, summary, windowLevel, type Mark } from '../client/store.ts'
 import { changeOf, toolLabel } from '../client/tools.ts'
-import { t, tn, usd, type MsgKey } from '../i18n/index.ts'
+import { t, tn, type MsgKey } from '../i18n/index.ts'
 import { VERSION, type ContextUsage, type TodoItem, type UsageWindow } from '../protocol.ts'
 
 // Two zones: the workspaces list on the left; the main view's tabs for the selected workspace on the right: its chats
@@ -465,17 +465,6 @@ export interface Seg {
   level: string
 } // level: "", "warn", "err", "plan", "accent" (or main.tsx's "shell")
 export const SEP = ' · '
-// A model id as the status line shows it: claude-opus-5-5 (maybe dated, maybe [1m]) -> opus 5.5, gpt-6.1-sol ->
-// sol 6.1, gpt-reserve -> reserve; other ids (codex-auto-review, opencode's provider/model, aliases) as they are.
-export const shortModel = (id: string) =>
-  id
-    .replace(
-      /^claude-([a-z]+)-(\d+(?:-\d{1,2})*?)(?:-\d{8})?(?:\[1m\])?$/,
-      (_, fam: string, v: string) => `${fam} ${v.replaceAll('-', '.')}`,
-    )
-    .replace(/^gpt-(?:(\d+(?:\.\d+)*)-)?([a-z]+)$/, (_, v: string | undefined, name: string) =>
-      v ? `${name} ${v}` : name,
-    )
 export const bar = (pct: number, n = 5) =>
   `▕${'█'.repeat(Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)).padEnd(n, '░')}▏`
 export function statusSegs(

@@ -14,6 +14,7 @@ export interface Prefs {
   theme: 'system' | 'light' | 'dark' // system: the OS scheme
   chatWidth: 'narrow' | 'medium' | 'full' // the chat column (Settings › Appearance)
   showCost: boolean // turn cost in chat and the Status panel (an API-equivalent estimate)
+  tips?: boolean // a tip under the working line; absent: on (look.ts tipsOn)
   recent: string[] // "host/workspaceId", last picked first (palette)
   host?: string // the host the sidebar shows (main.tsx); absent or no longer configured: local
   lastWs: Record<string, string> // host -> the workspace open there last (acts/workspace.ts switchHost)

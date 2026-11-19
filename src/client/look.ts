@@ -91,7 +91,7 @@ export const FROM_LOOK = {
 } as const
 // What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".
 export const spent = (turns: number, cost: number, short = false) =>
-  `${short ? t('count.turnsShort', { n: turns }) : tn('count.turns', turns)} · $${cost.toFixed(2)}`
+  `${short ? t('count.turnsShort', { n: turns }) : tn('count.turns', turns)} · ${usd(cost)}`
 
 // A PR as GitHub colours it: open green (red while its checks fail), draft grey, merged purple, closed red.
 export const prState = (p: PullRequest) => (p.state === 'open' && p.draft ? 'draft' : p.state)
@@ -201,14 +201,45 @@ export const providerOut = (p: ProviderOut) => ({
 export const PROBE = '┆'
 export const fullTime = (ts: number) => fmt({ dateStyle: 'full', timeStyle: 'medium' }, ts)
 
-// A finished turn's footer: how long it took (ms, when known), when it ended, the model, its cost, the files it changed.
-export function turnFoot(end: Extract<SessionEvent, { type: 'turn_end' }>, ms?: number) {
+// The working line's tip: on unless the human turned it off (tips: false; the app's prefs, the TUI's prefs.json).
+export const tipsOn = (tips: unknown) => tips !== false
+
+// Dollars as the app writes them: $2.32; a cost below a cent, <$0.01.
+export const usd = (x: number) => (x > 0 && x < 0.01 ? '<$0.01' : `$${x.toFixed(2)}`)
+// A model id short: claude-opus-5-5 (maybe dated, maybe [1m]) -> opus 5.5, gpt-6.1-sol -> sol 6.1, gpt-reserve ->
+// reserve; other ids (codex-auto-review, opencode's provider/model, aliases) as they are.
+export const shortModel = (id: string) =>
+  id
+    .replace(
+      /^claude-([a-z]+)-(\d+(?:-\d{1,2})*?)(?:-\d{8})?(?:\[1m\])?$/,
+      (_, fam: string, v: string) => `${fam} ${v.replaceAll('-', '.')}`,
+    )
+    .replace(/^gpt-(?:(\d+(?:\.\d+)*)-)?([a-z]+)$/, (_, v: string | undefined, name: string) =>
+      v ? `${name} ${v}` : name,
+    )
+
+// turnFoot's prev by a turn_end's seq: the latest earlier turn_end's model. A turn a stop cut has no turn_end and
+// counts for nothing.
+export function prevModels(es: readonly SessionEvent[]) {
+  const prev = new Map<number, string>()
+  let model: string | undefined
+  for (const e of es)
+    if (e.type === 'turn_end') {
+      if (model) prev.set(e.seq, model)
+      model = e.model ?? model
+    }
+  return prev
+}
+
+// A finished turn's footer: how long it took (ms, when known), when it ended, the model (short, only when its short name
+// differs from prev's, the latest earlier turn's: a [1m] or dated id of the same model is no change), its cost, the files it changed.
+export function turnFoot(end: Extract<SessionEvent, { type: 'turn_end' }>, ms?: number, prev?: string) {
   const stat = end.diffstat ?? []
   return {
     took: ms === undefined ? undefined : fmtDuration(ms),
     at: fmtTime(end.ts),
-    model: end.model,
-    cost: end.costUsd,
+    model: end.model && shortModel(end.model) !== (prev && shortModel(prev)) ? shortModel(end.model) : undefined,
+    cost: end.costUsd === undefined ? undefined : usd(end.costUsd),
     files: stat.length,
     add: stat.reduce((n, d) => n + d.added, 0),
     del: stat.reduce((n, d) => n + d.removed, 0),

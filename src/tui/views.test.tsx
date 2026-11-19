@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import { MouseButton, SyntaxStyle, rgbToHex } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
@@ -8,6 +11,7 @@ import { act, useMemo, useState } from 'react'
 import { recordedEdits } from '../adapters/recorded-edits.ts'
 import { useCleared } from '../client/cleared.ts'
 import { fmtTime, TRUST_LOOK } from '../client/look.ts'
+import { readTips } from '../client/prefs.ts'
 import { report, state } from '../client/store.ts'
 import { capDiff } from '../diff.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -22,7 +26,7 @@ import {
   type Workspace,
 } from '../protocol.ts'
 import { reveal, toggleRow, wsRows } from './panel.tsx'
-import { cardsBefore, Entry, Omitted, RemoteLine, tree, useLinkClick } from './transcript.tsx'
+import { cardsBefore, Entry, Omitted, RemoteLine, tree, useLinkClick, Working } from './transcript.tsx'
 import { C, Click } from './views.tsx'
 
 import tokensCss from '../app/ui/tokens.css' with { type: 'text' }
@@ -176,6 +180,56 @@ async function frame(es: AgentEvent[], open = false, width = 70, toggle?: (seq: 
     .join('\n')
   return { f, s }
 }
+
+test("a turn's footer (DD-169): the model short and only when it changes, the cost in cents", async () => {
+  const turn = (n: number, model: string, costUsd: number): AgentEvent[] => [
+    { type: 'turn_start', turn: n },
+    { type: 'turn_end', turn: n, model, costUsd },
+  ]
+  const { f, s } = await frame([
+    ...turn(1, 'claude-opus-5-5', 2.323),
+    ...turn(2, 'claude-opus-5-5', 0.004),
+    ...turn(3, 'claude-sonnet-4-5', 0.44),
+  ])
+  s.renderer.destroy()
+  expect(f.split('\n')).toEqual([
+    `── turn 1 done · 1s · ${fmtTime(2000)} · opus 5.5 · $2.32`,
+    `── turn 2 done · 1s · ${fmtTime(4000)} · <$0.01`,
+    `── turn 3 done · 1s · ${fmtTime(6000)} · sonnet 4.5 · $0.44`,
+  ])
+})
+
+test('the working line (DD-169): a tip under it unless the prefs file says "tips": false', async () => {
+  const line = async (tips: boolean) => {
+    const w = await testRender(
+      <Working
+        from={Date.now()}
+        turn={1}
+        width={60}
+        tips={tips}
+      />,
+      { width: 60, height: 5 },
+    )
+    await act(async () => {
+      await w.renderOnce()
+    })
+    const f = w.captureCharFrame()
+    w.renderer.destroy()
+    return f
+  }
+  expect(await line(true)).toContain(`⎿  ${t('work.tip')}: `)
+  const off = await line(false)
+  expect(off).toContain('…')
+  expect(off).not.toContain('⎿')
+  const dir = mkdtempSync(join(tmpdir(), 'dd-tips-')),
+    file = join(dir, 'prefs.json')
+  expect(readTips(file)).toBe(true) // no file
+  writeFileSync(file, '{"bell": false}')
+  expect(readTips(file)).toBe(true)
+  writeFileSync(file, '{"tips": false}')
+  expect(readTips(file)).toBe(false)
+  rmSync(dir, { recursive: true })
+})
 
 test("a change of several files: each file's diff under its own path:line, open and closed; the row names each", async () => {
   const es: AgentEvent[] = [

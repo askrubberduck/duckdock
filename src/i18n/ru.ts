@@ -565,6 +565,8 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.app.profileShared': 'Общий',
   'settings.app.showCost': 'Показывать стоимость хода в чате и на панели статуса',
   'settings.app.showCostHint': 'Оценка по ценам API от агента; при подписке это не то, что вы платите',
+  'settings.app.tips': 'Показывать совет под строкой работы',
+  'settings.app.tipsHint': 'В TUI их выключает "tips": false в prefs.json',
   'settings.app.terminal': 'Терминал',
   'settings.app.fontSize': 'размер шрифта',
   'settings.app.fontFamily': 'шрифт',

@@ -346,7 +346,8 @@ export function standing(
   return { text: [text, ...waits(i)].join(' · '), tone: '' }
 }
 
-export const usdOf = (n: number) => `$${+n.toFixed(2)}`
+// Dollars to the cent, trailing zeros cut ($14, $5.5): a cap and what spends against it, not a turn's cost (look.ts usd).
+export const trimDollars = (n: number) => `$${+n.toFixed(2)}`
 // Its epic as the row names it: key and title.
 export const epicOf = (i: FactoryItem) => [i.parent, i.parentTitle].filter(Boolean).join(' ')
 // Why it runs: its key, its epic, the project's goal; no epic, "no initiative" in its place.

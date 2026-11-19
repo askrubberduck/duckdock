@@ -35,7 +35,7 @@ import {
   reviewLine,
   stagesOf,
   standing,
-  usdOf,
+  trimDollars,
   whyLine,
 } from './lane.ts'
 import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role, VIEW_LOOK, WAIT_GLYPH } from './look.ts'
@@ -146,8 +146,8 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
                   attempts: i.attempts,
                   turns: i.turns,
                   maxTurns: i.limits.maxTurns,
-                  usd: usdOf(i.costUsd),
-                  max: usdOf(i.limits.maxUsd),
+                  usd: trimDollars(i.costUsd),
+                  max: trimDollars(i.limits.maxUsd),
                 }),
                 ...(i.agent && { agent: i.agent }),
               },
@@ -287,8 +287,8 @@ export function inspectHead(
         attempts: i.attempts,
         turns: i.turns,
         maxTurns: i.limits.maxTurns,
-        usd: usdOf(i.costUsd),
-        max: usdOf(i.limits.maxUsd),
+        usd: trimDollars(i.costUsd),
+        max: trimDollars(i.limits.maxUsd),
       }),
     },
     {

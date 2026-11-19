@@ -2,6 +2,7 @@
 // Settings › the app's own pages: General, Appearance, Notifications (with this device's push), Editor.
 import { useEffect, useState } from 'react'
 
+import { tipsOn } from '../client/look.ts'
 import { msg, notify, notifyError } from '../client/store.ts'
 import { locale, t } from '../i18n/index.ts'
 import { links } from './markdown.tsx'
@@ -105,6 +106,18 @@ export function GeneralPage({
           aria-label={t('settings.app.showCost')}
           checked={p.showCost}
           onChange={(e) => setPrefs({ showCost: e.target.checked })}
+        />
+      </Row>
+      <Row
+        id="tips"
+        title={t('settings.app.tips')}
+        desc={t('settings.app.tipsHint')}
+      >
+        <Switch
+          name="tips"
+          aria-label={t('settings.app.tips')}
+          checked={tipsOn(p.tips)}
+          onChange={(e) => setPrefs({ tips: e.target.checked })}
         />
       </Row>
       <Sec
