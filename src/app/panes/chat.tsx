@@ -2,7 +2,7 @@
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
 import { type JSX, Suspense, lazy, type Dispatch, type SetStateAction, type ReactNode } from 'react'
 
-import { kindLine } from '../../client/kind-line.ts'
+import { kindLine, type KindLine } from '../../client/kind-line.ts'
 import { openTodos } from '../../client/steps.ts'
 import { wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
@@ -192,22 +192,36 @@ export const chatBanners = (
     {view === 'chat'
       && !composing
       && cur
-      && ((line) =>
-        line && (
-          <KindPin
-            line={line}
-            open={(id) => chatLink(id).open?.()}
-          />
-        ))(kindLine(cur.session, cur.host.sessions, lane?.item))}
-    {view === 'chat' && !composing && cur && lane && (
-      <LanePin
-        pin={lane.pin}
-        mine={lane.mine}
-        open={() => (showPanel('ticket'), phone && setPane('side'))}
-      />
-    )}
+      && pins(
+        kindLine(cur.session, cur.host.sessions, lane),
+        lane,
+        chatLink,
+        () => (showPanel('ticket'), phone && setPane('side')),
+      )}
   </>
 )
+// A line chat's kind line in its pin's place; a human chat's checkers above its ticket's pin. ticket: the Ticket tab.
+function pins(line: KindLine | null, lane: Lane | null, chatLink: ChatActs['chatLink'], ticket: () => void) {
+  return (
+    <>
+      {line && (
+        <KindPin
+          line={line}
+          open={(id) => chatLink(id).open?.()}
+          mine={!!lane?.mine}
+          ticket={ticket}
+        />
+      )}
+      {lane && !line?.glyph && (
+        <LanePin
+          pin={lane.pin}
+          mine={lane.mine}
+          open={ticket}
+        />
+      )}
+    </>
+  )
+}
 
 export const chatBody = (
   {

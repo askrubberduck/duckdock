@@ -91,7 +91,7 @@ export function transcriptView(m: TranscriptViewModel) {
   const handoffFrom = cur?.session.handoffFrom, // this chat continues that one (session.handoff)
     from = handoffFrom && !planMirror(evs ?? [], handoffFrom) ? handoffFrom : undefined // a plan's: its mirror block links it
   const src = from ? chatNear(cur!.session.id, from) : undefined
-  const line = cur && kindLine(cur.session, cur.host.sessions, lane?.item)
+  const line = cur && kindLine(cur.session, cur.host.sessions, lane)
   const effort = [cur?.session.effort, cur?.session.fast && t('models.fast')].filter(Boolean).join(' · ')
   const lineCall = cur?.session.asking && evs && lineCallOf(evs) // its open factory_ask
   // no chat title: the open tab shows it; model, limits, cost and age are on the status line
@@ -249,7 +249,7 @@ export function transcriptView(m: TranscriptViewModel) {
             />
           </box>
         )}
-        {lane && (
+        {lane && !line?.glyph && (
           <PinLine
             lane={lane}
             width={mainW - 4}

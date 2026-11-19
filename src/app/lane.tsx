@@ -9,6 +9,7 @@ import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import {
   alreadyOk,
   classTip,
+  type Need,
   type Pip,
   PIP_ROLE,
   reviewLine,
@@ -122,17 +123,31 @@ export const focusAnswer = () => {
   el?.focus()
 }
 
-// A chat's kind line (client/kind-line.ts) above its pin; open: a named chat's link.
-export function KindPin({ line, open }: { line: KindLine; open: (id: SessionId) => void }) {
-  const chat = (c: ChatRef) => (
-    <button
-      key={c.id}
-      className="link"
-      onClick={() => open(c.id)}
-    >
-      {c.name}
-    </button>
-  )
+// A line chat's kind line (client/kind-line.ts) in its pin's place, with the pin's needs-you; a human chat's checkers
+// above its pin. open: a named chat's link (a gone one plain text); mine, ticket: as LanePin's.
+export function KindPin({
+  line,
+  open,
+  mine,
+  ticket,
+}: {
+  line: KindLine
+  open: (id: SessionId) => void
+  mine: boolean
+  ticket: () => void
+}) {
+  const chat = (c: ChatRef) =>
+    c.gone ? (
+      <span key={c.id}>{c.name}</span>
+    ) : (
+      <button
+        key={c.id}
+        className="link"
+        onClick={() => open(c.id)}
+      >
+        {c.name}
+      </button>
+    )
   return (
     <div
       className="lane-pin kind-pin"
@@ -152,6 +167,13 @@ export function KindPin({ line, open }: { line: KindLine; open: (id: SessionId) 
       )}
       {line.state && <span className={`badge fac-state ${roleClass(line.state.role)}`}>{line.state.text}</span>}
       <span className="grow" />
+      {line.need && (
+        <PinNeed
+          need={line.need}
+          mine={mine}
+          open={ticket}
+        />
+      )}
       {!!line.by.length && (
         <span className="dim">
           {t('check.by')}{' '}
@@ -193,21 +215,29 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
       ))}
       <span className="grow" />
       {pin.need && (
-        <>
-          <span className="need">{t('lane.needs', { what: needText(pin.need) })}</span>
-          {pin.need.k !== 'watch' && pin.need.k !== 'busy' && (
-            <button
-              className="sm primary"
-              onClick={(e) => (e.stopPropagation(), mine ? focusAnswer() : (open(), setTimeout(focusAnswer)))}
-            >
-              {t('lane.answer')}
-            </button>
-          )}
-        </>
+        <PinNeed
+          need={pin.need}
+          mine={mine}
+          open={open}
+        />
       )}
     </div>
   )
 }
+// The pin's needs-you and its Answer: in this chat's feed (mine), else on the Ticket tab (open).
+const PinNeed = ({ need, mine, open }: { need: Need; mine: boolean; open: () => void }) => (
+  <>
+    <span className="need">{t('lane.needs', { what: needText(need) })}</span>
+    {need.k !== 'watch' && need.k !== 'busy' && (
+      <button
+        className="sm primary"
+        onClick={(e) => (e.stopPropagation(), mine ? focusAnswer() : (open(), setTimeout(focusAnswer)))}
+      >
+        {t('lane.answer')}
+      </button>
+    )}
+  </>
+)
 
 // A criterion's mark (look.ts CRITERION_LOOK); none yet: CRITERION_LOOK.none.
 const Mark = ({ pass }: { pass?: boolean }) => {

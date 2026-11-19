@@ -3,11 +3,12 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 
-import { kindLine } from '../client/kind-line.ts'
+import { kindLine, type KindLine } from '../client/kind-line.ts'
 import { kindChats } from '../client/lane-fixture.ts'
 import { needOf, roundLine } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
+import { chatLane } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import { because, type FactoryItem, type FactoryReview, type Session } from '../protocol.ts'
@@ -311,15 +312,18 @@ test('the round under way: one line, no time, how many reviewers passed', () => 
 // DD-173: a line chat's kind line, each chat it names a link that opens that chat; the human's chat no one checks: none.
 test("the kind line: a builder, a factory reviewer, a role and a review's reviewer, each chat named a link", () => {
   const k = kindChats(createMockClient().hosts()[0]!.sessions[0]!)
-  const line = (s: Session) => {
-    const l = kindLine(s, k.all, k.item)!
-    const text = html(
+  const pin = (l: KindLine) =>
+    html(
       <KindPin
         line={l}
         open={() => {}}
+        mine
+        ticket={() => {}}
       />,
-    ).replace(/<[^>]+>/g, '')
-    return { l, text }
+    )
+  const line = (s: Session, ss = k.all) => {
+    const l = kindLine(s, ss, chatLane(s, { items: [k.item], log: [] }, null))!
+    return { l, text: pin(l).replace(/<[^>]+>/g, '') }
   }
   expect(line(k.builder).text).toBe('⚙ builderDD-29· r2 · passed: 1 of 3◐ reviewingChecked by: reviewer 2, review r1')
   expect(line(k.builder).l.by.map((c) => c.id)).toEqual(['r2', 'c1'] as never)
@@ -331,13 +335,16 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
     'b1',
     'b1',
   ] as never)
-  expect(
-    html(
-      <KindPin
-        line={line(k.check).l}
-        open={() => {}}
-      />,
-    ),
-  ).toContain('<button class="link">DD-29 Flakes under load</button>')
+  expect(pin(line(k.check).l)).toContain('<button class="link">DD-29 Flakes under load</button>')
   expect(kindLine({ ...k.role, kind: 'chat' }, k.all)).toBeNull()
+  // in the pin's place: its needs-you and Answer ride on the line
+  const parked = { ...line(k.builder).l, need: { k: 'resolve', why: 'tests fail' } as const }
+  expect(pin(parked)).toMatch(/needs you: tests fail<\/span><button class="sm primary">Answer<\/button>/)
+  // an archived checker stays among them (its link opens it, as the sidebar's archive does)
+  expect(line(k.builder, [k.builder, { ...k.reviewer, archivedAt: 1 }]).text).toContain('Checked by: reviewer 2')
+  // the chat it checks gone: the title it knows, else "removed chat", as text
+  const gone = line(k.check, [k.check])
+  expect(gone.text).toBe('◇ review r1checks DD-29 Flakes under load')
+  expect(pin(gone.l)).toContain('<span>DD-29 Flakes under load</span>')
+  expect(line({ ...k.check, title: 'r1' }, []).text).toBe('◇ r1checks removed chat')
 })

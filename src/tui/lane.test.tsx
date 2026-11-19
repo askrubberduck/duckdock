@@ -2,10 +2,11 @@ import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 
-import { kindLine } from '../client/kind-line.ts'
+import { kindLine, type KindLine } from '../client/kind-line.ts'
 import { kindChats } from '../client/lane-fixture.ts'
 import { roundLine } from '../client/lane.ts'
 import { createMockClient } from '../client/mock.ts'
+import { chatLane } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
 import type { FactoryReview, Session } from '../protocol.ts'
 import { CardLine, KindRow } from './lane.tsx'
@@ -95,13 +96,13 @@ test('the round under way: one line, how many reviewers passed, no time', async 
 test("the kind line: a builder, a factory reviewer, a role and a review's reviewer; each chat named opens it", async () => {
   const k = kindChats(createMockClient().hosts()[0]!.sessions[0]!)
   const opened: string[] = []
-  const frame = async (s: Session) => {
+  const frame = async (s: Session, width = 110, o: Partial<KindLine> = {}) => {
     const r = await testRender(
       <KindRow
-        line={kindLine(s, k.all, k.item)!}
+        line={{ ...kindLine(s, k.all, chatLane(s, { items: [k.item], log: [] }, null))!, ...o }}
         open={(id) => opened.push(id)}
       />,
-      { width: 110, height: 1 },
+      { width, height: 1 },
     )
     await r.renderOnce()
     return r
@@ -112,6 +113,15 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
   )
   await b.mockMouse.click(107, 0) // review r1, at the right end
   b.renderer.destroy()
+  // narrow: the left is cut, the checkers stay whole and open; the pin's needs-you rides on the line (^a)
+  const n = await frame(k.builder, 50)
+  expect(n.captureCharFrame().trimEnd()).toEndWith('Checked by: reviewer 2, review r1')
+  await n.mockMouse.click(48, 0)
+  n.renderer.destroy()
+  const p = await frame(k.builder, 130, { need: { k: 'resolve', why: 'tests fail' } })
+  expect(p.captureCharFrame()).toContain('needs you: tests fail  ^a')
+  p.renderer.destroy()
+  expect(opened.splice(0)).toEqual(['c1', 'c1'])
   const lines: string[] = []
   for (const s of [k.reviewer, k.role, k.check]) {
     const r = await frame(s)
@@ -124,5 +134,5 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
     '⚙ role · architect question from DD-29 Flakes under load  awaits an answer',
     '◇ review r1 checks DD-29 Flakes under load',
   ])
-  expect(opened).toEqual(['c1', 'b1', 'b1', 'b1'])
+  expect(opened).toEqual(['b1', 'b1', 'b1'])
 })

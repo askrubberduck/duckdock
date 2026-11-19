@@ -1375,6 +1375,7 @@ export const en = {
   'kind.checks': 'checks',
   'kind.asks': 'question from',
   'kind.waits': 'awaits an answer',
+  'kind.removed': 'removed chat',
   'review.open': "open the reviewer's chat",
   'review.since': '{what} since r{n}',
   'review.posted': 'posted to PR',

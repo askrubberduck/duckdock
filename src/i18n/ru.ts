@@ -1382,6 +1382,7 @@ export const ru: Record<keyof typeof en, string> = {
   'kind.checks': 'проверяет',
   'kind.asks': 'вопрос от',
   'kind.waits': 'ждёт ответа',
+  'kind.removed': 'удалённый чат',
   'review.open': 'открыть чат ревьюера',
   'review.since': '{what} после r{n}',
   'review.posted': 'в PR',

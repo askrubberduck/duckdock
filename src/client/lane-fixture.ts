@@ -224,6 +224,6 @@ export function kindChats(base: Session) {
     role,
     check,
     all: [builder, reviewer, role, check],
-    item: item({ state: 'reviewing', session: b1, review: { round: 2, seat: 1, seats: 3 } }),
+    item: item({ state: 'reviewing', session: b1, review: { round: 2, seat: 1, seats: 3 }, asking: null }),
   }
 }

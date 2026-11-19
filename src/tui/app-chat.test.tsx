@@ -151,22 +151,25 @@ test('/review: the verdict card in the chat and on its header; a second round st
   await h.until('round 2', (s) => s.includes('fixed by 9a0e3b1') && s.includes('r2 4f1c2a2'))
 })
 
-// A ticket's chat (mock: f00e builds ENG-166, which asks the human): the pin as an inverted line with its needs-you;
-// ^a opens the answer, and once answered the pin no longer asks.
-test('the ticket pin in a chat; ^a answers its needs-you', async () => {
+// A builder's chat (mock: f00e builds ENG-166, which asks the human): its kind line in the pin's place, with the pin's
+// needs-you (DD-173); ^a opens the answer, and once answered the line no longer asks.
+test("a builder's kind line in its pin's place; ^a answers its needs-you", async () => {
   const h = await fresh()
   await h.keys('C-k')
   await h.type('Review the session cookie flags')
   await h.until('the chat in the palette', (s) => /›   demo › Fix the login redirect loop › Review the session/.test(s))
   await h.keys('Enter')
-  await h.until('the pin', (s) => /ENG-166 fix it\s+●!○○○○○○\s+needs you: a question to you {2}\^a/.test(s))
+  const s = await h.until('the kind line', (s) =>
+    /⚙ builder ENG-166\s+● working\s+needs you: a question to you {2}\^a/.test(s),
+  )
+  expect(s).not.toContain('●!○○○○○○') // no pin of its own
   await h.keys('C-a')
   await h.until('the answer field', (s) => s.includes('ENG-166: Should the export keep the v1 CSV columns'))
   await h.type('Drop legacy_id.')
   await h.keys('Enter')
   await h.until(
-    'the pin without needs-you',
-    (s) => /ENG-166 fix it\s+●◉○○○○○○/.test(s) && !s.includes('needs you: a question to you'),
+    'the line without needs-you',
+    (s) => /⚙ builder ENG-166\s+● working/.test(s) && !s.includes('needs you: a question to you'),
   )
 })
 
