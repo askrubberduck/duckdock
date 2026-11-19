@@ -61,6 +61,16 @@ const isVersion = (x: string) => VERSION.test(x) && x.length <= 100 // a release
 // git in dir where the exit code and stderr matter; tryGit where only stdout does.
 const gitRun = (dir: string, args: string[], env: Record<string, string>) =>
   runFile(['git', ...args], { cwd: dir, env, timeoutMs: 60_000 })
+// The PR's own change at sha, against its merge base with base, as git patch-id has it; null: unread or empty. Two
+// equal: one patch, as a base update that merged clean leaves it.
+async function patchOf(dir: string, base: string, sha: string, env: Record<string, string>) {
+  const mb = (await gitRun(dir, ['merge-base', base, sha], env)).stdout.trim()
+  if (!SHA.test(mb)) return null
+  const d = await gitRun(dir, ['diff', mb, sha], env)
+  if (d.code !== 0 || !d.stdout) return null
+  const p = await runFile(['git', 'patch-id', '--stable'], { cwd: dir, env, stdin: d.stdout, timeoutMs: 60_000 })
+  return (p.code === 0 && p.stdout.split(' ')[0]) || null
+}
 
 // After the review: the PR, its reviews and its ticket's status comment, the merge, held windows, escapes, and
 // the release cut.
@@ -220,16 +230,22 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (n) (log(r, r.state, r.state, `released in ${tag}`), status(r.project, r.key))
   }
   // An open PR whose head is no longer the reviewed commit (a push after review, a force-push): the worktree is moved
-  // to that head, and a new round reviews it (settle: a pass back to pr on the same PR, a fail to the builder). Moved
-  // only from a clean tree whose HEAD is the reviewed commit or behind the head: no local work is lost. Else, and
-  // unreviewed lines (no round to run again), it waits on M2 with why logged once a head.
-  async function rereview(r: ItemRow, head: string, fetched: Fetched) {
+  // to that head, and a new round reviews it (settle: a pass back to pr on the same PR, a fail to the builder); the same
+  // patch on a new base keeps its review instead (carried). Moved only from a clean tree whose HEAD is the reviewed
+  // commit or behind the head: no local work is lost. Else, and unreviewed lines on a new patch (no round to run
+  // again), it waits on M2 with why logged once a head.
+  async function rereview(r: ItemRow, head: string, fetched: Fetched, prBase?: string) {
     const w = db.workspace(r.workspace!),
       c = config(r.project),
       dir = db.project(r.project)?.path
-    if (!w?.dir || !dir || !c || isDoc(r) || !seatsOf(r, c, false)) return false
+    if (!w?.dir || !dir || !c || isDoc(r)) return false
     const h = settings.hostEnv(),
       env = gitEnv(h)
+    // The same patch on a new base (a base update merged clean): its review holds, reviewers or none.
+    const base = `origin/${prBase || r.base || w.baseBranch}`,
+      was = (await fetchOf(dir, fetched, env)).code === 0 && r.sha && (await patchOf(w.dir, base, r.sha, env)),
+      same = !!was && was === (await patchOf(w.dir, base, head, env))
+    if (!same && !seatsOf(r, c, false)) return false
     const k = `rereview\n${runKey(r)}\n${head}`,
       no = (why: string) => {
         if (!noted.has(k))
@@ -262,6 +278,12 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const now = must(r.project, r.key)
     if (cx.down || now.state !== 'pr' || now.run !== r.run || halted(r.project) || st.head?.sha !== head || st.dirty)
       return false
+    if (same && now.sha === r.sha) {
+      store.carryVerdicts(now, r.sha!, head)
+      set(now, { sha: head, ...(now.signed === r.sha && { signed: head }), merge_wait: null, merge_why: null })
+      log(now, 'pr', 'pr', whyText(because('carried', { sha: head.slice(0, 12) })))
+      return true
+    }
     move(now, 'reviewing', because('headMoved', { sha: head }), {
       ...mods().roundOf(now, c, st),
       merge_wait: null,
@@ -613,7 +635,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   }
   // Its rule's facts all met and it heads its project's queue (head): ready, then merged at its sha alone; GitHub's merge then comes in as any (prPoll). Not met:
   // its ticket says which fact it waits for. A gh failure: said so, tried again at the next poll.
-  async function mergeStep(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string, head?: string) {
+  async function mergeStep(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string, fetched: Fetched, head?: string) {
     const h = settings.hostEnv(),
       err = (e: unknown) => settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 300)
     // its args redacted: an error's or the tracker's text may hold a secret
@@ -627,6 +649,21 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       (w) => w && redacted(w),
       (e) => because('ghWait', { text: err(e) }),
     )
+    // The head alone moves its branch: a conflict goes to its builder, a clean one behind the base is updated (a
+    // merge commit; its new head is rereview's, which keeps the review on the same patch).
+    const base =
+        (typeof v.baseRefName === 'string' && v.baseRefName)
+        || r.base
+        || db.workspace(r.workspace!)?.baseBranch
+        || 'main',
+      mine = !head || head === r.key
+    if (mine && wait?.code === 'M9' && wait.args.state === 'conflicting') return conflict(r, base)
+    if (mine && !wait && (await behind(dir, base, r.sha!, fetched))) {
+      wait = await gh(dir, ['pr', 'update-branch', r.reason!, ...settings.ghRepo(r.project)], h.env).then(
+        () => because('updating', { base }),
+        (e) => because('ghFailed', { text: err(e) }),
+      )
+    }
     if (!wait && head && head !== r.key) wait = because('mergeQueue', { key: head })
     if (!wait && must(r.project, r.key).state === 'pr' && !halted(r.project)) {
       try {
@@ -651,6 +688,26 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       }
     }
     setWait(r, wait)
+  }
+  // sha lacks origin's base head; a failed fetch or read: not behind (the merge's own check is GitHub's).
+  async function behind(dir: string, base: string, sha: string, fetched: Fetched) {
+    const g = gitEnv()
+    if ((await fetchOf(dir, fetched, g)).code !== 0) return false
+    return (await gitRun(dir, ['merge-base', '--is-ancestor', `origin/${base}`, sha], g)).code === 1
+  }
+  // Its PR conflicts with the base: back to its builder, who merges the base in (forward only: the PR's branch is
+  // pushed without force), then the line checks and reviews it again. No builder chat: the human's.
+  async function conflict(r: ItemRow, base: string) {
+    const why = because('conflict', { base }),
+      s = mods().chat(r)
+    if (!s) return park(r, why)
+    move(r, 'working', why, { merge_wait: null, merge_why: null })
+    await mods().send(
+      r,
+      s.id,
+      `duckdock factory: your PR conflicts with origin/${base}. Fetch, then merge origin/${base} into this branch (a merge, not a rebase: the branch only moves forward), resolve the conflicts, run the checks, commit, leave the tree clean, then stop.`,
+      'rework',
+    )
   }
   // A merge wait's code: its fact (M1–M9), or a failure's kind (ghFailed, ghWait); else its text (the merge queue's).
   const waitCode = (w: FactoryWhy | null) => w && (factOf(w) ?? (w.code === 'mergeQueue' ? whyText(w) : w.code))
@@ -990,9 +1047,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (l === 'failed') return // undecided: not closed on a failed read
         if (l) return land(r, l, dir)
         if (v.state === 'CLOSED') return move(r, 'closed', whyOf(r.why))
-        if (moved && (await rereview(r, String(v.headRefOid), fetched))) return // moved: a sha
+        const prBase = typeof v.baseRefName === 'string' ? v.baseRefName : undefined
+        if (moved && (await rereview(r, String(v.headRefOid), fetched, prBase))) return // moved: a sha
         if (v.state !== 'OPEN') return
-        if (m) await mergeStep(r, m, v, dir, mergeHeads[r.project])
+        if (m) await mergeStep(r, m, v, dir, fetched, mergeHeads[r.project])
       })
     }
     for (const x of db.projects()) {
