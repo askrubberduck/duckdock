@@ -1,5 +1,7 @@
+import { restoreTargets } from '../../client/archive-pick.ts'
 import { archiveEvery, archiveStale, archivedHost, archiveSize } from '../../client/archive-rule.ts'
 import { ago, hubOf } from '../../client/store.ts'
+import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { ArchiveStatus } from '../../protocol.ts'
 import type { ArchiveSettings } from '../../settings-schema.ts'
@@ -8,26 +10,30 @@ import type { Cell, Item, Run, SetPop } from './pop.ts'
 
 export type ArchiveModel = {
   s: ArchiveSettings | undefined
-  hosts: { name: string; connected: boolean; hub?: string[] }[]
+  hosts: Pick<HostState, 'name' | 'connected' | 'hub' | 'home' | 'sessions' | 'projects'>[]
   status: Record<string, ArchiveStatus>
   hub: string | undefined // the dock's hub (dockHub)
   onHub: { hosts: Record<string, ArchiveStatus>; root: string } | undefined // its archive.status, with to "hub"
   now: number
+  restoring: string | undefined // the host a restore of is under way
 }
 export type ArchiveActions = {
   now: (host: string) => Promise<unknown> // the runner's now
   hubNow: (host: string) => Promise<unknown> // the hub's archive.now of its member
   dock: (patch: unknown) => Promise<unknown> // into dock.json, then the hosts; refused off the schema
+  restore: (from: string, to: string) => Promise<unknown> // from's archive onto to, then from's pins to to and from gone
+  clock: () => number // the time a confirm opens
   run: Run
   setPop: SetPop
 }
 
 // /archive: the archive's off line (enter turns it on), a row per host (enter runs it now, space its own on, p its
-// paths), where it lies (enter switches this machine and the hub) and the secrets note; o turns the archive on or off from
-// any row. With to "hub", a member of the hub reads its status from the hub, and its now is the hub's.
+// paths, r restores it to another host: picked by number, then y), where it lies (enter switches this machine and the hub)
+// and the secrets note; o turns the archive on or off from any row. With to "hub", a member of the hub reads its status
+// from the hub, and its now is the hub's.
 export function archiveItems(
-  { s, hosts, status, hub, onHub, now }: ArchiveModel,
-  { now: runNow, hubNow, dock, run, setPop }: ArchiveActions,
+  { s, hosts, status, hub, onHub, now, restoring }: ArchiveModel,
+  { now: runNow, hubNow, dock, restore, clock, run, setPop }: ArchiveActions,
 ): Item[] {
   const toggle = () => run(dock({ archive: { on: !s?.on } }))
   const keys = { o: toggle }
@@ -53,7 +59,16 @@ export function archiveItems(
     const st = viaHub ? onHub?.hosts[name] : status[name],
       on = archivedHost(s, name),
       paths = s?.hosts?.[name]?.paths ?? []
-    const last = st?.running ? t('archive.running') : st?.at ? ago(now - st.at) : t('archive.never')
+    const last =
+      restoring === name
+        ? t('archive.restoring')
+        : st?.running
+          ? t('archive.running')
+          : st?.at
+            ? ago(now - st.at)
+            : t('archive.never')
+    const targets = restoreTargets(hosts, name, st?.home),
+      ok = targets.filter((x) => x.ok).slice(0, 9) // picked by 1-9
     const lines: Cell[][] = [
       [
         [name, C.text],
@@ -76,6 +91,34 @@ export function archiveItems(
       run: () => run(viaHub ? hubNow(name) : runNow(name)),
       keys: {
         ...keys,
+        r: () =>
+          st?.at
+          && !st.running
+          && !restoring
+          && setPop((m) => ({
+            k: 'choose',
+            at: clock(),
+            text: [
+              `${t('archive.restoreTo', { from: name })}: ${ok.map((x, i) => `${i + 1} ${x.name}`).join('  ') || '—'}`,
+              ...targets.filter((x) => !x.ok).map((x) => x.why),
+            ].join('\n'),
+            hint: t('tui.moveKeys'),
+            up: m ?? undefined,
+            opts: Object.fromEntries(
+              ok.map((x, i) => [
+                String(i + 1),
+                () =>
+                  setPop({
+                    k: 'choose',
+                    at: clock(),
+                    title: t('archive.restoreGo'),
+                    text: x.ask,
+                    up: m ?? undefined,
+                    opts: { y: () => void run(restore(name, x.name)) },
+                  }),
+              ]),
+            ),
+          })),
         space: () => run(dock({ archive: { hosts: { [name]: { on: !(s?.hosts?.[name]?.on ?? name !== 'local') } } } })),
         p: () =>
           setPop((m) => ({

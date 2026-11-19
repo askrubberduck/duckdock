@@ -2597,6 +2597,15 @@ export interface Methods {
   // answered once it ends. A host that is no hub: no members, and now refused.
   'archive.status': [ParamsOf['archive.status'], { hosts: Record<string, ArchiveStatus>; root: string }]
   'archive.now': [ParamsOf['archive.now'], {}]
+  // The hub's restore of a member's archive (from) onto another member (to), as a client's (client/archive-restore.ts).
+  'archive.restoreTo': [ParamsOf['archive.restoreTo'], {}]
+  // A restore here of another host's archive (hostd/restore.ts). write: a file of it by its wire path (ArchiveFile's),
+  // appended at offset (0 starts it); the last chunk carries the whole file's sha256, which puts it in place, the file it
+  // replaces moved to <home>/restore/before-<stamp>/ (state.db waits in <home>/restore/). Only into the set's roots.
+  // restore: with this stamp's state.db written, hostd stops; its next start takes it, held (host.shutdown's hold),
+  // then clones the projects and worktrees it lacks.
+  'archive.write': [ParamsOf['archive.write'], {}]
+  'archive.restore': [ParamsOf['archive.restore'], {}]
 }
 // A host dir's archive.json (src/archive.ts): the host's home and duckdock (a restore checks the home), the last pull's
 // end and size; error: the files it could not take (the rest it took), the first one's why.

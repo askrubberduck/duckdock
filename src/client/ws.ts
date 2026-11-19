@@ -288,6 +288,7 @@ export function createWsClient(
     ): Promise<{ dock: DockSettings; failed: { host: string; error: string }[] }> =>
       rpc({ op: 'dock.set', patch, ifEmpty }),
     archiveNow: (host: string): Promise<unknown> => rpc({ op: 'archive.now', host }),
+    archiveRestore: (from: string, to: string): Promise<unknown> => rpc({ op: 'archive.restore', from, to }),
     checkUpdate: (): Promise<SelfUpdate | null> => rpc({ op: 'selfUpdate.check' }),
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: 'loadout.set', loadout, ifAbsent })

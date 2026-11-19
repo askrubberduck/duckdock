@@ -68,6 +68,7 @@ import { startedByUs } from './peer.ts'
 import { reloadPath, runFile, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import { createRemote, type Remote } from './remote.ts'
+import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
 import { createScripts } from './scripts.ts'
 import { BOARD_TOOLS } from './sessions-board.ts'
@@ -394,7 +395,9 @@ export async function startServer(
   }
   const drop = (s: Sock) => (gone(s), s.terminate())
 
+  const restored = takeRestore(home) // before the DB opens: a restore's state.db in place
   const db = openDb(home)
+  if (restored) db.setSettings('hold', { on: true })
   const once = createOnce(db.raw)
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
@@ -527,6 +530,7 @@ export async function startServer(
     codex: agentHomes('codex').map((d) => join(d, 'sessions')),
   })
   const archive = createArchive({ home, db: db.raw, roots })
+  const restore = createRestore({ home, roots })
   const scanner = createScanner({
     db: db.raw,
     dbApi: db,
@@ -1227,6 +1231,14 @@ export async function startServer(
     'archive.read': archive.read,
     'archive.status': () => hub.archiveStatus(),
     'archive.now': (p) => hub.archiveNow(p),
+    'archive.restoreTo': (p) => hub.archiveRestore(p),
+    'archive.write': restore.write,
+    'archive.restore': (p) => {
+      if (!restore.ready(p.stamp)) throw new Error("this restore's state.db is not written yet")
+      db.setSettings('hold', { on: true })
+      setTimeout(() => void server.stop().then(onShutdown)) // after the reply; the next start takes it
+      return {}
+    },
   }
 
   // A ONCE method's check before its rid is looked up: the hub's factory.enqueue and factory.release from its joined
@@ -1351,5 +1363,7 @@ export async function startServer(
         closeSync(lock)
       })()),
   }
+  // A restored start: the projects and worktrees its archive had, from their origins, while it already serves.
+  if (restored) void restoreTrees(db, (m) => console.error(`duckdock hostd: ${m}`))
   return server
 }

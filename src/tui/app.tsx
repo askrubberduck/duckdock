@@ -110,7 +110,7 @@ export type AppDeps = {
   logActivity: (line: string) => void
   remotePanel: ReturnType<typeof panel>
   copyOut: (s: string) => void
-  archive: Pick<ArchiveRunner, 'now' | 'status'>
+  archive: Pick<ArchiveRunner, 'now' | 'status' | 'restore'>
 }
 
 // The TUI: App composes the hooks (src/tui/hooks/), each one concern's state, effects and actions, in the order their
@@ -315,6 +315,7 @@ export function App({ deps }: { deps: AppDeps }) {
     call,
     hub: dockHub(),
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'archive' && readDock()?.archive?.to === 'hub',
+    restoreOps: { restore: archive.restore, rekey: shared.rekey, removeHost: (h) => client.removeHost(h) },
   })
   const tk = useTickets({
     call,
@@ -676,11 +677,14 @@ export function App({ deps }: { deps: AppDeps }) {
                                                       hub: dockHub(),
                                                       onHub: archiveHub.onHub,
                                                       now: Date.now(),
+                                                      restoring: archiveHub.restoring,
                                                     },
                                                     {
                                                       now: archive.now,
                                                       hubNow: archiveHub.hubNow,
                                                       dock: facSettings.dock,
+                                                      restore: archiveHub.restore,
+                                                      clock: Date.now,
                                                       run,
                                                       setPop,
                                                     },

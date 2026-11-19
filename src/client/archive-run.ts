@@ -9,6 +9,7 @@ import { pullHost } from '../archive.ts'
 import { withLock } from '../hostd/flock.ts'
 import { type ArchiveStatus, midTurn } from '../protocol.ts'
 import type { ArchiveSettings, DockSettings } from '../settings-schema.ts'
+import { archiveRestore } from './archive-restore.ts'
 import { archiveEvery, archivedHost, archiveHere } from './archive-rule.ts'
 import { hubOf } from './store.ts'
 import type { Client } from './types.ts'
@@ -124,6 +125,14 @@ export function archiveRunner(o: {
     stop: () => ((stopped = true), off(), untick()),
     // Runs host now (archive on, the host archived), or joins the run under way.
     now: (host: string) => run(host),
+    // from's archive onto to (archive-restore.ts): from here, or through the hub that keeps it. Answered once to's hostd
+    // took it and restarts.
+    restore(from: string, to: string): Promise<unknown> {
+      const s = settings(),
+        hub = hubOf(from, o.client.hosts())
+      if (where === 'mac' && s?.to === 'hub' && hub) return o.client.call(hub, 'archive.restoreTo', { from, to })
+      return archiveRestore(dir(from), (m, p) => o.client.call(to, m, p))
+    },
     // Each host's status, and the root its dirs are in.
     status(): { hosts: Record<string, ArchiveStatus>; root: string } {
       const hosts = Object.fromEntries(

@@ -624,6 +624,15 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'archive.now': (_, p) => {
       throw new Error(`${p.host} is no member of this hub`)
     },
+    'archive.restoreTo': (_, p) => {
+      throw new Error(`${p.to} is no connected member`)
+    },
+    'archive.write': (_, p) => {
+      throw new Error(`${p.path} is outside what an archive restores`)
+    },
+    'archive.restore': () => {
+      throw new Error("this restore's state.db is not written yet")
+    },
   } satisfies Partial<Handlers>
   return { api }
 }
