@@ -9,13 +9,14 @@ const count = (s: string, x: string) => s.split(x).length - 1
 
 test('popups stack: palette → host shows its path, esc goes back with the query kept, esc on the first closes, esc esc all; the keys show once', async () => {
   const h = await fresh()
+  // Its rows once host.status is in: before it, every agent has a log in row, after it local's claude is logged in.
   const toHost = async () => {
     await h.keys('C-k')
     await h.type('/host')
     await h.keys('Enter')
     return h.until(
       'the host popup from the palette',
-      (s) => s.includes('palette › host · local') && /│› log in claude\s/.test(s) && s.includes('enter run'),
+      (s) => s.includes('palette › host · local') && /│› log out claude\s/.test(s) && s.includes('enter run'),
     )
   }
   const s = await toHost()
@@ -28,12 +29,15 @@ test('popups stack: palette → host shows its path, esc goes back with the quer
   h.later(1100) // not an esc esc (ESC_AGAIN)
   await h.keys('Escape')
   await h.until('closed', (s) => !s.includes('chats · workspaces · actions') && s.includes('› message (enter to send)'))
-  // A row's popup that opens after a load (the login's ask) nests under the host popup: esc goes back one.
+  // A row's popup that opens after a load (the login's ask, after its own host.status and settings.get) nests under
+  // the host popup: esc goes back one.
   await toHost()
+  await h.keys('Down', 'Down')
+  await h.until('log in opencode picked', (s) => /│› log in opencode\s/.test(s))
   await h.keys('Enter')
   await h.until('the login ask under the host popup', (s) => s.includes('where should its page open?'))
   await h.keys('Escape')
-  await h.until('the host popup again', (s) => s.includes('palette › host · local') && /│› log in claude\s/.test(s))
+  await h.until('the host popup again', (s) => s.includes('palette › host · local') && /│› log in opencode\s/.test(s))
   h.later(1100)
   await h.keys('Escape')
   await h.until('the palette again', (s) => s.includes('chats · workspaces · actions') && !s.includes('host · local'))
@@ -314,9 +318,14 @@ test('the host popup is a list: a digit types its filter; usage and trust name t
   const h = await fresh()
   await h.type('/host')
   await h.keys('Enter')
-  await h.until("the host's rows", (s) => s.includes('host · local') && /│› log in claude\s/.test(s))
-  await h.keys('1') // was: log in claude
-  await h.until('a filter', (s) => s.includes('│/ 1') && !s.includes('where should its page open'))
+  // host.status in: row 1 is then log out claude (before it, log in claude)
+  await h.until("the host's rows", (s) => s.includes('host · local') && /│› log out claude\s/.test(s))
+  await h.settled()
+  const before = h.calls.length
+  await h.keys('1') // was: run row 1
+  await h.until('a filter', (s) => s.includes('│/ 1'))
+  await h.settled()
+  expect(h.calls.slice(before)).toEqual([]) // no row ran: a run's first act is a client call
   await h.keys('Escape')
   await h.type('/usage')
   await h.keys('Enter')
