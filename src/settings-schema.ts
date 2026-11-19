@@ -522,6 +522,21 @@ export const projectSettings = table({
   ),
 })
 export type ProjectSettings = z.infer<typeof projectSettings>
+// The hosts' archive (src/archive.ts, client/archive-run.ts): off by default. to: where it lies, this client's disk
+// ("mac", under dir) or the hub. every: minutes between runs (15). hosts: by alias, a host's own on and its extra paths
+// (absolute, or ~/ for the host's home); a host not listed is archived while on.
+export const archivePath = rule<string>(
+  'an absolute path or one under ~/, without ..',
+  (p) => isStr(p) && (p.startsWith('/') || p.startsWith('~/')) && !p.split('/').includes('..'),
+)
+const archiveSettings = table({
+  on: bool,
+  to: oneOf(['mac', 'hub']),
+  dir: rule<string>('an absolute path', (d) => isStr(d) && isAbsolute(d)),
+  every: minutes,
+  hosts: z.record(z.string(), table({ on: bool, paths: z.array(archivePath, { error: 'a list of paths' }) }), TABLE),
+})
+export type ArchiveSettings = z.infer<typeof archiveSettings>
 // The app layer: the client's dock.json (client/prefs.ts), the same on every host (settings.dock), under each host's own
 // layer (hostd/settings.ts effective). Its factory holds limits, classes, roles' and gates' picks: no on (a line is turned
 // on per repository or per host, the human's 2026-11-17) and no wip (the host's shared places), both refused here. Kept
@@ -539,6 +554,7 @@ export const dockSettings = table({
   // none is a host's by nature; a host's own (a checkout's trust, its local layer) stays on the host. It applies to a copy
   // its host trusts only. on included: a line turns on per repository, by on alone. Its env: repoEnvSchema's names.
   repos: z.record(z.string(), projectSettings.extend({ env: repoEnvSchema.optional() }), TABLE),
+  archive: archiveSettings,
 })
 export type DockSettings = z.infer<typeof dockSettings>
 

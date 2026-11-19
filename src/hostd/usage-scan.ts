@@ -359,7 +359,7 @@ export const vendorData = {
 }
 
 // A vendor's DB, read only. Without its -shm (no writer open) SQLite cannot open a WAL DB read-only: immutable then.
-function openVendor(path: string) {
+export function openVendor(path: string) {
   return existsSync(`${path}-shm`)
     ? new Database(path, { readonly: true })
     : new Database(`file:${path.split('/').map(encodeURIComponent).join('/')}?immutable=1`, { readonly: true })

@@ -1,0 +1,123 @@
+import { afterEach, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { type HostCall, pullHost } from './archive.ts'
+import { ARCHIVE_BLOCK, type ArchiveFile } from './protocol.ts'
+
+const dirs: string[] = []
+afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })))
+const tmp = () => {
+  const d = mkdtempSync(join(tmpdir(), 'dd-archive-'))
+  dirs.push(d)
+  return d
+}
+
+// A host of files in memory; reads counts the bytes each path served; failAt: a read of that path throws.
+function host(files: Record<string, { data: Buffer; kind: ArchiveFile['kind']; mtime?: number }>) {
+  const reads: Record<string, number> = {}
+  let failAt: string | undefined
+  const call = (async (method: string, p: { path: string; offset: number; length: number }) => {
+    if (method === 'host.info') return { home: '/home/u', version: '1' }
+    if (method === 'archive.list')
+      return {
+        files: Object.entries(files).map(([path, f]) => ({
+          path,
+          size: f.data.length,
+          mtime: f.mtime ?? 1000,
+          kind: f.kind,
+          ...(f.kind === 'blocks' && {
+            blocks: Array.from({ length: Math.ceil(f.data.length / ARCHIVE_BLOCK) }, (_, i) =>
+              createHash('sha256')
+                .update(f.data.subarray(i * ARCHIVE_BLOCK, (i + 1) * ARCHIVE_BLOCK))
+                .digest('hex'),
+            ),
+          }),
+        })),
+      }
+    if (p.path === failAt) throw new Error('connection lost')
+    const b = files[p.path]!.data.subarray(p.offset, p.offset + p.length)
+    reads[p.path] = (reads[p.path] ?? 0) + b.length
+    return { data: b.toString('base64') }
+  }) as HostCall
+  return { call, reads, files, fail: (p?: string) => (failAt = p) }
+}
+
+test('a second pull reads only the tail and the changed block; a file gone from the host stays', async () => {
+  const db = Buffer.alloc(3 * ARCHIVE_BLOCK, 1)
+  const h = host({
+    '.claude/projects/-x/a.jsonl': { data: Buffer.from('{"a":1}\n'.repeat(1000)), kind: 'tail' },
+    '.duckdock/state.db': { data: db, kind: 'blocks' },
+    '.duckdock/files/s/x.png': { data: Buffer.from('png'), kind: 'whole' },
+  })
+  const dest = tmp()
+  const meta = await pullHost(h.call, dest)
+  expect(meta).toMatchObject({ home: '/home/u', files: 3 })
+  expect(JSON.parse(readFileSync(join(dest, 'archive.json'), 'utf8')).home).toBe('/home/u')
+  expect(readFileSync(join(dest, '.duckdock/state.db')).equals(db)).toBe(true)
+
+  for (const k of Object.keys(h.reads)) delete h.reads[k]
+  const t = h.files['.claude/projects/-x/a.jsonl']!
+  t.data = Buffer.concat([t.data, Buffer.from('{"b":2}\n')])
+  t.mtime = 2000
+  const db2 = Buffer.from(db)
+  db2[ARCHIVE_BLOCK + 5] = 9
+  h.files['.duckdock/state.db']!.data = db2
+  delete h.files['.duckdock/files/s/x.png']
+  await pullHost(h.call, dest)
+  expect(h.reads['.claude/projects/-x/a.jsonl']).toBe(4096 + 8) // the tail check and the new line
+  expect(h.reads['.duckdock/state.db']).toBe(ARCHIVE_BLOCK)
+  expect(readFileSync(join(dest, '.claude/projects/-x/a.jsonl'), 'utf8').endsWith('{"b":2}\n')).toBe(true)
+  expect(readFileSync(join(dest, '.duckdock/state.db')).equals(db2)).toBe(true)
+  expect(readFileSync(join(dest, '.duckdock/files/s/x.png'), 'utf8')).toBe('png')
+
+  for (const k of Object.keys(h.reads)) delete h.reads[k]
+  await pullHost(h.call, dest)
+  expect(h.reads).toEqual({}) // nothing changed: nothing read
+})
+
+test('a rewritten tail file comes whole; a cut run leaves the last copy whole', async () => {
+  const h = host({
+    'a.jsonl': { data: Buffer.from('one\n'), kind: 'tail' },
+    'b.txt': { data: Buffer.from('v1'), kind: 'whole' },
+  })
+  const dest = tmp()
+  await pullHost(h.call, dest)
+  h.files['a.jsonl'] = { data: Buffer.from('other\n'), kind: 'tail', mtime: 2000 }
+  await pullHost(h.call, dest)
+  expect(readFileSync(join(dest, 'a.jsonl'), 'utf8')).toBe('other\n')
+
+  h.files['b.txt'] = { data: Buffer.from('v2'), kind: 'whole', mtime: 2000 }
+  h.fail('b.txt')
+  expect(pullHost(h.call, dest)).rejects.toThrow('connection lost')
+  await Bun.sleep(10)
+  expect(readFileSync(join(dest, 'b.txt'), 'utf8')).toBe('v1')
+  h.fail()
+  await pullHost(h.call, dest)
+  expect(readFileSync(join(dest, 'b.txt'), 'utf8')).toBe('v2')
+})
+
+test('a DB keeps 7 daily copies; a path off the archive dir is refused', async () => {
+  const h = host({ 'state.db': { data: Buffer.from('day0'), kind: 'blocks' } })
+  const dest = tmp()
+  await pullHost(h.call, dest)
+  for (let d = 1; d <= 8; d++) {
+    // what the archive held, as of day d-1
+    utimesSync(join(dest, 'state.db'), new Date(), new Date(Date.UTC(2026, 10, d)))
+    h.files['state.db']!.data = Buffer.from(`day${d}`)
+    await pullHost(h.call, dest)
+  }
+  const copies = readdirSync(dest).filter((n) => n.startsWith('state.db.'))
+  expect(copies).toHaveLength(7)
+  expect(copies).not.toContain('state.db.2026-11-01')
+  expect(readFileSync(join(dest, 'state.db.2026-11-08'), 'utf8')).toBe('day7')
+  expect(readFileSync(join(dest, 'state.db'), 'utf8')).toBe('day8')
+
+  const bad = host({ '../escape': { data: Buffer.from('x'), kind: 'whole' } })
+  expect(pullHost(bad.call, dest)).rejects.toThrow('refused archive path')
+  await Bun.sleep(10)
+  expect(existsSync(join(dest, '..', 'escape'))).toBe(false)
+  writeFileSync(join(dest, 'x'), '') // dest still usable
+})

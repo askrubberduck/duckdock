@@ -109,6 +109,7 @@ export function createWsClient(
       || m.type === 'post'
       || m.type === 'loadout'
       || m.type === 'dock'
+      || m.type === 'archive'
       || m.type === 'openAsk'
       || m.type === 'state'
     )
@@ -278,6 +279,7 @@ export function createWsClient(
       ifEmpty?: boolean,
     ): Promise<{ dock: DockSettings; failed: { host: string; error: string }[] }> =>
       rpc({ op: 'dock.set', patch, ifEmpty }),
+    archiveNow: (host: string): Promise<unknown> => rpc({ op: 'archive.now', host }),
     checkUpdate: (): Promise<SelfUpdate | null> => rpc({ op: 'selfUpdate.check' }),
     setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
       return rpc({ op: 'loadout.set', loadout, ifAbsent })

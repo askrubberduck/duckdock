@@ -1,3 +1,4 @@
+import type { ArchiveStatus } from '../client/archive-run.ts'
 import type { CheckStep, SshKey } from '../client/deploy.ts'
 import type { Op, StateMsg } from '../client/journal.ts'
 import type { Slot } from '../client/models.ts'
@@ -116,6 +117,9 @@ export type ToServe =
   // dock.json as the settings forms show it (prefs.ts dockRead), sent again as a dock message on every change of the file.
   // Never REMOTE_OPS.
   | { id: number; op: 'dock.get' }
+  // A host's archive run now (client/archive-run.ts), on serve's disk; answered once it ends. Its status comes as archive
+  // messages. Never REMOTE_OPS.
+  | { id: number; op: 'archive.now'; host: string }
   // trackers.json (tickets.ts), on serve's machine. get and set answer a TrackersView: no secret leaves serve.
   // test: {user} the saved credentials sign in as.
   | { id: number; op: 'trackers.get' }
@@ -182,6 +186,7 @@ export type FromServe =
     }
   | { type: 'openAsk'; host: string; pty: number; url: string }
   | ({ type: 'dock' } & DockRead) // dock.get's answer, on connect and on every change of dock.json
+  | { type: 'archive'; hosts: Record<string, ArchiveStatus> } // each host's archive (archive-run.ts), on connect and change
   | StateMsg
   | { type: 'log'; text: string }
   | ({ type: 'check'; check: number } & CheckStep)

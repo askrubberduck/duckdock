@@ -16,6 +16,7 @@ import {
   type Relay,
 } from '../client/hostlogin.ts'
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
+import { archiveRunner } from '../client/archive-run.ts'
 import { checkMembers, membersOf, moveHub } from '../client/hub.ts'
 import { INSTALLABLE, installCmd, updateCmd, upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
@@ -28,6 +29,7 @@ import {
   hostNames,
   LABS,
   PREFS,
+  readDock,
   readHostBrowser,
   patchDock,
   readLabs,
@@ -148,6 +150,13 @@ export async function main() {
   }
   life.add(watchLoadout(() => (sendLoadout(), syncHosts())))
   life.add(watchLoadout(() => send({ type: 'dock', ...dockRead() }), DOCK)) // the settings forms read it (dock.get)
+  const archive = archiveRunner({
+    client,
+    dock: () => readDock(undefined, false, console.error),
+    every: life.every,
+    changed: () => send({ type: 'archive', hosts: archive.status() }),
+  })
+  life.add(archive.stop)
   // Seen marks, drafts and the shelf in state.db (client/state.ts; mock: a fresh one per run), shared with the TUIs:
   // a socket gets the snapshot once, then what changed since what it was sent (a full one is up to ~100 MB). The app
   // needs it: one that does not open stops serve.
@@ -420,6 +429,10 @@ export async function main() {
         return {}
       case 'dock.get':
         return dockRead()
+      case 'archive.now':
+        known(client, m.host)
+        await archive.now(m.host)
+        return {}
       case 'dock.set': {
         const dock = patchDock(m.patch, undefined, console.error, m.ifEmpty === true)
         return { dock, failed: (await client.dockChanged?.()) ?? [] }
@@ -508,6 +521,7 @@ export async function main() {
     to(ws, { type: 'hosts', hosts: client.hosts() })
     sendLoadout(ws)
     to(ws, { type: 'dock', ...dockRead() }) // a page back after a drop reads it again
+    to(ws, { type: 'archive', hosts: archive.status() })
     // The client's projects date from its connect; a reload re-lists them so hostd re-reads each
     // project file and notifies any trust color that changed since.
     for (const h of client.hosts()) if (h.connected) client.call(h.name, 'project.list', {}).catch(() => {})

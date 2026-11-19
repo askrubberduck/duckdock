@@ -2587,7 +2587,17 @@ export interface Methods {
   // file on the host (the TUI's ticket edit opens $VISUAL on it there, then reads it back).
   'blob.read': [ParamsOf['blob.read'], { data: string; eof: boolean }]
   'blob.write': [ParamsOf['blob.write'], { token: string; path: string }]
+  // The host's archive set (src/archive.ts pulls it): state.db, the agents' transcripts and data, attachments, and paths
+  // (the client's extra ones for this host). list snapshots the SQLite ones first; read serves only what the last list
+  // named, at most 1 MiB from offset.
+  'archive.list': [ParamsOf['archive.list'], { files: ArchiveFile[] }]
+  'archive.read': [ParamsOf['archive.read'], { data: string }]
 }
+// A file of the archive set. path: under the host's $HOME relative, else absolute. kind: how a pull follows it (tail: it
+// only grows, so the new end; blocks: a snapshot whose changed ARCHIVE_BLOCK blocks, by their sha256 hex; whole: once its
+// size or mtime changed). mtime: ms.
+export type ArchiveFile = { path: string; size: number; mtime: number; kind: 'tail' | 'blocks' | 'whole'; blocks?: string[] }
+export const ARCHIVE_BLOCK = 1 << 20
 // A move's bundle (and its chats) cap: the client checks it before relaying, hostd in blob.write.
 export const MAX_MOVE_BYTES = 200 << 20
 export type Method = keyof Methods
