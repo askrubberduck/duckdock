@@ -3,11 +3,13 @@
 // run's event cards in it, the needs-you card with its answer, and the compact lane on the right panel's Ticket tab.
 // factory.list of the chat's project is read while the chat shows a ticket (lane.ts usePolled), and its run's review rounds once it has a PR; an answer goes
 // to the same hostd call the Factory screen makes, so it clears there too.
-import { type ReactNode, useState } from 'react'
+import { Fragment, type ReactNode, useState } from 'react'
 
+import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import {
   alreadyOk,
   classTip,
+  type Need,
   type Pip,
   PIP_ROLE,
   reviewLine,
@@ -32,11 +34,18 @@ import {
   usePolled,
 } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
-import { type FactoryItem, type FactoryReview, needsHuman, type Session, type SessionEvent } from '../protocol.ts'
+import {
+  type FactoryItem,
+  type FactoryReview,
+  needsHuman,
+  type Session,
+  type SessionEvent,
+  type SessionId,
+} from '../protocol.ts'
 import { keyOf, type Ticket } from '../tickets-shared.ts'
-import { AskCard, Dispute, DocCard, LineQuestion, Verdict } from './chat-cards.tsx'
+import { AskCard, Dispute, DocCard, LineQuestion, roleClass, Verdict } from './chat-cards.tsx'
 import { ItemVerdict } from './factory-parts.tsx'
-import { Markdown } from './markdown.tsx'
+import { Markdown, TicketText } from './markdown.tsx'
 import type { Client } from './modals.tsx'
 import { useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -114,6 +123,72 @@ export const focusAnswer = () => {
   el?.focus()
 }
 
+// A line chat's kind line (client/kind-line.ts) in its pin's place, with the pin's needs-you; a human chat's checkers
+// above its pin. open: a named chat's link (a gone one plain text); mine, ticket: as LanePin's.
+export function KindPin({
+  line,
+  open,
+  mine,
+  ticket,
+}: {
+  line: KindLine
+  open: (id: SessionId) => void
+  mine: boolean
+  ticket: () => void
+}) {
+  const chat = (c: ChatRef) =>
+    c.gone ? (
+      <span key={c.id}>{c.name}</span>
+    ) : (
+      <button
+        key={c.id}
+        className="link"
+        onClick={() => open(c.id)}
+      >
+        {c.name}
+      </button>
+    )
+  return (
+    <div
+      className="lane-pin kind-pin"
+      data-kind={line.glyph}
+    >
+      {line.glyph && (
+        <b>
+          {line.glyph} {line.label}
+        </b>
+      )}
+      {line.ticket && <TicketText s={line.ticket} />}
+      {line.round && <span>· {line.round}</span>}
+      {line.of && (
+        <span>
+          {t(`kind.${line.of.how}`)} {chat(line.of)}
+        </span>
+      )}
+      {line.state && <span className={`badge fac-state ${roleClass(line.state.role)}`}>{line.state.text}</span>}
+      <span className="grow" />
+      {line.need && (
+        <PinNeed
+          need={line.need}
+          mine={mine}
+          open={ticket}
+        />
+      )}
+      {!!line.by.length && (
+        <span className="dim">
+          {t('check.by')}{' '}
+          {line.by.map((c, n) => (
+            <Fragment key={c.id}>
+              {n > 0 && ', '}
+              {chat(c)}
+            </Fragment>
+          ))}
+        </span>
+      )}
+    </div>
+  )
+}
+
 // mine: the chat runs the item, its feed holds the answer; another chat on the ticket's branch answers on the Ticket tab.
 export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine: boolean }) {
   return (
@@ -140,21 +215,29 @@ export function LanePin({ pin, open, mine }: { pin: Pin; open: () => void; mine:
       ))}
       <span className="grow" />
       {pin.need && (
-        <>
-          <span className="need">{t('lane.needs', { what: needText(pin.need) })}</span>
-          {pin.need.k !== 'watch' && pin.need.k !== 'busy' && (
-            <button
-              className="sm primary"
-              onClick={(e) => (e.stopPropagation(), mine ? focusAnswer() : (open(), setTimeout(focusAnswer)))}
-            >
-              {t('lane.answer')}
-            </button>
-          )}
-        </>
+        <PinNeed
+          need={pin.need}
+          mine={mine}
+          open={open}
+        />
       )}
     </div>
   )
 }
+// The pin's needs-you and its Answer: in this chat's feed (mine), else on the Ticket tab (open).
+const PinNeed = ({ need, mine, open }: { need: Need; mine: boolean; open: () => void }) => (
+  <>
+    <span className="need">{t('lane.needs', { what: needText(need) })}</span>
+    {need.k !== 'watch' && need.k !== 'busy' && (
+      <button
+        className="sm primary"
+        onClick={(e) => (e.stopPropagation(), mine ? focusAnswer() : (open(), setTimeout(focusAnswer)))}
+      >
+        {t('lane.answer')}
+      </button>
+    )}
+  </>
+)
 
 // A criterion's mark (look.ts CRITERION_LOOK); none yet: CRITERION_LOOK.none.
 const Mark = ({ pass }: { pass?: boolean }) => {

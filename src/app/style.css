@@ -6238,6 +6238,9 @@ button.alias[aria-selected="true"] {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.kind-pin {
+  cursor: default;
+}
 .lane-tag {
   display: inline-flex;
   align-items: center;

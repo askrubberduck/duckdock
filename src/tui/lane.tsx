@@ -4,21 +4,83 @@
 // (main.tsx laneAnswer).
 import { useState, type ReactNode } from 'react'
 
-import { PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
+import type { ChatRef, KindLine } from '../client/kind-line.ts'
+import { type Need, PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, needText } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
-import type { TodoItem } from '../protocol.ts'
+import type { SessionId, TodoItem } from '../protocol.ts'
 import { Verdict } from './cards.tsx'
 import { cut } from './keys.ts'
+import { TicketText } from './transcript.tsx'
 import { C, Click } from './views.tsx'
+
+// The pin's needs-you and its key (^a answers it, main.tsx laneAnswer); null: none.
+const needLine = (n: Need | null | undefined) =>
+  n && `${t('lane.needs', { what: needText(n) })}${n.k === 'watch' || n.k === 'busy' ? '' : '  ^a'} `
+
+// A line chat's kind line (client/kind-line.ts) in its pin's place, a human chat's checkers above its pin: each chat
+// named a click that opens it (a gone one plain). Narrow, its left part and the chat it names are cut: the state, the
+// needs-you and the checkers stay whole.
+export function KindRow({ line, open }: { line: KindLine; open: (id: SessionId) => void }) {
+  const chat = (c: ChatRef, pre: string, shrink = 0) => (
+    <Click
+      key={c.id}
+      flexShrink={shrink}
+      click={() => c.gone || open(c.id)}
+    >
+      <text wrapMode="none">
+        <span fg={C.dim}>{pre}</span>
+        {c.gone ? (
+          <span fg={C.dim}>{c.name}</span>
+        ) : (
+          <span fg={C.link}>
+            <u>{c.name}</u>
+          </span>
+        )}
+      </text>
+    </Click>
+  )
+  const need = needLine(line.need)
+  return (
+    <box
+      flexDirection="row"
+      flexShrink={0}
+      height={1}
+    >
+      <text
+        wrapMode="none"
+        flexShrink={1}
+      >
+        {line.glyph && <span fg={C.accentText}>{`${line.glyph} ${line.label} `}</span>}
+        {line.ticket && <TicketText s={line.ticket} />}
+        {line.round && ` · ${line.round}`}
+      </text>
+      {line.of && chat(line.of, `${t(`kind.${line.of.how}`)} `, 1)}
+      {line.state && (
+        <text
+          wrapMode="none"
+          flexShrink={0}
+          fg={C[line.state.role]}
+        >{`  ${line.state.text}`}</text>
+      )}
+      {need && (
+        <text
+          wrapMode="none"
+          flexShrink={0}
+          fg={C.accentText}
+        >{`   ${need}`}</text>
+      )}
+      <box flexGrow={1} />
+      {line.by.map((c, n) => chat(c, n ? ', ' : `  ${t('check.by')} `))}
+    </box>
+  )
+}
 
 export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
   const p = lane.pin,
-    need =
-      p.need
-      && `${t('lane.needs', { what: needText(p.need) })}${p.need.k === 'watch' || p.need.k === 'busy' ? '' : '  ^a'} `
+    need = needLine(p.need)
   const left = ` ${p.key} ${cut(p.title, Math.max(8, width - 40 - (need?.length ?? 0)))}  `
   return (
     <text

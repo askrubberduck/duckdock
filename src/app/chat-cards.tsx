@@ -107,7 +107,7 @@ export const DocCard = ({ head, doc, foot }: { head: ReactNode; doc?: string | n
 )
 
 // An item's state as its badge: look.ts FACTORY_LOOK's glyph and role, factory.state's word.
-const roleClass = (r: Role) => (r.startsWith('gh-') ? `gh-label ${r}` : r === 'dim' ? '' : r)
+export const roleClass = (r: Role) => (r.startsWith('gh-') ? `gh-label ${r}` : r === 'dim' ? '' : r)
 
 export const StatePip = ({ state }: { state: FactoryState }) => (
   <span

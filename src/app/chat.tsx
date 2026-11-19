@@ -178,7 +178,6 @@ export function Chat({
   hidden,
   changes,
   from,
-  checks,
   link,
   image,
   file,
@@ -202,8 +201,6 @@ export function Chat({
   hidden?: boolean // under a modal dialog: not on screen, so nothing is marked seen
   changes: () => void // open the Changes panel
   from?: SessionId // the chat this one continues (Session.handoffFrom)
-  // of: the chat this one checks (Session.reviewOf, itemReviewOf); by: the chats that check this one, as their tabs name them
-  checks?: { of?: { id: string; how: 'reviews' | 'factoryReviews' }; by: { title: string; open: () => void }[] }
   link: Link
   image: LoadImage // a user message's image by id (session.image)
   file?: LoadFile // a user message's file by id (session.file)
@@ -348,36 +345,6 @@ export function Chat({
                   text={t('handoff.from', { title: src.title, agent: src.agent ?? '?' })}
                   open={src.open}
                 />
-              )}
-              {checks?.of
-                && (() => {
-                  const l = link(checks.of.id)
-                  return (
-                    <LinkRow
-                      text={t(`check.${checks.of.how}`, { title: l.title })}
-                      open={l.open}
-                    />
-                  )
-                })()}
-              {!!checks?.by.length && (
-                <div className="handoff-row dim small">
-                  <Icon
-                    name="eye"
-                    size={12}
-                  />
-                  {t('check.by')}{' '}
-                  {checks.by.map((x, n) => (
-                    <Fragment key={n}>
-                      {n > 0 && ' · '}
-                      <button
-                        className="link"
-                        onClick={x.open}
-                      >
-                        {x.title}
-                      </button>
-                    </Fragment>
-                  ))}
-                </div>
               )}
               {!events.length && loading && (
                 <div

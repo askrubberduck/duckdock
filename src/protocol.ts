@@ -478,6 +478,7 @@ export interface Session {
   lastSeq: number
   createdAt: number
   kind: ChatKind // derived by hostd (chatKind); not 'chat': a factory chat, marked ⚙ in the sidebar
+  role?: string // a role's chat (the product's too): its role's name, from what started it
   // Derived by hostd from the log, so a client reads no chat's events but the one it opens. replySeq: the seq of the
   // last REPLY event (0: none); activeAt: the ts of the last ACTIVITY one (absent: none); said: the last line of the
   // last assistant text (saidOf; absent: none).
