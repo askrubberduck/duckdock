@@ -199,3 +199,18 @@ test('serial: a code item starts only once its project has no PR open', async ()
   db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-1'")
   await reach('ENG-2', 'pr')
 }, 30_000)
+
+test("a stuck head (the human's M6) yields: the PR behind it merges first", async () => {
+  const { view, merges, sha, db, item } = await atPr({})
+  // ENG-0 ranks first and waits for the human's accept: stuck
+  db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
+  db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', merge_why = ?", [
+    JSON.stringify({ code: 'M6', args: { sha: 'aaaaaaaaaaaa' } }),
+  ])
+  db.run('INSERT INTO factory_items SELECT * FROM t')
+  db.run("UPDATE factory_items SET merge_why = NULL WHERE key = 'ENG-1'")
+  view()
+  await until(() => (merges().some((x) => x.startsWith(`pr merge ${URL}`)) ? true : null), 10_000, 'ENG-1 merged')
+  expect(merges()).toContain(`pr merge ${URL} --squash --match-head-commit ${sha}`)
+  expect((await item('ENG-0')).state).toBe('pr')
+}, 30_000)

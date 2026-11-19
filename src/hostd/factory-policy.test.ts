@@ -65,6 +65,7 @@ import {
   type FactoryConfig,
   type Kinds,
   mergeBlockers,
+  mergeHead,
   serialHolds,
 } from './factory-policy.ts'
 import type { Out, WatchEvalRow } from './factory-store.ts'
@@ -1049,4 +1050,16 @@ test('serialHolds: only a code item, only with serial on, only while a PR is ope
   expect(serialHolds(true, false, 0)).toBe(false)
   expect(serialHolds(true, true, 1)).toBe(false)
   expect(serialHolds(undefined, false, 1)).toBe(false)
+})
+
+test("mergeHead: the first PR not stuck on red CI, the human's or a blocker; all stuck, the first", () => {
+  const w: Record<string, FactoryWhy | null> = {
+    a: because('M6', { sha: 'x' }),
+    b: because('M3', { sha: 'x', failing: 1, pending: 0 }),
+    c: because('M3', { sha: 'x', failing: 0, pending: 2 }),
+    d: null,
+  }
+  expect(mergeHead(['a', 'b', 'c', 'd'], (k) => w[k]!)).toBe('c')
+  expect(mergeHead(['a', 'b', 'd'], (k) => w[k]!)).toBe('d')
+  expect(mergeHead(['a', 'b'], (k) => w[k]!)).toBe('a')
 })

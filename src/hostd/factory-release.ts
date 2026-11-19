@@ -31,6 +31,7 @@ import { tableOf } from './factory-line.ts'
 import {
   blockerWhy,
   mergeBlockers,
+  mergeHead,
   descOf,
   seatsOf,
   fastLines,
@@ -610,9 +611,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (v.mergeable !== 'MERGEABLE') return because('M9', { state: String(v.mergeable ?? 'unknown').toLowerCase() })
     return null
   }
-  // Its rule's facts all met: ready, then merged at its sha alone; GitHub's merge then comes in as any (prPoll). Not met:
+  // Its rule's facts all met and it heads its project's queue (head): ready, then merged at its sha alone; GitHub's merge then comes in as any (prPoll). Not met:
   // its ticket says which fact it waits for. A gh failure: said so, tried again at the next poll.
-  async function mergeStep(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string) {
+  async function mergeStep(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string, head?: string) {
     const h = settings.hostEnv(),
       err = (e: unknown) => settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 300)
     // its args redacted: an error's or the tracker's text may hold a secret
@@ -626,6 +627,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       (w) => w && redacted(w),
       (e) => because('ghWait', { text: err(e) }),
     )
+    if (!wait && head && head !== r.key) wait = because('mergeQueue', { key: head })
     if (!wait && must(r.project, r.key).state === 'pr' && !halted(r.project)) {
       try {
         if (v.isDraft !== false) await gh(dir, ['pr', 'ready', r.reason!], h.env)
@@ -934,7 +936,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
               const l = await landedOf(r, x.path, heads)
               if (l && l !== 'failed') await mods().serial(r, () => land(r, l, x.path))
             })
-    const queue = mergeQueue() // its head merges; the rest wait for it, a poll each
+    // Each PR's facts are read every poll; the head alone merges, the rest met wait for it (mergeHead: a stuck one yields).
+    const queue = mergeQueue(),
+      mergeHeads: Partial<Record<ProjectId, string>> = {}
+    for (const { id } of db.projects())
+      if (queue[id]) mergeHeads[id] = mergeHead(queue[id], (k) => whyOf(get(id, k)?.merge_why))
     for (const r of store.inPr()) {
       const dir = db.project(r.project)?.path
       if (!dir || !r.reason) continue
@@ -986,11 +992,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         if (v.state === 'CLOSED') return move(r, 'closed', whyOf(r.why))
         if (moved && (await rereview(r, String(v.headRefOid), fetched))) return // moved: a sha
         if (v.state !== 'OPEN') return
-        if (m) {
-          const head = queue[r.project]?.[0]
-          if (head === r.key) await mergeStep(r, m, v, dir)
-          else if (head) setWait(r, because('mergeQueue', { key: head }))
-        }
+        if (m) await mergeStep(r, m, v, dir, mergeHeads[r.project])
       })
     }
     for (const x of db.projects()) {
