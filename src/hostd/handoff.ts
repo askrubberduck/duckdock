@@ -68,7 +68,9 @@ function line(e: AgentEvent): string | null {
     case 'approval_request':
       return `[approval asked: ${e.tool} ${cut(firstLine(keyArg(e.input)), 200)}]`
     case 'approval_resolved':
-      return `[approval: ${e.decision}]`
+      return e.to
+        ? `[plan handed off to chat ${e.to}]`
+        : `[approval: ${e.decision}]${e.message ? ` HUMAN: ${cut(e.message, MAX_ENTRY)}` : ''}`
     case 'question':
       return `[question: ${cut(e.questions.map((q) => firstLine(q.text)).join('; '), 200)}]`
     case 'answered':

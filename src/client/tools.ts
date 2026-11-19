@@ -10,6 +10,7 @@ import {
   type Hunk,
   type Session,
   type SessionEvent,
+  type SessionId,
   type TicketBefore,
   type UserOrigin,
 } from '../protocol.ts'
@@ -387,17 +388,25 @@ export function askWhat(input: unknown) {
 export { implementPlan, planOf } from '../protocol.ts'
 // A plan's steps: its top-level numbered items, else its top-level bullets.
 export const planSteps = (plan: string) => plan.match(/^\d+[.)]\s/gm)?.length ?? plan.match(/^[-*+]\s/gm)?.length ?? 0
-// A plan block's head: "◇ Plan · 3 steps", once answered "◇ Plan approved · 3 steps" or "◇ Plan denied".
-export function planHead(plan: string, decision?: ApprovalDecision) {
-  if (decision === 'deny') return `◇ ${t('ap.planDenied')}`
-  const n = planSteps(plan)
-  return `◇ ${t(decision ? 'ap.planApproved' : 'ap.planTitle')}${n ? ` · ${tn('count.steps', n)}` : ''}`
+// A plan block's head: "◇ Plan · 3 steps", once answered with its outcome: "· approved" (this chat runs it), "· handed
+// off" (the chat of the approval_resolved's to runs it) or "· denied".
+export function planHead(plan: string, ans?: { decision: ApprovalDecision; to?: SessionId }) {
+  const n = planSteps(plan),
+    how = ans && t(ans.to ? 'ap.planHanded' : ans.decision === 'deny' ? 'ap.planDenied' : 'ap.planApproved')
+  return `◇ ${t('ap.planTitle')}${n ? ` · ${tn('count.steps', n)}` : ''}${how ? ` · ${how}` : ''}`
 }
+// The chats this one's plans were handed off to: their handoff events show on the plan's block, not as rows.
+export const handedTo = (es: readonly SessionEvent[]) =>
+  new Set(es.flatMap((e) => (e.type === 'approval_resolved' && e.to ? [e.to] : [])))
+// Whether a chat that continues chat `from` began as its plan's hand-off: its mirror block says so, not a "continued
+// from" row.
+export const planMirror = (es: readonly SessionEvent[], from?: SessionId) =>
+  !!from && es.some((e) => e.type === 'user' && e.planFrom === from)
 export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace'
 // A plan's answer with the user's text ("": none). approve, then the text as the next message; deny with it as the
 // reason (a message sent while the plan waits is such a deny: planning goes on); a hand-off starts a chat implementing
 // the plan, here or in a worktree of this one's tree, linked from this one, the text its own next message, then
-// denies and stops this one (stop: the agent alone reads why): that chat.
+// denies and stops this one (to: the agent alone reads why): that chat.
 export async function answerPlan(
   call: Client['call'],
   host: string,
@@ -407,8 +416,8 @@ export async function answerPlan(
   act: PlanAct,
   text: string,
 ): Promise<Session | undefined> {
-  const answer = (decision: ApprovalDecision, message: string, stop?: true) =>
-    call(host, 'session.approve', { session: s.id, id, decision, ...(message && { message }), ...(stop && { stop }) })
+  const answer = (decision: ApprovalDecision, message: string, to?: SessionId) =>
+    call(host, 'session.approve', { session: s.id, id, decision, ...(message && { message }), ...(to && { to }) })
   if (act === 'approve')
     return void (await answer('allow', ''), text && (await call(host, 'session.send', { session: s.id, text })))
   if (act === 'deny') return void (await answer('deny', text))
@@ -434,6 +443,6 @@ export async function answerPlan(
     from: s.id,
   })
   if (text) await call(host, 'session.send', { session: to.id, text })
-  await answer('deny', 'The plan was handed off to another chat to implement; stop here.', true)
+  await answer('deny', 'The plan was handed off to another chat to implement; stop here.', to.id)
   return to
 }

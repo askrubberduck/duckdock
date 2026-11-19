@@ -13,7 +13,10 @@ import {
   BOARD_PAGE,
   cleanName,
   MAX_MESSAGE,
+  handOffOk,
+  HostError,
   midTurn,
+  planOf,
   REPLY,
   saidOf,
   SEARCH_BEST,
@@ -27,8 +30,10 @@ import type {
   ImageRef,
   MessageHit,
   Post,
+  Params,
   Session,
   SessionEvent,
+  SessionId,
 } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
@@ -135,6 +140,34 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const shells = new Map<string, (() => void)[]>() // session -> running "sleep" shells' ends
   const pics = new Map<string, { mime: ImageMime; data: string }>() // "session/id" -> a sent image
   const blobs = new Map<string, { name: string; data: string }>() // "session/id" -> a sent file
+  // session.send; planFrom: session.create's prompt, a plan handed off from that chat (hostd's own send).
+  const send = (host: string, p: Params<'session.send'>, planFrom?: SessionId) => {
+    const { s } = find(host, p.session)
+    if (s.status === 'released') throw new Error('session is released')
+    if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+    if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
+    const title = s.title === s.workspace.name && p.text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
+    if (title) retitle(s, title)
+    const refs = checkImages(p.images).map(({ mime, buf }) => {
+      const ref = { id: createHash('sha256').update(buf).digest('hex'), mime, bytes: buf.length }
+      pics.set(`${s.id}/${ref.id}`, { mime, data: buf.toString('base64') })
+      return ref
+    })
+    const docs = checkFiles(
+      p.files,
+      refs.reduce((n, r) => n + r.bytes, 0),
+    ).map(({ name, buf }) => {
+      const ref = {
+        id: `${createHash('sha256').update(buf).digest('hex').slice(0, 8)}-${name}`,
+        name,
+        bytes: buf.length,
+      }
+      blobs.set(`${s.id}/${ref.id}`, { name, data: buf.toString('base64') })
+      return ref
+    })
+    const steps = turn(host, p.session, p.text, true, refs, docs)
+    play(host, p.session, planFrom ? steps.map(([d, e]) => [d, e.type === 'user' ? { ...e, planFrom } : e]) : steps)
+  }
   // "write <path>": the turn writes that file (workspace.diff then lists it) and runs on a while after.
   const turn = (
     host: string,
@@ -318,6 +351,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const w = ws(host, p.workspace)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
       const src = p.from && find(host, p.from).s
+      // hostd's: a plan's hand-off only while the source's plan waits
+      if (src && planOf(src.approval) === undefined)
+        throw new HostError('stale', `chat ${src.title} has no plan waiting to hand off`)
       const s = session(id, p.agent, 'idle', w.name, w)
       s.agentSessionId = null
       if (p.model) s.model = p.model
@@ -339,12 +375,16 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       emit({ type: 'hosts' })
       if (src) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
       if (p.prompt || p.images?.length || p.files?.length)
-        cx.call(host, 'session.send', {
-          session: id,
-          text: p.prompt ?? '',
-          ...(p.images?.length && { images: p.images }),
-          ...(p.files?.length && { files: p.files }),
-        })
+        send(
+          host,
+          {
+            session: id,
+            text: p.prompt ?? '',
+            ...(p.images?.length && { images: p.images }),
+            ...(p.files?.length && { files: p.files }),
+          },
+          src ? src.id : undefined,
+        )
       return s
     },
     'session.handoff': (host, p) => {
@@ -547,34 +587,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       throw new Error('no agents in mock mode')
     },
     'session.list': (host) => hosts.find((h) => h.name === host)!.sessions,
-    'session.send': (host, p) => {
-      const { s } = find(host, p.session)
-      if (s.status === 'released') throw new Error('session is released')
-      if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
-      if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
-      const title =
-        s.title === s.workspace.name && p.text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
-      if (title) retitle(s, title)
-      const refs = checkImages(p.images).map(({ mime, buf }) => {
-        const ref = { id: createHash('sha256').update(buf).digest('hex'), mime, bytes: buf.length }
-        pics.set(`${s.id}/${ref.id}`, { mime, data: buf.toString('base64') })
-        return ref
-      })
-      const docs = checkFiles(
-        p.files,
-        refs.reduce((n, r) => n + r.bytes, 0),
-      ).map(({ name, buf }) => {
-        const ref = {
-          id: `${createHash('sha256').update(buf).digest('hex').slice(0, 8)}-${name}`,
-          name,
-          bytes: buf.length,
-        }
-        blobs.set(`${s.id}/${ref.id}`, { name, data: buf.toString('base64') })
-        return ref
-      })
-      play(host, p.session, turn(host, p.session, p.text, true, refs, docs))
-      return {}
-    },
+    'session.send': (host, p) => (send(host, p), {}),
     // Echoes the command; "false…" fails, "sleep…" runs until session.interrupt, printing "tick n" every 300 ms.
     'session.shell': (host, p) => {
       const { s } = find(host, p.session)
@@ -703,14 +716,34 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'session.approve': (host, p) => {
       find(host, p.session)
-      if (p.stop) {
-        push(host, p.session, { type: 'approval_resolved', id: p.id, decision: p.decision })
+      const plan = log.get(p.session)?.some((e) => e.type === 'approval_request' && e.id === p.id && planOf(e))
+      if (p.to) {
+        if (
+          !plan
+          || !handOffOk(
+            p.session,
+            p.decision,
+            H(host).sessions.find((x) => x.id === p.to),
+          )
+        )
+          throw new HostError('stale', `session ${p.to} is no chat this plan was handed off to`)
+        push(host, p.session, { type: 'approval_resolved', id: p.id, decision: p.decision, to: p.to })
         push(host, p.session, { type: 'status', status: 'working' })
         return cx.call(host, 'session.interrupt', { session: p.session })
       }
+      // hostd's: a plan's deny reason goes on its answer, any other words as a user message
+      const reason = plan && p.decision === 'deny' && !!p.message
       play(host, p.session, [
-        [0, { type: 'approval_resolved', id: p.id, decision: p.decision }],
-        ...(p.message ? ([[0, { type: 'user', text: p.message }]] as Step[]) : []),
+        [
+          0,
+          {
+            type: 'approval_resolved',
+            id: p.id,
+            decision: p.decision,
+            ...(reason && { message: p.message }),
+          },
+        ],
+        ...(p.message && !reason ? ([[0, { type: 'user', text: p.message }]] as Step[]) : []),
         [0, { type: 'status', status: 'working' }],
         ...(p.decision === 'deny' || p.decision === 'never'
           ? ([[300, { type: 'assistant_text', text: 'OK, leaving the build dir alone.' }]] as Step[])

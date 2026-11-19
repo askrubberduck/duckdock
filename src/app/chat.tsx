@@ -19,9 +19,16 @@ import {
   state,
   type Key,
 } from '../client/store.ts'
-import { lineCall } from '../client/tools.ts'
+import { lineCall, planMirror } from '../client/tools.ts'
 import { t, tn, usd } from '../i18n/index.ts'
-import { midTurn, type AgentKind, type Session, type SessionEvent, type SessionStatus } from '../protocol.ts'
+import {
+  midTurn,
+  type AgentKind,
+  type Session,
+  type SessionEvent,
+  type SessionId,
+  type SessionStatus,
+} from '../protocol.ts'
 import type { LoadFile, LoadImage } from './attach.tsx'
 import { HostDown } from './chat-cards.tsx'
 import type { Approve } from './chat-composer.tsx'
@@ -194,7 +201,7 @@ export function Chat({
   strip?: string // the approval shown in the strip above the composer: no card of its own here
   hidden?: boolean // under a modal dialog: not on screen, so nothing is marked seen
   changes: () => void // open the Changes panel
-  from?: string // the chat this one continues (Session.handoffFrom)
+  from?: SessionId // the chat this one continues (Session.handoffFrom)
   // of: the chat this one checks (Session.reviewOf, itemReviewOf); by: the chats that check this one, as their tabs name them
   checks?: { of?: { id: string; how: 'reviews' | 'factoryReviews' }; by: { title: string; open: () => void }[] }
   link: Link
@@ -295,7 +302,7 @@ export function Chat({
     })
   // hostd's clock may differ from ours: count from when this UI got the turn_start, else from its ts (capped at now)
   const start = events.findLast((e) => e.type === 'turn_start')
-  const src = from ? link(from) : undefined
+  const src = from && !planMirror(events, from) ? link(from) : undefined // a plan's hand-off: its mirror block links it
   const lastStart =
     (start && received.get(`${k}#${start.seq}`))
     ?? Math.min(Date.now(), start?.ts ?? turns.at(-1)?.turn.start ?? Date.now())

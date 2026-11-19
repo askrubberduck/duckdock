@@ -148,7 +148,7 @@ test('esc declines the questions (it does not interrupt)', async () => {
 })
 
 // The demo's "plan …" message: claude's plan (ExitPlanMode), asked for approval.
-test('a plan is its markdown, not JSON; 2 denies it, 3 then c hands it to a new chat', async () => {
+test('a plan is its markdown, not JSON; 2 denies it, 3 then c hands it to a new chat, which mirrors it', async () => {
   const h = await fresh()
   await h.type('plan logging')
   await h.keys('Enter')
@@ -166,7 +166,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c hands it to a new 
   await h.keys('2')
   await h.until(
     'denied: the block folds to its head',
-    (s) => s.includes('◇ Plan denied ▸') && !s.includes('1. Wrap fetch') && !s.includes('⎿  denied'),
+    (s) => s.includes('◇ Plan · 1 step · denied ▸') && !s.includes('1. Wrap fetch') && !s.includes('⎿  denied'),
   )
   await h.until('the turn over', (s) => s.includes('OK, leaving the build dir alone.'))
   await h.type('plan again')
@@ -177,7 +177,9 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c hands it to a new 
   await h.until('chat or workspace', (s) => s.includes('Hand the plan off to a new chat (c) or a new workspace (w)?'))
   h.later(400)
   await h.keys('c')
-  await h.until('the new chat implementing it', (s) => s.includes('Implement this plan:'))
+  // the new chat starts with the plan's mirror, folded, not a "Continued from" row
+  const n = await h.until('the new chat implementing it', (s) => s.includes('◇ plan from chat «'))
+  expect(n).not.toContain('Continued from')
 })
 
 // The demo's "line …" message: the chat asks the human as a factory line's builder does (factory_ask, DD-54).

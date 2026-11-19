@@ -109,7 +109,12 @@ export function chatActs(deps: ChatDeps) {
     const { cur } = deps
     const r = cur && rows().find((x) => x.key === key(cur.host.name, id))
     return r
-      ? { title: r.session.title || id, agent: r.session.agent, open: () => deps.pickChat(r.host.name, r.session) }
+      ? {
+          title: r.session.title || id,
+          agent: r.session.agent,
+          status: r.session.status,
+          open: () => deps.pickChat(r.host.name, r.session),
+        }
       : { title: id }
   }
   const approve = (d: ApprovalDecision, id = deps.pending?.id) =>

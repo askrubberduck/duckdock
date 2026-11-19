@@ -506,10 +506,10 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
   expect(chat()).toContain('<strong>edit</strong>')
   expect(chat()).not.toContain('&quot;plan&quot;')
   expect(chat()).toContain('◇ Plan · 1 step')
-  expect(chat()).toMatch(/<details class="plan" open/)
-  expect(chat({ type: 'approval_resolved', id: 'p', decision: 'deny' })).toContain('◇ Plan denied')
+  expect(chat()).toMatch(/<div class="plan-block"><details open/)
+  expect(chat({ type: 'approval_resolved', id: 'p', decision: 'deny' })).toContain('◇ Plan · 1 step · denied')
   expect(chat({ type: 'approval_resolved', id: 'p', decision: 'allow' })).toMatch(
-    /<details class="plan"><summary>◇ Plan approved · 1 step</,
+    /<details><summary>◇ Plan · 1 step · approved</,
   )
   const html = renderToString(
     createElement(ApprovalStrip, {
@@ -522,6 +522,56 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
   for (const b of ['>Approve<', '>Deny<', '>Hand off<svg']) expect(html).toContain(b) // Hand off's chevron is an icon
   expect(html).toContain('aria-haspopup="menu"')
   expect(html).not.toContain('Steps')
+})
+
+test("a plan's three outcomes: approved, handed off (one block naming the chat that runs it), denied with the reason; the new chat mirrors it", () => {
+  const ask = { type: 'approval_request', id: 'p', tool: 'ExitPlanMode', input: { plan: '1. do it' } } as const
+  const link = (id: string) =>
+    id === 'n' ? { title: 'Hosts archive', status: 'working' as const, open: () => {} } : { title: 'Archive review' }
+  const chat = (events: SessionEvent[], from?: string) =>
+    renderToString(
+      createElement(Chat, {
+        k: 'h/s',
+        agent: 'claude',
+        status: 'idle',
+        ws: 'w',
+        dir: '/w',
+        approve: () => {},
+        changes: () => {},
+        link,
+        image: () => new Promise<never>(() => {}),
+        events,
+        ...(from && { from: asSessionId(from) }),
+      }),
+    )
+  const plan = (...more: AgentEvent[]) =>
+    chat(evs({ type: 'user', text: 'plan it' }, { type: 'turn_start', turn: 1 }, ask, ...more))
+  const handOff: AgentEvent[] = [
+    { type: 'handoff', to: asSessionId('n'), agent: 'claude' },
+    { type: 'approval_resolved', id: 'p', decision: 'deny', to: asSessionId('n') },
+  ]
+  const handed = plan(...handOff)
+  expect(handed).toContain('◇ Plan · 1 step · handed off')
+  expect(handed).toMatch(/run by <button class="link">Hosts archive<\/button><span class="dim"> · working/)
+  expect(handed).not.toContain('Continued in') // no row of its own
+  expect(handed).not.toContain('denied')
+  expect(handed).toMatch(/<details><summary>/) // folded
+  expect(plan({ type: 'approval_resolved', id: 'p', decision: 'allow' })).toContain('◇ Plan · 1 step · approved')
+  const denied = plan({ type: 'approval_resolved', id: 'p', decision: 'deny', message: 'ask about the hub first' })
+  expect(denied).toContain('◇ Plan · 1 step · denied')
+  expect(denied).toContain('«ask about the hub first»')
+  expect(plan({ type: 'handoff', to: asSessionId('n'), agent: 'codex' })).toContain('Continued in Hosts archive') // an agent's hand-off keeps its row
+
+  const mirror = chat(
+    evs({ type: 'user', text: 'Implement this plan:\n\n1. do it', planFrom: asSessionId('s0') }),
+    's0',
+  )
+  expect(mirror).toMatch(/<details><summary>◇ plan from chat (<!-- -->)?«Archive review»<\/summary>/) // folded
+  expect(mirror).not.toContain('Continued from')
+  expect(chat(evs({ type: 'user', text: 'go on' }), 's0')).toContain('Continued from Archive review')
+  setLang('ru')
+  expect(plan(...handOff)).toContain('◇ План · 1 шаг · передан')
+  expect(chat(evs({ type: 'user', text: 'x', planFrom: asSessionId('s0') }), 's0')).toContain('◇ план из чата')
 })
 
 test("steps: one row each with its kind icon, the agent's description as title, the error line, an edit's +/-, no body until opened; thinking folds to its first line", () => {

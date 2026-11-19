@@ -9,6 +9,8 @@ import type { Lifetime } from '../lifetime.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
   cleanName,
+  handOffOk,
+  HostError,
   implementPlan,
   planOf,
   settled,
@@ -339,7 +341,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       plan = planOf(ev),
       msg = p.message ? `\n\n${p.message}` : ''
     mcp?.decided?.(p.session, p.id, allow)
-    const text = p.stop
+    const text = p.to
       ? ''
       : plan !== undefined
         ? allow
@@ -352,11 +354,29 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const t = await deadReply(
       p.session,
       l,
-      { type: 'approval_resolved', id: p.id, decision: allow ? 'allow' : 'deny' },
+      {
+        type: 'approval_resolved',
+        id: p.id,
+        decision: allow ? 'allow' : 'deny',
+        ...(p.to && { to: p.to }),
+        ...(plan !== undefined && !allow && !p.to && p.message && { message: p.message }),
+      },
       text,
     )
     if (t) await resume({ session: p.session, text: t })
     return {}
+  }
+  // A plan's hand-off (session.create from) only while the source's plan waits: a retry, or one whose approve was lost,
+  // runs no plan twice.
+  const planWaits = (id: SessionId) => {
+    const s = liveSession(id)
+    if (
+      ![...(lives.get(id)?.asks.values() ?? [])].some(
+        (a) => a.ev.type === 'approval_request' && planOf(a.ev) !== undefined,
+      )
+    )
+      throw new HostError('stale', `chat ${s.title} has no plan waiting to hand off`)
+    return s
   }
   const notReleased = (s: Session) => {
     if (s.status === 'released') throw new Error(`session ${s.id} is released; reclaim it first`)
@@ -1094,7 +1114,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       },
     ) {
       const w = mods().liveWs(p.workspace)
-      const src = p.from && liveSession(p.from) // checked before the chat is made
+      const src = p.from && planWaits(p.from) // checked before the chat is made
       const { plan, ...opts } = checkSessionOpts(p)
       if (plan && !AGENT_TRAITS[p.agent].plan) throw new Error(`${p.agent} has no plan mode`)
       if (AGENT_TRAITS[p.agent].plan && (plan ?? settings.effective(w.projectId).plan ?? true))
@@ -1102,7 +1122,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const { model, effort, fast, options } = settings.spawn(p.agent, w.projectId, opts) // fail now, naming a missing secret, rather than on first send
       await check(p.agent, w.projectId, model, effort, fast, options)
       mods().liveWs(p.workspace) // still there after a check that listed the agent's models
-      if (p.from) liveSession(p.from) // the source too
+      if (p.from) planWaits(p.from) // the source too
       const pics = checkImages(p.images)
       const docs = checkFiles(
         p.files,
@@ -1130,12 +1150,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         (db.setLabel(w.id, link.title), mods().wsChanged(w.id))
       if (src) append(src.id, { type: 'handoff', to: id, agent: p.agent })
       if (p.prompt || p.images?.length || p.files?.length)
-        await api.send({
-          session: id,
-          text: p.prompt ?? '',
-          ...(p.images?.length && { images: p.images }),
-          ...(p.files?.length && { files: p.files }),
-        })
+        await api.send(
+          {
+            session: id,
+            text: p.prompt ?? '',
+            ...(p.images?.length && { images: p.images }),
+            ...(p.files?.length && { files: p.files }),
+          },
+          src ? { planFrom: src.id } : {},
+        )
       return must(id)
     },
     // session.rewind, see protocol.ts.
@@ -1213,7 +1236,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return must(id)
     },
     // via: hostd's own (Via); a relay's send the agent never took rejects. still is asked after the awaits below.
-    async send(p: Params<'session.send'>, { relay, still, origin }: Via = {}) {
+    async send(p: Params<'session.send'>, { relay, still, origin, planFrom }: Via = {}) {
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
       // their turn ends and this starts the next.
@@ -1221,7 +1244,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (d && deadOf(d).length) {
         liveSession(p.session)
         const t = await deadReply(p.session, d)
-        if (t) return resume({ ...p, text: `${t}\n\n${p.text}` }, { relay, still, origin })
+        if (t) return resume({ ...p, text: `${t}\n\n${p.text}` }, { relay, still, origin, planFrom })
       }
       const s = liveSession(p.session)
       mods().liveWs(s.workspace.id)
@@ -1283,6 +1306,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           ...(stored.refs.length && { files: stored.refs }),
           ...(relay && { relay: relay.id }),
           ...(origin && { origin }),
+          ...(planFrom && { planFrom }),
         })
         if (p.rid) cx.done(p.rid, {})
       })()
@@ -1426,18 +1450,33 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         none = new Error(`no pending approval ${p.id} in session ${p.session}`)
       // Pending requests die with their adapter (stop, exit); a hostd restart's are dead until answered (openAsks).
       if (!l || ask?.ev.type !== 'approval_request') throw none
+      if (
+        p.to
+        && (planOf(ask.ev) === undefined
+          || removingSessions.has(p.to)
+          || !handOffOk(p.session, p.decision, db.get(p.to) ?? undefined))
+      )
+        throw new HostError('stale', `session ${p.to} is no chat this plan was handed off to`)
       if (ask.dead) return deadApprove(p, l, ask.ev)
       if (!l.adapter) throw none
       l.asks.delete(p.id)
       const edit = !!l.edits?.delete(p.id),
-        decision = edit && p.decision === 'always' ? 'allow' : p.decision // an edit: this one only
-      append(p.session, { type: 'approval_resolved', id: p.id, decision })
+        decision = edit && p.decision === 'always' ? 'allow' : p.decision, // an edit: this one only
+        said = !p.to && p.message, // a hand-off's message is the agent's alone
+        reason = said && decision === 'deny' && planOf(ask.ev) !== undefined // a plan's deny: on its block
+      append(p.session, {
+        type: 'approval_resolved',
+        id: p.id,
+        decision,
+        ...(p.to && { to: p.to }),
+        ...(reason && { message: said }),
+      })
       mcp?.decided?.(p.session, p.id, decision === 'allow')
-      if (p.message && !p.stop) append(p.session, { type: 'user', text: p.message })
+      if (said && !reason) append(p.session, { type: 'user', text: said })
       setStatus(p.session, turnStatus(l)) // others still wait
       const a = await l.adapter
-      a.approve(p.id, decision, p.message, p.stop)
-      if (p.stop) (stopShells(p.session), await a.interrupt())
+      a.approve(p.id, decision, p.message, p.to ? true : undefined)
+      if (p.to) (stopShells(p.session), await a.interrupt())
       return {}
     },
 
