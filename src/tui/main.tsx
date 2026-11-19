@@ -56,7 +56,15 @@ if (process.env.DUCKDOCK_MOCK) {
   watchLoadout(() => void client.dockChanged?.(), DOCK) // and dock.json
 }
 // /archive: this client pulls the hosts too (serve may as well: a lock per host dir).
-const archive = archiveRunner({ client, dock: () => readDock(), every: (ms, f) => setInterval(f, ms), changed })
+const archive = archiveRunner({
+  client,
+  dock: () => readDock(),
+  every: (ms, f) => {
+    const h = setInterval(f, ms)
+    return () => clearInterval(h)
+  },
+  changed,
+})
 const rpc = client.call.bind(client)
 client.call = ((host, m, p) => {
   const x = rpc(host, m, p)

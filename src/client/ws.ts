@@ -3,6 +3,7 @@ import { t } from '../i18n/index.ts'
 // A dropped socket rejects pending calls (never retried) and reconnects with backoff; what a chat missed
 // meanwhile its store reads again (store.ts).
 import { type DockSettings, HostError, type Method, type Params, type Result } from '../protocol.ts'
+import type { ArchiveStatus } from '../protocol.ts'
 import type { Device } from '../serve/devices.ts'
 import type { Moved } from '../serve/panel.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
@@ -17,7 +18,6 @@ import {
   type ToServe,
 } from '../serve/wire.ts'
 import type { Created, Status, TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from '../tickets.ts'
-import type { ArchiveStatus } from './archive-run.ts'
 import type { CheckStep } from './deploy.ts'
 import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'

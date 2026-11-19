@@ -2794,4 +2794,8 @@ export const en = {
   'tui.archive.keys': 'enter now  space on/off  p paths  o archive on/off  esc back',
   'tui.archive.pathPrompt': 'paths (comma-separated): ',
   'tui.d.archive': 'Archive the hosts',
+  'archive.toHub': 'The hub ({host})',
+  'archive.toHubNone': 'The hub: none set up',
+  'archive.hubHint': 'the hub pulls its members while this machine sleeps; the hub itself is archived here',
+  'archive.onHub': 'on the hub',
 } as const

@@ -31,7 +31,7 @@ fakeGh()
 
 const MAIN = join(import.meta.dir, '../main.ts')
 let was: string | undefined, dir: string
-// ssh as the hub runs it: options skipped, the alias's .home file names the member's home, the rest runs there (a
+// ssh as the hub runs it: options skipped, the alias's .home file names the member's home (its .env, if any, is sourced), the rest runs there (a
 // real hostd, which the bridge starts: one in this process would refuse a bridge this process started).
 beforeAll(async () => {
   dir = await testHome()
@@ -43,6 +43,7 @@ beforeAll(async () => {
 echo "$@" >> ${dir}/ssh.log
 while [ $# -gt 0 ]; do case "$1" in -F|-o) shift 2;; -*) shift;; *) break;; esac; done
 h="$1"; shift
+[ -f ${dir}/$h.env ] && . ${dir}/$h.env
 DUCKDOCK_HOME="$(cat ${dir}/$h.home)" exec "$@"
 `,
     { mode: 0o755 },
@@ -761,4 +762,28 @@ test('two hub.move calls at once of one item: one after the other, the item on o
   for (const [h, m] of Object.entries(ms)) if ((await m.item('ENG-1'))?.state === 'queued') live.push(h)
   expect(live).toEqual(['m3'])
   expect(hub.lines().claims).toMatchObject([{ key: 'ENG-1', host: 'm3', state: 'held' }])
+}, 60_000)
+
+// dock.json's archive to "hub": the hub pulls each member into <home>/archive/<member>; archive.status shows it.
+test('the hub archives its members over its own connection: archive.now, then archive.status', async () => {
+  const user = await temp() // the member's $HOME and agent dirs: none of this machine's
+  writeFileSync(
+    join(dir, 'ma.env'),
+    ['HOME', 'CLAUDE_CONFIG_DIR', 'CODEX_HOME', 'XDG_DATA_HOME']
+      .map((k, i) => `export ${k}=${join(user, ['', '.claude', '.codex', '.local/share'][i]!)}\n`)
+      .join(''),
+  )
+  writeFileSync(join(dir, 'ma.home'), join(user, '.duckdock'))
+  const home = await temp()
+  const c = await client((await start(home)).path)
+  await c.call('settings.dock', { dock: { archive: { on: true, to: 'hub' } } })
+  await c.call('hub.set', { members: [member('ma')], epoch: 1 })
+  await until(async () => (await info(c)).hub?.[0]?.connected === true, 20_000)
+  await c.call('archive.now', { host: 'ma' })
+  const st = await c.call<{ hosts: Record<string, { files?: number; error?: string }>; root: string }>('archive.status')
+  expect(st.root).toBe(join(home, 'archive'))
+  expect(st.hosts.ma?.error).toBeUndefined()
+  expect(st.hosts.ma?.files).toBeGreaterThan(0)
+  expect(existsSync(join(home, 'archive/ma/.duckdock/state.db'))).toBe(true)
+  await expect(c.call('archive.now', { host: 'nope' })).rejects.toThrow('no member of this hub')
 }, 60_000)

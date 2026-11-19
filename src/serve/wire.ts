@@ -1,4 +1,3 @@
-import type { ArchiveStatus } from '../client/archive-run.ts'
 import type { CheckStep, SshKey } from '../client/deploy.ts'
 import type { Op, StateMsg } from '../client/journal.ts'
 import type { Slot } from '../client/models.ts'
@@ -8,6 +7,7 @@ import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
 import type { ClientUpdate, HostState, SelfUpdate } from '../client/types.ts'
+import type { ArchiveStatus } from '../protocol.ts'
 import { type ErrorKind, HostError, type SessionEvent } from '../protocol.ts'
 import type { TicketAct, Tracker, TrackersPatch } from '../tickets.ts'
 

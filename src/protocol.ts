@@ -2592,7 +2592,18 @@ export interface Methods {
   // named, at most 1 MiB from offset.
   'archive.list': [ParamsOf['archive.list'], { files: ArchiveFile[] }]
   'archive.read': [ParamsOf['archive.read'], { data: string }]
+  // The hub's archive of its members (dock.json archive to "hub"; client/archive-run.ts in hub.ts), in
+  // <home>/archive/<member>: each one's status and that root; now runs a member's pull (or joins the one under way),
+  // answered once it ends. A host that is no hub: no members, and now refused.
+  'archive.status': [ParamsOf['archive.status'], { hosts: Record<string, ArchiveStatus>; root: string }]
+  'archive.now': [ParamsOf['archive.now'], {}]
 }
+// A host dir's archive.json (src/archive.ts): the host's home and duckdock (a restore checks the home), the last pull's
+// end and size; error: the files it could not take (the rest it took), the first one's why.
+export type ArchiveMeta = { home: string; version: string; at: number; files: number; size: number; error?: string }
+// What a frontend shows of it. tried: the last run's start; error: its failure, cleared by the next good one; running:
+// one under way.
+export type ArchiveStatus = Partial<ArchiveMeta> & { tried?: number; error?: string; running?: boolean }
 // A file of the archive set. path: under the host's $HOME relative, else absolute. kind: how a pull follows it (tail: it
 // only grows, so the new end; blocks: a snapshot whose changed ARCHIVE_BLOCK blocks, by their sha256 hex; whole: once its
 // size or mtime changed). mtime: ms.

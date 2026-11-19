@@ -1,13 +1,14 @@
 /** @jsxImportSource react */
 // Settings › Archive: dock.json's archive (one page for every host), run by serve on this machine (archive-run.ts), each
-// host's last run as serve last sent it. The hub as a target and Restore come later.
+// host's last run as serve last sent it. With to "hub", the hub's members read theirs from the hub (archive.status, every
+// 10 s while open) and run there (archive.now); the hub itself stays this machine's. Restore comes later.
 import { useEffect, useState } from 'react'
 
 import { archiveEvery, archivedHost, archiveSize, archiveStale } from '../client/archive-rule.ts'
 import { fmtTime } from '../client/look.ts'
-import { state } from '../client/store.ts'
+import { dockHub, hubOf, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { DockSettings } from '../protocol.ts'
+import type { DockSettings, Result } from '../protocol.ts'
 import { AutoField, Err, Mark, Row, Sec, useSave, type WsClient } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
@@ -17,7 +18,7 @@ export function ArchivePage({
   dock,
   save,
 }: {
-  client: Pick<WsClient, 'archive' | 'archiveRoot' | 'archiveNow' | 'on'>
+  client: Pick<WsClient, 'archive' | 'archiveRoot' | 'archiveNow' | 'call' | 'on'>
   dock?: DockSettings
   save: (patch: unknown) => Promise<unknown>
 }) {
@@ -30,6 +31,17 @@ export function ArchivePage({
   const [add, setAdd] = useState('')
   const s = useSave()
   const a = dock?.archive
+  const hub = dockHub()
+  const toHub = a?.to === 'hub'
+  const [onHub, setOnHub] = useState<Result<'archive.status'>>()
+  const poll = () => (hub ? client.call(hub, 'archive.status', {}).then(setOnHub, () => {}) : Promise.resolve())
+  useEffect(() => {
+    setOnHub(undefined) // another hub's, or one from before: not shown as this one's
+    if (!toHub || !hub) return
+    void poll()
+    const h = setInterval(poll, 10_000)
+    return () => clearInterval(h)
+  }, [toHub, hub])
   const every = archiveEvery(a)
   const set = (archive: unknown) => s.go(() => save({ archive }))
   const setHost = (host: string, v: unknown) => set({ hosts: { [host]: v } })
@@ -55,25 +67,35 @@ export function ArchivePage({
       >
         <Seg
           name="archive-to"
-          value="mac"
-          onChange={() => {}}
-          options={[{ value: 'mac', label: t('archive.toMac') }]}
+          value={toHub ? 'hub' : 'mac'}
+          onChange={(v) => void set({ to: v === 'hub' ? v : null })}
+          options={[
+            { value: 'mac', label: t('archive.toMac') },
+            hub
+              ? { value: 'hub', label: t('archive.toHub', { host: hub }) }
+              : { value: 'hub', label: t('archive.toHubNone'), disabled: true },
+          ]}
         />
       </Row>
+      <p className="dim small">{t('archive.hubHint')}</p>
       <Sec
         id="archive-dir"
         title={t('archive.dir')}
         className="row"
       >
-        <AutoField
-          label=""
-          value={a?.dir ?? ''}
-          placeholder={client.archiveRoot()}
-          className="mono"
-          name="archive-dir"
-          hint={t('archive.dirHint')}
-          save={(x) => set({ dir: x || null })}
-        />
+        {toHub ? (
+          <span className="mono">{onHub?.root ?? '…'}</span>
+        ) : (
+          <AutoField
+            label=""
+            value={a?.dir ?? ''}
+            placeholder={client.archiveRoot()}
+            className="mono"
+            name="archive-dir"
+            hint={t('archive.dirHint')}
+            save={(x) => set({ dir: x || null })}
+          />
+        )}
       </Sec>
       <Sec
         id="archive-every"
@@ -97,7 +119,8 @@ export function ArchivePage({
         note={t('archive.localOff')}
       >
         {state.hosts.map((h) => {
-          const st = status[h.name]
+          const viaHub = toHub && !!hub && hubOf(h.name) === hub
+          const st = viaHub ? onHub?.hosts[h.name] : status[h.name]
           const on = archivedHost(a, h.name)
           const paths = a?.hosts?.[h.name]?.paths ?? []
           const setPaths = (p: string[]) => setHost(h.name, { paths: p.length ? p : null })
@@ -124,14 +147,22 @@ export function ArchivePage({
                 </button>
                 <span className="dim small grow">
                   {st?.running ? t('archive.running') : st?.at ? fmtTime(st.at) : t('archive.never')}
+                  {viaHub && ` · ${t('archive.onHub')}`}
                   {st?.size !== undefined && ` · ${archiveSize(st.size)}`}
                 </span>
-                {h.connected && on && !st?.running && archiveStale(a, st) && (
+                {h.connected && on && (!viaHub || !!onHub) && !st?.running && archiveStale(a, st) && (
                   <span className="warn small">{t('archive.stale', { n: 3 * every })}</span>
                 )}
                 <button
-                  disabled={!h.connected || !on || !!st?.running}
-                  onClick={() => void s.go(() => client.archiveNow(h.name))}
+                  disabled={!(viaHub || h.connected) || !on || !!st?.running}
+                  onClick={() =>
+                    void s.go(() => {
+                      if (!viaHub) return client.archiveNow(h.name)
+                      const p = client.call(hub, 'archive.now', { host: h.name })
+                      void poll()
+                      return p.finally(poll)
+                    })
+                  }
                 >
                   {t('archive.now')}
                 </button>

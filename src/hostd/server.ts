@@ -850,6 +850,7 @@ export async function startServer(
     () => settings.trackers(),
     db.raw,
     (l) => broadcast('hub.lines', l),
+    () => db.settings('dock'),
     runner,
   )
   life.add(hub.stop)
@@ -1224,6 +1225,8 @@ export async function startServer(
     'blob.write': blobs.write,
     'archive.list': archive.list,
     'archive.read': archive.read,
+    'archive.status': () => hub.archiveStatus(),
+    'archive.now': (p) => hub.archiveNow(p),
   }
 
   // A ONCE method's check before its rid is looked up: the hub's factory.enqueue and factory.release from its joined

@@ -1,34 +1,56 @@
 import { archiveEvery, archiveStale, archivedHost, archiveSize } from '../../client/archive-rule.ts'
-import type { ArchiveStatus } from '../../client/archive-run.ts'
-import { ago } from '../../client/store.ts'
+import { ago, hubOf } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import type { ArchiveStatus } from '../../protocol.ts'
 import type { ArchiveSettings } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 
 export type ArchiveModel = {
   s: ArchiveSettings | undefined
-  hosts: { name: string; connected: boolean }[]
+  hosts: { name: string; connected: boolean; hub?: string[] }[]
   status: Record<string, ArchiveStatus>
+  hub: string | undefined // the dock's hub (dockHub)
+  onHub: { hosts: Record<string, ArchiveStatus>; root: string } | undefined // its archive.status, with to "hub"
   now: number
 }
 export type ArchiveActions = {
-  now: (host: string) => unknown // the runner's now
+  now: (host: string) => Promise<unknown> // the runner's now
+  hubNow: (host: string) => Promise<unknown> // the hub's archive.now of its member
   dock: (patch: unknown) => Promise<unknown> // into dock.json, then the hosts; refused off the schema
   run: Run
   setPop: SetPop
 }
 
 // /archive: the archive's off line (enter turns it on), a row per host (enter runs it now, space its own on, p its
-// paths) and the secrets note; o turns the archive on or off from any row.
+// paths), where it lies (enter switches this machine and the hub) and the secrets note; o turns the archive on or off from
+// any row. With to "hub", a member of the hub reads its status from the hub, and its now is the hub's.
 export function archiveItems(
-  { s, hosts, status, now }: ArchiveModel,
-  { now: runNow, dock, run, setPop }: ArchiveActions,
+  { s, hosts, status, hub, onHub, now }: ArchiveModel,
+  { now: runNow, hubNow, dock, run, setPop }: ArchiveActions,
 ): Item[] {
   const toggle = () => run(dock({ archive: { on: !s?.on } }))
   const keys = { o: toggle }
+  const toHub = s?.to === 'hub'
+  const where: Item = {
+    lines: [
+      [
+        [`${t('archive.to')}: `, C.dim],
+        [toHub ? t('archive.toHub', { host: hub ?? '—' }) : t('archive.toMac'), C.text],
+        ...(hub || toHub ? [] : [[`  ${t('archive.toHubNone')}`, C.dim] as Cell]),
+      ],
+      ...(toHub ? [[[`  ${t('archive.dir')}: ${onHub?.root ?? '…'}`, C.dim] as Cell]] : []),
+      [[`  ${t('archive.hubHint')}`, C.dim]],
+    ],
+    left: t('archive.to'),
+    right: '',
+    keep: true,
+    run: () => (toHub || hub) && run(dock({ archive: { to: toHub ? 'mac' : 'hub' } })),
+    keys,
+  }
   const host = ({ name, connected }: ArchiveModel['hosts'][number]): Item => {
-    const st = status[name],
+    const viaHub = toHub && !!hub && hubOf(name, hosts) === hub
+    const st = viaHub ? onHub?.hosts[name] : status[name],
       on = archivedHost(s, name),
       paths = s?.hosts?.[name]?.paths ?? []
     const last = st?.running ? t('archive.running') : st?.at ? ago(now - st.at) : t('archive.never')
@@ -37,10 +59,11 @@ export function archiveItems(
         [name, C.text],
         [`  ${t(on ? 'tui.on' : 'tui.off')}`, on ? C.ok : C.dim],
         [`  ${t('archive.last')}: ${last}`, C.dim],
+        ...(viaHub ? [[`  ${t('archive.onHub')}`, C.dim] as Cell] : []),
         ...(st?.size !== undefined ? [[`  ${archiveSize(st.size)}`, C.dim] as Cell] : []),
       ],
       ...(st?.error ? [[[`  ${st.error}`, C.err] as Cell]] : []),
-      ...(connected && on && !st?.running && archiveStale(s, st, now)
+      ...(connected && on && (!viaHub || !!onHub) && !st?.running && archiveStale(s, st, now)
         ? [[[`  ${t('archive.stale', { n: 3 * archiveEvery(s) })}`, C.warn] as Cell]]
         : []),
       [[`  ${t('archive.paths')}: ${paths.join(', ') || '—'}`, C.dim]],
@@ -50,7 +73,7 @@ export function archiveItems(
       left: name,
       right: '',
       keep: true,
-      run: () => runNow(name),
+      run: () => run(viaHub ? hubNow(name) : runNow(name)),
       keys: {
         ...keys,
         space: () => run(dock({ archive: { hosts: { [name]: { on: !(s?.hosts?.[name]?.on ?? name !== 'local') } } } })),
@@ -80,6 +103,7 @@ export function archiveItems(
   return [
     ...(s?.on ? [] : [{ left: t('tui.archive.off'), right: '', keep: true, run: toggle, keys }]),
     ...hosts.map(host),
+    where,
     { left: t('archive.secrets'), right: '', fg: C.dim, keep: true, keys },
   ]
 }

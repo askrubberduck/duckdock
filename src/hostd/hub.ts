@@ -9,11 +9,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 
+import { archiveRunner, type ArchiveRunner } from '../client/archive-run.ts'
 import { createClient } from '../client/conn.ts'
 import { blocks } from '../client/hosts.ts'
 import { aliasOf, kv } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
-import type { HubLines, Params } from '../protocol.ts'
+import type { HubLines, Params, Result } from '../protocol.ts'
+import type { DockSettings } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
 import { createHubLine } from './hub-line.ts'
 import type { McpRunner } from './mcp-run.ts'
@@ -24,13 +26,15 @@ const KEYS = new Set(['host', 'hostname', 'user', 'port'])
 const LEAVE_MS = 5000 // how often new connections are joined, and a dropped member off line tried for its hub.leave
 
 // run: this host's MCP servers, offered to the members and run here for their chats.
-// raw: this host's db (the claims); lines: hub.lines changed.
+// raw: this host's db (the claims); lines: hub.lines changed. dock: the app layer, whose archive to "hub" this hub pulls
+// its members for, into <home>/archive: the last client's push of it (one human, one dock.json).
 export function createHub(
   home: string,
   log: (s: string) => void,
   trackers: () => Trackers,
   raw: Database,
   lines: (l: HubLines) => void,
+  dock: () => DockSettings | undefined,
   run?: McpRunner,
 ) {
   const dir = join(home, 'hub'),
@@ -39,6 +43,7 @@ export function createHub(
     named = join(dir, 'name'),
     leavingFile = join(dir, 'leaving')
   let client: Client | null = null
+  let archive: ArchiveRunner | null = null // its members' archive, on the client of the day
   // Members a hub.set dropped while they were off line: kept in the ssh_config, connected, till each gets its
   // hub.leave (protocol.ts hubJoins: only its hub lets a member go). No placing on them, no join.
   const leaving = (): string[] => (existsSync(leavingFile) ? JSON.parse(readFileSync(leavingFile, 'utf8')) : [])
@@ -64,6 +69,8 @@ export function createHub(
   })
   const members = () => (existsSync(config) ? [...blocks(readFileSync(config, 'utf8')).keys()] : [])
   const disconnect = () => {
+    archive?.stop()
+    archive = null
     client?.hosts().forEach((h) => void client!.removeHost(h.name))
     client = null
   }
@@ -73,6 +80,20 @@ export function createHub(
     client = names.length
       ? createClient(names, { read: trackers }, log, { config, ask: line.ask, ...(run && { mcp: run }) })
       : null
+    archive =
+      client
+      && archiveRunner({
+        client,
+        dock,
+        where: 'hub',
+        only: (h) => !leaving().includes(h), // a member being let go is the Mac's again
+        root: join(home, 'archive'),
+        every: (ms, f) => {
+          const h = setInterval(f, ms)
+          return () => clearInterval(h)
+        },
+        changed: () => {},
+      })
   }
   let made: Promise<string> | undefined // single-flight: two sets at once make one key
   const pub = () =>
@@ -162,6 +183,13 @@ export function createHub(
         ?.hosts()
         .filter((h) => !leaving().includes(h.name))
         .map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],
+    archiveStatus: (): Result<'archive.status'> => archive?.status() ?? { hosts: {}, root: join(home, 'archive') },
+    archiveNow: async (p: Params<'archive.now'>): Promise<Result<'archive.now'>> => {
+      if (!archive || !client?.hosts().some((h) => h.name === p.host))
+        throw new Error(`${p.host} is no member of this hub`)
+      await archive.now(p.host)
+      return {}
+    },
     // tracker.sync here: the members' offers follow.
     trackersChanged: () => client?.trackersChanged?.(),
     tick: () => (client ? line.tick() : Promise.resolve()),

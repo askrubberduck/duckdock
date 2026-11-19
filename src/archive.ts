@@ -22,12 +22,9 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import { ARCHIVE_BLOCK, type ArchiveFile, type Method, type Params, type Result } from './protocol.ts'
+import { ARCHIVE_BLOCK, type ArchiveFile, type ArchiveMeta, type Method, type Params, type Result } from './protocol.ts'
 
 export type HostCall = <M extends Method>(method: M, params: Params<M>) => Promise<Result<M>>
-// What archive.json keeps: the host's home and duckdock (a restore checks the home), the last pull's end and size.
-// error: the files this pull could not take (the rest it took), the first one's why.
-export type ArchiveMeta = { home: string; version: string; at: number; files: number; size: number; error?: string }
 
 const TAIL_CHECK = 4096 // a tail's last bytes here that must be the host's at that offset
 const CHUNK = 1 << 20 // archive.read's most

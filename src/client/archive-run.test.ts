@@ -29,7 +29,7 @@ function rig(fail = false) {
   const r = archiveRunner({
     client,
     dock: () => ({ archive: { on: true, dir } }),
-    every: () => {},
+    every: () => () => {},
     changed: () => changed.push(1),
   })
   const connect = () => {
@@ -50,4 +50,39 @@ test('a host is pulled once it connects; a failed run keeps its error in archive
   b.connect()
   await until(() => !!b.r.status().hosts.vps?.error)
   expect(b.r.status().hosts.vps?.error).toBe('ssh: connection lost')
+})
+
+test('to the hub: this machine pulls the hub and a host outside it, never a member; now on a member is refused', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dd-archive-run-'))
+  dirs.push(dir)
+  const host = (name: string, hub?: string[]): HostState => ({
+    name,
+    connected: true,
+    projects: [],
+    workspaces: [],
+    sessions: [],
+    ...(hub && { hub }),
+  })
+  const hosts = [host('hub', ['m1']), host('m1'), host('vps')]
+  const pulled = new Set<string>()
+  const fns = new Set<(u: ClientUpdate) => void>()
+  const client = {
+    hosts: () => hosts,
+    on: (f: (u: ClientUpdate) => void) => (fns.add(f), () => fns.delete(f)),
+    call: async (h: string, m: string) => {
+      if (m === 'archive.list') pulled.add(h)
+      return m === 'host.info' ? { home: '/home/u', version: '1' } : { files: [] }
+    },
+  } as unknown as Client
+  const r = archiveRunner({
+    client,
+    dock: () => ({ archive: { on: true, to: 'hub', dir } }),
+    every: () => () => {},
+    changed: () => {},
+  })
+  fns.forEach((f) => f({ type: 'hosts' }))
+  await until(() => pulled.size === 2)
+  await Bun.sleep(50)
+  expect([...pulled].toSorted()).toEqual(['hub', 'vps'])
+  await expect(r.now('m1')).rejects.toThrow('m1 is not archived here')
 })
