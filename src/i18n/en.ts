@@ -1340,6 +1340,8 @@ export const en = {
   'fork.from': 'Forked from {title}',
   'msg.from': 'Message from chat {title} · {workspace}',
   'msg.factory': 'factory',
+  'msg.board': 'board',
+  'msg.review': 'review',
   'msg.fromChat': 'from chat',
   'msg.taskFrom': 'task from chat',
   'msg.to': 'to chat',

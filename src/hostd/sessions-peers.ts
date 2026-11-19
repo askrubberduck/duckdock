@@ -235,12 +235,19 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
           await mods().adapterFor(s, true)
           // Resolved once its agent took it (Adapter.send): a stop before that leaves it pending with its relay stored,
           // and the next start delivers it (redrive).
+          const task = db.sessionOpts(s.id).startedBy === m.from
           await mods().api.send(
+            { session: s.id, text: framed(m.fromTitle, m.workspace, m.text, task) },
             {
-              session: s.id,
-              text: framed(m.fromTitle, m.workspace, m.text, db.sessionOpts(s.id).startedBy === m.from),
+              relay: { id: m.id, sent: () => resolve(s.id, m, true) },
+              origin: {
+                kind: 'chat',
+                from: m.from,
+                title: m.fromTitle,
+                ...(task && { task: true as const }),
+                body: m.text,
+              },
             },
-            { id: m.id, sent: () => resolve(s.id, m, true) },
           )
         } else resolve(s.id, m, false)
       } finally {

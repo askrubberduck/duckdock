@@ -1,9 +1,17 @@
 // The project board as both frontends show it: order, filters, threads, what a post is, live updates. Rendering is
 // theirs.
 import { t } from '../i18n/index.ts'
-import type { FactoryNote, Post, PostAuthor, PostId, ProjectId, Session } from '../protocol.ts'
+import {
+  factoryBody,
+  type FactoryNote,
+  type Post,
+  type PostAuthor,
+  type PostId,
+  type ProjectId,
+  type Session,
+} from '../protocol.ts'
 import { ANSI } from './store.ts'
-import { disputeCallOf, factoryOf, verdictCallOf } from './tools.ts'
+import { disputeCallOf, verdictCallOf } from './tools.ts'
 import type { Client } from './types.ts'
 
 export type BoardFilter = { k: 'all' } | { k: 'you' } | { k: 'ticket'; key: string } | { k: 'hidden' }
@@ -131,7 +139,7 @@ export function postView(p: Post): PostView {
       kind: 'note',
       note: p.note,
       summary: t(`board.note.${p.note}`),
-      body: factoryOf(p.text)?.text ?? p.text,
+      body: factoryBody(p.text),
       quiet: p.note === 'remind',
     }
   return { kind: 'text', text: p.text }

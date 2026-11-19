@@ -40,7 +40,7 @@ export type Ctx = Deps & {
   find(host: string, id: string): { h: HostState; s: Session }
   push(host: string, id: string, e: AgentEvent): void
   play(host: string, id: string, steps: Step[]): void
-  turn(host: string, id: string, text: string): Step[]
+  turn(host: string, id: string, text: string, prompt?: boolean): Step[] // prompt false: no user event of its own
   events(id: string): SessionEvent[]
   setEvents(id: string, evs: SessionEvent[]): void
   forget(id: string): void

@@ -134,11 +134,19 @@ test('a review: the other family, read-only, on HEAD; its verdict a card in the 
 
 test("a reviewer's turn without a verdict is reminded once, then its round has none; a dirty tree is not reviewed", async () => {
   const { a, c, w, card } = await rig()
-  await c.call('workspace.review', { id: w.id })
+  const r = await c.call<Session>('workspace.review', { id: w.id })
   const i = await reviewer(a.revs, 0)
   i.emits.at(-1)!({ type: 'turn_complete' })
   await until(() => (i.sends.length === 2 ? true : null), 10_000, 'the reminder')
   expect(i.sends[1]).toContain('no verdict yet')
+  // the brief and the reminder: the review's, shown without their prefix (DD-167)
+  const said = (await c.call<SessionEvent[]>('session.events', { session: r.id, since: 0 })).flatMap((e) =>
+    e.type === 'user' ? [e.origin] : [],
+  )
+  expect(said).toEqual([
+    { kind: 'review', body: i.sends[0]!.slice('duckdock review: '.length) },
+    { kind: 'review', body: i.sends[1]!.slice('duckdock review: '.length) },
+  ])
   i.emits.at(-1)!({ type: 'turn_complete' })
   await until(
     async () => ((await card())!.review.rounds[0]!.error === 'the reviewer gave no verdict' ? true : null),

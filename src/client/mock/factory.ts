@@ -996,15 +996,13 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
       if (s) {
         // its chat's question closed, the answer the builder's next message (hostd's reply)
         delete s.asking
-        mods().play(
-          host,
-          s.id,
-          mods().turn(
-            host,
-            s.id,
-            `duckdock factory: the human's answer to your question:\n\n---\n${p.text.trim()}\n---\n\nCarry on with your task.`,
-          ),
-        )
+        const text = `duckdock factory: the human's answer to your question:\n\n---\n${p.text.trim()}\n---\n\nCarry on with your task.`
+        mods().push(host, s.id, {
+          type: 'user',
+          text,
+          origin: { kind: 'factory', ticket: i.key, reply: { by: 'human' }, body: p.text.trim() },
+        })
+        mods().play(host, s.id, mods().turn(host, s.id, text, false))
       }
       return Object.assign(i, { asking: null, updatedAt: Date.now() })
     },

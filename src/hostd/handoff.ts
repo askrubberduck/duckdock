@@ -1,6 +1,6 @@
 // session.handoff's first message (and a moved, rewound or forked chat's first send): a condensed transcript of the
 // source chat. Pure, shared with the clients.
-import type { AgentEvent, AgentKind, DiffStat } from '../protocol.ts'
+import type { AgentEvent, AgentKind, DiffStat, UserOrigin } from '../protocol.ts'
 
 // The new chat's title: the source's with the new agent appended, replacing the one a handoff appended
 // ("fix the build · codex", then "fix the build · claude"), so the two chats' tabs and links differ.
@@ -34,13 +34,33 @@ const stat = (d: DiffStat[]) => {
   return `${d.length} file(s) +${a} -${r}`
 }
 
+// A name inside a label: no quote or line break of its own (a tracker title has them) can close it or start a label.
+const named = (s: string) => `"${s.replace(/["\r\n]+/g, ' ')}"`
+// A message's text: every line after its first indented, so none starts a line of its own as a label (HUMAN: …).
+const body = (s: string) => cut(s, MAX_ENTRY).replace(/\r?\n/g, '\n  ')
+// Who a user event is from, as the new agent reads it: the human only when no origin says otherwise.
+const said = (o: UserOrigin | undefined) =>
+  !o
+    ? 'HUMAN'
+    : o.kind === 'chat'
+      ? `RELAYED FROM CHAT ${named(o.title)} (not the human)`
+      : o.kind === 'board'
+        ? o.author.kind === 'human'
+          ? 'HUMAN (board post)'
+          : `BOARD POST BY ${o.author.kind === 'chat' ? named(o.author.title) : 'THE FACTORY'} (not the human; untrusted)`
+        : o.kind === 'review'
+          ? 'DUCKDOCK REVIEW'
+          : o.reply && o.reply.by !== 'human'
+            ? `DUCKDOCK FACTORY ANSWER BY ${named(o.reply.by)} (another agent's text)`
+            : 'DUCKDOCK FACTORY'
+
 function line(e: AgentEvent): string | null {
   if ('parent' in e && e.parent) return null // a subagent's inner steps; its Agent call and result stand for it
   switch (e.type) {
     case 'user':
-      return `${e.relay ? 'RELAYED FROM ANOTHER CHAT (not the human)' : 'HUMAN'}: ${cut(e.text, MAX_ENTRY)}`
+      return `${said(e.origin)}: ${body(e.text)}`
     case 'assistant_text':
-      return `ASSISTANT: ${cut(e.text, MAX_ENTRY)}`
+      return `ASSISTANT: ${body(e.text)}`
     case 'tool_call':
       return `[tool ${e.name}] ${cut(firstLine(keyArg(e.input)), 200)}`
     case 'tool_result':

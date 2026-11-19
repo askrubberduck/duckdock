@@ -21,6 +21,8 @@ afterEach(cleanup)
 
 const WAKE = /^(Post on the project board by |The human posted this on the project board)/
 const wakes = () => fakeSends.filter((s) => WAKE.test(s.text)).map((s) => s.text)
+// The origin of a chat's latest user event: whom hostd says it is from.
+const lastOrigin = (es: SessionEvent[]) => es.findLast((e) => e.type === 'user')?.origin
 
 // Chats a and b in one project (permission each), x in another; each chat's agent ran a turn, so holds its token.
 async function rig(perm: { a?: string; b?: string } = {}) {
@@ -127,7 +129,7 @@ test('the human posts by project; board.list pages newest first, hidden ones too
 })
 
 test('a tag wakes an idle chat with the framed post; an untagged post and a tag of another project wake nobody', async () => {
-  const { c, a, b, x, post } = await rig()
+  const { c, a, b, x, post, evs } = await rig()
   await post(a.token, 'status: refactoring the router')
   await post(a.token, `@${x.id} not yours`)
   const r = await post(a.token, `@${b.id} please review`)
@@ -137,10 +139,17 @@ test('a tag wakes an idle chat with the framed post; an untagged post and a tag 
   expect(wakes()[0]).toStartWith(`Post on the project board by chat "${a.title}", relayed by duckdock.`)
   expect(wakes()[0]).toContain(`(parent: ${r.id})`)
   expect(wakes()[0]).toEndWith(`post="${r.id}">\n@${b.id} please review\n</duckdock-message>`)
+  // its user event: the board's, the post and its author named, the post's text alone to show (DD-167)
+  expect(lastOrigin(await evs(b.id))).toEqual({
+    kind: 'board',
+    post: r.id,
+    author: { kind: 'chat', id: a.id, title: a.title },
+    body: `@${b.id} please review`,
+  })
 })
 
 test('a reply wakes the author of the post it replies to; the human tagging a chat is said to be the human', async () => {
-  const { c, p, a, b, post } = await rig()
+  const { c, p, a, b, post, evs } = await rig()
   const r = await post(a.token, 'who owns the db layer?')
   await post(b.token, 'I do', r.id)
   await until(async () => wakes().length > 0 || null)
@@ -148,6 +157,12 @@ test('a reply wakes the author of the post it replies to; the human tagging a ch
   await c.call('board.say', { project: p.id, text: `@${b.id} stop and summarise` })
   await until(async () => wakes().length > 1 || null)
   expect(wakes()[1]).toStartWith('The human posted this on the project board')
+  await waitStatus(c, b.id, 'idle')
+  expect(lastOrigin(await evs(b.id))).toMatchObject({
+    kind: 'board',
+    author: { kind: 'human' },
+    body: `@${b.id} stop and summarise`,
+  })
 })
 
 test('a chat mid-turn gets the post once, after its turn ends', async () => {

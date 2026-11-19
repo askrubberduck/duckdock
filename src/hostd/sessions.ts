@@ -15,6 +15,7 @@ import type {
   SessionId,
   StopReason,
   TicketBefore,
+  UserOrigin,
   Workspace,
   WorkspaceId,
 } from '../protocol.ts'
@@ -63,9 +64,11 @@ export type Deps = {
 }
 // What the session modules share: createSessions' arguments and helpers (Deps), then each module's API to the others.
 // A module reads Deps as it is created and the rest through mods(), once createSessions has built it.
-// session.send of a message event (sessions-peers.ts deliver): id stored on its user event; sent runs once the agent
-// took the text (Adapter.send).
+// hostd's own send (never a client's). relay: a message event's (sessions-peers.ts deliver): id stored on its user
+// event; sent runs once the agent took the text (Adapter.send). still: the factory's fence, asked right before the message
+// is stored; false drops it. origin: whom the user event says it is from.
 export type Relay = { id: string; sent: () => void }
+export type Via = { relay?: Relay; still?: () => boolean; origin?: UserOrigin }
 export type Ctx = Deps & {
   // The handlers one module calls of another's.
   api: {
@@ -74,7 +77,7 @@ export type Ctx = Deps & {
       check?: Check,
       link?: { handoffFrom?: SessionId; title?: string; factory?: boolean; startedBy?: SessionId },
     ): Promise<Session>
-    send(p: Params<'session.send'>, relay?: Relay, still?: () => boolean): Promise<{}>
+    send(p: Params<'session.send'>, via?: Via): Promise<{}>
     changed(id: SessionId): Session
     remove(p: Params<'session.remove'>): Promise<{}>
   }

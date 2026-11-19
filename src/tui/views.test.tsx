@@ -907,7 +907,7 @@ test('/clear: what came before the last cleared marker folds into one line; a cl
   expect(after).toContain('○ Context cleared')
 })
 
-test("not the user's words: the factory's message, a delivered one by its sender, a sent one with its text; no ❯ row", async () => {
+test("not the user's words: the factory's message, a board wake, a review brief, a delivered one by its sender, a sent one with its text; no ❯ row", async () => {
   const msg: AgentEvent = {
     type: 'message',
     id: 'm1',
@@ -917,7 +917,26 @@ test("not the user's words: the factory's message, a delivered one by its sender
     text: 'rebase on main',
   }
   const { f, s } = await frame([
-    { type: 'user', text: "duckdock factory: the project's check `bun test` failed." },
+    {
+      type: 'user',
+      text: "duckdock factory: the project's check `bun test` failed.",
+      origin: { kind: 'factory', bad: true, body: "the project's check `bun test` failed." },
+    },
+    {
+      type: 'user',
+      text: 'Post on the project board by chat "Other" …\n\n<duckdock-message from="Other" post="p1">\nFYI orgPeople\n</duckdock-message>',
+      origin: {
+        kind: 'board',
+        post: 'p1',
+        author: { kind: 'chat', id: asSessionId('o'), title: 'Other' },
+        body: 'FYI orgPeople',
+      },
+    },
+    {
+      type: 'user',
+      text: 'duckdock review: review the work',
+      origin: { kind: 'review', body: 'review the work' },
+    },
     msg,
     { type: 'user', text: 'framed <duckdock-message>', relay: 'm1' },
     { type: 'message_resolved', id: 'm1', delivered: true },
@@ -928,6 +947,10 @@ test("not the user's words: the factory's message, a delivered one by its sender
   expect(f).toContain("the project's check")
   expect(f).not.toContain('❯')
   expect(f).not.toContain('duckdock factory:')
+  expect(f).toContain('✉ board · Other')
+  expect(f).toContain('FYI orgPeople')
+  expect(f).toContain('◆ review')
+  expect(f).not.toContain('duckdock review:')
   expect(f).toContain('✉ from chat Other · app · delivered')
   expect(f.split('rebase on main').length - 1).toBe(1)
   expect(f).not.toContain('duckdock-message')

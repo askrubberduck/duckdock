@@ -105,7 +105,12 @@ test('deliver sends the framed text to the receiving agent; both chats get messa
       .filter((e) => e.type === 'user' || e.type === 'message_resolved')
       .map(({ seq: _, ts: __, session: ___, ...e }) => e),
   ).toEqual([
-    { type: 'user', text, relay: id },
+    {
+      type: 'user',
+      text,
+      relay: id,
+      origin: { kind: 'chat', from: x.from.id, title: x.from.title, body: 'please add branch' },
+    }, // DD-167
     { type: 'message_resolved', id, delivered: true },
   ])
   for (const s of [x.to.id, x.from.id])

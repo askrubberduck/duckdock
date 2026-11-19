@@ -9,6 +9,7 @@ import {
 import { useRenderer } from '@opentui/react'
 import { memo, useEffect, useRef, type ReactNode } from 'react'
 
+import { who } from '../client/board.ts'
 import { MARK_LOOK, turnFoot } from '../client/look.ts'
 import {
   agentNow,
@@ -33,12 +34,12 @@ import { ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import {
   changeAt,
   disputeCallOf,
-  factoryOf,
   lineAskOf,
   lineReplyOf,
   planHead,
   planOf,
   readLines,
+  receivedOf,
   toolArg,
   toolLabel,
   verdictCallOf,
@@ -95,7 +96,7 @@ export function tree(es: SessionEvent[]): Node[] {
   for (const e of es) {
     if (e.type === 'review' && e !== card) continue
     if (e.type === 'turn_start') start = e.ts
-    const reply = line && e.type === 'user' ? lineReplyOf(e.text) : undefined
+    const reply = line && e.type === 'user' ? lineReplyOf(e.origin) : undefined
     if (reply) {
       ;((line!.reply = reply), bump(line), (line = undefined))
       continue
@@ -403,8 +404,8 @@ export const Entry = memo(
               flexShrink={0}
             >
               <text fg={C.accentText}>
-                ✉ {t(e.text.startsWith('The human delivered this task') ? 'msg.taskFrom' : 'msg.fromChat')}{' '}
-                {n.from.fromTitle} · {n.from.workspace} · {t('msg.delivered')}
+                ✉ {t(e.origin?.kind === 'chat' && e.origin.task ? 'msg.taskFrom' : 'msg.fromChat')} {n.from.fromTitle} ·{' '}
+                {n.from.workspace} · {t('msg.delivered')}
               </text>
               <Gutter
                 g="  ⎿  "
@@ -425,7 +426,7 @@ export const Entry = memo(
               ✉ {t('msg.relayed')}
             </text>
           ) // a delivered message whose message event is not loaded
-        const f = factoryOf(e.text)
+        const f = receivedOf(e.origin)
         if (f)
           return (
             <box
@@ -433,7 +434,9 @@ export const Entry = memo(
               marginTop={1}
               flexShrink={0}
             >
-              <text fg={f.bad ? C.err : C.accentText}>◆ {t('msg.factory')}</text>
+              <text fg={f.bad ? C.err : C.accentText}>
+                {f.author ? `✉ ${t('msg.board')} · ${who(f.author)}` : `◆ ${t(`msg.${f.kind}`)}`}
+              </text>
               <Gutter
                 g="  ⎿  "
                 fg={f.bad ? C.err : C.dim}
