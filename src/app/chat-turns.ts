@@ -23,13 +23,12 @@ export type Ev<T extends SessionEvent['type']> = Extract<SessionEvent, { type: T
 // sub: an Agent call's subagent steps (events whose parent is its id); step: its latest progress event. reply: a
 // factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card, not as a bubble.
 // said: a board_post's bubble (boardSayOf).
-export interface Tool {
+// A row has its call or its approval (codex's, or one before its call).
+export type Tool = {
   k: 'tool'
   seq: number
   id: string
-  call?: Ev<'tool_call'>
   result?: Ev<'tool_result'>
-  ask?: Ev<'approval_request'>
   decision?: ApprovalDecision
   ans?: Ev<'approval_resolved'> // a plan's answer, with its hand-off or reason
   sub?: Item[]
@@ -37,7 +36,7 @@ export interface Tool {
   reply?: ReturnType<typeof lineReplyOf>
   said?: BoardSay
   told?: FactorySay // a factory_* call's words to the factory (factorySayOf)
-}
+} & ({ call: Ev<'tool_call'>; ask?: Ev<'approval_request'> } | { call?: undefined; ask: Ev<'approval_request'> })
 
 export type Item =
   | { k: 'user'; seq: number; e: Ev<'user'>; steer: boolean }
@@ -50,7 +49,7 @@ export type Item =
       seq: number
       e: Ev<'branch_switch'> | Ev<'moved'> | Ev<'agent_stopped'> | Ev<'cleared'> | Ev<'rewound'>
     }
-  | { k: 'done'; seq: number; e: Ev<'tool_result'>; call: Ev<'tool_call'> } // a background agent's or command's end
+  | { k: 'done'; seq: number; e: Ev<'tool_result'>; call?: Ev<'tool_call'> } // a background agent's or command's end; no call: not loaded
   | { k: 'shell'; seq: number; e: Ev<'shell'>; end?: Ev<'shell_end'> } // session.shell, with its end once it came
   | { k: 'msg'; seq: number; e: Ev<'message'> | Ev<'message_sent'>; end?: Ev<'message_resolved'> } // another chat's message, with its resolution once it came
   | { k: 'q'; seq: number; e: Ev<'question'>; end?: Ev<'answered'> } // the agent's questions, with their answers once they came
@@ -87,6 +86,10 @@ export interface Turn {
   items: Item[]
 }
 
+// A call that ends after its placeholder result, its end a second result (claude's run_in_background).
+const endsLate = (i: unknown) =>
+  typeof i === 'object' && i !== null && 'run_in_background' in i && i.run_in_background === true
+
 // A turn runs turn_start..turn_end; a user message right before turn_start opens it, one inside it is
 // steering. Events outside any turn_start (imports) make a turn of their own without a footer. A turn_start
 // while a started turn lacks its turn_end (adapter exit, hostd restart) cuts that turn; its trailing user
@@ -103,7 +106,8 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   // A subagent outlives the turn that started it (a background one, a codex child): its steps go under its call by
   // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
   const rows = new Map<string, Tool>(),
-    subs = new Map<string, Tool>()
+    subs = new Map<string, Tool>(),
+    owner = new Map<string, Tool>() // a background sub call's Agent row: its late result has no parent
   const hidden = hiddenIds(events),
     last = lastTodos(events), // calls a todos event shows instead
     delivered = deliveredOf(events)
@@ -117,15 +121,28 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
     tools.clear()
     return cur
   }
-  const tool = (list: Item[], id: string, seq: number, k = id) => {
-    let x = tools.get(k)
-    if (!x) (tools.set(k, (x = { k: 'tool', seq, id })), list.push(x))
-    return x
+  const tool = (
+    list: Item[],
+    id: string,
+    seq: number,
+    k: string,
+    set: { call: Ev<'tool_call'> } | { ask: Ev<'approval_request'> },
+  ) => {
+    const x = tools.get(k)
+    if (x) return Object.assign(x, set)
+    const y: Tool = { k: 'tool', seq, id, ...set }
+    ;(tools.set(k, y), list.push(y))
+    return y
   }
   for (const e of events) {
     if (e.type === 'status') continue
     if ((e.type === 'tool_call' || e.type === 'tool_result') && hidden.has(e.id)) continue
-    const row = 'parent' in e && e.parent ? rows.get(e.parent) : undefined
+    const row =
+      'parent' in e && e.parent
+        ? rows.get(e.parent)
+        : e.type === 'tool_result' && !calls.has(e.id)
+          ? owner.get(e.id)
+          : undefined
     if (row) {
       const list = (row.sub ??= [])
       if (e.type === 'progress') row.step = e
@@ -134,11 +151,12 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === 'tool_call') {
         const x: Tool = { k: 'tool', seq: e.seq, id: e.id, call: e }
         ;(list.push(x), subs.set(e.id, x), inner.add(e.id))
+        if (endsLate(e.input)) owner.set(e.id, row) // ids repeat (codex's, per process): a foreground call's never
         if (isAgentTool(e.name)) rows.set(e.id, x)
       } else if (e.type === 'tool_result') {
         const x = subs.get(e.id)
-        if (x) x.result = e
-        else list.push({ k: 'tool', seq: e.seq, id: e.id, result: e })
+        if (x && !x.result) x.result = e
+        else list.push({ k: 'done', seq: e.seq, e, call: x?.call }) // after its placeholder result, or its call not loaded
       }
       if (cur && !cur.end) cur.last = e.ts
       continue
@@ -167,6 +185,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       continue
     }
     const live = cur && !cur.end
+    if (e.type === 'approval_resolved' && !inner.has(e.id)) {
+      const x = live ? tools.get(e.id) : undefined // none: its request is not loaded, no row and no turn of its own
+      if (x && cur) ((cur.last = e.ts), Object.assign(x, { decision: e.decision, ans: e }))
+      continue
+    }
     if (e.type === 'turn_start') {
       if (live && !cur!.started && cur!.items.every((i) => i.k === 'user'))
         Object.assign(cur!, { started: true, n: e.turn, start: e.ts })
@@ -182,7 +205,6 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       const c = live ? cur! : open(e)
       const up = 'parent' in e && e.parent ? tools.get(e.parent) : undefined
       const list = up ? (up.sub ??= []) : c.items
-      const ask = (id: string) => tool(c.items, id, e.seq, inner.has(id) ? `ask:${id}` : id)
       if (up && e.type === 'tool_call') inner.add(e.id)
       if (e.type === 'turn_end') c.end = e
       else if (e.type === 'assistant_text') list.push({ k: 'text', seq: e.seq, e })
@@ -213,10 +235,9 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         msgs.set(e.id, x)
         c.items.push(x)
       } else if (e.type === 'tool_call') {
-        const x = tool(list, e.id, e.seq),
+        const x = tool(list, e.id, e.seq, e.id, { call: e }),
           said = boardSayOf(e, seen),
           told = factorySayOf(e, events)
-        x.call = e
         if (said) x.said = said
         if (told) x.told = told
         calls.set(e.id, e)
@@ -224,21 +245,20 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       } else if (e.type === 'tool_result') {
         const a = calls.get(e.id),
           x = tools.get(e.id)
-        if (a && (!x || x.result)) c.items.push({ k: 'done', seq: e.seq, e, call: a }) // after its placeholder result
-        else {
-          const y = tool(list, e.id, e.seq)
-          y.result = e
-          if (y.told) y.told = factorySayOf(y.call!, events, e.output) // a proposal's key is its result's
-          if (!e.isError && y.call && lineAskOf(y.call.name, y.call.input)) asked = y // a refused ask (one open already) asks nothing
-        }
-      } else if (e.type === 'approval_request') ask(e.id).ask = e
+        if (x && !(a && x.result)) {
+          x.result = e
+          if (x.told && x.call) x.told = factorySayOf(x.call, events, e.output) // a proposal's key is its result's
+          if (!e.isError && x.call && lineAskOf(x.call.name, x.call.input)) asked = x // a refused ask (one open already) asks nothing
+        } else c.items.push({ k: 'done', seq: e.seq, e, call: a }) // after its placeholder result, or its call not loaded (trimmed): its own text till older events load
+      } else if (e.type === 'approval_request')
+        tool(c.items, e.id, e.seq, inner.has(e.id) ? `ask:${e.id}` : e.id, { ask: e })
       else if (e.type === 'approval_resolved' && inner.has(e.id)) {
         // answered: the row goes, the decision joins the step
         const a = tools.get(`ask:${e.id}`),
           x = tools.get(e.id) ?? subs.get(e.id)
         if (a) (c.items.splice(c.items.indexOf(a), 1), tools.delete(`ask:${e.id}`))
         if (x) Object.assign(x, { ask: a?.ask ?? x.ask, decision: e.decision })
-      } else if (e.type === 'approval_resolved') Object.assign(ask(e.id), { decision: e.decision, ans: e })
+      }
     }
     cur!.last = e.ts
   }
@@ -337,7 +357,7 @@ export const foldThreads = (shown: (Item | Group)[][], runs: ReadonlyMap<number,
     },
   )
 
-export const toolName = (x: Tool) => x.call?.name ?? x.ask?.tool ?? '?'
+export const toolName = (x: Tool) => (x.call ? x.call.name : x.ask.tool)
 
 // The call as stepOf takes it: an approval's tool and input before the call comes.
 export const callOf = (x: Tool) => x.call ?? { name: toolName(x), input: x.ask?.input }

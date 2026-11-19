@@ -965,9 +965,13 @@ function ItemBody({
       return (
         <details className={`tool done${i.e.isError ? ' bad' : ''}`}>
           <summary>
-            <Icon name={i.e.isError ? 'circleX' : isAgentTool(i.call.name) ? 'sparkles' : 'terminal'} />
-            <b>{i.call.name}</b>
-            <span className="who-name">{withWho(agentWho(i.call.input), `"${summary(i.call.input)}"`)}</span>
+            <Icon name={i.e.isError ? 'circleX' : isAgentTool(i.call?.name ?? '') ? 'sparkles' : 'terminal'} />
+            {i.call && (
+              <>
+                <b>{i.call.name}</b>
+                <span className="who-name">{withWho(agentWho(i.call.input), `"${summary(i.call.input)}"`)}</span>
+              </>
+            )}
             <span className={i.e.isError ? 'err' : 'dim'}>{t(i.e.isError ? 'ev.failed' : 'ev.done')}</span>
             <span className="hint">{out.split('\n')[0]}</span>
           </summary>
