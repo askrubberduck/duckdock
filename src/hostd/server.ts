@@ -50,6 +50,7 @@ import {
 import { parse } from '../settings-schema.ts'
 import type { TicketView } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
+import { createArchive } from './archive.ts'
 import { createBlobs } from './blob.ts'
 import { ensureHome, openDb } from './db.ts'
 import { typesafeModels } from './decide.ts'
@@ -521,14 +522,16 @@ export async function startServer(
       ...(dir && { [AGENT_TRAITS[a].homeEnv]: dir }),
     })
   }
+  const roots = () => ({
+    claude: agentHomes('claude').map((d) => join(d, 'projects')),
+    codex: agentHomes('codex').map((d) => join(d, 'sessions')),
+  })
+  const archive = createArchive({ home, db: db.raw, roots })
   const scanner = createScanner({
     db: db.raw,
     dbApi: db,
     home,
-    roots: () => ({
-      claude: agentHomes('claude').map((d) => join(d, 'projects')),
-      codex: agentHomes('codex').map((d) => join(d, 'sessions')),
-    }),
+    roots,
     account: hostAccount,
     running: (id) => sessions.turnStarted(id),
   })
@@ -1219,6 +1222,8 @@ export async function startServer(
     'script.log': scripts.log,
     'blob.read': blobs.read,
     'blob.write': blobs.write,
+    'archive.list': archive.list,
+    'archive.read': archive.read,
   }
 
   // A ONCE method's check before its rid is looked up: the hub's factory.enqueue and factory.release from its joined

@@ -614,6 +614,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       appendFileSync(blob(token), Buffer.from(p.data, 'base64'))
       return { token, path: blob(token) }
     },
+    // The mock's hosts keep no files: an empty set, so nothing is in it to read.
+    'archive.list': () => ({ files: [] }),
+    'archive.read': (_, p) => {
+      throw new Error(`${p.path} is not in the archive set`)
+    },
   } satisfies Partial<Handlers>
   return { api }
 }

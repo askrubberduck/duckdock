@@ -1,4 +1,5 @@
-import { readLabs } from '../client/prefs.ts'
+import { archiveRoot } from '../client/archive-run.ts'
+import { readDock, readLabs } from '../client/prefs.ts'
 import { loadTickets, notify, wsLabel } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -27,7 +28,7 @@ type WsActsModel = Pick<Nav, 'alsoOf' | 'at' | 'cur' | 'focusRef' | 'setPop'>
   & Pick<WsOps, 'gitOp' | 'moveWs' | 'openChecks' | 'removeWs' | 'restartHostd' | 'restoreWs' | 'stackStep'>
   & Pick<Scripts, 'script'> & { call: Client['call']; client: Client; tickets: Tickets }
 // The workspaces' and projects' bindings: new, add, the editor, trust, tickets, remove, archive, move, git, the
-// PR stack, rename; the changes' and scripts' own; the board, factory, labs and devices popups.
+// PR stack, rename; the changes' and scripts' own; the board, factory, labs, devices and archive popups.
 export function wsActs(m: WsActsModel) {
   const {
     alsoOf,
@@ -121,6 +122,14 @@ export function wsActs(m: WsActsModel) {
       void refreshDevices()
       setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })
     },
+    archive: () =>
+      setPop({
+        k: 'menu',
+        kind: 'archive',
+        q: '',
+        idx: 0,
+        title: t('tui.archive.title', { dir: archiveRoot(readDock()?.archive) }),
+      }),
     trust: () => {
       if (!at) return false
       setPop({ k: 'menu', kind: 'trust', q: '', idx: 0, host: at.h.name, project: at.p.id })

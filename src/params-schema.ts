@@ -18,6 +18,7 @@ import {
   type TrackerOp,
 } from './protocol.ts'
 import {
+  archivePath,
   bool,
   dockSettings,
   env,
@@ -681,5 +682,7 @@ export const PARAMS = {
   'script.log': P({ ...workspace, name: str.optional() }),
   'blob.read': P({ token: str, offset: nonNeg }),
   'blob.write': P({ token: str.optional(), offset: nonNeg, data: rule<string>('base64', isStr) }),
+  'archive.list': P({ paths: z.array(archivePath, { error: 'a list of paths' }).max(100).optional() }),
+  'archive.read': P({ path: str, offset: nonNeg, length: intRange(1, 1 << 20) }),
 } satisfies Record<Method, z.ZodType>
 export type ParamsOf = { [M in Method]: z.infer<(typeof PARAMS)[M]> }

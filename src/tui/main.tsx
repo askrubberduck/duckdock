@@ -2,6 +2,7 @@ import { createCliRenderer } from '@opentui/core'
 import { createRoot } from '@opentui/react'
 import { Component, type ReactNode } from 'react'
 
+import { archiveRunner } from '../client/archive-run.ts'
 import { endLogins } from '../client/hostlogin.ts'
 import { DOCK, hostNames, readDock, readTrackers, watchLoadout, TRACKERS, lastFile } from '../client/prefs.ts'
 import { openState } from '../client/state.ts'
@@ -54,6 +55,8 @@ if (process.env.DUCKDOCK_MOCK) {
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS) // as serve: the hosts follow trackers.json
   watchLoadout(() => void client.dockChanged?.(), DOCK) // and dock.json
 }
+// /archive: this client pulls the hosts too (serve may as well: a lock per host dir).
+const archive = archiveRunner({ client, dock: () => readDock(), every: (ms, f) => setInterval(f, ms), changed })
 const rpc = client.call.bind(client)
 client.call = ((host, m, p) => {
   const x = rpc(host, m, p)
@@ -138,6 +141,6 @@ class Guard extends Component<{ children: ReactNode }> {
 }
 createRoot(renderer).render(
   <Guard>
-    <App deps={{ client, tickets, shared, lastStore, activity, logActivity, remotePanel, copyOut }} />
+    <App deps={{ client, tickets, shared, lastStore, activity, logActivity, remotePanel, copyOut, archive }} />
   </Guard>,
 )

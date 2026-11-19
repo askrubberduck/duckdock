@@ -23,6 +23,7 @@ import { lab, Loadout, offHosts } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { AccountPage, type TicketsApi } from './settings-account.tsx'
 import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
+import { ArchivePage } from './settings-archive.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
@@ -37,7 +38,7 @@ import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
 const DOCK = ['agents', 'models', 'env', 'mcp', 'factory', 'git'] as const
-const MORE = ['hub', 'devices'] as const
+const MORE = ['hub', 'archive', 'devices'] as const
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'mcp', 'factory', 'git']
@@ -70,6 +71,7 @@ const ICON = {
   editor: 'pencil',
   account: 'plug',
   hub: 'layers',
+  archive: 'folder',
   devices: 'phone',
   agents: 'terminal',
   env: 'key',
@@ -126,6 +128,12 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('trackers.repos'),
   ],
   hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
+  archive: () => [
+    'archive backup copy history state.db transcripts icloud dropbox restore',
+    t('archive.on'),
+    t('archive.dir'),
+    t('archive.paths'),
+  ],
   mcp: () => ['mcp server tools stdio command repos origin secret', t('mcp.repos'), t('mcp.fromHub')],
   devices: () => [
     'phone iphone ipad tailscale tailnet remote pair qr code token revoke launchagent',
@@ -327,7 +335,7 @@ export function Settings({
   const appLayer = perHost && dock && APP_LAYER.includes(page.k) && !isRemote ? saveDock : undefined
   // The forms of dock.json's layers (the app's, a repository's): its own; while it does not parse, the app layer's pages
   // locked showing none, a repository's layer locked on its page (the copy's own settings stay editable).
-  const onFile = !!appLayer || page.k === 'repo'
+  const onFile = !!appLayer || page.k === 'repo' || page.k === 'archive'
   const bad = !!file && 'error' in file
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
   const hostPage = page.k === 'repo' || page.k === 'host' || perHost
@@ -707,6 +715,18 @@ export function Settings({
                 api={client.hub}
                 call={(...x) => client.call(...x)}
               />
+            )}
+            {page.k === 'archive' && file && (
+              <fieldset
+                className="host-page"
+                disabled={bad}
+              >
+                <ArchivePage
+                  client={client}
+                  dock={layer}
+                  save={saveDock}
+                />
+              </fieldset>
             )}
             {page.k === 'devices' && shown(MORE).includes('devices') && (
               <DevicesPage

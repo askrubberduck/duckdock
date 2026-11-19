@@ -1,0 +1,62 @@
+/** @jsxImportSource react */
+import { expect, test } from 'bun:test'
+
+import { testRender } from '@opentui/react/test-utils'
+import { act, useState, type ReactElement, type ReactNode } from 'react'
+
+import { state } from '../client/store.ts'
+import { t } from '../i18n/index.ts'
+import { all, label } from './factory-harness.tsx'
+import { ArchivePage } from './settings-archive.tsx'
+import { Switch } from './ui/ui.tsx'
+
+test('Archive: its switch patches dock archive.on; Now runs that host; Restore to… is disabled and sends nothing', async () => {
+  const had = state.hosts
+  state.hosts = [{ name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }]
+  const sent: unknown[] = []
+  const client = {
+    archive: () => ({ vps: { at: Date.now(), size: 5e6 } }),
+    archiveRoot: () => '/tmp/archive',
+    archiveNow: async (host: string) => void sent.push(['now', host]),
+    on: () => () => {},
+  } as never
+  let dock = {}
+  let el: ReactNode,
+    redraw = () => {}
+  function Host() {
+    const [, bump] = useState(0)
+    redraw = () => bump((n) => n + 1)
+    el = ArchivePage({ client, dock, save: async (p) => void sent.push(['dock', p]) })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(20)
+      await r.renderOnce()
+    })
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
+  const btn = (text: string) => find((e) => e.type === 'button' && label(e) === text)
+  await settle()
+
+  await act(async () =>
+    find((e) => e.type === Switch && e.props.name === 'archive').props.onChange({ target: { checked: true } }),
+  )
+  expect(sent).toEqual([['dock', { archive: { on: true } }]])
+
+  dock = { archive: { on: true } }
+  await act(async () => redraw())
+  await settle()
+  sent.length = 0
+  expect(btn(t('archive.now')).props.disabled).toBe(false)
+  await act(async () => btn(t('archive.now')).props.onClick())
+  expect(sent).toEqual([['now', 'vps']])
+
+  sent.length = 0
+  const restore = btn(t('archive.restore'))
+  expect(restore.props.disabled).toBe(true)
+  expect(restore.props.title).toBe(t('archive.restoreSoon'))
+  expect(restore.props.onClick).toBeUndefined()
+  expect(sent).toEqual([])
+  state.hosts = had
+})

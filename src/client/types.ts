@@ -10,6 +10,7 @@ import type {
   Workspace,
   WorkspaceId,
 } from '../protocol.ts'
+import type { ArchiveStatus } from './archive-run.ts'
 import type { Ask } from './hostlogin.ts'
 import type { StateMsg } from './journal.ts'
 import type { Slot } from './models.ts'
@@ -57,6 +58,7 @@ export type ClientUpdate =
       prefsFile?: string
       update?: SelfUpdate | null
     }
+  | { type: 'archive'; hosts: Record<string, ArchiveStatus>; root: string } // ws.ts only: serve's archive runs (archive-run.ts)
   | ({ type: 'dock' } & DockRead) // ws.ts only: serve's dock.json, on connect and on every change (wire.ts dock.get)
   // ws.ts only: a login in serve's PTY pty wants url opened (hostlogin.ts); answered with openUrl(url, {pty}) for the host.
   | { type: 'openAsk'; host: string; pty: number; url: string }

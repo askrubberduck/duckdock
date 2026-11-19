@@ -94,6 +94,7 @@ export async function appHarness(
     store.changed()
   }
   const calls: [host: string, method: string, params: unknown][] = []
+  const archived: string[] = [] // /archive's runs asked (its now), by host
   const inflight = new Set<Promise<unknown>>()
   const client: Client = {
     ...base,
@@ -127,6 +128,7 @@ export async function appHarness(
     logActivity,
     remotePanel: panel(),
     copyOut() {},
+    archive: { now: async (host: string) => void archived.push(host), status: () => ({ hosts: {}, root: '' }) },
   }
   // App mounts once the renderer is patched: the test renderer refuses a terminal title (InvalidPhase), the title
   // hook's first effect would throw.
@@ -177,6 +179,7 @@ export async function appHarness(
     // Date.now() ms on (CONFIRM_DELAY, ESC_AGAIN, QUIT_AGAIN), and held there until done().
     later: (ms: number) => setSystemTime(new Date((clock = (clock ?? Date.now()) + ms))),
     calls,
+    archived,
     // The frame after a few more, the client's calls settled: what a key would have changed by now (a negative check).
     settled: async () => {
       while (inflight.size) await Promise.allSettled(inflight)
