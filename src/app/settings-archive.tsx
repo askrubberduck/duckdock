@@ -135,7 +135,6 @@ export function ArchivePage({
       <Sec
         id="archive-hosts"
         title={t('archive.host')}
-        note={t('archive.localOff')}
       >
         {state.hosts.map((h) => {
           const viaHub = toHub && !!hub && hubOf(h.name) === hub
@@ -151,10 +150,8 @@ export function ArchivePage({
               >
                 <Switch
                   aria-label={h.name}
-                  checked={a?.hosts?.[h.name]?.on ?? h.name !== 'local'}
-                  onChange={(e) =>
-                    void setHost(h.name, { on: e.target.checked === (h.name !== 'local') ? null : e.target.checked })
-                  }
+                  checked={a?.hosts?.[h.name]?.on ?? true}
+                  onChange={(e) => void setHost(h.name, { on: e.target.checked ? null : false })}
                 />
                 <span className={`dot ${h.connected ? 'ok' : 'hollow'}`} />
                 <button

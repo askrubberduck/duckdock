@@ -2787,7 +2787,6 @@ export const en = {
   'archive.pathsHint': 'absolute, or ~/ for the host’s home; a .jsonl file is pulled by its tail, others whole',
   'archive.addPath': 'Add a path',
   'archive.secrets': 'The archive is not encrypted. A path to a secret puts the secret on this disk as it is.',
-  'archive.localOff': 'this machine: off unless turned on',
   'tui.archive.title': 'Archive · {dir}',
   'tui.archive.off': 'Archive off · enter turns it on',
   'tui.archive.keys': 'enter now  space on/off  p paths  r restore to…  o archive on/off  esc back',
