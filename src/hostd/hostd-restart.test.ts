@@ -65,12 +65,23 @@ test('a plan denied after a restart: the message goes to the resumed agent, plan
   await a.c.call('session.approve', { session: a.s.id, id: 'p1', decision: 'deny', message: 'smaller steps' })
   expect(await a.sent(2)).toBe('smaller steps')
   expect([(await a.row()).status, (await a.row()).plan]).toEqual(['working', true])
+  expect((await a.events()).slice(a.was)[0]).toMatchObject({
+    type: 'approval_resolved',
+    decision: 'deny',
+    message: 'smaller steps', // on the plan, as a live deny's
+  })
 
   const b = await askedAtRestart(PLAN)
-  await b.c.call('session.approve', { session: b.s.id, id: 'p1', decision: 'deny', message: 'handed off', stop: true })
+  const n = await b.c.call<Session>('session.create', { workspace: b.s.workspace.id, agent: 'claude', from: b.s.id })
+  await expect(
+    b.c.call('session.approve', { session: b.s.id, id: 'p1', decision: 'deny', to: b.s.id }),
+  ).rejects.toMatchObject({ kind: 'stale' }) // never to itself
+  await b.c.call('session.approve', { session: b.s.id, id: 'p1', decision: 'deny', message: 'handed off', to: n.id })
   await waitStatus(b.c, b.s.id, 'idle')
   expect(b.m.seen.sends).toEqual(['go'])
-  expect(types((await b.events()).slice(b.was))).toEqual(['approval_resolved', 'turn_end'])
+  const now = (await b.events()).slice(b.was).filter((e) => e.type !== 'handoff')
+  expect(types(now)).toEqual(['approval_resolved', 'turn_end'])
+  expect(now[0]).toMatchObject({ decision: 'deny', to: n.id })
 })
 
 test('a question waiting at a restart: its answers go to the resumed agent as text; a send declines it', async () => {

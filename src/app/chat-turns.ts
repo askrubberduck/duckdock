@@ -2,7 +2,7 @@
 // collapsed into groups, and a turn's duration.
 import { hiddenIds, lastTodos, stepOf, type Step } from '../client/steps.ts'
 import { isAgentTool } from '../client/store.ts'
-import { disputeCallOf, lineAskOf, lineReplyOf, planOf, verdictCallOf } from '../client/tools.ts'
+import { disputeCallOf, handedTo, lineAskOf, lineReplyOf, planOf, verdictCallOf } from '../client/tools.ts'
 import type { Client } from '../client/types.ts'
 import type { ApprovalDecision, SessionEvent } from '../protocol.ts'
 
@@ -20,6 +20,7 @@ export interface Tool {
   result?: Ev<'tool_result'>
   ask?: Ev<'approval_request'>
   decision?: ApprovalDecision
+  ans?: Ev<'approval_resolved'> // a plan's answer, with its hand-off or reason
   sub?: Item[]
   step?: Ev<'progress'>
   reply?: ReturnType<typeof lineReplyOf>
@@ -84,6 +85,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   const hidden = hiddenIds(events),
     last = lastTodos(events) // calls a todos event shows instead
   const card = events.findLast((e) => e.type === 'review')
+  const handed = handedTo(events)
   let cur: Turn | undefined, asked: Tool | undefined // asked: the latest factory_ask, till its answer came
   const open = (e: SessionEvent) => {
     cur = { seq: e.seq, start: e.ts, last: e.ts, started: false, items: [] }
@@ -118,6 +120,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       continue
     }
     if (e.type === 'progress') continue // its call is not loaded
+    if (e.type === 'handoff' && handed.has(e.to)) continue // a plan's hand-off: its plan's block shows it
     if (e.type === 'shell_end') {
       const x = shells.get(e.id)
       if (x) x.end = e
@@ -212,7 +215,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
           x = tools.get(e.id) ?? subs.get(e.id)
         if (a) (c.items.splice(c.items.indexOf(a), 1), tools.delete(`ask:${e.id}`))
         if (x) Object.assign(x, { ask: a?.ask ?? x.ask, decision: e.decision })
-      } else if (e.type === 'approval_resolved') ask(e.id).decision = e.decision
+      } else if (e.type === 'approval_resolved') Object.assign(ask(e.id), { decision: e.decision, ans: e })
     }
     cur!.last = e.ts
   }

@@ -68,7 +68,8 @@ export type Deps = {
 // event; sent runs once the agent took the text (Adapter.send). still: the factory's fence, asked right before the message
 // is stored; false drops it. origin: whom the user event says it is from.
 export type Relay = { id: string; sent: () => void }
-export type Via = { relay?: Relay; still?: () => boolean; origin?: UserOrigin }
+// planFrom: create's prompt, a plan handed off from that chat (the user event's planFrom).
+export type Via = { relay?: Relay; still?: () => boolean; origin?: UserOrigin; planFrom?: SessionId }
 export type Ctx = Deps & {
   // The handlers one module calls of another's.
   api: {

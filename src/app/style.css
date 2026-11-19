@@ -3730,27 +3730,30 @@ button.att-file {
   gap: var(--sp-3) var(--sp-6);
   margin-top: var(--sp-2);
 }
-/* a plan asked for approval: an accent rule at its left; answered, it folds to its head */
-details.plan {
+/* a plan asked for approval: an accent rule at its left; answered, it folds to its head, its hand-off or reason under */
+.plan-block {
   border-left: 2px solid var(--accent);
   padding-left: var(--sp-3);
 }
-details.plan.denied {
+.plan-block.denied {
   border-left-color: var(--border);
 }
-details.plan > summary {
+.plan-note {
+  margin-top: var(--sp-1);
+}
+.plan-block details > summary {
   cursor: pointer;
   list-style: none;
   font-weight: 600;
   color: var(--accent-text);
 }
-details.plan > summary::-webkit-details-marker {
+.plan-block details > summary::-webkit-details-marker {
   display: none;
 }
-details.plan:not([open]) > summary {
+.plan-block details:not([open]) > summary {
   color: var(--fg-muted);
 }
-details.plan:not([open]) > summary::after {
+.plan-block details:not([open]) > summary::after {
   content: " ▸";
 }
 .plan-card {

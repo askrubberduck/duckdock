@@ -1064,3 +1064,73 @@ test('workspaces panel: main first, enter folds a project, one folded archive ro
     state.hosts = was
   }
 })
+
+test("a plan's three outcomes in the transcript: approved, handed off naming the chat that runs it, denied with the reason; the new chat mirrors it", async () => {
+  const was = state.hosts
+  const ask: AgentEvent = { type: 'approval_request', id: 'p', tool: 'ExitPlanMode', input: { plan: '1. do it' } }
+  const frame = async (es: AgentEvent[]) => {
+    const nodes = tree(es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: 0 })))
+    const E = () => {
+      const r = useRenderer()
+      const st = useMemo(() => SyntaxStyle.fromStyles({ default: { fg: C.text } }, r.nativeScene), [r])
+      return (
+        <box flexDirection="column">
+          {nodes.map((n) => (
+            <Entry
+              key={n.e.seq}
+              n={n}
+              pending={false}
+              open={false}
+              syntax={st}
+              width={60}
+            />
+          ))}
+        </box>
+      )
+    }
+    const s = await testRender(<E />, { width: 60, height: 12 })
+    await act(async () => {
+      await s.renderOnce()
+    })
+    const f = s
+      .captureCharFrame()
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean)
+    s.renderer.destroy()
+    return f
+  }
+  try {
+    state.hosts = [
+      {
+        name: 'local',
+        connected: true,
+        projects: [],
+        workspaces: [],
+        sessions: [
+          { id: 's', title: 'Archive review', status: 'idle' } as Session,
+          { id: 'n', title: 'Hosts archive', status: 'working' } as Session,
+        ],
+      },
+    ]
+    const n = asSessionId('n')
+    const handed: AgentEvent[] = [
+      ask,
+      { type: 'handoff', to: n, agent: 'claude' },
+      { type: 'approval_resolved', id: 'p', decision: 'deny', to: n },
+    ]
+    // one block, no "Continued in" row
+    expect(await frame(handed)).toEqual(['◇ Plan · 1 step · handed off ▸', 'run by Hosts archive · working'])
+    expect(await frame([ask, { type: 'approval_resolved', id: 'p', decision: 'allow' }])).toEqual([
+      '◇ Plan · 1 step · approved ▸',
+    ])
+    expect(
+      await frame([ask, { type: 'approval_resolved', id: 'p', decision: 'deny', message: 'ask about the hub first' }]),
+    ).toEqual(['◇ Plan · 1 step · denied ▸', '«ask about the hub first»'])
+    expect(
+      await frame([{ type: 'user', text: 'Implement this plan:\n\n1. do it', planFrom: asSessionId('s') }]),
+    ).toEqual(['◇ plan from chat «Archive review» ▸'])
+  } finally {
+    state.hosts = was
+  }
+})

@@ -37,6 +37,13 @@ export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) =>
   const plan = a?.tool === 'ExitPlanMode' && !a.hidden ? (a.input as { plan?: unknown } | null)?.plan : undefined
   return typeof plan === 'string' && plan ? plan : undefined
 }
+// session.approve's to, a plan's hand-off (hostd and the mock): a deny, to a live chat that this chat's hand-off made
+// (session.create from), never itself; else kind stale. A plan's hand-off is made only while its plan waits.
+export const handOffOk = (
+  src: SessionId,
+  decision: ApprovalDecision,
+  to?: { id: SessionId; handoffFrom?: SessionId; archivedAt?: number },
+) => decision === 'deny' && !!to && to.id !== src && to.handoffFrom === src && !to.archivedAt
 // What an approved plan's implementer is told: a hand-off's new chat, and the planning chat itself once hostd restarted
 // (its agent resumed, hostd/sessions-turns.ts deadApprove).
 export const implementPlan = (plan: string) => `Implement this plan:\n\n${plan}`
@@ -261,8 +268,17 @@ export type UserOrigin =
 
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
-  // relay: a delivered message event's id (its framed text), not the user's words
-  | { type: 'user'; text: string; images?: ImageRef[]; files?: FileRef[]; relay?: string; origin?: UserOrigin }
+  // relay: a delivered message event's id (its framed text), not the user's words. planFrom: a plan's hand-off, this
+  // chat's first message: the plan of chat planFrom (session.create from), shown as its mirror block.
+  | {
+      type: 'user'
+      text: string
+      images?: ImageRef[]
+      files?: FileRef[]
+      relay?: string
+      origin?: UserOrigin
+      planFrom?: SessionId
+    }
   | { type: 'assistant_text'; text: string; parent?: string }
   | { type: 'thinking'; text: string; parent?: string } // the model's reasoning as the agent shows it (a summary, often)
   | {
@@ -300,7 +316,9 @@ export type AgentEvent =
       hidden?: number
       before?: TicketBefore
     }
-  | { type: 'approval_resolved'; id: string; decision: ApprovalDecision }
+  // A plan's answer (session.approve of an ExitPlanMode ask): to, the chat it was handed off to, which runs it; message,
+  // the human's words with it (a deny's reason), shown on the plan and not as a user message of their own.
+  | { type: 'approval_resolved'; id: string; decision: ApprovalDecision; to?: SessionId; message?: string }
   // The agent asks the user (claude's AskUserQuestion and MCP elicitations, codex's requestUserInput, opencode's
   // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
   // (custom); a secret question's answer is stored as "•••". null: declined.
@@ -2200,7 +2218,8 @@ export interface Methods {
   'session.shell': [ParamsOf['session.shell'], { id: string }]
   // Also stops the chat's running shells (SIGTERM to their groups, SIGKILL after 5 s).
   'session.interrupt': [ParamsOf['session.interrupt'], {}]
-  // message: the user's words with the answer, to the agent with it (claude) and appended to the chat as a user event.
+  // message: the user's words with the answer, to the agent with it (claude) and appended to the chat as a user event; a
+  // plan's on its approval_resolved instead. to: a plan handed off to that chat (an existing one): the turn stops.
   'session.approve': [ParamsOf['session.approve'], {}]
   // Answers a pending question event: one array per question (labels among its options, or typed text when custom;
   // one at most unless multi); null declines. Refused when not pending or not fitting the questions.
@@ -2873,7 +2892,9 @@ export type ErrorKind =
   | 'started'
   | 'unknown'
   | 'done'
-  | 'stale' // the state the call was made on changed since it was shown (settings.approveOrigin's origin)
+  // the state the call was made on changed since it was shown (settings.approveOrigin's origin; a plan's hand-off whose
+  // plan no longer waits, or whose chat is not the one its hand-off made: handOffOk)
+  | 'stale'
 // host: kind claimed's holder (the wire carries it).
 export class HostError extends Error {
   kind: ErrorKind
@@ -2993,7 +3014,7 @@ export interface Adapter {
   // on it.
   send(text: string, images?: AdapterImage[]): void | Promise<void>
   interrupt(): Promise<void>
-  // stop: the turn stops next (session.approve's stop); the message goes as it is
+  // stop: the turn stops next (session.approve's to: a hand-off); the message goes as it is
   approve(id: string, decision: ApprovalDecision, message?: string, stop?: boolean): void
   // Answers a question event it emitted (null: declined); absent on adapters that never ask.
   answer?(id: string, answers: string[][] | null): void

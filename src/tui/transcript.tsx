@@ -37,6 +37,7 @@ import {
   lineAskOf,
   lineReplyOf,
   planHead,
+  handedTo,
   planOf,
   readLines,
   receivedOf,
@@ -90,11 +91,13 @@ export function tree(es: SessionEvent[]): Node[] {
     for (; n; n = n.up) n.size++
   }
   const hidden = hiddenIds(es),
+    handed = handedTo(es),
     live = lastTodos(es),
     card = es.findLast((e) => e.type === 'review') // a chat's review: its latest card alone
   let start: number | undefined, line: Node | undefined // line: the latest factory_ask, till its answer came
   for (const e of es) {
     if (e.type === 'review' && e !== card) continue
+    if (e.type === 'handoff' && handed.has(e.to)) continue // a plan's hand-off: its plan's block shows it
     if (e.type === 'turn_start') start = e.ts
     const reply = line && e.type === 'user' ? lineReplyOf(e.origin) : undefined
     if (reply) {
@@ -396,6 +399,40 @@ export const Entry = memo(
       )
     switch (e.type) {
       case 'user':
+        if (e.planFrom) {
+          // the mirror of the source's handed-off plan: folded to its head until opened
+          const src = chatNear(e.session, e.planFrom)
+          return (
+            <box
+              flexDirection="column"
+              marginTop={1}
+              flexShrink={0}
+            >
+              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+                <text
+                  fg={C.dim}
+                  wrapMode="none"
+                >
+                  <b>{cut(`◇ ${t('ap.planFrom')} «${src?.title || e.planFrom}»`, width - 2)}</b>
+                  {open ? ' ▾' : ' ▸'}
+                </text>
+              </Click>
+              {open && (
+                <box
+                  border={['left']}
+                  borderColor={C.accent}
+                  paddingLeft={1}
+                  flexShrink={0}
+                >
+                  <Md
+                    text={e.text}
+                    syntax={syntax}
+                  />
+                </box>
+              )}
+            </box>
+          )
+        }
         if (n.from)
           return (
             <box
@@ -806,6 +843,8 @@ export const Entry = memo(
         if (plan !== undefined) {
           // a block with an accent rule; answered, its head alone (▸) until opened
           const d = n.ans?.decision,
+            to = n.ans?.to,
+            runs = to && chatNear(e.session, to),
             shut = !!d && !open
           return (
             <box
@@ -818,14 +857,25 @@ export const Entry = memo(
                   fg={!d ? C.accentText : C.dim}
                   wrapMode="none"
                 >
-                  <b>{cut(planHead(plan, d), width - 2)}</b>
+                  <b>{cut(planHead(plan, n.ans), width - 2)}</b>
                   {d && (shut ? ' ▸' : ' ▾')}
                 </text>
               </Click>
+              {to && (
+                <text
+                  fg={C.dim}
+                  wrapMode="none"
+                >
+                  {'  '}
+                  {t('ap.planRunBy')} <span fg={C.accentText}>{(runs && runs.title) || to}</span>
+                  {runs && ` · ${t(`status.${runs.status}`)}`}
+                </text>
+              )}
+              {n.ans?.message && <text fg={C.dim}>{`  «${n.ans.message}»`}</text>}
               {!shut && (
                 <box
                   border={['left']}
-                  borderColor={d === 'deny' ? C.dim : C.accent}
+                  borderColor={d === 'deny' && !to ? C.dim : C.accent}
                   paddingLeft={1}
                   flexShrink={0}
                 >

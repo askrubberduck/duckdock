@@ -7,7 +7,7 @@ import { nowStep, openTodos } from '../../client/steps.ts'
 import { state, checkOf, checkTitle, outputOf, received, imgExt, kb, asksHuman, key } from '../../client/store.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
-import { lineCall as lineCallOf } from '../../client/tools.ts'
+import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
@@ -87,7 +87,8 @@ export function transcriptView(m: TranscriptViewModel) {
       .at(-1)
   const id = ran ?? cur?.session.model,
     model = id && shortModel(id)
-  const from = cur?.session.handoffFrom // this chat continues that one (session.handoff)
+  const handoffFrom = cur?.session.handoffFrom, // this chat continues that one (session.handoff)
+    from = handoffFrom && !planMirror(evs ?? [], handoffFrom) ? handoffFrom : undefined // a plan's: its mirror block links it
   const src = from ? chatNear(cur!.session.id, from) : undefined
   const of = cur && checkOf(cur.session),
     ofS = of ? chatNear(cur.session.id, of) : undefined // the chat this one checks

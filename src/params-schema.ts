@@ -410,7 +410,8 @@ export const PARAMS = {
     id: str,
     decision: oneOf(['allow', 'deny', 'always', 'never']),
     message: upTo(MAX_SEND).optional(),
-    stop: bool.optional(), // then the turn stops; the message goes to the agent alone, no user message (a plan's hand-off)
+    // A plan's hand-off to that chat: the turn stops; the message goes to the agent alone, no user message.
+    to: sessionId.optional(),
   }),
   // The handler checks them against the questions.
   'session.answer': P({

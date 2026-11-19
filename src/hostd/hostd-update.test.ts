@@ -188,20 +188,74 @@ test('a busy outdated hostd is replaced once it turns quiet: its working chat se
   })
 })
 
-test("session.create from: a plan's hand-off links the new chat both ways; an unknown source makes no chat", async () => {
-  const src = await repo()
+test("a plan's answer says its outcome: handed off names the chat that runs it, whose first message mirrors it; a deny keeps its reason", async () => {
   const server = await start(await temp())
   const c = await client(server.path)
-  const s = await chat(c, src, 'worktree')
-  const n = await c.call<Session>('session.create', { workspace: s.workspace.id, agent: 'claude', from: s.id })
-  expect(n.handoffFrom).toBe(s.id)
-  const link = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).at(-1)
-  expect(link).toMatchObject({ type: 'handoff', to: n.id, agent: 'claude' })
+  const s = await chat(c, await repo(), 'worktree', { permission: 'ask' })
+  const create = (from: string) =>
+    c.call<Session>('session.create', {
+      workspace: s.workspace.id,
+      agent: 'claude',
+      from,
+      prompt: 'Implement this plan:\n\n1. do it',
+    })
+  const stale = { kind: 'stale' }
   const before = (await c.call<Session[]>('session.list')).length
-  await expect(c.call('session.create', { workspace: s.workspace.id, agent: 'claude', from: 'nope' })).rejects.toThrow(
-    'no session nope',
-  )
+  await expect(create(s.id)).rejects.toMatchObject(stale) // no plan waits: no chat to run one
+  await expect(create('nope')).rejects.toThrow('no session nope')
   expect(await c.call<Session[]>('session.list')).toHaveLength(before)
+  // the plan's ask: its id, and the seq after which its answer comes
+  const ask = async () => {
+    await c.call('session.send', { session: s.id, text: '!plan' })
+    await waitStatus(c, s.id, 'needs-approval')
+    const e = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
+      (x) => x.type === 'approval_request',
+    )!
+    return { id: (e as Extract<SessionEvent, { type: 'approval_request' }>).id, seq: e.seq }
+  }
+  const since = async (seq: number) =>
+    (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).filter((e) => e.seq > seq)
+  const { id: p, seq: at } = await ask()
+  const n = await create(s.id)
+  expect(n.handoffFrom).toBe(s.id)
+  const other = await chat(c, await repo(), 'folder')
+  const to = (decision: 'allow' | 'deny', id: string) =>
+    c.call('session.approve', { session: s.id, id: p, decision, message: 'stop here', to: id })
+  // not the chat this hand-off made, itself, or not a deny
+  for (const [d, id] of [
+    ['deny', 'nope'],
+    ['deny', s.id],
+    ['deny', other.id],
+    ['allow', n.id],
+  ] as const)
+    await expect(to(d, id)).rejects.toMatchObject(stale)
+  await to('deny', n.id)
+  await waitStatus(c, s.id, 'idle')
+  const out = await since(at)
+  expect(out.find((e) => e.type === 'handoff')).toMatchObject({ to: n.id, agent: 'claude' })
+  expect(out.find((e) => e.type === 'approval_resolved')).toMatchObject({ decision: 'deny', to: n.id })
+  expect(out.find((e) => e.type === 'approval_resolved')).not.toHaveProperty('message') // the agent's alone
+  expect(types(out)).not.toContain('user')
+  const first = (await c.call<SessionEvent[]>('session.events', { session: n.id, since: 0 })).find(
+    (e) => e.type === 'user',
+  )
+  expect(first).toMatchObject({ text: 'Implement this plan:\n\n1. do it', planFrom: s.id })
+  await expect(create(s.id)).rejects.toMatchObject(stale) // a retry once answered runs no plan twice
+
+  const again = await ask()
+  await c.call('session.approve', {
+    session: s.id,
+    id: again.id,
+    decision: 'deny',
+    message: 'ask about the hub first',
+  })
+  await waitStatus(c, s.id, 'idle')
+  const denied = await since(again.seq)
+  expect(denied.find((e) => e.type === 'approval_resolved')).toMatchObject({
+    decision: 'deny',
+    message: 'ask about the hub first',
+  })
+  expect(types(denied)).not.toContain('user') // the reason is on the plan, not a bubble of its own
 })
 
 test('session.handoff: new chat in the workspace starts with the condensed transcript; linked both ways; refused mid-turn', async () => {

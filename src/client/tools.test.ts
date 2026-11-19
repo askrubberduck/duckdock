@@ -15,7 +15,7 @@ import {
   toolLabel,
 } from './tools.ts'
 
-test('a plan hand-off starts the new chat from the source, then denies it bare and stops it; a cut plan is no plan', async () => {
+test('a plan hand-off starts the new chat from the source, then denies it to that chat and stops it; a cut plan is no plan', async () => {
   const calls: [string, any][] = []
   const call = (async (_h: string, m: string, p: any) => (
     calls.push([m, p]),
@@ -44,12 +44,12 @@ test('a plan hand-off starts the new chat from the source, then denies it bare a
     id: 'a',
     decision: 'deny',
     message: 'The plan was handed off to another chat to implement; stop here.',
-    stop: true, // hostd stops the turn and shows no user message
+    to: 's2', // hostd stops the turn, shows no user message and names that chat on the plan
   })
   expect(planOf({ tool: 'ExitPlanMode', input: { plan: 'x' }, hidden: 9 })).toBeUndefined()
 })
 
-test("a plan answer's text is the user's message: approve sends it after, deny carries it (hostd shows it as a user bubble)", async () => {
+test("a plan answer's text is the user's message: approve sends it after, deny carries it (hostd shows it on the plan)", async () => {
   const calls: [string, any][] = []
   const call = (async (_h: string, m: string, p: any) => (calls.push([m, p]), {})) as any
   const s = { id: 's1' } as unknown as Session

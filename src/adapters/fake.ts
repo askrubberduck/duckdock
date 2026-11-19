@@ -143,7 +143,12 @@ export const fake: AdapterFactory = async ({
       const decision = new Promise<{ d: ApprovalDecision; m?: string }>((r) => pending.set(id, (d, m) => r({ d, m })))
       // "!scope <n>": the approval grants a pattern of n characters
       const scope = text.startsWith('!scope ') ? { patterns: ['p'.repeat(Number(text.slice(7)))] } : {}
-      emit({ type: 'approval_request', id, tool: 'write', input: { ...input, ...scope } })
+      // "!plan": the ask is claude's plan (ExitPlanMode)
+      emit(
+        text === '!plan'
+          ? { type: 'approval_request', id, tool: 'ExitPlanMode', input: { plan: '1. do it' } }
+          : { type: 'approval_request', id, tool: 'write', input: { ...input, ...scope } },
+      )
       const { d, m } = await decision
       if (d === 'deny' || d === 'never') {
         emit({ type: 'tool_result', id, output: m ? `denied: ${m}` : 'denied', isError: true })

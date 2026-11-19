@@ -30,7 +30,7 @@ import {
 import { fmtDuration, isAgentTool, outputOf, report, summary, type Key } from '../client/store.ts'
 import { planHead, readLines, receivedOf } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, Review, Session, SessionEvent } from '../protocol.ts'
+import type { AgentKind, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
 import { type LoadFile, type LoadImage, Thumbs } from './attach.tsx'
 import { LineQuestion, FileDiffs, Verdict, Dispute, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
@@ -385,7 +385,7 @@ function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
 }
 
 // The other chat of a handoff: its title (the id once it is gone), agent and how to open it.
-export type Link = (id: string) => { title: string; agent?: AgentKind; open?: () => void }
+export type Link = (id: string) => { title: string; agent?: AgentKind; status?: SessionStatus; open?: () => void }
 
 export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => (
   <div className="handoff-row dim small">
@@ -706,6 +706,32 @@ function ItemBody({
 }) {
   switch (i.k) {
     case 'user':
+      if (i.e.planFrom) {
+        // the mirror of the source's handed-off plan: folded, its chat a link
+        const l = link?.(i.e.planFrom),
+          title = `«${l?.title || i.e.planFrom}»`,
+          open = l?.open
+        return (
+          <div className="plan-block">
+            <details>
+              <summary>
+                {`◇ ${t('ap.planFrom')} `}
+                {open ? (
+                  <button
+                    className="link"
+                    onClick={(ev) => (ev.preventDefault(), open())}
+                  >
+                    {title}
+                  </button>
+                ) : (
+                  title
+                )}
+              </summary>
+              <Markdown text={i.e.text} />
+            </details>
+          </div>
+        )
+      }
       if (i.from)
         return (
           <SysMsg
@@ -916,19 +942,38 @@ function ItemBody({
           />
         )
       const plan = planItem(i)
-      if (plan)
+      if (plan) {
+        const to = i.ans?.to,
+          l = to && link?.(to)
         return (
-          <details
-            className={`plan${i.decision === 'deny' ? ' denied' : ''}`}
-            open={!i.decision}
-          >
-            <summary>{planHead(plan, i.decision)}</summary>
-            <Markdown text={plan} />
-            <div className="who dim small">
-              <CopyBtn text={plan} />
-            </div>
-          </details>
+          <div className={`plan-block${i.decision === 'deny' && !to ? ' denied' : ''}`}>
+            <details open={!i.decision}>
+              <summary>{planHead(plan, i.ans)}</summary>
+              <Markdown text={plan} />
+              <div className="who dim small">
+                <CopyBtn text={plan} />
+              </div>
+            </details>
+            {to && (
+              <div className="plan-note small">
+                {`${t('ap.planRunBy')} `}
+                {l && l.open ? (
+                  <button
+                    className="link"
+                    onClick={l.open}
+                  >
+                    {l.title}
+                  </button>
+                ) : (
+                  (l && l.title) || to
+                )}
+                {l && l.status && <span className="dim">{` · ${t(`status.${l.status}`)}`}</span>}
+              </div>
+            )}
+            {i.ans?.message && <div className="plan-note small dim">{`«${i.ans.message}»`}</div>}
+          </div>
         )
+      }
       return pending && approve && i.ask && !i.decision && i.ask.id !== strip ? (
         <Approval
           x={i}
