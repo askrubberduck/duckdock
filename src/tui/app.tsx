@@ -7,7 +7,7 @@ import { type ArchiveRunner } from '../client/archive-run.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
-import { subscribe, getVersion, fuzzy, wsLabel, state, type ChatPlace } from '../client/store.ts'
+import { subscribe, getVersion, fuzzy, wsLabel, state, dockHub, type ChatPlace } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { useMessageSearch } from '../client/use-search.ts'
 import { t } from '../i18n/index.ts'
@@ -19,6 +19,7 @@ import { navActs } from './acts-nav.ts'
 import { wsActs } from './acts-ws.ts'
 import { acts } from './acts.ts'
 import { useAddProject } from './hooks/use-add-project.ts'
+import { useArchiveHub } from './hooks/use-archive-hub.ts'
 import { useAway } from './hooks/use-away.ts'
 import { useBoard } from './hooks/use-board.ts'
 import { useChanges } from './hooks/use-changes.ts'
@@ -310,6 +311,11 @@ export function App({ deps }: { deps: AppDeps }) {
   const factory = useFactory({ call, client, tickets, pop: nav.pop, viewSaid: views.viewSaid, viewsOn: views.viewsOn })
   const facSettings = useFactorySettings({ call, client, setPop: nav.setPop })
   const devices = useDevices({ remotePanel })
+  const archiveHub = useArchiveHub({
+    call,
+    hub: dockHub(),
+    open: nav.pop?.k === 'menu' && nav.pop.kind === 'archive' && readDock()?.archive?.to === 'hub',
+  })
   const tk = useTickets({
     call,
     tickets,
@@ -667,9 +673,17 @@ export function App({ deps }: { deps: AppDeps }) {
                                                       s: readDock()?.archive,
                                                       hosts: state.hosts,
                                                       status: archive.status().hosts,
+                                                      hub: dockHub(),
+                                                      onHub: archiveHub.onHub,
                                                       now: Date.now(),
                                                     },
-                                                    { now: archive.now, dock: facSettings.dock, run, setPop },
+                                                    {
+                                                      now: archive.now,
+                                                      hubNow: archiveHub.hubNow,
+                                                      dock: facSettings.dock,
+                                                      run,
+                                                      setPop,
+                                                    },
                                                   )
                                                 : m.kind === 'statuses' || m.kind === 'views'
                                                   ? (m.rows ?? [])

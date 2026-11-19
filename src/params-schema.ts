@@ -684,5 +684,7 @@ export const PARAMS = {
   'blob.write': P({ token: str.optional(), offset: nonNeg, data: rule<string>('base64', isStr) }),
   'archive.list': P({ paths: z.array(archivePath, { error: 'a list of paths' }).max(100).optional() }),
   'archive.read': P({ path: str, offset: nonNeg, length: intRange(1, 1 << 20) }),
+  'archive.status': P({}),
+  'archive.now': P({ host: str }),
 } satisfies Record<Method, z.ZodType>
 export type ParamsOf = { [M in Method]: z.infer<(typeof PARAMS)[M]> }

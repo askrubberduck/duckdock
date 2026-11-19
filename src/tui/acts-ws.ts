@@ -1,6 +1,6 @@
 import { archiveRoot } from '../client/archive-run.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
-import { loadTickets, notify, wsLabel } from '../client/store.ts'
+import { dockHub, loadTickets, notify, wsLabel } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type Tickets, keyOf as ticketKey } from '../tickets.ts'
@@ -128,7 +128,12 @@ export function wsActs(m: WsActsModel) {
         kind: 'archive',
         q: '',
         idx: 0,
-        title: t('tui.archive.title', { dir: archiveRoot(readDock()?.archive) }),
+        title: t('tui.archive.title', {
+          dir:
+            readDock()?.archive?.to === 'hub'
+              ? t('archive.toHub', { host: dockHub() ?? '—' })
+              : archiveRoot(readDock()?.archive),
+        }),
       }),
     trust: () => {
       if (!at) return false

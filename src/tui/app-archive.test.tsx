@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { createMockClient } from '../client/mock.ts'
 import { fresh } from './app-harness.tsx'
 
 // /archive opens the hosts' archive; o turns it on (dock.json), enter on a host runs it now (local is off by its rule).
@@ -16,4 +17,31 @@ test('/archive: o turns it on, enter runs the host now', async () => {
   )
   await h.keys('Down', 'Enter')
   expect(h.archived).toEqual(['server-1'])
+})
+
+// With a hub (local, of server-1), the archive on (the dock.json of the test above, or o): the Where row switches to the hub, and enter on the member asks the hub's archive.now.
+test('/archive: to the hub, a member runs on the hub', async () => {
+  const base = createMockClient()
+  const client = {
+    ...base,
+    hosts: () => base.hosts().map((x) => (x.name === 'local' ? { ...x, hub: ['server-1'] } : x)),
+  }
+  const h = await fresh({ client })
+  await h.type('/archive')
+  await h.until('the command', (s) => /\/archive\s+Archive the hosts/.test(s))
+  await h.keys('Enter')
+  const s = await h.until(
+    'the archive',
+    (s) => s.includes('Where: This machine') && !s.includes('The hub: none set up'),
+  )
+  if (s.includes('Archive off')) (await h.keys('o'), await h.until('on', (s) => !s.includes('Archive off')))
+  await h.keys('Down', 'Down', 'Enter')
+  await h.until(
+    'to the hub',
+    (s) => s.includes('Where: The hub (local)') && s.includes('server-1  on  Last run: never  on the hub'),
+  )
+  await h.keys('Up', 'Enter')
+  await h.until('asked', () => h.calls.some(([host, m]) => host === 'local' && m === 'archive.now'))
+  expect(h.calls).toContainEqual(['local', 'archive.now', { host: 'server-1' }])
+  expect(h.archived).toEqual([])
 })

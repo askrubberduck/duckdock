@@ -619,6 +619,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'archive.read': (_, p) => {
       throw new Error(`${p.path} is not in the archive set`)
     },
+    // No mock host pulls its members: a hub's archive is empty.
+    'archive.status': () => ({ hosts: {}, root: '/home/mock/.duckdock/archive' }),
+    'archive.now': (_, p) => {
+      throw new Error(`${p.host} is no member of this hub`)
+    },
   } satisfies Partial<Handlers>
   return { api }
 }

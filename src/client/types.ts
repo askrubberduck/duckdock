@@ -10,7 +10,7 @@ import type {
   Workspace,
   WorkspaceId,
 } from '../protocol.ts'
-import type { ArchiveStatus } from './archive-run.ts'
+import type { ArchiveStatus } from '../protocol.ts'
 import type { Ask } from './hostlogin.ts'
 import type { StateMsg } from './journal.ts'
 import type { Slot } from './models.ts'

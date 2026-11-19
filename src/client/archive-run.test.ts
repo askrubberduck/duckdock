@@ -29,7 +29,7 @@ function rig(fail = false) {
   const r = archiveRunner({
     client,
     dock: () => ({ archive: { on: true, dir } }),
-    every: () => {},
+    every: () => () => {},
     changed: () => changed.push(1),
   })
   const connect = () => {

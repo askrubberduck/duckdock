@@ -8,6 +8,7 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { all, label } from './factory-harness.tsx'
 import { ArchivePage } from './settings-archive.tsx'
+import { Seg } from './ui/menu.tsx'
 import { Switch } from './ui/ui.tsx'
 
 test('Archive: its switch patches dock archive.on; Now runs that host; Restore to… is disabled and sends nothing', async () => {
@@ -18,6 +19,7 @@ test('Archive: its switch patches dock archive.on; Now runs that host; Restore t
     archive: () => ({ vps: { at: Date.now(), size: 5e6 } }),
     archiveRoot: () => '/tmp/archive',
     archiveNow: async (host: string) => void sent.push(['now', host]),
+    call: async (...x: unknown[]) => void sent.push(['call', ...x]),
     on: () => () => {},
   } as never
   let dock = {}
@@ -43,6 +45,8 @@ test('Archive: its switch patches dock archive.on; Now runs that host; Restore t
     find((e) => e.type === Switch && e.props.name === 'archive').props.onChange({ target: { checked: true } }),
   )
   expect(sent).toEqual([['dock', { archive: { on: true } }]])
+  const to = () => find((e) => e.type === Seg && e.props.name === 'archive-to').props.options
+  expect(to()[1]).toEqual({ value: 'hub', label: t('archive.toHubNone'), disabled: true }) // no hub: none to pick
 
   dock = { archive: { on: true } }
   await act(async () => redraw())
@@ -58,5 +62,68 @@ test('Archive: its switch patches dock archive.on; Now runs that host; Restore t
   expect(restore.props.title).toBe(t('archive.restoreSoon'))
   expect(restore.props.onClick).toBeUndefined()
   expect(sent).toEqual([])
+  state.hosts = had
+})
+
+test('Archive to the hub: a member reads and runs on the hub; the hub itself here; back to mac patches to null', async () => {
+  const had = state.hosts
+  const host = { connected: true, projects: [], workspaces: [], sessions: [] }
+  state.hosts = [
+    { ...host, name: 'h', hub: ['m'] },
+    { ...host, name: 'm' },
+  ]
+  const sent: unknown[] = []
+  const client = {
+    archive: () => ({ h: { at: Date.now() } }),
+    archiveRoot: () => '/tmp/archive',
+    archiveNow: async (host: string) => void sent.push(['now', host]),
+    call: async (host: string, m: string, p: unknown) => {
+      sent.push(['call', host, m, p])
+      return m === 'archive.status' ? { hosts: { m: { at: Date.now(), size: 1e6 } }, root: '/home/h/archive' } : {}
+    },
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = ArchivePage({
+      client,
+      dock: { archive: { on: true, to: 'hub' } },
+      save: async (p) => void sent.push(['dock', p]),
+    })
+    return <text>page</text>
+  }
+  let r!: Awaited<ReturnType<typeof testRender>>
+  await act(async () => void (r = await testRender(<Host />, { width: 20, height: 2 })))
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(20)
+      await r.renderOnce()
+    })
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
+  await settle()
+  expect(sent).toEqual([['call', 'h', 'archive.status', {}]])
+  const seg = find((e) => e.type === Seg && e.props.name === 'archive-to')
+  expect(seg.props.value).toBe('hub')
+  expect(seg.props.options[1]).toEqual({ value: 'hub', label: t('archive.toHub', { host: 'h' }) })
+  expect(all(el).some((e) => e.type === 'span' && label(e) === '/home/h/archive')).toBe(true) // the hub's root
+  const row = (name: string) => find((e) => e.props?.['data-host'] === name)
+  const words = (e: ReactElement<any>) =>
+    all(e)
+      .flatMap((x) => [x.props.children].flat().filter((c) => typeof c === 'string'))
+      .join('')
+  expect(words(row('m'))).toContain(t('archive.onHub'))
+  expect(words(row('h'))).not.toContain(t('archive.onHub'))
+  const now = (name: string) => all(row(name)).find((e) => e.type === 'button' && label(e) === t('archive.now'))!
+  sent.length = 0
+  await act(async () => now('m').props.onClick())
+  await settle()
+  expect(sent).toContainEqual(['call', 'h', 'archive.now', { host: 'm' }])
+  expect(sent).not.toContainEqual(['now', 'm'])
+  sent.length = 0
+  await act(async () => now('h').props.onClick())
+  expect(sent).toEqual([['now', 'h']])
+  sent.length = 0
+  await act(async () => seg.props.onChange('mac'))
+  expect(sent).toEqual([['dock', { archive: { to: null } }]])
   state.hosts = had
 })

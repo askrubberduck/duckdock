@@ -2808,4 +2808,8 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.archive.keys': 'enter сейчас  space вкл/выкл  p пути  o архив вкл/выкл  esc назад',
   'tui.archive.pathPrompt': 'пути (через запятую): ',
   'tui.d.archive': 'Архив хостов',
+  'archive.toHub': 'Хаб ({host})',
+  'archive.toHubNone': 'Хаб: не настроен',
+  'archive.hubHint': 'хаб тянет участников, пока этот компьютер спит; сам хаб архивируется здесь',
+  'archive.onHub': 'на хабе',
 }
