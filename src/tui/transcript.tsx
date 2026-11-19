@@ -9,7 +9,7 @@ import {
 import { useRenderer } from '@opentui/react'
 import { memo, useEffect, useRef, type ReactNode } from 'react'
 
-import { fromOf } from '../client/board.ts'
+import { boardSayOf, boardSeen, type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
 import { fmtTime, MARK_LOOK, turnFoot } from '../client/look.ts'
 import {
   agentNow,
@@ -62,6 +62,7 @@ export const chatNear = (near: string, id: string) =>
 // step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
 // question's answers, shown under each question. fold: a todos event before the last one (steps.ts lastTodos).
 // reply: a factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card.
+// said: a board_post's bubble (boardSayOf).
 export interface Node {
   fold?: boolean
   ans?: Extract<SessionEvent, { type: 'approval_resolved' }>
@@ -76,6 +77,7 @@ export interface Node {
   of?: Node
   ms?: number
   step?: Extract<SessionEvent, { type: 'progress' }>
+  said?: BoardSay
 }
 export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [],
@@ -91,7 +93,8 @@ export function tree(es: SessionEvent[]): Node[] {
     live = lastTodos(es),
     card = es.findLast((e) => e.type === 'review'), // a chat's review: its latest card alone
     delivered = deliveredOf(es),
-    got = new Set(es.flatMap((e) => (e.type === 'message' ? [e.id] : []))) // messages to this chat, not its own
+    got = new Set(es.flatMap((e) => (e.type === 'message' ? [e.id] : []))), // messages to this chat, not its own
+    seen = boardSeen(es)
   let start: number | undefined, line: Node | undefined // line: the latest factory_ask, till its answer came
   for (const e of es) {
     if (e.type === 'review' && e !== card) continue
@@ -134,11 +137,13 @@ export function tree(es: SessionEvent[]): Node[] {
       continue
     }
     const up = 'parent' in e && e.parent ? calls.get(e.parent) : undefined
+    const said = e.type === 'tool_call' ? boardSayOf(e, seen) : undefined
     const n: Node = {
       e,
       kids: [],
       size: 1,
       up,
+      ...(said && { said }),
       ...(end && { of: c }),
       ...(e.type === 'turn_end' && start !== undefined && { ms: e.ts - start }),
       ...(e.type === 'todos' && e !== live && { fold: true }),
@@ -509,6 +514,51 @@ export const Entry = memo(
           notes={verdict.notes}
         />
       )
+    const said = e.type === 'tool_call' && !n.res?.isError ? n.said : undefined
+    if (said) {
+      const a = said.to?.author
+      return (
+        <box
+          flexDirection="column"
+          marginTop={1}
+          flexShrink={0}
+        >
+          <text fg={C.accentText}>
+            ↗ # {t(said.reply ? 'say.reply' : 'say.board')}
+            {a && ` · ${who(a)}`}
+            {said.tags.map((x, i) => (
+              <span key={i}>
+                {' '}
+                {x.kind === 'ticket' ? (
+                  <TicketText s={`#${x.ref}`} />
+                ) : x.kind === 'chat' ? (
+                  `@${chatNear(e.session, x.ref)?.title ?? x.ref}`
+                ) : (
+                  '@human'
+                )}
+              </span>
+            ))}
+            <span fg={C.dim}> {fmtTime(e.ts)}</span>
+          </text>
+          {said.to && (
+            <text
+              fg={C.dim}
+              wrapMode="none"
+            >
+              {cut(`  ⎿  ${quoteOf(said.to)}`, width)}
+            </text>
+          )}
+          <Gutter
+            g={said.to ? '     ' : '  ⎿  '}
+            fg={C.dim}
+          >
+            <text fg={C.text}>
+              <TicketText s={said.text} />
+            </text>
+          </Gutter>
+        </box>
+      )
+    }
     const dispute = e.type === 'tool_call' && !n.res?.isError ? disputeCallOf(e.name, e.input) : undefined
     if (dispute)
       return (
@@ -674,7 +724,7 @@ export const Entry = memo(
                   wrapMode="none"
                   flexShrink={0}
                 >
-                  <span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{KIND[s.kind]}</span> <b>{title}</b>
+                  <span fg={!r ? C.dim : s.isError ? C.err : C.ok}>{s.glyph ?? KIND[s.kind]}</span> <b>{title}</b>
                 </text>
                 <text
                   fg={C.dim}
@@ -712,8 +762,9 @@ export const Entry = memo(
         const out = r ? report(r.output).trimEnd() : ''
         const ch = r && !agent ? stepOf(e, r).change : null
         const read = e.name === 'Read' && r && !r.isError
-        const name = ch && !ch.write ? 'Update' : toolLabel(e.name),
-          what = ch ? stepOf(e, r).preview || changeAt(ch) : arg,
+        const duck = !ch && !agent ? stepOf(e, r) : undefined
+        const name = ch && !ch.write ? 'Update' : duck?.glyph ? duck.title : toolLabel(e.name),
+          what = ch ? stepOf(e, r).preview || changeAt(ch) : duck?.glyph ? duck.preview : arg,
           who = agent ? agentWho(e.input) : undefined,
           room = width - 2 - name.length
         return (
@@ -737,7 +788,7 @@ export const Entry = memo(
                     {cut(` · ${what})`, room - 1 - who.length)}
                   </>
                 ) : (
-                  cut(what ? `(${what})` : '', room)
+                  cut(!what ? '' : duck?.glyph ? ` ${what}` : `(${what})`, room)
                 )}
               </text>
               {shell

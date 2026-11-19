@@ -2,7 +2,8 @@ import { applyPatch, content, hunk, lineOf as hunkLine, unified } from '../diff.
 import { t, tn } from '../i18n/index.ts'
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import {
-  TICKET_EDIT,
+  bareToolName,
+  createdKeys,
   implementPlan,
   type ApprovalDecision,
   type FactoryWrite,
@@ -14,7 +15,7 @@ import {
   type TicketBefore,
   type UserOrigin,
 } from '../protocol.ts'
-import { summary } from './store.ts'
+import { rows, summary } from './store.ts'
 import type { Client } from './types.ts'
 
 // mcp__server__tool → "server - tool (MCP)".
@@ -23,21 +24,21 @@ export const toolLabel = (name: string) => {
   return m ? `${m[1]} - ${m[2]} (MCP)` : name
 }
 
+// A table by a duckdock tool's bare name (bareToolName, any agent's spelling): its entry, undefined for any other tool.
+const byBare =
+  <T>(table: Record<string, T>) =>
+  (name: string) => {
+    const n = bareToolName(name)
+    return n !== undefined && Object.hasOwn(table, n) ? table[n] : undefined
+  }
 // The approval question of duckdock's own dispatcher tools (mcp.ts), in app and TUI alike.
-// Each agent names them its own way: claude mcp__duckdock__x, codex duckdock.x, opencode duckdock_x.
-export const DUCKDOCK_ASK: Record<string, 'ap.sessionStart' | 'ap.factoryEnqueue' | 'ap.ticketEdit'> =
-  Object.fromEntries(
-    (
-      [
-        ['session_start', 'ap.sessionStart'],
-        ['factory_enqueue', 'ap.factoryEnqueue'],
-        ['ticket_edit', 'ap.ticketEdit'],
-      ] as const
-    ).flatMap(([n, k]) => [`mcp__duckdock__${n}`, `duckdock.${n}`, `duckdock_${n}`].map((x) => [x, k])),
-  )
+export const duckdockAsk = byBare({
+  session_start: 'ap.sessionStart',
+  factory_enqueue: 'ap.factoryEnqueue',
+  ticket_edit: 'ap.ticketEdit',
+} as const)
 // An approval's question, its head in every place it shows (DD-55): the app's card and strip, the TUI's transcript block.
-const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan' | (typeof DUCKDOCK_ASK)[string]> = {
-  ...DUCKDOCK_ASK,
+const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan'> = {
   ExitPlanMode: 'ap.plan',
   Bash: 'ap.bash',
   Write: 'ap.edit',
@@ -47,7 +48,109 @@ const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan' | (t
   WebFetch: 'ap.web',
   WebSearch: 'ap.web',
 }
-export const approvalQuestion = (tool: string) => (QUESTION[tool] ? t(QUESTION[tool]) : t('ap.tool', { tool }))
+export const approvalQuestion = (tool: string) => {
+  const k = duckdockAsk(tool) ?? (Object.hasOwn(QUESTION, tool) ? QUESTION[tool] : undefined)
+  return k ? t(k) : t('ap.tool', { tool })
+}
+
+// duckdock's own tools (mcp.ts) by what a call does, in the app and the TUI alike (DD-171). say: words to other chats,
+// an outgoing bubble; effect: a write outside the chat, a verb row with its key that never folds; read: a verb row that
+// folds. factory_* calls are not here.
+// glyph: its row's mark, the app's and the TUI's.
+export type DuckAct = 'say' | 'effect' | 'read'
+const DUCK = byBare<{ act: DuckAct; glyph: string }>({
+  board_post: { act: 'say', glyph: '#' },
+  ticket_create: { act: 'effect', glyph: '＋' },
+  ticket_edit: { act: 'effect', glyph: '✎' },
+  ticket_move: { act: 'effect', glyph: '→' },
+  ticket_comment: { act: 'effect', glyph: '✎' },
+  ticket_link: { act: 'effect', glyph: '⇄' },
+  session_start: { act: 'effect', glyph: '↗' },
+  board_read: { act: 'read', glyph: '≡' },
+  ticket_get: { act: 'read', glyph: '≡' },
+  ticket_search: { act: 'read', glyph: '≡' },
+  session_list: { act: 'read', glyph: '≡' },
+  session_read: { act: 'read', glyph: '≡' },
+  review_read: { act: 'read', glyph: '≡' },
+})
+export const duckActOf = (name: string) => DUCK(name)?.act
+export const duckGlyph = (name: string) => DUCK(name)?.glyph
+
+export const firstLine = (s: string) => (s.split('\n').find((l) => l.trim()) ?? '').trim()
+const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+// A duckdock call's verb row: its verb, what it names (its keys link, ticket-links.ts) and, a read's, what a fold says
+// it read (saw). A create's keys are its result's (createdKeys).
+export function duckRow(
+  name: string,
+  input: unknown,
+  output = '',
+): { verb: string; what: string; saw?: string } | undefined {
+  const tool = DUCK(name) && bareToolName(name)
+  if (!tool) return undefined
+  const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
+  const s = (k: string) => (typeof o[k] === 'string' ? (o[k] as string).trim() : '')
+  const key = s('key'),
+    at = (...xs: string[]) => xs.filter(Boolean).join(' ')
+  switch (tool) {
+    case 'ticket_get':
+      return { verb: t('act.read'), what: key, saw: key || t('act.saw.ticket') }
+    case 'ticket_search':
+      return { verb: t('act.search'), what: s('query'), saw: t('act.saw.tickets') }
+    case 'board_read':
+      return { verb: t('act.boardRead'), what: s('ticket'), saw: t('act.saw.board') }
+    case 'session_list':
+      return { verb: t('act.sessionList'), what: '', saw: t('act.saw.chats') }
+    case 'session_read': {
+      const id = s('session')
+      return {
+        verb: t('act.sessionRead'),
+        what: rows().find((r) => r.session.id === id)?.session.title || id,
+        saw: t('act.saw.chat'),
+      }
+    }
+    case 'review_read':
+      return { verb: t('act.reviewRead'), what: '', saw: t('act.saw.review') }
+    case 'ticket_create': {
+      const keys = createdKeys(output)
+      const items = Array.isArray(o.items) ? (o.items as { ref?: unknown; title?: unknown }[]) : []
+      return {
+        verb: t('act.create'),
+        what: items
+          .map((x) => at(keys.get(String(x?.ref)) ?? '', typeof x?.title === 'string' ? x.title : ''))
+          .join(' · '),
+      }
+    }
+    case 'ticket_edit':
+      return { verb: t('act.edit'), what: at(key, s('title')) }
+    case 'ticket_move':
+      return {
+        verb: t('act.move'),
+        what: at(key, s('state') && `→ ${t(`act.state.${s('state') === 'done' ? 'done' : 'started'}`)}`),
+      }
+    case 'ticket_comment':
+      return { verb: t('act.comment'), what: at(key, firstLine(s('text'))) }
+    case 'ticket_link': {
+      const by = list(o.blockedBy),
+        rel = list(o.relates),
+        un = list(o.unlink)
+      return {
+        verb: t('act.link'),
+        what: [
+          key,
+          by.length && t('act.blockedBy', { keys: by.join(', ') }),
+          rel.length && t('act.relates', { keys: rel.join(', ') }),
+          un.length && t('act.unlink', { keys: un.join(', ') }),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      }
+    }
+    case 'session_start':
+      return { verb: t('act.start'), what: at(s('ticket'), s('agent') && `· ${s('agent')}`) }
+    default: // board_post's own row, when it failed or waits for its approval
+      return { verb: t('act.post'), what: firstLine(s('text')) }
+  }
+}
 
 // An MCP call's arguments as Claude Code shows them: key: value, ….
 export const toolArg = (name: string, input: unknown) =>
@@ -62,7 +165,7 @@ export const toolArg = (name: string, input: unknown) =>
 // agent's text: untrusted), its options too.
 export const lineAskOf = (name: string, input: unknown) => {
   const x =
-    /^(mcp__duckdock__|duckdock\.)factory_ask$/.test(name) && input && typeof input === 'object'
+    bareToolName(name) === 'factory_ask' && input && typeof input === 'object'
       ? (input as { to?: unknown; question?: unknown; options?: unknown })
       : undefined
   const options = Array.isArray(x?.options)
@@ -80,7 +183,7 @@ export const lineAskOf = (name: string, input: unknown) => {
 // A reviewer's factory_verdict call: each criterion's id, pass and evidence, and its notes (the agent's: untrusted).
 export const verdictCallOf = (name: string, input: unknown) => {
   const x =
-    /^(mcp__duckdock__|duckdock\.)factory_verdict$/.test(name) && input && typeof input === 'object'
+    bareToolName(name) === 'factory_verdict' && input && typeof input === 'object'
       ? (input as { criteria?: unknown; notes?: unknown })
       : undefined
   const cs = Array.isArray(x?.criteria)
@@ -100,7 +203,7 @@ export const verdictCallOf = (name: string, input: unknown) => {
 // A builder's factory_dispute call: the criterion's id and why (the agent's: untrusted).
 export const disputeCallOf = (name: string, input: unknown) => {
   const x =
-    /^(mcp__duckdock__|duckdock\.)factory_dispute$/.test(name) && input && typeof input === 'object'
+    bareToolName(name) === 'factory_dispute' && input && typeof input === 'object'
       ? (input as { criterion?: unknown; why?: unknown })
       : undefined
   return x && typeof x.criterion === 'string' && typeof x.why === 'string'
@@ -302,7 +405,7 @@ const FOLD = 3 // unchanged lines kept either side of a change, as diff.ts's con
 export function ticketEditOf(a: { tool: string; input: unknown; before?: TicketBefore }) {
   const b = a.before,
     o = (a.input ?? {}) as { title?: unknown; body?: unknown }
-  if (!b || !TICKET_EDIT.test(a.tool)) return undefined
+  if (!b || bareToolName(a.tool) !== 'ticket_edit') return undefined
   const title = typeof o.title === 'string' && o.title.trim() !== b.title ? o.title.trim() : undefined
   const next = typeof o.body === 'string' && o.body !== b.body ? o.body : undefined
   const whole =

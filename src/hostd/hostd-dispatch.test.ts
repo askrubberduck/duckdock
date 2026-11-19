@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { claudeOptions } from '../adapters/claude.ts'
 import { approvalOf } from '../adapters/codex.ts'
 import { opencodeRules } from '../adapters/opencode.ts'
-import { DUCKDOCK_ASK } from '../client/tools.ts'
+import { duckdockAsk } from '../client/tools.ts'
 import {
   AGENT_METHODS,
   MAX_MESSAGE,
@@ -437,12 +437,12 @@ test('the user approves session_start and factory_enqueue, in each agent, or dec
       _meta: { codex_approval_kind: 'mcp_tool_call', persist: ['session'], tool_params: {} },
     })
     expect(a?.tool).toBe(`duckdock.${n}`)
-    expect(DUCKDOCK_ASK[a!.tool]).toBeDefined()
+    expect(duckdockAsk(a!.tool)).toBeDefined()
   }
   const rules = opencodeRules('ask').map((r) => `${r.action}:${r.effect}`)
   expect(rules).toContain('duckdock_session_read:allow')
   expect(rules.filter((r) => /session_start|factory_enqueue/.test(r))).toEqual([]) // the "*:ask" rule's
-  expect([DUCKDOCK_ASK.duckdock_session_start, DUCKDOCK_ASK.duckdock_factory_enqueue]).toEqual([
+  expect([duckdockAsk('duckdock_session_start'), duckdockAsk('duckdock_factory_enqueue')]).toEqual([
     'ap.sessionStart',
     'ap.factoryEnqueue',
   ])

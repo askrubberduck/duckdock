@@ -1,5 +1,6 @@
 // The project board as both frontends show it: order, filters, threads, what a post is, live updates. Rendering is
 // theirs.
+import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import {
   factoryBody,
@@ -7,14 +8,18 @@ import {
   type Post,
   type PostAuthor,
   type PostId,
+  type PostTag,
   type ProjectId,
   type Session,
+  type SessionEvent,
   type SessionId,
   type UserOrigin,
+  tagsIn,
+  bareToolName,
 } from '../protocol.ts'
 import { FROM_LOOK } from './look.ts'
-import { ANSI } from './store.ts'
-import { disputeCallOf, verdictCallOf } from './tools.ts'
+import { ANSI, rows } from './store.ts'
+import { disputeCallOf, firstLine, verdictCallOf } from './tools.ts'
 import type { Client } from './types.ts'
 
 export type BoardFilter = { k: 'all' } | { k: 'you' } | { k: 'ticket'; key: string } | { k: 'hidden' }
@@ -218,13 +223,53 @@ export function ticketsOf(posts: readonly Post[]): string[] {
 export const withPost = (posts: readonly Post[], p: Post) =>
   posts.some((x) => x.id === p.id) ? posts.map((x) => (x.id === p.id ? p : x)) : [...posts, p]
 // A page loaded while live posts came: the live copies win (they are newer than the list's).
-export const merged = (list: readonly Post[], live: readonly Post[]) => live.reduce(withPost, [...list])
+export const merged = (list: readonly Post[], live: readonly Post[]) => (hold(list), live.reduce(withPost, [...list]))
 
 // Live posts of one project of one host; fresh: the post was just written (Notifications.post new).
 export function onPost(c: Pick<Client, 'on'>, host: string, project: ProjectId, fn: (p: Post, fresh: boolean) => void) {
   return c.on((u) => {
     if (u.type !== 'post' || u.host !== host || u.project !== project) return
     const { type: _, host: __, new: fresh, ...p } = u
+    hold([p])
     fn(p, !!fresh)
   })
 }
+
+// The posts this client loaded (a board's pages, merged) or heard live (onPost), for HELD_MS: what a chat's reply to
+// one names. Each hold drops the stale ones.
+const HELD_MS = 60 * 60_000
+const held = ttlCache<Post>(HELD_MS)
+function hold(ps: readonly Post[]) {
+  held.clear((k) => held.age(k) === undefined)
+  for (const p of ps) held.set(p.id, p)
+}
+
+// A chat's board_post call as its bubble (DD-171): its text, the tags hostd makes of it (tagsIn over the chats of the
+// chat's project), whether it replies, and to: the post it answers, from the wakes the chat got (boardSeen), else one
+// this client holds.
+type Said = { author: PostAuthor; body: string }
+export interface BoardSay {
+  text: string
+  tags: PostTag[]
+  reply: boolean
+  to?: Said
+}
+export const boardSeen = (evs: readonly SessionEvent[]): ReadonlyMap<PostId, Said> =>
+  new Map(evs.flatMap((e) => (e.type === 'user' && e.origin?.kind === 'board' ? [[e.origin.post, e.origin]] : [])))
+export function boardSayOf(
+  c: { name: string; input: unknown; session: SessionId },
+  seen: ReadonlyMap<PostId, Said>,
+): BoardSay | undefined {
+  const o = (c.input && typeof c.input === 'object' ? c.input : {}) as { text?: unknown; parent?: unknown }
+  if (bareToolName(c.name) !== 'board_post' || typeof o.text !== 'string') return undefined
+  const parent = typeof o.parent === 'string' && o.parent ? o.parent : undefined,
+    p = parent ? held.get(parent) : undefined,
+    to = (parent && seen.get(parent)) || (p && { author: p.author, body: p.text })
+  const at = rows().find((r) => r.session.id === c.session),
+    chats = new Set(
+      at?.host.sessions.filter((s) => s.workspace.projectId === at.session.workspace.projectId).map((s) => s.id),
+    )
+  return { text: o.text, tags: tagsIn(o.text, chats), reply: !!parent, ...(to && { to }) }
+}
+// A bubble's quote of the post it answers: its first line.
+export const quoteOf = (to: Said) => t('say.on', { text: firstLine(to.body) })

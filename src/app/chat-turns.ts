@@ -1,8 +1,9 @@
+import { boardSayOf, boardSeen, type BoardSay } from '../client/board.ts'
 // The transcript's model: a session's events as turns, a tool's call, result and approval as one item, steps
 // collapsed into groups, and a turn's duration.
 import { hiddenIds, lastTodos, stepOf, type Step } from '../client/steps.ts'
 import { deliveredOf, isAgentTool } from '../client/store.ts'
-import { disputeCallOf, handedTo, lineAskOf, lineReplyOf, planOf, verdictCallOf } from '../client/tools.ts'
+import { disputeCallOf, duckActOf, handedTo, lineAskOf, lineReplyOf, planOf, verdictCallOf } from '../client/tools.ts'
 import type { Client } from '../client/types.ts'
 import type { ApprovalDecision, SessionEvent } from '../protocol.ts'
 
@@ -12,6 +13,7 @@ export type Ev<T extends SessionEvent['type']> = Extract<SessionEvent, { type: T
 // approvals have their own id and stay a row of their own.
 // sub: an Agent call's subagent steps (events whose parent is its id); step: its latest progress event. reply: a
 // factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card, not as a bubble.
+// said: a board_post's bubble (boardSayOf).
 export interface Tool {
   k: 'tool'
   seq: number
@@ -24,6 +26,7 @@ export interface Tool {
   sub?: Item[]
   step?: Ev<'progress'>
   reply?: ReturnType<typeof lineReplyOf>
+  said?: BoardSay
 }
 
 export type Item =
@@ -85,7 +88,8 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   const hidden = hiddenIds(events),
     last = lastTodos(events), // calls a todos event shows instead
     delivered = deliveredOf(events)
-  const card = events.findLast((e) => e.type === 'review')
+  const card = events.findLast((e) => e.type === 'review'),
+    seen = boardSeen(events)
   const handed = handedTo(events)
   let cur: Turn | undefined, asked: Tool | undefined // asked: the latest factory_ask, till its answer came
   const open = (e: SessionEvent) => {
@@ -190,8 +194,10 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         msgs.set(e.id, x)
         c.items.push(x)
       } else if (e.type === 'tool_call') {
-        const x = tool(list, e.id, e.seq)
+        const x = tool(list, e.id, e.seq),
+          said = boardSayOf(e, seen)
         x.call = e
+        if (said) x.said = said
         calls.set(e.id, e)
         if (isAgentTool(e.name)) rows.set(e.id, x)
       } else if (e.type === 'tool_result') {
@@ -270,6 +276,7 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
     || !!lineAsk(i)
     || !!verdictCall(i)
     || !!disputeCall(i)
+    || (i.k === 'tool' && /^(effect|say)$/.test(duckActOf(toolName(i)) ?? '')) // duckdock's: never folded
     || (i.k === 'tool' && !!i.ask && !i.decision && !turn.end)
   const out: (Item | Group)[] = []
   let run: Item[] = []

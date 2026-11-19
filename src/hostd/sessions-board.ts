@@ -12,13 +12,13 @@ import {
   type Post,
   type PostAuthor,
   type PostId,
-  type PostTag,
   type ProjectId,
   type BoardChat,
   type Session,
   type SessionId,
   settled,
   THREAD_NOTES,
+  tagsIn,
   taggable,
   shelved,
 } from '../protocol.ts'
@@ -27,22 +27,6 @@ import { boardYou, createBoardStore } from './board-store.ts'
 import { capRedacted } from './redact.ts'
 import { attr, unfence } from './sessions-peers.ts'
 import type { Ctx, Deps } from './sessions.ts'
-
-// A post's tags as hostd reads them: @<chat id> of one of chats, @human, #KEY (upper-cased); each once, in text order.
-export function tagsIn(text: string, chats: ReadonlySet<SessionId>): PostTag[] {
-  const out: PostTag[] = [],
-    seen = new Set<string>()
-  for (const m of text.matchAll(/(?<![\w@#])(?:@([\w-]+)|#([A-Za-z][A-Za-z0-9]*-\d+))(?![\w-])/g)) {
-    const t: PostTag | null = m[2]
-      ? { kind: 'ticket', ref: m[2].toUpperCase() }
-      : m[1] === 'human'
-        ? { kind: 'human' }
-        : ((id) => (id ? { kind: 'chat', ref: id } : null))([...chats].find((x) => x === m[1]))
-    const k = t && `${t.kind}:${'ref' in t ? t.ref : ''}`
-    if (t && !seen.has(k!)) (seen.add(k!), out.push(t))
-  }
-  return out
-}
 
 // The line's factory_* methods whose calls go on the board as their chat's post (server.ts), and the post's text: the
 // method and each argument the agent gave, one a line.
