@@ -814,8 +814,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   function agentTitle(id: SessionId, l: Live, t: string) {
     const s = must(id)
     const title = titleOf(redact(t, l.secrets))
-    const o = db.sessionOpts(id) // a checker keeps hostd's title, which names what it checks
-    if (db.renamed(id) || o.reviewOf || o.itemReviewOf || !title || title === titleOf(s.title)) return // titleOf: the echo of a rename's longer name
+    // a checker or a builder keeps hostd's title, which names what it checks or builds
+    if (db.renamed(id) || s.kind === 'reviewer' || s.kind === 'builder' || !title || title === titleOf(s.title)) return // titleOf: the echo of a rename's longer name
     l.titling = undefined
     db.setTitle(id, title)
     if (s.workspace.label !== s.title) return broadcast('session', must(id))

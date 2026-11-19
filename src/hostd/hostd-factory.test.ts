@@ -719,3 +719,15 @@ test('archive refuses a chat an item on the line works with; the item resolved, 
   await c.call('factory.resolve', { project: p.id, key: 'ENG-23', to: 'dropped' })
   expect((await c.call<Session>('session.archive', { session: s.id })).archivedAt).toEqual(expect.any(Number))
 })
+
+test("a builder chat is titled with its ticket; neither its brief nor the agent's own name retitles it", async () => {
+  const l = await line('held', { retries: 0 })
+  await l.enqueue('ENG-41', undefined, { title: 'Login works' })
+  const emit = await until(() => l.a.emits[0] ?? null, 10_000, "the builder's turn")
+  const title = async () => (await l.c.call<Session[]>('session.list')).find((s) => s.kind === 'builder')?.title
+  expect(await title()).toBe('ENG-41 Login works')
+  emit({ type: 'title', title: 'Fix the login flow' })
+  emit({ type: 'turn_complete', costUsd: 0.5 })
+  await Bun.sleep(300)
+  expect(await title()).toBe('ENG-41 Login works')
+})

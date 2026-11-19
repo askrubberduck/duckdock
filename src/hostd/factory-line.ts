@@ -421,8 +421,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         set(r, { workspace: null, session: null })
         if (!on()) return
       }
+      const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
       if (!r.workspace) {
-        const label = titleOf(r.prompt).replace(new RegExp(`^${r.key}:\\s*`), '') // the prompt's first line: KEY: title (tickets.ts draftOf)
         const w = await sessions.workspaceCreate({
           project: r.project,
           mode: 'worktree',
@@ -445,7 +445,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             ...(b.fast && { fast: true }),
           },
           undefined,
-          { factory: true },
+          { factory: true, title: label ? `${r.key} ${label}` : r.key },
         )
         const asked = settings.spawn(s.agent, r.project, { ...(s.model && { model: s.model }) }).model ?? null
         set(r, {
