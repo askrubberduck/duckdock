@@ -100,7 +100,7 @@ const KINDS: [RegExp, StepKind][] = [
     /^(edit|write|multiedit|notebookedit|apply_patch|patch|file_change|write_to_file|write_file|edit_file|replace_file_content|multi_replace_file_content|sed_file)$/,
     'edit',
   ],
-  [/^(grep|glob|ls|list|toolsearch|codesearch|grep_search|find_by_name|list_dir)$/, 'search'],
+  [/^(grep|glob|ls|list|codesearch|grep_search|find_by_name|list_dir)$/, 'search'],
   [/^(webfetch|websearch|web_search|search_web|read_url_content)$/, 'web'],
   [/^skill$/, 'skill'],
   [/^(task|agent|invoke_subagent)$/, 'agent'],

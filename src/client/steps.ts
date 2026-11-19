@@ -16,6 +16,8 @@ export interface Step {
   error?: string // a failed step's first output line
   change: Change | null // a file edit's lines; add/del also count a cut patch
   ms?: number // call to result
+  done: boolean // its result came
+  files?: string[] // a read's: the files it read
 }
 
 type Result = Extract<SessionEvent, { type: 'tool_result' }>
@@ -24,17 +26,17 @@ type Call = Extract<SessionEvent, { type: 'tool_call' }>
 // A call as stepOf takes it: an approval's tool and input before its call comes.
 type CallLike = Pick<Call, 'name' | 'input'> & Partial<Pick<Call, 'kind' | 'locations'>>
 const kindIn = (c: CallLike) => c.kind ?? kindOf(c.name)
+// ToolSearch (loading a deferred tool's schema) is no act of the agent: shown nowhere, counted nowhere.
+export const hiddenTool = (name: string) => /^toolsearch$/i.test(name)
 
 // The ids of the calls whose call and result the transcript leaves out. The agent's task list (a todos event) in
 // place of its tool's row (a subagent's own stays a step, as does one that failed: its list never applied); it shows
-// the last list since a clear in full (lastTodos), earlier ones as one line. ToolSearch (loading a deferred tool's
-// schema) is no act of the agent: shown nowhere, counted in no fold.
+// the last list since a clear in full (lastTodos), earlier ones as one line. And every hiddenTool call.
 export function hiddenIds(evs: SessionEvent[]) {
   const failed = new Set(evs.flatMap((e) => (e.type === 'tool_result' && e.isError ? [e.id] : [])))
   return new Set(
     evs.flatMap((e) =>
-      e.type === 'tool_call'
-      && (/^toolsearch$/i.test(e.name) || (!e.parent && kindIn(e) === 'todo' && !failed.has(e.id)))
+      e.type === 'tool_call' && (hiddenTool(e.name) || (!e.parent && kindIn(e) === 'todo' && !failed.has(e.id)))
         ? [e.id]
         : [],
     ),
@@ -92,24 +94,29 @@ export function stepOf(
     preview,
     change,
     isError: !!r?.isError,
+    done: !!r,
+    ...(kind === 'read' && { files: ls.length ? ls.map((l) => l.path) : [str(o.file_path) ?? str(o.path) ?? preview] }),
     ...(r?.isError && { error: errorLine(r.output) }),
     ...(r?.ts !== undefined && at !== undefined && { ms: r.ts - at }),
   }
 }
 
-// A fold's caption: what its steps did, files read, searches, edits, other tools, then commands with their result
-// ("read 3 files, 1 command ✓", "9 commands, 1 ✕"). The ✕ counts every failed step; ✓ only when none failed.
+// A fold's caption: what its steps did, files read (each once), searches, edits, other tools, then commands with their
+// result ("read 3 files, 1 command ✓", "9 commands, 1 ✕"). The ✕ counts every failed step; ✓ only when none failed
+// and every command ended.
 export function foldCaption(steps: Step[]) {
   const n = (k: StepKind) => steps.filter((s) => s.kind === k).length
   const failed = steps.filter((s) => s.isError).length,
+    files = new Set(steps.flatMap((s) => s.files ?? [])).size,
     cmds = n('shell'),
+    ok = !failed && steps.every((s) => s.kind !== 'shell' || s.done),
     other = steps.length - n('read') - n('search') - n('edit') - cmds
   return [
-    n('read') && tn('fold.read', n('read')),
+    files && tn('fold.read', files),
     n('search') && tn('fold.search', n('search')),
     n('edit') && tn('fold.edit', n('edit')),
     other && tn('chat.tools', other),
-    cmds && tn('fold.cmd', cmds) + (failed ? '' : ' ✓'),
+    cmds && tn('fold.cmd', cmds) + (ok ? ' ✓' : ''),
     failed && `${failed} ✕`,
   ]
     .filter(Boolean)
@@ -150,6 +157,7 @@ export const thinkStep = (text: string): Step => ({
   preview: oneLine(text),
   isError: false,
   change: null,
+  done: true,
 })
 
 // A command's duration as its row says it: tenths under 10 s ("3.2s"), else fmtDuration's.
@@ -175,14 +183,14 @@ export function nowStep(
   evs: SessionEvent[],
   pending?: { name: string; at: number },
 ): { text: string; at: number } | undefined {
-  if (pending) return { text: `⠋ ${pending.name}`, at: pending.at }
+  if (pending && !hiddenTool(pending.name)) return { text: `⠋ ${pending.name}`, at: pending.at }
   const ended = new Set<string>()
   for (let i = evs.length - 1; i >= 0; i--) {
     const e = evs[i]!
     if (e.type === 'turn_start') return
     if (e.type === 'tool_result' || e.type === 'shell_end') ended.add(e.id)
     else if (e.type === 'shell' && !ended.has(e.id)) return { text: oneLine(e.command), at: e.ts }
-    else if (e.type === 'tool_call' && !e.parent && !ended.has(e.id) && kindIn(e) !== 'todo') {
+    else if (e.type === 'tool_call' && !e.parent && !ended.has(e.id) && kindIn(e) !== 'todo' && !hiddenTool(e.name)) {
       const s = stepOf(e)
       return {
         text: s.kind === 'shell' && s.preview ? s.preview : s.preview ? `${s.title} ${s.preview}` : s.title,

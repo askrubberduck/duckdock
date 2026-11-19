@@ -175,6 +175,20 @@ test('a fold says what was done, commands with their result, and keeps its lines
   )[0]!
   const [f] = collapse(fails)
   expect(f?.k === 'group' && foldCaption(f.steps)).toBe('искал 1 раз, 9 команд, 1 ✕')
+  // a file read three times is one file; a command without its result yet has no ✓
+  setLang('en')
+  const read = (id: string): AgentEvent[] => [
+    { type: 'tool_call', id, name: 'Read', input: { file_path: 'src/x.ts', offset: +id } },
+    res(id),
+  ]
+  const again = groupTurns(
+    evs({ type: 'turn_start', turn: 1 }, ...read('1'), ...read('2'), ...read('3'), call('b'), {
+      type: 'turn_end',
+      turn: 1,
+    }),
+  )[0]!
+  const [a] = collapse(again)
+  expect(a?.k === 'group' && foldCaption(a.steps)).toBe('read 1 file, 1 command')
 })
 
 test('fmtDuration and clock', () => {

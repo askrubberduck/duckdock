@@ -288,4 +288,9 @@ test("a command's end, exit code, live lines; the working line's step is the lat
   ).toBe('Read src/y.ts')
   expect(nowStep([...evs, ev({ type: 'shell', id: 'd', command: 'ls' }, 4)])).toEqual({ text: 'ls', at: 4000 })
   expect(nowStep(evs, { name: 'edit', at: 5000 })).toEqual({ text: '⠋ edit', at: 5000 }) // a call still being written
+  // ToolSearch is no step: neither written nor running
+  const b = ev({ type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'npm test' } }, 4)
+  const ts = ev({ type: 'tool_call', id: 't', name: 'ToolSearch', input: { query: 'select:x' } }, 5)
+  expect(nowStep([...evs, b, ts])?.text).toBe('npm test')
+  expect(nowStep([...evs, b], { name: 'ToolSearch', at: 6000 })?.text).toBe('npm test')
 })
