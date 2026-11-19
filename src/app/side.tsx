@@ -1008,17 +1008,19 @@ export function Sidebar({
                   />
                 )}
                 {!open && chats && <span className="count">{chats.length}</span>}
-                <button
-                  type="button"
-                  className={`x board-ic${boardN ? ' hot' : ' reveal'}${boardOn ? ' on' : ''}`}
-                  title={boardTip}
-                  aria-label={boardTip}
-                  aria-pressed={boardOn}
-                  onClick={(e) => (e.stopPropagation(), board.open(bd.h.name, bd.p.id))}
-                >
-                  <Icon name="board" />
-                  {boardN > 0 && boardN}
-                </button>
+                {lab('board') && (
+                  <button
+                    type="button"
+                    className={`x board-ic${boardN ? ' hot' : ' reveal'}${boardOn ? ' on' : ''}`}
+                    title={boardTip}
+                    aria-label={boardTip}
+                    aria-pressed={boardOn}
+                    onClick={(e) => (e.stopPropagation(), board.open(bd.h.name, bd.p.id))}
+                  >
+                    <Icon name="board" />
+                    {boardN > 0 && boardN}
+                  </button>
+                )}
                 {chats
                   ? g.on.some((x) => x.h.connected) && (
                       <IconButton

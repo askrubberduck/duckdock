@@ -31,7 +31,7 @@ import { createTickets, runOp, trackerSecrets, type Trackers } from '../tickets.
 import { deploy, ssh } from './deploy.ts'
 import { interactiveLogin, loginLog } from './hostlogin.ts'
 import { blocks, remoteBin } from './hosts.ts'
-import { readOff } from './prefs.ts'
+import { readLabs, readOff } from './prefs.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
@@ -420,6 +420,10 @@ export function createClient(
     // The app layer, whole, on each connect and change. dockError: the last push's failure, none when it went through.
     let dockError: string | undefined
     const syncDock = latest(async () => {
+      // The Labs hostd acts on, with or without a readable dock.json; sent beside the layer, not before its answer.
+      const labs = rpc('settings.labs', { board: readLabs().includes('board') }).catch((e: unknown) =>
+        log?.(`${name}: labs not synced: ${(e as Error)?.message ?? e}`),
+      )
       const d = dock!()
       if (!d) return void log?.(`${name}: no readable dock.json: app settings not sent`) // a missing or unparseable file wipes nothing
       dockError = await rpc('settings.dock', { dock: d }).then(
@@ -427,6 +431,7 @@ export function createClient(
         (e: unknown) => String((e as Error)?.message ?? e),
       )
       if (dockError) log?.(`${name}: app settings not synced: ${dockError}`)
+      await labs
     })
 
     const onClose = () => {

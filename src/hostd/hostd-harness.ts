@@ -70,6 +70,9 @@ export async function repo(files: Record<string, string> = {}, d?: string) {
 // usage: every agent's agent.usage (the factory's provider probe), else the real one's.
 export async function start(home: string, factory: AdapterFactory = fake, usage?: ListUsage) {
   const s = (await startServer(home, () => factory, undefined, undefined, usage && (() => usage)))!
+  const db = openDb(home)
+  db.setSettings('labs', { board: true }) // the Labs' board: on in tests
+  db.raw.close()
   servers.push(s)
   return s
 }

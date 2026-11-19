@@ -1131,6 +1131,7 @@ export async function startServer(
     'mcp.relay': relay.relay,
     'mcp.answer': relay.answer,
     'settings.dock': (p) => mcpChanged(settings.setDock(p)),
+    'settings.labs': settings.setLabs,
     'settings.setLocal': settings.setLocal,
     'settings.trust': (p: Params<'settings.trust'>) => trusted(p.project, settings.trust(p)),
     'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),

@@ -32,7 +32,7 @@ function unit(
     notes = new Map<string, TodoNotes>()
   const t = createTrackers<string>({
     home: '/h',
-    settings: { trackers: () => (o.synced ?? {}) as any, trusted: () => o.trusted ?? true },
+    settings: { trackers: () => (o.synced ?? {}) as any, trusted: () => o.trusted ?? true, boardOn: () => true },
     session: (id) =>
       id === 's1' ? session(o.branch === undefined ? 'duckdock/eng-7-fix' : o.branch, 'p1', o.todos) : null,
     origin: () => 'git@github.com:acme/web.git',

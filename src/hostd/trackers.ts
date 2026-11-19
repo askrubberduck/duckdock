@@ -48,7 +48,7 @@ export const NO_CLIENT = 'no duckdock client with trackers connected'
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 export function createTrackers<S>(o: {
   home: string
-  settings: Pick<Settings, 'trackers' | 'trusted'>
+  settings: Pick<Settings, 'trackers' | 'trusted' | 'boardOn'>
   session: (id: SessionId) => Session | null | undefined
   origin: (projectId: ProjectId) => string | null | undefined
   factory?: (session: SessionId) => boolean // a factory line's chat: bypass, no human approves its tool calls
@@ -169,6 +169,7 @@ export function createTrackers<S>(o: {
           ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: '1' }),
           ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: '1' }),
           ...(o.product?.(session) && { DUCKDOCK_MCP_PRODUCT: '1' }),
+          ...(o.settings.boardOn() && { DUCKDOCK_MCP_BOARD: '1' }),
           ...(build && { DUCKDOCK_BUILD: build }),
         },
       }

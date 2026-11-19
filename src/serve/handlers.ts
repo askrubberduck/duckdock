@@ -40,6 +40,7 @@ export function backend(log?: (s: string) => void) {
     : createTickets(() => readTrackers(undefined, false, console.error))
   watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS)
   watchLoadout(() => void client.dockChanged?.(), DOCK)
+  watchLoadout(() => void client.dockChanged?.()) // prefs.json: the Labs (settings.labs) go with it
   return { client, tickets }
 }
 

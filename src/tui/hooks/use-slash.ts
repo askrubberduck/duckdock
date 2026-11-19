@@ -93,9 +93,10 @@ export function useSlash(m: SlashModel) {
   // Into or out of the form's message: the query is that field's, or the composer's again.
   useEffect(() => (setSlashShut(null), reslash()), [!!formSlash])
   const desc = (id: string) => ((b) => t(b.desc ?? b.label))(KEYS.find((b) => b.id === id)!)
-  // /labs only once typed whole; /factory and /devices only with their lab on.
+  // /labs only once typed whole; /factory, /devices and /board only with their lab on.
   const offLab = (id: string) =>
     ((id === 'factory' || id === 'devices') && !readLabs().includes(id === 'devices' ? 'remote' : 'factory'))
+    || (id === 'board' && !readLabs().includes('board'))
     || (id === 'views' && !viewsOn())
   const unlisted = (id: string, q: string) => (id === 'labs' && !labsTyped(q)) || offLab(id)
   const own = (q: string) =>

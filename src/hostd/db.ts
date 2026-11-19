@@ -662,10 +662,13 @@ export type FactorySwitches = {
   rel?: { cand: string | null; tags: { tag: string; sha: string }[] }
 }
 // The settings table's json by scope (openDb's comment); a scope with no row reads as {}.
-type Scopes = { host: HostSettings; dock: DockSettings; trackers: SyncedTrackers; hold: { on?: true } } & Record<
-  `local:${string}`,
-  ProjectSettings
->
+type Scopes = {
+  host: HostSettings
+  dock: DockSettings
+  trackers: SyncedTrackers
+  hold: { on?: true }
+  labs: { board?: boolean }
+} & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>
   & Record<`mode:${string}`, { mode?: TrustMode }>
   & Record<`repo:${string}`, { on?: true }>

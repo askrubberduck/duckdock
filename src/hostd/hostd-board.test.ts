@@ -427,3 +427,26 @@ test('restore refuses a chat in an archived workspace', async () => {
     `workspace ${b.workspace.name} is archived; restore it first`,
   )
 })
+
+test("the Labs' board off: a chat gets no rules or board tools, cannot post or read, a tag wakes it only once on", async () => {
+  const { c, p, a, b, post, starts } = await rig()
+  await c.call('settings.labs', { board: false })
+  await expect(post(a.token, `@${b.id} look`)).rejects.toThrow('the board is off (Labs)')
+  await expect(c.call('board.read', { token: a.token })).rejects.toThrow('the board is off (Labs)')
+  await c.call('board.say', { project: p.id, text: `@${b.id} stop and summarise` })
+  const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+  const s = await c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
+  await c.call('session.send', { session: s.id, text: 'hi' })
+  await waitStatus(c, s.id, 'idle')
+  const o = starts.find((x) => x.cwd === ws.dir)!
+  expect(o.instructions ?? '').not.toContain('duckdock board:')
+  expect(o.mcp!.env.DUCKDOCK_MCP_BOARD).toBeUndefined()
+  expect(wakes()).toEqual([]) // the new chat's turn came after the human's tag: none sent meanwhile
+  await c.call('settings.labs', { board: true })
+  await until(async () => wakes().length > 0 || null)
+  expect(wakes()[0]).toContain(`@${b.id} stop and summarise`)
+  await waitStatus(c, b.id, 'idle')
+  await c.call('session.send', { session: b.id, text: 'next' }) // another settle: the wake is not sent again
+  await waitStatus(c, b.id, 'idle')
+  expect(wakes()).toHaveLength(1)
+})

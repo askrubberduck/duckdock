@@ -5,7 +5,7 @@ import { onPr42 } from './app-harness.tsx'
 // B on a workspaces row opens its project's board (seen on open); typing goes to its prompt, enter posts with
 // board.say; r on the selected post (nothing typed) replies to it; h hides it, tab to the hidden filter shows it.
 test('the board: B opens it, enter posts, r replies, h hides, tab filters', async () => {
-  const h = await onPr42('B')
+  const h = await onPr42('B', { labs: ['board'] })
   await h.until('the board', (s) => /Board · \S+/.test(s) && s.includes('No posts yet.') && s.includes('post: '))
   const says = () => h.calls.filter(([, m]) => m === 'board.say').map(([, , p]) => p)
   expect(h.calls.some(([, m]) => m === 'board.seen')).toBe(true)
@@ -28,7 +28,7 @@ test('the board: B opens it, enter posts, r replies, h hides, tab filters', asyn
 })
 
 test('a paste goes to the board prompt, its lines as one line, and posts with enter', async () => {
-  const h = await onPr42('B')
+  const h = await onPr42('B', { labs: ['board'] })
   await h.until('the board', (s) => s.includes('post: '))
   await h.paste('pasted\r\nlines\r\x07')
   await h.until('the pasted text', (s) => s.includes('post: pasted lines '))

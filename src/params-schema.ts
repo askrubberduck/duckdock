@@ -458,6 +458,7 @@ export const PARAMS = {
   'settings.get': P({ project: projectId.optional() }),
   'settings.setHost': P({ patch: z.unknown() }),
   'settings.dock': P({ dock: dockSettings }),
+  'settings.labs': P({ board: bool }),
   'settings.setLocal': P({ ...project, patch: z.unknown() }),
   'settings.trust': P({ ...project, hash: str }),
   'settings.untrust': P(project),

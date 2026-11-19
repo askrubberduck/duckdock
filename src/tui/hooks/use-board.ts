@@ -2,6 +2,7 @@ import { type KeyEvent } from '@opentui/core'
 import { useEffect, useRef, useState } from 'react'
 
 import { merged, onPost, termPost, toastable, who, withPost } from '../../client/board.ts'
+import { readLabs } from '../../client/prefs.ts'
 import { notifyAct } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -41,7 +42,7 @@ export function useBoard(m: BoardModel) {
   useEffect(
     () =>
       client.on((u) => {
-        if (u.type !== 'post') return
+        if (u.type !== 'post' || !readLabs().includes('board')) return
         const { type: _, host: h, new: fresh, ...raw } = u
         const p = termPost(raw),
           b = boardOf(popRef.current)

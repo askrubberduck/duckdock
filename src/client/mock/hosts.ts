@@ -355,6 +355,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       hostSettings.set(host, v)
       return v
     },
+    'settings.labs': () => ({}), // the mock runs no agent chat: nothing to hide
     'settings.dock': (host, p) => {
       const d = parse(dockSettings, p.dock, 'dock') // server.ts dispatch's parse
       dock.set(host, d)

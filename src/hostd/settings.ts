@@ -594,7 +594,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const usesRepo = (p: ProjectRow, mode: TrustMode, state: Trust['state']) =>
     repoApplies(mode, state, !!db.settings(`repo:${p.id}`).on) && !moved(p)
   // Project.boardYou: sessions-board.ts sets it once the board's tables exist; till then none.
-  const board = { you: (_: ProjectId) => 0 }
+  // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued.
+  const board = { you: (_: ProjectId) => 0, on: () => {} }
   const view = (p: ProjectRow, file = readProjectFile(p.path)): Project => {
     const trustMode = modeOf(p.id)
     const state = trustOf(p.id, file).state,
@@ -728,6 +729,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
 
   return {
     board,
+    // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
+    boardOn: () => db.settings('labs').board === true,
     secretSet: secrets.set,
     secretDelete: secrets.delete,
     secretList: secrets.list,
@@ -776,6 +779,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const v = checkHost(merge(host(), p.patch))
       db.setSettings('host', v)
       return v
+    },
+    setLabs(p: Params<'settings.labs'>) {
+      const was = db.settings('labs').board === true
+      db.setSettings('labs', { board: p.board })
+      if (p.board && !was) board.on()
+      return {}
     },
     // The client's whole dock.json; parsed at the RPC's door (params-schema.ts), a repo's as a local layer is.
     setDock(p: Params<'settings.dock'>) {

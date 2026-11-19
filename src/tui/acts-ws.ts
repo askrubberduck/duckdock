@@ -115,7 +115,7 @@ export function wsActs(m: WsActsModel) {
       )
     },
     factory: () => setPop({ k: 'menu', kind: 'factory', q: '', idx: 0 }),
-    board: () => (at ? openBoard(at.h.name, at.p.id) : false),
+    board: () => (at && readLabs().includes('board') ? openBoard(at.h.name, at.p.id) : false),
     labs: () => setPop({ k: 'menu', kind: 'labs', q: '', idx: 1 }),
     devices: () => {
       if (!readLabs().includes('remote')) return
