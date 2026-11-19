@@ -21,7 +21,7 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
-import { keyOf, type Ticket, type TicketList } from '../tickets-shared.ts'
+import { keyOf, prefixOf, ticketPrefixes, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
 import type { Client, HostState } from './types.ts'
 
 // A refusal's text: an Error's message, else the value itself.
@@ -38,6 +38,7 @@ export const state = {
   notices: [] as Notice[], // oldest first, the last 50; a new array on every change
   prs: new Map<Key, Result<'pr.list'>>(), // "host/projectId"; see loadPrs
   tickets: new Map<string, TicketList>(), // by Project.approvedOrigin (its tracker scope); see loadTickets
+  trackerRepos: {} as Record<string, RepoMap>, // Trackers.repos (by originKey); see ticket-links.ts setTicketRepos
   updates: new Map<string, Result<'tool.updates'>>(), // by host; see loadUpdates
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
@@ -675,7 +676,7 @@ export function ticketOf(
     ts = origin ? state.tickets.get(origin)?.tickets : undefined
   if (!k || !ts) return undefined
   return (
-    ts.find((x) => x.key === k) ?? (ts.some((x) => x.key.split('-')[0] === k.split('-')[0]) ? { key: k } : undefined)
+    ts.find((x) => x.key === k) ?? (ticketPrefixes(ts, state.trackerRepos).has(prefixOf(k)) ? { key: k } : undefined)
   )
 }
 

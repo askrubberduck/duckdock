@@ -7,6 +7,7 @@ import { endLogins } from '../client/hostlogin.ts'
 import { DOCK, hostNames, readDock, readTrackers, watchLoadout, TRACKERS, lastFile } from '../client/prefs.ts'
 import { openState } from '../client/state.ts'
 import { changed, subscribe, connect, notify, flushSeen } from '../client/store.ts'
+import { setTicketRepos } from '../client/ticket-links.ts'
 import { type Client } from '../client/types.ts'
 import { procStats } from '../hostd/proc.ts'
 import { t, setLang, langOf, tn } from '../i18n/index.ts'
@@ -52,7 +53,9 @@ if (process.env.DUCKDOCK_MOCK) {
     () => readDock(),
   )
   tickets = createTickets(() => readTrackers())
-  watchLoadout(() => (tickets.clear(), client.trackersChanged?.()), TRACKERS) // as serve: the hosts follow trackers.json
+  const repos = () => setTicketRepos(readTrackers().repos ?? {}) // the keys that link (client/ticket-links.ts)
+  repos()
+  watchLoadout(() => (tickets.clear(), repos(), client.trackersChanged?.()), TRACKERS) // as serve: the hosts follow trackers.json
   watchLoadout(() => void client.dockChanged?.(), DOCK) // and dock.json
 }
 // /archive: this client pulls the hosts too (serve may as well: a lock per host dir).

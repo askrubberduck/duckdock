@@ -6,6 +6,7 @@ import { strip } from '../../client/running.ts'
 import { nowStep, openTodos } from '../../client/steps.ts'
 import { state, checkOf, checkTitle, outputOf, received, imgExt, kb, asksHuman, key } from '../../client/store.ts'
 import { needText } from '../../client/ticket-lane.ts'
+import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf } from '../../client/tools.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type ChatActs } from '../acts-chat.ts'
@@ -182,53 +183,55 @@ export function transcriptView(m: TranscriptViewModel) {
             width={mainW - 5}
           />
         )}
-        {nodes.map((n, j) => (
-          <Fragment key={n.e.seq}>
-            {lane
-              && cardsBefore(lane.cards, nodes, j).map((c) => (
-                <CardLine
-                  key={cardKey(c)} // its unfold state stays with it as cards come
-                  c={c}
-                  width={mainW - 5}
-                  open={openLink}
-                />
-              ))}
-            <box
-              key={n.e.seq}
-              id={`ev-${n.e.seq}`}
-              flexShrink={0}
-            >
-              {n.e.seq === briefSeq && !open && !(opened.k === cur?.key && opened.seqs.has(n.e.seq)) ? (
-                <Click click={() => toggleStep(n.e.seq)}>
-                  <text
-                    height={1}
-                    wrapMode="none"
-                    fg={C.dim}
-                  >
-                    ▸ {t('lane.brief')}
-                  </text>
-                </Click>
-              ) : (
-                <Entry
+        <TicketsSeen>
+          {nodes.map((n, j) => (
+            <Fragment key={n.e.seq}>
+              {lane
+                && cardsBefore(lane.cards, nodes, j).map((c) => (
+                  <CardLine
+                    key={cardKey(c)} // its unfold state stays with it as cards come
+                    c={c}
+                    width={mainW - 5}
+                    open={openLink}
+                  />
+                ))}
+              <box
+                key={n.e.seq}
+                id={`ev-${n.e.seq}`}
+                flexShrink={0}
+              >
+                {n.e.seq === briefSeq && !open && !(opened.k === cur?.key && opened.seqs.has(n.e.seq)) ? (
+                  <Click click={() => toggleStep(n.e.seq)}>
+                    <text
+                      height={1}
+                      wrapMode="none"
+                      fg={C.dim}
+                    >
+                      ▸ {t('lane.brief')}
+                    </text>
+                  </Click>
+                ) : (
+                  <Entry
+                    n={n}
+                    pending={n.e === pending || n.e === quest || unsent.includes(n.e)}
+                    open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))}
+                    syntax={syntax}
+                    width={mainW - 5}
+                    toggle={toggleStep}
+                    live={
+                      cur && (n.e.type === 'tool_call' || n.e.type === 'shell') ? outputOf(cur.key, n.e.id) : undefined
+                    }
+                    ask={n.e === lineCall ? cur?.session.asking : undefined}
+                  />
+                )}
+                <Omitted
                   n={n}
-                  pending={n.e === pending || n.e === quest || unsent.includes(n.e)}
-                  open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))}
-                  syntax={syntax}
-                  width={mainW - 5}
-                  toggle={toggleStep}
-                  live={
-                    cur && (n.e.type === 'tool_call' || n.e.type === 'shell') ? outputOf(cur.key, n.e.id) : undefined
-                  }
-                  ask={n.e === lineCall ? cur?.session.asking : undefined}
+                  dump={dump}
                 />
-              )}
-              <Omitted
-                n={n}
-                dump={dump}
-              />
-            </box>
-          </Fragment>
-        ))}
+              </box>
+            </Fragment>
+          ))}
+        </TicketsSeen>
         {lane
           && cardsBefore(lane.cards, nodes, nodes.length).map((c) => (
             <CardLine

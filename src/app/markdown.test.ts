@@ -3,7 +3,8 @@ import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
-import { LinkHost, Markdown, queueHighlight, TicketRefs } from './markdown.tsx'
+import { state } from '../client/store.ts'
+import { LinkHost, Markdown, queueHighlight, TicketRefs, TicketText } from './markdown.tsx'
 
 const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }))
 
@@ -158,4 +159,35 @@ test("ticket keys: a known one (#KEY too) becomes the provider's chip; an unknow
     createElement(TicketRefs.Provider, { value: chip }, createElement(Markdown, { text: '[DD-1](https://x.dev)' })),
   )
   expect(link).not.toContain('<b>') // no button inside a link
+})
+
+test('a listed ticket key links with its status dot, a key of a known prefix too; SHA-256 and a key in code do not', () => {
+  state.tickets.set('o', {
+    tickets: [
+      {
+        key: 'DD-1',
+        title: 't',
+        url: 'https://t/DD-1',
+        tracker: 'jira',
+        state: '',
+        category: 'started',
+        updatedAt: '',
+      },
+    ],
+    fetchedAt: 1,
+  })
+  try {
+    const h = html('see #DD-1, DD-9, SHA-256, UTF-8 and `DD-1`\n\n```\nDD-1\n```')
+    expect(h).toContain(
+      'see <a class="tk" href="https://t/DD-1" data-ticket="DD-1"><i class="st started"></i>#DD-1</a>',
+    )
+    expect(h).toContain('<a class="tk" data-ticket="DD-9">DD-9</a>, SHA-256, UTF-8 and <code>DD-1</code>')
+    expect(h.match(/class="tk"/g)).toHaveLength(2)
+    // plain text (a message, a call row, a tab): inline code stays text
+    expect(renderToStaticMarkup(createElement(TicketText, { s: 'DD-1 `DD-1` SHA-256' }))).toBe(
+      '<a class="tk" href="https://t/DD-1" data-ticket="DD-1"><i class="st started"></i>DD-1</a> `DD-1` SHA-256',
+    )
+  } finally {
+    state.tickets.clear()
+  }
 })

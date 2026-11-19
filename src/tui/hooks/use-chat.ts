@@ -1,17 +1,20 @@
 import { useState, useMemo, useEffect, useCallback } from 'react'
 
+import { ttlCache } from '../../cache.ts'
 import { useCleared } from '../../client/cleared.ts'
-import { pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
+import { loadTickets, pendingApproval, pendingQuestion, state, type Key } from '../../client/store.ts'
 import { usePolled, onFactory, chatLane, hasPr, briefOf } from '../../client/ticket-lane.ts'
 import { planOf } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { liveEvents } from '../../hostd/handoff.ts'
 import { type SessionEvent } from '../../protocol.ts'
 import { type Tickets, keyOf as ticketKey, type TicketView } from '../../tickets.ts'
-import { findProject } from '../nav.ts'
+import { chatOrigin } from '../nav.ts'
 import { tree } from '../transcript.tsx'
 import { type Nav } from './use-nav.ts'
 
+const LISTED_MS = 5 * 60_000
+const listed = ttlCache<Promise<unknown>>(LISTED_MS)
 // The open chat: its waiting approval or question, its transcript's tree, and its ticket lane.
 const NONE: SessionEvent[] = []
 type ChatModel = Pick<Nav, 'cur'> & { call: Client['call']; client: Client; tickets: Tickets }
@@ -39,14 +42,23 @@ export function useChat(m: ChatModel) {
   useEffect(() => {
     if (!cur || !laneKey) return
     let live = true
-    tickets
-      .view(laneKey, findProject(cur.host.name, cur.session.workspace.projectId)?.approvedOrigin ?? undefined)
-      .then(
-        (v) => live && setLaneView({ dep: laneDep, v }),
-        () => live && setLaneView({ dep: laneDep, v: null }),
-      )
+    tickets.view(laneKey, chatOrigin(cur)).then(
+      (v) => live && setLaneView({ dep: laneDep, v }),
+      () => live && setLaneView({ dep: laneDep, v: null }),
+    )
     return () => void (live = false)
   }, [laneDep])
+  // The chat's project's ticket listing as a chat opens, again once older than LISTED_MS or gone from the store (a
+  // failure is asked again next time): the keys in its text link by it (client/ticket-links.ts).
+  const origin = cur && chatOrigin(cur)
+  useEffect(() => {
+    if (origin)
+      void listed
+        .once(origin, !state.tickets.has(origin), () =>
+          loadTickets((o) => tickets.list(o), origin).then((r) => (r.error ? Promise.reject(new Error(r.error)) : r)),
+        )
+        .catch(() => {}) // the listing keeps its error (loadTickets); dropped here, it is asked again
+  }, [cur?.key])
   const lv = laneView?.dep === laneDep ? laneView.v : null
   const laneTicket = lv && { title: lv.ticket.title, body: lv.body, read: lv.fetchedAt }
   const lane0 = cur ? chatLane(cur.session, laneList, laneTicket) : null,

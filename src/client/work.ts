@@ -3,10 +3,10 @@ import { originKey, type PullRequest, type Result, type Session, type Workspace 
 // polls (workspaces and chats, pr.list per project, ticket listings per origin) plus usage.byBranch. A work item is a
 // ticket key: its ticket, the workspaces whose branch names it and their PRs. A workspace or PR naming no key is a card
 // of its own (unlinked). No manual status: the column follows the data.
-import { keyOf, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
+import { keyOf, prefixOf, ticketPrefixes, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
 import { prOf } from './prs.ts'
 import { groups, type Group } from './sidebar.ts'
-import { waits } from './store.ts'
+import { state, waits } from './store.ts'
 import type { HostState } from './types.ts'
 
 // In order: a card stands in the furthest one any of its workspaces or PRs reached.
@@ -46,13 +46,14 @@ function wsColumn(w: WorkWs): Column | undefined {
   return !w.pr && (w.ws.diff?.ahead ?? 0) > 0 && w.sessions.every((s) => s.status === 'idle') ? 'needs' : 'progress'
 }
 
-// prs: state.prs ("host/projectId"); tickets: state.tickets (by origin); repos: Trackers.repos (by originKey); usage:
+// prs: state.prs ("host/projectId"); tickets: state.tickets (by origin); repos: Trackers.repos (by originKey, as
+// ticketOf and ticket-links.ts read it: state.trackerRepos); usage:
 // every host's usage.byBranch rows.
 export function workCards(
   hosts: HostState[],
   prs: Map<string, Result<'pr.list'>>,
   tickets: Map<string, TicketList>,
-  repos: Record<string, RepoMap> = {},
+  repos: Record<string, RepoMap> = state.trackerRepos,
   usage: ByBranch = [],
 ): Card[] {
   const gs = groups(hosts),
@@ -75,18 +76,11 @@ export function workCards(
   const fix = (c: Card, g: Group) => ((c.rule = 'fixed'), c.projects.includes(g) || c.projects.push(g))
   const all = new Map<string, Ticket>()
   for (const l of tickets.values()) for (const x of l.tickets) if (!all.has(x.key)) all.set(x.key, x)
-  // A key counts with a prefix the trackers use (ENG-12, not patch-1 or release-2): a listed ticket's, or a mapped
-  // Linear team's or Jira project's, so a branch of a done ticket (no longer listed) still links.
-  const prefixes = new Set([
-    ...[...all.keys()].map((k) => k.split('-')[0]),
-    ...Object.values(repos)
-      .flatMap((m) => [m.team, m.project])
-      .filter((x) => x)
-      .map((x) => x!.toUpperCase()),
-  ])
+  // A key counts with a prefix the trackers use (ticketPrefixes), so a branch of a done ticket still links.
+  const prefixes = ticketPrefixes(all.values(), repos)
   const keyIn = (branch: string | null) => {
     const k = keyOf(branch)
-    return k && prefixes.has(k.split('-')[0]) ? k : undefined
+    return k && prefixes.has(prefixOf(k)) ? k : undefined
   }
   const used = new Set<PullRequest>()
   for (const h of hosts)

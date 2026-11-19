@@ -29,6 +29,7 @@ import {
   type StepKind,
 } from '../client/steps.ts'
 import { fmtDuration, imgExt, isAgentTool, kb, report, state, summary } from '../client/store.ts'
+import { ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import {
   changeAt,
   disputeCallOf,
@@ -46,7 +47,7 @@ import { t, tn, usd } from '../i18n/index.ts'
 import { type Session, type SessionEvent } from '../protocol.ts'
 import { LineQuestion, Verdict, Dispute, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
 import { cut, spinFrame, width as cols } from './keys.ts'
-import { endsCustom, mdNode } from './md.ts'
+import { endsCustom, mdNode, ticketMd } from './md.ts'
 import { C, useTick, Click } from './views.tsx'
 
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
@@ -196,16 +197,38 @@ export function useLinkClick(go: (url: string) => void) {
   }
 }
 const MD = mdNode(C)
-// A last block of mdNode's leaves a blank row below; the negative margin takes it back.
-const Md = ({ text, syntax }: { text: string; syntax: SyntaxStyle }) => (
-  <markdown
-    content={text}
-    syntaxStyle={syntax}
-    fg={C.text}
-    renderNode={MD}
-    marginBottom={endsCustom(text) ? -1 : 0}
-  />
-)
+// A last block of mdNode's leaves a blank row below; the negative margin takes it back. Its ticket keys link (ticketMd).
+const Md = memo(function Md({ text, syntax }: { text: string; syntax: SyntaxStyle }) {
+  useTicketsSeen()
+  return (
+    <markdown
+      content={ticketMd(text)}
+      syntaxStyle={syntax}
+      fg={C.text}
+      renderNode={MD}
+      marginBottom={endsCustom(text) ? -1 : 0}
+    />
+  )
+})
+// Plain text in a <text> with its ticket keys that link (ticket-links.ts) underlined in the accent, a click opening
+// the key's popup (openLink, as Md's).
+export function TicketText({ s }: { s: string }) {
+  useTicketsSeen()
+  return ticketSpans(s).map((x, i) =>
+    typeof x === 'string' ? (
+      x
+    ) : (
+      <a
+        key={i}
+        href={x.ref.key}
+      >
+        <span fg={C.link}>
+          <u>{x.raw}</u>
+        </span>
+      </a>
+    ),
+  )
+}
 const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: number; children: ReactNode }) => (
   <box
     flexDirection="row"
@@ -387,7 +410,9 @@ export const Entry = memo(
                 g="  ⎿  "
                 fg={C.dim}
               >
-                <text fg={C.text}>{n.from.text}</text>
+                <text fg={C.text}>
+                  <TicketText s={n.from.text} />
+                </text>
               </Gutter>
             </box>
           )
@@ -413,7 +438,9 @@ export const Entry = memo(
                 g="  ⎿  "
                 fg={f.bad ? C.err : C.dim}
               >
-                <text fg={C.text}>{f.text}</text>
+                <text fg={C.text}>
+                  <TicketText s={f.text} />
+                </text>
               </Gutter>
             </box>
           )
@@ -427,7 +454,9 @@ export const Entry = memo(
               backgroundColor={C.userBg}
               flexShrink={0}
             >
-              <text fg={C.bright}>❯ {e.text}</text>
+              <text fg={C.bright}>
+                ❯ <TicketText s={e.text} />
+              </text>
             </box>
             {e.images?.map((x) => (
               <text
@@ -533,7 +562,7 @@ export const Entry = memo(
                   flexGrow={1}
                   flexShrink={1}
                 >
-                  {cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))}
+                  <TicketText s={cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))} />
                 </text>
                 {shell && !r ? (
                   <RunAge from={e.ts} />
@@ -1045,7 +1074,9 @@ export const Entry = memo(
               g="  ⎿  "
               fg={C.dim}
             >
-              <text fg={C.dim}>{e.text}</text>
+              <text fg={C.dim}>
+                <TicketText s={e.text} />
+              </text>
             </Gutter>
             {pending && (
               <text fg={C.warn}>
@@ -1071,7 +1102,9 @@ export const Entry = memo(
               g="  ⎿  "
               fg={C.dim}
             >
-              <text fg={C.dim}>{e.text}</text>
+              <text fg={C.dim}>
+                <TicketText s={e.text} />
+              </text>
             </Gutter>
           </box>
         )

@@ -45,7 +45,7 @@ import {
   planItem,
   type Group,
 } from './chat-turns.ts'
-import { Markdown } from './markdown.tsx'
+import { Markdown, TicketText } from './markdown.tsx'
 import { copy, isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { Fold, IconButton, Message, Stat } from './ui/ui.tsx'
@@ -204,7 +204,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
         <b>{toolName(x)}</b>
         <span className="sum">
           {agentWho(x.call?.input) && <span className="agent-name">{agentWho(x.call?.input)} · </span>}
-          {summary(x.call?.input)}
+          <TicketText s={summary(x.call?.input)} />
         </span>
         <span className="hint">
           {tn('count.toolUses', uses)} · {t(!r ? 'ev.running' : r.isError ? 'ev.failed' : 'ev.done')}
@@ -269,7 +269,9 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
             <Icon name={bad ? 'circleX' : ICON[s.kind]} />
           )}
           <b>{s.title}</b>
-          <span className="sum">{s.preview}</span>
+          <span className="sum">
+            <TicketText s={s.preview} />
+          </span>
           {x.decision && (
             <span className={x.decision === 'deny' || x.decision === 'never' ? 'err' : 'dim'}>
               {t(`decision.${x.decision}`)}
@@ -479,7 +481,9 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
           </span>
           <span className={`pill${tone}`}>{said}</span>
         </div>
-        <div className="msg-body">{e.text}</div>
+        <div className="msg-body">
+          <TicketText s={e.text} />
+        </div>
       </div>
     )
   }
@@ -773,7 +777,11 @@ function ItemBody({
               file={file}
             />
           )}
-          {(i.e.text || (!i.e.images?.length && !i.e.files?.length)) && <div className="bubble">{i.e.text}</div>}
+          {(i.e.text || (!i.e.images?.length && !i.e.files?.length)) && (
+            <div className="bubble">
+              <TicketText s={i.e.text} />
+            </div>
+          )}
           <div className="who reveal">
             {i.steer && <span>{t('chat.steer')} ·</span>}
             <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>

@@ -74,6 +74,9 @@ export const unbang = (d: string) => d.replace(/^!/, '')
 export const run = (p: Promise<unknown>) => p.catch((e) => notify(`✕ ${e?.message ?? e}`))
 export const findProject = (host: string, id: string) =>
   state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === id)
+// A chat's project's tracker scope (Project.approvedOrigin): its ticket listing's and views' origin.
+export const chatOrigin = (c: { host: { name: string }; session: { workspace: { projectId: string } } }) =>
+  findProject(c.host.name, c.session.workspace.projectId)?.approvedOrigin ?? undefined
 export const connectedHosts = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
 export function wsChoices(host: string) {
   const h = state.hosts.find((x) => x.name === host)
