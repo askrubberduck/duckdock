@@ -1,7 +1,7 @@
 // The transcript's model: a session's events as turns, a tool's call, result and approval as one item, steps
 // collapsed into groups, and a turn's duration.
 import { hiddenIds, lastTodos, stepOf, type Step } from '../client/steps.ts'
-import { isAgentTool } from '../client/store.ts'
+import { deliveredOf, isAgentTool } from '../client/store.ts'
 import { disputeCallOf, handedTo, lineAskOf, lineReplyOf, planOf, verdictCallOf } from '../client/tools.ts'
 import type { Client } from '../client/types.ts'
 import type { ApprovalDecision, SessionEvent } from '../protocol.ts'
@@ -27,7 +27,7 @@ export interface Tool {
 }
 
 export type Item =
-  | { k: 'user'; seq: number; e: Ev<'user'>; steer: boolean; from?: Ev<'message'> } // from: a relay's message, its words
+  | { k: 'user'; seq: number; e: Ev<'user'>; steer: boolean }
   | { k: 'text'; seq: number; e: Ev<'assistant_text'> }
   | { k: 'think'; seq: number; e: Ev<'thinking'> }
   | { k: 'error'; seq: number; e: Ev<'error'> }
@@ -83,7 +83,8 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   const rows = new Map<string, Tool>(),
     subs = new Map<string, Tool>()
   const hidden = hiddenIds(events),
-    last = lastTodos(events) // calls a todos event shows instead
+    last = lastTodos(events), // calls a todos event shows instead
+    delivered = deliveredOf(events)
   const card = events.findLast((e) => e.type === 'review')
   const handed = handedTo(events)
   let cur: Turn | undefined, asked: Tool | undefined // asked: the latest factory_ask, till its answer came
@@ -136,6 +137,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       if (x) x.end = e
       continue
     }
+    if (e.type === 'user' && e.relay && !delivered.has(e.relay)) continue // its pending row shows it till taken
     const reply = asked && e.type === 'user' ? lineReplyOf(e.origin) : undefined
     if (reply) {
       ;((asked!.reply = reply), (asked = undefined))
@@ -152,14 +154,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         Object.assign(open(e), { started: true, n: e.turn }).items.push(...tail.map((i) => ({ ...i, steer: false })))
       }
     } else if (e.type === 'user') {
-      const m = e.relay ? msgs.get(e.relay)?.e : undefined
-      ;(live && cur!.started ? cur! : open(e)).items.push({
-        k: 'user',
-        seq: e.seq,
-        e,
-        steer: !!(live && cur!.started),
-        ...(m?.type === 'message' && { from: m }),
-      })
+      ;(live && cur!.started ? cur! : open(e)).items.push({ k: 'user', seq: e.seq, e, steer: !!(live && cur!.started) })
     } else {
       const c = live ? cur! : open(e)
       const up = 'parent' in e && e.parent ? tools.get(e.parent) : undefined

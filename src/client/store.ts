@@ -308,6 +308,10 @@ export const asksHuman = (s: Session) => s.asking?.to === 'human' && !s.asking.p
 // Waiting for the human (chatMark's input): an approval or question of its own, or its factory item's need of the human
 // (Session.owes, a question to the human among them).
 export const waits = (s: Session) => s.status === 'needs-approval' || !!s.owes
+// Messages from other chats the agent took (message_resolved delivered): its relay, the user event, shows each from
+// then on, alone (its message row and resolution go); one not taken yet shows as its pending row only.
+export const deliveredOf = (es: readonly SessionEvent[]) =>
+  new Set(es.flatMap((e) => (e.type === 'message_resolved' && e.delivered ? [e.id] : [])))
 export const chatMark = (host: string, s: Session) =>
   markOf(waits(s) ? 'needs-approval' : s.status, unreadOf(key(host, s.id), s), !!s.bg)
 

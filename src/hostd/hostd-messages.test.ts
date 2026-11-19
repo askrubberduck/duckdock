@@ -109,7 +109,7 @@ test('deliver sends the framed text to the receiving agent; both chats get messa
       type: 'user',
       text,
       relay: id,
-      origin: { kind: 'chat', from: x.from.id, title: x.from.title, body: 'please add branch' },
+      origin: { kind: 'chat', from: x.from.id, title: x.from.title, workspace: 'hi', body: 'please add branch' },
     }, // DD-167
     { type: 'message_resolved', id, delivered: true },
   ])

@@ -1000,7 +1000,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         mods().push(host, s.id, {
           type: 'user',
           text,
-          origin: { kind: 'factory', ticket: i.key, reply: { by: 'human' }, body: p.text.trim() },
+          origin: { kind: 'factory', note: 'answer', ticket: i.key, reply: { by: 'human' }, body: p.text.trim() },
         })
         mods().play(host, s.id, mods().turn(host, s.id, text, false))
       }

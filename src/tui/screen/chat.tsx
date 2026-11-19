@@ -190,6 +190,7 @@ export function transcriptView(m: TranscriptViewModel) {
                       cur && (n.e.type === 'tool_call' || n.e.type === 'shell') ? outputOf(cur.key, n.e.id) : undefined
                     }
                     ask={n.e === lineCall ? cur?.session.asking : undefined}
+                    go={(id) => cur && tabTo(key(cur.host.name, id))}
                   />
                 )}
                 <Omitted

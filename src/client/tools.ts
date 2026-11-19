@@ -120,17 +120,6 @@ export const lineCall = (events: SessionEvent[]) => {
 // agent's text then: untrusted; product: the product's, on a question to the human).
 export const lineReplyOf = (o: UserOrigin | undefined) =>
   o?.kind === 'factory' && o.reply ? { ...o.reply, text: o.body } : undefined
-// Any other message hostd sent the chat but a chat's (that one has its message event), as the received look shows it:
-// the factory's, a board post's or a review's; its text without the frame; bad: a factory message reporting a failure.
-export const receivedOf = (o: UserOrigin | undefined) =>
-  o && o.kind !== 'chat'
-    ? {
-        kind: o.kind,
-        text: o.body,
-        bad: o.kind === 'factory' && !!o.bad,
-        ...(o.kind === 'board' && { author: o.author }),
-      }
-    : undefined
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine {

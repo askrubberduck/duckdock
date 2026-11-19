@@ -145,7 +145,7 @@ test("a reviewer's turn without a verdict is reminded once, then its round has n
   )
   expect(said).toEqual([
     { kind: 'review', body: i.sends[0]!.slice('duckdock review: '.length) },
-    { kind: 'review', body: i.sends[1]!.slice('duckdock review: '.length) },
+    { kind: 'review', remind: true, body: i.sends[1]!.slice('duckdock review: '.length) },
   ])
   i.emits.at(-1)!({ type: 'turn_complete' })
   await until(

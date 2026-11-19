@@ -53,6 +53,7 @@ test('a chat that commits gets a draft PR; the log has the whole path', async ()
   )
   expect(task?.type === 'user' && task.origin).toEqual({
     kind: 'factory',
+    note: 'task',
     ticket: 'ENG-1',
     body: a.sends[0]!.slice('duckdock factory: '.length),
   }) // the factory's, its item's ticket named, no failure (DD-167)

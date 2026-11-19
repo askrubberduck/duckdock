@@ -244,6 +244,7 @@ export function createPeers(cx: Deps, mods: () => Ctx) {
                 kind: 'chat',
                 from: m.from,
                 title: m.fromTitle,
+                workspace: m.workspace,
                 ...(task && { task: true as const }),
                 body: m.text,
               },

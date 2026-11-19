@@ -32,7 +32,13 @@ const MAX_FINDINGS = 50,
 const REMIND =
   'duckdock review: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass, and your findings as file, line and text. Then stop.'
 // A message to the reviewer as its user event says it is from: the review, its body without the prefix.
-const said = (text: string): Via => ({ origin: { kind: 'review', body: text.replace(/^duckdock review: /, '') } })
+const said = (text: string): Via => ({
+  origin: {
+    kind: 'review',
+    ...(text === REMIND && { remind: true as const }),
+    body: text.replace(/^duckdock review: /, ''),
+  },
+})
 // A repo path as the reviewer names it: relative, no .. segment.
 const pathOk = (f: string) => !!f && f.length <= 500 && !f.startsWith('/') && !f.split(/[\\/]/).includes('..')
 // The reviewer: the other family of the two that run read-only (claude without write tools, codex in its read-only

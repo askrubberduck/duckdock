@@ -519,6 +519,7 @@ export function h1stEvents(t0: number): SessionEvent[] {
       text: "duckdock factory: the project's check `bun run test` failed. Fix it, then finish.\n\n---\n(fail) router splits /v1 [2.1ms]\n---",
       origin: {
         kind: 'factory',
+        note: 'check',
         bad: true,
         body: "the project's check `bun run test` failed. Fix it, then finish.\n\n---\n(fail) router splits /v1 [2.1ms]\n---",
       },

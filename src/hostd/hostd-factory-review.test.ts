@@ -352,7 +352,7 @@ test("a fail parked past retries, reworked: the same builder chat gets what fail
   expect(a.sends.at(-1)).toContain("The human's note: mind the edge")
   const es = await c.call<SessionEvent[]>('session.events', { session: w.session!, since: 0 })
   expect(es.findLast((e) => e.type === 'user')).toMatchObject({
-    origin: { kind: 'factory', ticket: 'ENG-6', bad: true },
+    origin: { kind: 'factory', note: 'rework', ticket: 'ENG-6', bad: true },
   }) // a failure's report (DD-167)
 }, 20_000)
 

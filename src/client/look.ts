@@ -81,6 +81,14 @@ export const DISPUTE_GLYPH = '⚖'
 // A build waiting at its provider (its seat out), a ticket blocked on another, the stopped line's band (Andon).
 export const WAIT_GLYPH = '⏸'
 export const BLOCKED_GLYPH = '⛔'
+// A received message's source (board.ts fromOf): its glyph and its colour, a tokens.css name (the app's var(--x), the
+// TUI's C[x]); a failure's report is err.
+export const FROM_LOOK = {
+  factory: { glyph: '⚡', tone: 'accent' },
+  board: { glyph: '#', tone: 'tag-1' },
+  chat: { glyph: '✉', tone: 'tag-2' },
+  review: { glyph: '◇', tone: 'tag-6' },
+} as const
 // What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".
 export const spent = (turns: number, cost: number, short = false) =>
   `${short ? t('count.turnsShort', { n: turns }) : tn('count.turns', turns)} · $${cost.toFixed(2)}`

@@ -186,7 +186,15 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     try {
       await mods().api.send(
         { session: id, text: framed(next, Math.max(0, unread(s) - 1)) },
-        { origin: { kind: 'board', post: next.id, author: next.author, body: next.text } },
+        {
+          origin: {
+            kind: 'board',
+            post: next.id,
+            author: next.author,
+            why: next.tags.some((t) => t.kind === 'chat' && t.ref === id) ? 'tag' : 'reply',
+            body: next.text,
+          },
+        },
       )
     } catch (e) {
       woken.delete(id)
@@ -336,6 +344,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
             still,
             origin: {
               kind: 'factory',
+              note: p.note,
               ...(p.ticket && { ticket: p.ticket }),
               ...((p.note === 'rework' || p.note === 'check') && { bad: true as const }), // a failure's report
               ...(p.reply && { reply: { by: p.reply.by, ...(p.reply.product && { product: true as const }) } }),
