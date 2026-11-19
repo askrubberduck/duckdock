@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test'
 
-import type { Session } from '../protocol.ts'
+import { createdKeys, createdLine, type Session } from '../protocol.ts'
 import {
   answerPlan,
   askChanges,
   askNetwork,
   changeOf,
-  DUCKDOCK_ASK,
+  duckdockAsk,
   diffChange,
   planOf,
   planSteps,
@@ -73,9 +73,14 @@ test('an MCP tool reads as server - tool (MCP) with its arguments', () => {
 
 test("duckdock's dispatcher asks its own question, under each agent's name for the tool", () => {
   for (const n of ['mcp__duckdock__session_start', 'duckdock.session_start', 'duckdock_session_start'])
-    expect(DUCKDOCK_ASK[n]).toBe('ap.sessionStart')
-  expect(DUCKDOCK_ASK['mcp__duckdock__factory_enqueue']).toBe('ap.factoryEnqueue')
-  expect(DUCKDOCK_ASK['mcp__duckdock__session_read']).toBeUndefined() // a read: never asked
+    expect(duckdockAsk(n)).toBe('ap.sessionStart')
+  expect(duckdockAsk('mcp__duckdock__factory_enqueue')).toBe('ap.factoryEnqueue')
+  expect(duckdockAsk('mcp__duckdock__session_read')).toBeUndefined() // a read: never asked
+})
+
+test("a ticket_create's result: the keys the clients read back are the lines mcp.ts writes (DD-171)", () => {
+  const out = [createdLine({ ref: 'a b', key: 'DD-170', url: 'https://x/DD-170' }), 'Stopped there: no'].join('\n')
+  expect([...createdKeys(out)]).toEqual([['a b', 'DD-170']])
 })
 
 test('an Edit diffs old_string against new_string by line, numbered from a cat -n result', () => {

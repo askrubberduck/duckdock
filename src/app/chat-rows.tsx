@@ -3,7 +3,7 @@
 // marker, and the contexts the feed's provider sets (delivery, review acts, open event).
 import { createContext, type CSSProperties, useContext, useEffect, useMemo, useState } from 'react'
 
-import { fromOf } from '../client/board.ts'
+import { type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
 import {
   FINDING_GLYPH,
   findingNote,
@@ -267,6 +267,8 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
             />
           ) : asking ? (
             <b className="mk-bang">!</b>
+          ) : s.glyph && !bad ? (
+            <span className="glyph">{s.glyph}</span>
           ) : (
             <Icon name={bad ? 'circleX' : ICON[s.kind]} />
           )}
@@ -280,7 +282,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
             </span>
           )}
           {live.age
-            ?? (!ch && (
+            ?? (!ch && !(s.act && !s.error) && (
               <span className="hint">
                 {s.error ? (
                   <span className="err">{s.error}</span>
@@ -381,6 +383,63 @@ function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
       <div className={`tool${bad ? ' bad' : ''}`}>{head}</div>
       {live.lines}
     </>
+  )
+}
+
+// A chat's board_post, as its own words (DD-171): to the board, or a reply naming the post's author (a link to that
+// chat) and quoting it; its tags; the text. A failed one stays its tool row.
+function BoardSayRow({ p, ts, link }: { p: BoardSay; ts: number; link?: Link }) {
+  const a = p.to?.author,
+    go = a?.kind === 'chat' ? link?.(a.id).open : undefined
+  return (
+    <div className="msg-out">
+      <div className="msg-head">
+        <Icon
+          name="board"
+          size={12}
+        />
+        <span>
+          {t(p.reply ? 'say.reply' : 'say.board')}
+          {a && ' · '}
+          {a
+            && (go ? (
+              <button
+                className="link"
+                onClick={go}
+              >
+                {who(a)}
+              </button>
+            ) : (
+              who(a)
+            ))}
+        </span>
+        {p.tags.length > 0 && (
+          <span className="say-tags">
+            {p.tags.map((x, i) => (
+              <span key={i}>
+                {x.kind === 'ticket' ? (
+                  <TicketText s={`#${x.ref}`} />
+                ) : x.kind === 'chat' ? (
+                  `@${link?.(x.ref).title ?? x.ref}`
+                ) : (
+                  '@human'
+                )}
+              </span>
+            ))}
+          </span>
+        )}
+        <span
+          className="t"
+          title={fullTime(ts)}
+        >
+          {fmtTime(ts)}
+        </span>
+      </div>
+      {p.to && <div className="msg-quote">{quoteOf(p.to)}</div>}
+      <div className="msg-body">
+        <TicketText s={p.text} />
+      </div>
+    </div>
   )
 }
 
@@ -918,6 +977,14 @@ function ItemBody({
           <Dispute
             criterion={d.criterion}
             why={d.why}
+          />
+        )
+      if (i.said && i.call && !asking && !i.result?.isError)
+        return (
+          <BoardSayRow
+            p={i.said}
+            ts={i.call.ts}
+            link={link}
           />
         )
       const plan = planItem(i)

@@ -38,7 +38,7 @@ import {
   type StopReason,
   ROLE_DENIED_TOOLS,
   type TurnUsage,
-  TICKET_EDIT,
+  bareToolName,
   type SessionId,
   type WorkspaceId,
   type ProjectId,
@@ -410,7 +410,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const run = () => (db.has(id) ? handle(id, l, e) : undefined)
     // A ticket_edit's question waits for its ticket's read (trackers.ts before), the events after it queued behind. It
     // offers no "always": every edit is asked, so each call is its open question's (trackers.ts).
-    if (e.type === 'approval_request' && mcp?.before && TICKET_EDIT.test(e.tool)) {
+    if (e.type === 'approval_request' && mcp?.before && bareToolName(e.tool) === 'ticket_edit') {
       const read = mcp.before.bind(mcp),
         { always: _, ...ask } = e
       ;(l.edits ??= new Set()).add(e.id)

@@ -13,9 +13,9 @@ import {
   type Session,
   type SessionEvent,
   type Workspace,
+  tagsIn,
 } from '../protocol.ts'
 import { cleanup, client, repo, servers, start, temp, until, waitStatus } from './hostd-harness.ts'
-import { tagsIn } from './sessions-board.ts'
 
 afterEach(cleanup)
 

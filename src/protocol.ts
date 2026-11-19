@@ -852,8 +852,13 @@ export interface TicketBefore {
   title: string
   body: string
 }
-// The MCP server's ticket_edit as each agent names it: claude mcp__duckdock__x, codex duckdock.x, opencode duckdock_x.
-export const TICKET_EDIT = /^(mcp__duckdock__|duckdock[._])ticket_edit$/
+// A duckdock MCP tool's own name (ticket_edit) as each agent names it: claude mcp__duckdock__x, codex duckdock.x,
+// opencode duckdock_x; undefined: no duckdock tool.
+export const bareToolName = (name: string) => /^(?:mcp__duckdock__|duckdock[._])(\w+)$/.exec(name)?.[1]
+// A ticket_create's result, a line a ticket made (mcp.ts writes it, the clients read its key back).
+export const createdLine = (x: { ref: string; key: string; url: string }) => `${x.ref}: ${x.key} ${x.url}`
+export const createdKeys = (text: string) =>
+  new Map([...text.matchAll(/^(.+?): ([A-Z][A-Z0-9]*-\d+) \S+$/gm)].map((m) => [m[1]!, m[2]!]))
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
 // board_post counts as one: the human chose an ungated board (2026-11-15); its post reaches another agent only framed as
 // untrusted input. session_start, factory_enqueue and review_request are not: the chat's user approves each.
@@ -881,6 +886,21 @@ export const MAX_MESSAGE = 16 << 10
 export type PostId = string
 export type PostTag = { kind: 'chat'; ref: SessionId } | { kind: 'ticket'; ref: string } | { kind: 'human' }
 export type PostAuthor = { kind: 'chat'; id: SessionId; title: string } | { kind: 'human' } | { kind: 'factory' }
+// A post's tags as hostd reads them (sessions-board.ts), and the clients of a chat's board_post (tools.ts): @<chat id> of one of chats, @human, #KEY (upper-cased); each once, in text order.
+export function tagsIn(text: string, chats: ReadonlySet<SessionId>): PostTag[] {
+  const out: PostTag[] = [],
+    seen = new Set<string>()
+  for (const m of text.matchAll(/(?<![\w@#])(?:@([\w-]+)|#([A-Za-z][A-Za-z0-9]*-\d+))(?![\w-])/g)) {
+    const t: PostTag | null = m[2]
+      ? { kind: 'ticket', ref: m[2].toUpperCase() }
+      : m[1] === 'human'
+        ? { kind: 'human' }
+        : ((id) => (id ? { kind: 'chat', ref: id } : null))([...chats].find((x) => x === m[1]))
+    const k = t && `${t.kind}:${'ref' in t ? t.ref : ''}`
+    if (t && !seen.has(k!)) (seen.add(k!), out.push(t))
+  }
+  return out
+}
 export interface Post {
   id: PostId
   project: ProjectId

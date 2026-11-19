@@ -1038,6 +1038,44 @@ test('from: a board post by the human or the factory tagging this chat: one phra
   expect(rows.some((l) => l.startsWith('┃ # board · the factory tagged this chat'))).toBe(true)
 })
 
+test('duckdock calls read as acts: a board reply under its post, effects and reads as verb rows; no MCP row (DD-171)', async () => {
+  const { f, s } = await frame([
+    {
+      type: 'user',
+      text: 'Post on the project board by chat "Other" …',
+      origin: {
+        kind: 'board',
+        post: 'p1',
+        author: { kind: 'chat', id: asSessionId('o'), title: 'Other' },
+        why: 'tag',
+        body: 'Is the schema free?',
+      },
+    },
+    { type: 'tool_call', id: 'g', name: 'mcp__duckdock__ticket_get', input: { key: 'WKS-97' } },
+    { type: 'tool_result', id: 'g', output: 'WKS-97: Schema', isError: false },
+    { type: 'tool_call', id: 'p', name: 'mcp__duckdock__board_post', input: { text: 'Yes, take it', parent: 'p1' } },
+    { type: 'tool_result', id: 'p', output: 'Posted 3a42793f-94bd.', isError: false },
+    {
+      type: 'tool_call',
+      id: 'c',
+      name: 'mcp__duckdock__ticket_create',
+      input: { items: [{ ref: 'a', title: 'Chat header', body: '' }] },
+    },
+    { type: 'tool_result', id: 'c', output: 'a: DD-170 https://x/DD-170', isError: false },
+    { type: 'tool_call', id: 'm', name: 'mcp__duckdock__ticket_comment', input: { key: 'WKS-131', text: 'Noted.' } },
+    { type: 'tool_result', id: 'm', output: 'Comment posted.', isError: false },
+  ])
+  s.renderer.destroy()
+  expect(f).toContain('↗ # reply on the board · Other')
+  expect(f).toContain('⎿  re: “Is the schema free?”')
+  expect(f).toContain('Yes, take it')
+  expect(f).not.toContain('Posted')
+  expect(f).toMatch(/≡ read +WKS-97/)
+  expect(f).toMatch(/＋ created +DD-170 Chat header/)
+  expect(f).toMatch(/✎ commented on +WKS-131 Noted\./)
+  expect(f).not.toContain('MCP')
+})
+
 test("a lane card between a turn's opening message and its turn_start goes after the message (DD-78)", () => {
   const es = (
     [

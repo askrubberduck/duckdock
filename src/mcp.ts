@@ -12,6 +12,7 @@ import { z } from 'zod'
 import { PARAMS, trackerArgs } from './params-schema.ts'
 import {
   ALIVE,
+  createdLine,
   DECIDE_VERDICTS,
   MAX_ASKS,
   MAX_FACTORY_RESULT,
@@ -321,9 +322,7 @@ export function textOf(op: TrackerOp, r: any): string {
   }
   if (op === 'create') {
     const { created, error } = r as { created: { ref: string; key: string; url: string }[]; error?: string }
-    return [...created.map((x) => `${x.ref}: ${x.key} ${x.url}`), ...(error ? [`Stopped there: ${error}`] : [])].join(
-      '\n',
-    )
+    return [...created.map(createdLine), ...(error ? [`Stopped there: ${error}`] : [])].join('\n')
   }
   if (op === 'move') return `Moved to ${r?.state ?? 'the new status'}.`
   if (op === 'link') return 'Links updated.'

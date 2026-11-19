@@ -5,7 +5,17 @@ import { t, tn } from '../i18n/index.ts'
 // it changed and how long it took.
 import { kindOf, type Session, type SessionEvent, type StepKind, type TodoItem } from '../protocol.ts'
 import { fmtDuration } from './store.ts'
-import { changeOf, diffChange, toolArg, toolLabel, type Change } from './tools.ts'
+import {
+  changeOf,
+  diffChange,
+  duckActOf,
+  duckGlyph,
+  duckRow,
+  toolArg,
+  toolLabel,
+  type Change,
+  type DuckAct,
+} from './tools.ts'
 
 export { kindOf, type StepKind }
 export interface Step {
@@ -18,6 +28,9 @@ export interface Step {
   ms?: number // call to result
   done: boolean // its result came
   files?: string[] // a read's: the files it read
+  act?: DuckAct // a duckdock call's (tools.ts)
+  glyph?: string // a duckdock call not failed: its row's mark, its title its verb, its preview what it names
+  saw?: string // a duckdock read's not failed: what it read, as its fold says it
 }
 
 type Result = Extract<SessionEvent, { type: 'tool_result' }>
@@ -76,7 +89,11 @@ export function stepOf(
   const o = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
   const change = r && !r.isError ? (r.diff ? diffChange(r.diff, r.patchCut) : changeOf(name, input, r.output)) : null
   const skill = kind === 'skill' ? (str(o.skill) ?? str(o.name)) : undefined
-  const title = oneLine(str(o.description) ?? skill ?? (change ? (change.write ? 'Write' : 'Update') : toolLabel(name)))
+  const act = duckActOf(name),
+    duck = act && !r?.isError ? duckRow(name, input, r?.output) : undefined // a failed one: today's row
+  const title = duck
+    ? duck.verb
+    : oneLine(str(o.description) ?? skill ?? (change ? (change.write ? 'Write' : 'Update') : toolLabel(name)))
   // each file at its line: its own diff's, else (one file) the only diff's, whatever path that names
   const ls = kind === 'read' || kind === 'edit' ? (c.locations ?? []) : []
   const where = ls
@@ -87,7 +104,9 @@ export function stepOf(
       return line ? `${l.path}:${line}` : l.path
     })
     .join(', ')
-  const preview = oneLine(kind === 'skill' ? (str(o.args) ?? '') : where || change?.path || toolArg(name, input))
+  const preview = oneLine(
+    duck ? duck.what : kind === 'skill' ? (str(o.args) ?? '') : where || change?.path || toolArg(name, input),
+  )
   return {
     kind,
     title,
@@ -95,14 +114,17 @@ export function stepOf(
     change,
     isError: !!r?.isError,
     done: !!r,
+    ...(act && { act }),
+    ...(duck && { glyph: duckGlyph(name)! }),
+    ...(duck?.saw && { saw: duck.saw }),
     ...(kind === 'read' && { files: ls.length ? ls.map((l) => l.path) : [str(o.file_path) ?? str(o.path) ?? preview] }),
     ...(r?.isError && { error: errorLine(r.output) }),
     ...(r?.ts !== undefined && at !== undefined && { ms: r.ts - at }),
   }
 }
 
-// A fold's caption: what its steps did, files read (each once), searches, edits, other tools, then commands with their
-// result ("read 3 files, 1 command ✓", "9 commands, 1 ✕"). The ✕ counts every failed step; ✓ only when none failed
+// A fold's caption: what its steps did, what they read (duckdock's reads, then files, each once), searches, edits, other
+// tools, then commands with their result ("read 3 files, 1 command ✓", "read DD-1, the board, 2 files", "9 commands, 1 ✕"). The ✕ counts every failed step; ✓ only when none failed
 // and every command ended.
 export function foldCaption(steps: Step[]) {
   const n = (k: StepKind) => steps.filter((s) => s.kind === k).length
@@ -110,9 +132,12 @@ export function foldCaption(steps: Step[]) {
     files = new Set(steps.flatMap((s) => s.files ?? [])).size,
     cmds = n('shell'),
     ok = !failed && steps.every((s) => s.kind !== 'shell' || s.done),
-    other = steps.length - n('read') - n('search') - n('edit') - cmds
+    saw = [...new Set(steps.flatMap((s) => s.saw ?? []))],
+    other = steps.length - n('read') - n('search') - n('edit') - cmds - steps.filter((s) => s.saw).length // a failed read counts as a tool
   return [
-    files && tn('fold.read', files),
+    saw.length
+      ? t('fold.readOf', { what: [...saw, files && tn('count.files', files)].filter(Boolean).join(', ') })
+      : files && tn('fold.read', files),
     n('search') && tn('fold.search', n('search')),
     n('edit') && tn('fold.edit', n('edit')),
     other && tn('chat.tools', other),

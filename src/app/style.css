@@ -1095,6 +1095,20 @@ button.board-ic .icon {
   flex-direction: column;
   gap: var(--sp-1-5);
 }
+.msg-quote {
+  border-left: 2px solid var(--border);
+  padding-left: var(--sp-1-5);
+  color: var(--fg-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.say-tags {
+  display: flex;
+  gap: var(--sp-1);
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+}
 .msg-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1182,6 +1196,13 @@ details.tool {
   color: var(--fg);
   font: 500 var(--text-xs)/var(--lh-xs) var(--font-sans);
   flex: none;
+}
+/* a duckdock act's mark (tools.ts duckGlyph), in the icon's slot */
+.tool .glyph {
+  flex: none;
+  width: 14px;
+  text-align: center;
+  color: var(--accent-text);
 }
 .tool .sum {
   overflow: hidden;

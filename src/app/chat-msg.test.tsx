@@ -6,8 +6,9 @@ import { expect, test } from 'bun:test'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
+import { merged } from '../client/board.ts'
 import { asSessionId } from '../ids.ts'
-import type { AgentEvent, SessionEvent } from '../protocol.ts'
+import type { AgentEvent, Post, SessionEvent } from '../protocol.ts'
 import type { Link } from './chat-rows.tsx'
 import { Chat } from './chat.tsx'
 
@@ -147,6 +148,97 @@ test('sent to another chat: its words and state on one card', () => {
   expect(h).toContain('is build/ needed?')
   expect(h).toContain('waiting for you')
   expect(chat(...sent, { type: 'message_resolved', id: 'm1', delivered: true })).toContain('pill ok')
+})
+
+// A chat's duckdock calls (DD-171): a board wake, three reads, a reply to it, a create, a comment, a failed comment.
+const DUCK: AgentEvent[] = [
+  {
+    type: 'user',
+    text: 'Post on the project board by chat "Other" …',
+    origin: {
+      kind: 'board',
+      post: 'p1',
+      author: { kind: 'chat', id: asSessionId('o'), title: 'Other' },
+      why: 'tag',
+      body: 'Is the schema free?',
+    },
+  },
+  { type: 'turn_start', turn: 1 },
+  { type: 'tool_call', id: 'g', name: 'mcp__duckdock__ticket_get', input: { key: 'WKS-97' } },
+  { type: 'tool_result', id: 'g', output: 'WKS-97: Schema', isError: false },
+  { type: 'tool_call', id: 'b', name: 'mcp__duckdock__board_read', input: {} },
+  { type: 'tool_result', id: 'b', output: 'No new posts.', isError: false },
+  { type: 'tool_call', id: 'r', name: 'Read', input: { file_path: 'src/a.ts' } },
+  { type: 'tool_result', id: 'r', output: '1\tx', isError: false },
+  {
+    type: 'tool_call',
+    id: 'p',
+    name: 'mcp__duckdock__board_post',
+    input: { text: 'Yes, take it #DD-7', parent: 'p1' },
+  },
+  { type: 'tool_result', id: 'p', output: 'Posted 3a42793f-94bd.', isError: false },
+  {
+    type: 'tool_call',
+    id: 'c',
+    name: 'mcp__duckdock__ticket_create',
+    input: { items: [{ ref: 'a', title: 'Chat header', body: '' }] },
+  },
+  { type: 'tool_result', id: 'c', output: 'a: DD-170 https://x/DD-170', isError: false },
+  { type: 'tool_call', id: 'm', name: 'mcp__duckdock__ticket_comment', input: { key: 'WKS-131', text: 'Noted.' } },
+  { type: 'tool_result', id: 'm', output: 'Comment posted.', isError: false },
+  { type: 'tool_call', id: 'x', name: 'mcp__duckdock__ticket_comment', input: { key: 'WKS-9', text: 'Hm' } },
+  { type: 'tool_result', id: 'x', output: 'no such ticket', isError: true },
+  { type: 'assistant_text', text: 'replied' },
+  { type: 'turn_end', turn: 1 },
+]
+
+test('duckdock calls read as acts: a board reply as a bubble, effects as verb rows outside the fold, reads in it (DD-171)', () => {
+  const h = chat(...DUCK)
+  expect(h).toContain('msg-out')
+  expect(h).toContain('reply on the board')
+  expect(h).toContain('Other')
+  expect(h).toContain('re: “Is the schema free?”')
+  expect(h).toContain('Yes, take it #DD-7')
+  expect(h).not.toContain('Posted')
+  expect(h).not.toContain('3a42793f')
+  expect(h).toContain('read WKS-97, the board, 1 file')
+  expect(h).toContain('<b>created</b>')
+  expect(h).toContain('DD-170 Chat header')
+  expect(h).toContain('<b>commented on</b>')
+  expect(h).toContain('WKS-131 Noted.')
+  expect(h).not.toContain('Comment posted.')
+  expect(h).toContain('<span class="glyph">＋</span>')
+  expect(h).toContain('<span class="glyph">✎</span>')
+  // the failed call: today's row, its tool's name and its error
+  expect(h).toContain('tool bad')
+  expect(h).toContain('no such ticket')
+  expect(h.split('(MCP)').length - 1).toBe(1)
+  expect(h).toContain('duckdock - ticket_comment (MCP)')
+})
+
+test('a fold counts a failed duckdock read as a tool; a reply to a post this client holds names its author (DD-171)', () => {
+  merged(
+    [{ id: 'p9', author: { kind: 'chat', id: asSessionId('o'), title: 'Held' }, text: 'Who owns hub.ts?' } as Post],
+    [],
+  )
+  const h = chat(
+    { type: 'turn_start', turn: 1 },
+    { type: 'tool_call', id: 'g', name: 'mcp__duckdock__ticket_get', input: { key: 'WKS-97' } },
+    { type: 'tool_result', id: 'g', output: 'gone', isError: true },
+    { type: 'tool_call', id: 'b', name: 'mcp__duckdock__board_read', input: {} },
+    { type: 'tool_result', id: 'b', output: 'No new posts.', isError: false },
+    { type: 'tool_call', id: 'r', name: 'Read', input: { file_path: 'src/a.ts' } },
+    { type: 'tool_result', id: 'r', output: '1\tx', isError: false },
+    { type: 'tool_call', id: 'p', name: 'mcp__duckdock__board_post', input: { text: 'Me', parent: 'p9' } },
+    { type: 'tool_result', id: 'p', output: 'Posted x.', isError: false },
+    { type: 'tool_call', id: 'q', name: 'mcp__duckdock__board_post', input: { text: 'Who?', parent: 'p0' } },
+    { type: 'assistant_text', text: 'done' },
+    { type: 'turn_end', turn: 1 },
+  )
+  expect(h).toContain('read the board, 1 file, 1 tool, 1 ✕')
+  expect(h).toContain('reply on the board<!-- --> · <!-- -->Held')
+  expect(h).toContain('re: “Who owns hub.ts?”')
+  expect(h).toContain('Who?')
 })
 
 test('a lane card that came during a turn sits among its items by time, not under the whole turn', () => {
