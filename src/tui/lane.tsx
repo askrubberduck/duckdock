@@ -4,15 +4,60 @@
 // (main.tsx laneAnswer).
 import { useState, type ReactNode } from 'react'
 
+import type { ChatRef, KindLine } from '../client/kind-line.ts'
 import { PIP_BOLD, PIP_GLYPH, PIP_ROLE, roundLine } from '../client/lane.ts'
 import { BLOCKED_GLYPH, CRITERION_LOOK, fmtTime } from '../client/look.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import { type Card, type LaneData, needText } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
-import type { TodoItem } from '../protocol.ts'
+import type { SessionId, TodoItem } from '../protocol.ts'
 import { Verdict } from './cards.tsx'
 import { cut } from './keys.ts'
+import { TicketText } from './transcript.tsx'
 import { C, Click } from './views.tsx'
+
+// A chat's kind line (client/kind-line.ts) above its pin: each chat named a click that opens it.
+export function KindRow({ line, open }: { line: KindLine; open: (id: SessionId) => void }) {
+  const chat = (c: ChatRef, pre: string) => (
+    <Click
+      key={c.id}
+      click={() => open(c.id)}
+    >
+      <text wrapMode="none">
+        <span fg={C.dim}>{pre}</span>
+        <span fg={C.link}>
+          <u>{c.name}</u>
+        </span>
+      </text>
+    </Click>
+  )
+  return (
+    <box
+      flexDirection="row"
+      flexShrink={0}
+      height={1}
+    >
+      <text
+        wrapMode="none"
+        flexShrink={0}
+      >
+        {line.glyph && <span fg={C.accentText}>{`${line.glyph} ${line.label} `}</span>}
+        {line.ticket && <TicketText s={line.ticket} />}
+        {line.round && ` · ${line.round}`}
+      </text>
+      {line.of && chat(line.of, `${t(`kind.${line.of.how}`)} `)}
+      {line.state && (
+        <text
+          wrapMode="none"
+          flexShrink={0}
+          fg={C[line.state.role]}
+        >{`  ${line.state.text}`}</text>
+      )}
+      <box flexGrow={1} />
+      {line.by.map((c, n) => chat(c, n ? ', ' : `${t('check.by')} `))}
+    </box>
+  )
+}
 
 export function PinLine({ lane, width }: { lane: LaneData; width: number }) {
   const p = lane.pin,

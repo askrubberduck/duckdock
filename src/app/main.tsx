@@ -923,13 +923,12 @@ function App({ client }: { client: Client }) {
     chatMenu: chatTabMenu,
   }
   const chatBannersModel: ChatBannersModel = { client, view, phone, wsRow, cur, composing, draftFor, hostDown, lane }
-  const chatBannersActs: ChatBannersActions = { setPane, restoreWs, restoreChat, showPanel }
+  const chatBannersActs: ChatBannersActions = { setPane, restoreWs, restoreChat, showPanel, chatLink }
   const chatBodyModel: ChatBodyModel = {
     view,
     overlay,
     bare,
     wsRow,
-    chats,
     cur,
     composing,
     pending,
@@ -949,7 +948,6 @@ function App({ client }: { client: Client }) {
   const chatBodyActs: ChatBodyActions = {
     call,
     retry,
-    pickChat,
     showChanges,
     chatLink,
     nextWaiting,

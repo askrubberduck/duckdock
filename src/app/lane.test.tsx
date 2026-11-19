@@ -3,6 +3,8 @@ import { expect, test } from 'bun:test'
 import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 
+import { kindLine } from '../client/kind-line.ts'
+import { kindChats } from '../client/lane-fixture.ts'
 import { needOf, roundLine } from '../client/lane.ts'
 import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
@@ -11,7 +13,7 @@ import { asProjectId } from '../ids.ts'
 import { because, type FactoryItem, type FactoryReview, type Session } from '../protocol.ts'
 import { LineQuestion, Verdict } from './chat-cards.tsx'
 import { all, html } from './factory-harness.tsx'
-import { EventCard, Findings, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from './lane.tsx'
+import { EventCard, Findings, KindPin, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from './lane.tsx'
 
 // useLane in OpenTUI's test renderer (as factory-harness), the lane read without a DOM.
 async function mount(client: never, s: Session) {
@@ -304,4 +306,38 @@ test('the round under way: one line, no time, how many reviewers passed', () => 
   const h = html(<EventCard c={{ k: 'reviewing', ts: Infinity, round: 2, seat: 1, seats: 2 }} />)
   expect(h).toContain(`${t('lane.card.reviewers')} ${roundLine({ round: 2, seat: 1, seats: 2 })}`)
   expect(h).not.toContain('title=') // no time: it is not over
+})
+
+// DD-173: a line chat's kind line, each chat it names a link that opens that chat; the human's chat no one checks: none.
+test("the kind line: a builder, a factory reviewer, a role and a review's reviewer, each chat named a link", () => {
+  const k = kindChats(createMockClient().hosts()[0]!.sessions[0]!)
+  const line = (s: Session) => {
+    const l = kindLine(s, k.all, k.item)!
+    const text = html(
+      <KindPin
+        line={l}
+        open={() => {}}
+      />,
+    ).replace(/<[^>]+>/g, '')
+    return { l, text }
+  }
+  expect(line(k.builder).text).toBe('⚙ builderDD-29· r2 · passed: 1 of 3◐ reviewingChecked by: reviewer 2, review r1')
+  expect(line(k.builder).l.by.map((c) => c.id)).toEqual(['r2', 'c1'] as never)
+  expect(line(k.reviewer).text).toBe('⚙ reviewer 2checks DD-29 Flakes under load')
+  expect(line(k.role).text).toBe('⚙ role · architectquestion from DD-29 Flakes under loadawaits an answer')
+  expect(line(k.check).text).toBe('◇ review r1checks DD-29 Flakes under load')
+  expect([line(k.reviewer).l.of?.id, line(k.role).l.of?.id, line(k.check).l.of?.id]).toEqual([
+    'b1',
+    'b1',
+    'b1',
+  ] as never)
+  expect(
+    html(
+      <KindPin
+        line={line(k.check).l}
+        open={() => {}}
+      />,
+    ),
+  ).toContain('<button class="link">DD-29 Flakes under load</button>')
+  expect(kindLine({ ...k.role, kind: 'chat' }, k.all)).toBeNull()
 })

@@ -1,4 +1,4 @@
-import { asProjectId } from '../ids.ts'
+import { asProjectId, asSessionId } from '../ids.ts'
 // A ticket on the line for the lane tests (client, app, TUI), and factoryItem, the mock's and the tests' items: DD-29, run 1 dropped after a failed review, run 2
 // working after another, its builder asking the human; blocked by DD-27 (open) and DD-28 (done).
 import {
@@ -8,6 +8,7 @@ import {
   type FactoryLog,
   type FactoryState,
   type ProjectId,
+  type Session,
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
 
@@ -200,3 +201,29 @@ export const decision = (o: Partial<FactoryDecision> = {}): FactoryDecision => (
 // Decide's unsure answer on the gate's class: no product asked, the go is the human's (DD-165).
 export const unsureClass = (o: Partial<FactoryDecision> = {}) =>
   decision({ by: 'decide:typesafe', outcome: 'unsure', question: 'class', verdict: 'standard', p: 0.65, ...o })
+
+// The line chats' kind lines (DD-173), of DD-29 (item) in project p1, from base (any chat): its builder b1 in review
+// round 2 with a seat of 3 passed, asking the architect; its reviewer 2 (r2); the architect's role chat (a1); a review's
+// reviewer of b1 (c1).
+export function kindChats(base: Session) {
+  const ws = { ...base.workspace, projectId: asProjectId('p1'), branch: 'dd-29-flakes' },
+    chat = (id: string, o: Partial<Session>): Session => ({ ...base, id: asSessionId(id), workspace: ws, ...o }),
+    b1 = asSessionId('b1'),
+    title = 'DD-29 Flakes under load'
+  const builder = chat('b1', {
+    kind: 'builder',
+    title,
+    asking: { to: 'architect', question: 'v1 columns?', ts: T0, project: ws.projectId, key: 'DD-29' },
+  })
+  const reviewer = chat('r2', { kind: 'reviewer', itemReviewOf: b1, title: `reviewer 2: ${title}` })
+  const role = chat('a1', { kind: 'role', role: 'architect', title: 'architect' })
+  const check = chat('c1', { kind: 'reviewer', reviewOf: b1, title: `review r1: ${title}` })
+  return {
+    builder,
+    reviewer,
+    role,
+    check,
+    all: [builder, reviewer, role, check],
+    item: item({ state: 'reviewing', session: b1, review: { round: 2, seat: 1, seats: 3 } }),
+  }
+}

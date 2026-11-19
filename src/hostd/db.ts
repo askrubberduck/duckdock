@@ -264,6 +264,7 @@ export function openDb(home: string) {
       lastSeq: r.last_seq,
       createdAt: r.created_at,
       kind: chatKind(o),
+      ...(o.role && { role: o.role }),
       replySeq: r.reply_seq ?? 0,
       ...(r.active_at != null && { activeAt: r.active_at }),
       ...(r.said != null && { said: saidOf(r.said) }),

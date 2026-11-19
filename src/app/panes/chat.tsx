@@ -2,8 +2,9 @@
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
 import { type JSX, Suspense, lazy, type Dispatch, type SetStateAction, type ReactNode } from 'react'
 
+import { kindLine } from '../../client/kind-line.ts'
 import { openTodos } from '../../client/steps.ts'
-import { checkOf, checkTitle, wsLabel } from '../../client/store.ts'
+import { wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, type Project, type SessionEvent, type HostStatus } from '../../protocol.ts'
@@ -20,7 +21,7 @@ import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
 import { canAddWs } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
-import { laneFeed, LanePin, type Lane } from '../lane.tsx'
+import { KindPin, laneFeed, LanePin, type Lane } from '../lane.tsx'
 import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
 import { LinkHost, TicketScope } from '../markdown.tsx'
 import { run, tilde, type Client, type Overlay, type Row } from '../modals.tsx'
@@ -48,13 +49,13 @@ export type ChatBannersActions = {
   restoreWs: WorkspaceActs['restoreWs']
   restoreChat: ChatActs['restoreChat']
   showPanel: (x: PanelTab) => void
+  chatLink: ChatActs['chatLink']
 }
 export type ChatBodyModel = {
   view: string
   overlay: Overlay | null
   bare: { h: HostState; p: Project } | undefined
   wsRow: WsRow | undefined
-  chats: Row[]
   cur: Row | undefined
   composing: boolean
   pending: Ev<'approval_request'> | undefined
@@ -74,7 +75,6 @@ export type ChatBodyModel = {
 export type ChatBodyActions = {
   call: Client['call']
   retry: (() => void) | undefined
-  pickChat: WorkspaceActs['pickChat']
   showChanges: ShowChanges
   chatLink: ChatActs['chatLink']
   nextWaiting: ChatActs['nextWaiting']
@@ -108,7 +108,7 @@ export type ChangesAndTermsActions = {
 
 export const chatBanners = (
   { client, view, phone, wsRow, cur, composing, draftFor, hostDown, lane }: ChatBannersModel,
-  { setPane, restoreWs, restoreChat, showPanel }: ChatBannersActions,
+  { setPane, restoreWs, restoreChat, showPanel, chatLink }: ChatBannersActions,
 ) => (
   <>
     {!client.connected() && (
@@ -189,6 +189,16 @@ export const chatBanners = (
             </button>
           </div>
         ))}
+    {view === 'chat'
+      && !composing
+      && cur
+      && ((line) =>
+        line && (
+          <KindPin
+            line={line}
+            open={(id) => chatLink(id).open?.()}
+          />
+        ))(kindLine(cur.session, cur.host.sessions, lane?.item))}
     {view === 'chat' && !composing && cur && lane && (
       <LanePin
         pin={lane.pin}
@@ -205,7 +215,6 @@ export const chatBody = (
     overlay,
     bare,
     wsRow,
-    chats,
     cur,
     composing,
     pending,
@@ -225,7 +234,6 @@ export const chatBody = (
   {
     call,
     retry,
-    pickChat,
     showChanges,
     chatLink,
     nextWaiting,
@@ -293,17 +301,6 @@ export const chatBody = (
                         changes={() => showChanges()}
                         link={chatLink}
                         from={cur.session.handoffFrom}
-                        checks={{
-                          of: checkOf(cur.session)
-                            ? { id: checkOf(cur.session)!, how: cur.session.reviewOf ? 'reviews' : 'factoryReviews' }
-                            : undefined,
-                          by: chats
-                            .filter((c) => checkOf(c.session) === cur.session.id)
-                            .map((c) => ({
-                              title: checkTitle(c.session, cur.session),
-                              open: () => pickChat(c.host.name, c.session),
-                            })),
-                        }}
                         fork={isRemote ? undefined : forkAt(cur)}
                         retry={retry || undefined}
                         image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}

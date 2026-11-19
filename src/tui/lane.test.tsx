@@ -2,10 +2,13 @@ import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 
+import { kindLine } from '../client/kind-line.ts'
+import { kindChats } from '../client/lane-fixture.ts'
 import { roundLine } from '../client/lane.ts'
+import { createMockClient } from '../client/mock.ts'
 import { t } from '../i18n/index.ts'
-import type { FactoryReview } from '../protocol.ts'
-import { CardLine } from './lane.tsx'
+import type { FactoryReview, Session } from '../protocol.ts'
+import { CardLine, KindRow } from './lane.tsx'
 
 const review = (findings: FactoryReview['findings'], verdict: FactoryReview['verdict']): FactoryReview => ({
   round: 2,
@@ -86,4 +89,40 @@ test('the round under way: one line, how many reviewers passed, no time', async 
     `◐ ${`${t('lane.card.reviewers')} ${roundLine({ round: 2, seat: 1, seats: 2 })}`}`,
   )
   s.renderer.destroy()
+})
+
+// DD-173: a line chat's kind line on one row; a click on a chat it names opens that chat.
+test("the kind line: a builder, a factory reviewer, a role and a review's reviewer; each chat named opens it", async () => {
+  const k = kindChats(createMockClient().hosts()[0]!.sessions[0]!)
+  const opened: string[] = []
+  const frame = async (s: Session) => {
+    const r = await testRender(
+      <KindRow
+        line={kindLine(s, k.all, k.item)!}
+        open={(id) => opened.push(id)}
+      />,
+      { width: 110, height: 1 },
+    )
+    await r.renderOnce()
+    return r
+  }
+  const b = await frame(k.builder)
+  expect(b.captureCharFrame()).toMatch(
+    /^⚙ builder DD-29 · r2 · passed: 1 of 3  ◐ reviewing\s+Checked by: reviewer 2, review r1\s*$/m,
+  )
+  await b.mockMouse.click(107, 0) // review r1, at the right end
+  b.renderer.destroy()
+  const lines: string[] = []
+  for (const s of [k.reviewer, k.role, k.check]) {
+    const r = await frame(s)
+    lines.push(r.captureCharFrame().trimEnd())
+    await r.mockMouse.click(lines.at(-1)!.indexOf('DD-29') + 1, 0)
+    r.renderer.destroy()
+  }
+  expect(lines).toEqual([
+    '⚙ reviewer 2 checks DD-29 Flakes under load',
+    '⚙ role · architect question from DD-29 Flakes under load  awaits an answer',
+    '◇ review r1 checks DD-29 Flakes under load',
+  ])
+  expect(opened).toEqual(['c1', 'b1', 'b1', 'b1'])
 })

@@ -1,10 +1,11 @@
 import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode, Fragment } from 'react'
 
+import { kindLine } from '../../client/kind-line.ts'
 import { prOf } from '../../client/prs.ts'
 import { strip } from '../../client/running.ts'
 import { nowStep, openTodos } from '../../client/steps.ts'
-import { state, checkOf, checkTitle, outputOf, received, imgExt, kb, asksHuman, key } from '../../client/store.ts'
+import { state, outputOf, received, imgExt, kb, asksHuman, key } from '../../client/store.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
@@ -22,7 +23,7 @@ import { type Running } from '../hooks/use-running.ts'
 import { type Scroll } from '../hooks/use-scroll.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { shortModel, cut, type Seg, statusSegs, asks } from '../keys.ts'
-import { TaskBox, CardLine, cardKey, PinLine, PlanLine } from '../lane.tsx'
+import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS } from '../nav.ts'
 import { chatNear, Duck, RemoteLine, cardsBefore, Entry, Omitted, Working } from '../transcript.tsx'
 import { C, Click, prsOf } from '../views.tsx'
@@ -90,9 +91,7 @@ export function transcriptView(m: TranscriptViewModel) {
   const handoffFrom = cur?.session.handoffFrom, // this chat continues that one (session.handoff)
     from = handoffFrom && !planMirror(evs ?? [], handoffFrom) ? handoffFrom : undefined // a plan's: its mirror block links it
   const src = from ? chatNear(cur!.session.id, from) : undefined
-  const of = cur && checkOf(cur.session),
-    ofS = of ? chatNear(cur.session.id, of) : undefined // the chat this one checks
-  const by = cur ? cur.host.sessions.filter((s) => checkOf(s) === cur.session.id) : [] // the chats that check this one
+  const line = cur && kindLine(cur.session, cur.host.sessions, lane?.item)
   const effort = [cur?.session.effort, cur?.session.fast && t('models.fast')].filter(Boolean).join(' · ')
   const lineCall = cur?.session.asking && evs && lineCallOf(evs) // its open factory_ask
   // no chat title: the open tab shows it; model, limits, cost and age are on the status line
@@ -104,14 +103,7 @@ export function transcriptView(m: TranscriptViewModel) {
       ? `${w.name} · ${t('tui.noChats')}`
       : t('tui.noSession')
   body =
-    !cur
-    || (!nodes.length
-      && !cleared.hidden
-      && cur.session.status !== 'working'
-      && !from
-      && !of
-      && !by.length
-      && !cur.session.remote) ? (
+    !cur || (!nodes.length && !cleared.hidden && cur.session.status !== 'working' && !from && !cur.session.remote) ? (
       <Duck line={t(cur ? 'chat.listening' : 'tui.noChatHere')} />
     ) : (
       <scrollbox
@@ -125,31 +117,6 @@ export function transcriptView(m: TranscriptViewModel) {
         {...links}
       >
         {from && <text fg={C.dim}>↩ {t('handoff.from', { title: src?.title || from, agent: src?.agent ?? '?' })}</text>}
-        {of && (
-          <text fg={C.dim}>
-            ↩ {t(cur!.session.reviewOf ? 'check.reviews' : 'check.factoryReviews', { title: ofS?.title || of })}
-          </text>
-        )}
-        {by.length > 0 && (
-          // each opens its checker as a passing tab (store.ts tabbed)
-          <box
-            flexDirection="row"
-            flexShrink={0}
-          >
-            <text fg={C.dim}>◆ {t('check.by')}</text>
-            {by.map((s, n) => (
-              <Click
-                key={s.id}
-                click={() => tabTo(key(cur!.host.name, s.id))}
-              >
-                <text fg={C.dim}>
-                  {n ? ' · ' : ' '}
-                  {checkTitle(s, cur!.session)}
-                </text>
-              </Click>
-            ))}
-          </box>
-        )}
         {cur?.session.remote && <RemoteLine url={cur.session.remote} />}
         {cleared.hidden > 0 && (
           <Click
@@ -265,16 +232,29 @@ export function transcriptView(m: TranscriptViewModel) {
         )}
       </scrollbox>
     )
-  if (lane)
+  if (lane || line)
     body = (
       <box
         flexDirection="column"
         flexGrow={1}
       >
-        <PinLine
-          lane={lane}
-          width={mainW - 4}
-        />
+        {line && (
+          <box
+            flexShrink={0}
+            {...links}
+          >
+            <KindRow
+              line={line}
+              open={(id) => tabTo(key(cur!.host.name, id))}
+            />
+          </box>
+        )}
+        {lane && (
+          <PinLine
+            lane={lane}
+            width={mainW - 4}
+          />
+        )}
         {body}
       </box>
     )
