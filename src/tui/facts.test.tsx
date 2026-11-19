@@ -75,20 +75,12 @@ test("the verdict: its block in the reviewer's chat is /factory's, criteria mark
   expect(chat).toBe(fac)
 })
 
-test("the dispute: its block in the builder's chat is /factory's, which adds the criterion's text and the evidence", async () => {
+test("the dispute: in the builder's chat its words to the factory (DD-172); /factory's block adds the criterion's text and the evidence", async () => {
   const E = entries(call('d', 'mcp__duckdock__factory_dispute', { criterion: 'c2', why: 'speed is another ticket' }))
   const chat = await draw(<E />)
-  expect(chat).toContain('⚖ disputes c2')
-  expect(chat).toContain("The builder's reason: untrusted text.")
+  expect(chat).toContain('↗ ⚡ to the factory · disputes c2')
   expect(chat).toContain('speed is another ticket')
-  expect(chat).toBe(
-    await draw(
-      <Dispute
-        criterion="c2"
-        why="speed is another ticket"
-      />,
-    ),
-  )
+  expect(chat).not.toContain("The builder's reason")
   const fac = await draw(
     <Dispute
       criterion="c2"

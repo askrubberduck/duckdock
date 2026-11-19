@@ -13,6 +13,7 @@ import { PARAMS, trackerArgs } from './params-schema.ts'
 import {
   ALIVE,
   createdLine,
+  proposedText,
   DECIDE_VERDICTS,
   MAX_ASKS,
   MAX_FACTORY_RESULT,
@@ -563,9 +564,7 @@ export async function main() {
               ...(a.kind !== undefined && { kind: a.kind }),
             })
             return ok({
-              content: [
-                { type: 'text', text: `Proposed as ${r.key}; a human decides on it. Carry on with your own task.` },
-              ],
+              content: [{ type: 'text', text: proposedText(r.key) }],
             })
           }
           if (t.name === 'factory_result') {

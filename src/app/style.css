@@ -1095,6 +1095,20 @@ button.board-ic .icon {
   flex-direction: column;
   gap: var(--sp-1-5);
 }
+/* to the factory (DD-172): ⚡ and an accent edge */
+.msg-out.fac {
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+}
+.msg-out.fac .glyph {
+  color: var(--accent-text);
+  font-family: var(--font-mono);
+}
+.msg-out.fac > .link {
+  align-self: flex-start;
+}
+.msg-title {
+  font-weight: 600;
+}
 .msg-quote {
   border-left: 2px solid var(--border);
   padding-left: var(--sp-1-5);

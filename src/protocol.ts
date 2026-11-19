@@ -271,6 +271,7 @@ export type UserOrigin =
       ticket?: string
       bad?: true
       reply?: { by: string; product?: true }
+      dispute?: Disputed // the verdict on the chat's factory_dispute
       body: string
     }
   | { kind: 'review'; remind?: true; body: string }
@@ -857,6 +858,11 @@ export interface TicketBefore {
 export const bareToolName = (name: string) => /^(?:mcp__duckdock__|duckdock[._])(\w+)$/.exec(name)?.[1]
 // A ticket_create's result, a line a ticket made (mcp.ts writes it, the clients read its key back).
 export const createdLine = (x: { ref: string; key: string; url: string }) => `${x.ref}: ${x.key} ${x.url}`
+// A factory_propose's result (mcp.ts writes it, the clients read its key back).
+export const proposedText = (key: string) => `Proposed as ${key}; a human decides on it. Carry on with your own task.`
+export const proposedKey = (text: string) => /^Proposed as (\S+); /.exec(text)?.[1]
+// The verdict on a criterion a builder disputed (factory_dispute), as its chat is told it.
+export type Disputed = { criterion: string; verdict: 'keep' | 'drop' }
 export const createdKeys = (text: string) =>
   new Map([...text.matchAll(/^(.+?): ([A-Z][A-Z0-9]*-\d+) \S+$/gm)].map((m) => [m[1]!, m[2]!]))
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.

@@ -8,8 +8,8 @@ import { renderToString } from 'react-dom/server'
 
 import { merged } from '../client/board.ts'
 import { asSessionId } from '../ids.ts'
-import type { AgentEvent, Post, SessionEvent } from '../protocol.ts'
-import type { Link } from './chat-rows.tsx'
+import type { AgentEvent, FactoryItem, Post, SessionEvent } from '../protocol.ts'
+import { LineItem, type Link } from './chat-rows.tsx'
 import { Chat } from './chat.tsx'
 
 const evs = (...es: AgentEvent[]) =>
@@ -239,6 +239,118 @@ test('a fold counts a failed duckdock read as a tool; a reply to a post this cli
   expect(h).toContain('reply on the board<!-- --> · <!-- -->Held')
   expect(h).toContain('re: “Who owns hub.ts?”')
   expect(h).toContain('Who?')
+})
+
+// A line chat's factory_* calls (DD-172): its task, a result, a dispute the human then dropped, an answer, an enqueue.
+const FACTORY: AgentEvent[] = [
+  {
+    type: 'user',
+    text: 'duckdock factory: your task WKS-120',
+    origin: { kind: 'factory', note: 'task', ticket: 'WKS-120', body: 'your task WKS-120' },
+  },
+  { type: 'turn_start', turn: 1 },
+  {
+    type: 'tool_call',
+    id: 'r',
+    name: 'mcp__duckdock__factory_result',
+    input: { text: '# WKS-120: register screens\n\nArtefact one.\nTwo.\nThree.\nFour, folded.' },
+  },
+  { type: 'tool_result', id: 'r', output: 'Result recorded.', isError: false },
+  {
+    type: 'tool_call',
+    id: 'd',
+    name: 'mcp__duckdock__factory_dispute',
+    input: { criterion: 'c2', why: 'An owner step.' },
+  },
+  { type: 'tool_result', id: 'd', output: 'ok', isError: false },
+  {
+    type: 'tool_call',
+    id: 'a',
+    name: 'mcp__duckdock__factory_answer',
+    input: { text: 'Keep scopes on the key actor.' },
+  },
+  { type: 'tool_result', id: 'a', output: 'ok', isError: false },
+  { type: 'tool_call', id: 'q', name: 'mcp__duckdock__factory_enqueue', input: { key: 'WKS-97' } },
+  { type: 'tool_result', id: 'q', output: 'WKS-97 is proposed', isError: false },
+  { type: 'turn_end', turn: 1 },
+  {
+    type: 'user',
+    text: 'duckdock factory: the human dropped criterion c2',
+    origin: {
+      kind: 'factory',
+      note: 'answer',
+      ticket: 'WKS-120',
+      dispute: { criterion: 'c2', verdict: 'drop' },
+      body: 'dropped c2',
+    },
+  },
+]
+
+test('a line chat to the factory: words as ⚡ bubbles (result folded, dispute with its state), an enqueue a verb row (DD-172)', () => {
+  const h = chat(...FACTORY)
+  expect(h.split('msg-out fac').length - 1).toBe(3)
+  expect(h).toContain('to the factory<!-- --> · <b>result</b>')
+  expect(h).toContain('WKS-120: register screens')
+  expect(h).toContain('Three.')
+  expect(h).not.toContain('Four, folded.')
+  expect(h).toContain('document · 40 characters · expand')
+  expect(h).toContain('<b>disputes c2</b>')
+  expect(h).toContain('dropped')
+  expect(h).not.toContain('fac-dispute')
+  expect(h).toContain('<b>answer to the builder</b>')
+  expect(h).toContain('Keep scopes on the key actor.')
+  expect(h).toContain('<span class="glyph">⚙</span>')
+  expect(h).toContain('<b>queued on the factory</b>')
+  expect(h).not.toContain('(MCP)')
+})
+
+test("a dispute waits only while the chat's item has it open; a long result folds by characters; an asked call keeps its approval (DD-172)", () => {
+  const open: AgentEvent[] = [
+    { type: 'turn_start', turn: 1 },
+    {
+      type: 'tool_call',
+      id: 'd',
+      name: 'mcp__duckdock__factory_dispute',
+      input: { criterion: 'c2', why: 'An owner step.' },
+    },
+    { type: 'tool_result', id: 'd', output: 'ok', isError: false },
+    { type: 'tool_call', id: 'r', name: 'mcp__duckdock__factory_result', input: { text: `# T\n${'x'.repeat(900)}` } },
+    { type: 'tool_result', id: 'r', output: 'ok', isError: false },
+    { type: 'turn_end', turn: 1 },
+  ]
+  const lined = (dispute: object | null) =>
+    renderToString(
+      createElement(
+        LineItem.Provider,
+        { value: { dispute } as Pick<FactoryItem, 'dispute'> },
+        createElement(Chat, {
+          k: 'h/s',
+          agent: 'claude',
+          status: 'idle',
+          ws: 'w',
+          dir: '/w',
+          approve: () => {},
+          changes: () => {},
+          link: () => ({ title: '' }),
+          image: () => new Promise<never>(() => {}),
+          events: evs(...open),
+        }),
+      ),
+    )
+  const waits = lined({ criterion: 'c2', text: 'x', why: 'An owner step.', evidence: '', ts: 1 })
+  expect(waits).toContain('pill warn')
+  expect(waits).toContain('waits')
+  expect(lined(null)).not.toContain('pill') // cleared by a move or lost: no stuck waits
+  expect(waits).toContain(`${'x'.repeat(399)}…`)
+  expect(waits).not.toContain('x'.repeat(400))
+  expect(waits).toContain('document · 900 characters · expand')
+  const asked = chat(
+    { type: 'turn_start', turn: 1 },
+    { type: 'tool_call', id: 'r', name: 'mcp__duckdock__factory_result', input: { text: '# T\nbody' } },
+    { type: 'approval_request', id: 'r', tool: 'mcp__duckdock__factory_result', input: { text: '# T\nbody' } },
+  )
+  expect(asked).not.toContain('msg-out fac')
+  expect(asked).toContain('<b>to the factory</b>') // its tool row, the approval's place
 })
 
 test('a lane card that came during a turn sits among its items by time, not under the whole turn', () => {

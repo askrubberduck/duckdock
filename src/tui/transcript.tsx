@@ -7,7 +7,7 @@ import {
   type SyntaxStyle,
 } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
-import { memo, useEffect, useRef, type ReactNode } from 'react'
+import { createContext, memo, useContext, useEffect, useRef, type ReactNode } from 'react'
 
 import { boardSayOf, boardSeen, type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
 import { fmtTime, MARK_LOOK, turnFoot } from '../client/look.ts'
@@ -33,25 +33,29 @@ import { deliveredOf, fmtDuration, imgExt, isAgentTool, kb, report, state, summa
 import { ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import {
   changeAt,
-  disputeCallOf,
   lineAskOf,
   lineReplyOf,
   planHead,
   handedTo,
   planOf,
   readLines,
+  disputeState,
+  factorySayOf,
+  type FactorySay,
   toolArg,
   toolLabel,
   verdictCallOf,
 } from '../client/tools.ts'
 import { t, tn, usd } from '../i18n/index.ts'
-import { type Session, type SessionEvent, type SessionId, type UserOrigin } from '../protocol.ts'
-import { LineQuestion, Verdict, Dispute, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
+import { type FactoryItem, type Session, type SessionEvent, type SessionId, type UserOrigin } from '../protocol.ts'
+import { LineQuestion, Verdict, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
 import { cut, spinFrame, width as cols } from './keys.ts'
 import { endsCustom, mdNode, ticketMd } from './md.ts'
 import { C, useTick, Click } from './views.tsx'
 
 // A handoff's other end: that chat on the host of chat `near`, or undefined once it is gone.
+// The open chat's factory item (its lane's): where a dispute stands (disputeState).
+export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(undefined)
 export const chatNear = (near: string, id: string) =>
   state.hosts.find((h) => h.sessions.some((s) => s.id === near))?.sessions.find((s) => s.id === id)
 
@@ -78,6 +82,7 @@ export interface Node {
   ms?: number
   step?: Extract<SessionEvent, { type: 'progress' }>
   said?: BoardSay
+  told?: FactorySay // a factory_* call's words to the factory (factorySayOf)
 }
 export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [],
@@ -133,17 +138,20 @@ export function tree(es: SessionEvent[]): Node[] {
     const end = c?.res && c.e.type === 'tool_call' && isAgentTool(c.e.name)
     if (c && !end) {
       ;((c.res = e as Node['res']), bump(c))
+      if (c.told && c.e.type === 'tool_call') c.told = factorySayOf(c.e, es, c.res!.output) // a proposal's key is its result's
       if (!c.res!.isError && c.e.type === 'tool_call' && lineAskOf(c.e.name, c.e.input)) line = c // a refused ask (one open already) asks nothing
       continue
     }
     const up = 'parent' in e && e.parent ? calls.get(e.parent) : undefined
-    const said = e.type === 'tool_call' ? boardSayOf(e, seen) : undefined
+    const said = e.type === 'tool_call' ? boardSayOf(e, seen) : undefined,
+      told = e.type === 'tool_call' ? factorySayOf(e, es) : undefined
     const n: Node = {
       e,
       kids: [],
       size: 1,
       up,
       ...(said && { said }),
+      ...(told && { told }),
       ...(end && { of: c }),
       ...(e.type === 'turn_end' && start !== undefined && { ms: e.ts - start }),
       ...(e.type === 'todos' && e !== live && { fold: true }),
@@ -486,7 +494,8 @@ export const Entry = memo(
     ask?: Session['asking']
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
   }): ReactNode {
-    const e = n.e
+    const e = n.e,
+      item = useContext(LineItem)
     const line = e.type === 'tool_call' && !n.res?.isError ? lineAskOf(e.name, e.input) : undefined
     if (line) {
       const o = n.reply ? undefined : ask,
@@ -559,13 +568,51 @@ export const Entry = memo(
         </box>
       )
     }
-    const dispute = e.type === 'tool_call' && !n.res?.isError ? disputeCallOf(e.name, e.input) : undefined
-    if (dispute)
+    const told = e.type === 'tool_call' && !n.res?.isError ? n.told : undefined
+    const state = told && disputeState(told, item)
+    if (told)
       return (
-        <Dispute
-          criterion={dispute.criterion}
-          why={dispute.why}
-        />
+        <Click
+          flexDirection="column"
+          marginTop={1}
+          flexShrink={0}
+          click={(m) => m.button === MouseButton.LEFT && told.more && toggle?.(e.seq)}
+        >
+          <text fg={C.accentText}>
+            ↗ ⚡ {t('fsay.to')} · {told.label}
+            {told.key && (
+              <>
+                {' '}
+                <TicketText s={told.key} />
+              </>
+            )}
+            {state && <span fg={state === 'waits' ? C.warn : C.dim}> {t(`fsay.${state}`)}</span>}
+            <span fg={C.dim}> {fmtTime(e.ts)}</span>
+          </text>
+          <Gutter
+            g="  ⎿  "
+            fg={C.dim}
+          >
+            <box
+              flexDirection="column"
+              flexShrink={0}
+            >
+              {told.title && (
+                <text fg={C.text}>
+                  <b>
+                    <TicketText s={told.title} />
+                  </b>
+                </text>
+              )}
+              {(open || told.lines.length > 0) && (
+                <text fg={C.dim}>
+                  <TicketText s={open ? told.text.trim() : told.lines.join('\n')} />
+                </text>
+              )}
+              {told.more && !open && <text fg={C.dim}>▸ {tn('fsay.chars', told.text.length)}</text>}
+            </box>
+          </Gutter>
+        </Click>
       )
     switch (e.type) {
       case 'user':

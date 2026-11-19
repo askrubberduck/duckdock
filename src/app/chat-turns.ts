@@ -3,7 +3,16 @@ import { boardSayOf, boardSeen, type BoardSay } from '../client/board.ts'
 // collapsed into groups, and a turn's duration.
 import { hiddenIds, lastTodos, stepOf, type Step } from '../client/steps.ts'
 import { deliveredOf, isAgentTool } from '../client/store.ts'
-import { disputeCallOf, duckActOf, handedTo, lineAskOf, lineReplyOf, planOf, verdictCallOf } from '../client/tools.ts'
+import {
+  duckActOf,
+  factorySayOf,
+  handedTo,
+  lineAskOf,
+  lineReplyOf,
+  planOf,
+  verdictCallOf,
+  type FactorySay,
+} from '../client/tools.ts'
 import type { Client } from '../client/types.ts'
 import type { ApprovalDecision, SessionEvent } from '../protocol.ts'
 
@@ -27,6 +36,7 @@ export interface Tool {
   step?: Ev<'progress'>
   reply?: ReturnType<typeof lineReplyOf>
   said?: BoardSay
+  told?: FactorySay // a factory_* call's words to the factory (factorySayOf)
 }
 
 export type Item =
@@ -195,9 +205,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         c.items.push(x)
       } else if (e.type === 'tool_call') {
         const x = tool(list, e.id, e.seq),
-          said = boardSayOf(e, seen)
+          said = boardSayOf(e, seen),
+          told = factorySayOf(e, events)
         x.call = e
         if (said) x.said = said
+        if (told) x.told = told
         calls.set(e.id, e)
         if (isAgentTool(e.name)) rows.set(e.id, x)
       } else if (e.type === 'tool_result') {
@@ -207,6 +219,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         else {
           const y = tool(list, e.id, e.seq)
           y.result = e
+          if (y.told) y.told = factorySayOf(y.call!, events, e.output) // a proposal's key is its result's
           if (!e.isError && y.call && lineAskOf(y.call.name, y.call.input)) asked = y // a refused ask (one open already) asks nothing
         }
       } else if (e.type === 'approval_request') ask(e.id).ask = e
@@ -237,12 +250,9 @@ export const planItem = (i: Item) =>
 export const lineAsk = (i: Item) =>
   i.k === 'tool' && i.call && !i.result?.isError ? lineAskOf(i.call.name, i.call.input) : undefined
 
-// A reviewer's verdict or a builder's dispute, as the Factory shows them (a refused call: its tool row).
+// A reviewer's verdict, as the Factory shows it (a refused call: its tool row).
 export const verdictCall = (i: Item) =>
   i.k === 'tool' && i.call && !i.result?.isError ? verdictCallOf(i.call.name, i.call.input) : undefined
-
-export const disputeCall = (i: Item) =>
-  i.k === 'tool' && i.call && !i.result?.isError ? disputeCallOf(i.call.name, i.call.input) : undefined
 
 // When an item happened: a group's first item, a tool row's earliest event (its approval may precede its call).
 export const tsOf = (i: Item | Group): number =>
@@ -275,7 +285,6 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
     || !!planItem(i)
     || !!lineAsk(i)
     || !!verdictCall(i)
-    || !!disputeCall(i)
     || (i.k === 'tool' && /^(effect|say)$/.test(duckActOf(toolName(i)) ?? '')) // duckdock's: never folded
     || (i.k === 'tool' && !!i.ask && !i.decision && !turn.end)
   const out: (Item | Group)[] = []

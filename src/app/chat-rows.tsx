@@ -28,11 +28,11 @@ import {
   withWho,
 } from '../client/steps.ts'
 import { fmtDuration, isAgentTool, outputOf, report, summary, type Key } from '../client/store.ts'
-import { planHead, readLines } from '../client/tools.ts'
+import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
+import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
 import { type LoadFile, type LoadImage, Thumbs } from './attach.tsx'
-import { LineQuestion, FileDiffs, Verdict, Dispute, HostDown } from './chat-cards.tsx'
+import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import {
   clock,
@@ -43,7 +43,6 @@ import {
   toolName,
   callOf,
   verdictCall,
-  disputeCall,
   planItem,
   type Group,
 } from './chat-turns.ts'
@@ -439,6 +438,61 @@ function BoardSayRow({ p, ts, link }: { p: BoardSay; ts: number; link?: Link }) 
       <div className="msg-body">
         <TicketText s={p.text} />
       </div>
+    </div>
+  )
+}
+
+// A line chat's words to the factory (DD-172): what they are, its ticket, a dispute's state; the title and the first
+// lines, the rest (as markdown) on expand.
+const SAY_TONE = { waits: ' warn', kept: '', dropped: ' ok' } as const
+// The open chat's factory item (its lane's): where a dispute stands.
+export const LineItem = createContext<Pick<FactoryItem, 'dispute'> | undefined>(undefined)
+function FactorySayRow({ p, ts }: { p: FactorySay; ts: number }) {
+  const [open, setOpen] = useState(false),
+    state = disputeState(p, useContext(LineItem))
+  return (
+    <div className="msg-out fac">
+      <div className="msg-head">
+        <span className="glyph">⚡</span>
+        <span>
+          {t('fsay.to')} · <b>{p.label}</b>
+          {p.key && (
+            <>
+              {' · '}
+              <TicketText s={p.key} />
+            </>
+          )}
+        </span>
+        {state && <span className={`pill${SAY_TONE[state]}`}>{t(`fsay.${state}`)}</span>}
+        <span
+          className="t"
+          title={fullTime(ts)}
+        >
+          {fmtTime(ts)}
+        </span>
+      </div>
+      {p.title && (
+        <b className="msg-title">
+          <TicketText s={p.title} />
+        </b>
+      )}
+      {open ? (
+        <Markdown text={p.text} />
+      ) : (
+        p.lines.length > 0 && (
+          <div className="msg-body dim">
+            <TicketText s={p.lines.join('\n')} />
+          </div>
+        )
+      )}
+      {p.more && (
+        <button
+          className="link small"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? t('fsay.collapse') : `${tn('fsay.chars', p.text.length)} · ${t('fsay.expand')}`}
+        </button>
+      )}
     </div>
   )
 }
@@ -962,8 +1016,7 @@ function ItemBody({
           />
         )
       const asking = !!i.ask && !i.decision // a call awaiting its approval shows as one
-      const v = asking ? undefined : verdictCall(i),
-        d = asking ? undefined : disputeCall(i)
+      const v = asking ? undefined : verdictCall(i)
       if (v)
         return (
           <Verdict
@@ -972,11 +1025,11 @@ function ItemBody({
             open
           />
         )
-      if (d)
+      if (i.told && i.call && !asking && !i.result?.isError)
         return (
-          <Dispute
-            criterion={d.criterion}
-            why={d.why}
+          <FactorySayRow
+            p={i.told}
+            ts={i.call.ts}
           />
         )
       if (i.said && i.call && !asking && !i.result?.isError)
