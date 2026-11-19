@@ -382,6 +382,9 @@ export const hostSettings = table({
   // places this host's factory tickets
   hub: z.strictObject({ name: upTo(200).optional(), epoch: count }, TABLE),
   // the TypeSafe the factory's typesafe gates call (GateConfig); default TYPESAFE_MODEL, TYPESAFE_URL
+  // Each worktree's state, uncommitted and untracked files too, force-pushed to origin as
+  // refs/duckdock-checkpoints/auto-<workspace> every `every` minutes (15) while on (hostd/checkpoints.ts); off by default.
+  checkpoints: table({ on: bool, every: minutes }),
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
     url: rule<string>('an http(s) URL', (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)),

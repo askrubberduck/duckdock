@@ -2808,4 +2808,8 @@ export const en = {
   'archive.restoreGo': 'Restore',
   'archive.restoring': 'restoring…',
   'archive.restored': '{from} restored to {to}',
+  'archive.checkpoints': 'Checkpoints to origin',
+  'archive.checkpointsHint':
+    'every {n} min, each worktree’s commits and unsaved files go to origin as refs/duckdock-checkpoints/auto-<id>; a restore takes them back',
+  'tui.archive.checkpoints': 'checkpoints {on}',
 } as const

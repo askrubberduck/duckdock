@@ -2822,4 +2822,8 @@ export const ru: Record<keyof typeof en, string> = {
   'archive.restoreGo': 'Восстановить',
   'archive.restoring': 'восстанавливаю…',
   'archive.restored': '{from} восстановлен на {to}',
+  'archive.checkpoints': 'Checkpoint в origin',
+  'archive.checkpointsHint':
+    'каждые {n} мин коммиты и несохранённые файлы каждого worktree уходят в origin как refs/duckdock-checkpoints/auto-<id>; восстановление их возвращает',
+  'tui.archive.checkpoints': 'checkpoint {on}',
 }

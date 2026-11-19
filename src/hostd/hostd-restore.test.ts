@@ -6,8 +6,9 @@ import { join } from 'node:path'
 import { type HostCall, pullHost } from '../archive.ts'
 import { archiveRestore } from '../client/archive-restore.ts'
 import type { Project, Session, Workspace } from '../protocol.ts'
-import { git } from './git.ts'
+import { git, tryGit } from './git.ts'
 import { cleanup, client, moveRig, servers, start, temp, until, withClaudeDir } from './hostd-harness.ts'
+import { limits } from './limits.ts'
 import { withVendorData } from './usage-fixtures.ts'
 
 afterEach(cleanup)
@@ -21,7 +22,8 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
   try {
     await withVendorData(user, () =>
       withClaudeDir(user, async () => {
-        const { src } = await moveRig()
+        limits.checkpointTickMs = 100
+        const { src, origin } = await moveRig()
         const home = join(user, '.duckdock') // A's and B's: the archive's paths are under $HOME
         const sa = await start(home)
         const a = await client(sa.path)
@@ -29,6 +31,20 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         const w = await a.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
         await git(w.dir, ['push', '-q', 'origin', `HEAD:refs/heads/${w.branch}`])
         const chat = await a.call<Session>('session.create', { workspace: w.id, agent: 'claude' })
+        // A second worktree whose branch never reached origin: a local commit, a change and a new file, kept by the
+        // host's checkpoints alone.
+        const w2 = await a.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+        writeFileSync(join(w2.dir, 'kept.txt'), 'committed\n')
+        await git(w2.dir, ['add', 'kept.txt'])
+        await git(w2.dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'local only'])
+        writeFileSync(join(w2.dir, 'kept.txt'), 'changed\n')
+        writeFileSync(join(w2.dir, 'new.txt'), 'untracked\n')
+        await a.call('settings.setHost', { patch: { checkpoints: { on: true, every: 0.001 } } })
+        await until(
+          async () =>
+            !!(await tryGit(origin, ['rev-parse', '-q', '--verify', `refs/duckdock-checkpoints/auto-${w2.id}`])),
+          20_000,
+        )
         mkdirSync(join(user, '.claude/projects/-x'), { recursive: true })
         writeFileSync(join(user, '.claude/projects/-x/t.jsonl'), '{"a":1}\n')
         const dest = await temp()
@@ -38,6 +54,7 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         await servers.splice(servers.indexOf(sa), 1)[0]!.stop()
         rmSync(src, { recursive: true, force: true })
         rmSync(w.dir, { recursive: true, force: true })
+        rmSync(w2.dir, { recursive: true, force: true })
         rmSync(join(user, '.claude/projects/-x/t.jsonl'))
         rmSync(home, { recursive: true, force: true }) // B: a fresh host
 
@@ -66,9 +83,18 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         await until(() => existsSync(join(w.dir, '.git')), 20_000)
         expect(existsSync(join(src, '.git'))).toBe(true)
         expect((await git(w.dir, ['branch', '--show-current'])).trim()).toBe(w.branch!)
+        await until(() => existsSync(join(w2.dir, 'new.txt')), 20_000)
+        expect((await git(w2.dir, ['branch', '--show-current'])).trim()).toBe(w2.branch!)
+        expect((await git(w2.dir, ['log', '-1', '--format=%s'])).trim()).toBe('local only')
+        expect(await Bun.file(join(w2.dir, 'kept.txt')).text()).toBe('changed\n')
+        expect((await git(w2.dir, ['status', '--porcelain'])).split('\n').filter(Boolean).toSorted()).toEqual([
+          ' M kept.txt',
+          '?? new.txt',
+        ])
       }),
     )
   } finally {
+    limits.checkpointTickMs = 60_000
     process.env.HOME = saved
   }
 }, 60_000)

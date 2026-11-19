@@ -52,6 +52,7 @@ import type { TicketView } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
 import { createArchive } from './archive.ts'
 import { createBlobs } from './blob.ts'
+import { createCheckpoints } from './checkpoints.ts'
 import { ensureHome, openDb } from './db.ts'
 import { typesafeModels } from './decide.ts'
 import { createFactory } from './factory.ts'
@@ -858,6 +859,13 @@ export async function startServer(
     runner,
   )
   life.add(hub.stop)
+  const checkpoints = createCheckpoints({
+    db,
+    home,
+    hostEnv: () => settings.hostEnv(),
+    log: (s) => console.error(`duckdock hostd: ${s}`),
+  })
+  life.every(limits.checkpointTickMs, () => void checkpoints.tick(), { unref: true })
   life.every(
     limits.prPollMs,
     () => hub.tick().catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`)),

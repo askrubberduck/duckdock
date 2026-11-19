@@ -21,6 +21,7 @@ import { dirname, join, relative } from 'node:path'
 
 import type { Params, Result } from '../protocol.ts'
 import { archiveRoots } from './archive.ts'
+import { autoRef } from './checkpoints.ts'
 import type { openDb } from './db.ts'
 import { git, tryGit } from './git.ts'
 
@@ -112,8 +113,8 @@ function files(dir: string, root = dir): string[] {
 }
 
 // After a restored start: each project whose checkout is missing cloned from its approved origin, one still here
-// fetched; each worktree whose branch origin has added again. One whose branch never reached origin is left without its
-// tree, logged.
+// fetched; each worktree added again from its checkpoint on origin, else from its branch there. One with neither is left
+// without its tree, logged.
 export async function restoreTrees(db: ReturnType<typeof openDb>, log: (s: string) => void) {
   for (const p of db.projects()) {
     const origin = db.settings(`origin:${p.id}`).origin
@@ -132,9 +133,26 @@ export async function restoreTrees(db: ReturnType<typeof openDb>, log: (s: strin
     }
     for (const w of db.workspaces(p.id)) {
       if (w.mode !== 'worktree' || w.archivedAt || !w.branch || existsSync(w.dir)) continue
+      // Its checkpoint on origin (checkpoints.ts): the branch where the old host had it, its files as they were.
+      const ref = autoRef(w.id)
+      const at = (await tryGit(p.path, ['fetch', '-q', 'origin', `+${ref}:${ref}`], {}, 600_000)) !== null
+      const base = at && (await tryGit(p.path, ['rev-parse', '--verify', '-q', `${ref}^`]))
+      if (base) {
+        if ((await tryGit(p.path, ['worktree', 'add', '-q', '-B', w.branch, '--', w.dir, base])) === null) {
+          log(`restore: ${w.dir}: git worktree add from its checkpoint failed`)
+          continue
+        }
+        // Its files over the branch, unstaged as they were (untracked ones stay untracked).
+        if (
+          (await tryGit(w.dir, ['checkout', ref, '--', '.'])) === null
+          || (await tryGit(w.dir, ['reset', '-q'])) === null
+        )
+          log(`restore: ${w.dir}: its checkpoint's files did not apply`)
+        continue
+      }
       const on = await tryGit(p.path, ['rev-parse', '--verify', '-q', `refs/remotes/origin/${w.branch}`])
       if (on === null || (await tryGit(p.path, ['worktree', 'add', '-q', '--', w.dir, w.branch])) === null)
-        log(`restore: ${w.dir}: branch ${w.branch} is not on origin; its tree is lost`)
+        log(`restore: ${w.dir}: branch ${w.branch} is not on origin, nor a checkpoint; its tree is lost`)
     }
   }
 }
