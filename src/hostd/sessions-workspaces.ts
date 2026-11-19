@@ -592,7 +592,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       if (there && (await dirty(w.dir))) await checkpoint(w.dir, `archive-${w.id}`, join(home, 'tmp'))
       await scripts.teardown(w)
       await dropWorktree(w.repoPath, w.dir, w.branch, false)
-      await dropAuto(w.repoPath, w.id, settings.hostEnv().env) // its archive checkpoint keeps the work
+      await dropAuto(w.repoPath, w.id, () => settings.hostEnv().env) // its archive checkpoint keeps the work
       db.setArchived(w.id, Date.now())
       db.setPort(w.id, null)
       if (to) db.setMovedTo(w.id, { host: to.host, workspace: to.workspace })
@@ -739,7 +739,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           await dropWorktree(w.repoPath, w.dir, w.branch, db.ownsBranch(id))
           await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/archive-${id}`]).catch(() => {})
           await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/move-${id}`]).catch(() => {})
-          await dropAuto(w.repoPath, id, settings.hostEnv().env)
+          await dropAuto(w.repoPath, id, () => settings.hostEnv().env)
           await removeCheckpoints(w.repoPath, `switch-${id}`).catch(() => {})
           const u = undoImport ? imported.get(id) : undefined
           if (u)

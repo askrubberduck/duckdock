@@ -23,12 +23,17 @@ export const unattended = (env: Record<string, string>) => ({
 })
 
 // A workspace gone or archived: its checkpoint dropped here and, best effort, on origin (it may hold untracked files).
-export async function dropAuto(repo: string, w: WorkspaceId, env: Record<string, string>) {
+// env: the host env layer's, asked only when there is a ref to drop (it throws on a missing secret: hostd's env then).
+export async function dropAuto(repo: string, w: WorkspaceId, env: () => Record<string, string>) {
   if ((await tryGit(repo, ['rev-parse', '-q', '--verify', autoRef(w)])) === null) return
   await tryGit(repo, ['update-ref', '-d', autoRef(w)])
+  let e: Record<string, string> = {}
+  try {
+    e = env()
+  } catch {}
   await runFile(['git', 'push', '-q', '--no-verify', 'origin', `:${autoRef(w)}`], {
     cwd: repo,
-    env: unattended(env),
+    env: unattended(e),
     timeoutMs: 30_000,
   }).catch(() => {})
 }

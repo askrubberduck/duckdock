@@ -860,10 +860,18 @@ export async function startServer(
     runner,
   )
   life.add(hub.stop)
+  // The host env layer for git's network calls; a missing secret leaves hostd's own env, as gh's callers do.
+  const netEnv = () => {
+    try {
+      return settings.hostEnv()
+    } catch {
+      return { env: {}, secrets: {} }
+    }
+  }
   const checkpoints = createCheckpoints({
     db,
     home,
-    hostEnv: () => settings.hostEnv(),
+    hostEnv: netEnv,
     log: (s) => console.error(`duckdock hostd: ${s}`),
     paused: () => trees !== undefined,
   })
@@ -1381,7 +1389,8 @@ export async function startServer(
   // A restored start: the projects and worktrees its archive had, from their origins, while it already serves.
   const say = (m: string) => console.error(`duckdock hostd: ${m}`)
   if (restored)
-    trees = restoreTrees(db, say, settings.hostEnv().env)
+    trees = Promise.resolve()
+      .then(() => restoreTrees(db, say, netEnv().env))
       .catch((e: Error) => say(`restore: ${e.message}`))
       .finally(() => (trees = undefined))
   return server
