@@ -159,7 +159,7 @@ test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue 
   const wait = 'waits for ENG-0 (merge queue)'
   await until(async () => ((await item('ENG-1')).mergeWhy?.args.key === 'ENG-0' ? true : null), 10_000, wait)
   view()
-  await Bun.sleep(1000) // several polls, each on ENG-0
+  await Bun.sleep(1000) // what must not happen: several polls, each on ENG-0, merge nothing
   expect((await item('ENG-1')).mergeWhy?.args.key).toBe('ENG-0')
   expect((await c.call('factory.list', {})).mergeQueue[p.id]).toEqual(['ENG-0', 'ENG-1'])
   expect(merges()).toEqual([])

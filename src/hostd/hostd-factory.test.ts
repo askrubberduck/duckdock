@@ -130,8 +130,14 @@ test('a hostd stopped within the grace: its timer reads no closed database', asy
   const grace = limits.factoryBgGraceMs
   limits.factoryBgGraceMs = 300
   try {
-    const { emit } = await bgTurn('ENG-34')
+    const { emit, c, s } = await bgTurn('ENG-34')
     emit({ type: 'background', live: 0 })
+    // the grace timer is armed once hostd sees the tasks end
+    await until(
+      async () => ((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)?.bg ? null : true),
+      10_000,
+      'the background tasks to end',
+    )
     await cleanup()
     await Bun.sleep(600) // past the grace: a throw there fails this test
   } finally {

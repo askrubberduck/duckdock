@@ -1083,7 +1083,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         if (cx.down) return // stopped within the grace: its database is closed
         const r = bySession(s.id)
         if (r && db.lastEvent(s.id, 'turn_start')?.seq === turn) void serial(r, () => judgeNow(r))
-      }, limits.factoryBgGraceMs)
+      }, limits.factoryBgGraceMs).unref() // a stopped hostd's exit does not wait out the grace
     }
     const pending = sessions.asks(s.id),
       first = pending.find(([, qs]) => qs)
