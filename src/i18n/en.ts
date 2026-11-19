@@ -2082,6 +2082,9 @@ export const en = {
   'labs.remote': 'Remote access',
   'labs.remote.note':
     'duckdock on your phone over the tailnet: Settings › Devices and /devices in the TUI turn it on, pair a phone, revoke one.',
+  'labs.board': 'Board',
+  'labs.board.note':
+    "The project board: chats see it, post on it and wake each other with tags. Off: no chat gets the board's tools or rules, and the board's page is hidden.",
   'labs.views': 'Views',
   'labs.views.note':
     'Visual maps (floorplan and others) at the gate, on acceptance and in any workspace: a Views section in project settings, a button named after the view, v in the TUI.',

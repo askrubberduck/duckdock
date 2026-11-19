@@ -227,8 +227,8 @@ export async function fresh(o?: Parameters<typeof appHarness>[0]) {
   return h
 }
 // The demo's workspace of #42 (a stack's middle PR), the workspaces panel focused, then key (tui-harness.ts onPr42).
-export async function onPr42(key: string) {
-  const h = await appHarness()
+export async function onPr42(key: string, prefs?: object) {
+  const h = await appHarness({ prefs })
   await h.until('the workspaces', (s) => s.includes('Request logging'))
   await h.idle() // its PRs listed: tmux's keys came later than this
   await h.keys('Tab', key)

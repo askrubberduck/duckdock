@@ -12,6 +12,7 @@ import type { ProjectId } from '../../protocol.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { links } from '../markdown.tsx'
 import type { Client, Overlay } from '../modals.tsx'
+import { lab } from '../models.tsx'
 import { prefs } from '../prefs.ts'
 import { invoke, isRemote } from '../tauri.ts'
 
@@ -72,7 +73,7 @@ export function useWatch({
   ov.current = overlay
   useEffect(() => {
     const off = client.on((u) => {
-      if (u.type !== 'post' || !toastable(u, !!u.new)) return
+      if (u.type !== 'post' || !lab('board') || !toastable(u, !!u.new)) return
       const o = ov.current
       if (o?.k === 'board' && o.host === u.host && o.project === u.project) return
       const who = whoOf(u.author),

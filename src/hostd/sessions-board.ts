@@ -78,6 +78,9 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   const { db, must, redact, broadcast, settings } = cx
   const store = createBoardStore(db.raw)
   settings.board.you = (project) => boardYou(db.raw, project)
+  settings.board.on = () => {
+    for (const id of queued.keys()) void drain(id) // the wakes queued while off
+  }
   // Project.boardYou may have changed: settings.view broadcasts the project if it did.
   const youChanged = (project: ProjectId) => {
     const p = db.project(project)
@@ -158,7 +161,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   // One post per wake, once the chat is settled; the next waits for it to settle again (boardSettled).
   async function drain(id: SessionId) {
     const s = db.get(id)
-    if (!s || !settled(s.status) || shelved(s) || sending.has(id)) return
+    if (!s || !settled(s.status) || shelved(s) || sending.has(id) || !settings.boardOn()) return // off: queued till on (settings.board.on)
     const word = lineSays(id)
     // Held till its verdict or answer (its own); a reviewer briefed and since retired never gives one.
     if (judging(id)) return void (word === 'retired' && store.lastPut(id) && retire(id))
@@ -258,7 +261,11 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
 
   // A chat that reads the board: a judge only between its calls (its first look its own: the human's decision,
   // 2026-11-17), and a workspace review's chat never.
+  const off = () => {
+    if (!settings.boardOn()) throw new Error('the board is off (Labs)')
+  }
   const reader = (token: unknown) => {
+    off()
     const id = mods().caller(token),
       o = db.sessionOpts(id)
     if (o.reviewOf && !o.factory) throw new Error("a review's chat reads no board")
@@ -376,6 +383,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       }
     },
     boardPost(p: Params<'board.post'>): Post {
+      off()
       const me = must(mods().caller(p.token)) // a line's chat too
       return write(me.workspace.projectId, me, p.text, p.parent)
     },
@@ -440,10 +448,10 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       return {}
     },
   }
-  // A workspace review's chat reads no board: no rules for it.
+  // A workspace review's chat reads no board, nor any chat while the Labs' board is off: no rules for it.
   const boardRules = (id: SessionId) => {
     const o = db.sessionOpts(id)
-    return o.reviewOf && !o.factory ? '' : judge(id) ? JUDGE_RULES : BOARD_RULES
+    return !settings.boardOn() || (o.reviewOf && !o.factory) ? '' : judge(id) ? JUDGE_RULES : BOARD_RULES
   }
   return { api, boardSettled, boardRedrive, boardRules }
 }

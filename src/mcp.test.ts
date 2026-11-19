@@ -37,6 +37,7 @@ function shim(write: boolean, tickets = true, env: Record<string, string> = {}) 
       ...process.env,
       DUCKDOCK_HOME: home,
       DUCKDOCK_MCP_TOKEN: 'tok',
+      DUCKDOCK_MCP_BOARD: '1',
       ...(tickets && { DUCKDOCK_MCP_TICKETS: '1' }),
       ...(write && { DUCKDOCK_MCP_WRITE: '1' }),
       ...env,
@@ -102,6 +103,19 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
   expect((await s.req('initialize', { protocolVersion: '1999-01-01' })).result.protocolVersion).toBe('2025-11-25')
   expect(calls).toEqual([])
   expect(await s.close()).toBe(0)
+
+  // The Labs' board off: no board tools, in a chat as in a line's.
+  for (const env of [{ DUCKDOCK_MCP_BOARD: '' }, { DUCKDOCK_MCP_BOARD: '', DUCKDOCK_MCP_BUILDER: '1' }] as Record<
+    string,
+    string
+  >[]) {
+    const off = shim(true, true, env)
+    const names = (await off.req('tools/list')).result.tools.map((t: any) => t.name)
+    expect(names).not.toContain('board_post')
+    expect(names).not.toContain('board_read')
+    expect(names).toContain(env.DUCKDOCK_MCP_BUILDER ? 'factory_ask' : 'session_read')
+    expect(await off.close()).toBe(0)
+  }
 
   const w = shim(true)
   const tools = (await w.req('tools/list')).result.tools

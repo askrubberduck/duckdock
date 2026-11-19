@@ -1099,7 +1099,8 @@ function App({ client }: { client: Client }) {
     cmd,
   }
   useAppKeys(keysModel, keysActs)
-  const page = working || overlay?.k === 'report' || overlay?.k === 'factory' || overlay?.k === 'board' // a page in place of the chat; the sidebar's cursor is on its row
+  const page =
+    working || overlay?.k === 'report' || overlay?.k === 'factory' || (overlay?.k === 'board' && lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <div
       className={`app${page ? ' on-work' : ''}${phone ? ` phone pane-${pane === 'side' && !wsRow ? 'list' : pane}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}

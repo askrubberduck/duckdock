@@ -2367,6 +2367,8 @@ export interface Methods {
   'settings.setHost': [ParamsOf['settings.setHost'], HostSettings]
   // Replaces the app layer (SettingsView.app): the client's dock.json, whole, sent on connect and on each change.
   'settings.dock': [ParamsOf['settings.dock'], {}]
+  // The client's Labs hostd acts on (prefs.json), sent with the app layer: board off, no chat sees the board.
+  'settings.labs': [ParamsOf['settings.labs'], {}]
   'settings.setLocal': [ParamsOf['settings.setLocal'], ProjectSettings]
   // hash: Trust.hash as shown by settings.get; refused if the file changed since.
   'settings.trust': [ParamsOf['settings.trust'], Trust]

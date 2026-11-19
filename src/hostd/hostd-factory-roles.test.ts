@@ -186,8 +186,8 @@ test("4: four questions an attempt, one open at a time; factory_ask from a role,
   await expect(c.call('factory.role_answer', { token: i, text: 'x' })).rejects.toThrow('no open question')
   // the tools: factory_ask in a builder's chat, factory_answer in a role's; of the chat tools, board_post and board_read in each
   const { listed } = await import('../mcp.ts')
-  const names = (...f: boolean[]) =>
-    listed(true, true, ...f)
+  const names = (reviewer = false, builder = false, doc = false, role = false) =>
+    listed(true, true, reviewer, builder, doc, role, false, true) // the Labs' board on
       .map((t) => t.name)
       .filter((n) => n.startsWith('factory') || n.startsWith('session') || n.startsWith('board'))
   expect([names(false, true), names(true), names(false, false, false, true), names()]).toEqual([

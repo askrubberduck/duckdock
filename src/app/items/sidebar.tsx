@@ -33,6 +33,7 @@ import { kbd } from '../keys.ts'
 import type { ShowChanges } from '../main.tsx'
 import { links } from '../markdown.tsx'
 import { run, tilde, type Overlay } from '../modals.tsx'
+import { lab } from '../models.tsx'
 import { prefs } from '../prefs.ts'
 import { shelf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
@@ -114,7 +115,9 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
           ]),
       ...(isRemote ? [] : [{ label: t('menu.openEditor'), act: () => deps.openEditor(h.name, p.path) }]),
       { label: t('menu.copyPath'), hint: p.path, act: () => copy(`${h.name}:${p.path}`) },
-      { label: t('board.title'), act: () => deps.setOverlay({ k: 'board', host: h.name, project: p.id }) },
+      ...(lab('board')
+        ? [{ label: t('board.title'), act: () => deps.setOverlay({ k: 'board', host: h.name, project: p.id }) }]
+        : []),
       ...(isRemote
         ? []
         : [

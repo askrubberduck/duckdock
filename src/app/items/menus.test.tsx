@@ -7,6 +7,7 @@ import { key, state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import { projectsOf } from '../factory-parts.tsx'
+import { setLinks } from '../models.tsx'
 import { asRemote } from '../tauri.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
@@ -105,7 +106,10 @@ test("a project group's menu on one host is its project's, with add-to-host and 
   did.length = 0
   press(items, t('menu.rename'))
   expect(did).toEqual([['setRenaming', `p${g.key}`]])
-  press(items, t('board.title'))
+  expect(labels(items)).not.toContain(t('board.title')) // the Labs' board off
+  setLinks({ labs: ['board'] })
+  press(sidebarMenus(deps).groupMenu(g), t('board.title'))
+  setLinks({ labs: [] })
   expect(did.at(-1)).toEqual(['setOverlay', { k: 'board', host: g.on[0]!.h.name, project: g.on[0]!.p.id }])
 })
 

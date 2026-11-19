@@ -105,7 +105,10 @@ const render = (x = h, more?: Record<string, unknown>) =>
 const block = (html: string, name: string) => html.split('class="project').find((b) => b.includes(`>${name}</span>`))!
 
 test('no board row: a board button in the head, its count for the human in the accent, else shown on hover', () => {
+  expect(render()).not.toContain('board-ic') // the Labs' board off: no button
+  setLinks({ labs: ['board'] })
   const html = render()
+  setLinks({ labs: [] })
   expect(html).not.toContain('board-row')
   expect(block(html, 'web')).toContain('class="x board-ic hot"')
   expect(block(html, 'web')).toContain(`aria-label="${t('board.title')} · ${tn('side.boardYou', 2)}"`)

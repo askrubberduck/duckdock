@@ -226,6 +226,7 @@ export const listed = (
   doc = false,
   role = false,
   product = false,
+  board = false, // the Labs' board (DUCKDOCK_MCP_BOARD): off, no board_post or board_read
 ) => [
   ...(tickets ? TOOLS : [])
     .filter((t) => write || (MCP_READ_TOOLS as readonly string[]).includes(t.name))
@@ -244,10 +245,12 @@ export const listed = (
   ...(reviewer || builder || role || product
     ? CHAT_TOOLS.filter((t) => t.name === 'board_post' || t.name === 'board_read')
     : CHAT_TOOLS
-  ).map((t) => ({
-    ...t,
-    annotations: { readOnlyHint: (MCP_READ_TOOLS as readonly string[]).includes(t.name), openWorldHint: false },
-  })),
+  )
+    .filter((t) => board || (t.name !== 'board_post' && t.name !== 'board_read'))
+    .map((t) => ({
+      ...t,
+      annotations: { readOnlyHint: (MCP_READ_TOOLS as readonly string[]).includes(t.name), openWorldHint: false },
+    })),
   ...(reviewer ? [{ ...VERDICT_TOOL, annotations: { readOnlyHint: false, openWorldHint: false } }] : []),
   ...(builder ? [{ ...PROPOSE_TOOL, annotations: { readOnlyHint: false, openWorldHint: false } }] : []),
   ...(builder
@@ -404,7 +407,8 @@ export async function main() {
     builder = process.env.DUCKDOCK_MCP_BUILDER === '1',
     doc = process.env.DUCKDOCK_MCP_DOC === '1',
     role = process.env.DUCKDOCK_MCP_ROLE === '1',
-    product = process.env.DUCKDOCK_MCP_PRODUCT === '1'
+    product = process.env.DUCKDOCK_MCP_PRODUCT === '1',
+    board = process.env.DUCKDOCK_MCP_BOARD === '1'
   const home = process.env.DUCKDOCK_HOME ?? (await import('./hostd/db.ts')).duckdockHome()
   const rpc = hostd(join(home, 'hostd.sock'))
   const out = (m: object) => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
@@ -436,13 +440,15 @@ export async function main() {
         return ok({})
       case 'tools/list': // io input: no additionalProperties false, other keys pass as at hostd
         return ok({
-          tools: listed(write, tickets, reviewer, builder, doc, role, product).map(({ args, ...t }) => ({
+          tools: listed(write, tickets, reviewer, builder, doc, role, product, board).map(({ args, ...t }) => ({
             ...t,
             inputSchema: (({ $schema: _, ...j }) => j)(z.toJSONSchema(args, { io: 'input' })),
           })),
         })
       case 'tools/call': {
-        const t = listed(write, tickets, reviewer, builder, doc, role, product).find((x) => x.name === m.params?.name)
+        const t = listed(write, tickets, reviewer, builder, doc, role, product, board).find(
+          (x) => x.name === m.params?.name,
+        )
         if (!t) return out({ id: m.id, error: { code: -32602, message: `unknown tool ${m.params?.name}` } })
         // Some agents (codex, opencode) send null for an optional argument: it means unset.
         const raw = Object.fromEntries(Object.entries(m.params?.arguments ?? {}).filter(([, v]) => v !== null))
@@ -503,7 +509,7 @@ export async function main() {
               content: [
                 {
                   type: 'text',
-                  text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ''}. ${s.queued ? 'Your prompt waits there for the human to deliver' : 'Your prompt could not be put there: board_post with @<chat id> sends it'}; session_read follows it.`,
+                  text: `Started chat ${s.id} in workspace ${s.workspace.label ?? s.workspace.name}${s.workspace.branch ? ` (branch ${s.workspace.branch})` : ''}. ${s.queued ? 'Your prompt waits there for the human to deliver' : `Your prompt could not be put there${board ? ': board_post with @<chat id> sends it' : ''}`}; session_read follows it.`,
                 },
               ],
             })

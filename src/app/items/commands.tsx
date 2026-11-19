@@ -272,7 +272,7 @@ export const commandItems = (
       id: 'board',
       label: t('board.cmd'),
       run: () => here && setOverlay({ k: 'board', host: here.h.name, project: here.p.id }),
-      off: !here,
+      off: !here || !lab('board'),
       keywords: 'board posts feed agents tags',
     },
     {

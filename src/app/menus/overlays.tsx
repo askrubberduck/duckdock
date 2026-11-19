@@ -145,7 +145,7 @@ export const boards = (
         />
       </Boundary>
     )}
-    {overlay?.k === 'board' && (
+    {overlay?.k === 'board' && lab('board') && (
       <Boundary
         key="board"
         className="work"

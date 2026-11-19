@@ -57,6 +57,7 @@ if (process.env.DUCKDOCK_MOCK) {
   repos()
   watchLoadout(() => (tickets.clear(), repos(), client.trackersChanged?.()), TRACKERS) // as serve: the hosts follow trackers.json
   watchLoadout(() => void client.dockChanged?.(), DOCK) // and dock.json
+  watchLoadout(() => void client.dockChanged?.()) // and prefs.json: the Labs (settings.labs) go with it
 }
 // /archive: this client pulls the hosts too (serve may as well: a lock per host dir).
 const archive = archiveRunner({
