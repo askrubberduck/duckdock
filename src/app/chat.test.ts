@@ -5,6 +5,7 @@ import { renderToString } from 'react-dom/server'
 
 import { fmtTime } from '../client/look.ts'
 import { createMockClient } from '../client/mock.ts'
+import { foldCaption } from '../client/steps.ts'
 import { fmtDuration, state } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
 import { setLang } from '../i18n/index.ts'
@@ -12,7 +13,7 @@ import { asSessionId, asWorkspaceId } from '../ids.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
-import { OpenEvent, Deliver, Omitted } from './chat-rows.tsx'
+import { OpenEvent, Deliver, GroupRow, Omitted } from './chat-rows.tsx'
 import { clock, collapse, duration, groupTurns, retryOf, retrySend, runningTool, type Tool } from './chat-turns.ts'
 import { Chat } from './chat.tsx'
 
@@ -86,7 +87,7 @@ test('collapse: ≥3 tools fold, the last text stays, a running turn keeps its l
   )[0]!
   const shown = collapse(done)
   expect(kinds(shown)).toEqual(['group', 'text'])
-  expect(shown[0]).toMatchObject({ tools: 3, msgs: 1, failed: 1, names: ['Read', 'Edit'] })
+  expect(shown[0]!.k === 'group' && foldCaption(shown[0]!.steps)).toBe('read 2 files, 1 edit, 1 ✕')
 
   // the group's head sums its edits' lines (a failed edit changed nothing)
   const edits = collapse(
@@ -129,6 +130,65 @@ test('collapse: ≥3 tools fold, the last text stays, a running turn keeps its l
     ),
   )[0]!
   expect(collapse(asking).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['group', 'q', '5'])
+})
+
+test('a fold says what was done, commands with their result, and keeps its lines; ToolSearch shows nowhere and counts in no fold', () => {
+  const turn = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      { type: 'tool_call', id: 'ts', name: 'ToolSearch', input: { query: 'select:mcp__duckdock__board_post' } },
+      { type: 'tool_result', id: 'ts', output: '{"type":"tool_reference"}', isError: false },
+      call('r1', 'Read'),
+      res('r1'),
+      { type: 'assistant_text', text: 'between' },
+      call('r2', 'Read'),
+      res('r2'),
+      call('r3', 'Read'),
+      res('r3'),
+      { type: 'tool_call', id: 'e', name: 'Edit', input: { file_path: 'a.ts', old_string: 'x\ny', new_string: 'z' } },
+      res('e'),
+      call('b'),
+      res('b'),
+      { type: 'assistant_text', text: 'last' },
+      { type: 'turn_end', turn: 1 },
+    ),
+  )[0]!
+  expect(turn.items.some((i) => i.k === 'tool' && i.id === 'ts')).toBe(false)
+  const [g] = collapse(turn)
+  if (g?.k !== 'group') throw new Error('no fold')
+  const head = () => renderToString(createElement(GroupRow, { g, open: false, toggle: () => {}, running: false }))
+  expect(foldCaption(g.steps)).toBe('read 3 files, 1 edit, 1 command ✓')
+  expect(head().replaceAll('<!-- -->', '')).toContain(
+    '1 command ✓</span><span class="stat"><span class="add">+1</span> <span class="del">−2</span>',
+  )
+  setLang('ru')
+  expect(foldCaption(g.steps)).toBe('прочитал 3 файла, 1 правка, 1 команда ✓')
+  // failed commands: their count and the failures
+  const fails = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      ...['1', '2', '3', '4', '5', '6', '7', '8', '9'].flatMap((id) => [call(id), res(id, id === '9')]),
+      { type: 'tool_call', id: 'g', name: 'Grep', input: { pattern: 'x' } },
+      res('g'),
+      { type: 'turn_end', turn: 1 },
+    ),
+  )[0]!
+  const [f] = collapse(fails)
+  expect(f?.k === 'group' && foldCaption(f.steps)).toBe('искал 1 раз, 9 команд, 1 ✕')
+  // a file read three times is one file; a command without its result yet has no ✓
+  setLang('en')
+  const read = (id: string): AgentEvent[] => [
+    { type: 'tool_call', id, name: 'Read', input: { file_path: 'src/x.ts', offset: +id } },
+    res(id),
+  ]
+  const again = groupTurns(
+    evs({ type: 'turn_start', turn: 1 }, ...read('1'), ...read('2'), ...read('3'), call('b'), {
+      type: 'turn_end',
+      turn: 1,
+    }),
+  )[0]!
+  const [a] = collapse(again)
+  expect(a?.k === 'group' && foldCaption(a.steps)).toBe('read 1 file, 1 command')
 })
 
 test('fmtDuration and clock', () => {

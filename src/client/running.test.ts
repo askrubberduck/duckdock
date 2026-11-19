@@ -22,6 +22,7 @@ test("a chat's running work: shell tasks, subagents with their latest step, scri
     { type: 'tool_call', id: 's1', name: 'Glob', input: { pattern: 'src/**' }, parent: 'ag1' },
     { type: 'tool_result', id: 's1', output: '', isError: false, parent: 'ag1' },
     { type: 'tool_call', id: 's2', name: 'Read', input: { file_path: 'src/server.ts' }, parent: 'ag1' },
+    { type: 'tool_call', id: 'ts', name: 'ToolSearch', input: { query: 'select:x' }, parent: 'ag1' }, // neither its step nor a use
     // a background one: answered at once (the placeholder), running while its task runs; known by progress reports
     {
       type: 'tool_call',

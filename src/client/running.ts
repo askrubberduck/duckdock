@@ -3,7 +3,7 @@
 // running run scripts (by title, else id; script: the id). Newest first; scripts last, as hostd gives no start time for them.
 import { tn } from '../i18n/index.ts'
 import { midTurn, type BgTask, type Session, type SessionEvent } from '../protocol.ts'
-import { agentNow, agentUses, agentWho, stepOf, withWho } from './steps.ts'
+import { agentNow, agentUses, agentWho, hiddenTool, stepOf, withWho } from './steps.ts'
 import { isAgentTool, taskAge, taskList } from './store.ts'
 
 // task: its background task; call: an agent's Agent call
@@ -33,7 +33,8 @@ export function runningOf(
   for (const e of es) {
     if (e.type === 'tool_result') answered.add(e.id)
     else if (e.type === 'progress') steps.set(e.parent, e)
-    else if (e.type === 'tool_call' && e.parent) kids.set(e.parent, [...(kids.get(e.parent) ?? []), e])
+    else if (e.type === 'tool_call' && e.parent && !hiddenTool(e.name))
+      kids.set(e.parent, [...(kids.get(e.parent) ?? []), e])
   }
   // A background one is running while its task is; one in the running turn until its result (an interrupted turn's
   // never comes).

@@ -1,8 +1,8 @@
 // The transcript's model: a session's events as turns, a tool's call, result and approval as one item, steps
 // collapsed into groups, and a turn's duration.
-import { lastTodos, stepOf, todoIds } from '../client/steps.ts'
+import { hiddenIds, lastTodos, stepOf, type Step } from '../client/steps.ts'
 import { isAgentTool } from '../client/store.ts'
-import { disputeCallOf, lineAskOf, lineReplyOf, planOf, toolLabel, verdictCallOf } from '../client/tools.ts'
+import { disputeCallOf, lineAskOf, lineReplyOf, planOf, verdictCallOf } from '../client/tools.ts'
 import type { Client } from '../client/types.ts'
 import type { ApprovalDecision, SessionEvent } from '../protocol.ts'
 
@@ -48,10 +48,7 @@ export interface Group {
   k: 'group'
   seq: number
   items: Item[]
-  tools: number
-  msgs: number
-  failed: number
-  names: string[]
+  steps: Step[] // its tools' (foldCaption)
   add: number
   del: number
 }
@@ -84,7 +81,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   // these, kept across turns, and never open a turn. rows: Agent calls; subs: the calls made inside them.
   const rows = new Map<string, Tool>(),
     subs = new Map<string, Tool>()
-  const todo = todoIds(events),
+  const hidden = hiddenIds(events),
     last = lastTodos(events) // calls a todos event shows instead
   const card = events.findLast((e) => e.type === 'review')
   let cur: Turn | undefined, asked: Tool | undefined // asked: the latest factory_ask, till its answer came
@@ -101,7 +98,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
   }
   for (const e of events) {
     if (e.type === 'status') continue
-    if ((e.type === 'tool_call' || e.type === 'tool_result') && todo.has(e.id)) continue
+    if ((e.type === 'tool_call' || e.type === 'tool_result') && hidden.has(e.id)) continue
     const row = 'parent' in e && e.parent ? rows.get(e.parent) : undefined
     if (row) {
       const list = (row.sub ??= [])
@@ -281,23 +278,17 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
   const flush = () => {
     const tools = run.filter((i): i is Tool => i.k === 'tool')
     if (tools.length < 3) out.push(...run)
-    else
+    else {
+      const steps = tools.map((x) => stepOf(callOf(x), x.result))
       out.push({
         k: 'group',
         seq: run[0]!.seq,
         items: run,
-        tools: tools.length,
-        msgs: run.filter((i) => i.k === 'text').length,
-        failed: tools.filter((x) => x.result?.isError).length,
-        names: [...new Set(tools.map((x) => toolLabel(toolName(x))))],
-        ...tools.reduce(
-          (n, x) => {
-            const c = stepOf(callOf(x), x.result).change
-            return { add: n.add + (c?.add ?? 0), del: n.del + (c?.del ?? 0) }
-          },
-          { add: 0, del: 0 },
-        ),
+        steps,
+        add: steps.reduce((n, s) => n + (s.change?.add ?? 0), 0),
+        del: steps.reduce((n, s) => n + (s.change?.del ?? 0), 0),
       })
+    }
     run = []
   }
   for (const i of turn.items) {
