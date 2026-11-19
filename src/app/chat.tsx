@@ -490,7 +490,7 @@ export function Chat({
                   {step ? (
                     <>
                       <span
-                        className="cursor step"
+                        className="cursor working-step"
                         title={step.text}
                       >{`${step.text}…`}</span>{' '}
                       <Elapsed
