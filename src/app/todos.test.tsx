@@ -69,7 +69,7 @@ test("an earlier list's row stays out of a folded tool group", () => {
     ),
   )
   expect(out.match(/Tasks updated/g)?.length).toBe(1)
-  expect(out).toContain('3 tools') // b2..b4 folded
+  expect(out).toContain('3 commands ✓') // b2..b4 folded
 })
 
 test('a failed TodoWrite is an ordinary failed step row', () => {

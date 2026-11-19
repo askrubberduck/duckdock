@@ -17,6 +17,7 @@ import {
   agentUses,
   agentWho,
   exitCode,
+  foldCaption,
   liveLines,
   omittedOf,
   runEnd,
@@ -954,7 +955,7 @@ export function GroupRow({
   toggle: () => void
   running: boolean
 }) {
-  const names = g.names.length > 4 ? `${g.names.slice(0, 4).join(', ')} +${g.names.length - 4}` : g.names.join(', ')
+  const caption = foldCaption(g.steps)
   return (
     <div className="group">
       <button
@@ -968,23 +969,10 @@ export function GroupRow({
         />
         <span
           className="sum"
-          title={names}
+          title={caption}
         >
-          {tn('chat.tools', g.tools)} · {names}
+          {caption}
         </span>
-        {g.failed ? (
-          <span
-            className="err"
-            title={t('chat.failed', { n: g.failed })}
-          >
-            <Icon
-              name="circleX"
-              size={12}
-            />
-            {g.failed}
-          </span>
-        ) : null}
-        {g.msgs ? <span>· {tn('chat.msgs', g.msgs)}</span> : null}
         {g.add || g.del ? (
           <Stat
             className="stat"

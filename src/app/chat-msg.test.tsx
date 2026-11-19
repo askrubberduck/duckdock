@@ -202,8 +202,8 @@ test('lane cards: a fold of tools never spans a card', () => {
   )
   const h = withLane(es, [card(es.find((e) => e.type === 'tool_call' && e.id === 'd')!.ts - 1, 'MERGED-CARD')])
   expect(h).toContain('MERGED-CARD')
-  expect(h.split('3 tools').length - 1).toBeGreaterThanOrEqual(1) // a b c fold before it, d e f g after it
-  expect(h.indexOf('MERGED-CARD')).toBeLessThan(h.lastIndexOf('4 tools'))
+  expect(h.split('read 3 files').length - 1).toBeGreaterThanOrEqual(1) // a b c fold before it, d e f g after it
+  expect(h.indexOf('MERGED-CARD')).toBeLessThan(h.lastIndexOf('read 4 files'))
 })
 
 test('lane cards: one after the turn ended goes after its footer; an approval row keeps its time once its call comes', () => {

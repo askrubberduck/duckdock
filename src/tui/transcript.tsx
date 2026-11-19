@@ -25,7 +25,7 @@ import {
   thinkStep,
   TODO_GLYPH,
   todoCount,
-  todoIds,
+  hiddenIds,
   withWho,
   type StepKind,
 } from '../client/steps.ts'
@@ -89,7 +89,7 @@ export function tree(es: SessionEvent[]): Node[] {
   const bump = (n?: Node) => {
     for (; n; n = n.up) n.size++
   }
-  const todo = todoIds(es),
+  const hidden = hiddenIds(es),
     live = lastTodos(es),
     card = es.findLast((e) => e.type === 'review') // a chat's review: its latest card alone
   let start: number | undefined, line: Node | undefined // line: the latest factory_ask, till its answer came
@@ -101,7 +101,7 @@ export function tree(es: SessionEvent[]): Node[] {
       ;((line!.reply = reply), bump(line), (line = undefined))
       continue
     }
-    if ((e.type === 'tool_call' || e.type === 'tool_result') && todo.has(e.id)) continue
+    if ((e.type === 'tool_call' || e.type === 'tool_result') && hidden.has(e.id)) continue
     if (e.type === 'shell_end') {
       const sh = shells.get(e.id)
       if (sh) ((sh.end = e), sh.size++)

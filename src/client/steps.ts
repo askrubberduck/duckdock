@@ -1,5 +1,5 @@
 import { lineOf } from '../diff.ts'
-import { t } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 // A transcript step as one row, shared by the app and the TUI: what kind it is (its icon), a title (the agent's own
 // description when it gives one), a short preview (command, path, pattern), whether it failed and how, the lines
 // it changed and how long it took.
@@ -25,14 +25,18 @@ type Call = Extract<SessionEvent, { type: 'tool_call' }>
 type CallLike = Pick<Call, 'name' | 'input'> & Partial<Pick<Call, 'kind' | 'locations'>>
 const kindIn = (c: CallLike) => c.kind ?? kindOf(c.name)
 
-// The agent's task list (a todos event) in place of its tool's row: the ids of the calls (a subagent's own stays a
-// step, as does one that failed: its list never applied) whose call and result the transcript leaves out. It shows
-// the last list since a clear in full (lastTodos), earlier ones as one line.
-export function todoIds(evs: SessionEvent[]) {
+// The ids of the calls whose call and result the transcript leaves out. The agent's task list (a todos event) in
+// place of its tool's row (a subagent's own stays a step, as does one that failed: its list never applied); it shows
+// the last list since a clear in full (lastTodos), earlier ones as one line. ToolSearch (loading a deferred tool's
+// schema) is no act of the agent: shown nowhere, counted in no fold.
+export function hiddenIds(evs: SessionEvent[]) {
   const failed = new Set(evs.flatMap((e) => (e.type === 'tool_result' && e.isError ? [e.id] : [])))
   return new Set(
     evs.flatMap((e) =>
-      e.type === 'tool_call' && !e.parent && kindIn(e) === 'todo' && !failed.has(e.id) ? [e.id] : [],
+      e.type === 'tool_call'
+      && (/^toolsearch$/i.test(e.name) || (!e.parent && kindIn(e) === 'todo' && !failed.has(e.id)))
+        ? [e.id]
+        : [],
     ),
   )
 }
@@ -91,6 +95,25 @@ export function stepOf(
     ...(r?.isError && { error: errorLine(r.output) }),
     ...(r?.ts !== undefined && at !== undefined && { ms: r.ts - at }),
   }
+}
+
+// A fold's caption: what its steps did, files read, searches, edits, other tools, then commands with their result
+// ("read 3 files, 1 command ✓", "9 commands, 1 ✕"). The ✕ counts every failed step; ✓ only when none failed.
+export function foldCaption(steps: Step[]) {
+  const n = (k: StepKind) => steps.filter((s) => s.kind === k).length
+  const failed = steps.filter((s) => s.isError).length,
+    cmds = n('shell'),
+    other = steps.length - n('read') - n('search') - n('edit') - cmds
+  return [
+    n('read') && tn('fold.read', n('read')),
+    n('search') && tn('fold.search', n('search')),
+    n('edit') && tn('fold.edit', n('edit')),
+    other && tn('chat.tools', other),
+    cmds && tn('fold.cmd', cmds) + (failed ? '' : ' ✓'),
+    failed && `${failed} ✕`,
+  ]
+    .filter(Boolean)
+    .join(', ')
 }
 
 // Who an Agent call (or its task) runs: its name (claude's teammates and named subagents), else its subagent type.
