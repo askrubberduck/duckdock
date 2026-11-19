@@ -10,6 +10,7 @@ import { withLock } from '../hostd/flock.ts'
 import { type ArchiveStatus, midTurn } from '../protocol.ts'
 import type { ArchiveSettings, DockSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveHere } from './archive-rule.ts'
+import { hubOf } from './store.ts'
 import type { Client } from './types.ts'
 
 const AFTER_TURN_MS = 60_000
@@ -38,12 +39,17 @@ export function archiveRunner(o: {
   every: (ms: number, f: () => unknown) => () => void // the root's lifetime's, or a bare timer; returns its cancel
   changed: () => void // a status changed: status() again
   where?: 'mac' | 'hub' // this client's side (archiveHere): a hub's hostd says hub
+  only?: (host: string) => boolean // a host this runner may pull at all (the hub: not a member it is letting go)
   root?: string // the host dirs' root (the hub's <home>/archive); else archiveRoot
 }) {
   const where = o.where ?? 'mac'
   const here = (s: ArchiveSettings | undefined, host: string) =>
-    !!s && archivedHost(s, host) && archiveHere(s, where, !!o.client.hosts().find((h) => h.name === host)?.hub?.length)
+    !!s
+    && archivedHost(s, host)
+    && (o.only?.(host) ?? true)
+    && archiveHere(s, where, where === 'hub' || !!hubOf(host, o.client.hosts()))
   const running = new Map<string, Promise<void>>() // the run under way, by host
+  let stopped = false // a run that outlives stop() (its client gone) says nothing of its failure
   const tried = new Map<string, number>() // by this process: a connect runs once, at once
   const turnEnd = new Map<string, number>() // a host's latest turn end not pulled since
   const busy = new Map<string, Set<string>>() // a host's chats mid-turn at the last look
@@ -70,8 +76,9 @@ export function archiveRunner(o: {
       )
     } catch (e) {
       const msg = (e as Error)?.message ?? String(e)
+      if (msg === BUSY) tried.delete(host) // another holds it: tried again at the next tick, not a whole every later
       try {
-        if (msg !== BUSY)
+        if (msg !== BUSY && !stopped)
           writeFileSync(
             join(d, 'archive.json'),
             JSON.stringify({ ...readStatus(d), tried: tried.get(host), error: msg }, null, 2) + '\n',
@@ -114,7 +121,7 @@ export function archiveRunner(o: {
   const untick = o.every(TICK_MS, tick)
 
   return {
-    stop: () => (off(), untick()),
+    stop: () => ((stopped = true), off(), untick()),
     // Runs host now (archive on, the host archived), or joins the run under way.
     now: (host: string) => run(host),
     // Each host's status, and the root its dirs are in.

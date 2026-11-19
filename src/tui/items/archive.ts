@@ -63,7 +63,7 @@ export function archiveItems(
         ...(st?.size !== undefined ? [[`  ${archiveSize(st.size)}`, C.dim] as Cell] : []),
       ],
       ...(st?.error ? [[[`  ${st.error}`, C.err] as Cell]] : []),
-      ...(connected && on && !st?.running && archiveStale(s, st, now)
+      ...(connected && on && (!viaHub || !!onHub) && !st?.running && archiveStale(s, st, now)
         ? [[[`  ${t('archive.stale', { n: 3 * archiveEvery(s) })}`, C.warn] as Cell]]
         : []),
       [[`  ${t('archive.paths')}: ${paths.join(', ') || '—'}`, C.dim]],

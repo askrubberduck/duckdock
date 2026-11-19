@@ -36,6 +36,7 @@ export function ArchivePage({
   const [onHub, setOnHub] = useState<Result<'archive.status'>>()
   const poll = () => (hub ? client.call(hub, 'archive.status', {}).then(setOnHub, () => {}) : Promise.resolve())
   useEffect(() => {
+    setOnHub(undefined) // another hub's, or one from before: not shown as this one's
     if (!toHub || !hub) return
     void poll()
     const h = setInterval(poll, 10_000)
@@ -149,7 +150,7 @@ export function ArchivePage({
                   {viaHub && ` · ${t('archive.onHub')}`}
                   {st?.size !== undefined && ` · ${archiveSize(st.size)}`}
                 </span>
-                {h.connected && on && !st?.running && archiveStale(a, st) && (
+                {h.connected && on && (!viaHub || !!onHub) && !st?.running && archiveStale(a, st) && (
                   <span className="warn small">{t('archive.stale', { n: 3 * every })}</span>
                 )}
                 <button

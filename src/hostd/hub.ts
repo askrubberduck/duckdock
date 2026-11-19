@@ -27,7 +27,7 @@ const LEAVE_MS = 5000 // how often new connections are joined, and a dropped mem
 
 // run: this host's MCP servers, offered to the members and run here for their chats.
 // raw: this host's db (the claims); lines: hub.lines changed. dock: the app layer, whose archive to "hub" this hub pulls
-// its members for, into <home>/archive.
+// its members for, into <home>/archive: the last client's push of it (one human, one dock.json).
 export function createHub(
   home: string,
   log: (s: string) => void,
@@ -86,6 +86,7 @@ export function createHub(
         client,
         dock,
         where: 'hub',
+        only: (h) => !leaving().includes(h), // a member being let go is the Mac's again
         root: join(home, 'archive'),
         every: (ms, f) => {
           const h = setInterval(f, ms)

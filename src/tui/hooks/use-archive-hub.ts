@@ -11,6 +11,7 @@ export function useArchiveHub({ call, hub, open }: { call: Client['call']; hub: 
   const [onHub, setOnHub] = useState<Result<'archive.status'>>()
   const poll = () => (hub ? call(hub, 'archive.status', {}).then(setOnHub, () => {}) : Promise.resolve())
   useEffect(() => {
+    setOnHub(undefined) // another hub's, or one from before: not shown as this one's
     if (!open || !hub) return
     void poll()
     const h = setInterval(poll, POLL_MS)
