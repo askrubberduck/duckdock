@@ -64,10 +64,10 @@ test('tools: call+result by id, orphan result, approval merged by id or its own 
   const tools = turn!.items.filter((i) => i.k === 'tool')
   expect(tools.map((x) => [x.id, !!x.call, x.result?.isError, x.ask?.tool, x.decision])).toEqual([
     ['a', true, true, 'Bash', 'allow'],
-    ['orphan', false, false, undefined, undefined],
     ['codex-key', false, undefined, 'Edit', undefined],
     ['c2', true, undefined, undefined, undefined],
   ])
+  expect(turn!.items.flatMap((i) => (i.k === 'done' ? [[i.e.id, i.call]] : []))).toEqual([['orphan', undefined]]) // DD-180
 })
 
 test('collapse: ≥3 tools fold, the last text stays, a running turn keeps its last call and pending approval', () => {
@@ -323,7 +323,7 @@ test("a background agent's end, after its placeholder result, is an entry of its
   expect(ts.map((x) => kinds(collapse(x)))).toEqual([['tool'], ['done']])
   expect((ts[0]!.items[0] as Tool).result?.output).toBe('ok')
   const done = ts[1]!.items[0]!
-  expect(done.k === 'done' && [done.e.output, done.call.id]).toEqual(['all green', 'ag'])
+  expect(done.k === 'done' && [done.e.output, done.call?.id]).toEqual(['all green', 'ag'])
 })
 
 test('a background command\'s end, turns later, is an entry of its own named by its call, not a "?" row', () => {
@@ -339,7 +339,101 @@ test('a background command\'s end, turns later, is an entry of its own named by 
   expect(ts.map((x) => kinds(collapse(x)))).toEqual([['tool'], ['done']])
   expect((ts[0]!.items[0] as Tool).result?.output).toBe('ok')
   const b = ts[1]!.items[0]!
-  expect(b.k === 'done' && [b.call.name, b.e.output]).toEqual(['Bash', 'Background command finished'])
+  expect(b.k === 'done' && [b.call?.name, b.e.output]).toEqual(['Bash', 'Background command finished'])
+})
+
+// DD-180: the late result has no parent; its call, a subagent's, sits under the Agent row.
+test("a subagent's background command's end goes under its Agent row, after the command", () => {
+  const ts = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      call('ag', 'Agent'),
+      {
+        type: 'tool_call',
+        id: 'sb',
+        name: 'Bash',
+        input: { command: 'npm test', run_in_background: true },
+        parent: 'ag',
+      },
+      { type: 'tool_result', id: 'sb', output: 'ok', isError: false, parent: 'ag' }, // the placeholder
+      res('ag'),
+      { type: 'turn_end', turn: 1 },
+      { type: 'tool_result', id: 'sb', output: 'Background command finished', isError: false },
+    ),
+  )
+  expect(ts.length).toBe(1)
+  const ag = ts[0]!.items[0] as Tool
+  expect(kinds(ag.sub!)).toEqual(['tool', 'done'])
+  const d = ag.sub![1]!
+  expect(d.k === 'done' && [d.call?.id, d.e.output]).toEqual(['sb', 'Background command finished'])
+})
+
+// Ids repeat (codex reuses them per process): a foreground sub call's id never claims a later parentless result.
+test("a result reusing a subagent's foreground call id stays out of its Agent row", () => {
+  const ts = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      call('ag', 'Agent'),
+      { type: 'tool_call', id: 'c1', name: 'Bash', input: { command: 'rg' }, parent: 'ag' },
+      { type: 'tool_result', id: 'c1', output: 'hit', isError: false, parent: 'ag' },
+      res('ag'),
+      { type: 'turn_end', turn: 1 },
+      { type: 'turn_start', turn: 2 },
+      { type: 'tool_result', id: 'c1', output: 'another process', isError: false }, // its call trimmed
+      { type: 'turn_end', turn: 2 },
+    ),
+  )
+  expect(kinds((ts[0]!.items[0] as Tool).sub!)).toEqual(['tool'])
+  expect(kinds(ts[1]!.items)).toEqual(['done'])
+})
+
+// An answer whose request is not loaded makes no row and opens no turn: the next turn_start opens its own.
+test('an approval answer without its request makes no row and no turn', () => {
+  const ts = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      { type: 'turn_end', turn: 1 },
+      { type: 'approval_resolved', id: 'gone', decision: 'allow' },
+      { type: 'turn_start', turn: 2 },
+      call('c'),
+    ),
+  )
+  expect(ts.map((x) => [x.seq, x.n, kinds(x.items)])).toEqual([
+    [1, 1, []],
+    [4, 2, ['tool']],
+  ])
+})
+
+// DD-180: its call trimmed out of the loaded events: a done line from its own text, never a "?" row; loaded, the full row.
+test('a late result whose call is not loaded is a done line from its own text', () => {
+  const late: AgentEvent = {
+    type: 'tool_result',
+    id: 'b',
+    output: 'Background command finished\nexit 0',
+    isError: false,
+  }
+  const html = (...es: AgentEvent[]) =>
+    renderToString(
+      createElement(Chat, {
+        k: 'h/s',
+        agent: 'claude',
+        status: 'idle',
+        ws: 'w',
+        dir: '/w',
+        approve: () => {},
+        changes: () => {},
+        link: () => ({ title: '' }),
+        image: () => new Promise<never>(() => {}),
+        events: evs(...es),
+      }),
+    )
+  const [t] = groupTurns(evs({ type: 'turn_start', turn: 1 }, late))
+  expect(t!.items.map((i) => [i.k, i.k === 'done' && i.call])).toEqual([['done', undefined]])
+  const cut = html({ type: 'turn_start', turn: 1 }, late, { type: 'turn_end', turn: 1 })
+  expect(cut).toContain('<span class="hint">Background command finished</span>')
+  expect(cut).not.toContain('<b>?</b>')
+  const full = html({ type: 'turn_start', turn: 1 }, call('b'), res('b'), late, { type: 'turn_end', turn: 1 })
+  expect(full).toContain('<b>Bash</b>')
 })
 
 test("shells: a run between turns is a turn of its own; its end joins it; the next message opens the agent's turn", () => {
