@@ -9,8 +9,18 @@ import {
 import { useRenderer } from '@opentui/react'
 import { createContext, memo, useContext, useEffect, useRef, type ReactNode } from 'react'
 
-import { boardSayOf, boardSeen, type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
-import { fmtTime, MARK_LOOK, turnFoot } from '../client/look.ts'
+import {
+  boardRuns,
+  boardSayOf,
+  placeRuns,
+  boardSeen,
+  type BoardRun,
+  type BoardSay,
+  fromOf,
+  quoteOf,
+  who,
+} from '../client/board.ts'
+import { FROM_LOOK, fmtTime, MARK_LOOK, turnFoot } from '../client/look.ts'
 import {
   agentNow,
   agentUses,
@@ -66,8 +76,11 @@ export const chatNear = (near: string, id: string) =>
 // step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
 // question's answers, shown under each question. fold: a todos event before the last one (steps.ts lastTodos).
 // reply: a factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card.
-// said: a board_post's bubble (boardSayOf).
+// said: a board_post's bubble (boardSayOf). run: a run of board posts with one chat (boardRuns), one line at its last
+// member (placeRuns), the last's event its e; thread: its members, not top nodes.
 export interface Node {
+  run?: BoardRun
+  thread?: Node[]
   fold?: boolean
   ans?: Extract<SessionEvent, { type: 'approval_resolved' }>
   qa?: Extract<SessionEvent, { type: 'answered' }>
@@ -163,10 +176,23 @@ export function tree(es: SessionEvent[]): Node[] {
     ;(up ? up.kids : top).push(n)
     bump(up)
   }
-  return top
+  // a run of board posts with one chat: one node at its last member, of its members (its size theirs)
+  return placeRuns(
+    [top],
+    boardRuns(es),
+    (n) => n.e.seq,
+    (run, thread) => ({
+      ...thread.at(-1)!,
+      run,
+      thread,
+      size: thread.reduce((k, m) => k + m.size, 0),
+    }),
+  )[0]!
 }
 // The lane cards shown before top node j (j = nodes.length: after the last), by time: a card between a turn's
 // opening message and its turn_start goes after the message, as the message is a node of its own.
+// What opens an entry (toggle, the opened set): its seq; a thread's, minus its seq (its last member opens alone).
+export const openKey = (n: Node) => (n.run ? -n.e.seq : n.e.seq)
 export const cardsBefore = <T extends { ts: number }>(cards: T[], nodes: Node[], j: number) =>
   cards.filter((c) => (j === nodes.length || c.ts < nodes[j]!.e.ts) && (!j || c.ts >= nodes[j - 1]!.e.ts))
 // A plain left click on a link (OpenTUI's markdown marks bare URLs and [label](url)) hands go its whole URL, even
@@ -483,6 +509,7 @@ export const Entry = memo(
     live,
     ask,
     go,
+    opens,
   }: {
     n: Node
     pending: boolean
@@ -493,9 +520,58 @@ export const Entry = memo(
     live?: string
     ask?: Session['asking']
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
+    opens?: ReadonlySet<number> // a thread's: its members opened one by one
   }): ReactNode {
     const e = n.e,
       item = useContext(LineItem)
+    if (n.run) {
+      // a run of board posts with one chat (DD-178): one line; open, its posts and wakes as they show alone
+      const r = n.run,
+        span = ` ${fmtTime(r.from)}–${fmtTime(r.to)}`,
+        label = `${t('say.thread')} `,
+        lead = 4 + label.length // ▸ # label
+      const head = (
+        <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(openKey(n))}>
+          <text
+            fg={C.dim}
+            wrapMode="none"
+            flexShrink={1}
+          >
+            {open ? '▾ ' : '▸ '}
+            <span fg={C[FROM_LOOK.board.tone]}>{FROM_LOOK.board.glyph}</span>
+            {cut(` ${label}`, width - 3)}
+            <span fg={C.link}>{cut(r.chat.title, width - lead)}</span>
+            {cut(
+              ` · ${tn('say.threadOf', r.seqs.length, { text: r.last })}`,
+              width - lead - r.chat.title.length - span.length,
+            )}
+            {span}
+          </text>
+        </Click>
+      )
+      const one = (k: Node) => (
+        <Entry
+          key={k.e.seq}
+          n={k}
+          pending={false}
+          open={!!opens?.has(k.e.seq)}
+          syntax={syntax}
+          width={width}
+          toggle={toggle}
+          go={go}
+        />
+      )
+      return (
+        <box
+          flexDirection="column"
+          marginTop={1}
+          flexShrink={0}
+        >
+          {head}
+          {open && n.thread!.map(one)}
+        </box>
+      )
+    }
     const line = e.type === 'tool_call' && !n.res?.isError ? lineAskOf(e.name, e.input) : undefined
     if (line) {
       const o = n.reply ? undefined : ask,
@@ -1356,7 +1432,8 @@ export const Entry = memo(
     && a.open === b.open
     && a.syntax === b.syntax
     && a.width === b.width
-    && a.live === b.live,
+    && a.live === b.live
+    && a.opens === b.opens,
 )
 
 // Under an entry, a line for each of its events with a part not shown; a click opens it (dump).

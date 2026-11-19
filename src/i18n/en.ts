@@ -1390,6 +1390,8 @@ export const en = {
   'say.board': 'to the board',
   'say.reply': 'reply on the board',
   'say.on': 're: “{text}”',
+  'say.thread': 'board · thread with',
+  'say.threadOf': '{n} post · last: “{text}”|{n} posts · last: “{text}”',
   'msg.factory': 'factory',
   'msg.board': 'board',
   'msg.review': 'review',

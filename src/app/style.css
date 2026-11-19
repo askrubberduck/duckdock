@@ -1468,6 +1468,29 @@ details.tool > .group-body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* a run of board posts with one chat (chat-rows.tsx ThreadRow): the group's head, the board's glyph and colour */
+.thread > .group-head {
+  display: flex;
+  align-items: center;
+  color: var(--fg-muted);
+}
+.thread > .group-head > button.ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  padding: 0;
+  flex: none;
+}
+.thread .g {
+  color: var(--c);
+  font-family: var(--font-mono);
+}
+.thread > .group-head > .t {
+  margin-left: auto;
+  padding-left: var(--sp-2);
+  color: var(--fg-faint);
+  flex: none;
+}
 .group-body {
   border-left: 1px solid var(--border);
   margin: var(--sp-1) 0 var(--sp-1) var(--sp-1-5);

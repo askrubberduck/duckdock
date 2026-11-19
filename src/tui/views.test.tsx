@@ -1308,3 +1308,55 @@ test("a plan's three outcomes in the transcript: approved, handed off naming the
     state.hosts = was
   }
 })
+
+// DD-178: three or more posts and wakes in a row with one chat fold into one line across turns, the texts to the
+// human outside; open, the posts as they show alone; two stay as they are.
+const wake = (post: string, body: string): AgentEvent => ({
+  type: 'user',
+  text: `Post on the project board by chat "Other" … ${body}`,
+  origin: { kind: 'board', post, author: { kind: 'chat', id: asSessionId('o'), title: 'Other' }, why: 'reply', body },
+})
+const THREAD: AgentEvent[] = [
+  wake('p1', 'Does your plan touch hub.ts?'),
+  { type: 'turn_start', turn: 1 },
+  {
+    type: 'tool_call',
+    id: 'a',
+    name: 'mcp__duckdock__board_post',
+    input: { text: 'Ours do not overlap', parent: 'p1' },
+  },
+  { type: 'tool_result', id: 'a', output: 'Posted x.', isError: false },
+  { type: 'assistant_text', text: 'I replied to the other chat.' },
+  { type: 'turn_end', turn: 1 },
+  wake('p2', 'Accepted, stage 1 started'),
+  { type: 'turn_start', turn: 2 },
+  { type: 'assistant_text', text: 'Stage 1 has started.' },
+  { type: 'turn_end', turn: 2 },
+]
+
+test('a run of three board posts with one chat folds into one line; open, its posts (DD-178)', async () => {
+  const { f, s } = await frame(THREAD, false, 150)
+  s.renderer.destroy()
+  expect(f).toContain(
+    `▸ # board · thread with Other · 3 posts · last: “Accepted, stage 1 started” ${fmtTime(1000)}–${fmtTime(7000)}`,
+  )
+  // the two texts to the human: entries of their own after it (markdown fills in after the first frame)
+  expect(f.match(/^●$/gm)).toHaveLength(2)
+  expect(f).not.toContain('Ours do not overlap')
+  // at its last member: the first turn's text and footer read before it
+  expect(f.indexOf('turn 1 done')).toBeLessThan(f.indexOf('thread with'))
+  expect(f.indexOf('thread with')).toBeLessThan(f.indexOf('turn 2 done'))
+  const o = await frame(THREAD, true, 110)
+  o.s.renderer.destroy()
+  expect(o.f).toContain('▾ # board · thread with Other')
+  expect(o.f).toContain('↗ # reply on the board · Other')
+  expect(o.f).toContain('Ours do not overlap')
+})
+
+test('two board posts with one chat stay unfolded; a message of the human ends a run (DD-178)', async () => {
+  const { f, s } = await frame([...THREAD.slice(0, 6), { type: 'user', text: 'go on' }, ...THREAD.slice(6)], false, 110)
+  s.renderer.destroy()
+  expect(f).not.toContain('thread with')
+  expect(f).toContain('↗ # reply on the board · Other')
+  expect(f).toContain('Ours do not overlap')
+})

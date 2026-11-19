@@ -265,11 +265,92 @@ export function boardSayOf(
   const parent = typeof o.parent === 'string' && o.parent ? o.parent : undefined,
     p = parent ? held.get(parent) : undefined,
     to = (parent && seen.get(parent)) || (p && { author: p.author, body: p.text })
-  const at = rows().find((r) => r.session.id === c.session),
-    chats = new Set(
-      at?.host.sessions.filter((s) => s.workspace.projectId === at.session.workspace.projectId).map((s) => s.id),
-    )
+  const chats = new Set(projectChats(c.session).map((s) => s.id))
   return { text: o.text, tags: tagsIn(o.text, chats), reply: !!parent, ...(to && { to }) }
+}
+// The chats of the chat's project, as this client knows them.
+const projectChats = (id: SessionId) => {
+  const at = rows().find((r) => r.session.id === id)
+  return at?.host.sessions.filter((s) => s.workspace.projectId === at.session.workspace.projectId) ?? []
 }
 // A bubble's quote of the post it answers: its first line.
 export const quoteOf = (to: Said) => t('say.on', { text: firstLine(to.body) })
+
+// A run of board posts between this chat and one other (DD-178): this chat's board_post calls (to that chat: a reply
+// to its post, else a post tagging it alone) and the wakes that chat's posts gave it, in a row: any other message this
+// chat got (the human's, another chat's, a wake by another author) or a post to another chat ends it; a failed post is
+// none and ends nothing. Its texts to the human are no part of it. Folded from THREAD_MIN; every member's event seq (a
+// call's tool_call, a wake's user event) maps to it. title: the chat's, from its posts, else as this client knows it.
+export interface BoardRun {
+  chat: { id: SessionId; title: string }
+  seqs: number[]
+  last: string // the newest post's first line
+  from: number
+  to: number
+}
+const THREAD_MIN = 3
+export function boardRuns(evs: readonly SessionEvent[]): ReadonlyMap<number, BoardRun> {
+  const seen = boardSeen(evs),
+    failed = new Set(evs.flatMap((e) => (e.type === 'tool_result' && e.isError ? [e.id] : []))),
+    out = new Map<number, BoardRun>()
+  let cur: BoardRun | undefined
+  const end = () => {
+    if (cur && cur.seqs.length >= THREAD_MIN) for (const s of cur.seqs) out.set(s, cur)
+    cur = undefined
+  }
+  for (const e of evs) {
+    let a: PostAuthor | undefined, text: string
+    if (e.type === 'message') {
+      end()
+      continue
+    }
+    if (e.type === 'user') {
+      if (e.origin?.kind !== 'board') {
+        end()
+        continue
+      }
+      ;((a = e.origin.author), (text = e.origin.body))
+    } else if (e.type === 'tool_call' && !e.parent && !failed.has(e.id)) {
+      const s = boardSayOf(e, seen)
+      if (!s) continue
+      const tagged = s.tags.filter((x) => x.kind === 'chat')
+      a = s.to?.author ?? (tagged.length === 1 ? { kind: 'chat', id: tagged[0]!.ref, title: '' } : undefined)
+      text = s.text
+    } else continue
+    if (a?.kind !== 'chat') {
+      end()
+      continue
+    }
+    if (cur?.chat.id !== a.id)
+      (end(), (cur = { chat: { id: a.id, title: '' }, seqs: [], last: '', from: e.ts, to: e.ts }))
+    cur.chat.title ||= a.title
+    cur.seqs.push(e.seq)
+    ;((cur.last = firstLine(text)), (cur.to = e.ts))
+  }
+  end()
+  for (const r of out.values())
+    r.chat.title ||= projectChats(evs[0]!.session).find((s) => s.id === r.chat.id)?.title || r.chat.id
+  return out
+}
+
+// Where each frontend shows a run: at its last member ("a thread ending here"), the others gone from their places, so
+// what came between (the texts to the human) reads before it. lists: the entries in order (the app's turns, the TUI's
+// one list); seqOf: an entry's member seq, if it is one; make: the run's entry, of its members in order.
+export function placeRuns<T, R>(
+  lists: readonly (readonly T[])[],
+  runs: ReadonlyMap<number, BoardRun>,
+  seqOf: (x: T) => number | undefined,
+  make: (run: BoardRun, members: T[]) => R,
+): (T | R)[][] {
+  const got = new Map<BoardRun, T[]>()
+  return lists.map((list) =>
+    list.flatMap((x): (T | R)[] => {
+      const s = seqOf(x),
+        run = s === undefined ? undefined : runs.get(s)
+      if (!run) return [x]
+      const members = [...(got.get(run) ?? []), x]
+      got.set(run, members)
+      return s === run.seqs.at(-1) ? [make(run, members)] : []
+    }),
+  )
+}
