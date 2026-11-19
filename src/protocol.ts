@@ -2596,7 +2596,13 @@ export interface Methods {
 // A file of the archive set. path: under the host's $HOME relative, else absolute. kind: how a pull follows it (tail: it
 // only grows, so the new end; blocks: a snapshot whose changed ARCHIVE_BLOCK blocks, by their sha256 hex; whole: once its
 // size or mtime changed). mtime: ms.
-export type ArchiveFile = { path: string; size: number; mtime: number; kind: 'tail' | 'blocks' | 'whole'; blocks?: string[] }
+export type ArchiveFile = {
+  path: string
+  size: number
+  mtime: number
+  kind: 'tail' | 'blocks' | 'whole'
+  blocks?: string[]
+}
 export const ARCHIVE_BLOCK = 1 << 20
 // A move's bundle (and its chats) cap: the client checks it before relaying, hostd in blob.write.
 export const MAX_MOVE_BYTES = 200 << 20

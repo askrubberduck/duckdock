@@ -64,7 +64,7 @@ export async function pullHost(call: HostCall, dest: string, paths?: string[]): 
     }),
   )
   const meta: ArchiveMeta = {
-    home: info.home ?? "",
+    home: info.home ?? '',
     version: info.version,
     at: Date.now(),
     files: files.length,

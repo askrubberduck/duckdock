@@ -4,6 +4,7 @@ import { posix } from 'node:path'
 import type { ServerWebSocket, Subprocess } from 'bun'
 
 import { loadout } from '../client-schema.ts'
+import { archiveRunner } from '../client/archive-run.ts'
 import { terminalArgv } from '../client/conn.ts'
 import { check, deploy, setSshHost, sshHost, sshHosts, sshKeys } from '../client/deploy.ts'
 import {
@@ -16,7 +17,6 @@ import {
   type Relay,
 } from '../client/hostlogin.ts'
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
-import { archiveRunner } from '../client/archive-run.ts'
 import { checkMembers, membersOf, moveHub } from '../client/hub.ts'
 import { INSTALLABLE, installCmd, updateCmd, upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
