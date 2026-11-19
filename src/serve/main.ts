@@ -429,6 +429,10 @@ export async function main() {
         return {}
       case 'dock.get':
         return dockRead()
+      case 'archive.restore':
+        known(client, m.to)
+        await archive.restore(m.from, m.to)
+        return {}
       case 'archive.now':
         known(client, m.host)
         await archive.now(m.host)

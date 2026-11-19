@@ -9,9 +9,9 @@ import { t } from '../i18n/index.ts'
 import { all, label } from './factory-harness.tsx'
 import { ArchivePage } from './settings-archive.tsx'
 import { Seg } from './ui/menu.tsx'
-import { Switch } from './ui/ui.tsx'
+import { ConfirmDialog, Switch } from './ui/ui.tsx'
 
-test('Archive: its switch patches dock archive.on; Now runs that host; Restore to… is disabled and sends nothing', async () => {
+test('Archive: its switch patches dock archive.on; Now runs that host', async () => {
   const had = state.hosts
   state.hosts = [{ name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }]
   const sent: unknown[] = []
@@ -55,13 +55,71 @@ test('Archive: its switch patches dock archive.on; Now runs that host; Restore t
   expect(btn(t('archive.now')).props.disabled).toBe(false)
   await act(async () => btn(t('archive.now')).props.onClick())
   expect(sent).toEqual([['now', 'vps']])
+  state.hosts = had
+})
 
-  sent.length = 0
-  const restore = btn(t('archive.restore'))
-  expect(restore.props.disabled).toBe(true)
-  expect(restore.props.title).toBe(t('archive.restoreSoon'))
-  expect(restore.props.onClick).toBeUndefined()
+test('Restore to…: another home is disabled; nothing goes without the confirm, which names the target’s chats; then restore, removeHost', async () => {
+  const had = state.hosts
+  const host = { connected: true, projects: [], workspaces: [], sessions: [] }
+  state.hosts = [
+    { ...host, name: 'a', home: '/home/u' },
+    { ...host, name: 'b', home: '/home/u', sessions: [{}, {}] as never },
+    { ...host, name: 'c', home: '/root' },
+  ]
+  const sent: unknown[] = []
+  const client = {
+    archive: () => ({ a: { at: Date.now(), home: '/home/u' } }),
+    archiveRoot: () => '/tmp/archive',
+    archiveRestore: async (from: string, to: string) => void sent.push(['restore', from, to]),
+    removeHost: async (h: string) => void sent.push(['rm', h]),
+    call: async (...x: unknown[]) => void sent.push(['call', ...x]),
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = ArchivePage({ client, dock: { archive: { on: true } }, save: async (p) => void sent.push(['dock', p]) })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(20)
+      await r.renderOnce()
+    })
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+  const row = find((e) => e.props?.['data-host'] === 'a')!
+  const restore = all(row).find((e) => e.type === 'button' && label(e) === t('archive.restore'))!
+  await settle()
+  await act(async () => restore.props.onClick())
+  await settle()
+  const target = (n: string) => find((e) => e.type === 'button' && e.props.className === 'mono' && label(e) === n)!
+  expect(find((e) => e.type === 'button' && label(e) === 'a' && e.props.className === 'mono')).toBeUndefined()
+  expect(target('c').props.disabled).toBe(true)
+  expect(target('c').props.title).toBe(t('archive.restoreHome', { host: 'c', home: '/root' }))
+  expect(target('b').props.disabled).toBe(false)
+  await act(async () => target('b').props.onClick())
+  await settle()
+  const dialog = () => find((e) => e.type === ConfirmDialog)
+  expect(dialog()!.props.text).toContain(t('archive.restoreLoses', { to: 'b', chats: 2, projects: 0 }))
+  await act(async () => dialog()!.props.close())
+  await settle()
+  expect(dialog()).toBeUndefined()
   expect(sent).toEqual([])
+
+  await act(async () =>
+    all(row)
+      .find((e) => e.type === 'button' && label(e) === t('archive.restore'))!
+      .props.onClick(),
+  )
+  await settle()
+  await act(async () => target('b').props.onClick())
+  await settle()
+  await act(async () => dialog()!.props.act())
+  await settle()
+  expect(sent).toEqual([
+    ['restore', 'a', 'b'],
+    ['rm', 'a'],
+  ])
   state.hosts = had
 })
 

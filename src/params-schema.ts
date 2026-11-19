@@ -686,5 +686,14 @@ export const PARAMS = {
   'archive.read': P({ path: str, offset: nonNeg, length: intRange(1, 1 << 20) }),
   'archive.status': P({}),
   'archive.now': P({ host: str }),
+  'archive.restoreTo': P({ from: str, to: str }),
+  'archive.write': P({
+    stamp: rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)),
+    path: str,
+    offset: nonNeg,
+    data: rule<string>('base64', isStr),
+    sha256: rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v)).optional(),
+  }),
+  'archive.restore': P({ stamp: rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) }),
 } satisfies Record<Method, z.ZodType>
 export type ParamsOf = { [M in Method]: z.infer<(typeof PARAMS)[M]> }

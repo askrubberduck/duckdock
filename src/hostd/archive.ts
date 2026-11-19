@@ -22,6 +22,14 @@ import { openVendor, vendorData } from './usage-scan.ts'
 // ponytail: a sync walk and serialize, ~0.1 s on 6 GB of transcripts; async if it ever stalls hostd.
 const MAX_FILES = 200_000
 
+// The set's roots, as a list walks them and a restore writes into them: dirs (whole trees) and the SQLite files.
+export function archiveRoots(home: string, roots: { claude: string[]; codex: string[] }) {
+  return {
+    dirs: [...roots.claude, ...roots.codex, vendorData.antigravity(), join(home, 'files'), join(home, 'images')],
+    dbs: [join(home, 'state.db'), vendorData.opencode()],
+  }
+}
+
 export function createArchive(o: {
   home: string // hostd's (~/.duckdock)
   db: Database
@@ -90,13 +98,8 @@ export function createArchive(o: {
           }
         } catch {} // not a DB we can read: left out
       }
-      const r = o.roots()
       for (const d of [
-        ...r.claude,
-        ...r.codex,
-        vendorData.antigravity(),
-        join(o.home, 'files'),
-        join(o.home, 'images'),
+        ...archiveRoots(o.home, o.roots()).dirs,
         ...(p.paths ?? []).map((x) => (x.startsWith('~/') ? join(user(), x.slice(2)) : x)),
       ])
         walk(d, out, true)

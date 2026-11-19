@@ -1,24 +1,27 @@
 /** @jsxImportSource react */
 // Settings › Archive: dock.json's archive (one page for every host), run by serve on this machine (archive-run.ts), each
 // host's last run as serve last sent it. With to "hub", the hub's members read theirs from the hub (archive.status, every
-// 10 s while open) and run there (archive.now); the hub itself stays this machine's. Restore comes later.
+// 10 s while open) and run there (archive.now); the hub itself stays this machine's. Restore to…: a host's archive onto
+// another connected host of its home (archive-pick.ts), confirmed first.
 import { useEffect, useState } from 'react'
 
+import { restoreHost, restoreTargets, type RestoreTarget } from '../client/archive-pick.ts'
 import { archiveEvery, archivedHost, archiveSize, archiveStale } from '../client/archive-rule.ts'
 import { fmtTime } from '../client/look.ts'
 import { dockHub, hubOf, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { DockSettings, Result } from '../protocol.ts'
 import { AutoField, Err, Mark, Row, Sec, useSave, type WsClient } from './settings-kit.tsx'
+import { shelfOp } from './shared.ts'
 import { Seg } from './ui/menu.tsx'
-import { Switch } from './ui/ui.tsx'
+import { ConfirmDialog, Switch } from './ui/ui.tsx'
 
 export function ArchivePage({
   client,
   dock,
   save,
 }: {
-  client: Pick<WsClient, 'archive' | 'archiveRoot' | 'archiveNow' | 'call' | 'on'>
+  client: Pick<WsClient, 'archive' | 'archiveRoot' | 'archiveNow' | 'archiveRestore' | 'removeHost' | 'call' | 'on'>
   dock?: DockSettings
   save: (patch: unknown) => Promise<unknown>
 }) {
@@ -30,6 +33,22 @@ export function ArchivePage({
   const [open, setOpen] = useState<string | null>(null)
   const [add, setAdd] = useState('')
   const s = useSave()
+  const rs = useSave() // a restore's error, under the hosts
+  const [pick, setPick] = useState<string | null>(null) // the host whose Restore to… lists its targets
+  const [ask, setAsk] = useState<{ from: string; to: RestoreTarget } | null>(null)
+  const [restoring, setRestoring] = useState<string | null>(null)
+  const restore = (from: string, to: string) => (
+    setRestoring(from),
+    rs
+      .go(() =>
+        restoreHost(from, to, {
+          restore: client.archiveRestore,
+          rekey: (a, b) => shelfOp({ t: 'rekey', from: a, to: b }),
+          removeHost: client.removeHost,
+        }),
+      )
+      .finally(() => setRestoring(null))
+  )
   const a = dock?.archive
   const hub = dockHub()
   const toHub = a?.to === 'hub'
@@ -146,7 +165,13 @@ export function ArchivePage({
                   {h.name}
                 </button>
                 <span className="dim small grow">
-                  {st?.running ? t('archive.running') : st?.at ? fmtTime(st.at) : t('archive.never')}
+                  {restoring === h.name
+                    ? t('archive.restoring')
+                    : st?.running
+                      ? t('archive.running')
+                      : st?.at
+                        ? fmtTime(st.at)
+                        : t('archive.never')}
                   {viaHub && ` · ${t('archive.onHub')}`}
                   {st?.size !== undefined && ` · ${archiveSize(st.size)}`}
                 </span>
@@ -167,13 +192,30 @@ export function ArchivePage({
                   {t('archive.now')}
                 </button>
                 <button
-                  disabled
-                  title={t('archive.restoreSoon')}
+                  disabled={!st?.at || !!st.running || !!restoring}
+                  aria-expanded={pick === h.name}
+                  onClick={() => setPick(pick === h.name ? null : h.name)}
                 >
                   {t('archive.restore')}
                 </button>
               </div>
               {st?.error && <div className="err small mono">{st.error}</div>}
+              {pick === h.name && (
+                <div className="secret-row">
+                  <b>{t('archive.restoreTo', { from: h.name })}</b>
+                  {restoreTargets(state.hosts, h.name, st?.home).map((x) => (
+                    <button
+                      key={x.name}
+                      className="mono"
+                      disabled={!x.ok}
+                      title={x.ok ? undefined : x.why}
+                      onClick={() => setAsk({ from: h.name, to: x })}
+                    >
+                      {x.name}
+                    </button>
+                  ))}
+                </div>
+              )}
               {open === h.name && (
                 <div>
                   <b>{t('archive.paths')}</b>
@@ -214,6 +256,15 @@ export function ArchivePage({
             </div>
           )
         })}
+        <Err e={rs.err} />
+        {ask && (
+          <ConfirmDialog
+            text={ask.to.ask}
+            label={t('archive.restoreGo')}
+            close={() => (setAsk(null), setPick(null))}
+            act={() => restore(ask.from, ask.to.name)}
+          />
+        )}
       </Sec>
     </>
   )

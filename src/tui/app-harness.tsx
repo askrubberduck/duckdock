@@ -128,7 +128,11 @@ export async function appHarness(
     logActivity,
     remotePanel: panel(),
     copyOut() {},
-    archive: { now: async (host: string) => void archived.push(host), status: () => ({ hosts: {}, root: '' }) },
+    archive: {
+      now: async (host: string) => void archived.push(host),
+      status: () => ({ hosts: {}, root: '' }),
+      restore: async () => {},
+    },
   }
   // App mounts once the renderer is patched: the test renderer refuses a terminal title (InvalidPhase), the title
   // hook's first effect would throw.

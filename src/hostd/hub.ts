@@ -9,10 +9,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { join } from 'node:path'
 
+import { archiveRestore } from '../client/archive-restore.ts'
 import { archiveRunner, type ArchiveRunner } from '../client/archive-run.ts'
 import { createClient } from '../client/conn.ts'
 import { blocks } from '../client/hosts.ts'
-import { aliasOf, kv } from '../client/sshconfig.ts'
+import { aliasOf, kv, validAlias } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
 import type { HubLines, Params, Result } from '../protocol.ts'
 import type { DockSettings } from '../settings-schema.ts'
@@ -188,6 +189,14 @@ export function createHub(
       if (!archive || !client?.hosts().some((h) => h.name === p.host))
         throw new Error(`${p.host} is no member of this hub`)
       await archive.now(p.host)
+      return {}
+    },
+    // A member's archive here (from) onto another member (to).
+    archiveRestore: async (p: Params<'archive.restoreTo'>): Promise<Result<'archive.restoreTo'>> => {
+      const c = client
+      if (!c?.hosts().some((h) => h.name === p.to && h.connected)) throw new Error(`${p.to} is no connected member`)
+      if (!validAlias(p.from)) throw new Error(`invalid host alias ${JSON.stringify(p.from)}`)
+      await archiveRestore(join(home, 'archive', p.from), (m, x) => c.call(p.to, m, x))
       return {}
     },
     // tracker.sync here: the members' offers follow.

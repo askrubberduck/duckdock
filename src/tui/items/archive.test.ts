@@ -5,7 +5,8 @@ import { type ArchiveActions, type ArchiveModel, archiveItems } from './archive.
 import type { Item, Pop } from './pop.ts'
 
 const NOW = 100 * 60_000
-function rows(m: Partial<ArchiveModel>) {
+type Host = ArchiveModel['hosts'][number]
+function rows({ hosts = [], ...m }: Omit<Partial<ArchiveModel>, 'hosts'> & { hosts?: Partial<Host>[] }) {
   const ran: string[] = [],
     patches: unknown[] = [],
     pops: Pop[] = []
@@ -13,11 +14,22 @@ function rows(m: Partial<ArchiveModel>) {
     now: async (h) => void ran.push(h),
     hubNow: async (h) => void ran.push(`hub:${h}`),
     dock: async (p) => void patches.push(p),
+    restore: async (from, to) => void ran.push(`restore:${from}>${to}`),
+    clock: () => NOW,
     run: (p) => p,
     setPop: (p) => void pops.push(typeof p === 'function' ? p(null)! : p!),
   }
   const items = archiveItems(
-    { s: undefined, hosts: [], status: {}, hub: undefined, onHub: undefined, now: NOW, ...m },
+    {
+      s: undefined,
+      hosts: hosts.map((h) => ({ name: '', connected: true, sessions: [], projects: [], ...h })),
+      status: {},
+      hub: undefined,
+      onHub: undefined,
+      now: NOW,
+      restoring: undefined,
+      ...m,
+    },
     a,
   )
   return { items, ran, patches, pops }
@@ -97,4 +109,49 @@ test('to hub: a member reads the hub status and runs there; the hub itself stays
   expect(text(where)).toContain(`  ${t('archive.dir')}: /home/h/.duckdock/archive`)
   where.run!()
   expect(patches).toEqual([{ archive: { to: 'mac' } }])
+})
+
+test('r: restore to a host of the same home, by number, then y; another home listed, not offered', () => {
+  const { items, ran, pops } = rows({
+    s: { on: true },
+    hosts: [
+      { name: 'a', home: '/home/u' },
+      { name: 'b', home: '/home/u', sessions: [{}, {}] as never },
+      { name: 'c', home: '/root' },
+      { name: 'd', home: '/home/u', connected: false },
+    ],
+    status: { a: { at: NOW - 60_000, home: '/home/u' } },
+  })
+  items[1]!.keys!.r!() // b: no archive, no restore
+  expect(pops).toEqual([])
+  items[0]!.keys!.r!()
+  const pick = pops[0]!
+  if (pick.k !== 'choose') throw new Error(pick.k)
+  expect(pick.text).toBe(
+    `${t('archive.restoreTo', { from: 'a' })}: 1 b\n${t('archive.restoreHome', { host: 'c', home: '/root' })}`,
+  )
+  expect(Object.keys(pick.opts)).toEqual(['1'])
+  pick.opts['1']!()
+  const ask = pops[1]!
+  if (ask.k !== 'choose') throw new Error(ask.k)
+  expect(ask.text).toContain(t('archive.restoreAsk', { from: 'a', to: 'b' }))
+  expect(ask.text).toContain(t('archive.restoreLoses', { to: 'b', chats: 2, projects: 0 }))
+  expect(ran).toEqual([]) // nothing without the y
+  ask.opts.y!()
+  expect(ran).toEqual(['restore:a>b'])
+})
+
+test('restoring: the host says so, and r opens nothing', () => {
+  const { items, pops } = rows({
+    s: { on: true },
+    hosts: [
+      { name: 'a', home: '/home/u' },
+      { name: 'b', home: '/home/u' },
+    ],
+    status: { a: { at: NOW - 60_000, home: '/home/u' } },
+    restoring: 'a',
+  })
+  expect(text(items[0]!)[0]).toContain(t('archive.restoring'))
+  items[0]!.keys!.r!()
+  expect(pops).toEqual([])
 })

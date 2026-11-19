@@ -120,6 +120,8 @@ export type ToServe =
   // A host's archive run now (client/archive-run.ts), on serve's disk; answered once it ends. Its status comes as archive
   // messages. Never REMOTE_OPS.
   | { id: number; op: 'archive.now'; host: string }
+  // from's archive restored onto to (archive-run.ts restore): answered once to's hostd took it and restarts.
+  | { id: number; op: 'archive.restore'; from: string; to: string }
   // trackers.json (tickets.ts), on serve's machine. get and set answer a TrackersView: no secret leaves serve.
   // test: {user} the saved credentials sign in as.
   | { id: number; op: 'trackers.get' }
