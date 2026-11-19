@@ -19,7 +19,6 @@ import {
   classable,
   classNames,
   escapable,
-  needsHuman,
   refinable,
   refine,
   short,
@@ -44,6 +43,7 @@ import {
   type ProjectId,
   type Result,
   type Session,
+  needsHuman,
 } from '../protocol.ts'
 import { drawer, ticketCard } from './factory-card.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'

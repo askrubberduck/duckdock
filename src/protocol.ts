@@ -488,6 +488,8 @@ export interface Session {
   // A factory builder chat's open factory_ask (its item's FactoryItem.asking, while the item works), held in hostd's
   // factory: project and key answer it (factory.answer).
   asking?: NonNullable<FactoryItem['asking']> & { project: ProjectId; key: string }
+  // A factory builder chat whose item waits for the human (needsHuman): its chat and workspace ask as an approval does.
+  owes?: true
 }
 
 // startedAt/endedAt: hostd's clock (ms). The ended ones kept are the latest 20. tool: the call that started it
@@ -1417,6 +1419,18 @@ export interface FactoryItem {
   createdAt: number
   updatedAt: number
 }
+// Waits for the human (lane.ts needOf says what): its question to the human, a dispute, the builder's own ask, an
+// accept, a report, a park, a watch. hostd puts it on the builder chat (Session.owes); the Factory counts it.
+export const needsHuman = (
+  i: Pick<FactoryItem, 'state' | 'asking' | 'dispute' | 'ask' | 'acceptor' | 'report' | 'watch'>,
+) =>
+  (i.asking?.to === 'human' && !i.asking.product && !i.asking.answered)
+  || (!!i.dispute && !i.dispute.product)
+  || !!i.ask
+  || (i.state === 'delivered' && i.acceptor === 'human')
+  || i.report
+  || i.state === 'waiting-human'
+  || !!i.watch
 // A project's outcomes over the last days (factory.metrics), by run (each enqueue of a key is one). closed: runs that
 // reached their end then; held: kept of kept + escaped, its Wilson 95% interval (null with none); fpy: of the runs
 // merged then, those kept with no defect sent back, no wait for the human and one review round; limited: of

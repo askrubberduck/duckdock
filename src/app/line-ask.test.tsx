@@ -1,16 +1,15 @@
 /** @jsxImportSource react */
 // A factory builder's factory_ask in its chat (DD-54): the line question card (LineQuestion), the one Needs you shows
-// too, with an answer field while it asks the human; the chat's waiting mark from its Session.asking.
+// too, with an answer field while it asks the human; the chat's waiting mark from hostd's Session.owes (needsHuman).
 import { expect, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 import { act, createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
-import { chatMark } from '../client/store.ts'
 import { lineCall } from '../client/tools.ts'
 import { asProjectId } from '../ids.ts'
-import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
+import { type AgentEvent, needsHuman, type Session, type SessionEvent } from '../protocol.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { Chat } from './chat.tsx'
 import { all } from './factory-harness.tsx'
@@ -94,13 +93,14 @@ test('a question to a role: asked <role>, no field; its answer shows, marked unt
   expect(done.match(/untrusted text/g)?.length).toBe(2)
 })
 
-test('the waiting mark: a chat asking the human is input, till answered; one asking a role or the product is not', () => {
-  const s = (asking?: Session['asking']) => ({ id: 's', status: 'idle', workspace: { id: 'w' }, asking }) as Session
-  expect(chatMark('h', s(open()))).toBe('input')
-  expect(chatMark('h', s(open('human', { answered: true })))).toBeUndefined()
-  expect(chatMark('h', s(open('architect')))).toBeUndefined()
-  expect(chatMark('h', s(open('human', { product: true })))).toBeUndefined()
-  expect(chatMark('h', s())).toBeUndefined()
+test('the waiting mark: an item asking the human owes the human (Session.owes), till answered; asking a role or the product does not', () => {
+  const owes = (asking: NonNullable<Session['asking']> | null) =>
+    needsHuman({ state: 'working', asking, dispute: null, ask: null, acceptor: 'human', report: false, watch: null })
+  expect(owes(open())).toBe(true)
+  expect(owes(open('human', { answered: true }))).toBe(false)
+  expect(owes(open('architect'))).toBe(false)
+  expect(owes(open('human', { product: true }))).toBe(false)
+  expect(owes(null)).toBe(false)
 })
 
 test('the answer field sends its text, trimmed; empty, it sends nothing', async () => {

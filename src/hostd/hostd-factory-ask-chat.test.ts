@@ -33,8 +33,9 @@ const ARCHITECT = { architect: { agent: 'claude', brief: 'You own the module bou
 
 test('to the human: the chat carries the question; answered, it says so till the builder gets it, then it is gone', async () => {
   const { c, p, a, chat, cleared, item, sent, ask } = await asking()
-  expect((await chat()).asking).toBeUndefined()
+  expect([(await chat()).asking, (await chat()).owes]).toEqual([undefined, undefined])
   await ask('human', 'Keep the v1 columns?')
+  expect((await chat()).owes).toBe(true) // its item waits for the human: the chat's mark is "!"
   expect((await chat()).asking).toMatchObject({
     project: p.id,
     key: 'ENG-1',
@@ -46,6 +47,7 @@ test('to the human: the chat carries the question; answered, it says so till the
   await c.call('factory.answer', { project: p.id, key: 'ENG-1', text: 'Keep them.' }) // its turn still runs: not sent yet
   await until(async () => ((await chat()).asking?.answered ? true : null), 10_000, 'answered on the chat')
   expect((await item('ENG-1')).asking).toMatchObject({ answered: true })
+  expect((await chat()).owes).toBeUndefined() // answered: the human owes nothing
   a.emits[0]!({ type: 'turn_complete' })
   expect(lineReplyOf(await sent(1))).toEqual({ by: 'human', text: 'Keep them.' })
   await cleared()

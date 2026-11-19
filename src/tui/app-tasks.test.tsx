@@ -31,8 +31,7 @@ Object.assign(process.env, {
   PATH: `${bin}:${process.env.PATH}`,
   FAKE_CLAUDE_TURN: 'claude-tasks.jsonl',
 })
-const [{ SPIN }, { createClient }, { startServer }, { ownHome, stopHostd }] = await Promise.all([
-  import('./keys.ts'),
+const [{ createClient }, { startServer }, { ownHome, stopHostd }] = await Promise.all([
   import('../client/conn.ts'),
   import('../hostd/server.ts'),
   import('../test-hostd.ts'),
@@ -71,11 +70,11 @@ beforeAll(async () => {
 
 const mount = () => appHarness({ client })
 
-// The turn ended with the dev server running: the tab still spins (not a bare idle tab), the status line counts it.
-// The hint no longer offers esc interrupt: the chat is idle, so the spin is the bg mark, not working.
+// The turn ended with the dev server running: the tab shows the still bg mark ⧗ (not a bare idle tab, not the working
+// spinner), the status line counts it. The hint no longer offers esc interrupt: the chat is idle.
 test("a claude background task marks its chat's tab once the turn ended", async () => {
   const h = await mount()
-  const tab = new RegExp(` 1 [${SPIN}] start the dev server`)
+  const tab = / 1 ⧗ start the dev server/
   await h.until(
     "the background task's mark on the tab",
     (x) => x.includes('turn 1 done') && !x.includes('esc interrupt') && x.includes('⧗ 1 bg') && tab.test(x),

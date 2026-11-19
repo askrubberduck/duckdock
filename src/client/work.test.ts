@@ -95,8 +95,12 @@ test('columns: backlog, in progress, needs you (asking, failed, or done with cha
     wMerged = ws('f', duck, 'eng-7-x', { archivedAt: 1 }),
     wIdle = ws('g', duck, 'eng-8-x', { diff: { added: 3, removed: 1, ahead: 0 } }),
     wBuild = ws('h', duck, 'eng-10-x')
-  // a factory builder's turn asking the human (factory_ask) waits for you as an approval does (store.ts waits)
-  const build = { ...chat('h', wBuild, 'working'), asking: { to: 'human', project: 'p1', key: 'ENG-10' } } as Session
+  // a factory builder's turn asking the human (factory_ask) waits for you as an approval does (hostd's Session.owes, store.ts waits)
+  const build = {
+    ...chat('h', wBuild, 'working'),
+    asking: { to: 'human', project: 'p1', key: 'ENG-10' },
+    owes: true,
+  } as Session
   const hosts = [
     host(
       'local',

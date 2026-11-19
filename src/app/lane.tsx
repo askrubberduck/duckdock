@@ -8,7 +8,6 @@ import { type ReactNode, useState } from 'react'
 import {
   alreadyOk,
   classTip,
-  needsHuman,
   type Pip,
   PIP_ROLE,
   reviewLine,
@@ -33,7 +32,7 @@ import {
   usePolled,
 } from '../client/ticket-lane.ts'
 import { t } from '../i18n/index.ts'
-import type { FactoryItem, FactoryReview, Session, SessionEvent } from '../protocol.ts'
+import { type FactoryItem, type FactoryReview, needsHuman, type Session, type SessionEvent } from '../protocol.ts'
 import { keyOf, type Ticket } from '../tickets-shared.ts'
 import { AskCard, Dispute, DocCard, LineQuestion, Verdict } from './chat-cards.tsx'
 import { ItemVerdict } from './factory-parts.tsx'

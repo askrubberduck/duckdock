@@ -13,11 +13,11 @@ import {
 // (VAPID, its key pair the duckdock secret VAPID_SECRET: hostd's secrets.json on the panel's machine, moved with it).
 import { mkdirSync } from 'node:fs'
 
-import { needsHuman } from '../client/lane.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { duckdockHome } from '../hostd/db.ts'
 import { secretStore } from '../hostd/settings.ts'
 import { langOf, tn } from '../i18n/index.ts'
+import { needsHuman } from '../protocol.ts'
 import type { Result } from '../protocol.ts'
 import type { PushSub } from './devices.ts'
 
