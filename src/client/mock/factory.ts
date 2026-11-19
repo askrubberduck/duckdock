@@ -1280,6 +1280,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
         updatedAt: Date.now(),
       })
       s.asking = { ...asking, project: s.workspace.projectId, key: fItems.at(-1)!.key }
+      s.owes = true
     },
     answered: (session: string, ask: string) => {
       for (const i of fItems) if (i.session === session && i.ask?.id === ask) i.ask = null

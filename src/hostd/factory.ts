@@ -22,6 +22,7 @@ import {
   because,
   canMove,
   ENDS,
+  needsHuman,
   TREE_HELD,
   factoryOf,
   FACTORY_DEFAULTS as DEFAULTS,
@@ -68,6 +69,7 @@ import {
   askOf,
   createFactoryStore,
   said,
+  toItem,
   viewStates,
   type DecisionRow,
   type By,
@@ -304,13 +306,14 @@ export function createFactory(
     )
     store.setViews(r.project, r.key, vs)
   }
+  const CHAT_COLS = ['state', 'asking', 'answer', 'session', 'dispute', 'ask', 'acceptor', 'report', 'watch']
   const set = (r: ItemRow, f: Record<string, SQLQueryBindings>) => {
     store.setItem(r, f)
     const was = r.session
     Object.assign(r, f)
-    // its builder chat's row carries the open question (sessions.onAsking): sent again, after the caller's transaction;
-    // a chat it leaves too, its question gone from it
-    if ('asking' in f || 'answer' in f || 'session' in f)
+    // its builder chat's row carries the open question and whether the item waits for the human (sessions.onItem):
+    // sent again, after the caller's transaction; a chat it leaves too, both gone from it
+    if (CHAT_COLS.some((c) => c in f))
       queueMicrotask(() => new Set([was, r.session]).forEach((id) => id && sessions.touch(id)))
   }
   const move = (
@@ -494,17 +497,25 @@ export function createFactory(
   life.every(limits.factoryTickMs, cx.tick, { unref: true })
   life.after(0, cx.tick)
 
-  sessions.onAsking((id) => {
+  // A builder chat: its working item's open question, and whether any item it builds waits for the human (a park, a
+  // dispute, an accept… in any state: needsHuman; an answered question no more).
+  sessions.onItem((id) => {
     const r = cx.bySession(id),
-      q = askingOf(r?.asking)
-    return q
-      ? {
+      q = askingOf(r?.asking),
+      owes = store
+        .ofChat(id)
+        .some((x) => needsHuman({ ...toItem(x), asking: x.answer == null ? askingOf(x.asking) : null }))
+    return {
+      ...(q && {
+        asking: {
           ...askShown(q, settings.redactStored),
           project: r!.project,
           key: r!.key,
           ...(r!.answer != null && { answered: true }),
-        }
-      : undefined
+        },
+      }),
+      ...(owes && { owes: true as const }),
+    }
   })
   return {
     ...line,

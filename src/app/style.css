@@ -313,6 +313,12 @@ input.rename {
   height: 10px;
   color: var(--ok);
 }
+/* background tasks after the turn: still, not the working spinner */
+.glyph .bg-mark {
+  color: var(--ok);
+  font-size: 11px;
+  line-height: 1;
+}
 .proj-name .badge {
   margin-left: var(--sp-1);
 }

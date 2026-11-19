@@ -13,6 +13,7 @@ import {
   type FactoryLog,
   type FactoryState,
   type FactoryWhy,
+  needsHuman,
 } from '../protocol.ts'
 import { fmtText } from './fmt.ts'
 import { decision, factoryItem, item as pageItem, log, logRow, tk, unsureClass, view } from './lane-fixture.ts'
@@ -36,7 +37,6 @@ import {
   MERGE_FACTS,
   needKind,
   needOf,
-  needsHuman,
   nowOf,
   openBlockers,
   pagePips,

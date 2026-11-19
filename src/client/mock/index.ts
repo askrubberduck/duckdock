@@ -14,7 +14,7 @@ import type {
   SessionEvent,
   Workspace,
 } from '../../protocol.ts'
-import { HostError, ONCE, ONCE_MS } from '../../protocol.ts'
+import { HostError, needsHuman, ONCE, ONCE_MS } from '../../protocol.ts'
 import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
@@ -159,8 +159,19 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
       // As hostd: factory {project} once a factory.* call changed the line (a read changes nothing: no read loop).
       const project = (params as { project?: ProjectId }).project
       if (method.startsWith('factory.') && project) {
-        const m = JSON.stringify(handlers['factory.list'](host, {}))
-        if (facMarks.get(host) !== m) (facMarks.set(host, m), cx.emit({ type: 'factory', host, project }))
+        const l = handlers['factory.list'](host, {}),
+          m = JSON.stringify(l)
+        if (facMarks.get(host) !== m) {
+          facMarks.set(host, m)
+          cx.emit({ type: 'factory', host, project })
+          // As hostd's Session.owes: a builder chat whose item waits for the human.
+          const ss = H(host).sessions
+          for (const i of l.items) {
+            const s = ss.find((x) => x.id === i.session)
+            if (s) needsHuman(i) ? (s.owes = true) : delete s.owes
+          }
+          cx.emit({ type: 'hosts' })
+        }
       }
       return r
     },

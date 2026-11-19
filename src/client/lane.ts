@@ -27,6 +27,7 @@ import {
   isKind,
   HELD,
   landed,
+  needsHuman,
   OFF_LINE,
   type ProjectId,
   type PullRequest,
@@ -104,8 +105,6 @@ export const titleOf = (i: FactoryItem) => {
   return l.startsWith(`${i.key}: `) ? l.slice(i.key.length + 2) : l
 }
 
-// Waits for the human: what needOf says it owes (an answered question no more), a To PR under way or not.
-export const needsHuman = (i: FactoryItem) => !!needOf({ ...i, busy: undefined })
 // Waits at the gate for the human's go: proposed, ready (not its author's to fix), and no product or watch deciding it.
 // Decide's answers alone, sure or not, leave the go to the human; a product decision pending the human counts as
 // itself (factoryCounts' pending decisions).

@@ -155,7 +155,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const lives = new Map<SessionId, Live>()
   const images = createImages(home)
   const attachments = createFiles(home)
-  let askingOf: (id: SessionId) => Session['asking'] = () => undefined // the factory's (onAsking): a builder chat's open factory_ask
+  // the factory's (onItem): a builder chat's open factory_ask, and whether its item waits for the human
+  let itemOf: (id: SessionId) => Pick<Session, 'asking' | 'owes'> = () => ({})
   // The background work an agent has: what dies with it. Its own count, where it gives one, covers kinds without
   // task events.
   const bgCount = (l?: Live) =>
@@ -164,7 +165,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const l = lives.get(s.id),
       ts = l?.tasks,
       bg = bgCount(l),
-      asking = askingOf(s.id),
       open = [...(l?.asks.values() ?? [])].map((a) => a.ev).reverse()
     // Again with today's secrets, as session.events gives them.
     const approval = open.find((e) => e.type === 'approval_request'),
@@ -173,7 +173,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...s,
       ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }),
       ...(bg && { bg }),
-      ...(asking && { asking }),
+      ...itemOf(s.id),
       ...(approval && { approval: settings.redactStored(approval, l?.secrets) }),
       ...(question && { question: settings.redactStored(question, l?.secrets) }),
     }
@@ -1064,7 +1064,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     list: () => db.list().map(withTasks),
     // The live chat's account, as its adapter's start resolves it; none before its first start.
     account: (id: SessionId) => lives.get(id)?.account,
-    onAsking: (f: typeof askingOf) => void (askingOf = f),
+    onItem: (f: typeof itemOf) => void (itemOf = f),
     touch: (id: SessionId) => void (db.has(id) && broadcast('session', must(id))), // its row again: its asking changed
     // Chats a hostd replace would cut short: a turn under way, or background work.
     busy: () => db.list().filter((s) => midTurn(s.status) || bgCount(lives.get(s.id))).length,

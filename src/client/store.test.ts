@@ -106,20 +106,22 @@ test('chat marks: input over working over error over bg over unread; aggregates 
   expect(marksOf('nohost', ss)).toEqual({ mark: 'input', unread: 0, waiting: 2 })
 })
 
-// One rule for "waiting for you": an approval of the chat's own, or a factory builder's open question to the human;
-// bg: hostd's Session.bg, covering background work without task events.
-test('waits: an approval or a builder asking the human; chatMark and waitingAfter follow it; bg from Session.bg', () => {
-  const asking = { to: 'human', project: 'p', key: 'K-1' } as Session['asking']
+// One rule for "waiting for you": an approval of the chat's own, or hostd's Session.owes (its factory item waits for
+// the human: a question to the human, a park, a dispute…); bg: hostd's Session.bg, covering background work without
+// task events. A wait outranks bg: an idle builder whose item is parked shows "!", not a background mark (DD-73's).
+test('waits: an approval or the item owing the human; chatMark and waitingAfter follow it; bg from Session.bg', () => {
   const ss = [
     { id: 'w0', status: 'needs-approval' },
-    { id: 'w1', status: 'working', asking },
-    { id: 'w2', status: 'working', asking: { ...asking!, answered: true } },
+    { id: 'w1', status: 'working', owes: true },
+    { id: 'w2', status: 'working' },
     { id: 'w3', status: 'idle', bg: 1 },
     { id: 'w4', status: 'idle' },
+    { id: 'w5', status: 'idle', bg: 1, owes: true },
   ].map((s) => ({ ...s, workspace: { id: 'w' } }) as Session)
-  expect(ss.map(waits)).toEqual([true, true, false, false, false])
-  expect(ss.map((s) => chatMark('wh', s))).toEqual(['input', 'input', 'working', 'bg', undefined])
-  state.hosts = [{ name: 'wh', connected: true, projects: [], workspaces: [], sessions: ss }]
+  expect(ss.map(waits)).toEqual([true, true, false, false, false, true])
+  expect(ss.map((s) => chatMark('wh', s))).toEqual(['input', 'input', 'working', 'bg', undefined, 'input'])
+  expect(marksOf('wh', ss.slice(3))).toMatchObject({ mark: 'input', waiting: 1 })
+  state.hosts = [{ name: 'wh', connected: true, projects: [], workspaces: [], sessions: ss.slice(0, 5) }]
   expect(waitingAfter('wh/w0').map((r) => r.session.id)).toEqual([asSessionId('w1'), asSessionId('w0')])
   state.hosts = []
 })

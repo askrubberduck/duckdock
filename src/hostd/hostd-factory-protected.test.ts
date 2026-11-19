@@ -4,7 +4,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { AdapterFactory } from '../protocol.ts'
+import type { AdapterFactory, Session } from '../protocol.ts'
 import { git } from './git.ts'
 import { cleanup, commit, fakeGh, ids, line, until, type Reviewer, seats } from './hostd-harness.ts'
 type Client = Awaited<ReturnType<typeof line>>['c']
@@ -48,6 +48,9 @@ test('not reviewed: a commit under .github/ waits for the human at its claim, no
   expect([it.class, it.classBy]).toEqual(['deep', 'protected']) // raised before any reviewer
   await Bun.sleep(300)
   expect([it.reviewer, a.revs.length, prs()]).toEqual([null, 0, []])
+  // its idle builder chat waits for the human too (Session.owes): its sidebar mark is "!", not idle or background
+  const chat = (await c.call<Session[]>('session.list')).find((s) => s.id === it.session)!
+  expect([chat.status, chat.owes]).toEqual(['idle', true])
 })
 
 test('reviewed: a protected change gets its reviewer; the pass waits for the human, whose PR carries the table and merges past M1', async () => {
