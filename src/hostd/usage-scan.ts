@@ -365,11 +365,13 @@ export function openVendor(path: string) {
     : new Database(`file:${path.split('/').map(encodeURIComponent).join('/')}?immutable=1`, { readonly: true })
 }
 
-// Yields to the event loop once 10 ms went by since the last yield: a scan must not hold hostd's for long.
+// A test sets ms to 0: every pace() yields, so the work between yields is the code's, not the clock's.
+export const pacing = { ms: 10 }
+// Yields to the event loop once pacing.ms went by since the last yield: a scan must not hold hostd's for long.
 function pacer() {
   let at = performance.now()
   return async () => {
-    if (performance.now() - at < 10) return
+    if (performance.now() - at < pacing.ms) return
     await Bun.sleep(0)
     at = performance.now()
   }
@@ -389,8 +391,9 @@ function opened(path: string, cur: Cursor | null) {
   const kept = !!cur && st.size >= cur.offset && headOf(fd, cur.offset) === cur.head
   return { path, cur, fd, size: st.size, mtime: st.mtimeMs, kept, from: kept ? cur!.offset : 0 }
 }
-const CHUNK = 1 << 20,
-  LONG = 1 << 16
+export const CHUNK = 1 << 20, // a read's most bytes
+  STEP = 1 << 14 // prune's bytes between two pace() calls
+const LONG = 1 << 16
 // A line longer than a chunk, pruned before JSON.parse, which would hold the event loop on it: a string past 64 KB
 // becomes "", and so does an array or object past 64 KB inside a content block's field (depth 5: line, message,
 // content, block, field), e.g. a tool call's input. The parsers read only short fields above that (types, ids,
@@ -406,7 +409,7 @@ async function prune(b: Buffer, pace: () => Promise<void>) {
     str = -1, // the open string's quote; -1: outside a string
     esc = false // the byte before, in a string, was an escaping backslash
   for (let i = 0; i < b.length; i++) {
-    if ((i & 0x3fff) === 0) await pace()
+    if ((i & (STEP - 1)) === 0) await pace()
     const c = b[i]
     if (str >= 0) {
       if (esc) esc = false

@@ -1,5 +1,6 @@
 import { Database } from 'bun:sqlite'
-import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test'
+import * as fs from 'node:fs'
 import { appendFileSync, mkdirSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -21,7 +22,7 @@ import {
   withClaudeDir,
 } from './hostd-harness.ts'
 import { agyDb, gen, ocBill, ocUser, opencodeDb, withVendorData } from './usage-fixtures.ts'
-import { createScanner, parseClaude, parseCodex } from './usage-scan.ts'
+import { CHUNK, createScanner, pacing, parseClaude, parseCodex, STEP } from './usage-scan.ts'
 
 afterEach(cleanup)
 // A key in hostd's env: the scanner's claude account resolves without running `claude`.
@@ -325,7 +326,7 @@ test('a grown transcript is read from its offset on; a truncated or replaced one
   s.close()
 })
 
-test("a scan of a 100 MB transcript never holds hostd's event loop 50 ms", async () => {
+test('a scan of a 100 MB transcript yields after every chunk it reads and every STEP bytes it prunes', async () => {
   const home = await temp(),
     f = join(home, 'claude/p/S.jsonl')
   mkdirSync(join(f, '..'), { recursive: true })
@@ -363,19 +364,29 @@ test("a scan of a 100 MB transcript never holds hostd's event loop 50 ms", async
   ls.length = 0
   expect(statSync(f).size).toBeGreaterThan(1e8)
   const s = scanner(home)
-  Bun.gc(true) // the fixture's own garbage: not the scan's pause
-  // The longest wait of a 1 ms timer over a whole scan and a scan of an append.
-  let max = 0,
-    last = performance.now()
-  const tick = setInterval(() => {
-    const now = performance.now()
-    max = Math.max(max, now - last)
-    last = now
-  }, 1)
-  await s.scan()
-  appendFileSync(f, prompt(5e5) + '\n' + reply(5e5 + 1, 'z', 7) + '\n')
-  await s.scan()
-  clearInterval(tick)
+  // Every pace() yields; counted: the yields, and the bytes read between two of them. No clock: the code's own work.
+  let yields = 0,
+    read = 0,
+    most = 0
+  const realRead = fs.readSync,
+    realSleep = Bun.sleep
+  const spies = [
+    spyOn(Bun, 'sleep').mockImplementation((ms) => (yields++, (read = 0), realSleep(ms))),
+    spyOn(fs, 'readSync').mockImplementation(((...a: Parameters<typeof realRead>) => {
+      const n = realRead(...a)
+      most = Math.max(most, (read += n))
+      return n
+    }) as typeof realRead),
+  ]
+  pacing.ms = 0
+  try {
+    await s.scan()
+    appendFileSync(f, prompt(5e5) + '\n' + reply(5e5 + 1, 'z', 7) + '\n')
+    await s.scan()
+  } finally {
+    pacing.ms = 10
+    for (const x of spies) x.mockRestore()
+  }
   const rows = s.rows() as { turn: number; tokens_out: number }[]
   expect(rows.length).toBe(105)
   expect(rows.filter((r) => r.turn <= -101).map((r) => [r.turn, r.tokens_out])).toEqual([
@@ -385,7 +396,10 @@ test("a scan of a 100 MB transcript never holds hostd's event loop 50 ms", async
     [-102, 3],
     [-101, 3],
   ])
-  expect(max).toBeLessThan(50)
+  // At most two chunks read between yields (a chunk of no newline, then the next, looking for its line's end), and a
+  // yield every STEP bytes on average: prune walks the long lines' 99 MB without a read, a yield each STEP of them.
+  expect(most).toBeLessThanOrEqual(2 * CHUNK)
+  expect(yields).toBeGreaterThanOrEqual(statSync(f).size / STEP)
   s.close()
 }, 60_000)
 
