@@ -126,6 +126,19 @@ test('background tasks that end with no turn after them: judged once the grace i
   }
 })
 
+test('a hostd stopped within the grace: its timer reads no closed database', async () => {
+  const grace = limits.factoryBgGraceMs
+  limits.factoryBgGraceMs = 300
+  try {
+    const { emit } = await bgTurn('ENG-34')
+    emit({ type: 'background', live: 0 })
+    await cleanup()
+    await Bun.sleep(600) // past the grace: a throw there fails this test
+  } finally {
+    limits.factoryBgGraceMs = grace
+  }
+})
+
 test('limit: turns in a row without a file change', async () => {
   const { c, p, reach } = await line('noop', { retries: 9, stallTurns: 2 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
