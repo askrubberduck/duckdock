@@ -1192,7 +1192,7 @@ const FACTORY_MOVES: Record<FactoryState, readonly FactoryState[]> = {
   delivered: ['accepted', 'working', 'waiting-human'],
   accepted: ['escaped'], // a role's acceptance, in its held window
   'waiting-human': ['queued', 'dropped', 'pr', 'already', 'working', 'merged'], // pr: the human's, over the reviewer (factory.resolve); already: the human's accept of a done-already claim; working: the human's rework of a failed review
-  pr: ['merged', 'closed', 'dropped', 'reviewing'], // reviewing: its PR's head moved past the reviewed commit (rereview)
+  pr: ['merged', 'closed', 'dropped', 'reviewing', 'working'], // reviewing: its PR's head moved past the reviewed commit (rereview); working: its PR conflicts with the base, the builder's to merge
   merged: ['kept', 'escaped'],
   kept: [],
   escaped: [],
@@ -1794,6 +1794,7 @@ export const FACTORY_WHY = {
   M2: ['head', 'sha'],
   M3none: ['sha'],
   M3: ['sha', 'failing', 'pending'],
+  M3test: ['sha', 'how'],
   M4: ['n'],
   M4changes: ['sha'],
   M4unread: ['text'],
@@ -1805,6 +1806,9 @@ export const FACTORY_WHY = {
   M8: [],
   M9: ['state'],
   mergeQueue: ['key'],
+  conflict: ['base'],
+  updating: ['base'],
+  carried: ['sha'],
   ghWait: ['text'],
   ghFailed: ['text'],
   R2: ['list', 'key'],
@@ -1913,6 +1917,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
     waitsFor(
       `M3 (CI: ${[a.failing && `${a.failing} failing`, a.pending && `${a.pending} pending`].filter(Boolean).join(', ')} on ${a.sha})`,
     ),
+  M3test: (a) => waitsFor(`M3 (the test on the base failed at ${a.sha}: ${a.how})`),
   M4: (a) => waitsFor(`M4 (${a.n} unresolved review thread${a.n === 1 ? '' : 's'})`),
   M4changes: (a) => waitsFor(`M4 (changes requested on ${a.sha})`),
   M4unread: (a) => waitsFor(`M4 (review unreadable: ${a.text})`),
@@ -1927,6 +1932,9 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   M8: () => waitsFor('M8 (the ticket is canceled)'),
   M9: (a) => waitsFor(`M9 (GitHub: ${a.state})`),
   mergeQueue: (a) => waitsFor(`${a.key} (merge queue)`),
+  conflict: (a) => `the PR conflicts with ${a.base}: the builder merges it`,
+  updating: (a) => waitsFor(`the PR's update from ${a.base}`),
+  carried: (a) => `updated from the base, same patch: the review holds at ${a.sha}`,
   ghWait: (a) => `waits: ${a.text}`,
   ghFailed: (a) => `failed: ${a.text}`,
   R2: (a) => waitsFor(`R2 (${a.list}: settle it)`),

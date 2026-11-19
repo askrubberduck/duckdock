@@ -1405,6 +1405,13 @@ export function createFactoryStore(raw: Database) {
           WHERE project = ? AND key = ? AND run = ? AND pass = 0
         `)
         .all(r.project, r.key, r.run),
+    // The run's verdicts of this round at from, moved to to: a base update that left its patch as it was.
+    carryVerdicts: (r: Run & Pick<ItemRow, 'round'>, from: string, to: string) =>
+      raw
+        .query(
+          'UPDATE factory_verdicts SET sha = ? WHERE project = ? AND key = ? AND run = ? AND round = ? AND sha = ?',
+        )
+        .run(to, r.project, r.key, r.run, r.round, from),
     putVerdict: (
       r: Pick<ItemRow, 'project' | 'key' | 'run' | 'round' | 'seat' | 'sha'>,
       pass: number,

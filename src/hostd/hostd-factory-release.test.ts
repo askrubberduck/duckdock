@@ -12,10 +12,30 @@ afterEach(cleanup)
 
 const { landedIs, prIs } = fakeGh()
 
+// The line with release's test as the project's run script "t", after a setup that marks the candidate's worktree.
+async function tested(mode: 'commit' | 'hang', release: { test?: string; recipe?: string; signoff?: boolean }) {
+  const l = await line(mode, { release: { ...release, ...(release.test !== undefined && { test: ['t'] }) } })
+  if (release.test !== undefined)
+    await l.c.call('settings.setLocal', {
+      project: l.p.id,
+      patch: {
+        scripts: {
+          setup: 'touch .set-up',
+          run: { t: { command: `test -e .set-up && rm .set-up && { ${release.test}; }` } },
+        },
+      },
+    })
+  return l
+}
+
 // v0.1.0 on origin's main, then ENG-1 merged as a real commit on it (its landed SHA), held. release: the rule; byHand:
 // that commit tagged v0.1.1 before the merge is seen (released by hand).
-async function landed(release: object, byHand = false, before?: (src: string) => Promise<unknown>) {
-  const l = await line('commit', { release })
+async function landed(
+  release: { test?: string; recipe?: string; signoff?: boolean },
+  byHand = false,
+  before?: (src: string) => Promise<unknown>,
+) {
+  const l = await tested('commit', release)
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' }) // the line comments on tickets of a trusted project
   const push = async (msg: string) => {
     await commit(l.src, msg, '--allow-empty')
@@ -40,7 +60,7 @@ async function landed(release: object, byHand = false, before?: (src: string) =>
 }
 
 test('a run whose work landed outside the line, from working: its merge joins the release candidate', async () => {
-  const l = await line('hang', { release: { test: 'true' } })
+  const l = await tested('hang', { test: 'true' })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
   await l.reach('ENG-1', 'working')
@@ -76,7 +96,7 @@ test("all facts met: the recipe runs once in the candidate's own worktree, and i
 
 test('no recipe: ready on the ticket once the facts hold; a failing test (R4) and a dirtying one (R3) hold it', async () => {
   const one = await landed({ test: 'false' })
-  await one.shows(`waits for R4 (test failed on ${await one.head()}: exit 1)`)
+  await one.shows(`waits for R4 (test failed on ${await one.head()}: t: exit 1)`)
   await cleanup()
   const two = await landed({ test: 'touch dirt' })
   await two.shows(`waits for R3 (the test left the candidate's tree at ${await two.head()} dirty)`)
@@ -226,7 +246,7 @@ test('an origin off the approved one: no cut (said as its wait) till the human c
 }, 40_000)
 
 test('a PR merged outside the line on an unapproved origin lands nothing till the human confirms it', async () => {
-  const l = await line('hang', { release: { test: 'true' } })
+  const l = await tested('hang', { test: 'true' })
   await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
   await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-1' })
   await l.reach('ENG-1', 'working')

@@ -163,14 +163,19 @@ const factoryKindSettings = table({
 // missing on its ticket's status ("Merge: waits for M3 (...)"); then gh pr ready and gh pr merge --squash
 // --match-head-commit <sha> (--admin with admin). signoff: "protected" (default; the human's accept only where a
 // protected path changed, M5), "always" (the human's accept on every one, M6: factory.accept accept on the pr item).
-// The human's accept is on a sha: a resolve to pr records it on that one. Unset: nothing merges by itself.
+// The human's accept is on a sha: a resolve to pr records it on that one. Unset: nothing merges by itself. A started
+// item's open blockers hold its merge. serial: a code item starts only while its project has no PR open. test: run on
+// the head's PR head once it is on the base's head, after its setup, in a checkout of its own (M3).
 // release: hostd cuts a release of the project by itself once its facts hold (R1–R5, factory.ts cut), checked each PR poll,
-// on the candidate (origin's default branch head) in a worktree of its own: test there (once a candidate), then recipe
+// on the candidate (origin's default branch head) in a worktree of its own: test there (its scripts after the setup, once a
+// candidate), then recipe
 // (a shell command, once a candidate); the version tag that contains the candidate goes to each included ticket.
 // No recipe: the facts and "ready" alone. signoff: the human's factory.release_signoff on the candidate's sha too.
 // Each included ticket's status says "Release: waits for R<n> (...)". Unset: nothing releases by itself.
-const factoryMerge = table({ signoff: oneOf(['protected', 'always']), admin: bool })
-const factoryRelease = table({ test: str, recipe: str, signoff: bool })
+// A factory run of the project's own scripts: names of [scripts.run.*], run in order (scripts.ts runNamed).
+const scriptNames = z.array(str, { error: 'a list of [scripts.run] names' })
+const factoryMerge = table({ signoff: oneOf(['protected', 'always']), admin: bool, serial: bool, test: scriptNames })
+const factoryRelease = table({ test: scriptNames, recipe: str, signoff: bool })
 // [[factory.writes]]: the owner's rule for a line chat's write to pass without the gate. ops: which (move never: a
 // move, a close, is always the human's); parts: an edit's, all of its changed parts among them (unset: any); on: own
 // (the item's ticket and its subtasks; a create's tickets under it), any. The first that matches decides; none: the gate.
@@ -196,7 +201,7 @@ const acceptor = rule<FactoryAcceptor>(
 // Each of its class's reviewers in turn is a chat in its worktree, a pool entry of the builder's other family first;
 // one out (DD-103) gives its seat to the next entry, none left: the item waits in reviewing. A project's pool replaces
 // the host's whole. Default FACTORY_DEFAULTS'.
-// check: a shell command (the project's shell, its scripts' env) run in the worktree as a code item enters reviewing;
+// check: [scripts.run] names (scriptNames), run in the worktree in order as a code item enters reviewing;
 // non-zero or past limits.factoryCheckMs: back to the builder with its output's tail (an attempt, as no commits);
 // zero: the reviewer starts with that tail in its prompt. Unset: the reviewer runs the tests itself.
 // protected: globs over the repo's paths; a claimed code item whose branch (git diff --name-only <merge-base>..HEAD) touches
@@ -270,7 +275,7 @@ const factorySettings = table({
   stallTurns: count,
   builder: agentConfig.optional(),
   tracker: bool,
-  check: str,
+  check: scriptNames,
   reviewers: table({
     pool: z.array(agentConfig.extend({ off: bool.optional() }), { error: 'a list of { agent, model, effort, off }' }),
   }),

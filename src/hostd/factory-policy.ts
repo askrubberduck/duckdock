@@ -469,7 +469,7 @@ export const releaseNext = (
   cand: string,
 ): { wait: FactoryWhy } | { act: 'test' | 'recipe' } => {
   const at = cand.slice(0, 12)
-  if (!rel.test) return { wait: because('R4none', {}) }
+  if (!rel.test?.length) return { wait: because('R4none', {}) }
   const tested = sw.tested?.sha === cand ? sw.tested : null
   if (!tested) return { act: 'test' }
   if (tested.why) return { wait: tested.why }
@@ -613,6 +613,41 @@ export const blockerWhy = (
   if (!landed(b.state, isDoc(b))) return { wait: b.state }
   return isDoc(b) ? null : 'landed'
 }
+
+// A pr item's blockers (keys: its run's and its ticket's now; rows: the line's item of each; links: its ticket's
+// blocked-by) that hold its merge: each "key (what it waits for)"; a code blocker holds it till merged, one off the
+// line till its ticket is done. [] : none holds it.
+export const mergeBlockers = (
+  keys: string[],
+  rows: Map<string, Pick<ItemRow, 'state' | 'done'> | null | undefined>,
+  links: Pick<Ticket, 'key' | 'category' | 'state'>[],
+) =>
+  keys.flatMap((k) => {
+    const l = links.find((x) => x.key.toUpperCase() === k)
+    const w = blockerWhy(k, rows.get(k), l ? (blockerCleared(l) ? null : l.state || l.category) : null)
+    return w && typeof w === 'object' ? [`${k} (${'wait' in w ? w.wait : w.dead.code})`] : []
+  })
+// A merge wait that no poll ends by itself: red CI, the human's (M4–M8) or a blocker's. Its PR yields the head.
+const STUCK = new Set([
+  'M3test',
+  'M4',
+  'M4changes',
+  'M4unread',
+  'M5',
+  'M5unlisted',
+  'M6',
+  'M7',
+  'M7changed',
+  'M8',
+  'blockers',
+])
+const stuck = (w: FactoryWhy | null) => !!w && (STUCK.has(w.code) || (w.code === 'M3' && Number(w.args.failing) > 0))
+// The head of a project's merge queue (keys, in mergeQueueOf's order; waitOf: each one's wait at the last poll): the
+// first not stuck; all stuck, the first.
+export const mergeHead = (keys: readonly string[], waitOf: (key: string) => FactoryWhy | null) =>
+  keys.find((k) => !stuck(waitOf(k))) ?? keys[0]
+// [factory.merge] serial: a code item starts only while its project has no item in pr (inPr: its count).
+export const serialHolds = (serial: boolean | undefined, doc: boolean, inPr: number) => !!serial && !doc && inPr > 0
 
 // role:<name> or role+report:<name>: the role; else (the human) null.
 export const roleAcceptor = (a: string | null | undefined) => {

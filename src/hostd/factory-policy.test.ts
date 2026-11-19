@@ -64,6 +64,9 @@ import {
   zoneOf,
   type FactoryConfig,
   type Kinds,
+  mergeBlockers,
+  mergeHead,
+  serialHolds,
 } from './factory-policy.ts'
 import type { Out, WatchEvalRow } from './factory-store.ts'
 
@@ -554,7 +557,7 @@ describe('held window', () => {
 
 describe('release', () => {
   const cand = SHA,
-    rel = { test: 'bun test', signoff: true, recipe: 'release.sh' }
+    rel = { test: ['test'], signoff: true, recipe: 'release.sh' }
   test('R2, then a recorded cut', () => {
     const cut = { sha: cand, out: because('recipeRunning', { sha: 'x' }) }
     expect(said(releaseHeldOf({}, cand, ['ENG-1', 'ENG-2']))).toBe(
@@ -1027,4 +1030,36 @@ test('stillProbed: only the entry as it was probed', () => {
   expect(stillProbed(out({ until: 1 }), 1)).toBe(true)
   expect(stillProbed(null, 1)).toBe(false) // resumed meanwhile
   expect(stillProbed(out({ until: NOW + 5 * MIN }), 1)).toBe(false) // out again meanwhile
+})
+
+test('mergeBlockers: an open blocker on the line or in the tracker holds the merge; a merged or done one does not', () => {
+  const rows = new Map([
+    ['A-1', { state: 'pr' as const, done: 'commits' }],
+    ['A-2', { state: 'merged' as const, done: 'commits' }],
+  ])
+  const links = [
+    { key: 'B-1', category: 'todo' as const, state: 'Todo' },
+    { key: 'B-2', category: 'done' as const, state: 'Done' },
+  ]
+  expect(mergeBlockers(['A-1', 'A-2', 'B-1', 'B-2'], rows, links)).toEqual(['A-1 (pr)', 'B-1 (Todo)'])
+  expect(mergeBlockers([], rows, links)).toEqual([])
+})
+
+test('serialHolds: only a code item, only with serial on, only while a PR is open', () => {
+  expect(serialHolds(true, false, 1)).toBe(true)
+  expect(serialHolds(true, false, 0)).toBe(false)
+  expect(serialHolds(true, true, 1)).toBe(false)
+  expect(serialHolds(undefined, false, 1)).toBe(false)
+})
+
+test("mergeHead: the first PR not stuck on red CI, the human's or a blocker; all stuck, the first", () => {
+  const w: Record<string, FactoryWhy | null> = {
+    a: because('M6', { sha: 'x' }),
+    b: because('M3', { sha: 'x', failing: 1, pending: 0 }),
+    c: because('M3', { sha: 'x', failing: 0, pending: 2 }),
+    d: null,
+  }
+  expect(mergeHead(['a', 'b', 'c', 'd'], (k) => w[k]!)).toBe('c')
+  expect(mergeHead(['a', 'b', 'd'], (k) => w[k]!)).toBe('d')
+  expect(mergeHead(['a', 'b'], (k) => w[k]!)).toBe('a')
 })

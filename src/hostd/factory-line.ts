@@ -61,6 +61,7 @@ import {
   probed,
   stillProbed,
   isDoc,
+  serialHolds,
   type Act,
   type FactoryConfig,
 } from './factory-policy.ts'
@@ -81,6 +82,7 @@ import { git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
 import { priceOf } from './prices.ts'
 import { runFile } from './proc.ts'
+import { runNamed } from './scripts.ts'
 
 // Before the task, the lessons before them: the first message's start is the same for every task of a project (P10).
 const INSTRUCTION =
@@ -560,7 +562,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       viewsAt(r, 'accept')
       return again(r)
     }
-    if (c!.check && !isDoc(r) && r.check_out === null) return check(r, c!.check)
+    if (c!.check?.length && !isDoc(r) && r.check_out === null) return check(r, c!.check)
     if (!reviewerOrder(c, 'claude').length) return park(r, because('poolOff', {})) // out ones wait; off ones never come back
     const s = reviewerOf(r),
       v = verdictOf(r, r.round, r.seat)
@@ -665,19 +667,16 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }) // the human's drops out
   // The project's check, in the worktree as its scripts run (scripts.ts): a pass goes to the reviewer (its tail in the
   // brief), a failure or the cap back to the builder, an attempt as a claim with no commits is. A restart mid-run runs it again.
-  async function check(r: ItemRow, command: string) {
-    const dir = db.workspace(r.workspace!)?.dir,
-      { env, secrets } = settings.scriptEnv(r.project, true)
+  async function check(r: ItemRow, names: string[]) {
+    const dir = db.workspace(r.workspace!)?.dir
     if (!dir) return park(r, because('workspaceGone', {}))
-    const shell = settings.shell(r.project)
-    const out = await runFile([shell, '-lc', command], { cwd: dir, env, timeoutMs: limits.factoryCheckMs })
+    const out = await runNamed(settings, r.project, names, dir, limits.factoryCheckMs)
     if (!still(r, 'reviewing')) return
-    const tail = settings.redact((out.stdout + out.stderr).trim(), secrets).slice(-4000)
-    if (out.code === 0) {
-      set(r, { check_out: tail })
+    if (!out.failed) {
+      set(r, { check_out: out.tail })
       return again(r)
     }
-    const how = out.code === null ? `timed out after ${limits.factoryCheckMs / 1000} s` : `exit ${out.code}`,
+    const how = `${out.failed.name}: ${out.failed.how}`,
       what = because('checkFailed', { how })
     if (!retryLeft(r, config(r.project)!)) return park(r, what)
     const s = chat(r)
@@ -686,7 +685,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     await send(
       r,
       s.id,
-      `duckdock factory: the project's check \`${command}\` failed on your work (${how}). Its output's end:\n\n---\n${tail || '(no output)'}\n---\n\nFix it on this branch, commit, leave the tree clean, then stop.`,
+      `duckdock factory: the project's check failed on your work (${how}). Its output's end:\n\n---\n${out.tail || '(no output)'}\n---\n\nFix it on this branch, commit, leave the tree clean, then stop.`,
       'check',
     )
   }
@@ -1161,6 +1160,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
   // A blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place. One
   // whose builder's provider is (maybe) out holds none either: busy would count it; nor one of a halted project.
+  const inPr = (p: ProjectId) => store.inPr().filter((x) => x.project === p).length
   const canStart =
     (outs = store.providersOut().length) =>
     (r: ItemRow) => {
@@ -1170,6 +1170,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
         && !halted(r.project)
         && !(r.wait_until! > Date.now())
         && !!c
+        && !serialHolds(c.merge?.serial, isDoc(r), inPr(r.project))
         && !(outs && outNow(builderAgentOf(r, c).agent, r.project))
       )
     }
