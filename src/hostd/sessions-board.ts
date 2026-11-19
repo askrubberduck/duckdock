@@ -14,6 +14,7 @@ import {
   type PostId,
   type ProjectId,
   type BoardChat,
+  type Disputed,
   type Session,
   type SessionId,
   settled,
@@ -314,6 +315,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       note: FactoryNote
       ticket?: string
       reply?: Reply
+      dispute?: Disputed
       still?: () => boolean
     }) {
       let dropped = false // still refused it: the chat never got it (asked once, by send, before it stores the text)
@@ -332,6 +334,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
               ...(p.ticket && { ticket: p.ticket }),
               ...((p.note === 'rework' || p.note === 'check') && { bad: true as const }), // a failure's report
               ...(p.reply && { reply: { by: p.reply.by, ...(p.reply.product && { product: true as const }) } }),
+              ...(p.dispute && { dispute: p.dispute }),
               body: p.reply?.text ?? factoryBody(p.text),
             },
           },

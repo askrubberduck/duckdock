@@ -11,6 +11,7 @@ import {
   type AdapterStart,
   type FactoryItem,
   type FactoryMetrics,
+  type SessionEvent,
   type Workspace,
 } from '../protocol.ts'
 import { openDb } from './db.ts'
@@ -118,6 +119,18 @@ test("1: a failed criterion disputed waits for the human, the builder's turn unj
   await decide('drop')
   expect(await sent(2)).toContain('dropped criterion c2')
   expect((await item('ENG-1')).dispute).toBeNull()
+  // the verdict rides on the builder's user event, for its chat's dispute bubble (DD-172)
+  const builder = (await item('ENG-1')).session!
+  expect(
+    await until(
+      async () =>
+        (await c.call<SessionEvent[]>('session.events', { session: builder, since: 0 }))
+          .flatMap((e) => (e.type === 'user' && e.origin?.kind === 'factory' && e.origin.dispute ? [e.origin] : []))
+          .at(-1) ?? null,
+      10_000,
+      "the dispute's verdict on the builder's event",
+    ),
+  ).toMatchObject({ kind: 'factory', dispute: { criterion: 'c2', verdict: 'drop' } })
   const log = await reasons()
   expect(log.some((x) => x.startsWith("dispute c2: speed is ENG-150's"))).toBe(true)
   expect(log).toContain('dispute dropped by the human')

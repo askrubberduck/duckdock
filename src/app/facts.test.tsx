@@ -92,14 +92,14 @@ test("the verdict: in the reviewer's chat (its factory_verdict) and in Needs you
   m.done()
 })
 
-test("the dispute: in the builder's chat (its factory_dispute) and in Needs you, one card; Needs you's with the evidence and live", async () => {
+test("the dispute: in the builder's chat its words to the factory (DD-172), in Needs you its card with the evidence and live", async () => {
   const c = chat(
     evs(...call('d1', 'mcp__duckdock__factory_dispute', { criterion: 'c2', why: 'speed is another ticket' })),
   )
-  expect(c).toContain('class="ask fac-dispute done" role="region" aria-label="disputes c2"')
-  expect(c).toContain('⚖ disputes c2')
+  expect(c).not.toContain('fac-dispute')
+  expect(c).toContain('msg-out fac')
+  expect(c).toContain('<b>disputes c2</b>')
   expect(c).toContain('speed is another ticket')
-  expect(c).toContain('The builder&#x27;s reason: untrusted text.')
   const m = await factory()
   await m.open('ENG-167')
   const h = html(m.find((e) => e.props['data-need'] === 'ENG-167')!)

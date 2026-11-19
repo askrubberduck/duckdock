@@ -4,8 +4,11 @@ import { t, tn } from '../i18n/index.ts'
 import {
   bareToolName,
   createdKeys,
+  proposedKey,
   implementPlan,
   type ApprovalDecision,
+  type Disputed,
+  type FactoryItem,
   type FactoryWrite,
   type FileDiff,
   type Hunk,
@@ -53,10 +56,10 @@ export const approvalQuestion = (tool: string) => {
   return k ? t(k) : t('ap.tool', { tool })
 }
 
-// duckdock's own tools (mcp.ts) by what a call does, in the app and the TUI alike (DD-171). say: words to other chats,
-// an outgoing bubble; effect: a write outside the chat, a verb row with its key that never folds; read: a verb row that
-// folds. factory_* calls are not here.
-// glyph: its row's mark, the app's and the TUI's.
+// duckdock's own tools (mcp.ts) by what a call does, in the app and the TUI alike (DD-171, DD-172). say: words to other
+// chats (#, the board: board.ts boardSayOf) or to the factory (⚡: factorySayOf), an outgoing bubble; effect: a write
+// outside the chat, a verb row with its key that never folds; read: a verb row that folds. factory_ask and
+// factory_verdict are not here: they keep their cards. glyph: its row's mark, the app's and the TUI's.
 export type DuckAct = 'say' | 'effect' | 'read'
 const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   board_post: { act: 'say', glyph: '#' },
@@ -72,6 +75,15 @@ const DUCK = byBare<{ act: DuckAct; glyph: string }>({
   session_list: { act: 'read', glyph: '≡' },
   session_read: { act: 'read', glyph: '≡' },
   review_read: { act: 'read', glyph: '≡' },
+  factory_result: { act: 'say', glyph: '⚡' },
+  factory_answer: { act: 'say', glyph: '⚡' },
+  factory_dispute: { act: 'say', glyph: '⚡' },
+  factory_propose: { act: 'say', glyph: '⚡' },
+  factory_revise: { act: 'say', glyph: '⚡' },
+  factory_already: { act: 'effect', glyph: '≡' },
+  factory_accept_verdict: { act: 'effect', glyph: '✓' },
+  factory_enqueue: { act: 'effect', glyph: '⚙' },
+  factory_decide: { act: 'effect', glyph: '◇' },
 })
 export const duckActOf = (name: string) => DUCK(name)?.act
 export const duckGlyph = (name: string) => DUCK(name)?.glyph
@@ -147,10 +159,101 @@ export function duckRow(
     }
     case 'session_start':
       return { verb: t('act.start'), what: at(s('ticket'), s('agent') && `· ${s('agent')}`) }
-    default: // board_post's own row, when it failed or waits for its approval
+    case 'factory_already':
+      return { verb: t('act.already'), what: at(s('ref'), firstLine(s('evidence')) && `· ${firstLine(s('evidence'))}`) }
+    case 'factory_accept_verdict':
+      return {
+        verb: t(o.revert === true ? 'act.revert' : o.accept === false ? 'act.sendBack' : 'act.accept'),
+        what: firstLine(s('note')),
+      }
+    case 'factory_enqueue':
+      return { verb: t('act.enqueue'), what: key }
+    case 'factory_decide':
+      return {
+        verb: t('act.decide'),
+        what: at(s('subject'), s('verdict'), firstLine(s('reason')) && `· ${firstLine(s('reason'))}`),
+      }
+    case 'board_post': // its own row, while it waits for its approval
       return { verb: t('act.post'), what: firstLine(s('text')) }
+    default: // words to the factory, the same
+      return { verb: t('fsay.to'), what: '' }
   }
 }
+
+// What a line chat says to the factory (factorySayOf, DD-172), as its bubble: what it is (label), the chat's ticket or
+// the one it proposed (key), a title, its text's first FOLD_LINES lines up to FOLD_CHARS (more: the rest folds) and,
+// a dispute's, its criterion and the verdict the factory told the chat (UserOrigin's dispute).
+const FOLD_LINES = 3,
+  FOLD_CHARS = 400,
+  TITLE_CHARS = 160
+export interface FactorySay {
+  label: string
+  key?: string
+  title?: string
+  text: string
+  lines: string[]
+  more: boolean
+  criterion?: string
+  verdict?: Disputed['verdict']
+}
+const capped = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
+export function factorySayOf(
+  c: { name: string; input: unknown; seq: number },
+  evs: readonly SessionEvent[],
+  output = '',
+): FactorySay | undefined {
+  const tool = DUCK(c.name)?.act === 'say' ? bareToolName(c.name) : undefined
+  if (!tool?.startsWith('factory_')) return undefined
+  const o = (c.input && typeof c.input === 'object' ? c.input : {}) as Record<string, unknown>
+  const s = (k: string) => (typeof o[k] === 'string' ? (o[k] as string) : '')
+  const origins = evs.flatMap((e) =>
+    e.type === 'user' && e.origin?.kind === 'factory' ? [{ seq: e.seq, o: e.origin }] : [],
+  )
+  const key = origins.findLast((x) => x.seq < c.seq && x.o.ticket)?.o.ticket
+  const body = (text: string, title?: string) => {
+    const ls = text.split('\n').filter((l) => l.trim()),
+      head = ls.slice(0, FOLD_LINES).join('\n'),
+      cut = head.length > FOLD_CHARS
+    return {
+      text,
+      lines: (cut ? capped(head, FOLD_CHARS) : head).split('\n').filter(Boolean),
+      more: cut || ls.length > FOLD_LINES || (!!title && title.length > TITLE_CHARS),
+      ...(title && { title: capped(title, TITLE_CHARS) }),
+    }
+  }
+  if (tool === 'factory_result') {
+    const [head = '', ...rest] = s('text').trim().split('\n')
+    return { label: t('fsay.result'), ...(key && { key }), ...body(rest.join('\n'), head.replace(/^#+\s*/, '').trim()) }
+  }
+  if (tool === 'factory_answer') return { label: t('fsay.answer'), ...(key && { key }), ...body(s('text')) }
+  if (tool === 'factory_propose') {
+    const k = proposedKey(output)
+    return { label: t('fsay.propose'), ...(k && { key: k }), ...body(s('prompt'), s('title').trim()) }
+  }
+  if (tool === 'factory_revise')
+    return { label: t('fsay.revise', { n: String(o.decision ?? '?'), verdict: s('verdict') }), ...body(s('why')) }
+  const criterion = s('criterion'),
+    verdict = origins.find((x) => x.seq > c.seq && x.o.dispute?.criterion === criterion)?.o.dispute?.verdict
+  return {
+    label: t('fsay.dispute', { id: criterion }),
+    ...(key && { key }),
+    ...body(s('why')),
+    criterion,
+    ...(verdict && { verdict }),
+  }
+}
+// Where a dispute stands, as its bubble's pill: its verdict once the factory told the chat; waits only while the chat's
+// item (the lane's, hostd's FactoryItem.dispute) has it open; else none (a dispute a move cleared, or lost).
+export const disputeState = (p: FactorySay, item?: Pick<FactoryItem, 'dispute'>) =>
+  p.criterion === undefined
+    ? undefined
+    : p.verdict
+      ? p.verdict === 'keep'
+        ? ('kept' as const)
+        : ('dropped' as const)
+      : item?.dispute?.criterion === p.criterion
+        ? ('waits' as const)
+        : undefined
 
 // An MCP call's arguments as Claude Code shows them: key: value, ….
 export const toolArg = (name: string, input: unknown) =>

@@ -14,7 +14,7 @@ import type { WorkspaceActs } from '../acts/workspace.ts'
 import { loadDiff, type useChanges, type LineRange } from '../changes.tsx'
 import { HostDown } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
-import { Deliver, OpenEvent, ReviewAct } from '../chat-rows.tsx'
+import { Deliver, LineItem, OpenEvent, ReviewAct } from '../chat-rows.tsx'
 import type { Ev } from '../chat-turns.ts'
 import { Chat } from '../chat.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -280,64 +280,66 @@ export const chatBody = (
           <HostDown.Provider value={hostDown}>
             <LinkHost.Provider value={cur.host.name}>
               <TicketScope items={lane?.items}>
-                <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
-                  <ReviewAct.Provider
-                    value={{
-                      open: (path) => showChanges(path),
-                      dismiss: (finding, reason) =>
-                        run(
-                          call(cur.host.name, 'workspace.review_dismiss', {
-                            session: cur.session.id,
-                            finding,
-                            reason,
-                          }),
-                        ),
-                    }}
-                  >
-                    <Deliver.Provider
+                <LineItem.Provider value={lane?.item}>
+                  <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
+                    <ReviewAct.Provider
                       value={{
-                        keyed: held?.id,
-                        act: (id, deliver) =>
-                          void run(call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver })),
+                        open: (path) => showChanges(path),
+                        dismiss: (finding, reason) =>
+                          run(
+                            call(cur.host.name, 'workspace.review_dismiss', {
+                              session: cur.session.id,
+                              finding,
+                              reason,
+                            }),
+                          ),
                       }}
                     >
-                      <Chat
-                        key={cur.key}
-                        k={cur.key}
-                        lane={lane ? laneFeed(lane, events) : undefined}
-                        events={events}
-                        loading={!events.length && cur.session.lastSeq > 0}
-                        agent={cur.session.agent}
-                        status={cur.session.status}
-                        ws={wsLabel(wsRow!.ws)}
-                        dir={tilde(cur.host.name, cur.session.workspace.dir)}
-                        approve={answer}
-                        changes={() => showChanges()}
-                        link={chatLink}
-                        from={cur.session.handoffFrom}
-                        fork={isRemote ? undefined : forkAt(cur)}
-                        retry={retry || undefined}
-                        image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
-                        file={(id) => call(cur.host.name, 'session.file', { session: cur.session.id, id })}
-                        strip={pending?.id}
-                        hidden={!!overlay && overlay.k !== 'usage'}
-                        asking={cur.session.asking}
-                        answerAsk={(text) => {
-                          // the card's the call itself (refused: its text stays), the error shown aside
-                          const a = cur.session.asking
-                            ? call(cur.host.name, 'factory.answer', {
-                                project: cur.session.asking.project,
-                                key: cur.session.asking.key,
-                                text,
-                              })
-                            : Promise.reject(new Error(t('factory.answerGone')))
-                          void run(a)
-                          return a
+                      <Deliver.Provider
+                        value={{
+                          keyed: held?.id,
+                          act: (id, deliver) =>
+                            void run(call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver })),
                         }}
-                      />
-                    </Deliver.Provider>
-                  </ReviewAct.Provider>
-                </OpenEvent.Provider>
+                      >
+                        <Chat
+                          key={cur.key}
+                          k={cur.key}
+                          lane={lane ? laneFeed(lane, events) : undefined}
+                          events={events}
+                          loading={!events.length && cur.session.lastSeq > 0}
+                          agent={cur.session.agent}
+                          status={cur.session.status}
+                          ws={wsLabel(wsRow!.ws)}
+                          dir={tilde(cur.host.name, cur.session.workspace.dir)}
+                          approve={answer}
+                          changes={() => showChanges()}
+                          link={chatLink}
+                          from={cur.session.handoffFrom}
+                          fork={isRemote ? undefined : forkAt(cur)}
+                          retry={retry || undefined}
+                          image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
+                          file={(id) => call(cur.host.name, 'session.file', { session: cur.session.id, id })}
+                          strip={pending?.id}
+                          hidden={!!overlay && overlay.k !== 'usage'}
+                          asking={cur.session.asking}
+                          answerAsk={(text) => {
+                            // the card's the call itself (refused: its text stays), the error shown aside
+                            const a = cur.session.asking
+                              ? call(cur.host.name, 'factory.answer', {
+                                  project: cur.session.asking.project,
+                                  key: cur.session.asking.key,
+                                  text,
+                                })
+                              : Promise.reject(new Error(t('factory.answerGone')))
+                            void run(a)
+                            return a
+                          }}
+                        />
+                      </Deliver.Provider>
+                    </ReviewAct.Provider>
+                  </OpenEvent.Provider>
+                </LineItem.Provider>
               </TicketScope>
             </LinkHost.Provider>
             {pending && (

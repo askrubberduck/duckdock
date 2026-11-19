@@ -1076,6 +1076,62 @@ test('duckdock calls read as acts: a board reply under its post, effects and rea
   expect(f).not.toContain('MCP')
 })
 
+test('a line chat to the factory: ⚡ words with the result folded and the dispute dropped, an enqueue a verb row (DD-172)', async () => {
+  const { f, s } = await frame([
+    {
+      type: 'user',
+      text: 'duckdock factory: your task WKS-120',
+      origin: { kind: 'factory', note: 'task', ticket: 'WKS-120', body: 'your task WKS-120' },
+    },
+    { type: 'turn_start', turn: 1 },
+    {
+      type: 'tool_call',
+      id: 'r',
+      name: 'mcp__duckdock__factory_result',
+      input: { text: '# WKS-120: register screens\n\nArtefact one.\nTwo.\nThree.\nFour, folded.' },
+    },
+    { type: 'tool_result', id: 'r', output: 'Result recorded.', isError: false },
+    {
+      type: 'tool_call',
+      id: 'd',
+      name: 'mcp__duckdock__factory_dispute',
+      input: { criterion: 'c2', why: 'An owner step.' },
+    },
+    { type: 'tool_result', id: 'd', output: 'ok', isError: false },
+    {
+      type: 'tool_call',
+      id: 'a',
+      name: 'mcp__duckdock__factory_answer',
+      input: { text: 'Keep scopes on the key actor.' },
+    },
+    { type: 'tool_result', id: 'a', output: 'ok', isError: false },
+    { type: 'tool_call', id: 'q', name: 'mcp__duckdock__factory_enqueue', input: { key: 'WKS-97' } },
+    { type: 'tool_result', id: 'q', output: 'WKS-97 is proposed', isError: false },
+    { type: 'turn_end', turn: 1 },
+    {
+      type: 'user',
+      text: 'duckdock factory: the human dropped criterion c2',
+      origin: {
+        kind: 'factory',
+        note: 'answer',
+        ticket: 'WKS-120',
+        dispute: { criterion: 'c2', verdict: 'drop' },
+        body: 'dropped c2',
+      },
+    },
+  ] as AgentEvent[])
+  s.renderer.destroy()
+  expect(f).toContain('↗ ⚡ to the factory · result WKS-120')
+  expect(f).toContain('WKS-120: register screens')
+  expect(f).toContain('Three.')
+  expect(f).not.toContain('Four, folded.')
+  expect(f).toContain('▸ document · 40 characters')
+  expect(f).toContain('↗ ⚡ to the factory · disputes c2 WKS-120 dropped')
+  expect(f).toContain('↗ ⚡ to the factory · answer to the builder WKS-120')
+  expect(f).toMatch(/⚙ queued on the factory +WKS-97/)
+  expect(f).not.toContain('MCP')
+})
+
 test("a lane card between a turn's opening message and its turn_start goes after the message (DD-78)", () => {
   const es = (
     [

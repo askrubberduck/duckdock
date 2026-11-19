@@ -1092,6 +1092,25 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
           by: null,
           p: null,
         })
+      const s = H(host).sessions.find((x) => x.id === i.session)
+      if (s) {
+        // the builder told, its verdict on its user event (hostd's disputeReply)
+        const body =
+          p.verdict === 'drop'
+            ? `the human dropped criterion ${i.dispute.criterion} for this task: the next review leaves it out.${note ? ` The human's note: ${note}` : ''} Carry on with your task.`
+            : `the human keeps criterion ${i.dispute.criterion}: ${note || 'it stays'}. Carry on with your task: meet it.`
+        mods().push(host, s.id, {
+          type: 'user',
+          text: `duckdock factory: ${body}`,
+          origin: {
+            kind: 'factory',
+            note: 'answer',
+            ticket: i.key,
+            dispute: { criterion: i.dispute.criterion, verdict: p.verdict },
+            body,
+          },
+        })
+      }
       return Object.assign(i, { dispute: null, updatedAt: Date.now() })
     },
     'factory.accept': (host, p) => {
