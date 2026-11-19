@@ -128,7 +128,11 @@ export function App({ deps }: { deps: AppDeps }) {
   const palHits = useMessageSearch(call, 'best', qOf('palette')),
     allHits = useMessageSearch(call, 'recent', qOf('search'))
   const openMsg = (x: MsgRow) => openHit(x, () => (nav.setFilter(null), nav.tabTo(x.x.key)))
-  const links = useLinks({ cur: nav.cur, setPop: nav.setPop })
+  const links = useLinks({
+    cur: nav.cur,
+    setPop: nav.setPop,
+    late: { showTicket: (k, origin) => void run(tk.showTicket(k, origin)) },
+  })
   useLastChat({ chats: nav.chats, cur: nav.cur, lastChat: nav.lastChat, pickWs: nav.pickWs, wsCur: nav.wsCur })
   const views = viewsLab({ call, cur: nav.cur, setPop: nav.setPop })
   // Diff highlighting: OpenTUI's bundled tree-sitter grammars (js/ts/tsx/markdown/zig); other files get +/- colors and plain C.text.
@@ -155,6 +159,7 @@ export function App({ deps }: { deps: AppDeps }) {
           'markup.raw.block': { fg: C.ok },
           'markup.link': { fg: C.link, underline: true },
           'markup.link.url': { fg: C.link, underline: true },
+          'markup.link.label': { fg: C.link, underline: true }, // a ticket key (md.ts ticketMd), a [label](url)
           'markup.list': { fg: C.dim },
           'markup.quote': { fg: C.dim, italic: true },
         },

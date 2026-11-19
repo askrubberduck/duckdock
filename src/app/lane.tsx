@@ -47,7 +47,8 @@ type Act = (
   p: Record<string, string>,
 ) => Promise<unknown>
 
-export type Lane = LaneData & { act: Act; subtasks: Ticket[] } // subtasks: the tracker's children of the ticket
+// subtasks: the tracker's children of the ticket; items: the project's line (factory.list), for its ticket links' cards
+export type Lane = LaneData & { act: Act; subtasks: Ticket[]; items: FactoryItem[] }
 
 // The chat's lane, or null when it belongs to no ticket. title: the tracker listing's, when the chat has no item.
 export function useLane(
@@ -84,7 +85,7 @@ export function useLane(
       notifyError(e)
       throw e
     })
-  return { ...d, act, subtasks: view?.children ?? [] }
+  return { ...d, act, subtasks: view?.children ?? [], items: fl?.items ?? [] }
 }
 
 // The stage pips (lane.ts), the chat's pin, the Ticket tab and the Factory's queue alike.

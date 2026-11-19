@@ -8,6 +8,8 @@ import {
 } from '@opentui/core'
 import { Lexer, type Tokens } from 'marked'
 
+import { ticketSpans } from '../client/ticket-links.ts'
+
 // MarkdownRenderable's own table rules every row and has no cell padding; ```diff has no grammar. Both are drawn
 // here as one text block: a table Claude Code style (padded cells, a rule under the bold header only), a diff
 // fence with +/- lines coloured.
@@ -104,6 +106,14 @@ export function mdNode(c: MdColors): MarkdownOptions['renderNode'] {
   node.codeBlockOnly = true
   return node
 }
+
+// The agent's markdown with its ticket keys that link (ticket-links.ts) as [KEY](KEY): OpenTUI draws a link's label
+// alone when it is its URL, and a click hands the key to openLink (use-links.ts), which opens its popup. #KEY keeps
+// its # outside the link.
+export const ticketMd = (text: string) =>
+  ticketSpans(text)
+    .map((x) => (typeof x === 'string' ? x : `${x.raw.startsWith('#') ? '#' : ''}[${x.ref.key}](${x.ref.key})`))
+    .join('')
 
 const DIFF_LANG = /^(diff|patch)\b/
 // Whether the text's last block is one mdNode draws: a diff/patch fence, or a table with rows (a header and

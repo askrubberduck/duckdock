@@ -16,6 +16,7 @@ import type { Cmd } from '../items/palette.tsx'
 import type { SidebarMenus } from '../items/sidebar.tsx'
 import { kbd } from '../keys.ts'
 import type { MenuOn } from '../main.tsx'
+import { TicketText } from '../markdown.tsx'
 import type { Row, Client } from '../modals.tsx'
 import { PrBadge } from '../panel.tsx'
 import { TrustIcon } from '../settings-project.tsx'
@@ -296,7 +297,9 @@ export const mainBar = (
                   />
                 )}
                 {m && m !== 'working' && <MarkGlyph m={m} />}
-                <span className="tt">{of ? checkTitle(c.session, ofS) : title}</span>
+                <span className="tt">
+                  <TicketText s={of ? checkTitle(c.session, ofS) : title} />
+                </span>
               </Tab>
             )
           })}

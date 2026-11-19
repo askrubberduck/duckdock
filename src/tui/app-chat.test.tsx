@@ -616,3 +616,22 @@ test("a reset chat: the rewound events' line shows them, then hides them again",
   await toggle(/▾ \d+ rewound events — hide/)
   await h.until('hidden again', (s) => /▸ \d+ rewound events — show/.test(s) && !s.includes('✻ Thinking'))
 })
+
+// DD-177: a known ticket key in the chat is a link; a click on it opens the ticket's popup. SHA-256 stays text.
+test('a click on a ticket key in a message opens its ticket popup', async () => {
+  const h = await fresh()
+  await send(h, 'see ENG-142 and SHA-256')
+  // Where the key is now (the agent's reply moves the rows): a click there, again till its popup shows.
+  const at = (s: string, word: string) => {
+    const y = s.split('\n').findIndex((l) => l.includes('❯ see ENG-142'))
+    return [s.split('\n')[y]!.indexOf(word) + 2, y] as const
+  }
+  const s = await h.until('the message', (s) => s.includes('❯ see ENG-142 and SHA-256'))
+  expect(s).not.toContain('ENG-142 · In Progress')
+  for (let i = 0; i < 20 && !(await h.frame()).includes('ENG-142 · In Progress'); i++) {
+    const f = await h.until('the message', (s) => s.includes('❯ see ENG-142'))
+    await h.mouse.click(...at(f, 'ENG-142'))
+    await Bun.sleep(100)
+  }
+  await h.until('the ticket popup', (s) => s.includes('ENG-142 · In Progress'))
+})

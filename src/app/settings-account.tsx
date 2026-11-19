@@ -4,10 +4,17 @@
 import { useState } from 'react'
 
 import { loadTickets, state } from '../client/store.ts'
+import { setTicketRepos } from '../client/ticket-links.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { originKey } from '../protocol.ts'
-import { AGENTS_MODES, type RepoMap, type Tracker, type TrackersPatch } from '../tickets-shared.ts'
+import {
+  AGENTS_MODES,
+  TRACKER_NAME as name,
+  type RepoMap,
+  type Tracker,
+  type TrackersPatch,
+} from '../tickets-shared.ts'
 import { useLoad, useSave, useStatus, Row, Sec, Mark, Err, type Save, type WsClient } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 
@@ -56,7 +63,8 @@ export function AccountPage({
 }
 
 function Trackers({ api }: { api: TicketsApi }) {
-  const [v, err, reload] = useLoad(() => api.config(), [])
+  // each read (a save reloads) sets the repo map the ticket keys link by (ticket-links.ts)
+  const [v, err, reload] = useLoad(() => api.config().then((x) => (setTicketRepos(x.repos), x)), [])
   const [user, setUser] = useState<Partial<Record<Tracker, string>>>({})
   const sl = useSave(),
     sj = useSave(),
@@ -265,7 +273,6 @@ function RepoRow({
   const [key, setKey] = useState(own(tr))
   const [scope, setScope] = useState<'' | 'free' | 'all'>(m?.scope ?? '')
   const jql = tr === 'jira' && m?.jql // Jira's only: switching to Linear drops it
-  const name = { linear: 'Linear', jira: 'Jira' }
   return (
     <div className="repo-row">
       <div>

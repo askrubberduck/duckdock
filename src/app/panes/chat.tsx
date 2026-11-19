@@ -22,7 +22,7 @@ import { canAddWs } from '../items/palette.tsx'
 import { kbd } from '../keys.ts'
 import { laneFeed, LanePin, type Lane } from '../lane.tsx'
 import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
-import { LinkHost } from '../markdown.tsx'
+import { LinkHost, TicketScope } from '../markdown.tsx'
 import { run, tilde, type Client, type Overlay, type Row } from '../modals.tsx'
 import type { PanelTab } from '../panel.tsx'
 import { dismissLost, lostOf } from '../shared.ts'
@@ -257,75 +257,77 @@ export const chatBody = (
         <Boundary key={cur.key}>
           <HostDown.Provider value={hostDown}>
             <LinkHost.Provider value={cur.host.name}>
-              <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
-                <ReviewAct.Provider
-                  value={{
-                    open: (path) => showChanges(path),
-                    dismiss: (finding, reason) =>
-                      run(
-                        call(cur.host.name, 'workspace.review_dismiss', {
-                          session: cur.session.id,
-                          finding,
-                          reason,
-                        }),
-                      ),
-                  }}
-                >
-                  <Deliver.Provider
+              <TicketScope items={lane?.items}>
+                <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
+                  <ReviewAct.Provider
                     value={{
-                      keyed: held?.id,
-                      act: (id, deliver) =>
-                        void run(call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver })),
+                      open: (path) => showChanges(path),
+                      dismiss: (finding, reason) =>
+                        run(
+                          call(cur.host.name, 'workspace.review_dismiss', {
+                            session: cur.session.id,
+                            finding,
+                            reason,
+                          }),
+                        ),
                     }}
                   >
-                    <Chat
-                      key={cur.key}
-                      k={cur.key}
-                      lane={lane ? laneFeed(lane, events) : undefined}
-                      events={events}
-                      loading={!events.length && cur.session.lastSeq > 0}
-                      agent={cur.session.agent}
-                      status={cur.session.status}
-                      ws={wsLabel(wsRow!.ws)}
-                      dir={tilde(cur.host.name, cur.session.workspace.dir)}
-                      approve={answer}
-                      changes={() => showChanges()}
-                      link={chatLink}
-                      from={cur.session.handoffFrom}
-                      checks={{
-                        of: checkOf(cur.session)
-                          ? { id: checkOf(cur.session)!, how: cur.session.reviewOf ? 'reviews' : 'factoryReviews' }
-                          : undefined,
-                        by: chats
-                          .filter((c) => checkOf(c.session) === cur.session.id)
-                          .map((c) => ({
-                            title: checkTitle(c.session, cur.session),
-                            open: () => pickChat(c.host.name, c.session),
-                          })),
+                    <Deliver.Provider
+                      value={{
+                        keyed: held?.id,
+                        act: (id, deliver) =>
+                          void run(call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver })),
                       }}
-                      fork={isRemote ? undefined : forkAt(cur)}
-                      retry={retry || undefined}
-                      image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
-                      file={(id) => call(cur.host.name, 'session.file', { session: cur.session.id, id })}
-                      strip={pending?.id}
-                      hidden={!!overlay && overlay.k !== 'usage'}
-                      asking={cur.session.asking}
-                      answerAsk={(text) => {
-                        // the card's the call itself (refused: its text stays), the error shown aside
-                        const a = cur.session.asking
-                          ? call(cur.host.name, 'factory.answer', {
-                              project: cur.session.asking.project,
-                              key: cur.session.asking.key,
-                              text,
-                            })
-                          : Promise.reject(new Error(t('factory.answerGone')))
-                        void run(a)
-                        return a
-                      }}
-                    />
-                  </Deliver.Provider>
-                </ReviewAct.Provider>
-              </OpenEvent.Provider>
+                    >
+                      <Chat
+                        key={cur.key}
+                        k={cur.key}
+                        lane={lane ? laneFeed(lane, events) : undefined}
+                        events={events}
+                        loading={!events.length && cur.session.lastSeq > 0}
+                        agent={cur.session.agent}
+                        status={cur.session.status}
+                        ws={wsLabel(wsRow!.ws)}
+                        dir={tilde(cur.host.name, cur.session.workspace.dir)}
+                        approve={answer}
+                        changes={() => showChanges()}
+                        link={chatLink}
+                        from={cur.session.handoffFrom}
+                        checks={{
+                          of: checkOf(cur.session)
+                            ? { id: checkOf(cur.session)!, how: cur.session.reviewOf ? 'reviews' : 'factoryReviews' }
+                            : undefined,
+                          by: chats
+                            .filter((c) => checkOf(c.session) === cur.session.id)
+                            .map((c) => ({
+                              title: checkTitle(c.session, cur.session),
+                              open: () => pickChat(c.host.name, c.session),
+                            })),
+                        }}
+                        fork={isRemote ? undefined : forkAt(cur)}
+                        retry={retry || undefined}
+                        image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
+                        file={(id) => call(cur.host.name, 'session.file', { session: cur.session.id, id })}
+                        strip={pending?.id}
+                        hidden={!!overlay && overlay.k !== 'usage'}
+                        asking={cur.session.asking}
+                        answerAsk={(text) => {
+                          // the card's the call itself (refused: its text stays), the error shown aside
+                          const a = cur.session.asking
+                            ? call(cur.host.name, 'factory.answer', {
+                                project: cur.session.asking.project,
+                                key: cur.session.asking.key,
+                                text,
+                              })
+                            : Promise.reject(new Error(t('factory.answerGone')))
+                          void run(a)
+                          return a
+                        }}
+                      />
+                    </Deliver.Provider>
+                  </ReviewAct.Provider>
+                </OpenEvent.Provider>
+              </TicketScope>
             </LinkHost.Provider>
             {pending && (
               <ApprovalStrip

@@ -7,6 +7,7 @@ import { useState, type DragEvent, type KeyboardEvent, type ReactNode } from 're
 
 import { groups, originOf, urgentChat, type Group } from '../client/sidebar.ts'
 import { key, loadPrs, loadTickets, marksOf, notify, state, waits, wsLabel, notifyError } from '../client/store.ts'
+import { setTicketRepos } from '../client/ticket-links.ts'
 import type { HostState } from '../client/types.ts'
 import { closed, COLUMNS, dropAct, matches, workCards, type Card, type Column, type WorkWs } from '../client/work.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -62,13 +63,13 @@ export function Work({
   const phone = usePhone()
   const [col, setCol] = useState<Column>('needs')
   const up = state.hosts.filter((h) => h.connected).map((h) => h.name)
-  const [repos, , reload] = useLoad(() => client.tickets.config().then((v) => v.repos), [])
+  const [repos, , reload] = useLoad(() => client.tickets.config().then((v) => (setTicketRepos(v.repos), v.repos)), [])
   // usage.byBranch: unknown to older hostds, their items show no $
   const [usage] = useLoad(
     () => Promise.all(up.map((h) => client.call(h, 'usage.byBranch', {}).catch(() => []))).then((x) => x.flat()),
     [up.join()],
   )
-  const cards = workCards(state.hosts, state.prs, state.tickets, repos ?? {}, usage ?? [])
+  const cards = workCards(state.hosts, state.prs, state.tickets, repos ?? undefined, usage ?? [])
   const shown = cards.filter(
     (c) =>
       !closed(c)

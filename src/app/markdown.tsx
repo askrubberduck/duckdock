@@ -6,7 +6,10 @@
 import { Lexer, type MarkedToken, type Token, type Tokens } from 'marked'
 import { Component, createContext, memo, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 
+import { type TicketRef, TicketsSeen, ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import { t } from '../i18n/index.ts'
+import type { FactoryItem } from '../protocol.ts'
+import { TRACKER_NAME } from '../tickets-shared.ts'
 import { copy } from './tauri.ts'
 import { IconButton } from './ui/ui.tsx'
 import type { ShownView } from './view.tsx'
@@ -14,28 +17,89 @@ import type { ShownView } from './view.tsx'
 // How a clicked http(s) link opens; main.tsx swaps in its ask (Settings › Open links). host: the chat's (LinkHost),
 // which the link can go through.
 // view: a view's page in a tab of its workspace (view.tsx; main.tsx swaps it in).
+// ticket: a ticket key's panel in duckdock (main.tsx swaps in the Work item).
 export const links = {
   open: (url: string, _host?: string) => void window.open(url, '_blank', 'noopener'),
   view: (_: ShownView): void => {},
+  ticket: (_key: string): void => {},
 }
 export const LinkHost = createContext<string | undefined>(undefined)
 // A ticket key in text (DD-151, #DD-151) as its chip, where a provider knows the key (the board); null: as text.
 export const TicketRefs = createContext<((key: string) => ReactNode) | undefined>(undefined)
-const KEY = /#?\b([A-Z][A-Z0-9]*-\d+)\b/g
-function Refs({ s }: { s: string }) {
-  const chip = useContext(TicketRefs)
-  if (!chip) return s
-  const out: ReactNode[] = []
-  let at = 0
-  for (const m of s.matchAll(KEY)) {
-    const c = chip(m[1]!)
-    if (!c) continue
-    out.push(s.slice(at, m.index), <span key={m.index}>{c}</span>)
-    at = m.index + m[0].length
-  }
-  return [...out, s.slice(at)]
-}
+// The factory items a ticket link's card may name the state of: the open chat's project's line (useLane's listing).
 const WEB = /^https?:/i
+const TicketItems = createContext<readonly Pick<FactoryItem, 'key' | 'state'>[]>([])
+const NO_ITEMS: FactoryItem[] = []
+// A chat's transcript: its ticket links' items, and one store subscription for them all (TicketsSeen).
+export const TicketScope = ({ items = NO_ITEMS, children }: { items?: FactoryItem[]; children: ReactNode }) => (
+  <TicketItems.Provider value={items}>
+    <TicketsSeen>{children}</TicketsSeen>
+  </TicketItems.Provider>
+)
+
+// A ticket key that links (ticket-links.ts): mono in the accent, its tracker status's dot, a card on hover. A click
+// opens its panel, ⌘-click (Ctrl elsewhere) the tracker; neither toggles the row around it (a <summary>, a tab).
+export function TicketLink({ raw, r }: { raw: string; r: TicketRef }) {
+  const [at, setAt] = useState<DOMRect | null>(null)
+  const item = useContext(TicketItems).find((x) => x.key === r.key),
+    x = r.ticket,
+    url = x && WEB.test(x.url) ? x.url : undefined // a tracker's URL, as Link's: http(s) only
+  return (
+    <a
+      className="tk"
+      href={url}
+      data-ticket={r.key}
+      onMouseEnter={(e) => setAt(e.currentTarget.getBoundingClientRect())}
+      onMouseLeave={() => setAt(null)}
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        if ((e.metaKey || e.ctrlKey) && url) links.open(url)
+        else links.ticket(r.key)
+      }}
+    >
+      {x && <i className={`st ${x.category}`} />}
+      {raw}
+      {at && (
+        <span
+          className="tk-pop"
+          role="tooltip"
+          style={{ left: at.left, top: at.bottom + 4 }}
+        >
+          <span>
+            <b>{r.key}</b>
+            {x && <span className={`pill ${x.category}`}>{x.state || t(`ticket.cat.${x.category}`)}</span>}
+            {x && <span className="faint">· {TRACKER_NAME[x.tracker]}</span>}
+          </span>
+          {x && <span className="ti">{x.title}</span>}
+          {item && <span className="dim">{t('ticket.link.factory', { state: t(`factory.state.${item.state}`) })}</span>}
+          <span className="faint">
+            {url ? t('ticket.link.tip', { tracker: TRACKER_NAME[x!.tracker] }) : t('ticket.link.open')}
+          </span>
+        </span>
+      )}
+    </a>
+  )
+}
+// Text with its ticket keys as links: plain text (a message, a call row, a tab) or a markdown text run; a board's
+// provider (TicketRefs) shows its own chips instead.
+export function TicketText({ s }: { s: string }) {
+  const chip = useContext(TicketRefs)
+  useTicketsSeen()
+  return ticketSpans(s, chip && ((key) => (chip(key) ? { key } : undefined))).map((x, i) =>
+    typeof x === 'string' ? (
+      x
+    ) : chip ? (
+      <span key={i}>{chip(x.ref.key)}</span>
+    ) : (
+      <TicketLink
+        key={i}
+        raw={x.raw}
+        r={x.ref}
+      />
+    ),
+  )
+}
 
 function Link({ href, title, children }: { href: string; title?: string | null; children: ReactNode }) {
   const url = href.trim(),
@@ -81,7 +145,7 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
         return x.tokens ? (
           <span key={i}>{inline(x.tokens, d + 1, refs)}</span>
         ) : refs && /[A-Z]-\d/.test(x.text) ? (
-          <Refs
+          <TicketText
             key={i}
             s={decode(x.text)}
           />

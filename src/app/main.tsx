@@ -26,6 +26,7 @@ import {
   type Key,
   msg,
 } from '../client/store.ts'
+import { setTicketRepos } from '../client/ticket-links.ts'
 import { planOf } from '../client/tools.ts'
 import type { HostState } from '../client/types.ts'
 import { lastLine } from '../client/views.ts'
@@ -366,6 +367,15 @@ function App({ client }: { client: Client }) {
     ],
     (o) => void loadTickets(client.tickets.list, o),
   )
+  // The trackers' repo map, for the ticket keys that link (ticket-links.ts); the Work board sets it again as it reads it.
+  useEffect(
+    () =>
+      void client.tickets.config().then(
+        (v) => setTicketRepos(v.repos),
+        () => {},
+      ),
+    [],
+  )
   const git = useWorkspaceGit({
     client,
     view,
@@ -526,6 +536,7 @@ function App({ client }: { client: Client }) {
     if (ws) pickWs(v.host, ws)
     openView({ ...v, ws })
   }
+  links.ticket = (item) => setOverlay({ k: 'work', item })
   const {
     switchModel,
     continueWith,

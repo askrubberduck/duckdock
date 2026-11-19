@@ -5,6 +5,7 @@ import { useState, type KeyboardEvent } from 'react'
 import { factMark, factText } from '../client/ready.ts'
 import { notify, notifyError } from '../client/store.ts'
 import { bodyOf, linksOfView, saveTicket, splitBody, type Changed, type Rel } from '../client/ticket-edit.ts'
+import { TICKET_KEY } from '../client/ticket-links.ts'
 import { kindName, t } from '../i18n/index.ts'
 import { readyRowOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import type { Client } from './modals.tsx'
@@ -232,7 +233,7 @@ export function TicketEdit({
   }
   const addLink = () => {
     const k = add.key.trim().toUpperCase()
-    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(k) || k === v.ticket.key.toUpperCase()) return notify(t('ticket.badKey'), 'error')
+    if (!TICKET_KEY.test(k) || k === v.ticket.key.toUpperCase()) return notify(t('ticket.badKey'), 'error')
     ;(setRels((ls) => [...ls.filter((l) => l.key !== k || l.rel !== add.rel), { key: k, rel: add.rel }]),
       setAdd({ ...add, key: '' }))
     // its state for the readiness facts: open till read, a done or canceled one no blocker

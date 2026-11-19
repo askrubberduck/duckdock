@@ -94,6 +94,20 @@ export const trackersView = (c: Trackers): TrackersView => ({
   agents: c.agents ?? 'relay',
 })
 
+export const TRACKER_NAME: Record<Tracker, string> = { linear: 'Linear', jira: 'Jira' }
+
+// The key prefixes the trackers use (ENG of ENG-12, not patch-1, SHA-256 or UTF-8): a listed ticket's, or a mapped
+// Linear team's or Jira project's (a done ticket is no longer listed).
+export const prefixOf = (key: string) => key.split('-')[0]!
+export const ticketPrefixes = (tickets: Iterable<Pick<Ticket, 'key'>>, repos: Record<string, RepoMap> = {}) =>
+  new Set([
+    ...[...tickets].map((x) => prefixOf(x.key)),
+    ...Object.values(repos)
+      .flatMap((m) => [m.team, m.project])
+      .filter((x) => x)
+      .map((x) => x!.toUpperCase()),
+  ])
+
 // The ticket key in a branch name: eng-123-fix-login, feature/ENG-123 → ENG-123.
 export function keyOf(branch: string | null | undefined): string | undefined {
   const m = branch && /([A-Za-z][A-Za-z0-9]*)-(\d+)/.exec(branch)
