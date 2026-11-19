@@ -154,9 +154,13 @@ test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue 
     JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
   ])
   db.run('INSERT INTO factory_items SELECT * FROM t')
-  view()
+  // A poll takes its queue at its start: one under way may not have ENG-0 yet. Its view is met only once a poll waited
+  // on ENG-0 (the item's polls run in turn: every earlier one is over).
   const wait = 'waits for ENG-0 (merge queue)'
   await until(async () => ((await item('ENG-1')).mergeWhy?.args.key === 'ENG-0' ? true : null), 10_000, wait)
+  view()
+  await Bun.sleep(1000) // several polls, each on ENG-0
+  expect((await item('ENG-1')).mergeWhy?.args.key).toBe('ENG-0')
   expect((await c.call('factory.list', {})).mergeQueue[p.id]).toEqual(['ENG-0', 'ENG-1'])
   expect(merges()).toEqual([])
   db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-0'")

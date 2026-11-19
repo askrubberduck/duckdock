@@ -180,12 +180,19 @@ test('factory.list releases: the candidate with its next tag while runs join it,
 }, 30_000)
 
 test('a revert in the held window escapes the item and blocks the release (R2) till it is settled', async () => {
-  const { c, p, shows, push, sha, reach, item } = await landed({ test: 'true', recipe: 'git tag v0.2.0' })
+  // signoff: without it the merge's own candidate may be cut (v0.2.0) before the revert is pushed
+  const { c, p, shows, push, sha, reach, item, head } = await landed({
+    test: 'true',
+    recipe: 'git tag v0.2.0',
+    signoff: true,
+  })
   await push(`Revert "x"\n\nThis reverts commit ${sha}.`)
   await reach('ENG-1', 'escaped')
   await shows('waits for R2 (ENG-1 escaped: settle it)')
   expect((await item('ENG-1')).unsettled).toBe(true) // the clients' Settle
   expect((await c.call('factory.settle', { project: p.id, key: 'ENG-1' })).unsettled).toBeUndefined()
+  await shows(`waits for R5 (the human's sign-off on ${await head()})`)
+  await c.call('factory.release_signoff', { project: p.id, sha: await head() })
   await shows('v0.2.0')
 }, 30_000)
 

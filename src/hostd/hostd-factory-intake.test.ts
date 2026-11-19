@@ -44,9 +44,24 @@ test('intake: each failed fact waits proposed with its reason on its ticket; all
     ).state,
   ).toBe('proposed')
   await why('ENG-3', 'not ready: kind: ENG-3 has no "Kind: <name>" line in its description: add one')
-  expect((await item('ENG-4')).reason).toStartWith("not ready: kind: ENG-4's Kind must be one of code, research")
+  await until(
+    async () =>
+      (await item('ENG-4'))?.reason?.startsWith("not ready: kind: ENG-4's Kind must be one of code, research"),
+    10_000,
+    "ENG-4's kind",
+  ) // intake reads the listing's tickets one by one: ENG-4 may come after ENG-3 is seen
   await why('ENG-5', 'not ready: epic: ENG-5 is an epic: go puts its open tickets on, each on its own')
-  await why('ENG-6', 'not ready: open: ENG-6 is Ready in the tracker: only an open ticket goes on the line')
+  // A closed ticket: its wait is journaled, then a poll's sync drops it (done outside), so its reason may be gone.
+  await until(
+    async () =>
+      (await list()).log.some(
+        (l) =>
+          l.key === 'ENG-6'
+          && l.reason === 'not ready: open: ENG-6 is Ready in the tracker: only an open ticket goes on the line',
+      ) || null,
+    10_000,
+    "ENG-6's wait",
+  )
   expect(await why('ENG-7', 'no auto rule matches')).toMatchObject({
     state: 'proposed',
     blocked: true,

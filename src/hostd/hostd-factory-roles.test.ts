@@ -50,7 +50,8 @@ test("1: a role answers with factory_answer; the builder gets it next, its waiti
     question: 'Should the store live in src/store?',
   })
   await end(0) // asked: no defect, no turn, no stall; its $ counts
-  await Bun.sleep(300)
+  await until(async () => (await item('ENG-1')).costUsd === 0.5 || null, 10_000, "the turn's $")
+  await Bun.sleep(300) // nothing else comes of it
   expect(a.sends).toHaveLength(1)
   expect(await item('ENG-1')).toMatchObject({ state: 'working', turns: 0, attempts: 0, costUsd: 0.5 })
   await c.call('factory.role_answer', { token: r.token, text: 'Yes: src/store, behind tok-s3cr3t-5521.' })

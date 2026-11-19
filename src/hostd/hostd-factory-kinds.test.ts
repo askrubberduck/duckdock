@@ -293,11 +293,12 @@ test("6: a code item is as before: kind code, no document, a PR; accept is the h
   expect((await enqueue('ENG-1', 'x', { kind: 'essay' })).reason).toStartWith(
     "not ready: kind: ENG-1's Kind must be one of",
   ) // its ticket's Kind line
-  await enqueue('ENG-1', 'x', { title: 'fix it' })
-  expect(await reach('ENG-1', 'pr')).toMatchObject({ kind: 'code', result: null })
+  // another key: ENG-1's ticket fixed would send it to the line by itself (recheck), racing an enqueue of it
+  await enqueue('ENG-2', 'x', { title: 'fix it' })
+  expect(await reach('ENG-2', 'pr')).toMatchObject({ kind: 'code', result: null })
   expect(a.sends[0]).toContain('Commit your work')
-  await expect(c.call('factory.accept', { project: p.id, key: 'ENG-1', verdict: 'accept' })).rejects.toThrow(
-    'ENG-1 is pr; only a delivered item is accepted or rejected',
+  await expect(c.call('factory.accept', { project: p.id, key: 'ENG-2', verdict: 'accept' })).rejects.toThrow(
+    'ENG-2 is pr; only a delivered item is accepted or rejected',
   )
   expect(AGENT_METHODS).not.toContain('factory.accept')
 }, 20_000)

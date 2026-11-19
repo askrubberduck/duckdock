@@ -163,6 +163,8 @@ test('wip: one chat at a time; halt holds the queue, when and by whom; the next 
   expect((await list()).next).toBe('empty')
   for (const k of ['ENG-7', 'ENG-8', 'ENG-9']) await c.call('factory.enqueue', { project: p.id, key: k })
   await reach('ENG-7', 'working')
+  // working comes first, its worktree and chat after
+  await until(async () => (await list()).items.find((x) => x.key === 'ENG-7')?.session ?? null, 10_000, "ENG-7's chat")
   await aTick() // a tick past it
   expect((await list()).items.map((x) => x.state)).toEqual(['working', 'queued', 'queued'])
   expect(await c.call<Session[]>('session.list')).toHaveLength(1)
