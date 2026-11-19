@@ -1234,7 +1234,7 @@ export async function startServer(
     'archive.restoreTo': (p) => hub.archiveRestore(p),
     'archive.write': restore.write,
     'archive.restore': (p) => {
-      if (!restore.ready(p.stamp)) throw new Error("this restore's state.db is not written yet")
+      restore.commit(p.stamp)
       db.setSettings('hold', { on: true })
       setTimeout(() => void server.stop().then(onShutdown)) // after the reply; the next start takes it
       return {}
@@ -1364,6 +1364,7 @@ export async function startServer(
       })()),
   }
   // A restored start: the projects and worktrees its archive had, from their origins, while it already serves.
-  if (restored) void restoreTrees(db, (m) => console.error(`duckdock hostd: ${m}`))
+  const say = (m: string) => console.error(`duckdock hostd: ${m}`)
+  if (restored) void restoreTrees(db, say).catch((e: Error) => say(`restore: ${e.message}`))
   return server
 }

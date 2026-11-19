@@ -627,11 +627,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'archive.restoreTo': (_, p) => {
       throw new Error(`${p.to} is no connected member`)
     },
-    'archive.write': (_, p) => {
-      throw new Error(`${p.path} is outside what an archive restores`)
-    },
-    'archive.restore': () => {
-      throw new Error("this restore's state.db is not written yet")
+    'archive.write': () => ({ skipped: true }), // the mock's hosts keep no files
+    'archive.restore': (_, p) => {
+      throw new Error(`restore ${p.stamp}: its state.db is not written`)
     },
   } satisfies Partial<Handlers>
   return { api }

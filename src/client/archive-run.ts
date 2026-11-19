@@ -11,7 +11,8 @@ import { type ArchiveStatus, midTurn } from '../protocol.ts'
 import type { ArchiveSettings, DockSettings } from '../settings-schema.ts'
 import { archiveRestore } from './archive-restore.ts'
 import { archiveEvery, archivedHost, archiveHere } from './archive-rule.ts'
-import { hubOf } from './store.ts'
+import { validAlias } from './sshconfig.ts'
+import { dockHub, hubOf } from './store.ts'
 import type { Client } from './types.ts'
 
 const AFTER_TURN_MS = 60_000
@@ -130,7 +131,12 @@ export function archiveRunner(o: {
     restore(from: string, to: string): Promise<unknown> {
       const s = settings(),
         hub = hubOf(from, o.client.hosts())
-      if (where === 'mac' && s?.to === 'hub' && hub) return o.client.call(hub, 'archive.restoreTo', { from, to })
+      if (!validAlias(from)) return Promise.reject(new Error(`invalid host alias ${JSON.stringify(from)}`))
+      if (where === 'mac' && s?.to === 'hub' && from !== dockHub(o.client.hosts())) {
+        // The archive is the hub's: a copy here predates it.
+        if (!hub) return Promise.reject(new Error(`${from}: its archive is on the hub, which does not list it now`))
+        return o.client.call(hub, 'archive.restoreTo', { from, to })
+      }
       return archiveRestore(dir(from), (m, p) => o.client.call(to, m, p))
     },
     // Each host's status, and the root its dirs are in.

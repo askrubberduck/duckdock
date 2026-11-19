@@ -47,7 +47,11 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         writeFileSync(join(dest, 'archive.json'), JSON.stringify({ home: '/home/else' }))
         await expect(archiveRestore(dest, asCall(b))).rejects.toThrow("the archive's home is /home/else")
         writeFileSync(join(dest, 'archive.json'), JSON.stringify({ home: user }))
-        await archiveRestore(dest, asCall(b))
+        // A stage cut before its archive.restore: dropped at the next start, nothing of it in place.
+        await b.call('archive.write', { stamp: '1', path: '.claude/projects/-x/cut.jsonl', offset: 0, data: 'eA==' })
+        mkdirSync(join(dest, 'notes'), { recursive: true })
+        writeFileSync(join(dest, 'notes/n.md'), 'an extra path') // outside the set's roots: skipped
+        expect(await archiveRestore(dest, asCall(b))).toEqual({ skipped: ['notes/n.md'] })
         await until(() => b.closed())
         servers.splice(0) // stopped by its archive.restore
 
@@ -55,8 +59,10 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         const chats = await b2.call<Session[]>('session.list', {})
         expect(chats.map((s) => [s.id, s.status])).toEqual([[chat.id, 'idle']])
         const before = readdirSync(join(home, 'restore')).find((n) => n.startsWith('before-'))!
-        expect(existsSync(join(home, 'restore', before, 'state.db'))).toBe(true)
+        expect(existsSync(join(home, 'restore', before, '.duckdock/state.db'))).toBe(true)
         expect(await Bun.file(join(user, '.claude/projects/-x/t.jsonl')).text()).toBe('{"a":1}\n')
+        expect(existsSync(join(user, '.claude/projects/-x/cut.jsonl'))).toBe(false)
+        expect(readdirSync(join(home, 'restore')).filter((n) => !n.startsWith('before-'))).toEqual([])
         await until(() => existsSync(join(w.dir, '.git')), 20_000)
         expect(existsSync(join(src, '.git'))).toBe(true)
         expect((await git(w.dir, ['branch', '--show-current'])).trim()).toBe(w.branch!)
