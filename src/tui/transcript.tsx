@@ -9,8 +9,8 @@ import {
 import { useRenderer } from '@opentui/react'
 import { memo, useEffect, useRef, type ReactNode } from 'react'
 
-import { who } from '../client/board.ts'
-import { MARK_LOOK, turnFoot } from '../client/look.ts'
+import { fromOf } from '../client/board.ts'
+import { fmtTime, MARK_LOOK, turnFoot } from '../client/look.ts'
 import {
   agentNow,
   agentUses,
@@ -29,7 +29,7 @@ import {
   withWho,
   type StepKind,
 } from '../client/steps.ts'
-import { fmtDuration, imgExt, isAgentTool, kb, report, state, summary } from '../client/store.ts'
+import { deliveredOf, fmtDuration, imgExt, isAgentTool, kb, report, state, summary } from '../client/store.ts'
 import { ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import {
   changeAt,
@@ -40,13 +40,12 @@ import {
   handedTo,
   planOf,
   readLines,
-  receivedOf,
   toolArg,
   toolLabel,
   verdictCallOf,
 } from '../client/tools.ts'
 import { t, tn, usd } from '../i18n/index.ts'
-import { type Session, type SessionEvent } from '../protocol.ts'
+import { type Session, type SessionEvent, type SessionId, type UserOrigin } from '../protocol.ts'
 import { LineQuestion, Verdict, Dispute, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
 import { cut, spinFrame, width as cols } from './keys.ts'
 import { endsCustom, mdNode, ticketMd } from './md.ts'
@@ -63,9 +62,7 @@ export const chatNear = (near: string, id: string) =>
 // step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
 // question's answers, shown under each question. fold: a todos event before the last one (steps.ts lastTodos).
 // reply: a factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card.
-// from: a relay's message (its words, its sender).
 export interface Node {
-  from?: Extract<SessionEvent, { type: 'message' }>
   fold?: boolean
   ans?: Extract<SessionEvent, { type: 'approval_resolved' }>
   qa?: Extract<SessionEvent, { type: 'answered' }>
@@ -86,18 +83,22 @@ export function tree(es: SessionEvent[]): Node[] {
     shells = new Map<string, Node>(),
     plans = new Map<string, Node>(),
     asked = new Map<string, Node>()
-  const msgs = new Map<string, Extract<SessionEvent, { type: 'message' }>>()
   const bump = (n?: Node) => {
     for (; n; n = n.up) n.size++
   }
   const hidden = hiddenIds(es),
     handed = handedTo(es),
     live = lastTodos(es),
-    card = es.findLast((e) => e.type === 'review') // a chat's review: its latest card alone
+    card = es.findLast((e) => e.type === 'review'), // a chat's review: its latest card alone
+    delivered = deliveredOf(es),
+    got = new Set(es.flatMap((e) => (e.type === 'message' ? [e.id] : []))) // messages to this chat, not its own
   let start: number | undefined, line: Node | undefined // line: the latest factory_ask, till its answer came
   for (const e of es) {
     if (e.type === 'review' && e !== card) continue
     if (e.type === 'handoff' && handed.has(e.to)) continue // a plan's hand-off: its plan's block shows it
+    // a message from another chat: its pending row till its agent took it, then its relay's From alone
+    if (e.type === 'user' && e.relay && !delivered.has(e.relay)) continue
+    if ((e.type === 'message' || (e.type === 'message_resolved' && got.has(e.id))) && delivered.has(e.id)) continue
     if (e.type === 'turn_start') start = e.ts
     const reply = line && e.type === 'user' ? lineReplyOf(e.origin) : undefined
     if (reply) {
@@ -133,14 +134,11 @@ export function tree(es: SessionEvent[]): Node[] {
       continue
     }
     const up = 'parent' in e && e.parent ? calls.get(e.parent) : undefined
-    if (e.type === 'message') msgs.set(e.id, e)
-    const from = e.type === 'user' && e.relay ? msgs.get(e.relay) : undefined
     const n: Node = {
       e,
       kids: [],
       size: 1,
       up,
-      ...(from && { from }),
       ...(end && { of: c }),
       ...(e.type === 'turn_end' && start !== undefined && { ms: e.ts - start }),
       ...(e.type === 'todos' && e !== live && { fold: true }),
@@ -254,6 +252,126 @@ const Gutter = ({ g, fg, top = 0, children }: { g: string; fg: string; top?: num
     </box>
   </box>
 )
+// A message hostd sent the chat (fromOf). Asking for work: ┃ in its source's colour down its head and its text, 3 rows
+// until open; else one row, a tool's. Open (a click): the text the agent got, frame and all. A click on the sender
+// chat opens it (go).
+const FOLD = 3
+function From({
+  e,
+  o,
+  open,
+  width,
+  toggle,
+  go,
+}: {
+  e: Extract<SessionEvent, { type: 'user' }>
+  o: UserOrigin
+  open: boolean
+  width: number
+  toggle?: (seq: number) => void
+  go?: (id: SessionId) => void
+}) {
+  const f = fromOf(o),
+    fg = C[f.tone],
+    at = ` ${fmtTime(e.ts)}`
+  const head = (
+    <box
+      flexDirection="row"
+      flexShrink={0}
+    >
+      <text
+        flexShrink={0}
+        height={1}
+        fg={C.dim}
+      >
+        <span fg={fg}>{f.glyph}</span> <b>{f.label}</b>
+        {f.named ? ' ' : ' · '}
+      </text>
+      {f.chat && (
+        <Click
+          flexShrink={0}
+          click={(m) => void (m.button === MouseButton.LEFT && go?.(f.chat!.id))}
+        >
+          <text
+            height={1}
+            fg={C.link}
+          >
+            {f.chat.title}
+          </text>
+        </Click>
+      )}
+      <text
+        flexGrow={1}
+        flexShrink={1}
+        height={1}
+        wrapMode="none"
+        fg={C.dim}
+      >
+        {f.by}
+        {f.what
+          && (f.strip
+            ? `${f.chat || f.by ? (f.named ? ' · ' : ' ') : ''}${f.what}`
+            : `${f.what}: ${f.text.split('\n', 1)[0]}`)}
+        {f.ticket && (
+          <>
+            {' '}
+            <TicketText s={f.ticket} />
+          </>
+        )}
+      </text>
+      <text fg={C.faint}>{at}</text>
+    </box>
+  )
+  const framed = open && <text fg={C.dim}>{e.text}</text>
+  if (!f.strip)
+    return (
+      <Click
+        flexDirection="column"
+        marginTop={1}
+        click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}
+      >
+        {head}
+        {framed && (
+          <Gutter
+            g="  ⎿  "
+            fg={C.dim}
+          >
+            {framed}
+          </Gutter>
+        )}
+      </Click>
+    )
+  // rows the text wraps to at this width, about (a long one folds)
+  const rows = f.text.split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(l.length / Math.max(1, width - 2))), 0)
+  return (
+    <box
+      flexDirection="column"
+      marginTop={1}
+      flexShrink={0}
+      border={['left']}
+      borderStyle="heavy"
+      borderColor={fg}
+      paddingLeft={1}
+    >
+      {head}
+      <text
+        fg={C.text}
+        {...(!open && rows > FOLD && { height: FOLD })}
+      >
+        <TicketText s={f.text} />
+      </text>
+      <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}>
+        <text
+          fg={C.dim}
+          height={1}
+        >
+          {open ? '▾' : '▸'} {t('msg.asGot')}
+        </text>
+      </Click>
+      {framed}
+    </box>
+  )
+}
 const SHELL = 20 // a shell's output lines shown while not open
 const LIVE = 5 // a running command's last output lines shown under its row
 // A running command's spinner and age, at its row's right (hostd's clock may be ahead: never later than now).
@@ -351,6 +469,7 @@ export const Entry = memo(
     toggle,
     live,
     ask,
+    go,
   }: {
     n: Node
     pending: boolean
@@ -360,6 +479,7 @@ export const Entry = memo(
     toggle?: (seq: number) => void
     live?: string
     ask?: Session['asking']
+    go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
   }): ReactNode {
     const e = n.e
     const line = e.type === 'tool_call' && !n.res?.isError ? lineAskOf(e.name, e.input) : undefined
@@ -433,56 +553,16 @@ export const Entry = memo(
             </box>
           )
         }
-        if (n.from)
+        if (e.origin)
           return (
-            <box
-              flexDirection="column"
-              marginTop={1}
-              flexShrink={0}
-            >
-              <text fg={C.accentText}>
-                ✉ {t(e.origin?.kind === 'chat' && e.origin.task ? 'msg.taskFrom' : 'msg.fromChat')} {n.from.fromTitle} ·{' '}
-                {n.from.workspace} · {t('msg.delivered')}
-              </text>
-              <Gutter
-                g="  ⎿  "
-                fg={C.dim}
-              >
-                <text fg={C.text}>
-                  <TicketText s={n.from.text} />
-                </text>
-              </Gutter>
-            </box>
-          )
-        if (e.relay)
-          return (
-            <text
-              fg={C.dim}
-              marginTop={1}
-            >
-              ✉ {t('msg.relayed')}
-            </text>
-          ) // a delivered message whose message event is not loaded
-        const f = receivedOf(e.origin)
-        if (f)
-          return (
-            <box
-              flexDirection="column"
-              marginTop={1}
-              flexShrink={0}
-            >
-              <text fg={f.bad ? C.err : C.accentText}>
-                {f.author ? `✉ ${t('msg.board')} · ${who(f.author)}` : `◆ ${t(`msg.${f.kind}`)}`}
-              </text>
-              <Gutter
-                g="  ⎿  "
-                fg={f.bad ? C.err : C.dim}
-              >
-                <text fg={C.text}>
-                  <TicketText s={f.text} />
-                </text>
-              </Gutter>
-            </box>
+            <From
+              e={e}
+              o={e.origin}
+              open={open}
+              width={width}
+              toggle={toggle}
+              go={go}
+            />
           )
         return (
           <box

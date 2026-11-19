@@ -143,6 +143,7 @@ test('a tag wakes an idle chat with the framed post; an untagged post and a tag 
   expect(lastOrigin(await evs(b.id))).toEqual({
     kind: 'board',
     post: r.id,
+    why: 'tag',
     author: { kind: 'chat', id: a.id, title: a.title },
     body: `@${b.id} please review`,
   })

@@ -85,8 +85,8 @@ test('a waiting message from another chat: /deliver relays it, /discard then fin
   await h.until(
     'delivered',
     (s) =>
-      s.includes('⎿  delivered')
-      && s.includes('✉ from chat clean build dir · app · delivered')
+      s.includes('┃ ✉ from chat clean build dir · app') // its From alone (DD-168): no message row, no ⎿ delivered
+      && !s.includes('⎿  delivered')
       && !s.includes('waiting for you'),
   )
   await h.type('/discard')
@@ -287,7 +287,11 @@ test("the palette's top / latest move the transcript; it lists no composer key i
   await h.type('many turns')
   await h.keys('Enter')
   // its message still waits (Session.pending): the tab keeps its unread mark once read
-  await h.until('the long chat', (s) => / 1 ● Long refactor, many turns │/.test(s) && s.includes('router splits'))
+  // its last message, the factory's: a strip, its text folded to 3 rows (DD-168)
+  await h.until(
+    'the long chat',
+    (s) => / 1 ● Long refactor, many turns │/.test(s) && s.includes('⚡ factory · check failed'),
+  )
   await h.keys('C-k')
   await h.type('/top')
   await h.keys('Enter')

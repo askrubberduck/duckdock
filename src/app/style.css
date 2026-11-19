@@ -1013,16 +1013,59 @@ button.board-ic .icon {
 .msg-user.steer > .who {
   visibility: visible;
 }
-/* Not the user's words: received (factory, another chat) on the agent's side, a Message (ui.tsx) as the board's posts;
-   sent to another chat outlined. */
-.msg.msg-sys {
-  padding-inline: 0;
+/* Not the user's words, received (chat-rows.tsx From): a strip in its source's colour (--c, set from look.ts
+   FROM_LOOK), its text folded to 3 lines; one that only reminds or informs a tool row (.recv-line). Sent to another
+   chat outlined. */
+.recv {
+  --c: var(--fg-muted);
+  border-left: 2px solid var(--c);
+  padding: 1px 0 1px 10px;
+  display: grid;
+  gap: 3px;
 }
-.msg.msg-sys:hover {
-  background: none;
+.recv .h {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: var(--text-xs);
+  line-height: 16px;
+  color: var(--fg-muted);
+  white-space: nowrap;
+  min-width: 0;
 }
-.msg-sys.bad > .msg-mark {
-  color: var(--err);
+.recv .g,
+.recv-line .g {
+  color: var(--c);
+  font-family: var(--font-mono);
+}
+.recv .h b {
+  color: var(--fg);
+  font-weight: 600;
+}
+.recv .h .t {
+  margin-left: auto;
+  color: var(--fg-faint);
+}
+.recv .b {
+  font-size: var(--text-sm);
+  line-height: 20px;
+}
+.recv .b .fold-box.shut {
+  max-height: 60px;
+}
+.recv .more {
+  justify-self: start;
+  font-size: var(--text-xs);
+  color: var(--fg-faint);
+}
+.recv-line .g {
+  width: 14px;
+  text-align: center;
+  flex: none;
+}
+.recv-line .t {
+  margin-left: auto;
+  color: var(--fg-faint);
 }
 .msg-head {
   display: flex;

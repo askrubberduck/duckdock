@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // A turn's rows in the chat feed: tool, agent, shell, thinking, message and review rows, folded groups, the omitted
 // marker, and the contexts the feed's provider sets (delivery, review acts, open event).
-import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react'
+import { createContext, type CSSProperties, useContext, useEffect, useMemo, useState } from 'react'
 
-import { who } from '../client/board.ts'
+import { fromOf } from '../client/board.ts'
 import {
   FINDING_GLYPH,
   findingNote,
@@ -28,7 +28,7 @@ import {
   withWho,
 } from '../client/steps.ts'
 import { fmtDuration, isAgentTool, outputOf, report, summary, type Key } from '../client/store.ts'
-import { planHead, readLines, receivedOf } from '../client/tools.ts'
+import { planHead, readLines } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
 import { type LoadFile, type LoadImage, Thumbs } from './attach.tsx'
@@ -50,7 +50,7 @@ import {
 import { Markdown, TicketText } from './markdown.tsx'
 import { copy, isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { Fold, IconButton, Message, Stat } from './ui/ui.tsx'
+import { Fold, IconButton, Stat } from './ui/ui.tsx'
 
 export function Elapsed({ from, fmt = clock }: { from: number; fmt?: (ms: number) => string }) {
   const [now, setNow] = useState(Date.now)
@@ -406,42 +406,81 @@ export const LinkRow = ({ text, open }: { text: string; open?: () => void }) => 
   </div>
 )
 
-// A message the agent got that is not the user's words: the factory's, or another chat's once delivered. A Message,
-// as the board's posts are: its mark, its head, the text folded when long.
-function SysMsg({
-  i,
-  mark,
-  head,
-  text,
-  bad,
-}: {
-  i: Extract<Item, { k: 'user' }>
-  mark: ReactNode
-  head: ReactNode
-  text: string
-  bad?: boolean
-}) {
-  return (
-    <Message
-      className={`msg-sys${bad ? ' bad' : ''}`}
-      mark={mark}
-      head={
-        <>
-          {head}
-          <span
-            className="t"
-            title={fullTime(i.e.ts)}
-          >
-            {fmtTime(i.e.ts)}
+// A message hostd sent the chat (fromOf). Asking for work: a strip in its source's colour, its head and its text folded;
+// else one line, a tool row's. Either shows the text the agent got, frame and all, on a click.
+function From({ e, link }: { e: Ev<'user'>; link?: Link }) {
+  const [raw, setRaw] = useState(false)
+  const f = fromOf(e.origin!),
+    go = f.chat && link?.(f.chat.id).open,
+    tone = { '--c': `var(--${f.tone})` } as CSSProperties
+  const glyph = <span className="g">{f.glyph}</span>,
+    time = (
+      <span
+        className="t"
+        title={fullTime(e.ts)}
+      >
+        {fmtTime(e.ts)}
+      </span>
+    ),
+    framed = <pre className="log">{e.text}</pre>
+  if (!f.strip)
+    return (
+      <details
+        className="tool recv-line"
+        style={tone}
+      >
+        <summary>
+          {glyph}
+          <b>{f.label}</b>
+          <span className="sum">
+            {f.what}: {f.text.split('\n', 1)[0]}
           </span>
-        </>
-      }
-      acts={<CopyBtn text={text} />}
+          {time}
+        </summary>
+        {framed}
+      </details>
+    )
+  return (
+    <div
+      className="recv"
+      style={tone}
     >
-      <Fold>
-        <Markdown text={text} />
-      </Fold>
-    </Message>
+      <div className="h">
+        {glyph}
+        <b>{f.label}</b>
+        {!f.named && '·'}
+        {f.chat
+          && (go ? (
+            <button
+              className="link"
+              onClick={go}
+            >
+              {f.chat.title}
+            </button>
+          ) : (
+            <span>{f.chat.title}</span>
+          ))}
+        {f.by && <span>{f.by}</span>}
+        {f.named && f.what && '·'}
+        {f.what && <span>{f.what}</span>}
+        {f.ticket && <TicketText s={f.ticket} />}
+        {time}
+        <CopyBtn text={f.text} />
+      </div>
+      <div className="b">
+        <Fold>
+          <Markdown text={f.text} />
+        </Fold>
+      </div>
+      <button
+        type="button"
+        className="link small more"
+        onClick={() => setRaw(!raw)}
+      >
+        {t('msg.asGot')}
+      </button>
+      {raw && framed}
+    </div>
   )
 }
 
@@ -732,72 +771,12 @@ function ItemBody({
           </div>
         )
       }
-      if (i.from)
+      if (i.e.origin)
         return (
-          <SysMsg
-            i={i}
-            mark={
-              <Icon
-                name="mail"
-                size={13}
-              />
-            }
-            head={
-              <>
-                <span>
-                  {t(i.e.origin?.kind === 'chat' && i.e.origin.task ? 'msg.taskFrom' : 'msg.fromChat')}{' '}
-                  {(() => {
-                    const go = link?.(i.from.from).open
-                    return go ? (
-                      <button
-                        className="link"
-                        onClick={go}
-                      >
-                        {i.from.fromTitle}
-                      </button>
-                    ) : (
-                      i.from.fromTitle
-                    )
-                  })()}{' '}
-                  · <span className="mono">{i.from.workspace}</span>
-                </span>
-              </>
-            }
-            text={i.from.text}
+          <From
+            e={i.e}
+            link={link}
           />
-        )
-      const f = receivedOf(i.e.origin)
-      if (f)
-        return (
-          <SysMsg
-            i={i}
-            mark={
-              <Icon
-                name={f.kind === 'board' ? 'board' : f.kind === 'review' ? 'eye' : 'zap'}
-                size={13}
-              />
-            }
-            head={
-              <>
-                <b>{t(`msg.${f.kind}`)}</b>
-                {f.author && <span> · {who(f.author)}</span>}
-              </>
-            }
-            text={f.text}
-            bad={f.bad}
-          />
-        )
-      if (i.e.relay)
-        return (
-          // a delivered message whose message event is not loaded: the framed text the agent got
-          <details className="tool">
-            <summary title={fullTime(i.e.ts)}>
-              <Icon name="chevronRight" />
-              <b>{t('msg.relayed')}</b>
-              <span className="sum">{i.e.text.split('\n', 1)[0]}</span>
-            </summary>
-            <pre className="log">{i.e.text}</pre>
-          </details>
         )
       return (
         <div className={`msg-user${i.steer ? ' steer' : ''}`}>

@@ -517,7 +517,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           type: 'user',
           text: m.text,
           relay: m.id,
-          origin: { kind: 'chat', from: m.from, title: m.fromTitle, body: m.text },
+          origin: { kind: 'chat', from: m.from, title: m.fromTitle, workspace: m.workspace, body: m.text },
         })
       push(host, p.session, { type: 'message_resolved', id: m.id, delivered: p.deliver })
       return {}

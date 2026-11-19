@@ -907,7 +907,88 @@ test('/clear: what came before the last cleared marker folds into one line; a cl
   expect(after).toContain('○ Context cleared')
 })
 
-test("not the user's words: the factory's message, a board wake, a review brief, a delivered one by its sender, a sent one with its text; no ❯ row", async () => {
+// DD-168: a message not from the human, by its origin: ┃ down its head and text when it asks for work, one row when
+// it reminds; its head names the source, the sender chat and the ticket; open: the framed text the agent got.
+const fromEvents: AgentEvent[] = [
+  {
+    type: 'user',
+    text: 'duckdock factory: do the task below.\n\n---\nENG-1: fix it\n---',
+    origin: { kind: 'factory', note: 'task', ticket: 'ENG-1', body: 'do the task below.' },
+  },
+  {
+    type: 'user',
+    text: 'duckdock factory: the review failed: c3 does not retry.',
+    origin: {
+      kind: 'factory',
+      note: 'rework',
+      ticket: 'ENG-1',
+      bad: true,
+      body: 'the review failed: c3 does not retry.',
+    },
+  },
+  {
+    type: 'user',
+    text: 'Post on the project board by chat "Other" …\n\n<duckdock-message from="Other" post="p1">\n@s FYI orgPeople\n</duckdock-message>',
+    origin: {
+      kind: 'board',
+      post: 'p1',
+      why: 'tag',
+      author: { kind: 'chat', id: asSessionId('o'), title: 'Other' },
+      body: '@s FYI orgPeople',
+    },
+  },
+  {
+    type: 'user',
+    text: 'duckdock factory: reminder: no answer yet.',
+    origin: { kind: 'factory', note: 'remind', body: 'no answer yet' },
+  },
+  {
+    type: 'user',
+    text: 'Task from chat "Release" …\n\n<duckdock-message from="Release">\nbuild 0.2.118\n</duckdock-message>',
+    origin: {
+      kind: 'chat',
+      from: asSessionId('o'),
+      title: 'Release',
+      workspace: 'main',
+      task: true,
+      body: 'build 0.2.118',
+    },
+  },
+  {
+    type: 'user',
+    text: 'duckdock factory: the provider was out (claude). Carry on with the task.',
+    origin: { kind: 'factory', note: 'notice', body: 'the provider was out (claude). Carry on with the task.' },
+  },
+]
+
+test('from: a factory task, a failing rework, a board post tagging the chat, a task from another chat: ┃ strips; a reminder, a notice: one row', async () => {
+  const { f, s } = await frame(fromEvents)
+  s.renderer.destroy()
+  const rows = f.split('\n')
+  expect(rows.some((l) => l.startsWith('┃ ⚡ factory · task ENG-1'))).toBe(true)
+  expect(rows).toContain('┃ do the task below.')
+  expect(rows.some((l) => l.startsWith('┃ ⚡ factory · back to work ENG-1'))).toBe(true)
+  expect(rows.some((l) => l.startsWith('┃ # board · Other tagged you'))).toBe(true)
+  expect(rows).toContain('┃ @s FYI orgPeople')
+  expect(rows.some((l) => l.startsWith('⚡ factory · reminded: no answer yet: no answer yet'))).toBe(true) // one row
+  expect(rows.some((l) => l.startsWith('┃ ✉ task from chat Release · main'))).toBe(true)
+  expect(rows.some((l) => l.startsWith('⚡ factory · notice: the provider was out'))).toBe(true)
+  expect(rows).toContain('┃ build 0.2.118')
+  expect(f.match(/▸ as the agent got it/g)?.length).toBe(4)
+  expect(f).not.toContain('❯') // none is the human's
+  expect(f).not.toContain('duckdock factory:') // the frame stays shut
+  expect(f).not.toContain('duckdock-message')
+})
+
+test('from: open, the text as the agent got it, frame and all', async () => {
+  const { f, s } = await frame(fromEvents.slice(2, 4), true)
+  s.renderer.destroy()
+  expect(f).toContain('▾ as the agent got it')
+  expect(f).toContain('<duckdock-message from="Other" post="p1">')
+  expect(f).toContain('duckdock factory: reminder: no answer yet.')
+})
+
+test('a delivered message: its From alone once its agent took it (no message row, no resolution); till then its pending row', async () => {
   const msg: AgentEvent = {
     type: 'message',
     id: 'm1',
@@ -916,46 +997,45 @@ test("not the user's words: the factory's message, a board wake, a review brief,
     workspace: 'app',
     text: 'rebase on main',
   }
-  const { f, s } = await frame([
-    {
-      type: 'user',
-      text: "duckdock factory: the project's check `bun test` failed.",
-      origin: { kind: 'factory', bad: true, body: "the project's check `bun test` failed." },
-    },
-    {
-      type: 'user',
-      text: 'Post on the project board by chat "Other" …\n\n<duckdock-message from="Other" post="p1">\nFYI orgPeople\n</duckdock-message>',
-      origin: {
-        kind: 'board',
-        post: 'p1',
-        author: { kind: 'chat', id: asSessionId('o'), title: 'Other' },
-        body: 'FYI orgPeople',
-      },
-    },
-    {
-      type: 'user',
-      text: 'duckdock review: review the work',
-      origin: { kind: 'review', body: 'review the work' },
-    },
-    msg,
-    { type: 'user', text: 'framed <duckdock-message>', relay: 'm1' },
-    { type: 'message_resolved', id: 'm1', delivered: true },
-    { type: 'message_sent', id: 'm2', to: asSessionId('o'), toTitle: 'Other', text: 'is build/ needed?' },
-  ])
+  const relay: AgentEvent = {
+    type: 'user',
+    text: 'framed <duckdock-message>',
+    relay: 'm1',
+    origin: { kind: 'chat', from: asSessionId('o'), title: 'Other', workspace: 'app', body: 'rebase on main' },
+  }
+  const sent: AgentEvent = {
+    type: 'message_sent',
+    id: 'm2',
+    to: asSessionId('o'),
+    toTitle: 'Other',
+    text: 'is build/ needed?',
+  }
+  const pending = await frame([msg, relay])
+  pending.s.renderer.destroy()
+  expect(pending.f).not.toContain('┃')
+  expect(pending.f).not.toContain('as the agent got it')
+  const { f, s } = await frame([msg, relay, { type: 'message_resolved', id: 'm1', delivered: true }, sent])
   s.renderer.destroy()
-  expect(f).toContain('◆ factory')
-  expect(f).toContain("the project's check")
-  expect(f).not.toContain('❯')
-  expect(f).not.toContain('duckdock factory:')
-  expect(f).toContain('✉ board · Other')
-  expect(f).toContain('FYI orgPeople')
-  expect(f).toContain('◆ review')
-  expect(f).not.toContain('duckdock review:')
-  expect(f).toContain('✉ from chat Other · app · delivered')
+  expect(f).toContain('┃ ✉ from chat Other · app')
+  expect(f).not.toContain('Message from chat Other')
+  expect(f).not.toContain('⎿  delivered')
   expect(f.split('rebase on main').length - 1).toBe(1)
   expect(f).not.toContain('duckdock-message')
   expect(f).toContain('↗ to chat Other')
   expect(f).toContain('is build/ needed?')
+})
+
+test('from: a board post by the human or the factory tagging this chat: one phrase, no sender', async () => {
+  const board = (author: { kind: 'human' } | { kind: 'factory' }, post: string): AgentEvent => ({
+    type: 'user',
+    text: 'Post on the project board …',
+    origin: { kind: 'board', post, why: 'tag', author, body: '@s wait' },
+  })
+  const { f, s } = await frame([board({ kind: 'human' }, 'p1'), board({ kind: 'factory' }, 'p2')])
+  s.renderer.destroy()
+  const rows = f.split('\n')
+  expect(rows.some((l) => l.startsWith('┃ # board · you tagged this chat'))).toBe(true)
+  expect(rows.some((l) => l.startsWith('┃ # board · the factory tagged this chat'))).toBe(true)
 })
 
 test("a lane card between a turn's opening message and its turn_start goes after the message (DD-78)", () => {
