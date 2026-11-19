@@ -17,6 +17,7 @@ import {
   type ToServe,
 } from '../serve/wire.ts'
 import type { Created, Status, TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from '../tickets.ts'
+import type { ArchiveStatus } from './archive-run.ts'
 import type { CheckStep } from './deploy.ts'
 import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
@@ -55,6 +56,8 @@ export function createWsClient(
 ) {
   let sock: WebSocket | null = null
   let hosts: HostState[] = []
+  let archive: Record<string, ArchiveStatus> = {} // serve's last archive update
+  let root = '' // its archive's root dir there
   let id = 0
   let stopped = false
   let delay = wsLimits.retryMs
@@ -97,6 +100,10 @@ export function createWsClient(
     } else if (m.type === 'hosts') {
       hosts = m.hosts
       emit({ type: 'hosts' })
+    } else if (m.type === 'archive') {
+      archive = m.hosts
+      root = m.root
+      emit(m)
     } else if (
       m.type === 'event'
       || m.type === 'script'
@@ -109,7 +116,6 @@ export function createWsClient(
       || m.type === 'post'
       || m.type === 'loadout'
       || m.type === 'dock'
-      || m.type === 'archive'
       || m.type === 'openAsk'
       || m.type === 'state'
     )
@@ -187,6 +193,8 @@ export function createWsClient(
   const client = {
     ready: open(), // first connection; rejects (no retry) if serve refuses it
     hosts: () => hosts,
+    archive: () => archive,
+    archiveRoot: () => root,
     on(fn: (u: ClientUpdate) => void) {
       listeners.add(fn)
       return () => listeners.delete(fn)

@@ -78,24 +78,29 @@ test('a second pull reads only the tail and the changed block; a file gone from 
   expect(h.reads).toEqual({}) // nothing changed: nothing read
 })
 
-test('a rewritten tail file comes whole; a cut run leaves the last copy whole', async () => {
+test('a rewritten or emptied tail comes whole, its old copy kept; a file that fails leaves its copy, the rest come', async () => {
   const h = host({
     'a.jsonl': { data: Buffer.from('one\n'), kind: 'tail' },
     'b.txt': { data: Buffer.from('v1'), kind: 'whole' },
+    'c.txt': { data: Buffer.from('c1'), kind: 'whole' },
   })
   const dest = tmp()
   await pullHost(h.call, dest)
-  h.files['a.jsonl'] = { data: Buffer.from('other\n'), kind: 'tail', mtime: 2000 }
+  h.files['a.jsonl'] = { data: Buffer.from(''), kind: 'tail', mtime: 2000 }
   await pullHost(h.call, dest)
-  expect(readFileSync(join(dest, 'a.jsonl'), 'utf8')).toBe('other\n')
+  expect(readFileSync(join(dest, 'a.jsonl'), 'utf8')).toBe('')
+  const kept = readdirSync(dest).filter((n) => n.startsWith('a.jsonl.'))
+  expect(kept.map((n) => readFileSync(join(dest, n), 'utf8'))).toEqual(['one\n'])
 
   h.files['b.txt'] = { data: Buffer.from('v2'), kind: 'whole', mtime: 2000 }
+  h.files['c.txt'] = { data: Buffer.from('c2'), kind: 'whole', mtime: 2000 }
   h.fail('b.txt')
-  expect(pullHost(h.call, dest)).rejects.toThrow('connection lost')
-  await Bun.sleep(10)
+  const meta = await pullHost(h.call, dest)
+  expect(meta.error).toBe('1 not pulled; b.txt: connection lost')
   expect(readFileSync(join(dest, 'b.txt'), 'utf8')).toBe('v1')
+  expect(readFileSync(join(dest, 'c.txt'), 'utf8')).toBe('c2')
   h.fail()
-  await pullHost(h.call, dest)
+  expect((await pullHost(h.call, dest)).error).toBeUndefined()
   expect(readFileSync(join(dest, 'b.txt'), 'utf8')).toBe('v2')
 })
 
@@ -115,9 +120,11 @@ test('a DB keeps 7 daily copies; a path off the archive dir is refused', async (
   expect(readFileSync(join(dest, 'state.db.2026-11-08'), 'utf8')).toBe('day7')
   expect(readFileSync(join(dest, 'state.db'), 'utf8')).toBe('day8')
 
-  const bad = host({ '../escape': { data: Buffer.from('x'), kind: 'whole' } })
-  expect(pullHost(bad.call, dest)).rejects.toThrow('refused archive path')
-  await Bun.sleep(10)
+  const bad = host({
+    '../escape': { data: Buffer.from('x'), kind: 'whole' },
+    'archive.json': { data: Buffer.from('x'), kind: 'whole' },
+  })
+  expect((await pullHost(bad.call, dest)).error).toStartWith('2 not pulled; ../escape: refused archive path')
   expect(existsSync(join(dest, '..', 'escape'))).toBe(false)
   writeFileSync(join(dest, 'x'), '') // dest still usable
 })

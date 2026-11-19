@@ -60,6 +60,7 @@ export type Pop = { up?: Pop } & (
         | 'modelPick'
         | 'labs'
         | 'devices'
+        | 'archive'
         | 'findings'
         | 'statuses'
         | 'views'
@@ -141,6 +142,7 @@ export type Item = {
   add?: () => unknown
   view?: () => unknown
   shift?: (d: -1 | 1) => unknown
+  keys?: Record<string, () => unknown> // a letter menu's row (/archive): its own keys, by keyId
   id?: string
   sticky?: boolean // shown whatever the menu's query (a message hit: the host matched it)
 }

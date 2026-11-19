@@ -1,7 +1,17 @@
 // archive.list / archive.read: the host's archive set for a client's pull (src/archive.ts; see protocol.ts).
 import type { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, lstatSync, mkdirSync, openSync, readdirSync, readSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  lstatSync,
+  statSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
@@ -20,14 +30,15 @@ export function createArchive(o: {
   const tmp = join(o.home, 'tmp', 'archive')
   const user = () => process.env.HOME || homedir()
   // What the last list named: its path on the wire to the file a read opens (a snapshot's in tmp).
-  let named = new Map<string, string>()
+  const named = new Map<string, string>()
 
   const rel = (abs: string) => (abs.startsWith(user() + '/') ? abs.slice(user().length + 1) : abs)
   const kindOf = (f: string): ArchiveFile['kind'] => (f.endsWith('.jsonl') ? 'tail' : 'whole')
-  function walk(p: string, out: Map<string, ArchiveFile & { src: string }>) {
+  // top: a root, followed if it is a symlink (a dotfiles setup's ~/.claude/projects); below it, a symlink is left out.
+  function walk(p: string, out: Map<string, ArchiveFile & { src: string }>, top = false) {
     let st
     try {
-      st = lstatSync(p) // a symlink is left out: it may loop, or lead off the set
+      st = top ? statSync(p) : lstatSync(p) // a symlink below a root may loop, or lead off the set
     } catch {
       return // gone, or never there
     }
@@ -88,8 +99,9 @@ export function createArchive(o: {
         join(o.home, 'images'),
         ...(p.paths ?? []).map((x) => (x.startsWith('~/') ? join(user(), x.slice(2)) : x)),
       ])
-        walk(d, out)
-      named = new Map([...out].map(([k, f]) => [k, f.src]))
+        walk(d, out, true)
+      // Kept from earlier lists too: two clients' pulls (another's paths, the hub's) do not cut each other's reads.
+      for (const [k, f] of out) named.set(k, f.src)
       return { files: [...out.values()].map(({ src: _, ...f }) => f) }
     },
     read(p: Params<'archive.read'>): Result<'archive.read'> {

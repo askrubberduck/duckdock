@@ -1,0 +1,53 @@
+import { afterEach, expect, test } from 'bun:test'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { until } from '../test-hostd.ts'
+import { archiveRunner } from './archive-run.ts'
+import type { Client, ClientUpdate, HostState } from './types.ts'
+
+const dirs: string[] = []
+afterEach(() => dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true })))
+
+function rig(fail = false) {
+  const dir = mkdtempSync(join(tmpdir(), 'dd-archive-run-'))
+  dirs.push(dir)
+  const hosts: HostState[] = [{ name: 'vps', connected: false, projects: [], workspaces: [], sessions: [] }]
+  const fns = new Set<(u: ClientUpdate) => void>()
+  const calls: string[] = []
+  const client = {
+    hosts: () => hosts,
+    on: (f: (u: ClientUpdate) => void) => (fns.add(f), () => fns.delete(f)),
+    call: async (_h: string, m: string) => {
+      calls.push(m)
+      if (fail && m === 'archive.list') throw new Error('ssh: connection lost')
+      return m === 'host.info' ? { home: '/home/u', version: '1' } : { files: [] }
+    },
+  } as unknown as Client
+  const changed: number[] = []
+  const r = archiveRunner({
+    client,
+    dock: () => ({ archive: { on: true, dir } }),
+    every: () => {},
+    changed: () => changed.push(1),
+  })
+  const connect = () => {
+    hosts[0]!.connected = true
+    fns.forEach((f) => f({ type: 'hosts' }))
+  }
+  return { r, dir, calls, connect }
+}
+
+test('a host is pulled once it connects; a failed run keeps its error in archive.json', async () => {
+  const a = rig()
+  expect(a.calls).toEqual([])
+  a.connect()
+  await until(() => existsSync(join(a.dir, 'vps/archive.json')))
+  expect(a.r.status().hosts.vps).toMatchObject({ home: '/home/u', files: 0 })
+
+  const b = rig(true)
+  b.connect()
+  await until(() => !!b.r.status().hosts.vps?.error)
+  expect(b.r.status().hosts.vps?.error).toBe('ssh: connection lost')
+})

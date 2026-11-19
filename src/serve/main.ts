@@ -154,7 +154,7 @@ export async function main() {
     client,
     dock: () => readDock(undefined, false, console.error),
     every: life.every,
-    changed: () => send({ type: 'archive', hosts: archive.status() }),
+    changed: () => send({ type: 'archive', ...archive.status() }),
   })
   life.add(archive.stop)
   // Seen marks, drafts and the shelf in state.db (client/state.ts; mock: a fresh one per run), shared with the TUIs:
@@ -521,7 +521,7 @@ export async function main() {
     to(ws, { type: 'hosts', hosts: client.hosts() })
     sendLoadout(ws)
     to(ws, { type: 'dock', ...dockRead() }) // a page back after a drop reads it again
-    to(ws, { type: 'archive', hosts: archive.status() })
+    to(ws, { type: 'archive', ...archive.status() })
     // The client's projects date from its connect; a reload re-lists them so hostd re-reads each
     // project file and notifies any trust color that changed since.
     for (const h of client.hosts()) if (h.connected) client.call(h.name, 'project.list', {}).catch(() => {})

@@ -3,10 +3,11 @@ import { useRenderer, useTerminalDimensions } from '@opentui/react'
 import pierreDark from '@pierre/theme/themes/pierre-dark.json'
 import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
+import { type ArchiveRunner } from '../client/archive-run.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
-import { readLabs } from '../client/prefs.ts'
+import { readDock, readLabs } from '../client/prefs.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
-import { subscribe, getVersion, fuzzy, wsLabel, type ChatPlace } from '../client/store.ts'
+import { subscribe, getVersion, fuzzy, wsLabel, state, type ChatPlace } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { useMessageSearch } from '../client/use-search.ts'
 import { t } from '../i18n/index.ts'
@@ -46,6 +47,7 @@ import { useTickets } from './hooks/use-tickets.ts'
 import { useTitle } from './hooks/use-title.ts'
 import { useTrust } from './hooks/use-trust.ts'
 import { useWsOps } from './hooks/use-ws-ops.ts'
+import { archiveItems } from './items/archive.ts'
 import { boardItems, filterOf, sessionsOf } from './items/board.ts'
 import { todoItems, findingItems, turnItems } from './items/chat.ts'
 import { checkItems } from './items/checks.ts'
@@ -97,7 +99,7 @@ const CODE = {
 }
 
 // What App reads from its boot (main.tsx; app-harness.tsx in tests): the client, the trackers, the shared seen marks and
-// drafts, the last-open store, the /log activity and its logger, the /devices panel, the clipboard.
+// drafts, the last-open store, the /log activity and its logger, the /devices panel, the clipboard, /archive's runner.
 export type AppDeps = {
   client: Client
   tickets: Tickets
@@ -107,12 +109,13 @@ export type AppDeps = {
   logActivity: (line: string) => void
   remotePanel: ReturnType<typeof panel>
   copyOut: (s: string) => void
+  archive: Pick<ArchiveRunner, 'now' | 'status'>
 }
 
 // The TUI: App composes the hooks (src/tui/hooks/), each one concern's state, effects and actions, in the order their
 // effects run; the menus' rows come from the builders (src/tui/items/), the screen from src/tui/screen/.
 export function App({ deps }: { deps: AppDeps }) {
-  const { client, tickets, shared, lastStore, activity, logActivity, remotePanel, copyOut } = deps,
+  const { client, tickets, shared, lastStore, activity, logActivity, remotePanel, copyOut, archive } = deps,
     savedDrafts = shared.drafts
   useSyncExternalStore(subscribe, getVersion)
   const r = useRenderer()
@@ -658,9 +661,19 @@ export function App({ deps }: { deps: AppDeps }) {
                                                     connectedHosts,
                                                   },
                                                 )
-                                              : m.kind === 'statuses' || m.kind === 'views'
-                                                ? (m.rows ?? [])
-                                                : activity.map((a): Item => ({ left: a, right: '' }))
+                                              : m.kind === 'archive'
+                                                ? archiveItems(
+                                                    {
+                                                      s: readDock()?.archive,
+                                                      hosts: state.hosts,
+                                                      status: archive.status().hosts,
+                                                      now: Date.now(),
+                                                    },
+                                                    { now: archive.now, dock: facSettings.dock, run, setPop },
+                                                  )
+                                                : m.kind === 'statuses' || m.kind === 'views'
+                                                  ? (m.rows ?? [])
+                                                  : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // The full list: the selection on its last row loads the next page.
   useEffect(() => {

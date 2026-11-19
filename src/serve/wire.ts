@@ -186,7 +186,8 @@ export type FromServe =
     }
   | { type: 'openAsk'; host: string; pty: number; url: string }
   | ({ type: 'dock' } & DockRead) // dock.get's answer, on connect and on every change of dock.json
-  | { type: 'archive'; hosts: Record<string, ArchiveStatus> } // each host's archive (archive-run.ts), on connect and change
+  // each host's archive (archive-run.ts), on connect and change; root: its dir on serve's disk
+  | { type: 'archive'; hosts: Record<string, ArchiveStatus>; root: string }
   | StateMsg
   | { type: 'log'; text: string }
   | ({ type: 'check'; check: number } & CheckStep)

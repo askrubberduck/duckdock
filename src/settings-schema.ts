@@ -526,8 +526,8 @@ export type ProjectSettings = z.infer<typeof projectSettings>
 // ("mac", under dir) or the hub. every: minutes between runs (15). hosts: by alias, a host's own on and its extra paths
 // (absolute, or ~/ for the host's home); a host not listed is archived while on.
 export const archivePath = rule<string>(
-  'an absolute path or one under ~/, without ..',
-  (p) => isStr(p) && (p.startsWith('/') || p.startsWith('~/')) && !p.split('/').includes('..'),
+  'a path under / or ~/ (not either itself, nor /proc, /sys or /dev), without ..',
+  (p) => isStr(p) && /^(\/|~\/)[^/]/.test(p) && !/^\/(proc|sys|dev)(\/|$)/.test(p) && !p.split('/').includes('..'),
 )
 const archiveSettings = table({
   on: bool,
