@@ -469,7 +469,7 @@ export const releaseNext = (
   cand: string,
 ): { wait: FactoryWhy } | { act: 'test' | 'recipe' } => {
   const at = cand.slice(0, 12)
-  if (!rel.test) return { wait: because('R4none', {}) }
+  if (!rel.test?.length) return { wait: because('R4none', {}) }
   const tested = sw.tested?.sha === cand ? sw.tested : null
   if (!tested) return { act: 'test' }
   if (tested.why) return { wait: tested.why }

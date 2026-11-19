@@ -554,7 +554,7 @@ describe('held window', () => {
 
 describe('release', () => {
   const cand = SHA,
-    rel = { test: 'bun test', signoff: true, recipe: 'release.sh' }
+    rel = { test: ['test'], signoff: true, recipe: 'release.sh' }
   test('R2, then a recorded cut', () => {
     const cut = { sha: cand, out: because('recipeRunning', { sha: 'x' }) }
     expect(said(releaseHeldOf({}, cand, ['ENG-1', 'ENG-2']))).toBe(

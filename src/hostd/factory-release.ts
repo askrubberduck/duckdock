@@ -51,6 +51,7 @@ import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
+import { runNamed } from './scripts.ts'
 
 const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR
 const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/
@@ -766,8 +767,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const ms = limits.factoryCheckMs
       const tested = await fresh(async (wt) => {
         if (!(await clean(wt))) return { sha: cand, why: because('R3', { sha: at }) }
-        const o = await sh(rel.test!, wt, ms)
-        if (o.code !== 0) return { sha: cand, why: because('R4', { sha: at, how: how(o, ms) }) }
+        const o = await runNamed(settings, project, rel.test!, wt, ms, true)
+        if (o.failed) return { sha: cand, why: because('R4', { sha: at, how: `${o.failed.name}: ${o.failed.how}` }) }
         return { sha: cand, why: (await clean(wt)) ? null : because('R3dirty', { sha: at }) }
       })
       if (!tested || cx.down || halted(project)) return

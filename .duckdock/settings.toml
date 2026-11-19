@@ -44,6 +44,10 @@ while kill -0 $(pid tui) 2>/dev/null; do sleep 1; done
 title = "Tests"
 command = "bun run test:all"
 
+[scripts.run.check]
+title = "Format, lint, types"
+command = "bun run check"
+
 [scripts.run.build]
 title = "Typecheck and build"
 command = "bun run typecheck && bun run build && bun run app:build"
@@ -64,7 +68,7 @@ maxTurns = 40
 maxUsd = 5
 # Autopass (TypeSafe, rules) has no week cap.
 weekUsd = false
-check = "bun run check"
+check = ["check"]
 protected = ["src/protocol.ts", "AGENTS.md", "package.json", "scripts/**", ".github/**", ".duckdock/**"]
 
 # Merged by hostd once M1–M9 hold; protected paths wait for the human's accept. The org ruleset admits only admins.
@@ -73,9 +77,9 @@ signoff = "protected"
 admin = true
 
 # Released by hostd on origin/main's head once R1–R5 hold, with the human's sign-off on each candidate.
-# A fresh worktree has no packages: the test installs them first.
+# Its test runs after [scripts.setup] in the candidate's fresh worktree.
 [factory.release]
-test = "bun install --os='*' --cpu='*' && bun run test:all"
+test = ["test"]
 recipe = "sh scripts/release.sh"
 signoff = true
 
