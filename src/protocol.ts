@@ -1794,6 +1794,7 @@ export const FACTORY_WHY = {
   M2: ['head', 'sha'],
   M3none: ['sha'],
   M3: ['sha', 'failing', 'pending'],
+  M3test: ['sha', 'how'],
   M4: ['n'],
   M4changes: ['sha'],
   M4unread: ['text'],
@@ -1916,6 +1917,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
     waitsFor(
       `M3 (CI: ${[a.failing && `${a.failing} failing`, a.pending && `${a.pending} pending`].filter(Boolean).join(', ')} on ${a.sha})`,
     ),
+  M3test: (a) => waitsFor(`M3 (the test on the base failed at ${a.sha}: ${a.how})`),
   M4: (a) => waitsFor(`M4 (${a.n} unresolved review thread${a.n === 1 ? '' : 's'})`),
   M4changes: (a) => waitsFor(`M4 (changes requested on ${a.sha})`),
   M4unread: (a) => waitsFor(`M4 (review unreadable: ${a.text})`),

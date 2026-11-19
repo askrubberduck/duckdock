@@ -628,7 +628,19 @@ export const mergeBlockers = (
     return w && typeof w === 'object' ? [`${k} (${'wait' in w ? w.wait : w.dead.code})`] : []
   })
 // A merge wait that no poll ends by itself: red CI, the human's (M4–M8) or a blocker's. Its PR yields the head.
-const STUCK = new Set(['M4', 'M4changes', 'M4unread', 'M5', 'M5unlisted', 'M6', 'M7', 'M7changed', 'M8', 'blockers'])
+const STUCK = new Set([
+  'M3test',
+  'M4',
+  'M4changes',
+  'M4unread',
+  'M5',
+  'M5unlisted',
+  'M6',
+  'M7',
+  'M7changed',
+  'M8',
+  'blockers',
+])
 const stuck = (w: FactoryWhy | null) => !!w && (STUCK.has(w.code) || (w.code === 'M3' && Number(w.args.failing) > 0))
 // The head of a project's merge queue (keys, in mergeQueueOf's order; waitOf: each one's wait at the last poll): the
 // first not stuck; all stuck, the first.

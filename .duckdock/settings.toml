@@ -72,9 +72,13 @@ check = ["check"]
 protected = ["src/protocol.ts", "AGENTS.md", "package.json", "scripts/**", ".github/**", ".duckdock/**"]
 
 # Merged by hostd once M1–M9 hold; protected paths wait for the human's accept. The org ruleset admits only admins.
+# A head behind main is updated from it; one in conflict goes back to its builder.
 [factory.merge]
 signoff = "protected"
 admin = true
+# The next code item starts once no PR is open; the head's PR runs the tests on the base's head before its merge.
+serial = true
+test = ["test"]
 
 # Released by hostd on origin/main's head once R1–R5 hold, with the human's sign-off on each candidate.
 # Its test runs after [scripts.setup] in the candidate's fresh worktree.

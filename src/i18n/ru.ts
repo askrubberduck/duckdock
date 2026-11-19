@@ -2717,6 +2717,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.M2': 'M2: голова PR — {head}, а не {sha}',
   'factory.why.M3none': 'M3: на {sha} ещё нет проверок CI',
   'factory.why.M3': 'M3: CI на {sha}: падает {failing}, ждёт {pending}',
+  'factory.why.M3test': 'M3: тест на базе упал на {sha}: {how}',
   'factory.why.M4': 'M4: нерешённых тредов ревью: {n}',
   'factory.why.M4changes': 'M4: запрошены изменения на {sha}',
   'factory.why.M4unread': 'M4: ревью не читается: {text}',

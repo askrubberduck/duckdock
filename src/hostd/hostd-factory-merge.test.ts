@@ -265,3 +265,25 @@ test('a head behind the base is updated; its new head on the same patch keeps th
   expect((await list()).log.some((l) => l.reason?.startsWith('updated from the base, same patch'))).toBe(true)
   expect((await list()).log.some((l) => l.from === 'pr' && l.to === 'reviewing')).toBe(false)
 }, 30_000)
+
+test("test: the project's scripts on the head's sha, after the setup; a failure holds it (M3)", async () => {
+  const { c, p, view, waits, merges, sha } = await atPr({ test: ['t'] })
+  await c.call('settings.setLocal', {
+    project: p.id,
+    patch: { scripts: { setup: 'touch .set-up', run: { t: { command: 'test -e .set-up && exit 4' } } } },
+  })
+  view()
+  await waits(`M3 (the test on the base failed at ${sha.slice(0, 12)}: t: exit 4)`)
+  expect(merges()).toEqual([])
+}, 30_000)
+
+test('test: a passing run merges the head', async () => {
+  const { c, p, view, merges, sha } = await atPr({ test: ['t'] })
+  await c.call('settings.setLocal', {
+    project: p.id,
+    patch: { scripts: { setup: 'touch .set-up', run: { t: { command: 'test -e .set-up' } } } },
+  })
+  view()
+  await until(() => (merges().length === 2 ? true : null), 15_000, 'the merge')
+  expect(merges().at(-1)).toBe(`pr merge ${URL} --squash --match-head-commit ${sha}`)
+}, 30_000)

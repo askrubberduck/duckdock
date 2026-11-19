@@ -61,6 +61,15 @@ const isVersion = (x: string) => VERSION.test(x) && x.length <= 100 // a release
 // git in dir where the exit code and stderr matter; tryGit where only stdout does.
 const gitRun = (dir: string, args: string[], env: Record<string, string>) =>
   runFile(['git', ...args], { cwd: dir, env, timeoutMs: 60_000 })
+// sha checked out on its own, detached, for f: the project's own checkout is never touched. null: not checked out.
+async function detached<T>(dir: string, sha: string, env: Record<string, string>, f: (wt: string) => Promise<T>) {
+  const wt = mkdtempSync(join(tmpdir(), 'duckdock-release-'))
+  try {
+    return (await worktreeDetach(dir, wt, sha, env)) ? await f(wt) : null
+  } finally {
+    await tryGit(dir, ['worktree', 'remove', '--force', wt], env, 60_000)
+  }
+}
 // The PR's own change at sha, against its merge base with base, as git patch-id has it; null: unread or empty. Two
 // equal: one patch, as a base update that merged clean leaves it.
 async function patchOf(dir: string, base: string, sha: string, env: Record<string, string>) {
@@ -664,6 +673,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         (e) => because('ghFailed', { text: err(e) }),
       )
     }
+    if (mine && !wait && m.test?.length) wait = await baseTest(r, m.test, dir)
     if (!wait && head && head !== r.key) wait = because('mergeQueue', { key: head })
     if (!wait && must(r.project, r.key).state === 'pr' && !halted(r.project)) {
       try {
@@ -688,6 +698,23 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       }
     }
     setWait(r, wait)
+  }
+  // [factory.merge] test on the head's sha, on the base's head now (behind said so first): once a sha, in a checkout of
+  // its own after the setup. null: passed; M3test: failed; a checkout that failed: tried at the next poll.
+  const tested = ttlCache<Promise<FactoryWhy | null | undefined>>(86_400_000)
+  const baseTest = async (r: ItemRow, names: string[], dir: string) => {
+    const sha = r.sha!,
+      at = sha.slice(0, 12)
+    const w = await tested.once(sha, undefined, async () => {
+      const o = await detached(dir, sha, gitEnv(), (wt) =>
+        runNamed(settings, r.project, names, wt, limits.factoryCheckMs, true),
+      )
+      if (!o) return undefined
+      log(r, 'pr', 'pr', o.failed ? `test on the base failed at ${at}` : `test on the base passed at ${at}`)
+      return o.failed ? because('M3test', { sha: at, how: `${o.failed.name}: ${o.failed.how}` }) : null
+    })
+    if (w === undefined) tested.delete(sha)
+    return w ?? null
   }
   // sha lacks origin's base head; a failed fetch or read: not behind (the merge's own check is GitHub's).
   async function behind(dir: string, base: string, sha: string, fetched: Fetched) {
@@ -810,15 +837,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const sw = switches(project),
       held = releaseHeldOf(sw, cand, bad)
     if (held !== null) return say(held)
-    // The candidate checked out on its own, detached: the project's own checkout is never touched.
-    const fresh = async <T>(f: (wt: string) => Promise<T>) => {
-      const wt = mkdtempSync(join(tmpdir(), 'duckdock-release-'))
-      try {
-        return (await worktreeDetach(dir, wt, cand, env)) ? await f(wt) : null
-      } finally {
-        await tryGit(dir, ['worktree', 'remove', '--force', wt], env, 60_000)
-      }
-    }
+    const fresh = <T>(f: (wt: string) => Promise<T>) => detached(dir, cand, env, f)
     const shell = settings.shell(project),
       se = settings.scriptEnv(project, true)
     const sh = (command: string, wt: string, ms: number) =>
