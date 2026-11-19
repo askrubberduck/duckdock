@@ -1,4 +1,4 @@
-import { boardSayOf, boardSeen, type BoardSay } from '../client/board.ts'
+import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from '../client/board.ts'
 // The transcript's model: a session's events as turns, a tool's call, result and approval as one item, steps
 // collapsed into groups, and a turn's duration.
 import { hiddenIds, lastTodos, stepOf, type Step } from '../client/steps.ts'
@@ -65,6 +65,15 @@ export interface Group {
   steps: Step[] // its tools' (foldCaption)
   add: number
   del: number
+}
+
+// A run of board posts with one chat (boardRuns), folded into one row at its last member; its members leave their
+// turns, which keep their texts to the human. seq: its first member's.
+export interface Thread {
+  k: 'thread'
+  seq: number
+  run: BoardRun
+  items: Item[]
 }
 
 export interface Turn {
@@ -254,13 +263,16 @@ export const lineAsk = (i: Item) =>
 export const verdictCall = (i: Item) =>
   i.k === 'tool' && i.call && !i.result?.isError ? verdictCallOf(i.call.name, i.call.input) : undefined
 
-// When an item happened: a group's first item, a tool row's earliest event (its approval may precede its call).
-export const tsOf = (i: Item | Group): number =>
-  i.k === 'group'
-    ? tsOf(i.items[0]!)
-    : i.k === 'tool'
-      ? Math.min(...[i.call, i.ask, i.result].flatMap((e) => (e ? [e.ts] : [])))
-      : i.e.ts
+// When an item happened: a group's first item, a thread's last (it shows there), a tool row's earliest event (its
+// approval may precede its call).
+export const tsOf = (i: Item | Group | Thread): number =>
+  i.k === 'thread'
+    ? tsOf(i.items.at(-1)!)
+    : i.k === 'group'
+      ? tsOf(i.items[0]!)
+      : i.k === 'tool'
+        ? Math.min(...[i.call, i.ask, i.result].flatMap((e) => (e ? [e.ts] : [])))
+        : i.e.ts
 
 // Where a turn's lane cards begin: its earliest item, as the user message that opens it precedes its turn_start.
 export const fromOf = (turn: Turn) => Math.min(turn.start, ...turn.items.map(tsOf))
@@ -312,6 +324,18 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
   flush()
   return out
 }
+
+// Each turn's shown items with the board runs folded (placeRuns): a run's Thread at its last member.
+export const foldThreads = (shown: (Item | Group)[][], runs: ReadonlyMap<number, BoardRun>) =>
+  placeRuns(
+    shown,
+    runs,
+    (i) => (i.k === 'group' ? undefined : i.k === 'tool' ? (i.call?.seq ?? i.seq) : i.seq),
+    (run, all): Thread => {
+      const items = all.filter((i): i is Item => i.k !== 'group') // all: a group is no member
+      return { k: 'thread', seq: items[0]!.seq, run, items }
+    },
+  )
 
 export const toolName = (x: Tool) => x.call?.name ?? x.ask?.tool ?? '?'
 

@@ -6,6 +6,7 @@ import { createContext, type CSSProperties, useContext, useEffect, useMemo, useS
 import { type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
 import {
   FINDING_GLYPH,
+  FROM_LOOK,
   findingNote,
   fmtTime,
   fullTime,
@@ -38,6 +39,7 @@ import {
   clock,
   type Item,
   type Ev,
+  type Thread,
   type Tool,
   lineAsk,
   toolName,
@@ -1132,6 +1134,80 @@ export function GroupRow({
               key={i.seq}
               i={i}
               running={running}
+            />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// A run of board posts with one chat (DD-178): one line, the chat a link, the post count, the newest post's start and
+// the time span; open, the posts and wakes as they show alone.
+export function ThreadRow({
+  x,
+  open,
+  toggle,
+  running,
+  link,
+}: {
+  x: Thread
+  open: boolean
+  toggle: () => void
+  running: boolean
+  link?: Link
+}) {
+  const r = x.run,
+    go = link?.(r.chat.id).open
+  return (
+    <div
+      className="group thread"
+      style={{ '--c': `var(--${FROM_LOOK.board.tone})` } as CSSProperties}
+    >
+      <div className="group-head">
+        <button
+          className="ghost"
+          aria-expanded={open}
+          onClick={toggle}
+        >
+          <Icon
+            name={open ? 'chevronDown' : 'chevronRight'}
+            size={12}
+          />
+          <span className="g">{FROM_LOOK.board.glyph}</span>
+          <b>{t('say.thread')}</b>
+        </button>
+        {go ? (
+          <button
+            className="link"
+            onClick={go}
+          >
+            {r.chat.title}
+          </button>
+        ) : (
+          <span className="link">{r.chat.title}</span>
+        )}
+        <span
+          className="sum"
+          title={r.last}
+        >
+          · {tn('say.threadOf', r.seqs.length, { text: r.last })}
+        </span>
+        <span
+          className="t"
+          title={`${fullTime(r.from)} – ${fullTime(r.to)}`}
+        >
+          {fmtTime(r.from)}–{fmtTime(r.to)}
+        </span>
+      </div>
+      {open && (
+        <div className="group-body">
+          {x.items.map((i) => (
+            <ItemView
+              key={i.seq}
+              i={i}
+              running={running}
+              link={link}
             />
           ))}
         </div>

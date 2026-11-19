@@ -191,6 +191,8 @@ export function App({ deps }: { deps: AppDeps }) {
     shownChat: seen.shownChat,
     cleared: chat.cleared,
     nodes: chat.nodes,
+    opened: chat.opened,
+    toggleStep: chat.toggleStep,
     away: away.away,
   })
   const comp = useComposer({

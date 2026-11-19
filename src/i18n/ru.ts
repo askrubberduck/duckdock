@@ -1397,6 +1397,8 @@ export const ru: Record<keyof typeof en, string> = {
   'say.board': 'в ленту',
   'say.reply': 'ответ в ленте',
   'say.on': 'на: «{text}»',
+  'say.thread': 'лента · переписка с',
+  'say.threadOf': '{n} пост · последний: «{text}»|{n} поста · последний: «{text}»|{n} постов · последний: «{text}»',
   'msg.factory': 'фабрика',
   'msg.board': 'лента',
   'msg.review': 'ревью',

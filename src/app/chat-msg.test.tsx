@@ -520,3 +520,48 @@ test('from: a board post by the human or the factory tagging this chat: one phra
   expect(h).toContain('<b>board</b>·<span>you tagged this chat</span>')
   expect(h).toContain('<b>board</b>·<span>the factory tagged this chat</span>')
 })
+
+// DD-178: three or more posts and wakes in a row with one chat fold into one row across turns; the agent's texts to
+// the human stay outside; two stay as they are.
+const wake = (post: string, body: string): AgentEvent => ({
+  type: 'user',
+  text: `Post on the project board by chat "Other" … ${body}`,
+  origin: { kind: 'board', post, author: { kind: 'chat', id: asSessionId('o'), title: 'Other' }, why: 'reply', body },
+})
+const reply = (id: string, parent: string, text: string): AgentEvent[] => [
+  { type: 'tool_call', id, name: 'mcp__duckdock__board_post', input: { text, parent } },
+  { type: 'tool_result', id, output: 'Posted x.', isError: false },
+]
+const THREAD: AgentEvent[] = [
+  wake('p1', 'Does your plan touch hub.ts?'),
+  { type: 'turn_start', turn: 1 },
+  ...reply('a', 'p1', 'Ours do not overlap'),
+  { type: 'assistant_text', text: 'I replied to the other chat.' },
+  { type: 'turn_end', turn: 1 },
+  wake('p2', 'Accepted, stage 1 started\nmore'),
+  { type: 'turn_start', turn: 2 },
+  { type: 'assistant_text', text: 'Stage 1 has started.' },
+  { type: 'turn_end', turn: 2 },
+]
+
+test('a run of three board posts with one chat folds into one thread row; the texts to the human stay (DD-178)', () => {
+  const h = chat(...THREAD)
+  expect(h).toContain('board · thread with')
+  expect(h).toContain('Other')
+  expect(h).toContain('3 posts · last: “Accepted, stage 1 started”')
+  expect(h).toContain('I replied to the other chat.')
+  expect(h).toContain('Stage 1 has started.')
+  expect(h).not.toContain('Ours do not overlap')
+  expect(h).not.toContain('msg-out')
+  // at its last member: the text between its members reads before it
+  const at = (x: string) => h.indexOf(x)
+  expect(at('I replied to the other chat.')).toBeLessThan(at('board · thread with'))
+  expect(at('board · thread with')).toBeLessThan(at('Stage 1 has started.'))
+})
+
+test('two board posts with one chat stay unfolded; a message of the human ends a run (DD-178)', () => {
+  const h = chat(...THREAD.slice(0, 6), { type: 'user', text: 'go on' }, ...THREAD.slice(6))
+  expect(h).not.toContain('board · thread with')
+  expect(h).toContain('Ours do not overlap')
+  expect(h).toContain('msg-out')
+})

@@ -3,6 +3,7 @@
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
+import { boardRuns } from '../client/board.ts'
 import { useCleared } from '../client/cleared.ts'
 import { fmtTime, fullTime, turnFoot } from '../client/look.ts'
 import { nowStep, omittedOf } from '../client/steps.ts'
@@ -41,11 +42,12 @@ import {
   LineAsk,
   LinkRow,
   GroupRow,
+  ThreadRow,
   ItemView,
   Elapsed,
   since,
 } from './chat-rows.tsx'
-import { type Turn, duration, groupTurns, collapse, runningTool, fromOf, tsOf } from './chat-turns.ts'
+import { type Turn, duration, groupTurns, collapse, foldThreads, runningTool, fromOf, tsOf } from './chat-turns.ts'
 import { prefs } from './prefs.ts'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
@@ -226,10 +228,14 @@ export function Chat({
   // after it; the needs-you card (ts Infinity) after them all.
   const cuts = (lane?.cards ?? []).map((c) => c.ts).filter(Number.isFinite),
     cutKey = cuts.join()
-  const turns = useMemo(
-    () => groupTurns(cleared.events).map((turn) => ({ turn, shown: collapse(turn, cuts) })),
-    [cleared.events, cleared.events.length, cutKey],
-  )
+  const turns = useMemo(() => {
+    const ts = groupTurns(cleared.events),
+      shown = foldThreads(
+        ts.map((turn) => collapse(turn, cuts)),
+        boardRuns(cleared.events),
+      )
+    return ts.map((turn, n) => ({ turn, shown: shown[n]! }))
+  }, [cleared.events, cleared.events.length, cutKey])
   const busy = midTurn(status)
   // One spinner at a time: while a tool of the live turn runs, its row spins and the working line only counts.
   const toolRuns = busy && runningTool(turns.at(-1)?.turn)
@@ -248,8 +254,15 @@ export function Chat({
   useLayoutEffect(() => {
     const c = el.current
     if (!c || !target?.ready) return
-    const at = [...c.querySelectorAll<HTMLElement>('.ev-at')].findLast((a) => Number(a.dataset.seq) <= target.seq)
-    const holds = at && Number(at.dataset.last) >= target.seq
+    // the narrowest anchor whose range holds it (a thread shows at its last member, its range from its first), else
+    // the last before it
+    const all = [...c.querySelectorAll<HTMLElement>('.ev-at')],
+      span = (a: HTMLElement) => Number(a.dataset.last) - Number(a.dataset.seq),
+      held = all.filter((a) => Number(a.dataset.seq) <= target.seq && Number(a.dataset.last) >= target.seq)
+    const at =
+      held.reduce<HTMLElement | undefined>((m, a) => (!m || span(a) < span(m) ? a : m), undefined)
+      ?? all.findLast((a) => Number(a.dataset.seq) <= target.seq)
+    const holds = at && Number(at.dataset.seq) <= target.seq && Number(at.dataset.last) >= target.seq
     if (!holds) notify(t('toast.matchGone'), 'error')
     if (at) {
       if (holds && at.dataset.group) setOpen((s) => new Set(s).add(Number(at.dataset.seq)))
@@ -382,7 +395,13 @@ export function Chat({
                     mine.filter((c) => c.ts < ended && at.findIndex((x) => x > c.ts) === j).map(node) // -1: after the items
                 const before = n === 0 ? lane?.cards.filter((c) => c.ts < from).map(node) : null
                 const head = shown.findIndex(
-                  (i) => i.k !== 'user' && i.k !== 'handoff' && i.k !== 'switch' && i.k !== 'shell' && i.k !== 'msg',
+                  (i) =>
+                    i.k !== 'user'
+                    && i.k !== 'handoff'
+                    && i.k !== 'switch'
+                    && i.k !== 'shell'
+                    && i.k !== 'msg'
+                    && i.k !== 'thread',
                 )
                 // A finished session.compact turn (only its "/compact" message): one line, no agent block.
                 const only = turn.items.length === 1 && turn.items[0]!
@@ -421,11 +440,19 @@ export function Chat({
                             className="ev-at"
                             id={`ev-${i.seq}`}
                             data-seq={i.seq}
-                            data-last={i.k === 'group' ? i.items.at(-1)!.seq : i.seq}
-                            data-group={i.k === 'group' ? 1 : undefined}
+                            data-last={i.k === 'group' || i.k === 'thread' ? i.items.at(-1)!.seq : i.seq}
+                            data-group={i.k === 'group' || i.k === 'thread' ? 1 : undefined}
                           />
                           {i.k === 'user' && i.seq === lane?.brief?.seq ? (
                             lane.brief.node
+                          ) : i.k === 'thread' ? (
+                            <ThreadRow
+                              x={i}
+                              open={open.has(i.seq)}
+                              toggle={() => toggle(i.seq)}
+                              running={live}
+                              link={link}
+                            />
                           ) : i.k === 'group' ? (
                             <GroupRow
                               g={i}

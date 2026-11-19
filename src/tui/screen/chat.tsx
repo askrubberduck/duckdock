@@ -25,7 +25,7 @@ import { type Slash } from '../hooks/use-slash.ts'
 import { shortModel, cut, type Seg, statusSegs, asks } from '../keys.ts'
 import { TaskBox, CardLine, cardKey, KindRow, PinLine, PlanLine } from '../lane.tsx'
 import { SLASH_MAX, unbang, COMPOSER_KEYS } from '../nav.ts'
-import { LineItem, chatNear, Duck, RemoteLine, cardsBefore, Entry, Omitted, Working } from '../transcript.tsx'
+import { LineItem, chatNear, Duck, RemoteLine, cardsBefore, Entry, Omitted, openKey, Working } from '../transcript.tsx'
 import { C, Click, prsOf } from '../views.tsx'
 
 type TranscriptViewModel = Pick<Nav, 'at' | 'cur' | 'tabTo'>
@@ -183,7 +183,8 @@ export function transcriptView(m: TranscriptViewModel) {
                     <Entry
                       n={n}
                       pending={n.e === pending || n.e === quest || unsent.includes(n.e)}
-                      open={open || (opened.k === cur?.key && opened.seqs.has(n.e.seq))}
+                      open={open || (opened.k === cur?.key && opened.seqs.has(openKey(n)))}
+                      opens={n.run && opened.k === cur?.key ? opened.seqs : undefined}
                       syntax={syntax}
                       width={mainW - 5}
                       toggle={toggleStep}

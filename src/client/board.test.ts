@@ -1,8 +1,11 @@
 import { expect, test } from 'bun:test'
 
+import { asSessionId } from '../ids.ts'
+import type { AgentEvent, SessionEvent } from '../protocol.ts'
 import { boardPost as p } from './board-fixture.ts'
 import {
   boardRows,
+  boardRuns,
   groupHead,
   merged,
   postView,
@@ -101,4 +104,24 @@ test("threadOf: from its post or any reply, hidden posts too; termPost cleans th
   const bad = 'q\x1b]52;c;ZXZpbA==\x07'
   const t = termPost(p('e', 1, { call: { method: 'factory.ask', args: { question: bad, list: [{ x: bad }], n: 1 } } }))
   expect(t.call).toEqual({ method: 'factory.ask', args: { question: 'q', list: [{ x: 'q' }], n: 1 } })
+})
+
+// DD-178: a run of posts and wakes with one chat; a failed post is none and ends nothing; another chat's message ends it.
+test('boardRuns: a failed post neither counts nor breaks a run; a received message ends it', () => {
+  const o = asSessionId('o')
+  const wake = (post: string): AgentEvent => ({
+    type: 'user',
+    text: post,
+    origin: { kind: 'board', post, author: { kind: 'chat', id: o, title: 'Other' }, why: 'reply', body: post },
+  })
+  const post = (id: string, parent: string, isError = false): AgentEvent[] => [
+    { type: 'tool_call', id, name: 'mcp__duckdock__board_post', input: { text: `re ${parent}`, parent } },
+    { type: 'tool_result', id, output: isError ? 'no' : 'Posted.', isError },
+  ]
+  const msg: AgentEvent = { type: 'message', id: 'm', from: o, fromTitle: 'Other', workspace: 'w', text: 'hi' }
+  const evs = (...es: AgentEvent[]) =>
+    es.map((e, i) => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: i + 1 }) as SessionEvent)
+  const run = boardRuns(evs(wake('p1'), ...post('a', 'p1'), ...post('b', 'p1', true), wake('p2')))
+  expect([...new Set(run.values())].map((r) => [r.chat.title, r.seqs, r.last])).toEqual([['Other', [1, 2, 6], 'p2']])
+  expect(boardRuns(evs(wake('p1'), ...post('a', 'p1'), msg, wake('p2'))).size).toBe(0)
 })

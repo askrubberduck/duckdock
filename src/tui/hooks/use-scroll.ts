@@ -12,6 +12,7 @@ import { useState, useRef, useEffect, useCallback } from 'react'
 import { pinned, hasOlder, loadOlder, notify, release, state, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { type Placed, scrollPct, anchorOf, thumb, edgeTop, newBelow, restoreTop } from '../keys.ts'
+import { openKey } from '../transcript.tsx'
 import { C } from '../views.tsx'
 import { type Away } from './use-away.ts'
 import { type Chat } from './use-chat.ts'
@@ -32,10 +33,10 @@ const FADE = (({ r, g, b }) => new Float32Array([0.5, 0, 0, r / 2, 0, 0.5, 0, g 
 )
 type ScrollModel = Pick<Nav, 'cur' | 'mainRef' | 'view'>
   & Pick<Seen, 'shownChat'>
-  & Pick<Chat, 'cleared' | 'nodes'>
+  & Pick<Chat, 'cleared' | 'nodes' | 'opened' | 'toggleStep'>
   & Pick<Away, 'away'> & { cols: number; lines: number; r: ReturnType<typeof useRenderer> }
 export function useScroll(m: ScrollModel) {
-  const { away, cleared, cols, cur, lines, mainRef, nodes, r, shownChat, view } = m
+  const { away, cleared, cols, cur, lines, mainRef, nodes, opened, r, shownChat, toggleStep, view } = m
   // The transcript's scroll state, read every 500 ms while the chat works or sits scrolled up; else only after a
   // scroll (keys, wheel, the edge), which calls look, or a resize.
   const [up, setUp] = useState(false)
@@ -162,12 +163,16 @@ export function useScroll(m: ScrollModel) {
     if (!target?.ready) return
     let n = 0
     const seqOf = (e: Placed) => Number(e.id.slice(3))
+    // a thread's member: the thread's line (at its last member), opened
+    const run = nodes.find((x) => x.run?.seqs.includes(target.seq)),
+      seq = run ? run.e.seq : target.seq
+    if (run && !(opened.k === cur?.key && opened.seqs.has(openKey(run)))) toggleStep(openKey(run))
     const put = () => {
       const b = mainRef.current,
         es = b ? entries(b) : []
       if ((!b?.viewport.height || !es.length || seqOf(es[0]!) > target.seq) && n++ < 40) return void setTimeout(put, 25)
-      const at = es.findLast((e) => seqOf(e) <= target.seq)
-      if (!at || seqOf(at) !== target.seq) notify(t('toast.matchGone'), 'error')
+      const at = es.findLast((e) => seqOf(e) <= seq)
+      if (!at || seqOf(at) !== seq) notify(t('toast.matchGone'), 'error')
       if (b && at) ((b.scrollTop = Math.max(0, at.y - Math.floor(b.viewport.height / 3))), scrolled())
       release(target.k)
     }
