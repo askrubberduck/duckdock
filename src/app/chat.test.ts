@@ -894,7 +894,7 @@ test('a running command: its age and live lines, the working line naming it; end
     )
     expect(run).toContain('<pre class="log live">PASS a.test\nPASS b.test</pre>')
     expect(run).toContain('<pre class="log live">building</pre>')
-    expect(run).toMatch(/<span class="cursor step" title="npm test">npm test…<\/span>/)
+    expect(run).toMatch(/<span class="cursor working-step" title="npm test">npm test…<\/span>/)
     expect(run).not.toContain('the duck is')
     const done = html(
       evs(

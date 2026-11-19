@@ -1297,7 +1297,7 @@ details.tool > .group-body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 } /* a running command's last lines */
-.working .step {
+.working-step {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
