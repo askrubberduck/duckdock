@@ -2638,6 +2638,8 @@ export type ArchiveFile = {
   blocks?: string[]
 }
 export const ARCHIVE_BLOCK = 1 << 20
+// Host settings checkpoints' every when unset (hostd/checkpoints.ts), in minutes.
+export const CHECKPOINT_EVERY = 15
 // A move's bundle (and its chats) cap: the client checks it before relaying, hostd in blob.write.
 export const MAX_MOVE_BYTES = 200 << 20
 export type Method = keyof Methods

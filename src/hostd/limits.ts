@@ -17,6 +17,7 @@ export const limits = {
   usageTtl: 60_000,
   prsTtl: 60_000,
   prPollMs: 5 * 60_000,
+  checkpointTickMs: 60_000, // how often checkpoints.ts looks whether a round is due; read at start
   diffFileBytes: 256 << 10,
   diffBytes: 4 << 20,
   factoryCheckMs: 20 * 60_000,

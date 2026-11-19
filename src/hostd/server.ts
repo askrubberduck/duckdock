@@ -52,6 +52,7 @@ import type { TicketView } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
 import { createArchive } from './archive.ts'
 import { createBlobs } from './blob.ts'
+import { createCheckpoints } from './checkpoints.ts'
 import { ensureHome, openDb } from './db.ts'
 import { typesafeModels } from './decide.ts'
 import { createFactory } from './factory.ts'
@@ -396,6 +397,7 @@ export async function startServer(
   const drop = (s: Sock) => (gone(s), s.terminate())
 
   const restored = takeRestore(home) // before the DB opens: a restore's state.db in place
+  let trees: Promise<void> | undefined // a restored start's restoreTrees, while it runs
   const db = openDb(home)
   if (restored) db.setSettings('hold', { on: true })
   const once = createOnce(db.raw)
@@ -858,6 +860,27 @@ export async function startServer(
     runner,
   )
   life.add(hub.stop)
+  // The host env layer for git's network calls; a missing secret leaves hostd's own env, as gh's callers do.
+  const netEnv = () => {
+    try {
+      return settings.hostEnv()
+    } catch {
+      return { env: {}, secrets: {} }
+    }
+  }
+  const checkpoints = createCheckpoints({
+    db,
+    home,
+    hostEnv: netEnv,
+    log: (s) => console.error(`duckdock hostd: ${s}`),
+    paused: () => trees !== undefined,
+  })
+  life.add(checkpoints.stop)
+  life.every(
+    limits.checkpointTickMs,
+    () => checkpoints.tick().catch((e: Error) => console.error(`duckdock hostd: checkpoints: ${e.message}`)),
+    { unref: true },
+  )
   life.every(
     limits.prPollMs,
     () => hub.tick().catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`)),
@@ -1365,6 +1388,10 @@ export async function startServer(
   }
   // A restored start: the projects and worktrees its archive had, from their origins, while it already serves.
   const say = (m: string) => console.error(`duckdock hostd: ${m}`)
-  if (restored) void restoreTrees(db, say).catch((e: Error) => say(`restore: ${e.message}`))
+  if (restored)
+    trees = Promise.resolve()
+      .then(() => restoreTrees(db, say, netEnv().env))
+      .catch((e: Error) => say(`restore: ${e.message}`))
+      .finally(() => (trees = undefined))
   return server
 }
