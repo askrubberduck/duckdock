@@ -61,9 +61,9 @@ test('a host: enter runs it, space its own on, p its paths; error and stale show
   expect(a).toContain('  boom')
   expect(a).toContain(`  ${t('archive.stale', { n: 30 })}`)
   expect(a.at(-1)).toBe(`  ${t('archive.paths')}: ~/x`)
-  expect(local[0]).toContain(`local  ${t('tui.off')}`) // local only by its own on
+  expect(local[0]).toContain(`local  ${t('tui.on')}`) // local as any other host
   expect(local[0]).toContain(t('archive.never'))
-  expect(local.some((l) => l.includes(t('archive.stale', { n: 30 })))).toBe(false) // not archived: never stale
+  expect(local.some((l) => l.includes(t('archive.stale', { n: 30 })))).toBe(true)
   items[0]!.run!()
   expect(ran).toEqual(['a'])
   items[0]!.keys!.space!()
@@ -74,7 +74,7 @@ test('a host: enter runs it, space its own on, p its paths; error and stale show
   if (p.k === 'rename') await p.save(' /var/log/x.log , ~/notes,')
   expect(patches).toEqual([
     { archive: { hosts: { a: { on: false } } } },
-    { archive: { hosts: { local: { on: true } } } },
+    { archive: { hosts: { local: { on: false } } } },
     { archive: { hosts: { a: { paths: ['/var/log/x.log', '~/notes'] } } } },
   ])
 })

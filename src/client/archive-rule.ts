@@ -7,9 +7,8 @@ import type { ArchiveSettings } from '../settings-schema.ts'
 export const archiveSize = (n: number) =>
   n >= 1 << 30 ? `${(n / (1 << 30)).toFixed(1)} GB` : `${(n / (1 << 20)).toFixed(1)} MB`
 export const archiveEvery = (s?: ArchiveSettings) => s?.every ?? 15
-// A host is archived while the archive is on, unless its own on is false; local (this machine) only by its own on.
-export const archivedHost = (s: ArchiveSettings | undefined, host: string) =>
-  !!s?.on && (s.hosts?.[host]?.on ?? host !== 'local')
+// A host is archived while the archive is on, unless its own on is false: local (this machine) as any other.
+export const archivedHost = (s: ArchiveSettings | undefined, host: string) => !!s?.on && (s.hosts?.[host]?.on ?? true)
 // Where a host's archive runs: to "mac", on this client; to "hub", a hub's member on the hub (its side, where "hub"),
 // every other host (the hub itself, one outside it, local) still here. member: the host is a hub's (store.ts hubOf).
 export const archiveHere = (s: ArchiveSettings | undefined, where: 'mac' | 'hub', member: boolean) =>

@@ -119,7 +119,7 @@ export function archiveItems(
               ]),
             ),
           })),
-        space: () => run(dock({ archive: { hosts: { [name]: { on: !(s?.hosts?.[name]?.on ?? name !== 'local') } } } })),
+        space: () => run(dock({ archive: { hosts: { [name]: { on: !(s?.hosts?.[name]?.on ?? true) } } } })),
         p: () =>
           setPop((m) => ({
             k: 'rename',
