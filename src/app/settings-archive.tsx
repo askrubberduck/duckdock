@@ -2,7 +2,8 @@
 // Settings › Archive: dock.json's archive (one page for every host), run by serve on this machine (archive-run.ts), each
 // host's last run as serve last sent it. With to "hub", the hub's members read theirs from the hub (archive.status, every
 // 10 s while open) and run there (archive.now); the hub itself stays this machine's. Restore to…: a host's archive onto
-// another connected host of its home (archive-pick.ts), confirmed first.
+// another connected host of its home (archive-pick.ts), confirmed first. Checkpoints to origin: each connected host's
+// own host settings (settings.get when the page opens or a host connects, and after a change).
 import { useEffect, useState } from 'react'
 
 import { restoreHost, restoreTargets, type RestoreTarget } from '../client/archive-pick.ts'
@@ -10,7 +11,7 @@ import { archiveEvery, archivedHost, archiveSize, archiveStale } from '../client
 import { fmtTime } from '../client/look.ts'
 import { dockHub, hubOf, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import type { DockSettings, Result } from '../protocol.ts'
+import { CHECKPOINT_EVERY, type DockSettings, type HostSettings, type Result } from '../protocol.ts'
 import { AutoField, Err, Mark, Row, Sec, useSave, type WsClient } from './settings-kit.tsx'
 import { shelfOp } from './shared.ts'
 import { Seg } from './ui/menu.tsx'
@@ -33,7 +34,7 @@ export function ArchivePage({
   const [open, setOpen] = useState<string | null>(null)
   const [add, setAdd] = useState('')
   const s = useSave()
-  const rs = useSave() // a restore's error, under the hosts
+  const rs = useSave() // a restore's or a checkpoints switch's error, under the hosts
   const [pick, setPick] = useState<string | null>(null) // the host whose Restore to… lists its targets
   const [ask, setAsk] = useState<{ from: string; to: RestoreTarget } | null>(null)
   const [restoring, setRestoring] = useState<string | null>(null)
@@ -61,6 +62,14 @@ export function ArchivePage({
     const h = setInterval(poll, 10_000)
     return () => clearInterval(h)
   }, [toHub, hub])
+  const [cp, setCp] = useState<Record<string, HostSettings['checkpoints']>>({})
+  const loadCp = (host: string) =>
+    client.call(host, 'settings.get', {}).then(
+      (v) => setCp((m) => ({ ...m, [host]: v.host.checkpoints })),
+      () => {},
+    )
+  const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
+  useEffect(() => live.forEach((h) => void loadCp(h)), [live.join()])
   const every = archiveEvery(a)
   const set = (archive: unknown) => s.go(() => save({ archive }))
   const setHost = (host: string, v: unknown) => set({ hosts: { [host]: v } })
@@ -195,6 +204,26 @@ export function ArchivePage({
                 >
                   {t('archive.restore')}
                 </button>
+                <label
+                  className="small"
+                  title={t('archive.checkpointsHint', { n: cp[h.name]?.every ?? CHECKPOINT_EVERY })}
+                >
+                  <Switch
+                    name="checkpoints"
+                    disabled={!h.connected}
+                    checked={!!cp[h.name]?.on}
+                    onChange={(e) =>
+                      void rs.go(() =>
+                        client
+                          .call(h.name, 'settings.setHost', {
+                            patch: { checkpoints: { on: e.target.checked || null } },
+                          })
+                          .then(() => loadCp(h.name)),
+                      )
+                    }
+                  />
+                  {t('archive.checkpoints')}
+                </label>
               </div>
               {st?.error && <div className="err small mono">{st.error}</div>}
               {pick === h.name && (

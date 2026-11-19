@@ -2806,7 +2806,8 @@ export const ru: Record<keyof typeof en, string> = {
   'archive.secrets': 'Архив не шифруется. Путь к секрету кладёт секрет на этот диск как есть.',
   'tui.archive.title': 'Архив · {dir}',
   'tui.archive.off': 'Архив выключен · enter включает',
-  'tui.archive.keys': 'enter сейчас  space вкл/выкл  p пути  r восстановить на…  o архив вкл/выкл  esc назад',
+  'tui.archive.keys':
+    'enter сейчас  space вкл/выкл  p пути  r восстановить на…  c checkpoint  o архив вкл/выкл  esc назад',
   'tui.archive.pathPrompt': 'пути (через запятую): ',
   'tui.d.archive': 'Архив хостов',
   'archive.toHub': 'Хаб ({host})',

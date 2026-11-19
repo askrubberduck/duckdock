@@ -24,6 +24,7 @@ import { useAway } from './hooks/use-away.ts'
 import { useBoard } from './hooks/use-board.ts'
 import { useChanges } from './hooks/use-changes.ts'
 import { useChat } from './hooks/use-chat.ts'
+import { useCheckpoints } from './hooks/use-checkpoints.ts'
 import { useComposer } from './hooks/use-composer.ts'
 import { useDevices } from './hooks/use-devices.ts'
 import { useFactorySettings } from './hooks/use-factory-settings.ts'
@@ -321,6 +322,11 @@ export function App({ deps }: { deps: AppDeps }) {
     hub: dockHub(),
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'archive' && readDock()?.archive?.to === 'hub',
     restoreOps: { restore: archive.restore, rekey: shared.rekey, removeHost: (h) => client.removeHost(h) },
+  })
+  const checkpoints = useCheckpoints({
+    call,
+    hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
+    open: nav.pop?.k === 'menu' && nav.pop.kind === 'archive',
   })
   const tk = useTickets({
     call,
@@ -683,12 +689,14 @@ export function App({ deps }: { deps: AppDeps }) {
                                                       onHub: archiveHub.onHub,
                                                       now: Date.now(),
                                                       restoring: archiveHub.restoring,
+                                                      checkpoints: checkpoints.checkpoints,
                                                     },
                                                     {
                                                       now: archive.now,
                                                       hubNow: archiveHub.hubNow,
                                                       dock: facSettings.dock,
                                                       restore: archiveHub.restore,
+                                                      checkpoints: checkpoints.setCheckpoints,
                                                       clock: Date.now,
                                                       run,
                                                       setPop,

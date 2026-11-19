@@ -5,7 +5,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import type { WorkspaceId } from '../protocol.ts'
+import { CHECKPOINT_EVERY, type WorkspaceId } from '../protocol.ts'
 import type { openDb } from './db.ts'
 import { checkpoint, snapshot } from './git.ts'
 import { runFile } from './proc.ts'
@@ -48,7 +48,7 @@ export function createCheckpoints(o: {
     // Every minute (server.ts): a round once `every` minutes passed since the last, one round at a time.
     async tick(now = Date.now()) {
       const c = o.db.settings('host').checkpoints
-      if (!c?.on || running || now - last < (c.every ?? 15) * 60_000) return
+      if (!c?.on || running || now - last < (c.every ?? CHECKPOINT_EVERY) * 60_000) return
       running = true
       last = now
       try {

@@ -3,7 +3,7 @@ import { archiveEvery, archiveStale, archivedHost, archiveSize } from '../../cli
 import { ago, hubOf } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { ArchiveStatus } from '../../protocol.ts'
+import { CHECKPOINT_EVERY, type ArchiveStatus, type HostSettings } from '../../protocol.ts'
 import type { ArchiveSettings } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
@@ -16,24 +16,26 @@ export type ArchiveModel = {
   onHub: { hosts: Record<string, ArchiveStatus>; root: string } | undefined // its archive.status, with to "hub"
   now: number
   restoring: string | undefined // the host a restore of is under way
+  checkpoints: Record<string, HostSettings['checkpoints']> // each connected host's, from its host settings
 }
 export type ArchiveActions = {
   now: (host: string) => Promise<unknown> // the runner's now
   hubNow: (host: string) => Promise<unknown> // the hub's archive.now of its member
   dock: (patch: unknown) => Promise<unknown> // into dock.json, then the hosts; refused off the schema
   restore: (from: string, to: string) => Promise<unknown> // from's archive onto to, then from's pins to to and from gone
+  checkpoints: (host: string, on: boolean) => Promise<unknown> // that host's checkpoints to origin on or off
   clock: () => number // the time a confirm opens
   run: Run
   setPop: SetPop
 }
 
 // /archive: the archive's off line (enter turns it on), a row per host (enter runs it now, space its own on, p its
-// paths, r restores it to another host: picked by number, then y), where it lies (enter switches this machine and the hub)
-// and the secrets note; o turns the archive on or off from any row. With to "hub", a member of the hub reads its status
-// from the hub, and its now is the hub's.
+// paths, r restores it to another host: picked by number, then y; c a connected host's checkpoints to origin), where it
+// lies (enter switches this machine and the hub) and the secrets note; o turns the archive on or off from any row. With
+// to "hub", a member of the hub reads its status from the hub, and its now is the hub's.
 export function archiveItems(
-  { s, hosts, status, hub, onHub, now, restoring }: ArchiveModel,
-  { now: runNow, hubNow, dock, restore, clock, run, setPop }: ArchiveActions,
+  { s, hosts, status, hub, onHub, now, restoring, checkpoints }: ArchiveModel,
+  { now: runNow, hubNow, dock, restore, checkpoints: setCheckpoints, clock, run, setPop }: ArchiveActions,
 ): Item[] {
   const toggle = () => run(dock({ archive: { on: !s?.on } }))
   const keys = { o: toggle }
@@ -58,7 +60,8 @@ export function archiveItems(
     const viaHub = toHub && !!hub && hubOf(name, hosts) === hub
     const st = viaHub ? onHub?.hosts[name] : status[name],
       on = archivedHost(s, name),
-      paths = s?.hosts?.[name]?.paths ?? []
+      paths = s?.hosts?.[name]?.paths ?? [],
+      cp = checkpoints[name]
     const last =
       restoring === name
         ? t('archive.restoring')
@@ -82,6 +85,10 @@ export function archiveItems(
         ? [[[`  ${t('archive.stale', { n: 3 * archiveEvery(s) })}`, C.warn] as Cell]]
         : []),
       [[`  ${t('archive.paths')}: ${paths.join(', ') || '—'}`, C.dim]],
+      [
+        [`  ${t('tui.archive.checkpoints', { on: t(cp?.on ? 'tui.on' : 'tui.off') })}`, cp?.on ? C.ok : C.dim],
+        [`  ${t('archive.checkpointsHint', { n: cp?.every ?? CHECKPOINT_EVERY })}`, C.dim],
+      ],
     ]
     return {
       lines,
@@ -119,6 +126,7 @@ export function archiveItems(
               ]),
             ),
           })),
+        c: () => connected && run(setCheckpoints(name, !cp?.on)),
         space: () => run(dock({ archive: { hosts: { [name]: { on: !(s?.hosts?.[name]?.on ?? true) } } } })),
         p: () =>
           setPop((m) => ({

@@ -2792,7 +2792,7 @@ export const en = {
   'archive.secrets': 'The archive is not encrypted. A path to a secret puts the secret on this disk as it is.',
   'tui.archive.title': 'Archive · {dir}',
   'tui.archive.off': 'Archive off · enter turns it on',
-  'tui.archive.keys': 'enter now  space on/off  p paths  r restore to…  o archive on/off  esc back',
+  'tui.archive.keys': 'enter now  space on/off  p paths  r restore to…  c checkpoints  o archive on/off  esc back',
   'tui.archive.pathPrompt': 'paths (comma-separated): ',
   'tui.d.archive': 'Archive the hosts',
   'archive.toHub': 'The hub ({host})',

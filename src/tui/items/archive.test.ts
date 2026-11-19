@@ -15,6 +15,7 @@ function rows({ hosts = [], ...m }: Omit<Partial<ArchiveModel>, 'hosts'> & { hos
     hubNow: async (h) => void ran.push(`hub:${h}`),
     dock: async (p) => void patches.push(p),
     restore: async (from, to) => void ran.push(`restore:${from}>${to}`),
+    checkpoints: async (h, on) => void ran.push(`checkpoints:${h}:${on}`),
     clock: () => NOW,
     run: (p) => p,
     setPop: (p) => void pops.push(typeof p === 'function' ? p(null)! : p!),
@@ -28,6 +29,7 @@ function rows({ hosts = [], ...m }: Omit<Partial<ArchiveModel>, 'hosts'> & { hos
       onHub: undefined,
       now: NOW,
       restoring: undefined,
+      checkpoints: {},
       ...m,
     },
     a,
@@ -60,7 +62,7 @@ test('a host: enter runs it, space its own on, p its paths; error and stale show
   expect(a[0]).toContain('2.0 MB')
   expect(a).toContain('  boom')
   expect(a).toContain(`  ${t('archive.stale', { n: 30 })}`)
-  expect(a.at(-1)).toBe(`  ${t('archive.paths')}: ~/x`)
+  expect(a).toContain(`  ${t('archive.paths')}: ~/x`)
   expect(local[0]).toContain(`local  ${t('tui.on')}`) // local as any other host
   expect(local[0]).toContain(t('archive.never'))
   expect(local.some((l) => l.includes(t('archive.stale', { n: 30 })))).toBe(true)
@@ -154,4 +156,24 @@ test('restoring: the host says so, and r opens nothing', () => {
   expect(text(items[0]!)[0]).toContain(t('archive.restoring'))
   items[0]!.keys!.r!()
   expect(pops).toEqual([])
+})
+
+test('c: a connected host’s checkpoints on or off, its every in the hint; none for one not connected', () => {
+  const { items, ran } = rows({
+    s: { on: true },
+    hosts: [
+      { name: 'a', connected: true },
+      { name: 'b', connected: true },
+      { name: 'd', connected: false },
+    ],
+    checkpoints: { a: { on: true, every: 5 } },
+  })
+  expect(text(items[0]!).at(-1)).toBe(
+    `  ${t('tui.archive.checkpoints', { on: t('tui.on') })}  ${t('archive.checkpointsHint', { n: 5 })}`,
+  )
+  expect(text(items[1]!).at(-1)).toContain(t('archive.checkpointsHint', { n: 15 }))
+  items[0]!.keys!.c!()
+  items[1]!.keys!.c!()
+  items[2]!.keys!.c!()
+  expect(ran).toEqual(['checkpoints:a:false', 'checkpoints:b:true'])
 })
