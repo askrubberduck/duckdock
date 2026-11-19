@@ -576,7 +576,7 @@ test('a slash command and a workspace row highlight under the pointer and act on
   await h.mouse.click(wx, wy)
   await h.until(
     'its chat open',
-    (s) => /»\s+1\s+\S?\s*Fix the login redirect loop │/.test(s) && /│›\s+Fix the login redirect loop/.test(s),
+    (s) => /»\s+1\s+\S?\s*Fix the login redirect loop │/.test(s) && /│›\s+\S?\s*Fix the login redirect loop/.test(s),
   )
 })
 
