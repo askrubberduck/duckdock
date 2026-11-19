@@ -65,7 +65,7 @@ export function turnItems(
     rows: Item[] = []
   let ask = ''
   for (const e of liveEvents(evs ?? [])) {
-    if (e.type === 'user') ask = e.text.trim().split('\n', 1)[0] ?? ''
+    if (e.type === 'user') ask = (e.origin?.body ?? e.text).trim().split('\n', 1)[0] ?? ''
     if (e.type !== 'turn_end') continue
     const seq = e.seq
     const turn = e.turn

@@ -1347,6 +1347,8 @@ export const ru: Record<keyof typeof en, string> = {
   'fork.from': 'Ответвлено от {title}',
   'msg.from': 'Сообщение из чата {title} · {workspace}',
   'msg.factory': 'фабрика',
+  'msg.board': 'лента',
+  'msg.review': 'ревью',
   'msg.fromChat': 'из чата',
   'msg.taskFrom': 'задача из чата',
   'msg.to': 'в чат',

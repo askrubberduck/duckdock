@@ -3,6 +3,7 @@
 // marker, and the contexts the feed's provider sets (delivery, review acts, open event).
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from 'react'
 
+import { who } from '../client/board.ts'
 import {
   FINDING_GLYPH,
   findingNote,
@@ -26,7 +27,7 @@ import {
   withWho,
 } from '../client/steps.ts'
 import { fmtDuration, isAgentTool, outputOf, report, summary, type Key } from '../client/store.ts'
-import { factoryOf, planHead, readLines } from '../client/tools.ts'
+import { planHead, readLines, receivedOf } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, Review, Session, SessionEvent } from '../protocol.ts'
 import { type LoadFile, type LoadImage, Thumbs } from './attach.tsx'
@@ -717,7 +718,7 @@ function ItemBody({
             head={
               <>
                 <span>
-                  {t(i.e.text.startsWith('The human delivered this task') ? 'msg.taskFrom' : 'msg.fromChat')}{' '}
+                  {t(i.e.origin?.kind === 'chat' && i.e.origin.task ? 'msg.taskFrom' : 'msg.fromChat')}{' '}
                   {(() => {
                     const go = link?.(i.from.from).open
                     return go ? (
@@ -738,18 +739,23 @@ function ItemBody({
             text={i.from.text}
           />
         )
-      const f = factoryOf(i.e.text)
+      const f = receivedOf(i.e.origin)
       if (f)
         return (
           <SysMsg
             i={i}
             mark={
               <Icon
-                name="zap"
+                name={f.kind === 'board' ? 'board' : f.kind === 'review' ? 'eye' : 'zap'}
                 size={13}
               />
             }
-            head={<b>{t('msg.factory')}</b>}
+            head={
+              <>
+                <b>{t(`msg.${f.kind}`)}</b>
+                {f.author && <span> · {who(f.author)}</span>}
+              </>
+            }
             text={f.text}
             bad={f.bad}
           />

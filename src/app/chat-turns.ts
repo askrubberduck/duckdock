@@ -136,7 +136,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       if (x) x.end = e
       continue
     }
-    const reply = asked && e.type === 'user' ? lineReplyOf(e.text) : undefined
+    const reply = asked && e.type === 'user' ? lineReplyOf(e.origin) : undefined
     if (reply) {
       ;((asked!.reply = reply), (asked = undefined))
       continue
@@ -331,7 +331,7 @@ export function retryOf(events: SessionEvent[]): Ev<'user'> | undefined {
     const e = events[i]!
     if (e.type === 'turn_end') return
     if (e.type === 'error') failed = true
-    else if (e.type === 'user') return failed && !e.relay ? e : undefined
+    else if (e.type === 'user') return failed && !e.relay && !e.origin ? e : undefined
   }
 }
 // Retry: the failed message sent again, its images and files too. Its rid is the failed message's own, so a second

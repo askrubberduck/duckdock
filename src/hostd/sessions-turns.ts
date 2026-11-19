@@ -52,7 +52,7 @@ import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
 import { capHead, capRedacted, maskAnswers, redactStream, safeAt } from './redact.ts'
 import { once } from './sessions-workspaces.ts'
-import type { Ctx, Deps, Relay } from './sessions.ts'
+import type { Ctx, Deps, Via } from './sessions.ts'
 import { checkSessionOpts } from './settings.ts'
 import { recordUsage, settleAccount } from './usage.ts'
 
@@ -325,9 +325,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
   // The agent resumed in the cut turn, which goes on: no turn_end between, so the factory line judges one end. A send
   // that fails ends the turn cut short, not left working with no agent.
-  const resume = (p: Params<'session.send'>, relay?: Relay): Promise<{}> => (
+  const resume = (p: Params<'session.send'>, via?: Via): Promise<{}> => (
     setStatus(p.session, 'working'),
-    api.send(p, relay).catch((e: Error) => {
+    api.send(p, via).catch((e: Error) => {
       cutShort(must(p.session), e.message)
       throw e
     })
@@ -1212,10 +1212,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await adapterFor(s)
       return must(id)
     },
-    // relay: hostd's own delivery of a message event (deliver), never a client's: sent runs once the agent took the
-    // text (Adapter.send), and a send it never took rejects. still: the factory's fence, asked after the awaits below, right
-    // before the message is stored; false drops it.
-    async send(p: Params<'session.send'>, relay?: Relay, still?: () => boolean) {
+    // via: hostd's own (Via); a relay's send the agent never took rejects. still is asked after the awaits below.
+    async send(p: Params<'session.send'>, { relay, still, origin }: Via = {}) {
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
       // their turn ends and this starts the next.
@@ -1223,7 +1221,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (d && deadOf(d).length) {
         liveSession(p.session)
         const t = await deadReply(p.session, d)
-        if (t) return resume({ ...p, text: `${t}\n\n${p.text}` }, relay)
+        if (t) return resume({ ...p, text: `${t}\n\n${p.text}` }, { relay, still, origin })
       }
       const s = liveSession(p.session)
       mods().liveWs(s.workspace.id)
@@ -1284,10 +1282,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           ...(refs.length && { images: refs }),
           ...(stored.refs.length && { files: stored.refs }),
           ...(relay && { relay: relay.id }),
+          ...(origin && { origin }),
         })
         if (p.rid) cx.done(p.rid, {})
       })()
-      const title = !relay && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
+      const title = !relay && !origin && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
       if (title) retitle(s.id, title)
       if (title && !cmd && AGENT_TRAITS[s.agent].autoTitle && p.text.trim().split(/\s+/).length > titling.words)
         autoTitle(s.id, redact(p.text, l.secrets), title)

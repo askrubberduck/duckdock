@@ -1,10 +1,10 @@
 // A builder's factory_ask in its own chat (DD-54): the chat's Session carries the item's open question (asking) while
-// it is open, and the answer the builder gets next reads back as the line's (lineReplyOf), the human's, a role's or
-// the product's.
+// it is open, and the answer the builder gets next reads back as the line's (its user event's origin, lineReplyOf), the
+// human's, a role's or the product's.
 import { afterEach, expect, test } from 'bun:test'
 
 import { lineReplyOf } from '../client/tools.ts'
-import type { Session } from '../protocol.ts'
+import type { Session, SessionEvent } from '../protocol.ts'
 import { cleanup, line, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -20,19 +20,25 @@ async function asking(roles?: object, factory: object = {}) {
   const cleared = () =>
     until(async () => ((await chat()).asking ? null : true), 10_000, 'the question gone from the chat')
   const sent = (n: number) => until(() => l.a.sends[n] ?? null, 10_000, `builder message ${n + 1}`)
+  // Its message n as the chat's log has it: the answer the line put in its user event's origin.
+  const replied = async (n: number) => {
+    await sent(n)
+    const es = await l.c.call<SessionEvent[]>('session.events', { session: id, since: 0 })
+    return lineReplyOf(es.findLast((e) => e.type === 'user')?.origin)
+  }
   return {
     ...l,
     token,
     chat,
     cleared,
-    sent,
+    replied,
     ask: (to: string, question: string) => l.c.call('factory.ask', { token, to, question }),
   }
 }
 const ARCHITECT = { architect: { agent: 'claude', brief: 'You own the module boundaries.' } }
 
 test('to the human: the chat carries the question; answered, it says so till the builder gets it, then it is gone', async () => {
-  const { c, p, a, chat, cleared, item, sent, ask } = await asking()
+  const { c, p, a, chat, cleared, item, replied, ask } = await asking()
   expect([(await chat()).asking, (await chat()).owes]).toEqual([undefined, undefined])
   await ask('human', 'Keep the v1 columns?')
   expect((await chat()).owes).toBe(true) // its item waits for the human: the chat's mark is "!"
@@ -49,19 +55,19 @@ test('to the human: the chat carries the question; answered, it says so till the
   expect((await item('ENG-1')).asking).toMatchObject({ answered: true })
   expect((await chat()).owes).toBeUndefined() // answered: the human owes nothing
   a.emits[0]!({ type: 'turn_complete' })
-  expect(lineReplyOf(await sent(1))).toEqual({ by: 'human', text: 'Keep them.' })
+  expect(await replied(1)).toEqual({ by: 'human', text: 'Keep them.' })
   await cleared()
 }, 30_000)
 
 test("to a role: the chat carries it as the role's; the role's answer reads back as its", async () => {
-  const { c, a, chat, cleared, sent, ask } = await asking(ARCHITECT)
+  const { c, a, chat, cleared, replied, ask } = await asking(ARCHITECT)
   await ask('architect', 'Where does the store live?')
   expect((await chat()).asking).toMatchObject({ to: 'architect', question: 'Where does the store live?' })
   const r = await until(() => (a.roles[0]?.sends.length ? a.roles[0] : null), 10_000, "the role's chat")
   a.emits[0]!({ type: 'turn_complete' })
   await c.call('factory.role_answer', { token: r.token, text: 'In src/store.' })
   r.emits.at(-1)!({ type: 'turn_complete' })
-  expect(lineReplyOf(await sent(1))).toEqual({ by: 'architect', text: 'In src/store.' })
+  expect(await replied(1)).toEqual({ by: 'architect', text: 'In src/store.' })
   await cleared()
 }, 30_000)
 

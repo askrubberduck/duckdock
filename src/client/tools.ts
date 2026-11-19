@@ -11,6 +11,7 @@ import {
   type Session,
   type SessionEvent,
   type TicketBefore,
+  type UserOrigin,
 } from '../protocol.ts'
 import { summary } from './store.ts'
 import type { Client } from './types.ts'
@@ -114,26 +115,21 @@ export const lineCall = (events: SessionEvent[]) => {
   )
   return asks.findLast((e) => failed.get(e.id) === false) ?? asks.findLast((e) => !failed.has(e.id))
 }
-// Its answer, as hostd's factory (reply) frames it as the builder's next message: by "human", a role or the product
-// (an agent's text then: untrusted; product: the product's, on a question to the human).
-export const lineReplyOf = (text: string): { by: string; text: string; product?: true } | undefined => {
-  const m =
-    /^duckdock factory: (?:the human's answer|the answer of (.+?), (a role|this project's product)[^\n]*?) to your question[^\n]*\n\n---\n([\s\S]*)\n---\n\nCarry on with your task\.$/.exec(
-      text,
-    )
-  return m
-    ? { by: m[1] ?? 'human', text: m[3]!, ...(m[2] === "this project's product" && { product: true as const }) }
+// Its answer, the line's next message to the builder (UserOrigin's reply): by "human", a role or the product (an
+// agent's text then: untrusted; product: the product's, on a question to the human).
+export const lineReplyOf = (o: UserOrigin | undefined) =>
+  o?.kind === 'factory' && o.reply ? { ...o.reply, text: o.body } : undefined
+// Any other message hostd sent the chat but a chat's (that one has its message event), as the received look shows it:
+// the factory's, a board post's or a review's; its text without the frame; bad: a factory message reporting a failure.
+export const receivedOf = (o: UserOrigin | undefined) =>
+  o && o.kind !== 'chat'
+    ? {
+        kind: o.kind,
+        text: o.body,
+        bad: o.kind === 'factory' && !!o.bad,
+        ...(o.kind === 'board' && { author: o.author }),
+      }
     : undefined
-}
-// Any other message hostd's factory sends a chat (factory.ts): its text without the prefix; bad: it reports a defect.
-export const factoryOf = (text: string): { text: string; bad: boolean } | undefined => {
-  if (!text.startsWith('duckdock factory: ')) return undefined
-  const s = text.slice(18)
-  return {
-    text: s,
-    bad: /^(not done yet|the project's check|a review of your work|your last turn failed)/.test(s),
-  }
-}
 
 // n: the file's line number (the new one for + and context, the old one for -), 0 when unknown.
 export interface DiffLine {

@@ -5,6 +5,7 @@ import {
   BOARD_WAKES,
   BOARD_WINDOW_MS,
   type FactoryNote,
+  factoryBody,
   MAX_MESSAGE,
   type Method,
   type Params,
@@ -64,6 +65,9 @@ const toolPost = (method: string, p: object) =>
       .filter(([k]) => k !== 'token')
       .map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`),
   ].join('\n')
+
+// The factory's answer to a chat's factory_ask (boardFactory): by whom, and its text alone (UserOrigin's reply, body).
+export type Reply = { by: string; product?: true; text: string }
 
 // What a woken agent gets: one post, fenced as session.start's task is, the human's said to be the human's.
 const framed = (p: Post, unread: number) => {
@@ -180,7 +184,10 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const line = !!db.sessionOpts(id).factory
     if (line) woken.add(id)
     try {
-      await mods().api.send({ session: id, text: framed(next, Math.max(0, unread(s) - 1)) })
+      await mods().api.send(
+        { session: id, text: framed(next, Math.max(0, unread(s) - 1)) },
+        { origin: { kind: 'board', post: next.id, author: next.author, body: next.text } },
+      )
     } catch (e) {
       woken.delete(id)
       // Kept first in the chat's queue: it goes once the chat settles again (an agent that would not start, say).
@@ -309,14 +316,33 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // ticket), sent to it at once. None of the board's limits apply (depth, the wake window, mute, hide): the line keeps
     // its own fence (still) and counts. The chat gets the text as the factory wrote it; the post is written once the
     // chat took it, and not if still dropped it.
-    async boardFactory(p: { to: SessionId; text: string; note: FactoryNote; ticket?: string; still?: () => boolean }) {
+    async boardFactory(p: {
+      to: SessionId
+      text: string
+      note: FactoryNote
+      ticket?: string
+      reply?: Reply
+      still?: () => boolean
+    }) {
       let dropped = false // still refused it: the chat never got it (asked once, by send, before it stores the text)
       const still = p.still && (() => p.still!() || ((dropped = true), false))
       const blind = judge(p.to) && !sendingTo.has(p.to)
       if (blind) sendingTo.add(p.to) // judging from the send on, not from the post written after it
       let r
       try {
-        r = await mods().api.send({ session: p.to, text: p.text }, undefined, still)
+        r = await mods().api.send(
+          { session: p.to, text: p.text },
+          {
+            still,
+            origin: {
+              kind: 'factory',
+              ...(p.ticket && { ticket: p.ticket }),
+              ...((p.note === 'rework' || p.note === 'check') && { bad: true as const }), // a failure's report
+              ...(p.reply && { reply: { by: p.reply.by, ...(p.reply.product && { product: true as const }) } }),
+              body: p.reply?.text ?? factoryBody(p.text),
+            },
+          },
+        )
       } finally {
         if (blind) queueMicrotask(() => sendingTo.delete(p.to)) // the post below (or none, not sent) decides then
       }

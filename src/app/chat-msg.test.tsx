@@ -32,15 +32,47 @@ test("a factory message: its card without the prefix, not the user's bubble; a d
   const h = chat({
     type: 'user',
     text: 'duckdock factory: the human keeps criterion c1: HTTPS enabled. Carry on with your task: meet it.',
+    origin: { kind: 'factory', body: 'the human keeps criterion c1: HTTPS enabled. Carry on with your task: meet it.' },
   })
   expect(h).toContain('msg-sys')
   expect(h).toContain('the human keeps criterion c1')
   expect(h).not.toContain('duckdock factory:')
   expect(h).not.toContain('bubble')
   expect(h).not.toContain('msg-sys bad')
-  expect(chat({ type: 'user', text: "duckdock factory: the project's check `bun test` failed." })).toContain(
-    'msg-sys bad',
+  expect(
+    chat({
+      type: 'user',
+      text: "duckdock factory: the project's check `bun test` failed.",
+      origin: { kind: 'factory', bad: true, body: "the project's check `bun test` failed." },
+    }),
+  ).toContain('msg-sys bad')
+})
+
+test("a board wake and a review brief: received cards with their words, not the user's bubble (DD-167)", () => {
+  const h = chat(
+    {
+      type: 'user',
+      text: 'Post on the project board by chat "Other", relayed by duckdock. …\n\n<duckdock-message from="Other" post="p1">\n@s FYI orgPeople\n</duckdock-message>',
+      origin: {
+        kind: 'board',
+        post: 'p1',
+        author: { kind: 'chat', id: asSessionId('o'), title: 'Other' },
+        body: '@s FYI orgPeople',
+      },
+    },
+    {
+      type: 'user',
+      text: 'duckdock review: review the work of another chat',
+      origin: { kind: 'review', body: 'review the work of another chat' },
+    },
   )
+  expect(h).not.toContain('bubble')
+  expect(h.match(/msg-sys/g)?.length).toBe(2)
+  expect(h).toContain('Other')
+  expect(h).toContain('@s FYI orgPeople')
+  expect(h).not.toContain('duckdock-message')
+  expect(h).toContain('review the work of another chat')
+  expect(h).not.toContain('duckdock review:')
 })
 
 test('a delivered message: one card with its words, no frame and no resolved line; a discarded one: its line', () => {

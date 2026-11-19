@@ -249,9 +249,20 @@ export interface Question {
   secret?: boolean
 }
 
+// Who a user event is from when hostd sent it, not the human: a chat's message or task (task: the chat that started
+// this one wrote it), a board post's wake, the factory, a workspace review. Absent: the human's own words (or an agent's
+// imported history). text stays what the agent got, frame and all; body is what a client shows: the message without
+// that frame. bad: a factory message that reports a failure; reply: the factory's answer to the chat's factory_ask.
+export type UserOrigin =
+  | { kind: 'chat'; from: SessionId; title: string; task?: true; body: string }
+  | { kind: 'board'; post: PostId; author: PostAuthor; body: string }
+  | { kind: 'factory'; ticket?: string; bad?: true; reply?: { by: string; product?: true }; body: string }
+  | { kind: 'review'; body: string }
+
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
-  | { type: 'user'; text: string; images?: ImageRef[]; files?: FileRef[]; relay?: string } // relay: a delivered message event's id (its framed text), not the user's words
+  // relay: a delivered message event's id (its framed text), not the user's words
+  | { type: 'user'; text: string; images?: ImageRef[]; files?: FileRef[]; relay?: string; origin?: UserOrigin }
   | { type: 'assistant_text'; text: string; parent?: string }
   | { type: 'thinking'; text: string; parent?: string } // the model's reasoning as the agent shows it (a summary, often)
   | {
@@ -870,6 +881,8 @@ export type BoardChat = {
   status: SessionStatus
 }
 export type FactoryNote = 'task' | 'review' | 'ask' | 'remind' | 'answer' | 'rework' | 'check' | 'notice'
+// What a client shows of a factory message (a factory post's body, UserOrigin's): its text without the prefix all have.
+export const factoryBody = (text: string) => text.replace(/^duckdock factory: /, '')
 // The factory's posts to a builder that start a review's thread on the board: its task, a rework after a failed round.
 export const THREAD_NOTES: readonly FactoryNote[] = ['task', 'rework']
 export const BOARD_DEPTH = 3,

@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { AGENT_METHODS, type FactoryItem, type Post, type Session } from '../protocol.ts'
+import { AGENT_METHODS, type FactoryItem, type Post, type Session, type SessionEvent } from '../protocol.ts'
 import { acceptanceOf } from '../tickets.ts'
 import { openDb } from './db.ts'
 import { criteriaOf } from './factory-line.ts'
@@ -340,11 +340,20 @@ test("a fail parked past retries, reworked: the same builder chat gets what fail
   end(i)
   expect((await reach('ENG-6', 'waiting-human')).reason).toBe('review failed: c2')
   const sent = a.sends.length
-  const w = await c.call('factory.resolve', { project: p.id, key: 'ENG-6', to: 'rework', note: 'mind the edge' })
+  const w = await c.call<FactoryItem>('factory.resolve', {
+    project: p.id,
+    key: 'ENG-6',
+    to: 'rework',
+    note: 'mind the edge',
+  })
   expect([w.state, w.attempts]).toEqual(['working', 0])
   await until(() => (a.sends.length > sent ? true : null), 10_000, "the builder's message")
   expect(a.sends.at(-1)).toContain('- c2: a test covers it\n  checked c2')
   expect(a.sends.at(-1)).toContain("The human's note: mind the edge")
+  const es = await c.call<SessionEvent[]>('session.events', { session: w.session!, since: 0 })
+  expect(es.findLast((e) => e.type === 'user')).toMatchObject({
+    origin: { kind: 'factory', ticket: 'ENG-6', bad: true },
+  }) // a failure's report (DD-167)
 }, 20_000)
 
 test('a hostd restart while reviewing reminds the same reviewer chat: no second one', async () => {

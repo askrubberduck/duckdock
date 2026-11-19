@@ -123,7 +123,9 @@ export function useComposer(m: ComposerModel) {
     const ta = inputRef.current
     if (!ta || !cur || isShell(drafts.current.get(cur.key))) return false
     const h = hist.current.k === cur.key ? hist.current : (hist.current = { k: cur.key, i: -1, draft: '', shown: '' })
-    const sent = (state.events.get(cur.key) ?? []).flatMap((e) => (e.type === 'user' ? [e.text] : [])).reverse()
+    const sent = (state.events.get(cur.key) ?? [])
+      .flatMap((e) => (e.type === 'user' && !e.origin ? [e.text] : []))
+      .reverse()
     const i = recall(sent.length, h.i, up, ta.logicalCursor.row, ta.lineCount)
     if (i === null) return false
     if (h.i < 0) h.draft = ta.plainText

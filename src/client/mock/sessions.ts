@@ -472,7 +472,13 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         throw new Error(
           p.id === undefined ? `no message waiting in session ${p.session}` : `no pending message ${p.id}`,
         )
-      if (p.deliver) push(host, p.session, { type: 'user', text: m.text, relay: m.id })
+      if (p.deliver)
+        push(host, p.session, {
+          type: 'user',
+          text: m.text,
+          relay: m.id,
+          origin: { kind: 'chat', from: m.from, title: m.fromTitle, body: m.text },
+        })
       push(host, p.session, { type: 'message_resolved', id: m.id, delivered: p.deliver })
       return {}
     },

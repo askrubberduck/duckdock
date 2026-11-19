@@ -79,6 +79,7 @@ import {
 } from './factory-store.ts'
 import type { HubMember } from './hub-member.ts'
 import { limits } from './limits.ts'
+import type { Reply } from './sessions-board.ts'
 import type { Sessions } from './sessions.ts'
 import type { Settings } from './settings.ts'
 import type { Views } from './views.ts'
@@ -124,7 +125,7 @@ export type Deps = {
   park(r: ItemRow, why: FactoryWhy): undefined
   gone(r: ItemRow): void
   gitEnv(h?: ReturnType<Settings['hostEnv']>): { GIT_TERMINAL_PROMPT: string }
-  send(r: ItemRow, session: SessionId, text: string, note: FactoryNote): Promise<{}>
+  send(r: ItemRow, session: SessionId, text: string, note: FactoryNote, reply?: Reply): Promise<{}>
   ownedChat(
     id: SessionId | null | undefined,
     ws: WorkspaceId | null,
@@ -383,9 +384,9 @@ export function createFactory(
   // a park) while sessions.send prepared it (a trust restart, say); the chat may be idle all along, so a stop
   // interrupts nothing.
   const moved = (r: ItemRow) => store.lastMove(r)
-  const send = (r: ItemRow, session: SessionId, text: string, note: FactoryNote) => {
+  const send = (r: ItemRow, session: SessionId, text: string, note: FactoryNote, reply?: Reply) => {
     const m = moved(r)
-    return sessions.boardFactory({ to: session, text, note, ticket: r.key, still: () => moved(r) === m }) // a factory post
+    return sessions.boardFactory({ to: session, text, note, ticket: r.key, reply, still: () => moved(r) === m }) // a factory post
   }
   // A chat of the line by id, only while it is in that workspace with that mark (is): a removed chat's id can come back
   // as another chat.

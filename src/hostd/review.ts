@@ -21,7 +21,7 @@ import { type Db } from './db.ts'
 import { cell, checkCriteria, criteriaOf, data } from './factory-line.ts'
 import { gh } from './gh.ts'
 import { tryGit } from './git.ts'
-import type { Sessions } from './sessions.ts'
+import type { Sessions, Via } from './sessions.ts'
 import type { Settings } from './settings.ts'
 
 const MAX_FINDINGS = 50,
@@ -31,6 +31,8 @@ const MAX_FINDINGS = 50,
   MAX_FILES = 200
 const REMIND =
   'duckdock review: no verdict yet. Answer with the factory_verdict tool now: every criterion id once, with evidence for each pass, and your findings as file, line and text. Then stop.'
+// A message to the reviewer as its user event says it is from: the review, its body without the prefix.
+const said = (text: string): Via => ({ origin: { kind: 'review', body: text.replace(/^duckdock review: /, '') } })
 // A repo path as the reviewer names it: relative, no .. segment.
 const pathOk = (f: string) => !!f && f.length <= 500 && !f.startsWith('/') && !f.split(/[\\/]/).includes('..')
 // The reviewer: the other family of the two that run read-only (claude without write tools, codex in its read-only
@@ -208,7 +210,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       'Answer with the factory_verdict tool: every criterion id once, pass true or false, with evidence (what you ran or read) for each pass; findings: each defect as file (a repo path), line and text. Then stop.',
     ].join('\n\n')
     await sessions
-      .send({ session: s.id, text: brief })
+      .send({ session: s.id, text: brief }, said(brief))
       .catch(() => fail(target.id, s.id, 'the reviewer chat did not start'))
     return sessions.changed(s.id)
   }
@@ -317,7 +319,7 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
       if (!reminded.has(e.session))
         return void (reminded.add(e.session),
         sessions
-          .send({ session: e.session, text: REMIND })
+          .send({ session: e.session, text: REMIND }, said(REMIND))
           .catch(() => fail(v.session, e.session, 'the reviewer chat failed')))
       reminded.delete(e.session)
       r.error = 'the reviewer gave no verdict'

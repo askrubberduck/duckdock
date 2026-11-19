@@ -167,6 +167,9 @@ test("session_start: a worktree on the ticket, the caller's permission; the prom
     "the task's frame",
   )
   expect(a.sends.some((x) => x.includes('drops the password'))).toBe(false) // the ticket's text never goes as a message
+  expect((await evs(s.id)).findLast((e) => e.type === 'user')).toMatchObject({
+    origin: { kind: 'chat', from: me.id, title: 'hi', task: true },
+  }) // the chat that started it wrote it (DD-167)
 }, 30_000)
 
 test("session_start: the same ticket's worktree again, never the line's; at most MAX_STARTS; refusals", async () => {

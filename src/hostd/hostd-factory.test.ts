@@ -48,6 +48,14 @@ test('a chat that commits gets a draft PR; the log has the whole path', async ()
   expect(a.sends[0]).toEndWith(
     '---\nENG-1: fix it\n\nhttps://tracker.test/ENG-1\n\nKind: code\n\nthe body\n\n## Acceptance criteria\n- ok',
   ) // the ticket as read at the start
+  const task = (await c.call<SessionEvent[]>('session.events', { session: it.session!, since: 0 })).find(
+    (e) => e.type === 'user',
+  )
+  expect(task?.type === 'user' && task.origin).toEqual({
+    kind: 'factory',
+    ticket: 'ENG-1',
+    body: a.sends[0]!.slice('duckdock factory: '.length),
+  }) // the factory's, its item's ticket named, no failure (DD-167)
   expect(ghCalls()).toEqual(['pr create --draft --fill --head duckdock/eng-1'])
   expect((await list()).log.map((l) => l.to)).toEqual(['proposed', 'queued', 'working', 'claimed', 'pr'])
   const ws = (await c.call<Session[]>('session.list'))[0]!.workspace
