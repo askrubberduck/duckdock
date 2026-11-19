@@ -33,11 +33,3 @@ export function tn(k: MsgKey, n: number, vars?: Vars, l = lang) {
   const i = FORMS[l].indexOf(new Intl.PluralRules(l).select(n))
   return fill(forms[i < 0 ? forms.length - 1 : i] ?? forms[0]!, { ...vars, n })
 }
-
-export const usd = (x: number) =>
-  new Intl.NumberFormat(lang, {
-    style: 'currency',
-    currency: 'USD',
-    minimumFractionDigits: 4,
-    maximumFractionDigits: 4,
-  }).format(x)

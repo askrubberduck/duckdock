@@ -28,7 +28,7 @@ import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { type Anchor, type MenuItems, MenuButton, Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Stat } from './ui/ui.tsx'
-import { Item, usd } from './work-item.tsx'
+import { cardUsd, Item } from './work-item.tsx'
 export { Pips }
 
 // archive: main.tsx's archiveWs (Undo in its toast; ask: its busy confirm, the board's own); menu: its right-click and ⋯ menus (menuOn, dots), at: one at a point.
@@ -583,7 +583,7 @@ export function Work({
                             c.ticket && <span className="tk">{c.ticket.state}</span>
                           )}
                           <span className="grow" />
-                          <span className="usd">{usd(c)}</span>
+                          <span className="usd">{cardUsd(c)}</span>
                           {menu.dots(() => cardMenu(c))}
                         </div>
                         <button

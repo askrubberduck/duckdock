@@ -561,6 +561,8 @@ export const en = {
   'settings.app.showCost': 'Show turn cost in chat and the Status panel',
   'settings.app.showCostHint':
     'API-equivalent estimate reported by the agent; with a subscription it is not what you pay',
+  'settings.app.tips': 'Show a tip under the working line',
+  'settings.app.tipsHint': 'In the TUI: "tips": false in prefs.json turns them off',
   'settings.app.terminal': 'Terminal',
   'settings.app.fontSize': 'font size',
   'settings.app.fontFamily': 'font family',

@@ -15,7 +15,7 @@ import {
   type HostSystem,
 } from '../protocol.ts'
 import { wilson } from '../stats.ts'
-import { usdOf } from './lane.ts'
+import { trimDollars } from './lane.ts'
 import { LOAD_HISTORY, loadOf, type Loads } from './system.ts'
 import type { Client } from './types.ts'
 
@@ -106,7 +106,7 @@ export function interval(k: number, n: number) {
 export function weekOf(spent: number, cap: number | false) {
   const v = cap ? spent / cap : 0
   return {
-    value: cap === false ? usdOf(spent) : `${usdOf(spent)} / ${usdOf(cap)}`,
+    value: cap === false ? trimDollars(spent) : `${trimDollars(spent)} / ${trimDollars(cap)}`,
     ...(cap !== false && { meter: Math.min(1, v) }),
     warn: cap !== false && v >= 0.9,
   }
@@ -200,7 +200,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
       {
         k: `${k}/result`,
         name: '$/result',
-        value: x.kept ? usdOf(x.usd / x.kept) : '—',
+        value: x.kept ? trimDollars(x.usd / x.kept) : '—',
         ...(!x.kept && { tone: 'zero' as const }),
         w: 15,
       },
@@ -215,7 +215,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
       {
         k: `${k}/decide`,
         name: 'decide',
-        value: usdOf(x.decideUsd),
+        value: trimDollars(x.decideUsd),
         ...(!x.decideUsd && { tone: 'zero' as const }),
         w: 12,
       },
@@ -288,7 +288,7 @@ export function metricsSections(ps: MetProject[], hosts: MetHost[]): MetSection[
             {
               k: `${kind}/usd`,
               name: '',
-              value: b.usdPerOk === null ? '—' : usdOf(b.usdPerOk),
+              value: b.usdPerOk === null ? '—' : trimDollars(b.usdPerOk),
               ...(b.usdPerOk === null && { tone: 'zero' as const }),
               w: 6,
             },

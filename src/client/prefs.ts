@@ -10,6 +10,7 @@ import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Track
 import { CONFIG, readHosts } from './hosts.ts'
 import { LABS, type Lab } from './labs.ts'
 import type { LastStore } from './last.ts'
+import { tipsOn } from './look.ts'
 import { normalize, type Slot } from './models.ts'
 import type { Client } from './types.ts'
 
@@ -58,6 +59,8 @@ export const writeLoadout = (loadout: Slot[], file = PREFS) =>
   write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + '\n')
 // The TUI rings the terminal bell unless "bell": false.
 export const readBell = (file = PREFS) => prefs(file).bell !== false
+// The TUI's working line shows a tip unless "tips": false (look.ts tipsOn).
+export const readTips = (file = PREFS) => tipsOn(prefs(file).tips)
 // How a link opens (a chat's, a login's page), in the app and the TUI: asked each time, the system browser, or through
 // the link's host (the system browser for the local one).
 export type OpenLinks = 'ask' | 'system' | 'host'

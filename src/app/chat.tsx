@@ -1,11 +1,11 @@
 /** @jsxImportSource react */
-// The chat feed: events grouped into turns (user bubble, one agent head, tool rows, footer), runs of
+// The chat feed: events grouped into turns (user bubble, tool rows, footer; no agent head: the tab names it), runs of
 // ≥3 tool calls folded, a live timer under the running turn, and a jump-to-latest button.
 import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 
 import { boardRuns } from '../client/board.ts'
 import { useCleared } from '../client/cleared.ts'
-import { fmtTime, fullTime, turnFoot } from '../client/look.ts'
+import { fmtTime, fullTime, prevModels, tipsOn, turnFoot } from '../client/look.ts'
 import { nowStep, omittedOf } from '../client/steps.ts'
 import {
   fmtDuration,
@@ -21,7 +21,7 @@ import {
   type Key,
 } from '../client/store.ts'
 import { lineCall, planMirror } from '../client/tools.ts'
-import { t, tn, usd } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import {
   midTurn,
   type AgentKind,
@@ -56,9 +56,11 @@ import { Stat } from './ui/ui.tsx'
 // How a turn's ⋯ acts (session.fork, session.rewind) at its end's seq; review (workspace.review) at its turn number.
 export type ForkAt = (how: 'tab' | 'workspace' | 'reset' | 'review', seq: number) => void
 
-// retry: the failed last turn's Retry, the primary verb first (y, as the decision cards').
+// retry: the failed last turn's Retry, the primary verb first (y, as the decision cards'). prev: the latest earlier
+// turn's model (its footer names the model only when it changes).
 function TurnFooter({
   turn,
+  prev,
   live,
   changes,
   fork,
@@ -67,6 +69,7 @@ function TurnFooter({
   retry,
 }: {
   turn: Turn
+  prev?: string
   live: boolean
   changes: () => void
   fork?: ForkAt
@@ -101,7 +104,7 @@ function TurnFooter({
       </div>
     ) : null
   }
-  const f = turnFoot(end, duration(turn))
+  const f = turnFoot(end, duration(turn), prev)
   const final = turn.items.findLast((i) => i.k === 'text')
   return (
     <div
@@ -110,7 +113,7 @@ function TurnFooter({
     >
       {f.took} · {f.at}
       {f.model && ` · ${f.model}`}
-      {prefs().showCost && f.cost !== undefined && ` · ${usd(f.cost)}`}
+      {prefs().showCost && f.cost !== undefined && ` · ${f.cost}`}
       {f.files > 0 && (
         <>
           {' '}
@@ -233,8 +236,9 @@ export function Chat({
       shown = foldThreads(
         ts.map((turn) => collapse(turn, cuts)),
         boardRuns(cleared.events),
-      )
-    return ts.map((turn, n) => ({ turn, shown: shown[n]! }))
+      ),
+      prev = prevModels(cleared.events)
+    return ts.map((turn, n) => ({ turn, shown: shown[n]!, prev: turn.end && prev.get(turn.end.seq) }))
   }, [cleared.events, cleared.events.length, cutKey])
   const busy = midTurn(status)
   // One spinner at a time: while a tool of the live turn runs, its row spins and the working line only counts.
@@ -382,7 +386,7 @@ export function Chat({
                 </div>
               )}
               {lane?.head}
-              {turns.map(({ turn, shown }, n) => {
+              {turns.map(({ turn, shown, prev }, n) => {
                 const live = busy && n === turns.length - 1
                 const from = fromOf(turn),
                   until = n === turns.length - 1 ? Infinity : fromOf(turns[n + 1]!.turn)
@@ -394,15 +398,6 @@ export function Chat({
                   cardsAt = (j: number) =>
                     mine.filter((c) => c.ts < ended && at.findIndex((x) => x > c.ts) === j).map(node) // -1: after the items
                 const before = n === 0 ? lane?.cards.filter((c) => c.ts < from).map(node) : null
-                const head = shown.findIndex(
-                  (i) =>
-                    i.k !== 'user'
-                    && i.k !== 'handoff'
-                    && i.k !== 'switch'
-                    && i.k !== 'shell'
-                    && i.k !== 'msg'
-                    && i.k !== 'thread',
-                )
                 // A finished session.compact turn (only its "/compact" message): one line, no agent block.
                 const only = turn.items.length === 1 && turn.items[0]!
                 if (turn.end && only && only.k === 'user' && only.e.text === '/compact')
@@ -429,13 +424,6 @@ export function Chat({
                       {shown.map((i, j) => (
                         <Fragment key={i.seq}>
                           {cardsAt(j)}
-                          {j === head && (
-                            <div className="agent">
-                              <AgentMark agent={agent} />
-                              {agent}
-                              {!turn.end && turn.started && <span>· {fmtTime(turn.start)}</span>}
-                            </div>
-                          )}
                           <span
                             className="ev-at"
                             id={`ev-${i.seq}`}
@@ -478,6 +466,7 @@ export function Chat({
                       {cardsAt(-1)}
                       <TurnFooter
                         turn={turn}
+                        prev={prev}
                         live={live}
                         changes={changes}
                         fork={fork}
@@ -523,7 +512,7 @@ export function Chat({
                       <Elapsed from={status === 'working' ? lastStart : since(pendingApproval(k)?.ts ?? lastStart)} />
                     </>
                   )}
-                  {status === 'working' && (
+                  {status === 'working' && tipsOn(prefs().tips) && (
                     <div className="working-tip">
                       ⎿ {t('work.tip')}: {pick('work.tipsApp', start?.turn)}
                     </div>

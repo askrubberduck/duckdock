@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
+import { usd } from '../client/look.ts'
 import { windowLabel } from '../client/models.ts'
 import { msg } from '../client/store.ts'
 import {
@@ -88,7 +89,6 @@ const ymd = (ts: number) => {
   const d = new Date(ts)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-const usd = (x: number) => `$${x.toFixed(2)}`
 const SERIES = 8 // the dataviz palette's categorical slots; the rest fold into "other"
 
 type Col = 'key' | 'sessions' | 'messages' | 'in' | 'out' | 'cache' | 'cost'

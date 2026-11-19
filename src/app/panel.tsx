@@ -5,11 +5,11 @@
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 
 import type { ChangedFile } from '../client/changes.ts'
-import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState } from '../client/look.ts'
+import { CHECK_ROLE, prRole, prState, REVIEW_ROLE, syncState, usd } from '../client/look.ts'
 import { canSquash, duration, prOf } from '../client/prs.ts'
 import { ago, notify, state, wsLabel, msg, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
-import { locale, t, usd } from '../i18n/index.ts'
+import { locale, t } from '../i18n/index.ts'
 import type { FileContent, PrCheck, ProjectId, PullRequest, Result, Workspace, WorkspaceStatus } from '../protocol.ts'
 import type { Category, Ticket, TicketView as TicketData } from '../tickets.ts'
 import { type Changes, ChangesList, type Confirm } from './changes.tsx'

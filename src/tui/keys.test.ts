@@ -1,9 +1,9 @@
 import { expect, test } from 'bun:test'
 
 import { reopen } from '../client/last.ts'
+import { shortModel, usd } from '../client/look.ts'
 import { recall, state } from '../client/store.ts'
 import { en } from '../i18n/en.ts'
-import { usd } from '../i18n/index.ts'
 import { ru } from '../i18n/ru.ts'
 import type { Session } from '../protocol.ts'
 import {
@@ -38,7 +38,6 @@ import {
   newBelow,
   restoreTop,
   SEP,
-  shortModel,
   shortVer,
   shownKeys,
   caret,

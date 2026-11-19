@@ -90,6 +90,8 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     'English Русский language язык',
     t('settings.app.showCost'),
     'cost price usd $',
+    t('settings.app.tips'),
+    'tip hint совет',
     t('settings.app.openLinks'),
     'link browser url',
     t('settings.app.hostBrowser'),

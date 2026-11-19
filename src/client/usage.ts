@@ -8,6 +8,7 @@ import {
   type UsageAgent,
   type UsageRow,
 } from '../protocol.ts'
+import { usd } from './look.ts'
 import type { Client } from './types.ts'
 
 export type HostRow = UsageRow & { host: string }
@@ -111,7 +112,7 @@ export const n = (x: number) =>
   x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${(x / 1e3).toFixed(1)}k` : String(x)
 export function cost(rs: UsageRow[]) {
   const t = totals(rs)
-  return `${rs.some((r) => r.estimated) ? '≈' : ''}${t.unpriced && !t.costUsd ? '—' : `$${t.costUsd.toFixed(2)}`}${t.unpriced && t.costUsd ? '+' : ''}`
+  return `${rs.some((r) => r.estimated) ? '≈' : ''}${t.unpriced && !t.costUsd ? '—' : usd(t.costUsd)}${t.unpriced && t.costUsd ? '+' : ''}`
 }
 
 export function table(m: Merged, o: { by: By }): string {

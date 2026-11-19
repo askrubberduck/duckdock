@@ -17,7 +17,7 @@ import {
   whyLine,
   roundLine,
 } from '../client/lane.ts'
-import { CRITERION_LOOK, REVIEW_ROLE, spent } from '../client/look.ts'
+import { CRITERION_LOOK, REVIEW_ROLE, spent, usd } from '../client/look.ts'
 import { chatMark, state, notifyError } from '../client/store.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { hasPr, usePolled } from '../client/ticket-lane.ts'
@@ -39,8 +39,8 @@ import { IconButton } from './ui/ui.tsx'
 import { TicketEdit, TicketActs } from './work-ticket.tsx'
 
 // As the usage report writes it: ≈ estimated from the price table, + some turns without a price.
-export const usd = (c: Card) =>
-  c.costUsd === undefined ? '—' : `${c.estimated ? '≈' : ''}$${c.costUsd.toFixed(2)}${c.unpriced ? '+' : ''}`
+export const cardUsd = (c: Card) =>
+  c.costUsd === undefined ? '—' : `${c.estimated ? '≈' : ''}${usd(c.costUsd)}${c.unpriced ? '+' : ''}`
 
 // The item's page: what needs the human on top (one banner, its acts in place), the header (pips, criteria, $, turns,
 // runs, the last review), its blockers; then the task (the ticket: description folded, criteria with the latest
@@ -333,7 +333,7 @@ export function Item({
                 </span>
               )}
             <span>
-              {t('work.spent')} <b>{usd(c)}</b>
+              {t('work.spent')} <b>{cardUsd(c)}</b>
             </span>
             <span>
               {t('work.turns')} <b>{c.turns ?? i?.turns ?? '—'}</b>

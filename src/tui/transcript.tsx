@@ -7,7 +7,7 @@ import {
   type SyntaxStyle,
 } from '@opentui/core'
 import { useRenderer } from '@opentui/react'
-import { createContext, memo, useContext, useEffect, useRef, type ReactNode } from 'react'
+import { createContext, memo, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 
 import {
   boardRuns,
@@ -20,7 +20,8 @@ import {
   quoteOf,
   who,
 } from '../client/board.ts'
-import { FROM_LOOK, fmtTime, MARK_LOOK, turnFoot } from '../client/look.ts'
+import { FROM_LOOK, fmtTime, MARK_LOOK, prevModels, turnFoot } from '../client/look.ts'
+import { readTips } from '../client/prefs.ts'
 import {
   agentNow,
   agentUses,
@@ -56,7 +57,7 @@ import {
   toolLabel,
   verdictCallOf,
 } from '../client/tools.ts'
-import { t, tn, usd } from '../i18n/index.ts'
+import { t, tn } from '../i18n/index.ts'
 import { type FactoryItem, type Session, type SessionEvent, type SessionId, type UserOrigin } from '../protocol.ts'
 import { LineQuestion, Verdict, Diff, Approval, QChip, ReviewCard } from './cards.tsx'
 import { cut, spinFrame, width as cols } from './keys.ts'
@@ -72,7 +73,8 @@ export const chatNear = (near: string, id: string) =>
 // A transcript entry: an event, or a tool call with its result and (an Agent's) subagent steps. size counts the
 // events in it, so a memo'd entry redraws only when one joined it; the tree is rebuilt per events change.
 // of: on a background Agent's second result (its end, after the placeholder), the call; it is an entry of its own.
-// end: a shell's shell_end. ms: on a turn_end, the turn's duration since its turn_start.
+// end: a shell's shell_end. ms: on a turn_end, the turn's duration since its turn_start; prev: the latest earlier
+// turn_end's model (look.ts turnFoot names the model only when it changes).
 // step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
 // question's answers, shown under each question. fold: a todos event before the last one (steps.ts lastTodos).
 // reply: a factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card.
@@ -93,6 +95,7 @@ export interface Node {
   up?: Node
   of?: Node
   ms?: number
+  prev?: string
   step?: Extract<SessionEvent, { type: 'progress' }>
   said?: BoardSay
   told?: FactorySay // a factory_* call's words to the factory (factorySayOf)
@@ -112,7 +115,8 @@ export function tree(es: SessionEvent[]): Node[] {
     card = es.findLast((e) => e.type === 'review'), // a chat's review: its latest card alone
     delivered = deliveredOf(es),
     got = new Set(es.flatMap((e) => (e.type === 'message' ? [e.id] : []))), // messages to this chat, not its own
-    seen = boardSeen(es)
+    seen = boardSeen(es),
+    models = prevModels(es)
   let start: number | undefined, line: Node | undefined // line: the latest factory_ask, till its answer came
   for (const e of es) {
     if (e.type === 'review' && e !== card) continue
@@ -167,6 +171,7 @@ export function tree(es: SessionEvent[]): Node[] {
       ...(told && { told }),
       ...(end && { of: c }),
       ...(e.type === 'turn_end' && start !== undefined && { ms: e.ts - start }),
+      ...(e.type === 'turn_end' && models.has(e.seq) && { prev: models.get(e.seq) }),
       ...(e.type === 'todos' && e !== live && { fold: true }),
     }
     if (e.type === 'tool_call') calls.set(e.id, n)
@@ -1225,13 +1230,13 @@ export const Entry = memo(
       case 'turn_start':
         return null
       case 'turn_end': {
-        const f = turnFoot(e, n.ms)
+        const f = turnFoot(e, n.ms, n.prev)
         const parts = [
           t('ev.turnDone', { n: e.turn }),
           f.took,
           f.at,
           f.model,
-          f.cost !== undefined && usd(f.cost),
+          f.cost,
           f.files && `${tn('count.files', f.files)} +${f.add} −${f.del}`,
         ]
         return (
@@ -1428,6 +1433,7 @@ export const Entry = memo(
     a.n.e === b.n.e
     && a.n.size === b.n.size
     && a.n.fold === b.n.fold
+    && a.n.prev === b.n.prev
     && a.pending === b.pending
     && a.open === b.open
     && a.syntax === b.syntax
@@ -1477,16 +1483,19 @@ export function Working({
   turn,
   step,
   width,
+  tips,
 }: {
   from: number
   turn: number
   step?: ReturnType<typeof nowStep>
   width: number
+  tips?: boolean // absent: the prefs file's, read once a turn (readTips)
 }) {
   useTick(true)
+  const [tip] = useState(() => tips ?? readTips())
   const now = Date.now()
   const verbs = t('work.verbs').split('\n'),
-    tips = t('work.tipsTui').split('\n')
+    list = t('work.tipsTui').split('\n')
   return (
     <box
       flexDirection="column"
@@ -1501,10 +1510,12 @@ export function Working({
         {step ? cut(step.text, width - 16) : verbs[turn % verbs.length]}…{' '}
         <span fg={C.dim}>({fmtDuration(now - Math.min(now, step?.at ?? from))})</span>
       </text>
-      <text fg={C.dim}>
-        {'  ⎿  '}
-        {t('work.tip')}: {tips[turn % tips.length]}
-      </text>
+      {tip && (
+        <text fg={C.dim}>
+          {'  ⎿  '}
+          {t('work.tip')}: {list[turn % list.length]}
+        </text>
+      )}
     </box>
   )
 }
