@@ -39,6 +39,7 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         await git(w2.dir, ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'local only'])
         writeFileSync(join(w2.dir, 'kept.txt'), 'changed\n')
         writeFileSync(join(w2.dir, 'new.txt'), 'untracked\n')
+        rmSync(join(w2.dir, 'README.md')) // a deletion, uncommitted
         await a.call('settings.setHost', { patch: { checkpoints: { on: true, every: 0.001 } } })
         await until(
           async () =>
@@ -88,6 +89,7 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         expect((await git(w2.dir, ['log', '-1', '--format=%s'])).trim()).toBe('local only')
         expect(await Bun.file(join(w2.dir, 'kept.txt')).text()).toBe('changed\n')
         expect((await git(w2.dir, ['status', '--porcelain'])).split('\n').filter(Boolean).toSorted()).toEqual([
+          ' D README.md',
           ' M kept.txt',
           '?? new.txt',
         ])

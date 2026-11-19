@@ -85,10 +85,18 @@ export function archiveItems(
         ? [[[`  ${t('archive.stale', { n: 3 * archiveEvery(s) })}`, C.warn] as Cell]]
         : []),
       [[`  ${t('archive.paths')}: ${paths.join(', ') || '—'}`, C.dim]],
-      [
-        [`  ${t('tui.archive.checkpoints', { on: t(cp?.on ? 'tui.on' : 'tui.off') })}`, cp?.on ? C.ok : C.dim],
-        [`  ${t('archive.checkpointsHint', { n: cp?.every ?? CHECKPOINT_EVERY })}`, C.dim],
-      ],
+      // Shown once read from the host: unread is no "off".
+      ...(connected && cp
+        ? [
+            [
+              [
+                `  ${t('tui.archive.checkpoints', { on: t(cp.on ? 'tui.on' : 'tui.off') })}`,
+                cp.on ? C.ok : C.dim,
+              ] as Cell,
+              [`  ${t('archive.checkpointsHint', { n: cp.every ?? CHECKPOINT_EVERY })}`, C.dim] as Cell,
+            ],
+          ]
+        : []),
     ]
     return {
       lines,
@@ -126,7 +134,7 @@ export function archiveItems(
               ]),
             ),
           })),
-        c: () => connected && run(setCheckpoints(name, !cp?.on)),
+        c: () => connected && !!cp && run(setCheckpoints(name, !cp.on)),
         space: () => run(dock({ archive: { hosts: { [name]: { on: !(s?.hosts?.[name]?.on ?? true) } } } })),
         p: () =>
           setPop((m) => ({

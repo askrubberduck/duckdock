@@ -65,7 +65,7 @@ export function ArchivePage({
   const [cp, setCp] = useState<Record<string, HostSettings['checkpoints']>>({})
   const loadCp = (host: string) =>
     client.call(host, 'settings.get', {}).then(
-      (v) => setCp((m) => ({ ...m, [host]: v.host.checkpoints })),
+      (v) => setCp((m) => ({ ...m, [host]: v.host.checkpoints ?? {} })), // {}: read, off; absent: not read
       () => {},
     )
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
@@ -210,7 +210,7 @@ export function ArchivePage({
                 >
                   <Switch
                     name="checkpoints"
-                    disabled={!h.connected}
+                    disabled={!h.connected || !cp[h.name]}
                     checked={!!cp[h.name]?.on}
                     onChange={(e) =>
                       void rs.go(() =>

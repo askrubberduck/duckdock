@@ -9,7 +9,7 @@ export function useCheckpoints({ call, hosts, open }: { call: Client['call']; ho
   const [checkpoints, setCp] = useState<Record<string, HostSettings['checkpoints']>>({})
   const load = (h: string) =>
     call(h, 'settings.get', {}).then(
-      (v) => setCp((m) => ({ ...m, [h]: v.host.checkpoints })),
+      (v) => setCp((m) => ({ ...m, [h]: v.host.checkpoints ?? {} })), // {}: read, off; absent: not read
       () => {},
     )
   useEffect(() => void (open && hosts.forEach((h) => void load(h))), [open, hosts.join()])

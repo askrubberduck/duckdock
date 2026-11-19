@@ -158,15 +158,16 @@ test('restoring: the host says so, and r opens nothing', () => {
   expect(pops).toEqual([])
 })
 
-test('c: a connected host’s checkpoints on or off, its every in the hint; none for one not connected', () => {
+test('c: a host’s checkpoints on or off once read, its every in the hint; none for one not read or not connected', () => {
   const { items, ran } = rows({
     s: { on: true },
     hosts: [
       { name: 'a', connected: true },
       { name: 'b', connected: true },
       { name: 'd', connected: false },
+      { name: 'e', connected: true },
     ],
-    checkpoints: { a: { on: true, every: 5 } },
+    checkpoints: { a: { on: true, every: 5 }, b: {} }, // e: not read yet
   })
   expect(text(items[0]!).at(-1)).toBe(
     `  ${t('tui.archive.checkpoints', { on: t('tui.on') })}  ${t('archive.checkpointsHint', { n: 5 })}`,
@@ -175,5 +176,7 @@ test('c: a connected host’s checkpoints on or off, its every in the hint; none
   items[0]!.keys!.c!()
   items[1]!.keys!.c!()
   items[2]!.keys!.c!()
+  items[3]!.keys!.c!()
+  expect(text(items[3]!).some((l) => l.includes(t('archive.checkpointsHint', { n: 15 })))).toBe(false)
   expect(ran).toEqual(['checkpoints:a:false', 'checkpoints:b:true'])
 })

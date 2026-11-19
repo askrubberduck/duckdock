@@ -113,7 +113,11 @@ export const gitBusy = async (dir: string) => !!(await gitOp(dir))
 // Tree of the current state (tracked + untracked, honoring .gitignore) built in a temp index, so
 // HEAD, the real index and files stay untouched. null outside git or while a merge/rebase runs.
 // tmpRoot is hostd's <home>/tmp, wiped at start: a killed hostd can't run the finally.
-export async function snapshot(dir: string, tmpRoot: string): Promise<{ tree: string; head: string | null } | null> {
+export async function snapshot(
+  dir: string,
+  tmpRoot: string,
+  timeoutMs?: number,
+): Promise<{ tree: string; head: string | null } | null> {
   // Every git here is a process spawn (~10 ms on macOS): one rev-parse for both paths, HEAD read alongside the add.
   const [gitDir, index] =
     (await tryGit(dir, ['rev-parse', '--absolute-git-dir', '--git-path', 'index']))?.split('\n') ?? []
@@ -124,7 +128,7 @@ export async function snapshot(dir: string, tmpRoot: string): Promise<{ tree: st
     const indexPath = index.startsWith('/') ? index : join(dir, index)
     if (existsSync(indexPath)) await copyFile(indexPath, env.GIT_INDEX_FILE) // seed: fast stat cache
     const [tree, h] = await Promise.all([
-      git(dir, ['add', '-A', '--', '.'], env).then(() => git(dir, ['write-tree'], env)),
+      git(dir, ['add', '-A', '--', '.'], env, timeoutMs).then(() => git(dir, ['write-tree'], env, timeoutMs)),
       head(dir),
     ])
     return { tree: tree.trim(), head: h }
@@ -140,9 +144,14 @@ const ident = {
   GIT_COMMITTER_EMAIL: 'duckdock@noreply',
 }
 
-// Saves refs/duckdock-checkpoints/<name>; returns the commit, or null when skipped.
-export async function checkpoint(dir: string, name: string, tmpRoot: string): Promise<string | null> {
-  const snap = await snapshot(dir, tmpRoot)
+// Saves refs/duckdock-checkpoints/<name>; returns the commit, or null when skipped. snap: one taken already.
+export async function checkpoint(
+  dir: string,
+  name: string,
+  tmpRoot: string,
+  snap?: Awaited<ReturnType<typeof snapshot>>,
+): Promise<string | null> {
+  snap ??= await snapshot(dir, tmpRoot)
   if (!snap) return null
   const parent = snap.head ? ['-p', snap.head] : []
   const commit = (await git(dir, ['commit-tree', snap.tree, ...parent, '-m', `checkpoint:${name}`], ident)).trim()

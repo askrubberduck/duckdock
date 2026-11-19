@@ -397,6 +397,7 @@ export async function startServer(
   const drop = (s: Sock) => (gone(s), s.terminate())
 
   const restored = takeRestore(home) // before the DB opens: a restore's state.db in place
+  let trees: Promise<void> | undefined // a restored start's restoreTrees, while it runs
   const db = openDb(home)
   if (restored) db.setSettings('hold', { on: true })
   const once = createOnce(db.raw)
@@ -864,8 +865,14 @@ export async function startServer(
     home,
     hostEnv: () => settings.hostEnv(),
     log: (s) => console.error(`duckdock hostd: ${s}`),
+    paused: () => trees !== undefined,
   })
-  life.every(limits.checkpointTickMs, () => void checkpoints.tick(), { unref: true })
+  life.add(checkpoints.stop)
+  life.every(
+    limits.checkpointTickMs,
+    () => checkpoints.tick().catch((e: Error) => console.error(`duckdock hostd: checkpoints: ${e.message}`)),
+    { unref: true },
+  )
   life.every(
     limits.prPollMs,
     () => hub.tick().catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`)),
@@ -1373,6 +1380,9 @@ export async function startServer(
   }
   // A restored start: the projects and worktrees its archive had, from their origins, while it already serves.
   const say = (m: string) => console.error(`duckdock hostd: ${m}`)
-  if (restored) void restoreTrees(db, say).catch((e: Error) => say(`restore: ${e.message}`))
+  if (restored)
+    trees = restoreTrees(db, say, settings.hostEnv().env)
+      .catch((e: Error) => say(`restore: ${e.message}`))
+      .finally(() => (trees = undefined))
   return server
 }

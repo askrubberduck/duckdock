@@ -21,7 +21,7 @@ import { dirname, join, relative } from 'node:path'
 
 import type { Params, Result } from '../protocol.ts'
 import { archiveRoots } from './archive.ts'
-import { autoRef } from './checkpoints.ts'
+import { unattended } from './checkpoints.ts'
 import type { openDb } from './db.ts'
 import { git, tryGit } from './git.ts'
 
@@ -115,7 +115,14 @@ function files(dir: string, root = dir): string[] {
 // After a restored start: each project whose checkout is missing cloned from its approved origin, one still here
 // fetched; each worktree added again from its checkpoint on origin, else from its branch there. One with neither is left
 // without its tree, logged.
-export async function restoreTrees(db: ReturnType<typeof openDb>, log: (s: string) => void) {
+export async function restoreTrees(
+  db: ReturnType<typeof openDb>,
+  log: (s: string) => void,
+  env: Record<string, string>,
+) {
+  const net = unattended(env)
+  const isAncestor = async (dir: string, a: string, b: string) =>
+    (await tryGit(dir, ['merge-base', '--is-ancestor', a, b])) !== null
   for (const p of db.projects()) {
     const origin = db.settings(`origin:${p.id}`).origin
     try {
@@ -125,26 +132,37 @@ export async function restoreTrees(db: ReturnType<typeof openDb>, log: (s: strin
           continue
         }
         mkdirSync(dirname(p.path), { recursive: true })
-        await git(dirname(p.path), ['clone', '-q', '--', origin, p.path], {}, 600_000)
-      } else if (p.git) await tryGit(p.path, ['fetch', '-q', 'origin'], {}, 600_000)
+        await git(dirname(p.path), ['clone', '-q', '--', origin, p.path], net, 600_000)
+      } else if (p.git) await tryGit(p.path, ['fetch', '-q', 'origin'], net, 600_000)
     } catch (e) {
       log(`restore: ${p.path}: ${(e as Error).message.trim()}`)
       continue
     }
+    // The checkpoints on origin (checkpoints.ts), into refs of the restore's own: a round of this host's checkpoints
+    // rewriting its auto refs meanwhile touches none of them.
+    await tryGit(
+      p.path,
+      ['fetch', '-q', 'origin', '+refs/duckdock-checkpoints/auto-*:refs/duckdock-restore/auto-*'],
+      net,
+      600_000,
+    )
+    await tryGit(p.path, ['worktree', 'prune']) // a missing dir's stale registration would refuse its branch
     for (const w of db.workspaces(p.id)) {
       if (w.mode !== 'worktree' || w.archivedAt || !w.branch || existsSync(w.dir)) continue
-      // Its checkpoint on origin (checkpoints.ts): the branch where the old host had it, its files as they were.
-      const ref = autoRef(w.id)
-      const at = (await tryGit(p.path, ['fetch', '-q', 'origin', `+${ref}:${ref}`], {}, 600_000)) !== null
-      const base = at && (await tryGit(p.path, ['rev-parse', '--verify', '-q', `${ref}^`]))
-      if (base) {
+      // Its checkpoint: the branch where the old host had it, its files as they were. Only one at or past the branch,
+      // on origin and here: an old one (checkpoints turned off, a push that failed) would set the branch back.
+      const ref = `refs/duckdock-restore/auto-${w.id}`
+      const base = await tryGit(p.path, ['rev-parse', '--verify', '-q', `${ref}^`])
+      const ahead = async (r: string) =>
+        (await tryGit(p.path, ['rev-parse', '--verify', '-q', r])) === null || isAncestor(p.path, r, base!)
+      if (base && (await ahead(`refs/remotes/origin/${w.branch}`)) && (await ahead(`refs/heads/${w.branch}`))) {
         if ((await tryGit(p.path, ['worktree', 'add', '-q', '-B', w.branch, '--', w.dir, base])) === null) {
           log(`restore: ${w.dir}: git worktree add from its checkpoint failed`)
           continue
         }
-        // Its files over the branch, unstaged as they were (untracked ones stay untracked).
+        // Its files over the branch, deletions too, unstaged as they were (untracked ones stay untracked).
         if (
-          (await tryGit(w.dir, ['checkout', ref, '--', '.'])) === null
+          (await tryGit(w.dir, ['checkout', '--no-overlay', ref, '--', '.'])) === null
           || (await tryGit(w.dir, ['reset', '-q'])) === null
         )
           log(`restore: ${w.dir}: its checkpoint's files did not apply`)
