@@ -56,7 +56,10 @@ export type Ctx = Deps & {
   hubAsk(member: string, epoch: number, hub: string, origin: string, key: string, placing: boolean): void
   hubDrop(member: string, hub: string, origin: string, key: string): void // its held claim whose put failed: gone
   // workspaces.ts: the blobs a message's attachments come and go through (hostd's blobs.reader, blobs.hold).
-  blobReader(): { take(token: string, at: number, size: number, max: number): Buffer | null; done(): void }
+  blobReader(tokens: string[]): {
+    take(token: string, at: number, size: number, max: number): Buffer | null
+    done(): void
+  }
   blobHold(buf: Buffer): string
 }
 export type Seed = ReturnType<typeof seedHosts>

@@ -152,7 +152,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
     const title = s.title === s.workspace.name && p.text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
     if (title) retitle(s, title)
-    const rd = mods().blobReader()
+    const rd = mods().blobReader([...(p.images ?? []), ...(p.files ?? [])].flatMap((x) => x.token ?? []))
     let checked: [ReturnType<typeof checkImages>, ReturnType<typeof checkFiles>]
     try {
       checked = [checkImages(p.images, rd.take), checkFiles(p.files, rd.take)]

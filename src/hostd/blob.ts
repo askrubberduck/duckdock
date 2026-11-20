@@ -59,10 +59,10 @@ export function createBlobs(tmp: string) {
       return { token, size: statSync(f).size, sha256: h.digest('hex') }
     },
     remove: (token: string) => rmSync(path(token), { force: true }),
-    // A message's attachments: take reads their slices (TakeBlob), done removes every blob it read, at the end of
-    // their check whatever its result.
-    reader() {
-      const read = new Set<string>()
+    // A message's attachments: take reads their slices (TakeBlob), done removes every blob they name (tokens), at
+    // the end of their check whatever its result: one refused first leaves none of the others behind.
+    reader(tokens: string[]) {
+      const read = new Set<string>(tokens.filter((t) => TOKEN.test(t)).map((t) => join(tmp, `blob-${t}`)))
       return {
         take(token: string, at: number, size: number, max: number): Buffer | null {
           const f = must(token)

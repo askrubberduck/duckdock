@@ -637,8 +637,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     },
   } satisfies Partial<Handlers>
   // A message's attachments' blobs, as hostd's blobs.reader.
-  const blobReader = () => {
-    const read = new Set<string>()
+  const blobReader = (tokens: string[]) => {
+    const read = new Set<string>(tokens)
     return {
       take(token: string, at: number, size: number, max: number) {
         let buf: Buffer

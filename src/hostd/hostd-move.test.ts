@@ -318,6 +318,15 @@ test('images: checked before anything is stored; kept 0600 under the session; se
   // any number, inline or as slices of one blob (the client's uploaded)
   const gone = { mime: 'image/png', token: 'f'.repeat(32), at: 0, size: 1 }
   await expect(send([gone])).rejects.toThrow(/no such blob/)
+  const later = await c.call<{ token: string; path: string }>('blob.write', { offset: 0, data: PNG })
+  await expect(
+    send([
+      { mime: 'image/bmp', data: PNG },
+      { mime: 'image/png', token: later.token, at: 0, size: 1 },
+    ]),
+  ).rejects.toThrow()
+  await expect(send([gone, { mime: 'image/png', token: later.token, at: 0, size: 1 }])).rejects.toThrow(/no such blob/)
+  expect(existsSync(later.path)).toBe(false) // a refusal before it was read still removes it
   const up = await uploaded((_, m, p) => c.call(m, p), 'h', { images: Array(6).fill({ mime: 'image/png', data: PNG }) })
   expect(new Set(up.images!.map((x) => x.token)).size).toBe(1)
   fakeSends.length = 0

@@ -210,7 +210,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     p: Pick<Params<'session.send'>, 'images' | 'files'>,
   ): [ReturnType<typeof checkImages>, ReturnType<typeof checkFiles>] => {
     if (!p.images?.length && !p.files?.length) return [[], []]
-    const rd = blobs.reader()
+    const rd = blobs.reader([...(p.images ?? []), ...(p.files ?? [])].flatMap((x) => x.token ?? []))
     try {
       return [checkImages(p.images, rd.take), checkFiles(p.files, rd.take)]
     } finally {
