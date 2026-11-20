@@ -10,6 +10,7 @@ import {
   accountKey,
   accountLabel,
   accountName,
+  allTokens,
   cost,
   fetchReport,
   n as short,
@@ -36,7 +37,7 @@ export function periods(from: number, to: number, by: 'day' | 'week', tz: string
   return [...out]
 }
 
-const tokensOf = (r: HostRow) => r.tokens.in + r.tokens.out + r.tokens.cacheRead + r.tokens.cacheWrite
+const tokensOf = (r: HostRow) => allTokens(r.tokens)
 const keyOf = (r: HostRow, by: By) =>
   by === 'project'
     ? r.project.name
@@ -441,7 +442,7 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
               </div>
               <div className="tile">
                 <span className="dim small">{t('report.tokens')}</span>
-                <b>{short(sum.tokens.in + sum.tokens.out + sum.tokens.cacheRead + sum.tokens.cacheWrite)}</b>
+                <b>{short(allTokens(sum.tokens))}</b>
                 <span className="dim small">
                   {t('report.tokenSplit', {
                     in: short(sum.tokens.in),

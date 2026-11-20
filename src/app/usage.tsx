@@ -1,6 +1,6 @@
 /** @jsxImportSource react */
 // An agent's plan usage: its meters, the context chip and the plan card (settings, report, the chat).
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
@@ -11,7 +11,7 @@ import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
 import { Sec } from './settings-kit.tsx'
-import { Icon } from './ui/icons.tsx'
+import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 import { Confirm, IconButton } from './ui/ui.tsx'
 
@@ -66,6 +66,7 @@ function Meters({ u }: { u: AgentUsage }) {
         <div
           key={w.label}
           className={`meter-row level ${level(w)}`}
+          title={w.resetsAt ? resetText(w.resetsAt) : undefined} // the context strip hides the reset column
         >
           <span className="meter-label">{windowLabel(w.label)}</span>
           <span
@@ -79,7 +80,7 @@ function Meters({ u }: { u: AgentUsage }) {
             <span style={{ width: `${Math.min(100, w.usedPercent ?? 0)}%` }} />
           </span>
           <span className="meter-pct mono">{w.usedPercent === null ? '?' : `${w.usedPercent}%`}</span>
-          <span className="dim small">{w.resetsAt ? resetText(w.resetsAt) : ''}</span>
+          <span className="dim small meter-reset">{w.resetsAt ? resetText(w.resetsAt) : ''}</span>
         </div>
       ))}
       {u.credits && (
@@ -93,8 +94,10 @@ function Meters({ u }: { u: AgentUsage }) {
 }
 
 // The composer's context ring: how full the chat's context window is (hollow before the agent reported it, and
-// in a new chat). Its popover (also ⌘U) holds the context bar with Compact, then the agent's plan limits.
-// compact: absent while the chat is busy; refused by hostd then anyway. cost: the chat's total, where shown (showCost).
+// in a new chat). It opens (also ⌘U) a strip over the composer, as Conductor's: Context (the bar, Compact), Usage (the
+// chat's tokens and cost; none in a new chat), Limits (the plan's windows) and Auth (how the agent signs in; opens its
+// settings). compact: absent while the chat is busy; refused by hostd then anyway. cost: the chat's total, where shown
+// (showCost). used: the chat's tokens, cache included.
 export function ContextChip({
   client,
   host,
@@ -105,8 +108,12 @@ export function ContextChip({
   keyHint,
   compact,
   details,
+  report,
   cost,
+  used,
 }: {
+  used?: number
+  report?: () => void // the usage report (the Usage cell)
   client: Client
   host: string
   agent: AgentKind
@@ -124,6 +131,8 @@ export function ContextChip({
   const tip = pct === null ? t('ctx.tipNone', { agent, host }) : t('ctx.tip', { pct })
   const R = 6,
     L = 2 * Math.PI * R
+  const toAgent = () => (setOpen(false), details())
+  const age = session && span(Date.now() - session.createdAt)
   return (
     <span className="usage-chip-wrap">
       <button
@@ -160,26 +169,41 @@ export function ContextChip({
         </svg>
       </button>
       {open && (
-        // right-aligned over the ring
+        // a strip as wide as the composer's box, right above it
         <Popover
           side="up"
+          stretch
           close={() => setOpen(false)}
-          className="usage-pop ctx-pop"
+          className="ctx-strip"
           role="dialog"
-          aria-label={t('ctx.title')}
-          anchor={(el) => {
-            const r = el.parentElement!.getBoundingClientRect()
-            return new DOMRect(r.right - el.offsetWidth, r.y, el.offsetWidth, r.height)
-          }}
+          aria-label={t('ctx.strip')}
+          anchor={(el) => (el.parentElement!.closest('.composer .box') ?? el.parentElement!).getBoundingClientRect()}
         >
-          {session && (
-            <>
-              <div className="usage-pop-head">
-                <b>{t('ctx.title')}</b>
-                <span className="grow" />
-                <span className="mono">{c ? `${tokens(c.used)} / ${tokens(c.window)} (${pct}%)` : '—'}</span>
-              </div>
-              {c && (
+          <div className="ctx-cell ctx-context">
+            <Head
+              label={t('ctx.title')}
+              figure={pct === null ? undefined : `${pct}%`}
+              level={pct === null ? '' : ctxLevel(pct)}
+            />
+            {c ? (
+              <>
+                <div className="ctx-val">
+                  {tokens(c.used)}
+                  <small className="dim">/ {tokens(c.window)}</small>
+                  {compact ? (
+                    <Confirm
+                      label={t('ctx.compact')}
+                      act={compact}
+                    />
+                  ) : (
+                    <button
+                      disabled
+                      title={t('ctx.busy')}
+                    >
+                      {t('ctx.compact')}
+                    </button>
+                  )}
+                </div>
                 <span className={`ctx-meter level ${ctxLevel(pct!)}`}>
                   <span
                     className="meter"
@@ -199,78 +223,154 @@ export function ContextChip({
                     )}
                   </span>
                 </span>
-              )}
-              <div className="usage-pop-head">
-                <span className="dim ctx-note">
-                  {!c
-                    ? t('ctx.none')
-                    : c.compactAt
-                      ? t('ctx.untilCompact', { n: tokens(Math.max(0, c.compactAt - c.used)) })
-                      : t('ctx.left', { n: tokens(Math.max(0, c.window - c.used)) })}
-                  {' · '}
-                  {t('ctx.age', { d: span(Date.now() - session.createdAt) })}
-                  {cost !== undefined && (
-                    <span title={t('chat.costTip')}>
-                      {' · '}
-                      {t('chat.cost', { usd: usd(cost) })}
-                    </span>
-                  )}
-                </span>
-                <span className="grow" />
-                {c
-                  && (compact ? (
-                    <Confirm
-                      label={t('ctx.compact')}
-                      act={compact}
-                    />
-                  ) : (
-                    <button
-                      disabled
-                      title={t('ctx.busy')}
-                    >
-                      {t('ctx.compact')}
-                    </button>
-                  ))}
-              </div>
-              <div className="mi-sep" />
-            </>
-          )}
-          <div className="usage-pop-head">
-            <b>{t('ctx.limits')}</b>
-            {u?.account?.plan && <span className="dim">· {u.account.plan}</span>}
-            <span className="grow" />
-            {u && <Updated u={u} />}
+                <div className="ctx-foot">
+                  {c.compactAt
+                    ? t('ctx.untilCompact', { n: tokens(Math.max(0, c.compactAt - c.used)) })
+                    : t('ctx.left', { n: tokens(Math.max(0, c.window - c.used)) })}
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="ctx-val dim">—</div>
+                <div className="ctx-foot">{t('ctx.none')}</div>
+              </>
+            )}
           </div>
-          {!u ? (
-            <div className="dim">{t('common.loading')}</div>
-          ) : u.account?.kind === 'apiKey' ? (
-            <p className="dim">
-              {t('usage.perToken')} {consoleOf(agent)}
-            </p>
-          ) : (
-            <>
-              {/* credits are a real balance, not a cost estimate: shown whatever showCost says */}
-              <Meters u={u} />
-              {!good(u) && <p className="dim">{usageNote(u)}</p>}
-            </>
-          )}
-          <div>
-            <button
-              type="button"
-              className="link dim"
-              onClick={() => (setOpen(false), details())}
+          {session && age !== undefined && (
+            <Cell
+              k="usage"
+              title={t('ctx.reportTip')}
+              go={report && (() => (setOpen(false), report()))}
             >
-              <Icon
-                name="settings"
-                size={12}
-              />{' '}
-              {t('ctx.details')}
-            </button>
-          </div>
+              <Head
+                label={t('ctx.usage')}
+                note={age}
+                noteTip={t('ctx.age', { d: age })}
+                go={!!report}
+              />
+              <div
+                className="ctx-val"
+                title={cost === undefined ? t('ctx.tokensTip') : t('chat.costTip')}
+              >
+                {cost !== undefined ? usd(cost) : used === undefined ? '—' : tokens(used)}
+              </div>
+              <div
+                className="ctx-foot"
+                title={t('ctx.tokensTip')}
+              >
+                {cost !== undefined && used !== undefined && t('ctx.tokens', { n: tokens(used) })}
+              </div>
+            </Cell>
+          )}
+          <Cell
+            k="limits"
+            title={t('ctx.authTip')}
+            go={toAgent}
+          >
+            <Head
+              label={t('ctx.limitsShort')}
+              figure={u?.account?.kind === 'apiKey' ? undefined : u?.account?.plan}
+              go
+            />
+            {!u ? (
+              <div className="ctx-foot">{t('common.loading')}</div>
+            ) : u.account?.kind === 'apiKey' ? (
+              <>
+                <div className="ctx-val sans">{t('ctx.perToken')}</div>
+                <div className="ctx-foot">{t('ctx.noLimits')}</div>
+              </>
+            ) : (
+              <>
+                {/* credits are a real balance, not a cost estimate: shown whatever showCost says */}
+                <Meters u={u} />
+                {!good(u) && <div className="ctx-foot">{usageNote(u)}</div>}
+              </>
+            )}
+          </Cell>
+          <Cell
+            k="auth"
+            title={t('ctx.authTip')}
+            go={toAgent}
+          >
+            <Head
+              label={t('ctx.auth')}
+              go
+            />
+            <div className="ctx-val sans">
+              <AgentGlyph agent={agent} />
+              <span className="ctx-trunc">{authText(u)}</span>
+            </div>
+            <div className="ctx-foot ctx-trunc">{u?.account?.email ?? u?.account?.name}</div>
+          </Cell>
         </Popover>
       )}
     </span>
   )
+}
+
+// A strip cell's head: its label, its key figure on the right (level: its colour), the chevron of a cell that opens
+// something (shown on hover).
+function Head({
+  label,
+  figure,
+  level = '',
+  note,
+  noteTip,
+  go,
+}: {
+  label: string
+  figure?: string
+  level?: string
+  note?: string
+  noteTip?: string
+  go?: boolean
+}) {
+  return (
+    <div className="ctx-head">
+      <span>{label}</span>
+      {figure && <b className={`key mono level ${level}`}>{figure}</b>}
+      {note && (
+        <span
+          className="key"
+          title={noteTip}
+        >
+          {note}
+        </span>
+      )}
+      {go && (
+        <span className="ctx-chev">
+          <Icon
+            name="chevronRight"
+            size={12}
+          />
+        </span>
+      )}
+    </div>
+  )
+}
+
+// A strip cell; go: the whole cell opens something (a button by role: it holds meters, which a button may not).
+function Cell({ k, title, go, children }: { k: string; title: string; go?: () => void; children: ReactNode }) {
+  return go ? (
+    <div
+      className={`ctx-cell ctx-${k} go`}
+      role="button"
+      tabIndex={0}
+      title={title}
+      onClick={go}
+      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), go())}
+    >
+      {children}
+    </div>
+  ) : (
+    <div className={`ctx-cell ctx-${k}`}>{children}</div>
+  )
+}
+
+// The Auth cell's line: a subscription by its plan, else the account's kind.
+const authText = (u: AgentUsage | null) => {
+  const a = u?.account
+  return !a ? '—' : a.kind === 'subscription' && a.plan ? t('ctx.plan', { plan: a.plan }) : t(`ctx.kind.${a.kind}`)
 }
 
 const consoleOf = (a: AgentKind) => {

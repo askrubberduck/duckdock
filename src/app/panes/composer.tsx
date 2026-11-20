@@ -49,6 +49,7 @@ export type ComposerPaneModel = {
   events: SessionEvent[]
   held: Ev<'message'> | undefined
   cost: number | undefined
+  used: number | undefined // the chat's tokens, cache included
   att: ReturnType<typeof useAttachments>
   bang: boolean
   pickSel: Slot
@@ -124,6 +125,7 @@ export const composerOf = (
     events,
     held,
     cost,
+    used,
     att,
     bang,
     pickSel,
@@ -282,6 +284,8 @@ export const composerOf = (
               agent={cur.session.agent}
               session={cur.session}
               cost={prefs().showCost ? cost : undefined}
+              used={used}
+              report={() => setOverlay({ k: 'report' })}
               open={overlay?.k === 'usage'}
               setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
               keyHint={kbd('u')!}

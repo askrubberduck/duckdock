@@ -4,6 +4,7 @@ import {
   isKind,
   PENDING_ACCOUNT,
   type Params,
+  type SessionEvent,
   type TokenCounts,
   type UsageAgent,
   type UsageRow,
@@ -12,6 +13,20 @@ import { usd } from './look.ts'
 import type { Client } from './types.ts'
 
 export type HostRow = UsageRow & { host: string }
+
+// Every token a count holds, cache reads and writes included.
+export const allTokens = (x: TokenCounts) => x.in + x.out + x.cacheRead + x.cacheWrite
+// A chat's cost and tokens so far, summed over its turns' ends (hostd's Status panel sums the same cost); each undefined
+// until a turn reports it.
+export function spentOf(events: readonly SessionEvent[]) {
+  let cost: number | undefined, used: number | undefined
+  for (const e of events) {
+    if (e.type !== 'turn_end') continue
+    if (e.costUsd !== undefined) cost = (cost ?? 0) + e.costUsd
+    for (const u of e.usage ?? []) used = (used ?? 0) + allTokens(u.tokens)
+  }
+  return { cost, used }
+}
 export interface Merged {
   rows: HostRow[]
   accounts: Account[]
