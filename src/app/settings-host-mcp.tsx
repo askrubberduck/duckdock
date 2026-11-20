@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // Settings › host › MCP servers: the app's project MCP servers (All hosts: DockSettings.mcp) or a host's (HostSettings.mcp,
 // hostd/mcp-run.ts) with the app's it runs beside them, read-only; on a hub's member the hub's, read-only: they run
-// there. A server marked incomplete (SettingsView.mcpMissing) lacks a secret on that host: it does not run there.
+// there, with a link to its page. A server marked incomplete (SettingsView.mcpMissing) lacks a secret on that host: it does not run there.
 import { useState, type ReactNode } from 'react'
 
 import { hubOf, state } from '../client/store.ts'
@@ -64,15 +64,17 @@ function List({
   missing,
   mark,
   hide,
+  none = t('mcp.none'),
 }: {
   mcp: HostSettings['mcp']
   edit?: (name: string) => void
   missing?: (name: string) => string[]
   mark?: ReactNode
   hide?: boolean // none: no "None." line (the app's servers follow)
+  none?: string
 }) {
   const xs = Object.entries(mcp ?? {})
-  if (!xs.length) return hide ? null : <p className="dim small">{t('mcp.none')}</p>
+  if (!xs.length) return hide ? null : <p className="dim small">{none}</p>
   return (
     <>
       {xs.map(([n, d]) => (
@@ -123,11 +125,13 @@ export function McpPage({
   h,
   app,
   dock,
+  toMcp,
 }: {
   client: Client
   h: HostState
   app?: (patch: unknown) => Promise<unknown>
   dock?: DockSettings
+  toMcp: (host: string) => void // another host's page: the hub's
 }) {
   const { v: got, err, setHost, reload, loading } = useHostSettings(client, h)
   const v = got && app && dock ? { ...got, app: dock } : got
@@ -190,7 +194,7 @@ export function McpPage({
     <>
       <Sec
         id="mcp"
-        title={t('mcp.title')}
+        title={!app && hub ? t('mcp.own') : t('mcp.title')}
         head={
           <>
             <span className="grow" />
@@ -219,6 +223,7 @@ export function McpPage({
             edit={(n) => setD(draftOf(n, mcp?.[n]))}
             missing={missing}
             hide={!!appOnly && Object.keys(appOnly).length > 0}
+            {...(!app && hub && { none: t('mcp.noneHub', { host: h.name }) })}
           />
         )}
         {appOnly && (
@@ -334,7 +339,15 @@ export function McpPage({
         >
           <Err e={hubErr} />
           {hubSettings && <List mcp={hubSettings.host.mcp} />}
-          <small className="dim">{t('mcp.fromHubHint', { hub })}</small>
+          <small className="dim">
+            {t('mcp.fromHubHint', { hub })}{' '}
+            <button
+              className="link small"
+              onClick={() => toMcp(hub)}
+            >
+              {t('mcp.editOn', { host: hub })}
+            </button>
+          </small>
         </Sec>
       )}
     </>

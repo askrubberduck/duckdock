@@ -45,6 +45,7 @@ export function createHub(
     leavingFile = join(dir, 'leaving')
   let client: Client | null = null
   let archive: ArchiveRunner | null = null // its members' archive, on the client of the day
+  let since = 0 // when the client of the day was made
   // Members a hub.set dropped while they were off line: kept in the ssh_config, connected, till each gets its
   // hub.leave (protocol.ts hubJoins: only its hub lets a member go). No placing on them, no join.
   const leaving = (): string[] => (existsSync(leavingFile) ? JSON.parse(readFileSync(leavingFile, 'utf8')) : [])
@@ -78,6 +79,7 @@ export function createHub(
   const connect = () => {
     disconnect()
     const names = members()
+    since = Date.now()
     client = names.length
       ? createClient(names, { read: trackers }, log, { config, ask: line.ask, ...(run && { mcp: run }) })
       : null
@@ -184,6 +186,7 @@ export function createHub(
         ?.hosts()
         .filter((h) => !leaving().includes(h.name))
         .map((h) => ({ name: h.name, connected: h.connected, ...(h.error && { error: h.error }) })) ?? [],
+    since: () => since,
     archiveStatus: (): Result<'archive.status'> => archive?.status() ?? { hosts: {}, root: join(home, 'archive') },
     archiveNow: async (p: Params<'archive.now'>): Promise<Result<'archive.now'>> => {
       if (!archive || !client?.hosts().some((h) => h.name === p.host))

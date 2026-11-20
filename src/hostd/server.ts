@@ -1021,7 +1021,11 @@ export async function startServer(
     'host.info': async () => {
       const members = hub.members()
       const joined = db.settings('host').hub
-      return { ...(await hostInfo(busy())), ...(members.length && { hub: members }), ...(joined && { member: joined }) }
+      return {
+        ...(await hostInfo(busy())),
+        ...(members.length && { hub: members, hubSince: hub.since() }),
+        ...(joined && { member: joined }),
+      }
     },
     'host.shutdown': (p) => {
       const b = busy()

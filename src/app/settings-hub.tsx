@@ -1,8 +1,9 @@
 /** @jsxImportSource react */
 // Settings › Hub: which host is the dock's hub (client/hub.ts, set up over serve's ssh), its members as it reaches
-// them (host.info hub), and what goes through it.
+// them (host.info hub), and what goes through it: links to the trackers and to the hub's MCP page.
 import { useEffect, useState } from 'react'
 
+import { fmtTime } from '../client/look.ts'
 import { dockHub, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostInfo } from '../protocol.ts'
@@ -11,10 +12,21 @@ import { Seg } from './ui/menu.tsx'
 
 const POLL_MS = 5000 // the members' connections, while the page is open
 
-export function HubPage({ api, call }: { api: WsClient['hub']; call: WsClient['call'] }) {
+export function HubPage({
+  api,
+  call,
+  toTrackers,
+  toMcp,
+}: {
+  api: WsClient['hub']
+  call: WsClient['call']
+  toTrackers: () => void
+  toMcp: (host: string) => void
+}) {
   const hub = dockHub() ?? null
   const [pick, setPick] = useState<string | null>(hub)
-  useEffect(() => setPick(hub), [hub])
+  const [changing, setChanging] = useState(false) // the hub's Change…: the host picker shown
+  useEffect(() => (setPick(hub), setChanging(false)), [hub])
   const s = useSave()
   const [check, checkErr] = useLoad(() => (pick && pick !== hub ? api.check(pick) : Promise.resolve(null)), [pick, hub])
   const [info, infoErr, reloadInfo] = useLoad(
@@ -26,6 +38,8 @@ export function HubPage({ api, call }: { api: WsClient['hub']; call: WsClient['c
     const id = setInterval(() => void reloadInfo(), POLL_MS)
     return () => clearInterval(id)
   }, [hub])
+  const [hubSettings] = useLoad(() => (hub ? call(hub, 'settings.get', {}) : Promise.resolve(null)), [hub])
+  const servers = Object.keys(hubSettings?.host.mcp ?? {}).join(', ')
   // Unanswered (the hub down): its members by name, as the client last heard them.
   const members =
     info?.hub
@@ -36,6 +50,8 @@ export function HubPage({ api, call }: { api: WsClient['hub']; call: WsClient['c
     }))
   const go = (to: string | null) => void s.go(() => api.set(to))
   const choices = [null, ...state.hosts.map((h) => h.name)]
+  const on = members.filter((m) => m.connected).length
+  const set = !!hub && pick === hub && !changing // the hub as it is: its name, Change… and Stop hub
   return (
     <>
       <p className="dim">{t('hub.intro')}</p>
@@ -45,20 +61,35 @@ export function HubPage({ api, call }: { api: WsClient['hub']; call: WsClient['c
         desc={
           pick === null
             ? t('hub.noneHint')
-            : pick === 'local'
+            : pick === 'local' && !set
               ? t('hub.localHint')
               : pick === hub
-                ? t('hub.current')
+                ? info?.hubSince
+                  ? t('hub.since', { n: on, of: members.length, at: fmtTime(info.hubSince) })
+                  : t('hub.connectedOf', { n: on, of: members.length })
                 : ''
         }
         mark={<Mark s={s} />}
       >
-        <Seg
-          name="hub"
-          value={pick ?? ''}
-          onChange={(v) => setPick(v || null)}
-          options={choices.map((n) => ({ value: n ?? '', label: n ?? t('hub.none') }))}
-        />
+        {set ? (
+          <>
+            <span className="mono">{hub}</span>
+            <button onClick={() => setChanging(true)}>{t('hub.change')}</button>
+            <button
+              className="danger"
+              onClick={() => setPick(null)}
+            >
+              {t('hub.stopHub')}
+            </button>
+          </>
+        ) : (
+          <Seg
+            name="hub"
+            value={pick ?? ''}
+            onChange={(v) => setPick(v || null)}
+            options={choices.map((n) => ({ value: n ?? '', label: n ?? t('hub.none') }))}
+          />
+        )}
       </Row>
       <Err e={s.err} />
       {pick === null && hub && (
@@ -106,10 +137,6 @@ export function HubPage({ api, call }: { api: WsClient['hub']; call: WsClient['c
         <Sec
           id="hub-members"
           title={t('hub.members')}
-          note={t('hub.connectedOf', {
-            n: members.filter((m) => m.connected).length,
-            of: members.length,
-          })}
         >
           <Err e={infoErr} />
           {members.map((m) => (
@@ -133,7 +160,36 @@ export function HubPage({ api, call }: { api: WsClient['hub']; call: WsClient['c
             </div>
           ))}
           <p className="dim small">{t('hub.fallback')}</p>
-          <p className="dim small">{t('hub.through')}</p>
+        </Sec>
+      )}
+      {hub && pick === hub && (
+        <Sec
+          id="hub-through"
+          title={t('hub.through')}
+        >
+          <div className="secret-row">
+            <b>{t('hub.trackers')}</b>
+            <span className="dim small grow">{t('hub.trackersNote', { host: hub })}</span>
+            <button
+              className="link"
+              onClick={toTrackers}
+            >
+              {t('hub.trackersLink')}
+            </button>
+          </div>
+          <div className="secret-row">
+            <b>{t('settings.page.mcp')}</b>
+            <span className="dim small grow">
+              {servers && `${servers} · `}
+              {t('hub.mcpNote', { host: hub })}
+            </span>
+            <button
+              className="link"
+              onClick={() => toMcp(hub)}
+            >
+              {t('hub.mcpLink', { host: hub })}
+            </button>
+          </div>
         </Sec>
       )}
     </>
