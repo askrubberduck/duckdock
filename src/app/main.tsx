@@ -1125,7 +1125,8 @@ function App({ client }: { client: Client }) {
         isLive={isLive}
         side={side}
         wsKey={page ? null : wsKey}
-        chatKey={page ? null : (cur?.key ?? null)}
+        chatKey={page || composing ? null : (cur?.key ?? null)}
+        draft={page || !composing ? null : wsKey}
         projSel={page ? null : projSel}
         flash={flash}
         renaming={renaming}
