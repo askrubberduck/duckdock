@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { Client } from '../client/types.ts'
 import type { SessionId, WorkspaceId } from '../protocol.ts'
 import { appHarness, home } from './app-harness.tsx'
+import { SPIN } from './keys.ts'
 
 // The TUI in-process (app-harness.tsx) on a hostd of the test's own whose claude is fixtures/fake-claude.ts under the
 // Agent SDK. Its tasks: a background one left by the first turn, two subagents by the second. HOME is a temp dir too.
@@ -70,14 +71,13 @@ beforeAll(async () => {
 
 const mount = () => appHarness({ client })
 
-// The turn ended with the dev server running: the tab shows the still bg mark ⧗ (not a bare idle tab, not the working
-// spinner), the status line counts it. The hint no longer offers esc interrupt: the chat is idle.
+// The turn ended with the dev server running: the tab spins the bg mark in its colour (not a bare idle tab), the status line counts it. The hint no longer offers esc interrupt: the chat is idle.
 test("a claude background task marks its chat's tab once the turn ended", async () => {
   const h = await mount()
-  const tab = / 1 ⧗ start the dev server/
+  const tab = new RegExp(` 1 [${SPIN}] start the dev server`)
   await h.until(
     "the background task's mark on the tab",
-    (x) => x.includes('turn 1 done') && !x.includes('esc interrupt') && x.includes('⧗ 1 bg') && tab.test(x),
+    (x) => x.includes('turn 1 done') && !x.includes('esc interrupt') && x.includes('◑ 1 bg') && tab.test(x),
     12_000,
   )
 }, 20_000)
@@ -85,7 +85,7 @@ test("a claude background task marks its chat's tab once the turn ended", async 
 // claude's task names only its description ("dev server"): the popup shows the Bash call's command too.
 test("the tasks popup shows a bash task's command", async () => {
   const h = await mount()
-  await h.until('the background task', (x) => x.includes('⧗ 1 bg'))
+  await h.until('the background task', (x) => x.includes('◑ 1 bg'))
   await h.keys('Down')
   const out = await h.until("the task's command", (x) => x.includes('Background tasks') && x.includes('$ bun run dev'))
   expect(out).toContain('dev server')

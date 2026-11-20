@@ -488,7 +488,7 @@ export function statusSegs(
   const segs: Seg[] = [
     ...(o.model ? [{ text: o.effort ? `${o.model} ${o.effort}` : o.model, level: '' }] : []),
     ...(o.plan ? [{ text: t('chat.plan'), level: 'plan' }] : []),
-    ...(o.bg ? [{ text: `⧗ ${tn('tasks.count', o.bg)}`, level: '' }] : []),
+    ...(o.bg ? [{ text: `${MARK_LOOK.bg.glyph} ${tn('tasks.count', o.bg)}`, level: '' }] : []),
     ...(todo
       ? [
           {
