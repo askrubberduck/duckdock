@@ -45,6 +45,7 @@ import {
   type TrustMode,
   type Style,
   type ProjectId,
+  DEFAULT_REMOTE,
 } from '../protocol.ts'
 import {
   BRANCH_PREFIX,
@@ -535,6 +536,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     return p
   }
   const modeOf = (projectId: string): TrustMode => db.settings(`mode:${projectId}`).mode ?? 'ask'
+  // The git remote the copy works with (project.setRemote): its URL is the copy's origin.
+  const remoteOf = (projectId: string) => db.gitRemote(projectId)
   const trustOf = (projectId: string, file: ProjectFile): Trust => ({
     state: trustState(modeOf(projectId), file.source, file.hash, db.settings(`trust:${projectId}`).hash),
     hash: file.hash ?? null,
@@ -566,13 +569,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       origins.set(p.id, c)
     }
     if (!c.config) return null
-    let key = '-'
+    const remote = remoteOf(p.id)
+    let key = `-:${remote}`
     try {
       const st = statSync(c.config)
-      key = `${st.mtimeMs}:${st.ino}`
+      key = `${st.mtimeMs}:${st.ino}:${remote}`
     } catch {}
     if (key !== c.key) {
-      const o = gitOut(p.path, ['remote', 'get-url', 'origin'])
+      const o = gitOut(p.path, ['remote', 'get-url', remote])
       c.key = key
       c.origin = o ? cleanOrigin(o) : null
     }
@@ -617,6 +621,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       trustColor: color,
       origin,
       approvedOrigin: approvedOf(p),
+      ...(remoteOf(p.id) !== DEFAULT_REMOTE && { remote: remoteOf(p.id) }),
       layout,
       ...(views.length && { views }),
       ...(you && { boardYou: you }),
@@ -853,9 +858,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     pushUrl: (projectId: ProjectId) => {
       const p = project(projectId)
       if (!p.git) return null
+      const r = remoteOf(p.id)
       const urls = [
-        ['remote', 'get-url', 'origin'],
-        ['config', '--get', 'remote.origin.url'],
+        ['remote', 'get-url', r],
+        ['config', '--get', `remote.${r}.url`],
       ].map((a) => gitOut(p.path, a))
       return urls.find((u) => u && !originMoved(approvedOf(p), cleanOrigin(u))) ?? null
     },
@@ -864,6 +870,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     ghRepo: (projectId: ProjectId) => {
       const k = repoKey(approvedOf(project(projectId)))
       return k ? ['--repo', k] : []
+    },
+    // gh's GH_REPO for the project's calls on a remote other than origin: every gh command, and gh api's
+    // {owner}/{repo}, on the approved repository, not gh's own pick among the remotes. On origin, none: gh picks as it
+    // always did (its set-default, a fork's upstream). None for a local origin either.
+    ghEnv: (projectId: ProjectId): Record<string, string> => {
+      if (remoteOf(projectId) === DEFAULT_REMOTE) return {}
+      const k = repoKey(approvedOf(project(projectId)))
+      return k ? { GH_REPO: k } : {}
     },
     // project.remove's: the copy's cached origin goes with it.
     forget: (id: ProjectId) => void origins.delete(id),
@@ -881,6 +895,19 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       } catch {
         return false
       }
+    },
+    remote: remoteOf,
+    // project.setRemote: a remote the copy has; its URL is the origin from now on (a new repository waits for
+    // settings.approveOrigin, as an origin's set-url does).
+    setRemote(p: Params<'project.setRemote'>) {
+      const row = project(p.project)
+      if (p.remote !== null && !gitOut(row.path, ['remote']).split('\n').includes(p.remote))
+        throw new Error(`no remote ${p.remote} in ${row.path}`)
+      if (p.remote === null || p.remote === DEFAULT_REMOTE) db.deleteSettings(`remote:${row.id}`)
+      else db.setSettings(`remote:${row.id}`, { remote: p.remote })
+      const v = view(row)
+      broadcast('project', v)
+      return v
     },
     setTrust(p: Params<'project.setTrust'>) {
       const row = project(p.project)

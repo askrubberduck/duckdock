@@ -216,7 +216,8 @@ export async function listPrs(cwd: string, env: Record<string, string>): Promise
 // A merged PR's head and merge commit, both fetched here when missing; refused unless merged. gh's answer is kept:
 // a merged PR never changes.
 const merged = new Map<string, { head: string; merge: string; base: string }>()
-export async function mergedPr(repo: string, n: number, env: Record<string, string>) {
+// o: the project's remote; env carries its GH_REPO (settings.ghEnv).
+export async function mergedPr(repo: string, n: number, env: Record<string, string>, o: string) {
   const key = `${repo}#${n}`
   let m = merged.get(key)
   if (!m) {
@@ -237,21 +238,19 @@ export async function mergedPr(repo: string, n: number, env: Record<string, stri
       () => true,
       () => false,
     )
-  if (!(await has(m.head))) await git(repo, ['fetch', '-q', 'origin', `pull/${n}/head`], NO_PROMPT)
+  if (!(await has(m.head))) await git(repo, ['fetch', '-q', o, `pull/${n}/head`], NO_PROMPT)
   if (!(await has(m.merge))) {
-    // The base branch may be gone from origin (or moved off the merge); then the merge commit itself, by sha.
-    await git(repo, ['fetch', '-q', 'origin', `+refs/heads/${m.base}:refs/remotes/origin/${m.base}`], NO_PROMPT).catch(
-      () => {},
-    )
-    if (!(await has(m.merge))) await git(repo, ['fetch', '-q', 'origin', m.merge], NO_PROMPT)
+    // The base branch may be gone from o (or moved off the merge); then the merge commit itself, by sha.
+    await git(repo, ['fetch', '-q', o, `+refs/heads/${m.base}:refs/remotes/${o}/${m.base}`], NO_PROMPT).catch(() => {})
+    if (!(await has(m.merge))) await git(repo, ['fetch', '-q', o, m.merge], NO_PROMPT)
   }
   return m
 }
 
 // What workspace.create and workspace.switch check out. startRef: the branch is new, created from startRef and
-// tracking it. prBase: the PR's base branch, fetched to origin/<prBase>. base: a new branch cut from origin/<base>
+// tracking it. prBase: the PR's base branch, fetched to <remote>/<prBase>. base: a new branch cut from <remote>/<base>
 // (startRef), tracking nothing: a plain push must not go to the base. occupied: the worktree dir that has the
-// branch checked out already. ponytail: the remote is always origin; follow gh's base repo if forks need it.
+// branch checked out already. The remote is the project's (o, settings.remote).
 export interface Target {
   branch: string
   startRef?: string
@@ -262,34 +261,34 @@ export interface Target {
 
 const NO_PROMPT = { GIT_TERMINAL_PROMPT: '0' }
 
-// origin's branch a new worktree starts from, fetched (offline: as last fetched): want, else origin/HEAD's, else main or
-// master; undefined without origin. want missing on origin is an error, not a silent cut from HEAD.
+// o's branch a new worktree starts from, fetched (offline: as last fetched): want, else o/HEAD's, else main or master;
+// undefined without o. want missing on o is an error, not a silent cut from HEAD.
 async function remoteBase(
   repo: string,
+  o: string,
   want: string | undefined,
   fetch: (src: string, dst: string) => Promise<unknown>,
 ) {
-  if (!want && (await tryGit(repo, ['remote', 'get-url', 'origin'])) === null) return undefined
-  const def = (await tryGit(repo, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']))?.replace(
-    /^refs\/remotes\/origin\//,
-    '',
-  )
+  if (!want && (await tryGit(repo, ['remote', 'get-url', o])) === null) return undefined
+  const def = (await tryGit(repo, ['symbolic-ref', '-q', `refs/remotes/${o}/HEAD`]))?.slice(`refs/remotes/${o}/`.length)
   const names = want ? [await checkBranch(repo, want)] : [...new Set([def, 'main', 'master'].filter((n) => !!n))]
   for (const n of names as string[]) {
-    await fetch(`refs/heads/${n}`, `refs/remotes/origin/${n}`).catch(() => {})
-    if (await hasRef(repo, `refs/remotes/origin/${n}`)) return n
+    await fetch(`refs/heads/${n}`, `refs/remotes/${o}/${n}`).catch(() => {})
+    if (await hasRef(repo, `refs/remotes/${o}/${n}`)) return n
   }
-  if (want) throw new Error(`base branch ${want} is not on origin`)
+  if (want) throw new Error(`base branch ${want} is not on ${o}`)
   return undefined
 }
 
-// env: for gh, asked only for a PR. cut: a new branch starts at origin's base (remoteBase), base: the project's choice.
+// env: for gh (with the project's GH_REPO), asked only for a PR; o: the project's remote. cut: a new branch starts at
+// o's base (remoteBase), base: the project's choice.
 export async function resolveTarget(
   repo: string,
   t: { branch?: string; pr?: number; cut?: boolean; base?: string },
   env: () => Record<string, string>,
+  o: string,
 ): Promise<Target> {
-  const fetch = (src: string, dst: string) => git(repo, ['fetch', '-q', 'origin', `+${src}:${dst}`], NO_PROMPT)
+  const fetch = (src: string, dst: string) => git(repo, ['fetch', '-q', o, `+${src}:${dst}`], NO_PROMPT)
   let r: Target
   if (t.pr !== undefined) {
     const n = t.pr
@@ -303,28 +302,28 @@ export async function resolveTarget(
     if (v.state !== 'OPEN') throw new Error(`PR #${n} is ${String(v.state).toLowerCase()}`)
     const head = await checkBranch(repo, v.headRefName)
     const base = await checkBranch(repo, v.baseRefName)
-    await fetch(`refs/heads/${base}`, `refs/remotes/origin/${base}`)
+    await fetch(`refs/heads/${base}`, `refs/remotes/${o}/${base}`)
     if (v.isCrossRepository) {
       r = { branch: `pr/${n}`, prBase: base }
       if (!(await hasRef(repo, `refs/heads/pr/${n}`)))
-        await git(repo, ['fetch', '-q', 'origin', `pull/${n}/head:refs/heads/pr/${n}`], NO_PROMPT)
+        await git(repo, ['fetch', '-q', o, `pull/${n}/head:refs/heads/pr/${n}`], NO_PROMPT)
     } else {
       r = { branch: head, prBase: base }
       if (!(await hasRef(repo, `refs/heads/${head}`))) {
-        await fetch(`refs/heads/${head}`, `refs/remotes/origin/${head}`)
-        r.startRef = `origin/${head}`
+        await fetch(`refs/heads/${head}`, `refs/remotes/${o}/${head}`)
+        r.startRef = `${o}/${head}`
       }
     }
   } else {
     r = { branch: await checkBranch(repo, t.branch) }
-    // Only on origin: refreshed (offline: as last fetched) and tracked. Nowhere and cut: from origin's base.
+    // Only on o: refreshed (offline: as last fetched) and tracked. Nowhere and cut: from o's base.
     const local = await hasRef(repo, `refs/heads/${r.branch}`)
-    if (!local && (await hasRef(repo, `refs/remotes/origin/${r.branch}`))) {
-      await fetch(`refs/heads/${r.branch}`, `refs/remotes/origin/${r.branch}`).catch(() => {})
-      r.startRef = `origin/${r.branch}`
+    if (!local && (await hasRef(repo, `refs/remotes/${o}/${r.branch}`))) {
+      await fetch(`refs/heads/${r.branch}`, `refs/remotes/${o}/${r.branch}`).catch(() => {})
+      r.startRef = `${o}/${r.branch}`
     } else if (!local && t.cut) {
-      const base = await remoteBase(repo, t.base, fetch)
-      if (base) r = { ...r, base, startRef: `origin/${base}` }
+      const base = await remoteBase(repo, o, t.base, fetch)
+      if (base) r = { ...r, base, startRef: `${o}/${base}` }
     }
   }
   // "worktree <dir>\nHEAD <sha>\nbranch refs/heads/<b>" per worktree, blank-line separated.

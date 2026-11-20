@@ -360,7 +360,10 @@ export function createReview(db: Db, sessions: Sessions, settings: Settings) {
     const w = db.workspace(v.workspace)
     if (!w?.branch) return
     const h = settings.hostEnv()
-    const ok = await gh(w.dir, ['pr', 'comment', w.branch, '--body', tableOf(r, r.agent)], h.env).then(
+    const ok = await gh(w.dir, ['pr', 'comment', w.branch, '--body', tableOf(r, r.agent)], {
+      ...h.env,
+      ...settings.ghEnv(w.projectId),
+    }).then(
       () => true,
       () => false,
     )

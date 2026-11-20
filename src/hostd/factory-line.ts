@@ -296,11 +296,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       ?? fetches
         .set(
           main,
-          tryGit(main, ['fetch', '-q', 'origin'], env, 60_000).finally(() => fetches.delete(main)),
+          tryGit(main, ['fetch', '-q', settings.remote(r.project)], env, 60_000).finally(() => fetches.delete(main)),
         )
         .get(main)!)
     const wt = views.gateDir()
-    for (const ref of [`origin/${await mods().headOf(main, new Map(), env)}`, 'HEAD']) {
+    const o = settings.remote(r.project)
+    for (const ref of [`${o}/${await mods().headOf(main, o, new Map(), env)}`, 'HEAD']) {
       if (!(await worktreeDetach(main, wt, ref, env))) continue
       const now = get(r.project, r.key)
       if (!now || now.run !== r.run || !inGate(now.state)) return (await dropDir(r.project, wt), null) // it left the gate meanwhile
@@ -629,10 +630,10 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   ) => {
     if (!globs.length) return null
     const dir = db.workspace(r.workspace!)?.dir
-    // A base branch cut from origin may have no local copy: then origin's.
+    // A base branch cut from the remote may have no local copy: then the remote's.
     const from =
       dir && base && (await tryGit(dir, ['rev-parse', '-q', '--verify', `${base}^{commit}`])) === null
-        ? `origin/${base}`
+        ? `${settings.remote(r.project)}/${base}`
         : base
     const out =
       dir && from && sha

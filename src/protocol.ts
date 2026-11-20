@@ -651,6 +651,9 @@ export interface Project {
   // The origin the human approved for this copy (hostd's settings.approvedOrigin): its tracker scope, MCP servers, hub
   // placing and clones follow it; origin is for display. Differs from origin's repository while SettingsView.originChanged.
   approvedOrigin: string | null
+  // The git remote this copy fetches, pushes and opens PRs on, and whose URL is its origin (project.setRemote);
+  // absent: origin.
+  remote?: string
   layout: ProjectLayout // hostd's layoutOf of the gated layers' layout, as views; a change is sent as a project notification
   views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
   boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
@@ -2106,8 +2109,13 @@ export interface Methods {
   'project.remove': [ParamsOf['project.remove'], {}]
   // Branches by last commit, newest first (at most 500 in all). remote: origin's, as last fetched; fetch runs
   // `git fetch --prune origin` first (60 s cap), and its failure is error alongside the lists.
-  'project.branches': [ParamsOf['project.branches'], { local: string[]; remote: string[]; error?: string }]
+  // remote: the project remote's branches; remotes: the copy's remote names.
+  'project.branches': [
+    ParamsOf['project.branches'],
+    { local: string[]; remote: string[]; remotes: string[]; error?: string },
+  ]
   'project.setTrust': [ParamsOf['project.setTrust'], Project]
+  'project.setRemote': [ParamsOf['project.setRemote'], Project]
   // The display name only (default: the folder name); the path stays.
   'project.rename': [ParamsOf['project.rename'], Project]
   // The host's projects in the order the human dragged them: ids get their index as rank, the rest lose theirs.
@@ -2782,6 +2790,8 @@ export const ONCE: readonly Method[] = [
   'factory.release_signoff',
   'factory.release',
 ]
+// A project's git remote unless project.setRemote names another (Project.remote).
+export const DEFAULT_REMOTE = 'origin'
 export const ONCE_MS = 30 * 86_400_000
 // All a paired device (`duckdock serve --remote`, a phone over the tailnet) may call; serve refuses the rest before
 // hostd sees it. Also refused there: workspace.git other than fetch/pull/push, session.create with env, options or any

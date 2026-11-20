@@ -776,7 +776,7 @@ export async function startServer(
       run = (async () => {
         const h = settings.hostEnv()
         secrets = h.secrets
-        return listPrs(proj.path, h.env)
+        return listPrs(proj.path, { ...h.env, ...settings.ghEnv(proj.id) })
       })()
         .then(
           (prs) => {
@@ -809,7 +809,7 @@ export async function startServer(
     if (!run) {
       const h = settings.hostEnv()
       const g = gen(proj.id)
-      run = viewPr(proj.path, p.number, h.env)
+      run = viewPr(proj.path, p.number, { ...h.env, ...settings.ghEnv(proj.id) })
         .then(
           (v) => ({ ...v, fetchedAt: Date.now() }),
           (e) => ({ body: '', checks: [], error: failure(e, h.secrets), fetchedAt: Date.now() }),
@@ -828,7 +828,7 @@ export async function startServer(
       if (!proj) throw new Error(`no project ${p.project}`)
       const n = p.number
       const h = settings.hostEnv()
-      await gh(proj.path, ['pr', sub, String(n), ...extra], h.env).catch((e) =>
+      await gh(proj.path, ['pr', sub, String(n), ...extra], { ...h.env, ...settings.ghEnv(proj.id) }).catch((e) =>
         Promise.reject(new Error(failure(e, h.secrets))),
       )
       prGen.set(proj.id, gen(proj.id) + 1)
@@ -1021,6 +1021,7 @@ export async function startServer(
     'project.order': sessions.projectOrder,
     'project.setTrust': (p: Params<'project.setTrust'>) => trusted(p.project, settings.setTrust(p)),
     'project.branches': sessions.projectBranches,
+    'project.setRemote': (p: Params<'project.setRemote'>) => settings.setRemote(p),
     'workspace.create': sessions.workspaceCreate,
     'workspace.list': sessions.workspaceList,
     'workspace.rename': sessions.workspaceRename,

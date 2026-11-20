@@ -203,12 +203,13 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
 // A repo's sub-pages' search terms beyond their titles.
 const SUB_TERMS: Record<Sub, () => string[]> = {
   git: () => [
+    t('settings.project.remote'),
     t('settings.project.branchPrefix'),
     t('settings.project.baseBranch'),
     t('settings.project.autoArchive'),
     t('settings.project.deleteBranch'),
     t('settings.project.pushUpstream'),
-    'branch prefix base origin archive merge delete upstream push',
+    'remote branch prefix base origin archive merge delete upstream push',
   ],
   env: () => [t('settings.sec.variables'), 'variables env secret'],
   scripts: () => [

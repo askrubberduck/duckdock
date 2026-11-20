@@ -540,8 +540,11 @@ export const ru: Record<keyof typeof en, string> = {
     'glob-шаблоны игнорируемых git файлов, копируемых в новые worktree, по одному на строку',
   'settings.project.branchPrefix': 'Префикс ветки',
   'settings.project.branchPrefixHint': 'ставится перед именем ветки каждого нового воркспейса',
+  'settings.project.remote': 'Remote',
+  'settings.project.remoteHint':
+    'Откуда эта копия делает fetch, куда push и где открывает PR; его URL — origin копии. Новый репозиторий ждёт вашего подтверждения.',
   'settings.project.baseBranch': 'Новые воркспейсы ответвлять от',
-  'settings.project.baseBranchHint': 'ветка на origin, перед этим fetch; пусто: ветка origin по умолчанию',
+  'settings.project.baseBranchHint': 'ветка на remote, перед этим fetch; пусто: ветка remote по умолчанию',
   'settings.project.deleteBranch': 'Удалять ветку при архиве',
   'settings.project.deleteBranchHint':
     'Только ветку, созданную duckdock; восстановление вернёт её. Удалённая ветка остаётся.',

@@ -153,7 +153,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (live) return live
     const hit = reviewCache.peek(url!)
     const h = settings.hostEnv()
-    const rounds = await prReviews(w.dir, n, h.env).catch((e) =>
+    const rounds = await prReviews(w.dir, n, { ...h.env, ...settings.ghEnv(project) }).catch((e) =>
       hit ? null : Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))),
     )
     if (!rounds) return hit!
@@ -251,8 +251,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const h = settings.hostEnv(),
       env = gitEnv(h)
     // The same patch on a new base (a base update merged clean): its review holds, reviewers or none.
-    const base = `origin/${prBase || r.base || w.baseBranch}`,
-      was = (await fetchOf(dir, fetched, env)).code === 0 && r.sha && (await patchOf(w.dir, base, r.sha, env)),
+    const rm = settings.remote(r.project)
+    const base = `${rm}/${prBase || r.base || w.baseBranch}`,
+      was = (await fetchOf(dir, rm, fetched, env)).code === 0 && r.sha && (await patchOf(w.dir, base, r.sha, env)),
       same = !!was && was === (await patchOf(w.dir, base, head, env))
     if (!same && !seatsOf(r, c, false)) return false
     const k = `rereview\n${runKey(r)}\n${head}`,
@@ -271,9 +272,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (st.dirty) return no(`${st.dirty} uncommitted change(s) in the worktree`)
     const here = st.head?.sha ?? null
     if (here !== head) {
-      const f = await fetchOf(dir, fetched, env)
+      const f = await fetchOf(dir, rm, fetched, env)
       if (f.code !== 0) return no(`git fetch: ${f.stderr.trim() || `exit ${f.code}`}`)
-      if ((await gitRun(w.dir, ['cat-file', '-e', `${head}^{commit}`], env)).code !== 0) return no('not in origin')
+      if ((await gitRun(w.dir, ['cat-file', '-e', `${head}^{commit}`], env)).code !== 0) return no(`not in ${rm}`)
       if (
         here !== r.sha
         && (!here || (await gitRun(w.dir, ['merge-base', '--is-ancestor', here, head], env)).code !== 0)
@@ -372,9 +373,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const h = settings.hostEnv(),
       body: string = r.comment!
     set(r, { comment: null }) // once: a failure is not retried
-    await gh(db.workspace(r.workspace!)!.dir, ['pr', 'comment', r.reason!, '--body', body], h.env).catch((e) =>
-      log(r, 'pr', 'pr', `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`),
-    )
+    await gh(db.workspace(r.workspace!)!.dir, ['pr', 'comment', r.reason!, '--body', body], {
+      ...h.env,
+      ...settings.ghEnv(r.project),
+    }).catch((e) => log(r, 'pr', 'pr', `pr comment: ${settings.redact(String(e?.message ?? e), h.secrets)}`))
   }
   // An item in pr follows its PR, as GitHub has it: merged (with the landed SHA) or closed unmerged. reason: its URL.
   // gh failing (missing, logged out, offline) leaves it in pr till a later poll. A merged one is held: a revert of its
@@ -435,15 +437,16 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       lesson()
   }
   type Fetched = Map<string, Promise<{ code: number | null; stderr: string }>>
-  // A project's origin fetched, and its default branch read, once a poll (fetched, heads: by dir).
-  const fetchOf = (dir: string, fetched: Fetched, env: Record<string, string>) =>
-    fetched.get(dir) ?? fetched.set(dir, gitRun(dir, ['fetch', '--quiet', 'origin'], env)).get(dir)!
-  const headOf = (dir: string, heads: Map<string, Promise<string>>, env: Record<string, string>) =>
+  // A project's remote fetched, and its default branch read, once a poll (fetched, heads: by dir).
+  // o: the project's remote (settings.remote).
+  const fetchOf = (dir: string, o: string, fetched: Fetched, env: Record<string, string>) =>
+    fetched.get(dir) ?? fetched.set(dir, gitRun(dir, ['fetch', '--quiet', o], env)).get(dir)!
+  const headOf = (dir: string, o: string, heads: Map<string, Promise<string>>, env: Record<string, string>) =>
     heads.get(dir)
     ?? heads
       .set(
         dir,
-        tryGit(dir, ['ls-remote', '--symref', 'origin', 'HEAD'], env, 60_000).then(
+        tryGit(dir, ['ls-remote', '--symref', o, 'HEAD'], env, 60_000).then(
           (o) => /^ref: refs\/heads\/(\S+)\s+HEAD/m.exec(o ?? '')?.[1] ?? 'HEAD',
         ),
       )
@@ -466,18 +469,19 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           )
         noted.add(runKey(r))
       }
-      const f = await fetchOf(dir, fetched, env)
+      const rm = settings.remote(r.project)
+      const f = await fetchOf(dir, rm, fetched, env)
       if (f.code !== 0) return failed('git fetch', f)
       if ('release' in r) await releaseOf(r, dir, env) // the item's row, not factory_runs'
       // The PR's own base; else (merged before it was kept) its workspace's, else origin's default branch.
-      const base = r.pr_base ?? db.workspace(r.workspace!)?.baseBranch ?? (await headOf(dir, heads, env))
+      const base = r.pr_base ?? db.workspace(r.workspace!)?.baseBranch ?? (await headOf(dir, rm, heads, env))
       // Committed within the window: from the merge (a revert of it cannot come before) to its end.
       // Dates filtered here: git's --since stops the walk at the first older commit, and dates need not be in order.
       const out = await gitRun(
         dir,
         [
           'log',
-          `origin/${base}`,
+          `${rm}/${base}`,
           '--format=%H %ct%n%b%x00',
           '--fixed-strings',
           `--grep=This reverts commit ${r.reason}`,
@@ -542,17 +546,18 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           why.set(k, `${b.state}, no landed SHA`)
           continue
         }
-        if ((await fetchOf(dir, fetched, env)).code !== 0) {
-          why.set(k, `${b.state}, origin not fetched`)
+        const o = settings.remote(r.project)
+        if ((await fetchOf(dir, o, fetched, env)).code !== 0) {
+          why.set(k, `${b.state}, ${o} not fetched`)
           continue
         }
         const here = await tryGit(dir, ['symbolic-ref', '--short', '-q', 'HEAD'], env, 60_000)
         const base =
-          here && (await gitRun(dir, ['rev-parse', '-q', '--verify', `refs/remotes/origin/${here}`], env)).code === 0
+          here && (await gitRun(dir, ['rev-parse', '-q', '--verify', `refs/remotes/${o}/${here}`], env)).code === 0
             ? here
-            : await headOf(dir, heads, env)
-        if ((await gitRun(dir, ['merge-base', '--is-ancestor', sha!, `origin/${base}`], env)).code !== 0)
-          why.set(k, `${b.state}, not in origin/${base}`)
+            : await headOf(dir, o, heads, env)
+        if ((await gitRun(dir, ['merge-base', '--is-ancestor', sha!, `${o}/${base}`], env)).code !== 0)
+          why.set(k, `${b.state}, not in ${o}/${base}`)
         else if (settings.isMoved(r.project)) why.set(k, whyText(because('originChanged', {}))) // a set-url since
       }
     }
@@ -646,6 +651,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   // its ticket says which fact it waits for. A gh failure: said so, tried again at the next poll.
   async function mergeStep(r: ItemRow, m: FactoryMerge, v: GhMerged, dir: string, fetched: Fetched, head?: string) {
     const h = settings.hostEnv(),
+      ge = { ...h.env, ...settings.ghEnv(r.project) },
       err = (e: unknown) => settings.redact(String((e as Error)?.message ?? e), h.secrets).slice(0, 300)
     // its args redacted: an error's or the tracker's text may hold a secret
     const redacted = (w: FactoryWhy): FactoryWhy => ({
@@ -654,7 +660,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         Object.entries(w.args).map(([k, x]) => [k, typeof x === 'string' ? settings.redact(x, h.secrets) : x]),
       ),
     })
-    let wait = await mergeWait(r, m, v, dir, h.env).then(
+    let wait = await mergeWait(r, m, v, dir, ge).then(
       (w) => w && redacted(w),
       (e) => because('ghWait', { text: err(e) }),
     )
@@ -667,8 +673,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         || 'main',
       mine = !head || head === r.key
     if (mine && wait?.code === 'M9' && wait.args.state === 'conflicting') return conflict(r, base)
-    if (mine && !wait && (await behind(dir, base, r.sha!, fetched))) {
-      wait = await gh(dir, ['pr', 'update-branch', r.reason!, ...settings.ghRepo(r.project)], h.env).then(
+    if (mine && !wait && (await behind(dir, settings.remote(r.project), base, r.sha!, fetched))) {
+      wait = await gh(dir, ['pr', 'update-branch', r.reason!, ...settings.ghRepo(r.project)], ge).then(
         () => because('updating', { base }),
         (e) => because('ghFailed', { text: err(e) }),
       )
@@ -677,7 +683,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (!wait && head && head !== r.key) wait = because('mergeQueue', { key: head })
     if (!wait && must(r.project, r.key).state === 'pr' && !halted(r.project)) {
       try {
-        if (v.isDraft !== false) await gh(dir, ['pr', 'ready', r.reason!], h.env)
+        if (v.isDraft !== false) await gh(dir, ['pr', 'ready', r.reason!], ge)
         await gh(
           dir,
           [
@@ -690,7 +696,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
             ...(m.admin ? ['--admin'] : []),
             ...settings.ghRepo(r.project),
           ],
-          h.env,
+          ge,
         )
         log(r, 'pr', 'pr', `merged by rule at ${r.sha}`, { by: 'rule merge' })
       } catch (e) {
@@ -716,11 +722,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     if (w === undefined) tested.delete(sha)
     return w ?? null
   }
-  // sha lacks origin's base head; a failed fetch or read: not behind (the merge's own check is GitHub's).
-  async function behind(dir: string, base: string, sha: string, fetched: Fetched) {
+  // sha lacks the remote's base head; a failed fetch or read: not behind (the merge's own check is GitHub's).
+  async function behind(dir: string, o: string, base: string, sha: string, fetched: Fetched) {
     const g = gitEnv()
-    if ((await fetchOf(dir, fetched, g)).code !== 0) return false
-    return (await gitRun(dir, ['merge-base', '--is-ancestor', `origin/${base}`, sha], g)).code === 1
+    if ((await fetchOf(dir, o, fetched, g)).code !== 0) return false
+    return (await gitRun(dir, ['merge-base', '--is-ancestor', `${o}/${base}`, sha], g)).code === 1
   }
   // Its PR conflicts with the base: back to its builder, who merges the base in (forward only: the PR's branch is
   // pushed without force), then the line checks and reviews it again. No builder chat: the human's.
@@ -729,10 +735,11 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       s = mods().chat(r)
     if (!s) return park(r, why)
     move(r, 'working', why, { merge_wait: null, merge_why: null })
+    const o = settings.remote(r.project)
     await mods().send(
       r,
       s.id,
-      `duckdock factory: your PR conflicts with origin/${base}. Fetch, then merge origin/${base} into this branch (a merge, not a rebase: the branch only moves forward), resolve the conflicts, run the checks, commit, leave the tree clean, then stop.`,
+      `duckdock factory: your PR conflicts with ${o}/${base}. Fetch, then merge ${o}/${base} into this branch (a merge, not a rebase: the branch only moves forward), resolve the conflicts, run the checks, commit, leave the tree clean, then stop.`,
       'rework',
     )
   }
@@ -772,9 +779,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const h = settings.hostEnv(),
       env = gitEnv(h)
     const read = (args: string[]) => tryGit(dir, args, env, 60_000) // null: failed, nothing decided
-    if ((await fetchOf(dir, fetched, env)).code !== 0) return
-    const base = await headOf(dir, heads, env),
-      cand = await read(['rev-parse', '-q', '--verify', `refs/remotes/origin/${base}^{commit}`])
+    const o = settings.remote(project)
+    if ((await fetchOf(dir, o, fetched, env)).code !== 0) return
+    const base = await headOf(dir, o, heads, env),
+      cand = await read(['rev-parse', '-q', '--verify', `refs/remotes/${o}/${base}^{commit}`])
     if (!cand || !SHA.test(cand)) return
     // Each tag merged into cand, newest first: its name, its commit (an annotated tag's peeled, a light one's own).
     const refs = await read([
@@ -861,14 +869,14 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if ('wait' in next) return say(next.wait)
     }
     if (moved()) return // a set-url while it read and tested: checked again before the recipe
-    if ((await read(['ls-remote', '--exit-code', 'origin', `refs/heads/${base}`]))?.split(/\s/)[0] !== cand) return // moved on: the next poll's candidate
+    if ((await read(['ls-remote', '--exit-code', o, `refs/heads/${base}`]))?.split(/\s/)[0] !== cand) return // moved on: the next poll's candidate
     const running = because('recipeRunning', { sha: at })
     flip(project, { cut: { sha: cand, out: running } })
     say(running)
     const ms = limits.factoryReleaseMs
     const out = await fresh(async (wt) => ((await clean(wt)) ? sh(rel.recipe!, wt, ms) : null))
     if (cx.down) return
-    await tryGit(dir, ['fetch', '--quiet', '--tags', 'origin'], env, 60_000)
+    await tryGit(dir, ['fetch', '--quiet', '--tags', o], env, 60_000)
     const made =
       out?.code === 0
         ? (await read(['tag', '--contains', cand, '--sort=version:refname']))
@@ -902,9 +910,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const start = store.runStart(r)
     if (start === null) return null
     const h = settings.hostEnv(),
+      ge = { ...h.env, ...settings.ghEnv(r.project) },
       own = store.prOf(r) ?? null
     if (own && !pr) {
-      const out = await gh(dir, ['pr', 'view', own, '--json', 'state,headRefName'], h.env).catch(() => null)
+      const out = await gh(dir, ['pr', 'view', own, '--json', 'state,headRefName'], ge).catch(() => null)
       if (out === null) return 'failed'
       pr = parse(GH.merged, JSON.parse(out), 'gh pr view')
     }
@@ -924,13 +933,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           'number,mergeCommit,mergedAt,baseRefName,isCrossRepository',
           ...settings.ghRepo(r.project),
         ],
-        h.env,
+        ge,
       ).catch(() => null)
       if (out === null) return 'failed'
       prs.push(...parse(GH.landed, JSON.parse(out), 'gh pr list'))
     }
     if (!prs.length) return null
-    const base = await headOf(dir, heads, gitEnv(h))
+    const base = await headOf(dir, settings.remote(r.project), heads, gitEnv(h))
     if (base === 'HEAD') return 'failed' // origin's default branch unread (headOf's fallback): undecided
     const hit = landedOutside(prs, Number(/\/pull\/(\d+)$/.exec(own ?? '')?.[1]) || null, base, start)
     return hit && { ...hit, base, url: own, own: pr?.state === 'OPEN' ? own : null } // url: its own PR, as read
@@ -953,11 +962,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     }
     if (!ok()) return
     if (l.own) {
-      const closed = await gh(
-        dir,
-        ['pr', 'close', l.own, '--comment', `landed in #${l.n}`],
-        settings.hostEnv().env,
-      ).then(
+      const closed = await gh(dir, ['pr', 'close', l.own, '--comment', `landed in #${l.n}`], {
+        ...settings.hostEnv().env,
+        ...settings.ghEnv(r.project),
+      }).then(
         () => true,
         () => false,
       )
@@ -1000,7 +1008,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       if (!dir) continue
       once(`release\n${runKey(r)}`, () => {
         const env = gitEnv()
-        return fetchOf(dir, fetched, env).then((f) => (f.code === 0 ? releaseOf(r, dir, env) : undefined))
+        return fetchOf(dir, settings.remote(r.project), fetched, env).then((f) =>
+          f.code === 0 ? releaseOf(r, dir, env) : undefined,
+        )
       })
     }
     // A run before pr whose work merged outside the line; a pr item's, after its own PR's state (below).
@@ -1033,7 +1043,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
             '--json',
             `state,mergeCommit,mergedAt,baseRefName,headRefName,headRefOid${m ? ',isDraft,mergeable,statusCheckRollup' : ''}`,
           ],
-          h.env,
+          { ...h.env, ...settings.ghEnv(r.project) },
         ).catch(() => null)
         if (out === null) return // gh failed: the next poll
         const v = parse(GH.merged, JSON.parse(out), 'gh pr view') // unreadable: serial's error path, as a bad JSON

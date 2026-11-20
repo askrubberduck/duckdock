@@ -25,6 +25,7 @@ import {
   type WorkspaceStatus,
   type WorkspaceId,
   type ProjectId,
+  DEFAULT_REMOTE,
 } from '../protocol.ts'
 import { dropAuto } from './checkpoints.ts'
 import { defaultNamed, DUCK_NAMES, newProjectId, newWorkspaceId, type ProjectRow } from './db.ts'
@@ -218,7 +219,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         for (
           let n = 2;
           (await hasRef(w.repoPath, `refs/heads/${branch}`))
-          || (await hasRef(w.repoPath, `refs/remotes/origin/${branch}`));
+          || (await hasRef(w.repoPath, `refs/remotes/${settings.remote(w.projectId)}/${branch}`));
           n++
         )
           branch = `${base}-${n}`
@@ -266,11 +267,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   }
   // The live worktree workspace at dir (as `git worktree list` prints it).
   // resolveTarget with the host env for gh; its errors (gh's stderr among them) redacted like pr.list's.
-  const target = (repo: string, t: Parameters<typeof resolveTarget>[1]) => {
+  const target = (project: ProjectId, repo: string, t: Parameters<typeof resolveTarget>[1]) => {
     const h = settings.hostEnv()
-    return resolveTarget(repo, t, () => h.env).catch((e: Error) => {
-      throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, 'head', '').trim())
-    })
+    return resolveTarget(repo, t, () => ({ ...h.env, ...settings.ghEnv(project) }), settings.remote(project)).catch(
+      (e: Error) => {
+        throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, 'head', '').trim())
+      },
+    )
   }
   const checkedOut = async (dir: string) =>
     (await tryGit(dir, ['symbolic-ref', '-q', 'HEAD']))?.replace(/^refs\/heads\//, '') || null
@@ -303,7 +306,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     const [branchRef, porcelain, origin, last, fetchHead, unmerged, op] = await Promise.all([
       tryGit(dir, ['symbolic-ref', '-q', 'HEAD']),
       tryGit(dir, ['status', '--porcelain']),
-      tryGit(w.repoPath, ['remote', 'get-url', 'origin']),
+      tryGit(w.repoPath, ['remote', 'get-url', settings.remote(w.projectId)]),
       tryGit(dir, ['log', '-1', '--format=%H%x00%ct%x00%s']),
       tryGit(dir, ['rev-parse', '--path-format=absolute', '--git-path', 'FETCH_HEAD']),
       tryGit(dir, ['diff', '--name-only', '-z', '--diff-filter=U']),
@@ -392,10 +395,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const wtDir = (repo: string, n: string) => join(home, 'wt', `${basename(repo).replace(/^\.+/, '')}-${n}`)
   async function duckName(proj: ProjectRow, prefix: string, held: string[]) {
     const used = new Set(db.workspaces(proj.id).map((w) => w.name))
+    const o = settings.remote(proj.id)
     const refs = new Set(
-      (await tryGit(proj.path, ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin']))?.split(
-        '\n',
-      ) ?? [],
+      (await tryGit(proj.path, ['for-each-ref', '--format=%(refname)', 'refs/heads', `refs/remotes/${o}`]))?.split('\n')
+        ?? [],
     )
     const start = Math.floor(Math.random() * DUCK_NAMES.length)
     for (let n = 1; ; n++) {
@@ -407,7 +410,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           used.has(name)
           || picking.has(`${proj.id}/${name}`)
           || refs.has(`refs/heads/${b}`)
-          || refs.has(`refs/remotes/origin/${b}`)
+          || refs.has(`refs/remotes/${o}/${b}`)
           || existsSync(wtDir(proj.path, name))
         )
           continue
@@ -418,12 +421,15 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     }
   }
 
-  // pushUpstream: the worktree's own config (git worktree config, enabled for the repo) sets push.autoSetupRemote.
+  // The worktree's own git config (git worktree config, enabled for the repo): pushUpstream sets
+  // push.autoSetupRemote; a project remote other than origin is its remote.pushDefault, so a plain git push goes there.
   // Best effort, as the files copy: the worktree works without it.
-  async function upstream(repo: string, dir: string, on: boolean | undefined) {
-    if (!on) return
+  async function upstream(project: ProjectId, repo: string, dir: string, on: boolean | undefined) {
+    const o = settings.remote(project)
+    if (!on && o === DEFAULT_REMOTE) return
     if ((await tryGit(repo, ['config', 'extensions.worktreeConfig', 'true'])) === null) return
-    await tryGit(dir, ['config', '--worktree', 'push.autoSetupRemote', 'true'])
+    if (on) await tryGit(dir, ['config', '--worktree', 'push.autoSetupRemote', 'true'])
+    if (o !== DEFAULT_REMOTE) await tryGit(dir, ['config', '--worktree', 'remote.pushDefault', o])
   }
 
   // fork (session.fork's newWorkspace): the new branch goes to the checkpoint at's parent, its tree put back unstaged
@@ -466,6 +472,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       const duck = !p.name && p.pr === undefined ? await duckName(proj, eff.branchPrefix ?? '', held) : undefined
       const name = p.name || duck || `pr-${p.pr}`
       const t = await target(
+        proj.id,
         proj.path,
         p.pr !== undefined
           ? { pr: p.pr }
@@ -496,7 +503,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       const baseBranch = fork
         ? fork.baseBranch
         : (t.prBase ?? t.base ?? (ownsBranch || orphan ? await checkedOut(proj.path) : null))
-      if (!orphan) await upstream(proj.path, dir, eff.pushUpstream)
+      if (!orphan) await upstream(proj.id, proj.path, dir, eff.pushUpstream)
       if (fork) {
         try {
           await git(dir, ['reset', '-q', '--hard', `${fork.at}^`]) // a fresh branch: nothing of its own to lose
@@ -616,7 +623,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         await git(w.repoPath, ['update-ref', tipRef(w.id), `refs/heads/${w.branch}`])
         await git(w.repoPath, ['branch', '-D', w.branch])
       }
-      await dropAuto(w.repoPath, w.id, () => settings.hostEnv().env) // its archive checkpoint keeps the work
+      await dropAuto(w.repoPath, w.id, () => settings.hostEnv().env, settings.remote(w.projectId)) // its archive checkpoint keeps the work
       db.setArchived(w.id, Date.now())
       db.setPort(w.id, null)
       if (to) db.setMovedTo(w.id, { host: to.host, workspace: to.workspace })
@@ -664,7 +671,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       try {
         const eff = settings.effective(w.projectId)
         files = eff.files
-        if (!kept) await upstream(w.repoPath, w.dir, eff.pushUpstream) // its config went with the worktree
+        if (!kept) await upstream(w.projectId, w.repoPath, w.dir, eff.pushUpstream) // its config went with the worktree
       } catch {} // a broken trusted file: setup skips too
       if (files?.length)
         await copyIgnored(w.repoPath, w.dir, files, ownFile).catch((e: Error) =>
@@ -720,7 +727,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       const why = busyWhy(w.id)
       if (why) throw new HostError('busy', why)
       await notBusy(dirOf(w), w.dir)
-      const t = await target(w.repoPath, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch })
+      const t = await target(w.projectId, w.repoPath, p.pr !== undefined ? { pr: p.pr } : { branch: p.branch })
       if (t.occupied) {
         if (real(t.occupied) === real(w.dir)) return w
         const other = wsAt(w.projectId, t.occupied)
@@ -771,7 +778,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/archive-${id}`]).catch(() => {})
           await git(w.repoPath, ['update-ref', '-d', tipRef(id)]).catch(() => {})
           await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/move-${id}`]).catch(() => {})
-          await dropAuto(w.repoPath, id, () => settings.hostEnv().env)
+          await dropAuto(w.repoPath, id, () => settings.hostEnv().env, settings.remote(w.projectId))
           await removeCheckpoints(w.repoPath, `switch-${id}`).catch(() => {})
           const u = undoImport ? imported.get(id) : undefined
           if (u)
@@ -853,9 +860,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     async projectBranches(p: Params<'project.branches'>): Promise<Result<'project.branches'>> {
       const proj = mustProject(p.project)
       if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`)
+      const o = settings.remote(proj.id)
       let error: string | undefined
       if (p.fetch) {
-        const r = await runFile(['git', 'fetch', '-q', '--prune', 'origin'], {
+        const r = await runFile(['git', 'fetch', '-q', '--prune', o], {
           cwd: proj.path,
           env: { GIT_TERMINAL_PROMPT: '0' },
           timeoutMs: 60_000,
@@ -872,12 +880,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           '--count=500',
           '--format=%(refname)',
           'refs/heads',
-          'refs/remotes/origin',
+          `refs/remotes/${o}`,
         ])
       ).split('\n')
       const under = (pre: string) =>
-        refs.flatMap((r) => (r.startsWith(pre) && r !== 'refs/remotes/origin/HEAD' ? [r.slice(pre.length)] : []))
-      return { local: under('refs/heads/'), remote: under('refs/remotes/origin/'), ...(error && { error }) }
+        refs.flatMap((r) => (r.startsWith(pre) && r !== `refs/remotes/${o}/HEAD` ? [r.slice(pre.length)] : []))
+      const remotes = (await git(proj.path, ['remote'])).split('\n').filter(Boolean)
+      return { local: under('refs/heads/'), remote: under(`refs/remotes/${o}/`), remotes, ...(error && { error }) }
     },
     workspaceCreate: (p: Params<'workspace.create'>) => (p.from ? forkWorkspace(liveWs(p.from)) : createWorkspace(p)),
     workspaceList: (p: Params<'workspace.list'>) =>
@@ -1056,10 +1065,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           if (p.op === 'abort') {
             if (!op) throw new Error('no merge or rebase under way')
             await git(dir, [op, '--abort'])
-          } else if (p.op === 'fetch') await netGit(dir, ['fetch', '--prune', 'origin'])
+          } else if (p.op === 'fetch') await netGit(dir, ['fetch', '--prune', settings.remote(w.projectId)])
           else if (p.op === 'push') {
             const up = await tryGit(dir, ['rev-parse', '-q', '--abbrev-ref', '--symbolic-full-name', '@{upstream}'])
-            await netGit(dir, up ? ['push'] : ['push', '-u', 'origin', 'HEAD'])
+            await netGit(dir, up ? ['push'] : ['push', '-u', settings.remote(w.projectId), 'HEAD'])
           } else {
             if (op) throw new Error(`a ${op} is under way in ${w.dir}; finish or abort it first`)
             if (!(await checkedOut(dir)))
