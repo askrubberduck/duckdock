@@ -1683,6 +1683,16 @@ export const ru: Record<keyof typeof en, string> = {
   'factorySettings.group.pool': 'Пул ревьюеров',
   'factorySettings.groupHint.pool':
     'Ревьюеры занимают места в этом порядке; выбывший провайдер отдаёт место следующему. Пул проекта заменяет весь список хоста.',
+  'factorySettings.group.auto': 'Правила автопрохода',
+  'factorySettings.groupHint.auto':
+    'Предложение из этого источника проходит гейт без вас, в пределах лимитов правила. Решает первое подходящее правило.',
+  'factorySettings.auto.from': 'источник',
+  'factorySettings.auto.maxUsd': 'лимит $',
+  'factorySettings.auto.maxTurns': 'ходы',
+  'factorySettings.auto.noCap': 'как у задачи',
+  'factorySettings.auto.add': 'Добавить правило',
+  'factorySettings.auto.remove': 'Удалить правило',
+  'factorySettings.auto.none': 'Правил нет: каждое предложение ждёт вас.',
   'factorySettings.group.roles': 'Роли',
   'factorySettings.groupHint.roles': 'Роль проекта с тем же именем сливается поверх роли хоста; агент — claude.',
   'factorySettings.group.watch': 'Сторож',

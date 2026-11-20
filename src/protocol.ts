@@ -1340,6 +1340,8 @@ export const FACTORY_WRITE_OPS = ['edit', 'comment', 'link', 'move', 'create'] a
 export type FactoryWriteOp = (typeof FACTORY_WRITE_OPS)[number]
 export const FACTORY_WRITE_PARTS = ['kind', 'criteria', 'title', 'body'] as const
 export type FactoryWritePart = (typeof FACTORY_WRITE_PARTS)[number]
+// Where a proposal comes from, as an auto-pass rule ([[factory.auto]]) names it.
+export const FACTORY_AUTO_FROM = ['agent', 'chat', 'tracker'] as const
 export interface FactoryWrite {
   op: FactoryWriteOp
   args: TrackerArgs

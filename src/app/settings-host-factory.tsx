@@ -18,6 +18,13 @@ import {
   moved,
   notApplied,
   patchAt,
+  autoCap,
+  autoOf,
+  autoPatch,
+  type AutoCap,
+  type AutoRule,
+  nextAutoFrom,
+  withCap,
   poolOf,
   poolPatch,
   rolePatch,
@@ -42,6 +49,7 @@ import {
   type ProjectId,
   type ReviewerEntry,
   configText,
+  FACTORY_AUTO_FROM,
 } from '../protocol.ts'
 import { load, ModelMenu, peek } from './models.tsx'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
@@ -418,6 +426,26 @@ export function FactoryPage({
     )
   }
 
+  // The auto-pass rules: one list per layer, as the pool's; a change writes the whole list to the edited layer.
+  const auto = v && autoOf(v)
+  const rules = auto && (edited === 'repo' ? auto.under : auto.list)
+  const setRules = (xs: AutoRule[]) => void write(edited, autoPatch(xs))
+  const capCell = (r: AutoRule, i: number, xs: AutoRule[], f: AutoCap) => (
+    <input
+      key={`${i}:${r[f] ?? ''}`}
+      aria-label={`${i + 1} · ${t(`factorySettings.auto.${f}`)}`}
+      className="fac-in mono"
+      defaultValue={r[f] ?? ''}
+      placeholder={t('factorySettings.auto.noCap')}
+      spellCheck={false}
+      onBlur={(e) => {
+        const n = autoCap(f, e.currentTarget.value)
+        if (n === undefined) return setBad(t('factorySettings.bad', { key: `auto.${f}` }))
+        if (n !== (r[f] ?? null)) setRules(xs.map((x, j) => (j === i ? withCap(x, f, n) : x)))
+      }}
+    />
+  )
+
   // A role's cell in a layer: its own model and brief, editable; a project's over another layer's starts from that one.
   const roles = v ? rolesOf(v) : []
   const roleCell = (r: (typeof roles)[number], layer: Layer) => {
@@ -610,6 +638,116 @@ export function FactoryPage({
               {t('factorySettings.pool.add')}
             </button>
           </div>
+        </Sec>
+      )}
+      {v && auto && rules && (
+        <Sec
+          id="factory-auto"
+          title={t('factorySettings.group.auto')}
+          note={t('factorySettings.groupHint.auto')}
+          head={
+            <>
+              <span className="grow" />
+              {chip(auto.from)}
+              {edited === 'repo' && auto.repo && notApplied(auto.repo, auto.from) && (
+                <span className="ovr">{t('factorySettings.notApplied')}</span>
+              )}
+              {edited === 'repo' && auto.repo && (
+                <button
+                  type="button"
+                  className="ghost sm"
+                  title={t('factorySettings.clearRepo')}
+                  aria-label={t('factorySettings.clearRepo')}
+                  onClick={() => void write('repo', autoPatch(null))}
+                >
+                  ↺
+                </button>
+              )}
+              {pid && auto.from === 'local' && (
+                <button
+                  type="button"
+                  className="sm"
+                  title={t('factorySettings.resetTip')}
+                  onClick={() => void write('local', autoPatch(null))}
+                >
+                  {t('factorySettings.reset')}
+                </button>
+              )}
+            </>
+          }
+        >
+          {rules.length ? (
+            <table className="fac-table pool">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>{t('factorySettings.auto.from')}</th>
+                  <th>{t('factorySettings.auto.maxUsd')}</th>
+                  <th>{t('factorySettings.auto.maxTurns')}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {rules.map((r, i) => (
+                  <tr
+                    key={i} // not its source: a pick keeps the select (and its focus)
+                    data-rule={r.from}
+                  >
+                    <td className="mono">{i + 1}</td>
+                    <td>
+                      <select
+                        aria-label={`${i + 1} · ${t('factorySettings.auto.from')}`}
+                        className="fac-in"
+                        value={r.from}
+                        onChange={(e) => {
+                          const from = FACTORY_AUTO_FROM.find((f) => f === e.target.value)
+                          if (from) setRules(rules.map((x, j) => (j === i ? { ...x, from } : x)))
+                        }}
+                      >
+                        {FACTORY_AUTO_FROM.map((f) => (
+                          <option key={f}>{f}</option>
+                        ))}
+                      </select>
+                    </td>
+                    <td>{capCell(r, i, rules, 'maxUsd')}</td>
+                    <td>{capCell(r, i, rules, 'maxTurns')}</td>
+                    <td className="pool-acts">
+                      <IconButton
+                        icon="arrowUp"
+                        label={t('factorySettings.pool.up')}
+                        disabled={!i}
+                        onClick={() => setRules(moved(rules, i, -1))}
+                      />
+                      <IconButton
+                        icon="arrowDown"
+                        label={t('factorySettings.pool.down')}
+                        disabled={i === rules.length - 1}
+                        onClick={() => setRules(moved(rules, i, 1))}
+                      />
+                      <IconButton
+                        icon="x"
+                        label={t('factorySettings.auto.remove')}
+                        onClick={() => setRules(rules.filter((_, j) => j !== i))}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="dim small">{t('factorySettings.auto.none')}</p>
+          )}
+          {nextAutoFrom(rules) && (
+            <div className="row-actions">
+              <button
+                type="button"
+                className="sm"
+                onClick={() => setRules([...rules, { from: nextAutoFrom(rules)! }])}
+              >
+                {t('factorySettings.auto.add')}
+              </button>
+            </div>
+          )}
         </Sec>
       )}
       {v && (

@@ -9,8 +9,15 @@ import {
   moved,
   notApplied,
   patchAt,
+  autoCap,
+  autoOf,
+  autoPatch,
+  type AutoCap,
+  type AutoRule,
   poolOf,
   poolPatch,
+  nextAutoFrom,
+  withCap,
   rolePatch,
   rolesOf,
   rowOf,
@@ -28,6 +35,7 @@ import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
   AGENTS,
+  FACTORY_AUTO_FROM,
   FACTORY_REVIEWERS,
   type AgentConfig,
   type GateConfig,
@@ -176,7 +184,7 @@ export function factorySettingsItems(
       pick: { ...p, slots },
       up: m?.up,
     }))
-  const header = (g: FacGroup | 'pool' | 'roles'): Item => ({
+  const header = (g: FacGroup | 'pool' | 'auto' | 'roles'): Item => ({
     id: `group/${g}`,
     left: `── ${t(`factorySettings.group.${g}`)} ──`,
     right: '',
@@ -355,6 +363,64 @@ export function factorySettingsItems(
       run: () =>
         pickModel(t('factorySettings.pool.add'), { agents: AGENTS, cur: null, set: (c) => putPool([...list, c]) }),
     },
+  ]
+
+  // The auto-pass rules: one list in the edited layer, as the pool's.
+  const auto = autoOf(view)
+  const rules = repo ? auto.under : project ? auto.list : app ? (auto.app ?? []) : (auto.host ?? auto.list)
+  const putRules = (l: AutoRule[] | null) => put(autoPatch(l), !project)
+  const ruleText = (r: AutoRule, i: number) =>
+    [
+      `${i + 1}. ${r.from}`,
+      r.maxUsd !== undefined && `${t('factorySettings.auto.maxUsd')} ${r.maxUsd}`,
+      r.maxTurns !== undefined && `${t('factorySettings.auto.maxTurns')} ${r.maxTurns}`,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  const capPrompt = (r: AutoRule, i: number, f: AutoCap) =>
+    prompt(`${ruleText(r, i)} · ${t(`factorySettings.auto.${f}`)}`, r[f] === undefined ? '' : String(r[f]), (s) => {
+      const n = autoCap(f, s)
+      return n === undefined
+        ? Promise.reject(new Error(t('factorySettings.bad', { key: `auto.${f}` })))
+        : putRules(rules.map((x, j) => (j === i ? withCap(x, f, n) : x)))
+    })
+  const autoRows: Item[] = [
+    header('auto'),
+    ...(rules.length ? [] : [{ left: t('factorySettings.auto.none'), right: '', fg: C.dim, keep: true }]),
+    ...rules.map((r, i): Item => ({
+      id: `auto/${i}`,
+      glyph: ['●', LAYER[auto.from]],
+      left: ruleText(r, i),
+      right: [from(auto.from), repo && unapplied(auto.repo, auto.from)].filter(Boolean).join(' · '),
+      shift: (d) => run(putRules(moved(rules, i, d))),
+      run: () =>
+        choose(ruleText(r, i), [
+          ...FACTORY_AUTO_FROM.filter((f) => f !== r.from).map((f, n): Opt => [
+            String(n + 1),
+            f,
+            () => putRules(rules.map((x, j) => (j === i ? { ...x, from: f } : x))),
+          ]),
+          ['u', t('factorySettings.auto.maxUsd'), () => capPrompt(r, i, 'maxUsd')],
+          ['t', t('factorySettings.auto.maxTurns'), () => capPrompt(r, i, 'maxTurns')],
+          ['d', t('factorySettings.auto.remove'), () => putRules(rules.filter((_, j) => j !== i))],
+          ...(repo && auto.repo ? [['r', t('factorySettings.clearRepo'), () => putRules(null)] as Opt] : []),
+          ...(project && !repo && auto.local
+            ? [['r', t('factorySettings.resetTip'), () => putRules(null)] as Opt]
+            : []),
+          ...(!project && (app ? auto.app : auto.host) ? [['r', clearTop, () => putRules(null)] as Opt] : []),
+        ]),
+    })),
+    ...((add) =>
+      add
+        ? [
+            {
+              id: 'auto/add',
+              left: `+ ${t('factorySettings.auto.add')}`,
+              right: '',
+              run: () => run(putRules([...rules, { from: add }])),
+            },
+          ]
+        : [])(nextAutoFrom(rules)),
   ]
 
   // Roles: each name over the layers; a write goes to the edited layer (a project's merges over the host's).
@@ -538,6 +604,7 @@ export function factorySettingsItems(
       ...FACTORY_KEYS.filter((k) => k.group === g && !(app && (k.scope || k.path === 'on'))).map(keyRow),
     ]),
     ...poolRows,
+    ...autoRows,
     ...roleRows,
   ]
 }

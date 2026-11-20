@@ -5,6 +5,7 @@ import { z } from 'zod'
 import {
   AGENTS,
   DECIDE_QUESTIONS,
+  FACTORY_AUTO_FROM,
   FACTORY_KIND,
   FACTORY_KINDS,
   FACTORY_WRITE_PARTS,
@@ -127,7 +128,7 @@ export type GateConfig = z.infer<typeof gateConfig>
 const gateModel = z.union([z.literal(false), gateConfig])
 
 const factoryAuto = z.strictObject(
-  { from: oneOf(['agent', 'chat', 'tracker']), maxUsd: limitUsd.optional(), maxTurns: turns.optional() },
+  { from: oneOf(FACTORY_AUTO_FROM), maxUsd: limitUsd.optional(), maxTurns: turns.optional() },
   TABLE,
 )
 const factoryProduct = z.strictObject(
