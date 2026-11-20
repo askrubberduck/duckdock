@@ -264,19 +264,63 @@ Answer in the human's language (usually Russian).
   ask if you don't have them). "заведи билет": Jira project `DD` through the duckdock MCP
   `ticket_create`.
 - "кодекс закончился": Claude takes the Codex reviewer seats until "кодекс вернулся".
-- Commit messages end with a `Quacked-At: <agents>` trailer naming every AI agent that contributed;
+
+## Commits and PRs
+
+- A subject is an Angular conventional commit, as in the org's other repos: `type(scope): summary`.
+  Write it lowercase and in the imperative, with no trailing period, in at most 72 characters.
+- Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+- The scope is the zone: `app`, `tui`, `hostd`, `factory`, `chat`, `board`, `client`, `serve`,
+  `protocol`, `i18n`, `deps`. Two zones are `feat(app,tui)`. A change across the repo has no scope.
+- A ticket goes before the PR number: `fix(app): keep a late result visible (DD-180) (#465)`.
+  The squash merge adds `(#n)`.
+- A behaviour change takes `!` after the scope (`feat(factory)!: …`). Its body says
+  `Behaviour change: <what>`, with the human's decision.
+- The release commit is `chore(release): X.Y.Z`; `scripts/release.sh` writes it.
+- The PR title is the subject. The squash makes the PR body the commit body. The body carries what
+  the diff cannot show: the intent, the constraints, what stays as is and why. Then come
+  `Tests: <command> <pass> pass, <fail> fail`, the CI state as it is, and for UI work the design
+  line. Do not narrate the edits or list the files.
+- The message ends with a `Quacked-At: <agents>` trailer naming every AI agent that contributed;
   never `Co-Authored-By` for an agent.
+- A branch is `duckdock/<name>`; a ticket's branch is `duckdock/dd-<n>`.
+
+## Texts
+
+- Write every text for the human in Simplified Technical English, in Russian too: UI copy, README,
+  release notes, PR bodies, agent messages. One idea a sentence, at most 20 words, active voice,
+  the imperative for steps, one term for one thing. No filler, no preamble, no recap, no hedging.
+  Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/hostd/settings.ts`).
+- Address the human as "you" («вы»). In the third person, write "the human" («человек»), never "the
+  user" or "the owner".
+- No emoji, no exclamation marks. Do not write "AI", "smart", "magical", "powerful", "supercharge",
+  "unleash", "delightful" or "excited to announce" (duck-brand `BRAND.md`). "Agent" («агент») stays:
+  duckdock runs agents.
+- The brand is `duckdock by askrubberduck`: lowercase, one word each.
+- Russian copy uses «» quotes. Buttons and headings keep their present case in both languages.
 
 ## Release
 
 Run one `bun run test:all` on `main` first. `scripts/release.sh X.Y.Z <notes>` (`--dry-run` prints the commands). It refuses outside the main
 checkout (first entry of `git worktree list`), on a dirty tree or behind `origin/main`: a dirty tree
-stamps `-dirty` into the build id. It needs the `bun install --os='*' --cpu='*'` above. The notes
-file's first line is the title phrase (`vX.Y.Z — <phrase>`, one line in the style of past titles);
-the rest, the release body, covers the changes since the previous tag. With no arguments it is the
-`[factory.release]` recipe (`.duckdock/settings.toml`): run by hostd in its own detached worktree at
-`origin/main`, it bumps the newest tag's patch, takes the notes from the commit subjects since it
-and installs the packages itself.
+stamps `-dirty` into the build id. It needs the `bun install --os='*' --cpu='*'` above. With no
+arguments it is the `[factory.release]` recipe (`.duckdock/settings.toml`): run by hostd in its own
+detached worktree at `origin/main`, it bumps the newest tag, takes the notes from the commit
+subjects since it and installs the packages itself. Its title is the newest subject without its type.
+
+The version follows the commit types since the previous tag. Before 1.0, a `feat` or a `!` bumps
+the minor (`0.2.119` to `0.3.0`); any other type bumps the patch. A major is the human's decision,
+given by hand.
+
+The notes file's first line is the title phrase: `vX.Y.Z — <image>`. The image is one lowercase
+phrase of at most 8 words, one idea: the release's main change as the human sees it, as in the
+skills repo (`v3.24.0 — the duck gets its own folder`). No type, zone or code name in it.
+
+The rest, the release body, covers the changes since the previous tag:
+- a lead paragraph: what changed for the human;
+- `## What changed`: a bold topic per bullet, its refs `(#n, DD-n)`, "Behaviour change." where one is;
+- `## What to do`: only when the human must act;
+- `## What this release does not claim`.
 
 Publishing (not a prerelease) triggers `.github/workflows/brew.yml` (`scripts/brew-release.sh`).
 Watch the run, then check that the tap's `Casks/duckdock.rb` carries the new version. Rerun with

@@ -2,8 +2,8 @@
 # Cut a duckdock release: release.sh [--dry-run] [<X.Y.Z> <notes-file>].
 # The notes file's first line is the title phrase ("vX.Y.Z — <phrase>"); the rest is the release body.
 # No arguments: the [factory.release] recipe, run by hostd in a detached worktree at origin/main's head. The
-# version is the newest vX.Y.Z tag's patch bump; the phrase the newest commit subject since it, the body every
-# subject since it ("release:" commits aside); its packages installed first (a fresh worktree has none).
+# version is the newest vX.Y.Z tag's bump (below); the phrase the newest commit subject since it, its type and PR
+# number cut, the body every subject since it (release commits aside); its packages installed first (a fresh worktree has none).
 # Every step stops the script on failure; nothing is retried. --dry-run still runs the read-only
 # preconditions (reporting, not refusing) and prints the remaining commands without running them.
 set -eu
@@ -16,11 +16,14 @@ if [ $# -eq 0 ]; then
   git fetch --quiet --tags origin
   last=$(git tag -l 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
   [ -n "$last" ] || { echo "no vX.Y.Z tag to bump" >&2; exit 2; }
-  ver=$(echo "${last#v}" | awk -F. '{ print $1 "." $2 "." $3 + 1 }')
   notes=$(mktemp)
-  subjects=$(git log --format=%s "$last..HEAD" | grep -v '^release: ' || true)
+  subjects=$(git log --format=%s "$last..HEAD" | grep -Ev '^(release|chore\(release\)): ' || true)
   [ -n "$subjects" ] || { echo "nothing since $last" >&2; exit 2; }
-  { echo "$subjects" | head -n 1 | sed -E 's/ \(#[0-9]+\)$//'; echo; echo "$subjects" | sed 's/^/- /'; } >"$notes"
+  # Before 1.0 a feat or a breaking "!" bumps the minor, anything else the patch; a major is the human's, by hand.
+  bump='{ print $1 "." $2 "." $3 + 1 }'
+  echo "$subjects" | grep -Eq '^(feat(\([^)]*\))?!?|[a-z]+(\([^)]*\))?!): ' && bump='{ print $1 "." $2 + 1 ".0" }'
+  ver=$(echo "${last#v}" | awk -F. "$bump")
+  { echo "$subjects" | head -n 1 | sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/ \(#[0-9]+\)$//'; echo; echo "$subjects" | sed 's/^/- /'; } >"$notes"
 else
   ver=${1:?$usage}
   notes=${2:?$usage}
@@ -54,7 +57,7 @@ bundle=desktop/src-tauri/target/release/bundle/macos
 
 run "sed -i '' -E '1,/\"version\":/s/(\"version\": \")[^\"]*\"/\\1$ver\"/' package.json"
 run "[ \"\$(git diff --name-only)\" = package.json ] && grep -q '\"version\": \"$ver\"' package.json"
-run "git commit -q -m 'release: $ver' package.json"
+run "git commit -q -m 'chore(release): $ver' package.json"
 run "git push origin HEAD:main"
 [ -z "$recipe" ] || run "bun install --os='*' --cpu='*'"
 run "export PATH=/opt/homebrew/opt/rustup/bin:\$HOME/.cargo/bin:\$PATH; bun run desktop:build"
