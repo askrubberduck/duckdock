@@ -629,9 +629,14 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   ) => {
     if (!globs.length) return null
     const dir = db.workspace(r.workspace!)?.dir
+    // A base branch cut from origin may have no local copy: then origin's.
+    const from =
+      dir && base && (await tryGit(dir, ['rev-parse', '-q', '--verify', `${base}^{commit}`])) === null
+        ? `origin/${base}`
+        : base
     const out =
-      dir && base && sha
-        ? await git(dir, ['diff', '--name-only', '--no-renames', '-z', `${base}...${sha}`], {}, 30_000).catch(
+      dir && from && sha
+        ? await git(dir, ['diff', '--name-only', '--no-renames', '-z', `${from}...${sha}`], {}, 30_000).catch(
             () => null,
           )
         : null

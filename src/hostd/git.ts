@@ -56,11 +56,11 @@ export async function checkBranch(repo: string, b: unknown) {
 }
 
 // Returns whether the branch was created (true) or an existing one adopted (false). A new branch starts at
-// startRef, tracking it, else at HEAD. One at a time per repo: an add reads every other worktree's admin dir, and
+// startRef, tracking it unless track is false, else at HEAD. One at a time per repo: an add reads every other worktree's admin dir, and
 // dies on one a concurrent add has made but not yet filled ("failed to read .git/worktrees/<x>/commondir").
 const adding = new Map<string, Promise<unknown>>()
 const ADD_MS = 10 * 60_000
-export function worktreeAdd(repo: string, dir: string, branch: string, startRef?: string) {
+export function worktreeAdd(repo: string, dir: string, branch: string, startRef?: string, track = true) {
   const run = (adding.get(repo) ?? Promise.resolve())
     .catch(() => {})
     .then(async () => {
@@ -71,7 +71,7 @@ export function worktreeAdd(repo: string, dir: string, branch: string, startRef?
         exists
           ? ['worktree', 'add', dir, branch]
           : startRef
-            ? ['worktree', 'add', '--track', '-b', branch, dir, startRef]
+            ? ['worktree', 'add', track ? '--track' : '--no-track', '-b', branch, dir, startRef]
             : ['worktree', 'add', '-b', branch, dir],
         {},
         ADD_MS,

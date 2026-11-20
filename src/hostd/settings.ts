@@ -338,7 +338,7 @@ export const effective = (
   const { factory: appFactory, mcp: _m, repos: _r, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
   const { factory: own, ...e } = [repo, project, local].reduce<EffectiveSettings>(
     (x, l) => merge(x, l ?? {}),
-    merge<EffectiveSettings>({ branchPrefix: 'duckdock/', ...a }, h),
+    merge<EffectiveSettings>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
   )
   const f = merge(merge<FactorySettings>(appFactory ?? {}, hostFactory(host)), own ?? {})
   return (f.on ?? !!(project?.factory || local?.factory)) ? { ...e, factory: f } : e
@@ -354,6 +354,9 @@ const SOURCED = [
   'roles',
   'branchPrefix',
   'autoArchiveOnMerge',
+  'baseBranch',
+  'deleteBranchOnArchive',
+  'pushUpstream',
   'env',
   'scripts',
   'files',

@@ -93,6 +93,8 @@ const globs = z.array(str, { error: 'a list of globs' })
 const agentKind = rule<AgentKind>(AGENTS.join(', '), (v) => AGENTS.includes(v as AgentKind))
 const style = rule<Style>(STYLES.join(', '), (v) => STYLES.includes(v as Style))
 const branchPrefix = rule<string>(BRANCH_PREFIX_RULE, (v) => isStr(v) && BRANCH_PREFIX.test(v))
+// A branch on origin new worktrees start from; hostd checks it with git (checkBranch) before use.
+const baseBranch = rule<string>(`a branch name: ${BRANCH_PREFIX_RULE}`, (v) => isStr(v) && !!v && BRANCH_PREFIX.test(v))
 export const upTo = (hi: number) =>
   rule<string>(`a string of at most ${hi} characters`, (v) => isStr(v) && v.length <= hi)
 const filled = (hi: number, unset?: string) =>
@@ -507,6 +509,13 @@ export const projectSettings = table({
   // pr.list archives (workspace.archive) an idle, clean worktree workspace whose branch's PR it finds merged, with
   // no open PR left on that branch; a busy or dirty one gets a notice instead. Off by default; branches stay.
   autoArchiveOnMerge: bool,
+  // A new worktree's branch starts at origin/<baseBranch>, fetched first; unset: origin/HEAD's branch, else main or
+  // master; a repo without origin: its HEAD.
+  baseBranch,
+  // workspace.archive deletes the workspace's branch when duckdock made it (its tip kept for workspace.restore).
+  deleteBranchOnArchive: bool,
+  // A new worktree's own git config sets push.autoSetupRemote: a plain git push sets its upstream. Default true.
+  pushUpstream: bool,
   plan: bool, // over the host's plan
   style, // over the host's style
   layout: oneOf(LAYOUTS), // Project.layout: the sidebar lists its chats or its workspaces; unset, by git (layoutOf)
@@ -554,6 +563,8 @@ export const dockSettings = table({
   roles,
   branchPrefix,
   autoArchiveOnMerge: bool,
+  deleteBranchOnArchive: bool,
+  pushUpstream: bool,
   // Every host's MCP servers, under each host's own of the name (hostd/settings.ts mcp). Its env names secrets
   // (${secret:…}) that each host resolves from its own; a value itself is never written here.
   mcp: z.record(mcpName, mcpServer, TABLE),
