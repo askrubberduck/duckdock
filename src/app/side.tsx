@@ -299,6 +299,7 @@ export function Sidebar({
   side,
   wsKey,
   chatKey,
+  draft,
   projSel,
   flash,
   renaming,
@@ -319,6 +320,7 @@ export function Sidebar({
   side: Group[]
   wsKey: string | null
   chatKey?: string | null // the open chat: its row's in the chats layout
+  draft?: string | null // the workspace a new chat is being written in: its row in the chats layout, till its first send
   projSel: string | null
   flash: string | null
   renaming: string | null
@@ -935,6 +937,9 @@ export function Sidebar({
         {side.map((g) => {
           const live = projWss(g),
             chats = chatsOf(g) ? projChats(g) : null,
+            drafting =
+              !!draft
+              && g.on.some(({ h, p }) => h.workspaces.some((w) => w.projectId === p.id && key(h.name, w.id) === draft)),
             pid = `p${g.key}`
           const { h: h0, p: p0 } = g.on[0]!
           // Every project folds; open with no rows here (pinned and grouped ones sit elsewhere), it says so.
@@ -1042,8 +1047,16 @@ export function Sidebar({
               </div>
               {open
                 && (chats ? (
-                  chats.length ? (
-                    chats.map(chatLine)
+                  chats.length || drafting ? (
+                    <>
+                      {drafting && (
+                        <div className="row ws side-chat sel">
+                          <MarkGlyph />
+                          <span className="name">{t('cmd.newChat')}</span>
+                        </div>
+                      )}
+                      {chats.map(chatLine)}
+                    </>
                   ) : (
                     <div className="proj-empty">
                       {t('side.noChats')}

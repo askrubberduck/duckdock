@@ -79,9 +79,10 @@ const acts = (opened: string[], more: Record<string, unknown> = {}) =>
     { get: (o, k: string) => (k in o ? o[k] : () => {}) },
   ) as unknown as SideActions
 
-const render = (x = h, more?: Record<string, unknown>) =>
+const render = (x = h, more?: Record<string, unknown>, at: { chatKey?: string; draft?: string } = {}) =>
   renderToStaticMarkup(
     <Sidebar
+      {...at}
       behind={false}
       curH={x}
       curHost="local"
@@ -262,6 +263,21 @@ test('a factory chat carries ⚙ after its branch, named by its kind, in both la
 test('a chats-layout project without chats says so and offers a new chat', () => {
   const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== dd.id) }
   expect(block(render(empty, chatActs), 'dd')).toContain(t('side.noChats'))
+})
+
+test("a new chat being written (no chat yet) is its project's first row, selected; the open chat is not", () => {
+  const html = render(hc, chatActs, { draft: 'local/f-notes' }),
+    n = block(html, 'notes'),
+    row = `<div class="row ws side-chat sel">`
+  expect(n.indexOf(row)).toBeGreaterThan(-1)
+  expect(n.indexOf(row)).toBeLessThan(n.indexOf('Vacation plan'))
+  expect(n).toContain(`<span class="name">${t('cmd.newChat')}</span>`)
+  expect(n.match(/ sel"/g)).toHaveLength(1)
+  expect(block(html, 'dd')).not.toContain(row)
+  const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== notes.id) }
+  const e = block(render(empty, chatActs, { draft: 'local/f-notes' }), 'notes')
+  expect(e).toContain(row)
+  expect(e).not.toContain(t('side.noChats'))
 })
 
 test("New chat: a git project asks where (its dialog); outside git it opens the folder workspace's composer at once", async () => {
