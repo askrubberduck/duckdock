@@ -272,6 +272,14 @@ test("claude background_tasks_changed: a Monitor makes no task event, but counts
   ])
 })
 
+test('claude prompt suggestion: the predicted next message, none for a blank one', () => {
+  const cost = { total: 0 }
+  const m = (suggestion: string) =>
+    mapClaudeMessage({ type: 'prompt_suggestion', suggestion, uuid: 'u', session_id: 's' } as any, cost)
+  expect(m(' run the tests \n')).toEqual([{ type: 'suggestion', text: 'run the tests' }])
+  expect(m('  ')).toEqual([])
+})
+
 test("claude context: the main thread's last response usage against the model's window, compaction resets it", () => {
   const cost = { total: 0 }
   const usage = (input: number) => ({

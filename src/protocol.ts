@@ -523,6 +523,9 @@ export interface Session {
   // Background work the agent runs now: the most of its running tasks and its own count ('background' event), which
   // covers kinds without task events. Absent: none.
   bg?: number
+  // The agent's guess at the next message (AdapterEvent suggestion), held in hostd's memory till the next turn
+  // starts. The composer offers it while empty.
+  suggestion?: string
   // Remote Control is on (session.remote): the claude.ai session that mirrors this chat, as its link.
   remote?: string
   // A factory builder chat's open factory_ask (its item's FactoryItem.asking, while the item works), held in hostd's
@@ -3006,6 +3009,9 @@ export type AdapterEvent =
   | { type: 'plan'; on: boolean }
   // The agent's own name for its session, as it makes or changes one; hostd retitles the chat unless renamed there.
   | { type: 'title'; title: string }
+  // The agent's guess at the user's next message, after a turn (claude's prompt suggestions); hostd keeps it as
+  // Session.suggestion till the next turn starts.
+  | { type: 'suggestion'; text: string }
   // The agent process is gone; hostd drops the adapter and resumes a fresh one on next send.
   // `error` events, by contrast, are logged and the session keeps going.
   // resume: it exited before taking the resumed session back (the id is gone, say); hostd then forgets that id.

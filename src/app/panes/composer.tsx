@@ -220,9 +220,11 @@ export const composerOf = (
           ? t('chat.placeholderPhone')
           : pending
             ? t('chat.approvalPlaceholder')
-            : cur.session.plan
-              ? t('chat.planPlaceholder', { agent: cur.session.agent })
-              : t('chat.placeholder')
+            : cur.session.suggestion
+              ? t('chat.suggestion', { text: cur.session.suggestion })
+              : cur.session.plan
+                ? t('chat.planPlaceholder', { agent: cur.session.agent })
+                : t('chat.placeholder')
       }
       mode={bang ? 'shell' : cur.session.plan ? 'plan' : undefined}
       plan={
@@ -238,6 +240,10 @@ export const composerOf = (
       }
       onKey={(e) => {
         if (e.key === 'Escape' && (pending || held)) return (e.currentTarget.blur(), true) // y / n / a answer from outside the text
+        // Tab in an empty composer takes the agent's suggested next message (Session.suggestion), as in Claude Code
+        const hint = cur.session.suggestion
+        if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && hint && !composer.text)
+          return (e.preventDefault(), composer.setText(hint), true)
         if (
           AGENT_TRAITS[cur.session.agent].plan
           && planKey(e, () => (isRemote && cur.session.plan) || chatPlan(!cur.session.plan))

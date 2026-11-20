@@ -574,7 +574,9 @@ export function composerView(m: ComposerViewModel) {
                   : asksHuman(cur.session)
                     ? t('factory.answerPrompt')
                     : typing
-                      ? t(plan ? 'tui.planPlaceholder' : 'tui.messagePlaceholder', { agent: cur.session.agent })
+                      ? cur.session.suggestion
+                        ? t('chat.suggestion', { text: cur.session.suggestion })
+                        : t(plan ? 'tui.planPlaceholder' : 'tui.messagePlaceholder', { agent: cur.session.agent })
                       : t('tui.composeHint')
               }
               placeholderColor={C.dim}

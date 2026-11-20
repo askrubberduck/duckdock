@@ -138,6 +138,11 @@ export function useKeys(m: KeysModel) {
     }
     // esc and tab in the composer are its slash popup's first (close, complete).
     if ((id === 'escape' || id === 'tab') && focus === 'composer' && !popRef.current && slashKey(id)) return true
+    // tab in an empty composer takes the agent's suggested next message (Session.suggestion), as in Claude Code
+    const ta = inputRef.current,
+      hint = cur?.session.suggestion
+    if (id === 'tab' && focus === 'composer' && !popRef.current && hint && ta && !ta.plainText && !asking && !questing)
+      return (ta.setText(hint), ta.gotoBufferEnd(), true)
     if (
       id === 'ctrl+a'
       && !popRef.current

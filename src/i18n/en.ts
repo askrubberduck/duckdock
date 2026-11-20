@@ -216,6 +216,7 @@ export const en = {
   'chat.loadOlder': 'Load earlier messages',
   'chat.approvalPlaceholder': 'Esc, then y / n to answer the approval — or type a message',
   'chat.placeholder': 'message (Enter send, Shift+Enter newline)',
+  'chat.suggestion': '{text}  (Tab takes it)',
   'chat.placeholderPhone': 'Message',
   'chat.pick': 'Pick a workspace, or',
   'chat.steer': 'during the turn',
