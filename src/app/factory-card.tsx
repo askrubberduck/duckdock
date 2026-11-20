@@ -9,7 +9,7 @@ import { lazy, Suspense, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import type { Fmt } from '../client/fmt.ts'
-import { limitsOf, linkOf, pathText, stepsOf, titleOf, type Station } from '../client/lane.ts'
+import { itemWorkspace, limitsOf, linkOf, pathText, stepsOf, titleOf, type Station } from '../client/lane.ts'
 import { fmtTime, REWORK_GLYPH } from '../client/look.ts'
 import { kindName, t } from '../i18n/index.ts'
 import type { FactoryItem, Session, WorkspaceId } from '../protocol.ts'
@@ -124,7 +124,7 @@ export function ticketCard({
           : undefined
       : undefined
   const steps = stepsOf(i, p.log)
-  const ws = i.workspace,
+  const ws = itemWorkspace(p.host, i)?.id,
     shown = ws ? tab : 'log'
   return drawer(
     `${i.key} ${titleOf(i)}`,

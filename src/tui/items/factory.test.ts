@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { decision, factoryItem, unsureClass } from '../../client/lane-fixture.ts'
-import { asProjectId, asSessionId } from '../../ids.ts'
+import { state } from '../../client/store.ts'
+import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, type FactoryDecision, type FactoryItem, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import { cardOf, factoryItems, factoryLayout, factoryOf, paint, type FactoryActions } from './factory.ts'
@@ -217,6 +218,21 @@ test("the card's gate: the app's verdict keys k d c r, c's note asked; its class
 test("the card's limits: cost, turns, turns without edits (M17)", () => {
   const { c } = card(factoryItem(p1, 'DD-1', 'working', 0, { turns: 4, costUsd: 1.1, stall: 1 }))
   expect(c.story!.map(txt)).toContain('cost $1.1 of $10 · turns 4 of 30 · without edits 1 of 3')
+})
+test("the card's D: its workspace's changes, by workspace, only while its host lists it unarchived (M17)", () => {
+  const ws = asWorkspaceId('w9'),
+    was = state.hosts
+  const i = factoryItem(p1, 'DD-1', 'working', 0, { workspace: ws })
+  state.hosts = [{ name: 'box', sessions: [], workspaces: [{ id: ws }] }] as never
+  const opened: unknown[] = []
+  const x = card(i)
+  x.a.changesOf = (...y) => void opened.push(y)
+  void x.c.opts.D!()
+  expect(opened).toEqual([['box', ws]])
+  state.hosts = [{ name: 'box', sessions: [], workspaces: [{ id: ws, archivedAt: 1 }] }] as never
+  expect(Object.keys(card(i).c.opts)).not.toContain('D')
+  state.hosts = was
+  expect(Object.keys(card(i).c.opts)).not.toContain('D')
 })
 test("the card's merge accept (M5, M6) and the release's sign-off (R5)", async () => {
   const m = card(factoryItem(p1, 'DD-1', 'pr', 0, { sha: 'abc1234', mergeWhy: because('M6', { sha: 'abc1234' }) }), {

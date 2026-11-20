@@ -143,7 +143,7 @@ test("an approval request: the chat's tool approval and Needs you's document and
   m.done()
 })
 
-test("the state, cost and turns: the card's details (its head and its attempts · $), its board words", async () => {
+test("the state, cost and turns: the card's details (its head and its attempts), its Limits, its board words", async () => {
   const m = await factory()
   await m.open('ENG-161')
   await act(async () =>
@@ -163,7 +163,10 @@ test("the state, cost and turns: the card's details (its head and its attempts �
   await act(() => Bun.sleep(50))
   const insp = html(tree)
   expect(insp).toMatch(/ENG-161 · code → needs you · /)
-  expect(insp).toContain('<span class="dim">attempts · $</span><span>2 attempts · 12/30 turns · $3.1 of $10</span>')
+  // its $ and turns once, in the card's Limits, not in its details
+  expect(insp).toContain('<span class="dim">attempts</span><span>2 attempts</span>')
+  expect(insp).not.toContain('$3.1')
+  expect(html(m.drawer())).toContain('cost $3.1 of $10 · turns 12 of 30')
   s.renderer.destroy()
   expect(html(m.drawer())).toContain('<span class="an ph INSPECT">INSPECT</span><span class="an YOU">YOU</span>')
   m.done()

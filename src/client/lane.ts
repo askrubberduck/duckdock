@@ -40,7 +40,7 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
-import { ago, msg, startChat } from './store.ts'
+import { ago, msg, startChat, state } from './store.ts'
 import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
 
@@ -600,6 +600,13 @@ export const gateVerdicts = (i: Pick<FactoryItem, 'state' | 'writes'>) =>
   Object.values(GATE_KEYS).filter(
     (v) => (i.state === 'proposed' || v === 'kill' || v === 'research') && !(i.writes && v === 'research'),
   )
+
+// The card's Diff: its workspace while its host lists it with its folder (not archived); else none, so no diff is asked
+// of one gone.
+export const itemWorkspace = (host: string, i: Pick<FactoryItem, 'workspace'>) =>
+  i.workspace
+    ? state.hosts.find((h) => h.name === host)?.workspaces.find((w) => w.id === i.workspace && !w.archivedAt)
+    : undefined
 
 // The card's limits: its cost of its cap, its turns of its cap, a code item's turns without a file change of
 // stallTurns (c: its project's settings).

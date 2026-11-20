@@ -25,7 +25,7 @@ async function to(h: H, re: RegExp) {
   for (let i = 0; i < 40 && !re.test(await h.frame()); i++) await h.keys('j')
   await h.until('its ticket picked', (s) => re.test(s))
   await h.keys('Enter')
-  await h.until('its card', (s) => s.includes('↑↓ scroll ·'))
+  await h.until('its card', (s) => s.includes('i details ›'))
 }
 // A choice's letter right after it opened is ignored (CONFIRM_DELAY): pressed then, nothing changes and no factory
 // action is called; then it counts. Only factory.* writes: the live demo's reads go on.
@@ -157,10 +157,10 @@ test('/factory: enter on a strip entry its card, the head, PHASE COND DETAIL and
   const s = await h.until('its card', (x) => x.includes('History'))
   expect(s).toMatch(/palette › Factory › [A-Z]+-\d+ · demo · \w+/)
   expect(s).toMatch(/│(INSPECT|BUILD|REVIEW|GATE|MERGE|RELEASE) +YOU {2}\S/)
-  expect(s).toContain('↑↓ scroll ·')
+  expect(s).toContain('i details ›')
   writeFileSync('/tmp/dd144-tui-160x48-card.txt', s)
   await h.keys('Escape')
-  await h.until('the screen', (x) => !x.includes('↑↓ scroll ·') && x.includes('LINE RUN'))
+  await h.until('the screen', (x) => !x.includes('i details ›') && x.includes('LINE RUN'))
 })
 
 // A builder's dispute: its criterion, the builder's why and the reviewer's evidence, before keep or drop.
@@ -176,7 +176,7 @@ test("/factory: a disputing ticket's card, its dispute's facts; k keeps the crit
       && s.includes('k Keep · d Drop the criterion'),
   )
   await pick(h, 'k', 'k Keep')
-  await h.until('back to the screen', (s) => !s.includes('↑↓ scroll ·') && s.includes('LINE RUN'))
+  await h.until('back to the screen', (s) => !s.includes('i details ›') && s.includes('LINE RUN'))
   expect(acts(h)).toContainEqual([
     'local',
     'factory.dispute',
@@ -210,7 +210,7 @@ test("/factory: a proposal's card; g lets it go", async () => {
   await to(h, /›(YOU )?FP-1\b/)
   await h.until('its acts', (s) => s.includes('g Go') || s.includes('g Let it go'))
   await pick(h, 'g', 'k ')
-  await h.until('back to the screen', (s) => !s.includes('↑↓ scroll ·'))
+  await h.until('back to the screen', (s) => !s.includes('i details ›'))
   expect(acts(h)).toContainEqual(['local', 'factory.gate', expect.objectContaining({ key: 'FP-1', verdict: 'go' })])
 })
 
@@ -220,7 +220,7 @@ test("/factory: a PR waiting for the human's accept (M6); a accepts its sha", as
   await to(h, /›(YOU )?ENG-160/)
   await h.until('its accept', (s) => /a Accept [0-9a-f]{12}/.test(s))
   await pick(h, 'a', 'a Accept')
-  await h.until('back to the screen', (s) => !s.includes('↑↓ scroll ·'))
+  await h.until('back to the screen', (s) => !s.includes('i details ›'))
   expect(acts(h)).toContainEqual([
     'local',
     'factory.accept',
@@ -234,7 +234,7 @@ test("/factory: the release candidate's sign-off (R5); l signs it off", async ()
   await to(h, /›(YOU )?ENG-158/)
   await h.until('its sign-off', (s) => s.includes('l Sign off release'))
   await pick(h, 'l', 'l Sign off')
-  await h.until('back to the screen', (s) => !s.includes('↑↓ scroll ·'))
+  await h.until('back to the screen', (s) => !s.includes('i details ›'))
   expect(acts(h)).toContainEqual(['local', 'factory.release_signoff', expect.objectContaining({ project: 'p1' })])
 })
 
@@ -263,7 +263,7 @@ test("/factory: c on a queued ticket's card sets its class", async () => {
   await h.until('its classes', (s) => s.includes('1 light · 2 standard · 3 deep'))
   h.later(400)
   await h.keys('3')
-  await h.until('back to its card', (s) => !s.includes('1 light · 2 standard') && s.includes('↑↓ scroll ·'))
+  await h.until('back to its card', (s) => !s.includes('1 light · 2 standard') && s.includes('i details ›'))
   expect(h.calls).toContainEqual(['local', 'factory.class', expect.objectContaining({ key: 'ENG-162', class: 'deep' })])
 })
 
@@ -272,7 +272,7 @@ test("/factory: h on a ticket's card halts its project", async () => {
   const h = await line()
   await to(h, /›ENG-162/)
   await pick(h, 'h', 'h Halt')
-  await h.until('back to the screen', (s) => !s.includes('↑↓ scroll ·'))
+  await h.until('back to the screen', (s) => !s.includes('i details ›'))
   expect(h.calls.filter(([, m]) => m === 'factory.halt')).toEqual([
     ['local', 'factory.halt', { project: 'p1', on: true }],
   ])

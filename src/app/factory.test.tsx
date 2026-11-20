@@ -7,7 +7,7 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import { MOTION_MS, noteMotion } from '../client/motion.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { asProjectId } from '../ids.ts'
+import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { because, type FactoryDecision, type Result } from '../protocol.ts'
 import { EnqueueForm } from './factory-enqueue.tsx'
 import { all, html, key, mount } from './factory-harness.tsx'
@@ -381,10 +381,18 @@ test("a card's limits, and Log and Diff with a workspace (M17)", async () => {
   expect(html(m.drawer())).not.toContain('role="tab"') // no workspace: the Log alone
   await m.open('ENG-161')
   expect(html(m.drawer())).toMatch(/turns 12 of \d+ · without edits 0 of 3/)
-  expect(html(m.drawer())).toContain('<ol class="story"')
-  await m.press('Diff', m.drawer())
-  expect(html(m.drawer())).not.toContain('<ol class="story"')
+  expect(html(m.drawer())).not.toContain('role="tab"') // its workspace not listed (gone): no Diff
   m.done()
+  // listed, its folder there: Log and Diff
+  const h = state.hosts.find((x) => x.name === 'local')!
+  h.workspaces = [...h.workspaces, { ...h.workspaces[0]!, id: asWorkspaceId('w-eng-161') }]
+  const n = await mount({ tickets: mockTickets(), call: mock.call } as never)
+  await n.open('ENG-161')
+  expect(html(n.drawer())).toContain('role="tab"')
+  expect(html(n.drawer())).toContain('<ol class="story"')
+  await n.press('Diff', n.drawer())
+  expect(html(n.drawer())).not.toContain('<ol class="story"')
+  n.done()
 })
 
 test('Watch and Decide pickers write factory.<k>.model to the local settings', async () => {

@@ -631,7 +631,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                             call,
                                             run,
                                             tabTo: nav.tabTo,
-                                            changesOf: (k) => (nav.tabTo(k), nav.focusOn('changes')),
+                                            changesOf: (h, w) => (nav.pickWs(wsId(h, w)), nav.focusOn('changes')),
                                             connectedHosts,
                                             findProject,
                                             showTicket: tk.showTicket,

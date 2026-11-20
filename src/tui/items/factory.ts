@@ -13,6 +13,7 @@ import {
   decidingOf,
   escapable,
   GATE_KEYS,
+  itemWorkspace,
   gateVerdicts,
   limitsOf,
   lineProjects,
@@ -48,6 +49,7 @@ import {
   type ProjectId,
   type Result,
   type ViewState,
+  type WorkspaceId,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { writesDoc } from '../lane.ts'
@@ -347,7 +349,7 @@ export type FactoryActions = Hosts & {
   call: Client['call']
   run: Run
   tabTo: (k: Key | undefined) => unknown
-  changesOf: (k: Key) => unknown // the chat's workspace's changes (its branch against its base)
+  changesOf: (host: string, ws: WorkspaceId) => unknown // a workspace's changes (its branch against its base)
   showTicket: (
     k: string,
     origin?: string,
@@ -500,12 +502,13 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
                   k: 'rename',
                   text: `${i.key}: ${t('factory.clarifyNote')}`,
                   q: '',
+                  // an empty one goes too: hostd refuses it, its words shown
                   save: (note) =>
-                    note.trim()
-                      ? call(host, 'factory.gate', { ...base, verdict: 'clarify', note: note.trim() }).then(
-                          reload(a, host),
-                        )
-                      : Promise.reject(new Error(t('factory.clarifyNote'))),
+                    call(host, 'factory.gate', {
+                      ...base,
+                      verdict: 'clarify',
+                      ...(note.trim() && { note: note.trim() }),
+                    }).then(reload(a, host)),
                 })
             : send('factory.gate', { verdict: v }),
         )
@@ -589,8 +592,9 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
           ),
     )
   if (open) act('o', t('tui.k.open'), open)
-  // D: its branch's diff against its base, in its builder chat's workspace (the app's Diff tab)
-  if (chat && i.workspace) act('D', t('factory.card.diff'), () => a.changesOf(key(host, chat.id)))
+  // D: its branch's diff against its base, its workspace's changes (the app's Diff tab), while its host lists it
+  const ws = itemWorkspace(host, i)
+  if (ws) act('D', t('factory.card.diff'), () => a.changesOf(host, ws.id))
   // h: its project halted, or resumed (A: the whole line)
   const halt = !!r.halted[project]
   act('h', t(halt ? 'factory.resume' : 'factory.halt'), () =>
@@ -666,7 +670,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ...(doc !== undefined && { doc }),
     ...(card && { card, note: '' }),
     story: lines,
-    hint: `↑↓ ${t('factory.scroll')} · ${acts.map(([k, l]) => `${k} ${l}`).join(' · ')}`,
+    hint: `↑↓ ${t('factory.scroll')} · ${[...acts.filter(([k]) => k === 'i'), ...acts.filter(([k]) => k !== 'i')].map(([k, l]) => `${k} ${l}`).join(' · ')}`,
     opts: Object.fromEntries(acts.map(([k, , f]) => [k, f])),
   }
 }
