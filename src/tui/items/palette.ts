@@ -1,3 +1,4 @@
+import { decisionLine, type journal } from '../../client/decisions.ts'
 import { MARK_LOOK } from '../../client/look.ts'
 import { find, hitPath, ago, lastActive, fuzzy } from '../../client/store.ts'
 import { track } from '../../client/views.ts'
@@ -48,10 +49,12 @@ export function paletteItems(
     unlisted,
     desc,
     slashRun,
+    decisions,
   }: {
     ACT: Record<string, (id?: string) => unknown>
     dump: (seq: number) => void
     slashRun: (name: string) => void
+    decisions: () => void // the factory's decisions journal (decisionItems)
   } & Pick<Nav, 'setFilter' | 'tabTo' | 'pickWs' | 'focusOn'>
     & Pick<ViewsLab, 'viewsOf' | 'openP' | 'rebuildP'>
     & Pick<Slash, 'unlisted' | 'desc'>,
@@ -92,6 +95,7 @@ export function paletteItems(
     ...Object.entries(SLASH)
       .filter(([, id]) => !keyed.some((b) => b.id === id) && !unlisted(id, q))
       .map(([name, id]) => ({ left: desc(id), right: `/${name}`, run: () => slashRun(name) })),
+    { left: t('cmd.decisions'), right: '', run: decisions },
   ]
   const ql = q.toLowerCase(),
     has = (x: Item) => `${x.left} ${x.right}`.toLowerCase().includes(ql)
@@ -104,6 +108,19 @@ export function paletteItems(
       ]
     : [...hits, ...acts]
 }
+// The decisions journal (client/decisions.ts journal), newest first: a row a decisionLine (the CLI's), its project
+// and host on the right.
+export const decisionItems = (
+  rows: Awaited<ReturnType<typeof journal>>,
+  project: (host: string, id: string) => string,
+): Item[] =>
+  rows.length
+    ? rows.map(({ host, d }) => ({
+        left: decisionLine(d).replaceAll('\t', '  '),
+        right: `${project(host, d.project)} · ${host}`,
+        keep: true,
+      }))
+    : [{ left: t('pal.decisionsNone'), right: '', fg: C.dim, sticky: true, keep: true }]
 // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then
 // anywhere's (global and the main view's, runnable too); each binding once, under the first section that shows it.
 export function helpItems(

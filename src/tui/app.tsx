@@ -4,6 +4,7 @@ import pierreDark from '@pierre/theme/themes/pierre-dark.json'
 import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
 import { archiveRoot, type ArchiveRunner } from '../client/archive-run.ts'
+import { journal } from '../client/decisions.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
@@ -63,7 +64,7 @@ import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
 import { newChatItems } from './items/new-chat.ts'
 import { newWsItems } from './items/new-ws.ts'
-import { paletteItems } from './items/palette.ts'
+import { decisionItems, paletteItems } from './items/palette.ts'
 import { type Pop, type Item } from './items/pop.ts'
 import { searchItems, messageRows } from './items/search.ts'
 import { ticketItems } from './items/tickets.ts'
@@ -564,6 +565,19 @@ export function App({ deps }: { deps: AppDeps }) {
                 unlisted: slash.unlisted,
                 desc: slash.desc,
                 slashRun: wsOps.slashRun,
+                decisions: () =>
+                  void run(
+                    journal(call, connectedHosts()).then((rows) =>
+                      setPop({
+                        k: 'menu',
+                        kind: 'decisions',
+                        q: '',
+                        idx: 0,
+                        title: t('cmd.decisions'),
+                        rows: decisionItems(rows, (h, id) => findProject(h, id)?.name ?? id),
+                      }),
+                    ),
+                  ),
               },
             )
           : (m.kind === 'search'
@@ -713,7 +727,9 @@ export function App({ deps }: { deps: AppDeps }) {
                                                         setPop,
                                                       },
                                                     )
-                                                  : m.kind === 'statuses' || m.kind === 'views'
+                                                  : m.kind === 'statuses'
+                                                      || m.kind === 'views'
+                                                      || m.kind === 'decisions'
                                                     ? (m.rows ?? [])
                                                     : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))

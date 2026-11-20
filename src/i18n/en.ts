@@ -1100,6 +1100,7 @@ export const en = {
   'cmd.status': 'Status of hosts and projects',
   'cmd.report': 'Usage report: sessions, tokens and cost',
   'cmd.accounts': 'Accounts: plans, limits and billing of every host',
+  'cmd.decisions': 'Factory decisions: the journal of every host',
   'cmd.usage': 'Context and plan limits of this chat',
   'keys.title': 'Keyboard shortcuts',
   'keys.ws': 'Workspace 1…9 in sidebar order',
@@ -1138,6 +1139,8 @@ export const en = {
 
   'pal.placeholder': 'Find a chat, message, workspace, project, host or action…',
   'pal.empty': 'Nothing found. A path starting with / or ~ adds a project.',
+  'pal.decisionsFind': 'Find a decision: #41, DD-5, gate…',
+  'pal.decisionsNone': 'No decisions yet.',
   'pal.inMessages': 'In messages',
   'pal.searching': 'Searching messages…',
   'pal.allMatches': 'All matches in messages · {n}',

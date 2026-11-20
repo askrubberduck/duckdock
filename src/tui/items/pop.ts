@@ -66,6 +66,7 @@ export type Pop = { up?: Pop } & (
         | 'statuses'
         | 'views'
         | 'search'
+        | 'decisions'
         | 'board'
         | 'newWs'
         | 'newChat'

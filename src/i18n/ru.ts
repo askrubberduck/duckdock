@@ -1106,6 +1106,7 @@ export const ru: Record<keyof typeof en, string> = {
   'cmd.status': 'Статусы хостов и проектов',
   'cmd.report': 'Отчёт: сессии, токены и стоимость',
   'cmd.accounts': 'Аккаунты: планы, лимиты и оплата на всех хостах',
+  'cmd.decisions': 'Решения фабрики: журнал всех хостов',
   'cmd.usage': 'Контекст и лимиты этого чата',
   'keys.title': 'Горячие клавиши',
   'keys.ws': 'Воркспейс 1…9 по порядку сайдбара',
@@ -1144,6 +1145,8 @@ export const ru: Record<keyof typeof en, string> = {
 
   'pal.placeholder': 'Найти чат, сообщение, воркспейс, проект, хост или действие…',
   'pal.empty': 'Ничего не найдено. Путь, начинающийся с / или ~, добавит проект.',
+  'pal.decisionsFind': 'Найти решение: #41, DD-5, gate…',
+  'pal.decisionsNone': 'Решений пока нет.',
   'pal.inMessages': 'В сообщениях',
   'pal.searching': 'Ищу в сообщениях…',
   'pal.allMatches': 'Все совпадения в сообщениях · {n}',

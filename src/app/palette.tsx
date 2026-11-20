@@ -1,8 +1,11 @@
 /** @jsxImportSource react */
-// The palette's dialogs that search messages too: the palette (names, then the best message hits) and the full list.
-import { useEffect, useRef, type ReactNode } from 'react'
+// The palette's dialogs: the palette (names, then the best message hits), the full list of message hits, and the
+// factory's decisions journal.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { decisionLine, journal } from '../client/decisions.ts'
 import { openHit, searchable, type MsgRow } from '../client/search.ts'
+import { state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { useMessageSearch } from '../client/use-search.ts'
 import { t } from '../i18n/index.ts'
@@ -73,6 +76,35 @@ export function AllMatches({ call, q, setQ, close, pickChat }: Common) {
       placeholder={t('pal.searchPlaceholder')}
       empty={found.waiting ? t('pal.searching') : t('pal.emptyMessages')}
       onPick={(x) => x.run()}
+    />
+  )
+}
+
+// Every connected host's decisions, newest first: a row a decisionLine (the CLI's), its project and host.
+export function Decisions({ call, q, setQ }: Pick<Common, 'call' | 'q' | 'setQ'>) {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof journal>>>()
+  useEffect(
+    () =>
+      void journal(
+        call,
+        state.hosts.filter((h) => h.connected).map((h) => h.name),
+      ).then(setRows),
+    [call],
+  )
+  const items = (rows ?? []).map(({ host, d }) => ({
+    id: `${host}/${d.id}`,
+    label: decisionLine(d).replaceAll('\t', '  '),
+    hint: `${state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === d.project)?.name ?? d.project} · ${host}`,
+    keywords: host,
+  }))
+  return (
+    <PickList
+      items={items}
+      q={q}
+      setQ={setQ}
+      placeholder={t('pal.decisionsFind')}
+      empty={rows ? t('pal.decisionsNone') : t('common.loading')}
+      onPick={() => {}}
     />
   )
 }
