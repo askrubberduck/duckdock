@@ -1,14 +1,14 @@
 // A message's attachments reach the host through blobs (blob.write, a chunk a call), so a message takes any number
 // of them and a file up to MAX_FILE_BYTES, not one frame's worth. A sent file comes back through a blob too
 // (session.file, then blob.read).
-import type { ImageMime } from '../protocol.ts'
+import { type ImageMime, MAX_MOVE_BYTES } from '../protocol.ts'
 import type { Client } from './types.ts'
 
 const CHUNK = 1 << 20 // base64 characters a blob.write carries (768 KiB): a multiple of 4, so only a file's last chunk pads
 
 type Out = { data: string; n?: number }
-// What session.send and session.create take of a message's attachments (data: base64): all in one blob on host,
-// each its slice (at, size), so a message holds one blob however many it carries.
+// What session.send and session.create take of a message's attachments (data: base64): packed into blobs on host,
+// each its slice (at, size), a new blob when one would pass MAX_MOVE_BYTES: a blob slot per 200 MB, not per file.
 export async function uploaded(
   call: Client['call'],
   host: string,
@@ -17,6 +17,7 @@ export async function uploaded(
   let token: string | undefined,
     end = 0
   const put = async ({ data, n }: Out) => {
+    if (token !== undefined && end + (data.length / 4) * 3 > MAX_MOVE_BYTES) ((token = undefined), (end = 0)) // full: the next blob
     const at = end
     for (let i = 0; i < data.length; i += CHUNK) {
       const part = data.slice(i, i + CHUNK)

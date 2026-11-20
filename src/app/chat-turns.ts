@@ -1,4 +1,4 @@
-import { uploaded } from '../client/attach.ts'
+import { download, uploaded } from '../client/attach.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from '../client/board.ts'
 // The transcript's model: a session's events as turns, a tool's call, result and approval as one item, steps
 // collapsed into groups, and a turn's duration.
@@ -15,7 +15,7 @@ import {
   type FactorySay,
 } from '../client/tools.ts'
 import type { Client } from '../client/types.ts'
-import type { ApprovalDecision, SessionEvent } from '../protocol.ts'
+import type { ApprovalDecision, ImageMime, SessionEvent } from '../protocol.ts'
 
 export type Ev<T extends SessionEvent['type']> = Extract<SessionEvent, { type: T }>
 
@@ -387,33 +387,27 @@ export function retryOf(events: SessionEvent[]): Ev<'user'> | undefined {
 // Retry: the failed message sent again, its images and files too (a file's blob from session.file as it is). Its rid is the failed message's own, so a second
 // Retry of that failure (a double press, an answer lost) sends it once.
 export async function retrySend(call: Client['call'], host: string, m: Ev<'user'>) {
-  const [images, files] = await Promise.all([
-    Promise.all(
-      (m.images ?? []).map((x) =>
-        call(host, 'session.image', { session: m.session, id: x.id }).then((r) => ({
-          ...r,
-          ...(x.name && { name: x.name }),
-          ...(x.n && { n: x.n }),
-        })),
-      ),
-    ),
-    Promise.all(
-      (m.files ?? []).map((x) =>
-        call(host, 'session.file', { session: m.session, id: x.id }).then((r) => ({
-          name: r.name,
-          token: r.token,
-          at: 0,
-          size: x.bytes,
-          ...(x.n && { n: x.n }),
-        })),
-      ),
-    ),
-  ])
+  // one at a time, each blob read to its end (gone then): any number of files holds no more than one
+  const images: { mime: ImageMime; data: string; name?: string; n?: number }[] = [],
+    files: { name: string; data: string; n?: number }[] = []
+  for (const x of m.images ?? []) {
+    const r = await call(host, 'session.image', { session: m.session, id: x.id })
+    images.push({ mime: r.mime, data: r.data, ...(x.name && { name: x.name }), ...(x.n && { n: x.n }) })
+  }
+  for (const x of m.files ?? []) {
+    const r = await call(host, 'session.file', { session: m.session, id: x.id })
+    const bytes = await download(call, host, r.token)
+    files.push({ name: r.name, data: joined(bytes).toBase64(), ...(x.n && { n: x.n }) })
+  }
   return call(host, 'session.send', {
     rid: `retry:${m.session}:${m.seq}`,
     session: m.session,
     text: m.text,
-    ...(await uploaded(call, host, { images })),
-    ...(files.length && { files }),
+    ...(await uploaded(call, host, { images, files })),
   })
+}
+const joined = (parts: Uint8Array[]) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0))
+  parts.reduce((at, p) => (out.set(p, at), at + p.length), 0)
+  return out
 }

@@ -205,6 +205,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   const removingSessions = new Map<SessionId, Promise<{}>>()
+  // A message's images and files, decoded and checked; the blobs they came in are removed either way.
+  const attachmentsOf = (
+    p: Pick<Params<'session.send'>, 'images' | 'files'>,
+  ): [ReturnType<typeof checkImages>, ReturnType<typeof checkFiles>] => {
+    if (!p.images?.length && !p.files?.length) return [[], []]
+    const rd = blobs.reader()
+    try {
+      return [checkImages(p.images, rd.take), checkFiles(p.files, rd.take)]
+    } finally {
+      rd.done()
+    }
+  }
 
   // Every adapter-touching path goes through this: a removal stops the adapter and must stay last.
   const liveSession = (id: SessionId) => {
@@ -1144,14 +1156,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await check(p.agent, w.projectId, model, effort, fast, options)
       mods().liveWs(p.workspace) // still there after a check that listed the agent's models
       if (p.from) planWaits(p.from) // the source too
-      const rd = blobs.reader()
-      let pics: ReturnType<typeof checkImages>, docs: ReturnType<typeof checkFiles>
-      try {
-        pics = checkImages(p.images, rd.take)
-        docs = checkFiles(p.files, rd.take)
-      } finally {
-        rd.done()
-      }
+      const [pics, docs] = attachmentsOf(p)
       if ((pics.length || docs.length) && p.prompt?.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId()
@@ -1283,14 +1288,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       notReleased(s)
       if (p.text.length > MAX_SEND)
         throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
-      const rd = blobs.reader()
-      let pics: ReturnType<typeof checkImages>, docs: ReturnType<typeof checkFiles>
-      try {
-        pics = checkImages(p.images, rd.take)
-        docs = checkFiles(p.files, rd.take)
-      } finally {
-        rd.done()
-      }
+      const [pics, docs] = attachmentsOf(p)
       // A slash command is sent alone: context in its text would become its arguments (a template may run them).
       const cmd = p.text.startsWith('/')
       if (cmd && (pics.length || docs.length)) throw new Error('a slash command takes no images or files')
