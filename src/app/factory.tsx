@@ -22,6 +22,7 @@ import {
   refinable,
   refine,
   short,
+  stoppable,
   titleOf,
   whyLine,
   wipMax,
@@ -311,7 +312,7 @@ export function Factory({
             },
           ]
         : []),
-      ...(RUNNING.includes(i.state) ? [{ label: t('factory.stop'), act: call(x, 'factory.stop') }] : []),
+      ...(stoppable(i) ? [{ label: t('factory.stop'), act: call(x, 'factory.stop') }] : []),
       ...(i.state === 'pr'
         ? [{ label: t('factory.drop'), act: call(x, 'factory.resolve', { to: 'dropped' }), danger: true }]
         : []),

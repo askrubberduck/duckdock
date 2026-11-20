@@ -1,4 +1,4 @@
-import { alreadyOk, reworkOk, titleOf, toPrOk } from '../../client/lane.ts'
+import { alreadyOk, reworkOk, stoppable, titleOf, toPrOk } from '../../client/lane.ts'
 import { notify } from '../../client/store.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
@@ -75,19 +75,21 @@ export function laneAnswer(
         d: () => did(call(host, 'factory.resolve', { ...base, to: 'dropped' })),
       },
     })
-  } else if (n.k === 'dispute')
+  } else if (n.k === 'dispute') {
+    const stop = stoppable(i)
     setPop({
       k: 'choose',
       at: now,
       text: `${i.key}: ${needText(n)}`,
       ...(i.dispute && { dispute: i.dispute }), // /factory's block, its evidence too
-      hint: `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}`,
+      hint: `↑↓ ${t('factory.scroll')} · k ${t('factory.keep')} · d ${t('factory.dropCriterion')}${stop ? ` · s ${t('factory.stop')}` : ''}`,
       opts: {
         k: () => did(call(host, 'factory.dispute', { ...base, verdict: 'keep' })),
         d: () => did(call(host, 'factory.dispute', { ...base, verdict: 'drop' })),
+        ...(stop && { s: () => did(call(host, 'factory.stop', base)) }),
       },
     })
-  else
+  } else
     setPop({
       k: 'choose',
       at: now,

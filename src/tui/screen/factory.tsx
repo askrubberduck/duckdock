@@ -1,6 +1,7 @@
 import { t } from '../../i18n/index.ts'
 import { cutCells, frameTitle } from '../items/factory-term.ts'
 import { type Cell } from '../items/pop.ts'
+import { cut } from '../keys.ts'
 import { segsText } from '../popup.tsx'
 import { C } from '../views.tsx'
 
@@ -12,6 +13,7 @@ export function factoryScreen(m: {
   stopped: boolean
   rows: Cell[][]
   panel?: { title: string; lines: Cell[][]; w: number }
+  hint: string // its keys, on the last line (tui.factoryKeys; the panel's while one is open)
 }) {
   const { cols, lines, panel } = m
   const lw = Math.min(panel?.w ?? 0, cols - 8),
@@ -33,7 +35,15 @@ export function factoryScreen(m: {
       paddingLeft={1}
       paddingRight={1}
     >
-      {m.rows.slice(0, lines - 3).map((l, n) => segsText(l, '', n))}
+      {m.rows.slice(0, lines - 4).map((l, n) => segsText(l, '', n))}
+      <box flexGrow={1} />
+      <text
+        fg={C.dim}
+        flexShrink={0}
+        wrapMode="none"
+      >
+        {cut(m.hint, cols - 4)}
+      </text>
       {panel && (
         <box
           position="absolute"

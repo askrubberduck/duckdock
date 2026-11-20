@@ -1,4 +1,4 @@
-import { blockersOf, needKind, reworkOk } from '../../client/lane.ts'
+import { blockersOf, needKind, reworkOk, stoppable } from '../../client/lane.ts'
 import { readLabs } from '../../client/prefs.ts'
 import { state, notify, key } from '../../client/store.ts'
 import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
@@ -96,7 +96,8 @@ export function lanePop(
           }),
           ...(need === 'dispute' && {
             k: () => go(call(host, 'factory.dispute', { ...q, verdict: 'keep' })),
-            x: () => go(call(host, 'factory.dispute', { ...q, verdict: 'drop' })),
+            d: () => go(call(host, 'factory.dispute', { ...q, verdict: 'drop' })),
+            ...(stoppable(i!) && { s: () => go(call(host, 'factory.stop', q)) }),
           }),
           ...(need === 'delivered' && {
             a: () => go(call(host, 'factory.accept', { ...q, verdict: 'accept' })),
@@ -249,7 +250,7 @@ export function lanePop(
       `v ${t('tui.k.move')}`,
       `l ${t('tui.k.link')}`,
       `t ${t('tui.k.newTicket')}`,
-      start && `s ${t('tui.ticketStart')}`,
+      start && !answers.s && `s ${t('tui.ticketStart')}`, // a dispute's s Stop wins (the needs-you bar's)
       blocker && `b ${blocker.key}`,
       chat && `c ${t('work.openChat')}`,
       toLineKey && `f ${t('factory.toLine')}`,

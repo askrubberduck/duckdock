@@ -73,7 +73,7 @@ export function KindRow({ line, open }: { line: KindLine; open: (id: SessionId) 
         >{`   ${need}`}</text>
       )}
       <box flexGrow={1} />
-      {line.by.map((c, n) => chat(c, n ? ', ' : `  ${t('check.by')} `))}
+      {line.by.map((c, n) => chat(c, n ? ' · ' : `  ${t('check.by')} `))}
     </box>
   )
 }

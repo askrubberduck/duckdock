@@ -257,7 +257,7 @@ export const mainBar = (
                 }
                 onDoubleClick={() => c.host.connected && setRenaming(`c${c.key}`)}
                 className={`chat-tab st-${c.session.status}${of ? ' check' : ''}${m ? ` mk-${m}` : ''}${isUnread(c.key) ? ' unread' : ''}${dragChat?.to === c.key && dragChat.k !== c.key ? (dragChat.after ? ' drop-r' : ' drop-l') : ''}`}
-                title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.factoryReviews', { title: ofS?.title ?? of }) : title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
+                title={`${of ? t(c.session.reviewOf ? 'check.reviews' : 'check.inspects', { title: ofS?.title ?? of }) : title}\n${c.session.agent} · ${t(`status.${c.session.status}`)} ·${ago(Date.now() - lastActive(c.host.name, c.session))}\n${t('rename.tip')}`}
                 draggable
                 onDragStart={(e) => (
                   (e.dataTransfer.effectAllowed = 'move'),

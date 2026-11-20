@@ -109,13 +109,13 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
   }
   const b = await frame(k.builder)
   expect(b.captureCharFrame()).toMatch(
-    /^⚙ builder DD-29 · r2 · passed: 1 of 3  ◐ reviewing\s+Checked by: reviewer 2, review r1\s*$/m,
+    /^⚙ builder DD-29 · r2 · passed: 1 of 3  ◐ reviewing\s+Checked by: reviewer 2 · review r1\s*$/m,
   )
   await b.mockMouse.click(107, 0) // review r1, at the right end
   b.renderer.destroy()
   // narrow: the left is cut, the checkers stay whole and open; the pin's needs-you rides on the line (^a)
   const n = await frame(k.builder, 50)
-  expect(n.captureCharFrame().trimEnd()).toEndWith('Checked by: reviewer 2, review r1')
+  expect(n.captureCharFrame().trimEnd()).toEndWith('Checked by: reviewer 2 · review r1')
   await n.mockMouse.click(48, 0)
   n.renderer.destroy()
   const p = await frame(k.builder, 130, { need: { k: 'resolve', why: 'tests fail' } })
