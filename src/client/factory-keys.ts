@@ -10,6 +10,7 @@ import {
   FACTORY_KINDS,
   FACTORY_PROTECTED_CLASS,
   FACTORY_REVIEWERS,
+  FACTORY_WATCH,
   type GateConfig,
   type HostSettings,
   type ModelInfo,
@@ -21,7 +22,7 @@ import {
 import { configLabel, effortLost } from './models.ts'
 
 type Tail<K> = K extends `factorySettings.key.${infer L}` ? L : never
-export type FacGroup = 'line' | 'classes' | 'queue' | 'decide'
+export type FacGroup = 'line' | 'classes' | 'queue' | 'decide' | 'watch'
 // agent: an AgentConfig (ModelMenu, the TUI's model picker); gate: a GateConfig, false off.
 export type FacKind = 'bool' | 'int' | 'usd' | 'pick' | 'text' | 'agent' | 'gate'
 export interface FacKey {
@@ -87,8 +88,22 @@ export const FACTORY_KEYS: FacKey[] = [
   { path: 'wip', group: 'queue', kind: 'int', min: 1, scope: 'project', def: FACTORY_DEFAULTS.wip, label: 'wip' },
   { path: 'decide.model', group: 'decide', kind: 'gate', label: 'decide.model' },
   { path: 'watch.model', group: 'decide', kind: 'gate', label: 'watch.model' },
+  { path: 'watch.votes', group: 'decide', kind: 'int', min: 1, def: FACTORY_WATCH.votes, label: 'watch.votes' },
+  { path: 'watch.blocks', group: 'decide', kind: 'int', min: 1, def: FACTORY_WATCH.blocks, label: 'watch.blocks' },
+  // A document kind's acceptor when its kind names none (FactoryAcceptor); hostd's parse refuses another word.
+  { path: 'accept.default', group: 'decide', kind: 'text', def: 'human', label: 'accept.default' },
+  {
+    path: 'watch.silentMin',
+    group: 'watch',
+    kind: 'int',
+    min: 1,
+    def: FACTORY_WATCH.silentMin,
+    label: 'watch.silentMin',
+  },
+  { path: 'watch.turnMin', group: 'watch', kind: 'int', min: 1, def: FACTORY_WATCH.turnMin, label: 'watch.turnMin' },
+  { path: 'watch.repeats', group: 'watch', kind: 'int', min: 0, def: FACTORY_WATCH.repeats, label: 'watch.repeats' },
 ]
-export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue', 'decide']
+export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue', 'decide', 'watch']
 
 const at = (o: unknown, path: string): unknown =>
   path
