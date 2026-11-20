@@ -7,13 +7,13 @@ import { prOf } from '../../client/prs.ts'
 import { strip } from '../../client/running.ts'
 import { nowStep, openTodos } from '../../client/steps.ts'
 import { state, outputOf, received, imgExt, kb, asksHuman, key } from '../../client/store.ts'
+import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
-import { tag } from '../clip.ts'
 import { type Chat } from '../hooks/use-chat.ts'
 import { type Composer } from '../hooks/use-composer.ts'
 import { type HostInfo } from '../hooks/use-host-info.ts'
@@ -530,8 +530,8 @@ export function composerView(m: ComposerViewModel) {
               {pics
                 .map((x) =>
                   x.mime
-                    ? t('attach.chip', { tag: tag(x), ext: imgExt(x.mime), size: kb(x.bytes) })
-                    : t('attach.fileChip', { tag: tag(x), size: kb(x.bytes) }),
+                    ? t('attach.chip', { tag: tag(x), name: x.name ?? imgExt(x.mime), size: kb(x.bytes) })
+                    : t('attach.fileChip', { tag: tag(x), name: x.name, size: kb(x.bytes) }),
                 )
                 .join('  ')}
               <span fg={C.dim}>

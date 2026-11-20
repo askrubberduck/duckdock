@@ -18,6 +18,7 @@ import {
   type ToServe,
 } from '../serve/wire.ts'
 import type { Created, Status, TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from '../tickets.ts'
+import type { LocalAtt } from './clip-files.ts'
 import type { CheckStep } from './deploy.ts'
 import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
@@ -257,6 +258,10 @@ export function createWsClient(
         resize: (cols, rows) => send({ op: 'pty.resize', pty, cols, rows }),
         close: () => send({ op: 'pty.close', pty }),
       }
+    },
+    // The Mac's copied files or clipboard picture (serve's clip.files).
+    clipFiles(): Promise<{ atts: LocalAtt[]; why: string; names: string[] }> {
+      return rpc({ op: 'clip.files' })
     },
     openEditor(
       host: string,

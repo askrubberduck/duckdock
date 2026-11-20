@@ -105,18 +105,36 @@ const askOptions = typed(
   `up to ${MAX_ASK_OPTIONS}, each a label of 1 to 80 characters and a description of up to 300`,
   (v) => v.every((o) => askOption.safeParse(o).success),
 )
-const image = z.object({
-  mime: rule<ImageMime>(`one of ${IMAGE_MIMES.join(', ')}`, (v) => IMAGE_MIMES.includes(v as ImageMime)),
-  data: rule<string>('base64', isStr),
-})
-export type ImageInput = z.infer<typeof image>
-const images = z.array(image, { error: 'an array' })
+// An attachment's bytes: data (base64, inline: claude.ai's Remote Control) or token (a blob the client wrote first).
+// token: a blob the client wrote first, one for all of a message's attachments; this one is its size bytes from at.
+// n: the number of its tag in the text ("[Image #n]", client/tags.ts).
+const bytes = {
+  data: rule<string>('base64', isStr).optional(),
+  token: str.optional(),
+  at: nonNeg.optional(),
+  size: nonNeg.optional(),
+  n: posInt.optional(),
+}
+const one = { error: 'data, or token with at and size' }
+const either = (x: { data?: string; token?: string; at?: number; size?: number }) =>
+  x.data !== undefined
+    ? x.token === undefined && x.at === undefined && x.size === undefined
+    : x.token !== undefined && x.at !== undefined && x.size !== undefined
 // A plain file name: hostd writes it under the chat's attachments directory as given.
 const fileName = rule<string>(
   `a name of 1 to ${MAX_FILE_NAME} UTF-8 bytes, not . or .., without / \\ or control characters`,
   (v) => isStr(v) && fileNameOk(v),
 )
-const file = z.object({ name: fileName, data: rule<string>('base64', isStr) })
+const image = z
+  .object({
+    mime: rule<ImageMime>(`one of ${IMAGE_MIMES.join(', ')}`, (v) => IMAGE_MIMES.includes(v as ImageMime)),
+    name: fileName.optional(), // what the clients show; the agent gets none
+    ...bytes,
+  })
+  .refine(either, one)
+export type ImageInput = z.infer<typeof image>
+const images = z.array(image, { error: 'an array' })
+const file = z.object({ name: fileName, ...bytes }).refine(either, one)
 export type FileInput = z.infer<typeof file>
 const files = z.array(file, { error: 'an array' })
 const blob = z.object({ token: str, size: num, sha256: str }) // sha256: hex

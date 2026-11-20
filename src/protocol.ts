@@ -129,11 +129,9 @@ export interface Location {
 // Pasted images: what session.send takes (data: base64), and what a user event keeps (id: sha256 hex of the bytes).
 export const IMAGE_MIMES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const
 export type ImageMime = (typeof IMAGE_MIMES)[number]
-export const MAX_IMAGES = 4
 // Any other file sent with a message: written into the chat's worktree, its path given to the agent in the text.
-export const MAX_FILES = 4
-export const MAX_FILE_BYTES = 10 << 20 // decoded
-export const MAX_SEND_BYTES = 20 << 20 // images and files of one message, decoded: one WebSocket frame
+// A message takes any number of each; a file goes through a blob, so its size is not bound to one frame.
+export const MAX_FILE_BYTES = 100 << 20 // decoded
 // A file's name as hostd stores it: a plain name of at most MAX_FILE_NAME UTF-8 bytes (a filesystem takes 255 with
 // hostd's prefix). The schema checks it; the clients clean a name to it when a file is attached.
 export const MAX_FILE_NAME = 200
@@ -241,12 +239,15 @@ export interface ImageRef {
   id: string
   mime: ImageMime
   bytes: number
+  name?: string // the file it was, as the client named it
+  n?: number // its tag's number in the text ("[Image #n]", client/tags.ts)
 }
 // id: the stored file's name in the chat's attachments directory.
 export interface FileRef {
   id: string
   name: string
   bytes: number
+  n?: number // its tag's number in the text ("[File #n]", client/tags.ts)
 }
 
 // Events in a session log. hostd adds session/seq/ts when it appends.
@@ -2298,19 +2299,21 @@ export interface Methods {
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed; workspace: in that one.
   'session.import': [ParamsOf['session.import'], Session]
   'session.list': [ParamsOf['session.list'], Session[]]
-  // images: at most MAX_IMAGES, each at most MAX_IMAGE_BYTES decoded, its bytes matching mime; text may be empty
+  // images and files: each its bytes inline (data, base64) or a slice (at, size) of a blob.write blob (one for the
+  // message: removed once read); n, its tag's number in text.
+  // images: each at most MAX_IMAGE_BYTES decoded, its bytes matching mime; text may be empty
   // then. Stored on the host (<home>/images/<session>/) until the chat is removed; not with a slash command.
   // The shell runs (session.shell) that ended since the last send go first in the text the agent gets, once (the
   // last 16 KB of each); the stored user event has the text alone. Held in memory: a hostd restart drops them.
-  // files: at most MAX_FILES, each at most MAX_FILE_BYTES, with the images at most MAX_SEND_BYTES. Written to
+  // files: each at most MAX_FILE_BYTES. Written to
   // <worktree>/.duckdock/attachments/<session>/ (git ignores it; refused through a symlink) and kept at
   // <home>/files/<session>/ until the chat is removed; the agent's text ends with their paths, the stored user event
   // has the text alone.
   'session.send': [ParamsOf['session.send'], {}]
   // A user event's image (ImageRef.id), read on the host.
   'session.image': [ParamsOf['session.image'], { mime: ImageMime; data: string }]
-  // A user event's file (FileRef.id), read on the host.
-  'session.file': [ParamsOf['session.file'], { name: string; data: string }]
+  // A user event's file (FileRef.id), copied into a blob the client reads (blob.read).
+  'session.file': [ParamsOf['session.file'], { name: string; token: string }]
   // Runs command as `<shell setting or $SHELL> -lc <command>` in the workspace dir with the host/project/local env
   // less every entry that uses a secret (the client reads the output: `!env` must not hand one over; the agent's
   // secrets are still redacted from it), stdin /dev/null, at most 10 min, in its own process group (killed by the
@@ -2716,7 +2719,8 @@ export interface Methods {
   'script.list': [ParamsOf['script.list'], { run: ScriptState[] }]
   // The last 1 MB of output (stdout + stderr) of setup (default), teardown or a run script; kept in memory.
   'script.log': [ParamsOf['script.log'], { text: string; truncated: boolean }]
-  // Byte transfer through hostd-owned temp files (<home>/tmp/blob-<token>, wiped when hostd starts), for moves.
+  // Byte transfer through hostd-owned temp files (<home>/tmp/blob-<token>, wiped when hostd starts), for moves and
+  // a message's attachments (session.send, session.create, session.file).
   // read: at most 1 MiB (base64) from offset; the blob is deleted once a read reaches eof. write: appends at
   // offset, which must equal the blob's size; no token starts a new blob. At most MAX_MOVE_BYTES per blob. path: its
   // file on the host (the TUI's ticket edit opens $VISUAL on it there, then reads it back).
@@ -2836,8 +2840,11 @@ export const ONCE_MS = 30 * 86_400_000
 // key but the app's plain ones, and with permission "bypass" where the project's default is "ask" (a phone never
 // raises an agent's rights), with plan off unless it hands off a chat's waiting plan, workspace.create other than a
 // worktree from a workspace, session.configure with anything but plan: true, and settings.setHost with anything but
-// accounts' names. No tracker.*: tracker.sync can repoint a stored token.
+// accounts' names. No tracker.*: tracker.sync can repoint a stored token. blob.*: a message's attachments; a blob
+// is reached only by its random token.
 export const REMOTE_METHODS: readonly Method[] = [
+  'blob.read',
+  'blob.write',
   'host.info',
   'host.status',
   'project.list',

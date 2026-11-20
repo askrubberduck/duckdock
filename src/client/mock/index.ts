@@ -55,6 +55,12 @@ export type Ctx = Deps & {
   // hub.ts: a member's claim ask before its put (hub-line.ts ask); refused, thrown.
   hubAsk(member: string, epoch: number, hub: string, origin: string, key: string, placing: boolean): void
   hubDrop(member: string, hub: string, origin: string, key: string): void // its held claim whose put failed: gone
+  // workspaces.ts: the blobs a message's attachments come and go through (hostd's blobs.reader, blobs.hold).
+  blobReader(tokens: string[]): {
+    take(token: string, at: number, size: number, max: number): Buffer | null
+    done(): void
+  }
+  blobHold(buf: Buffer): string
 }
 export type Seed = ReturnType<typeof seedHosts>
 
@@ -124,9 +130,9 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
     }, 8000)
   }, 60000)
   const { api: host, ...h } = createHosts(deps, mods, seed)
-  const { api: workspaces } = createWorkspaces(deps, mods, seed)
+  const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop } = createHub(deps)
-  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, hubAsk, hubDrop }
+  const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop }
   const cx: Ctx = Object.assign(deps, helpers)
   const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub }
 

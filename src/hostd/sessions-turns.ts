@@ -156,7 +156,7 @@ export const ref = (id: string, turn: number, at: 'start' | 'end') => `${id}-${t
 
 // The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
 export function createTurns(cx: Deps, mods: () => Ctx) {
-  const { db, home, factory, event, settings, scripts, usage, mcp, must, redact, broadcast } = cx
+  const { db, home, factory, event, settings, scripts, usage, mcp, must, redact, broadcast, blobs } = cx
   const lives = new Map<SessionId, Live>()
   const images = createImages(home)
   const attachments = createFiles(home)
@@ -205,6 +205,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   const removingSessions = new Map<SessionId, Promise<{}>>()
+  // A message's images and files, decoded and checked; the blobs they came in are removed either way.
+  const attachmentsOf = (
+    p: Pick<Params<'session.send'>, 'images' | 'files'>,
+  ): [ReturnType<typeof checkImages>, ReturnType<typeof checkFiles>] => {
+    if (!p.images?.length && !p.files?.length) return [[], []]
+    const rd = blobs.reader([...(p.images ?? []), ...(p.files ?? [])].flatMap((x) => x.token ?? []))
+    try {
+      return [checkImages(p.images, rd.take), checkFiles(p.files, rd.take)]
+    } finally {
+      rd.done()
+    }
+  }
 
   // Every adapter-touching path goes through this: a removal stops the adapter and must stay last.
   const liveSession = (id: SessionId) => {
@@ -1144,11 +1156,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await check(p.agent, w.projectId, model, effort, fast, options)
       mods().liveWs(p.workspace) // still there after a check that listed the agent's models
       if (p.from) planWaits(p.from) // the source too
-      const pics = checkImages(p.images)
-      const docs = checkFiles(
-        p.files,
-        pics.reduce((n, x) => n + x.buf.length, 0),
-      )
+      const [pics, docs] = attachmentsOf(p)
       if ((pics.length || docs.length) && p.prompt?.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId()
@@ -1170,13 +1178,21 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (link?.title && from && from.title !== from.workspace.name && !w.label && defaultNamed(w))
         (db.setLabel(w.id, link.title), mods().wsChanged(w.id))
       if (src) append(src.id, { type: 'handoff', to: id, agent: p.agent })
-      if (p.prompt || p.images?.length || p.files?.length)
+      // the bytes read above, inline: a blob is read once
+      const images = pics.map((x) => ({
+        mime: x.mime,
+        data: x.buf.toString('base64'),
+        ...(x.name && { name: x.name }),
+        ...(x.n && { n: x.n }),
+      }))
+      const files = docs.map((x) => ({ name: x.name, data: x.buf.toString('base64'), ...(x.n && { n: x.n }) }))
+      if (p.prompt || images.length || files.length)
         await api.send(
           {
             session: id,
             text: p.prompt ?? '',
-            ...(p.images?.length && { images: p.images }),
-            ...(p.files?.length && { files: p.files }),
+            ...(images.length && { images }),
+            ...(files.length && { files }),
           },
           src ? { planFrom: src.id } : {},
         )
@@ -1272,11 +1288,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       notReleased(s)
       if (p.text.length > MAX_SEND)
         throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
-      const pics = checkImages(p.images)
-      const docs = checkFiles(
-        p.files,
-        pics.reduce((n, x) => n + x.buf.length, 0),
-      )
+      const [pics, docs] = attachmentsOf(p)
       // A slash command is sent alone: context in its text would become its arguments (a template may run them).
       const cmd = p.text.startsWith('/')
       if (cmd && (pics.length || docs.length)) throw new Error('a slash command takes no images or files')
@@ -1600,7 +1612,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
 
     image: (p: Params<'session.image'>) => images.read(must(p.session).id, p.id),
-    file: (p: Params<'session.file'>) => attachments.read(must(p.session).id, p.id),
+    file(p: Params<'session.file'>) {
+      const f = attachments.read(must(p.session).id, p.id)
+      return { name: f.name, token: blobs.hold(f.buf) }
+    },
 
     // Its snippets again with today's secrets, as events.
     search(p: Params<'session.search'>) {

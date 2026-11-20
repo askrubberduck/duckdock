@@ -2,6 +2,7 @@
 // The main area under the bar: the banners, the chat or the new-chat composer, All changes, and the terminal tabs.
 import { type JSX, Suspense, lazy, type Dispatch, type SetStateAction, type ReactNode } from 'react'
 
+import { download } from '../../client/attach.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
 import { openTodos } from '../../client/steps.ts'
 import { wsLabel } from '../../client/store.ts'
@@ -319,7 +320,11 @@ export const chatBody = (
                           fork={isRemote ? undefined : forkAt(cur)}
                           retry={retry || undefined}
                           image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
-                          file={(id) => call(cur.host.name, 'session.file', { session: cur.session.id, id })}
+                          file={(id) =>
+                            call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
+                              download(call, cur.host.name, r.token),
+                            )
+                          }
                           strip={pending?.id}
                           hidden={!!overlay && overlay.k !== 'usage'}
                           asking={cur.session.asking}

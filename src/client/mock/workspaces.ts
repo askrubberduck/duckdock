@@ -636,5 +636,29 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       throw new Error(`restore ${p.stamp}: its state.db is not written`)
     },
   } satisfies Partial<Handlers>
-  return { api }
+  // A message's attachments' blobs, as hostd's blobs.reader.
+  const blobReader = (tokens: string[]) => {
+    const read = new Set<string>(tokens)
+    return {
+      take(token: string, at: number, size: number, max: number) {
+        let buf: Buffer
+        try {
+          buf = readFileSync(blob(token))
+        } catch {
+          throw new Error('no such blob')
+        }
+        read.add(token)
+        if (size > max) return null
+        if (at + size > buf.length) throw new Error('an attachment runs past its blob')
+        return buf.subarray(at, at + size)
+      },
+      done: () => read.forEach((t) => rmSync(blob(t), { force: true })),
+    }
+  }
+  const blobHold = (buf: Buffer) => {
+    const token = rid()
+    writeFileSync(blob(token), buf)
+    return token
+  }
+  return { api, blobReader, blobHold }
 }

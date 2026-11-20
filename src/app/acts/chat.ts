@@ -3,6 +3,7 @@
 import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
+import { uploaded } from '../../client/attach.ts'
 import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../client/store.ts'
 import { answerPlan, type PlanAct } from '../../client/tools.ts'
 import type { HostState } from '../../client/types.ts'
@@ -17,6 +18,7 @@ import {
 } from '../../protocol.ts'
 import { sendable } from '../attach.tsx'
 import type { ForkAt } from '../chat.tsx'
+import type { TextBox } from '../chip-text.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
@@ -193,7 +195,7 @@ export function chatActs(deps: ChatDeps) {
             )
   // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
   // text the draft.
-  function histKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+  function histKey(e: React.KeyboardEvent<TextBox>) {
     if (
       !deps.cur
       || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')
@@ -238,24 +240,26 @@ export function chatActs(deps: ChatDeps) {
     if (deps.composing) {
       const host = deps.wsRow.host.name
       const m = deps.pickSel
-      const { images, files } = sendable(deps.att.atts),
-        clear = deps.att.clear
+      const atts = sendable(deps.att.atts),
+        clear = deps.att.clear,
+        ws = deps.wsRow.ws.id
       const fast = fastOf(host, m, deps.project?.id)
       sent(
-        deps
-          .call(host, 'session.create', {
-            workspace: deps.wsRow.ws.id,
-            agent: m.agent,
-            ...(deps.perm && { permission: deps.perm }),
-            ...(m.model && { model: m.model }),
-            ...(m.effort && { effort: m.effort }),
-            ...(fast && { fast: true }),
-            ...(Object.keys(deps.pickOpts).length && { options: deps.pickOpts }),
-            ...(deps.plan && AGENT_TRAITS[m.agent].plan && { plan: deps.plan === 'on' }),
-            prompt: deps.text,
-            ...(images.length && { images }),
-            ...(files.length && { files }),
-          })
+        uploaded(deps.call, host, atts)
+          .then((up) =>
+            deps.call(host, 'session.create', {
+              workspace: ws,
+              agent: m.agent,
+              ...(deps.perm && { permission: deps.perm }),
+              ...(m.model && { model: m.model }),
+              ...(m.effort && { effort: m.effort }),
+              ...(fast && { fast: true }),
+              ...(Object.keys(deps.pickOpts).length && { options: deps.pickOpts }),
+              ...(deps.plan && AGENT_TRAITS[m.agent].plan && { plan: deps.plan === 'on' }),
+              prompt: deps.text,
+              ...up,
+            }),
+          )
           .then((s) => (clear(), setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
       )
     } else if (deps.cur && deps.thePlan !== undefined && !deps.bang && !deps.text.trim().startsWith('/')) {
@@ -269,16 +273,14 @@ export function chatActs(deps: ChatDeps) {
         deps.call(deps.cur.host.name, 'session.shell', { session: deps.cur.session.id, command: deps.text.slice(1) }),
       )
     else if (deps.cur) {
-      const { images, files } = sendable(deps.att.atts)
+      const atts = sendable(deps.att.atts),
+        host = deps.cur.host.name,
+        session = deps.cur.session.id,
+        text = deps.text
       const clear = deps.att.clear // this chat's, even if another is open by the time it resolves
       sent(
-        deps
-          .call(deps.cur.host.name, 'session.send', {
-            session: deps.cur.session.id,
-            text: deps.text,
-            ...(images.length && { images }),
-            ...(files.length && { files }),
-          })
+        uploaded(deps.call, host, atts)
+          .then((up) => deps.call(host, 'session.send', { session, text, ...up }))
           .then(clear),
       )
     }

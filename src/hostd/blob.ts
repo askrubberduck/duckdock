@@ -1,4 +1,5 @@
-// blob.read / blob.write: temp files a move relays through the client in chunks (see protocol.ts).
+// blob.read / blob.write: temp files a move or a message's attachments relay through the client in chunks (see
+// protocol.ts).
 import { randomBytes } from 'node:crypto'
 import {
   appendFileSync,
@@ -17,7 +18,7 @@ import { type BlobInfo, MAX_MOVE_BYTES, type Params, type Result } from '../prot
 
 const TOKEN = /^[0-9a-f]{32}$/
 const CHUNK = 1 << 20
-const MAX_LIVE = 16 // blobs at once: each move holds two, read ones are gone
+export const MAX_LIVE = 256 // blobs at once: each move holds two, a message one per attachment; read ones are gone
 // A blob untouched this long belongs to a move that died half way; the next create drops it.
 const BLOB_TTL_MS = 60 * 60_000
 
@@ -43,7 +44,7 @@ export function createBlobs(tmp: string) {
       } catch {} // gone meanwhile
     }
     if (readdirSync(tmp).filter((f) => f.startsWith('blob-')).length >= MAX_LIVE)
-      throw new Error(`${MAX_LIVE} blobs pending already; finish or retry the moves under way`)
+      throw new Error(`${MAX_LIVE} blobs pending already; finish or retry the moves and sends under way`)
     const token = randomBytes(16).toString('hex')
     writeFileSync(path(token), '', { mode: 0o600 })
     return token
@@ -58,6 +59,34 @@ export function createBlobs(tmp: string) {
       return { token, size: statSync(f).size, sha256: h.digest('hex') }
     },
     remove: (token: string) => rmSync(path(token), { force: true }),
+    // A message's attachments: take reads their slices (TakeBlob), done removes every blob they name (tokens), at
+    // the end of their check whatever its result: one refused first leaves none of the others behind.
+    reader(tokens: string[]) {
+      const read = new Set<string>(tokens.filter((t) => TOKEN.test(t)).map((t) => join(tmp, `blob-${t}`)))
+      return {
+        take(token: string, at: number, size: number, max: number): Buffer | null {
+          const f = must(token)
+          read.add(f)
+          if (size > max) return null
+          if (at + size > statSync(f).size) throw new Error('an attachment runs past its blob')
+          const fd = openSync(f, 'r'),
+            buf = Buffer.alloc(size)
+          try {
+            readSync(fd, buf, 0, size, at)
+          } finally {
+            closeSync(fd)
+          }
+          return buf
+        },
+        done: () => read.forEach((f) => rmSync(f, { force: true })),
+      }
+    },
+    // A blob holding these bytes, for the client to read (session.file).
+    hold(buf: Buffer) {
+      const token = create()
+      writeFileSync(path(token), buf, { mode: 0o600 })
+      return token
+    },
     read(p: Params<'blob.read'>): Result<'blob.read'> {
       const f = must(p.token)
       const offset = p.offset

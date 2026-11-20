@@ -770,7 +770,7 @@ export const Entry = memo(
                 fg={C.dim}
               >
                 {'  '}
-                {t('attach.sent', { ext: imgExt(x.mime), size: kb(x.bytes) })}
+                {t('attach.sent', { name: x.name ?? imgExt(x.mime), size: kb(x.bytes) })}
               </text>
             ))}
             {e.files?.map((x) => (

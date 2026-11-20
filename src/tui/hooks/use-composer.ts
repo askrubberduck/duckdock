@@ -2,13 +2,16 @@ import { type TextareaRenderable } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
 import { slashAt } from '../../app/slash.tsx'
+import { uploaded } from '../../client/attach.ts'
+import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { type Key, notify, selectedRow, state, recall, asksHuman, pendingApproval } from '../../client/store.ts'
+import { freeN, kept, tag } from '../../client/tags.ts'
 import { answerPlan, planOf } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { MAX_FILES, MAX_IMAGES, MAX_SEND_BYTES, type SlashCommand } from '../../protocol.ts'
+import { type SlashCommand } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
-import { type Pic, type TuiAtt, freeN, tag, filePaths, fileAtt, kept } from '../clip.ts'
+import { type Pic, filePaths } from '../clip.ts'
 import { SLASH } from '../keys.ts'
 import { isShell, unbang, COMPOSER_MAX, textRows, run } from '../nav.ts'
 import { type synced } from '../synced.ts'
@@ -38,12 +41,8 @@ export function useComposer(m: ComposerModel) {
   const setAtts = (k: Key, xs: Pic[]) => setAttsState((attsRef.current = new Map(attsRef.current).set(k, xs)))
   const picN = useRef(new Map<Key, number>())
   // The placeholder goes at the cursor, or at the end of a draft not in the composer (a paste that landed late).
-  const attach = (k: Key, img: TuiAtt) => {
+  const attach = (k: Key, img: LocalAtt) => {
     const xs = attsRef.current.get(k) ?? []
-    if (xs.filter((x) => !x.mime === !img.mime).length >= (img.mime ? MAX_IMAGES : MAX_FILES))
-      return notify(img.mime ? t('attach.many', { n: MAX_IMAGES }) : t('attach.manyFiles', { n: MAX_FILES }))
-    if (xs.reduce((n, x) => n + x.bytes, img.bytes) > MAX_SEND_BYTES)
-      return notify(t('attach.total', { mb: MAX_SEND_BYTES >> 20 }))
     if (isShell(drafts.current.get(k))) return notify(t('attach.shell'))
     const ta = selectedRow()?.key === k ? inputRef.current : null
     const text = ta?.plainText ?? drafts.current.get(k) ?? ''
@@ -248,24 +247,22 @@ export function useComposer(m: ComposerModel) {
     if (pics.length) setAtts(k, [])
     // Refused: the text and its images come back, unless the chat got a new draft meanwhile.
     void run(
-      call(cur.host.name, 'session.send', {
-        session: cur.session.id,
-        text: value,
-        ...(imgs.some((x) => x.mime) && {
-          images: imgs.flatMap((x) => (x.mime ? [{ mime: x.mime, data: x.data }] : [])),
+      uploaded(call, cur.host.name, {
+        images: imgs.flatMap((x) =>
+          x.mime ? [{ mime: x.mime, data: x.data, n: x.n, ...(x.name && { name: x.name }) }] : [],
+        ),
+        files: imgs.flatMap((x) => (x.mime ? [] : [{ name: x.name, data: x.data, n: x.n }])),
+      })
+        .then((up) => call(cur.host.name, 'session.send', { session: cur.session.id, text: value, ...up }))
+        .catch((e) => {
+          if (!drafts.current.get(k) && !attsRef.current.get(k)?.length) {
+            if (hist.current.k === k) hist.current.i = -1 // a recalled message showing meanwhile gives way
+            drafts.current.set(k, value)
+            setAtts(k, pics)
+            if (selectedRow()?.key === k) (inputRef.current?.setText(value), inputRef.current?.gotoBufferEnd())
+          }
+          throw e
         }),
-        ...(imgs.some((x) => !x.mime) && {
-          files: imgs.flatMap((x) => (x.mime ? [] : [{ name: x.name, data: x.data }])),
-        }),
-      }).catch((e) => {
-        if (!drafts.current.get(k) && !attsRef.current.get(k)?.length) {
-          if (hist.current.k === k) hist.current.i = -1 // a recalled message showing meanwhile gives way
-          drafts.current.set(k, value)
-          setAtts(k, pics)
-          if (selectedRow()?.key === k) (inputRef.current?.setText(value), inputRef.current?.gotoBufferEnd())
-        }
-        throw e
-      }),
     )
   }
 

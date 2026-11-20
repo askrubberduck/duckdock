@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import { useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import { pendingApproval, pendingQuestion, state } from '../../client/store.ts'
 import { spentOf } from '../../client/usage.ts'
@@ -6,6 +6,7 @@ import { t } from '../../i18n/index.ts'
 import type { PermissionMode, Project, SessionEvent } from '../../protocol.ts'
 import { useAttachments } from '../attach.tsx'
 import { retryOf, retrySend } from '../chat-turns.ts'
+import type { TextBox } from '../chip-text.tsx'
 import { putDraft, useDrafts } from '../drafts.ts'
 import {
   type Client,
@@ -41,6 +42,7 @@ export function useChat({
   wsRow,
   project,
   cur,
+  input,
 }: {
   client: Client
   view: string
@@ -58,6 +60,7 @@ export function useChat({
   wsRow: WsRow | undefined
   project: Project | undefined
   cur: Row | undefined
+  input: RefObject<TextBox | null>
 }) {
   const composing = !!wsRow && (compose || !cur)
   // Each chat keeps its own draft, as does each workspace's new-chat composer ("new:" + the workspace). They outlive a
@@ -86,7 +89,13 @@ export function useChat({
   // The last turn failed: Retry (y) sends its message again (retrySend).
   const failedMsg = cur?.session.status === 'error' ? retryOf(events) : undefined
   const retry = cur && failedMsg && (() => void run(retrySend(call, cur.host.name, failedMsg)))
-  const att = useAttachments(view === 'chat' || view === 'changes' ? draftFor : undefined) // the composer is under All changes too
+  const att = useAttachments(
+    view === 'chat' || view === 'changes' ? draftFor : undefined, // the composer is under All changes too
+    text,
+    input,
+    (k, s) => setDraft(k, (was) => was + s),
+    isRemote ? undefined : () => client.clipFiles(),
+  )
   const bang = !isRemote && /^!\S/.test(text) // runs as session.shell (never from a paired device)
   const toChat = () => setView('chat')
   const wsRef = useRef(wsKey)
