@@ -1,14 +1,13 @@
 // The newer duckdock's offer, bottom right (app footer.tsx updateToast, TUI screen/update.tsx): install now, or wait
 // for the chats to go quiet. Kept by this window's process only: closed, the wait is gone and the next start offers again.
-import { midTurn, type Session } from '../protocol.ts'
+import { atWork } from '../protocol.ts'
 import { changed, state } from './store.ts'
 import type { HostState, SelfUpdate } from './types.ts'
 
-// A chat at work: mid-turn, or holding background work. conn.ts replaces an outdated hostd only when none is.
-export const busy = (s: Session) => midTurn(s.status) || !!s.bg
-// The working chats of the connected hosts.
+// The chats at work (protocol.ts atWork) of the connected hosts. A chat waiting on the human is not, unless a restart
+// would cut it: its question or approval waits again after the update.
 export const busyChats = (hosts: HostState[] = state.hosts) =>
-  hosts.flatMap((h) => (h.connected ? h.sessions.filter(busy).map((session) => ({ host: h.name, session })) : []))
+  hosts.flatMap((h) => (h.connected ? h.sessions.filter(atWork).map((session) => ({ host: h.name, session })) : []))
 
 // hidden: the version dismissed (×) or taken; waiting: the version to install once no chat works.
 export const offer = { hidden: null as string | null, waiting: null as string | null }

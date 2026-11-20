@@ -53,7 +53,13 @@ test('quiet chats: Update installs now; × hides this version only', () => {
 
 test('working chats: When they go quiet waits, listing them; Cancel calls it off; Update now installs', () => {
   setLang('ru')
-  state.hosts = hosts(chat('a', 'DD-181', 'working'), chat('b', 'тосты', 'needs-approval'), chat('c', 'x', 'idle'))
+  // a chat waiting on the human is not at work: its question waits again after the update
+  state.hosts = hosts(
+    chat('a', 'DD-181', 'working'),
+    chat('b', 'тосты', 'working'),
+    chat('d', 'план', 'needs-approval'),
+    chat('c', 'x', 'idle'),
+  )
   let r = render()
   expect(r.html).toContain('<b>Работают 2 чата.</b> Подождать, пока чаты закончат ход?')
   expect(Object.keys(r.press)).toEqual(['Когда затихнут', 'Обновить сейчас', 'Скрыть до следующей версии'])

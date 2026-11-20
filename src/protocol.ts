@@ -23,6 +23,11 @@ export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'r
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
 export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
 export const settled = (status: SessionStatus) => status === 'idle' || status === 'error'
+// A chat a hostd restart would cut short: a turn at work, background work, or a wait on the human that the restart
+// would not keep (Session.restartCuts). A wait it keeps (hostd's openAsks) does not count: the update and a hostd
+// replace go on past it.
+export const atWork = (s: Pick<Session, 'status' | 'bg' | 'restartCuts'>) =>
+  s.status === 'working' || !!s.bg || !!s.restartCuts
 // A chat archived itself (session.archive) or in an archived workspace: its agent is off, and it takes no send, tag,
 // wake, peer or Remote Control till restored.
 export const shelved = (s: { archivedAt?: number; workspace: { archivedAt?: number } }) =>
@@ -523,6 +528,9 @@ export interface Session {
   // Background work the agent runs now: the most of its running tasks and its own count ('background' event), which
   // covers kinds without task events. Absent: none.
   bg?: number
+  // Waiting on the human, with what a hostd restart would not keep: a secret question (openAsks drops it), or another
+  // tool call of the turn still running (a subagent's, say). Absent: none, or the wait survives a restart.
+  restartCuts?: true
   // The agent's guess at the next message (AdapterEvent suggestion), held in hostd's memory till the next turn
   // starts. The composer offers it while empty.
   suggestion?: string

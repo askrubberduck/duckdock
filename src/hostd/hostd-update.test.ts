@@ -188,6 +188,21 @@ test('a busy outdated hostd is replaced once it turns quiet: its working chat se
   })
 })
 
+test('a chat waiting on the human keeps no hostd busy, unless a restart would cut its wait (a secret question)', async () => {
+  const server = await start(await temp())
+  const c = await client(server.path)
+  const plan = await chat(c, await repo(), 'worktree', { permission: 'ask' })
+  await c.call('session.send', { session: plan.id, text: '!plan' })
+  await waitStatus(c, plan.id, 'needs-approval')
+  expect((await c.call('host.info')).busy).toEqual({ sessions: 0, scripts: 0 })
+  const secret = await chat(c, await repo(), 'worktree')
+  await c.call('session.send', { session: secret.id, text: '?' }) // its third question is secret
+  await waitStatus(c, secret.id, 'needs-approval')
+  const list = await c.call<Session[]>('session.list')
+  expect(list.filter((s) => s.restartCuts).map((s) => s.id)).toEqual([secret.id])
+  expect((await c.call('host.info')).busy).toEqual({ sessions: 1, scripts: 0 })
+})
+
 test("a plan's answer says its outcome: handed off names the chat that runs it, whose first message mirrors it; a deny keeps its reason", async () => {
   const server = await start(await temp())
   const c = await client(server.path)
