@@ -185,7 +185,8 @@ test("an auto rule lets a proposal go (go by rule), its limits under the project
     { wip: 2, retries: 9, auto: [{ from: 'agent', maxUsd: 3, maxTurns: 1 }] },
     'held',
   )
-  expect(await item((await propose('a')).key)).toMatchObject({ maxUsd: 3, maxTurns: 1, reason: 'go by rule 1' })
+  // its queued reason lasts till a tick starts it (wip 2): the journal below keeps it
+  expect(await item((await propose('a')).key)).toMatchObject({ maxUsd: 3, maxTurns: 1 })
   expect((await list()).log.find((l) => l.key === 'FP-1' && l.to === 'queued')).toMatchObject({
     reason: 'go by rule 1',
     by: 'rule 1',

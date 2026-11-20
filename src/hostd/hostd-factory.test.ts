@@ -126,6 +126,25 @@ test('background tasks that end with no turn after them: judged once the grace i
   }
 })
 
+test('a hostd stopped within the grace: its timer reads no closed database', async () => {
+  const grace = limits.factoryBgGraceMs
+  limits.factoryBgGraceMs = 300
+  try {
+    const { emit, c, s } = await bgTurn('ENG-34')
+    emit({ type: 'background', live: 0 })
+    // the grace timer is armed once hostd sees the tasks end
+    await until(
+      async () => ((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)?.bg ? null : true),
+      10_000,
+      'the background tasks to end',
+    )
+    await cleanup()
+    await Bun.sleep(600) // past the grace: a throw there fails this test
+  } finally {
+    limits.factoryBgGraceMs = grace
+  }
+})
+
 test('limit: turns in a row without a file change', async () => {
   const { c, p, reach } = await line('noop', { retries: 9, stallTurns: 2 })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-4' })
@@ -150,6 +169,8 @@ test('wip: one chat at a time; halt holds the queue, when and by whom; the next 
   expect((await list()).next).toBe('empty')
   for (const k of ['ENG-7', 'ENG-8', 'ENG-9']) await c.call('factory.enqueue', { project: p.id, key: k })
   await reach('ENG-7', 'working')
+  // working comes first, its worktree and chat after
+  await until(async () => (await list()).items.find((x) => x.key === 'ENG-7')?.session ?? null, 10_000, "ENG-7's chat")
   await aTick() // a tick past it
   expect((await list()).items.map((x) => x.state)).toEqual(['working', 'queued', 'queued'])
   expect(await c.call<Session[]>('session.list')).toHaveLength(1)

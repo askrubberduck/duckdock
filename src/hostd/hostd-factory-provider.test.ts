@@ -49,6 +49,12 @@ test('an outage puts the provider out for the host: its items and new starts wai
   // the other's turn ends well, with no commits: its retry would go to the provider out, so it waits unsent
   l.a.emits[1]!({ type: 'turn_complete' })
   await l.enqueue('ENG-3')
+  // The turn's end clears its wait; its judgment (git reads) holds the retry and sets it again.
+  await until(
+    async () => ((x) => (x.turns === 1 && x.waitUntil === p!.until) || null)(await l.item('ENG-2')),
+    10_000,
+    "ENG-2's retry held",
+  )
   await aTick()
   expect(await l.item('ENG-2')).toMatchObject({ state: 'working', turns: 1, attempts: 0, waitUntil: p!.until })
   expect([(await l.item('ENG-3')).state, l.a.sends.length]).toEqual(['queued', 2])

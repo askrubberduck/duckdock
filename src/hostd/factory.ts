@@ -291,7 +291,12 @@ export function createFactory(
     w?: By,
   ) => {
     store.log(r, from, to, reason, w)
-    if (from !== to) setTimeout(() => (cx.status(r.project, r.key), gateViews(r.project, r.key, from, to)))
+    if (from !== to)
+      setTimeout(() => {
+        if (cx.down) return // stopped since: its database is closed
+        cx.status(r.project, r.key)
+        gateViews(r.project, r.key, from, to)
+      })
   }
   // A pending question dies with its adapter, hostd starting, unless sessions kept it waiting (openAsks): its wait
   // ends now (metrics' human minutes). A kept one is answered as any (session.answer), sent to the resumed builder.

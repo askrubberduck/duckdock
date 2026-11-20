@@ -134,14 +134,14 @@ export async function client(path: string) {
 }
 type Client = Awaited<ReturnType<typeof client>>
 
-export async function waitStatus(c: Pick<Client, 'call'>, id: string, status: string, ms = 3000) {
-  for (let i = 0; i < ms / 10; i++) {
-    const s = (await c.call<Session[]>('session.list')).find((x) => x.id === id)
-    if (s?.status === status) return s
-    await Bun.sleep(10)
-  }
-  throw new Error(`session ${id} never became ${status}`)
-}
+// By the clock, as until: a count of polls ran out early under load, each poll's call slower.
+export const waitStatus = (c: Pick<Client, 'call'>, id: string, status: string, ms = 10_000) =>
+  until(
+    async () =>
+      ((s) => (s?.status === status ? s : null))((await c.call<Session[]>('session.list')).find((x) => x.id === id)),
+    ms,
+    `session ${id} to become ${status}`,
+  )
 
 // The criterion ids (c1, c2…) a reviewer's prompt lists.
 export const ids = (prompt: string) => [...prompt.matchAll(/^- (c\d+): /gm)].map((m) => m[1]!)

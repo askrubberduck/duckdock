@@ -232,11 +232,13 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   the PR's files or what they use, merge as is: no second gate, no second run. A harness,
   `src/test-setup.ts`, `package.json` or `scripts/test.sh` always counts as used. Fix the review's
   findings, or say in the PR why one waits.
+- A test waits for a state by the clock (`until`, `waitStatus`), never by a fixed sleep or a count of polls; a sleep
+  comes only after that wait, for what must not happen. A state hostd moves on from by itself (a reason a tick clears,
+  an item sync drops) is read from the journal (`factory.list`'s `log`), not from the item.
 - A test that fails under `bun run test:all` and passes alone, twice, is a load flake: say so in the PR.
   Do not fix it in an unrelated change. Known: `tui-misc`
   (watchdog), `hostlogin`, `hosts-lock`, `proc.test`
-  (`killRunning`), `hostd-factory-roles` (`costUsd`), `hostd-factory-merge` (M5, DD-131), `hostd-factory-gate`
-  (an auto rule lets a proposal go), `hostd-factory-kinds` (6: a code item…). When you suspect
+  (`killRunning`), `hostd-factory-merge` (DD-131: its merge-queue wait times out under load). When you suspect
   your change, run the file alone on your branch and on `main` in turns, five times each, and
   compare the failure rates.
 - Agents that work in parallel get disjoint files. Merge their work one at a time, and rebase each

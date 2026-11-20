@@ -435,7 +435,7 @@ test('every cut hostd makes leaves no part of a secret: tool output, thinking, e
   expect([cut.thinking!, cut.toolOutput!, cut.error!].every((x) => x.endsWith('${secret:K…'))).toBe(true) // cut after redaction, through the placeholder
   expect(cut.taskTail!.endsWith('yyy') && cut.shell!.endsWith('000')).toBe(true)
   c.close()
-})
+}, 30_000) // four turns, a shell and a handoff's chat in a row: past the default 15 s under load (DD-182)
 
 test("background tasks: an output path in duckdock's own home is refused, also through a link", async () => {
   const dir = await temp(),
@@ -855,7 +855,7 @@ test("an untitled chat takes its first message's line, a default-named workspace
     (await c.call<Workspace[]>('workspace.list', {})).find((x) => x.id === ticket.id)?.label,
   ]).toEqual(['Fix the login', 'Fix the login'])
   c.close()
-})
+}, 30_000) // four worktrees and five turns in a row: past the default 15 s under load (DD-182)
 
 test("a codex chat's long first message gets a short title later, the workspace label too; renames, races and failures keep theirs", async () => {
   const asked: { text: string; answer: (t: string) => void; fail: (e: Error) => void; signal: AbortSignal }[] = []
