@@ -3,13 +3,15 @@ import { useRef, useState, useEffect } from 'react'
 
 import { slashAt } from '../../app/slash.tsx'
 import { uploaded } from '../../client/attach.ts'
+import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
 import { type Key, notify, selectedRow, state, recall, asksHuman, pendingApproval } from '../../client/store.ts'
+import { freeN, kept, tag } from '../../client/tags.ts'
 import { answerPlan, planOf } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type SlashCommand } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
-import { type Pic, type TuiAtt, freeN, tag, filePaths, fileAtt, kept } from '../clip.ts'
+import { type Pic, filePaths } from '../clip.ts'
 import { SLASH } from '../keys.ts'
 import { isShell, unbang, COMPOSER_MAX, textRows, run } from '../nav.ts'
 import { type synced } from '../synced.ts'
@@ -39,7 +41,7 @@ export function useComposer(m: ComposerModel) {
   const setAtts = (k: Key, xs: Pic[]) => setAttsState((attsRef.current = new Map(attsRef.current).set(k, xs)))
   const picN = useRef(new Map<Key, number>())
   // The placeholder goes at the cursor, or at the end of a draft not in the composer (a paste that landed late).
-  const attach = (k: Key, img: TuiAtt) => {
+  const attach = (k: Key, img: LocalAtt) => {
     const xs = attsRef.current.get(k) ?? []
     if (isShell(drafts.current.get(k))) return notify(t('attach.shell'))
     const ta = selectedRow()?.key === k ? inputRef.current : null

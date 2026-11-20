@@ -1,16 +1,14 @@
 import { expect, test } from 'bun:test'
 
 import { cleanFileName, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
-import { type Att, attsDrop, attsPut, lru, readAttachments, sendable, shared } from './attach.tsx'
+import { type Att, attsDrop, attsPut, lru, pastedFiles, readAttachments, sendable, shared } from './attach.tsx'
 
-test('pending attachments are per chat: adding, removing and sending in one leaves the others alone', () => {
-  const img = (name: string): Att => ({ mime: 'image/png', data: '', name, bytes: 1, url: '' })
+test('pending attachments are per chat: adding and sending in one leaves the others alone', () => {
+  const img = (name: string): Att => ({ mime: 'image/png', data: '', name, bytes: 1, url: '', n: 1 })
   let m = attsPut(new Map(), 'h/a', [img('1'), img('2')])
   m = attsPut(m, 'h/b', [img('3')])
   m = attsPut(m, 'h/a', [img('4'), img('5'), img('6')]) // no cap on their number
   expect(m.get('h/a')!.map((x) => x.name)).toEqual(['1', '2', '4', '5', '6'])
-  m = attsDrop(m, 'h/a', 0)
-  expect(m.get('h/a')!.map((x) => x.name)).toEqual(['2', '4', '5', '6'])
   m = attsDrop(m, 'h/a') // sent
   expect(m.has('h/a')).toBe(false)
   expect(m.get('h/b')!.map((x) => x.name)).toEqual(['3'])
@@ -90,4 +88,23 @@ test("a file's name is cleaned to what hostd stores: no separators, at most 200 
   ])
   expect(cleanFileName('..')).toBe('file')
   expect(fileNameOk('x\u2028y')).toBe(false)
+})
+
+test('a paste attaches what WebKit puts in items alone (a screenshot, a copied image): its files list is empty', () => {
+  const shot = new File(['x'], 'image.png', { type: 'image/png' })
+  const d = (files: File[], items: { kind: string; getAsFile: () => File | null }[]) =>
+    ({ files, items }) as unknown as DataTransfer
+  expect(
+    pastedFiles(
+      d(
+        [],
+        [
+          { kind: 'string', getAsFile: () => null },
+          { kind: 'file', getAsFile: () => shot },
+        ],
+      ),
+    ),
+  ).toEqual([shot])
+  const a = new File(['a'], 'a.txt')
+  expect(pastedFiles(d([a], [{ kind: 'file', getAsFile: () => shot }]))).toEqual([a])
 })

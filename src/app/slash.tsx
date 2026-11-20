@@ -6,6 +6,7 @@ import { msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, ProjectId, SessionId, SlashCommand } from '../protocol.ts'
+import type { TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
 import { Popover } from './ui/menu.tsx'
 
@@ -51,7 +52,7 @@ export function useSlash(
   const [idx, setIdx] = useState(0)
   const [shut, setShut] = useState<string | null>(null) // the query Esc closed it at
   const [caret, setCaret] = useState(text.length)
-  const ta = useRef<HTMLTextAreaElement | null>(null)
+  const ta = useRef<TextBox | null>(null)
   const place = useRef<number | null>(null) // where a pick puts the cursor, once its text renders
   const at = slashAt(text, Math.min(caret, text.length))
   const typing = !!key && !!at
@@ -83,7 +84,7 @@ export function useSlash(
     if (p !== null) return void (el?.setSelectionRange(p, p), setCaret(p))
     setCaret(el && document.activeElement === el ? el.selectionStart : text.length)
   }, [text])
-  const onSelect = (e: SyntheticEvent<HTMLTextAreaElement>) => (
+  const onSelect = (e: SyntheticEvent<TextBox>) => (
     (ta.current = e.currentTarget),
     setCaret(e.currentTarget.selectionStart)
   )

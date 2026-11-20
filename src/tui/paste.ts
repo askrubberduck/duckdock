@@ -1,7 +1,8 @@
 import { type PasteEvent, stripAnsiSequences, decodePasteBytes } from '@opentui/core'
 
-import { selectedRow } from '../client/store.ts'
-import { clipText, clipAtt } from './clip.ts'
+import { clipAtts } from '../client/clip-files.ts'
+import { notify, selectedRow } from '../client/store.ts'
+import { clipText } from './clip.ts'
 import { type Board } from './hooks/use-board.ts'
 import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
@@ -28,8 +29,10 @@ export function pasteActs(m: PasteActsModel) {
         clipText().then((s) => s && qRef.current === q && q.other && !q.done && setQ({ typed: q.typed + s })),
       )
     void run(
-      clipAtt().then(async (img) => {
-        if (img) return attach(k, img)
+      clipAtts().then(async ({ atts, why }) => {
+        if (why) notify(`✕ ${why}`)
+        if (atts.length) return void atts.forEach((a) => attach(k, a))
+        if (why) return
         const s = await clipText()
         if (s && selectedRow()?.key === k) inputRef.current?.insertText(s)
       }),

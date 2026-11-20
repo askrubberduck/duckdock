@@ -33,7 +33,7 @@ import { fmtDuration, isAgentTool, outputOf, report, summary, type Key } from '.
 import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
-import { type LoadFile, type LoadImage, Thumbs } from './attach.tsx'
+import { type LoadFile, type LoadImage, MsgText } from './attach.tsx'
 import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import {
@@ -901,19 +901,22 @@ function ItemBody({
         )
       return (
         <div className={`msg-user${i.steer ? ' steer' : ''}`}>
-          {k && image && (
-            <Thumbs
+          {k && image ? (
+            <MsgText
               k={k}
+              s={i.e.text}
               images={i.e.images}
               files={i.e.files}
               f={image}
               file={file}
+              text={(x) => <TicketText s={x} />}
             />
-          )}
-          {(i.e.text || (!i.e.images?.length && !i.e.files?.length)) && (
-            <div className="bubble">
-              <TicketText s={i.e.text} />
-            </div>
+          ) : (
+            (i.e.text || (!i.e.images?.length && !i.e.files?.length)) && (
+              <div className="bubble">
+                <TicketText s={i.e.text} />
+              </div>
+            )
           )}
           <div className="who reveal">
             {i.steer && <span>{t('chat.steer')} ·</span>}

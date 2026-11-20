@@ -39,6 +39,7 @@ import { linkActs } from './acts/links.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
 import { workspaceActs } from './acts/workspace.ts'
 import { commentBlock, type LineRange } from './changes.tsx'
+import type { TextBox } from './chip-text.tsx'
 import { scriptDone, useDock, useScripts } from './dock.tsx'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
 import { useChat } from './hooks/use-chat.ts'
@@ -235,7 +236,7 @@ function App({ client }: { client: Client }) {
   )
   useEffect(() => void document.querySelector('.side .flash')?.scrollIntoView({ block: 'nearest' }), [flash])
   const nextTab = useRef(1)
-  const input = useRef<HTMLTextAreaElement>(null)
+  const input = useRef<TextBox>(null)
 
   const call: Client['call'] = (h, m, p) => client.call(h, m, p)
   const workspace = useWorkspace({ wsSel, projSel })
@@ -255,6 +256,7 @@ function App({ client }: { client: Client }) {
     cur,
   } = workspace
   const chatState = useChat({
+    input,
     client,
     view,
     setView,

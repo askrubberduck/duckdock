@@ -1,14 +1,47 @@
 /** @jsxImportSource react */
 import { t } from '../i18n/index.ts'
-import { AddMenu, Pending, type useAttachments } from './attach.tsx'
+import { Attach, AttChip, type useAttachments } from './attach.tsx'
+import { ChipText, type TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
 import { PlanBadge, type PlanToggle } from './modals.tsx'
 import type { useSlash } from './slash.tsx'
 import { Icon } from './ui/icons.tsx'
+import { MenuButton } from './ui/menu.tsx'
 
-// A composer, a new chat's or a chat's: its text with the command menu and images, then a row: attach, chips (what
-// differs per kind), model, Send (stop: a chat's Stop in its place). onKey runs after the command menu;
-// true takes the key.
+// The composer's + menu: plan mode, where the agent has one (⇧Tab in the composer flips it too).
+function AddMenu({ plan }: { plan: PlanToggle }) {
+  return (
+    <MenuButton
+      className="x"
+      label={t('composer.add')}
+      items={() => [
+        {
+          label: t('chat.planMode'),
+          title: t('chat.planTip'),
+          glyph: (
+            <Icon
+              name="listChecks"
+              size={14}
+            />
+          ),
+          kbd: '⇧Tab',
+          checked: plan.on,
+          disabled: plan.lock && plan.on,
+          act: () => plan.set(!plan.on),
+        },
+      ]}
+    >
+      <Icon
+        name="plus"
+        size={14}
+      />
+    </MenuButton>
+  )
+}
+
+// A composer, a new chat's or a chat's: its text with the command menu and its attachments as chips in it, then a
+// row: attach, chips (what differs per kind), model, Send (stop: a chat's Stop in its place). onKey runs after the
+// command menu; true takes the key.
 export function Composer({
   warn,
   strip,
@@ -35,7 +68,7 @@ export function Composer({
   strip?: React.ReactNode
   slash: ReturnType<typeof useSlash>
   att: ReturnType<typeof useAttachments>
-  input: React.RefObject<HTMLTextAreaElement | null>
+  input: React.RefObject<TextBox | null>
   text: string
   setText: (v: string) => void
   send: () => void
@@ -44,7 +77,7 @@ export function Composer({
   why?: string
   rows: number
   placeholder: string
-  onKey?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => boolean | void
+  onKey?: (e: React.KeyboardEvent<TextBox>) => boolean | void
   note?: React.ReactNode
   chips: React.ReactNode
   model: React.ReactNode
@@ -56,18 +89,29 @@ export function Composer({
     <div className="composer">
       {warn}
       {strip}
-      <div className={mode ? `box ${mode}` : 'box'}>
+      <div className={`box${mode ? ` ${mode}` : ''}${att.over ? ' drop' : ''}`}>
         {slash.popup}
-        <Pending
-          atts={att.atts}
-          remove={att.remove}
-        />
-        <textarea
-          ref={input}
-          rows={Math.max(rows, Math.min(12, text.split('\n').length))}
+        <ChipText
+          input={input}
           value={text}
+          onChange={setText}
+          tags={att.tags}
+          chip={(s) => {
+            const a = att.byTag(s)
+            return (
+              a && (
+                <AttChip
+                  name={a.name}
+                  mime={a.mime}
+                  bytes={a.bytes}
+                  url={a.url}
+                  data={a.data}
+                />
+              )
+            )
+          }}
+          rows={rows}
           placeholder={placeholder}
-          onChange={(e) => setText(e.target.value)}
           onPaste={att.onPaste}
           onSelect={slash.onSelect}
           onKeyDown={(e) => {
@@ -77,10 +121,8 @@ export function Composer({
         />
         {note}
         <div className="box-row chips">
-          <AddMenu
-            add={att.add}
-            plan={plan}
-          />
+          <Attach add={att.add} />
+          {plan && <AddMenu plan={plan} />}
           {plan && <PlanBadge {...plan} />}
           {chips}
           <span className="grow" />
@@ -100,6 +142,7 @@ export function Composer({
             </button>
           )}
         </div>
+        {att.over && <div className="drop-zone">{t('attach.drop')}</div>}
       </div>
       {why && (
         <div

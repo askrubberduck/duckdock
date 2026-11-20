@@ -26,7 +26,7 @@ const SELECTORS = [
   '.diff-head',
   '.diff-body',
   '.composer',
-  '.composer textarea',
+  '.composer .chip-text',
   '.composer button.primary',
   '.settings-main',
   '#sec-push',
@@ -85,7 +85,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
   const composer = html(
     createElement(Composer, {
       slash: { popup: null, onKey: () => false } as never,
-      att: { atts: [], add() {}, remove() {}, onPaste() {} } as never,
+      att: { atts: [], tags: [], add() {}, onPaste() {}, byTag() {}, over: false } as never,
       input: { current: null },
       text: 'fix the flaky test',
       setText() {},
@@ -141,7 +141,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
     for (const x of b(k, sel)) expect([k, sel, x.x >= 0 && x.x + x.w <= 390]).toEqual([k, sel, true])
   }
   // the composer: its text nearly full width, Send on the phone; the keyboard up, both above it
-  const [ta, send] = [b('composer', '.composer textarea')[0]!, b('composer', '.composer button.primary')[0]!]
+  const [ta, send] = [b('composer', '.composer .chip-text')[0]!, b('composer', '.composer button.primary')[0]!]
   expect(ta.w).toBeGreaterThan(300)
   expect(send.x + send.w).toBeLessThanOrEqual(390)
   expect(b('composerKb', '.composer button.primary')[0]!).toSatisfy((x) => x.y + x.h <= 380)

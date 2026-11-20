@@ -1,6 +1,3 @@
-/** @jsxImportSource react */
-// App's window keys: the keymap's commands, ⌘1…9 (workspaces, a chats-layout project's chats), the loadout's slots,
-// Esc, ⌥↑/↓ and the approval keys.
 import { useEffect, type RefObject, type Dispatch, type SetStateAction } from 'react'
 
 import { rows, state } from '../../client/store.ts'
@@ -9,6 +6,10 @@ import type { Project, Session, Workspace } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import type { Ev } from '../chat-turns.ts'
+/** @jsxImportSource react */
+// App's window keys: the keymap's commands, ⌘1…9 (workspaces, a chats-layout project's chats), the loadout's slots,
+// Esc, ⌥↑/↓ and the approval keys.
+import type { TextBox } from '../chip-text.tsx'
 import type { Cmd } from '../items/palette.tsx'
 import { approvalKey, imeKey, isMod, keyOf, MAC } from '../keys.ts'
 import { boardDialogEsc, run, type Overlay, type Row, type Client } from '../modals.tsx'
@@ -17,7 +18,7 @@ export type KeysModel = {
   view: string
   overlay: Overlay | null
   compose: boolean
-  input: RefObject<HTMLTextAreaElement | null>
+  input: RefObject<TextBox | null>
   cur: Row | undefined
   composing: boolean
   text: string

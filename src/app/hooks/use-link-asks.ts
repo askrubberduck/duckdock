@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 
+import type { TextBox } from '../chip-text.tsx'
 import { links } from '../markdown.tsx'
 import { sysOpen } from '../menus/overlays.tsx'
 import { type Client, type Overlay, run, linkVia } from '../modals.tsx'
@@ -19,7 +20,7 @@ export function useLinkAsks({
   client: Client
   view: string
   overlay: Overlay | null
-  input: RefObject<HTMLTextAreaElement | null>
+  input: RefObject<TextBox | null>
   composing: boolean
   wsRow: WsRow | undefined
 }) {

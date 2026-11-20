@@ -84,6 +84,9 @@ export type ToServe =
   | { id: number; op: 'pty.open'; host: string; argv: string[]; cols: number; rows: number; relay?: boolean } // result {pty}
   // relay: an agent login whose URLs are asked about (openAsk; client/hostlogin.ts), a remote one going through the
   // host; argv is the bare login command.
+  // The files copied on this machine (a Finder copy), else its clipboard picture: a webview's paste carries no Finder
+  // file. Result {atts, why} (client/clip-files.ts). Never REMOTE_OPS: a device reads no clipboard of the Mac.
+  | { id: number; op: 'clip.files' }
   // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
   // custom: template split on whitespace into argv (no shell); {dir}, {file} (dir/file, else dir) and
   // {host} are substituted inside each word.

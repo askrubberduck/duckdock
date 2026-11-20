@@ -18,6 +18,7 @@ import {
 } from '../../protocol.ts'
 import { sendable } from '../attach.tsx'
 import type { ForkAt } from '../chat.tsx'
+import type { TextBox } from '../chip-text.tsx'
 import type { ChatState } from '../hooks/use-chat.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import { imeKey } from '../keys.ts'
@@ -194,7 +195,7 @@ export function chatActs(deps: ChatDeps) {
             )
   // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
   // text the draft.
-  function histKey(e: React.KeyboardEvent<HTMLTextAreaElement>) {
+  function histKey(e: React.KeyboardEvent<TextBox>) {
     if (
       !deps.cur
       || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')

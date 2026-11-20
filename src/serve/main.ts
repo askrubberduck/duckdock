@@ -5,6 +5,7 @@ import type { ServerWebSocket, Subprocess } from 'bun'
 
 import { loadout } from '../client-schema.ts'
 import { archiveRunner } from '../client/archive-run.ts'
+import { clipAtts } from '../client/clip-files.ts'
 import { terminalArgv } from '../client/conn.ts'
 import { check, deploy, setSshHost, sshHost, sshHosts, sshKeys } from '../client/deploy.ts'
 import {
@@ -395,6 +396,8 @@ export async function main() {
         })
         return { pty: id }
       }
+      case 'clip.files':
+        return clipAtts()
       case 'editor.open':
         known(client, m.host)
         return openEditor(m.host, m.dir, m.file, m.editor, m.template)
