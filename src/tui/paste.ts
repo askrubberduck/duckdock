@@ -2,6 +2,7 @@ import { type PasteEvent, stripAnsiSequences, decodePasteBytes } from '@opentui/
 
 import { clipAtts } from '../client/clip-files.ts'
 import { notify, selectedRow } from '../client/store.ts'
+import { t } from '../i18n/index.ts'
 import { clipText } from './clip.ts'
 import { type Board } from './hooks/use-board.ts'
 import { type Composer } from './hooks/use-composer.ts'
@@ -28,6 +29,8 @@ export function pasteActs(m: PasteActsModel) {
       return void run(
         clipText().then((s) => s && qRef.current === q && q.other && !q.done && setQ({ typed: q.typed + s })),
       )
+    // over ssh the clipboard read is the host's, not the human's machine
+    if (process.env.SSH_CONNECTION) return void notify(t('attach.ssh'))
     void run(
       clipAtts().then(async ({ atts, why }) => {
         if (why) notify(`✕ ${why}`)
@@ -44,11 +47,33 @@ export function pasteActs(m: PasteActsModel) {
     // A paste on the approval prompt is not an answer, nor a draft: dropped, and the prompt waits again.
     if (prompt.current.id && !popRef.current) return ((prompt.current.at = Date.now()), true)
     if (qRef.current.id && !popRef.current) return qRef.current.other ? false : ((qRef.current.at = Date.now()), true) // "Other…": its field's
-    if (focusRef.current === 'composer' && !popRef.current && attachPath(stripAnsiSequences(decodePasteBytes(e.bytes))))
+    const text = stripAnsiSequences(decodePasteBytes(e.bytes))
+    const free = !popRef.current && !filter?.typing // the composer's, focused or not
+    if (free && attachPath(text)) return true // dragged files' paths, the composer focused or no input
+    if (boardPaste(text)) return true
+    // a terminal pastes a Finder copy as its names, or nothing for a picture: the clipboard's files go instead
+    if (
+      free
+      && focusRef.current === 'composer'
+      && !text.includes('\n')
+      && text.length < 4096
+      && !process.env.SSH_CONNECTION
+    ) {
+      const k = cur?.key
+      void run(
+        clipAtts().then(({ atts, why }) => {
+          const names = text.split('\r').filter(Boolean)
+          if (k && atts.length && (!text.trim() || atts.length === names.length)) {
+            if (why) notify(`✕ ${why}`)
+            return atts.forEach((a) => attach(k, a))
+          }
+          if (text && selectedRow()?.key === k) inputRef.current?.insertText(text)
+        }),
+      )
       return true
-    if (boardPaste(stripAnsiSequences(decodePasteBytes(e.bytes)))) return true
+    }
     if (popRef.current || filter?.typing || focusRef.current === 'composer') return false
-    compose(stripAnsiSequences(decodePasteBytes(e.bytes)))
+    compose(text)
     return true
   }
   return { pasteClip, onPaste }

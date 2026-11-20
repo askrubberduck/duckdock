@@ -248,7 +248,7 @@ export function useComposer(m: ComposerModel) {
     // Refused: the text and its images come back, unless the chat got a new draft meanwhile.
     void run(
       uploaded(call, cur.host.name, {
-        images: imgs.flatMap((x) => (x.mime ? [{ mime: x.mime, data: x.data }] : [])),
+        images: imgs.flatMap((x) => (x.mime ? [{ mime: x.mime, data: x.data, ...(x.name && { name: x.name }) }] : [])),
         files: imgs.flatMap((x) => (x.mime ? [] : [{ name: x.name, data: x.data }])),
       })
         .then((up) => call(cur.host.name, 'session.send', { session: cur.session.id, text: value, ...up }))

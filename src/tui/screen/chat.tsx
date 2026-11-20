@@ -530,8 +530,8 @@ export function composerView(m: ComposerViewModel) {
               {pics
                 .map((x) =>
                   x.mime
-                    ? t('attach.chip', { tag: tag(x), ext: imgExt(x.mime), size: kb(x.bytes) })
-                    : t('attach.fileChip', { tag: tag(x), size: kb(x.bytes) }),
+                    ? t('attach.chip', { tag: tag(x), name: x.name ?? imgExt(x.mime), size: kb(x.bytes) })
+                    : t('attach.fileChip', { tag: tag(x), name: x.name, size: kb(x.bytes) }),
                 )
                 .join('  ')}
               <span fg={C.dim}>
