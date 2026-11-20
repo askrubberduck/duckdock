@@ -57,6 +57,7 @@ export function useHostInfo(m: HostInfoModel) {
     missing?: Record<string, string[]>
     fromHub?: HostSettings['mcp']
     members?: NonNullable<Info['hub']>
+    since?: number // the hub's hubSince
   } | null>(null)
   const [mcpOpen, setMcpOpen] = useState(false)
   const [hubArm, setHubArm] = useState(false)
@@ -77,7 +78,7 @@ export function useHostInfo(m: HostInfoModel) {
     const load = () => (
       state.hosts.find((h) => h.name === sysHost)?.hub?.length
         && void call(sysHost, 'host.info', {}).then(
-          (i) => on && put({ members: i.hub ?? [] }),
+          (i) => on && put({ members: i.hub ?? [], since: i.hubSince }),
           () => {},
         ),
       call(sysHost, 'host.system', {}).then(

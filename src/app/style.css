@@ -3183,7 +3183,8 @@ fieldset.host-page {
 .agent-hosts tr.off td {
   color: var(--fg-muted);
 }
-.agent-hosts .row-actions {
+.agent-hosts .row-actions,
+.archive-hosts .row-actions {
   justify-content: flex-end;
 }
 .mini-meter {

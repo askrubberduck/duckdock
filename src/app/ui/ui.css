@@ -521,6 +521,16 @@ button.x.trust:hover:not(:disabled) {
   background-color: var(--hover);
 }
 
+/* text for screen readers only: an icon column's header */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .table {
   border-collapse: separate;
   border-spacing: 0;

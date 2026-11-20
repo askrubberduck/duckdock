@@ -1,6 +1,7 @@
 import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
 import { membersOf } from '../../client/hub.ts'
 import { type Installable } from '../../client/install.ts'
+import { fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { dockHub, hubOf, notify, state } from '../../client/store.ts'
 import { systemRows } from '../../client/system.ts'
@@ -62,7 +63,8 @@ function hubItems(
   if (me?.hub?.length) {
     const ms = (mcp?.host === host && mcp.members) || me.hub.map((name) => ({ name, connected: false }))
     const mark = (m: { connected: boolean; error?: string }) => (m.connected ? '●' : m.error ? '✕' : '○')
-    const left = t('tui.hub.this', { members: ms.map((m) => `${m.name} ${mark(m)}`).join(' ') })
+    const since = mcp?.host === host && mcp.since ? ` · ${t('tui.hub.since', { at: fmtTime(mcp.since) })}` : ''
+    const left = t('tui.hub.this', { members: ms.map((m) => `${m.name} ${mark(m)}`).join(' ') }) + since
     return [two(left, `⏎ ${t('tui.hub.stop')}`, `${left} · ${t('tui.hub.stop')}?`, () => run(setHub(null)))]
   }
   const hub = hubOf(host)
@@ -104,6 +106,17 @@ function mcpItems(
     },
     ...(mcpOpen
       ? [
+          // A member's own servers under "This host's", or how to add one (the hub's follow).
+          ...(hub
+            ? [
+                {
+                  left: `  ${own.length ? t('mcp.own') : t('mcp.noneHub', { host })}`,
+                  right: '',
+                  fg: C.dim,
+                  keep: true,
+                },
+              ]
+            : []),
           ...Object.entries(mcp.own ?? {}).map(line),
           ...app.map(line),
           ...Object.entries(hub ? (mcp.fromHub ?? {}) : {}).map(line),

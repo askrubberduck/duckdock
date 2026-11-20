@@ -310,6 +310,7 @@ export function Settings({
       setLeaving(null)
     })
   }
+  const hostMcp = (to: string) => (setDock(false), go({ k: 'mcp' }, to)) // that host's own MCP page, not All hosts
   const leave = () => {
     const f = leaving
     setLeaving(null)
@@ -728,6 +729,8 @@ export function Settings({
               <HubPage
                 api={client.hub}
                 call={(...x) => client.call(...x)}
+                toTrackers={() => ((sec.current = 'trackerAgents'), go({ k: 'account' }))}
+                toMcp={hostMcp}
               />
             )}
             {page.k === 'archive' && file && (
@@ -829,6 +832,7 @@ export function Settings({
                       h={h!}
                       app={appLayer}
                       dock={layer}
+                      toMcp={hostMcp}
                     />
                   )}
                   {page.k === 'git' && (
