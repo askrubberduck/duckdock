@@ -304,9 +304,9 @@ test('allowlist: hostd methods and serve ops off it are refused, rights never ra
   expect(
     (await call('workspace.create', { project: 'p1', mode: 'worktree', from: 'a3f9' })).error ?? '',
   ).not.toStartWith('refused:')
-  // Move blobs are the Mac's: a device fills no blob slot (the phone's images go by session.image).
-  await refused({ op: 'call', host: 'local', method: 'blob.write', params: { offset: 0, data: '' } })
-  await refused({ op: 'call', host: 'local', method: 'blob.read', params: { token: 'x', offset: 0 } })
+  // A message's attachments go through blobs, from a device too.
+  for (const method of ['blob.write', 'blob.read'])
+    expect((await call(method, { token: 'x', offset: 0, data: '' })).error ?? '').not.toStartWith('refused:')
   expect((await c.rpc({ op: 'call', host: 'local', method: `x${'y'.repeat(5000)}`, params: {} })).error).toStartWith(
     'refused:',
   )

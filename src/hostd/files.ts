@@ -4,29 +4,13 @@ import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-import { type FileInput, type FileRef, fileNameOk, MAX_FILE_BYTES, MAX_FILES, MAX_SEND_BYTES } from '../protocol.ts'
-import { B64 } from './images.ts'
+import { type FileInput, type FileRef, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
+import { bytesOf, type TakeBlob } from './images.ts'
 
 export const ATTACHMENTS = '.duckdock/attachments'
-const mb = (n: number) => `${n >> 20} MB`
-
-// Decoded and checked, before anything is stored; throws naming the first bad one (1-based). imageBytes: the
-// message's images, counted against MAX_SEND_BYTES with the files.
-export function checkFiles(v: FileInput[] | undefined, imageBytes = 0): { name: string; buf: Buffer }[] {
-  if (v === undefined) return []
-  if (v.length > MAX_FILES) throw new Error(`at most ${MAX_FILES} files per message, got ${v.length}`)
-  let total = imageBytes
-  return v.map((x, i) => {
-    const n = i + 1
-    if (x.data.length % 4 || !B64.test(x.data)) throw new Error(`file ${n}: data must be base64`)
-    if ((x.data.length / 4) * 3 > MAX_FILE_BYTES + 2) throw new Error(`file ${n} is over ${mb(MAX_FILE_BYTES)}`)
-    const buf = Buffer.from(x.data, 'base64')
-    if (buf.length > MAX_FILE_BYTES) throw new Error(`file ${n} is over ${mb(MAX_FILE_BYTES)}`)
-    if ((total += buf.length) > MAX_SEND_BYTES)
-      throw new Error(`a message's images and files are over ${mb(MAX_SEND_BYTES)}`)
-    return { name: x.name, buf }
-  })
-}
+// Decoded and checked, before anything is stored; throws naming the first bad one (1-based).
+export const checkFiles = (v: FileInput[] | undefined, take: TakeBlob): { name: string; buf: Buffer }[] =>
+  (v ?? []).map((x, i) => ({ name: x.name, buf: bytesOf(x, `file ${i + 1}`, MAX_FILE_BYTES, take) }))
 
 // The canonical copy is hostd's own (<home>/files/<session>/<id>): session.file reads only that, so whatever the
 // agent does to the worktree copy (edits it, puts a symlink there) never comes back through a download or a retry.
@@ -62,12 +46,12 @@ export function createFiles(home: string) {
       return { refs, paths }
     },
     // id is checked here: only a <sha8>-<name> file directly under the session's own directory is ever read.
-    read(session: string, id: string): { name: string; data: string } {
+    read(session: string, id: string): { name: string; buf: Buffer } {
       const m = /^[0-9a-f]{8}-([\s\S]+)$/.exec(id)
       if (!m || !fileNameOk(m[1]!)) throw new Error('bad file id')
       const path = join(own(session), id)
       if (!existsSync(path)) throw new Error(`no file ${id} in session ${session}`)
-      return { name: m[1]!, data: readFileSync(path).toString('base64') }
+      return { name: m[1]!, buf: readFileSync(path) }
     },
     // The worktree copy goes only when it is a real directory (no link followed out of the worktree).
     drop(dir: string, session: string) {

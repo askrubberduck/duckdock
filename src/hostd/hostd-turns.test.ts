@@ -6,7 +6,7 @@ import { fake } from '../adapters/fake.ts'
 import { type Call, moveWorkspace } from '../client/move.ts'
 import { chatMark } from '../client/store.ts'
 import type { AdapterEvent, AdapterFactory, AdapterStart, Session, SessionEvent, Workspace } from '../protocol.ts'
-import { createBlobs } from './blob.ts'
+import { createBlobs, MAX_LIVE } from './blob.ts'
 import { git } from './git.ts'
 import {
   cleanup,
@@ -567,8 +567,8 @@ test("an agent's child left running by a dead hostd is killed by the next start"
 test('blobs a dead move left behind expire after an hour, on the next create', async () => {
   const tmp = await temp()
   const b = createBlobs(tmp)
-  const tokens = Array.from({ length: 16 }, () => b.create())
-  expect(() => b.create()).toThrow(/16 blobs pending/)
+  const tokens = Array.from({ length: MAX_LIVE }, () => b.create())
+  expect(() => b.create()).toThrow(new RegExp(`${MAX_LIVE} blobs pending`))
   const old = new Date(Date.now() - 2 * 3600_000)
   for (const t of tokens.slice(0, 2)) utimesSync(b.path(t), old, old)
   b.create()

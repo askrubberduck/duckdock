@@ -6,10 +6,10 @@ import { basename, isAbsolute } from 'node:path'
 import { sniff } from '../hostd/images.ts'
 import { runFile } from '../hostd/proc.ts'
 import { t } from '../i18n/index.ts'
-import { cleanFileName, type ImageInput, MAX_FILE_BYTES, MAX_IMAGE_BYTES } from '../protocol.ts'
+import { cleanFileName, type ImageMime, MAX_FILE_BYTES, MAX_IMAGE_BYTES } from '../protocol.ts'
 import { urlArgv } from '../serve/main.ts'
 
-export type TuiImage = ImageInput & { bytes: number }
+export type TuiImage = { mime: ImageMime; data: string; bytes: number }
 // An attachment: an image the agents take, else a file (name, base64 data) hostd writes into the worktree.
 export type TuiAtt = TuiImage | { mime?: undefined; name: string; data: string; bytes: number }
 

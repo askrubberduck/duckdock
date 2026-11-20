@@ -636,5 +636,21 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       throw new Error(`restore ${p.stamp}: its state.db is not written`)
     },
   } satisfies Partial<Handlers>
-  return { api }
+  // A message's attachment, as hostd's blobs.take and blobs.hold.
+  const blobTake = (token: string, max: number) => {
+    try {
+      const buf = readFileSync(blob(token))
+      return buf.length > max ? null : buf
+    } catch {
+      throw new Error('no such blob')
+    } finally {
+      rmSync(blob(token), { force: true })
+    }
+  }
+  const blobHold = (buf: Buffer) => {
+    const token = rid()
+    writeFileSync(blob(token), buf)
+    return token
+  }
+  return { api, blobTake, blobHold }
 }

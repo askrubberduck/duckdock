@@ -156,7 +156,7 @@ export const ref = (id: string, turn: number, at: 'start' | 'end') => `${id}-${t
 
 // The live chats (lives): their adapters and events, turns, asks, background tasks, shell runs and titles.
 export function createTurns(cx: Deps, mods: () => Ctx) {
-  const { db, home, factory, event, settings, scripts, usage, mcp, must, redact, broadcast } = cx
+  const { db, home, factory, event, settings, scripts, usage, mcp, must, redact, broadcast, blobs } = cx
   const lives = new Map<SessionId, Live>()
   const images = createImages(home)
   const attachments = createFiles(home)
@@ -1144,11 +1144,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await check(p.agent, w.projectId, model, effort, fast, options)
       mods().liveWs(p.workspace) // still there after a check that listed the agent's models
       if (p.from) planWaits(p.from) // the source too
-      const pics = checkImages(p.images)
-      const docs = checkFiles(
-        p.files,
-        pics.reduce((n, x) => n + x.buf.length, 0),
-      )
+      const pics = checkImages(p.images, blobs.take)
+      const docs = checkFiles(p.files, blobs.take)
       if ((pics.length || docs.length) && p.prompt?.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId()
@@ -1272,11 +1269,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       notReleased(s)
       if (p.text.length > MAX_SEND)
         throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
-      const pics = checkImages(p.images)
-      const docs = checkFiles(
-        p.files,
-        pics.reduce((n, x) => n + x.buf.length, 0),
-      )
+      const pics = checkImages(p.images, blobs.take)
+      const docs = checkFiles(p.files, blobs.take)
       // A slash command is sent alone: context in its text would become its arguments (a template may run them).
       const cmd = p.text.startsWith('/')
       if (cmd && (pics.length || docs.length)) throw new Error('a slash command takes no images or files')
@@ -1600,7 +1594,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
 
     image: (p: Params<'session.image'>) => images.read(must(p.session).id, p.id),
-    file: (p: Params<'session.file'>) => attachments.read(must(p.session).id, p.id),
+    file(p: Params<'session.file'>) {
+      const f = attachments.read(must(p.session).id, p.id)
+      return { name: f.name, token: blobs.hold(f.buf) }
+    },
 
     // Its snippets again with today's secrets, as events.
     search(p: Params<'session.search'>) {

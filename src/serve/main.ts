@@ -580,7 +580,7 @@ export async function main() {
         : new Response('forbidden', { status: 403 })
     },
     websocket: {
-      maxPayloadLength: 32 << 20, // session.send with MAX_IMAGES images of MAX_IMAGE_BYTES: ~27 MB of base64 (Bun's default is 16 MB)
+      maxPayloadLength: 32 << 20, // a session.send with inline images (the clients' go through blobs, a chunk a frame)
       open: take,
       close: release,
       message: (ws, raw) => onFrame(ws, raw),

@@ -12,10 +12,7 @@ import {
   type ImageMime,
   type ImageRef,
   MAX_FILE_BYTES,
-  MAX_FILES,
   MAX_IMAGE_BYTES,
-  MAX_IMAGES,
-  MAX_SEND_BYTES,
 } from '../protocol.ts'
 import type { PlanToggle } from './modals.tsx'
 import { Icon } from './ui/icons.tsx'
@@ -29,38 +26,29 @@ export type Att = { name: string; bytes: number; data: string } & (
 )
 // What session.send and session.create take of them.
 export const sendable = (atts: Att[]) => ({
-  images: atts.flatMap((a) => (a.mime ? [{ mime: a.mime, data: a.data }] : [])),
+  images: atts.flatMap((a) => (a.mime ? [{ mime: a.mime, data: a.data, name: a.name }] : [])),
   files: atts.flatMap((a) => (a.mime ? [] : [{ name: a.name, data: a.data }])),
 })
-const room = (xs: Att[], a: { mime?: string }) =>
-  xs.filter((x) => !x.mime === !a.mime).length < (a.mime ? MAX_IMAGES : MAX_FILES)
-const sum = (xs: Att[]) => xs.reduce((n, x) => n + x.bytes, 0)
 // Pending attachments by chat key: an attachment only ever goes with the chat it was added in.
 type AttsByChat = ReadonlyMap<string, Att[]>
 export const attsPut = (m: AttsByChat, k: string, xs: Att[]): AttsByChat =>
-  new Map(m).set(
-    k,
-    xs.reduce((out, a) => (room(out, a) && sum(out) + a.bytes <= MAX_SEND_BYTES ? [...out, a] : out), m.get(k) ?? []),
-  )
+  new Map(m).set(k, [...(m.get(k) ?? []), ...xs])
 export const attsDrop = (m: AttsByChat, k: string, i?: number): AttsByChat => {
   const n = new Map(m)
   const xs = (m.get(k) ?? []).filter((_, j) => i !== undefined && j !== i)
   return xs.length ? n.set(k, xs) : (n.delete(k), n)
 }
 
-// Reads what hostd takes beside have (the chat's pending ones): an image the agents take as an image, anything else
-// as a file; why: what it skipped. files is copied before the first await: the file input's reset (AddMenu) empties
-// WebKit's FileList in place (FileInputType::setValue), which left one image of several.
-export async function readAttachments(files: Iterable<File>, have: Att[] = []) {
+// Reads what hostd takes: an image the agents take as an image, anything else as a file; why: what it skipped.
+// files is copied before the first await: the file input's reset (AddMenu) empties WebKit's FileList in place
+// (FileInputType::setValue), which left one image of several.
+export async function readAttachments(files: Iterable<File>) {
   const list = [...files],
     out: Att[] = []
   let why = ''
   for (const f of list) {
     const pic = IMAGE_MIMES.includes(f.type as ImageMime) && f.size <= MAX_IMAGE_BYTES
     if (f.size > MAX_FILE_BYTES) why = t('attach.big', { name: f.name, mb: MAX_FILE_BYTES >> 20 })
-    else if (!room([...have, ...out], pic ? { mime: f.type } : {}))
-      why = pic ? t('attach.many', { n: MAX_IMAGES }) : t('attach.manyFiles', { n: MAX_FILES })
-    else if (sum(have) + sum(out) + f.size > MAX_SEND_BYTES) why = t('attach.total', { mb: MAX_SEND_BYTES >> 20 })
     else {
       // a folder dropped with the files does not read: said, the rest still come
       const data = await f.arrayBuffer().then(
@@ -71,7 +59,13 @@ export async function readAttachments(files: Iterable<File>, have: Att[] = []) {
       else
         out.push(
           pic
-            ? { mime: f.type as ImageMime, data, name: f.name, bytes: f.size, url: `data:${f.type};base64,${data}` }
+            ? {
+                mime: f.type as ImageMime,
+                data,
+                name: cleanFileName(f.name),
+                bytes: f.size,
+                url: `data:${f.type};base64,${data}`,
+              }
             : { data, name: cleanFileName(f.name), bytes: f.size },
         )
     }
@@ -84,12 +78,10 @@ export async function readAttachments(files: Iterable<File>, have: Att[] = []) {
 export function useAttachments(k: string | undefined) {
   const [all, setAll] = useState<AttsByChat>(new Map())
   const atts = (k && all.get(k)) || []
-  const ref = useRef(all)
-  ref.current = all
   async function add(files: Iterable<File>) {
     if (!k) return
     const to = k // the chat it was added in, even if another is open once the files are read
-    const { out, why } = await readAttachments(files, ref.current.get(to))
+    const { out, why } = await readAttachments(files)
     if (why) notify(why)
     if (out.length) setAll((m) => attsPut(m, to, out))
   }
@@ -382,15 +374,15 @@ function Thumb({ k, x, f }: { k: string; x: ImageRef; f: LoadImage }) {
   )
 }
 
-export type LoadFile = (id: string) => Promise<{ name: string; data: string }>
+export type LoadFile = (id: string) => Promise<Uint8Array[]>
 // Saves a sent file through the browser's download.
 const save = (f: LoadFile, x: FileRef) =>
   void f(x.id).then(
-    (r) => {
-      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(r.data), (c) => c.charCodeAt(0))]))
+    (parts) => {
+      const url = URL.createObjectURL(new Blob(parts as BlobPart[]))
       const a = document.createElement('a')
       a.href = url
-      a.download = r.name
+      a.download = x.name
       a.click()
       setTimeout(() => URL.revokeObjectURL(url), 60_000)
     },

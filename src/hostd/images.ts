@@ -10,7 +10,6 @@ import {
   type ImageMime,
   type ImageRef,
   MAX_IMAGE_BYTES,
-  MAX_IMAGES,
 } from '../protocol.ts'
 
 const EXT: Record<ImageMime, string> = {
@@ -30,19 +29,34 @@ const MAGIC: Record<ImageMime, (b: Buffer) => boolean> = {
 export const sniff = (b: Buffer) => IMAGE_MIMES.find((m) => MAGIC[m](b))
 export const B64 = /^[A-Za-z0-9+/]*={0,2}$/
 
+// A blob's bytes, once (the blob is removed); null: over max, not read.
+export type TakeBlob = (token: string, max: number) => Buffer | null
+// An attachment's bytes, inline or from its blob; throws naming it (what: "image 2") when not base64 or over max.
+export function bytesOf(x: { data?: string; token?: string }, what: string, max: number, take: TakeBlob): Buffer {
+  const over = () => new Error(`${what} is over ${max >> 20} MB`)
+  if (x.token !== undefined) {
+    const buf = take(x.token, max)
+    if (!buf) throw over()
+    return buf
+  }
+  const d = x.data ?? ''
+  if (d.length % 4 || !B64.test(d)) throw new Error(`${what}: data must be base64`)
+  if ((d.length / 4) * 3 > max + 2) throw over()
+  const buf = Buffer.from(d, 'base64')
+  if (buf.length > max) throw over()
+  return buf
+}
+
 // Decoded and checked, before anything is stored; throws naming the first bad one (1-based).
-export function checkImages(v: ImageInput[] | undefined): { mime: ImageMime; buf: Buffer }[] {
-  if (v === undefined) return []
-  if (v.length > MAX_IMAGES) throw new Error(`at most ${MAX_IMAGES} images per message, got ${v.length}`)
-  return v.map((x, i) => {
-    const n = i + 1
-    if (x.data.length % 4 || !B64.test(x.data)) throw new Error(`image ${n}: data must be base64`)
-    if ((x.data.length / 4) * 3 > MAX_IMAGE_BYTES + 2) throw new Error(`image ${n} is over ${MAX_IMAGE_BYTES >> 20} MB`)
-    const buf = Buffer.from(x.data, 'base64')
-    if (!buf.length || buf.length > MAX_IMAGE_BYTES)
-      throw new Error(`image ${n} is empty or over ${MAX_IMAGE_BYTES >> 20} MB`)
-    if (!MAGIC[x.mime](buf)) throw new Error(`image ${n} is not a ${x.mime}`)
-    return { mime: x.mime, buf }
+export function checkImages(
+  v: ImageInput[] | undefined,
+  take: TakeBlob,
+): { mime: ImageMime; buf: Buffer; name?: string }[] {
+  return (v ?? []).map((x, i) => {
+    const buf = bytesOf(x, `image ${i + 1}`, MAX_IMAGE_BYTES, take)
+    if (!buf.length) throw new Error(`image ${i + 1} is empty`)
+    if (!MAGIC[x.mime](buf)) throw new Error(`image ${i + 1} is not a ${x.mime}`)
+    return { mime: x.mime, buf, ...(x.name && { name: x.name }) }
   })
 }
 
@@ -50,17 +64,23 @@ export function createImages(home: string) {
   const dirOf = (session: string) => join(home, 'images', session)
   return {
     // Writes each (same bytes: same file); refs for the user event, images for the adapter.
-    store(session: string, xs: { mime: ImageMime; buf: Buffer }[]): { refs: ImageRef[]; images: AdapterImage[] } {
+    store(
+      session: string,
+      xs: { mime: ImageMime; buf: Buffer; name?: string }[],
+    ): {
+      refs: ImageRef[]
+      images: AdapterImage[]
+    } {
       if (!xs.length) return { refs: [], images: [] }
       const dir = dirOf(session)
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       const refs: ImageRef[] = [],
         images: AdapterImage[] = []
-      for (const { mime, buf } of xs) {
+      for (const { mime, buf, name } of xs) {
         const id = createHash('sha256').update(buf).digest('hex')
         const path = join(dir, `${id}.${EXT[mime]}`)
         if (!existsSync(path)) writeFileSync(path, buf, { mode: 0o600 })
-        refs.push({ id, mime, bytes: buf.length })
+        refs.push({ id, mime, bytes: buf.length, ...(name && { name }) })
         images.push({ mime, data: buf.toString('base64'), path })
       }
       return { refs, images }

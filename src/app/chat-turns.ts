@@ -1,3 +1,4 @@
+import { uploaded } from '../client/attach.ts'
 import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from '../client/board.ts'
 // The transcript's model: a session's events as turns, a tool's call, result and approval as one item, steps
 // collapsed into groups, and a turn's duration.
@@ -383,18 +384,22 @@ export function retryOf(events: SessionEvent[]): Ev<'user'> | undefined {
     else if (e.type === 'user') return failed && !e.relay && !e.origin ? e : undefined
   }
 }
-// Retry: the failed message sent again, its images and files too. Its rid is the failed message's own, so a second
+// Retry: the failed message sent again, its images and files too (a file's blob from session.file as it is). Its rid is the failed message's own, so a second
 // Retry of that failure (a double press, an answer lost) sends it once.
 export async function retrySend(call: Client['call'], host: string, m: Ev<'user'>) {
   const [images, files] = await Promise.all([
-    Promise.all((m.images ?? []).map((x) => call(host, 'session.image', { session: m.session, id: x.id }))),
+    Promise.all(
+      (m.images ?? []).map((x) =>
+        call(host, 'session.image', { session: m.session, id: x.id }).then((r) => ({ ...r, name: x.name })),
+      ),
+    ),
     Promise.all((m.files ?? []).map((x) => call(host, 'session.file', { session: m.session, id: x.id }))),
   ])
   return call(host, 'session.send', {
     rid: `retry:${m.session}:${m.seq}`,
     session: m.session,
     text: m.text,
-    ...(images.length && { images }),
-    ...(files.length && { files }),
+    ...(await uploaded(call, host, { images })),
+    ...(files.length && { files: files.map((f) => ({ name: f.name, token: f.token })) }),
   })
 }
