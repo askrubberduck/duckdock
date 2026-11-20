@@ -88,6 +88,7 @@ interface Live {
   ctxSince?: number // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean // a quiet start failed: the command list does not retry until a send starts the agent
   tasks?: Map<string, { task: BgTask; out?: string }> // Session.tasks, with the output file the agent named
+  suggestion?: string // Session.suggestion: the agent's guess at the next message, till the next turn starts
   bgLive?: number // background tasks the agent process says it runs (AdapterEvent background), task events or not
   shells?: Map<string, () => void> // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[] // ended since the last send, for its text
@@ -175,6 +176,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...s,
       ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }),
       ...(bg && { bg }),
+      ...(l?.suggestion && { suggestion: l.suggestion }),
       ...itemOf(s.id),
       ...(approval && { approval: settings.redactStored(approval, l?.secrets) }),
       ...(question && { question: settings.redactStored(question, l?.secrets) }),
@@ -479,6 +481,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return broadcast('session', must(id)) // Session.bg
     }
     if (e.type === 'title') return agentTitle(id, l, e.title)
+    if (e.type === 'suggestion') {
+      l.suggestion = redact(e, l.secrets).text
+      return broadcast('session', must(id))
+    }
     if (e.type === 'plan') return setPlan(id, e.on)
     if (e.type === 'exit') {
       append(id, { type: 'error', message: e.message })
@@ -646,6 +652,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   function startTurn(id: SessionId) {
     const l = live(id)
     l.turn = db.turns(id) + 1
+    l.suggestion = undefined // the broadcast of the turn's status carries its clear
     l.startTaken = false
     l.started = Date.now()
     append(id, { type: 'turn_start', turn: l.turn })

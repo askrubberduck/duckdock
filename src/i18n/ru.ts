@@ -219,6 +219,7 @@ export const ru: Record<keyof typeof en, string> = {
   'chat.loadOlder': 'Загрузить ранние сообщения',
   'chat.approvalPlaceholder': 'Esc, затем y / n — ответ на запрос, или введите сообщение',
   'chat.placeholder': 'сообщение (Enter — отправить, Shift+Enter — новая строка)',
+  'chat.suggestion': '{text}  (Tab — взять)',
   'chat.placeholderPhone': 'Сообщение',
   'chat.pick': 'Выберите воркспейс или',
   'chat.steer': 'во время хода',

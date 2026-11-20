@@ -106,6 +106,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (!s.workspace.label && defaultNamed(s.workspace)) s.workspace.label = title
     emit({ type: 'hosts' })
   }
+  const guesses = new Map<string, string>() // session -> the suggestion its running turn ends with
   const push = (host: string, id: string, e: AgentEvent) => {
     const h = hosts.find((x) => x.name === host)
     const s = h?.sessions.find((x) => x.id === id)
@@ -118,6 +119,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (e.type === 'todos') s.todos = e.items
     if (e.type === 'tool_call' && e.name === 'mcp__duckdock__factory_ask' && !s.asking) mods().lineAsk(s, id, e.input)
     if (e.type === 'cleared') delete s.todos
+    // hostd's Session.suggestion: cleared as a turn starts, the agent's guess once it ends ("suggest <text>" sends)
+    if (e.type === 'turn_start') delete s.suggestion
+    if (e.type === 'turn_end' && guesses.has(id)) ((s.suggestion = guesses.get(id)!), guesses.delete(id))
     if (e.type === 'turn_end' && s.context)
       s.context = { ...s.context, used: Math.min(s.context.window, s.context.used + 8_000) }
     derive(s, arr)
@@ -165,6 +169,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       blobs.set(`${s.id}/${ref.id}`, { name, data: buf.toString('base64') })
       return ref
     })
+    if (p.text.startsWith('suggest ')) guesses.set(p.session, p.text.slice(8))
     const steps = turn(host, p.session, p.text, true, refs, docs)
     play(host, p.session, planFrom ? steps.map(([d, e]) => [d, e.type === 'user' ? { ...e, planFrom } : e]) : steps)
   }

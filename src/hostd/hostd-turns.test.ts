@@ -478,6 +478,19 @@ test('the idle stop keeps an agent whose background work makes no task events, a
   }
 })
 
+test("Session.suggestion: the agent's guess after a turn, cleared as the next turn starts", async () => {
+  const c = await client((await start(await temp())).path)
+  const s = await chat(c, await temp(), 'folder')
+  await c.call('session.send', { session: s.id, text: '!suggest run the tests' })
+  await waitStatus(c, s.id, 'idle')
+  const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
+  await until(() => last()?.suggestion === 'run the tests')
+  await c.call('session.send', { session: s.id, text: 'next' })
+  await waitStatus(c, s.id, 'idle')
+  expect(last().suggestion).toBeUndefined()
+  expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.suggestion).toBeUndefined()
+})
+
 test('an agent stopped with background work says why in the chat', async () => {
   const c = await client((await start(await temp())).path)
   const dir = await repo()

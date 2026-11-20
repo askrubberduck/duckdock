@@ -282,6 +282,8 @@ export function mapClaudeMessage(
   } else if (m.type === 'system' && m.subtype === 'background_tasks_changed') {
     // Every kind (Monitor, workflows, teammates too, which make no task events); ambient ones are housekeeping.
     out.push({ type: 'background', live: m.tasks.filter((x) => !x.ambient).length })
+  } else if (m.type === 'prompt_suggestion') {
+    if (m.suggestion.trim()) out.push({ type: 'suggestion', text: m.suggestion.trim() })
   } else if (m.type === 'system' && m.subtype === 'task_notification') {
     if (m.tool_use_id && cost.bg?.delete(m.tool_use_id))
       out.push({ type: 'tool_result', id: m.tool_use_id, output: m.summary, isError: m.status !== 'completed' })
@@ -657,6 +659,7 @@ export function claudeOptions(
         duckdock: { type: 'stdio', command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env },
       },
     }),
+    promptSuggestions: true, // a prompt_suggestion after each turn's result: Session.suggestion
     perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
     systemPrompt: { type: 'preset', preset: 'claude_code', append: opts.instructions },
     // A plan chat starts in its work mode and enters plan before its first message (claude()): plan mode then

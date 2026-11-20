@@ -204,6 +204,22 @@ test("a draft written elsewhere shows in the open composer; typing on is the TUI
   s.close()
 })
 
+// Session.suggestion: the composer shows the agent's guess at the next message while empty; tab takes it.
+test("the agent's suggested next message in the empty composer; tab takes it", async () => {
+  const h = await fresh()
+  await h.keys('C-k')
+  await h.type('Fix the login redirect loop')
+  await h.until('the idle chat in the palette', (s) => /│› .*Fix the login redirect loop/.test(s))
+  await h.keys('Enter')
+  await h.until('the chat', (s) => s.includes('The duck is listening'))
+  await h.keys('Enter')
+  await h.until('its composer', (s) => s.includes('message (enter to send)'))
+  await send(h, 'suggest run the tests')
+  await h.until('the suggestion', (s) => s.includes('› run the tests  (Tab takes it)'))
+  await h.keys('Tab')
+  await h.until('taken as the draft', (s) => s.includes('› run the tests') && !s.includes('Tab takes it'))
+})
+
 // last.test.ts's, on the mock: the chat remembered on quitting is gone (removed with its workspace e441 still there):
 // the usual start, its first chat, and no error said.
 test('the remembered chat removed: the usual start, no error', async () => {
