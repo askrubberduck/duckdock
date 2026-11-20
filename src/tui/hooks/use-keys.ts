@@ -22,6 +22,7 @@ import { type Chat } from './use-chat.ts'
 import { type Composer } from './use-composer.ts'
 import { type Nav } from './use-nav.ts'
 import { type Prompts } from './use-prompts.ts'
+import type { QuoteSel } from './use-quote-sel.ts'
 import { type Running } from './use-running.ts'
 import { type Scripts } from './use-scripts.ts'
 import { type Slash } from './use-slash.ts'
@@ -48,8 +49,10 @@ type KeysModel = Pick<
 >
   & Pick<Prompts, 'asking' | 'promptKey' | 'qRef' | 'questing' | 'questionKey' | 'setQ'>
   & Pick<Paste, 'onPaste' | 'pasteClip'>
-  & Pick<Composer, 'atts' | 'attsRef' | 'compose' | 'drafts' | 'histKey' | 'inputRef' | 'setAtts' | 'setBang'>
-  & Pick<Acts, 'ACT'>
+  & Pick<
+    Composer,
+    'atts' | 'attsRef' | 'compose' | 'drafts' | 'histKey' | 'inputRef' | 'quoteIn' | 'setAtts' | 'setBang'
+  > & { quoteSel: QuoteSel } & Pick<Acts, 'ACT'>
   & Pick<Slash, 'slashKey'>
   & Pick<Chat, 'lane' | 'laneBump' | 'pending' | 'quest'>
   & Pick<NavActs, 'exit' | 'move'>
@@ -93,6 +96,8 @@ export function useKeys(m: KeysModel) {
     quest,
     questing,
     questionKey,
+    quoteIn,
+    quoteSel,
     r,
     runLines,
     selection,
@@ -149,6 +154,13 @@ export function useKeys(m: KeysModel) {
       && laneAnswer({ cur, lane, mainW, now: Date.now() }, { setPop, call, run, focusOn, laneBump })
     )
       return true
+    // A selection in the transcript: ^l adds it to the composer, ^r replies to it; esc lets it go.
+    if (quoteSel.sel && !popRef.current && (id === 'ctrl+l' || id === 'ctrl+r' || id === 'escape')) {
+      if (id !== 'escape') quoteIn(quoteSel.sel, id === 'ctrl+l' ? 'add' : 'reply')
+      quoteSel.drop()
+      m.r.clearSelection()
+      return true
+    }
     const pics = !!cur && !!atts.get(cur.key)?.length
     const r =
       id === 'ctrl+c' || id === 'ctrl+q' || (!popRef.current && !filter?.typing)

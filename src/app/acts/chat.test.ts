@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { expandQuotes, withReply } from '../../client/quotes.ts'
 import { chatActs, type ChatDeps } from './chat.ts'
 
 // A message sent while a plan waits is a comment on it: the plan is denied with the text, never approved, and the
@@ -15,6 +16,7 @@ test('a send while a plan waits denies it with the text; with images it sends no
       text,
       bang: text.startsWith('!'),
       att: { atts },
+      quotes: { out: (x: string) => x, clear() {} },
       sending: { current: false },
       setDraft: () => {},
       call: async (_h: string, m: string, p: unknown) => (calls.push([m, p]), {}),
@@ -29,4 +31,28 @@ test('a send while a plan waits denies it with the text; with images it sends no
   chatActs(deps([], '!ls')).send() // a shell command runs as ever
   await Bun.sleep(0)
   expect(calls).toEqual([['session.shell', { session: 's1', command: 'ls' }]])
+})
+
+// Quotes from the transcript (sel-pop.tsx) go out as markdown: the reply first, each chip in place; sent, they clear.
+test('a send expands its quotes and clears them once hostd took it', async () => {
+  const calls: [string, unknown][] = []
+  let cleared = 0
+  const deps = {
+    cur: { key: 'h/s1', host: { name: 'h', connected: true }, session: { id: 's1' } },
+    wsRow: { host: { name: 'h' } },
+    text: 'see [Quote #1] why?',
+    att: { atts: [], clear() {} },
+    quotes: {
+      replying: 'the reply',
+      out: (x: string) => withReply('the reply', expandQuotes(x, [{ n: 1, text: 'a chip' }])),
+      clear: () => cleared++,
+    },
+    sending: { current: false },
+    setDraft: () => {},
+    call: async (_h: string, m: string, p: unknown) => (calls.push([m, p]), {}),
+  } as unknown as ChatDeps
+  chatActs(deps).send()
+  await Bun.sleep(0)
+  expect(calls).toEqual([['session.send', { session: 's1', text: '> the reply\n\nsee\n> a chip\n\nwhy?' }]])
+  expect(cleared).toBe(1)
 })

@@ -22,6 +22,7 @@ import {
 } from '../client/board.ts'
 import { FROM_LOOK, fmtTime, MARK_LOOK, msgState, prevModels, turnFoot } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
+import { quoteSegs } from '../client/quotes.ts'
 import {
   agentNow,
   agentUses,
@@ -760,9 +761,28 @@ export const Entry = memo(
               backgroundColor={C.userBg}
               flexShrink={0}
             >
-              <text fg={C.bright}>
-                ❯ <TicketText s={e.text} />
-              </text>
+              {/* quotes from the transcript (client/quotes.ts): a dim line each, its first */}
+              <box flexDirection="column">
+                {quoteSegs(e.text).map((x, i) =>
+                  typeof x === 'string' ? (
+                    <text
+                      key={i}
+                      fg={C.bright}
+                    >
+                      {i ? '  ' : '❯ '}
+                      <TicketText s={x} />
+                    </text>
+                  ) : (
+                    <text
+                      key={i}
+                      fg={C.dim}
+                      wrapMode="none"
+                    >
+                      {cut(`${i ? '  ' : '❯ '}⎿  ${x.quote.split('\n').find((l) => l.trim()) ?? x.quote}`, width - 2)}
+                    </text>
+                  ),
+                )}
+              </box>
             </box>
             {e.images?.map((x) => (
               <text

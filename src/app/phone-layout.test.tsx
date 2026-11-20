@@ -157,6 +157,7 @@ async function render() {
       createElement(Composer, {
         slash: { popup, onKey: () => false } as never,
         att: { atts: [], tags: [], add() {}, onPaste() {}, byTag() {}, over: false } as never,
+        quotes: { tags: [], byTag() {} } as never,
         input: { current: null },
         text: popup ? '/' : '',
         setText() {},

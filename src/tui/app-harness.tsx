@@ -142,12 +142,14 @@ export async function appHarness(
     mount = () => setOn(true)
     return on ? <App deps={deps} /> : null
   }
-  // exitOnCtrlC off, as main.tsx: ^c is the app's (clear, then quit on a second).
+  // exitOnCtrlC off, as main.tsx: ^c is the app's (clear, then quit on a second); autoFocus off too: a click or a drag
+  // leaves the focus where the app put it.
   const r = (t = await testRender(<Later />, {
     width: o.width ?? 160,
     height: o.height ?? 40,
     kittyKeyboard: true,
     exitOnCtrlC: false,
+    autoFocus: false,
   }))
   r.renderer.setTerminalTitle = () => {}
   // The app runs on its own timers (the mock's events, OpenTUI's input), not inside act().

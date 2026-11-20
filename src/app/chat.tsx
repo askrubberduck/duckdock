@@ -50,6 +50,7 @@ import {
 import { type Turn, duration, groupTurns, collapse, foldThreads, runningTool, fromOf, tsOf } from './chat-turns.ts'
 import { turnMenu } from './items/turn.tsx'
 import { prefs } from './prefs.ts'
+import { type QuoteActs, SelPop } from './sel-pop.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Stat } from './ui/ui.tsx'
@@ -179,7 +180,9 @@ export function Chat({
   asking,
   answerAsk,
   lane,
+  quote,
 }: {
+  quote?: QuoteActs // a selection in it: Add to chat, Reply (sel-pop.tsx)
   asking?: Session['asking'] // a factory builder's open question (its card takes the answer: answerAsk)
   answerAsk?: (text: string) => unknown
   k: Key
@@ -539,6 +542,12 @@ export function Chat({
               {t('chat.jump')}
               {events.length > seen.current ? ` · ${events.length - seen.current}` : ''}
             </button>
+          )}
+          {quote && (
+            <SelPop
+              root={el}
+              acts={quote}
+            />
           )}
         </div>
       </LineAsk.Provider>

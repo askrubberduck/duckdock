@@ -8971,3 +8971,56 @@ details.more[open] summary::after {
     transition: none !important;
   }
 }
+
+/* sel-pop.tsx: over a transcript selection */
+.sel-pop {
+  position: fixed;
+  z-index: var(--z-pop);
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  box-shadow: var(--shadow-pop);
+  font-size: 12px;
+}
+.sel-pop button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--fg);
+}
+.sel-pop button:hover {
+  background: var(--surface-3);
+}
+.sel-pop kbd {
+  color: var(--fg-muted);
+  font: inherit;
+}
+.quote-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 2px 0 2px var(--sp-2);
+  border-left: 2px solid var(--border);
+  color: var(--fg-muted);
+}
+.quote-bar .t {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.quote-line {
+  display: block;
+}
+.quote-line .att-chip {
+  max-width: 100%;
+}

@@ -4,6 +4,7 @@ import { useRef, useState, useEffect } from 'react'
 import { slashAt } from '../../app/slash.tsx'
 import { uploaded } from '../../client/attach.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
+import { freeQuote, type Quotes, quotesOut, quoteTag } from '../../client/quotes.ts'
 import { type Key, notify, selectedRow, state, recall, asksHuman, pendingApproval } from '../../client/store.ts'
 import { freeN, kept, tag } from '../../client/tags.ts'
 import { answerPlan, planOf } from '../../client/tools.ts'
@@ -52,6 +53,23 @@ export function useComposer(m: ComposerModel) {
     setAtts(k, [...xs, p])
     if (ta) ta.insertText(tag(p))
     else drafts.current.set(k, text + tag(p))
+  }
+  // Quotes from the transcript (use-quote-sel.ts), per chat: each added one a [Quote #n] tag in the draft, one reply
+  // over it; they go out as markdown (client/quotes.ts).
+  const [quotes, setQuotesState] = useState(new Map<Key, Quotes>())
+  const quotesRef = useRef(quotes)
+  const setQuotes = (k: Key, q: Quotes) => setQuotesState((quotesRef.current = new Map(quotesRef.current).set(k, q)))
+  function quoteIn(s: string, how: 'add' | 'reply') {
+    if (!cur) return
+    const k = cur.key,
+      q = quotesRef.current.get(k) ?? { added: [] }
+    focusOn('composer')
+    if (how === 'reply') return setQuotes(k, { ...q, reply: s })
+    const ta = inputRef.current
+    const n = freeQuote(Math.max(0, ...q.added.map((x) => x.n)) + 1, ta?.plainText ?? drafts.current.get(k) ?? '')
+    setQuotes(k, { ...q, added: [...q.added, { n, text: s }] })
+    if (ta) ta.insertText(`${quoteTag(n)} `)
+    else drafts.current.set(k, `${drafts.current.get(k) ?? ''}${quoteTag(n)} `)
   }
   // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
   const [inRows, setInRows] = useState(1)
@@ -162,7 +180,8 @@ export function useComposer(m: ComposerModel) {
     const value = drafts.current.get(cur.key) ?? ''
     const k = cur.key,
       imgs = kept(value, attsRef.current.get(k) ?? [])
-    if (!value.trim() && !imgs.length) return
+    const quoted = quotesRef.current.get(k)
+    if (!value.trim() && !imgs.length && !quoted?.reply) return
     if (isShell(value)) {
       const command = value.slice(1).trim()
       if (command)
@@ -232,10 +251,11 @@ export function useComposer(m: ComposerModel) {
       if (answering.current.has(k)) return
       answering.current.add(k)
       return void run(
-        answerPlan(call, cur.host.name, cur.session, ask.id, plan, 'deny', value.trim())
+        answerPlan(call, cur.host.name, cur.session, ask.id, plan, 'deny', quotesOut(quoted, value).trim())
           .then(() => {
             if (drafts.current.get(k) !== value) return // typed on meanwhile
             drafts.current.delete(k)
+            setQuotes(k, { added: [] })
             if (selectedRow()?.key === k) inputRef.current?.setText('')
           })
           .finally(() => answering.current.delete(k)),
@@ -245,6 +265,7 @@ export function useComposer(m: ComposerModel) {
     drafts.current.delete(k)
     inputRef.current?.setText('')
     if (pics.length) setAtts(k, [])
+    if (quoted) setQuotes(k, { added: [] })
     // Refused: the text and its images come back, unless the chat got a new draft meanwhile.
     void run(
       uploaded(call, cur.host.name, {
@@ -253,12 +274,15 @@ export function useComposer(m: ComposerModel) {
         ),
         files: imgs.flatMap((x) => (x.mime ? [] : [{ name: x.name, data: x.data, n: x.n }])),
       })
-        .then((up) => call(cur.host.name, 'session.send', { session: cur.session.id, text: value, ...up }))
+        .then((up) =>
+          call(cur.host.name, 'session.send', { session: cur.session.id, text: quotesOut(quoted, value), ...up }),
+        )
         .catch((e) => {
           if (!drafts.current.get(k) && !attsRef.current.get(k)?.length) {
             if (hist.current.k === k) hist.current.i = -1 // a recalled message showing meanwhile gives way
             drafts.current.set(k, value)
             setAtts(k, pics)
+            if (quoted) setQuotes(k, quoted)
             if (selectedRow()?.key === k) (inputRef.current?.setText(value), inputRef.current?.gotoBufferEnd())
           }
           throw e
@@ -276,6 +300,9 @@ export function useComposer(m: ComposerModel) {
     attsRef,
     setAtts,
     attach,
+    quotes,
+    setQuotes,
+    quoteIn,
     inRows,
     slashQ,
     slashMid,

@@ -19,6 +19,7 @@ import {
   usePlanDefault,
 } from '../modals.tsx'
 import { loadout, peekStatus, type Slot, useAvailability } from '../models.tsx'
+import { useQuotes } from '../quote.tsx'
 import { useSlash } from '../slash.tsx'
 import { isRemote } from '../tauri.ts'
 // The open chat as App shows it: the composer's draft, model, plan and permission, what waits for an answer (an
@@ -96,6 +97,7 @@ export function useChat({
     (k, s) => setDraft(k, (was) => was + s),
     isRemote ? undefined : () => client.clipFiles(),
   )
+  const quotes = useQuotes(draftFor, text, input, (k, s) => setDraft(k, (was) => was + s))
   const bang = !isRemote && /^!\S/.test(text) // runs as session.shell (never from a paired device)
   const toChat = () => setView('chat')
   const wsRef = useRef(wsKey)
@@ -160,6 +162,7 @@ export function useChat({
     lastEnd,
     retry,
     att,
+    quotes,
     bang,
     toChat,
     wsRef,
