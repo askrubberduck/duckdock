@@ -49,9 +49,12 @@ import {
   planItem,
   type Group,
 } from './chat-turns.ts'
+import type { ForkAt } from './chat.tsx'
+import { turnMenu } from './items/turn.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
 import { copy, isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
+import { MenuButton } from './ui/menu.tsx'
 import { Fold, IconButton, Stat } from './ui/ui.tsx'
 
 export function Elapsed({ from, fmt = clock }: { from: number; fmt?: (ms: number) => string }) {
@@ -848,7 +851,9 @@ function ItemBody({
   k,
   image,
   file,
+  fork,
 }: {
+  fork?: ForkAt // a plan's ⋯: a new tab or workspace from it
   i: Item
   running: boolean
   pending?: boolean
@@ -1058,6 +1063,15 @@ function ItemBody({
               <Markdown text={plan} />
               <div className="who dim small">
                 <CopyBtn text={plan} />
+                {fork && i.call && (
+                  <MenuButton
+                    className="x copy"
+                    label={t('menu.more')}
+                    items={() => turnMenu({ seq: i.call!.seq, busy: false }, fork)}
+                  >
+                    <Icon name="more" />
+                  </MenuButton>
+                )}
               </div>
             </details>
             {to && (

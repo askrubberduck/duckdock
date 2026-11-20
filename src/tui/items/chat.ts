@@ -1,6 +1,7 @@
 import { findingNote } from '../../client/look.ts'
 import { TODO_GLYPH } from '../../client/steps.ts'
 import { key } from '../../client/store.ts'
+import { planOf } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { liveEvents } from '../../hostd/handoff.ts'
 import { t } from '../../i18n/index.ts'
@@ -42,8 +43,8 @@ export function todoItems({ cur }: { cur: Cur | undefined }): Item[] {
     : [{ left: t('todos.none'), right: '', keep: true, fg: C.dim }]
 }
 
-// A row per turn_end: its number and its user message's first line; acting at its seq as the app's ⋯ does. Reset
-// skips the latest: nothing after it to rewind.
+// A row per turn_end: its number and its user message's first line; acting at its seq as the app's ⋯ does. A fork
+// also lists the plans (a waiting one has no turn_end yet). Reset skips the latest: nothing after it to rewind.
 export function turnItems(
   {
     how,
@@ -64,13 +65,15 @@ export function turnItems(
     session = cur.session.id,
     rows: Item[] = []
   let ask = ''
+  const fork = how === 'tab' || how === 'workspace'
   for (const e of liveEvents(evs ?? [])) {
     if (e.type === 'user') ask = (e.origin?.body ?? e.text).trim().split('\n', 1)[0] ?? ''
-    if (e.type !== 'turn_end') continue
+    const plan = fork && e.type === 'tool_call' && planOf({ tool: e.name, input: e.input }) // forks mid-turn too
+    if (e.type !== 'turn_end' && !plan) continue
     const seq = e.seq
-    const turn = e.turn
+    const turn = e.type === 'turn_end' ? e.turn : 0
     rows.unshift({
-      left: t('tui.turnRow', { n: e.turn, text: ask }),
+      left: plan ? `◇ ${t('ap.planTitle')} · ${ask}` : t('tui.turnRow', { n: turn, text: ask }),
       right: '',
       run: () =>
         how === 'review'

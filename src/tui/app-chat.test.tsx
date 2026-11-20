@@ -296,7 +296,7 @@ test("the palette's top / latest move the transcript; it lists no composer key i
   await h.type('send')
   const s = await h.until(
     'the filtered palette, its last row drawn',
-    (s) => s.includes('│/ send') && /│[› ] reset \(rewind\).*\/reset│/.test(s),
+    (s) => s.includes('│/ send') && /│[› ] discard the oldest.*\/discard│/.test(s),
   )
   expect(s).not.toMatch(/│[› ] send\s+enter│/)
   await h.keys('Escape', 'C-k')

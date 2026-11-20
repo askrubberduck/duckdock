@@ -48,6 +48,7 @@ import {
   since,
 } from './chat-rows.tsx'
 import { type Turn, duration, groupTurns, collapse, foldThreads, runningTool, fromOf, tsOf } from './chat-turns.ts'
+import { turnMenu } from './items/turn.tsx'
 import { prefs } from './prefs.ts'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
@@ -136,20 +137,7 @@ function TurnFooter({
         <MenuButton
           className="x copy reveal"
           label={t('menu.more')}
-          items={() => {
-            const off = { disabled: busy, hint: busy ? t('handoff.busy') : undefined }
-            return [
-              { label: t('fork.tab'), ...off, act: () => fork('tab', end.seq) },
-              { label: t('fork.workspace'), ...off, act: () => fork('workspace', end.seq) },
-              {
-                label: t('fork.reset'),
-                ...off,
-                ...(end.seq >= last && { disabled: true }),
-                act: () => fork('reset', end.seq),
-              }, // the last turn: nothing to reset
-              { label: t('review.turn'), title: t('review.tip'), ...off, act: () => fork('review', end.turn) },
-            ]
-          }}
+          items={() => turnMenu({ seq: end.seq, busy, end: { turn: end.turn, last: end.seq >= last } }, fork)}
         >
           <Icon name="more" />
         </MenuButton>
@@ -459,6 +447,7 @@ export function Chat({
                               k={k}
                               image={image}
                               file={file}
+                              fork={fork}
                             />
                           )}
                         </Fragment>

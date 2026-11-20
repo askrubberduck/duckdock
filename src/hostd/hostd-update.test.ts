@@ -398,7 +398,7 @@ test("/clear: a cleared marker, the agent's new session id kept, the handoff tra
   c.close()
 })
 
-test('session.rewind: later events rewound away, the agent session dropped; the next send carries the transcript up to seq; refused mid-turn', async () => {
+test('session.rewind: later events rewound away, the agent session dropped; the next send carries the transcript up to seq; refused mid-turn, a fork not', async () => {
   const server = await start(await temp())
   const c = await client(server.path)
   const s = await chat(c, await repo(), 'worktree', { permission: 'ask' })
@@ -417,6 +417,7 @@ test('session.rewind: later events rewound away, the agent session dropped; the 
   await expect(c.call('session.rewind', { session: s.id, seq: 1 })).rejects.toThrow(
     'finish or interrupt the turn first',
   )
+  expect(await c.call<Session>('session.fork', { session: s.id, seq: 1 })).toMatchObject({ handoffFrom: s.id }) // a fork is not
   await c.call('session.approve', {
     session: s.id,
     id: (c.events(s.id).findLast((e) => e.type === 'approval_request') as any).id,

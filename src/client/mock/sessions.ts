@@ -431,7 +431,6 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'session.fork': (host, p) => {
       const { s: src } = find(host, p.session)
-      if (midTurn(src.status)) throw new Error(`session ${src.id} is working; finish or interrupt the turn first`)
       if (!log.get(src.id)?.some((e) => e.seq === p.seq)) throw new Error(`seq must be an event of session ${src.id}`)
       const w = p.newWorkspace
         ? cx.call(host, 'workspace.create', { project: src.workspace.projectId, mode: 'worktree' })

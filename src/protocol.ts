@@ -2291,7 +2291,7 @@ export interface Methods {
   // handoffFrom is the source.
   // newWorkspace: in a new worktree workspace of the source's project (named, set up and given `files` as
   // workspace.create does) at the source's HEAD with its uncommitted and untracked work put back unstaged, based
-  // where the source's branch is; anything failing removes it. Refused while the source is working or awaiting approval.
+  // where the source's branch is; anything failing removes it. Taken mid-turn too: the copy holds the events up to seq, the files as they are.
   'session.fork': [ParamsOf['session.fork'], Session]
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed; workspace: in that one.
   'session.import': [ParamsOf['session.import'], Session]

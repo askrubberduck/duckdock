@@ -293,9 +293,7 @@ export const markOf = (status: SessionStatus, unread: boolean, bg = false): Mark
 // one too: its row goes bold), and how many ask the user (the app's Dock badge; an unread reply does not). A chat
 // without a tab (tabbed: a checker, an archived chat) counts no unread: the human cannot read it there.
 export function marksOf(host: string, ss: Session[]) {
-  const ms = ss.map((s) =>
-    tabbed(s, false) ? chatMark(host, s) : markOf(waits(s) ? 'needs-approval' : s.status, false, !!s.bg),
-  )
+  const ms = ss.map((s) => (tabbed(s, false) ? chatMark(host, s) : sessionMark(s, false)))
   const unread = ss.filter((s) => tabbed(s, false) && unreadOf(key(host, s.id), s)).length
   return { mark: MARKS.find((m) => ms.includes(m)), unread, waiting: ms.filter((m) => m === 'input').length }
 }
@@ -312,8 +310,18 @@ export const waits = (s: Session) => s.status === 'needs-approval' || !!s.owes
 // then on, alone (its message row and resolution go); one not taken yet shows as its pending row only.
 export const deliveredOf = (es: readonly SessionEvent[]) =>
   new Set(es.flatMap((e) => (e.type === 'message_resolved' && e.delivered ? [e.id] : [])))
-export const chatMark = (host: string, s: Session) =>
-  markOf(waits(s) ? 'needs-approval' : s.status, unreadOf(key(host, s.id), s), !!s.bg)
+// A running subagent works for an idle chat: its mark is working, not bg (a dev server's); an error stays.
+const sessionMark = (s: Session, unread: boolean) =>
+  markOf(
+    waits(s)
+      ? 'needs-approval'
+      : s.status === 'idle' && s.tasks?.some((x) => x.kind === 'agent' && x.status === 'running')
+        ? 'working'
+        : s.status,
+    unread,
+    !!s.bg,
+  )
+export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(key(host, s.id), s))
 
 // The ⚙ of a factory chat's row: its kind (Session.kind), on a workspace's row its first factory chat's; null: none.
 export const factoryKind = (ss: Session[]) => ss.find((s) => s.kind !== 'chat')?.kind ?? null

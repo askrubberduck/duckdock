@@ -51,11 +51,12 @@ export function chatActs(m: ChatActsModel) {
     unsent,
     wsViews,
   } = m
-  // Fork or reset: a picker of the open chat's finished turns (what is not rewound away), newest first.
+  // Fork or reset: a picker of the open chat's finished turns (what is not rewound away), newest first. Only a reset
+  // waits for the turn's end.
   const turnsPick = (how: 'tab' | 'workspace' | 'reset' | 'review') =>
     !cur
       ? false
-      : midTurn(cur.session.status) && how !== 'review'
+      : midTurn(cur.session.status) && how === 'reset'
         ? notify(`✕ ${t('handoff.busy')}`)
         : setPop({ k: 'menu', kind: 'turns', q: '', idx: 0, how })
   // A row per turn_end: its number and its user message's first line; acting at its seq as the app's ⋯ does. Reset
