@@ -2930,7 +2930,7 @@ export const ru: Record<keyof typeof en, string> = {
   'archive.pathsHint': 'абсолютный путь или ~/ от home хоста; файл .jsonl тянется хвостом, остальные целиком',
   'archive.addPath': 'Добавить путь',
   'archive.secrets': 'Архив не шифруется. Путь к секрету кладёт секрет на этот диск как есть.',
-  'tui.archive.title': 'Архив · {dir}',
+  'tui.archive.title': 'Архив · {where}',
   'tui.archive.off': 'Архив выключен · enter включает',
   'tui.archive.keys':
     'enter сейчас  space вкл/выкл  p пути  r восстановить на…  c checkpoint  o архив вкл/выкл  esc назад',

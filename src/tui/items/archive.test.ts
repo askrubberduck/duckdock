@@ -27,6 +27,7 @@ function rows({ hosts = [], ...m }: Omit<Partial<ArchiveModel>, 'hosts'> & { hos
       status: {},
       hub: undefined,
       onHub: undefined,
+      root: '/tmp/archive',
       now: NOW,
       restoring: undefined,
       checkpoints: {},
@@ -85,6 +86,7 @@ test('where: no hub, the hub is offered as none and enter keeps this machine', (
   const { items, patches } = rows({ s: { on: true }, hosts: [{ name: 'a', connected: true }] })
   const where = items.find((x) => x.left === t('archive.to'))!
   expect(text(where)[0]).toBe(`${t('archive.to')}: ${t('archive.toMac')}  ${t('archive.toHubNone')}`)
+  expect(text(where)[1]).toBe(`  ${t('archive.dir')}: /tmp/archive`) // the title names Where, not the folder
   where.run!()
   expect(patches).toEqual([])
 })

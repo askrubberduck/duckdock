@@ -2916,7 +2916,7 @@ export const en = {
   'archive.pathsHint': 'absolute, or ~/ for the host’s home; a .jsonl file is pulled by its tail, others whole',
   'archive.addPath': 'Add a path',
   'archive.secrets': 'The archive is not encrypted. A path to a secret puts the secret on this disk as it is.',
-  'tui.archive.title': 'Archive · {dir}',
+  'tui.archive.title': 'Archive · {where}',
   'tui.archive.off': 'Archive off · enter turns it on',
   'tui.archive.keys': 'enter now  space on/off  p paths  r restore to…  c checkpoints  o archive on/off  esc back',
   'tui.archive.pathPrompt': 'paths (comma-separated): ',

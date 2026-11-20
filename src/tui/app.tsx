@@ -3,7 +3,7 @@ import { useRenderer, useTerminalDimensions } from '@opentui/react'
 import pierreDark from '@pierre/theme/themes/pierre-dark.json'
 import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
-import { type ArchiveRunner } from '../client/archive-run.ts'
+import { archiveRoot, type ArchiveRunner } from '../client/archive-run.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
@@ -696,6 +696,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                         status: archive.status().hosts,
                                                         hub: dockHub(),
                                                         onHub: archiveHub.onHub,
+                                                        root: archiveRoot(readDock()?.archive),
                                                         now: Date.now(),
                                                         restoring: archiveHub.restoring,
                                                         checkpoints: checkpoints.checkpoints,

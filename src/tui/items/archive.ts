@@ -14,6 +14,7 @@ export type ArchiveModel = {
   status: Record<string, ArchiveStatus>
   hub: string | undefined // the dock's hub (dockHub)
   onHub: { hosts: Record<string, ArchiveStatus>; root: string } | undefined // its archive.status, with to "hub"
+  root: string // this machine's folder (archiveRoot), with to "mac"
   now: number
   restoring: string | undefined // the host a restore of is under way
   checkpoints: Record<string, HostSettings['checkpoints']> // each connected host's, from its host settings
@@ -34,7 +35,7 @@ export type ArchiveActions = {
 // lies (enter switches this machine and the hub) and the secrets note; o turns the archive on or off from any row. With
 // to "hub", a member of the hub reads its status from the hub, and its now is the hub's.
 export function archiveItems(
-  { s, hosts, status, hub, onHub, now, restoring, checkpoints }: ArchiveModel,
+  { s, hosts, status, hub, onHub, root, now, restoring, checkpoints }: ArchiveModel,
   { now: runNow, hubNow, dock, restore, checkpoints: setCheckpoints, clock, run, setPop }: ArchiveActions,
 ): Item[] {
   const toggle = () => run(dock({ archive: { on: !s?.on } }))
@@ -47,7 +48,7 @@ export function archiveItems(
         [toHub ? t('archive.toHub', { host: hub ?? '—' }) : t('archive.toMac'), C.text],
         ...(hub || toHub ? [] : [[`  ${t('archive.toHubNone')}`, C.dim] as Cell]),
       ],
-      ...(toHub ? [[[`  ${t('archive.dir')}: ${onHub?.root ?? '…'}`, C.dim] as Cell]] : []),
+      [[`  ${t('archive.dir')}: ${toHub ? (onHub?.root ?? '…') : root}`, C.dim]],
       [[`  ${t('archive.hubHint')}`, C.dim]],
     ],
     left: t('archive.to'),
