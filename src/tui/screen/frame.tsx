@@ -42,9 +42,10 @@ type FrameViewModel = Pick<
     tabbed: boolean
     title: string
     typed: boolean
+    upbox: ReactNode
   }
 // The screen: the workspaces panel, the main view in its frame (tabs, composer, its line), the approval and
-// status lines, the popup over them.
+// status lines, the popup over them; the update's offer at the main view's bottom right.
 export function frameView(m: FrameViewModel) {
   const {
     ACT,
@@ -81,6 +82,7 @@ export function frameView(m: FrameViewModel) {
     title,
     toBottom,
     typed,
+    upbox,
     view,
     wsCur,
     wsList,
@@ -166,6 +168,7 @@ export function frameView(m: FrameViewModel) {
                 {' '}
               </text>
               {body}
+              {upbox}
             </box>
             <box
               flexDirection="row"
@@ -275,6 +278,7 @@ export function frameView(m: FrameViewModel) {
             paddingX={1}
           >
             {body}
+            {upbox}
           </box>
         )}
       </box>

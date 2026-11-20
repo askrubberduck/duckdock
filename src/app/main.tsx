@@ -29,6 +29,7 @@ import {
 import { setTicketRepos } from '../client/ticket-links.ts'
 import { planOf } from '../client/tools.ts'
 import type { HostState } from '../client/types.ts'
+import { due } from '../client/update-offer.ts'
 import { lastLine } from '../client/views.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
@@ -83,7 +84,7 @@ import {
   type ChangesAndTermsModel,
 } from './panes/chat.tsx'
 import { agentMissing, composerOf } from './panes/composer.tsx'
-import { type FooterActions, type FooterModel, statusBar, toasts } from './panes/footer.tsx'
+import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
 import { focusComposer, type PhoneTab, phoneDoc, useDevice } from './phone.tsx'
 import { lastPref, prefs, setPrefs, type Prefs } from './prefs.ts'
@@ -486,6 +487,12 @@ function App({ client }: { client: Client }) {
     tabsRef,
     setOverlay,
     settings,
+  })
+  // The update waited for (the offer's When they go quiet): installed once no chat works.
+  const update = hostBrowsing().update
+  useEffect(() => {
+    const v = update?.brew ? due() : null
+    if (v && update?.brew) selfUpdate(v, update.brew)
   })
   const {
     pickWs,
@@ -1014,7 +1021,7 @@ function App({ client }: { client: Client }) {
     menuOn,
     dots,
   }
-  const footerModel: FooterModel = { facN, phone, curHost, behind, phoneTab, update: hostBrowsing().update }
+  const footerModel: FooterModel = { facN, phone, curHost, behind, phoneTab, update }
   const footerActs: FooterActions = { setCtx, cmd, statusItems, goTab, selfUpdate }
   const boardsModel: BoardsModel = { client, overlay }
   const boardsActs: BoardsActions = {
@@ -1151,6 +1158,7 @@ function App({ client }: { client: Client }) {
       {statusBar(footerModel, footerActs)}
       {dialogs(dialogsModel, dialogsActs)}
       {toasts()}
+      {updateToast({ update, current: hostBrowsing().version }, { selfUpdate })}
     </div>
   )
 }

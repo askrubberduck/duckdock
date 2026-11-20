@@ -6953,6 +6953,19 @@ html:is(.phone, .tablet) .toasts {
 html.phone .toasts {
   left: max(var(--sp-2), var(--safe-l));
 }
+/* the update's offer above the band: full width on the phone */
+html:is(.phone, .tablet) .uptoast {
+  bottom: calc(var(--band) + var(--sp-2));
+  right: max(var(--sp-2), var(--safe-r));
+}
+/* the keyboard up: off, not over the composer */
+html:is(.phone, .tablet).kb .uptoast {
+  display: none;
+}
+html.phone .uptoast {
+  left: max(var(--sp-2), var(--safe-l));
+  width: auto;
+}
 html:is(.phone, .tablet).kb .toasts {
   max-height: calc(var(--vvh, 100dvh) - var(--safe-t) - 2 * var(--sp-1));
 }

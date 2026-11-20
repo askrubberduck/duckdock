@@ -78,6 +78,7 @@ import { wsView, changesView, scriptsView } from './screen/lists.tsx'
 import { popupView } from './screen/popups.tsx'
 import { slashRows } from './screen/slash.tsx'
 import { statusView } from './screen/status.tsx'
+import { updateBox } from './screen/update.tsx'
 import { type synced } from './synced.ts'
 import { viewsLab } from './views-lab.ts'
 import { C } from './views.tsx'
@@ -178,7 +179,7 @@ export function App({ deps }: { deps: AppDeps }) {
     linkWays: links.linkWays,
     late: { leaveTick: () => title.leave() },
   })
-  const selfUp = useSelfUpdate()
+  const selfUp = useSelfUpdate({ selfUpdate: away.selfUpdate, away: away.away })
   const seen = useSeen({ cur: nav.cur, focus: nav.focus, pop: nav.pop, view: nav.view, away: away.away })
   const title = useTitle({ r, away: away.away, cur: nav.cur, pop: nav.pop, view: nav.view })
   const scroll = useScroll({
@@ -1063,6 +1064,7 @@ export function App({ deps }: { deps: AppDeps }) {
     approval,
     status,
     popup,
+    upbox: updateBox({ update: selfUp.update }, { selfUpdate: away.selfUpdate }),
     at: nav.at,
     chats: crumb ? [] : nav.chats,
     cur: nav.cur,
