@@ -82,7 +82,7 @@ export type Pop = { up?: Pop } & (
       fv?: 'floor' | 'board' // /factory's view (tab or v)
       legend?: true // /factory's ?: the vocabulary over the screen
       metrics?: true // /factory's m: the numbers over the screen
-      bf?: 'you' | 'hidden' // the board's filter (none: all); q is its post typed, reply the post it answers
+      bf?: 'you' | 'factory' | 'hidden' // the board's filter (none: all); q is its post typed, reply the post it answers
       reply?: PostId
       src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is a new branch's name or the filter
       chat?: true // newWs: a new chat's workspace (startChat makes it); newChat: its list of the project's workspaces

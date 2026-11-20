@@ -7,7 +7,7 @@ import { installArgv, installDone, loginDone, logoutDone, upgradeCmd, type Insta
 import { loginArgv, loginName, logoutArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, loadUpdates, notify, notifyAct, type Key } from '../../client/store.ts'
-import { hide } from '../../client/update-offer.ts'
+import { byHand, hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { ToolStatus } from '../../protocol.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
@@ -219,7 +219,7 @@ export function tabActs(deps: TabDeps) {
         if (!u) return ok(t('selfUpdate.none', { version: hostBrowsing().version ?? '' }))
         const text = t('sbar.updateTip', { version: u.latest })
         if (u.brew && !isRemote) notifyAct(text, 'info', t('selfUpdate.install'), () => selfUpdate(u.latest, u.brew!))
-        else notify(t('selfUpdate.byHand', { version: u.latest }))
+        else notify(byHand(u.latest))
       }),
     )
   }

@@ -488,14 +488,14 @@ test("a ticket_edit's approval: the question, the title before and after, the de
     id: 'a',
     tool: 'mcp__duckdock__ticket_edit',
     input: { title: 'New', body: `Kind: code\n${body}` },
-    before: { key: 'DD-74', title: 'Old', body },
+    before: { key: 'DD-74', title: 'Old', body, tracker: 'jira' },
     session: asSessionId('s'),
     seq: 1,
     ts: 0,
   } as const
   const html = renderToString(createElement(ApprovalStrip, { ask, approve: () => {} }))
   for (const s of [
-    'Edit this ticket?',
+    'Edit DD-74? title · description · Jira +1 −0',
     'Title: Old → New',
     'DD-74 description · +1 −0',
     'Kind: code',

@@ -1072,7 +1072,7 @@ export function App({ deps }: { deps: AppDeps }) {
     approval,
     status,
     popup,
-    upbox: updateBox({ update: selfUp.update }, { selfUpdate: away.selfUpdate }),
+    upbox: updateBox({ update: selfUp.update }, { selfUpdate: away.selfUpdate, copyOut }),
     at: nav.at,
     chats: crumb ? [] : nav.chats,
     cur: nav.cur,

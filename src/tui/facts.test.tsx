@@ -185,7 +185,7 @@ test("a ticket_edit's approval: the title before and after, the description's di
     />,
   )
   for (const s of [
-    'Edit this ticket?',
+    'Edit DD-74? title · description +1 −0',
     'Title: Old → New',
     'DD-74 description',
     '+ Kind: code',

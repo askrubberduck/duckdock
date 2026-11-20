@@ -23,7 +23,7 @@ test('the board: B opens it, enter posts, r replies, h hides, tab filters', asyn
   expect(first[1]).toMatchObject({ text: 'a reply', parent: expect.any(String) })
   await h.keys('h') // the newest, the reply, selected
   await h.until('hidden', (s) => !s.includes('a reply') && s.includes('hello board'))
-  await h.keys('Tab', 'Tab')
+  await h.keys('Tab', 'Tab', 'Tab') // @you, Factory, Hidden
   await h.until('the hidden filter', (s) => s.includes('a reply') && !s.includes('hello board'))
 })
 

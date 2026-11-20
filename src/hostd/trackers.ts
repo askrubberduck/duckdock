@@ -291,7 +291,7 @@ export function createTrackers<S>(o: {
       )) as TicketView | null
       if (!v) return (open.get(k) === q && open.delete(k), null)
       q.was = { title: v.ticket.title, body: v.body }
-      return { key, title: v.ticket.title, body: v.body }
+      return { key, title: v.ticket.title, body: v.body, tracker: v.ticket.tracker }
     },
     // The user answered a chat's approval (sessions.ts): an allowed ticket_edit question waits for its call, a denied one
     // is closed.

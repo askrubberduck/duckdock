@@ -20,7 +20,7 @@ import {
   quoteOf,
   who,
 } from '../client/board.ts'
-import { FROM_LOOK, fmtTime, MARK_LOOK, prevModels, turnFoot } from '../client/look.ts'
+import { FROM_LOOK, fmtTime, MARK_LOOK, msgState, prevModels, turnFoot } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import {
   agentNow,
@@ -90,6 +90,7 @@ export interface Node {
   e: SessionEvent
   res?: Extract<SessionEvent, { type: 'tool_result' }>
   end?: Extract<SessionEvent, { type: 'shell_end' }>
+  sent?: Extract<SessionEvent, { type: 'message_resolved' }> // a message_sent's resolution, on its row
   kids: Node[]
   size: number
   up?: Node
@@ -104,6 +105,7 @@ export function tree(es: SessionEvent[]): Node[] {
   const top: Node[] = [],
     calls = new Map<string, Node>(),
     shells = new Map<string, Node>(),
+    sent = new Map<string, Node>(),
     plans = new Map<string, Node>(),
     asked = new Map<string, Node>()
   const bump = (n?: Node) => {
@@ -131,6 +133,11 @@ export function tree(es: SessionEvent[]): Node[] {
       continue
     }
     if ((e.type === 'tool_call' || e.type === 'tool_result') && hidden.has(e.id)) continue
+    if (e.type === 'message_resolved' && sent.has(e.id)) {
+      const m = sent.get(e.id)!
+      ;((m.sent = e), bump(m))
+      continue
+    }
     if (e.type === 'shell_end') {
       const sh = shells.get(e.id)
       if (sh) ((sh.end = e), sh.size++)
@@ -176,6 +183,7 @@ export function tree(es: SessionEvent[]): Node[] {
     }
     if (e.type === 'tool_call') calls.set(e.id, n)
     if (e.type === 'shell') shells.set(e.id, n)
+    if (e.type === 'message_sent') sent.set(e.id, n)
     if (e.type === 'approval_request' && planOf(e) !== undefined) plans.set(e.id, n)
     if (e.type === 'question') asked.set(e.id, n)
     ;(up ? up.kids : top).push(n)
@@ -1409,6 +1417,7 @@ export const Entry = memo(
           >
             <text fg={C.dim}>
               ↗ {t('msg.to')} {e.toTitle}
+              <span fg={C[msgState(n.sent).role]}>{` · ${msgState(n.sent).text}`}</span>
             </text>
             <Gutter
               g="  ⎿  "
@@ -1424,7 +1433,7 @@ export const Entry = memo(
         return (
           <text fg={C.dim}>
             {'  ⎿  '}
-            {t(e.delivered ? 'msg.delivered' : 'msg.discarded')}
+            {msgState(e).text}
           </text>
         )
     }

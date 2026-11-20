@@ -10,6 +10,7 @@ import {
   findingNote,
   fmtTime,
   fullTime,
+  msgState,
   reviewMeta as meta,
   reviewVerdict as verdictOf,
 } from '../client/look.ts'
@@ -611,10 +612,10 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
     off = useContext(HostDown),
     keys = deliver?.keyed === i.e.id
   const e = i.e,
-    said = i.end ? t(i.end.delivered ? 'msg.delivered' : 'msg.discarded') : t('msg.waiting')
+    { text: said, role } = msgState(i.end)
   if (e.type === 'message_sent') {
     const go = link?.(e.to).open,
-      tone = !i.end ? ' warn' : i.end.delivered ? ' ok' : ''
+      tone = role === 'dim' ? '' : ` ${role}`
     return (
       <div className="msg-out">
         <div className="msg-head">

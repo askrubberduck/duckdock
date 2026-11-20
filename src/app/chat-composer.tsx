@@ -159,7 +159,7 @@ function PlanButtons({ plan }: { plan: (a: PlanAct) => void }) {
 export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
   return (
     <AskCard
-      head={approvalQuestion(x.ask!.tool)}
+      head={approvalQuestion(x.ask!)}
       foot={
         <AskButtons
           ask={x.ask!}
@@ -189,7 +189,7 @@ export function ApprovalStrip({
   return (
     <AskCard
       className="strip"
-      head={approvalQuestion(ask.tool)}
+      head={approvalQuestion(ask)}
       aside={
         waiting && (
           <button
