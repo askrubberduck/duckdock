@@ -7,6 +7,7 @@ import { installArgv, installDone, loginDone, logoutDone, upgradeCmd, type Insta
 import { loginArgv, loginName, logoutArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, loadUpdates, notify, notifyAct, type Key } from '../../client/store.ts'
+import { hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { ToolStatus } from '../../protocol.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
@@ -193,6 +194,7 @@ export function tabActs(deps: TabDeps) {
   // A newer duckdock by brew, in a terminal tab on this machine (local). Done: the desktop app starts again as the new
   // one (its relaunch); a browser's serve keeps running the old one, so it says to restart it. Failed: the tab stays.
   function selfUpdate(latest: string, brew: 'cask' | 'formula') {
+    hide(latest) // the offer taken: a wait for quiet (client/update-offer.ts) runs no second one
     const id = openTab({
       k: null,
       host: 'local',

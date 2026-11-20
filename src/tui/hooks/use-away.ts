@@ -7,6 +7,7 @@ import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv } from '../
 import { readOpenLinks } from '../../client/prefs.ts'
 import { flushSeen, notify, loadUpdates } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
+import { hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import { type ToolStatus } from '../../protocol.ts'
 import { run } from '../nav.ts'
@@ -134,6 +135,7 @@ export function useAway(m: AwayModel) {
 
   // A newer duckdock by brew, in this terminal; done, the TUI quits and says to start the new one.
   async function selfUpdate(latest: string, brew: 'cask' | 'formula') {
+    hide(latest) // the offer taken: a wait for quiet (client/update-offer.ts) runs no second one
     let code = -1
     await suspended(async () => void (code = await client.interactive('local', upgradeCmd(brew))))
     if (code !== 0) return notify(`✕ ${t('selfUpdate.failed', { code })}`)

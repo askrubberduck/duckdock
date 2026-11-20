@@ -1,10 +1,11 @@
 /** @jsxImportSource react */
-// The status bar (hosts, the phone's tabs) and the toasts.
+// The status bar (hosts, the phone's tabs), the toasts and the update's offer.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { dismiss, noticeActs, notify, state } from '../../client/store.ts'
+import { checkTitle, dismiss, noticeActs, notify, state } from '../../client/store.ts'
 import type { SelfUpdate } from '../../client/types.ts'
-import { t } from '../../i18n/index.ts'
+import { hide, offerOf, unwait, wait } from '../../client/update-offer.ts'
+import { t, tn } from '../../i18n/index.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { markCounts } from '../items/host.tsx'
 import type { Cmd } from '../items/palette.tsx'
@@ -118,6 +119,89 @@ export const statusBar = (
     )}
   </>
 )
+
+// The newer duckdock's offer, bottom right (client/update-offer.ts): install now, or once the chats go quiet (the wait
+// lists them); not by brew or a paired device: what to do, by hand. × hides this version; selfUpdate takes it too.
+export type UpdateToastModel = { update?: SelfUpdate | null; current?: string }
+export type UpdateToastActions = Pick<FooterActions, 'selfUpdate'>
+export function updateToast({ update, current }: UpdateToastModel, { selfUpdate }: UpdateToastActions) {
+  const o = offerOf(update, isRemote)
+  if (!o) return null
+  const { latest, chats } = o
+  const now = o.k === 'hand' ? null : () => selfUpdate(latest, o.brew)
+  return (
+    <div
+      className="uptoast"
+      role="status"
+    >
+      <Icon name={o.k === 'wait' ? 'history' : 'arrowDown'} />
+      <div className="body">
+        <span className="title">
+          {t(o.k === 'wait' ? 'selfUpdate.toastWait' : 'selfUpdate.toastTitle', { version: latest })}
+        </span>
+        {o.k === 'wait' ? (
+          <div className="chats">
+            {chats.map((c) => (
+              <span key={`${c.host}/${c.session.id}`}>{checkTitle(c.session)}</span>
+            ))}
+          </div>
+        ) : (
+          <span className="sub">
+            {o.k === 'hand' ? (
+              t(isRemote ? 'selfUpdate.toastRemote' : 'selfUpdate.byHand', { version: latest })
+            ) : o.k === 'busy' ? (
+              <>
+                <b>{tn('selfUpdate.toastBusy', chats.length)}</b> {t('selfUpdate.toastAsk')}
+              </>
+            ) : (
+              t('selfUpdate.toastSub', { current: current?.split('+')[0] ?? '' })
+            )}
+          </span>
+        )}
+        {now && (
+          <div className="acts">
+            {o.k === 'wait' ? (
+              <>
+                <button onClick={now}>{t('selfUpdate.now')}</button>
+                <button
+                  className="ghost"
+                  onClick={unwait}
+                >
+                  {t('selfUpdate.unwait')}
+                </button>
+              </>
+            ) : o.k === 'busy' ? (
+              <>
+                <button
+                  className="primary"
+                  onClick={() => wait(latest)}
+                >
+                  {t('selfUpdate.whenQuiet')}
+                </button>
+                <button onClick={now}>{t('selfUpdate.now')}</button>
+              </>
+            ) : (
+              <button
+                className="primary"
+                onClick={now}
+              >
+                {t('selfUpdate.update')}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {o.k !== 'wait' && (
+        <IconButton
+          icon="x"
+          className="rm"
+          label={t('selfUpdate.hide')}
+          onClick={() => hide(latest)}
+        />
+      )}
+    </div>
+  )
+}
 
 export const toasts = () => (
   <>

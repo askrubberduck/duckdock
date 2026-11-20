@@ -1,0 +1,52 @@
+import { afterEach, expect, test } from 'bun:test'
+
+import type { Session } from '../protocol.ts'
+import type { HostState } from './types.ts'
+import { busy, busyChats, due, hide, offer, offerOf, unwait, wait } from './update-offer.ts'
+
+afterEach(() => void Object.assign(offer, { hidden: null, waiting: null }))
+
+const chat = (id: string, status: Session['status'], bg?: number) => ({ id, status, bg }) as Session
+const host = (name: string, connected: boolean, sessions: Session[]) => ({ name, connected, sessions }) as HostState
+
+test('a chat works mid-turn or with background work; only connected hosts count', () => {
+  expect(
+    [chat('a', 'working'), chat('b', 'needs-approval'), chat('c', 'idle', 1), chat('d', 'idle')].map(busy),
+  ).toEqual([true, true, true, false])
+  const hosts = [host('h', true, [chat('a', 'working'), chat('b', 'idle')]), host('off', false, [chat('c', 'working')])]
+  expect(busyChats(hosts).map((c) => `${c.host}/${c.session.id}`)).toEqual(['h/a'])
+})
+
+test('the waited version is due once no chat works, once; unwait and hide call it off', () => {
+  const working = [host('h', true, [chat('a', 'working')])],
+    quiet = [host('h', true, [chat('a', 'idle')])]
+  expect(due(quiet)).toBeNull() // nothing waited
+  wait('9.9.9')
+  expect(due(working)).toBeNull()
+  expect(offer.waiting).toBe('9.9.9')
+  expect(due(quiet)).toBe('9.9.9')
+  expect(offer).toEqual({ hidden: '9.9.9', waiting: null }) // taken: the offer is gone
+  expect(due(quiet)).toBeNull()
+  wait('9.9.10')
+  unwait()
+  expect(due(quiet)).toBeNull()
+  wait('9.9.11')
+  hide('9.9.11')
+  expect(due(quiet)).toBeNull()
+})
+
+test("the offer: none, by hand (no brew, a paired device), the wait, chats at work, else now; a hidden version's none", () => {
+  const u = { latest: '1.0.0', brew: 'cask' as const },
+    working = [host('h', true, [chat('a', 'working')])],
+    quiet = [host('h', true, [chat('a', 'idle')])]
+  expect(offerOf(null, false, quiet)).toBeNull()
+  expect(offerOf({ ...u, brew: null }, false, quiet)?.k).toBe('hand')
+  expect(offerOf(u, true, quiet)?.k).toBe('hand')
+  expect(offerOf(u, false, quiet)?.k).toBe('now')
+  expect(offerOf(u, false, working)).toMatchObject({ k: 'busy', brew: 'cask', chats: [{ host: 'h' }] })
+  wait('1.0.0')
+  expect(offerOf(u, false, working)?.k).toBe('wait')
+  hide('1.0.0')
+  expect(offerOf(u, false, working)).toBeNull()
+  expect(offerOf({ ...u, latest: '1.0.1' }, false, working)?.k).toBe('busy')
+})

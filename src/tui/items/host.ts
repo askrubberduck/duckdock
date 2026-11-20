@@ -5,6 +5,7 @@ import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { dockHub, hubOf, notify, state } from '../../client/store.ts'
 import { systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
+import { offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import { VERSION, STYLES, type HostSettings } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
@@ -23,19 +24,25 @@ export function verItems({ host }: { host?: string }): Item[] {
     ...(host ? [{ left: `hostd ${v || '?'}`, right: host, fg: C.dim, keep: true }] : []),
   ]
 }
-// Their duckdock row, below the rows they open on: a newer one's update (not by brew: what to run, by hand), else a
-// check now.
+// Their duckdock rows, below the rows they open on: a newer one's update (not by brew: what to run, by hand) and its
+// wait for the chats to go quiet, else a check now.
 export type Ver = { update?: SelfUpdate | null }
 export type VerActs = Pick<Away, 'selfUpdate'> & { check: () => Promise<unknown> }
 export function updateItems({ update }: Ver, { selfUpdate, check }: VerActs): Item[] {
   if (!update) return [{ left: t('tui.selfUpdate.check'), right: '⏎', keep: true, run: () => run(check()) }]
   const { latest, brew } = update
+  const row = {
+    left: t('tui.selfUpdate.row', { version: latest }),
+    right: '⏎',
+    run: () => (brew ? run(selfUpdate(latest, brew)) : notify(t('selfUpdate.byHand', { version: latest }))),
+  }
+  if (!brew) return [row]
+  // The update box's wait (client/update-offer.ts): once no chat works, or called off.
   return [
-    {
-      left: t('tui.selfUpdate.row', { version: latest }),
-      right: '⏎',
-      run: () => (brew ? run(selfUpdate(latest, brew)) : notify(t('selfUpdate.byHand', { version: latest }))),
-    },
+    row,
+    offer.waiting === latest
+      ? { left: t('tui.selfUpdate.unwaitRow', { version: latest }), right: '⏎', run: unwait }
+      : { left: t('tui.selfUpdate.waitRow', { version: latest }), right: '⏎', run: () => wait(latest) },
   ]
 }
 // The host popup's hub row: this host the hub (its members, ⏎ stops it), a member (its hub), else ⏎ makes it one: a
