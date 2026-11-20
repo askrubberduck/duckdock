@@ -1,8 +1,11 @@
 /** @jsxImportSource react */
-// The palette's dialogs that search messages too: the palette (names, then the best message hits) and the full list.
-import { useEffect, useRef, type ReactNode } from 'react'
+// The palette's dialogs: the palette (names, then the best message hits), the full list of message hits, and the
+// factory's decisions journal.
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
+import { decisionRow, journal } from '../client/decisions.ts'
 import { openHit, searchable, type MsgRow } from '../client/search.ts'
+import { state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { useMessageSearch } from '../client/use-search.ts'
 import { t } from '../i18n/index.ts'
@@ -73,6 +76,35 @@ export function AllMatches({ call, q, setQ, close, pickChat }: Common) {
       placeholder={t('pal.searchPlaceholder')}
       empty={found.waiting ? t('pal.searching') : t('pal.emptyMessages')}
       onPick={(x) => x.run()}
+    />
+  )
+}
+
+// Every connected host's decisions, newest first: a row a decisionLine (the CLI's), its project and host.
+export function Decisions({ call, q, setQ }: Pick<Common, 'call' | 'q' | 'setQ'>) {
+  const [rows, setRows] = useState<Awaited<ReturnType<typeof journal>>>()
+  useEffect(() => {
+    let live = true // closed before the hosts answered: no state set
+    void journal(
+      call,
+      state.hosts.filter((h) => h.connected).map((h) => h.name),
+    ).then((r) => live && setRows(r))
+    return () => void (live = false)
+  }, [call])
+  const items = (rows ?? []).map((r) => {
+    const project =
+      state.hosts.find((h) => h.name === r.host)?.projects.find((p) => p.id === r.d.project)?.name ?? r.d.project
+    const { line, where } = decisionRow(r, project)
+    return { id: `${r.host}/${r.d.id}`, label: line, hint: where, keywords: where }
+  })
+  return (
+    <PickList
+      items={items}
+      q={q}
+      setQ={setQ}
+      placeholder={t('pal.decisionsFind')}
+      empty={rows ? t('pal.decisionsNone') : t('common.loading')}
+      onPick={() => {}}
     />
   )
 }

@@ -38,7 +38,7 @@ import {
 import { lab } from '../models.tsx'
 import { NewChat } from '../new-chat.tsx'
 import { ok } from '../notices.ts'
-import { AllMatches, Palette } from '../palette.tsx'
+import { AllMatches, Decisions, Palette } from '../palette.tsx'
 import { Report } from '../report.tsx'
 import { Settings } from '../settings.tsx'
 import { shelfOp } from '../shared.ts'
@@ -295,6 +295,18 @@ export const dialogs = (
           setQ={(q) => setOverlay({ k: 'search', q })}
           close={() => setOverlay(null)}
           pickChat={pickChat}
+        />
+      </Dialog>
+    )}
+    {overlay?.k === 'decisions' && (
+      <Dialog
+        className="palette"
+        onClose={() => setOverlay(null)}
+      >
+        <Decisions
+          call={call}
+          q={overlay.q}
+          setQ={(q) => setOverlay({ k: 'decisions', q })}
         />
       </Dialog>
     )}

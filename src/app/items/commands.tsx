@@ -317,6 +317,13 @@ export const commandItems = (
       keywords: 'accounts plans limits billing subscription аккаунты планы лимиты оплата',
     },
     {
+      id: 'decisions',
+      label: t('cmd.decisions'),
+      off: !lab('factory'),
+      run: () => setOverlay({ k: 'decisions', q: '' }),
+      keywords: 'factory decisions journal фабрика решения журнал',
+    },
+    {
       id: 'handoff',
       label: t('cmd.handoff'),
       run: () => cur && continueWith(cur),

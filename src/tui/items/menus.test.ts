@@ -158,6 +158,7 @@ test('a query ranks a waiting chat above its workspace of the same name', async 
       unlisted: () => true,
       desc: String,
       slashRun: none,
+      decisions: none,
     },
   ).map((r) => `${r.left} ${r.right}`)
   const at = (re: RegExp) => rows.findIndex((r) => re.test(r))

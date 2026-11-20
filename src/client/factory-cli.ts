@@ -3,7 +3,6 @@
 import {
   AGENTS,
   type AgentKind,
-  type FactoryDecision,
   type FactoryItem,
   type FactoryLesson,
   type FactoryMetrics,
@@ -11,6 +10,7 @@ import {
   type Method,
   type Params,
 } from '../protocol.ts'
+import { decisionLine } from './decisions.ts'
 
 const USAGE = `usage: duckdock factory [--host H] list [project]
        duckdock factory [--host H] enqueue [--acceptor human] [--agent A] [--model M] <project> <KEY-1>
@@ -64,23 +64,6 @@ export const routeReport = (name: string, r: FactoryRoute) =>
       ),
     ]),
   ].join('\n')
-
-// A journal line: id, when, the item, the verdict and who, why, the watch, what came of it.
-export const decisionLine = (d: FactoryDecision) =>
-  [
-    `#${d.id}`,
-    new Date(d.ts).toISOString().slice(0, 16).replace('T', ' '),
-    d.key,
-    d.subject,
-    `${d.verdict ?? '…'} by ${d.by}${d.revises ? `, revising #${d.revises}` : ''}`,
-    d.outcome + (d.pending ? ' (yours)' : ''),
-    [
-      d.reason,
-      d.watch && `watch ${d.watch.answer} ${Math.round(d.watch.p * 100)}% on ${d.watch.point}: ${d.watch.reason}`,
-    ]
-      .filter(Boolean)
-      .join(' · '),
-  ].join('\t')
 
 // A lesson line: its number, state, counts, source and text.
 export const lessonLine = (l: FactoryLesson) =>
