@@ -1,11 +1,11 @@
-import { blockersOf, needKind, reworkOk } from '../../client/lane.ts'
+import { blockersOf, needKind, reworkOk, stoppable } from '../../client/lane.ts'
 import { readLabs } from '../../client/prefs.ts'
 import { state, notify, key } from '../../client/store.ts'
 import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
 import { type Client } from '../../client/types.ts'
 import { workCards } from '../../client/work.ts'
 import { t } from '../../i18n/index.ts'
-import { type Result, type FactoryReview, type ProjectId, RUNNING } from '../../protocol.ts'
+import { type Result, type FactoryReview, type ProjectId } from '../../protocol.ts'
 import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -97,7 +97,7 @@ export function lanePop(
           ...(need === 'dispute' && {
             k: () => go(call(host, 'factory.dispute', { ...q, verdict: 'keep' })),
             d: () => go(call(host, 'factory.dispute', { ...q, verdict: 'drop' })),
-            ...(RUNNING.includes(i!.state) && { s: () => go(call(host, 'factory.stop', q)) }), // factory.stop's rule
+            ...(stoppable(i!) && { s: () => go(call(host, 'factory.stop', q)) }),
           }),
           ...(need === 'delivered' && {
             a: () => go(call(host, 'factory.accept', { ...q, verdict: 'accept' })),

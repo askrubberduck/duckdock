@@ -21,6 +21,7 @@ import {
   short,
   stagesOf,
   stepsOf,
+  stoppable,
   titleOf,
   refinable,
   refine,
@@ -517,8 +518,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
       )
     if (!i.dispute) act('d', t('factory.drop'), send('factory.resolve', { to: 'dropped' }))
   }
-  if (RUNNING.includes(i.state) && i.state !== 'waiting-human')
-    act('x', t('factory.stop'), () => run(call(host, 'factory.stop', base)))
+  if (stoppable(i)) act('x', t('factory.stop'), () => run(call(host, 'factory.stop', base)))
   if (i.unsettled) act('u', t('factory.settle'), () => run(call(host, 'factory.settle', base).then(reload(a, host))))
   else if (escapable(i, now))
     act('e', t('factory.escape'), () =>

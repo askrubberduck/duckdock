@@ -1,9 +1,8 @@
-import { alreadyOk, reworkOk, titleOf, toPrOk } from '../../client/lane.ts'
+import { alreadyOk, reworkOk, stoppable, titleOf, toPrOk } from '../../client/lane.ts'
 import { notify } from '../../client/store.ts'
 import { needText, type LaneData } from '../../client/ticket-lane.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { RUNNING } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { cut } from '../keys.ts'
 import type { Cur, Run, SetPop } from './pop.ts'
@@ -77,7 +76,7 @@ export function laneAnswer(
       },
     })
   } else if (n.k === 'dispute') {
-    const stop = RUNNING.includes(i.state) // factory.stop's rule
+    const stop = stoppable(i)
     setPop({
       k: 'choose',
       at: now,

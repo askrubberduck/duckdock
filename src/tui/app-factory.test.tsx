@@ -59,6 +59,7 @@ test('/factory: the board line, the YOU strip capped, the Floor as columns at 16
   const n = await line({ width: 100, height: 40 })
   const x = await n.until('the list', (y) => /\n│ QUEUE +│/.test(y) && /\n│ {4}ENG-162 +#\d in queue/.test(y))
   expect(x).toMatch(/\n│ CHECK +idle/)
+  expect(x).toMatch(/\n│ j\/k ↑↓ move  .*│\n└/) // the keys cut to the narrower frame, still its last line
   writeFileSync('/tmp/dd144-tui-100x40.txt', x)
 })
 

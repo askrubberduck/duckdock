@@ -185,6 +185,8 @@ export const alreadyOk = (i: FactoryItem) => i.state === 'waiting-human' && i.wh
 // A waiting-human item's Rework (factory.resolve rework): its failed review parked it, its builder chat still there.
 export const reworkOk = (i: FactoryItem) =>
   i.state === 'waiting-human' && i.why?.code === 'reviewFailed' && !!i.session && !!i.verdict && !i.verdict.pass
+// An item factory.stop takes (hostd's stopItem): a working, claimed or reviewing one.
+export const stoppable = (i: FactoryItem) => RUNNING.includes(i.state)
 export const short = (sha: string) => sha.slice(0, 12)
 // An item held for its ticket's text (not ready at the gate, or unfit at its start): an agent can
 // fix the ticket with the human (refine). Its chat works in the project's folder workspace, with ticket_get and

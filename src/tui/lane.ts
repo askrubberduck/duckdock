@@ -15,6 +15,7 @@ import {
   type Pip,
   type Station,
   stationLabel,
+  stoppable,
   whyLine,
   roundLine,
 } from '../client/lane.ts'
@@ -32,7 +33,6 @@ import {
   type FactoryReview,
   type FactoryWrite,
   type ProjectId,
-  RUNNING,
 } from '../protocol.ts'
 import type { TicketView } from '../tickets.ts'
 
@@ -187,7 +187,7 @@ export function laneLines(d: LaneData, cols: number): Line[] {
     const keys = [
       ...(need === 'waiting' && reworkOk(i) ? [['r', 'factory.rework']] : []),
       ...NEED_KEYS[need],
-      ...(need === 'dispute' && RUNNING.includes(i.state) ? [['s', 'factory.stop']] : []),
+      ...(need === 'dispute' && stoppable(i) ? [['s', 'factory.stop']] : []),
     ]
       .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
       .join(' · ')
