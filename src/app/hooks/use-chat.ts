@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 
 import { pendingApproval, pendingQuestion, state } from '../../client/store.ts'
+import { spentOf } from '../../client/usage.ts'
 import { t } from '../../i18n/index.ts'
 import type { PermissionMode, Project, SessionEvent } from '../../protocol.ts'
 import { useAttachments } from '../attach.tsx'
@@ -79,16 +80,8 @@ export function useChat({
     )
   }, [events, events.length])
   const held = cur && !pending ? lastHeld : undefined
-  // The chat's cost so far: its turns' (hostd's Status panel sums the same); undefined until one reports it. Per new
-  // event, not per render (length: the store may append in place).
-  const cost = useMemo(
-    () =>
-      events.reduce<number | undefined>(
-        (n, e) => (e.type === 'turn_end' && e.costUsd !== undefined ? (n ?? 0) + e.costUsd : n),
-        undefined,
-      ),
-    [events, events.length],
-  )
+  // Per new event, not per render (length: the store may append in place).
+  const { cost, used } = useMemo(() => spentOf(events), [events, events.length])
   const lastEnd = events.findLast((e) => e.type === 'turn_end') // the palette's Fork forks here
   // The last turn failed: Retry (y) sends its message again (retrySend).
   const failedMsg = cur?.session.status === 'error' ? retryOf(events) : undefined
@@ -154,6 +147,7 @@ export function useChat({
     events,
     held,
     cost,
+    used,
     lastEnd,
     retry,
     att,

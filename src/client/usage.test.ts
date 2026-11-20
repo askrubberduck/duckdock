@@ -2,9 +2,9 @@ import { expect, test } from 'bun:test'
 
 import { setLang } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
-import { type Account, HostError, type UsageReport, type UsageRow } from '../protocol.ts'
+import { type Account, HostError, type SessionEvent, type UsageReport, type UsageRow } from '../protocol.ts'
 import type { Client } from './types.ts'
-import { fetchReport, notes, table, totals } from './usage.ts'
+import { fetchReport, notes, spentOf, table, totals } from './usage.ts'
 
 const row = (o: Partial<UsageRow> = {}): UsageRow => ({
   period: '2026-10-26',
@@ -132,4 +132,20 @@ test('a pending account reads as words; claude and codex on one email differ by 
   } finally {
     setLang('en')
   }
+})
+
+test("a chat's spend sums its turns' cost and every token, cache included; undefined until a turn reports it", () => {
+  const end = (costUsd?: number, n = 0) =>
+    ({
+      type: 'turn_end',
+      turn: 1,
+      costUsd,
+      usage: n ? [{ model: 'm', tokens: { in: n, out: n, cacheRead: n, cacheWrite: n } }] : undefined,
+    }) as SessionEvent
+  expect(spentOf([])).toEqual({ cost: undefined, used: undefined })
+  expect(spentOf([end(0.5, 10), { type: 'turn_start', turn: 2 } as SessionEvent, end(0.25, 100)])).toEqual({
+    cost: 0.75,
+    used: 440,
+  })
+  expect(spentOf([end(undefined, 1)])).toEqual({ cost: undefined, used: 4 })
 })
