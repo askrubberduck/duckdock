@@ -59,7 +59,7 @@ function toDiff(f: ChangedFile): FileDiffMetadata {
   )
 }
 
-// comment: a comment's text for the file's lines, appended to the chat's draft.
+// comment: a comment's text for the file's lines, appended to the chat's draft; none: no gutter "+" (the factory card's).
 export default function ChangesView({
   c,
   menu,
@@ -67,7 +67,7 @@ export default function ChangesView({
 }: {
   c: Changes
   menu: { dots: (items: () => MenuItems) => React.ReactNode; items: (f: ChangedFile) => MenuItems }
-  comment: (path: string, r: LineRange, text: string) => void
+  comment?: (path: string, r: LineRange, text: string) => void
 }) {
   const [folded, setFolded] = useState<Map<string, boolean>>(new Map()) // by path; unset: BIG files only
   const [box, setBox] = useState<Box | null>(null)
@@ -80,7 +80,7 @@ export default function ChangesView({
   acts.current = {
     open: setBox,
     close: () => setBox(null),
-    submit: (b, text) => (comment(b.path, b.range, text), setBox(null)),
+    submit: (b, text) => (comment?.(b.path, b.range, text), setBox(null)),
   }
   const { files, order } = c
   const byPath = useMemo(() => new Map(files.map((f) => [f.path, f])), [files])
@@ -135,7 +135,7 @@ export default function ChangesView({
         diffStyle: style,
         stickyHeaders: true,
         itemMetrics: { diffHeaderHeight: HEAD },
-        enableGutterUtility: true,
+        enableGutterUtility: !!comment,
         enableLineSelection: true,
         onGutterUtilityClick: (range: LineRange, ctx: { item: { id: string } }) =>
           acts.current.open({ path: ctx.item.id, range }),

@@ -301,6 +301,7 @@ export const toItem = (
   writes: writesOf(r.writes),
   attempts: r.attempts,
   turns: r.turns,
+  stall: r.stall,
   costUsd: r.cost_usd,
   workspace: r.workspace,
   session: r.session,

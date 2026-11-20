@@ -103,6 +103,7 @@ export const factoryItem = (
   prompt: `${key}: fix it`,
   attempts: 0,
   turns: 0,
+  stall: 0,
   costUsd: 0,
   workspace: null,
   session: null,

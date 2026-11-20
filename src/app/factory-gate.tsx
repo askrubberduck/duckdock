@@ -3,7 +3,7 @@
 // and the human's verdict on it.
 import type { Dispatch, SetStateAction } from 'react'
 
-import { classNames, whyLine } from '../client/lane.ts'
+import { classNames, gateVerdicts, whyLine } from '../client/lane.ts'
 import { kindsFor } from '../client/ticket-edit.ts'
 import { kindName, t } from '../i18n/index.ts'
 import type { FactoryItem, FactoryKind } from '../protocol.ts'
@@ -26,13 +26,12 @@ export type GateActions = {
   where: (p: FactoryProject) => string
   checked: (x: GateEntry) => number[]
   verdict: (x: GateEntry, v: 'go' | 'clarify' | 'defer' | 'research' | 'kill') => Promise<void>
-  verdicts: (x: GateEntry) => ('clarify' | 'defer' | 'kill' | 'research')[]
 }
 
 export const gateForm = (
   g: GateEntry,
   { kinds, classes, off }: GateModel,
-  { setKinds, setClasses, setOff, prim, note, where, checked, verdict, verdicts }: GateActions,
+  { setKinds, setClasses, setOff, prim, note, where, checked, verdict }: GateActions,
 ) => (
   <div
     className="fac-gl"
@@ -115,7 +114,7 @@ export const gateForm = (
         className="fac-acts"
         data-verdicts
       >
-        {verdicts(g).map((v) => (
+        {gateVerdicts(g.i).map((v) => (
           <button
             key={v}
             className="sm"
