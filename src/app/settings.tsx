@@ -178,6 +178,10 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
   git: () => [
     t('settings.project.branchPrefix'),
     'branch prefix',
+    t('settings.project.autoArchive'),
+    t('settings.project.deleteBranch'),
+    t('settings.project.pushUpstream'),
+    'archive delete upstream push',
     t('settings.git.signingHint'),
     'signing sign gpg ssh key commit.gpgsign',
   ],

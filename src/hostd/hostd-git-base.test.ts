@@ -15,13 +15,13 @@ async function rig() {
   return { src, origin, c, p }
 }
 // origin's main a commit ahead of src's local main, made in another clone.
-async function ahead(origin: string, file: string) {
+async function ahead(origin: string, file: string, branch = 'main') {
   const other = await temp()
-  await git(other, ['clone', '-q', origin, '.'])
+  await git(other, ['clone', '-q', '-b', branch, origin, '.'])
   await Bun.write(join(other, file), 'x\n')
   await git(other, ['add', '.'])
   await commit(other, file)
-  await git(other, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
+  await git(other, ['push', '-q', 'origin', `HEAD:refs/heads/${branch}`])
   return git(other, ['rev-parse', 'HEAD'])
 }
 
@@ -44,11 +44,13 @@ test("a new worktree starts at origin's base, fetched, tracking nothing; its pla
 })
 
 test('baseBranch picks the branch; one origin lacks is refused', async () => {
-  const { src, c, p } = await rig()
+  const { src, origin, c, p } = await rig()
   await git(src, ['push', '-q', 'origin', 'HEAD:refs/heads/dev'])
+  const tip = await ahead(origin, 'dev.txt', 'dev') // dev ahead of main, fetched only at create
   await c.call('settings.setLocal', { project: p.id, patch: { baseBranch: 'dev' } })
   const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
   expect(w.baseBranch).toBe('dev')
+  expect(await git(w.dir, ['rev-parse', 'HEAD'])).toBe(tip)
   await c.call('settings.setLocal', { project: p.id, patch: { baseBranch: 'nope' } })
   await expect(c.call('workspace.create', { project: p.id, mode: 'worktree' })).rejects.toThrow(
     'base branch nope is not on origin',
@@ -76,6 +78,7 @@ test('deleteBranchOnArchive deletes the branch duckdock made, not one it adopted
   expect(await tryGit(src, ['rev-parse', '-q', '--verify', `refs/heads/${w.branch}`])).toBeNull()
   await c.call('workspace.restore', { id: w.id })
   expect(await git(w.dir, ['rev-parse', 'HEAD'])).toBe(tip)
+  expect((await git(w.dir, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim()).toBe(w.branch!)
 
   await git(src, ['branch', 'mine'])
   const own = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', branch: 'mine' })
@@ -106,4 +109,22 @@ test('project.setRemote: the copy fetches, cuts, pushes and lists on that remote
   expect(br.remotes).toEqual(['origin', 'up'])
   expect(br.remote).toContain(w.branch!)
   expect((await c.call<Project>('project.setRemote', { project: p.id, remote: null })).remote).toBeUndefined()
+})
+
+test("deleteBranchOnArchive: a branch checked out elsewhere stays and the archive goes on; a deleted one's name stays the workspace's", async () => {
+  const { src, c, p } = await rig()
+  await c.call('settings.setLocal', { project: p.id, patch: { deleteBranchOnArchive: true } })
+  const busy = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+  const other = join(await temp(), 'wt')
+  await git(src, ['worktree', 'add', '-q', '--detach', other])
+  await git(busy.dir, ['checkout', '-q', '--detach'])
+  await git(other, ['checkout', '-q', busy.branch!]) // the human tries it out in another worktree
+  await c.call('workspace.archive', { id: busy.id, force: true })
+  expect(await tryGit(src, ['rev-parse', '-q', '--verify', `refs/heads/${busy.branch}`])).not.toBeNull()
+
+  const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+  await c.call('workspace.archive', { id: w.id })
+  await expect(c.call('workspace.create', { project: p.id, mode: 'worktree', branch: w.branch! })).rejects.toThrow(
+    `branch ${w.branch} is archived workspace ${w.name}'s`,
+  )
 })

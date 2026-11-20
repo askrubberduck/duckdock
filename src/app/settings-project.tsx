@@ -132,6 +132,7 @@ export function LocalForm({
   from,
   note = t('settings.project.localNote'),
   git = false,
+  branches,
 }: {
   sub: Sub
   cur: ProjectSettings
@@ -146,6 +147,7 @@ export function LocalForm({
   from?: Record<string, SettingsLayer>
   note?: string
   git?: boolean // the copy is a git repository: the layout's default (layoutOf)
+  branches?: string[] // the project remote's branches (project.branches), the base branch's choices
 }) {
   const [env, setEnv] = useState(rowsOf(cur.env))
   const [f, setF] = useState({
@@ -158,10 +160,23 @@ export function LocalForm({
     files: (cur.files ?? []).join('\n'),
   })
   const [auto, setAuto] = useState(!!cur.autoArchiveOnMerge)
-  // Unset here: the switch shows the layers under it; a click sets this layer's own.
-  const [delBranch, setDelBranch] = useState(cur.deleteBranchOnArchive)
-  const [upstream, setUpstream] = useState(cur.pushUpstream)
+  // '': this layer leaves it to the layers under it, as plan does.
+  const tri = (v: boolean | undefined) => (v === undefined ? '' : v ? 'on' : 'off')
+  const [delBranch, setDelBranch] = useState(tri(cur.deleteBranchOnArchive))
+  const [upstream, setUpstream] = useState(tri(cur.pushUpstream))
   const eff = effective as EffectiveSettings
+  const triSeg = (name: string, value: string, set: (v: string) => void) => (
+    <Seg
+      name={name}
+      value={value}
+      onChange={set}
+      options={[
+        { value: '', label: t('settings.project.inherit') },
+        { value: 'on', label: t('tui.on') },
+        { value: 'off', label: t('tui.off') },
+      ]}
+    />
+  )
   const [plan, setPlan] = useState(cur.plan === undefined ? '' : cur.plan ? 'on' : 'off')
   const [style, setStyle] = useState<'' | Style>(cur.style ?? '')
   const [layout, setLayout] = useState<'' | ProjectLayout>(cur.layout ?? '')
@@ -201,8 +216,8 @@ export function LocalForm({
     prompt: f.prompt,
     ...(files.length && { files }),
     ...(auto && { autoArchiveOnMerge: true }),
-    ...(delBranch !== undefined && { deleteBranchOnArchive: delBranch }),
-    ...(upstream !== undefined && { pushUpstream: upstream }),
+    ...(delBranch && { deleteBranchOnArchive: delBranch === 'on' }),
+    ...(upstream && { pushUpstream: upstream === 'on' }),
     ...(plan && { plan: plan === 'on' }),
     ...(style && { style }),
     ...(layout && { layout }),
@@ -239,20 +254,32 @@ export function LocalForm({
               placeholder="duckdock/"
             />
           </Row>
-          <Row
-            id="baseBranch"
-            title={t('settings.project.baseBranch')}
-            desc={t('settings.project.baseBranchHint')}
-            mark={src('baseBranch', true)}
-          >
-            <input
-              className="mono"
-              aria-label={t('settings.project.baseBranch')}
-              value={f.baseBranch}
-              onChange={(e) => s('baseBranch')(e.target.value)}
-              placeholder="HEAD"
-            />
-          </Row>
+          {git && (
+            <Row
+              id="baseBranch"
+              title={t('settings.project.baseBranch')}
+              desc={t('settings.project.baseBranchHint')}
+              mark={src('baseBranch', true)}
+            >
+              {/* A branch fetched so far, or any name: hostd fetches it at create time. */}
+              <input
+                className="mono"
+                list="base-branches"
+                aria-label={t('settings.project.baseBranch')}
+                value={f.baseBranch}
+                onChange={(e) => s('baseBranch')(e.target.value)}
+                placeholder={t('settings.project.baseBranchDefault')}
+              />
+              <datalist id="base-branches">
+                {(branches ?? []).map((b) => (
+                  <option
+                    key={b}
+                    value={b}
+                  />
+                ))}
+              </datalist>
+            </Row>
+          )}
           <Row
             id="autoArchive"
             title={t('settings.project.autoArchive')}
@@ -266,32 +293,26 @@ export function LocalForm({
               onChange={(e) => setAuto(e.target.checked)}
             />
           </Row>
-          <Row
-            id="deleteBranch"
-            title={t('settings.project.deleteBranch')}
-            desc={t('settings.project.deleteBranchHint')}
-            mark={src('deleteBranchOnArchive')}
-          >
-            <Switch
-              name="deleteBranchOnArchive"
-              aria-label={t('settings.project.deleteBranch')}
-              checked={delBranch ?? !!eff.deleteBranchOnArchive}
-              onChange={(e) => setDelBranch(e.target.checked)}
-            />
-          </Row>
-          <Row
-            id="pushUpstream"
-            title={t('settings.project.pushUpstream')}
-            desc={t('settings.project.pushUpstreamHint')}
-            mark={src('pushUpstream')}
-          >
-            <Switch
-              name="pushUpstream"
-              aria-label={t('settings.project.pushUpstream')}
-              checked={upstream ?? eff.pushUpstream ?? true}
-              onChange={(e) => setUpstream(e.target.checked)}
-            />
-          </Row>
+          {git && (
+            <>
+              <Row
+                id="deleteBranch"
+                title={t('settings.project.deleteBranch')}
+                desc={t('settings.project.deleteBranchHint')}
+                mark={src('deleteBranchOnArchive')}
+              >
+                {triSeg('deleteBranchOnArchive', delBranch, setDelBranch)}
+              </Row>
+              <Row
+                id="pushUpstream"
+                title={t('settings.project.pushUpstream')}
+                desc={t('settings.project.pushUpstreamHint')}
+                mark={src('pushUpstream')}
+              >
+                {triSeg('pushUpstream', upstream, setUpstream)}
+              </Row>
+            </>
+          )}
         </>
       )}
       {sub === 'env' && (
@@ -564,11 +585,24 @@ export function LocalForm({
 }
 
 // The copy's git remote (project.setRemote): saved at once, this host's alone, whatever layer the page edits.
-function RemoteRow({ client, host, p }: { client: Client; host: string; p: Project }) {
-  const [br] = useLoad(() => client.call(host, 'project.branches', { project: p.id }), [host, p.id])
+// remotes: the copy's (project.branches).
+// reload: settings.get again, for its originChanged after a switch to another repository.
+function RemoteRow({
+  client,
+  host,
+  p,
+  remotes,
+  reload,
+}: {
+  client: Client
+  host: string
+  p: Project
+  remotes?: string[]
+  reload: () => Promise<void>
+}) {
   const s = useSave()
   const cur = p.remote ?? DEFAULT_REMOTE
-  const names = [...new Set([cur, ...(br?.remotes ?? [])])]
+  const names = [...new Set([cur, ...(remotes ?? [])])]
   return (
     <Row
       id="remote"
@@ -581,7 +615,9 @@ function RemoteRow({ client, host, p }: { client: Client; host: string; p: Proje
         aria-label={t('settings.project.remote')}
         value={cur}
         disabled={s.busy}
-        onChange={(e) => s.go(() => client.call(host, 'project.setRemote', { project: p.id, remote: e.target.value }))}
+        onChange={(e) =>
+          s.go(() => client.call(host, 'project.setRemote', { project: p.id, remote: e.target.value }).then(reload))
+        }
       >
         {names.map((n) => (
           <option
@@ -626,6 +662,11 @@ export function ProjectPage({
     () => client.call(host, 'settings.get', { project: p.id }),
     [host, p.id, p.trustColor, p.trustMode],
     [host, p.id],
+  )
+  // The Git page's choices: the copy's remotes and its remote's branches, as last fetched.
+  const [br] = useLoad(
+    () => (sub === 'git' && p.git ? client.call(host, 'project.branches', { project: p.id }) : Promise.resolve(null)),
+    [host, p.id, sub, p.remote],
   )
   const mode = useSave()
   const file = useSave()
@@ -851,6 +892,8 @@ export function ProjectPage({
           client={client}
           host={host}
           p={p}
+          remotes={br?.remotes}
+          reload={reload}
         />
       )}
       {repo && sub !== 'hosts' && (
@@ -893,6 +936,7 @@ export function ProjectPage({
             effective={v.effective}
             toMisc={toMisc}
             git={p.git}
+            branches={br?.remote}
             build={buildIn && ((name) => buildView(name))}
             save={save}
           />

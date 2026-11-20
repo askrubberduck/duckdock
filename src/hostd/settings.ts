@@ -905,6 +905,19 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         throw new Error(`no remote ${p.remote} in ${row.path}`)
       if (p.remote === null || p.remote === DEFAULT_REMOTE) db.deleteSettings(`remote:${row.id}`)
       else db.setSettings(`remote:${row.id}`, { remote: p.remote })
+      // The live worktrees' own pushDefault follows (sessions-workspaces.ts upstream): a plain push goes to the new one.
+      // ponytail: a repo that never turned worktree config on (origin, pushUpstream off) keeps its worktrees' plain
+      // push on git's default; new ones get it.
+      const r = remoteOf(row.id)
+      if (gitOut(row.path, ['config', '--get', 'extensions.worktreeConfig']) === 'true')
+        for (const w of db.workspaces(row.id))
+          if (w.mode === 'worktree' && !w.archivedAt && existsSync(w.dir))
+            gitOut(
+              w.dir,
+              r === DEFAULT_REMOTE
+                ? ['config', '--worktree', '--unset', 'remote.pushDefault']
+                : ['config', '--worktree', 'remote.pushDefault', r],
+            )
       const v = view(row)
       broadcast('project', v)
       return v
