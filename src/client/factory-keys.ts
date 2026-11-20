@@ -222,6 +222,33 @@ export function poolOf(v: Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' |
   return { app, host, repo, file, local, list, from, under }
 }
 export const poolPatch = (list: ReviewerEntry[] | null) => ({ factory: { reviewers: { pool: list } } })
+// The auto-pass rules ([[factory.auto]]): one list per layer, as the pool's; none by default (every proposal waits).
+export type AutoRule = NonNullable<NonNullable<HostSettings['factory']>['auto']>[number]
+export function autoOf(v: Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' | 'file' | 'from'>) {
+  const app = v.app?.factory?.auto,
+    host = v.host.factory?.auto,
+    repo = v.repo?.factory?.auto,
+    file = v.file?.factory?.auto,
+    local = v.local?.factory?.auto
+  const from: From = v.from?.['factory.auto'] ?? 'default'
+  const list: AutoRule[] = (from === 'default' ? undefined : { app, host, repo, file, local }[from]) ?? []
+  const under = repo ?? host ?? app ?? []
+  return { app, host, repo, file, local, list, from, under }
+}
+export const autoPatch = (list: AutoRule[] | null) => ({ factory: { auto: list } })
+export type AutoCap = 'maxUsd' | 'maxTurns'
+// A rule's cap as typed: empty clears it (null); undefined: not a cap (over 0; turns whole).
+export function autoCap(f: AutoCap, s: string): number | null | undefined {
+  const x = s.trim()
+  if (!x) return null
+  const n = Number(x)
+  return Number.isFinite(n) && n > 0 && (f === 'maxUsd' || Number.isInteger(n)) ? n : undefined
+}
+// The rule with its cap set (null: cleared).
+export const withCap = (r: AutoRule, f: AutoCap, n: number | null): AutoRule => {
+  const { [f]: _, ...rest } = r
+  return n === null ? rest : { ...rest, [f]: n }
+}
 export const moved = <T>(xs: T[], i: number, by: -1 | 1) => {
   const j = i + by
   if (j < 0 || j >= xs.length) return xs

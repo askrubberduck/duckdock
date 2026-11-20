@@ -1673,6 +1673,16 @@ export const en = {
   'factorySettings.group.pool': 'Reviewer pool',
   'factorySettings.groupHint.pool':
     "Reviewers take seats in this order; an out provider gives its seat to the next. A project's pool replaces the host's whole list.",
+  'factorySettings.group.auto': 'Auto-pass rules',
+  'factorySettings.groupHint.auto':
+    "A proposal from this source passes the gate without you, within the rule's caps. The first rule that matches decides.",
+  'factorySettings.auto.from': 'from',
+  'factorySettings.auto.maxUsd': 'cap $',
+  'factorySettings.auto.maxTurns': 'turns',
+  'factorySettings.auto.noCap': "the item's",
+  'factorySettings.auto.add': 'Add a rule',
+  'factorySettings.auto.remove': 'Remove the rule',
+  'factorySettings.auto.none': 'No rules: every proposal waits for you.',
   'factorySettings.group.roles': 'Roles',
   'factorySettings.groupHint.roles': "A project's role of the same name merges over the host's; agent is claude.",
   'factorySettings.group.watch': 'Watchdog',

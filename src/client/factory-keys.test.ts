@@ -3,6 +3,8 @@ import { expect, test } from 'bun:test'
 import { effective, merge } from '../hostd/settings.ts'
 import type { SettingsView } from '../protocol.ts'
 import {
+  autoCap,
+  autoOf,
   configPatch,
   editableIn,
   FACTORY_KEYS,
@@ -11,6 +13,7 @@ import {
   poolOf,
   repoFirst,
   rolesOf,
+  withCap,
   rowOf,
   valueOf,
   type FacKey,
@@ -93,5 +96,21 @@ test('the repo layer: not applied where its own value does not win; first unless
   ])
   expect(poolOf({ host: { factory: { reviewers: { pool: [{ agent: 'codex' }] } } } }).under).toEqual([
     { agent: 'codex' },
+  ])
+})
+
+test('the auto-pass rules are one list per layer, none by default; a cap is over 0, its turns whole', () => {
+  expect(autoOf(view)).toMatchObject({ from: 'default', list: [] })
+  const auto = [{ from: 'agent' as const, maxUsd: 3 }]
+  expect(autoOf({ ...view, local: { factory: { auto } }, from: { 'factory.auto': 'local' } }).list).toBe(auto)
+  expect([
+    autoCap('maxUsd', '2.5'),
+    autoCap('maxTurns', '2.5'),
+    autoCap('maxUsd', '0'),
+    autoCap('maxTurns', ''),
+  ]).toEqual([2.5, undefined, undefined, null])
+  expect([withCap(auto[0]!, 'maxTurns', 4), withCap(auto[0]!, 'maxUsd', null)]).toEqual([
+    { from: 'agent', maxUsd: 3, maxTurns: 4 },
+    { from: 'agent' },
   ])
 })
