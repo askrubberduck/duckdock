@@ -3,7 +3,7 @@
 // factory's decisions journal.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import { decisionLine, journal } from '../client/decisions.ts'
+import { decisionRow, journal } from '../client/decisions.ts'
 import { openHit, searchable, type MsgRow } from '../client/search.ts'
 import { state } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
@@ -83,20 +83,20 @@ export function AllMatches({ call, q, setQ, close, pickChat }: Common) {
 // Every connected host's decisions, newest first: a row a decisionLine (the CLI's), its project and host.
 export function Decisions({ call, q, setQ }: Pick<Common, 'call' | 'q' | 'setQ'>) {
   const [rows, setRows] = useState<Awaited<ReturnType<typeof journal>>>()
-  useEffect(
-    () =>
-      void journal(
-        call,
-        state.hosts.filter((h) => h.connected).map((h) => h.name),
-      ).then(setRows),
-    [call],
-  )
-  const items = (rows ?? []).map(({ host, d }) => ({
-    id: `${host}/${d.id}`,
-    label: decisionLine(d).replaceAll('\t', '  '),
-    hint: `${state.hosts.find((h) => h.name === host)?.projects.find((p) => p.id === d.project)?.name ?? d.project} · ${host}`,
-    keywords: host,
-  }))
+  useEffect(() => {
+    let live = true // closed before the hosts answered: no state set
+    void journal(
+      call,
+      state.hosts.filter((h) => h.connected).map((h) => h.name),
+    ).then((r) => live && setRows(r))
+    return () => void (live = false)
+  }, [call])
+  const items = (rows ?? []).map((r) => {
+    const project =
+      state.hosts.find((h) => h.name === r.host)?.projects.find((p) => p.id === r.d.project)?.name ?? r.d.project
+    const { line, where } = decisionRow(r, project)
+    return { id: `${r.host}/${r.d.id}`, label: line, hint: where, keywords: where }
+  })
   return (
     <PickList
       items={items}

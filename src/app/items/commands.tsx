@@ -319,6 +319,7 @@ export const commandItems = (
     {
       id: 'decisions',
       label: t('cmd.decisions'),
+      off: !lab('factory'),
       run: () => setOverlay({ k: 'decisions', q: '' }),
       keywords: 'factory decisions journal фабрика решения журнал',
     },

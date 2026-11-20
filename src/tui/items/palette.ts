@@ -1,4 +1,4 @@
-import { decisionLine, type journal } from '../../client/decisions.ts'
+import { decisionRow, type journal } from '../../client/decisions.ts'
 import { MARK_LOOK } from '../../client/look.ts'
 import { find, hitPath, ago, lastActive, fuzzy } from '../../client/store.ts'
 import { track } from '../../client/views.ts'
@@ -115,11 +115,10 @@ export const decisionItems = (
   project: (host: string, id: string) => string,
 ): Item[] =>
   rows.length
-    ? rows.map(({ host, d }) => ({
-        left: decisionLine(d).replaceAll('\t', '  '),
-        right: `${project(host, d.project)} · ${host}`,
-        keep: true,
-      }))
+    ? rows.map((r) => {
+        const { line, where } = decisionRow(r, project(r.host, r.d.project))
+        return { left: line, right: where, keep: true }
+      })
     : [{ left: t('pal.decisionsNone'), right: '', fg: C.dim, sticky: true, keep: true }]
 // A cheat sheet: the focused context's keys (those that act now, enter runs one), the other contexts', then
 // anywhere's (global and the main view's, runnable too); each binding once, under the first section that shows it.

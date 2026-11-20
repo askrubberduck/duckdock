@@ -30,6 +30,7 @@ export interface FacKey {
   group: FacGroup
   kind: FacKind
   min?: number // int, usd
+  max?: number // int
   off?: true // usd: false (off) is a value too
   picks?: readonly string[]
   scope?: 'host' | 'project' // the one column the key has; absent: both
@@ -88,7 +89,15 @@ export const FACTORY_KEYS: FacKey[] = [
   { path: 'wip', group: 'queue', kind: 'int', min: 1, scope: 'project', def: FACTORY_DEFAULTS.wip, label: 'wip' },
   { path: 'decide.model', group: 'decide', kind: 'gate', label: 'decide.model' },
   { path: 'watch.model', group: 'decide', kind: 'gate', label: 'watch.model' },
-  { path: 'watch.votes', group: 'decide', kind: 'int', min: 1, def: FACTORY_WATCH.votes, label: 'watch.votes' },
+  {
+    path: 'watch.votes',
+    group: 'decide',
+    kind: 'int',
+    min: 1,
+    max: 15,
+    def: FACTORY_WATCH.votes,
+    label: 'watch.votes',
+  },
   { path: 'watch.blocks', group: 'decide', kind: 'int', min: 1, def: FACTORY_WATCH.blocks, label: 'watch.blocks' },
   // A document kind's acceptor when its kind names none (FactoryAcceptor); hostd's parse refuses another word.
   { path: 'accept.default', group: 'decide', kind: 'text', def: 'human', label: 'accept.default' },
@@ -101,7 +110,7 @@ export const FACTORY_KEYS: FacKey[] = [
     label: 'watch.silentMin',
   },
   { path: 'watch.turnMin', group: 'watch', kind: 'int', min: 1, def: FACTORY_WATCH.turnMin, label: 'watch.turnMin' },
-  { path: 'watch.repeats', group: 'watch', kind: 'int', min: 0, def: FACTORY_WATCH.repeats, label: 'watch.repeats' },
+  { path: 'watch.repeats', group: 'watch', kind: 'int', min: 1, def: FACTORY_WATCH.repeats, label: 'watch.repeats' },
 ]
 export const FACTORY_GROUPS: FacGroup[] = ['line', 'classes', 'queue', 'decide', 'watch']
 
@@ -193,7 +202,7 @@ export function valueOf(k: FacKey, s: string): unknown {
   if (k.kind === 'bool') return x === 'on' || x === 'true' ? true : x === 'off' || x === 'false' ? false : undefined
   if (k.off && (x === 'off' || x === 'false')) return false
   const n = Number(x)
-  if (!x || !Number.isFinite(n) || n < (k.min ?? 0)) return undefined
+  if (!x || !Number.isFinite(n) || n < (k.min ?? 0) || n > (k.max ?? Infinity)) return undefined
   return k.kind === 'int' ? (Number.isInteger(n) ? n : undefined) : n
 }
 export const shown = (x: unknown) => (x === undefined ? '' : typeof x === 'boolean' ? (x ? 'on' : 'off') : String(x))

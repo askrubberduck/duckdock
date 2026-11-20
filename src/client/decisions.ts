@@ -19,6 +19,12 @@ export const decisionLine = (d: FactoryDecision) =>
       .join(' · '),
   ].join('\t')
 
+// A palette row of the journal, for both frontends: the line (tabs as two spaces), its project and host.
+export const decisionRow = ({ host, d }: { host: string; d: FactoryDecision }, project: string) => ({
+  line: decisionLine(d).replaceAll('\t', '  '),
+  where: `${project} · ${host}`,
+})
+
 // The hosts' latest decisions, newest first; a host that fails gives none.
 export async function journal(call: Client['call'], hosts: string[], limit = 200) {
   const per = await Promise.all(
