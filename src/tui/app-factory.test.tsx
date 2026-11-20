@@ -54,6 +54,7 @@ test('/factory: the board line, the YOU strip capped, the Floor as columns at 16
   )
   expect(s).toMatch(/KEPT \d+ · FAILED \d+/)
   expect(s).toContain('[Floor]  Board')
+  expect(s).toMatch(/\n│ j\/k ↑↓ move  .*  esc back +│\n└/) // tui.factoryKeys on the frame's last line (M42)
   writeFileSync('/tmp/dd144-tui-160x48.txt', s)
   const n = await line({ width: 100, height: 40 })
   const x = await n.until('the list', (y) => /\n│ QUEUE +│/.test(y) && /\n│ {4}ENG-162 +#\d in queue/.test(y))

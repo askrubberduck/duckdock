@@ -25,7 +25,15 @@ import type { Card } from '../client/work.ts'
 // The TUI's ticket page (main.tsx showTicket): the app's blocks in its order (work.tsx Item) as coloured lines. Header,
 // needs-you bar, blockers; then task | execution side by side, or under 100 columns one column, execution first.
 import { kindName, locale, t } from '../i18n/index.ts'
-import type { AskOption, FactoryItem, FactoryLog, FactoryReview, FactoryWrite, ProjectId } from '../protocol.ts'
+import {
+  type AskOption,
+  type FactoryItem,
+  type FactoryLog,
+  type FactoryReview,
+  type FactoryWrite,
+  type ProjectId,
+  RUNNING,
+} from '../protocol.ts'
 import type { TicketView } from '../tickets.ts'
 
 // A write batch at the gate, as its popup's text: each row [x] checked, [ ] unchecked (off) or [-] changed in the tracker
@@ -113,7 +121,7 @@ export const NEED_KEYS: Record<NeedKind, [string, string][]> = {
   asking: [['a', 'factory.answer']],
   dispute: [
     ['k', 'factory.keep'],
-    ['x', 'factory.dropCriterion'],
+    ['d', 'factory.dropCriterion'],
   ],
   ask: [['c', 'work.openChat']],
   delivered: [
@@ -176,7 +184,11 @@ export function laneLines(d: LaneData, cols: number): Line[] {
               : need === 'waiting'
                 ? whyLine(i.why)
                 : ''
-    const keys = [...(need === 'waiting' && reworkOk(i) ? [['r', 'factory.rework']] : []), ...NEED_KEYS[need]]
+    const keys = [
+      ...(need === 'waiting' && reworkOk(i) ? [['r', 'factory.rework']] : []),
+      ...NEED_KEYS[need],
+      ...(need === 'dispute' && RUNNING.includes(i.state) ? [['s', 'factory.stop']] : []),
+    ]
       .map(([k, w]) => `${k} ${t(w as 'factory.keep')}`)
       .join(' · ')
     head.push([

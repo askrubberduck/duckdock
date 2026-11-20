@@ -5,7 +5,7 @@ import { linksOfView, type Rel } from '../../client/ticket-edit.ts'
 import { type Client } from '../../client/types.ts'
 import { workCards } from '../../client/work.ts'
 import { t } from '../../i18n/index.ts'
-import { type Result, type FactoryReview, type ProjectId } from '../../protocol.ts'
+import { type Result, type FactoryReview, type ProjectId, RUNNING } from '../../protocol.ts'
 import { type Tickets, type TicketView, onLineOf, type Ticket } from '../../tickets.ts'
 import { askAnswer } from '../cards.tsx'
 import { type Nav } from '../hooks/use-nav.ts'
@@ -96,7 +96,8 @@ export function lanePop(
           }),
           ...(need === 'dispute' && {
             k: () => go(call(host, 'factory.dispute', { ...q, verdict: 'keep' })),
-            x: () => go(call(host, 'factory.dispute', { ...q, verdict: 'drop' })),
+            d: () => go(call(host, 'factory.dispute', { ...q, verdict: 'drop' })),
+            ...(RUNNING.includes(i!.state) && { s: () => go(call(host, 'factory.stop', q)) }), // factory.stop's rule
           }),
           ...(need === 'delivered' && {
             a: () => go(call(host, 'factory.accept', { ...q, verdict: 'accept' })),
@@ -249,7 +250,7 @@ export function lanePop(
       `v ${t('tui.k.move')}`,
       `l ${t('tui.k.link')}`,
       `t ${t('tui.k.newTicket')}`,
-      start && `s ${t('tui.ticketStart')}`,
+      start && !answers.s && `s ${t('tui.ticketStart')}`, // a dispute's s Stop wins (the needs-you bar's)
       blocker && `b ${blocker.key}`,
       chat && `c ${t('work.openChat')}`,
       toLineKey && `f ${t('factory.toLine')}`,

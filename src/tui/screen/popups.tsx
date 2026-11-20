@@ -192,12 +192,15 @@ export function popupView(m: PopupViewModel) {
                       ? t('factorySettings.tui.keys')
                       : pop.kind === 'archive'
                         ? t('tui.archive.keys')
-                        : t('tui.menuKeys')
+                        : pop.kind === 'todos'
+                          ? t('tui.todosKeys')
+                          : t('tui.menuKeys')
     const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected
     popup = fac ? (
       factoryScreen({
         cols,
         lines,
+        hint: keysHint,
         ...facScreen(pop),
         ...(pop.legend && { panel: { title: t('factory.legend.title'), lines: legendLines(), w: 72 } }),
         ...(pop.metrics && { panel: { title: t('factory.met.title'), lines: facMetrics(), w: 132 } }),

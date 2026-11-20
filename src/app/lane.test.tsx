@@ -325,7 +325,7 @@ test("the kind line: a builder, a factory reviewer, a role and a review's review
     const l = kindLine(s, ss, chatLane(s, { items: [k.item], log: [] }, null))!
     return { l, text: pin(l).replace(/<[^>]+>/g, '') }
   }
-  expect(line(k.builder).text).toBe('⚙ builderDD-29· r2 · passed: 1 of 3◐ reviewingChecked by: reviewer 2, review r1')
+  expect(line(k.builder).text).toBe('⚙ builderDD-29· r2 · passed: 1 of 3◐ reviewingChecked by: reviewer 2 · review r1')
   expect(line(k.builder).l.by.map((c) => c.id)).toEqual(['r2', 'c1'] as never)
   expect(line(k.reviewer).text).toBe('⚙ reviewer 2checks DD-29 Flakes under load')
   expect(line(k.role).text).toBe('⚙ role · architectquestion from DD-29 Flakes under loadawaits an answer')

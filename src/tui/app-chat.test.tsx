@@ -184,7 +184,7 @@ test("^a on a builder's dispute opens /factory's dispute block", async () => {
   await h.keys('C-a')
   await h.until(
     "the dispute's block",
-    (s) => s.includes('│ ⚖ The builder disputes c2') && s.includes('k Keep · d Drop the criterion'),
+    (s) => s.includes('│ ⚖ The builder disputes c2') && s.includes('k Keep · d Drop the criterion · s Stop'),
   )
 })
 

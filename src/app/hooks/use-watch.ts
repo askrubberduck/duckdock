@@ -116,7 +116,7 @@ export function useWatch({
       off = onFactory(client, load)
     return () => void ((live = false), clearInterval(timer), off())
   }, [facClosed, connected.join()])
-  // A push tapped (serve --remote's sw.js): Needs you, by /?needs on a page it opened, else its message to this one.
+  // A push tapped (serve --remote's sw.js): Factory, by /?needs on a page it opened, else its message to this one.
   useEffect(() => {
     if (!isRemote) return
     const needs = () => setOverlay({ k: 'factory' })

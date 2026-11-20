@@ -197,7 +197,7 @@ export function pusher(
   }
 }
 
-// The service worker (/sw.js): shows the push's phrase, nothing it could not; a tap opens Needs you (main.tsx: the
+// The service worker (/sw.js): shows the push's phrase, nothing it could not; a tap opens Factory (use-watch.ts: the
 // "needs" message to an open page, else /?needs).
 export const SW = `self.addEventListener("push", (e) => {
   let d = {};

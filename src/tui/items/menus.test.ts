@@ -354,8 +354,8 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
     { ...h, name: 'a', hub: ['b'] },
     { ...h, name: 'b' },
   ]
-  const m = rows('b').find((r) => r.left.startsWith('MCP servers'))!
-  expect(m.left).toBe('MCP servers: figma from a')
+  const m = rows('b').find((r) => r.left.startsWith('MCP Relay'))!
+  expect(m.left).toBe('MCP Relay: figma from a')
   m.run!()
   expect(opened).toEqual([true])
   expect(
@@ -365,7 +365,7 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
   const lin = { command: 'lin', repos: ['github.com/acme/app'] }
   Object.assign(mcp, { own: { lin }, app: { lin, gh: { command: 'gh', repos: [] } }, missing: { gh: ['GH_TOKEN'] } })
   const c = rows('a', { mcpOpen: true })
-  expect(c[c.findIndex((r) => r.left.startsWith('MCP servers'))]!.left).toBe('MCP servers: lin · gh from the app') // the host's lin wins
+  expect(c[c.findIndex((r) => r.left.startsWith('MCP Relay'))]!.left).toBe('MCP Relay: lin · gh from the app') // the host's lin wins
   expect(c.find((r) => r.left.startsWith('  gh '))).toMatchObject({ right: 'secret GH_TOKEN missing on a' })
 })
 

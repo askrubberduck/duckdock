@@ -197,11 +197,11 @@ const pad = (l: Seg[], w: number): Seg[] => {
 }
 
 export type FactoryModel = { fac: Lists; fv?: FactoryView; cols: number; lines: number; now: number; sel?: string }
-// The screen's rows inside its frame (cols − 4 wide, lines − 3 high) and its tickets in j/k's order.
+// The screen's rows inside its frame (cols − 4 wide, lines − 4 high, its keys under them) and its tickets in j/k's order.
 export function factoryLayout(m: FactoryModel, hosts: Hosts) {
   const { cols, lines, fv = 'floor' } = m
   const w = cols - 4,
-    h = lines - 3
+    h = lines - 4
   const o = factoryOf(m.fac, hosts, m.now)
   const order: Chip[] = []
   const rows: Seg[][] = [boardCells(o.cells)]

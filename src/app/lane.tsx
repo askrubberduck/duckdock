@@ -179,7 +179,7 @@ export function KindPin({
           {t('check.by')}{' '}
           {line.by.map((c, n) => (
             <Fragment key={c.id}>
-              {n > 0 && ', '}
+              {n > 0 && ' · '}
               {chat(c)}
             </Fragment>
           ))}
