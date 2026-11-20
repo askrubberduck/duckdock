@@ -58,6 +58,7 @@ export type Overlay =
   | { k: 'viewLog'; title: string; log: string } // a view's failed build: its log's tail
   | { k: 'usage' } // the chat's usage popover
   | { k: 'report' } // the usage report of every host (report.tsx)
+  | { k: 'accounts' } // every host's agent accounts: plans, limits, billing (accounts.tsx)
   | { k: 'board'; host: string; project: ProjectId; at?: PostId } // a project's board (board.tsx); at: scrolled to
   | { k: 'handoff'; r: Row; slot: Slot } // continue the chat with another agent
   | { k: 'move'; host: string; ws: Workspace; to?: string }

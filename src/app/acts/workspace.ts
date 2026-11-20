@@ -276,7 +276,9 @@ export function workspaceActs(deps: WorkspaceDeps) {
   }
   // A pick (the sidebar's, an item's chat) leaves the Work board or the usage report.
   const leaveWork = () =>
-    deps.setOverlay((o) => (o?.k === 'work' || o?.k === 'report' || o?.k === 'factory' || o?.k === 'board' ? null : o))
+    deps.setOverlay((o) =>
+      o?.k === 'work' || o?.k === 'report' || o?.k === 'accounts' || o?.k === 'factory' || o?.k === 'board' ? null : o,
+    )
   // Groups and pins (sidebar.ts): read at act time, a menu may outlive a change.
   const putWs = (k: string, to: Place) => (shelfOp({ t: 'place', key: k, where: to }), deps.flashWs(k))
   const editGroup = (id: string, p: Partial<Pick<UserGroup, 'name' | 'color' | 'collapsed'>>) =>

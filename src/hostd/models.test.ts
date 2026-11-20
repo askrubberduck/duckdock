@@ -22,6 +22,7 @@ import type {
   SettingsView,
   Workspace,
 } from '../protocol.ts'
+import { accountProbe, resetAccounts } from './accounts.ts'
 import { openDb } from './db.ts'
 import { cleanup, client, servers, temp, until } from './hostd-harness.ts'
 import { configFiles, limits, startServer } from './server.ts'
@@ -345,6 +346,32 @@ test('agent.usage: cached 60 s per agent, refresh re-asks, one run in flight, fa
   expect(seen.at(-1)!.env?.KEY).toBe('sk-very-secret-2') // hostd resolves it; nothing returns it
   await expect(h.call('agent.usage', { agent: 'nope' })).rejects.toThrow('unknown agent nope')
   h.close()
+})
+
+test("agent.usage: the login's id, name and plan facts win over the adapter's plan", async () => {
+  const { claudeStatus, claudeProfile } = accountProbe
+  accountProbe.claudeStatus = async () => ({
+    loggedIn: true,
+    authMethod: 'claude.ai',
+    subscriptionType: 'max',
+    email: 'a@x',
+  })
+  accountProbe.claudeProfile = () => ({ planDisplayName: 'Ultra', organizationRateLimitTier: 'default_claude_max_20x' })
+  resetAccounts()
+  try {
+    const h = await hostd(fakeModels, undefined, fake, fakeUsage)
+    await h.call('settings.setHost', { patch: { accounts: { 'claude:a@x': { name: 'Main' } } } })
+    const u = await h.call<AgentUsage>('agent.usage', { agent: 'claude' })
+    expect(u.account).toMatchObject({ id: 'a@x', plan: 'Ultra', name: 'Main', tier: 'default_claude_max_20x' })
+    await h.call('settings.setHost', { patch: { accounts: { 'claude:a@x': { charge: '2026-12-11' } } } })
+    const v = await h.call<AgentUsage>('agent.usage', { agent: 'claude', refresh: true })
+    expect(v.account).toMatchObject({ name: 'Main', billing: { estimated: false } })
+    expect(new Date(v.account!.billing!.next!).getUTCDate()).toBe(11)
+    h.close()
+  } finally {
+    Object.assign(accountProbe, { claudeStatus, claudeProfile })
+    resetAccounts()
+  }
 })
 
 test("agent.usage: a running chat's rate-limit event updates the cache and notifies every client", async () => {

@@ -27,7 +27,7 @@ import type {
   SettingsSource,
   Trust,
 } from '../../protocol.ts'
-import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf } from '../../protocol.ts'
+import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf, withCharge } from '../../protocol.ts'
 import { dockSettings, parse } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, modelsOf, usageOf, usageReportOf } from './seed.ts'
@@ -195,10 +195,13 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     'agent.models': (host, p) => modelsOf(host, p.agent),
     'typesafe.models': () => ({ models: ['jev-latest', 'jev-2', 'jev-mini'] }),
-    'agent.usage': (host, p) => (
-      p.refresh && usage.delete(`${host}/${p.agent}`),
-      usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent)
-    ),
+    'agent.usage': (host, p) => {
+      if (p.refresh) usage.delete(`${host}/${p.agent}`)
+      const u = usage.get(`${host}/${p.agent}`) ?? usageOf(host, p.agent),
+        a = u.account
+      const charge = a?.id && hostSettings.get(host)?.accounts?.[`${p.agent}:${a.id}`]?.charge
+      return a && charge ? { ...u, account: { ...a, billing: withCharge(a.billing, charge, Date.now()) } } : u
+    },
     'usage.report': (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),
     // the Work board's $: ENG-142 over two branches, API-91 on server-1, one branch naming no ticket
     'usage.byBranch': (host) =>

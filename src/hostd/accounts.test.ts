@@ -1,5 +1,6 @@
 import { beforeEach, expect, test } from 'bun:test'
 
+import { nextMonthly, withCharge } from '../protocol.ts'
 import { keyId, resetAccounts, resolveAccount } from './accounts.ts'
 
 beforeEach(resetAccounts)
@@ -93,4 +94,78 @@ test('opencode: an OpenRouter key is hashed', async () => {
 test('nothing readable: unknown', async () => {
   expect((await resolveAccount('antigravity', {})).id).toBe('unknown')
   expect((await resolveAccount('codex', {}, { readFile: () => null })).id).toBe('unknown')
+})
+
+test("claude: the plan's display name, tier and an estimated next charge from the cached profile", async () => {
+  const status = async () => ({ loggedIn: true, authMethod: 'claude.ai', subscriptionType: 'max', email: 'a@x' })
+  const profile = () => ({
+    planDisplayName: 'Ultra',
+    organizationRateLimitTier: 'default_claude_max_20x',
+    organizationRole: 'admin',
+    billingType: 'stripe_subscription',
+    subscriptionCreatedAt: '2026-01-25T14:11:11Z',
+  })
+  const now = Date.parse('2026-11-20T00:00:00Z')
+  const a = await resolveAccount('claude', {}, { claudeStatus: status, claudeProfile: profile, now: () => now })
+  expect(a).toEqual({
+    id: 'a@x',
+    agent: 'claude',
+    kind: 'subscription',
+    label: 'Ultra',
+    email: 'a@x',
+    tier: 'default_claude_max_20x',
+    role: 'admin',
+    billing: {
+      type: 'stripe_subscription',
+      since: Date.parse('2026-01-25T14:11:11Z'),
+      next: Date.parse('2026-11-25T14:11:11Z'),
+      estimated: true,
+    },
+  })
+})
+
+test('next monthly charge: after now, a day past the month end on its last day', () => {
+  const at = (s: string) => Date.parse(s)
+  expect(nextMonthly(at('2026-01-31T10:00:00Z'), at('2026-02-01T00:00:00Z'))).toBe(at('2026-02-28T10:00:00Z'))
+  expect(nextMonthly(at('2026-01-31T10:00:00Z'), at('2026-03-01T00:00:00Z'))).toBe(at('2026-03-31T10:00:00Z'))
+  expect(nextMonthly(at('2025-12-15T00:00:00Z'), at('2026-12-15T00:00:00Z'))).toBe(at('2027-01-15T00:00:00Z'))
+})
+
+test("codex: the ChatGPT plan and its paid-until date from the id_token's claims", async () => {
+  const file = JSON.stringify({
+    auth_mode: 'chatgpt',
+    tokens: {
+      account_id: 'acc-1',
+      id_token: jwt({
+        email: 'me@x',
+        'https://api.openai.com/auth': {
+          chatgpt_plan_type: 'team',
+          chatgpt_subscription_active_until: '2026-12-27T03:19:17+00:00',
+          chatgpt_subscription_last_checked: '2026-11-26T10:09:14Z',
+        },
+      }),
+    },
+  })
+  const a = await resolveAccount('codex', { CODEX_HOME: '/c' }, { readFile: () => file })
+  expect(a).toEqual({
+    id: 'acc-1',
+    agent: 'codex',
+    kind: 'subscription',
+    email: 'me@x',
+    label: 'team',
+    billing: { until: Date.parse('2026-12-27T03:19:17+00:00'), checkedAt: Date.parse('2026-11-26T10:09:14Z') },
+  })
+})
+
+test("the human's charge day beats an estimate, never a date the login tells; monthly from it", () => {
+  const now = Date.parse('2026-11-20T00:00:00Z'),
+    est = { since: 1, next: Date.parse('2026-11-25T00:00:00Z'), estimated: true }
+  expect(withCharge(est, '2026-12-11', now)).toEqual({
+    since: 1,
+    next: Date.parse('2026-12-11T12:00:00Z'),
+    estimated: false,
+  })
+  expect(withCharge(est, '2026-10-11', now)?.next).toBe(Date.parse('2026-12-11T12:00:00Z'))
+  expect(withCharge({ next: 5 }, '2026-12-11', now)).toEqual({ next: 5 })
+  expect(withCharge(est, undefined, now)).toBe(est)
 })

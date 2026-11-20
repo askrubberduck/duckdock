@@ -49,6 +49,7 @@ import { useTickets } from './hooks/use-tickets.ts'
 import { useTitle } from './hooks/use-title.ts'
 import { useTrust } from './hooks/use-trust.ts'
 import { useWsOps } from './hooks/use-ws-ops.ts'
+import { accountsItems } from './items/accounts.ts'
 import { archiveItems } from './items/archive.ts'
 import { boardItems, filterOf, sessionsOf } from './items/board.ts'
 import { todoItems, findingItems, turnItems } from './items/chat.ts'
@@ -664,50 +665,55 @@ export function App({ deps }: { deps: AppDeps }) {
                                             )
                                           : m.kind === 'labs'
                                             ? labsItems({ on: readLabs() }, { setPop })
-                                            : m.kind === 'devices'
-                                              ? devicesItems(
-                                                  {
-                                                    devList: devices.devList,
-                                                    access: devices.access,
-                                                    moving: devices.moving,
-                                                    remotePanel,
-                                                    now: Date.now(),
-                                                  },
-                                                  {
-                                                    clock: Date.now,
-                                                    setPop,
-                                                    setAccess: devices.setAccess,
-                                                    setMoving: devices.setMoving,
-                                                    refreshDevices: devices.refreshDevices,
-                                                    connectedHosts,
-                                                  },
+                                            : m.kind === 'accounts'
+                                              ? accountsItems(
+                                                  { usage: host.usage, hosts: state.hosts, now: Date.now() },
+                                                  { call, run, setUsage: host.setUsage, setPop },
                                                 )
-                                              : m.kind === 'archive'
-                                                ? archiveItems(
+                                              : m.kind === 'devices'
+                                                ? devicesItems(
                                                     {
-                                                      s: readDock()?.archive,
-                                                      hosts: state.hosts,
-                                                      status: archive.status().hosts,
-                                                      hub: dockHub(),
-                                                      onHub: archiveHub.onHub,
+                                                      devList: devices.devList,
+                                                      access: devices.access,
+                                                      moving: devices.moving,
+                                                      remotePanel,
                                                       now: Date.now(),
-                                                      restoring: archiveHub.restoring,
-                                                      checkpoints: checkpoints.checkpoints,
                                                     },
                                                     {
-                                                      now: archive.now,
-                                                      hubNow: archiveHub.hubNow,
-                                                      dock: facSettings.dock,
-                                                      restore: archiveHub.restore,
-                                                      checkpoints: checkpoints.setCheckpoints,
                                                       clock: Date.now,
-                                                      run,
                                                       setPop,
+                                                      setAccess: devices.setAccess,
+                                                      setMoving: devices.setMoving,
+                                                      refreshDevices: devices.refreshDevices,
+                                                      connectedHosts,
                                                     },
                                                   )
-                                                : m.kind === 'statuses' || m.kind === 'views'
-                                                  ? (m.rows ?? [])
-                                                  : activity.map((a): Item => ({ left: a, right: '' }))
+                                                : m.kind === 'archive'
+                                                  ? archiveItems(
+                                                      {
+                                                        s: readDock()?.archive,
+                                                        hosts: state.hosts,
+                                                        status: archive.status().hosts,
+                                                        hub: dockHub(),
+                                                        onHub: archiveHub.onHub,
+                                                        now: Date.now(),
+                                                        restoring: archiveHub.restoring,
+                                                        checkpoints: checkpoints.checkpoints,
+                                                      },
+                                                      {
+                                                        now: archive.now,
+                                                        hubNow: archiveHub.hubNow,
+                                                        dock: facSettings.dock,
+                                                        restore: archiveHub.restore,
+                                                        checkpoints: checkpoints.setCheckpoints,
+                                                        clock: Date.now,
+                                                        run,
+                                                        setPop,
+                                                      },
+                                                    )
+                                                  : m.kind === 'statuses' || m.kind === 'views'
+                                                    ? (m.rows ?? [])
+                                                    : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // The full list: the selection on its last row loads the next page.
   useEffect(() => {

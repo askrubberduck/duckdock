@@ -7,6 +7,7 @@ import { key, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Workspace, Project, HostSettings, PullRequest } from '../../protocol.ts'
+import { Accounts } from '../accounts.tsx'
 import type { LinkActs } from '../acts/links.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
@@ -169,6 +170,19 @@ export const boards = (
         close={() => setOverlay(null)}
       >
         <Report
+          client={client}
+          close={() => setOverlay(null)}
+          accounts={() => setOverlay({ k: 'accounts' })}
+        />
+      </Boundary>
+    )}
+    {overlay?.k === 'accounts' && (
+      <Boundary
+        key="accounts"
+        className="work"
+        close={() => setOverlay(null)}
+      >
+        <Accounts
           client={client}
           close={() => setOverlay(null)}
         />

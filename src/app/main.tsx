@@ -820,7 +820,7 @@ function App({ client }: { client: Client }) {
     peekSoon,
     unpeek,
     work: { n: workN, on: working, open: () => setOverlay({ k: 'work' }) },
-    report: { on: overlay?.k === 'report', open: () => setOverlay({ k: 'report' }) },
+    report: { on: overlay?.k === 'report' || overlay?.k === 'accounts', open: () => setOverlay({ k: 'report' }) },
     board: {
       on: overlay?.k === 'board' ? key(overlay.host, overlay.project) : null,
       open: (host, project) => setOverlay({ k: 'board', host, project }),
@@ -1107,7 +1107,11 @@ function App({ client }: { client: Client }) {
   }
   useAppKeys(keysModel, keysActs)
   const page =
-    working || overlay?.k === 'report' || overlay?.k === 'factory' || (overlay?.k === 'board' && lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
+    working
+    || overlay?.k === 'report'
+    || overlay?.k === 'accounts'
+    || overlay?.k === 'factory'
+    || (overlay?.k === 'board' && lab('board')) // a page in place of the chat; the sidebar's cursor is on its row
   return (
     <div
       className={`app${page ? ' on-work' : ''}${phone ? ` phone pane-${pane === 'side' && !wsRow ? 'list' : pane}` : tablet ? ` tablet${drawers.scrim ? ' l-open' : ''}` : leftOpen ? '' : ' left-off'}`}

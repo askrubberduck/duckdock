@@ -260,7 +260,7 @@ type AccountRow = { id: string; agent: UsageAgent; kind: Account['kind']; label:
 export function usageReport(
   db: Database,
   p: { from: number; to: number; by: 'day' | 'week'; tz: string },
-  names?: Record<string, { name: string }>,
+  names?: Record<string, { name?: string }>,
 ): Omit<UsageReport, 'missing' | 'scanning'> {
   // State is read now: session gone → removed, it or its workspace archived → archived.
   const rows = db

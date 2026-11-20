@@ -21,6 +21,7 @@ import {
   type AdapterFactory,
   type AgentAuth,
   type AgentKind,
+  type Account,
   type AgentUsage,
   type HostInfo,
   type HostSettings,
@@ -43,6 +44,7 @@ import {
   HostError,
   TYPESAFE_KEY,
   VERSION,
+  withCharge,
   type Workspace,
   type WorkspaceId,
   type ProjectId,
@@ -717,11 +719,13 @@ export async function startServer(
     let run = usageRuns.get(p.agent)
     if (!run) {
       const { env, binary, secrets } = settings.listEnv(p.agent)
+      const who = hostAccount(p.agent).catch(() => null)
       run = timed(p.agent, (signal) => usager(p.agent)({ binary, env, cwd: home, signal }))
         .then(
           (u) => redact(u, secrets),
           (e) => ({ windows: [], error: failure(e, secrets) }),
         )
+        .then(async (u: Omit<AgentUsage, 'fetchedAt'>) => withAccount(u, await who))
         .then((u) => {
           const r = { ...u, fetchedAt: Date.now() }
           usageCache.set(p.agent, r)
@@ -731,6 +735,31 @@ export async function startServer(
       usageRuns.set(p.agent, run)
     }
     return run
+  }
+  // The login's id, name and plan facts onto the adapter's reading: the login's plan name wins over the adapter's
+  // (claude's SDK says "max" for Ultra). Only a subscription's label is a plan; a key's is its provider.
+  function withAccount(u: Omit<AgentUsage, 'fetchedAt'>, a: Account | null): Omit<AgentUsage, 'fetchedAt'> {
+    if (!a || a.id === 'unknown') return u
+    const { id, kind, label, email, tier, org, role } = a
+    const own = settings.get({}).host.accounts?.[`${a.agent}:${id}`],
+      name = own?.name
+    const billing = withCharge(a.billing, own?.charge, Date.now())
+    const plan = kind === 'subscription' ? (label ?? u.account?.plan) : u.account?.plan
+    return {
+      ...u,
+      account: {
+        kind: u.account?.kind ?? kind,
+        ...u.account,
+        id,
+        ...(plan && { plan }),
+        ...((email ?? u.account?.email) && { email: email ?? u.account?.email }),
+        ...(name && { name }),
+        ...(tier && { tier }),
+        ...(org && { org }),
+        ...(role && { role }),
+        ...(billing && { billing }),
+      },
+    }
   }
   // A running chat's update: windows replace theirs by label, credits replace; everyone is told.
   // A live update often has no percentage (claude's rate_limit_event while allowed): the last known one stays, and

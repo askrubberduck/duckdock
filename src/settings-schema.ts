@@ -371,10 +371,20 @@ export const hostSettings = table({
   env,
   branchPrefix, // default "duckdock/"
   shell: str, // runs project scripts (`<shell> -lc <command>`); default $SHELL, else /bin/sh
-  // names for usage-report accounts; key: `${agent}:${id}`
+  // the human's facts of an account; key: `${agent}:${id}`. name: the usage report's; charge: a day the plan is
+  // charged (YYYY-MM-DD), monthly from it, for a login that tells none (claude's)
   accounts: z.record(
     rule<string>('keyed agent:id', (k) => /^[a-z]+:.+$/.test(k as string)),
-    z.strictObject({ name: upTo(100) }, TABLE),
+    z.strictObject(
+      {
+        name: upTo(100).optional(),
+        charge: rule<string>(
+          'a date YYYY-MM-DD',
+          (v) => isStr(v) && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)),
+        ).optional(),
+      },
+      TABLE,
+    ),
     TABLE,
   ),
   plan: bool, // new chats start in plan mode (AGENT_TRAITS plan); default true

@@ -174,7 +174,14 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
     }
   if (agent === 'claude')
     return {
-      account: { kind: 'subscription', plan: 'max', email: 'me@example.com' },
+      account: {
+        id: 'me@example.com',
+        kind: 'subscription',
+        plan: 'Ultra',
+        email: 'me@example.com',
+        tier: 'default_claude_max_20x',
+        billing: { type: 'stripe_subscription', since: at(-24 * 300), next: at(24 * 5), estimated: true },
+      },
       windows: [
         { label: '5h', usedPercent: 42, resetsAt: at(2.3) },
         { label: 'week', usedPercent: 61, resetsAt: at(90) },
@@ -185,7 +192,13 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
     }
   if (agent === 'codex')
     return {
-      account: { kind: 'subscription', plan: 'plus', email: 'me@example.com' },
+      account: {
+        id: 'acc-me',
+        kind: 'subscription',
+        plan: 'plus',
+        email: 'me@example.com',
+        billing: { until: at(24 * 12), checkedAt: at(-24) },
+      },
       windows: [
         { label: '5h', usedPercent: 23, resetsAt: at(4) },
         { label: 'week', usedPercent: 87, resetsAt: at(51) },
@@ -332,13 +345,13 @@ export const mockOut: { host: string; out: ProviderOut }[] = []
 
 // A few weeks of made-up usage, the same on every call: two accounts, three projects (one removed), some work outside.
 export const MOCK_ACCOUNTS: Account[] = [
-  { id: 'me@example.com', agent: 'claude', kind: 'subscription', label: 'max', email: 'me@example.com' },
+  { id: 'me@example.com', agent: 'claude', kind: 'subscription', label: 'Ultra', email: 'me@example.com' },
   { id: 'key:1a2b3c4d', agent: 'codex', kind: 'apiKey', label: 'openai', name: 'Work key' },
 ]
 export function usageReportOf(
   host: string,
   p: Params<'usage.report'>,
-  names: Record<string, { name: string }> = {},
+  names: Record<string, { name?: string }> = {},
 ): UsageReport {
   const rows = new Map<string, UsageRow>()
   const projects = host === 'local' ? ['demo', 'notes', 'legacy'] : ['app', 'demo']
@@ -384,7 +397,7 @@ export function usageReportOf(
   }
   const accounts = MOCK_ACCOUNTS.map((a) => ({
     ...a,
-    ...(names[`${a.agent}:${a.id}`] && { name: names[`${a.agent}:${a.id}`]!.name }),
+    ...(names[`${a.agent}:${a.id}`]?.name && { name: names[`${a.agent}:${a.id}`]!.name }),
   }))
   return { rows: [...rows.values()], accounts, missing: host === 'local' ? 2 : 0, scanning: false }
 }

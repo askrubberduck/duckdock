@@ -131,19 +131,21 @@ export function popupView(m: PopupViewModel) {
                                   ? `${t('factorySettings.open')} · ${p.host}`
                                   : p.kind === 'labs'
                                     ? t('labs.title')
-                                    : p.kind === 'devices'
-                                      ? t('settings.page.devices')
-                                      : p.kind === 'turns'
-                                        ? t(
-                                            p.how === 'review'
-                                              ? 'review.turn'
-                                              : p.how === 'reset'
-                                                ? 'fork.reset'
-                                                : p.how === 'workspace'
-                                                  ? 'fork.workspace'
-                                                  : 'fork.tab',
-                                          )
-                                        : t('tui.k.log')
+                                    : p.kind === 'accounts'
+                                      ? t('accounts.title')
+                                      : p.kind === 'devices'
+                                        ? t('settings.page.devices')
+                                        : p.kind === 'turns'
+                                          ? t(
+                                              p.how === 'review'
+                                                ? 'review.turn'
+                                                : p.how === 'reset'
+                                                  ? 'fork.reset'
+                                                  : p.how === 'workspace'
+                                                    ? 'fork.workspace'
+                                                    : 'fork.tab',
+                                            )
+                                          : t('tui.k.log')
   }
   // A nested popup's title: its path, "palette › host · local" (Popup cuts it from the left).
   const trail = (p: Pop | undefined): string =>

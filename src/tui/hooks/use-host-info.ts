@@ -4,6 +4,7 @@ import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { hubOf, msg, loadUpdates, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import {
+  AGENTS,
   type AgentUsage,
   type HostInfo as Info,
   type HostSettings,
@@ -31,6 +32,17 @@ export function useHostInfo(m: HostInfoModel) {
     )
     return () => void (live = false)
   }, [uKey])
+  // The accounts popup: every connected host's every agent, read on open.
+  const accountsOpen = pop?.k === 'menu' && pop.kind === 'accounts'
+  useEffect(() => {
+    if (!accountsOpen) return
+    for (const h of state.hosts.filter((h) => h.connected))
+      for (const a of AGENTS)
+        call(h.name, 'agent.usage', { agent: a }).then(
+          (u) => setUsage((m) => ({ ...m, [`${h.name}/${a}`]: u })),
+          () => {},
+        )
+  }, [accountsOpen])
   // H's popup: host.system, again every 5 s while open.
   const [sys, setSys] = useState<{ host: string; s?: HostSystem; err?: string } | null>(null)
   const [missing, setMissing] = useState<{ host: string; tools: string[]; st: Result<'host.status'> } | null>(null) // the host popup's install and update rows
