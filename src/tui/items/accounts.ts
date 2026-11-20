@@ -1,4 +1,4 @@
-import { accountsOf, billingText, setCharge, tierText, ymd } from '../../client/accounts.ts'
+import { accountsOf, billingParts, billingText, setCharge, tierText, ymd } from '../../client/accounts.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, type AgentUsage } from '../../protocol.ts'
@@ -52,12 +52,12 @@ export function accountsItems(
             },
           ]
         : []
-    const bill = a?.billing && billingText(a.billing)
+    const bill = a?.billing && billingParts(a.billing, now)
     const facts = [a?.tier && tierText(a.tier), a?.org, a?.role].filter(Boolean).join(' · ')
     return [
       line([agent, a?.name ?? a?.email, a?.plan].filter(Boolean).join(' · ')),
       ...(facts ? [line(facts, C.dim, '  ')] : []),
-      ...(bill ? [line(bill, C.dim, '  ')] : []),
+      ...(bill ? [line(billingText(bill), C.dim, '  ')] : []),
       ...(a?.billing?.estimated ? [line(t('accounts.estimate'), C.warn, '  ')] : []),
       line(t('accounts.hosts', { hosts: hs.join(', ') }), C.dim, '  '),
       ...(a?.kind === 'apiKey' ? [line(t('usage.perToken'), C.dim, '  ')] : limitRows(u!, now, '  ')),

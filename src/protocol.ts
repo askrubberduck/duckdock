@@ -594,7 +594,7 @@ export interface AccountPlan {
   tier?: string
   org?: string
   role?: string
-  billing?: { type?: string; since?: number; until?: number; checkedAt?: number; next?: number; estimated?: boolean }
+  billing?: { type?: string; since?: number; until?: number; next?: number; estimated?: boolean }
 }
 // since itself or its first monthly anniversary after now; a day past the month's end falls on its last day.
 export function nextMonthly(since: number, now: number): number {

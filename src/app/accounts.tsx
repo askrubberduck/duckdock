@@ -2,20 +2,21 @@
 // The accounts page: every agent account seen from every connected host, once each, with its plan, limits and billing.
 import { useRef, useState } from 'react'
 
-import { accountsOf, setCharge, type Reading } from '../client/accounts.ts'
-import { windowLabel } from '../client/models.ts'
+import { accountsOf, setCharge, type AccountEntry, type Reading } from '../client/accounts.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { AGENTS, type AgentUsage } from '../protocol.ts'
+import { AGENTS } from '../protocol.ts'
 import { IconButton } from './ui/ui.tsx'
 import { AccountCard, UsageReader } from './usage.tsx'
 
-// The collapsed line: each window's fullest reading over every account ("5-hour 78% · Week 92%").
-export function planSummary(us: (AgentUsage | null)[]) {
-  const top = new Map<string, number>()
-  for (const w of us.flatMap((u) => u?.windows ?? []))
-    if (w.usedPercent !== null) top.set(w.label, Math.max(top.get(w.label) ?? 0, w.usedPercent))
-  return [...top].map(([l, p]) => `${windowLabel(l)} ${p}%`).join(' · ')
+// The head's line: each account's fullest window ("claude 11% · codex 42%").
+export function planSummary(es: Pick<AccountEntry, 'agent' | 'u'>[]) {
+  return es
+    .flatMap((e) => {
+      const ps = (e.u?.windows ?? []).flatMap((w) => (w.usedPercent === null ? [] : [w.usedPercent]))
+      return ps.length ? [`${e.agent} ${Math.max(...ps)}%`] : []
+    })
+    .join(' · ')
 }
 
 // A reading worth a card: a known account, or limits read without one.
@@ -43,7 +44,7 @@ export function Accounts({ client, close }: { client: Client; close: () => void 
         <span className="crumb">
           <b>{t('accounts.title')}</b> <span className="dim">{t('work.allHosts')}</span>
         </span>
-        <span className="dim small">{planSummary(entries.map((e) => e.u))}</span>
+        <span className="dim small">{planSummary(entries)}</span>
         <span className="grow" />
         <IconButton
           icon="refresh"
@@ -72,7 +73,6 @@ export function Accounts({ client, close }: { client: Client; close: () => void 
             />
           )),
         )}
-        {offline.length > 0 && <p className="dim small">{t('accounts.offline', { hosts: offline.join(', ') })}</p>}
         {!entries.length ? (
           <p className="dim">{t(loading ? 'common.loading' : 'accounts.empty')}</p>
         ) : (
@@ -87,10 +87,13 @@ export function Accounts({ client, close }: { client: Client; close: () => void 
             ))}
           </div>
         )}
-        {none.length > 0 && (
-          <p className="dim small">
-            {t('accounts.none', { list: none.map((r) => `${r.agent} (${r.host})`).join(', ') })}
-          </p>
+        {(offline.length > 0 || none.length > 0) && (
+          <div className="dim small report-notes">
+            {offline.length > 0 && <div>{t('accounts.offline', { hosts: offline.join(', ') })}</div>}
+            {none.length > 0 && (
+              <div>{t('accounts.none', { list: none.map((r) => `${r.agent} (${r.host})`).join(', ') })}</div>
+            )}
+          </div>
         )}
       </div>
     </section>

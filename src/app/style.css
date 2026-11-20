@@ -3852,11 +3852,38 @@ button.att-file {
 .plan-card {
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: var(--sp-2);
   min-width: 0;
+  padding: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
 }
 .plan-card .warn {
   color: var(--warn);
+}
+.plan-card-head,
+.plan-card-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+.plan-card-head .dim:not(.small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* the billing fact and its date edit, under a rule */
+.plan-card-foot {
+  margin-top: auto;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--border);
+}
+.report-notes {
+  display: grid;
+  gap: var(--sp-0-5);
+  margin-top: var(--sp-4);
 }
 .plan-card .meter-row {
   grid-template-columns: 90px minmax(60px, 1fr) 40px 120px;

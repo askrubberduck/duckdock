@@ -137,7 +137,6 @@ const RESOLVE: Record<
       const billing = some({
         since: ms(g?.chatgpt_subscription_active_start),
         until: ms(g?.chatgpt_subscription_active_until),
-        checkedAt: ms(g?.chatgpt_subscription_last_checked),
       })
       return {
         id: t.account_id,

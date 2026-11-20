@@ -647,7 +647,6 @@ export const jwtClaims = obj({
     chatgpt_plan_type: s.nullish(),
     chatgpt_subscription_active_start: s.nullish(),
     chatgpt_subscription_active_until: s.nullish(),
-    chatgpt_subscription_last_checked: s.nullish(),
   }).nullish(),
 })
 

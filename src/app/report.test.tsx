@@ -79,13 +79,19 @@ test('series stacks by project per period; an unpriced row adds its priced part'
   ])
 })
 
-test("plan summary: each window's fullest reading over hosts and agents", () => {
+test("plan summary: each account's fullest window, by its agent", () => {
   const u = (...ws: [string, number | null][]) => ({
     windows: ws.map(([label, usedPercent]) => ({ label, usedPercent, resetsAt: null })),
     fetchedAt: 0,
   })
-  expect(planSummary([u(['5h', 78], ['week', 40]), null, u(['week', 92], ['5h', null])])).toBe('5-hour 78% · Week 92%')
-  expect(planSummary([null])).toBe('')
+  expect(
+    planSummary([
+      { agent: 'claude', u: u(['5h', 78], ['week', 40]) },
+      { agent: 'opencode', u: null },
+      { agent: 'codex', u: u(['week', 92], ['5h', null]) },
+    ]),
+  ).toBe('claude 78% · codex 92%')
+  expect(planSummary([{ agent: 'codex', u: u(['5h', null]) }])).toBe('')
 })
 
 test("a range's days are calendar days across DST", () => {

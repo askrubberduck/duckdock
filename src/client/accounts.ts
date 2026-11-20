@@ -36,18 +36,27 @@ export function accountsOf(rs: Reading[]): AccountEntry[] {
 const day = (ts: number) =>
   new Date(ts).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' })
 
-// The billing line: the next charge (≈ when estimated), else the paid-until date (with when it was checked), else the
-// start. null: nothing known.
-export function billingText(b: NonNullable<NonNullable<AgentUsage['account']>['billing']>): string | null {
-  if (b.next !== undefined) return t(b.estimated ? 'accounts.nextEstimated' : 'accounts.next', { date: day(b.next) })
+type Billing = NonNullable<NonNullable<AgentUsage['account']>['billing']>
+export interface BillingParts {
+  label: string
+  date: string // "≈ 25 Nov 2026" when estimated
+}
+
+// The billing fact: the next charge (≈ when estimated), else the paid-until date, else the start. A paid-until date
+// already past is a stale login token (codex keeps its subscription claims from an old check): the charge, unknown.
+// null: nothing known.
+export function billingParts(b: Billing, now: number): BillingParts | null {
+  if (b.next !== undefined) return { label: t('accounts.charge'), date: (b.estimated ? '≈ ' : '') + day(b.next) }
   if (b.until !== undefined)
-    return (
-      t('accounts.until', { date: day(b.until) })
-      + (b.checkedAt !== undefined ? ` · ${t('accounts.checked', { date: day(b.checkedAt) })}` : '')
-    )
-  if (b.since !== undefined) return t('accounts.since', { date: day(b.since) })
+    return b.until < now
+      ? { label: t('accounts.charge'), date: t('accounts.unknown') }
+      : { label: t('accounts.until'), date: day(b.until) }
+  if (b.since !== undefined) return { label: t('accounts.since'), date: day(b.since) }
   return null
 }
+
+// The billing fact as one line (the TUI).
+export const billingText = (p: BillingParts) => `${p.label} ${p.date}`
 
 // "default_claude_max_20x" → "claude max 20x".
 export const tierText = (tier: string) => tier.replace(/^default_/, '').replaceAll('_', ' ')
