@@ -1,18 +1,25 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import type { Session } from '../protocol.ts'
+import { atWork, type Session } from '../protocol.ts'
 import type { HostState } from './types.ts'
-import { busy, busyChats, due, hide, offer, offerOf, unwait, wait } from './update-offer.ts'
+import { busyChats, due, hide, offer, offerOf, unwait, wait } from './update-offer.ts'
 
 afterEach(() => void Object.assign(offer, { hidden: null, waiting: null }))
 
-const chat = (id: string, status: Session['status'], bg?: number) => ({ id, status, bg }) as Session
+const chat = (id: string, status: Session['status'], bg?: number, restartCuts?: true) =>
+  ({ id, status, bg, restartCuts }) as Session
 const host = (name: string, connected: boolean, sessions: Session[]) => ({ name, connected, sessions }) as HostState
 
-test('a chat works mid-turn or with background work; only connected hosts count', () => {
+test('a chat works mid-turn, with background work or a wait a restart would cut; only connected hosts count', () => {
   expect(
-    [chat('a', 'working'), chat('b', 'needs-approval'), chat('c', 'idle', 1), chat('d', 'idle')].map(busy),
-  ).toEqual([true, true, true, false])
+    [
+      chat('a', 'working'),
+      chat('b', 'needs-approval'), // waits on the human: its ask waits again after a restart
+      chat('c', 'needs-approval', undefined, true),
+      chat('d', 'idle', 1),
+      chat('e', 'idle'),
+    ].map(atWork),
+  ).toEqual([true, false, true, true, false])
   const hosts = [host('h', true, [chat('a', 'working'), chat('b', 'idle')]), host('off', false, [chat('c', 'working')])]
   expect(busyChats(hosts).map((c) => `${c.host}/${c.session.id}`)).toEqual(['h/a'])
 })
@@ -23,8 +30,9 @@ test('the waited version is due once no chat works, once; unwait and hide call i
   expect(due(quiet)).toBeNull() // nothing waited
   wait('9.9.9')
   expect(due(working)).toBeNull()
+  expect(due([host('h', true, [chat('a', 'needs-approval', undefined, true)])])).toBeNull()
   expect(offer.waiting).toBe('9.9.9')
-  expect(due(quiet)).toBe('9.9.9')
+  expect(due([host('h', true, [chat('a', 'needs-approval')])])).toBe('9.9.9') // a question or plan to approve
   expect(offer).toEqual({ hidden: '9.9.9', waiting: null }) // taken: the offer is gone
   expect(due(quiet)).toBeNull()
   wait('9.9.10')

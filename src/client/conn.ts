@@ -14,6 +14,7 @@ import {
   HostError,
   type HostInfo,
   isKind,
+  atWork,
   type Method,
   type Notifications,
   ONCE,
@@ -33,7 +34,6 @@ import { blocks, remoteBin } from './hosts.ts'
 import { readLabs, readOff } from './prefs.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
-import { busy as chatBusy } from './update-offer.ts'
 
 // A hostd notification, typed by its method.
 type Note = { [K in keyof Notifications]: { method: K; params: Notifications[K] } }[keyof Notifications]
@@ -478,7 +478,7 @@ export function createClient(
     }
     // An outdated hostd is replaced on connect unless busy, else once it turns quiet: a chat settles or its background
     // work ends, a script exits. Its host.shutdown rechecks busy (scripts too) and refuses till then; say: notice that.
-    const quiet = () => !state.sessions.some(chatBusy)
+    const quiet = () => !state.sessions.some(atWork)
     let replacing = false
     const tryReplace = (say: boolean) => {
       if (replacing || replaced || via || !state.connected || state.outdated !== 'hostd') return

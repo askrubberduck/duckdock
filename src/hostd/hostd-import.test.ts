@@ -692,7 +692,7 @@ test('host.info: pid and busy; host.shutdown refuses while busy unless force', a
     busy: { sessions: 0, scripts: 0 },
   })
   const s = await chat(c, dir, 'folder', { permission: 'ask' })
-  await c.call('session.send', { session: s.id, text: 'one' })
+  await c.call('session.send', { session: s.id, text: '?' }) // a secret question: a restart would not keep it
   await waitStatus(c, s.id, 'needs-approval')
   expect((await c.call('host.info')).busy).toEqual({ sessions: 1, scripts: 0 })
   await expect(c.call('host.shutdown')).rejects.toThrow(

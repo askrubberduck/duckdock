@@ -15,6 +15,7 @@ import {
   planOf,
   settled,
   midTurn,
+  atWork,
   fitAsk,
   OUTPUT_LINES,
   OUTPUT_TAIL,
@@ -93,6 +94,7 @@ interface Live {
   shells?: Map<string, () => void> // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[] // ended since the last send, for its text
   outs?: Map<string, Out> // running shells' and tool calls' live output (liveOut), by their id
+  calls?: Set<string> // the turn's tool calls without a result yet, by their id (Session.restartCuts)
   titling?: object // the pending auto-title call; a rename clears it, so its answer is dropped
   naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
 }
@@ -164,6 +166,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // task events.
   const bgCount = (l?: Live) =>
     Math.max([...(l?.tasks?.values() ?? [])].filter((x) => x.task.status === 'running').length, l?.bgLive ?? 0)
+  // A wait on the human a restart would not keep (openAsks): a secret question, or a call of the turn's still running
+  // besides the asked ones. An agent whose ask ids are not its call ids counts its asked call too: busy, as before.
+  const restartCuts = (l?: Live) =>
+    !!l?.asks.size
+    && ([...l.asks.values()].some((a) => a.qs?.some((q) => q.secret))
+      || [...(l.calls ?? [])].some((c) => !l.asks.has(c)))
   const withTasks = (s: Session): Session => {
     const l = lives.get(s.id),
       ts = l?.tasks,
@@ -176,6 +184,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...s,
       ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }),
       ...(bg && { bg }),
+      ...(restartCuts(l) && { restartCuts: true as const }),
       ...(l?.suggestion && { suggestion: l.suggestion }),
       ...itemOf(s.id),
       ...(approval && { approval: settings.redactStored(approval, l?.secrets) }),
@@ -524,7 +533,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (e.type === 'output') return liveOut(id, e.id, e.chunk, l.secrets)
     if (e.type === 'pending') return broadcast('pending', { session: id, id: e.id, name: e.name })
     if (e.type === 'tool_result') outEnd(l, e.id)
+    const cuts = restartCuts(l)
+    if (e.type === 'tool_result') l.calls?.delete(e.id)
+    if (e.type === 'tool_call') (l.calls ??= new Set()).add(e.id)
     const ev = append(id, e)
+    if (restartCuts(l) !== cuts) broadcast('session', must(id)) // a call began or ended beside a wait on the human
     if (e.type === 'todos' || e.type === 'cleared') {
       // Session.todos: the latest list, none after a clear
       db.setTodos(id, e.type === 'todos' ? redact(e, l.secrets).items : null)
@@ -655,6 +668,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     l.suggestion = undefined // the broadcast of the turn's status carries its clear
     l.startTaken = false
     l.started = Date.now()
+    l.calls = undefined // a cut turn's calls ended with it
     append(id, { type: 'turn_start', turn: l.turn })
     setStatus(id, 'working')
   }
@@ -1094,7 +1108,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     onItem: (f: typeof itemOf) => void (itemOf = f),
     touch: (id: SessionId) => void (db.has(id) && broadcast('session', must(id))), // its row again: its asking changed
     // Chats a hostd replace would cut short: a turn under way, or background work.
-    busy: () => db.list().filter((s) => midTurn(s.status) || bgCount(lives.get(s.id))).length,
+    busy: () => db.list().map(withTasks).filter(atWork).length,
 
     // check: as configure's. link: session.handoff's and fork's; factory: the line's, kept in the chat's own row (its
     // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
