@@ -61,9 +61,9 @@ export function pasteActs(m: PasteActsModel) {
     ) {
       const k = cur?.key
       void run(
-        clipAtts().then(({ atts, why }) => {
-          const names = text.split('\r').filter(Boolean)
-          if (k && atts.length && (!text.trim() || atts.length === names.length)) {
+        clipAtts().then(({ atts, why, names }) => {
+          // the clipboard's own files, as the terminal named them (or nothing: a picture); else the text as pasted
+          if (k && atts.length && (!text.trim() || names.join('\r') === text || names.join(' ') === text)) {
             if (why) notify(`✕ ${why}`)
             return atts.forEach((a) => attach(k, a))
           }

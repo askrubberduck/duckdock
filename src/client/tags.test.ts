@@ -27,4 +27,10 @@ test("a sent message's tags are its attachments in order; a repeat is the same o
     rest: { images: [c], files: [] },
   })
   expect(segments('[Image #9] typed', [], [])).toEqual({ segs: ['[Image #9] typed'], rest: { images: [], files: [] } })
+  // numbered: a typed tag of no attachment stays text
+  const f1: FileRef = { ...doc, n: 1 }
+  expect(segments('literal [File #99] then [File #1]', [], [f1]).segs).toEqual([
+    'literal [File #99] then ',
+    { file: f1 },
+  ])
 })

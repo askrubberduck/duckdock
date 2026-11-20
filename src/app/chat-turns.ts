@@ -390,16 +390,30 @@ export async function retrySend(call: Client['call'], host: string, m: Ev<'user'
   const [images, files] = await Promise.all([
     Promise.all(
       (m.images ?? []).map((x) =>
-        call(host, 'session.image', { session: m.session, id: x.id }).then((r) => ({ ...r, name: x.name })),
+        call(host, 'session.image', { session: m.session, id: x.id }).then((r) => ({
+          ...r,
+          ...(x.name && { name: x.name }),
+          ...(x.n && { n: x.n }),
+        })),
       ),
     ),
-    Promise.all((m.files ?? []).map((x) => call(host, 'session.file', { session: m.session, id: x.id }))),
+    Promise.all(
+      (m.files ?? []).map((x) =>
+        call(host, 'session.file', { session: m.session, id: x.id }).then((r) => ({
+          name: r.name,
+          token: r.token,
+          at: 0,
+          size: x.bytes,
+          ...(x.n && { n: x.n }),
+        })),
+      ),
+    ),
   ])
   return call(host, 'session.send', {
     rid: `retry:${m.session}:${m.seq}`,
     session: m.session,
     text: m.text,
     ...(await uploaded(call, host, { images })),
-    ...(files.length && { files: files.map((f) => ({ name: f.name, token: f.token })) }),
+    ...(files.length && { files }),
   })
 }

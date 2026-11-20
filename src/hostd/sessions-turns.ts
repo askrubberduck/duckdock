@@ -1144,8 +1144,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       await check(p.agent, w.projectId, model, effort, fast, options)
       mods().liveWs(p.workspace) // still there after a check that listed the agent's models
       if (p.from) planWaits(p.from) // the source too
-      const pics = checkImages(p.images, blobs.take)
-      const docs = checkFiles(p.files, blobs.take)
+      const rd = blobs.reader()
+      let pics: ReturnType<typeof checkImages>, docs: ReturnType<typeof checkFiles>
+      try {
+        pics = checkImages(p.images, rd.take)
+        docs = checkFiles(p.files, rd.take)
+      } finally {
+        rd.done()
+      }
       if ((pics.length || docs.length) && p.prompt?.startsWith('/'))
         throw new Error('a slash command takes no images or files') // as send would, after the chat was made
       const id = newId()
@@ -1167,13 +1173,21 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (link?.title && from && from.title !== from.workspace.name && !w.label && defaultNamed(w))
         (db.setLabel(w.id, link.title), mods().wsChanged(w.id))
       if (src) append(src.id, { type: 'handoff', to: id, agent: p.agent })
-      if (p.prompt || p.images?.length || p.files?.length)
+      // the bytes read above, inline: a blob is read once
+      const images = pics.map((x) => ({
+        mime: x.mime,
+        data: x.buf.toString('base64'),
+        ...(x.name && { name: x.name }),
+        ...(x.n && { n: x.n }),
+      }))
+      const files = docs.map((x) => ({ name: x.name, data: x.buf.toString('base64'), ...(x.n && { n: x.n }) }))
+      if (p.prompt || images.length || files.length)
         await api.send(
           {
             session: id,
             text: p.prompt ?? '',
-            ...(p.images?.length && { images: p.images }),
-            ...(p.files?.length && { files: p.files }),
+            ...(images.length && { images }),
+            ...(files.length && { files }),
           },
           src ? { planFrom: src.id } : {},
         )
@@ -1269,8 +1283,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       notReleased(s)
       if (p.text.length > MAX_SEND)
         throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
-      const pics = checkImages(p.images, blobs.take)
-      const docs = checkFiles(p.files, blobs.take)
+      const rd = blobs.reader()
+      let pics: ReturnType<typeof checkImages>, docs: ReturnType<typeof checkFiles>
+      try {
+        pics = checkImages(p.images, rd.take)
+        docs = checkFiles(p.files, rd.take)
+      } finally {
+        rd.done()
+      }
       // A slash command is sent alone: context in its text would become its arguments (a template may run them).
       const cmd = p.text.startsWith('/')
       if (cmd && (pics.length || docs.length)) throw new Error('a slash command takes no images or files')

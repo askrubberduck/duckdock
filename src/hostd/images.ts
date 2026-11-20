@@ -29,13 +29,15 @@ const MAGIC: Record<ImageMime, (b: Buffer) => boolean> = {
 export const sniff = (b: Buffer) => IMAGE_MIMES.find((m) => MAGIC[m](b))
 export const B64 = /^[A-Za-z0-9+/]*={0,2}$/
 
-// A blob's bytes, once (the blob is removed); null: over max, not read.
-export type TakeBlob = (token: string, max: number) => Buffer | null
+// size bytes of a blob from at, null when size is over max (the blob is removed once the message's attachments are
+// checked, either way); throws when the blob is gone or shorter.
+export type TakeBlob = (token: string, at: number, size: number, max: number) => Buffer | null
+type Bytes = { data?: string; token?: string; at?: number; size?: number }
 // An attachment's bytes, inline or from its blob; throws naming it (what: "image 2") when not base64 or over max.
-export function bytesOf(x: { data?: string; token?: string }, what: string, max: number, take: TakeBlob): Buffer {
+export function bytesOf(x: Bytes, what: string, max: number, take: TakeBlob): Buffer {
   const over = () => new Error(`${what} is over ${max >> 20} MB`)
   if (x.token !== undefined) {
-    const buf = take(x.token, max)
+    const buf = take(x.token, x.at!, x.size!, max)
     if (!buf) throw over()
     return buf
   }
@@ -51,12 +53,12 @@ export function bytesOf(x: { data?: string; token?: string }, what: string, max:
 export function checkImages(
   v: ImageInput[] | undefined,
   take: TakeBlob,
-): { mime: ImageMime; buf: Buffer; name?: string }[] {
+): { mime: ImageMime; buf: Buffer; name?: string; n?: number }[] {
   return (v ?? []).map((x, i) => {
     const buf = bytesOf(x, `image ${i + 1}`, MAX_IMAGE_BYTES, take)
     if (!buf.length) throw new Error(`image ${i + 1} is empty`)
     if (!MAGIC[x.mime](buf)) throw new Error(`image ${i + 1} is not a ${x.mime}`)
-    return { mime: x.mime, buf, ...(x.name && { name: x.name }) }
+    return { mime: x.mime, buf, ...(x.name && { name: x.name }), ...(x.n && { n: x.n }) }
   })
 }
 
@@ -66,7 +68,7 @@ export function createImages(home: string) {
     // Writes each (same bytes: same file); refs for the user event, images for the adapter.
     store(
       session: string,
-      xs: { mime: ImageMime; buf: Buffer; name?: string }[],
+      xs: { mime: ImageMime; buf: Buffer; name?: string; n?: number }[],
     ): {
       refs: ImageRef[]
       images: AdapterImage[]
@@ -76,11 +78,11 @@ export function createImages(home: string) {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       const refs: ImageRef[] = [],
         images: AdapterImage[] = []
-      for (const { mime, buf, name } of xs) {
+      for (const { mime, buf, name, n } of xs) {
         const id = createHash('sha256').update(buf).digest('hex')
         const path = join(dir, `${id}.${EXT[mime]}`)
         if (!existsSync(path)) writeFileSync(path, buf, { mode: 0o600 })
-        refs.push({ id, mime, bytes: buf.length, ...(name && { name }) })
+        refs.push({ id, mime, bytes: buf.length, ...(name && { name }), ...(n && { n }) })
         images.push({ mime, data: buf.toString('base64'), path })
       }
       return { refs, images }

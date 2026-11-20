@@ -260,7 +260,7 @@ export function createWsClient(
       }
     },
     // The Mac's copied files or clipboard picture (serve's clip.files).
-    clipFiles(): Promise<{ atts: LocalAtt[]; why: string }> {
+    clipFiles(): Promise<{ atts: LocalAtt[]; why: string; names: string[] }> {
       return rpc({ op: 'clip.files' })
     },
     openEditor(

@@ -152,16 +152,30 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
     const title = s.title === s.workspace.name && p.text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
     if (title) retitle(s, title)
-    const refs = checkImages(p.images, (t, max) => mods().blobTake(t, max)).map(({ mime, buf, name }) => {
-      const ref = { id: createHash('sha256').update(buf).digest('hex'), mime, bytes: buf.length, ...(name && { name }) }
+    const rd = mods().blobReader()
+    let checked: [ReturnType<typeof checkImages>, ReturnType<typeof checkFiles>]
+    try {
+      checked = [checkImages(p.images, rd.take), checkFiles(p.files, rd.take)]
+    } finally {
+      rd.done()
+    }
+    const refs = checked[0].map(({ mime, buf, name, n }) => {
+      const ref = {
+        id: createHash('sha256').update(buf).digest('hex'),
+        mime,
+        bytes: buf.length,
+        ...(name && { name }),
+        ...(n && { n }),
+      }
       pics.set(`${s.id}/${ref.id}`, { mime, data: buf.toString('base64') })
       return ref
     })
-    const docs = checkFiles(p.files, (t, max) => mods().blobTake(t, max)).map(({ name, buf }) => {
+    const docs = checked[1].map(({ name, buf, n }) => {
       const ref = {
         id: `${createHash('sha256').update(buf).digest('hex').slice(0, 8)}-${name}`,
         name,
         bytes: buf.length,
+        ...(n && { n }),
       }
       blobs.set(`${s.id}/${ref.id}`, { name, data: buf.toString('base64') })
       return ref

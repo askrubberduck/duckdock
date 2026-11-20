@@ -240,12 +240,14 @@ export interface ImageRef {
   mime: ImageMime
   bytes: number
   name?: string // the file it was, as the client named it
+  n?: number // its tag's number in the text ("[Image #n]", client/tags.ts)
 }
 // id: the stored file's name in the chat's attachments directory.
 export interface FileRef {
   id: string
   name: string
   bytes: number
+  n?: number // its tag's number in the text ("[File #n]", client/tags.ts)
 }
 
 // Events in a session log. hostd adds session/seq/ts when it appends.
@@ -2297,7 +2299,8 @@ export interface Methods {
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed; workspace: in that one.
   'session.import': [ParamsOf['session.import'], Session]
   'session.list': [ParamsOf['session.list'], Session[]]
-  // images and files: each its bytes inline (data, base64) or a blob.write token (read once, then removed).
+  // images and files: each its bytes inline (data, base64) or a slice (at, size) of a blob.write blob (one for the
+  // message: removed once read); n, its tag's number in text.
   // images: each at most MAX_IMAGE_BYTES decoded, its bytes matching mime; text may be empty
   // then. Stored on the host (<home>/images/<session>/) until the chat is removed; not with a slash command.
   // The shell runs (session.shell) that ended since the last send go first in the text the agent gets, once (the

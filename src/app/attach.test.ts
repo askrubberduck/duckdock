@@ -71,8 +71,8 @@ test('any other file is attached as a file, under the size cap', async () => {
     '',
   ])
   expect(sendable(out)).toEqual({
-    images: [{ mime: 'image/png', data: 'eA==', name: 'a.png' }],
-    files: [{ name: 'Волгоград.odt', data: 'ZG9j' }],
+    images: [{ mime: 'image/png', data: 'eA==', name: 'a.png', n: 0 }],
+    files: [{ name: 'Волгоград.odt', data: 'ZG9j', n: 0 }],
   })
   const big = new File([new Uint8Array(MAX_FILE_BYTES + 1)], 'big.zip')
   expect((await readAttachments([big])).out).toEqual([])

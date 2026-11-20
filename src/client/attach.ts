@@ -4,31 +4,32 @@
 import type { ImageMime } from '../protocol.ts'
 import type { Client } from './types.ts'
 
-const CHUNK = 1 << 20 // base64 characters a blob.write carries (768 KiB): a multiple of 4, so a chunk has no padding
+const CHUNK = 1 << 20 // base64 characters a blob.write carries (768 KiB): a multiple of 4, so only a file's last chunk pads
 
-// base64 data into a new blob on host; its token.
-async function upload(call: Client['call'], host: string, data: string) {
-  let token: string | undefined
-  for (let at = 0; at < data.length || token === undefined; at += CHUNK)
-    ({ token } = await call(host, 'blob.write', {
-      ...(token && { token }),
-      offset: (at / 4) * 3,
-      data: data.slice(at, at + CHUNK),
-    }))
-  return token
-}
-
-// What session.send and session.create take of a message's attachments (data: base64), each through its blob.
+type Out = { data: string; n?: number }
+// What session.send and session.create take of a message's attachments (data: base64): all in one blob on host,
+// each its slice (at, size), so a message holds one blob however many it carries.
 export async function uploaded(
   call: Client['call'],
   host: string,
-  a: { images?: { mime: ImageMime; data: string; name?: string }[]; files?: { name: string; data: string }[] },
+  a: { images?: (Out & { mime: ImageMime; name?: string })[]; files?: (Out & { name: string })[] },
 ) {
-  const images: { mime: ImageMime; token: string; name?: string }[] = [],
-    files: { name: string; token: string }[] = []
-  for (const x of a.images ?? [])
-    images.push({ mime: x.mime, token: await upload(call, host, x.data), ...(x.name && { name: x.name }) })
-  for (const x of a.files ?? []) files.push({ name: x.name, token: await upload(call, host, x.data) })
+  let token: string | undefined,
+    end = 0
+  const put = async ({ data, n }: Out) => {
+    const at = end
+    for (let i = 0; i < data.length; i += CHUNK) {
+      const part = data.slice(i, i + CHUNK)
+      ;({ token } = await call(host, 'blob.write', { ...(token && { token }), offset: end, data: part }))
+      end += (part.length / 4) * 3 - (part.endsWith('==') ? 2 : part.endsWith('=') ? 1 : 0)
+    }
+    if (!data.length && token === undefined) ({ token } = await call(host, 'blob.write', { offset: 0, data: '' }))
+    return { token: token!, at, size: end - at, ...(n && { n }) }
+  }
+  const images: ({ mime: ImageMime; name?: string } & Awaited<ReturnType<typeof put>>)[] = [],
+    files: ({ name: string } & Awaited<ReturnType<typeof put>>)[] = []
+  for (const x of a.images ?? []) images.push({ mime: x.mime, ...(x.name && { name: x.name }), ...(await put(x)) })
+  for (const x of a.files ?? []) files.push({ name: x.name, ...(await put(x)) })
   return { ...(images.length && { images }), ...(files.length && { files }) }
 }
 

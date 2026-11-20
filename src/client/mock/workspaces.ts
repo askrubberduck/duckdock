@@ -636,15 +636,23 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       throw new Error(`restore ${p.stamp}: its state.db is not written`)
     },
   } satisfies Partial<Handlers>
-  // A message's attachment, as hostd's blobs.take and blobs.hold.
-  const blobTake = (token: string, max: number) => {
-    try {
-      const buf = readFileSync(blob(token))
-      return buf.length > max ? null : buf
-    } catch {
-      throw new Error('no such blob')
-    } finally {
-      rmSync(blob(token), { force: true })
+  // A message's attachments' blobs, as hostd's blobs.reader.
+  const blobReader = () => {
+    const read = new Set<string>()
+    return {
+      take(token: string, at: number, size: number, max: number) {
+        let buf: Buffer
+        try {
+          buf = readFileSync(blob(token))
+        } catch {
+          throw new Error('no such blob')
+        }
+        read.add(token)
+        if (size > max) return null
+        if (at + size > buf.length) throw new Error('an attachment runs past its blob')
+        return buf.subarray(at, at + size)
+      },
+      done: () => read.forEach((t) => rmSync(blob(t), { force: true })),
     }
   }
   const blobHold = (buf: Buffer) => {
@@ -652,5 +660,5 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     writeFileSync(blob(token), buf)
     return token
   }
-  return { api, blobTake, blobHold }
+  return { api, blobReader, blobHold }
 }

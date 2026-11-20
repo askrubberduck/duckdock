@@ -22,26 +22,32 @@ export function freeN(n: number, text: string): number {
 // The length of a live tag the text before the cursor ends with, else 0: ⌫ removes it whole.
 export const tagBefore = (before: string, xs: Tagged[]) => xs.map(tag).find((s) => before.endsWith(s))?.length ?? 0
 
-// A sent message's text cut at its tags: the k-th image tag to appear is images[k], the k-th file tag files[k] (the
-// order kept sent them in). Refs no tag names (a message of claude.ai's, a tag edited by hand) come back in rest.
+// A sent message's text cut at its tags: a tag is the attachment of its number (ImageRef.n, FileRef.n); refs with no
+// number (claude.ai's) go by order, the k-th image tag to appear images[k]. Refs no tag names come back in rest.
 export type Seg = string | { image: ImageRef } | { file: FileRef }
 export function segments(text: string, images: ImageRef[] = [], files: FileRef[] = []) {
   const out: Seg[] = [],
+    used = new Set<ImageRef | FileRef>(),
+    byOrder = { Image: images.filter((x) => !x.n), File: files.filter((x) => !x.n) },
     seen = new Map<string, Seg>()
-  let i = 0,
-    f = 0,
-    at = 0
-  for (const m of text.matchAll(/\[(Image|File) #\d+\]/g)) {
+  let at = 0
+  for (const m of text.matchAll(/\[(Image|File) #(\d+)\]/g)) {
+    const kind = m[1] as 'Image' | 'File'
     let s = seen.get(m[0])
     if (!s) {
-      const ref = m[1] === 'Image' ? images[i] : files[f]
+      const ref =
+        (kind === 'Image' ? images : files).find((x) => x.n === Number(m[2])) ?? byOrder[kind].find((x) => !used.has(x))
       if (!ref) continue
-      s = m[1] === 'Image' ? (i++, { image: ref as ImageRef }) : (f++, { file: ref as FileRef })
+      used.add(ref)
+      s = kind === 'Image' ? { image: ref as ImageRef } : { file: ref as FileRef }
       seen.set(m[0], s)
     }
     out.push(text.slice(at, m.index), s)
     at = m.index + m[0].length
   }
   out.push(text.slice(at))
-  return { segs: out.filter((s) => s !== ''), rest: { images: images.slice(i), files: files.slice(f) } }
+  return {
+    segs: out.filter((s) => s !== ''),
+    rest: { images: images.filter((x) => !used.has(x)), files: files.filter((x) => !used.has(x)) },
+  }
 }

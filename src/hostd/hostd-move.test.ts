@@ -2,6 +2,7 @@ import { afterEach, expect, test } from 'bun:test'
 import {
   existsSync,
   lstatSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -13,6 +14,7 @@ import {
 import { join } from 'node:path'
 
 import { fakeSends } from '../adapters/fake.ts'
+import { uploaded } from '../client/attach.ts'
 import { type Call, moveLimits, moveWorkspace } from '../client/move.ts'
 import { HostError, type Project, type Session, type SessionEvent, type Workspace } from '../protocol.ts'
 import { MAX_LIVE } from './blob.ts'
@@ -300,23 +302,28 @@ test('images: checked before anything is stored; kept 0600 under the session; se
   await expect(send([{ mime: 'image/bmp', data: PNG }])).rejects.toThrow(/mime must be one of/)
   await expect(send([{ mime: 'image/png', data: 'not base64!' }])).rejects.toThrow(/base64/)
   await expect(send([{ mime: 'image/png', data: big.toString('base64') }])).rejects.toThrow(/over 5 MB/)
-  await expect(send([{ mime: 'image/png' }])).rejects.toThrow(/data or token/)
-  await expect(send([{ mime: 'image/png', data: PNG, token: 'x' }])).rejects.toThrow(/data or token/)
+  await expect(send([{ mime: 'image/png' }])).rejects.toThrow(/data, or token with at and size/)
+  await expect(send([{ mime: 'image/png', data: PNG, token: 'x' }])).rejects.toThrow(/data, or token with at and size/)
+  await expect(send([{ mime: 'image/png', token: 'x' }])).rejects.toThrow(/data, or token with at and size/) // no at, size
   const over = await c.call<{ token: string; path: string }>('blob.write', { offset: 0, data: PNG })
   truncateSync(over.path, (5 << 20) + 1)
-  await expect(send([{ mime: 'image/png', token: over.token }])).rejects.toThrow(/image 1 is over 5 MB/)
+  await expect(send([{ mime: 'image/png', token: over.token, at: 0, size: (5 << 20) + 1 }])).rejects.toThrow(
+    /image 1 is over 5 MB/,
+  )
   expect(existsSync(over.path)).toBe(false) // a blob is read once, refused or not
   await expect(send([{ mime: 'image/png', data: PNG }], '/fake')).rejects.toThrow(/slash command/)
   expect(await c.call('session.events', { session: s.id, since: 0 })).toEqual([])
   expect(existsSync(join(home, 'images'))).toBe(false)
 
-  // any number, inline or through a blob
-  const blob = await c.call<{ token: string; path: string }>('blob.write', { offset: 0, data: PNG })
-  await expect(send([{ mime: 'image/png', token: 'f'.repeat(32) }])).rejects.toThrow(/no such blob/)
+  // any number, inline or as slices of one blob (the client's uploaded)
+  const gone = { mime: 'image/png', token: 'f'.repeat(32), at: 0, size: 1 }
+  await expect(send([gone])).rejects.toThrow(/no such blob/)
+  const up = await uploaded((_, m, p) => c.call(m, p), 'h', { images: Array(6).fill({ mime: 'image/png', data: PNG }) })
+  expect(new Set(up.images!.map((x) => x.token)).size).toBe(1)
   fakeSends.length = 0
-  await send([...Array(11).fill({ mime: 'image/png', data: PNG }), { mime: 'image/png', token: blob.token }], '')
+  await send([...Array(6).fill({ mime: 'image/png', data: PNG }), ...up.images!], '')
   await waitStatus(c, s.id, 'idle')
-  expect(existsSync(blob.path)).toBe(false)
+  expect(readdirSync(join(home, 'tmp')).filter((f) => f.startsWith('blob-'))).toEqual([]) // read, then removed
   const id = sha256(Buffer.from(PNG, 'base64'))
   const user = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 }))[0]!
   const ref = { id, mime: 'image/png', bytes: Buffer.from(PNG, 'base64').length }
@@ -352,22 +359,32 @@ test('files: checked first; written into the workspace, git-ignored; the agent g
   await expect(send([{ name: `${'名'.repeat(67)}.pdf`, data: doc }])).rejects.toThrow(/name must be/) // over 200 bytes
   const big = await c.call<{ token: string; path: string }>('blob.write', { offset: 0, data: doc })
   truncateSync(big.path, (100 << 20) + 1)
-  await expect(send([{ name: 'a.odt', token: big.token }])).rejects.toThrow(/file 1 is over 100 MB/)
+  await expect(send([{ name: 'a.odt', token: big.token, at: 0, size: (100 << 20) + 1 }])).rejects.toThrow(
+    /file 1 is over 100 MB/,
+  )
   await expect(send([{ name: 'a.odt', data: doc }], '/fake')).rejects.toThrow(/slash command/)
   expect(existsSync(join(dir, '.duckdock'))).toBe(false)
 
   fakeSends.length = 0
-  const many = await Promise.all(
-    Array.from({ length: 5 }, (_, i) =>
-      c.call<{ token: string }>('blob.write', { offset: 0, data: Buffer.from(`f${i}`).toString('base64') }),
-    ),
-  )
-  const sm = await chat(c, await temp(), 'folder') // any number, through blobs
-  const files = many.map((b, i) => ({ name: `f${i}.txt`, token: b.token }))
-  await c.call('session.send', { session: sm.id, text: 'all', files })
+  const many = Array.from({ length: 5 }, (_, i) => ({
+    name: `f${i}.txt`,
+    data: Buffer.from(`f${i}`).toString('base64'),
+    n: i + 1,
+  }))
+  // a new chat's first message, through one blob: read once, its files sent
+  const { files } = await uploaded((_, m, p) => c.call(m, p), 'h', { files: many })
+  const sm = await c.call<Session>('session.create', {
+    workspace: s.workspace.id,
+    agent: 'claude',
+    permission: 'bypass',
+    prompt: 'all',
+    files,
+  })
   await waitStatus(c, sm.id, 'idle')
-  const sent = (await c.call<SessionEvent[]>('session.events', { session: sm.id, since: 0 }))[0]!
-  expect(sent).toMatchObject({ files: many.map((_, i) => ({ name: `f${i}.txt`, bytes: 2 })) })
+  const sent = (await c.call<SessionEvent[]>('session.events', { session: sm.id, since: 0 })).find(
+    (e) => e.type === 'user',
+  )
+  expect(sent).toMatchObject({ files: many.map((_, i) => ({ name: `f${i}.txt`, bytes: 2, n: i + 1 })) })
   fakeSends.length = 0
   await send([{ name: 'Волгоград.odt', data: doc }])
   await waitStatus(c, s.id, 'idle')

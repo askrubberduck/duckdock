@@ -27,8 +27,8 @@ export type Att = { name: string; bytes: number; data: string; n: number } & (
 )
 // What session.send and session.create take of them.
 export const sendable = (atts: Att[]) => ({
-  images: atts.flatMap((a) => (a.mime ? [{ mime: a.mime, data: a.data, name: a.name }] : [])),
-  files: atts.flatMap((a) => (a.mime ? [] : [{ name: a.name, data: a.data }])),
+  images: atts.flatMap((a) => (a.mime ? [{ mime: a.mime, data: a.data, name: a.name, n: a.n }] : [])),
+  files: atts.flatMap((a) => (a.mime ? [] : [{ name: a.name, data: a.data, n: a.n }])),
 })
 // Pending attachments by chat key: an attachment only ever goes with the chat it was added in.
 type AttsByChat = ReadonlyMap<string, Att[]>
@@ -106,7 +106,7 @@ export function useAttachments(
   text: string,
   input: RefObject<TextBox | null>,
   append: (k: string, s: string) => void,
-  clip?: () => Promise<{ atts: LocalAtt[]; why: string }>, // the Mac's copied files (serve's clip.files)
+  clip?: () => Promise<{ atts: LocalAtt[]; why: string; names: string[] }>, // the Mac's copied files (clip.files)
 ) {
   const [all, setAll] = useState<AttsByChat>(new Map())
   const mine = (k && all.get(k)) || []
@@ -161,17 +161,14 @@ export function useAttachments(
     const s = e.clipboardData.getData('text/plain')
     if (!clip || !s || s.includes('\n') || s.length > 4096) return
     e.preventDefault()
-    const box = input.current,
-      to = k
-    void clip().then(
-      ({ atts, why }) => {
-        const names = s.split('\r')
-        if (!atts.length || atts.length !== names.length) return box?.insert(s)
-        if (why) notify(why)
-        place(to, atts.map(fromLocal))
-      },
-      () => box?.insert(s),
-    )
+    const to = k
+    // the text as typed, in the chat it was pasted in, if the Mac's files are not those it names
+    const asText = () => (now.current.k === to && input.current ? input.current.insert(s) : to && append(to, s))
+    void clip().then(({ atts, why, names }) => {
+      if (!names.length || names.join('\r') !== s) return asText()
+      if (why) notify(why)
+      place(to, atts.map(fromLocal))
+    }, asText)
   }
   return {
     atts,

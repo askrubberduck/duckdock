@@ -9,8 +9,12 @@ import { bytesOf, type TakeBlob } from './images.ts'
 
 export const ATTACHMENTS = '.duckdock/attachments'
 // Decoded and checked, before anything is stored; throws naming the first bad one (1-based).
-export const checkFiles = (v: FileInput[] | undefined, take: TakeBlob): { name: string; buf: Buffer }[] =>
-  (v ?? []).map((x, i) => ({ name: x.name, buf: bytesOf(x, `file ${i + 1}`, MAX_FILE_BYTES, take) }))
+export const checkFiles = (v: FileInput[] | undefined, take: TakeBlob): { name: string; buf: Buffer; n?: number }[] =>
+  (v ?? []).map((x, i) => ({
+    name: x.name,
+    buf: bytesOf(x, `file ${i + 1}`, MAX_FILE_BYTES, take),
+    ...(x.n && { n: x.n }),
+  }))
 
 // The canonical copy is hostd's own (<home>/files/<session>/<id>): session.file reads only that, so whatever the
 // agent does to the worktree copy (edits it, puts a symlink there) never comes back through a download or a retry.
@@ -19,7 +23,14 @@ export function createFiles(home: string) {
   return {
     // Writes each (same bytes and name: same file); refs for the user event, paths relative to dir for the agent.
     // Throws when a directory on the way into the worktree is a symlink or no directory (repo content may plant one).
-    store(dir: string, session: string, xs: { name: string; buf: Buffer }[]): { refs: FileRef[]; paths: string[] } {
+    store(
+      dir: string,
+      session: string,
+      xs: { name: string; buf: Buffer; n?: number }[],
+    ): {
+      refs: FileRef[]
+      paths: string[]
+    } {
       if (!xs.length) return { refs: [], paths: [] }
       mkdirSync(own(session), { recursive: true, mode: 0o700 })
       let at = dir
@@ -34,13 +45,13 @@ export function createFiles(home: string) {
         writeFileSync(join(root, '.gitignore'), '*\n', { flag: 'wx' })
       const refs: FileRef[] = [],
         paths: string[] = []
-      for (const { name, buf } of xs) {
+      for (const { name, buf, n } of xs) {
         const id = `${createHash('sha256').update(buf).digest('hex').slice(0, 8)}-${name}`
         writeFileSync(join(own(session), id), buf, { mode: 0o600 })
         const path = join(at, id)
         rmSync(path, { force: true }) // a fresh copy; wx creates it, never through a link put there meanwhile
         writeFileSync(path, buf, { mode: 0o600, flag: 'wx' })
-        refs.push({ id, name, bytes: buf.length })
+        refs.push({ id, name, bytes: buf.length, ...(n && { n }) })
         paths.push(`${ATTACHMENTS}/${session}/${id}`)
       }
       return { refs, paths }

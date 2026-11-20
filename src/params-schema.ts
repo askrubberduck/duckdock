@@ -106,9 +106,20 @@ const askOptions = typed(
   (v) => v.every((o) => askOption.safeParse(o).success),
 )
 // An attachment's bytes: data (base64, inline: claude.ai's Remote Control) or token (a blob the client wrote first).
-const bytes = { data: rule<string>('base64', isStr).optional(), token: str.optional() }
-const one = { error: 'data or token, one of them' }
-const either = (x: { data?: string; token?: string }) => (x.data === undefined) !== (x.token === undefined)
+// token: a blob the client wrote first, one for all of a message's attachments; this one is its size bytes from at.
+// n: the number of its tag in the text ("[Image #n]", client/tags.ts).
+const bytes = {
+  data: rule<string>('base64', isStr).optional(),
+  token: str.optional(),
+  at: nonNeg.optional(),
+  size: nonNeg.optional(),
+  n: posInt.optional(),
+}
+const one = { error: 'data, or token with at and size' }
+const either = (x: { data?: string; token?: string; at?: number; size?: number }) =>
+  x.data !== undefined
+    ? x.token === undefined && x.at === undefined && x.size === undefined
+    : x.token !== undefined && x.at !== undefined && x.size !== undefined
 // A plain file name: hostd writes it under the chat's attachments directory as given.
 const fileName = rule<string>(
   `a name of 1 to ${MAX_FILE_NAME} UTF-8 bytes, not . or .., without / \\ or control characters`,

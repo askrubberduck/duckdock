@@ -7,7 +7,6 @@ import {
   existsSync,
   openSync,
   readdirSync,
-  readFileSync,
   readSync,
   rmSync,
   statSync,
@@ -60,13 +59,26 @@ export function createBlobs(tmp: string) {
       return { token, size: statSync(f).size, sha256: h.digest('hex') }
     },
     remove: (token: string) => rmSync(path(token), { force: true }),
-    // A message's attachment (TakeBlob): its bytes once, the blob gone either way.
-    take(token: string, max: number): Buffer | null {
-      const f = must(token)
-      try {
-        return statSync(f).size > max ? null : readFileSync(f)
-      } finally {
-        rmSync(f, { force: true })
+    // A message's attachments: take reads their slices (TakeBlob), done removes every blob it read, at the end of
+    // their check whatever its result.
+    reader() {
+      const read = new Set<string>()
+      return {
+        take(token: string, at: number, size: number, max: number): Buffer | null {
+          const f = must(token)
+          read.add(f)
+          if (size > max) return null
+          if (at + size > statSync(f).size) throw new Error('an attachment runs past its blob')
+          const fd = openSync(f, 'r'),
+            buf = Buffer.alloc(size)
+          try {
+            readSync(fd, buf, 0, size, at)
+          } finally {
+            closeSync(fd)
+          }
+          return buf
+        },
+        done: () => read.forEach((f) => rmSync(f, { force: true })),
       }
     },
     // A blob holding these bytes, for the client to read (session.file).
