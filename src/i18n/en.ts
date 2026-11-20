@@ -539,7 +539,9 @@ export const en = {
   'settings.project.remoteHint':
     "Where this copy fetches, pushes and opens PRs; its URL is the copy's origin. A new repository waits for your confirmation.",
   'settings.project.baseBranch': 'Branch new workspaces from',
-  'settings.project.baseBranchHint': "a branch on the remote, fetched first; empty: the remote's default branch",
+  'settings.project.baseBranchHint': 'a branch on the remote, fetched before each new workspace',
+  'settings.project.baseBranchDefault': "the remote's default branch",
+  'settings.project.inherit': 'Inherit',
   'settings.project.deleteBranch': 'Delete the branch on archive',
   'settings.project.deleteBranchHint': 'Only a branch duckdock made; restore makes it again. The remote branch stays.',
   'settings.project.pushUpstream': 'Set upstream on plain git push',

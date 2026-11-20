@@ -54,22 +54,20 @@ export function createCheckpoints(o: {
     stopped = false // hostd stops: a round under way ends at its next worktree
 
   async function push(dir: string, w: WorkspaceId) {
+    const ws = o.db.workspace(w)
+    if (!ws) return
+    const remote = o.db.gitRemote(ws.projectId)
     const snap = await snapshot(dir, join(o.home, 'tmp'), SNAP_MS)
-    const key = snap && `${snap.head}:${snap.tree}`
+    const key = snap && `${remote}:${snap.head}:${snap.tree}` // a new remote gets the tree as it is
     if (!snap || sent.get(w) === key) return
     if (!(await checkpoint(dir, `auto-${w}`, join(o.home, 'tmp'), snap))) return
     sent.set(w, key!)
     const h = o.hostEnv()
-    const ws = o.db.workspace(w)
-    if (!ws) return
-    const r = await runFile(
-      ['git', 'push', '-q', '--force', '--no-verify', o.db.gitRemote(ws.projectId), `${autoRef(w)}:${autoRef(w)}`],
-      {
-        cwd: dir,
-        env: unattended(h.env),
-        timeoutMs: 60_000,
-      },
-    )
+    const r = await runFile(['git', 'push', '-q', '--force', '--no-verify', remote, `${autoRef(w)}:${autoRef(w)}`], {
+      cwd: dir,
+      env: unattended(h.env),
+      timeoutMs: 60_000,
+    })
     if (r.code === 0) return void failed.delete(w)
     const why = redact(r.stderr.trim().slice(0, 500), h.secrets) || `exit ${r.code}`
     if (failed.get(w) !== why) o.log(`checkpoint ${dir}: git push: ${why}`)

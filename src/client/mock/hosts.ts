@@ -99,6 +99,9 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   legacy.trustMode = 'unsafe'
   ;[demo, app, notes, legacy].forEach(recolor)
 
+  // Each demo copy's remotes' URLs, its origin's as seeded: what project.setRemote reads back.
+  const remoteUrls: Record<string, Record<string, string | null>> = {}
+
   // local: models per agent, so the app seeds its loadout from them once.
   const hostSettings = new Map<string, HostSettings>([
     [
@@ -176,17 +179,17 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       relayout(host)
       return x
     },
-    // As hostd: the remote's URL is the copy's origin (upstream's another repository: approved origin stays).
+    // As hostd: the remote's URL is the copy's origin (upstream's another repository: approved origin stays). A folder
+    // has no remotes.
     'project.setRemote': (host, p) => {
       const x = proj(host, p.project)
-      if (p.remote !== null && !MOCK_REMOTES.includes(p.remote)) throw new Error(`no remote ${p.remote} in ${x.path}`)
-      if (p.remote === null || p.remote === DEFAULT_REMOTE) {
-        delete x.remote
-        x.origin = x.approvedOrigin
-      } else {
-        x.remote = p.remote
-        x.origin = `https://github.com/${p.remote}/${x.name}.git`
-      }
+      if (p.remote !== null && (!x.git || !MOCK_REMOTES.includes(p.remote)))
+        throw new Error(`no remote ${p.remote} in ${x.path}`)
+      const urls = (remoteUrls[x.id] ??= { [DEFAULT_REMOTE]: x.origin })
+      const r = p.remote ?? DEFAULT_REMOTE
+      if (r === DEFAULT_REMOTE) delete x.remote
+      else x.remote = r
+      x.origin = urls[r] ??= `https://github.com/${r}/${x.name}.git`
       emit({ type: 'hosts' })
       return x
     },

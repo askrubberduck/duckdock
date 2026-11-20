@@ -542,12 +542,14 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.project.branchPrefixHint': 'ставится перед именем ветки каждого нового воркспейса',
   'settings.project.remote': 'Remote',
   'settings.project.remoteHint':
-    'Откуда эта копия делает fetch, куда push и где открывает PR; его URL — origin копии. Новый репозиторий ждёт вашего подтверждения.',
+    'Откуда эта копия делает fetch, куда push и где открывает PR; URL этого remote — origin копии. Новый репозиторий ждёт вашего подтверждения.',
   'settings.project.baseBranch': 'Новые воркспейсы ответвлять от',
-  'settings.project.baseBranchHint': 'ветка на remote, перед этим fetch; пусто: ветка remote по умолчанию',
+  'settings.project.baseBranchHint': 'ветка на remote, fetch перед каждым новым воркспейсом',
+  'settings.project.baseBranchDefault': 'ветка remote по умолчанию',
+  'settings.project.inherit': 'Как ниже',
   'settings.project.deleteBranch': 'Удалять ветку при архиве',
   'settings.project.deleteBranchHint':
-    'Только ветку, созданную duckdock; восстановление вернёт её. Удалённая ветка остаётся.',
+    'Только ветку, созданную duckdock; восстановление вернёт её. Ветка на remote остаётся.',
   'settings.project.pushUpstream': 'Ставить upstream при простом git push',
   'settings.project.pushUpstreamHint': 'Пишет push.autoSetupRemote в собственный git config каждого нового worktree.',
   'settings.project.promptPlaceholder': 'добавляется к системному промпту агента',

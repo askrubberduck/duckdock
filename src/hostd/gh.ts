@@ -2,6 +2,7 @@
 import { gh as GH, type GhCheck, type GhPr, type GhReviews } from '../external-schema.ts'
 import type { FactoryReview, PrCheck, PullRequest } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { unattended } from './checkpoints.ts'
 import { checkBranch, git, hasRef, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 
@@ -218,7 +219,7 @@ export async function listPrs(cwd: string, env: Record<string, string>): Promise
 const merged = new Map<string, { head: string; merge: string; base: string }>()
 // o: the project's remote; env carries its GH_REPO (settings.ghEnv).
 export async function mergedPr(repo: string, n: number, env: Record<string, string>, o: string) {
-  const key = `${repo}#${n}`
+  const key = `${repo}#${o}#${n}`
   let m = merged.get(key)
   if (!m) {
     const v = parse(
@@ -273,8 +274,13 @@ async function remoteBase(
   const def = (await tryGit(repo, ['symbolic-ref', '-q', `refs/remotes/${o}/HEAD`]))?.slice(`refs/remotes/${o}/`.length)
   const names = want ? [await checkBranch(repo, want)] : [...new Set([def, 'main', 'master'].filter((n) => !!n))]
   for (const n of names as string[]) {
-    await fetch(`refs/heads/${n}`, `refs/remotes/${o}/${n}`).catch(() => {})
-    if (await hasRef(repo, `refs/remotes/${o}/${n}`)) return n
+    // git's own text: the remote has no such branch, so a ref left from an earlier fetch is a dead one. Any other
+    // failure (offline) keeps it.
+    const gone = await fetch(`refs/heads/${n}`, `refs/remotes/${o}/${n}`).then(
+      () => false,
+      (e: Error) => /couldn't find remote ref/i.test(String(e?.message ?? e)),
+    )
+    if (!gone && (await hasRef(repo, `refs/remotes/${o}/${n}`))) return n
   }
   if (want) throw new Error(`base branch ${want} is not on ${o}`)
   return undefined
@@ -288,7 +294,9 @@ export async function resolveTarget(
   env: () => Record<string, string>,
   o: string,
 ): Promise<Target> {
-  const fetch = (src: string, dst: string) => git(repo, ['fetch', '-q', o, `+${src}:${dst}`], NO_PROMPT)
+  // With the host's credentials, never a prompt, capped: a create waits on it.
+  const fetch = (src: string, dst: string) =>
+    git(repo, ['fetch', '-q', o, `+${src}:${dst}`], { ...unattended(env()), ...NO_PROMPT, LC_ALL: 'C' }, 60_000) // remoteBase reads git's English
   let r: Target
   if (t.pr !== undefined) {
     const n = t.pr
