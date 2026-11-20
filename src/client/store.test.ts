@@ -126,6 +126,20 @@ test('waits: an approval or the item owing the human; chatMark and waitingAfter 
   state.hosts = []
 })
 
+test('a running subagent marks its chat working; a background bash alone stays bg', () => {
+  const task = (kind: 'bash' | 'agent') => ({
+    id: kind,
+    kind,
+    description: '',
+    status: 'running' as const,
+    startedAt: 1,
+  })
+  const s = (kind: 'bash' | 'agent') =>
+    ({ id: `t-${kind}`, status: 'idle', bg: 1, tasks: [task(kind)], workspace: { id: 'w' } }) as Session
+  expect(chatMark('th', s('agent'))).toBe('working')
+  expect(chatMark('th', s('bash'))).toBe('bg')
+})
+
 test('a chat with a message waiting (Session.pending) stays unread once seen, until it is resolved', () => {
   const s = { id: 'p0', status: 'idle', replySeq: 4, pending: 1, workspace: { id: 'w' } } as Session
   state.seen.set('ph/p0', 4)

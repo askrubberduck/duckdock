@@ -367,16 +367,20 @@ test("/checks lists the open chat's workspace PR checks", async () => {
   await h.until('the checks list', (s) => s.includes('Checks · #42'))
 })
 
-test('/fork, /fork-ws, /reset are in the / menu; on a working chat they refuse with the busy hint', async () => {
+test('/fork, /fork-ws, /reset are in the / menu; on a working chat /fork picks, /reset refuses with the busy hint', async () => {
   const h = await fresh({ speed: 1 }) // mid-turn: at 10x the open chat's turn ends about 1.6 s in
   await h.type('/fork')
   await h.until(
     'the fork commands',
-    (s) => /\/fork\s+fork the chat at a turn into a new tab/.test(s) && s.includes('/fork-ws'),
+    (s) => /\/fork\s+a new tab with the chat up to a turn or a plan/.test(s) && s.includes('/fork-ws'),
   )
   await h.keys('Enter')
+  await h.until('the fork picker', (s) => s.includes('New tab from here'))
+  await h.keys('Escape')
+  await h.type('/reset')
+  await h.keys('Enter')
   expect(await h.until('the busy hint', (s) => s.includes('✕ finish or interrupt the turn first'))).not.toContain(
-    'Fork to new tab',
+    'Rewind chat to here',
   ) // no picker
 })
 

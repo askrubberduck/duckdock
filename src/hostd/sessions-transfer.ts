@@ -413,8 +413,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         options?: Record<string, string>,
       ) => void | Promise<void>,
     ) {
-      const src = mods().liveSession(p.session)
-      mods().notMidTurn(src)
+      const src = mods().liveSession(p.session) // mid-turn too: the copy takes the events up to seq, the files as they are
       mods().notDelivering(src)
       mods().eventAt(src, p.seq, src.lastSeq)
       const { handoffFrom: _, ...opts } = db.sessionOpts(src.id)
