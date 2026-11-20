@@ -32,9 +32,11 @@ export const ru: Record<keyof typeof en, string> = {
   'count.turnsShort': '{n}х',
   'count.toolUses': '{n} вызов инструмента|{n} вызова инструментов|{n} вызовов инструментов',
 
-  'notify.approval': 'ждёт подтверждения',
-  'notify.turn': 'ход: готово',
-  'notify.error': 'ошибка',
+  'notify.approval': 'ждёт подтверждения: {tool}',
+  'notify.question': 'задал вопрос',
+  'notify.message': 'сообщение от «{from}» ждёт доставки',
+  'notify.turn': 'закончил ход, ждёт вас',
+  'notify.error': 'ошибка: {message}',
 
   'step.thinking': 'Размышление',
   'ev.omitted': '⋯ {what} не показан — открыть',

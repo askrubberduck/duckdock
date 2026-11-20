@@ -24,10 +24,12 @@ fn endpoint(state: tauri::State<Endpoint>) -> Result<String, String> {
     state.0.lock().unwrap().clone()
 }
 
-// UI: invoke("notify", { title, body }) — approval_request / turn_end while unfocused.
+// UI: invoke("notify", { title, body, id? }) — approval_request / turn_end while unfocused. A click on one with an id
+// opens its chat (on_action in setup).
 #[tauri::command]
-fn notify(app: tauri::AppHandle, title: String, body: String) -> Result<(), String> {
-    app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
+fn notify(app: tauri::AppHandle, title: String, body: String, id: Option<i32>) -> Result<(), String> {
+    let n = app.notification().builder().title(title).body(body);
+    match id { Some(id) => n.id(id), None => n }.show().map_err(|e| e.to_string())
 }
 
 // UI: invoke("badge", { n }) — the Dock icon's count of chats waiting for the user; 0 clears it.
@@ -98,6 +100,14 @@ fn main() {
                 m.insert(&MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?, 1)?;
             }
             app.set_menu(menu)?;
+            // A click on a notification: the window to the front, then the page opens its chat (window.ddNotify, main.tsx).
+            let h = app.handle().clone();
+            app.notification().on_action(move |p| {
+                if p.action_id() != "tap" { return; }
+                let Some(w) = h.get_webview_window("main") else { return };
+                let _ = (w.show(), w.unminimize(), w.set_focus());
+                if let Some(id) = p.notification().map(|n| n.id()) { let _ = w.eval(format!("window.ddNotify?.({id})")); }
+            })?;
             let (child, ep) = start();
             if let Err(e) = &ep { eprintln!("{e}"); }
             app.manage(Endpoint(Mutex::new(ep)));

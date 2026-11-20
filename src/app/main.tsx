@@ -33,7 +33,7 @@ import { due } from '../client/update-offer.ts'
 import { lastLine } from '../client/views.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, PermissionMode, Project, ProjectLayout, TrustMode } from '../protocol.ts'
+import type { AgentKind, PermissionMode, Project, ProjectLayout, SessionEvent, TrustMode } from '../protocol.ts'
 import { chatActs } from './acts/chat.ts'
 import { linkActs } from './acts/links.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
@@ -120,11 +120,26 @@ const NOTIFY: Record<Attention, Exclude<keyof Prefs['notify'], 'script' | 'board
   error: 'error',
   message: 'approval',
 }
-function onAttention(row: Row, kind: Attention) {
-  const pref = NOTIFY[kind]
-  if (!prefs().notify[pref]) return
-  const body = t(`notify.${pref}`)
-  invoke('notify', { title: `${row.session.id} · ${row.host.name}`, body })
+// The chat each shown notification opens on a click (desktop main.rs on_action, App's ddNotify): the newest 50.
+const notified = new Map<number, Key>()
+let notifyId = 0
+const notifyBody = (row: Row, e: Extract<SessionEvent, { type: Attention }>) =>
+  e.type === 'turn_end'
+    ? [t('notify.turn'), row.session.said].filter(Boolean).join('\n')
+    : e.type === 'approval_request'
+      ? t('notify.approval', { tool: e.tool })
+      : e.type === 'question'
+        ? t('notify.question')
+        : e.type === 'message'
+          ? t('notify.message', { from: e.fromTitle })
+          : t('notify.error', { message: e.message.split('\n')[0]! })
+function onAttention(row: Row, e: Extract<SessionEvent, { type: Attention }>) {
+  if (!prefs().notify[NOTIFY[e.type]]) return
+  const s = row.session,
+    where = [wsLabel(s.workspace), row.host.name !== 'local' && row.host.name].filter(Boolean).join(' · ')
+  notified.set(++notifyId, row.key)
+  notified.delete(notifyId - 50)
+  invoke('notify', { title: `${s.title.trim() || s.id} · ${where}`, body: notifyBody(row, e), id: notifyId })
 }
 
 // A run script ending (dock.tsx scriptDone) while the window is in the background: its title where known (the selected
@@ -329,7 +344,7 @@ function App({ client }: { client: Client }) {
       const row = rows().find((r) => r.key === k)
       if (u.event.type === 'turn_end' && row && key(u.host, row.session.workspace.id) === wsRef.current)
         setTick((n) => n + 1)
-      if (row && (k !== state.selected || !document.hasFocus())) onAttention(row, u.event.type)
+      if (row && (k !== state.selected || !document.hasFocus())) onAttention(row, u.event)
     })
     return () => void off()
   }, [])
@@ -532,6 +547,13 @@ function App({ client }: { client: Client }) {
     addProject,
     setRenaming,
     setCompose,
+  })
+  // A click on a chat's notification (desktop main.rs on_action): that chat, if it is still there.
+  useEffect(() => {
+    ;(globalThis as { ddNotify?: (id: number) => void }).ddNotify = (id) => {
+      const r = rows().find((x) => x.key === notified.get(id))
+      if (r) pickChat(r.host.name, r.session)
+    }
   })
   // A tab in its workspace's row, opened at once (it builds there), whatever it was opened from. An item's workspace
   // gone (archived, removed): the open one's row.
