@@ -52,15 +52,15 @@ const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan'> = {
   WebFetch: 'ap.web',
   WebSearch: 'ap.web',
 }
-// A ticket_edit read for its question names its ticket and sums up the edit: "Edit DD-74? description · Jira +1 −0".
+// A ticket_edit read for its question names its ticket and sums up the edit: "Edit DD-74? description · Jira +1 −0";
+// the tracker only after a field (an edit that changes nothing: "Edit DD-74?").
 export const approvalQuestion = (a: { tool: string; input: unknown; before?: TicketBefore }) => {
   const ed = ticketEditOf(a)
   if (ed) {
-    const what = [
-      ed.title !== undefined && t('ap.ticketTitleField'),
-      ed.body && t('ap.ticketBodyField'),
-      ed.tracker && TRACKER_NAME[ed.tracker],
-    ].filter(Boolean)
+    const fields = [ed.title !== undefined && t('ap.ticketTitleField'), ed.body && t('ap.ticketBodyField')].filter(
+        Boolean,
+      ),
+      what = fields.length && ed.tracker ? [...fields, TRACKER_NAME[ed.tracker]] : fields
     return [t('ap.ticketEditOf', { key: ed.key }), what.join(' · '), ed.body && `+${ed.body.add} −${ed.body.del}`]
       .filter(Boolean)
       .join(' ')

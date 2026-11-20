@@ -506,6 +506,7 @@ test("a ticket_edit's approval: the question, the title before and after, the de
   expect(html).not.toContain('line 4<') // past the context: folded
   const same = renderToString(createElement(ApprovalStrip, { ask: { ...ask, input: { body } }, approve: () => {} }))
   expect(same).toContain('DD-74: no change to its title or description')
+  expect(same).toContain('Edit DD-74?<') // no field changes: no tracker name alone
   expect(
     renderToString(createElement(ApprovalStrip, { ask: { ...ask, before: undefined }, approve: () => {} })),
   ).toContain('&quot;title&quot;: &quot;New&quot;') // no read: its input

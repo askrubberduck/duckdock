@@ -98,7 +98,8 @@ export const msgState = (end?: { delivered: boolean }): { text: string; role: Ro
       ? { text: t('msg.delivered'), role: 'ok' }
       : { text: t('msg.discarded'), role: 'dim' }
 // A chat at work (protocol.ts atWork) as the update's wait lists it: its turn so far (since its message, at least a
-// minute), a tool call still running past a wait on the human, or its background tasks.
+// minute), a tool call still running past a wait on the human, or its background tasks. A message sent mid-turn moves
+// activeAt (ACTIVITY), so the turn counts from it: accepted, the wire carries no turn start.
 export const workState = (
   s: Pick<Session, 'status' | 'bg' | 'restartCuts' | 'activeAt' | 'createdAt'>,
   now = Date.now(),

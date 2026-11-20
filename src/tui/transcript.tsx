@@ -1408,7 +1408,8 @@ export const Entry = memo(
         )
       case 'review':
         return <ReviewCard v={e.review} />
-      case 'message_sent':
+      case 'message_sent': {
+        const said = msgState(n.sent)
         return (
           <box
             flexDirection="column"
@@ -1417,7 +1418,7 @@ export const Entry = memo(
           >
             <text fg={C.dim}>
               ↗ {t('msg.to')} {e.toTitle}
-              <span fg={C[msgState(n.sent).role]}>{` · ${msgState(n.sent).text}`}</span>
+              <span fg={C[said.role]}>{` · ${said.text}`}</span>
             </text>
             <Gutter
               g="  ⎿  "
@@ -1429,6 +1430,7 @@ export const Entry = memo(
             </Gutter>
           </box>
         )
+      }
       case 'message_resolved':
         return (
           <text fg={C.dim}>
