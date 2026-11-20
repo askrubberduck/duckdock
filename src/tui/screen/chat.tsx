@@ -4,6 +4,7 @@ import { type ReactNode, Fragment } from 'react'
 import { kindLine } from '../../client/kind-line.ts'
 import { shortModel } from '../../client/look.ts'
 import { prOf } from '../../client/prs.ts'
+import { quoteTag } from '../../client/quotes.ts'
 import { strip } from '../../client/running.ts'
 import { nowStep, openTodos } from '../../client/steps.ts'
 import { state, outputOf, received, imgExt, kb, asksHuman, key } from '../../client/store.ts'
@@ -273,7 +274,10 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
   & Pick<Prompts, 'asking' | 'otherAnswer' | 'pick' | 'qRef' | 'questing' | 'scopeOf' | 'setQ'>
   & Pick<Chat, 'pending' | 'quest' | 'thePlan'>
   & Pick<Running, 'openRun' | 'runLines'>
-  & Pick<Composer, 'atts' | 'bang' | 'drafts' | 'inRows' | 'inputRef' | 'onText' | 'plan' | 'slashErr' | 'submit'>
+  & Pick<
+    Composer,
+    'atts' | 'bang' | 'drafts' | 'inRows' | 'inputRef' | 'onText' | 'plan' | 'quotes' | 'slashErr' | 'submit'
+  >
   & Pick<ChatActs, 'lostHere'>
   & Pick<HostInfo, 'uKey' | 'usage'>
   & Pick<Slash, 'reslash' | 'slashList'> & {
@@ -282,6 +286,7 @@ type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
     mainW: number
     model: string | undefined
     slashRows: (max: number, w: number) => ReactNode
+    quoteSel: string | null // a transcript selection: ^l, ^r take it
   }
 // model, effort: what the chat runs, for its status line (transcriptView's).
 export function composerView(m: ComposerViewModel) {
@@ -298,6 +303,8 @@ export function composerView(m: ComposerViewModel) {
     lines,
     lostHere,
     mainW,
+    quotes,
+    quoteSel,
     model,
     onText,
     openRun,
@@ -363,8 +370,17 @@ export function composerView(m: ComposerViewModel) {
       aw = mainW - 4
     const todos = openTodos(cur.session) // the plan line above the prompt
     const pics = atts.get(cur.key) ?? [],
+      quoted = quotes.get(cur.key),
+      first = (s: string) => s.split('\n').find((l) => l.trim()) ?? s,
       picRows =
-        (pics.length ? 1 : 0) + (lostHere.length ? 1 : 0) + (todos ? 1 : 0) + run.lines.length + (run.more ? 1 : 0) // and the running strip's, the lost and plan lines
+        (quoteSel ? 1 : 0)
+        + (quoted?.reply ? 1 : 0)
+        + (quoted?.added.length ? 1 : 0)
+        + (pics.length ? 1 : 0)
+        + (lostHere.length ? 1 : 0)
+        + (todos ? 1 : 0)
+        + run.lines.length
+        + (run.more ? 1 : 0) // and the running strip's, the lost and plan lines
     // rows left above the composer (its bottom border) less the notes under the list
     const slashMax = Math.max(0, Math.min(SLASH_MAX, lines - 5 - (inRows + 1 + picRows) - (slashErr ? 1 : 0)))
     segs = statusSegs(
@@ -538,6 +554,36 @@ export function composerView(m: ComposerViewModel) {
                 {'  '}
                 {t('attach.tuiHint')}
               </span>
+            </text>
+          )}
+          {quoteSel && (
+            <text
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={C.dim}
+            >
+              {cut(`^l ${t('chat.addToChat')} · ^r ${t('chat.reply')} · esc`, aw)}
+            </text>
+          )}
+          {!!quoted?.added.length && (
+            <text
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={C.text}
+            >
+              {cut(quoted.added.map((q) => `${quoteTag(q.n)} ${first(q.text)}`).join('  '), aw)}
+            </text>
+          )}
+          {quoted?.reply && (
+            <text
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={C.dim}
+            >
+              {cut(`│ ${first(quoted.reply)}`, aw)}
             </text>
           )}
           {todos && (

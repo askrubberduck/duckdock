@@ -40,6 +40,7 @@ import { useNav } from './hooks/use-nav.ts'
 import { useNewWs } from './hooks/use-new-ws.ts'
 import { usePopsGone } from './hooks/use-pops-gone.ts'
 import { usePrompts } from './hooks/use-prompts.ts'
+import { useQuoteSel } from './hooks/use-quote-sel.ts'
 import { useRunning } from './hooks/use-running.ts'
 import { useScripts } from './hooks/use-scripts.ts'
 import { useScroll } from './hooks/use-scroll.ts'
@@ -800,6 +801,7 @@ export function App({ deps }: { deps: AppDeps }) {
     inputRef: comp.inputRef,
     boardPaste: board.boardPaste,
   })
+  const quoteSel = useQuoteSel(nav.mainRef)
   const keys = useKeys({
     mainW,
     call,
@@ -832,6 +834,8 @@ export function App({ deps }: { deps: AppDeps }) {
     drafts: comp.drafts,
     histKey: comp.histKey,
     inputRef: comp.inputRef,
+    quoteIn: comp.quoteIn,
+    quoteSel,
     setAtts: comp.setAtts,
     setBang: comp.setBang,
     ACT: act.ACT,
@@ -895,6 +899,8 @@ export function App({ deps }: { deps: AppDeps }) {
             inputRef: comp.inputRef,
             onText: comp.onText,
             plan: comp.plan,
+            quotes: comp.quotes,
+            quoteSel: quoteSel.sel,
             slashErr: comp.slashErr,
             submit: comp.submit,
             lostHere: actsChat.lostHere,

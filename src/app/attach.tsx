@@ -4,8 +4,9 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 
 import type { LocalAtt } from '../client/clip-files.ts'
+import { type QuoteSeg, quoteSegs } from '../client/quotes.ts'
 import { imgExt, kb, notify } from '../client/store.ts'
-import { freeN, kept, segments, tag } from '../client/tags.ts'
+import { freeN, kept, type Seg, segments, tag } from '../client/tags.ts'
 import { t } from '../i18n/index.ts'
 import {
   cleanFileName,
@@ -17,6 +18,7 @@ import {
   MAX_IMAGE_BYTES,
 } from '../protocol.ts'
 import type { TextBox } from './chip-text.tsx'
+import { QuoteChip } from './quote.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { IconButton } from './ui/ui.tsx'
 
@@ -436,7 +438,8 @@ export function MsgText({
   file?: LoadFile
   text: (s: string) => ReactNode
 }) {
-  const { segs, rest } = segments(s, images, files)
+  const { segs: tagged, rest } = segments(s, images, files)
+  const segs = tagged.flatMap((x): (Seg | QuoteSeg)[] => (typeof x === 'string' ? quoteSegs(x) : [x])) // quotes (sel-pop.tsx) as chips too
   const extra = [...rest.images.map((image) => ({ image })), ...rest.files.map((file) => ({ file }))]
   const chips = segs.some((x) => typeof x !== 'string')
   return (
@@ -445,7 +448,20 @@ export function MsgText({
       {segs.length > 0
         && (chips ? (
           <div className="bubble att-text">
-            {segs.map((x, i) => (typeof x === 'string' ? <span key={i}>{x}</span> : sentChip(k, x, f, file, i)))}
+            {segs.map((x, i) =>
+              typeof x === 'string' ? (
+                <span key={i}>{x}</span>
+              ) : 'quote' in x ? (
+                <span
+                  key={i}
+                  className="quote-line"
+                >
+                  <QuoteChip text={x.quote} />
+                </span>
+              ) : (
+                sentChip(k, x, f, file, i)
+              ),
+            )}
           </div>
         ) : (
           <div className="bubble">{text(s)}</div>

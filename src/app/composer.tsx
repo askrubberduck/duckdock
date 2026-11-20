@@ -4,6 +4,7 @@ import { Attach, AttChip, type useAttachments } from './attach.tsx'
 import { ChipText, type TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
 import { PlanBadge, type PlanToggle } from './modals.tsx'
+import { QuoteBar, QuoteChip, type useQuotes } from './quote.tsx'
 import type { useSlash } from './slash.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
@@ -47,6 +48,7 @@ export function Composer({
   strip,
   slash,
   att,
+  quotes,
   input,
   text,
   setText,
@@ -68,6 +70,7 @@ export function Composer({
   strip?: React.ReactNode
   slash: ReturnType<typeof useSlash>
   att: ReturnType<typeof useAttachments>
+  quotes: ReturnType<typeof useQuotes>
   input: React.RefObject<TextBox | null>
   text: string
   setText: (v: string) => void
@@ -91,13 +94,21 @@ export function Composer({
       {strip}
       <div className={`box${mode ? ` ${mode}` : ''}${att.over ? ' drop' : ''}`}>
         {slash.popup}
+        {quotes.replying && (
+          <QuoteBar
+            text={quotes.replying}
+            remove={quotes.unreply}
+          />
+        )}
         <ChipText
           input={input}
           value={text}
           onChange={setText}
-          tags={att.tags}
+          tags={[...att.tags, ...quotes.tags]}
           chip={(s) => {
-            const a = att.byTag(s)
+            const a = att.byTag(s),
+              q = quotes.byTag(s)
+            if (q) return <QuoteChip text={q.text} />
             return (
               a && (
                 <AttChip
@@ -130,7 +141,7 @@ export function Composer({
           {stop || (
             <button
               className="primary sm icon-only"
-              disabled={(!text.trim() && !att.atts.length) || sendOff}
+              disabled={(!text.trim() && !att.atts.length && !quotes.replying) || sendOff}
               title={sendTip ?? t('chat.send')}
               aria-label={t('chat.send')}
               onClick={send}

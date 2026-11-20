@@ -60,7 +60,7 @@ export type ComposerPaneModel = {
   newPlan: boolean
   composer: Pick<
     Parameters<typeof Composer>[0],
-    'warn' | 'slash' | 'att' | 'input' | 'text' | 'setText' | 'send' | 'sendOff' | 'sendTip' | 'why'
+    'warn' | 'slash' | 'att' | 'quotes' | 'input' | 'text' | 'setText' | 'send' | 'sendOff' | 'sendTip' | 'why'
   >
 }
 export type ComposerPaneActions = {
@@ -300,7 +300,8 @@ export const composerOf = (
       stop={
         canInterrupt(cur.key, cur.session.status)
         && !text.trim()
-        && !att.atts.length && (
+        && !att.atts.length
+        && !composer.quotes.replying && (
           <button
             className="sm icon-only"
             title={`${t('cmd.interrupt')} (${kbd('.')})`}

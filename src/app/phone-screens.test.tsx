@@ -86,6 +86,7 @@ test("the usage report, the diff view, a device's new-chat composer and Settings
     createElement(Composer, {
       slash: { popup: null, onKey: () => false } as never,
       att: { atts: [], tags: [], add() {}, onPaste() {}, byTag() {}, over: false } as never,
+      quotes: { tags: [], byTag() {} } as never,
       input: { current: null },
       text: 'fix the flaky test',
       setText() {},

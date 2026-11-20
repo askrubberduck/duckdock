@@ -40,6 +40,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     | 'events'
     | 'setText'
     | 'att'
+    | 'quotes'
     | 'bang'
     | 'pickOpts'
     | 'missing'
@@ -136,11 +137,18 @@ export function chatActs(deps: ChatDeps) {
   const planAct = (a: PlanAct) => {
     if (!deps.cur || !deps.pending || deps.thePlan === undefined || !deps.cur.host.connected || deps.sending.current)
       return
-    const host = deps.cur.host.name
+    const host = deps.cur.host.name,
+      unquote = deps.quotes.clear
     sent(
-      answerPlan(deps.call, host, deps.cur.session, deps.pending.id, deps.thePlan, a, deps.text.trim()).then(
-        (s) => s && deps.pickChat(host, s),
-      ),
+      answerPlan(
+        deps.call,
+        host,
+        deps.cur.session,
+        deps.pending.id,
+        deps.thePlan,
+        a,
+        deps.quotes.out(deps.text).trim(),
+      ).then((s) => (unquote(), s && deps.pickChat(host, s))),
     )
   }
   function remove(r = deps.cur) {
@@ -234,14 +242,16 @@ export function chatActs(deps: ChatDeps) {
       || (deps.missing && !deps.bang)
       || deps.offline
       || deps.hostDown
-      || (!deps.text.trim() && !deps.att.atts.length)
+      || (!deps.text.trim() && !deps.att.atts.length && !deps.quotes.replying)
     )
       return
+    const unquote = deps.quotes.clear // this chat's quotes go with its attachments
     if (deps.composing) {
       const host = deps.wsRow.host.name
       const m = deps.pickSel
       const atts = sendable(deps.att.atts),
         clear = deps.att.clear,
+        prompt = deps.quotes.out(deps.text),
         ws = deps.wsRow.ws.id
       const fast = fastOf(host, m, deps.project?.id)
       sent(
@@ -256,11 +266,11 @@ export function chatActs(deps: ChatDeps) {
               ...(fast && { fast: true }),
               ...(Object.keys(deps.pickOpts).length && { options: deps.pickOpts }),
               ...(deps.plan && AGENT_TRAITS[m.agent].plan && { plan: deps.plan === 'on' }),
-              prompt: deps.text,
+              prompt,
               ...up,
             }),
           )
-          .then((s) => (clear(), setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
+          .then((s) => (clear(), unquote(), setPrefs({ bypassNoted: true }), deps.pickChat(host, s))),
       )
     } else if (deps.cur && deps.thePlan !== undefined && !deps.bang && !deps.text.trim().startsWith('/')) {
       // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
@@ -276,12 +286,12 @@ export function chatActs(deps: ChatDeps) {
       const atts = sendable(deps.att.atts),
         host = deps.cur.host.name,
         session = deps.cur.session.id,
-        text = deps.text
+        text = deps.quotes.out(deps.text)
       const clear = deps.att.clear // this chat's, even if another is open by the time it resolves
       sent(
         uploaded(deps.call, host, atts)
           .then((up) => deps.call(host, 'session.send', { session, text, ...up }))
-          .then(clear),
+          .then(() => (clear(), unquote())),
       )
     }
   }

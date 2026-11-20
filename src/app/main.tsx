@@ -288,6 +288,7 @@ function App({ client }: { client: Client }) {
     lastEnd,
     retry,
     att,
+    quotes,
     bang,
     toChat,
     wsRef,
@@ -694,6 +695,7 @@ function App({ client }: { client: Client }) {
     warn: sendWarn,
     slash,
     att,
+    quotes,
     input,
     text,
     setText,
@@ -992,6 +994,7 @@ function App({ client }: { client: Client }) {
     addProject,
     newWsIn,
     addHost,
+    quote: { add: quotes.add, reply: quotes.reply },
   }
   const changesAndTermsModel: ChangesAndTermsModel = {
     client,

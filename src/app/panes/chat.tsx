@@ -27,6 +27,7 @@ import type { AddProject, OpenSettings, ShowChanges } from '../main.tsx'
 import { LinkHost, TicketScope } from '../markdown.tsx'
 import { run, tilde, type Client, type Overlay, type Row } from '../modals.tsx'
 import type { PanelTab } from '../panel.tsx'
+import type { QuoteActs } from '../sel-pop.tsx'
 import { dismissLost, lostOf } from '../shared.ts'
 import { copy, isRemote } from '../tauri.ts'
 import { Term } from '../term.tsx'
@@ -87,6 +88,7 @@ export type ChatBodyActions = {
   addProject: AddProject
   newWsIn: WorkspaceActs['newWsIn']
   addHost: () => void
+  quote: QuoteActs // a selection in the transcript: Add to chat, Reply
 }
 export type ChangesAndTermsModel = {
   client: Client
@@ -260,6 +262,7 @@ export const chatBody = (
     addProject,
     newWsIn,
     addHost,
+    quote,
   }: ChatBodyActions,
 ) => (
   <>
@@ -326,6 +329,7 @@ export const chatBody = (
                             )
                           }
                           strip={pending?.id}
+                          quote={quote}
                           hidden={!!overlay && overlay.k !== 'usage'}
                           asking={cur.session.asking}
                           answerAsk={(text) => {
