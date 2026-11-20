@@ -25,6 +25,9 @@ import {
   workspace,
 } from './seed.ts'
 
+// Every demo copy's git remotes (project.branches, project.setRemote).
+export const MOCK_REMOTES = ['origin', 'upstream']
+
 export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const { H, ws, proj, emit } = cx
   const dropWorkspace = (host: string, id: string) => {
@@ -119,8 +122,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'project.branches': (host, p) => {
       const x = proj(host, p.project)
       if (!x.git) throw new Error(`not a git repo root: ${x.path}`)
-      if (x.id !== demo.id) return { local: ['main'], remote: ['main'] }
+      if (x.id !== demo.id) return { local: ['main'], remote: ['main'], remotes: MOCK_REMOTES }
       return {
+        remotes: MOCK_REMOTES,
         local: ['dd/a3f9', 'main', 'feat/logger'],
         remote: ['feat/log-rotate', 'dd/a3f9', 'feat/logger', 'fix/readme', 'main'],
       }

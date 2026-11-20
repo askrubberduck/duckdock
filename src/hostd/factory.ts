@@ -229,7 +229,7 @@ export type Ctx = Deps & {
   ticket(r: ItemRow, state: 'started' | 'done'): void
   status(project: ProjectId, key: string): void
   decide(r: ItemRow | RunRow, to: 'kept' | 'escaped', why: FactoryWhy | null, w?: By): void
-  headOf(dir: string, heads: Map<string, Promise<string>>, env: Record<string, string>): Promise<string>
+  headOf(dir: string, o: string, heads: Map<string, Promise<string>>, env: Record<string, string>): Promise<string>
   mergeQueue(): Partial<Record<ProjectId, string[]>>
   // factory-lessons.ts: lessons, and the search of past tasks.
   lessonsBlock(project: ProjectId): string

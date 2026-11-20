@@ -1,6 +1,6 @@
-// The host's checkpoints to origin (host settings checkpoints; off by default): every `every` minutes each live
+// The host's checkpoints to each project's remote (host settings checkpoints; off by default): every `every` minutes each live
 // worktree's state, its commits and its uncommitted and untracked files, saved as refs/duckdock-checkpoints/auto-<id>
-// (git.ts checkpoint) and force-pushed to origin under the same ref, unless it is what the last push sent. A host
+// (git.ts checkpoint) and force-pushed to that remote under the same ref, unless it is what the last push sent. A host
 // lost overnight keeps its agents' unsaved work there; a restore takes it back (restore.ts restoreTrees).
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
@@ -22,16 +22,17 @@ export const unattended = (env: Record<string, string>) => ({
   GIT_SSH_COMMAND: env.GIT_SSH_COMMAND ?? 'ssh -o BatchMode=yes',
 })
 
-// A workspace gone or archived: its checkpoint dropped here and, best effort, on origin (it may hold untracked files).
+// A workspace gone or archived: its checkpoint dropped here and, best effort, on its project's remote (it may hold
+// untracked files).
 // env: the host env layer's, asked only when there is a ref to drop (it throws on a missing secret: hostd's env then).
-export async function dropAuto(repo: string, w: WorkspaceId, env: () => Record<string, string>) {
+export async function dropAuto(repo: string, w: WorkspaceId, env: () => Record<string, string>, remote: string) {
   if ((await tryGit(repo, ['rev-parse', '-q', '--verify', autoRef(w)])) === null) return
   await tryGit(repo, ['update-ref', '-d', autoRef(w)])
   let e: Record<string, string> = {}
   try {
     e = env()
   } catch {}
-  await runFile(['git', 'push', '-q', '--no-verify', 'origin', `:${autoRef(w)}`], {
+  await runFile(['git', 'push', '-q', '--no-verify', remote, `:${autoRef(w)}`], {
     cwd: repo,
     env: unattended(e),
     timeoutMs: 30_000,
@@ -59,11 +60,16 @@ export function createCheckpoints(o: {
     if (!(await checkpoint(dir, `auto-${w}`, join(o.home, 'tmp'), snap))) return
     sent.set(w, key!)
     const h = o.hostEnv()
-    const r = await runFile(['git', 'push', '-q', '--force', '--no-verify', 'origin', `${autoRef(w)}:${autoRef(w)}`], {
-      cwd: dir,
-      env: unattended(h.env),
-      timeoutMs: 60_000,
-    })
+    const ws = o.db.workspace(w)
+    if (!ws) return
+    const r = await runFile(
+      ['git', 'push', '-q', '--force', '--no-verify', o.db.gitRemote(ws.projectId), `${autoRef(w)}:${autoRef(w)}`],
+      {
+        cwd: dir,
+        env: unattended(h.env),
+        timeoutMs: 60_000,
+      },
+    )
     if (r.code === 0) return void failed.delete(w)
     const why = redact(r.stderr.trim().slice(0, 500), h.secrets) || `exit ${r.code}`
     if (failed.get(w) !== why) o.log(`checkpoint ${dir}: git push: ${why}`)

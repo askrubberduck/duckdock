@@ -26,6 +26,7 @@ import {
   repoKey,
   STYLES,
   type Style,
+  DEFAULT_REMOTE,
 } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import { lab } from './models.tsx'
@@ -86,7 +87,7 @@ export function TrustIcon({ p, open }: { p: Project; open?: () => void }) {
 
 // A repo's sub-pages in the nav's order, each with its sections' ids: a deep link's sec opens the page that holds it.
 export const SUBS = {
-  git: ['branchPrefix', 'baseBranch', 'autoArchive', 'deleteBranch', 'pushUpstream'],
+  git: ['remote', 'branchPrefix', 'baseBranch', 'autoArchive', 'deleteBranch', 'pushUpstream'],
   env: ['variables'],
   scripts: ['scripts', 'teardown', 'runMode', 'runScripts'],
   actions: ['prompt'],
@@ -249,7 +250,7 @@ export function LocalForm({
               aria-label={t('settings.project.baseBranch')}
               value={f.baseBranch}
               onChange={(e) => s('baseBranch')(e.target.value)}
-              placeholder="origin/HEAD"
+              placeholder="HEAD"
             />
           </Row>
           <Row
@@ -562,6 +563,40 @@ export function LocalForm({
   )
 }
 
+// The copy's git remote (project.setRemote): saved at once, this host's alone, whatever layer the page edits.
+function RemoteRow({ client, host, p }: { client: Client; host: string; p: Project }) {
+  const [br] = useLoad(() => client.call(host, 'project.branches', { project: p.id }), [host, p.id])
+  const s = useSave()
+  const cur = p.remote ?? DEFAULT_REMOTE
+  const names = [...new Set([cur, ...(br?.remotes ?? [])])]
+  return (
+    <Row
+      id="remote"
+      title={t('settings.project.remote')}
+      desc={t('settings.project.remoteHint')}
+      mark={<Mark s={s} />}
+    >
+      <select
+        className="mono"
+        aria-label={t('settings.project.remote')}
+        value={cur}
+        disabled={s.busy}
+        onChange={(e) => s.go(() => client.call(host, 'project.setRemote', { project: p.id, remote: e.target.value }))}
+      >
+        {names.map((n) => (
+          <option
+            key={n}
+            value={n}
+          >
+            {n}
+          </option>
+        ))}
+      </select>
+      <Err e={s.err} />
+    </Row>
+  )
+}
+
 export function ProjectPage({
   sub,
   client,
@@ -811,6 +846,13 @@ export function ProjectPage({
         e={err}
         retry={reload}
       />
+      {sub === 'git' && p.git && (
+        <RemoteRow
+          client={client}
+          host={host}
+          p={p}
+        />
+      )}
       {repo && sub !== 'hosts' && (
         <Row
           id="layer"

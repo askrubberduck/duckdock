@@ -33,7 +33,7 @@ export function useSources(client: Client, host: string, p: Project, ticket?: Ti
     if (src === 'branch' && !br)
       client
         .call(host, 'project.branches', { project: p.id, fetch: true })
-        .then(setBr, (e) => setBr({ local: [], remote: [], error: msg(e) }))
+        .then(setBr, (e) => setBr({ local: [], remote: [], remotes: [], error: msg(e) }))
     if (src === 'pr') void loadPrs(client, host, p.id)
     if (src === 'ticket') void loadTickets(client.tickets.list, p.approvedOrigin ?? '')
   }, [src])

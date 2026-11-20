@@ -27,10 +27,11 @@ import type {
   SettingsSource,
   Trust,
 } from '../../protocol.ts'
-import { HostError, hubJoins, hubLeaves, layoutOf } from '../../protocol.ts'
+import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf } from '../../protocol.ts'
 import { dockSettings, parse } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import { HOME, modelsOf, usageOf, usageReportOf } from './seed.ts'
+import { MOCK_REMOTES } from './workspaces.ts'
 
 export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legacy }: Seed) {
   const { proj, emit } = cx
@@ -173,6 +174,20 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       x.trustMode = p.mode
       recolor(x)
       relayout(host)
+      return x
+    },
+    // As hostd: the remote's URL is the copy's origin (upstream's another repository: approved origin stays).
+    'project.setRemote': (host, p) => {
+      const x = proj(host, p.project)
+      if (p.remote !== null && !MOCK_REMOTES.includes(p.remote)) throw new Error(`no remote ${p.remote} in ${x.path}`)
+      if (p.remote === null || p.remote === DEFAULT_REMOTE) {
+        delete x.remote
+        x.origin = x.approvedOrigin
+      } else {
+        x.remote = p.remote
+        x.origin = `https://github.com/${p.remote}/${x.name}.git`
+      }
+      emit({ type: 'hosts' })
       return x
     },
     'agent.models': (host, p) => modelsOf(host, p.agent),

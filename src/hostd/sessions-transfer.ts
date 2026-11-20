@@ -42,9 +42,9 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       const [headSha, tree, origin] = await Promise.all([
         git(w.dir, ['rev-parse', `${checkpointSha}^`]),
         git(w.dir, ['rev-parse', `${checkpointSha}^{tree}`]),
-        tryGit(w.repoPath, ['remote', 'get-url', 'origin']),
+        tryGit(w.repoPath, ['remote', 'get-url', settings.remote(w.projectId)]),
       ])
-      // Only the checkpoint ref: a branch ref whose tip origin has would be dropped from a thin bundle, and the
+      // Only the checkpoint ref: a branch ref whose tip the remote has would be dropped from a thin bundle, and the
       // checkpoint is always a new commit, so the bundle is never empty. Its parent is the branch tip.
       const bundle = blobs.create()
       await git(w.repoPath, [
@@ -53,7 +53,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         '-q',
         blobs.path(bundle),
         `refs/duckdock-checkpoints/move-${w.id}`,
-        ...(p.full ? [] : ['--not', '--remotes=origin']),
+        ...(p.full ? [] : ['--not', `--remotes=${settings.remote(w.projectId)}`]),
       ])
       // A chat's env goes as ${secret:NAME} references only: a literal value may be a pasted key, and secrets stay here.
       const envDropped = new Set<string>()
@@ -161,7 +161,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
             throw new Error('a blob does not match its checksum; retry the move')
         const chats = movedChats(readFileSync(blobs.path(p.chats.token), 'utf8'))
         const file = blobs.path(p.bundle.token)
-        // Prerequisites missing: origin may have them (fetched with this host's credentials), else the client sends a full bundle.
+        // Prerequisites missing: the project's remote may have them (fetched with this host's credentials), else the client sends a full bundle.
         const verify = async () => {
           const r = await runFile(['git', 'bundle', 'verify', '-q', file], { cwd: repo })
           return r.code === 0 ? null : r.stderr.trim().split('\n')[0] || `exit ${r.code}`
@@ -169,7 +169,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         let bad = await verify()
         if (bad) {
           const h = settings.hostEnv()
-          await runFile(['git', 'fetch', '-q', 'origin'], {
+          await runFile(['git', 'fetch', '-q', settings.remote(proj.id)], {
             cwd: repo,
             env: { ...h.env, GIT_TERMINAL_PROMPT: '0' },
             timeoutMs: 60_000,

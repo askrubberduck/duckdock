@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
-import { ACTIVITY, chatKind, REPLY, saidOf } from '../protocol.ts'
+import { ACTIVITY, chatKind, DEFAULT_REMOTE, REPLY, saidOf } from '../protocol.ts'
 import type {
   AgentEvent,
   AgentKind,
@@ -466,16 +466,25 @@ export function openDb(home: string) {
       ids.forEach((id, i) => db.query('UPDATE projects SET rank = ? WHERE id = ?').run(i, id))
     }),
     removeProject: (id: ProjectId) => {
-      db.query('DELETE FROM settings WHERE scope IN (?, ?, ?, ?, ?)').run(
+      db.query('DELETE FROM settings WHERE scope IN (?, ?, ?, ?, ?, ?)').run(
         `local:${id}`,
         `trust:${id}`,
         `mode:${id}`,
         `repo:${id}`,
         `origin:${id}`,
+        `remote:${id}`,
       )
       db.query('DELETE FROM projects WHERE id = ?').run(id)
     },
     deleteSettings: (scope: keyof Scopes) => db.query('DELETE FROM settings WHERE scope = ?').run(scope),
+    // The git remote a project works with (project.setRemote), origin unless set: every git and gh call names it.
+    gitRemote: (project: string): string =>
+      (
+        JSON.parse(
+          db.query<{ json: string }, Bind>('SELECT json FROM settings WHERE scope = ?').get(`remote:${project}`)?.json
+            ?? '{}',
+        ) as Scopes[`remote:${string}`]
+      ).remote ?? DEFAULT_REMOTE,
     settings: <S extends keyof Scopes>(scope: S): Scopes[S] =>
       JSON.parse(
         db.query<{ json: string }, Bind>('SELECT json FROM settings WHERE scope = ?').get(scope)?.json ?? '{}',
@@ -673,6 +682,7 @@ type Scopes = {
   & Record<`mode:${string}`, { mode?: TrustMode }>
   & Record<`repo:${string}`, { on?: true }>
   & Record<`origin:${string}`, { origin?: string }> // the approved origin (hostd/settings.ts approvedOf)
+  & Record<`remote:${string}`, { remote?: string }> // project.setRemote's; none: origin
   & Record<`factory:${string}`, FactorySwitches>
 export type TodoNotes = Record<string, { comment: string; text: string }>
 

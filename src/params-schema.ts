@@ -295,6 +295,11 @@ export const PARAMS = {
   'project.remove': P({ ...id, force: bool.optional() }),
   'project.branches': P({ ...project, fetch: bool.optional() }),
   'project.setTrust': P({ ...project, mode: oneOf(['trusted', 'ask', 'unsafe']) }),
+  // null: origin again. hostd checks the copy has the remote.
+  'project.setRemote': P({
+    ...project,
+    remote: rule<string>('a git remote name', (v) => isStr(v) && /^(?!-)[A-Za-z0-9._-]{1,100}$/.test(v)).nullable(),
+  }),
   'project.rename': P({ ...id, name: name100 }),
   'project.order': P({ ids: z.array(projectId, { error: 'an array' }).max(10_000) }),
   'workspace.create': P({

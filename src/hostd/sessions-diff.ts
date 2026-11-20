@@ -27,6 +27,7 @@ import type { Ctx, Deps } from './sessions.ts'
 // tests; read at start.
 // ponytail: a sweep snapshots each live worktree (git add -A to a temp index); watch it on hosts with many big trees.
 export const diffLimits = { delayMs: 2_000, sweepMs: 2 * 60_000 }
+// origin: the project remote's copy (settings.remote), whatever its name.
 export type Base = { name: string; local: string | null; origin: string | null }
 
 // Workspace.diff, workspace.diff and workspace.revert.
@@ -35,23 +36,24 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   // A workspace's base branch and its full refs that exist here (a tag named like it would win a short name): its
   // baseBranch; else (null, or gone) the repo's default: origin/HEAD's, else main or master, else the project path's.
   async function baseOf(w: Workspace): Promise<Base | null> {
+    const o = settings.remote(w.projectId)
     const [def, here] = await Promise.all([
-      tryGit(w.dir, ['symbolic-ref', '-q', 'refs/remotes/origin/HEAD']).then((r) =>
-        r?.replace(/^refs\/remotes\/origin\//, ''),
+      tryGit(w.dir, ['symbolic-ref', '-q', `refs/remotes/${o}/HEAD`]).then((r) =>
+        r?.slice(`refs/remotes/${o}/`.length),
       ),
       mods().checkedOut(w.repoPath),
     ])
     const names = [w.baseBranch, def, 'main', 'master', here].filter((n): n is string => !!n)
     // One git for every candidate (a spawn each is what a busy host feels); a pattern also matches refs under it, so
     // only exact names count.
-    const refs = names.flatMap((n) => [`refs/heads/${n}`, `refs/remotes/origin/${n}`])
+    const refs = names.flatMap((n) => [`refs/heads/${n}`, `refs/remotes/${o}/${n}`])
     const out = await tryGit(w.dir, ['for-each-ref', '--format=%(refname)', ...refs])
     if (out === null) return null
     const have = new Set(out.split('\n'))
     const ref = (r: string) => (have.has(r) ? r : null)
     for (const name of names) {
       const local = ref(`refs/heads/${name}`),
-        origin = ref(`refs/remotes/origin/${name}`)
+        origin = ref(`refs/remotes/${o}/${name}`)
       if (local || origin) return { name, local, origin }
     }
     return null
@@ -73,13 +75,14 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
   async function diffBase(w: Workspace, base: unknown, own?: string | null) {
     if (base === undefined) return (own === undefined ? await ownBase(w) : own) ?? head(w.dir)
     const b = await checkBranch(w.repoPath, base)
-    for (const r of [`refs/remotes/origin/${b}`, `refs/heads/${b}`]) {
+    const o = settings.remote(w.projectId)
+    for (const r of [`refs/remotes/${o}/${b}`, `refs/heads/${b}`]) {
       if (await hasRef(w.dir, r)) {
         const mb = await tryGit(w.dir, ['merge-base', 'HEAD', r])
         if (mb) return mb
       }
     }
-    throw new Error(`no branch ${b} here or on origin`)
+    throw new Error(`no branch ${b} here or on ${o}`)
   }
 
   // Workspace.diff: workspace.diff's default view in lines, one workspace at a time (one git snapshot + numstat each).
@@ -236,7 +239,12 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     }
     if (p.pr !== undefined) {
       const h = settings.hostEnv()
-      const m = await mergedPr(w.repoPath, p.pr, h.env).catch((e: Error) => {
+      const m = await mergedPr(
+        w.repoPath,
+        p.pr,
+        { ...h.env, ...settings.ghEnv(w.projectId) },
+        settings.remote(w.projectId),
+      ).catch((e: Error) => {
         throw new Error(capRedacted(String(e?.message ?? e), (x) => redact(x, h.secrets), 2000, 'head', '').trim())
       })
       const from = await tryGit(dir, ['merge-base', m.head, `${m.merge}^1`])

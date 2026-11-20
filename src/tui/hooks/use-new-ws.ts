@@ -27,7 +27,7 @@ export function useNewWs(m: NewWsModel) {
     if (nw.src === 'branch' && br?.for !== at)
       void call(host, 'project.branches', { project, fetch: true }).then(
         (r) => live && setBr({ for: at, r }),
-        (e) => live && setBr({ for: at, r: { local: [], remote: [], error: msg(e) } }),
+        (e) => live && setBr({ for: at, r: { local: [], remote: [], remotes: [], error: msg(e) } }),
       )
     if (nw.src === 'pr') void loadPrs(client, host, project)
     if (nw.src === 'ticket') void loadTickets((o) => tickets.list(o), findProject(host, project)?.approvedOrigin ?? '')
