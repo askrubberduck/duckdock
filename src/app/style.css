@@ -802,7 +802,11 @@ button.board-ic .icon {
 .tabrow > button.history {
   margin-left: auto;
 }
-/* the history's rows (chat-history.tsx): a title in the UI font, whose chat it was in its colour */
+/* the history's rows (chat-history.tsx): a title in the UI font, whose chat it was in its colour. The kind is a data
+   attribute: as a class, "chat" took the chat pane's .chat. */
+.menu:has(.hist-kind) {
+  min-width: 280px;
+}
 .mi:has(.hist-kind) .mi-label {
   font-family: var(--font-sans);
 }
@@ -810,13 +814,13 @@ button.board-ic .icon {
   display: inline-flex;
   color: var(--fg-muted);
 }
-.hist-kind.chat {
+.hist-kind[data-kind="chat"] {
   color: var(--accent-text);
 }
-.hist-kind.reviewer {
+.hist-kind[data-kind="reviewer"] {
   color: var(--ok);
 }
-.hist-kind.builder {
+.hist-kind[data-kind="builder"] {
   color: var(--warn);
 }
 .tabrow > button.new-chat.on {

@@ -40,6 +40,12 @@ test("history: each agent's list shows as it comes, the loading row stays while 
   await act(async () => pending.get('claude')!([past]))
   await settle()
   expect(labels()).toEqual(['mine', t('history.loading')])
+  // Regression: the kind was a class, and "chat" took the chat pane's .chat (its flex, padding, mask).
+  const kinds = all(el)
+    .flatMap((e) => (Array.isArray(e.props.items) ? e.props.items : []))
+    .flatMap((x: { glyph?: ReactNode; note?: ReactNode } | null) => (x ? [...all(x.glyph), ...all(x.note)] : []))
+    .filter((e) => e.props.className === 'hist-kind')
+  expect(kinds.map((e) => e.props['data-kind'])).toEqual(['chat', 'chat'])
   for (const [a, ok] of pending) if (a !== 'claude') await act(async () => ok([]))
   await settle()
   expect(labels()).toEqual(['mine'])

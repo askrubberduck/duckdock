@@ -51,13 +51,21 @@ export function ChatHistory({
   const rows: MenuItems = list.map((x) => ({
     label: x.title.replace(/\s+/g, ' ').trim() || x.agentSessionId,
     glyph: (
-      <span className={`hist-kind ${x.kind}`}>
+      <span
+        className="hist-kind"
+        data-kind={x.kind}
+      >
         <Icon name={KIND_ICON[x.kind]} />
       </span>
     ),
     note: (
       <>
-        <span className={`hist-kind ${x.kind}`}>{t(`history.kind.${x.kind}`)}</span>
+        <span
+          className="hist-kind"
+          data-kind={x.kind}
+        >
+          {t(`history.kind.${x.kind}`)}
+        </span>
         {` · ${x.agent} · ${ago(Date.now() - x.at)}`}
       </>
     ),
