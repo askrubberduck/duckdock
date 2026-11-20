@@ -197,7 +197,7 @@ export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
         kind: 'subscription',
         plan: 'plus',
         email: 'me@example.com',
-        billing: { until: at(24 * 12), checkedAt: at(-24) },
+        billing: { until: at(24 * 12) },
       },
       windows: [
         { label: '5h', usedPercent: 23, resetsAt: at(4) },

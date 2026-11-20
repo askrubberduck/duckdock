@@ -101,7 +101,7 @@ export function useAppKeys(
         else if (x) pickWs(x.h.name, x.w.id)
         return e.preventDefault()
       }
-      // settings guards its draft; a form waits for its submit; the report's rename field cancels only itself
+      // settings guards its draft; a form waits for its submit; the report's rename field and the charge date cancel only themselves
       if (e.key === 'Escape' && boardDialogEsc(ov, t)) return
       if (e.key === 'Escape' && ov?.k === 'work' && ov.item) return setOverlay({ k: 'work' }) // an item: back to the board
       if (
@@ -109,7 +109,7 @@ export function useAppKeys(
         && ov
         && ov.k !== 'settings'
         && !document.querySelector('.modal[aria-busy=true], .ff-drawer')
-        && !t.closest?.('.report-table input, .q-card')
+        && !t.closest?.('.report-table input, .plan-card input, .q-card')
       )
         return setOverlay(null) // a question card's Esc declines it; the Factory's ticket card closes itself
       if (ov || inTerm) return

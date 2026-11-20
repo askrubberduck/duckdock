@@ -1,9 +1,9 @@
 /** @jsxImportSource react */
 // An agent's plan usage: its meters, the context chip and the plan card (settings, report, the chat).
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
-import { billingText, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
+import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
 import { usd } from '../client/look.ts'
 import { creditsText, resetText, usageNote, windowLabel } from '../client/models.ts'
 import { ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../client/store.ts'
@@ -382,14 +382,18 @@ export function AccountCard({
   refresh?: () => void
   onCharge?: (date: string) => void
 }) {
+  const [edit, setEdit] = useState(false)
   const u = e.u,
     a = u?.account
-  const facts = [a?.tier && tierText(a.tier), a?.org, a?.role].filter(Boolean) // the plan: UsageBody's line
-  const bill = a?.billing && billingText(a.billing)
+  const meta = [a?.tier && tierText(a.tier), a?.org, a?.role, t('accounts.hosts', { hosts: e.hosts.join(', ') })]
+  const bill = a?.billing && billingParts(a.billing, Date.now())
+  const charge = onCharge && a?.kind === 'subscription' && a.id ? onCharge : undefined
+  const set = a?.billing?.next !== undefined && !a.billing.estimated // the human's own date
   return (
     <div className="plan-card">
-      <div className="usage-pop-head">
+      <div className="plan-card-head">
         <b>{e.agent}</b>
+        {a?.plan && <span className="badge">{a.plan}</span>}
         <span className="dim">{a?.name ?? a?.email ?? ''}</span>
         <span className="grow" />
         {u && <Updated u={u} />}
@@ -401,27 +405,87 @@ export function AccountCard({
           />
         )}
       </div>
-      {facts.length > 0 && <div className="dim small">{facts.join(' · ')}</div>}
-      {bill && <div className="dim small">{bill}</div>}
-      {a?.billing?.estimated && <div className="warn small">{t('accounts.estimate')}</div>}
-      {onCharge && a?.kind === 'subscription' && a.id && (
-        <label className="dim small">
-          {t('accounts.charge')}{' '}
-          <input
-            type="date"
-            defaultValue={a.billing?.next && !a.billing.estimated ? ymd(a.billing.next) : ''}
-            onBlur={(x) => onCharge(x.currentTarget.value)}
-          />
-        </label>
-      )}
-      <div className="dim small">{t('accounts.hosts', { hosts: e.hosts.join(', ') })}</div>
-      {u && (
-        <UsageBody
-          u={u}
-          a={e.agent}
-        />
+      <div className="dim small">{meta.filter(Boolean).join(' · ')}</div>
+      {u
+        && (a?.kind === 'apiKey' ? (
+          <p className="dim">
+            {t('usage.perToken')} {consoleOf(e.agent)}
+          </p>
+        ) : (
+          <>
+            <Meters u={u} />
+            {u.error && !u.windows.length && <p className="dim">{usageNote(u)}</p>}
+          </>
+        ))}
+      {(bill || charge) && (
+        <div className="plan-card-foot">
+          <span className="dim">{bill?.label ?? t('accounts.charge')}</span>
+          {edit && charge ? (
+            <ChargeInput
+              value={a?.billing?.next !== undefined ? ymd(a.billing.next) : ''}
+              saved={set}
+              done={(d) => (setEdit(false), d !== undefined && charge(d))}
+            />
+          ) : (
+            <>
+              <span>{bill?.date ?? '—'}</span>
+              {a?.billing?.estimated && (
+                <span
+                  className="badge"
+                  title={t('accounts.estimate')}
+                >
+                  {t('accounts.estimateTag')}
+                </span>
+              )}
+            </>
+          )}
+          <span className="grow" />
+          {charge && !edit && (
+            <>
+              {set && (
+                <button
+                  type="button"
+                  className="link dim"
+                  onClick={() => charge('')}
+                >
+                  {t('accounts.reset')}
+                </button>
+              )}
+              <button
+                type="button"
+                className="link"
+                onClick={() => setEdit(true)}
+              >
+                {t('accounts.edit')}
+              </button>
+            </>
+          )}
+        </div>
       )}
     </div>
+  )
+}
+
+// The charge date in place, from the current one: Enter or leaving it saves it (a saved date: only a change), Esc
+// cancels (done(undefined)).
+function ChargeInput({ value, saved, done }: { value: string; saved: boolean; done: (d?: string) => void }) {
+  const off = useRef(false) // closed already: a blur after Enter or Esc saves nothing
+  const end = (d?: string) => void (off.current || ((off.current = true), done(d)))
+  return (
+    <input
+      type="date"
+      autoFocus
+      aria-label={t('accounts.charge')}
+      defaultValue={value}
+      onKeyDown={(x) => {
+        if (x.key === 'Escape') end()
+        if (x.key === 'Enter') x.currentTarget.blur()
+      }}
+      onBlur={(x) => {
+        const d = x.currentTarget.value
+        end(d && !(saved && d === value) ? d : undefined)
+      }}
+    />
   )
 }
 

@@ -141,7 +141,6 @@ test("codex: the ChatGPT plan and its paid-until date from the id_token's claims
         'https://api.openai.com/auth': {
           chatgpt_plan_type: 'team',
           chatgpt_subscription_active_until: '2026-12-27T03:19:17+00:00',
-          chatgpt_subscription_last_checked: '2026-11-26T10:09:14Z',
         },
       }),
     },
@@ -153,7 +152,7 @@ test("codex: the ChatGPT plan and its paid-until date from the id_token's claims
     kind: 'subscription',
     email: 'me@x',
     label: 'team',
-    billing: { until: Date.parse('2026-12-27T03:19:17+00:00'), checkedAt: Date.parse('2026-11-26T10:09:14Z') },
+    billing: { until: Date.parse('2026-12-27T03:19:17+00:00') },
   })
 })
 
