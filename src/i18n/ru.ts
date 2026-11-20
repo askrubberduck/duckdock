@@ -540,6 +540,13 @@ export const ru: Record<keyof typeof en, string> = {
     'glob-шаблоны игнорируемых git файлов, копируемых в новые worktree, по одному на строку',
   'settings.project.branchPrefix': 'Префикс ветки',
   'settings.project.branchPrefixHint': 'ставится перед именем ветки каждого нового воркспейса',
+  'settings.project.baseBranch': 'Новые воркспейсы ответвлять от',
+  'settings.project.baseBranchHint': 'ветка на origin, перед этим fetch; пусто: ветка origin по умолчанию',
+  'settings.project.deleteBranch': 'Удалять ветку при архиве',
+  'settings.project.deleteBranchHint':
+    'Только ветку, созданную duckdock; восстановление вернёт её. Удалённая ветка остаётся.',
+  'settings.project.pushUpstream': 'Ставить upstream при простом git push',
+  'settings.project.pushUpstreamHint': 'Пишет push.autoSetupRemote в собственный git config каждого нового worktree.',
   'settings.project.promptPlaceholder': 'добавляется к системному промпту агента',
   'settings.project.prompt': 'Общие инструкции',
   'settings.project.workspaces': 'Воркспейсы',
@@ -1601,7 +1608,7 @@ export const ru: Record<keyof typeof en, string> = {
   'pal.prCreate': 'новый воркспейс',
   'settings.project.autoArchive': 'Архивировать воркспейс, когда его PR влит',
   'settings.project.autoArchiveHint':
-    'Только простаивающий worktree без незакоммиченных изменений; ветка не удаляется.',
+    'Только простаивающий worktree без незакоммиченных изменений; ветку удаляет или оставляет настройка архива.',
   'factorySettings.open': 'Настройки фабрики',
   'factorySettings.tui.keys':
     'ввод — фильтр  ↑↓ выбор  tab следующая группа  shift+↑↓ сдвинуть ревьюера  enter изменить  esc назад',

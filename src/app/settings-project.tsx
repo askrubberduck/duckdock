@@ -86,7 +86,7 @@ export function TrustIcon({ p, open }: { p: Project; open?: () => void }) {
 
 // A repo's sub-pages in the nav's order, each with its sections' ids: a deep link's sec opens the page that holds it.
 export const SUBS = {
-  git: ['branchPrefix', 'autoArchive'],
+  git: ['branchPrefix', 'baseBranch', 'autoArchive', 'deleteBranch', 'pushUpstream'],
   env: ['variables'],
   scripts: ['scripts', 'teardown', 'runMode', 'runScripts'],
   actions: ['prompt'],
@@ -104,7 +104,7 @@ export const subOf = (sec?: string): Sub =>
 const MODES: TrustMode[] = ['ask', 'trusted', 'unsafe']
 // The keys each sub-page edits: the copy's local layer setting one opens that sub-page on "On <host> only".
 const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
-  git: ['branchPrefix', 'autoArchiveOnMerge'],
+  git: ['branchPrefix', 'baseBranch', 'autoArchiveOnMerge', 'deleteBranchOnArchive', 'pushUpstream'],
   env: ['env'],
   scripts: ['scripts'],
   actions: ['prompt'],
@@ -152,10 +152,15 @@ export function LocalForm({
     teardown: cur.scripts?.teardown ?? '',
     runMode: cur.scripts?.runMode ?? '',
     branchPrefix: cur.branchPrefix ?? '',
+    baseBranch: cur.baseBranch ?? '',
     prompt: cur.prompt ?? '',
     files: (cur.files ?? []).join('\n'),
   })
   const [auto, setAuto] = useState(!!cur.autoArchiveOnMerge)
+  // Unset here: the switch shows the layers under it; a click sets this layer's own.
+  const [delBranch, setDelBranch] = useState(cur.deleteBranchOnArchive)
+  const [upstream, setUpstream] = useState(cur.pushUpstream)
+  const eff = effective as EffectiveSettings
   const [plan, setPlan] = useState(cur.plan === undefined ? '' : cur.plan ? 'on' : 'off')
   const [style, setStyle] = useState<'' | Style>(cur.style ?? '')
   const [layout, setLayout] = useState<'' | ProjectLayout>(cur.layout ?? '')
@@ -168,7 +173,7 @@ export function LocalForm({
     })),
   )
   const [views, setViews] = useState(() => Object.entries(cur.views ?? {}).map(([n, v]) => viewDraft(n, v)))
-  const fileViews = Object.entries((effective as EffectiveSettings).views ?? {}).filter(([n]) => !cur.views?.[n])
+  const fileViews = Object.entries(eff.views ?? {}).filter(([n]) => !cur.views?.[n])
   const s = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v })
   const editRun = (i: number, p: Partial<(typeof run)[number]>) =>
     setRun(run.map((r, n) => (n === i ? { ...r, ...p } : r)))
@@ -191,9 +196,12 @@ export function LocalForm({
       ),
     },
     branchPrefix: f.branchPrefix,
+    ...(f.baseBranch.trim() && { baseBranch: f.baseBranch.trim() }),
     prompt: f.prompt,
     ...(files.length && { files }),
     ...(auto && { autoArchiveOnMerge: true }),
+    ...(delBranch !== undefined && { deleteBranchOnArchive: delBranch }),
+    ...(upstream !== undefined && { pushUpstream: upstream }),
     ...(plan && { plan: plan === 'on' }),
     ...(style && { style }),
     ...(layout && { layout }),
@@ -231,6 +239,20 @@ export function LocalForm({
             />
           </Row>
           <Row
+            id="baseBranch"
+            title={t('settings.project.baseBranch')}
+            desc={t('settings.project.baseBranchHint')}
+            mark={src('baseBranch', true)}
+          >
+            <input
+              className="mono"
+              aria-label={t('settings.project.baseBranch')}
+              value={f.baseBranch}
+              onChange={(e) => s('baseBranch')(e.target.value)}
+              placeholder="origin/HEAD"
+            />
+          </Row>
+          <Row
             id="autoArchive"
             title={t('settings.project.autoArchive')}
             desc={t('settings.project.autoArchiveHint')}
@@ -241,6 +263,32 @@ export function LocalForm({
               aria-label={t('settings.project.autoArchive')}
               checked={auto}
               onChange={(e) => setAuto(e.target.checked)}
+            />
+          </Row>
+          <Row
+            id="deleteBranch"
+            title={t('settings.project.deleteBranch')}
+            desc={t('settings.project.deleteBranchHint')}
+            mark={src('deleteBranchOnArchive')}
+          >
+            <Switch
+              name="deleteBranchOnArchive"
+              aria-label={t('settings.project.deleteBranch')}
+              checked={delBranch ?? !!eff.deleteBranchOnArchive}
+              onChange={(e) => setDelBranch(e.target.checked)}
+            />
+          </Row>
+          <Row
+            id="pushUpstream"
+            title={t('settings.project.pushUpstream')}
+            desc={t('settings.project.pushUpstreamHint')}
+            mark={src('pushUpstream')}
+          >
+            <Switch
+              name="pushUpstream"
+              aria-label={t('settings.project.pushUpstream')}
+              checked={upstream ?? eff.pushUpstream ?? true}
+              onChange={(e) => setUpstream(e.target.checked)}
             />
           </Row>
         </>

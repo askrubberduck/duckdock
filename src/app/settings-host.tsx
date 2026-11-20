@@ -261,6 +261,36 @@ export function GitPage({
           />
         </Row>
       )}
+      {app && v && (
+        <Row
+          id="deleteBranch"
+          title={t('settings.project.deleteBranch')}
+          desc={t('settings.project.deleteBranchHint')}
+          mark={chip(v.from?.deleteBranchOnArchive ?? 'default')}
+        >
+          <Switch
+            name="deleteBranchOnArchive"
+            aria-label={t('settings.project.deleteBranch')}
+            checked={!!v.app?.deleteBranchOnArchive}
+            onChange={(e) => void s.go(() => set({ deleteBranchOnArchive: e.target.checked || null }))}
+          />
+        </Row>
+      )}
+      {app && v && (
+        <Row
+          id="pushUpstream"
+          title={t('settings.project.pushUpstream')}
+          desc={t('settings.project.pushUpstreamHint')}
+          mark={chip(v.from?.pushUpstream ?? 'default')}
+        >
+          <Switch
+            name="pushUpstream"
+            aria-label={t('settings.project.pushUpstream')}
+            checked={v.app?.pushUpstream ?? true}
+            onChange={(e) => void s.go(() => set({ pushUpstream: e.target.checked ? null : false }))}
+          />
+        </Row>
+      )}
       {(sign || signErr) && (
         <Sec
           id="signing"
