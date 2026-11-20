@@ -4,6 +4,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { createMockClient, mockLimits } from '../../client/mock.ts'
 import { key, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
 import type { Style } from '../../protocol.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
 import { listing } from '../listing.ts'
@@ -360,6 +361,7 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
   expect(
     rows('b', { mcpOpen: true }).some((r) => r.left.includes('figma      npx figma-mcp  github.com/acme/app')),
   ).toBe(true)
+  expect(rows('b', { mcpOpen: true }).some((r) => r.left === `  ${t('mcp.noneHub', { host: 'b' })}`)).toBe(true) // a member's none: add one, or the hub's
   const lin = { command: 'lin', repos: ['github.com/acme/app'] }
   Object.assign(mcp, { own: { lin }, app: { lin, gh: { command: 'gh', repos: [] } }, missing: { gh: ['GH_TOKEN'] } })
   const c = rows('a', { mcpOpen: true })

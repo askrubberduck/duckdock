@@ -106,6 +106,17 @@ function mcpItems(
     },
     ...(mcpOpen
       ? [
+          // A member's own servers under "This host's", or how to add one (the hub's follow).
+          ...(hub
+            ? [
+                {
+                  left: `  ${own.length ? t('mcp.own') : t('mcp.noneHub', { host })}`,
+                  right: '',
+                  fg: C.dim,
+                  keep: true,
+                },
+              ]
+            : []),
           ...Object.entries(mcp.own ?? {}).map(line),
           ...app.map(line),
           ...Object.entries(hub ? (mcp.fromHub ?? {}) : {}).map(line),

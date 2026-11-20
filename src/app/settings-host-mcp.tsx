@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
 // Settings › host › MCP servers: the app's project MCP servers (All hosts: DockSettings.mcp) or a host's (HostSettings.mcp,
 // hostd/mcp-run.ts) with the app's it runs beside them, read-only; on a hub's member the hub's, read-only: they run
-// there, with a link to its page. A server marked incomplete (SettingsView.mcpMissing) lacks a secret on that host: it does not run there.
+// there, with a link to its page. A server marked incomplete (SettingsView.mcpMissing) lacks a secret on that host:
+// it does not run there.
 import { useState, type ReactNode } from 'react'
 
 import { hubOf, state } from '../client/store.ts'

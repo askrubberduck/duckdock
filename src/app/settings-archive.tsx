@@ -148,12 +148,16 @@ export function ArchivePage({
         <table className="table archive-hosts">
           <thead>
             <tr>
-              <th />
+              <th>
+                <span className="sr-only">{t('archive.colOn')}</span>
+              </th>
               <th>{t('archive.host')}</th>
               <th>{t('archive.last')}</th>
               <th>{t('archive.size')}</th>
               <th>{t('archive.checkpoints')}</th>
-              <th />
+              <th>
+                <span className="sr-only">{t('archive.colActions')}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -168,7 +172,7 @@ export function ArchivePage({
                   <tr data-host={h.name}>
                     <td>
                       <Switch
-                        aria-label={h.name}
+                        aria-label={t('archive.hostOn', { host: h.name })}
                         checked={a?.hosts?.[h.name]?.on ?? true}
                         onChange={(e) => void setHost(h.name, { on: e.target.checked ? null : false })}
                       />
@@ -180,7 +184,7 @@ export function ArchivePage({
                         aria-expanded={open === h.name}
                         onClick={() => (setOpen(open === h.name ? null : h.name), setAdd(''))}
                       >
-                        {open === h.name ? '▾' : '▸'} {h.name}
+                        <span aria-hidden="true">{open === h.name ? '▾' : '▸'}</span> {h.name}
                       </button>
                     </td>
                     <td className="dim small">
@@ -201,7 +205,7 @@ export function ArchivePage({
                       <label title={t('archive.checkpointsHint', { n: cp[h.name]?.every ?? CHECKPOINT_EVERY })}>
                         <Switch
                           name="checkpoints"
-                          aria-label={t('archive.checkpoints')}
+                          aria-label={`${t('archive.checkpoints')} · ${h.name}`}
                           disabled={!h.connected || !cp[h.name]}
                           checked={!!cp[h.name]?.on}
                           onChange={(e) =>

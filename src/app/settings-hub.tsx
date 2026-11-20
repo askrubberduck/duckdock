@@ -86,7 +86,7 @@ export function HubPage({
           <Seg
             name="hub"
             value={pick ?? ''}
-            onChange={(v) => setPick(v || null)}
+            onChange={(v) => (setPick(v || null), v === hub && setChanging(false))} // the hub again: its row back
             options={choices.map((n) => ({ value: n ?? '', label: n ?? t('hub.none') }))}
           />
         )}
