@@ -6,8 +6,8 @@ import { cut } from '../keys.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Pop } from './pop.ts'
 
-// tab: all → @you → hidden → all (the ticket filter is the app's).
-export const FILTERS = ['all', 'you', 'hidden'] as const satisfies BoardFilter['k'][]
+// tab: all → @you → factory → hidden → all (the ticket filter is the app's).
+export const FILTERS = ['all', 'you', 'factory', 'hidden'] as const satisfies BoardFilter['k'][]
 export type BoardKind = (typeof FILTERS)[number]
 export const filterOf = (p: Pop) => (p.k === 'menu' && p.bf) || 'all'
 export const nextFilter = (f: BoardKind) => FILTERS[(FILTERS.indexOf(f) + 1) % FILTERS.length]!
@@ -26,7 +26,7 @@ export function boardHead(posts: readonly Post[], f: BoardKind): Cell[] {
   return FILTERS.flatMap((k, i): Cell[] => [
     ...(i ? [[' · ', C.dim] satisfies Cell] : []),
     [
-      `${t(`board.${k}`)}${k === 'you' && you ? ` ${you}` : ''}`,
+      `${t(k === 'factory' ? 'board.factoryFilter' : `board.${k}`)}${k === 'you' && you ? ` ${you}` : ''}`,
       k === f ? C.bright : C.dim,
       ...(k === f ? (['b'] as const) : []),
     ] as Cell,

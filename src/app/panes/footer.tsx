@@ -2,9 +2,10 @@
 // The status bar (hosts, the phone's tabs), the toasts and the update's offer.
 import type { Dispatch, SetStateAction } from 'react'
 
+import { workState } from '../../client/look.ts'
 import { checkTitle, dismiss, noticeActs, notify, state } from '../../client/store.ts'
 import type { SelfUpdate } from '../../client/types.ts'
-import { hide, offerOf, unwait, wait } from '../../client/update-offer.ts'
+import { byHand, HAND_CMD, hide, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { markCounts } from '../items/host.tsx'
@@ -14,7 +15,7 @@ import { lab } from '../models.tsx'
 import { notices, shown as shownNotices } from '../notices.ts'
 import { PhoneTabs, type PhoneTab } from '../phone.tsx'
 import { hostSt, MarkGlyph } from '../side.tsx'
-import { isRemote } from '../tauri.ts'
+import { copy, isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
 import { IconButton } from '../ui/ui.tsx'
@@ -77,9 +78,7 @@ export const statusBar = (
           className="ghost sbtn update"
           title={t('sbar.updateTip', { version: update.latest })}
           onClick={() =>
-            update.brew && !isRemote
-              ? selfUpdate(update.latest, update.brew)
-              : notify(t('selfUpdate.byHand', { version: update.latest }))
+            update.brew && !isRemote ? selfUpdate(update.latest, update.brew) : notify(byHand(update.latest))
           }
         >
           <Icon
@@ -142,13 +141,19 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
         {o.k === 'wait' ? (
           <div className="chats">
             {chats.map((c) => (
-              <span key={`${c.host}/${c.session.id}`}>{checkTitle(c.session)}</span>
+              <span key={`${c.host}/${c.session.id}`}>
+                {checkTitle(c.session)} <span className="dim">· {workState(c.session)}</span>
+              </span>
             ))}
           </div>
         ) : (
           <span className="sub">
             {o.k === 'hand' ? (
-              t(isRemote ? 'selfUpdate.toastRemote' : 'selfUpdate.byHand', { version: latest })
+              isRemote ? (
+                t('selfUpdate.toastRemote')
+              ) : (
+                byHand(latest)
+              )
             ) : o.k === 'busy' ? (
               <>
                 <b>{tn('selfUpdate.toastBusy', chats.length)}</b> {t('selfUpdate.toastAsk')}
@@ -157,6 +162,11 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
               t('selfUpdate.toastSub', { current: current?.split('+')[0] ?? '' })
             )}
           </span>
+        )}
+        {o.k === 'hand' && !isRemote && (
+          <div className="acts">
+            <button onClick={() => void copy(HAND_CMD)}>{t('chat.copy')}</button>
+          </div>
         )}
         {now && (
           <div className="acts">

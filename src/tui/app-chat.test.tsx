@@ -87,7 +87,7 @@ test('a waiting message from another chat: /deliver relays it, /discard then fin
     (s) =>
       s.includes('┃ ✉ from chat clean build dir · app') // its From alone (DD-168): no message row, no ⎿ delivered
       && !s.includes('⎿  delivered')
-      && !s.includes('waiting for you'),
+      && !s.includes('waiting for you: /deliver'),
   )
   await h.type('/discard')
   await h.until('the command', (s) => /\/discard\s+discard the oldest waiting message/.test(s))

@@ -18,6 +18,7 @@ import {
   type TicketBefore,
   type UserOrigin,
 } from '../protocol.ts'
+import { TRACKER_NAME } from '../tickets-shared.ts'
 import { rows, summary } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -51,8 +52,21 @@ const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan'> = {
   WebFetch: 'ap.web',
   WebSearch: 'ap.web',
 }
-export const approvalQuestion = (tool: string) => {
-  const k = duckdockAsk(tool) ?? (Object.hasOwn(QUESTION, tool) ? QUESTION[tool] : undefined)
+// A ticket_edit read for its question names its ticket and sums up the edit: "Edit DD-74? description · Jira +1 −0";
+// the tracker only after a field (an edit that changes nothing: "Edit DD-74?").
+export const approvalQuestion = (a: { tool: string; input: unknown; before?: TicketBefore }) => {
+  const ed = ticketEditOf(a)
+  if (ed) {
+    const fields = [ed.title !== undefined && t('ap.ticketTitleField'), ed.body && t('ap.ticketBodyField')].filter(
+        Boolean,
+      ),
+      what = fields.length && ed.tracker ? [...fields, TRACKER_NAME[ed.tracker]] : fields
+    return [t('ap.ticketEditOf', { key: ed.key }), what.join(' · '), ed.body && `+${ed.body.add} −${ed.body.del}`]
+      .filter(Boolean)
+      .join(' ')
+  }
+  const { tool } = a,
+    k = duckdockAsk(tool) ?? (Object.hasOwn(QUESTION, tool) ? QUESTION[tool] : undefined)
   return k ? t(k) : t('ap.tool', { tool })
 }
 
@@ -531,7 +545,7 @@ export function ticketEditOf(a: { tool: string; input: unknown; before?: TicketB
     i = Math.max(j, i + 1)
   }
   const body: Change | undefined = whole && { ...whole, lines, line: undefined, write: false }
-  return { key: b.key, was: b.title, title, body, folded }
+  return { key: b.key, tracker: b.tracker, was: b.title, title, body, folded }
 }
 // A write batch's row (FactoryWrite), in app and TUI alike: an edit as a ticket_edit's question shows it (its ticket as
 // read at the proposal), anything else its target and the agent's text (untrusted: shown, never rendered).

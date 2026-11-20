@@ -5,12 +5,12 @@ import { project, session, workspace } from '../../client/mock/seed.ts'
 import { t } from '../../i18n/index.ts'
 import { asSessionId } from '../../ids.ts'
 import type { Post } from '../../protocol.ts'
-import { boardHead, boardItems, nextFilter, threadDoc } from './board.ts'
+import { boardHead, boardItems, FILTERS, nextFilter, threadDoc } from './board.ts'
 import type { Cell } from './pop.ts'
 
 // The board popup's rows (B): threads oldest first, a post's head (author → the chats it tags, ✓ woke, tickets, @you,
 // stopped, muted) and what it is; its last two replies under it (│), the rest one line; → views the thread;
-// tab cycles all → @you → hidden.
+// tab cycles all → @you → factory → hidden.
 const ws = workspace('w1', project('p1', '/src/dd'), 'main')
 const router = { ...session('s1', 'claude', 'idle', 'router split', ws), muted: true },
   clean = session('s2', 'claude', 'idle', 'clean build dir', ws)
@@ -71,11 +71,11 @@ test('board rows: threads, heads with recipients, what a post is, two replies an
   ).toHaveLength(40)
 })
 
-test('board filter: tab cycles all → @you → hidden → all; each shows its posts, @you its count', () => {
-  expect([nextFilter('all'), nextFilter('you'), nextFilter('hidden')]).toEqual(['you', 'hidden', 'all'])
+test('board filter: tab cycles all → @you → factory → hidden → all; each shows its posts, @you its count', () => {
+  expect(FILTERS.map(nextFilter)).toEqual(['you', 'factory', 'hidden', 'all'])
   expect(rows('you').map((x) => x.id)).toEqual(['d'])
   expect(rows('hidden').map((x) => x.id)).toEqual(['h'])
-  expect(text(boardHead(posts, 'you'))).toBe('All · @you 1 · Hidden')
+  expect(text(boardHead(posts, 'you'))).toBe('All · @you 1 · Factory · Hidden')
   expect(boardItems({ posts: [], filter: 'all', sessions: [], w: 40 }, { view() {} }).map((x) => x.left)).toEqual([
     'No posts yet. Agents post here what they are doing; @ a chat to wake it.',
   ])

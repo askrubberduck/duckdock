@@ -12,6 +12,7 @@ import type {
   PullRequest,
   ReviewRound,
   ScriptState,
+  Session,
   SessionEvent,
   SetupState,
   WorkspaceStatus,
@@ -19,7 +20,7 @@ import type {
 } from '../protocol.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { Rework } from './lane.ts'
-import { fmtDuration, type Mark } from './store.ts'
+import { ago, fmtDuration, type Mark } from './store.ts'
 import type { HostState } from './types.ts'
 
 export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh-attention'
@@ -89,6 +90,25 @@ export const FROM_LOOK = {
   chat: { glyph: '✉', tone: 'tag-2' },
   review: { glyph: '◇', tone: 'tag-6' },
 } as const
+// A message between chats (session.deliver) by its resolution: still waiting for the human, delivered or discarded.
+export const msgState = (end?: { delivered: boolean }): { text: string; role: Role } =>
+  !end
+    ? { text: t('msg.waiting'), role: 'warn' }
+    : end.delivered
+      ? { text: t('msg.delivered'), role: 'ok' }
+      : { text: t('msg.discarded'), role: 'dim' }
+// A chat at work (protocol.ts atWork) as the update's wait lists it: its turn so far (since its message, at least a
+// minute), a tool call still running past a wait on the human, or its background tasks. A message sent mid-turn moves
+// activeAt (ACTIVITY), so the turn counts from it: accepted, the wire carries no turn start.
+export const workState = (
+  s: Pick<Session, 'status' | 'bg' | 'restartCuts' | 'activeAt' | 'createdAt'>,
+  now = Date.now(),
+) =>
+  s.status === 'working'
+    ? t('selfUpdate.chatTurn', { time: ago(Math.max(60_000, now - (s.activeAt ?? s.createdAt))) })
+    : s.restartCuts
+      ? t('selfUpdate.chatTool')
+      : tn('selfUpdate.chatBg', s.bg ?? 0)
 // What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".
 export const spent = (turns: number, cost: number, short = false) =>
   `${short ? t('count.turnsShort', { n: turns }) : tn('count.turns', turns)} · ${usd(cost)}`

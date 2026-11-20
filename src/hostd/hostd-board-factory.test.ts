@@ -53,6 +53,7 @@ test("the builder's task is a factory post tagging its chat and ticket, woke it;
   // a line chat's tag names any chat of the project: the builder too
   const mine = await l.c.call<Post>('board.post', { token: role.token, text: `looking @${builder} @human` })
   expect([mine.author.kind, mine.tags]).toEqual(['chat', [{ kind: 'chat', ref: builder }, { kind: 'human' }]])
+  expect(mine.author).toMatchObject({ line: true }) // a factory chat's post: the board's Factory filter shows it
 }, 40_000)
 
 // The human's decision (2026-11-17): a reviewer judges blind, then talks with its builder on the board. A tag of it

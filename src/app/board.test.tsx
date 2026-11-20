@@ -119,9 +119,9 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
     shown(els().find((e) => e.props.className === 'bd-thread' && e.key === id)!.props.children[1])
   expect(under('a')).toEqual(['c'])
   expect(under('v')).toEqual(['y', 'z'])
-  // filters: All, @you with its count, a ticket picker, Hidden
+  // filters: All, @you with its count, a ticket picker, Factory, Hidden
   const chips = els().filter((e) => e.type === 'button' && 'aria-pressed' in e.props)
-  expect(chips.map(text)).toEqual(['All', '@you 1', 'Hidden'])
+  expect(chips.map(text)).toEqual(['All', '@you 1', 'Factory', 'Hidden'])
   const pick = els().find((e) => e.type === 'select')!
   expect(all(pick).map(text).slice(1)).toEqual([t('board.ticket'), '# DD-148', '# DD-150'])
   expect(post('e').props.className).toContain(' you')

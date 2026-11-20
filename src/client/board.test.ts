@@ -35,6 +35,14 @@ test('filters: @you, a ticket, hidden; a reply whose post is filtered out stands
   expect(ids(boardRows(posts, { k: 'all' }))).toEqual(['a', '↳b', 'c'])
 })
 
+test("filter factory: the factory's posts and its chats' (author line), not the human's or a plain chat's", () => {
+  const chat = (line?: true) => ({
+    author: { kind: 'chat' as const, id: asSessionId('s'), title: 'x', ...(line && { line }) },
+  })
+  const posts = [p('a', 1, chat(true)), p('b', 2, chat()), p('c', 3, { author: { kind: 'factory' } }), p('d', 4)]
+  expect(ids(boardRows(posts, { k: 'factory' }))).toEqual(['a', 'c'])
+})
+
 test('ticketsOf: most tagged first; withPost replaces a copy or appends', () => {
   const t = (ref: string) => ({ kind: 'ticket' as const, ref })
   expect(ticketsOf([p('a', 1, { tags: [t('X-1')] }), p('b', 2, { tags: [t('X-2'), t('X-1')] })])).toEqual([

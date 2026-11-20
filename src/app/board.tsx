@@ -414,6 +414,13 @@ export function Board({
           )}
           <button
             className="chip sm"
+            aria-pressed={on({ k: 'factory' })}
+            onClick={() => setF({ k: 'factory' })}
+          >
+            {t('board.factoryFilter')}
+          </button>
+          <button
+            className="chip sm"
             aria-pressed={on({ k: 'hidden' })}
             onClick={() => setF({ k: 'hidden' })}
           >

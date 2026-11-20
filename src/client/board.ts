@@ -22,7 +22,13 @@ import { ANSI, rows } from './store.ts'
 import { disputeCallOf, firstLine, verdictCallOf } from './tools.ts'
 import type { Client } from './types.ts'
 
-export type BoardFilter = { k: 'all' } | { k: 'you' } | { k: 'ticket'; key: string } | { k: 'hidden' }
+// factory: the posts of the factory and its chats (PostAuthor line).
+export type BoardFilter =
+  | { k: 'all' }
+  | { k: 'you' }
+  | { k: 'factory' }
+  | { k: 'ticket'; key: string }
+  | { k: 'hidden' }
 export type BoardRow = { post: Post; reply: boolean }
 
 export const tagsYou = (p: Post) => p.tags.some((t) => t.kind === 'human')
@@ -45,7 +51,12 @@ const passes = (p: Post, f: BoardFilter) =>
   f.k === 'hidden'
     ? p.hidden
     : !p.hidden
-      && (f.k === 'all' || (f.k === 'you' ? tagsYou(p) : p.tags.some((t) => t.kind === 'ticket' && t.ref === f.key)))
+      && (f.k === 'all'
+        || (f.k === 'you'
+          ? tagsYou(p)
+          : f.k === 'factory'
+            ? p.author.kind === 'factory' || (p.author.kind === 'chat' && !!p.author.line)
+            : p.tags.some((t) => t.kind === 'ticket' && t.ref === f.key)))
 
 // Oldest first, as a chat; a reply right under its post (one level: a reply to a reply sits under the same top post),
 // in its own time order. A reply whose post is filtered out or not loaded stands alone, as a top post.

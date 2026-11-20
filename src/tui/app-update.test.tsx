@@ -14,7 +14,7 @@ void mock.module('../client/self-update.ts', () => ({
 afterAll(() => void mock.module('../client/self-update.ts', () => real))
 
 test('the update box: chats at work offer the wait, which lists them; cancel calls it off; × hides it', async () => {
-  const h = await appHarness()
+  const h = await appHarness({ speed: 0.001 }) // the mock holds still: the chats at work stay so
   const click = async (s: string, word: string) => {
     const rows = s.split('\n'),
       y = rows.findIndex((r) => r.includes(word))

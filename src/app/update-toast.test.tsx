@@ -12,7 +12,8 @@ import type { Session } from '../protocol.ts'
 import { updateToast } from './panes/footer.tsx'
 import { asRemote } from './tauri.ts'
 
-const chat = (id: string, title: string, status: Session['status']) => ({ id, title, status }) as Session
+const chat = (id: string, title: string, status: Session['status']) =>
+  ({ id, title, status, createdAt: Date.now() }) as Session
 const hosts = (...sessions: Session[]) => [{ name: 'local', connected: true, sessions } as HostState]
 const update = { latest: '0.9.3', brew: 'cask' as const }
 const had = state.hosts
@@ -66,7 +67,10 @@ test('working chats: When they go quiet waits, listing them; Cancel calls it off
   r.press['Когда затихнут']!()
   r = render()
   expect(r.html).toContain('Обновлю до 0.9.3, когда затихнут чаты')
-  expect(r.html).toContain('<span>DD-181</span><span>тосты</span>')
+  // each with its state: its turn so far
+  expect(r.html).toContain(
+    '<span>DD-181 <span class="dim">· ход 1м</span></span><span>тосты <span class="dim">· ход 1м</span></span>',
+  )
   expect(Object.keys(r.press)).toEqual(['Обновить сейчас', 'Отменить'])
   r.press['Отменить']!()
   expect(offer.waiting).toBeNull()
@@ -80,7 +84,7 @@ test('not by brew or a paired device: what to do by hand, no install', () => {
   state.hosts = hosts(chat('a', 'x', 'working'))
   let n = updateToast({ update: { ...update, brew: null } }, { selfUpdate() {} })
   expect(renderToStaticMarkup(n!)).toContain('brew upgrade duckdock')
-  expect(Object.keys(buttons(n))).toEqual(['Hide till the next version'])
+  expect(Object.keys(buttons(n))).toEqual(['Copy', 'Hide till the next version']) // Copy: the command
   asRemote(true)
   n = updateToast({ update }, { selfUpdate() {} })
   expect(renderToStaticMarkup(n!)).toContain('Update duckdock on the serve machine and restart serve.')

@@ -1075,8 +1075,13 @@ test('a delivered message: its From alone once its agent took it (no message row
   expect(f).not.toContain('⎿  delivered')
   expect(f.split('rebase on main').length - 1).toBe(1)
   expect(f).not.toContain('duckdock-message')
-  expect(f).toContain('↗ to chat Other')
+  expect(f).toContain('↗ to chat Other · waiting for you')
   expect(f).toContain('is build/ needed?')
+  // its resolution goes on its row (the app's pill words), no line of its own
+  const done = await frame([sent, { type: 'message_resolved', id: 'm2', delivered: true }])
+  done.s.renderer.destroy()
+  expect(done.f).toContain('↗ to chat Other · delivered')
+  expect(done.f).not.toContain('⎿  delivered')
 })
 
 test('from: a board post by the human or the factory tagging this chat: one phrase, no sender', async () => {

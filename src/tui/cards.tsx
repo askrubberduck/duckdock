@@ -211,7 +211,7 @@ export function AskBlock({
 // it would do in full.
 export const Approval = ({ e }: { e: Extract<SessionEvent, { type: 'approval_request' }> }) => (
   <AskBlock
-    head={`${MARK_LOOK.input.glyph} ${approvalQuestion(e.tool)}`}
+    head={`${MARK_LOOK.input.glyph} ${approvalQuestion(e)}`}
     live
   >
     <Asked

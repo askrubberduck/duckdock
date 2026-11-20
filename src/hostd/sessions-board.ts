@@ -227,11 +227,17 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     for (const id of queued.keys()) void drain(id)
   }
 
+  const chatAuthor = (me: Session): PostAuthor => ({
+    kind: 'chat',
+    id: me.id,
+    title: me.title,
+    ...(me.kind !== 'chat' && { line: true }),
+  })
   function write(project: ProjectId, me: Session | null, text: string, parentId?: string): Post {
     if (text.length > MAX_MESSAGE) throw new Error(`post too long (${text.length} characters, at most ${MAX_MESSAGE})`)
     const parent = parentId === undefined ? null : store.get(parentId)
     if (parentId !== undefined && parent?.project !== project) throw new Error(`no post ${parentId} in this project`)
-    const author: PostAuthor = me ? { kind: 'chat', id: me.id, title: me.title } : { kind: 'human' }
+    const author: PostAuthor = me ? chatAuthor(me) : { kind: 'human' }
     const red = me ? redact(text, mods().liveSecrets(me.id)) : redact(text)
     const chats = new Set(chatsOf(project).map((s) => s.id))
     if (me) chats.delete(me.id)
@@ -296,7 +302,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const root = threadFor(me.id, me.workspace.projectId)
     const post = store.insert({
       project: me.workspace.projectId,
-      author: { kind: 'chat', id: me.id, title: me.title },
+      author: chatAuthor(me),
       parent: root?.id ?? null,
       text: red,
       tags: [

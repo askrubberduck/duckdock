@@ -877,6 +877,7 @@ export type {
 } from './params-schema.ts'
 export type * from './settings-schema.ts'
 import type { HostGpu } from './external-schema.ts'
+import type { Tracker } from './tickets-shared.ts'
 // Writing styles: a rule hostd puts before every agent's prompt (settings.ts STYLE_TEXT); none: the agent's own.
 export const STYLES = ['askrubberduck', 'none'] as const
 export type Style = (typeof STYLES)[number]
@@ -888,11 +889,13 @@ export const TRACKER_SECRETS = { linear: 'DUCKDOCK_LINEAR_KEY', jira: 'DUCKDOCK_
 export const TRACKER_OPS = ['get', 'search', 'comment', 'move', 'create', 'link', 'edit', 'release'] as const
 export type TrackerOp = (typeof TRACKER_OPS)[number]
 export const TRACKER_WRITES: readonly TrackerOp[] = ['comment', 'move', 'create', 'link', 'edit', 'release']
-// A ticket's title and description (markdown) as read for a ticket_edit's question (approval_request.before).
+// A ticket's title and description (markdown) as read for a ticket_edit's question (approval_request.before), and the
+// tracker it was read from (absent: a factory write's, read at its proposal).
 export interface TicketBefore {
   key: string
   title: string
   body: string
+  tracker?: Tracker
 }
 // A duckdock MCP tool's own name (ticket_edit) as each agent names it: claude mcp__duckdock__x, codex duckdock.x,
 // opencode duckdock_x; undefined: no duckdock tool.
@@ -932,7 +935,11 @@ export const MAX_MESSAGE = 16 << 10
 // #KEY) is parsed by hostd as the post is written; a chat's tag, or a reply to its post, wakes that chat once settled.
 export type PostId = string
 export type PostTag = { kind: 'chat'; ref: SessionId } | { kind: 'ticket'; ref: string } | { kind: 'human' }
-export type PostAuthor = { kind: 'chat'; id: SessionId; title: string } | { kind: 'human' } | { kind: 'factory' }
+// line: a factory chat's post (Session.kind not 'chat'), as hostd wrote it.
+export type PostAuthor =
+  | { kind: 'chat'; id: SessionId; title: string; line?: true }
+  | { kind: 'human' }
+  | { kind: 'factory' }
 // A post's tags as hostd reads them (sessions-board.ts), and the clients of a chat's board_post (tools.ts): @<chat id> of one of chats, @human, #KEY (upper-cased); each once, in text order.
 export function tagsIn(text: string, chats: ReadonlySet<SessionId>): PostTag[] {
   const out: PostTag[] = [],

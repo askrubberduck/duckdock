@@ -1,5 +1,6 @@
 // The newer duckdock's offer, bottom right (app footer.tsx updateToast, TUI screen/update.tsx): install now, or wait
 // for the chats to go quiet. Kept by this window's process only: closed, the wait is gone and the next start offers again.
+import { t } from '../i18n/index.ts'
 import { atWork } from '../protocol.ts'
 import { changed, state } from './store.ts'
 import type { HostState, SelfUpdate } from './types.ts'
@@ -35,3 +36,7 @@ export function offerOf(u: SelfUpdate | null | undefined, remote: boolean, hosts
   if (!brew || remote) return { k: 'hand', latest, chats }
   return { k: offer.waiting === latest ? 'wait' : chats.length ? 'busy' : 'now', latest, brew, chats }
 }
+
+// The update by hand (not by brew, a paired device): the command the toast's Copy takes, and its line.
+export const HAND_CMD = 'brew update && brew upgrade duckdock'
+export const byHand = (version: string) => t('selfUpdate.byHand', { version, cmd: HAND_CMD })

@@ -1,6 +1,7 @@
+import { workState } from '../../client/look.ts'
 import { checkTitle } from '../../client/store.ts'
 import { type SelfUpdate } from '../../client/types.ts'
-import { hide, offerOf, unwait, wait } from '../../client/update-offer.ts'
+import { byHand, HAND_CMD, hide, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { cut } from '../keys.ts'
@@ -10,7 +11,10 @@ const W = 44
 // The newer duckdock's offer (client/update-offer.ts), bottom right over the main view, as the app's: install now, or
 // once the chats go quiet (the wait lists them); not by brew: what to run, by hand. × hides this version. No keys (the
 // composer has them): its buttons are clicks, and the ? menu has its rows (items/host.ts updateItems).
-export function updateBox({ update }: { update: SelfUpdate | null }, { selfUpdate }: Pick<Away, 'selfUpdate'>) {
+export function updateBox(
+  { update }: { update: SelfUpdate | null },
+  { selfUpdate, copyOut }: Pick<Away, 'selfUpdate'> & { copyOut: (s: string) => void },
+) {
   const o = offerOf(update, false)
   if (!o) return null
   const { latest, chats } = o
@@ -36,12 +40,12 @@ export function updateBox({ update }: { update: SelfUpdate | null }, { selfUpdat
     o.k === 'wait'
       ? t('tui.selfUpdate.waiting')
       : o.k === 'hand'
-        ? t('selfUpdate.byHand', { version: latest })
+        ? byHand(latest)
         : o.k === 'busy'
           ? `${t('selfUpdate.toastNew')} ${tn('selfUpdate.toastBusy', chats.length)}`
           : t('selfUpdate.toastNew')
   const buttons = !now
-    ? [x]
+    ? [btn(t('tui.selfUpdate.copy'), () => copyOut(HAND_CMD)), x]
     : o.k === 'wait'
       ? [btn(t('tui.selfUpdate.now'), now), btn(t('tui.selfUpdate.unwait'), unwait, 'dim')]
       : o.k === 'busy'
@@ -70,7 +74,7 @@ export function updateBox({ update }: { update: SelfUpdate | null }, { selfUpdat
             wrapMode="none"
           >
             <span fg={C.warn}>{' ● '}</span>
-            {cut(checkTitle(c.session), W - 7)}
+            {cut(`${checkTitle(c.session)} · ${workState(c.session)}`, W - 7)}
           </text>
         ))}
       <box
