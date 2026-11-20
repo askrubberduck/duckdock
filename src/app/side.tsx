@@ -3,7 +3,7 @@
 // marks and rows it draws, which main.tsx's tabs, palette and crumb share.
 import { useState } from 'react'
 
-import { hostLook, MARK_LOOK } from '../client/look.ts'
+import { hostLook } from '../client/look.ts'
 import {
   type ArchivedRow,
   archivedRows,
@@ -83,7 +83,7 @@ export function MarkGlyph({ m, n = 0, released }: { m?: Mark; n?: number; releas
       {m === 'working' ? (
         <span className="spin" />
       ) : m === 'bg' ? (
-        <span className="bg-mark">{MARK_LOOK.bg.glyph}</span>
+        <span className="spin bg-spin" />
       ) : m === 'input' ? (
         <b className="mk-bang">!</b>
       ) : m === 'error' ? (

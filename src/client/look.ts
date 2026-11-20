@@ -27,13 +27,13 @@ export type GhRole = 'gh-success' | 'gh-danger' | 'gh-done' | 'gh-neutral' | 'gh
 // text: the foreground (bold where a screen marks it).
 export type Role = 'accent' | 'ok' | 'warn' | 'err' | 'dim' | 'text' | GhRole
 
-// A chat's mark (store.ts MARKS): its text glyph (the TUI's; working spins in both, bg stays still) and role.
+// A chat's mark (store.ts MARKS): its text glyph (the TUI's, where text cannot spin; working and bg spin in both, in their own colours) and role.
 export const MARK_LOOK: Record<Mark, { glyph: string; role: Role }> = {
   input: { glyph: '!', role: 'accent' },
   working: { glyph: '◐', role: 'dim' },
   error: { glyph: '✕', role: 'err' },
   unread: { glyph: '●', role: 'accent' },
-  bg: { glyph: '⧗', role: 'ok' },
+  bg: { glyph: '◑', role: 'ok' },
 }
 
 // A project file's trust (its words: trust.<colour>): the TUI's glyph, the app's shield (side.tsx TrustIcon) in the same role.

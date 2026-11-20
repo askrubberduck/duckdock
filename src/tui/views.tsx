@@ -106,8 +106,8 @@ export const useTick = (on: boolean) => {
   useEffect(() => (on ? onTick(() => tick((n) => n + 1)) : undefined), [on])
 }
 
-// A chat's mark (store.ts markOf, look.ts MARK_LOOK), or for a workspace the most urgent of its chats'. working spins
-// while drawn; bg stays still, so an idle chat's background task does not read as a turn. input is a badge " ! ", taking a space on each side from pre and post where they have one.
+// A chat's mark (store.ts markOf, look.ts MARK_LOOK), or for a workspace the most urgent of its chats'. working and bg
+// spin while drawn, each in its role's colour, so an idle chat's background task does not read as a turn. input is a badge " ! ", taking a space on each side from pre and post where they have one.
 export const MARK = (m: Mark): [string, string] => [MARK_LOOK[m].glyph, C[MARK_LOOK[m].role]]
 export function MarkText({
   m,
@@ -124,7 +124,7 @@ export function MarkText({
   post?: string
   fg?: string
 }) {
-  const spin = m === 'working'
+  const spin = m === 'working' || m === 'bg'
   useTick(spin)
   const [g, fg] = m ? MARK(m) : [none, C.dim]
   if (m === 'input' && on && !over) {

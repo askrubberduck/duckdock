@@ -456,7 +456,7 @@ test('the idle stop keeps an agent whose background work makes no task events, a
     }
     const c = await client((await start(await temp(), f)).path)
     const s = await chat(c, await temp(), 'folder')
-    // Session.bg: the agent's own count goes out, so the client marks the chat ⧗ with no task event
+    // Session.bg: the agent's own count goes out, so the client marks the chat bg with no task event
     const last = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
     await c.call('session.send', { session: s.id, text: '!live 1' })
     expect((await waitStatus(c, s.id, 'idle')).bg).toBe(1)
