@@ -32,9 +32,11 @@ export const en = {
   'count.turnsShort': '{n}t',
   'count.toolUses': '{n} tool use|{n} tool uses',
 
-  'notify.approval': 'needs approval',
-  'notify.turn': 'turn done',
-  'notify.error': 'error',
+  'notify.approval': 'needs approval: {tool}',
+  'notify.question': 'asks you a question',
+  'notify.message': 'a message from {from} waits for delivery',
+  'notify.turn': 'finished its turn, waits for you',
+  'notify.error': 'error: {message}',
 
   'step.thinking': 'Thinking',
   'ev.omitted': '⋯ {what} not shown — open',
