@@ -23,6 +23,7 @@ import {
   autoPatch,
   type AutoCap,
   type AutoRule,
+  nextAutoFrom,
   withCap,
   poolOf,
   poolPatch,
@@ -648,6 +649,9 @@ export function FactoryPage({
             <>
               <span className="grow" />
               {chip(auto.from)}
+              {edited === 'repo' && auto.repo && notApplied(auto.repo, auto.from) && (
+                <span className="ovr">{t('factorySettings.notApplied')}</span>
+              )}
               {edited === 'repo' && auto.repo && (
                 <button
                   type="button"
@@ -686,7 +690,7 @@ export function FactoryPage({
               <tbody>
                 {rules.map((r, i) => (
                   <tr
-                    key={`${i}:${r.from}`}
+                    key={i} // not its source: a pick keeps the select (and its focus)
                     data-rule={r.from}
                   >
                     <td className="mono">{i + 1}</td>
@@ -733,15 +737,17 @@ export function FactoryPage({
           ) : (
             <p className="dim small">{t('factorySettings.auto.none')}</p>
           )}
-          <div className="row-actions">
-            <button
-              type="button"
-              className="sm"
-              onClick={() => setRules([...rules, { from: 'agent' }])}
-            >
-              {t('factorySettings.auto.add')}
-            </button>
-          </div>
+          {nextAutoFrom(rules) && (
+            <div className="row-actions">
+              <button
+                type="button"
+                className="sm"
+                onClick={() => setRules([...rules, { from: nextAutoFrom(rules)! }])}
+              >
+                {t('factorySettings.auto.add')}
+              </button>
+            </div>
+          )}
         </Sec>
       )}
       {v && (

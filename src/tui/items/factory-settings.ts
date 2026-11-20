@@ -16,6 +16,7 @@ import {
   type AutoRule,
   poolOf,
   poolPatch,
+  nextAutoFrom,
   withCap,
   rolePatch,
   rolesOf,
@@ -409,12 +410,17 @@ export function factorySettingsItems(
           ...(!project && (app ? auto.app : auto.host) ? [['r', clearTop, () => putRules(null)] as Opt] : []),
         ]),
     })),
-    {
-      id: 'auto/add',
-      left: `+ ${t('factorySettings.auto.add')}`,
-      right: '',
-      run: () => run(putRules([...rules, { from: 'agent' }])),
-    },
+    ...((add) =>
+      add
+        ? [
+            {
+              id: 'auto/add',
+              left: `+ ${t('factorySettings.auto.add')}`,
+              right: '',
+              run: () => run(putRules([...rules, { from: add }])),
+            },
+          ]
+        : [])(nextAutoFrom(rules)),
   ]
 
   // Roles: each name over the layers; a write goes to the edited layer (a project's merges over the host's).

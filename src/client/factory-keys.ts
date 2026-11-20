@@ -5,6 +5,7 @@ import {
   type AgentConfig,
   type AgentKind,
   FACTORY_CLASS,
+  FACTORY_AUTO_FROM,
   FACTORY_CLASSES,
   FACTORY_DEFAULTS,
   FACTORY_KINDS,
@@ -236,6 +237,8 @@ export function autoOf(v: Pick<SettingsView, 'app' | 'host' | 'repo' | 'local' |
   return { app, host, repo, file, local, list, from, under }
 }
 export const autoPatch = (list: AutoRule[] | null) => ({ factory: { auto: list } })
+// The source a new rule takes: the first without one (hostd applies only a source's first rule); none: all have one.
+export const nextAutoFrom = (rules: AutoRule[]) => FACTORY_AUTO_FROM.find((f) => !rules.some((r) => r.from === f))
 export type AutoCap = 'maxUsd' | 'maxTurns'
 // A rule's cap as typed: empty clears it (null); undefined: not a cap (over 0; turns whole).
 export function autoCap(f: AutoCap, s: string): number | null | undefined {
