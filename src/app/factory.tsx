@@ -19,6 +19,8 @@ import {
   classable,
   classNames,
   escapable,
+  GATE_KEYS,
+  gateVerdicts,
   refinable,
   refine,
   short,
@@ -46,14 +48,14 @@ import {
   type Session,
   needsHuman,
 } from '../protocol.ts'
-import { drawer, ticketCard } from './factory-card.tsx'
+import { drawer, ticketCard, type CardTab } from './factory-card.tsx'
 import { EnqueueForm, flipId } from './factory-enqueue.tsx'
 import { board as boardView, BOARD_UI, floor, useMoves, type Back, type BoardUi, type Tok } from './factory-floor.tsx'
 import { gateForm, type GateEntry } from './factory-gate.tsx'
 import { ReleaseInspect, type InspectAct } from './factory-inspect.tsx'
 import { metricsPanel } from './factory-metrics.tsx'
 import { inboxOf, type NeedEntry } from './factory-needs.tsx'
-import { GATE_KEYS, openView, projectsOf, viewTip, type FactoryProject } from './factory-parts.tsx'
+import { openView, projectsOf, viewTip, type FactoryProject } from './factory-parts.tsx'
 import { enqueueAt, fitting, originOf } from './factory-pool.ts'
 import { useMetrics } from './hooks/use-metrics.ts'
 import { chipMenu, lineMenu } from './items/factory.ts'
@@ -137,8 +139,9 @@ export function Factory({
   const [floorUi, setFloorUi] = useState({ all: false }) // the Floor's queue stack opened
   const [boardUi, setBoardUi] = useState<BoardUi>(BOARD_UI) // the Board's folds, opened cells, phone column, drag
   const [more, setMore] = useState(false) // the open card's details
+  const [tab, setTab] = useState<CardTab>('log') // the open card's tab
   const [allYou, setAllYou] = useState(false) // the YOU strip opened past its first entries
-  useEffect(() => setMore(false), [open])
+  useEffect(() => (setMore(false), setTab('log')), [open])
   const box = useRef<HTMLElement>(null)
   useMoves(box)
   const connected = () => state.hosts.filter((h) => h.connected).map((h) => h.name)
@@ -274,11 +277,7 @@ export function Factory({
         })
         .then(clear(x.k)),
     )
-  const verdicts = (x: GateEntry) =>
-    (['kill', 'defer', 'clarify', 'research'] as const).filter(
-      (v) => (x.i.state === 'proposed' || v === 'kill' || v === 'research') && !(x.i.writes && v === 'research'),
-    ) // a write batch never runs: no research
-  const gateActs = { setKinds, setClasses, setOff, prim, note, where, checked, verdict, verdicts }
+  const gateActs = { setKinds, setClasses, setOff, prim, note, where, checked, verdict }
 
   // An item's acts: its card's buttons and its chip's menu.
   const call =
@@ -553,7 +552,7 @@ export function Factory({
       else if (k === 'm' && !open) setMet((v) => !v)
       else if (k === 'g' && !open) setForm((f) => !f)
       else if ((k === 'f' || k === 'b') && !open) go(k === 'f' ? 'floor' : 'board')
-      else if (cur && GATE.includes(cur.i.state) && k && GATE_KEYS[k] && verdicts(cur).includes(GATE_KEYS[k]))
+      else if (cur && GATE.includes(cur.i.state) && k && GATE_KEYS[k] && gateVerdicts(cur.i).includes(GATE_KEYS[k]))
         void verdict(cur, GATE_KEYS[k])
       else return
       e.preventDefault()
@@ -877,6 +876,8 @@ export function Factory({
           close: () => setOpen(''),
           more,
           setMore,
+          tab,
+          setTab,
         })}
       {entry
         && drawer(

@@ -203,11 +203,3 @@ export const projectsOf = (shown: [string, Result<'factory.list'>][]) =>
     }))
   })
 export type FactoryProject = ReturnType<typeof projectsOf>[number]
-
-// A gate proposal's verdict keys, while its card is open (factory.tsx binds them).
-export const GATE_KEYS: Record<string, 'kill' | 'defer' | 'clarify' | 'research'> = {
-  k: 'kill',
-  d: 'defer',
-  c: 'clarify',
-  r: 'research',
-}

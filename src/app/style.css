@@ -7633,13 +7633,13 @@ button.ac {
   border-radius: 50%;
   background: var(--accent);
 }
-.ff .tabs {
+:is(.ff, .ff-drawer) .tabs {
   display: inline-flex;
   padding: 2px;
   border-radius: var(--r-md);
   background: var(--surface-3);
 }
-.ff .tabs button {
+:is(.ff, .ff-drawer) .tabs button {
   height: 26px;
   padding: 0 14px;
   border: 0;
@@ -7648,7 +7648,7 @@ button.ac {
   color: var(--fg-muted);
   font: 500 var(--text-sm) var(--font-sans);
 }
-.ff .tabs button[aria-selected="true"] {
+:is(.ff, .ff-drawer) .tabs button[aria-selected="true"] {
   background: var(--surface-2);
   color: var(--fg);
   box-shadow: var(--shadow-sm);
@@ -8212,6 +8212,13 @@ button.ac {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+/* the card's Diff tab: the rest of the drawer, CodeView's scroll root its own */
+.ff-drawer .all-changes {
+  flex: 1 0 320px;
+}
+.ff-drawer .tabs {
+  align-self: flex-start;
 }
 .ff-drawer h2 {
   margin: 0;

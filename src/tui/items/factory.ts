@@ -12,6 +12,10 @@ import {
   classTip,
   decidingOf,
   escapable,
+  GATE_KEYS,
+  itemWorkspace,
+  gateVerdicts,
+  limitsOf,
   lineProjects,
   linkOf,
   needOf,
@@ -45,6 +49,7 @@ import {
   type ProjectId,
   type Result,
   type ViewState,
+  type WorkspaceId,
 } from '../../protocol.ts'
 import { askAnswer } from '../cards.tsx'
 import { writesDoc } from '../lane.ts'
@@ -344,6 +349,7 @@ export type FactoryActions = Hosts & {
   call: Client['call']
   run: Run
   tabTo: (k: Key | undefined) => unknown
+  changesOf: (host: string, ws: WorkspaceId) => unknown // a workspace's changes (its branch against its base)
   showTicket: (
     k: string,
     origin?: string,
@@ -475,15 +481,37 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     )
   }
   if (GATE.includes(i.state)) {
-    // a write batch: its rows as the agent wrote them (shown, never rendered); g applies those not changed since, c
+    // a write batch: its rows as the agent wrote them (shown, never rendered); g applies those not changed since, G
     // re-confirms the changed ones too, on their tickets as they are now
     const rows = (i.writes ?? []).flatMap((w, n) => (w.changed ? [] : [n]))
     if (i.writes) doc = writesDoc(i.writes, [])
     if (!i.writes || rows.length)
       act('g', t('factory.go'), send('factory.gate', { verdict: 'go', ...(i.writes && { rows }) }))
     if (i.writes?.some((w) => w.changed))
-      act('c', t('factory.writes.goAll'), send('factory.gate', { verdict: 'go', rows: i.writes.map((_, n) => n) }))
-    act('k', t('factory.kill'), send('factory.gate', { verdict: 'kill' }))
+      act('G', t('factory.writes.goAll'), send('factory.gate', { verdict: 'go', rows: i.writes.map((_, n) => n) }))
+    // the app's verdict buttons, the same keys: k kill, d defer, c clarify (its note asked), r research
+    const verdicts = gateVerdicts(i)
+    for (const [k, v] of Object.entries(GATE_KEYS))
+      if (verdicts.includes(v))
+        act(
+          k,
+          t(`factory.${v}`),
+          v === 'clarify'
+            ? () =>
+                setPop({
+                  k: 'rename',
+                  text: `${i.key}: ${t('factory.clarifyNote')}`,
+                  q: '',
+                  // an empty one goes too: hostd refuses it, its words shown
+                  save: (note) =>
+                    call(host, 'factory.gate', {
+                      ...base,
+                      verdict: 'clarify',
+                      ...(note.trim() && { note: note.trim() }),
+                    }).then(reload(a, host)),
+                })
+            : send('factory.gate', { verdict: v }),
+        )
   }
   if (acceptable(i, c))
     act('a', t('factory.accept.sha', { sha: short(i.sha!) }), send('factory.accept', { verdict: 'accept' }))
@@ -532,10 +560,10 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
             : Promise.reject(new Error(t('factory.escapeWhy'))),
       }),
     )
-  // its class: a digit picks one
+  // its class: a digit picks one (C at the gate, where c is clarify)
   const names = classNames(c)
   if (classable(i) && !i.writes)
-    act('c', t('factory.classSet', { cls: i.class ?? '—' }), () =>
+    act(GATE.includes(i.state) ? 'C' : 'c', t('factory.classSet', { cls: i.class ?? '—' }), () =>
       setPop({
         k: 'choose',
         at: Date.now(),
@@ -564,6 +592,9 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
           ),
     )
   if (open) act('o', t('tui.k.open'), open)
+  // D: its branch's diff against its base, its workspace's changes (the app's Diff tab), while its host lists it
+  const ws = itemWorkspace(host, i)
+  if (ws) act('D', t('factory.card.diff'), () => a.changesOf(host, ws.id))
   // h: its project halted, or resumed (A: the whole line)
   const halt = !!r.halted[project]
   act('h', t(halt ? 'factory.resume' : 'factory.halt'), () =>
@@ -600,6 +631,13 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
   const deciding = decidingOf(stagesOf(r.decisions ?? [], i))
   const lines: Cell[][] = [
     [],
+    ...(i.writes
+      ? []
+      : [
+          [[t('factory.card.limits'), C.dim, 'b'] satisfies Cell],
+          [[limitsOf(i, c).join(' · '), C.text] satisfies Cell],
+          [],
+        ]),
     [[t('factory.card.history'), C.dim, 'b']],
     ...historyLines(x),
     ...(more
@@ -632,7 +670,7 @@ export function cardOf(x: Tok, a: FactoryActions, now: number, more?: InspectSec
     ...(doc !== undefined && { doc }),
     ...(card && { card, note: '' }),
     story: lines,
-    hint: `↑↓ ${t('factory.scroll')} · ${acts.map(([k, l]) => `${k} ${l}`).join(' · ')}`,
+    hint: `↑↓ ${t('factory.scroll')} · ${[...acts.filter(([k]) => k === 'i'), ...acts.filter(([k]) => k !== 'i')].map(([k, l]) => `${k} ${l}`).join(' · ')}`,
     opts: Object.fromEntries(acts.map(([k, , f]) => [k, f])),
   }
 }

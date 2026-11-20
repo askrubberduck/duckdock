@@ -40,7 +40,7 @@ import {
 } from '../protocol.ts'
 import { acceptanceOf, type Ticket, type TicketView } from '../tickets-shared.ts'
 import { BLOCKED_GLYPH, fmtTime, REVIEW_ROLE, type Role } from './look.ts'
-import { ago, msg, startChat } from './store.ts'
+import { ago, msg, startChat, state } from './store.ts'
 import type { Client } from './types.ts'
 import type { Card, WorkWs } from './work.ts'
 
@@ -587,6 +587,34 @@ export const classTip = (i: FactoryItem) =>
     turns: i.limits.maxTurns,
     n: i.limits.reviewers,
   })
+
+// A gate proposal's verdicts other than go, each its key (the app's card, the TUI's card): a deferred one only kill or
+// research; a write batch never runs, so no research.
+export const GATE_KEYS: Record<string, 'kill' | 'defer' | 'clarify' | 'research'> = {
+  k: 'kill',
+  d: 'defer',
+  c: 'clarify',
+  r: 'research',
+}
+export const gateVerdicts = (i: Pick<FactoryItem, 'state' | 'writes'>) =>
+  Object.values(GATE_KEYS).filter(
+    (v) => (i.state === 'proposed' || v === 'kill' || v === 'research') && !(i.writes && v === 'research'),
+  )
+
+// The card's Diff: its workspace while its host lists it with its folder (not archived); else none, so no diff is asked
+// of one gone.
+export const itemWorkspace = (host: string, i: Pick<FactoryItem, 'workspace'>) =>
+  i.workspace
+    ? state.hosts.find((h) => h.name === host)?.workspaces.find((w) => w.id === i.workspace && !w.archivedAt)
+    : undefined
+
+// The card's limits: its cost of its cap, its turns of its cap, a code item's turns without a file change of
+// stallTurns (c: its project's settings).
+export const limitsOf = (i: FactoryItem, c?: FactorySettings) => [
+  t('factory.card.cost', { usd: trimDollars(i.costUsd), max: trimDollars(i.limits.maxUsd) }),
+  t('factory.card.turns', { n: i.turns, max: i.limits.maxTurns }),
+  ...(i.doc ? [] : [t('factory.card.stall', { n: i.stall, max: c?.stallTurns ?? FACTORY_DEFAULTS.stallTurns })]),
+]
 
 // The round under way, one line: "r2 · passed: 1 of 2" (the ticket page, the lane's card after "Reviewers").
 export const roundLine = (r: NonNullable<FactoryItem['review']>) =>

@@ -85,8 +85,8 @@ test('cutCells: cut once, one …', () => {
   ])
 })
 
-// DD-141: the views' builds and the spend, off the rows from 100 columns, in the inspector.
-test("the inspector: its views' builds and its spend", () => {
+// DD-141: the views' builds and the attempts, off the rows from 100 columns, in the inspector.
+test("the inspector: its views' builds and its attempts", () => {
   const i = factoryItem(p1, 'DD-1', 'working', 0, {
     agent: 'claude',
     turns: 3,
@@ -99,7 +99,9 @@ test("the inspector: its views' builds and its spend", () => {
   const text = inspectLines(inspectOf(i, { items: [i], log: [], decisions: [], now: 0 }), 100).map(txt)
   expect(text).toContainEqual(expect.stringMatching(/^views +◆ floorplan$/))
   expect(text).toContainEqual(expect.stringMatching(/^ +✕ graphify$/))
-  expect(text).toContainEqual(expect.stringMatching(/^agent +.*3\/\d+ turns · \$1\.2 of /))
+  // its attempts; its $ and turns are the card's Limits, not here
+  expect(text).toContainEqual(expect.stringMatching(/^agent +.*0 attempts/))
+  expect(text.join('\n')).not.toContain('$1.2')
 })
 
 // DD-125: the inspector's merge scale wraps to the side panel's width (termPanel at 172 columns): M1–M9 all shown.

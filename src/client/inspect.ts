@@ -35,7 +35,6 @@ import {
   reviewLine,
   stagesOf,
   standing,
-  trimDollars,
   whyLine,
 } from './lane.ts'
 import { CRITERION_LOOK, fmtTime, REVIEW_ROLE, REWORK_GLYPH, type Role, VIEW_LOOK, WAIT_GLYPH } from './look.ts'
@@ -142,13 +141,7 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
         i.agent || i.turns || i.costUsd
           ? [
               {
-                text: t('factory.insp.spend', {
-                  attempts: i.attempts,
-                  turns: i.turns,
-                  maxTurns: i.limits.maxTurns,
-                  usd: trimDollars(i.costUsd),
-                  max: trimDollars(i.limits.maxUsd),
-                }),
+                text: t('factory.insp.spend', { attempts: i.attempts }), // its $ and turns: the card's Limits
                 ...(i.agent && { agent: i.agent }),
               },
             ]
@@ -241,7 +234,8 @@ export function inspectOf(i: FactoryItem, d: InspectData): InspectSection[] {
 
 // The inspector's head (the app's): its key · kind → state · its pips, why it exists (its epic, the project's goal),
 // then a fact a row: where it stands now, its class with its limits, who builds it (model: its chat's), who inspects
-// it (read-only) and the reviewers' pool with its fallback, where it runs, its attempts and $, where it came in, what
+// it (read-only) and the reviewers' pool with its fallback, where it runs, its attempts (its $ and turns: the card's
+// Limits, client/lane.ts limitsOf), where it came in, what
 // blocks it, who accepts it (its PR, its sha) and its release; a row without data left out.
 export function inspectHead(
   i: FactoryItem,
@@ -283,13 +277,7 @@ export function inspectHead(
     { label: t('factory.insp.host'), text: d.where },
     {
       label: t('factory.insp.spent'),
-      text: t('factory.insp.spend', {
-        attempts: i.attempts,
-        turns: i.turns,
-        maxTurns: i.limits.maxTurns,
-        usd: trimDollars(i.costUsd),
-        max: trimDollars(i.limits.maxUsd),
-      }),
+      text: t('factory.insp.spend', { attempts: i.attempts }),
     },
     {
       label: t('factory.insp.came'),

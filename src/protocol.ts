@@ -1443,6 +1443,7 @@ export interface FactoryItem {
   writes: FactoryWrite[] | null // a line chat's batch of tracker writes: its checked rows written on go, never run; no kind, blockers or research at the gate
   attempts: number // defects, failed reviews and rejects sent back to the chat
   turns: number
+  stall: number // its turns in a row that changed no file (stallTurns stops it), 0 again on a file change or a resume
   costUsd: number
   workspace: WorkspaceId | null
   session: SessionId | null
