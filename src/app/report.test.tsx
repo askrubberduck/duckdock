@@ -4,8 +4,9 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 
 import type { UsageReport } from '../protocol.ts'
+import { planSummary } from './accounts.tsx'
 import type { Client } from './modals.tsx'
-import { days, periods, planSummary, Report, series } from './report.tsx'
+import { days, periods, Report, series } from './report.tsx'
 
 test('periods cover the range, empty ones included', () => {
   expect(periods(Date.parse('2026-10-26T00:00:00Z'), Date.parse('2026-11-03T00:00:00Z'), 'week', 'UTC')).toEqual([

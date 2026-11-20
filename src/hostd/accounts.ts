@@ -5,8 +5,8 @@ import { join, resolve as absolute } from 'node:path'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
-import { claudeAuthStatus, codexAuthFile, jwtClaims, type ClaudeAuthStatus } from '../external-schema.ts'
-import { type Account, type AgentKind } from '../protocol.ts'
+import { claudeAuthStatus, claudeConfig, codexAuthFile, jwtClaims, type ClaudeAuthStatus } from '../external-schema.ts'
+import { nextMonthly, type Account, type AccountPlan, type AgentKind } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { runFile, which } from './proc.ts'
 
@@ -17,6 +17,7 @@ export const keyId = (key: string) => 'key:' + sha(key).slice(0, 8)
 type Env = Record<string, string | undefined>
 interface Opts {
   claudeStatus?: (env: Env) => Promise<ClaudeAuthStatus | null>
+  claudeProfile?: typeof claudeProfile
   readFile?: (p: string) => string | null
   now?: () => number
 }
@@ -38,15 +39,34 @@ async function claudeStatus(env: Env): Promise<ClaudeAuthStatus | null> {
     return null
   }
 }
-// Stubbed in tests (src/test-setup.ts): no test runs the real claude for its login.
-export const accountProbe = { claudeStatus }
-
 const readText = (p: string) => {
   try {
     return readFileSync(p, 'utf8')
   } catch {
     return null
   }
+}
+// The login's profile Claude Code caches in its global config: the plan's display name ("Ultra" where auth status
+// says "max"), its tier and billing start. null: no file, or not of its shape.
+function claudeProfile(env: Env) {
+  const text = readText(join(env.CLAUDE_CONFIG_DIR ?? (env.HOME || homedir()), '.claude.json'))
+  try {
+    return text ? (parse(claudeConfig, JSON.parse(text), '.claude.json').oauthAccount ?? null) : null
+  } catch {
+    return null
+  }
+}
+// Stubbed in tests (src/test-setup.ts): no test runs the real claude for its login, nor reads its config.
+export const accountProbe = { claudeStatus, claudeProfile }
+
+const ms = (s: string | null | undefined) => {
+  const t = s ? Date.parse(s) : NaN
+  return Number.isNaN(t) ? undefined : t
+}
+// o without its empty fields; undefined when none is left.
+function some<T extends object>(o: T): T | undefined {
+  const e = Object.entries(o).filter(([, v]) => v !== undefined && v !== null && v !== '')
+  return e.length ? (Object.fromEntries(e) as T) : undefined
 }
 
 const apiKey = (agent: AgentKind, key: string, label: string): Account => ({
@@ -68,13 +88,22 @@ const RESOLVE: Record<
       const j = await (o.claudeStatus ?? accountProbe.claudeStatus)(env)
       if (!j?.loggedIn) return unknown
       if (j.authMethod === 'claude.ai' && j.email) {
-        return {
-          id: j.email,
-          agent,
-          kind: 'subscription',
-          ...(j.subscriptionType && { label: j.subscriptionType }),
-          email: j.email,
-        }
+        const p = (o.claudeProfile ?? accountProbe.claudeProfile)(env),
+          since = ms(p?.subscriptionCreatedAt)
+        const plan: AccountPlan =
+          some({
+            tier: p?.organizationRateLimitTier ?? undefined,
+            // a personal login's org is "<email>'s Organization": no news
+            org: [j.orgName ?? p?.organizationName].find((x) => x && !x.includes(j.email!)) ?? undefined,
+            role: p?.organizationRole ?? undefined,
+            billing: some({
+              type: p?.billingType ?? undefined,
+              since,
+              ...(since !== undefined && { next: nextMonthly(since, (o.now ?? Date.now)()), estimated: true }),
+            }),
+          }) ?? {}
+        const label = p?.planDisplayName || j.subscriptionType
+        return { id: j.email, agent, kind: 'subscription', ...(label && { label }), email: j.email, ...plan }
       }
       const who = j.email ?? j.orgName
       return who ? { id: 'console:' + who, agent, kind: 'other' } : unknown
@@ -94,20 +123,29 @@ const RESOLVE: Record<
       if (j?.OPENAI_API_KEY) return apiKey(agent, j.OPENAI_API_KEY, 'openai')
       const t = j?.tokens
       if (!t?.account_id) return unknown
-      let email
+      let c
       try {
-        email = parse(
+        c = parse(
           jwtClaims,
           JSON.parse(Buffer.from(String(t.id_token).split('.')[1] ?? '', 'base64url').toString()),
           'codex id_token',
-        ).email
+        )
       } catch {}
+      const email = c?.email,
+        g = c?.['https://api.openai.com/auth'],
+        label = g?.chatgpt_plan_type || j?.auth_mode
+      const billing = some({
+        since: ms(g?.chatgpt_subscription_active_start),
+        until: ms(g?.chatgpt_subscription_active_until),
+        checkedAt: ms(g?.chatgpt_subscription_last_checked),
+      })
       return {
         id: t.account_id,
         agent,
         kind: 'subscription',
         ...(email && { email }),
-        ...(j?.auth_mode && { label: j.auth_mode }),
+        ...(label && { label }),
+        ...(billing && { billing }),
       }
     },
   },

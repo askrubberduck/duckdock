@@ -459,15 +459,17 @@ export const listModels: ListModels = (o) =>
   })
 export const listCommands: ListCommands = (o) => idle(o, async (q) => claudeCommands(await q.supportedCommands()))
 
-const WINDOWS = {
-  five_hour: '5h',
-  seven_day: 'week',
-  seven_day_opus: 'week:Opus',
-  seven_day_sonnet: 'week:Sonnet',
-} as const
+// A plan window's label by its key: five_hour, seven_day, and any seven_day_<scope> ("seven_day_opus": "week:Opus");
+// the overage ones are extra usage, not a plan window.
+function windowOf(k: string | undefined): string | null {
+  if (k === 'five_hour') return '5h'
+  if (k === 'seven_day') return 'week'
+  const x = k?.match(/^seven_day_(?!overage)(.+)$/)?.[1]
+  return x ? `week:${x[0]!.toUpperCase()}${x.slice(1).replaceAll('_', ' ')}` : null
+}
 // utilization: rate_limit_event's is a 0..1 fraction (the usage answer's is a percentage, see claudeUsage).
 export function rateLimitWindow(r: SDKRateLimitInfo): UsageWindow | null {
-  const label = WINDOWS[r.rateLimitType as keyof typeof WINDOWS]
+  const label = windowOf(r.rateLimitType)
   if (!label) return null
   const u = r.utilization
   return {
@@ -486,10 +488,13 @@ export function claudeUsage(a: AccountInfo, u: SDKControlGetUsageResponse | null
   } as const
   const r = u?.rate_limits
   if (!r) return { account, windows: [], ...(account.kind === 'subscription' && { error: 'plan limits unavailable' }) }
-  const win = (label: string, w?: { utilization: number | null; resets_at: string | null } | null): UsageWindow[] =>
-    w ? [{ label, usedPercent: w.utilization, resetsAt: w.resets_at ? Date.parse(w.resets_at) : null }] : []
+  const win = (
+    label: string | null,
+    w?: { utilization: number | null; resets_at: string | null } | null,
+  ): UsageWindow[] =>
+    label && w ? [{ label, usedPercent: w.utilization, resetsAt: w.resets_at ? Date.parse(w.resets_at) : null }] : []
   const windows = [
-    ...Object.entries(WINDOWS).flatMap(([k, label]) => win(label, r[k as keyof typeof WINDOWS])),
+    ...Object.entries(r).flatMap(([k, w]) => (w && !Array.isArray(w) && 'resets_at' in w ? win(windowOf(k), w) : [])),
     ...(r.model_scoped ?? []).flatMap((m) => win(`week:${m.display_name}`, m)),
   ].filter((w, i, all) => all.findIndex((x) => x.label === w.label) === i)
   const x = r.extra_usage

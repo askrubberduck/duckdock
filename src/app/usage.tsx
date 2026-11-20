@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 
 import { AGENT_TRAITS } from '../agents.ts'
+import { billingText, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
 import { usd } from '../client/look.ts'
 import { creditsText, resetText, usageNote, windowLabel } from '../client/models.ts'
 import { ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../client/store.ts'
@@ -350,8 +351,9 @@ export function Usage({
   )
 }
 
-// One host's agent in the usage report's plan limits (report.tsx), fetched on mount; onUsage: its reading, for the summary.
-export function PlanCard({
+// One host's agent reading for the accounts page (accounts.tsx), fetched on mount; renders nothing.
+// onUsage: its reading and its refresh.
+export function UsageReader({
   client,
   host,
   agent,
@@ -362,27 +364,63 @@ export function PlanCard({
   host: string
   agent: AgentKind
   connected: boolean
-  onUsage: (u: AgentUsage | null) => void
+  onUsage: (u: AgentUsage | null, get: (refresh?: boolean) => void) => void
 }) {
-  const [u] = useUsage(client, host, agent, connected)
-  useEffect(() => onUsage(u), [u])
-  if (noUsage(agent, u)) return null
+  const [u, get] = useUsage(client, host, agent, connected)
+  useEffect(() => onUsage(u, get), [u])
+  return null
+}
+
+// One account on the accounts page: who, its plan and billing, the hosts logged in to it, its limits.
+// onCharge: the human's next charge date ("" drops it); offered for a subscription the page knows by id.
+export function AccountCard({
+  e,
+  refresh,
+  onCharge,
+}: {
+  e: AccountEntry
+  refresh?: () => void
+  onCharge?: (date: string) => void
+}) {
+  const u = e.u,
+    a = u?.account
+  const facts = [a?.tier && tierText(a.tier), a?.org, a?.role].filter(Boolean) // the plan: UsageBody's line
+  const bill = a?.billing && billingText(a.billing)
   return (
     <div className="plan-card">
       <div className="usage-pop-head">
-        <b>{agent}</b>
-        <span className="dim">
-          {host}
-          {u?.account?.email ? ` · ${u.account.email}` : ''}
-        </span>
+        <b>{e.agent}</b>
+        <span className="dim">{a?.name ?? a?.email ?? ''}</span>
         <span className="grow" />
         {u && <Updated u={u} />}
+        {refresh && (
+          <IconButton
+            icon="refresh"
+            label={t('common.refresh')}
+            onClick={refresh}
+          />
+        )}
       </div>
-      <UsageBody
-        u={u}
-        a={agent}
-        off={connected ? undefined : t('usage.offline', { host })}
-      />
+      {facts.length > 0 && <div className="dim small">{facts.join(' · ')}</div>}
+      {bill && <div className="dim small">{bill}</div>}
+      {a?.billing?.estimated && <div className="warn small">{t('accounts.estimate')}</div>}
+      {onCharge && a?.kind === 'subscription' && a.id && (
+        <label className="dim small">
+          {t('accounts.charge')}{' '}
+          <input
+            type="date"
+            defaultValue={a.billing?.next && !a.billing.estimated ? ymd(a.billing.next) : ''}
+            onBlur={(x) => onCharge(x.currentTarget.value)}
+          />
+        </label>
+      )}
+      <div className="dim small">{t('accounts.hosts', { hosts: e.hosts.join(', ') })}</div>
+      {u && (
+        <UsageBody
+          u={u}
+          a={e.agent}
+        />
+      )}
     </div>
   )
 }

@@ -308,7 +308,13 @@ export const commandItems = (
       id: 'report',
       label: t('cmd.report'),
       run: () => setOverlay({ k: 'report' }),
-      keywords: 'usage cost tokens spend accounts',
+      keywords: 'usage cost tokens spend',
+    },
+    {
+      id: 'accounts',
+      label: t('cmd.accounts'),
+      run: () => setOverlay({ k: 'accounts' }),
+      keywords: 'accounts plans limits billing subscription аккаунты планы лимиты оплата',
     },
     {
       id: 'handoff',

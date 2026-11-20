@@ -9,6 +9,29 @@ import type { Cur, Item, Run, SetPop } from './pop.ts'
 
 type Usage = Record<string, AgentUsage> // by "host/agent" (uKey)
 
+const lvl = (l: string) => (l === 'err' ? C.err : l === 'warn' ? C.warn : C.text)
+export const line = (left: string, fg: string = C.text, indent = ''): Item => ({
+  left: indent + left,
+  right: '',
+  fg,
+  keep: true,
+})
+// A reading's plan windows as bars, its credits, else why there are none.
+export function limitRows(u: AgentUsage, now: number, indent = ''): Item[] {
+  const w = Math.max(...u.windows.map((y) => windowLabel(y.label).length))
+  return [
+    ...u.windows.map((x) =>
+      line(
+        `${windowLabel(x.label).padEnd(w)} ${bar(x.usedPercent ?? 0, 10)} ${x.usedPercent === null ? '?' : `${x.usedPercent}%`}  ${x.resetsAt ? resetText(x.resetsAt, now) : ''}`,
+        lvl(windowLevel(x)),
+        indent,
+      ),
+    ),
+    ...(u.credits ? [line(`${t('usage.credits')}  ${creditsText(u.credits)}`, C.text, indent)] : []),
+    ...(!u.windows.length && !u.credits ? [line(usageNote(u), C.dim, indent)] : []),
+  ]
+}
+
 // The usage popup's rows: the chat's context and its agent's plan limits, then compact and refresh.
 export function usageItems(
   { cur, usage, uKey, now }: { cur: Cur | undefined; usage: Usage; uKey: string | undefined; now: number },
@@ -23,8 +46,7 @@ export function usageItems(
   const u = usage[uKey!],
     c = cur.session.context,
     pct = c ? ctxPct(c) : 0
-  const lvl = (l: string) => (l === 'err' ? C.err : l === 'warn' ? C.warn : C.text)
-  const L = (left: string, fg: string = C.text): Item => ({ left, right: '', fg, keep: true })
+  const L = (left: string, fg: string = C.text) => line(left, fg)
   const host = cur.host.name,
     sid = cur.session.id,
     k = uKey!,
@@ -45,14 +67,7 @@ export function usageItems(
       : u.account?.kind === 'apiKey'
         ? [L(t('usage.perToken'), C.dim)]
         : [
-            ...u.windows.map((x, _, ws) =>
-              L(
-                `${windowLabel(x.label).padEnd(Math.max(...ws.map((y) => windowLabel(y.label).length)))} ${bar(x.usedPercent ?? 0, 10)} ${x.usedPercent === null ? '?' : `${x.usedPercent}%`}  ${x.resetsAt ? resetText(x.resetsAt, now) : ''}`,
-                lvl(windowLevel(x)),
-              ),
-            ),
-            ...(u.credits ? [L(`${t('usage.credits')}  ${creditsText(u.credits)}`)] : []),
-            ...(!u.windows.length && !u.credits ? [L(usageNote(u), C.dim)] : []),
+            ...limitRows(u, now),
             L(
               t('usage.updated', {
                 time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }),

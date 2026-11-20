@@ -124,6 +124,7 @@ export const KEYS: Binding[] = [
   { id: 'discard', ctx: ['chats'], keys: [], label: 'msg.discard', desc: 'tui.d.discard' },
   { id: 'factory', ctx: G, keys: [], label: 'factory.title', desc: 'factory.cmd' },
   { id: 'labs', ctx: G, keys: [], label: 'labs.title', desc: 'labs.cmd' },
+  { id: 'accounts', ctx: G, keys: [], label: 'tui.k.accounts', desc: 'tui.d.accounts' },
   { id: 'devices', ctx: G, keys: [], label: 'settings.page.devices', desc: 'devices.cmd' }, // serve --remote's paired devices
   { id: 'archive', ctx: G, keys: [], label: 'settings.page.archive', desc: 'tui.d.archive' }, // the hosts' archive on this machine
   { id: 'fold', ctx: ['changes'], keys: ['return', 'space'], label: 'tui.k.fold', footer: true },
@@ -198,6 +199,7 @@ export const SLASH: Record<string, string> = {
   factory: 'factory',
   board: 'board',
   labs: 'labs',
+  accounts: 'accounts',
   devices: 'devices',
   archive: 'archive',
   views: 'views',

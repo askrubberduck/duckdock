@@ -1942,6 +1942,10 @@ test('claude usage: plan windows with reset times, per-model weeks deduped, acco
     { label: 'week:Fable', usedPercent: 15, resetsAt: Date.parse('2026-10-15T21:59:59.942515+00:00') },
   ])
   expect(u.credits).toBeUndefined() // extra usage off
+  const apps = { ...usage.rate_limits, seven_day_oauth_apps: { utilization: 3, resets_at: null } }
+  expect(claudeUsage(accountInfo, { ...usage, rate_limits: apps }).windows.map((w) => w.label)).toContain(
+    'week:Oauth apps',
+  )
   const low = { ...usage.rate_limits, five_hour: { ...usage.rate_limits.five_hour, utilization: 1 } }
   expect(claudeUsage(accountInfo, { ...usage, rate_limits: low }).windows[0]?.usedPercent).toBe(1) // the answer's 1 is 1%
   // minor units: $1000 limit arrives as 100000 cents

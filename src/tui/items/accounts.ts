@@ -1,0 +1,78 @@
+import { accountsOf, billingText, setCharge, tierText, ymd } from '../../client/accounts.ts'
+import type { Client, HostState } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
+import { AGENTS, type AgentUsage } from '../../protocol.ts'
+import { C } from '../views.tsx'
+import type { Item, Run, SetPop } from './pop.ts'
+import { limitRows, line } from './usage.ts'
+
+type Usage = Record<string, AgentUsage> // by "host/agent"
+
+// The accounts popup: each account once over every connected host, its plan, billing, hosts and limits; then refresh.
+export function accountsItems(
+  { usage, hosts, now }: { usage: Usage; hosts: HostState[]; now: number },
+  {
+    call,
+    run,
+    setUsage,
+    setPop,
+  }: { call: Client['call']; run: Run; setUsage: (f: (m: Usage) => Usage) => void; setPop: SetPop },
+): Item[] {
+  const reread = (host: string, agent: (typeof AGENTS)[number]) =>
+    call(host, 'agent.usage', { agent, refresh: true }).then(
+      (u) => setUsage((m) => ({ ...m, [`${host}/${agent}`]: u })),
+      () => {},
+    )
+  const on = hosts.filter((h) => h.connected)
+  const rs = on.flatMap((h) => AGENTS.map((agent) => ({ host: h.name, agent, u: usage[`${h.name}/${agent}`] ?? null })))
+  const shown = rs.filter((r) => r.u && (r.u.account?.id || r.u.windows.length || r.u.credits))
+  const off = hosts.filter((h) => !h.connected).map((h) => h.name)
+  const rows = accountsOf(shown).flatMap(({ key, agent, u, hosts: hs }) => {
+    const a = u!.account
+    const who = a?.name ?? a?.email ?? agent
+    // The human's next charge date, on every connected host; "" drops it (the estimate again).
+    const charge: Item[] =
+      a?.kind === 'subscription' && a.id
+        ? [
+            {
+              left: `  ${t('accounts.chargeSet')}`,
+              right: '',
+              run: () =>
+                setPop({
+                  k: 'rename',
+                  text: t('accounts.chargeAsk', { who }),
+                  q: a.billing?.next && !a.billing.estimated ? ymd(a.billing.next) : '',
+                  save: (v) =>
+                    /^(\d{4}-\d{2}-\d{2})?$/.test(v.trim())
+                      ? setCharge({ hosts: () => hosts, call }, key, v.trim()).then(() =>
+                          Promise.all(hs.map((h) => reread(h, agent))),
+                        )
+                      : Promise.reject(new Error(t('accounts.chargeAsk', { who }))),
+                }),
+            },
+          ]
+        : []
+    const bill = a?.billing && billingText(a.billing)
+    const facts = [a?.tier && tierText(a.tier), a?.org, a?.role].filter(Boolean).join(' · ')
+    return [
+      line([agent, a?.name ?? a?.email, a?.plan].filter(Boolean).join(' · ')),
+      ...(facts ? [line(facts, C.dim, '  ')] : []),
+      ...(bill ? [line(bill, C.dim, '  ')] : []),
+      ...(a?.billing?.estimated ? [line(t('accounts.estimate'), C.warn, '  ')] : []),
+      line(t('accounts.hosts', { hosts: hs.join(', ') }), C.dim, '  '),
+      ...(a?.kind === 'apiKey' ? [line(t('usage.perToken'), C.dim, '  ')] : limitRows(u!, now, '  ')),
+      ...charge,
+    ]
+  })
+  const loading = rs.some((r) => !r.u)
+  return [
+    ...(rows.length ? rows : [line(t(loading ? 'common.loading' : 'accounts.empty'), C.dim)]),
+    ...(off.length ? [line(t('accounts.offline', { hosts: off.join(', ') }), C.dim)] : []),
+    {
+      left: t('tui.refreshRow'),
+      right: '',
+      keep: true,
+      run: () => run(Promise.all(rs.map(({ host, agent }) => reread(host, agent)))),
+    },
+  ]
+}

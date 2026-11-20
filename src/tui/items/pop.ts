@@ -51,6 +51,7 @@ export type Pop = { up?: Pop } & (
         | 'checks'
         | 'host'
         | 'usage'
+        | 'accounts'
         | 'todos'
         | 'trust'
         | 'turns'

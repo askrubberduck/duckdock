@@ -3812,19 +3812,6 @@ button.att-file {
   font-size: var(--text-xl);
   line-height: var(--lh-xl);
 } /* cost leads */
-.report-plans {
-  flex-shrink: 0;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  padding: var(--sp-2) var(--sp-3);
-}
-.report-plans summary {
-  cursor: pointer;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-2);
-  align-items: baseline;
-}
 .report-plan-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
@@ -3862,6 +3849,9 @@ button.att-file {
   flex-direction: column;
   gap: var(--sp-1);
   min-width: 0;
+}
+.plan-card .warn {
+  color: var(--warn);
 }
 .plan-card .meter-row {
   grid-template-columns: 90px minmax(60px, 1fr) 40px 120px;

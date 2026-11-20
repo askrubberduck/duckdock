@@ -3,9 +3,8 @@
 // account and model; filters, a stacked bar chart and a sortable table. Account names are saved in host settings.
 import { useEffect, useState } from 'react'
 
-import { AGENT_TRAITS, isAgent } from '../agents.ts'
+import { ymd } from '../client/accounts.ts'
 import { usd } from '../client/look.ts'
-import { windowLabel } from '../client/models.ts'
 import { msg } from '../client/store.ts'
 import {
   accountKey,
@@ -22,12 +21,11 @@ import {
 } from '../client/usage.ts'
 import { periodOf } from '../hostd/usage.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, AgentUsage, UsageState } from '../protocol.ts'
+import type { UsageState } from '../protocol.ts'
 import type { Client } from './modals.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Popover, Seg } from './ui/menu.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
-import { PlanCard } from './usage.tsx'
 
 type Metric = 'cost' | 'tokens' | 'messages'
 
@@ -71,24 +69,12 @@ function ranked(rows: HostRow[], by: By, metric: Metric) {
   return [...rank].sort((a, b) => b[1] - a[1]).map(([k]) => k)
 }
 
-// The plan limits' collapsed line: each window's fullest reading over every host and agent ("5-hour 78% · Week 92%").
-export function planSummary(us: (AgentUsage | null)[]) {
-  const top = new Map<string, number>()
-  for (const w of us.flatMap((u) => u?.windows ?? []))
-    if (w.usedPercent !== null) top.set(w.label, Math.max(top.get(w.label) ?? 0, w.usedPercent))
-  return [...top].map(([l, p]) => `${windowLabel(l)} ${p}%`).join(' · ')
-}
-
 // Local midnight n calendar days from ts's day (a DST day is 23 or 25 h).
 export const days = (ts: number, n: number) => {
   const d = new Date(ts)
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime()
 }
 const midnight = (s: string) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8)).getTime() // local
-const ymd = (ts: number) => {
-  const d = new Date(ts)
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
 const SERIES = 8 // the dataviz palette's categorical slots; the rest fold into "other"
 
 type Col = 'key' | 'sessions' | 'messages' | 'in' | 'out' | 'cache' | 'cost'
@@ -108,7 +94,7 @@ function cell(rs: HostRow[], c: Exclude<Col, 'key'>): number {
             : x.costUsd
 }
 
-export function Report({ client, close }: { client: Client; close: () => void }) {
+export function Report({ client, close, accounts }: { client: Client; close: () => void; accounts?: () => void }) {
   const today = midnight(ymd(Date.now()))
   const [range, setRange] = useState<'7' | '30' | '90' | 'custom'>('30')
   const [custom, setCustom] = useState({ from: ymd(days(today, -29)), to: ymd(today) })
@@ -127,7 +113,6 @@ export function Report({ client, close }: { client: Client; close: () => void })
   const [iso, setIso] = useState<string | null>(null) // the legend key isolated in the chart; "": other
   const [sel, setSel] = useState<string | null>(null) // a table row's key
   const [tip, setTip] = useState<{ i: number; at: DOMRect } | null>(null)
-  const [plans, setPlans] = useState<Record<string, AgentUsage | null>>({})
 
   const from = range === 'custom' ? midnight(custom.from) : days(today, 1 - +range)
   const to = days(range === 'custom' ? midnight(custom.to) : today, 1) // the last day included
@@ -219,12 +204,10 @@ export function Report({ client, close }: { client: Client; close: () => void })
   const rename = async (rs: HostRow[], name: string) => {
     setNaming(null)
     // Every connected host keeps its own names, so the account is named on each, rows in range or not (the key
-    // is harmless where it never shows); an empty name drops it. Outdated hostds know no account names.
+    // is harmless where it never shows); an empty name drops it, the account's charge day stays. Outdated hostds know
+    // no account names.
     const accounts = Object.fromEntries(
-      [...new Set(rs.map((r) => accountKey(r.agent, r.account)))].map((k) => [
-        k,
-        name.trim() ? { name: name.trim() } : null,
-      ]),
+      [...new Set(rs.map((r) => accountKey(r.agent, r.account)))].map((k) => [k, { name: name.trim() || null }]),
     )
     const hosts = client.hosts().filter((h) => h.connected && !m?.outdated.includes(h.name))
     const res = await Promise.allSettled(
@@ -247,11 +230,6 @@ export function Report({ client, close }: { client: Client; close: () => void })
     state: f.state && t(`report.state.${f.state as UsageState}`),
   }
   const chips = (Object.keys(chip) as (keyof typeof f)[]).filter((k) => f[k])
-  // Current plan limits of every host, for each agent the range used (filters aside).
-  const planAgents = uniq((m?.accounts ?? []).map((a) => a.agent)).filter(
-    (a): a is AgentKind => isAgent(a) && AGENT_TRAITS[a].usage !== null,
-  )
-
   return (
     <section
       className={`work report${stale ? ' stale' : ''}`}
@@ -266,6 +244,15 @@ export function Report({ client, close }: { client: Client; close: () => void })
           <b>{t('report.title')}</b> <span className="dim">{t('work.allHosts')}</span>
         </span>
         <span className="grow" />
+        {accounts && (
+          <button
+            type="button"
+            className="ghost sm"
+            onClick={accounts}
+          >
+            {t('accounts.title')}
+          </button>
+        )}
         <IconButton
           icon="x"
           label={`${t('settings.close')} (esc)`}
@@ -464,29 +451,6 @@ export function Report({ client, close }: { client: Client; close: () => void })
                 </span>
               </div>
             </div>
-
-            {planAgents.length > 0 && (
-              <details className="report-plans">
-                <summary>
-                  <b>{t('ctx.limits')}</b> <span>{planSummary(Object.values(plans))}</span>{' '}
-                  <span className="dim small">{t('report.plansHint')}</span>
-                </summary>
-                <div className="report-plan-grid">
-                  {client.hosts().flatMap((h) =>
-                    planAgents.map((a) => (
-                      <PlanCard
-                        key={`${h.name}/${a}`}
-                        client={client}
-                        host={h.name}
-                        agent={a}
-                        connected={h.connected}
-                        onUsage={(u) => setPlans((p) => ({ ...p, [`${h.name}/${a}`]: u }))}
-                      />
-                    )),
-                  )}
-                </div>
-              </details>
-            )}
 
             {!rows.length ? (
               <Empty>

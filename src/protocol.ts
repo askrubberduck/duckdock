@@ -580,14 +580,40 @@ export interface TurnUsage {
 } // costUsd: the agent's own (opencode)
 // A usage row's maker: an agent, or TypeSafe (the factory's decide and watch calls, never a chat).
 export type UsageAgent = AgentKind | 'typesafe'
-export interface Account {
+export interface Account extends AccountPlan {
   id: string
   agent: UsageAgent
   kind: 'subscription' | 'apiKey' | 'other'
   label?: string
   email?: string
   name?: string
-} // label: the plan or key provider; name: the user's, from HostSettings.accounts
+} // label: the plan or key provider; name: the human's, from HostSettings.accounts
+// A subscription's facts as the agent's login caches them. tier: the rate-limit tier ("default_claude_max_20x");
+// billing: epoch ms; next: the next charge, estimated when only the start is known (a monthly anniversary).
+export interface AccountPlan {
+  tier?: string
+  org?: string
+  role?: string
+  billing?: { type?: string; since?: number; until?: number; checkedAt?: number; next?: number; estimated?: boolean }
+}
+// since itself or its first monthly anniversary after now; a day past the month's end falls on its last day.
+export function nextMonthly(since: number, now: number): number {
+  const s = new Date(since)
+  for (let k = 0; ; k++) {
+    const y = s.getUTCFullYear(),
+      m = s.getUTCMonth() + k
+    const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
+    const t = Date.UTC(y, m, Math.min(s.getUTCDate(), last), s.getUTCHours(), s.getUTCMinutes(), s.getUTCSeconds())
+    if (t > now) return t
+  }
+}
+// An account's billing with the human's charge day (HostSettings.accounts): it beats an estimate, never a date the
+// login tells. hostd's agent.usage and the mock's. The day at noon UTC: the same date wherever it is shown.
+export function withCharge(b: AccountPlan['billing'], charge: string | undefined, now: number): AccountPlan['billing'] {
+  return charge && (!b?.next || b.estimated)
+    ? { ...b, next: nextMonthly(Date.parse(`${charge}T12:00:00Z`), now), estimated: false }
+    : b
+}
 // A live usage row's account while its adapter's is still resolving; hostd's settleAccount sets it.
 export const PENDING_ACCOUNT = 'pending'
 export type UsageState = 'live' | 'archived' | 'removed' | 'external'
@@ -2039,7 +2065,8 @@ export interface UsageWindow {
 }
 // What an agent's account reports about plan limits and balance (agent.usage). No model call makes it.
 export interface AgentUsage {
-  account?: { plan?: string; email?: string; kind: 'subscription' | 'apiKey' | 'other' }
+  // id: the account's (Account.id), so a client tells one account seen from two hosts; plan: its name ("Ultra").
+  account?: { id?: string; plan?: string; email?: string; name?: string; kind: Account['kind'] } & AccountPlan
   windows: UsageWindow[]
   credits?: {
     balance?: string
