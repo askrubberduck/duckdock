@@ -7,7 +7,8 @@ use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::{webview::PageLoadEvent, Manager, RunEvent};
-use tauri_plugin_notification::NotificationExt;
+
+mod notes;
 
 const STARTUP: Duration = Duration::from_secs(15);
 // serve dying again within UP of its start is a crash loop: restarts wait 1, 2, 4, 8, 16 s, and after RETRIES of
@@ -24,12 +25,11 @@ fn endpoint(state: tauri::State<Endpoint>) -> Result<String, String> {
     state.0.lock().unwrap().clone()
 }
 
-// UI: invoke("notify", { title, body, id? }) — approval_request / turn_end while unfocused. A click on one with an id
-// opens its chat (on_action in setup).
+// UI: invoke("notify", { title, body, key? }) — approval_request / turn_end while unfocused. A click on one with a key
+// opens its chat (notes.rs), also after the app restarted.
 #[tauri::command]
-fn notify(app: tauri::AppHandle, title: String, body: String, id: Option<i32>) -> Result<(), String> {
-    let n = app.notification().builder().title(title).body(body);
-    match id { Some(id) => n.id(id), None => n }.show().map_err(|e| e.to_string())
+fn notify(title: String, body: String, key: Option<String>) {
+    notes::show(&title, &body, key.as_deref().unwrap_or(""));
 }
 
 // UI: invoke("badge", { n }) — the Dock icon's count of chats waiting for the user; 0 clears it.
@@ -92,7 +92,6 @@ fn stop(child: &mut Child) {
 
 fn main() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             // The default menu with Check for Updates… after About: the page runs its check (window.ddMenu, main.tsx).
             let menu = Menu::default(app.handle())?;
@@ -100,14 +99,7 @@ fn main() {
                 m.insert(&MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?, 1)?;
             }
             app.set_menu(menu)?;
-            // A click on a notification: the window to the front, then the page opens its chat (window.ddNotify, main.tsx).
-            let h = app.handle().clone();
-            app.notification().on_action(move |p| {
-                if p.action_id() != "tap" { return; }
-                let Some(w) = h.get_webview_window("main") else { return };
-                let _ = (w.show(), w.unminimize(), w.set_focus());
-                if let Some(id) = p.notification().map(|n| n.id()) { let _ = w.eval(format!("window.ddNotify?.({id})")); }
-            })?;
+            notes::init(app.handle().clone());
             let (child, ep) = start();
             if let Err(e) = &ep { eprintln!("{e}"); }
             app.manage(Endpoint(Mutex::new(ep)));
@@ -149,6 +141,7 @@ fn main() {
         .on_page_load(|webview, payload| {
             // a failed start shows its reason instead of a UI waiting forever
             if payload.event() != PageLoadEvent::Finished { return; }
+            notes::loaded(webview);
             // with the unsent draft (src/app/drafts.ts KEY) below it, to copy
             if let Some(Err(e)) = webview.try_state::<Endpoint>().map(|s| s.0.lock().unwrap().clone()) {
                 let js = format!("document.body.innerHTML='<pre style=\"padding:2em;white-space:pre-wrap\"></pre><pre style=\"padding:0 2em;white-space:pre-wrap;opacity:.7\"></pre>';document.body.firstChild.textContent={};var d='';try{{d=JSON.parse(localStorage.getItem('duckdock.draft')).text||''}}catch(x){{}}if(d)document.body.lastChild.textContent='Unsent draft:\\n'+d;", serde_json::to_string(&e).unwrap());
