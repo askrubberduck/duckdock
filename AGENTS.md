@@ -270,12 +270,25 @@ Answer in the human's language (usually Russian).
 - A subject is an Angular conventional commit, as in the org's other repos: `type(scope): summary`.
   Write it lowercase and in the imperative, with no trailing period, in at most 72 characters.
 - Types: `feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`.
+  - `feat`: a capability the human did not have: a command, a page, a setting, a tool, an agent.
+  - `fix`: behaviour that differs from the intended one.
+  - Polish of an existing capability (layout, look, a moved control) is a `fix`; copy alone is
+    `chore(i18n)`. Pick the type by what the human gains, not by the diff's size.
 - The scope is the zone: `app`, `tui`, `hostd`, `factory`, `chat`, `board`, `client`, `serve`,
   `protocol`, `i18n`, `deps`. Two zones are `feat(app,tui)`. A change across the repo has no scope.
 - A ticket goes before the PR number: `fix(app): keep a late result visible (DD-180) (#465)`.
   The squash merge adds `(#n)`.
-- A behaviour change takes `!` after the scope (`feat(factory)!: …`). Its body says
-  `Behaviour change: <what>`, with the human's decision.
+- `!` after the scope (`feat(factory)!: …`) marks a minor release. It takes one of three cases, and
+  the body names it:
+  - the human must act after the update: a settings format changed, a feature or a command is gone,
+    data or state is lost. The body says `Breaking: <what to do>`; the release notes carry it in
+    `## What to do`;
+  - a new area the human did not have: a page, a mode, a workflow, an integration. A new button or
+    option is not one;
+  - a full rework of an important area (the factory line, the board, the chat layout). A polish of
+    it is not one.
+- A behaviour change outside these cases takes no `!`. Its body says `Behaviour change: <what>`,
+  with the human's decision.
 - The release commit is `chore(release): X.Y.Z`; `scripts/release.sh` writes it.
 - The PR title is the subject. The squash makes the PR body the commit body. The body carries what
   the diff cannot show: the intent, the constraints, what stays as is and why. Then come
@@ -308,9 +321,9 @@ arguments it is the `[factory.release]` recipe (`.duckdock/settings.toml`): run 
 detached worktree at `origin/main`, it bumps the newest tag, takes the notes from the commit
 subjects since it and installs the packages itself. Its title is the newest subject without its type.
 
-The version follows the commit types since the previous tag. Before 1.0, a `feat` or a `!` bumps
-the minor (`0.2.119` to `0.3.0`); any other type bumps the patch. A major is the human's decision,
-given by hand.
+The version follows the commit subjects since the previous tag. Before 1.0, a `!` bumps the minor
+(`0.4.3` to `0.5.0`); any other subject, a `feat` too, bumps the patch. A major is the human's
+decision, given by hand.
 
 The notes file's first line is the title phrase: `vX.Y.Z — <image>`. The image is one lowercase
 phrase of at most 8 words, one idea: the release's main change as the human sees it, as in the

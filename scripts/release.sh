@@ -19,9 +19,9 @@ if [ $# -eq 0 ]; then
   notes=$(mktemp)
   subjects=$(git log --format=%s "$last..HEAD" | grep -Ev '^(release|chore\(release\)): ' || true)
   [ -n "$subjects" ] || { echo "nothing since $last" >&2; exit 2; }
-  # Before 1.0 a feat or a breaking "!" bumps the minor, anything else the patch; a major is the human's, by hand.
+  # Before 1.0 a "!" bumps the minor, anything else (a feat too) the patch; a major is the human's, by hand.
   bump='{ print $1 "." $2 "." $3 + 1 }'
-  echo "$subjects" | grep -Eq '^(feat(\([^)]*\))?!?|[a-z]+(\([^)]*\))?!): ' && bump='{ print $1 "." $2 + 1 ".0" }'
+  echo "$subjects" | grep -Eq '^[a-z]+(\([^)]*\))?!: ' && bump='{ print $1 "." $2 + 1 ".0" }'
   ver=$(echo "${last#v}" | awk -F. "$bump")
   { echo "$subjects" | head -n 1 | sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/ \(#[0-9]+\)$//'; echo; echo "$subjects" | sed 's/^/- /'; } >"$notes"
 else
