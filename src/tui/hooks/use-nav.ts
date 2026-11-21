@@ -89,6 +89,8 @@ export function useNav() {
   const at = place(wsCur)
   const chats = chatKeys(wsCur)
   const cur = sel && chats.includes(sel.key) ? sel : undefined
+  // Outside git there are no changes: a changes tab left from a git project shows the chats.
+  const tab: Tab = !at?.p.git && mainTab === 'changes' ? 'chats' : mainTab
   // What ← → and M-1…9 step through: the row's chats; in the chats layout the project's, in panel order.
   const steps = at?.p.layout === 'chats' ? chatsIn(at.h, at.p).map((r) => r.key) : chats
   // The workspaces panel shows the workspace's tab (a chat, or its details on w when it has none), a project row its
@@ -100,8 +102,8 @@ export function useNav() {
         ? side
         : focus !== 'ws'
           ? focus
-          : at?.w && mainTab !== 'chats'
-            ? mainTab
+          : at?.w && tab !== 'chats'
+            ? tab
             : at?.w && chats.length
               ? 'chats'
               : 'ws'
@@ -109,6 +111,7 @@ export function useNav() {
   const lastChat = useRef(new Map<string, Key>())
 
   function focusOn(f: Focus) {
+    if (f === 'changes' && !at?.p.git) return
     mode.current.escAt = 0
     setFocus(f)
     if (f !== 'main' && f !== 'composer') setSide(f)
@@ -153,12 +156,12 @@ export function useNav() {
     tabTo(steps[i < 0 ? (d > 0 ? 0 : n - 1) : (i + d + n) % n])
   }
   // Tab: between the two zones, the workspaces list and the main view's tab (a chat's composer, the changes' or
-  // scripts' list). No chat open: the changes.
+  // scripts' list). No chat open: the changes, outside git the scripts.
   const cycle = () => {
     const f = focusRef.current
     if (f !== 'ws' && !(f === 'main' && side === 'ws')) return focusOn('ws')
     const to: Focus | undefined =
-      at?.w && mainTab !== 'chats' ? mainTab : cur ? 'composer' : at?.w ? 'changes' : undefined
+      at?.w && tab !== 'chats' ? tab : cur ? 'composer' : at?.w ? (at.p.git ? 'changes' : 'scripts') : undefined
     return to ? focusOn(to) : false
   }
   const ctx = ctxOf(focus),

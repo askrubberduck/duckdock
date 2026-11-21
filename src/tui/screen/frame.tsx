@@ -89,15 +89,19 @@ export function frameView(m: FrameViewModel) {
   } = m
   const w = at?.w
   const filterNote = filter ? ` · /${filter.q}` : ''
-  // The tabs after the chats': changes with its file count, scripts with ✕ when one failed (setup too), ● while one runs.
+  // The tabs after the chats': changes with its file count (git only), scripts with ✕ when one failed (setup too), ● while one runs.
   const failed = w?.setup?.state === 'failed' || !!list?.some((s) => s.code != null && s.code !== 0)
   const extra = [
-    {
-      on: view === 'changes',
-      label: t('tui.p.changes'),
-      note: files?.length ? String(files.length) : undefined,
-      click: () => popRef.current || ACT.changesTab!(),
-    },
+    ...(at?.p.git
+      ? [
+          {
+            on: view === 'changes',
+            label: t('tui.p.changes'),
+            note: files?.length ? String(files.length) : undefined,
+            click: () => popRef.current || ACT.changesTab!(),
+          },
+        ]
+      : []),
     {
       on: view === 'scripts',
       label: t('tui.p.scripts'),
