@@ -23,6 +23,7 @@ import {
   type AdapterFactory,
   type AdapterStart,
   type DockSettings,
+  type HostStatus,
   type Project,
   type Session,
   type SessionEvent,
@@ -102,6 +103,23 @@ test('secret RPCs are write-only', async () => {
   expect(await h.call('secret.list')).toEqual([])
 })
 
+test('an agent turned off on the host: host.status says so, session.create is refused, an open chat goes on', async () => {
+  const h = await hostd()
+  const project = await h.call<Project>('project.add', { path: await repo() })
+  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+  const open = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+  await h.call('settings.setHost', { patch: { agents: { claude: { off: true } } } })
+  expect((await h.call<HostStatus>('host.status')).agents.claude.off).toBe(true)
+  const e = await h.call('session.create', { workspace: ws.id, agent: 'claude' }).catch((x) => x)
+  expect(isKind(e, 'refused')).toBe(true)
+  expect(e.message).toBe('claude is turned off on this host')
+  await h.call('session.send', { session: open.id, text: 'still here' })
+  await h.call('settings.setHost', { patch: { agents: { claude: { off: null } } } })
+  expect((await h.call<HostStatus>('host.status')).agents.claude.off).toBeUndefined()
+  expect(await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })).toMatchObject({
+    agent: 'claude',
+  })
+})
 test('adapter gets 5-layer env with secrets resolved, agent settings, prompt; missing secret errors name it', async () => {
   const src = await repo()
   mkdirSync(join(src, '.duckdock'))

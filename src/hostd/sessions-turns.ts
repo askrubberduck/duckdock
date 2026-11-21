@@ -11,6 +11,7 @@ import {
   cleanName,
   handOffOk,
   HostError,
+  agentOffText,
   implementPlan,
   planOf,
   settled,
@@ -1146,6 +1147,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         itemReviewOf?: SessionId
       },
     ) {
+      if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
       const w = mods().liveWs(p.workspace)
       const src = p.from && planWaits(p.from) // checked before the chat is made
       const { plan, ...opts } = checkSessionOpts(p)

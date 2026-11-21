@@ -118,14 +118,17 @@ export function syncLoadout(
 export const outside = (r: { left: number; right: number; top: number; bottom: number }, x: number, y: number) =>
   x < r.left || x >= r.right || y < r.top || y >= r.bottom
 
-// Why a slot cannot run on this host, or null. Unknown (nothing loaded yet) counts as available.
+// Why a slot cannot run on this host, or null. Unknown (nothing loaded yet) counts as available. keep: a running chat's
+// own agent, which goes on when turned off (only its new chats are refused).
 export function unavailable(
   s: Slot,
   host: string,
   st: HostStatus | null | undefined,
   list: Listing | null | undefined,
+  keep?: AgentKind,
 ): string | null {
   if (st && !st.tools[s.agent]) return t('loadout.notInstalled', { agent: s.agent, host })
+  if (st?.agents[s.agent].off && s.agent !== keep) return t('loadout.off', { agent: s.agent, host })
   if (st?.agents[s.agent].auth === 'missing') return t('loadout.notSignedIn', { agent: s.agent, host })
   if (list && !list.error && !list.models.some((m) => m.id === s.model)) return t('loadout.notOffered', { host })
   return null
@@ -140,7 +143,8 @@ export function useAvailability(call: Call, host: string | undefined, on = true,
     loadStatus(call, host)
     for (const a of new Set(slots.map((s) => s.agent))) load(call, host, a, project)
   }, [host, on, project, slots.map((s) => s.agent).join()])
-  return (s: Slot) => (host ? unavailable(s, host, peekStatus(host), peek(host, s.agent, project)) : null)
+  return (s: Slot, keep?: AgentKind) =>
+    host ? unavailable(s, host, peekStatus(host), peek(host, s.agent, project), keep) : null
 }
 
 const modelOf = (host: string, s: Pick<Slot, 'agent' | 'model'>, project?: ProjectId) =>
@@ -347,7 +351,9 @@ export function ModelMenu({
       .filter(Boolean)
       .join(' · ')
   const st = peekStatus(host)
-  const installed = AGENTS.filter((a) => (!st || st.tools[a]) && (!agents || agents.includes(a)))
+  const installed = AGENTS.filter(
+    (a) => (!st || (st.tools[a] && (!st.agents[a].off || a === fixed))) && (!agents || agents.includes(a)),
+  )
   return (
     <>
       <button
@@ -444,7 +450,7 @@ function MenuPanel({
   openAgent?: (a: AgentKind) => void
   agents?: readonly AgentKind[]
   head?: HeadItem[]
-  why: (s: Slot) => string | null
+  why: (s: Slot, keep?: AgentKind) => string | null
   installed: AgentKind[]
   m: ModelInfo | undefined
   more: () => void
@@ -471,7 +477,7 @@ function MenuPanel({
   const pick = (s: Slot) => (close(), set(s))
   const slots = loadout().filter((s) => !agents || agents.includes(s.agent)),
     bare = !!head?.some((h) => h.checked) // a head choice: no model of an agent, so no effort or fast
-  const off = (s: Slot) => why(s) ?? (fixed && s.agent !== fixed && busy ? busy : null)
+  const off = (s: Slot) => why(s, fixed) ?? (fixed && s.agent !== fixed && busy ? busy : null)
   const row = (s: Slot, i?: number): PickItem & { slot: Slot } => {
     const reason = off(s)
     return {
@@ -810,7 +816,7 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
         <div className="model-cols">
           {AGENTS.map((a) => {
             const l = peek(host, a)
-            const ready = st && st.tools[a] && st.agents[a].auth !== 'missing'
+            const ready = st && st.tools[a] && !st.agents[a].off && st.agents[a].auth !== 'missing'
             const ms = (l?.models ?? []).filter((m) => !ql || `${m.name} ${m.id}`.toLowerCase().includes(ql))
             return (
               <div

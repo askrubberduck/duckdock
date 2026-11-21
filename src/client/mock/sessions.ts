@@ -15,6 +15,8 @@ import {
   MAX_MESSAGE,
   handOffOk,
   HostError,
+  agentOffText,
+  agentOn,
   midTurn,
   planOf,
   REPLY,
@@ -363,6 +365,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
 
   const api = {
     'session.create': (host, p) => {
+      if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
       const id = asSessionId(rid())
       const w = ws(host, p.workspace)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)

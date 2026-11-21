@@ -1,5 +1,6 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import {
+  agentOffText,
   because,
   whyText,
   settled,
@@ -195,6 +196,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
     if (!role) return human('the role is gone from [roles]')
     if (!AGENT_TRAITS[role.agent].roles) return human("the role's agent is not claude (only claude's is read-only)") // settings refuse it; a row past them still gets no chat
     let s = o.chat()
+    if ((!s || s.status === 'error') && !settings.agentOn('claude')) return human(agentOffText('claude')) // no new role chat
     if (s && !settled(s.status)) return // its turn's end comes back here
     if (!s || s.status === 'error') {
       s = await sessions.create(

@@ -3214,7 +3214,8 @@ fieldset.host-page {
 .tab.off {
   opacity: 0.55;
 }
-.agent-hosts tr.off td {
+.agent-hosts tr.off td,
+.agent-hosts tr.agent-off td:not(:first-child) {
   color: var(--fg-muted);
 }
 .agent-hosts .row-actions,

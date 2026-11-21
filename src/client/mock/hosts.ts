@@ -16,6 +16,7 @@ import {
   trustColor,
   trustState,
 } from '../../hostd/settings.ts'
+import { AGENTS, agentOn } from '../../protocol.ts'
 import type {
   AgentKind,
   AgentUsage,
@@ -257,63 +258,66 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
         opencode: `${home}/.config/opencode/opencode.json`,
       }
       const v = (a: AgentKind): [string, string][] => (tools[a] ? [['version', tools[a]!.version!]] : [])
-      return host === 'local'
-        ? {
-            tools,
-            agents: {
-              claude: {
+      const st: HostStatus =
+        host === 'local'
+          ? {
+              tools,
+              agents: {
+                claude: {
+                  auth: 'ok',
+                  detail: 'claude.ai (max)',
+                  warning: "ANTHROPIC_API_KEY is set in hostd's environment; it overrides the subscription login",
+                  info: [
+                    ...v('claude'),
+                    ['provider', 'firstParty'],
+                    ['login', 'claude.ai (max)'],
+                    ['org', 'Example Org'],
+                    ['email', 'me@example.com'],
+                  ],
+                  configFile: files.claude,
+                },
+                codex: {
+                  auth: 'ok',
+                  detail: 'Logged in using ChatGPT',
+                  info: [...v('codex'), ['login', 'Logged in using ChatGPT']],
+                  configFile: files.codex,
+                },
+                opencode: {
+                  auth: 'missing',
+                  detail:
+                    'no integrations (duckdock env and secrets are not seen here); run `opencode auth login` on this host',
+                  info: [...v('opencode'), ['credentials', '0'], ['envKeys', '0']],
+                  configFile: files.opencode,
+                },
+                antigravity: { auth: 'ok', detail: 'signed in', info: v('antigravity') },
+              },
+              gh: {
                 auth: 'ok',
-                detail: 'claude.ai (max)',
-                warning: "ANTHROPIC_API_KEY is set in hostd's environment; it overrides the subscription login",
+                detail: 'octocat',
                 info: [
-                  ...v('claude'),
-                  ['provider', 'firstParty'],
-                  ['login', 'claude.ai (max)'],
-                  ['org', 'Example Org'],
-                  ['email', 'me@example.com'],
+                  ['version', tools.gh!.version!],
+                  ['account', 'octocat'],
+                  ['credentials', 'keyring'],
                 ],
-                configFile: files.claude,
               },
-              codex: {
-                auth: 'ok',
-                detail: 'Logged in using ChatGPT',
-                info: [...v('codex'), ['login', 'Logged in using ChatGPT']],
-                configFile: files.codex,
+            }
+          : {
+              tools,
+              agents: {
+                claude: {
+                  auth: 'missing',
+                  detail: 'not logged in; run `claude auth login` on this host',
+                  info: v('claude'),
+                  configFile: files.claude,
+                },
+                codex: { auth: 'unknown', detail: 'codex not found' },
+                opencode: { auth: 'unknown', detail: 'opencode not found' },
+                antigravity: { auth: 'unknown', detail: 'agy not found' },
               },
-              opencode: {
-                auth: 'missing',
-                detail:
-                  'no integrations (duckdock env and secrets are not seen here); run `opencode auth login` on this host',
-                info: [...v('opencode'), ['credentials', '0'], ['envKeys', '0']],
-                configFile: files.opencode,
-              },
-              antigravity: { auth: 'ok', detail: 'signed in', info: v('antigravity') },
-            },
-            gh: {
-              auth: 'ok',
-              detail: 'octocat',
-              info: [
-                ['version', tools.gh!.version!],
-                ['account', 'octocat'],
-                ['credentials', 'keyring'],
-              ],
-            },
-          }
-        : {
-            tools,
-            agents: {
-              claude: {
-                auth: 'missing',
-                detail: 'not logged in; run `claude auth login` on this host',
-                info: v('claude'),
-                configFile: files.claude,
-              },
-              codex: { auth: 'unknown', detail: 'codex not found' },
-              opencode: { auth: 'unknown', detail: 'opencode not found' },
-              antigravity: { auth: 'unknown', detail: 'agy not found' },
-            },
-            gh: { auth: 'unknown', detail: 'gh not found' },
-          }
+              gh: { auth: 'unknown', detail: 'gh not found' },
+            }
+      for (const a of AGENTS) if (!agentOn(hostSettings.get(host), a)) st.agents[a].off = true // hostd's hostStatus
+      return st
     },
     'tool.updates': (host) => ({
       latest: host === 'local' ? { claude: '2.1.5', codex: '0.52.0' } : { claude: '2.1.5' },
