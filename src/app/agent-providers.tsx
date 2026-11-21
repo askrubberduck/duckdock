@@ -1,0 +1,309 @@
+/** @jsxImportSource react */
+// The providers an agent with providers (opencode) runs: the connected ones as a list, and a picker over its whole
+// catalog (agent.providers). A key is a hostd secret <AGENT>_<VAR> behind the agent's env reference, which the agent
+// reads; a provider's own sign-in (a browser, a device code) runs in a terminal and the agent keeps it.
+import { useState } from 'react'
+
+import type { Client } from '../client/types.ts'
+import { t } from '../i18n/index.ts'
+import type { AgentKind, AgentProvider } from '../protocol.ts'
+import { Err, useLoad } from './settings-kit.tsx'
+import { Icon } from './ui/icons.tsx'
+import { MenuButton } from './ui/menu.tsx'
+import { Dialog } from './ui/ui.tsx'
+
+export const ref = (name: string) => `\${secret:${name}}`
+const providerSecret = (a: AgentKind, v: string) => `${a.toUpperCase()}_${v}`
+// The env names of the agent's env that reference their provider secret: the keys duckdock gives it.
+export const providerRefs = (a: AgentKind, env: Record<string, string> | undefined) =>
+  Object.keys(env ?? {}).filter((v) => env![v] === ref(providerSecret(a, v)))
+
+// Shown first when the picker opens with no search: the ones most people add.
+const FREQUENT = ['openrouter', 'anthropic', 'openai', 'deepseek', 'moonshotai', 'zai', 'alibaba', 'github-copilot']
+
+type Save = (envVar: string, name: string) => (value: string | null | undefined, use: boolean) => Promise<boolean>
+type Props = {
+  client: Client
+  host: string
+  a: AgentKind
+  env: Record<string, string> | undefined
+  save: Save
+  login: (target: string) => void
+  logout: (target: string) => void
+}
+
+const Mark = ({ name }: { name: string }) => <span className="prov-mark">{name.slice(0, 1).toUpperCase()}</span>
+
+// A key's form: one password field and Save; done runs after a save that went through.
+function KeyForm({
+  envVar,
+  save,
+  done,
+  cancel,
+}: {
+  envVar: string
+  save: (v: string) => Promise<boolean>
+  done?: () => void
+  cancel?: () => void
+}) {
+  const [v, setV] = useState('')
+  return (
+    <form
+      className="key-row"
+      onSubmit={(e) => (e.preventDefault(), void save(v).then((ok) => ok && (setV(''), done?.())))}
+    >
+      <input
+        type="password"
+        className="grow mono"
+        autoComplete="new-password"
+        name={`key-${envVar}`}
+        placeholder={envVar}
+        value={v}
+        onChange={(e) => setV(e.target.value)}
+        required
+      />
+      <button className="primary">{t('common.save')}</button>
+      {cancel && (
+        <button
+          type="button"
+          className="ghost"
+          onClick={cancel}
+        >
+          {t('common.cancel')}
+        </button>
+      )}
+    </form>
+  )
+}
+
+export function Providers({ client, host, a, env, save, login, logout }: Props) {
+  // Asked fresh each time the section opens: a key or a terminal sign-in may have changed it since.
+  const [list, err, reload] = useLoad(
+    () => client.call(host, 'agent.providers', { agent: a, refresh: true }),
+    [host, a],
+  )
+  const [edit, setEdit] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const ours = (p: AgentProvider) => p.env.find((v) => env?.[v] === ref(providerSecret(a, v)))
+  const keep = (envVar: string) => (v: string | null | undefined, use: boolean) =>
+    save(envVar, providerSecret(a, envVar))(v, use).then((ok) => (ok && void reload(), ok))
+  const shown = (list ?? []).filter((p) => ours(p) || p.via || p.saved)
+  return (
+    <>
+      {err && (
+        <Err
+          e={err}
+          retry={reload}
+        />
+      )}
+      {list && !shown.length && <div className="prov-empty dim">{t('providers.none')}</div>}
+      {shown.length > 0 && (
+        <div className="prov-list">
+          {shown.map((p) => {
+            const key = ours(p)
+            const how = key
+              ? t('providers.viaKey', { env: key })
+              : p.saved
+                ? t('providers.viaLogin')
+                : t('providers.viaEnv', { env: p.via! })
+            const items = key
+              ? [
+                  { label: t('providers.replace'), act: () => setEdit(p.id) },
+                  { label: t('providers.disconnect'), danger: true, act: () => void keep(key)(null, false) },
+                ]
+              : p.saved
+                ? [
+                    { label: t('providers.relogin'), act: () => login(p.id) },
+                    { label: t('providers.logout'), danger: true, act: () => logout(p.id) },
+                  ]
+                : null
+            return (
+              <div
+                key={p.id}
+                className="prov-item"
+              >
+                <div
+                  className={`prov-row${key ? ' click' : ''}`}
+                  onClick={key ? () => setEdit(edit === p.id ? null : p.id) : undefined}
+                >
+                  <Mark name={p.name} />
+                  <span className="prov-name">
+                    <b>{p.name}</b>
+                    <small className="dim">{how}</small>
+                  </span>
+                  <span className="grow" />
+                  {items && (
+                    <span onClick={(e) => e.stopPropagation()}>
+                      <MenuButton
+                        className="x"
+                        label={t('providers.more', { name: p.name })}
+                        items={() => items}
+                      >
+                        <Icon name="more" />
+                      </MenuButton>
+                    </span>
+                  )}
+                </div>
+                {key && edit === p.id && (
+                  <div className="prov-edit">
+                    <KeyForm
+                      envVar={key}
+                      save={(v) => keep(key)(v, true)}
+                      done={() => setEdit(null)}
+                      cancel={() => setEdit(null)}
+                    />
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      )}
+      <div className="prov-foot">
+        <button
+          type="button"
+          disabled={!list}
+          onClick={() => setAdding(true)}
+        >
+          <Icon
+            name="plus"
+            size={12}
+          />{' '}
+          {t('providers.add')}
+        </button>
+        <small className="dim">{t('providers.models')}</small>
+      </div>
+      {adding && list && (
+        <AddProvider
+          host={host}
+          list={list}
+          on={(p) => !!(ours(p) || p.via || p.saved)}
+          keep={keep}
+          login={login}
+          close={() => setAdding(false)}
+        />
+      )}
+    </>
+  )
+}
+
+// The picker: search over the catalog, the frequent ones on top with no search; a picked row opens its sign-in: a
+// key when the provider reads one from env, a terminal sign-in when it has one of its own.
+function AddProvider({
+  host,
+  list,
+  on,
+  keep,
+  login,
+  close,
+}: {
+  host: string
+  list: AgentProvider[]
+  on: (p: AgentProvider) => boolean
+  keep: (envVar: string) => (v: string, use: boolean) => Promise<boolean>
+  login: (target: string) => void
+  close: () => void
+}) {
+  const [q, setQ] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
+  const s = q.trim().toLowerCase()
+  const hits = s ? list.filter((p) => p.name.toLowerCase().includes(s) || p.id.includes(s)) : list
+  const groups: [string, AgentProvider[]][] = s
+    ? [['', hits]]
+    : [
+        [t('providers.groupOn'), list.filter(on)],
+        [t('providers.groupFrequent'), FREQUENT.flatMap((id) => list.filter((p) => p.id === id && !on(p)))],
+        [t('providers.groupAll'), list.filter((p) => !on(p) && !FREQUENT.includes(p.id))],
+      ]
+  const row = (p: AgentProvider) => {
+    const opened = open === p.id
+    return (
+      <div key={p.id}>
+        <div
+          className={`row${opened ? ' sel' : ''}`}
+          onClick={() => setOpen(opened ? null : p.id)}
+        >
+          <span className={`row-chev${opened ? ' open' : ''}`}>
+            <Icon
+              name="chevronRight"
+              size={12}
+            />
+          </span>
+          <Mark name={p.name} />
+          <b>{p.name}</b>
+          <span className="dim mono small">{p.id}</span>
+          <span className="grow" />
+          {on(p) && (
+            <span className="prov-tick">
+              <Icon
+                name="check"
+                size={12}
+              />{' '}
+              {t('providers.connected')}
+            </span>
+          )}
+        </div>
+        {opened && (
+          <div className="prov-form">
+            {p.env[0] && (
+              <>
+                <b>{t('providers.key')}</b>
+                <KeyForm
+                  envVar={p.env[0]}
+                  save={(v) => keep(p.env[0]!)(v, true)}
+                  done={close}
+                />
+                <small className="dim">{t('providers.keyNote', { host, env: p.env[0] })}</small>
+              </>
+            )}
+            {p.login && (
+              <>
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => (close(), login(p.id))}
+                  >
+                    <Icon
+                      name="terminal"
+                      size={12}
+                    />{' '}
+                    {t('providers.login')}
+                  </button>
+                </div>
+                <small className="dim">{t('providers.loginNote')}</small>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+  return (
+    <Dialog
+      className="picker prov-modal"
+      onClose={close}
+      onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), close())}
+    >
+      <h3>{t('providers.title', { host })}</h3>
+      <input
+        type="search"
+        autoFocus
+        placeholder={t('providers.search')}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      <div className="pick-list">
+        {groups
+          .filter(([, xs]) => xs.length)
+          .map(([g, xs]) => (
+            <div key={g}>
+              {g && <div className="pick-group">{g}</div>}
+              {xs.map(row)}
+            </div>
+          ))}
+        {s && !hits.length && <div className="dim small">{t('providers.noHits')}</div>}
+      </div>
+      <small className="dim">{t('providers.found', { n: hits.length, all: list.length })}</small>
+    </Dialog>
+  )
+}

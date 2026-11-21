@@ -99,8 +99,9 @@ export function tabActs(deps: TabDeps) {
     })
   }
   // Run by the path hostd uses: an agent outside the ssh shell's PATH, or set in its settings, logs in too.
-  // relay: its URLs come back as asks (openLink), a remote one's through the host's network; device: codex's device code.
-  async function login(host: string, kind: LoginKind, device = false) {
+  // relay: its URLs come back as asks (openLink), a remote one's through the host's network; device: codex's device
+  // code; target: one of the agent's providers (opencode auth login <id>).
+  async function login(host: string, kind: LoginKind, device = false, target?: string) {
     deps.setOverlay(null)
     const [st, hs] = await Promise.all([
       deps.call(host, 'host.status', {}).catch(() => null),
@@ -111,7 +112,7 @@ export function tabActs(deps: TabDeps) {
       k: null,
       host,
       title: ['tab.login', { agent, host }],
-      argv: loginArgv(kind, hs?.host, st?.tools[kind]?.path, device),
+      argv: loginArgv(kind, hs?.host, st?.tools[kind]?.path, device, target),
       relay: true,
       // A failed login keeps its tab, whose output is the only diagnostics. Closing the tab kills the login; serve
       // still reports that exit, which is not a result (tabsRef: the closure's tabs are stale).
@@ -119,19 +120,19 @@ export function tabActs(deps: TabDeps) {
         run(
           (async () => {
             if (!deps.tabsRef.current.some((x) => x.id === id)) return
-            const r = await loginDone(deps.client, host, kind, code)
+            const r = await loginDone(deps.client, host, kind, code, target)
             if (!deps.tabsRef.current.some((x) => x.id === id)) return // closed while it was checked
             if (r === 'lost') return notify(t('login.lost', { agent, host }), 'error')
             // Done: back where it was (the toast says so), not into Settings › Agents.
             if (r === 'ok') return (ok(t('login.ok', { agent, host })), closeTab(id))
-            patchTab(id, { retry: () => (closeTab(id), login(host, kind, device)) })
+            patchTab(id, { retry: () => (closeTab(id), login(host, kind, device, target)) })
             notify(t(`login.${r}`, { agent, host, code }), 'error')
           })(),
         ),
     })
   }
   // Its CLI's logout in a terminal tab (opencode and gh pick the account there). A failed one keeps its tab.
-  async function logout(host: string, kind: LoginKind) {
+  async function logout(host: string, kind: LoginKind, target?: string) {
     deps.setOverlay(null)
     const [st, hs] = await Promise.all([
       deps.call(host, 'host.status', {}).catch(() => null),
@@ -142,15 +143,15 @@ export function tabActs(deps: TabDeps) {
       k: null,
       host,
       title: ['tab.logout', { agent, host }],
-      argv: logoutArgv(kind, hs?.host, st?.tools[kind]?.path),
+      argv: logoutArgv(kind, hs?.host, st?.tools[kind]?.path, target),
       onExit: (code) =>
         run(
           (async () => {
             if (!deps.tabsRef.current.some((x) => x.id === id)) return
-            const r = await logoutDone(deps.client, host, kind, code)
+            const r = await logoutDone(deps.client, host, kind, code, target)
             if (!deps.tabsRef.current.some((x) => x.id === id)) return
             if (r === 'ok') return (ok(t('logout.ok', { agent, host })), closeTab(id))
-            patchTab(id, { retry: () => (closeTab(id), logout(host, kind)) })
+            patchTab(id, { retry: () => (closeTab(id), logout(host, kind, target)) })
             notify(t(`logout.${r}`, { agent, host, code }), 'error')
           })(),
         ),

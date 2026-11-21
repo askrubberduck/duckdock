@@ -31,7 +31,7 @@ import type {
 import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf, withCharge } from '../../protocol.ts'
 import { dockSettings, parse } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
-import { HOME, modelsOf, usageOf, usageReportOf } from './seed.ts'
+import { HOME, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
 import { MOCK_REMOTES } from './workspaces.ts'
 
 export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legacy }: Seed) {
@@ -211,6 +211,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
             { branch: 'dd/a3f9', costUsd: 1.1, turns: 6, estimated: false, unpriced: false },
           ]
         : [{ branch: 'api-91-retry-failed-payouts', costUsd: 2.07, turns: 11, estimated: true, unpriced: false }], // codex: from the price table
+    'agent.providers': (host, p) =>
+      AGENT_TRAITS[p.agent].providers ? providersOf(host, hostSettings.get(host)?.agents?.[p.agent]?.env) : [],
     'agent.commands': (_, p) => ({
       commands: AGENT_TRAITS[p.agent].commands
         ? [

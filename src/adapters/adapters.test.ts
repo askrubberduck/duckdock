@@ -5,6 +5,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { oc as OC } from '../external-schema.ts'
 import {
   type AdapterEvent,
   type AdapterStart,
@@ -15,6 +16,7 @@ import {
   isV1,
   NEEDS_V2,
 } from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
 import { until } from '../test-hostd.ts'
 import { antigravity, flushAgy, listModels as listAgyModels, mapAgyUpdate, newAgyState } from './antigravity.ts'
 import {
@@ -59,6 +61,7 @@ import {
   newState,
   opencode,
   opencodeAuthOf,
+  opencodeProviders,
   opencodeCommands,
   opencodeFiles,
   opencodeLimits,
@@ -1765,6 +1768,46 @@ test('opencode drops an over-long stderr line to its newline: no later piece of 
   } finally {
     fake.mockRestore()
   }
+})
+
+// GET /api/integration (2.2.5): the env a key goes in, a login of its own, what this env and opencode's store connect.
+test('opencode integrations: env names, own login, connections', () => {
+  const x = (id: string, methods: unknown[], connections: unknown[] = []) => ({
+    id,
+    name: id.toUpperCase(),
+    methods,
+    connections,
+  })
+  expect(
+    opencodeProviders(
+      parse(
+        OC.integrations,
+        {
+          data: [
+            x(
+              'deepseek',
+              [{ type: 'key' }, { type: 'env', names: ['DEEPSEEK_API_KEY'] }],
+              [{ type: 'env', name: 'DEEPSEEK_API_KEY' }],
+            ),
+            x(
+              'github-copilot',
+              [
+                { type: 'env', names: ['GITHUB_TOKEN'] },
+                { id: 'device', type: 'oauth', label: 'Login' },
+              ],
+              [{ type: 'credential' }],
+            ),
+            x('claude-agent', [{ id: 'claude-login', type: 'external', label: 'Claude Code login' }]),
+          ],
+        },
+        'opencode integrations',
+      ).data,
+    ),
+  ).toEqual([
+    { id: 'deepseek', name: 'DEEPSEEK', env: ['DEEPSEEK_API_KEY'], login: false, via: 'DEEPSEEK_API_KEY' },
+    { id: 'github-copilot', name: 'GITHUB-COPILOT', env: ['GITHUB_TOKEN'], login: true, saved: true },
+    { id: 'claude-agent', name: 'CLAUDE-AGENT', env: [], login: true },
+  ])
 })
 
 test('opencode auth list --format json', async () => {

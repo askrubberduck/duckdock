@@ -2408,6 +2408,7 @@ export interface Methods {
   // model call). Cached 60 s per agent (refresh skips it); running chats' rate-limit events update the cache
   // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
   'agent.usage': [ParamsOf['agent.usage'], AgentUsage]
+  'agent.providers': [ParamsOf['agent.providers'], AgentProvider[]]
   'usage.report': [ParamsOf['usage.report'], UsageReport]
   // Recorded cost (unpriced as 0) and turns per workspace branch, most costly first; rows without a branch left out.
   // estimated: some turn priced from the table; unpriced: some turn had no price (as UsageRow's).
@@ -3168,6 +3169,19 @@ export type ListModels = (o: {
 }) => Promise<{ models: ModelInfo[]; options?: AgentOption[] }>
 // Each adapter module exports one as listCommands, under the same rules as ListModels.
 export type ListCommands = (o: Parameters<ListModels>[0]) => Promise<SlashCommand[]>
+// A provider of an agent that runs other providers' models (AGENT_TRAITS.providers: opencode), from its catalog. env:
+// the variables it reads a key from; login: a sign-in of its own (a browser, a device code, a cloud profile) through
+// its CLI; via: the variable it found a key in on this host; saved: a credential the agent keeps itself.
+export interface AgentProvider {
+  id: string
+  name: string
+  env: string[]
+  login: boolean
+  via?: string
+  saved?: boolean
+}
+// Each adapter module of such an agent exports one as listProviders, under the same rules as ListUsage.
+export type ListProviders = (o: Parameters<ListUsage>[0]) => Promise<AgentProvider[]>
 // Each adapter module exports one as listUsage, under the same rules as ListModels (always untrusted).
 export type ListUsage = (o: {
   binary?: string

@@ -602,11 +602,24 @@ export const oc = {
   messages: obj({ data: list(ocMessage), cursor: obj({ next: s.nullish() }).nullish() }),
   part: ocPart,
   auth: list(obj({ name: s, connections: list(obj({ type: s })).nullish() })),
+  // GET /api/integration: the provider catalog, each with its sign-in methods (env: the variables it reads a key from)
+  // and the connections it found (env: in which variable).
+  integrations: obj({
+    data: list(
+      obj({
+        id: s,
+        name: s,
+        methods: list(obj({ type: s, names: list(s).nullish() })),
+        connections: list(obj({ type: s, name: s.nullish() })).nullish(),
+      }),
+    ),
+  }),
   config: z.looseObject({ mcp: z.record(z.string(), z.unknown()).nullish() }, { error: 'an object' }),
   // OpenRouter's GET /api/v1/key, for a key in duckdock's env
   openrouter: obj({ data: obj({ limit: n.nullable(), limit_remaining: n.nullable(), usage: n }) }),
 }
 export type OpenrouterKey = z.infer<typeof oc.openrouter>
+export type OcIntegration = z.infer<typeof oc.integrations>['data'][number]
 
 // `claude auth status --json` (hostd/accounts.ts, server.ts claudeAuth); codex's auth.json and its id_token's claims.
 export const claudeAuthStatus = obj({

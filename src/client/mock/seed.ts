@@ -3,6 +3,7 @@ import { periodOf } from '../../hostd/usage.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { layoutOf, VERSION } from '../../protocol.ts'
 import type {
+  AgentProvider,
   Account,
   AgentEvent,
   AgentKind,
@@ -164,6 +165,26 @@ const OPTIONS: Partial<Record<AgentKind, AgentOption[]>> = {
 
 // Plan limits as the adapters map them (fixtures: claude-usage.json, codex-rate-limits.json).
 const HOUR = 3600_000
+// opencode's catalog, a few of its 332: via is the first env name the agent's env sets (a key from duckdock or the
+// host), saved a login of opencode's own (GitHub Copilot on local).
+const CATALOG: Omit<AgentProvider, 'via' | 'saved'>[] = [
+  { id: 'openrouter', name: 'OpenRouter', env: ['OPENROUTER_API_KEY'], login: false },
+  { id: 'anthropic', name: 'Anthropic', env: ['ANTHROPIC_API_KEY'], login: false },
+  { id: 'openai', name: 'OpenAI', env: ['OPENAI_API_KEY'], login: true },
+  { id: 'deepseek', name: 'DeepSeek', env: ['DEEPSEEK_API_KEY'], login: false },
+  { id: 'moonshotai', name: 'Moonshot AI', env: ['MOONSHOT_API_KEY'], login: false },
+  { id: 'kimi-code-plan-global', name: 'Kimi For Coding (kimi.ai)', env: ['KIMI_API_KEY'], login: false },
+  { id: 'zai', name: 'Z.AI', env: ['ZHIPU_API_KEY'], login: false },
+  { id: 'alibaba', name: 'Alibaba', env: ['DASHSCOPE_API_KEY'], login: false },
+  { id: 'minimax', name: 'MiniMax (minimax.io)', env: ['MINIMAX_API_KEY'], login: false },
+  { id: 'github-copilot', name: 'GitHub Copilot', env: ['GITHUB_TOKEN'], login: true },
+  { id: 'claude-agent', name: 'Claude Agent', env: [], login: true },
+]
+export const providersOf = (host: string, env: Record<string, string> = {}): AgentProvider[] =>
+  CATALOG.map((p) => {
+    const via = p.env.find((v) => env[v])
+    return { ...p, ...(via && { via }), ...(host === 'local' && p.id === 'github-copilot' && { saved: true }) }
+  })
 export const usageOf = (host: string, agent: AgentKind): AgentUsage => {
   const at = (h: number) => Math.round((Date.now() + h * HOUR) / 60_000) * 60_000
   if (host !== 'local')

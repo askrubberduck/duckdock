@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-// Settings › Agents: a tab per agent (and gh, and TypeSafe: the factory's decision model): its sign-in (CLI login or an
-// API key kept as a hostd secret behind a ${secret:NAME} env reference), every host's install and login, then the
-// picked host's plan usage, defaults, proxy and paths, and the agent's own env. The loadout is app-wide (models.tsx).
+// Settings › Agents: a tab per agent (and gh, and TypeSafe: the factory's decision model): its sign-in (CLI login, an
+// API key kept as a hostd secret behind a ${secret:NAME} env reference, or opencode's providers), every host's install
+// and login, then the picked host's plan usage, defaults, proxy and paths, and the agent's own env. The loadout is
+// app-wide (models.tsx).
 import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
@@ -26,6 +27,7 @@ import {
   type Result,
   type ToolStatus,
 } from '../protocol.ts'
+import { providerRefs, Providers, ref } from './agent-providers.tsx'
 import { load, loadStatus } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import {
@@ -51,24 +53,23 @@ import { ConfirmDialog, IconButton, Switch, Tab, Tabs } from './ui/ui.tsx'
 import { Usage, useUsage, MiniUsage } from './usage.tsx'
 
 // Every agent's sign-in shows two cards, its CLI login first. The second (one table, no agent branch): an API key, the env
-// the agent reads and the hostd secret behind it; provider keys, each a secret <AGENT>_<VAR> (opencode reads them from
-// env); or none, and why. codex: app-server reads neither CODEX_API_KEY nor OPENAI_API_KEY, and a key login would replace
-// the host's ChatGPT login in ~/.codex/auth.json. agy takes no key.
-type Second = { key: { env: string; secret: string } } | { providers: string[] } | { none: MsgKey }
+// the agent reads and the hostd secret behind it; providers from the agent's catalog (agent-providers.tsx: a key, each
+// a secret <AGENT>_<VAR> opencode reads from env, or the provider's own sign-in); or none, and why. codex: app-server
+// reads neither CODEX_API_KEY nor OPENAI_API_KEY, and a key login would replace the host's ChatGPT login in
+// ~/.codex/auth.json. agy takes no key.
+type Second = { key: { env: string; secret: string } } | { providers: true } | { none: MsgKey }
 const SIGNIN: Record<AgentKind, Second> = {
   claude: { key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' } },
   codex: { none: 'agents.noKey.codex' },
-  opencode: { providers: ['OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
+  opencode: { providers: true },
   antigravity: { none: 'agents.noKey.antigravity' },
 }
-const ref = (name: string) => `\${secret:${name}}`
-const providerSecret = (a: AgentKind, v: string) => `${a.toUpperCase()}_${v}`
 // The second card in use on this host: its key, or one of its provider keys, set as the agent's env reference.
 function secondOn(a: AgentKind, hs: HostSettings | null | undefined) {
   const x = SIGNIN[a],
     env = hs?.agents?.[a]?.env
   if ('key' in x) return env?.[x.key.env] === ref(x.key.secret)
-  if ('providers' in x) return x.providers.some((v) => env?.[v] === ref(providerSecret(a, v)))
+  if ('providers' in x) return providerRefs(a, env).length > 0
   return false
 }
 
@@ -250,6 +251,8 @@ function AgentBody({
   setHost,
   reloadSettings,
   file,
+  login,
+  logout,
 }: {
   client: Client
   h: HostState
@@ -259,6 +262,8 @@ function AgentBody({
   setHost: (p: unknown) => Promise<unknown>
   reloadSettings: () => void
   file?: ReactNode
+  login: (target: string) => void // a provider's own sign-in, in a terminal
+  logout: (target: string) => void
 }) {
   const host = h.name
   const cur: AgentSettings = hs.agents?.[a] ?? {}
@@ -279,7 +284,8 @@ function AgentBody({
   const second = SIGNIN[a]
   const used = secondOn(a, hs)
   const [want, setWant] = useState<'cli' | 'second' | null>(null)
-  const mode = 'none' in second ? 'cli' : (want ?? (used ? 'second' : 'cli'))
+  // A providers agent opens on its providers: its own logins and host variables show there, with no key of duckdock's.
+  const mode = 'none' in second ? 'cli' : (want ?? (used || 'providers' in second ? 'second' : 'cli'))
   const set = (k: keyof AgentSettings) => (v: string) => s.go(() => setHost({ agents: { [a]: { [k]: v || null } } }))
   // A typed save lands in an open raw-env draft too, which keeps its other edits. Names match trimmed, as the
   // draft's save reads them: every row naming k goes, one [k, v] takes the first one's place.
@@ -306,11 +312,10 @@ function AgentBody({
     (k: string, sv = adv) =>
     (v: string) =>
       sv.go(() => setHost({ agents: { [a]: { env: { [k]: v || null } } } }).then(() => inDraft(k, v || null)))
-  // Back to the CLI login: an API key's reference goes (the key stays saved); provider keys stay, opencode reads both.
   // Back to the CLI login: the key references in use go from the agent's env (the keys stay saved as secrets).
   const toCli = () => {
     setWant('cli')
-    const refs = 'key' in second ? [second.key.env] : 'providers' in second ? second.providers : []
+    const refs = 'key' in second ? [second.key.env] : 'providers' in second ? providerRefs(a, cur.env) : []
     const gone = refs.filter((v) => cur.env?.[v]?.startsWith('${secret:'))
     if (gone.length)
       void sign.go(() =>
@@ -324,8 +329,6 @@ function AgentBody({
   const envPatch = patch(cur.env, objOf(envRows))
   const a2 = ADV[a]
   const traits = AGENT_TRAITS[a]
-  const keysSet =
-    'providers' in second ? second.providers.filter((v) => cur.env?.[v] === ref(providerSecret(a, v))).length : 0
   // The sign-in's state: a key in use, else the CLI's login as the host sees it.
   const badge: [string, MsgKey] | null =
     mode === 'second' && used
@@ -395,12 +398,8 @@ function AgentBody({
             {card(
               mode === 'second',
               'key',
-              t('providers' in second ? 'agents.providerKeys' : 'agents.api'),
-              'key' in second
-                ? second.key.env
-                : 'providers' in second
-                  ? t('agents.keysSet', { n: keysSet, of: second.providers.length })
-                  : undefined,
+              t('providers' in second ? 'agents.providers' : 'agents.api'),
+              'key' in second ? second.key.env : 'providers' in second ? t('agents.providersSub') : undefined,
               () => setWant('second'),
               'none' in second,
             )}
@@ -415,21 +414,16 @@ function AgentBody({
               save={key(second.key.env, second.key.secret)}
             />
           )}
-          {mode === 'second' && 'providers' in second && (
-            <>
-              <small className="dim">{t('agents.providerKeysNote')}</small>
-              {second.providers.map((v) => (
-                <KeyField
-                  key={v}
-                  name={providerSecret(a, v)}
-                  envVar={v}
-                  secrets={secrets}
-                  used={cur.env?.[v] === ref(providerSecret(a, v))}
-                  save={key(v, providerSecret(a, v))}
-                />
-              ))}
-              <small className="dim">{t('agents.providersLogin')}</small>
-            </>
+          {mode === 'second' && 'providers' in second && h.connected && (
+            <Providers
+              client={client}
+              host={host}
+              a={a}
+              env={cur.env}
+              save={key}
+              login={login}
+              logout={logout}
+            />
           )}
           {auth?.warning && <div className="banner warn">{auth.warning}</div>}
           <Err e={sign.err} />
@@ -868,6 +862,8 @@ function HostAgent({
   st,
   openFile,
   fileItems,
+  login,
+  logout,
 }: {
   client: Client
   h: HostState
@@ -875,6 +871,8 @@ function HostAgent({
   st: HostStatus | null
   openFile: (host: string, path: string) => void
   fileItems: (host: string, path: string) => MenuItems
+  login: (host: string, a: LoginKind, device?: boolean, target?: string) => void
+  logout: (host: string, a: LoginKind, target?: string) => void
 }) {
   const { hs, err, setHost, reload } = useHostSettings(client, h)
   if (!hs) return err ? <Err e={err} /> : <div className="dim">{t('common.loading')}</div>
@@ -890,6 +888,8 @@ function HostAgent({
         st={st}
         setHost={setHost}
         reloadSettings={reload}
+        login={(target) => login(h.name, a, false, target)}
+        logout={(target) => logout(h.name, a, target)}
         file={
           <FileRow
             st={st}
@@ -926,8 +926,8 @@ export function AgentsPage({
   h: HostState
   agent: AgentTab
   setAgent: (a: AgentTab) => void
-  login: (host: string, a: LoginKind, device?: boolean) => void
-  logout: (host: string, a: LoginKind) => void
+  login: (host: string, a: LoginKind, device?: boolean, target?: string) => void
+  logout: (host: string, a: LoginKind, target?: string) => void
   install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
   openFile: (host: string, path: string) => void
   fileItems: (host: string, path: string) => MenuItems
@@ -990,6 +990,8 @@ export function AgentsPage({
                 st={sts[o.name]?.st ?? null}
                 openFile={openFile}
                 fileItems={fileItems}
+                login={login}
+                logout={logout}
               />
             )
       }

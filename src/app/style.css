@@ -3333,6 +3333,87 @@ button.auth-card b {
 .key-row input {
   min-width: 0;
 }
+/* An agent's providers (agent-providers.tsx): a list in one frame, a row's menu on ⋯, its key form under it. */
+.prov-mark {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--r-sm);
+  background: var(--hover);
+  color: var(--fg-muted);
+  font: 600 var(--text-xs) / 1 var(--font-mono);
+}
+.prov-list {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+}
+.prov-item + .prov-item {
+  border-top: 1px solid var(--border);
+}
+.prov-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+}
+.prov-row.click {
+  cursor: pointer;
+}
+.prov-row.click:hover {
+  background: var(--hover);
+}
+.prov-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.prov-name small {
+  font-size: var(--text-xs);
+}
+.prov-edit {
+  padding: 0 var(--sp-3) var(--sp-2) calc(var(--sp-3) + 24px + var(--sp-2));
+}
+.prov-empty {
+  padding: var(--sp-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-md);
+}
+.prov-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.prov-foot button {
+  flex-shrink: 0;
+}
+.modal.prov-modal {
+  width: min(560px, 92vw);
+}
+.modal.prov-modal .pick-list {
+  height: 50vh;
+}
+.prov-modal .row-chev {
+  display: inline-flex;
+  color: var(--fg-muted);
+}
+.prov-modal .row-chev.open {
+  transform: rotate(90deg);
+}
+.prov-tick {
+  display: inline-flex;
+  align-items: center;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.prov-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1-5);
+  padding: var(--sp-2) var(--sp-2) var(--sp-3) calc(var(--sp-2) + 48px);
+  border-bottom: 1px solid var(--border);
+}
 .meter-row {
   display: grid;
   grid-template-columns: var(--label-w) minmax(80px, 1fr) 44px 150px;
