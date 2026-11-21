@@ -93,7 +93,8 @@ export function chatRows(g: Group, pins: string[] = [], open?: string | null, at
 }
 
 // The sidebar's shared "Archived" section, group by group: its archived workspaces (hostd's order), then the archived
-// chats (s) of its live workspaces, newest first; a chat in an archived workspace goes with its workspace.
+// chats (s) of its live workspaces, newest first; a chat in an archived workspace goes with its workspace. A group in
+// the chats layout (chats) keeps its archived chats in its chat history instead (workspace.history).
 export interface ArchivedRow {
   h: HostState
   p: Project
@@ -101,10 +102,10 @@ export interface ArchivedRow {
   at: number
   s?: Session
 }
-export const archivedRows = (gs: Group[]): ArchivedRow[] =>
+export const archivedRows = (gs: Group[], chats: (g: Group) => boolean = () => false): ArchivedRow[] =>
   gs.flatMap((g) => [
     ...groupWss(g).flatMap((x) => (x.w.archivedAt ? [{ ...x, at: x.w.archivedAt }] : [])),
-    ...g.on
+    ...(chats(g) ? [] : g.on)
       .flatMap(({ h, p }) =>
         h.sessions.flatMap((s) => {
           const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace

@@ -1214,6 +1214,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return api.changed(s.id)
     },
     async import(p: Params<'session.import'>) {
+      // An archived chat's transcript (workspace.history lists it): that chat comes back, its events with it.
+      const archived = db
+        .list()
+        .find((s) => s.archivedAt && s.agent === p.agent && s.agentSessionId === p.agentSessionId)
+      if (archived) return api.restore({ session: archived.id })
       const { agentSession } = await import('../adapters/import.ts')
       const o = settings.listEnv(p.agent) // the host layers: there is no project yet
       const found = await agentSession(p.agent, p.agentSessionId, o).catch((e: Error) => {

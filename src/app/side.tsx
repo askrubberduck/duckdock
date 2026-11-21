@@ -1112,8 +1112,9 @@ export function Sidebar({
           )
         })}
         {(() => {
-          // Every project's archived workspaces and chats, in the projects' order, in one section after them.
-          const arch = archivedRows(side)
+          // Every project's archived workspaces and chats (the chats layout's chats: in its history), in the projects' order,
+          // in one section after them.
+          const arch = archivedRows(side, chatsOf)
           if (!arch.length) return null
           const open = !!prefs().archOpen,
             press = () => setPrefs({ archOpen: !open })

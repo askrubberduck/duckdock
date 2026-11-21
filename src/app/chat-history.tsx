@@ -1,7 +1,8 @@
 /** @jsxImportSource react */
-// The history: the workspace's agent conversations no chat holds (a removed chat's too), asked on open, one call per
-// agent, each list shown as it comes (codex's takes seconds); one picked comes back as a chat (session.import into this
-// workspace). The tab row's icon; label: the sidebar's row under a chats-layout project's chats (its folder workspace).
+// The history: the workspace's agent conversations no live chat holds (a removed or archived chat's too), asked on
+// open, one call per agent, each list shown as it comes (codex's takes seconds); one picked comes back as a chat
+// (session.import into this workspace; an archived one is restored). The tab row's icon; label: the sidebar's row under
+// a chats-layout project's chats (its folder workspace).
 import { useRef, useState } from 'react'
 
 import { ago } from '../client/store.ts'
