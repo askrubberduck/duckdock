@@ -141,6 +141,7 @@ export const en = {
   'selfUpdate.now': 'Update now',
   'selfUpdate.unwait': 'Cancel',
   'selfUpdate.hide': 'Hide till the next version',
+  'selfUpdate.notes': 'What changed',
   'tui.selfUpdate.waitTitle': 'updating to {version}',
   'tui.selfUpdate.waiting': 'Waiting for the chats to go quiet:',
   'tui.selfUpdate.update': 'update',

@@ -44,6 +44,7 @@ test('quiet chats: Update installs now; × hides this version only', () => {
   let r = render(installs)
   expect(r.html).toContain('Вышла duckdock 0.9.3')
   expect(r.html).toContain('Сейчас 0.9.2.')
+  expect(r.html).toContain('href="https://duckdock.dev/changelog#v0.9.3"') // What changed: its notes on the site
   expect(Object.keys(r.press)).toEqual(['Обновить', 'Скрыть до следующей версии'])
   r.press['Обновить']!()
   expect(installs).toEqual(['0.9.3 cask'])

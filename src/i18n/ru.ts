@@ -141,6 +141,7 @@ export const ru: Record<keyof typeof en, string> = {
   'selfUpdate.now': 'Обновить сейчас',
   'selfUpdate.unwait': 'Отменить',
   'selfUpdate.hide': 'Скрыть до следующей версии',
+  'selfUpdate.notes': 'Что изменилось',
   'tui.selfUpdate.waitTitle': 'обновлю до {version}',
   'tui.selfUpdate.waiting': 'Жду, пока затихнут чаты:',
   'tui.selfUpdate.update': 'обновить',
