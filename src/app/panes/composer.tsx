@@ -5,11 +5,13 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { installable } from '../../client/install.ts'
+import { installing, installKey } from '../../client/installs.ts'
 import { canInterrupt, wsLabel, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { type AgentKind, type PermissionMode, type Project, type SessionEvent } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
+import { Installing } from '../agents.tsx'
 import type { useAttachments } from '../attach.tsx'
 import type { Ev } from '../chat-turns.ts'
 import { Composer } from '../composer.tsx'
@@ -93,9 +95,13 @@ export const agentMissing = (
       role="alert"
     >
       <span className="grow">{t('chat.agentMissing', { agent: sendAgent, host: wsRow.host.name })}</span>
-      {installable(sendAgent) && !isRemote && (
-        <button onClick={() => install(wsRow.host.name, sendAgent)}>{t('install.button')}</button>
-      )}
+      {installable(sendAgent)
+        && !isRemote
+        && (installing(installKey(wsRow.host.name, sendAgent)) ? (
+          <Installing />
+        ) : (
+          <button onClick={() => install(wsRow.host.name, sendAgent)}>{t('install.button')}</button>
+        ))}
       {!isRemote && (
         <button
           className="link"

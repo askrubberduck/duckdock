@@ -1,6 +1,7 @@
-// Installing a missing tool on a host: one sh command per tool, run in a terminal tab there (so sudo and installer
-// prompts work). It finds the platform and package manager itself. Agents and gh go into the user's home without sudo;
-// git and tmux need the package manager, and without sudo the user is told what to ask an admin for. Each script is
+// Installing a missing tool on a host: one sh command per tool, run hidden (no prompt can wait, stdin closed) or in a
+// terminal tab there (so sudo and installer prompts work). It finds the platform and package manager itself. Agents
+// and gh go into the user's home without sudo; git and tmux need the package manager, and without sudo the user is
+// told what to ask an admin for. Each script is
 // one line with no "!": a csh login shell rejects newlines and expands "!".
 import { isAgent } from '../agents.ts'
 import type { AgentKind, Tool, ToolStatus } from '../protocol.ts'
@@ -18,16 +19,25 @@ const RUN_URL = [
   'env "$@" "$run" "$f"',
 ].join('; ')
 
+// A hidden run's exit when sudo wants a password: the client offers the terminal (client/installs.ts).
+export const SUDO_EXIT = 77
+// How a command runs: hidden (sudo -n, stdin closed), or in a terminal (the default).
+export type Hidden = { hidden?: boolean }
+
 // $1 the package. brew needs no sudo; macOS without it gets a note. An ssh terminal has no login PATH: brew's dirs.
-const PKG = [
-  'p=$1; PATH=$PATH:/opt/homebrew/bin:/usr/local/bin',
-  'if [ "$(uname -s)" = Darwin ]; then command -v brew >/dev/null && exec brew install "$p"; echo "duckdock: no Homebrew on this Mac. Install it (https://brew.sh, needs an admin account), then run: brew install $p"; exit 1; fi',
-  'if command -v apt-get >/dev/null; then c="apt-get update && apt-get install -y $p"; elif command -v dnf >/dev/null; then c="dnf install -y $p"; elif command -v yum >/dev/null; then c="yum install -y $p"; elif command -v apk >/dev/null; then c="apk add $p"; elif command -v pacman >/dev/null; then c="pacman -S --noconfirm $p"; elif command -v zypper >/dev/null; then c="zypper install -y $p"; else echo "duckdock: no known package manager here. Ask your admin to install the package $p"; exit 1; fi',
-  '[ "$(id -u)" = 0 ] && exec sh -c "$c"',
-  'command -v sudo >/dev/null || { echo "duckdock: installing $p needs root and there is no sudo here. Ask your admin to run: $c"; exit 1; }',
-  'echo "duckdock: sudo sh -c \'$c\'"',
-  'sudo sh -c "$c" || { r=$?; echo "duckdock: that needs an admin. Ask yours to run: $c"; exit $r; }',
-].join('; ')
+const PKG = (hidden?: boolean) =>
+  [
+    'p=$1; PATH=$PATH:/opt/homebrew/bin:/usr/local/bin',
+    'if [ "$(uname -s)" = Darwin ]; then command -v brew >/dev/null && exec brew install "$p"; echo "duckdock: no Homebrew on this Mac. Install it (https://brew.sh, needs an admin account), then run: brew install $p"; exit 1; fi',
+    'if command -v apt-get >/dev/null; then c="apt-get update && apt-get install -y $p"; elif command -v dnf >/dev/null; then c="dnf install -y $p"; elif command -v yum >/dev/null; then c="yum install -y $p"; elif command -v apk >/dev/null; then c="apk add $p"; elif command -v pacman >/dev/null; then c="pacman -S --noconfirm $p"; elif command -v zypper >/dev/null; then c="zypper install -y $p"; else echo "duckdock: no known package manager here. Ask your admin to install the package $p"; exit 1; fi',
+    '[ "$(id -u)" = 0 ] && exec sh -c "$c"',
+    'command -v sudo >/dev/null || { echo "duckdock: installing $p needs root and there is no sudo here. Ask your admin to run: $c"; exit 1; }',
+    ...(hidden
+      ? [`sudo -n true 2>/dev/null || { echo "duckdock: installing $p needs an admin password"; exit ${SUDO_EXIT}; }`]
+      : []),
+    `echo "duckdock: ${hidden ? 'sudo -n' : 'sudo'} sh -c '$c'"`,
+    `${hidden ? 'sudo -n' : 'sudo'} sh -c "$c" || { r=$?; echo "duckdock: that needs an admin. Ask yours to run: $c"; exit $r; }`,
+  ].join('; ')
 
 // GitHub's release archive into ~/.local/bin, checked against the release's checksums file. The distro packages are
 // too old for `gh auth status --json` (Ubuntu 24.04 ships 2.45; it arrived in 2.81).
@@ -50,13 +60,15 @@ const GH = [
 // Brew's dirs per OS, as in PKG: an ssh terminal has no login PATH.
 const BREW_PATH =
   'case $(uname -s) in Darwin) PATH=$PATH:/opt/homebrew/bin:/usr/local/bin ;; *) PATH=$PATH:/home/linuxbrew/.linuxbrew/bin ;; esac'
-// With Homebrew on the host, the tab offers it first ([Y/n]); "n", or no answer (stdin closed), goes on to the vendor's
-// way. Casks are macOS-only.
+// With Homebrew on the host, brew installs it; else the vendor's way. Casks are macOS-only.
 const viaBrew = (pkg: string, cask = false) =>
   [
     BREW_PATH,
-    `if ${cask ? '[ "$(uname -s)" = Darwin ] && ' : ''}command -v brew >/dev/null; then printf 'duckdock: Homebrew is here. Install with brew install ${pkg}? [Y/n] '; read a || a=n; case $a in n*|N*) ;; *) exec brew install ${pkg} ;; esac; fi`,
+    `if ${cask ? '[ "$(uname -s)" = Darwin ] && ' : ''}command -v brew >/dev/null; then exec brew install ${pkg}; fi`,
   ].join('; ')
+// A hidden run's script reads nothing: stdin closed, so a prompt fails instead of waiting.
+const quiet = (argv: string[], hidden?: boolean) =>
+  hidden ? argv.map((a, i) => (i === 2 ? `exec </dev/null; ${a}` : a)) : argv
 
 // opencode's v2 installer puts it in ~/.opencode/bin, where its v1 installer did. Over a v1 it warns first: v2
 // migrates opencode's data on its first start, and v1 can't open it after that.
@@ -150,50 +162,68 @@ const AGENT_INSTALL: Record<AgentKind, { install: () => string[]; update: string
   },
 }
 
-// The argv the terminal tab runs on the host.
-export function installCmd(t: Installable): string[] {
-  if (isAgent(t)) return AGENT_INSTALL[t].install()
-  if (t === 'gh') return ['sh', '-c', `${viaBrew('gh')}; ${GH}`]
-  if (t === 'codegraph') return ['sh', '-c', CODEGRAPH]
-  if (t === 'graphify') return ['sh', '-c', GRAPHIFY]
-  if (t === 'floorplan') return ['sh', '-c', FLOORPLAN]
-  return ['sh', '-c', PKG, 'sh', t]
+// The argv the host runs, hidden or in a terminal tab.
+export function installCmd(t: Installable, { hidden }: Hidden = {}): string[] {
+  return quiet(
+    isAgent(t)
+      ? AGENT_INSTALL[t].install()
+      : t === 'gh'
+        ? ['sh', '-c', `${viaBrew('gh')}; ${GH}`]
+        : t === 'codegraph'
+          ? ['sh', '-c', CODEGRAPH]
+          : t === 'graphify'
+            ? ['sh', '-c', GRAPHIFY]
+            : t === 'floorplan'
+              ? ['sh', '-c', FLOORPLAN]
+              : ['sh', '-c', PKG(hidden), 'sh', t],
+    hidden,
+  )
 }
 
 // The argv of an update the way the tool was installed (ToolStatus.via), or null where there is none. The package goes
 // as an argument, so each script is the same text for every package. No Homebrew offer: the tool stays where it is.
-export function updateCmd(t: Installable, via?: ToolStatus['via']): string[] | null {
-  if (via?.by === 'brew')
-    return ['sh', '-c', `${BREW_PATH}; exec brew upgrade "$@"`, 'sh', ...(via.cask ? ['--cask'] : []), via.pkg]
-  if (via?.by === 'npm') return ['sh', '-c', `${BREW_PATH}; exec npm i -g "$1@latest"`, 'sh', via.pkg] // npm may be brew's node
-  if (isAgent(t)) return AGENT_INSTALL[t].update && [...AGENT_INSTALL[t].update]
-  if (t === 'gh') return ['sh', '-c', GH]
-  return null
+export function updateCmd(t: Installable, via?: ToolStatus['via'], { hidden }: Hidden = {}): string[] | null {
+  const a =
+    via?.by === 'brew'
+      ? ['sh', '-c', `${BREW_PATH}; exec brew upgrade "$@"`, 'sh', ...(via.cask ? ['--cask'] : []), via.pkg]
+      : via?.by === 'npm'
+        ? ['sh', '-c', `${BREW_PATH}; exec npm i -g "$1@latest"`, 'sh', via.pkg] // npm may be brew's node
+        : isAgent(t)
+          ? AGENT_INSTALL[t].update && [...AGENT_INSTALL[t].update]
+          : t === 'gh'
+            ? ['sh', '-c', GH]
+            : null
+  return a && quiet(a, hidden)
 }
 
 // duckdock's own update (SelfUpdate.brew), on the app's machine. The tap fetched first: brew's own auto-update can
 // skip a tap it fetched within the day.
-export const upgradeCmd = (brew: 'cask' | 'formula') => [
-  'sh',
-  '-c',
-  `${BREW_PATH}; brew update --quiet && exec brew upgrade ${brew === 'cask' ? '--cask ' : ''}askrubberduck/tap/duckdock`,
-]
+export const upgradeCmd = (brew: 'cask' | 'formula', { hidden }: Hidden = {}) =>
+  quiet(
+    [
+      'sh',
+      '-c',
+      `${BREW_PATH}; brew update --quiet && exec brew upgrade ${brew === 'cask' ? '--cask ' : ''}askrubberduck/tap/duckdock`,
+    ],
+    hidden,
+  )
 
-// The install or update tab's argv, null where there is no update. floorplan installs into the claude home its chats
+// The install's or update's argv, null where there is no update. floorplan installs into the claude home its chats
 // get (homeEnv, as a login), where hostd looks for it.
 export async function installArgv(
   client: Pick<Client, 'call'>,
   host: string,
   t: Installable,
   up?: { via?: ToolStatus['via'] },
+  how: Hidden = {},
 ): Promise<string[] | null> {
-  if (up) return updateCmd(t, up.via)
-  if (t !== 'floorplan') return installCmd(t)
+  if (up) return updateCmd(t, up.via, how)
+  if (t !== 'floorplan') return installCmd(t, how)
   const hs = await client.call(host, 'settings.get', {}).catch(() => null)
-  return [...homeEnv('claude', hs?.host), ...installCmd(t)]
+  return [...homeEnv('claude', hs?.host), ...installCmd(t, how)]
 }
 
-// After the install tab: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now (an update that failed is still a fail).
+// After the install: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now (an update that failed is still a fail).
 export async function installDone(
   client: Pick<Client, 'call'>,
   host: string,

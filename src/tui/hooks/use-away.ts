@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { findBrowser, type Ask as LoginAsk } from '../../client/hostlogin.ts'
 import { loginDone, logoutDone, type Installable, installArgv, installDone, upgradeCmd } from '../../client/install.ts'
+import { install as hidden, selfUpgrade } from '../../client/installs.ts'
 import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
 import { flushSeen, notify, loadUpdates } from '../../client/store.ts'
@@ -19,7 +20,7 @@ import { type Nav } from './use-nav.ts'
 // xterm's title stack (Terminal.app, iTerm2; ignored elsewhere): the TUI's title is undone on exit.
 export const PUSH_TITLE = '\x1b[22;0t',
   POP_TITLE = '\x1b[23;0t'
-type AwayModel = Pick<Nav, 'cur' | 'later'>
+type AwayModel = Pick<Nav, 'cur' | 'later' | 'setPop'>
   & Pick<Links, 'linkWays'> & {
     call: Client['call']
     client: Client
@@ -27,7 +28,7 @@ type AwayModel = Pick<Nav, 'cur' | 'later'>
     late: { leaveTick: () => void }
   }
 export function useAway(m: AwayModel) {
-  const { call, client, cur, linkWays, r, later } = m
+  const { call, client, cur, linkWays, r, later, setPop } = m
   const { leaveTick } = m.late
   const [away, setAway] = useState(false) // suspended for a native session, shell or editor
   async function suspended(fn: () => Promise<unknown>) {
@@ -121,8 +122,26 @@ export function useAway(m: AwayModel) {
   }
 
   // A row in the host popup per missing tool, and per newer version (up: the way it was installed): its install or
-  // update in this terminal (sudo prompts work); then hostd re-reads its login PATH and says whether the tool is there.
-  async function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
+  // update hidden (client/installs.ts), its row spinning meanwhile; then hostd re-reads its login PATH and says whether
+  // the tool is there. Failed: its toast and row open the log popup, or it runs the old way (installTerm).
+  const acts = (done: () => unknown, term: () => Promise<unknown>) => ({
+    done,
+    log: (k: string) => setPop({ k: 'log', key: k }),
+    term: () => void run(term()),
+  })
+  const install = (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }): Promise<unknown> =>
+    hidden(
+      client,
+      host,
+      tool,
+      up,
+      acts(
+        () => {},
+        () => installTerm(host, tool, up),
+      ),
+    )
+  // The same in this terminal (sudo prompts work), the TUI suspended.
+  async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
     const argv = await installArgv(client, host, tool, up),
       k = up ? 'update' : 'install'
     if (!argv) return
@@ -133,12 +152,27 @@ export function useAway(m: AwayModel) {
     if (up) await loadUpdates(client, host, true)
   }
 
-  // A newer duckdock by brew, in this terminal; done, the TUI quits and says to start the new one.
+  // A newer duckdock by brew, hidden (the update box shows it run); done, the TUI quits and says to start the new one.
+  // Failed: the update box offers Retry, the log and this terminal (selfUpdateTerm).
   async function selfUpdate(latest: string, brew: 'cask' | 'formula') {
     hide(latest) // the offer taken: a wait for quiet (client/update-offer.ts) runs no second one
+    await selfUpgrade(
+      client,
+      latest,
+      brew,
+      acts(
+        () => quit(latest),
+        () => selfUpdateTerm(latest, brew),
+      ),
+    )
+  }
+  async function selfUpdateTerm(latest: string, brew: 'cask' | 'formula') {
     let code = -1
     await suspended(async () => void (code = await client.interactive('local', upgradeCmd(brew))))
     if (code !== 0) return notify(`✕ ${t('selfUpdate.failed', { code })}`)
+    quit(latest)
+  }
+  function quit(latest: string) {
     process.on('exit', () => process.stdout.write(`${t('tui.selfUpdate.done', { version: latest })}\n`))
     flushSeen()
     r.destroy() // the destroy listener exits

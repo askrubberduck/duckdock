@@ -78,6 +78,9 @@ export interface Client {
   // Caller suspends the UI. relay: an agent login whose URLs go to it (hostlogin.ts), a remote one through the host;
   // argv is the bare command.
   interactive(host: string, argv: string[], relay?: Ask): Promise<number>
+  // Runs argv on the host hidden (a hidden install, client/installs.ts): no terminal for the human, its output to
+  // onData; resolves to its exit code, -1 when the exit is lost.
+  hidden(host: string, argv: string[], onData: (s: string) => void): Promise<number>
   // Adds/drops a host connection at runtime (removeHost stops reconnecting for good). addHost of a known host that is
   // down retries now instead of after its backoff.
   addHost(name: string): Promise<void>

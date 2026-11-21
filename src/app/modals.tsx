@@ -2,6 +2,7 @@
 // The app's dialogs (main.tsx's overlays) and what they share with it.
 import { Fragment, useEffect, useState } from 'react'
 
+import { installOf, logText } from '../client/installs.ts'
 import { LABS } from '../client/labs.ts'
 import { cloneDir } from '../client/sidebar.ts'
 import { aliasOf } from '../client/sshconfig.ts'
@@ -57,6 +58,7 @@ export type Overlay =
   | { k: 'import' }
   | { k: 'labs' } // features in testing (prefs.ts LABS), reached only from the palette
   | { k: 'viewLog'; title: string; log: string } // a view's failed build: its log's tail
+  | { k: 'installLog'; key: string } // a failed hidden install's log (client/installs.ts), by its key
   | { k: 'usage' } // the chat's usage popover
   | { k: 'report' } // the usage report of every host (report.tsx)
   | { k: 'accounts' } // every host's agent accounts: plans, limits, billing (accounts.tsx)
@@ -1311,6 +1313,56 @@ export function Notices({ close }: { close: () => void }) {
             ))}
         </ul>
       )}
+    </Dialog>
+  )
+}
+
+// A failed hidden install's or update's log (client/installs.ts): its command and exit, the output; Open in terminal
+// runs it the old way, Retry hidden again. Gone (a retry that succeeded): nothing.
+export function InstallLog({ id, close }: { id: string; close: () => void }) {
+  const x = installOf(id)
+  if (!x || x.code === undefined) return null
+  const { tool, host } = x
+  return (
+    <Dialog
+      className="notices install-log"
+      onClose={close}
+    >
+      <h3>{t(x.up ? 'update.logTitle' : 'install.logTitle', { tool, host })}</h3>
+      <p className="dim small">{t('install.exit', { code: x.code })}</p>
+      <pre className="log">{logText(x.log)}</pre>
+      {x.sudo && (
+        <div
+          className="banner warn"
+          role="status"
+        >
+          {t('install.sudo', { tool, host })}
+        </div>
+      )}
+      <div className="actions">
+        <button
+          type="button"
+          className="ghost"
+          onClick={close}
+        >
+          {t('settings.close')}
+        </button>
+        <button
+          type="button"
+          title={t('install.termTip')}
+          onClick={() => (close(), x.term())}
+        >
+          {t('install.openTerm')}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          autoFocus
+          onClick={() => (close(), void run(x.retry()))}
+        >
+          {t('install.retry')}
+        </button>
+      </div>
     </Dialog>
   )
 }

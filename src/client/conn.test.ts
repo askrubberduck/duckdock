@@ -587,3 +587,13 @@ test('a plan chat on a hostd without plan mode fails rather than runs in bypass'
   expect(unplanned(now, 'session.create', { workspace: asWorkspaceId('w'), agent: 'claude' })).toBe(false)
   expect(unplanned('0.3.0+1', 'session.configure', { session: asSessionId('s'), plan: true })).toBe(false)
 })
+
+// A hidden install (client/installs.ts) ends with its process: a background child that keeps the pipes open does not
+// hold it, and the run has no terminal to wait on.
+test('hidden: resolves at the exit though a child holds the pipes; no terminal', async () => {
+  const c = createClient([])
+  let out = ''
+  const t0 = Date.now()
+  const code = await c.hidden('local', ['sh', '-c', 'sleep 30 & tty || echo no-tty; exit 3'], (s) => (out += s))
+  expect([code, out.includes('no-tty'), Date.now() - t0 < 5000]).toEqual([3, true, true])
+})

@@ -1,9 +1,10 @@
 // App's terminal tabs: open and close, the agent's native TUI, an event's pager, a login, an install, duckdock's own
-// update; and a view's page.
+// update (hidden first, a tab when asked); and a view's page.
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { isAgent } from '../../agents.ts'
 import { installArgv, installDone, loginDone, logoutDone, upgradeCmd, type Installable } from '../../client/install.ts'
+import { install as hidden, selfUpgrade } from '../../client/installs.ts'
 import { loginArgv, loginName, logoutArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, loadUpdates, notify, notifyAct, type Key } from '../../client/store.ts'
@@ -13,7 +14,7 @@ import type { ToolStatus } from '../../protocol.ts'
 import type { WorkspaceState } from '../hooks/use-workspace.ts'
 import type { OpenSettings } from '../main.tsx'
 import { run, type Client, type Overlay } from '../modals.tsx'
-import { hostBrowsing } from '../models.tsx'
+import { hostBrowsing, loadStatus } from '../models.tsx'
 import { ok } from '../notices.ts'
 import { isRemote, tauri } from '../tauri.ts'
 import { viewKey, type ShownView } from '../view.tsx'
@@ -157,11 +158,26 @@ export function tabActs(deps: TabDeps) {
         ),
     })
   }
-  // A missing tool installed, or one updated (up: the way it was installed), on the host in a terminal tab (sudo and
-  // installer prompts work there). Then hostd re-reads its login PATH and says whether the tool is there; a failed
-  // run keeps its tab, which says why. After an update, hostd checks for updates again. back: the host Settings was
-  // on (its Agents page lists every host), opened again there; else the tool's own.
-  async function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back = host) {
+  // A missing tool installed, or one updated (up: the way it was installed), hidden on the host (client/installs.ts):
+  // its button spins meanwhile. Done: the host's status read again. Failed: its toast shows the log
+  // (the installLog overlay), or the terminal tab (installTerm) where sudo can ask.
+  const acts = (done: () => unknown, term: () => unknown) => ({
+    done,
+    log: (k: string) => deps.setOverlay({ k: 'installLog', key: k }),
+    term: () => void run(Promise.resolve(term())),
+  })
+  function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back = host) {
+    const a = acts(
+      () => loadStatus(deps.call, host, true),
+      () => installTerm(host, tool, up, back),
+    )
+    void run(hidden(deps.client, host, tool, up, a))
+  }
+  // The old way, in a terminal tab (sudo and installer prompts work there). Then hostd re-reads its login PATH and
+  // says whether the tool is there; a failed run keeps its tab, which says why. After an update, hostd checks for
+  // updates again. back: the host Settings was on (its Agents page lists every host), opened again there; else the
+  // tool's own.
+  async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back = host) {
     const argv = await installArgv(deps.client, host, tool, up),
       k = up ? 'update' : 'install'
     if (!argv) return
@@ -178,7 +194,7 @@ export function tabActs(deps: TabDeps) {
             const r = await installDone(deps.client, host, tool, code, !!up)
             if (r !== 'ok')
               return (
-                patchTab(id, { retry: () => (closeTab(id), install(host, tool, up, back)) }),
+                patchTab(id, { retry: () => (closeTab(id), installTerm(host, tool, up, back)) }),
                 notify(t(`${k}.${r}`, { tool, host, code }), 'error')
               )
             ok(t(`${k}.ok`, { tool, host }))
@@ -192,10 +208,23 @@ export function tabActs(deps: TabDeps) {
         ),
     })
   }
-  // A newer duckdock by brew, in a terminal tab on this machine (local). Done: the desktop app starts again as the new
-  // one (its relaunch); a browser's serve keeps running the old one, so it says to restart it. Failed: the tab stays.
+  // A newer duckdock by brew, hidden on this machine (local): the update toast shows it run (client/installs.ts SELF).
+  // Done: the desktop app starts again as the new one (its relaunch); a browser's serve keeps running the old one, so
+  // it says to restart it. Failed: the toast keeps it, with its log and the terminal tab (selfUpdateTerm).
   function selfUpdate(latest: string, brew: 'cask' | 'formula') {
     hide(latest) // the offer taken: a wait for quiet (client/update-offer.ts) runs no second one
+    const a = acts(
+      () => restart(latest),
+      () => selfUpdateTerm(latest, brew),
+    )
+    void run(selfUpgrade(deps.client, latest, brew, a))
+  }
+  const restart = (latest: string) =>
+    tauri
+      ? void tauri.invoke('relaunch').catch((e) => notify(String(e), 'error'))
+      : ok(t('selfUpdate.restartServe', { version: latest }))
+  // The same in a terminal tab; failed: the tab stays.
+  function selfUpdateTerm(latest: string, brew: 'cask' | 'formula') {
     const id = openTab({
       k: null,
       host: 'local',
@@ -203,12 +232,11 @@ export function tabActs(deps: TabDeps) {
       argv: upgradeCmd(brew),
       onExit: (code) => {
         if (code !== 0) {
-          patchTab(id, { retry: () => (closeTab(id), selfUpdate(latest, brew)) })
+          patchTab(id, { retry: () => (closeTab(id), selfUpdateTerm(latest, brew)) })
           return notify(t('selfUpdate.failed', { code }), 'error')
         }
-        if (tauri) return void tauri.invoke('relaunch').catch((e) => notify(String(e), 'error'))
-        closeTab(id)
-        ok(t('selfUpdate.restartServe', { version: latest }))
+        if (!tauri) closeTab(id)
+        restart(latest)
       },
     })
   }

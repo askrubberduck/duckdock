@@ -151,7 +151,7 @@ export function createWsClient(
         sock = null
         for (const p of pending.values()) p.rej(offline())
         pending.clear()
-        for (const [pty, p] of ptys) (p.onExit(-1), emit({ type: 'ptyExit', pty })) // serve kills a UI's PTYs with its socket
+        for (const [pty, p] of ptys) (p.onExit(-1), emit({ type: 'ptyExit', pty })) // serve kills a UI's PTYs with its socket; a hidden install runs on
         ptys.clear()
         hosts = hosts.map((h) => ({ ...h, connected: false }))
         emit({ type: 'hosts' })
@@ -258,6 +258,14 @@ export function createWsClient(
         resize: (cols, rows) => send({ op: 'pty.resize', pty, cols, rows }),
         close: () => send({ op: 'pty.close', pty }),
       }
+    },
+    // serve's Client.hidden (pty.open hidden): no terminal there, its output as pty.data, decoded.
+    async hidden(host: string, argv: string[], onData: (s: string) => void) {
+      const dec = new TextDecoder()
+      const done = Promise.withResolvers<number>()
+      const { pty } = await rpc<{ pty: number }>({ op: 'pty.open', host, argv, cols: 0, rows: 0, hidden: true })
+      ptys.set(pty, { onData: (b) => onData(dec.decode(b, { stream: true })), onExit: done.resolve })
+      return done.promise
     },
     // The Mac's copied files or clipboard picture (serve's clip.files).
     clipFiles(): Promise<{ atts: LocalAtt[]; why: string; names: string[] }> {

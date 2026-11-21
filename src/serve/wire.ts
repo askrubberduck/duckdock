@@ -81,9 +81,18 @@ export type ToServe =
   | { id: number; op: 'host.reconnect'; alias: string } // a known host that is down: connect now, not after the backoff
   // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
   | ({ id: number; op: 'workspace.move'; from: string; to: string } & MoveOpts)
-  | { id: number; op: 'pty.open'; host: string; argv: string[]; cols: number; rows: number; relay?: boolean } // result {pty}
+  | {
+      id: number
+      op: 'pty.open'
+      host: string
+      argv: string[]
+      cols: number
+      rows: number
+      relay?: boolean
+      hidden?: boolean
+    } // result {pty}
   // relay: an agent login whose URLs are asked about (openAsk; client/hostlogin.ts), a remote one going through the
-  // host; argv is the bare login command.
+  // host; argv is the bare login command. hidden: an install with no terminal (Client.hidden), its output as pty.data.
   // The files copied on this machine (a Finder copy), else its clipboard picture: a webview's paste carries no Finder
   // file. Result {atts, why} (client/clip-files.ts). Never REMOTE_OPS: a device reads no clipboard of the Mac.
   | { id: number; op: 'clip.files' }

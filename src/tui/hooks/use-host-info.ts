@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
+import { installed } from '../../client/installs.ts'
 import { hubOf, msg, loadUpdates, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import {
@@ -112,7 +113,7 @@ export function useHostInfo(m: HostInfoModel) {
       () => {},
     )
     return () => ((on = false), clearInterval(id))
-  }, [sysHost])
+  }, [sysHost, sysHost && installed(sysHost)]) // an install done there (client/installs.ts): its rows read again
   useEffect(
     () => client.on((u) => void (u.type === 'usage' && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))),
     [],

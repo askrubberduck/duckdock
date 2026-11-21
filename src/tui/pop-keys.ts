@@ -1,5 +1,6 @@
 import { type KeyEvent } from '@opentui/core'
 
+import { installOf } from '../client/installs.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { type AddProject } from './hooks/use-add-project.ts'
@@ -184,14 +185,26 @@ export function popKeys(m: PopKeysModel) {
       }
       return true
     }
+    const scroll = (id: string) =>
+      ['up', 'down', 'pageup', 'pagedown'].includes(id)
+      && (docRef.current?.scrollBy(
+        id === 'up' ? -1 : id === 'down' ? 1 : (id === 'pageup' ? -1 : 1) * Math.max(1, lines - 8),
+      ),
+      true)
     // A choice: one letter; enter never confirms.
     if (pop.k === 'choose') {
       if (id === 'escape') popBack(pop)
-      else if (scrolls(pop) && ['up', 'down', 'pageup', 'pagedown'].includes(id))
-        docRef.current?.scrollBy(
-          id === 'up' ? -1 : id === 'down' ? 1 : (id === 'pageup' ? -1 : 1) * Math.max(1, lines - 8),
-        )
+      else if (scrolls(pop) && scroll(id)) return true
       else if (c) letter(pop, c)
+      return true
+    }
+    // A failed install's log: it scrolls; r runs it hidden again, t the old way (the popups closed first).
+    if (pop.k === 'log') {
+      const x = installOf(pop.key)
+      if (id === 'escape') popBack(pop)
+      else if (scroll(id)) return true
+      else if (x && c === 'r') (setPop(pop.up ?? null), void run(x.retry()))
+      else if (x && c === 't') (setPop(null), x.term())
       return true
     }
     const fields = formFields(pop)

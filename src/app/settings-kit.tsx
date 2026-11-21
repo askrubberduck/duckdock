@@ -4,6 +4,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
+import { installed } from '../client/installs.ts'
 import { notify, msg } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
@@ -66,12 +67,13 @@ export function useLoad<T>(
   return [v, err.text, () => get().then(() => {}), err.e]
 }
 
-// host.status for a settings page: gh's cached answer when it opens, a fresh one when the user presses Refresh.
+// host.status for a settings page: gh's cached answer when it opens, a fresh one when the user presses Refresh; asked
+// again once an install there is done (client/installs.ts).
 export function useStatus(client: Pick<Client, 'call'>, host: string, connected: boolean) {
   const fresh = useRef(false)
   const [st, err, reload] = useLoad(
     () => remember(`${host}/status`, client.call(host, 'host.status', fresh.current ? { refresh: true } : {})),
-    [host, connected],
+    [host, connected, installed(host)],
     [host],
   )
   const refresh = () => ((fresh.current = true), reload().finally(() => void (fresh.current = false)))

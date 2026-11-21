@@ -1,6 +1,7 @@
 import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
 import { membersOf } from '../../client/hub.ts'
 import { type Installable } from '../../client/install.ts'
+import { installKey, installOf } from '../../client/installs.ts'
 import { fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { dockHub, hubOf, notify, state } from '../../client/store.ts'
@@ -156,6 +157,21 @@ function authItems(
     ]
   })
 }
+// An install or update row, run hidden (client/installs.ts): while it runs, a spinner (the popup stays); failed, the
+// failure, whose ⏎ opens its log.
+function installRow(host: string, tool: Installable, left: string, go: () => unknown): Item {
+  const x = installOf(installKey(host, tool))
+  if (!x) return { left, right: '', keep: true, run: go }
+  if (x.code === undefined)
+    return {
+      left,
+      right: '',
+      keep: true,
+      lines: [['spin', [` ${t(x.up ? 'tui.updating' : 'tui.installing', { tool })}`, C.dim]]],
+    }
+  const fail = t(x.up ? 'update.fail' : 'install.fail', { tool, host, code: x.code })
+  return { left: `✕ ${fail}`, right: t('install.showLog'), fg: C.err, run: x.show }
+}
 // The host popup's rows: a browser through a remote host, its sign-in rows, install what is missing, update what is old,
 // its hub and MCP servers, its factory settings (the factory's lab on), then the machine's facts.
 export function hostItems(
@@ -229,21 +245,19 @@ export function hostItems(
     ...hubItems({ host, mcp, hubArm }, { run, setHub, setHubArm }),
     ...mcpItems({ host, mcp, mcpOpen }, { setMcpOpen }),
     ...(lab ? [{ left: t('factorySettings.open'), right: '', run: () => openFacSettings(host) }] : []),
-    ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) => ({
-      left: t('tui.installRow', { tool }),
-      right: '',
-      run: () => run(install(host, tool)),
-    })),
+    ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) =>
+      installRow(host, tool, t('tui.installRow', { tool }), () => run(install(host, tool))),
+    ),
     ...(missing?.host === host
       ? (Object.entries(state.updates.get(host)?.latest ?? {}) as [Installable, string][])
       : []
     )
       .filter(([tool]) => missing!.st.tools[tool])
-      .map(([tool, version]) => ({
-        left: t('tui.updateRow', { tool, version }),
-        right: '',
-        run: () => run(install(host, tool, { via: missing!.st.tools[tool]!.via })),
-      })),
+      .map(([tool, version]) =>
+        installRow(host, tool, t('tui.updateRow', { tool, version }), () =>
+          run(install(host, tool, { via: missing!.st.tools[tool]!.via })),
+        ),
+      ),
     ...updateItems({ update }, { selfUpdate, check }),
     ...facts.map(([k, v]) => ({
       left: `${k.padEnd(pad)}  ${v}`,
