@@ -22,7 +22,6 @@ import { checkMembers, membersOf, moveHub } from '../client/hub.ts'
 import { INSTALLABLE, installCmd, updateCmd, upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
 import { mockSsh } from '../client/mock.ts'
-import { normalize } from '../client/models.ts'
 import { moveWorkspace } from '../client/move.ts'
 import {
   DOCK,
@@ -31,12 +30,8 @@ import {
   LABS,
   PREFS,
   readDock,
-  readHostBrowser,
   patchDock,
-  readLabs,
-  readLoadout,
   readOff,
-  readOpenLinks,
   readTrackers,
   setHostOn,
   watchLoadout,
@@ -133,9 +128,16 @@ export async function main() {
   const linksSent = (...a: unknown[]) => JSON.stringify(a.map((x) => x ?? null))
   // force: to that page, changed or not
   let update: SelfUpdate | null = null // pollSelfUpdate's last answer
-  const sendLoadout = (force?: Sock) => {
+  // The loadout message and its signature, one for both a send and a UI write (sent): a write's own watch then sends nothing.
+  const loadoutNow = () => {
     const msg = { ...loadoutMsg(), prefsFile: PREFS, update }
-    const s = linksSent(msg.loadout, msg.openLinks, msg.hostBrowser, msg.browserProfile, msg.labs, msg.off, update)
+    return {
+      msg,
+      s: linksSent(msg.loadout, msg.openLinks, msg.hostBrowser, msg.browserProfile, msg.labs, msg.off, update),
+    }
+  }
+  const sendLoadout = (force?: Sock) => {
+    const { msg, s } = loadoutNow()
     if (force) to(force, msg)
     else if (s !== sent) send(msg)
     sent = s
@@ -405,19 +407,9 @@ export async function main() {
         return checkUpdate()
       case 'loadout.set':
         if (!loadout.safeParse(m.loadout).success) throw new Error('invalid loadout')
-        if (m.ifAbsent && readLoadout() !== undefined) {
-          sendLoadout(by) // someone seeded first: the page takes theirs
-          return { written: false }
-        }
         writeLoadout(m.loadout)
-        sent = linksSent(
-          normalize(m.loadout),
-          readOpenLinks(),
-          readHostBrowser().browser,
-          readHostBrowser().profile,
-          readLabs(),
-        )
-        return { written: true }
+        sent = loadoutNow().s
+        return {}
       case 'links.set':
         checkLinks(m)
         if (m.labs !== undefined && !(Array.isArray(m.labs) && m.labs.every((x) => LABS.includes(x))))

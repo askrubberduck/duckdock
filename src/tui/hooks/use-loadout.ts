@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react'
 
-import { canSeed, seedLoadout, type Slot, modelLabel, switchBy } from '../../client/models.ts'
-import { readLoadout, PREFS, watchLoadout, readBell, readLabs, writeLoadout } from '../../client/prefs.ts'
-import { state, notify, key } from '../../client/store.ts'
+import { type Slot, modelLabel, switchBy } from '../../client/models.ts'
+import { readLoadout, PREFS, watchLoadout, readBell, readLabs } from '../../client/prefs.ts'
+import { notify, key } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type AgentKind, type ProjectId } from '../../protocol.ts'
 import { type Pop, type FormPop } from '../items/pop.ts'
 import { listing, listings } from '../listing.ts'
-import { connectedHosts, wsChoices, run } from '../nav.ts'
+import { wsChoices, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 import { type Title } from './use-title.ts'
 
@@ -17,7 +17,7 @@ type LoadoutModel = Pick<Title, 'bell'>
 // The loadout and the models menu's picks: a chat's model in place or a hand-off, or the new-chat form's.
 export function useLoadout(m: LoadoutModel) {
   const { bell, call, cur, logActivity, pickChat, popRef, setPop } = m
-  // Loadout: the prefs file shared with the app (client/prefs.ts); seeded once from the hosts' model settings.
+  // Loadout: the prefs file shared with the app (client/prefs.ts).
   const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))) // not mid-render
   // Factory's lab turned off elsewhere (the app, another TUI): its popup, and any it opened, close.
   const inFactory = (p?: Pop | null): boolean =>
@@ -31,26 +31,6 @@ export function useLoadout(m: LoadoutModel) {
       }),
     [],
   )
-  const online = connectedHosts().join()
-  useEffect(() => {
-    if (slots || !canSeed(state.hosts)) return
-    let live = true
-    void Promise.all(
-      connectedHosts().map((h) =>
-        call(h, 'settings.get', {}).then(
-          (v) => ({ name: h, settings: v.host }),
-          () => null,
-        ),
-      ),
-    ).then((r) => {
-      if (!live) return
-      const l = seedLoadout(r.filter((x) => x !== null))
-      const had = readLoadout(PREFS, () => {}) // the app may have seeded it meanwhile
-      if (!had) writeLoadout(l)
-      setSlots(had ?? l)
-    })
-    return () => void (live = false)
-  }, [online, !slots])
   // What m edits: the new-chat form's loadout (back), else the selected chat's.
   function modelTarget(back?: FormPop): { host: string; project?: ProjectId; slot: Slot } | undefined {
     if (back) {

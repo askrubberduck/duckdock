@@ -3,53 +3,16 @@ import { expect, test } from 'bun:test'
 import type { ClientUpdate } from '../client/types.ts'
 import type { HostStatus } from '../protocol.ts'
 import {
-  canSeed,
   loadout,
-  needsSeed,
   nextEffort,
   optionItems,
   outside,
-  seedLoadout,
   setLoadout,
   switchBy,
   syncLoadout,
   unavailable,
   type Slot,
 } from './models.tsx'
-
-test("seedLoadout: each host's model per agent, local first, deduplicated, at most 8, with the host's effort", () => {
-  expect(seedLoadout([{ name: 'local', settings: { agents: { claude: { model: 'opus' } } } }])).toEqual([
-    { agent: 'claude', model: 'opus' },
-  ])
-  const h = (claude: string, codex: string, opencode: string) => ({
-    agents: { claude: { model: claude }, codex: { model: codex }, opencode: { model: opencode } },
-  })
-  const r = seedLoadout([
-    { name: 'server-1', settings: h('opus', 'gpt-6-astra', 'e/f') },
-    {
-      name: 'local',
-      settings: {
-        agents: {
-          codex: { model: 'gpt-6.1-sol', effort: 'high' },
-          claude: { model: 'opus' },
-          opencode: { model: 'a/b' },
-        },
-      },
-    },
-    { name: 'server-2', settings: h('haiku', 'x', 'y/z') },
-  ])
-  expect(r).toEqual([
-    { agent: 'claude', model: 'opus' },
-    { agent: 'codex', model: 'gpt-6.1-sol', effort: 'high' },
-    { agent: 'opencode', model: 'a/b' },
-    { agent: 'codex', model: 'gpt-6-astra' },
-    { agent: 'opencode', model: 'e/f' },
-    { agent: 'claude', model: 'haiku' },
-    { agent: 'codex', model: 'x' },
-    { agent: 'opencode', model: 'y/z' },
-  ]) // server-1's opus is a duplicate; eight fit
-  expect(seedLoadout([{ name: 'local', settings: {} }])).toEqual([])
-})
 
 test('unavailable: not installed, not signed in, not offered; unknown counts as available', () => {
   const st = (codex: boolean, auth: 'ok' | 'missing' = 'ok') =>
@@ -88,15 +51,6 @@ test("nextEffort cycles the model's levels, then back to the default", () => {
   expect(nextEffort(['low', 'high'], 'gone')).toBe('')
 })
 
-test('canSeed: local when it has a row, else any connected host', () => {
-  const h = (name: string, connected: boolean) => ({ name, connected })
-  expect(canSeed([])).toBe(false)
-  expect(canSeed([h('local', false), h('server-1', true)])).toBe(false)
-  expect(canSeed([h('local', true), h('server-1', false)])).toBe(true)
-  expect(canSeed([h('server-1', true)])).toBe(true)
-  expect(canSeed([h('server-1', false)])).toBe(false)
-})
-
 test('outside: a slot dragged off the slots row; an edge pixel counts as left', () => {
   const r = { left: 10, right: 110, top: 20, bottom: 60 }
   expect(outside(r, 50, 40)).toBe(false)
@@ -117,18 +71,18 @@ test('switchBy: own agent in place even mid-turn; another agent hands off, refus
 
 test("syncLoadout: serve's file is the loadout; edits go to serve", () => {
   let emit = (_: ClientUpdate) => {}
-  const saved: [Slot[], boolean | undefined][] = []
+  const saved: Slot[][] = []
   syncLoadout({
     on: (fn) => ((emit = fn), () => true),
-    setLoadout: async (l, ifAbsent) => void saved.push([l, ifAbsent]),
+    setLoadout: async (l) => void saved.push(l),
   })
   emit({ type: 'loadout' })
   expect(saved).toEqual([])
-  expect(needsSeed()).toBe(true)
+  expect(loadout()).toEqual([]) // none set: empty
   emit({ type: 'loadout', loadout: [{ agent: 'codex', model: 'gpt' }] }) // a TUI edit
   expect(loadout()).toEqual([{ agent: 'codex', model: 'gpt' }])
   setLoadout([{ agent: 'claude', model: 'fable' }])
-  expect(saved.at(-1)).toEqual([[{ agent: 'claude', model: 'fable' }], false])
+  expect(saved.at(-1)).toEqual([{ agent: 'claude', model: 'fable' }])
 })
 
 test('loadStatus: a refresh asks hostd to look again and keeps the known status until it answers (no flicker)', async () => {

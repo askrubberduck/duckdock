@@ -108,9 +108,8 @@ export type ToServe =
   | { id: number; op: 'url.forward'; host: string; port: number }
   | { id: number; op: 'url.unforward'; host: string; port: number; forward: number }
   | ({ id: number; op: 'links.set' } & Links) // the keys given, into the prefs file; sent back as a loadout message
-  // Writes client/prefs.ts's file, which the TUI shares. ifAbsent (seeding): only if it has no loadout yet;
-  // otherwise the file's loadout is sent back. Result {written}.
-  | { id: number; op: 'loadout.set'; loadout: Slot[]; ifAbsent?: boolean }
+  // Writes client/prefs.ts's file, which the TUI shares.
+  | { id: number; op: 'loadout.set'; loadout: Slot[] }
   // The tap asked now (client/self-update.ts). Result SelfUpdate | null, sent to every page as the loadout's update too.
   | { id: number; op: 'selfUpdate.check' }
   // A merge patch into dock.json (client/prefs.ts), the app layer: checked whole once merged, then sent to every

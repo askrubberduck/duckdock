@@ -6,7 +6,6 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Installable } from '../client/install.ts'
-import type { Slot } from '../client/models.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
 import { getVersion, loadUpdates, msg, state, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -26,7 +25,7 @@ import {
   type Result,
   type ToolStatus,
 } from '../protocol.ts'
-import { load, peek, slotsFor } from './models.tsx'
+import { load } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import {
   AutoField,
@@ -223,12 +222,6 @@ const ADV: Record<AgentKind, { base?: string; keys: string[] }> = {
   antigravity: { keys: [] },
 }
 
-// A new chat's model, by name: the loadout's slot wins, then the host's setting, then the CLI's own default.
-export function defaultModel(list: ReturnType<typeof peek>, slot: Slot | undefined, cur: AgentSettings) {
-  const id = slot?.model ?? cur.model ?? list?.models.find((m) => m.isDefault)?.id
-  return list?.models.find((x) => x.id === id)?.name ?? id
-}
-
 type AgentTab = AgentKind | 'gh' | 'typesafe'
 const TABS: AgentTab[] = [...AGENTS, 'gh', 'typesafe']
 type Chip = 'unknown' | 'offline' | 'keySet' | 'noKey'
@@ -246,7 +239,6 @@ function AgentBody({
   setHost,
   reloadSettings,
   file,
-  model,
 }: {
   client: Client
   h: HostState
@@ -256,7 +248,6 @@ function AgentBody({
   setHost: (p: unknown) => Promise<unknown>
   reloadSettings: () => void
   file?: ReactNode
-  model?: string
 }) {
   const host = h.name
   const cur: AgentSettings = hs.agents?.[a] ?? {}
@@ -444,15 +435,6 @@ function AgentBody({
             />
           </Row>
           <Err e={s.err} />
-          {model && (
-            <Row
-              id="model"
-              title={t('agents.model')}
-              desc={t('agents.modelHint')}
-            >
-              <span className="dim">{model}</span>
-            </Row>
-          )}
           {file}
           <details className="card adv agent-adv">
             <summary>
@@ -924,7 +906,6 @@ export function AgentsPage({
             setHost={setHost}
             reloadSettings={reload}
             file={fileOf(agent)}
-            model={defaultModel(peek(host, agent), slotsFor(agent)[0], hs.agents?.[agent] ?? {})}
           />
         ))}
     </>

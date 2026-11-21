@@ -177,12 +177,11 @@ test('agent.models: errors come back redacted and uncached; a hung listing times
 
 test('session.configure: persisted, broadcast, applied live, kept across restart; turn_end names the model', async () => {
   let h = await hostd()
-  await h.call('settings.setHost', { patch: { agents: { claude: { model: 'host-model', effort: 'high' } } } })
   const s = await chat(h, { model: 'm1' })
   expect(s).toMatchObject({ model: 'm1' })
   expect(s.effort).toBeUndefined()
   expect(await turn(h, s, 'a')).toMatchObject({ type: 'turn_end', model: 'm1' })
-  expect(fakeCalls).toEqual([{ call: 'start', model: 'm1', effort: 'high' }])
+  expect(fakeCalls).toEqual([{ call: 'start', model: 'm1' }])
 
   const c = await h.call<Session>('session.configure', { session: s.id, model: 'm2', effort: 'low' })
   expect(c).toMatchObject({ model: 'm2', effort: 'low' })
@@ -194,10 +193,10 @@ test('session.configure: persisted, broadcast, applied live, kept across restart
   expect(fakeCalls.at(-1)).toEqual({ call: 'configure', model: 'm2', effort: 'low' }) // the running adapter
   expect(await turn(h, s, 'b')).toMatchObject({ model: 'm2' })
 
-  // null: back to the settings layers
+  // null: back to the CLI's own default
   const back = await h.call<Session>('session.configure', { session: s.id, model: null })
   expect(back.model).toBeUndefined()
-  expect(fakeCalls.at(-1)).toEqual({ call: 'configure', model: 'host-model', effort: 'low' })
+  expect(fakeCalls.at(-1)).toEqual({ call: 'configure', effort: 'low' })
   await expect(h.call('session.configure', { session: s.id, effort: '' })).rejects.toThrow(
     'effort must be a non-empty string or null',
   )
@@ -217,7 +216,7 @@ test('session.configure: persisted, broadcast, applied live, kept across restart
   h.close()
 })
 
-test('a retired key in a saved layer is dropped at start; a patch setting it is refused', async () => {
+test('a retired key in a saved layer is dropped at start silently, an invalid value with a warning; a patch setting a retired key is refused', async () => {
   let h = await hostd()
   const p = await h.call<Project>('project.add', { path: await temp() })
   h.close()
@@ -225,24 +224,23 @@ test('a retired key in a saved layer is dropped at start; a patch setting it is 
   const db = openDb(h.home)
   db.setSettings('host', {
     shell: '/bin/sh',
-    agents: { codex: { model: 'm', favorites: ['a'] }, claude: { favorites: [] } },
+    agents: { codex: { model: 'm', defaultPermission: 'ask' }, claude: { favorites: [] } },
   })
-  db.setSettings(`local:${p.id}`, { factory: { inspector: 'x', wip: 2 } })
+  db.setSettings(`local:${p.id}`, { factory: { inspector: 'x', wip: 2, retries: -1 } })
   db.close()
   h = await hostd(fakeModels, h.home)
   const v = await h.call<SettingsView>('settings.get', { project: p.id })
-  expect(v.host).toEqual({ shell: '/bin/sh', agents: { codex: { model: 'm' }, claude: {} } })
+  expect(v.host).toEqual({ shell: '/bin/sh', agents: { codex: { defaultPermission: 'ask' }, claude: {} } })
   expect(v.local).toEqual({ factory: { wip: 2 } })
-  expect(v.warning).toBe(
-    'dropped from saved settings: unknown setting host.agents.codex.favorites; unknown setting host.agents.claude.favorites; dropped from saved settings: unknown setting local.factory.inspector',
-  )
-  expect((await h.call<SettingsView>('settings.get')).warning).toStartWith(
-    'dropped from saved settings: unknown setting host.',
-  )
+  expect(v.warning).toBe('dropped from saved settings: local.factory.retries must be a whole number, 0 or more')
+  expect((await h.call<SettingsView>('settings.get')).warning).toBeUndefined() // the host layer lost retired keys only
   expect(await h.call('settings.setHost', { patch: { shell: '/bin/zsh' } })).toMatchObject({ shell: '/bin/zsh' })
   expect(await h.call('settings.setLocal', { project: p.id, patch: { factory: { wip: 3 } } })).toEqual({
     factory: { wip: 3 },
   })
+  await expect(h.call('settings.setHost', { patch: { agents: { claude: { model: 'x' } } } })).rejects.toThrow(
+    'unknown setting host.agents.claude.model',
+  )
   await expect(h.call('settings.setHost', { patch: { agents: { codex: { favorites: ['a'] } } } })).rejects.toThrow(
     'unknown setting host.agents.codex.favorites',
   )

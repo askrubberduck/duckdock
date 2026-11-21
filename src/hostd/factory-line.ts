@@ -384,7 +384,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
   // Its worktree, then its chat; each saved as made, so a restart between them makes neither twice.
   // A run keeps its builder (the human's pick at enqueue, or the first chat's): a new chat (the last one failed or
-  // gone) is made as the first was, its model as resolved (the chat's, else the agent settings' default), its effort the
+  // gone) is made as the first was, its model as resolved (the chat's, else the agent CLI's default), its effort the
   // last chat's and its fast too (was; ponytail: a chat gone from the db takes none, a builder_effort column if that
   // matters).
   const builderAgentOf = (r: ItemRow, c: FactoryConfig, was?: Pick<Session, 'effort' | 'fast'> | null) =>
@@ -451,7 +451,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           undefined,
           { factory: true, title: label ? `${r.key} ${label}` : r.key },
         )
-        const asked = settings.spawn(s.agent, r.project, { ...(s.model && { model: s.model }) }).model ?? null
+        const asked = s.model ?? null
         set(r, {
           session: s.id,
           builder_agent: s.agent,

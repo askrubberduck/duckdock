@@ -295,9 +295,7 @@ export function createWsClient(
     archiveNow: (host: string): Promise<unknown> => rpc({ op: 'archive.now', host }),
     archiveRestore: (from: string, to: string): Promise<unknown> => rpc({ op: 'archive.restore', from, to }),
     checkUpdate: (): Promise<SelfUpdate | null> => rpc({ op: 'selfUpdate.check' }),
-    setLoadout(loadout: Slot[], ifAbsent?: boolean): Promise<{ written: boolean }> {
-      return rpc({ op: 'loadout.set', loadout, ifAbsent })
-    },
+    setLoadout: (loadout: Slot[]): Promise<unknown> => rpc({ op: 'loadout.set', loadout }),
     stateApply: (b: Batch): Promise<{ hi: number; revs: Record<string, number> } | { busy: true }> =>
       rpc({ op: 'state.apply', by: b.client, from: b.from, ops: b.ops }),
     lostText: (lost: number): Promise<{ text: string | null }> => rpc({ op: 'state.lost', lost }),

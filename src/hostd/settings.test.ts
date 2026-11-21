@@ -118,8 +118,6 @@ test('adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
         claude: {
           env: { B: 'agent', C: 'agent' },
           binary: '/opt/claude',
-          model: 'm1',
-          effort: 'high',
           defaultPermission: 'ask',
         },
       },
@@ -134,6 +132,7 @@ test('adapter gets 5-layer env with secrets resolved, agent settings, prompt; mi
     agent: 'claude',
     prompt: 'hi',
     env: { E: 'session' },
+    model: 'm1',
     effort: 'low',
   })
   expect(s.permission).toBe('ask') // defaultPermission

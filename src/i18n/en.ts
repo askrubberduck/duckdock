@@ -1301,8 +1301,6 @@ export const en = {
   'agents.col.host': 'Host',
   'agents.hosts': 'Hosts',
   'agents.permissionHint': 'What a new chat of this agent on this host asks before it runs a tool.',
-  'agents.model': 'Model for new chats',
-  'agents.modelHint': "The loadout's pick on Models, else this host's setting, else the CLI's default.",
   'agents.settingsFile': 'Settings file',
   'agents.settingsFileHint': "The agent's own configuration on this host.",
   'agents.executable': 'executable',

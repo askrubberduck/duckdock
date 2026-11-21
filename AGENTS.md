@@ -41,6 +41,10 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - No backward compatibility: one human, always on the latest build. No migrations or shims for old
   rows, old hostd/client versions, rollback or mixed-version moves; dismiss review findings that rest
   only on them.
+- A retired setting never breaks anything and never nags (the human, 2026-11-21). Delete its key from the
+  schema; the saved layers' sweep (`createSettings`, `src/hostd/settings.ts`) drops it silently
+  (`unknownKey`). No error, no warning, no `!` for a key that changes nothing. A key from a repo's file still
+  shows as ignored: that file is a trust boundary.
 - A table's schema is its `CREATE TABLE` in a `table()` call (`src/hostd/schema.ts`), one column a
   line. A new column goes there: `table()` adds it to a database the installed build made. Such a
   column is a type, at most `NOT NULL` with a literal `DEFAULT`: `table()` cannot add a constraint

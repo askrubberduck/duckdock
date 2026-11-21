@@ -102,15 +102,13 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   // Each demo copy's remotes' URLs, its origin's as seeded: what project.setRemote reads back.
   const remoteUrls: Record<string, Record<string, string | null>> = {}
 
-  // local: models per agent, so the app seeds its loadout from them once.
   const hostSettings = new Map<string, HostSettings>([
     [
       'local',
       {
         env: { GITHUB_TOKEN: '${secret:GITHUB_TOKEN}' },
         agents: {
-          claude: { model: 'opus' },
-          codex: { model: 'gpt-6.1-sol', env: { OPENAI_API_KEY: '${secret:OPENAI_API_KEY}' } },
+          codex: { env: { OPENAI_API_KEY: '${secret:OPENAI_API_KEY}' } },
         },
       },
     ],

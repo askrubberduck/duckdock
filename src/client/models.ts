@@ -3,7 +3,6 @@ import type { Slot } from '../client-schema.ts'
 // Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
 import { locale, t } from '../i18n/index.ts'
 import {
-  AGENTS,
   configText,
   TYPESAFE_MODEL,
   type AgentConfig,
@@ -11,7 +10,6 @@ import {
   type AgentUsage,
   midTurn,
   type GateConfig,
-  type HostSettings,
   type SessionStatus,
 } from '../protocol.ts'
 
@@ -40,24 +38,6 @@ export const normalize = (l: Slot[]): Slot[] =>
     ...(s.effort && { effort: s.effort }),
     ...(s.fast && { fast: true }),
   }))
-
-// Seeding waits for local, unless there is no local host row: then any connected host seeds.
-export const canSeed = (hosts: { name: string; connected: boolean }[]) =>
-  hosts.some((h) => h.connected) && (hosts.find((h) => h.name === 'local')?.connected ?? true)
-// First run: the hosts' models (local first; claude, codex, opencode), deduplicated, at most MAX_SLOTS,
-// each with its host's effort. Seeded once.
-export function seedLoadout(hosts: { name: string; settings: HostSettings }[]): Slot[] {
-  const out: Slot[] = []
-  for (const h of [...hosts].sort((a, b) => Number(b.name === 'local') - Number(a.name === 'local'))) {
-    for (const agent of AGENTS) {
-      const s = h.settings.agents?.[agent]
-      const model = s?.model
-      if (!model || out.some((x) => same(x, { agent, model }))) continue
-      out.push({ agent, model, ...(s?.effort && { effort: s.effort }) })
-    }
-  }
-  return out.slice(0, MAX_SLOTS)
-}
 
 // Picking s in a running chat: its own agent switches in place (session.configure); another agent continues
 // in a new chat (session.handoff), which hostd refuses mid-turn.
