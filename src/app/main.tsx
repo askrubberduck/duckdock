@@ -122,9 +122,7 @@ const NOTIFY: Record<Attention, Exclude<keyof Prefs['notify'], 'script' | 'board
   error: 'error',
   message: 'approval',
 }
-// The chat each shown notification opens on a click (desktop main.rs on_action, App's ddNotify): the newest 50.
-const notified = new Map<number, Key>()
-let notifyId = 0
+let clicked: Key | null = null // the chat of a clicked notification, until App opens it
 const notifyBody = (row: Row, e: Extract<SessionEvent, { type: Attention }>) =>
   e.type === 'turn_end'
     ? [t('notify.turn'), row.session.said].filter(Boolean).join('\n')
@@ -139,9 +137,8 @@ function onAttention(row: Row, e: Extract<SessionEvent, { type: Attention }>) {
   if (!prefs().notify[NOTIFY[e.type]]) return
   const s = row.session,
     where = [wsLabel(s.workspace), row.host.name !== 'local' && row.host.name].filter(Boolean).join(' · ')
-  notified.set(++notifyId, row.key)
-  notified.delete(notifyId - 50)
-  invoke('notify', { title: `${s.title.trim() || s.id} · ${where}`, body: notifyBody(row, e), id: notifyId })
+  // key: the chat a click opens, also after an app restart (desktop notes.rs, App's ddNotify)
+  invoke('notify', { title: `${s.title.trim() || s.id} · ${where}`, body: notifyBody(row, e), key: row.key })
 }
 
 // A run script ending (dock.tsx scriptDone) while the window is in the background: its title where known (the selected
@@ -553,12 +550,15 @@ function App({ client }: { client: Client }) {
     setRenaming,
     setCompose,
   })
-  // A click on a chat's notification (desktop main.rs on_action): that chat, if it is still there.
+  // A click on a chat's notification (desktop notes.rs): that chat, once its row is here (a click that launched the
+  // app comes before the hosts' sync).
   useEffect(() => {
-    ;(globalThis as { ddNotify?: (id: number) => void }).ddNotify = (id) => {
-      const r = rows().find((x) => x.key === notified.get(id))
-      if (r) pickChat(r.host.name, r.session)
+    const go = () => {
+      const r = clicked && rows().find((x) => x.key === clicked)
+      if (r) ((clicked = null), pickChat(r.host.name, r.session))
     }
+    ;(globalThis as { ddNotify?: (k: Key) => void }).ddNotify = (k) => ((clicked = k), go())
+    go()
   })
   // A tab in its workspace's row, opened at once (it builds there), whatever it was opened from. An item's workspace
   // gone (archived, removed): the open one's row.
