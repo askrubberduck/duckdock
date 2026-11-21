@@ -382,11 +382,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         id: p.id,
         decision: allow ? 'allow' : 'deny',
         ...(p.to && { to: p.to }),
-        ...(plan !== undefined && !allow && !p.to && p.message && { message: p.message }),
+        ...(plan !== undefined && !p.to && p.message && { message: p.message }),
       },
       text,
     )
-    if (t) await resume({ session: p.session, text: t })
+    if (t) await resume({ session: p.session, text: '' }, { told: t })
     return {}
   }
   // A plan's hand-off (session.create from) only while the source's plan waits: a retry, or one whose approve was lost,
@@ -1273,7 +1273,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return must(id)
     },
     // via: hostd's own (Via); a relay's send the agent never took rejects. still is asked after the awaits below.
-    async send(p: Params<'session.send'>, { relay, still, origin, planFrom }: Via = {}) {
+    async send(p: Params<'session.send'>, { relay, still, origin, planFrom, told }: Via = {}) {
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
       // their turn ends and this starts the next.
@@ -1281,7 +1281,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (d && deadOf(d).length) {
         liveSession(p.session)
         const t = await deadReply(p.session, d)
-        if (t) return resume({ ...p, text: `${t}\n\n${p.text}` }, { relay, still, origin, planFrom })
+        if (t) return resume(p, { relay, still, origin, planFrom, told: t })
       }
       const s = liveSession(p.session)
       mods().liveWs(s.workspace.id)
@@ -1289,8 +1289,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (p.text.length > MAX_SEND)
         throw new Error(`message too long (${p.text.length} characters, at most ${MAX_SEND})`)
       const [pics, docs] = attachmentsOf(p)
-      // A slash command is sent alone: context in its text would become its arguments (a template may run them).
-      const cmd = p.text.startsWith('/')
+      // A slash command is sent alone: context in its text would become its arguments (a template may run them). After
+      // told it is plain text: told must reach the agent now.
+      const cmd = !told && p.text.startsWith('/')
       if (cmd && (pics.length || docs.length)) throw new Error('a slash command takes no images or files')
       const l = live(s.id)
       // The first send after a workspace.switch tells the agent its files changed under it.
@@ -1316,10 +1317,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
             events: settings.redactStored(db.events(s.id, 0), l.secrets),
             status: await git(mods().dirOf(s.workspace), ['status', '--short']).catch(() => null),
             diff: null,
-            prompt: [bash, cmd ? '(context for the command above)' : p.text].filter(Boolean).join('\n\n'),
+            prompt: [bash, told, cmd ? '(context for the command above)' : p.text].filter(Boolean).join('\n\n'),
             earlier: fresh.some((e) => e!.type !== 'moved'),
           })
-        : [note, bash].filter(Boolean).join('\n\n')
+        : [note, bash, told].filter(Boolean).join('\n\n')
       // A running agent's secrets are those in its env; else the ones it will start with, resolved before the message
       // is stored (one that can't be fails the send here, as adapterFor would).
       await retrust(s) // trust changed since the agent started (revoked, or the file edited)
@@ -1330,17 +1331,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const { refs, images: imgs } = images.store(s.id, pics)
       const stored = attachments.store(mods().dirOf(s.workspace), s.id, docs)
       // Its rid done with its user event: a retry gets {} and sends nothing, the agent's receipt or not (at least once
-      // is hostd's own resend, sessions-peers.ts redrive).
+      // is hostd's own resend, sessions-peers.ts redrive). Only told, no text: no user event.
       db.raw.transaction(() => {
-        append(s.id, {
-          type: 'user',
-          text: p.text,
-          ...(refs.length && { images: refs }),
-          ...(stored.refs.length && { files: stored.refs }),
-          ...(relay && { relay: relay.id }),
-          ...(origin && { origin }),
-          ...(planFrom && { planFrom }),
-        })
+        if (p.text || !told)
+          append(s.id, {
+            type: 'user',
+            text: p.text,
+            ...(refs.length && { images: refs }),
+            ...(stored.refs.length && { files: stored.refs }),
+            ...(relay && { relay: relay.id }),
+            ...(origin && { origin }),
+            ...(planFrom && { planFrom }),
+          })
         if (p.rid) cx.done(p.rid, {})
       })()
       const title = !relay && !origin && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
@@ -1356,7 +1358,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const got =
         !cmd || !ctx
           ? a.send(
-              [!ctx ? p.text : moved ? ctx : `${ctx}\n\n${p.text}`, filesText(stored.paths)]
+              [moved ? ctx : [ctx, p.text].filter(Boolean).join('\n\n'), filesText(stored.paths)]
                 .filter(Boolean)
                 .join('\n\n'),
               imgs.length ? imgs : undefined,
@@ -1552,7 +1554,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         const text = p.answers ? qs.map((q, i) => `${q.text}\n${p.answers![i]!.join(', ')}`).join('\n') : ''
         const answers = p.answers && maskAnswers(qs, p.answers)
         const t = await deadReply(p.session, l, { type: 'answered', id: p.id, answers }, text)
-        if (t) await resume({ session: p.session, text: t })
+        if (t) await resume({ session: p.session, text: '' }, { told: t })
         return {}
       }
       l.asks.delete(p.id)

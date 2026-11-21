@@ -333,7 +333,7 @@ export type AgentEvent =
       before?: TicketBefore
     }
   // A plan's answer (session.approve of an ExitPlanMode ask): to, the chat it was handed off to, which runs it; message,
-  // the human's words with it (a deny's reason), shown on the plan and not as a user message of their own.
+  // the human's words with it (a deny's reason, an approval's note), shown on the plan and not as a user message of their own.
   | { type: 'approval_resolved'; id: string; decision: ApprovalDecision; to?: SessionId; message?: string }
   // The agent asks the user (claude's AskUserQuestion and MCP elicitations, codex's requestUserInput, opencode's
   // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
