@@ -55,8 +55,9 @@ test('a plan waiting at a restart waits on; approved, plan mode ends and the res
   expect(await sent(2)).toBe('Implement this plan:\n\n1. do it\n\ntests first')
   expect(m.seen.starts.at(-1)!.resume).toBe(M1)
   const now = (await events()).slice(was)
-  expect(types(now)).toEqual(['approval_resolved', 'user']) // the cut turn goes on: one end for it
-  expect(now[0]).toMatchObject({ decision: 'allow' })
+  // the cut turn goes on: one end for it. The plan's card shows the approval and its note; no user message.
+  expect(types(now)).toEqual(['approval_resolved'])
+  expect(now[0]).toMatchObject({ decision: 'allow', message: 'tests first' })
   expect([(await row()).status, (await row()).plan, (await row()).approval]).toEqual(['working', undefined, undefined])
 })
 
@@ -97,7 +98,7 @@ test('a question waiting at a restart: its answers go to the resumed agent as te
   expect((await a.row()).question?.id).toBe('q1')
   await a.c.call('session.answer', { session: a.s.id, id: 'q1', answers: [['sqlite'], ['5432']] })
   expect(await a.sent(2)).toBe('Which DB?\nsqlite\nPort?\n5432')
-  expect(types((await a.events()).slice(a.was))).toEqual(['answered', 'user'])
+  expect(types((await a.events()).slice(a.was))).toEqual(['answered']) // the question's card shows the answers
 
   const b = await askedAtRestart(q)
   await b.c.call('session.send', { session: b.s.id, text: 'never mind' })

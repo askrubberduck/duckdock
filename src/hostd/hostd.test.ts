@@ -321,15 +321,11 @@ test('approval flow; restart while waiting keeps it waiting, answered to the res
   await waitStatus(c2, s.id, 'needs-approval') // the fake asks again
   const now = (await c2.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).slice(was.length)
   expect(types(now)).toEqual([
-    'approval_resolved',
-    'user', // the cut turn goes on
+    'approval_resolved', // the cut turn goes on: hostd's note reaches the agent, not the transcript
     'assistant_text',
     'tool_call',
     'approval_request',
   ])
-  expect(now[1]).toMatchObject({
-    text: 'hostd restarted before write ran: the call did not run. Run it again if it is still needed.',
-  })
   c2.close()
 })
 
