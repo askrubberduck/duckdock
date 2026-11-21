@@ -326,7 +326,8 @@ export const mainBar = (
             <Icon name="plus" />
           </button>
         )}
-        {wsRow && !isRemote && (
+        {/* the chats layout's: under its project's chats in the sidebar */}
+        {wsRow && !isRemote && !chatsView && (
           <ChatHistory
             key={wsKey}
             call={call}

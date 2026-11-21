@@ -36,17 +36,17 @@ test("history: each agent's list shows as it comes, the loading row stays while 
   await act(async () => button.props.onClick({ currentTarget: { getBoundingClientRect: () => ({}) } }))
   await settle()
   expect(labels()).toEqual([t('history.loading')])
-  const past = { agent: 'claude', agentSessionId: 'c1', title: 'mine', at: 1, kind: 'chat' }
-  await act(async () => pending.get('claude')!([past]))
+  const past = { agent: 'claude', agentSessionId: 'c1', title: 'mine', at: 2, kind: 'chat' },
+    built = { agent: 'claude', agentSessionId: 'c2', title: 'built', at: 1, kind: 'builder' }
+  await act(async () => pending.get('claude')!([past, built]))
   await settle()
-  expect(labels()).toEqual(['mine', t('history.loading')])
-  // Regression: the kind was a class, and "chat" took the chat pane's .chat (its flex, padding, mask).
-  const kinds = all(el)
-    .flatMap((e) => (Array.isArray(e.props.items) ? e.props.items : []))
-    .flatMap((x: { glyph?: ReactNode; note?: ReactNode } | null) => (x ? [...all(x.glyph), ...all(x.note)] : []))
-    .filter((e) => e.props.className === 'hist-kind')
-  expect(kinds.map((e) => e.props['data-kind'])).toEqual(['chat', 'chat'])
+  expect(labels()).toEqual(['mine', 'built', t('history.loading')])
+  // one line: its kind, agent and age at the end; the human's own chat has no kind word
+  const asides = (all(el).find((e) => Array.isArray(e.props.items))!.props.items as { aside?: string }[]).map((x) =>
+    x.aside?.split(' · ').slice(0, -1),
+  )
+  expect(asides).toEqual([['claude'], [t('history.kind.builder'), 'claude'], undefined])
   for (const [a, ok] of pending) if (a !== 'claude') await act(async () => ok([]))
   await settle()
-  expect(labels()).toEqual(['mine'])
+  expect(labels()).toEqual(['mine', 'built'])
 })
