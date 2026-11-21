@@ -2,8 +2,8 @@
 # Cut a duckdock release: release.sh [--dry-run] [<X.Y.Z> <notes-file>].
 # The notes file's first line is the title phrase ("vX.Y.Z — <phrase>"); the rest is the release body.
 # No arguments: the [factory.release] recipe, run by hostd in a detached worktree at origin/main's head. The
-# version is the newest vX.Y.Z tag's bump (below); the phrase the newest commit subject since it, its type and PR
-# number cut, the body every subject since it (release commits aside); its packages installed first (a fresh worktree has none).
+# version is the newest vX.Y.Z tag's bump (below); the phrase the newest commit subject since it, its type and refs
+# cut, the body every subject since it, cut the same (release commits aside); its packages installed first (a fresh worktree has none).
 # Every step stops the script on failure; nothing is retried. --dry-run still runs the read-only
 # preconditions (reporting, not refusing) and prints the remaining commands without running them.
 set -eu
@@ -23,13 +23,20 @@ if [ $# -eq 0 ]; then
   bump='{ print $1 "." $2 "." $3 + 1 }'
   echo "$subjects" | grep -Eq '^[a-z]+(\([^)]*\))?!: ' && bump='{ print $1 "." $2 + 1 ".0" }'
   ver=$(echo "${last#v}" | awk -F. "$bump")
-  { echo "$subjects" | head -n 1 | sed -E 's/^[a-z]+(\([^)]*\))?!?: //; s/ \(#[0-9]+\)$//'; echo; echo "$subjects" | sed 's/^/- /'; } >"$notes"
+  # The notes are public and the PRs and tickets private: cut each subject's type and refs.
+  pub() { sed -E 's/^([a-z]+(\([^)]*\))?!?: )+//; s/ \((#[0-9]+|DD-[0-9]+)(, (#[0-9]+|DD-[0-9]+))*\)//g'; }
+  # Only what the human sees: build, ci, test, docs, refactor and chore stay out.
+  seen=$(echo "$subjects" | grep -E '^(feat|fix|perf|revert)(\(|!|:)' || true)
+  [ -n "$seen" ] || { echo "nothing the human sees since $last" >&2; exit 2; }
+  { echo "$seen" | head -n 1 | pub; echo; echo "$seen" | pub | awk '{ print "- " toupper(substr($0, 1, 1)) substr($0, 2) }'; } >"$notes"
 else
   ver=${1:?$usage}
   notes=${2:?$usage}
 fi
 echo "$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "version must look like X.Y.Z" >&2; exit 2; }
 [ -s "$notes" ] || { echo "notes file $notes is missing or empty" >&2; exit 2; }
+media_dir=$(cd "$(dirname "$notes")" && pwd)
+notes=$media_dir/${notes##*/} # the script cds to the repo's top below
 PHRASE=$(head -n 1 "$notes")
 export PHRASE
 [ -n "$PHRASE" ] || { echo "the notes file's first line (the title phrase) is empty" >&2; exit 2; }
@@ -54,6 +61,15 @@ R=/tmp/duckdock-rel-$ver
 body=$R.notes.md
 tail -n +2 "$notes" >"$body"
 bundle=desktop/src-tauri/target/release/bundle/macos
+# An image or video the notes show is an asset of the tap's release (the source release is private), by its
+# public URL; the file sits beside the notes file and goes on this release for brew-release.sh to copy.
+# Any other link to this tap release is refused: brew-release.sh copies only these formats (the same pattern).
+media=$(grep -oE "github\.com/askrubberduck/homebrew-tap/releases/download/duckdock-$ver/[^)\" ]+" "$body" | sed 's|.*/||' | sort -u)
+for m in $media; do
+  echo "$m" | grep -Eq '^[A-Za-z0-9._-]+\.(png|jpe?g|gif|webp|mp4|webm)$' || fail "the notes link $m: only png, jpg, gif, webp, mp4 or webm"
+  case $m in duckdock-* | SHA256SUMS) fail "the notes link $m: a release file's name" ;; esac
+  [ -f "$media_dir/$m" ] || fail "the notes show $m, but $media_dir has no such file"
+done
 
 run "sed -i '' -E '1,/\"version\":/s/(\"version\": \")[^\"]*\"/\\1$ver\"/' package.json"
 run "[ \"\$(git diff --name-only)\" = package.json ] && grep -q '\"version\": \"$ver\"' package.json"
@@ -65,6 +81,7 @@ run "rm -rf $R && mkdir -p $R"
 run "cp dist/duckdock-darwin-arm64 dist/duckdock-linux-x64.gz dist/duckdock-linux-arm64.gz $R/"
 run "cd $bundle && ditto -c -k --keepParent duckdock.app $R/duckdock-macos-arm64.app.zip"
 run "cd $R && shasum -a 256 duckdock-* > SHA256SUMS"
+for m in $media; do run "cp '$media_dir/$m' $R/"; done
 run "git tag -a v$ver -m v$ver"
 run "git push origin v$ver"
 run "gh release create v$ver --verify-tag --title \"v$ver — \$PHRASE\" -F $body $R/*"

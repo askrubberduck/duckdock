@@ -322,8 +322,10 @@ Run one `bun run test:all` on `main` first. `scripts/release.sh X.Y.Z <notes>` (
 checkout (first entry of `git worktree list`), on a dirty tree or behind `origin/main`: a dirty tree
 stamps `-dirty` into the build id. It needs the `bun install --os='*' --cpu='*'` above. With no
 arguments it is the `[factory.release]` recipe (`.duckdock/settings.toml`): run by hostd in its own
-detached worktree at `origin/main`, it bumps the newest tag, takes the notes from the commit
-subjects since it and installs the packages itself. Its title is the newest subject without its type.
+detached worktree at `origin/main`, it bumps the newest tag, takes the notes from the `feat`, `fix`,
+`perf` and `revert` subjects since it, without their types and refs, and installs the packages
+itself. Its title is the newest of them without its type. With none of them since the tag, it
+refuses: there is nothing for the human to see.
 
 The version follows the commit subjects since the previous tag. Before 1.0, a `!` bumps the minor
 (`0.4.3` to `0.5.0`); any other subject, a `feat` too, bumps the patch. A major is the human's
@@ -333,11 +335,29 @@ The notes file's first line is the title phrase: `vX.Y.Z — <image>`. The image
 phrase of at most 8 words, one idea: the release's main change as the human sees it, as in the
 skills repo (`v3.24.0 — the duck gets its own folder`). No type, zone or code name in it.
 
+The notes are public: `scripts/brew-release.sh` copies them to the tap's release, and duckdock.dev's
+changelog reads them from there. The repo, its PRs and its tickets are private. So the notes carry:
+- no refs (`#n`, `DD-n`) and no "your decision";
+- nothing of how duckdock itself is made: no gate, review, test counts, CI, release recipe, version
+  rules, AGENTS.md, repo scripts or the repo's own factory line. Those go in the PR body;
+- a Labs feature (factory, board, remote panel, views) marked `(Labs)` after its bold topic.
+
+They speak in the duck's voice (askrubberduck `BRAND.md`), within the Texts rules: dry, a little
+tired, technically exact. The lead gives the punchline first and ends with something true. Nothing
+celebrates: the duck is mildly relieved. "The duck" is duckdock, "you" the human.
+
+An image or a video shows a visible change. Put the file beside the notes file and link it by the
+tap release's URL: `![what it shows](https://github.com/askrubberduck/homebrew-tap/releases/download/duckdock-X.Y.Z/<file>)`.
+`release.sh` refuses a linked file it cannot find, and attaches it; `brew-release.sh` copies it to the
+tap. Formats: png, jpg, gif, webp, mp4, webm. No name starts with `duckdock-`.
+
 The rest, the release body, covers the changes since the previous tag:
 - a lead paragraph: what changed for the human;
-- `## What changed`: a bold topic per bullet, its refs `(#n, DD-n)`, "Behaviour change." where one is;
+- `## What changed`: a bold topic per bullet, "Behaviour change." where one is, an image where it helps;
 - `## What to do`: only when the human must act;
-- `## What this release does not claim`.
+- `## What this release does not claim`: only the limits the human meets, such as a feature the TUI
+  lacks. Leave it out when there are none;
+- `## Assets`: the files and how to install them.
 
 Publishing (not a prerelease) triggers `.github/workflows/brew.yml` (`scripts/brew-release.sh`).
 Watch the run, then check that the tap's `Casks/duckdock.rb` carries the new version. Rerun with

@@ -22,6 +22,11 @@ mkdir "$tmp/dl"
 files="duckdock-darwin-arm64 duckdock-linux-x64.gz duckdock-linux-arm64.gz duckdock-macos-arm64.app.zip"
 gh release download "$tag" -R "$src" -D "$tmp/dl" -p SHA256SUMS $(printf -- '-p %s ' $files)
 (cd "$tmp/dl" && shasum -a 256 -c --ignore-missing SHA256SUMS)
+# The notes are public (AGENTS.md, Release): the tap and duckdock.dev's changelog show them. The images and
+# videos they link on the tap's release go public too, and nothing else (release.sh checks the same pattern).
+gh release view "$tag" -R "$src" --json body -q .body >"$tmp/notes.md"
+media=$(grep -oE "github\.com/$tap/releases/download/$rel/[A-Za-z0-9._-]+\.(png|jpe?g|gif|webp|mp4|webm)" "$tmp/notes.md" | sed 's|.*/||' | sort -u)
+[ -z "$media" ] || gh release download "$tag" -R "$src" -D "$tmp/dl" $(printf -- '-p %s ' $media)
 sum() { awk -v f="$1" '$2 == f { print $1 }' "$tmp/dl/SHA256SUMS"; }
 # An empty sum would render sha256 "" (set -e doesn't reach $(...) in a heredoc).
 for f in $files; do
@@ -36,7 +41,7 @@ if [ -z "$dry" ]; then
   case $name in "$tag"*) phrase=${name#"$tag"} ;; *) phrase= ;; esac
   gh release view "$rel" -R "$tap" >/dev/null 2>&1 ||
     gh release create "$rel" -R "$tap" --draft --target main --title "duckdock $ver$phrase" \
-      --notes "Binaries for the duckdock formula and cask ($tag)."
+      --notes-file "$tmp/notes.md"
   # Every downloaded file must be on the tap release, fully uploaded, with its size and sha256. Nothing
   # is ever replaced (no --clobber): a concurrent run's clobber deleted an uploaded asset in 0.2.51, so
   # a verified asset stays and a run that finds a different one stops instead of overwriting it.
