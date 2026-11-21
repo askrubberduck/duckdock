@@ -206,14 +206,20 @@ export function hostItems(
     ...(style?.host === host
       ? [
           {
-            left: `${t('settings.style')}: ${t(`settings.style.${style.v}`)} · ${t(`settings.style.${style.v}Hint`)}`,
+            left: `${t('settings.style')}: ${
+              style.own
+                ? `${t(`settings.style.${style.own}`)} · ${t(`settings.style.${style.own}Hint`)}`
+                : `${t('settings.asAllHosts')} (${t(`settings.style.${style.eff}`)})`
+            }`,
             right: '↻',
             keep: true,
+            // as on every host, then each style, then back
             run: () => {
-              const v = STYLES[(STYLES.indexOf(style.v) + 1) % STYLES.length]!
+              const i = style.own ? STYLES.indexOf(style.own) + 1 : 0
+              const own = STYLES[i]
               void run(
-                call(host, 'settings.setHost', { patch: { style: v === 'askrubberduck' ? null : v } }).then(() =>
-                  setStyle({ host, v }),
+                call(host, 'settings.setHost', { patch: { style: own ?? null } }).then(() =>
+                  setStyle({ host, ...(own && { own }), eff: own ?? style.eff }),
                 ),
               )
             },

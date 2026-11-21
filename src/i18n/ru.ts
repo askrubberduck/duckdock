@@ -1778,11 +1778,13 @@ export const ru: Record<keyof typeof en, string> = {
     'Чаты: строки сайдбара — чаты, по умолчанию в папке проекта. Воркспейсы: строки — ветки, чаты внутри.',
   'settings.project.layoutDefault': 'По умолчанию ({layout})',
   'settings.plan': 'Новые чаты начинаются в режиме плана',
-  'settings.planHint':
-    'Claude и Codex читают и планируют, ничего не меняя, пока план не одобрен. Проект может это переопределить.',
+  'settings.planAll':
+    'На всех хостах. Claude и Codex читают и планируют, ничего не меняя, пока план не одобрен. Хост или проект может это переопределить.',
+  'settings.styleAll':
+    'На всех хостах. Правило письма, которое duckdock ставит перед инструкциями каждого агента. Хост или проект может его переопределить.',
+  'settings.asAllHosts': 'Как на всех хостах',
+  'settings.hostOver': 'Только этот хост, поверх значения для всех хостов в «Агентах».',
   'settings.style': 'Стиль письма',
-  'settings.styleHint':
-    'Правило письма, которое duckdock ставит перед инструкциями каждого агента. Проект может его переопределить.',
   'settings.style.askrubberduck': 'askrubberduck',
   'settings.style.askrubberduckHint': 'Короткие простые предложения в духе Simplified Technical English',
   'settings.style.none': 'Нет',

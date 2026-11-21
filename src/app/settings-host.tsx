@@ -8,7 +8,7 @@ import { loadUpdates, notify, msg, notifyError } from '../client/store.ts'
 import { systemRows } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
-import type { DockSettings, HostSystem, ToolStatus } from '../protocol.ts'
+import { STYLES, type DockSettings, type HostSystem, type ToolStatus } from '../protocol.ts'
 import { InstallButton, toInstall, UpdateButton } from './agents.tsx'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -35,6 +35,7 @@ import {
   type WsClient,
 } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
+import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 
 function Secrets({ client, host }: { client: Client; host: string }) {
@@ -344,6 +345,59 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
         </table>
       )}
     </Sec>
+  )
+}
+
+// The host's own plan mode and writing style, over every host's (Settings › Agents, the app layer): unset follows it.
+export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
+  const { hs, err, setHost } = useHostSettings(client, h)
+  const planS = useSave(),
+    styleS = useSave()
+  const all = t('settings.asAllHosts')
+  return (
+    <fieldset
+      className="host-page"
+      disabled={!h.connected || !hs}
+    >
+      <Err e={err} />
+      <Row
+        id="host-plan"
+        title={t('settings.plan')}
+        desc={t('settings.hostOver')}
+        mark={<Mark s={planS} />}
+      >
+        <Seg
+          name="host-plan"
+          label={t('settings.plan')}
+          value={hs?.plan === undefined ? '' : hs.plan ? 'on' : 'off'}
+          onChange={(v) => planS.go(() => setHost({ plan: v === '' ? null : v === 'on' }))}
+          options={[
+            { value: '', label: all },
+            { value: 'on', label: t('tui.on') },
+            { value: 'off', label: t('tui.off') },
+          ]}
+        />
+      </Row>
+      <Err e={planS.err} />
+      <Row
+        id="host-style"
+        title={t('settings.style')}
+        desc={t('settings.hostOver')}
+        mark={<Mark s={styleS} />}
+      >
+        <Seg
+          name="host-style"
+          label={t('settings.style')}
+          value={hs?.style ?? ''}
+          onChange={(v) => styleS.go(() => setHost({ style: v || null }))}
+          options={[
+            { value: '', label: all },
+            ...STYLES.map((v) => ({ value: v, label: t(`settings.style.${v}`), title: t(`settings.style.${v}Hint`) })),
+          ]}
+        />
+      </Row>
+      <Err e={styleS.err} />
+    </fieldset>
   )
 }
 

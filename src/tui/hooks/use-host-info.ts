@@ -46,7 +46,8 @@ export function useHostInfo(m: HostInfoModel) {
   // H's popup: host.system, again every 5 s while open.
   const [sys, setSys] = useState<{ host: string; s?: HostSystem; err?: string } | null>(null)
   const [missing, setMissing] = useState<{ host: string; tools: string[]; st: Result<'host.status'> } | null>(null) // the host popup's install and update rows
-  const [style, setStyle] = useState<{ host: string; v: Style } | null>(null) // the host popup's writing style row
+  // the host popup's writing style row: the host's own (none: as on every host) and the one its chats get
+  const [style, setStyle] = useState<{ host: string; own?: Style; eff: Style } | null>(null)
   // The host popup's hub and MCP rows: its own servers, the app's beside them, the incomplete ones
   // (SettingsView.mcpMissing), a hub's members, a member's hub's servers; the list shown,
   // the hub action armed (a first ⏎ shows what it does, a second one does it).
@@ -106,7 +107,7 @@ export function useHostInfo(m: HostInfoModel) {
     void call(sysHost, 'settings.get', {}).then(
       (v) =>
         on
-        && (setStyle({ host: sysHost, v: v.host.style ?? 'askrubberduck' }),
+        && (setStyle({ host: sysHost, own: v.host.style, eff: v.effective.style ?? 'askrubberduck' }),
         put({ own: v.host.mcp ?? {}, app: v.app?.mcp ?? {}, missing: v.mcpMissing ?? {} })),
       () => {},
     )
