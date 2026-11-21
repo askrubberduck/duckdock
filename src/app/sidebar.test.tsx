@@ -125,7 +125,7 @@ test('a quiet project (an idle main only) is folded; a busy one open; the human 
   setPrefs({ projOpen: { [groups([h])[0]!.key]: false, [groups([h])[1]!.key]: true } })
   html = render()
   expect(block(html, 'web')).not.toContain('Brin prototype')
-  expect(block(html, 'web')).not.toContain('class="count"') // folded: the chevron alone says rows wait
+  expect(block(html, 'web')).toContain('<span class="count">2</span>') // folded: how many rows wait, as in the TUI
   expect(block(html, 'lib')).toContain('>main</span>')
 })
 
@@ -263,6 +263,13 @@ test('a factory chat carries ⚙ after its branch, named by its kind, in both la
 test('a chats-layout project without chats says so and offers a new chat', () => {
   const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== dd.id) }
   expect(block(render(empty, chatActs), 'dd')).toContain(t('side.noChats'))
+})
+
+test('a folded project counts its rows; an empty one shows no count', () => {
+  const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== dd.id) }
+  const folded = { ...chatActs, projOpen: () => false }
+  expect(block(render(hc, folded), 'dd')).toContain('<span class="count">2</span>')
+  expect(block(render(empty, folded), 'dd')).not.toContain('class="count"')
 })
 
 test("a chats-layout project's history is its last row, with or without chats; none without a folder workspace", () => {

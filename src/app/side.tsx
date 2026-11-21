@@ -895,7 +895,7 @@ export function Sidebar({
                   </span>
                 )}
                 <Chev />
-                <span className="count">{mine.length}</span>
+                {mine.length > 0 && <span className="count">{mine.length}</span>}
                 {dots(() => userGroupMenu(g))}
               </div>
               {!g.collapsed && mine.map(wsLine)}
@@ -938,6 +938,7 @@ export function Sidebar({
         {side.map((g) => {
           const live = projWss(g),
             chats = chatsOf(g) ? projChats(g) : null,
+            n = (chats ?? live).length,
             drafting =
               !!draft
               && g.on.some(({ h, p }) => h.workspaces.some((w) => w.projectId === p.id && key(h.name, w.id) === draft)),
@@ -1022,7 +1023,7 @@ export function Sidebar({
                     on={g.on.map(({ h, p }) => ({ h, ss: h.sessions.filter((s) => s.workspace.projectId === p.id) }))}
                   />
                 )}
-                {!open && chats && <span className="count">{chats.length}</span>}
+                {!open && n > 0 && <span className="count">{n}</span>}
                 {lab('board') && (
                   <button
                     type="button"
