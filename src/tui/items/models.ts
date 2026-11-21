@@ -4,7 +4,7 @@ import { type Client } from '../../client/types.ts'
 import { t, optionName } from '../../i18n/index.ts'
 import { AGENTS } from '../../protocol.ts'
 import { type Loadout } from '../hooks/use-loadout.ts'
-import { listing, listingOptions } from '../listing.ts'
+import { listing, listingOptions, offOn } from '../listing.ts'
 import { type FormPop, type Cur, type Run, type Item } from './pop.ts'
 
 // The models menu: effort and fast of the current model, then the loadout (★), then every agent's listing
@@ -23,6 +23,7 @@ export function modelItems(
   const tg = modelTarget(back)
   if (!tg) return []
   const { host, project, slot } = tg
+  const off = offOn(call, host)
   const info = listing(call, host, slot.agent, project).find((m) => (slot.model ? m.id === slot.model : m.isDefault))
   const pick = (s: Slot, keep = false) => ({ run: () => setModel(s, back, keep), keep })
   const now = { ...slot, model: slot.model || info?.id || '' } // "default" resolved, so its row gets the ✓
@@ -80,11 +81,13 @@ export function modelItems(
           }
         })
       : []),
-    ...(slots ?? []).map((s) => row(s, true)),
-    ...(fixed ? [fixed, ...AGENTS.filter((a) => a !== fixed)] : AGENTS).flatMap((a) =>
-      listing(call, host, a, project).map((m) =>
-        row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false),
+    ...(slots ?? []).filter((s) => s.agent === fixed || !off.includes(s.agent)).map((s) => row(s, true)),
+    ...(fixed ? [fixed, ...AGENTS.filter((a) => a !== fixed)] : AGENTS)
+      .filter((a) => a === fixed || !off.includes(a)) // a running chat's own agent stays: its chat goes on
+      .flatMap((a) =>
+        listing(call, host, a, project).map((m) =>
+          row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false),
+        ),
       ),
-    ),
   ]
 }

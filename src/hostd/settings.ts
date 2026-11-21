@@ -23,6 +23,7 @@ import { AGENT_TRAITS } from '../agents.ts'
 import { sessionOpts } from '../params-schema.ts'
 import {
   AGENTS,
+  agentOn,
   HostError,
   layoutOf,
   originKey,
@@ -741,6 +742,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
 
   return {
     board,
+    agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,
     secretSet: secrets.set,

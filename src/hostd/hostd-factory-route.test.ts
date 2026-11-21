@@ -273,6 +273,18 @@ test("8: the human's model at enqueue wins over the kind's and the router's; sto
   ).toEqual({ builder_agent: 'claude', builder_model: 'pick-m' })
 }, 30_000)
 
+test('12: a builder agent turned off on the host parks its item with the reason; turned on and resolved, it starts', async () => {
+  const l = await line('held')
+  await l.c.call('settings.setHost', { patch: { agents: { claude: { off: true } } } })
+  await l.enqueue('ENG-1', 'x', { title: 'fix it' })
+  const parked = await l.reach('ENG-1', 'waiting-human')
+  expect(parked.why).toEqual({ code: 'agentOff', args: { agent: 'claude' } })
+  expect(l.a.sends).toEqual([])
+  await l.c.call('settings.setHost', { patch: { agents: { claude: { off: null } } } })
+  await l.c.call('factory.resolve', { project: l.p.id, key: 'ENG-1', to: 'queued' })
+  await l.reach('ENG-1', 'working')
+}, 30_000)
+
 test("9: the CLI's route report marks the best model by agent and model (a JSON copy, as it comes over RPC)", () => {
   const m = (model: string, k: number) => ({
     agent: 'claude' as const,

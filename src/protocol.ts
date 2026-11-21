@@ -1815,6 +1815,7 @@ export const FACTORY_WHY = {
   protected: ['paths'],
   unlisted: [],
   poolOff: [],
+  agentOff: ['agent'],
   workspaceGone: [],
   checkFailed: ['how'],
   reviewFailed: ['ids'],
@@ -1935,6 +1936,7 @@ const WHY_TEXT: Record<FactoryWhyCode, (a: Record<string, string | number>) => s
   protected: (a) => `protected paths changed: ${a.paths}`,
   unlisted: () => "could not list the branch's changed paths to check the protected ones",
   poolOff: () => 'every [factory.reviewers] pool entry is off',
+  agentOff: (a) => agentOffText(String(a.agent)),
   workspaceGone: () => 'the workspace is gone',
   checkFailed: (a) => `check failed: ${a.how}`,
   reviewFailed: (a) => `review failed: ${a.ids}`,
@@ -2067,7 +2069,11 @@ export interface AgentAuth {
   warning?: string // e.g. ANTHROPIC_API_KEY set while logged in with a subscription
   info?: [label: string, value: string][] // details table, from CLI output only (label: an i18n-free key, e.g. "email")
   configFile?: string // the agent's own settings file on the host; opened in an editor, never read by hostd
+  off?: true // the human turned it off on this host (HostSettings.agents.<agent>.off)
 }
+// An agent the host lets start chats: not turned off in its settings. hostd refuses session.create otherwise.
+export const agentOn = (s: HostSettings | null | undefined, a: AgentKind) => !s?.agents?.[a]?.off
+export const agentOffText = (a: string) => `${a} is turned off on this host`
 // One plan limit window. label: "5h", "week", "week:<model>", else "<n>h" / "<n>d" / the provider's name.
 export interface UsageWindow {
   label: string

@@ -7,7 +7,7 @@ import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } fro
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Installable } from '../client/install.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
-import { getVersion, loadUpdates, msg, state, subscribe } from '../client/store.ts'
+import { getVersion, loadUpdates, msg, notifyError, state, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
 import {
@@ -25,7 +25,7 @@ import {
   type Result,
   type ToolStatus,
 } from '../protocol.ts'
-import { load } from './models.tsx'
+import { load, loadStatus } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import {
   AutoField,
@@ -536,11 +536,12 @@ type HostRowProps = {
   login: (device?: boolean) => void
   logout: () => void
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  setOn?: (on: boolean) => void // an agent's: turn it on or off on this host (gh has none)
 }
 // One host in a tool's hosts table: its state, version, sign-in and account (the CLI's detail), and Run login,
 // Install or Update, Refresh (hostd asks each CLI's status command again: versions and sign-in, no model call, no
 // tokens). Offline: dimmed, no actions.
-function HostRow({ id, h, st, err, recheck, login, logout, install }: HostRowProps) {
+function HostRow({ id, h, st, err, recheck, login, logout, install, setOn }: HostRowProps) {
   const tool = st?.tools[id],
     auth = id === 'gh' ? st?.gh : st?.agents[id]
   const dot = !st ? '' : auth?.auth === 'ok' ? 'ok' : auth?.auth === 'missing' || !tool ? 'err' : ''
@@ -581,11 +582,24 @@ function HostRow({ id, h, st, err, recheck, login, logout, install }: HostRowPro
       ? { label: t('agents.logout'), hint: logoutCmd(id, tool?.path).join(' '), danger: true, act: logout }
       : null,
   ].filter((x) => x !== null)
+  const off = id !== 'gh' && !!st?.agents[id].off
   return (
     <tr
-      className={h.connected ? undefined : 'off'}
+      className={h.connected ? (off ? 'agent-off' : undefined) : 'off'}
       data-host={h.name}
     >
+      {setOn && (
+        <td>
+          <Switch
+            name={`${id}-on-${h.name}`}
+            aria-label={t('agents.on')}
+            title={t('agents.onTip', { agent: id, host: h.name })}
+            checked={!off}
+            disabled={!h.connected}
+            onChange={(e) => setOn(e.target.checked)}
+          />
+        </td>
+      )}
       <td>
         <span className={`dot ${dot}`} /> <span className="mono">{h.name}</span>
       </td>
@@ -654,6 +668,7 @@ export function HostsTable({
   login,
   logout,
   install,
+  setOn,
 }: {
   id: AgentKind | 'gh'
   hosts: HostState[]
@@ -662,6 +677,7 @@ export function HostsTable({
   login: (host: string, device?: boolean) => void
   logout: (host: string) => void
   install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  setOn?: (host: string, on: boolean) => void
 }) {
   return (
     <Sec
@@ -671,6 +687,7 @@ export function HostsTable({
       <table className="table agent-hosts">
         <thead>
           <tr>
+            {setOn && <th>{t('agents.on')}</th>}
             <th>{t('agents.col.host')}</th>
             <th>{t('agents.info.version')}</th>
             <th>{t('agents.info.account')}</th>
@@ -689,6 +706,7 @@ export function HostsTable({
               login={(device) => login(o.name, device)}
               logout={() => logout(o.name)}
               install={(x, up) => install(o.name, x, up)}
+              setOn={setOn && ((on) => setOn(o.name, on))}
             />
           ))}
         </tbody>
@@ -808,6 +826,17 @@ export function AgentsPage({
       login={(on, device) => login(on, id, device)}
       logout={(on) => logout(on, id)}
       install={install}
+      setOn={
+        id === 'gh'
+          ? undefined
+          : (n, on) =>
+              client
+                .call(n, 'settings.setHost', { patch: { agents: { [id]: { off: on ? null : true } } } })
+                .then(
+                  () => (n === host && reload(), ask(n, true), loadStatus((...x) => client.call(...x), n, true)),
+                  notifyError,
+                )
+      }
     />
   )
   return (

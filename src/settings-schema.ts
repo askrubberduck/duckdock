@@ -105,6 +105,7 @@ const filled = (hi: number, unset?: string) =>
 
 const agentSettings = table({
   binary: str, // executable path; default: PATH lookup
+  off: bool, // turned off on this host: no new chat, no factory seat (agentOn); its running chats go on
   defaultPermission: oneOf(['bypass', 'ask']), // when session.create omits permission
   env,
 })

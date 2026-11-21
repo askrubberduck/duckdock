@@ -40,6 +40,7 @@ import {
   type ToolStatus,
   type UsageWindow,
   AGENT_METHODS,
+  agentOn,
   ONCE,
   HostError,
   TYPESAFE_KEY,
@@ -303,6 +304,7 @@ async function hostStatus(s: HostSettings, env: () => Record<string, string>, re
           ...x,
           info: [...(v ? [['version', v] as [string, string]] : []), ...(x.info ?? [])],
           ...(configFile && { configFile }),
+          ...(!agentOn(s, a) && { off: true as const }),
         },
       ]
     }),

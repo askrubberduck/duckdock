@@ -403,7 +403,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     serial(r, async () => {
       const c = config(r.project)
       if (!c || halted(r.project)) return
-      if (await outFor(builderAgentOf(r, c).agent, r.project)) return // its provider out: it starts once back
+      const a = builderAgentOf(r, c).agent
+      if (off(a)) return park(r, because('agentOff', { agent: a })) // the human turns it on, then resolves the item
+      if (await outFor(a, r.project)) return // its provider out: it starts once back
       if (r.state === 'queued') {
         // Started once a run: back from waiting-human, its ticket already is (and Jira may have no transition to it).
         const again = store.startedRun(r)
@@ -649,7 +651,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // fallback: the out agent it stands in for (fallbackOf).
   const seat = async (r: ItemRow, c: FactoryConfig) => {
     const order = reviewerOrder(c, chat(r)?.agent ?? r.builder_agent ?? c.builder?.agent ?? 'claude')
-    const out = (await Promise.all(order.map((e) => outFor(e.agent, r.project)))).map(Boolean),
+    const out = await Promise.all(order.map(async (e) => off(e.agent) || !!(await outFor(e.agent, r.project)))),
       e = seatOf(order, r.seat, out)
     return e && { ...e, fallback: fallbackOf(order, r.seat, out, e) }
   }
@@ -846,6 +848,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     if (a.id !== 'unknown') known.set(`${agent}\n${project}`, a) // a slow or failed lookup is asked again
     return a
   }
+  // An agent the human turned off on this host: no builder starts on it, a review seat skips it.
+  const off = (a: AgentKind) => !settings.agentOn(a)
   // The out provider a chat (or a new one in project) of agent runs on. Throws once hostd stops: no caller goes on.
   const outFor = async (agent: AgentKind, project: ProjectId, id?: SessionId) => {
     if (!store.providersOut().some((x) => x.agent === agent)) return null

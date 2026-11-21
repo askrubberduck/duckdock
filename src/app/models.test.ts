@@ -14,7 +14,7 @@ import {
   type Slot,
 } from './models.tsx'
 
-test('unavailable: not installed, not signed in, not offered; unknown counts as available', () => {
+test('unavailable: not installed, turned off, not signed in, not offered; unknown counts as available', () => {
   const st = (codex: boolean, auth: 'ok' | 'missing' = 'ok') =>
     ({
       tools: {
@@ -34,6 +34,11 @@ test('unavailable: not installed, not signed in, not offered; unknown counts as 
   const list = { models: [{ id: 'opus', name: 'Opus', efforts: [] }], fetchedAt: 0 }
   expect(unavailable({ agent: 'codex', model: 'gpt' }, 'server-1', st(false), undefined)).toBe(
     'codex not installed on server-1',
+  )
+  const off = st(true)
+  off.agents.claude.off = true
+  expect(unavailable({ agent: 'claude', model: 'opus' }, 'server-1', off, list)).toBe(
+    'claude is turned off on server-1',
   )
   expect(unavailable({ agent: 'claude', model: 'opus' }, 'server-1', st(true, 'missing'), list)).toBe(
     'claude not signed in on server-1',
