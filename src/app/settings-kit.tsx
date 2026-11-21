@@ -5,11 +5,11 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom'
 
 import { notify, msg } from '../client/store.ts'
-import type { Client } from '../client/types.ts'
+import type { Client, HostState } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { kbd } from './keys.ts'
-import { Icon, type IconName } from './ui/icons.tsx'
+import { Chev, Icon, type IconName } from './ui/icons.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -458,3 +458,50 @@ export function Dirty({
 // Linear and Jira, in trackers.json on serve's machine: one place for every host. A saved token is never shown again;
 // Test signs in with the saved one.
 export type WsClient = ReturnType<typeof createWsClient>
+
+// A per-host page's hosts (Settings' layout A): each a disclosure row, one open at a time, its form under it, loaded only
+// while open and disabled while its host is offline. guard: asks first while the open host's form has an unsaved draft.
+export function HostRows({
+  hosts,
+  open,
+  setOpen,
+  guard,
+  render,
+}: {
+  hosts: HostState[]
+  open: string | null
+  setOpen: (host: string | null) => void
+  guard: (go: () => void) => void
+  render: (h: HostState) => ReactNode
+}) {
+  return (
+    <Sec
+      id="hosts"
+      title={t('agents.hosts')}
+    >
+      {hosts.map((h) => (
+        <details
+          key={h.name}
+          className="card adv host-row"
+          open={open === h.name}
+          data-host={h.name}
+        >
+          <summary onClick={(e) => (e.preventDefault(), guard(() => setOpen(open === h.name ? null : h.name)))}>
+            <Chev />
+            <span className={`dot ${h.connected ? 'ok' : 'hollow'}`} />
+            <span className="mono">{h.name}</span>
+            {!h.connected && <span className="dim small">{t('settings.nav.offline')}</span>}
+          </summary>
+          {open === h.name && (
+            <fieldset
+              className="host-page"
+              disabled={!h.connected}
+            >
+              {render(h)}
+            </fieldset>
+          )}
+        </details>
+      ))}
+    </Sec>
+  )
+}
