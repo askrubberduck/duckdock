@@ -29,7 +29,7 @@ import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostDefaults, HostWarning } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
-import { Ctx, Sec, type WsClient } from './settings-kit.tsx'
+import { Ctx, HostRows, Sec, type WsClient } from './settings-kit.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
@@ -42,8 +42,11 @@ const MORE = ['hub', 'archive', 'devices'] as const
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'mcp', 'factory', 'git']
-// Pages with the app layer too: their picker's All hosts (the default) edits it, a host its own layer.
-const APP_LAYER: readonly Page['k'][] = ['mcp', 'factory', 'git']
+// Factory: the app layer too, its picker's All hosts (the default) edits it, a host its own layer.
+const APP_LAYER: readonly Page['k'][] = ['factory']
+// Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
+const HOST_ROWS: readonly Page['k'][] = ['env', 'mcp', 'git']
+const APP_ROWS: readonly Page['k'][] = ['mcp', 'git']
 // Devices only with the "remote" lab on, Factory with the "factory" one. A paired phone keeps the pages of its own: serve
 // --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
 const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications']
@@ -287,6 +290,7 @@ export function Settings({
   // The project the host's Factory page opens on: a deep link's.
   const facPick = init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined
   const [dock, setDock] = useState(!facPick) // APP_LAYER pages: All hosts picked; a project's factory opens on its host
+  const [openHost, setOpenHost] = useState<string | null>(host) // HOST_ROWS pages: the host whose row is open
   const [agent, setAgent] = useState<AgentKind | 'gh' | 'typesafe'>(init.agent ?? 'claude') // the open tab on Agents
   const dockFile = useDock(client),
     file = dockFile.file
@@ -301,18 +305,20 @@ export function Settings({
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go())
   const pickAgent = (a: AgentKind | 'gh' | 'typesafe') => a !== agent && guard(() => setAgent(a)) // the draft is the open agent's
   const go = (to: Page, toHost = host, a?: AgentKind | 'gh') => {
-    if (JSON.stringify(to) === JSON.stringify(page) && toHost === host) return a && pickAgent(a)
+    if (JSON.stringify(to) === JSON.stringify(page) && toHost === host)
+      return HOST_ROWS.includes(to.k) && openHost !== toHost ? guard(() => setOpenHost(toHost)) : a && pickAgent(a)
     // another sub-page of the same copy: its draft is one for all of them, kept
     if (to.k === 'repo' && page.k === 'repo' && to.key === page.key && to.id === page.id && toHost === host)
       return (setLeaving(null), setPage(to))
     guard(() => {
       setPage(to)
       setHost(toHost)
+      setOpenHost(toHost)
       if (a) setAgent(a)
       setLeaving(null)
     })
   }
-  const hostMcp = (to: string) => (setDock(false), go({ k: 'mcp' }, to)) // that host's own MCP page, not All hosts
+  const hostMcp = (to: string) => go({ k: 'mcp' }, to) // that host's own MCP row (a hub's)
   const leave = () => {
     const f = leaving
     setLeaving(null)
@@ -352,11 +358,18 @@ export function Settings({
   const appLayer = perHost && dock && APP_LAYER.includes(page.k) && !isRemote ? saveDock : undefined
   // The forms of dock.json's layers (the app's, a repository's): its own; while it does not parse, the app layer's pages
   // locked showing none, a repository's layer locked on its page (the copy's own settings stay editable).
-  const onFile = !!appLayer || page.k === 'repo' || page.k === 'archive' || page.k === 'agents'
+  const onFile =
+    !!appLayer || page.k === 'repo' || page.k === 'archive' || page.k === 'agents' || APP_ROWS.includes(page.k)
   const bad = !!file && 'error' in file
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
   const hostPage = page.k === 'repo' || page.k === 'host' || perHost
-  const gone = hostPage && (!h || (page.k === 'repo' && !proj) || (page.k === 'factory' && !lab('factory')))
+  const gone =
+    hostPage
+    && ((HOST_ROWS.includes(page.k) ? !state.hosts.length : !h)
+      || (page.k === 'repo' && !proj)
+      || (page.k === 'factory' && !lab('factory')))
+  // HOST_ROWS' app-layer form reads a connected host's settings: the screen's, else any up
+  const appH = h?.connected ? h : (state.hosts.find((x) => x.connected) ?? h)
   useEffect(() => void (gone && dirty && notify(t('settings.lost'), 'error')), [gone]) // its page unmounted with the draft
   // A repo's page opens on its copy on the screen's host, else on its first host's, on its Git sub-page.
   const toRepo = (g: Group) => {
@@ -453,23 +466,26 @@ export function Settings({
       ...shown(ks).map((k) => navBtn(k, page.k === k, { k }, host, ICON[k], pageTitle(k))),
     ]
   // A per-host page's host, in its head: switching keeps the page.
-  const picker = perHost && !isRemote && (page.k !== 'agents' || agent === 'typesafe') && (
-    <select
-      aria-label={t('common.host')}
-      value={appLayer ? '' : host}
-      onChange={(e) => (e.target.value ? (setDock(false), go(page, e.target.value)) : setDock(true))}
-    >
-      {APP_LAYER.includes(page.k) && <option value="">{t('settings.allHosts')}</option>}
-      {state.hosts.map((x) => (
-        <option
-          key={x.name}
-          value={x.name}
-        >
-          {x.connected ? x.name : `${x.name} · ${t('settings.nav.offline')}`}
-        </option>
-      ))}
-    </select>
-  )
+  const picker = perHost
+    && !isRemote
+    && !HOST_ROWS.includes(page.k)
+    && (page.k !== 'agents' || agent === 'typesafe') && (
+      <select
+        aria-label={t('common.host')}
+        value={appLayer ? '' : host}
+        onChange={(e) => (e.target.value ? (setDock(false), go(page, e.target.value)) : setDock(true))}
+      >
+        {APP_LAYER.includes(page.k) && <option value="">{t('settings.allHosts')}</option>}
+        {state.hosts.map((x) => (
+          <option
+            key={x.name}
+            value={x.name}
+          >
+            {x.connected ? x.name : `${x.name} · ${t('settings.nav.offline')}`}
+          </option>
+        ))}
+      </select>
+    )
   const title =
     page.k === 'repo' ? (
       repo
@@ -702,17 +718,21 @@ export function Settings({
                 take={dockFile.take}
               />
             )}
-            {hostPage && h && !h.connected && (page.k !== 'agents' || agent === 'typesafe') && (
-              <div className="banner warn">
-                <span className="grow">
-                  {h.downSince
-                    ? t('settings.quiet', { host, at: fmtTime(h.downSince) })
-                    : t('settings.offline', { host })}
-                  {h.error ? `\n${h.error}` : ''}
-                </span>
-                <button onClick={() => reconnect(host)}>{t('menu.reconnect')}</button>
-              </div>
-            )}
+            {hostPage
+              && h
+              && !h.connected
+              && !HOST_ROWS.includes(page.k)
+              && (page.k !== 'agents' || agent === 'typesafe') && (
+                <div className="banner warn">
+                  <span className="grow">
+                    {h.downSince
+                      ? t('settings.quiet', { host, at: fmtTime(h.downSince) })
+                      : t('settings.offline', { host })}
+                    {h.error ? `\n${h.error}` : ''}
+                  </span>
+                  <button onClick={() => reconnect(host)}>{t('menu.reconnect')}</button>
+                </div>
+              )}
             {page.k === 'general' && (
               <GeneralPage
                 openFile={(path) => openFile('local', path)}
@@ -819,6 +839,73 @@ export function Settings({
                     guard={guard}
                   />
                 </>
+              ) : HOST_ROWS.includes(page.k) ? (
+                <>
+                  {APP_ROWS.includes(page.k) && (
+                    <fieldset
+                      className="host-page"
+                      disabled={bad}
+                    >
+                      <Sec
+                        id="all"
+                        title={t('settings.allHosts')}
+                      >
+                        {page.k === 'git' ? (
+                          <GitPage
+                            key=""
+                            client={client}
+                            h={appH!}
+                            app={saveDock}
+                            dock={layer}
+                          />
+                        ) : (
+                          <McpPage
+                            key=""
+                            client={client}
+                            h={appH!}
+                            app={saveDock}
+                            dock={layer}
+                            toMcp={hostMcp}
+                          />
+                        )}
+                      </Sec>
+                    </fieldset>
+                  )}
+                  <HostRows
+                    hosts={state.hosts}
+                    open={openHost}
+                    setOpen={setOpenHost}
+                    guard={guard}
+                    render={(o) => (
+                      <>
+                        <HostWarning
+                          client={client}
+                          h={o}
+                        />
+                        {page.k === 'env' ? (
+                          <EnvPage
+                            key={o.name}
+                            client={client}
+                            h={o}
+                          />
+                        ) : page.k === 'git' ? (
+                          <GitPage
+                            key={o.name}
+                            client={client}
+                            h={o}
+                          />
+                        ) : (
+                          <McpPage
+                            key={o.name}
+                            client={client}
+                            h={o}
+                            toMcp={hostMcp}
+                          />
+                        )}
+                      </>
+                    )}
+                  />
+                </>
               ) : (
                 <fieldset
                   className="host-page"
@@ -829,31 +916,6 @@ export function Settings({
                     <HostWarning
                       client={client}
                       h={h!}
-                    />
-                  )}
-                  {page.k === 'env' && (
-                    <EnvPage
-                      client={client}
-                      h={h!}
-                    />
-                  )}
-                  {page.k === 'mcp' && (
-                    <McpPage
-                      key={appLayer ? '' : host}
-                      client={client}
-                      h={h!}
-                      app={appLayer}
-                      dock={layer}
-                      toMcp={hostMcp}
-                    />
-                  )}
-                  {page.k === 'git' && (
-                    <GitPage
-                      key={appLayer ? '' : host}
-                      client={client}
-                      h={h!}
-                      app={appLayer}
-                      dock={layer}
                     />
                   )}
                   {page.k === 'factory' && (
