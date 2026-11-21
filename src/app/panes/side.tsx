@@ -169,6 +169,7 @@ export const sidePane = (
               tick={tick}
               tab={panel}
               setTab={setPanel}
+              git={!!project?.git}
               editor={(file) => openEditor(wsRow.host.name, wsRow.ws.dir, file)}
               confirm={confirm}
               st={wst}
