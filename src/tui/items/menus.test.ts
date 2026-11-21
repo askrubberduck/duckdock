@@ -5,7 +5,6 @@ import { createMockClient, mockLimits } from '../../client/mock.ts'
 import { key, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Style } from '../../protocol.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
 import { listing } from '../listing.ts'
 import { checkItems } from './checks.ts'
@@ -38,14 +37,14 @@ function demo() {
 }
 const by = (rows: Item[], left: string) => rows.find((r) => r.left.startsWith(left))!
 
-test("the host popup's writing style: askrubberduck by default, enter turns it to none, read back from the host", async () => {
+test("the host popup's writing style: as on every host by default, enter pins askrubberduck, read back from the host", async () => {
   const d = demo()
-  const style = async () => ({
-    host: 'local',
-    v: (await d.mock.call('local', 'settings.get', {})).host.style ?? 'askrubberduck',
-  })
+  const style = async () => {
+    const v = await d.mock.call('local', 'settings.get', {})
+    return { host: 'local', own: v.host.style, eff: v.effective.style ?? 'askrubberduck' }
+  }
   const rows = (
-    s: { host: string; v: Style },
+    s: NonNullable<HostInfo['style']>,
     setStyle: HostInfo['setStyle'] = none,
     missing: HostInfo['missing'] = null,
   ) =>
@@ -71,12 +70,14 @@ test("the host popup's writing style: askrubberduck by default, enter turns it t
     rows(await style(), (s) => void set.push(s)),
     'Writing style',
   )
-  expect(r.left).toStartWith('Writing style: askrubberduck · Short, plain sentences')
+  expect(r.left).toBe('Writing style: As on every host (askrubberduck)')
   r.run!()
   await d.ran()
-  expect(d.calls).toEqual([['local', 'settings.setHost', { patch: { style: 'none' } }]])
-  expect(set).toEqual([{ host: 'local', v: 'none' }])
-  expect(by(rows(await style()), 'Writing style').left).toStartWith("Writing style: None · The agent's own style")
+  expect(d.calls).toEqual([['local', 'settings.setHost', { patch: { style: 'askrubberduck' } }]])
+  expect(set).toEqual([{ host: 'local', own: 'askrubberduck', eff: 'askrubberduck' }])
+  expect(by(rows(await style()), 'Writing style').left).toStartWith(
+    'Writing style: askrubberduck · Short, plain sentences',
+  )
   // Sign-in rows: before the status, log in each; then one row a tool, log out (the account beside it) or log in.
   const auth = (xs: Item[]) => xs.filter((x) => /^log (in|out) /.test(x.left)).map((x) => [x.left, x.right])
   expect(auth(rows(await style())).every(([l]) => l!.startsWith('log in '))).toBe(true)

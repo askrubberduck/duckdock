@@ -27,7 +27,7 @@ import { ArchivePage } from './settings-archive.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { McpPage } from './settings-host-mcp.tsx'
-import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostWarning } from './settings-host.tsx'
+import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostDefaults, HostWarning } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
 import { Ctx, Sec, type WsClient } from './settings-kit.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
@@ -202,6 +202,8 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     'shell git tmux version tools',
     t('settings.hosts.missing'),
     t('settings.hosts.remove'),
+    t('settings.plan'),
+    t('settings.style'),
   ],
 }
 // A repo's sub-pages' search terms beyond their titles.
@@ -350,7 +352,7 @@ export function Settings({
   const appLayer = perHost && dock && APP_LAYER.includes(page.k) && !isRemote ? saveDock : undefined
   // The forms of dock.json's layers (the app's, a repository's): its own; while it does not parse, the app layer's pages
   // locked showing none, a repository's layer locked on its page (the copy's own settings stay editable).
-  const onFile = !!appLayer || page.k === 'repo' || page.k === 'archive'
+  const onFile = !!appLayer || page.k === 'repo' || page.k === 'archive' || page.k === 'agents'
   const bad = !!file && 'error' in file
   const layer = file && 'dock' in file ? file.dock : bad ? {} : undefined
   const hostPage = page.k === 'repo' || page.k === 'host' || perHost
@@ -451,7 +453,7 @@ export function Settings({
       ...shown(ks).map((k) => navBtn(k, page.k === k, { k }, host, ICON[k], pageTitle(k))),
     ]
   // A per-host page's host, in its head: switching keeps the page.
-  const picker = perHost && !isRemote && (
+  const picker = perHost && !isRemote && (page.k !== 'agents' || agent === 'typesafe') && (
     <select
       aria-label={t('common.host')}
       value={appLayer ? '' : host}
@@ -487,6 +489,10 @@ export function Settings({
   const hostPart = (
     <>
       <HostWarning
+        client={client}
+        h={h!}
+      />
+      <HostDefaults
         client={client}
         h={h!}
       />
@@ -696,7 +702,7 @@ export function Settings({
                 take={dockFile.take}
               />
             )}
-            {hostPage && h && !h.connected && (
+            {hostPage && h && !h.connected && (page.k !== 'agents' || agent === 'typesafe') && (
               <div className="banner warn">
                 <span className="grow">
                   {h.downSince
@@ -789,11 +795,13 @@ export function Settings({
                 </>
               ) : page.k === 'agents' ? (
                 <>
-                  {/* not in a fieldset: its hosts table lists every host; it disables the picked one's parts itself */}
-                  <HostWarning
-                    client={client}
-                    h={h!}
-                  />
+                  {/* not in a fieldset: its hosts table lists every host; an open host's sections disable themselves */}
+                  {agent === 'typesafe' && (
+                    <HostWarning
+                      client={client}
+                      h={h!}
+                    />
+                  )}
                   <AgentsPage
                     key={host}
                     client={client}
@@ -803,8 +811,12 @@ export function Settings({
                     login={(on, a, device) => guard(() => login(on, a, device))}
                     logout={(on, a) => guard(() => logout(on, a))}
                     install={(on, x, up) => guard(() => install(on, x, up, host))}
-                    openFile={(path) => openFile(host, path)}
-                    fileItems={(path) => fileItems(host, path)}
+                    openFile={openFile}
+                    fileItems={fileItems}
+                    dock={layer}
+                    dockBad={bad}
+                    saveDock={saveDock}
+                    guard={guard}
                   />
                 </>
               ) : (

@@ -1768,10 +1768,13 @@ export const en = {
     "Chats: the sidebar's rows are the chats, by default in the project's folder. Workspaces: its rows are branches, the chats inside.",
   'settings.project.layoutDefault': 'Default ({layout})',
   'settings.plan': 'New chats start in plan mode',
-  'settings.planHint':
-    'Claude and Codex read and plan, and change nothing until the plan is approved. A project can override it.',
+  'settings.planAll':
+    'On every host. Claude and Codex read and plan, and change nothing until the plan is approved. A host or a project can override it.',
+  'settings.styleAll':
+    "On every host. The writing rule duckdock puts before every agent's instructions. A host or a project can override it.",
+  'settings.asAllHosts': 'As on every host',
+  'settings.hostOver': 'This host only, over the value for every host in Agents.',
   'settings.style': 'Writing style',
-  'settings.styleHint': "A writing rule duckdock puts before every agent's instructions. A project can override it.",
   'settings.style.askrubberduck': 'askrubberduck',
   'settings.style.askrubberduckHint': 'Short, plain sentences in the manner of Simplified Technical English',
   'settings.style.none': 'None',

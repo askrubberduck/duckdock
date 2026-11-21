@@ -3226,6 +3226,35 @@ fieldset.host-page {
 .agent-hosts tr.agent-off td:not(:first-child) {
   color: var(--fg-muted);
 }
+.agent-hosts tr.opens > td {
+  cursor: pointer;
+}
+.agent-hosts tr.open > td {
+  background: var(--selected);
+}
+.agent-hosts tr.detail > td {
+  padding: 0 var(--sp-4) var(--sp-3) var(--sp-6);
+  background: color-mix(in srgb, var(--selected) 50%, transparent);
+}
+.agent-hosts button.row-open {
+  height: auto;
+  padding: 0;
+  gap: var(--sp-1);
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.agent-hosts .row-chev {
+  display: inline-flex;
+  margin-right: var(--sp-1);
+  color: var(--fg-muted);
+  vertical-align: middle;
+  transition: transform var(--dur) var(--ease);
+}
+.agent-hosts .row-chev.open {
+  transform: rotate(90deg);
+}
 .agent-hosts .row-actions,
 .archive-hosts .row-actions {
   justify-content: flex-end;

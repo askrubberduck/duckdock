@@ -2,7 +2,7 @@
 // Settings › Agents: a tab per agent (and gh, and TypeSafe: the factory's decision model): its sign-in (CLI login or an
 // API key kept as a hostd secret behind a ${secret:NAME} env reference), every host's install and login, then the
 // picked host's plan usage, defaults, proxy and paths, and the agent's own env. The loadout is app-wide (models.tsx).
-import { type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Installable } from '../client/install.ts'
@@ -20,6 +20,7 @@ import {
   type AgentAuth,
   type AgentKind,
   type AgentSettings,
+  type DockSettings,
   type HostSettings,
   type HostStatus,
   type Result,
@@ -238,8 +239,8 @@ type Chip = 'unknown' | 'offline' | 'keySet' | 'noKey'
 const CHIP_CLASS: Record<Chip, string> = { unknown: '', offline: '', keySet: 'ok', noKey: 'warn' }
 const shortVersion = (v?: string | null) => v?.match(/\d+(\.\d+)+/)?.[0] ?? v ?? ''
 
-// An agent's tab under its hosts table, for the host picked in the head: its sign-in choice, usage, defaults, paths
-// and env. A fieldset disables them while the host is offline.
+// One host's sections of an agent, under its open row: its sign-in choice, usage, defaults, paths and env. A fieldset
+// disables them while the host is offline.
 function AgentBody({
   client,
   h,
@@ -569,11 +570,13 @@ type HostRowProps = {
   logout: () => void
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
   setOn?: (on: boolean) => void // an agent's: turn it on or off on this host (gh has none)
+  open?: boolean // its sections show under it
+  toggle?: () => void // a click on the row (not on one of its controls) opens or closes them; none: gh, offline
 }
 // One host in a tool's hosts table: its state, version, sign-in and account (the CLI's detail), and Run login,
 // Install or Update, Refresh (hostd asks each CLI's status command again: versions and sign-in, no model call, no
 // tokens). Offline: dimmed, no actions.
-function HostRow({ id, h, st, err, recheck, login, logout, install, setOn }: HostRowProps) {
+function HostRow({ id, h, st, err, recheck, login, logout, install, setOn, open, toggle }: HostRowProps) {
   const tool = st?.tools[id],
     auth = id === 'gh' ? st?.gh : st?.agents[id]
   const dot = !st ? '' : auth?.auth === 'ok' ? 'ok' : auth?.auth === 'missing' || !tool ? 'err' : ''
@@ -618,8 +621,19 @@ function HostRow({ id, h, st, err, recheck, login, logout, install, setOn }: Hos
   const off = id !== 'gh' && !!st?.agents[id].off
   return (
     <tr
-      className={h.connected ? (off ? 'agent-off' : undefined) : 'off'}
+      className={[h.connected ? (off ? 'agent-off' : '') : 'off', open ? 'open' : '', toggle ? 'opens' : '']
+        .filter(Boolean)
+        .join(' ')}
       data-host={h.name}
+      // a mouse shortcut for the host's button: not a click on a control, a portaled menu or a text selection
+      onClick={
+        toggle
+        && ((e) =>
+          e.currentTarget.contains(e.target as Node)
+          && !(e.target as Element).closest('button, input, a, select, label, textarea, [role=menuitem]')
+          && !getSelection()?.toString()
+          && toggle())
+      }
     >
       {setOn && (
         <td>
@@ -634,7 +648,24 @@ function HostRow({ id, h, st, err, recheck, login, logout, install, setOn }: Hos
         </td>
       )}
       <td>
-        <span className={`dot ${dot}`} /> <span className="mono">{h.name}</span>
+        {toggle ? (
+          <button
+            type="button"
+            className="ghost row-open"
+            aria-expanded={!!open}
+            aria-controls={`agent-host-${id}-${h.name}`}
+            onClick={toggle}
+          >
+            <span className={`row-chev${open ? ' open' : ''}`}>
+              <Chev />
+            </span>
+            <span className={`dot ${dot}`} /> <span className="mono">{h.name}</span>
+          </button>
+        ) : (
+          <>
+            <span className={`dot ${dot}`} /> <span className="mono">{h.name}</span>
+          </>
+        )}
       </td>
       <td
         className="mono"
@@ -702,6 +733,9 @@ export function HostsTable({
   logout,
   install,
   setOn,
+  open,
+  toggle,
+  detail,
 }: {
   id: AgentKind | 'gh'
   hosts: HostState[]
@@ -711,6 +745,9 @@ export function HostsTable({
   logout: (host: string) => void
   install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
   setOn?: (host: string, on: boolean) => void
+  open?: string | null // the host whose row is open
+  toggle?: (host: string) => void
+  detail?: (h: HostState) => ReactNode // an open row's sections
 }) {
   return (
     <Sec
@@ -728,20 +765,34 @@ export function HostsTable({
           </tr>
         </thead>
         <tbody>
-          {hosts.map((o) => (
-            <HostRow
-              key={o.name}
-              id={id}
-              h={o}
-              st={sts[o.name]?.st ?? null}
-              err={sts[o.name]?.err ?? ''}
-              recheck={() => recheck(o.name)}
-              login={(device) => login(o.name, device)}
-              logout={() => logout(o.name)}
-              install={(x, up) => install(o.name, x, up)}
-              setOn={setOn && ((on) => setOn(o.name, on))}
-            />
-          ))}
+          {hosts.map((o) => {
+            const shown = detail && open === o.name // an open host gone offline stays open, disabled
+            return (
+              <Fragment key={o.name}>
+                <HostRow
+                  id={id}
+                  h={o}
+                  st={sts[o.name]?.st ?? null}
+                  err={sts[o.name]?.err ?? ''}
+                  recheck={() => recheck(o.name)}
+                  login={(device) => login(o.name, device)}
+                  logout={() => logout(o.name)}
+                  install={(x, up) => install(o.name, x, up)}
+                  setOn={setOn && ((on) => setOn(o.name, on))}
+                  open={!!shown}
+                  toggle={detail && toggle && (o.connected || shown) ? () => toggle(o.name) : undefined}
+                />
+                {shown && (
+                  <tr
+                    id={`agent-host-${id}-${o.name}`}
+                    className="detail"
+                  >
+                    <td colSpan={setOn ? 5 : 4}>{detail(o)}</td>
+                  </tr>
+                )}
+              </Fragment>
+            )
+          })}
         </tbody>
       </table>
       {id === 'gh' && <small className="dim">{t('agents.ghNote')}</small>}
@@ -763,8 +814,99 @@ function TabLabel({ client, host, a }: { client: Client; host: string; a: AgentK
   )
 }
 
-// Settings › Agents: plan and style for the picked host, then a tab per agent, gh and TypeSafe. An agent's or gh's tab
-// lists every host; a tool installed on no host it knows has its tab dimmed.
+// An agent's settings-file row: open it in an editor; "no file" once the host's status says there is none.
+function FileRow({
+  st,
+  a,
+  openFile,
+  fileItems,
+}: {
+  st: HostStatus | null
+  a: AgentKind
+  openFile: (path: string) => void
+  fileItems: (path: string) => MenuItems
+}) {
+  const file = st?.agents[a].configFile
+  return (
+    <Row
+      id="file"
+      title={t('agents.settingsFile')}
+      desc={t('agents.settingsFileHint')}
+      hint={file}
+    >
+      {!st ? null : !file ? (
+        <span className="dim">{t('agents.noFile')}</span>
+      ) : (
+        <span className="split">
+          <button onClick={() => openFile(file)}>
+            <Icon
+              name="file"
+              size={12}
+            />{' '}
+            {t('agents.open', { file: file.split('/').pop()! })}
+          </button>
+          <MenuButton
+            label={t('bar.editorTip')}
+            items={() => fileItems(file)}
+          >
+            <Icon
+              name="chevronDown"
+              size={12}
+            />
+          </MenuButton>
+        </span>
+      )}
+    </Row>
+  )
+}
+
+// One host's sections of an agent, under its open row: that host's own settings, status and file.
+function HostAgent({
+  client,
+  h,
+  a,
+  st,
+  openFile,
+  fileItems,
+}: {
+  client: Client
+  h: HostState
+  a: AgentKind
+  st: HostStatus | null
+  openFile: (host: string, path: string) => void
+  fileItems: (host: string, path: string) => MenuItems
+}) {
+  const { hs, err, setHost, reload } = useHostSettings(client, h)
+  if (!hs) return err ? <Err e={err} /> : <div className="dim">{t('common.loading')}</div>
+  return (
+    <>
+      <Err e={err} />
+      <AgentBody
+        key={`${h.name}/${a}`}
+        client={client}
+        h={h}
+        a={a}
+        hs={hs}
+        st={st}
+        setHost={setHost}
+        reloadSettings={reload}
+        file={
+          <FileRow
+            st={st}
+            a={a}
+            openFile={(p) => openFile(h.name, p)}
+            fileItems={(p) => fileItems(h.name, p)}
+          />
+        }
+      />
+    </>
+  )
+}
+
+// Settings › Agents: plan mode and writing style for every host (the app layer, dock.json; a host's own on its host
+// page), then a tab per agent, gh and TypeSafe. An agent's tab lists every host; a click on a row opens that host's
+// sections under it, one host at a time. gh lists every host too; TypeSafe is the head's host's. A tool on no host, or
+// an agent off on all of them, dims its tab.
 export function AgentsPage({
   client,
   h,
@@ -775,6 +917,10 @@ export function AgentsPage({
   install,
   openFile,
   fileItems,
+  dock,
+  dockBad,
+  saveDock,
+  guard,
 }: {
   client: Client
   h: HostState
@@ -783,15 +929,19 @@ export function AgentsPage({
   login: (host: string, a: LoginKind, device?: boolean) => void
   logout: (host: string, a: LoginKind) => void
   install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
-  openFile: (path: string) => void
-  fileItems: (path: string) => MenuItems
+  openFile: (host: string, path: string) => void
+  fileItems: (host: string, path: string) => MenuItems
+  dock: DockSettings | undefined // dock.json's app layer as last read; undefined: not read yet
+  dockBad: boolean // dock.json does not parse: its banner says why, nothing saves into it
+  saveDock: (patch: unknown) => Promise<unknown>
+  guard: (go: () => void) => void // asks first while the open host's env draft is unsaved
 }) {
   useSyncExternalStore(subscribe, getVersion)
   const host = h.name
-  const { hs: got, err, setHost, reload, loading } = useHostSettings(client, h)
-  const hs = got ?? {}
+  const { hs: got, setHost } = useHostSettings(client, h) // TypeSafe's, the head's host
   const planS = useSave(),
     styleS = useSave()
+  const [open, setOpen] = useState<string | null>(host)
   // Every host's status, for every tab: asked when the page opens and when the host (re)connects, the cached answer
   // (useStatus's); Refresh asks it fresh. Its tools' updates once a page, when it is first connected.
   const [sts, setSts] = useState<Record<string, Known>>({})
@@ -809,8 +959,7 @@ export function AgentsPage({
       if (o.connected && !updated.current.has(o.name)) (updated.current.add(o.name), void loadUpdates(client, o.name))
     }
   }, [links])
-  const st = sts[host]?.st ?? null,
-    stErr = sts[host]?.err ?? ''
+  const st = sts[host]?.st ?? null
   // A tool on no host whose status is known, or an agent off on all of them, dims its tab.
   const known = state.hosts.flatMap((o) => sts[o.name]?.st ?? [])
   const off = (x: AgentTab) =>
@@ -819,40 +968,6 @@ export function AgentsPage({
     () => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && load((...x) => client.call(...x), host, a))),
     [host, h.connected, st],
   )
-  const fileOf = (a: AgentKind) => {
-    const file = st?.agents[a].configFile
-    return (
-      <Row
-        id="file"
-        title={t('agents.settingsFile')}
-        desc={t('agents.settingsFileHint')}
-        hint={file}
-      >
-        {!st ? null : !file ? (
-          <span className="dim">{t('agents.noFile')}</span>
-        ) : (
-          <span className="split">
-            <button onClick={() => openFile(file)}>
-              <Icon
-                name="file"
-                size={12}
-              />{' '}
-              {t('agents.open', { file: file.split('/').pop()! })}
-            </button>
-            <MenuButton
-              label={t('bar.editorTip')}
-              items={() => fileItems(file)}
-            >
-              <Icon
-                name="chevronDown"
-                size={12}
-              />
-            </MenuButton>
-          </span>
-        )}
-      </Row>
-    )
-  }
   const table = (id: AgentKind | 'gh') => (
     <HostsTable
       id={id}
@@ -862,58 +977,67 @@ export function AgentsPage({
       login={(on, device) => login(on, id, device)}
       logout={(on) => logout(on, id)}
       install={install}
+      open={open}
+      toggle={(n) => guard(() => setOpen((o) => (o === n ? null : n)))}
+      detail={
+        id === 'gh'
+          ? undefined
+          : (o) => (
+              <HostAgent
+                client={client}
+                h={o}
+                a={id}
+                st={sts[o.name]?.st ?? null}
+                openFile={openFile}
+                fileItems={fileItems}
+              />
+            )
+      }
       setOn={
         id === 'gh'
           ? undefined
           : (n, on) =>
               client
                 .call(n, 'settings.setHost', { patch: { agents: { [id]: { off: on ? null : true } } } })
-                .then(
-                  () => (n === host && reload(), ask(n, true), loadStatus((...x) => client.call(...x), n, true)),
-                  notifyError,
-                )
+                .then(() => (ask(n, true), loadStatus((...x) => client.call(...x), n, true)), notifyError)
       }
     />
   )
   return (
     <>
-      <Err e={h.connected ? err || stErr : ''} />{' '}
-      {/* offline: "is disconnected", which the screen's banner says with why */}
       <fieldset
         className="host-page"
-        disabled={!h.connected}
+        disabled={!dock || dockBad}
       >
         <Row
           id="plan"
           title={t('settings.plan')}
-          desc={t('settings.planHint')}
+          desc={t('settings.planAll')}
           mark={<Mark s={planS} />}
         >
           <Switch
             name="plan"
             aria-label={t('settings.plan')}
-            checked={hs.plan ?? true}
-            disabled={!got}
-            onChange={(e) => planS.go(() => setHost({ plan: e.target.checked ? null : false }))}
+            checked={dock?.plan ?? true}
+            onChange={(e) => planS.go(() => saveDock({ plan: e.target.checked ? null : false }))}
           />
         </Row>
         <Err e={planS.err} />
         <Row
           id="style"
           title={t('settings.style')}
-          desc={t('settings.styleHint')}
+          desc={t('settings.styleAll')}
           mark={<Mark s={styleS} />}
         >
           <Seg
             name="style"
             label={t('settings.style')}
-            value={hs.style ?? 'askrubberduck'}
-            onChange={(v) => styleS.go(() => setHost({ style: v === 'askrubberduck' ? null : v }))}
+            value={dock?.style ?? 'askrubberduck'}
+            onChange={(v) => styleS.go(() => saveDock({ style: v === 'askrubberduck' ? null : v }))}
             options={STYLES.map((v) => ({
               value: v,
               label: t(`settings.style.${v}`),
               title: t(`settings.style.${v}Hint`),
-              disabled: !got,
             }))}
           />
         </Row>
@@ -940,7 +1064,7 @@ export function AgentsPage({
             {isAgent(x) ? (
               <TabLabel
                 client={client}
-                host={host}
+                host={open ?? host}
                 a={x}
               />
             ) : x === 'gh' ? (
@@ -959,29 +1083,13 @@ export function AgentsPage({
           <TypeSafe
             client={client}
             h={h}
-            hs={hs}
+            hs={got ?? {}}
             setHost={setHost}
           />
         </fieldset>
       ) : (
         table(agent)
       )}
-      {isAgent(agent)
-        && (loading ? (
-          <div className="dim">{t('common.loading')}</div>
-        ) : (
-          <AgentBody
-            key={`${host}/${agent}`}
-            client={client}
-            h={h}
-            a={agent}
-            hs={hs}
-            st={st}
-            setHost={setHost}
-            reloadSettings={reload}
-            file={fileOf(agent)}
-          />
-        ))}
     </>
   )
 }

@@ -571,6 +571,8 @@ export type ArchiveSettings = z.infer<typeof archiveSettings>
 // on per repository or per host, the human's 2026-11-17) and no wip (the host's shared places), both refused here. Kept
 // apart from HostSettings, as SyncedTrackers.
 export const dockSettings = table({
+  plan: bool, // new chats start in plan mode, on every host (under each host's own plan); default true
+  style, // the writing style on every host (under each host's own); default "askrubberduck"
   factory: factorySettings.omit({ on: true, wip: true }),
   roles,
   branchPrefix,
