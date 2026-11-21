@@ -6,9 +6,10 @@ import { join } from 'node:path'
 
 import type { Socket } from 'bun'
 
-import { adapters, commanders, listers, usages } from '../adapters/index.ts'
+import { adapters, commanders, listers, providerLists, usages } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
+import { ttlCache } from '../cache.ts'
 import { claudeAuthStatus, claudePlugins } from '../external-schema.ts'
 import { lifetime } from '../lifetime.ts'
 import { PARAMS } from '../params-schema.ts'
@@ -22,6 +23,7 @@ import {
   type AgentAuth,
   type AgentKind,
   type Account,
+  type AgentProvider,
   type AgentUsage,
   type HostInfo,
   type HostSettings,
@@ -276,12 +278,22 @@ async function findTools(s: HostSettings): Promise<HostStatus['tools']> {
   return Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus['tools']
 }
 
-async function hostStatus(s: HostSettings, env: () => Record<string, string>, refresh = false): Promise<HostStatus> {
+// agentEnv: an agent's env as its chats get it, secrets resolved (opencode reads provider keys from it).
+async function hostStatus(
+  s: HostSettings,
+  env: () => Record<string, string>,
+  agentEnv: (a: AgentKind) => Record<string, string>,
+  refresh = false,
+): Promise<HostStatus> {
   const tools = await findTools(s)
   const keySet = 'ANTHROPIC_API_KEY' in { ...process.env, ...s.env, ...s.agents?.claude?.env }
-  let ghEnv: Record<string, string> = {}
+  let ghEnv: Record<string, string> = {},
+    ocEnv: Record<string, string> = {}
   try {
     ghEnv = env() // GH_TOKEN may be a secret, as for pr.list
+  } catch {}
+  try {
+    ocEnv = agentEnv('opencode') // a missing secret: opencode's own store alone
   } catch {}
   if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS)
     ghLast = { at: Date.now(), v: ghAuth(tools.gh?.path ?? null, ghEnv) }
@@ -289,7 +301,7 @@ async function hostStatus(s: HostSettings, env: () => Record<string, string>, re
   const auths = await Promise.all([
     claudeAuth(tools.claude?.path ?? null, keySet, homeEnv(s, 'claude')),
     codexAuth(tools.codex?.path ?? null, homeEnv(s, 'codex')),
-    opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version, homeEnv(s, 'opencode')),
+    opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version, { ...homeEnv(s, 'opencode'), ...ocEnv }),
     antigravityAuth(tools.antigravity?.path ?? null, homeEnv(s, 'antigravity')),
   ])
   const gh = await ghP
@@ -712,6 +724,17 @@ export async function startServer(
     return run
   }
 
+  // agent.providers: an agent's provider catalog with this host's connections, from the user's home with the env its
+  // chats get; kept as agent.models is, refresh after a key changes.
+  const providerCache = ttlCache<Promise<AgentProvider[]>>(limits.modelsTtl)
+  const agentProviders = (p: Params<'agent.providers'>) =>
+    providerCache.once(p.agent, p.refresh, () => {
+      const { env, binary, secrets } = settings.listEnv(p.agent)
+      return timed(p.agent, (signal) => providerLists[p.agent]({ binary, env, cwd: home, signal })).catch((e) => {
+        throw new Error(failure(e, secrets))
+      })
+    })
+
   // agent.usage: per agent (the host's account), from the user's home with the host layers' env.
   const usageCache = new Map<AgentKind, AgentUsage>()
   const usageRuns = new Map<AgentKind, Promise<AgentUsage>>()
@@ -1132,7 +1155,14 @@ export async function startServer(
     // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
     'host.status': async (p) => {
       if (p?.refresh) await reloadPath(console.error)
-      return hostStatus(settings.get({}).host, () => settings.hostEnv().env, !!p?.refresh)
+      const st = await hostStatus(
+        settings.get({}).host,
+        () => settings.hostEnv().env,
+        (a) => settings.listEnv(a).env,
+        !!p?.refresh,
+      )
+      // opencode's auth list ran with the agent's resolved secrets: its output may echo one
+      return { ...st, agents: { ...st.agents, opencode: settings.redact(st.agents.opencode) } }
     },
     'tool.updates': updates,
     'host.system': hostSystem,
@@ -1140,6 +1170,7 @@ export async function startServer(
     'agent.models': agentModels,
     'agent.commands': agentCommands,
     'agent.usage': agentUsage,
+    'agent.providers': agentProviders,
     // its error redacted as the listings' (the key, a URL's user:pass)
     'typesafe.models': () =>
       typesafeModels(settings.get({}).host.typesafe, settings.secretValue(TYPESAFE_KEY)).then(

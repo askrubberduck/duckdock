@@ -265,8 +265,8 @@ export function Settings({
   tickets: TicketsApi
   init: { tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string } // project: "host/projectId"; sec: a section to scroll to
   close: () => void
-  login: (host: string, kind: LoginKind, device?: boolean) => void
-  logout: (host: string, kind: LoginKind) => void
+  login: (host: string, kind: LoginKind, device?: boolean, target?: string) => void // target: an agent's provider
+  logout: (host: string, kind: LoginKind, target?: string) => void
   install: (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back?: string) => void
   addHost: () => void
   reconnect: (host: string) => void
@@ -828,8 +828,8 @@ export function Settings({
                     h={h!}
                     agent={agent}
                     setAgent={pickAgent}
-                    login={(on, a, device) => guard(() => login(on, a, device))}
-                    logout={(on, a) => guard(() => logout(on, a))}
+                    login={(on, a, device, target) => guard(() => login(on, a, device, target))}
+                    logout={(on, a, target) => guard(() => logout(on, a, target))}
                     install={(on, x, up) => guard(() => install(on, x, up, host))}
                     openFile={openFile}
                     fileItems={fileItems}

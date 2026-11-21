@@ -207,18 +207,31 @@ export async function installDone(
   return code === 0 ? 'missing' : 'fail'
 }
 
-// After a login: host.status says whether it took (retried: the CLI may write its credentials late), whatever the exit.
+// Signed in or not, null when unknown: one provider (target) by its saved credential in a fresh agent.providers, else
+// the agent's login in host.status.
+async function signedIn(client: Pick<Client, 'call'>, host: string, kind: LoginKind, target?: string) {
+  if (target && kind !== 'gh') {
+    const ps = await client.call(host, 'agent.providers', { agent: kind, refresh: true }).catch(() => null)
+    return ps && ps.some((p) => p.id === target && p.saved)
+  }
+  const auth = loginAuth(await client.call(host, 'host.status', { refresh: kind === 'gh' }).catch(() => null), kind)
+  return auth?.auth === 'ok' ? true : auth?.auth === 'missing' ? false : null
+}
+
+// After a login: host.status says whether it took (retried: the CLI may write its credentials late), whatever the exit;
+// one provider's (target) needs exit 0 too.
 export async function loginDone(
   client: Pick<Client, 'call'>,
   host: string,
   kind: LoginKind,
   code: number,
+  target?: string,
 ): Promise<'ok' | 'notYet' | 'fail' | 'lost'> {
   if (code === -1) return 'lost'
+  if (target && code !== 0) return 'fail' // a re-login finds the old credential saved: only the exit tells
   for (const ms of [0, 500, 1000, 2000]) {
     await new Promise((r) => setTimeout(r, ms))
-    const st = await client.call(host, 'host.status', { refresh: kind === 'gh' }).catch(() => null)
-    if (loginAuth(st, kind)?.auth === 'ok') return 'ok'
+    if ((await signedIn(client, host, kind, target)) === true) return 'ok'
   }
   return code === 0 ? 'notYet' : 'fail'
 }
@@ -230,12 +243,12 @@ export async function logoutDone(
   host: string,
   kind: LoginKind,
   code: number,
+  target?: string,
 ): Promise<'ok' | 'still' | 'fail' | 'lost'> {
   if (code === -1) return 'lost'
   for (const ms of [0, 500, 1000]) {
     await new Promise((r) => setTimeout(r, ms))
-    const st = await client.call(host, 'host.status', { refresh: kind === 'gh' }).catch(() => null)
-    if (loginAuth(st, kind)?.auth === 'missing') return 'ok'
+    if ((await signedIn(client, host, kind, target)) === false) return 'ok'
   }
   return code === 0 ? 'still' : 'fail'
 }

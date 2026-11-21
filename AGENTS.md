@@ -165,7 +165,7 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
 - Per-agent facts live in `AGENT_TRAITS` (`src/agents.ts`, zod- and node-free: hostd and the clients
   read it), in the agent's adapter module, or in a per-agent table in the module that owns the
   operation; never in an `agent === '…'` branch. A new agent is an entry in `AGENTS`
-  (`src/protocol.ts`), `AGENT_TRAITS`, the four tables of `src/adapters/index.ts`, `importers`
+  (`src/protocol.ts`), `AGENT_TRAITS`, the five tables of `src/adapters/index.ts`, `importers`
   (`src/adapters/import.ts`, with its module's `importer`), `RESOLVE` (`src/hostd/accounts.ts`),
   `AGENT_INSTALL` (`src/client/install.ts`), `AGENT_LATEST` (`src/hostd/updates.ts`), `LOGIN_ARGS`
   (`src/client/native.ts`) and, with transcripts, the scanner in `src/hostd/usage-scan.ts`. A role's

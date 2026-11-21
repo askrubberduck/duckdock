@@ -11,6 +11,7 @@ import {
   type OcCommand,
   type OcEvent,
   type OcFormField,
+  type OcIntegration,
   type OcMessage,
   type OcModelInfo,
   type OpenrouterKey,
@@ -28,12 +29,14 @@ import {
   type AdapterStart,
   type AgentAuth,
   type AgentOption,
+  type AgentProvider,
   type AgentUsage,
   type ApprovalDecision,
   type FileDiff,
   kindOf,
   type ListCommands,
   type ListModels,
+  type ListProviders,
   type ListUsage,
   type ModelInfo,
   type PermissionMode,
@@ -364,7 +367,7 @@ export function opencodeAuthOf(out: string): AgentAuth {
   if (!conns.length)
     return {
       auth: 'missing',
-      detail: 'no integrations (duckdock env and secrets are not seen here); run `opencode auth login` on this host',
+      detail: 'no providers: add one in Settings › Agents › opencode, or run `opencode auth login` on this host',
       info,
     }
   return { auth: 'ok', detail: [...new Set(conns.map((c) => c.of))].join(', '), info }
@@ -585,6 +588,29 @@ async function withServe<T>(o: Parameters<typeof serve>[0], f: (s: Awaited<Retur
 
 export const listCommands: ListCommands = (o) =>
   retryLocked(() => withServe(o, (s) => readyCommands(() => s.api('GET', `/api/command?${s.loc}`))))
+
+// GET /api/integration's providers: the env a key goes in, whether it has a login of its own (oauth, external), and
+// what this env and opencode's own store connect.
+export const opencodeProviders = (xs: OcIntegration[]): AgentProvider[] =>
+  xs.map((x) => {
+    const via = x.connections?.find((c) => c.type === 'env')?.name
+    return {
+      id: x.id,
+      name: x.name,
+      env: x.methods.flatMap((m) => (m.type === 'env' ? (m.names ?? []) : [])),
+      login: x.methods.some((m) => m.type === 'oauth' || m.type === 'external'),
+      ...(via && { via }),
+      ...(x.connections?.some((c) => c.type !== 'env') && { saved: true }),
+    }
+  })
+export const listProviders: ListProviders = (o) =>
+  retryLocked(() =>
+    withServe(o, async (s) =>
+      opencodeProviders(
+        parse(OC.integrations, await s.api('GET', `/api/integration?${s.loc}`), 'opencode integrations').data,
+      ),
+    ),
+  )
 
 export const listModels: ListModels = (o) =>
   retryLocked(() =>

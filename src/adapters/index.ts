@@ -1,4 +1,4 @@
-import type { AdapterFactory, AgentKind, ListCommands, ListModels, ListUsage } from '../protocol.ts'
+import type { AdapterFactory, AgentKind, ListCommands, ListModels, ListProviders, ListUsage } from '../protocol.ts'
 
 // Loaded lazily so hostd only pulls in the SDK of the agent it runs.
 export const adapters: Record<AgentKind, AdapterFactory> = {
@@ -24,4 +24,11 @@ export const usages: Record<AgentKind, ListUsage> = {
   codex: async (o) => (await import('./codex.ts')).listUsage(o),
   opencode: async (o) => (await import('./opencode.ts')).listUsage(o),
   antigravity: async () => ({ windows: [] }), // agy reports no plan limits
+}
+// An agent without providers of its own (AGENT_TRAITS.providers false) lists none.
+export const providerLists: Record<AgentKind, ListProviders> = {
+  claude: async () => [],
+  codex: async () => [],
+  opencode: async (o) => (await import('./opencode.ts')).listProviders(o),
+  antigravity: async () => [],
 }

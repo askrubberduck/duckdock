@@ -19,15 +19,28 @@ const LOGIN_ARGS: Record<LoginKind, string[]> = {
   antigravity: [],
   gh: ['auth', 'login', '--web', '--git-protocol', 'https', '--hostname', 'github.com'],
 }
-export const loginCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_TRAITS[a].exe, device = false) => [
+// target: one of the agent's providers (opencode's integration id), its own sign-in.
+export const loginCmd = (
+  a: LoginKind,
+  exe: string = a === 'gh' ? a : AGENT_TRAITS[a].exe,
+  device = false,
+  target?: string,
+) => [
   exe,
   ...LOGIN_ARGS[a],
   ...(device && a !== 'gh' && AGENT_TRAITS[a].deviceLogin ? ['--device-auth'] : []),
+  ...(target ? [target] : []),
 ]
 // loginCmd with the agent's home-dir override from the host's settings (settings.get), as its chats get it
 // (hostd server.ts): the login lands where they look. Never a ${secret:…} one.
-export function loginArgv(a: LoginKind, s: HostSettings | null | undefined, exe?: string, device = false): string[] {
-  return [...(a === 'gh' ? [] : homeEnv(a, s)), ...loginCmd(a, exe, device)]
+export function loginArgv(
+  a: LoginKind,
+  s: HostSettings | null | undefined,
+  exe?: string,
+  device = false,
+  target?: string,
+): string[] {
+  return [...(a === 'gh' ? [] : homeEnv(a, s)), ...loginCmd(a, exe, device, target)]
 }
 // Its CLI's logout, in the same home dir. opencode and gh pick the account in the terminal; antigravity has none.
 const LOGOUT_ARGS: Partial<Record<LoginKind, string[]>> = {
@@ -36,9 +49,13 @@ const LOGOUT_ARGS: Partial<Record<LoginKind, string[]>> = {
   opencode: ['auth', 'logout', '--standalone'],
   gh: ['auth', 'logout', '--hostname', 'github.com'],
 }
-export const logoutCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_TRAITS[a].exe) => [exe, ...LOGOUT_ARGS[a]!]
-export function logoutArgv(a: LoginKind, s: HostSettings | null | undefined, exe?: string): string[] {
-  return [...(a === 'gh' ? [] : homeEnv(a, s)), ...logoutCmd(a, exe)]
+export const logoutCmd = (a: LoginKind, exe: string = a === 'gh' ? a : AGENT_TRAITS[a].exe, target?: string) => [
+  exe,
+  ...LOGOUT_ARGS[a]!,
+  ...(target ? [target] : []),
+]
+export function logoutArgv(a: LoginKind, s: HostSettings | null | undefined, exe?: string, target?: string): string[] {
+  return [...(a === 'gh' ? [] : homeEnv(a, s)), ...logoutCmd(a, exe, target)]
 }
 export const canLogout = (a: LoginKind) => !!LOGOUT_ARGS[a]
 // `env VAR=home`, the agent's home-dir override from the host's settings, or nothing.
