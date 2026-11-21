@@ -95,6 +95,34 @@ async function asJpeg(f: File): Promise<File | null> {
 // A file the Mac read (serve's clip.files) as the composer holds it.
 const fromLocal = (a: LocalAtt): Att =>
   a.mime ? { ...a, name: a.name ?? 'image.png', n: 0, url: `data:${a.mime};base64,${a.data}` } : { ...a, n: 0 }
+// The user message last copied here (its button, or a selection in it): the text as copied and the files it tags. The
+// clipboard holds the text alone; a paste of that same text attaches the files again.
+type Copied = { s: string; images?: ImageRef[]; files?: FileRef[]; f: LoadImage; file?: LoadFile }
+let copied: Copied | null = null
+export const remember = (c: Copied) => void (copied = c)
+type Ref = Exclude<Seg, string>
+// The refs the copied text tags, once each in order; wrap puts their new tags where the old ones stand.
+export function copiedRefs(c: Copied) {
+  const { segs } = segments(c.s, c.images, c.files)
+  const refs = [...new Set(segs.filter((x): x is Ref => typeof x !== 'string'))]
+  const wrap = (tags: string[]) => segs.map((x) => (typeof x === 'string' ? x : tags[refs.indexOf(x)])).join('')
+  return { c, refs, wrap }
+}
+// The refs' bytes read back from the host, one at a time, as the composer holds them.
+export async function reread(c: Copied, refs: Ref[]) {
+  const out: Att[] = []
+  for (const x of refs)
+    if ('image' in x) {
+      const { mime, id, bytes } = x.image
+      const { data } = await c.f(id)
+      out.push({ mime, data, name: x.image.name ?? 'image.png', bytes, n: 0, url: `data:${mime};base64,${data}` })
+    } else {
+      if (!c.file) throw new Error(t('attach.unreadable', { name: x.file.name }))
+      const b = await new Blob((await c.file(x.file.id)) as BlobPart[]).arrayBuffer()
+      out.push({ name: x.file.name, data: new Uint8Array(b).toBase64(), bytes: x.file.bytes, n: 0 })
+    }
+  return out
+}
 // The files a paste carries: WebKit puts a screenshot or a copied image in items only, files left empty.
 export const pastedFiles = (d: DataTransfer) => {
   const fs = [...d.files]
@@ -124,18 +152,20 @@ export function useAttachments(
     if (why) notify(why)
     place(to, out)
   }
-  // to: the chat they were added in, even if another is open once they are read.
-  function place(to: string | undefined, out: Att[]) {
+  // to: the chat they were added in, even if another is open once they are read. wrap: the text that carries their
+  // new tags, else the tags alone.
+  function place(to: string | undefined, out: Att[], wrap?: (tags: string[]) => string) {
     if (!to || !out.length) return
     const same = now.current.k === to
     let n = Math.max(0, ...(now.current.all.get(to) ?? []).map((a) => a.n))
     const text = same ? now.current.text : ''
     const placed = out.map((a) => ({ ...a, n: (n = freeN(n + 1, text)) }))
     setAll((m) => attsPut(m, to, placed))
-    const s = placed.map(tag).join(' ') + ' '
-    if (same && input.current) input.current.insert(s)
-    else append(to, s)
+    insert(to, wrap ? wrap(placed.map(tag)) : placed.map(tag).join(' ') + ' ')
   }
+  // s at the cursor of the chat to, or at its draft's end when another is open.
+  const insert = (to: string | undefined, s: string) =>
+    now.current.k === to && input.current ? input.current.insert(s) : to && append(to, s)
   useEffect(() => {
     if (!k) return
     let depth = 0 // dragenter and dragleave fire for each element on the way
@@ -157,16 +187,25 @@ export function useAttachments(
     }
   }, [k])
   // ⌘V: files and images on the clipboard are attached; text pastes as text. A Finder copy gives a webview its names
-  // as text alone (one a line, \r between): with clip, the Mac's files of those names are attached instead.
+  // as text alone (one a line, \r between): with clip, the Mac's files of those names are attached instead. The text
+  // of the message last copied here attaches that message's files again (copied).
   const onPaste = (e: React.ClipboardEvent) => {
     const fs = pastedFiles(e.clipboardData)
     if (fs.length) return (e.preventDefault(), void add(fs))
     const s = e.clipboardData.getData('text/plain')
+    const to = k
+    // the text as typed, in the chat it was pasted in, if the files are not those it names
+    const asText = () => insert(to, s)
+    const again = s && copied?.s === s ? copiedRefs(copied) : null
+    if (again?.refs.length) {
+      e.preventDefault()
+      return void reread(again.c, again.refs).then(
+        (atts) => place(to, atts, again.wrap),
+        (err: Error) => (notify(err.message, 'error'), asText()),
+      )
+    }
     if (!clip || !s || s.includes('\n') || s.length > 4096) return
     e.preventDefault()
-    const to = k
-    // the text as typed, in the chat it was pasted in, if the Mac's files are not those it names
-    const asText = () => (now.current.k === to && input.current ? input.current.insert(s) : to && append(to, s))
     void clip().then(({ atts, why, names }) => {
       if (!names.length || names.join('\r') !== s) return asText()
       if (why) notify(why)
@@ -288,6 +327,7 @@ export function AttChip({
   image,
   data,
   save,
+  tag,
 }: {
   name: string
   mime?: string
@@ -296,6 +336,7 @@ export function AttChip({
   image?: () => { v: Promise<string>; release: () => void } // a sent one's, loaded on first hover or click
   data?: string // a pending file's bytes (base64): its first lines
   save?: () => void
+  tag?: string // a sent one's tag in its message: a copy of the text takes it instead of the name
 }) {
   const [at, setAt] = useState<DOMRect | null>(null)
   const [big, setBig] = useState(false)
@@ -317,6 +358,7 @@ export function AttChip({
     <>
       <span
         className={`att-chip ${k.c}${mime || save ? ' act' : ''}`}
+        data-tag={tag}
         title={mime || save ? undefined : `${name} · ${meta}`}
         onMouseEnter={(e) => (setAt(e.currentTarget.getBoundingClientRect()), want())}
         onMouseLeave={() => setAt(null)}
@@ -444,6 +486,7 @@ const sentChip = (k: string, x: { image: ImageRef } | { file: FileRef }, f: Load
       mime={x.image.mime}
       bytes={x.image.bytes}
       image={() => load(`${k}/${x.image.id}`, f, x.image.id)}
+      {...(x.image.n && { tag: tag({ n: x.image.n, mime: x.image.mime }) })}
     />
   ) : (
     <AttChip
@@ -451,6 +494,7 @@ const sentChip = (k: string, x: { image: ImageRef } | { file: FileRef }, f: Load
       name={x.file.name}
       bytes={x.file.bytes}
       {...(file && { save: () => saveFile(file, x.file) })}
+      {...(x.file.n && { tag: tag({ n: x.file.n }) })}
     />
   )
 
@@ -477,12 +521,27 @@ export function MsgText({
   const segs = tagged.flatMap((x): (Seg | QuoteSeg)[] => (typeof x === 'string' ? quoteSegs(x) : [x])) // quotes (sel-pop.tsx) as chips too
   const extra = [...rest.images.map((image) => ({ image })), ...rest.files.map((file) => ({ file }))]
   const chips = segs.some((x) => typeof x !== 'string')
+  // A selection inside the text copies each chip as its tag, and the files go with it (remember).
+  const onCopy = (e: React.ClipboardEvent<HTMLDivElement>) => {
+    const r = getSelection()?.rangeCount ? getSelection()!.getRangeAt(0) : null
+    if (!r || !e.currentTarget.contains(r.commonAncestorContainer)) return
+    const box = document.createElement('div')
+    box.append(r.cloneContents())
+    for (const el of box.querySelectorAll<HTMLElement>('[data-tag], .att-peek')) el.replaceWith(el.dataset.tag ?? '')
+    const copy = box.textContent ?? ''
+    e.preventDefault()
+    e.clipboardData.setData('text/plain', copy)
+    remember({ s: copy, images, files, f, file })
+  }
   return (
     <>
       {extra.length > 0 && <div className="att-row">{extra.map((x, i) => sentChip(k, x, f, file, i))}</div>}
       {segs.length > 0
         && (chips ? (
-          <div className="bubble att-text">
+          <div
+            className="bubble att-text"
+            onCopy={onCopy}
+          >
             {segs.map((x, i) =>
               typeof x === 'string' ? (
                 <span key={i}>{x}</span>
