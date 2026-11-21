@@ -32,8 +32,6 @@ export interface AgentTraits {
   usage: 'plan' | 'key' | null
   // The console an API key's per-token usage is billed on.
   console: string
-  // Its sign-in offers a choice of the CLI's login or an API key.
-  apiChoice: boolean
   // Its CLI can log in with a device code (a remote host has no browser).
   deviceLogin: boolean
   // Only its v2 works: a v1 is reinstalled.
@@ -55,7 +53,6 @@ export const AGENT_TRAITS = {
     providers: false,
     usage: 'plan',
     console: 'console.anthropic.com',
-    apiChoice: true,
     deviceLogin: false,
     needsV2: false,
   },
@@ -73,7 +70,6 @@ export const AGENT_TRAITS = {
     providers: false,
     usage: 'plan',
     console: 'platform.openai.com',
-    apiChoice: true,
     deviceLogin: true,
     needsV2: false,
   },
@@ -92,7 +88,6 @@ export const AGENT_TRAITS = {
     providers: true,
     usage: 'key',
     console: 'console.anthropic.com',
-    apiChoice: false,
     deviceLogin: false,
     needsV2: true,
   },
@@ -113,7 +108,6 @@ export const AGENT_TRAITS = {
     providers: false,
     usage: null,
     console: 'console.anthropic.com',
-    apiChoice: false,
     deviceLogin: false,
     needsV2: false,
   },

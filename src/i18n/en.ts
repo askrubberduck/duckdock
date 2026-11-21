@@ -502,7 +502,7 @@ export const en = {
   'settings.hosts.loginTip': 'Open a terminal on {host} running {command}',
 
   'settings.agents.binaryPlaceholder': 'PATH lookup',
-  'settings.agents.defaultPermission': 'default permission',
+  'settings.agents.defaultPermission': 'Default permission',
 
   'settings.env.intro':
     'Environment for agents, scripts and terminals on {host}. Values may reference {ref}; those reach agents and scripts only.',
@@ -1267,8 +1267,10 @@ export const en = {
   'agents.signin': 'Sign-in',
   'agents.cli': 'CLI login',
   'agents.api': 'API key',
-  'agents.apiNoKey':
-    "API key: not supported for codex yet. codex app-server ignores keys in its environment, and logging in with a key would replace this host's ChatGPT login.",
+  'agents.noKey.codex':
+    'codex app-server ignores a key in its environment, and a key login would replace the ChatGPT login. Sign in with the CLI.',
+  'agents.noKey.antigravity': 'agy takes no API key. Sign in with the CLI: agy signs in on its first start.',
+  'agents.keysSet': 'Set: {n} of {of}',
   'agents.status.ok': 'Signed in',
   'agents.status.missing': 'Not signed in',
   'agents.status.unknown': 'Sign-in state unknown',
@@ -1300,6 +1302,8 @@ export const en = {
   'agents.info.envKeys': 'Keys from env',
   'agents.col.host': 'Host',
   'agents.on': 'On',
+  'agents.noFile': 'no file',
+  'agents.services': 'Services',
   'agents.onTip': 'Off: new chats and the factory do not use {agent} on {host}. Open chats go on.',
   'agents.hosts': 'Hosts',
   'agents.permissionHint': 'What a new chat of this agent on this host asks before it runs a tool.',
@@ -1351,6 +1355,8 @@ export const en = {
   'tui.5h': '5h',
   'tui.week': 'wk',
   'tui.ctx': 'ctx',
+  'usage.none': '{agent} reports no limits',
+  'usage.byProvider': 'Billed by the provider: no plan limits',
   'usage.title': 'Usage',
   'usage.5h': '5-hour',
   'usage.week': 'Week',

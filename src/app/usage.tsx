@@ -10,7 +10,7 @@ import { ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../cl
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
-import { Sec } from './settings-kit.tsx'
+import { Row } from './settings-kit.tsx'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 import { Confirm, IconButton } from './ui/ui.tsx'
@@ -50,14 +50,11 @@ export function useUsage(
 }
 
 // When the usage was read; live: usage notifications keep it current.
-const Updated = ({ u }: { u: AgentUsage }) => (
-  <span className="dim small">
-    {t('usage.updated', {
-      time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }),
-    })}
-    {u.live ? ` · ${t('usage.live')}` : ''}
-  </span>
-)
+const updatedText = (u: AgentUsage) =>
+  t('usage.updated', {
+    time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }),
+  }) + (u.live ? ` · ${t('usage.live')}` : '')
+const Updated = ({ u }: { u: AgentUsage }) => <span className="dim small">{updatedText(u)}</span>
 
 function Meters({ u }: { u: AgentUsage }) {
   return (
@@ -386,29 +383,9 @@ const consoleOf = (a: AgentKind) => {
   )
 }
 
-// agy has no usage API; opencode none without an OpenRouter key
-const noUsage = (a: AgentKind, u: AgentUsage | null) =>
-  AGENT_TRAITS[a].usage === null || (AGENT_TRAITS[a].usage === 'key' && (!u || (!!u.error && !u.credits)))
-
-// off: why none is fetched (host offline, agent not installed), shown in place of "loading".
-function UsageBody({ u, a, off, api }: { u: AgentUsage | null; a: AgentKind; off?: string; api?: boolean }) {
-  return !u ? (
-    <div className="dim">{off ?? t('common.loading')}</div>
-  ) : api || u.account?.kind === 'apiKey' ? (
-    <p className="dim">
-      {t('usage.perToken')} {consoleOf(a)}
-    </p>
-  ) : (
-    <>
-      {u.account?.plan && <div className="dim small">{t('usage.plan', { plan: u.account.plan })}</div>}
-      <Meters u={u} />
-      {u.error && !u.windows.length && <p className="dim">{usageNote(u)}</p>}
-    </>
-  )
-}
-
+// Settings › Agents' usage: one row. Its windows are mini meters (each window's reset in its title), its plan and credits
+// its description; in their place, why there are none: offline, a key's per-token billing, an agent that reports none.
 type UsageOf = ReturnType<typeof useUsage>
-
 export function Usage({
   usage: [u, get],
   a,
@@ -422,32 +399,57 @@ export function Usage({
   off?: string
   api: boolean
 }) {
-  if (noUsage(a, u)) return null
-  const head = u && (
-    <>
-      <span className="grow" />
-      <Updated u={u} />
-      <IconButton
-        icon="refresh"
-        label={t('common.refresh')}
-        disabled={!connected}
-        onClick={() => get(true)}
-      />
-    </>
-  )
+  const perToken = api || u?.account?.kind === 'apiKey'
+  const desc: ReactNode =
+    off
+    ?? (AGENT_TRAITS[a].usage === null ? (
+      t('usage.none', { agent: a })
+    ) : !u ? (
+      t('common.loading')
+    ) : AGENT_TRAITS[a].usage === 'key' && !u.credits ? (
+      t('usage.byProvider') // a key agent's reading is its credits; none is no plan, not a failure
+    ) : perToken ? (
+      <>
+        {t('usage.perToken')} {consoleOf(a)}
+      </>
+    ) : (
+      [
+        u.account?.plan && t('usage.plan', { plan: u.account.plan }),
+        u.credits && creditsText(u.credits),
+        !u.windows.length && (u.error || !u.credits) && usageNote(u),
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    ))
   return (
-    <Sec
+    <Row
       id="usage"
       title={t('usage.title')}
-      head={head}
+      desc={desc}
     >
-      <UsageBody
-        u={u}
-        a={a}
-        off={off}
-        api={api}
-      />
-    </Sec>
+      <span className="usage-inline">
+        {!off
+          && !perToken
+          && u?.windows.map((w) => (
+            <span
+              key={w.label}
+              className="usage-win"
+              title={w.resetsAt ? resetText(w.resetsAt) : undefined}
+            >
+              <span className="dim">{windowLabel(w.label)}</span>
+              <MiniUsage u={{ ...u, windows: [w] }} />
+            </span>
+          ))}
+        {u && !off && AGENT_TRAITS[a].usage !== null && (
+          <IconButton
+            icon="refresh"
+            label={`${t('common.refresh')} · ${updatedText(u)}`}
+            disabled={!connected}
+            onClick={() => get(true)}
+          />
+        )}
+      </span>
+    </Row>
   )
 }
 
@@ -595,16 +597,24 @@ export function MiniUsage({ u }: { u: AgentUsage | null }) {
     (x, y) => ((y.usedPercent ?? -1) > (x?.usedPercent ?? -1) ? y : x),
     null,
   )
-  if (w?.usedPercent == null) return null
+  if (!w) return null
+  const p = w.usedPercent
   return (
     <span
       className={`mini-meter level ${level(w)}`}
-      title={`${windowLabel(w.label)} ${w.usedPercent}%`}
+      title={`${windowLabel(w.label)} ${p ?? '?'}%`}
     >
-      <span className="meter">
-        <span style={{ width: `${Math.min(100, w.usedPercent)}%` }} />
+      <span
+        className="meter"
+        role="meter"
+        aria-label={windowLabel(w.label)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={p ?? undefined}
+      >
+        <span style={{ width: `${Math.min(100, p ?? 0)}%` }} />
       </span>
-      <span className="meter-pct mono">{w.usedPercent}%</span>
+      <span className="meter-pct mono">{p == null ? '?' : `${p}%`}</span>
     </span>
   )
 }
