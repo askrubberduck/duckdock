@@ -49,17 +49,27 @@ import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch, Tab, Tabs } from './ui/ui.tsx'
 import { Usage, useUsage, MiniUsage } from './usage.tsx'
 
-// API-key sign-in: the env name the agent reads and the hostd secret that holds the key. codex: app-server
-// reads neither CODEX_API_KEY nor OPENAI_API_KEY (account/read stays empty with either), and logging in with a
-// key would replace the host's ChatGPT login in ~/.codex/auth.json, so codex has no API-key mode.
-export const API_KEY: Partial<Record<AgentKind, { env: string; secret: string }>> = {
-  claude: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' },
+// Every agent's sign-in shows two cards, its CLI login first. The second (one table, no agent branch): an API key, the env
+// the agent reads and the hostd secret behind it; provider keys, each a secret <AGENT>_<VAR> (opencode reads them from
+// env); or none, and why. codex: app-server reads neither CODEX_API_KEY nor OPENAI_API_KEY, and a key login would replace
+// the host's ChatGPT login in ~/.codex/auth.json. agy takes no key.
+type Second = { key: { env: string; secret: string } } | { providers: string[] } | { none: MsgKey }
+const SIGNIN: Record<AgentKind, Second> = {
+  claude: { key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' } },
+  codex: { none: 'agents.noKey.codex' },
+  opencode: { providers: ['OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY'] },
+  antigravity: { none: 'agents.noKey.antigravity' },
 }
-// OpenCode reads provider keys from env; each is a secret named OPENCODE_<VAR>.
-const PROVIDER_KEYS = ['OPENROUTER_API_KEY', 'ANTHROPIC_API_KEY', 'OPENAI_API_KEY']
 const ref = (name: string) => `\${secret:${name}}`
-const apiMode = (a: AgentKind, hs: HostSettings | null | undefined) =>
-  !!API_KEY[a] && hs?.agents?.[a]?.env?.[API_KEY[a]!.env] === ref(API_KEY[a]!.secret)
+const providerSecret = (a: AgentKind, v: string) => `${a.toUpperCase()}_${v}`
+// The second card in use on this host: its key, or one of its provider keys, set as the agent's env reference.
+function secondOn(a: AgentKind, hs: HostSettings | null | undefined) {
+  const x = SIGNIN[a],
+    env = hs?.agents?.[a]?.env
+  if ('key' in x) return env?.[x.key.env] === ref(x.key.secret)
+  if ('providers' in x) return x.providers.some((v) => env?.[v] === ref(providerSecret(a, v)))
+  return false
+}
 
 // A write-only key: a secret plus the agent env entry referencing it, saved together with one mark.
 function KeyField({
@@ -265,9 +275,10 @@ function AgentBody({
     [host],
   )
   const [draft, setDraft] = useState<Rows | null>(null)
-  const api = apiMode(a, hs)
-  const [want, setWant] = useState<'cli' | 'api' | null>(null)
-  const mode = want ?? (api ? 'api' : 'cli')
+  const second = SIGNIN[a]
+  const used = secondOn(a, hs)
+  const [want, setWant] = useState<'cli' | 'second' | null>(null)
+  const mode = 'none' in second ? 'cli' : (want ?? (used ? 'second' : 'cli'))
   const set = (k: keyof AgentSettings) => (v: string) => s.go(() => setHost({ agents: { [a]: { [k]: v || null } } }))
   // A typed save lands in an open raw-env draft too, which keeps its other edits. Names match trimmed, as the
   // draft's save reads them: every row naming k goes, one [k, v] takes the first one's place.
@@ -294,11 +305,64 @@ function AgentBody({
     (k: string, sv = adv) =>
     (v: string) =>
       sv.go(() => setHost({ agents: { [a]: { env: { [k]: v || null } } } }).then(() => inDraft(k, v || null)))
-  const toCli = () => (setWant('cli'), api && key(API_KEY[a]!.env, API_KEY[a]!.secret)(undefined, false))
+  // Back to the CLI login: an API key's reference goes (the key stays saved); provider keys stay, opencode reads both.
+  // Back to the CLI login: the key references in use go from the agent's env (the keys stay saved as secrets).
+  const toCli = () => {
+    setWant('cli')
+    const refs = 'key' in second ? [second.key.env] : 'providers' in second ? second.providers : []
+    const gone = refs.filter((v) => cur.env?.[v]?.startsWith('${secret:'))
+    if (gone.length)
+      void sign.go(() =>
+        setHost({ agents: { [a]: { env: Object.fromEntries(gone.map((v) => [v, null])) } } }).then(() => {
+          gone.forEach((v) => inDraft(v, null))
+          setWant(null)
+        }),
+      )
+  }
   const envRows = draft ?? rowsOf(cur.env)
   const envPatch = patch(cur.env, objOf(envRows))
   const a2 = ADV[a]
   const traits = AGENT_TRAITS[a]
+  const keysSet =
+    'providers' in second ? second.providers.filter((v) => cur.env?.[v] === ref(providerSecret(a, v))).length : 0
+  // The sign-in's state: a key in use, else the CLI's login as the host sees it.
+  const badge: [string, MsgKey] | null =
+    mode === 'second' && used
+      ? ['ok', 'agents.chip.keySet']
+      : auth?.auth === 'ok'
+        ? ['ok', 'agents.status.ok']
+        : auth?.auth === 'missing'
+          ? ['warn', 'agents.status.missing']
+          : null
+  const card = (
+    on: boolean,
+    icon: 'terminal' | 'key',
+    label: string,
+    sub: string | undefined,
+    act: () => unknown,
+    na = false,
+  ) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      className={`auth-card${on ? ' on' : ''}`}
+      onClick={act}
+      disabled={na || sign.busy}
+    >
+      <Icon
+        name={icon}
+        size={18}
+      />
+      <b>{label}</b>
+      {sub && <small className="dim mono">{sub}</small>}
+      {on && (
+        <span className="tick">
+          <Icon name="check" />
+        </span>
+      )}
+    </button>
+  )
   const local = (c: ReactNode) => (
     <fieldset
       className="host-page"
@@ -309,106 +373,74 @@ function AgentBody({
   )
   return (
     <>
-      {(traits.apiChoice || traits.providers || auth?.warning)
-        && local(
-          <Sec
-            id="signin"
-            title={t('agents.signin')}
-            head={
-              <>
-                <span className="grow" />
-                <Mark s={sign} />
-              </>
-            }
+      {local(
+        <Sec
+          id="signin"
+          title={t('agents.signin')}
+          head={
+            <>
+              {badge && <span className={`badge ${badge[0]}`}>{t(badge[1])}</span>}
+              <span className="grow" />
+              <Mark s={sign} />
+            </>
+          }
+        >
+          <div
+            className="auth-cards"
+            role="radiogroup"
+            aria-label={t('agents.signin')}
           >
-            {traits.apiChoice && (
-              <div
-                className="auth-cards"
-                role="radiogroup"
-                aria-label={t('agents.signin')}
-              >
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === 'cli'}
-                  className={`auth-card${mode === 'cli' ? ' on' : ''}`}
-                  onClick={toCli}
-                  disabled={sign.busy}
-                >
-                  <Icon
-                    name="terminal"
-                    size={18}
-                  />
-                  <b>{t('agents.cli')}</b>
-                  {mode === 'cli' && (
-                    <span className="tick">
-                      <Icon name="check" />
-                    </span>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === 'api'}
-                  className={`auth-card${mode === 'api' ? ' on' : ''}`}
-                  disabled={!API_KEY[a] || sign.busy}
-                  title={API_KEY[a] ? undefined : t('agents.apiNoKey')}
-                  onClick={() => setWant('api')}
-                >
-                  <Icon
-                    name="key"
-                    size={18}
-                  />
-                  <b>{t('agents.api')}</b>
-                  {mode === 'api' && (
-                    <span className="tick">
-                      <Icon name="check" />
-                    </span>
-                  )}
-                </button>
-              </div>
+            {card(mode === 'cli', 'terminal', t('agents.cli'), loginCmd(a).join(' '), toCli)}
+            {card(
+              mode === 'second',
+              'key',
+              t('providers' in second ? 'agents.providerKeys' : 'agents.api'),
+              'key' in second
+                ? second.key.env
+                : 'providers' in second
+                  ? t('agents.keysSet', { n: keysSet, of: second.providers.length })
+                  : undefined,
+              () => setWant('second'),
+              'none' in second,
             )}
-            {traits.apiChoice && !API_KEY[a] && <small className="dim">{t('agents.apiNoKey')}</small>}
-            {mode === 'api' && API_KEY[a] ? (
-              <KeyField
-                name={API_KEY[a]!.secret}
-                envVar={API_KEY[a]!.env}
-                secrets={secrets}
-                used={api}
-                save={key(API_KEY[a]!.env, API_KEY[a]!.secret)}
-              />
-            ) : (
-              <>
-                {traits.providers && (
-                  <div className="field-block">
-                    <b>{t('agents.providerKeys')}</b>
-                    <small className="dim">{t('agents.providerKeysNote')}</small>
-                    {PROVIDER_KEYS.map((v) => (
-                      <KeyField
-                        key={v}
-                        name={`OPENCODE_${v}`}
-                        envVar={v}
-                        secrets={secrets}
-                        used={cur.env?.[v] === ref(`OPENCODE_${v}`)}
-                        save={key(v, `OPENCODE_${v}`)}
-                      />
-                    ))}
-                    <small className="dim">{t('agents.providersLogin')}</small>
-                  </div>
-                )}
-                {auth?.warning && <div className="banner warn">{auth.warning}</div>}
-              </>
-            )}
-            <Err e={sign.err} />
-          </Sec>,
-        )}
+          </div>
+          {'none' in second && <small className="dim">{t(second.none)}</small>}
+          {mode === 'second' && 'key' in second && (
+            <KeyField
+              name={second.key.secret}
+              envVar={second.key.env}
+              secrets={secrets}
+              used={used}
+              save={key(second.key.env, second.key.secret)}
+            />
+          )}
+          {mode === 'second' && 'providers' in second && (
+            <>
+              <small className="dim">{t('agents.providerKeysNote')}</small>
+              {second.providers.map((v) => (
+                <KeyField
+                  key={v}
+                  name={providerSecret(a, v)}
+                  envVar={v}
+                  secrets={secrets}
+                  used={cur.env?.[v] === ref(providerSecret(a, v))}
+                  save={key(v, providerSecret(a, v))}
+                />
+              ))}
+              <small className="dim">{t('agents.providersLogin')}</small>
+            </>
+          )}
+          {auth?.warning && <div className="banner warn">{auth.warning}</div>}
+          <Err e={sign.err} />
+        </Sec>,
+      )}
       {local(
         <>
           <Usage
             usage={usage}
             a={a}
             connected={h.connected && !!tool}
-            api={api}
+            api={mode === 'second' && used && 'key' in second}
             off={
               !h.connected
                 ? t('usage.offline', { host })
@@ -557,7 +589,8 @@ function HostRow({ id, h, st, err, recheck, login, logout, install, setOn }: Hos
       : t(`agents.status.${auth?.auth ?? 'unknown'}` as MsgKey)
   // One line: signed in, the account (all the CLI's rows in the tooltip); else the state, the CLI's hint in the tooltip.
   const info = new Map(auth?.info)
-  const account = st && tool && auth?.auth === 'ok' ? (info.get('email') ?? info.get('account') ?? auth.detail) : status
+  // the CLI's own words stay in the tooltip: a status word here, in the human's language
+  const account = st && tool && auth?.auth === 'ok' ? (info.get('email') ?? info.get('account') ?? status) : status
   const tip =
     auth?.auth === 'ok'
       ? auth.info
@@ -778,9 +811,10 @@ export function AgentsPage({
   }, [links])
   const st = sts[host]?.st ?? null,
     stErr = sts[host]?.err ?? ''
-  // A tool on no host whose status is known dims its tab.
+  // A tool on no host whose status is known, or an agent off on all of them, dims its tab.
   const known = state.hosts.flatMap((o) => sts[o.name]?.st ?? [])
-  const off = (x: AgentTab) => x !== 'typesafe' && known.length > 0 && known.every((x2) => !x2.tools[x])
+  const off = (x: AgentTab) =>
+    x !== 'typesafe' && known.length > 0 && known.every((x2) => !x2.tools[x] || (isAgent(x) && x2.agents[x].off))
   useEffect(
     () => void (h.connected && AGENTS.forEach((a) => st?.tools[a] && load((...x) => client.call(...x), host, a))),
     [host, h.connected, st],
@@ -788,13 +822,15 @@ export function AgentsPage({
   const fileOf = (a: AgentKind) => {
     const file = st?.agents[a].configFile
     return (
-      file && (
-        <Row
-          id="file"
-          title={t('agents.settingsFile')}
-          desc={t('agents.settingsFileHint')}
-          hint={file}
-        >
+      <Row
+        id="file"
+        title={t('agents.settingsFile')}
+        desc={t('agents.settingsFileHint')}
+        hint={file}
+      >
+        {!st ? null : !file ? (
+          <span className="dim">{t('agents.noFile')}</span>
+        ) : (
           <span className="split">
             <button onClick={() => openFile(file)}>
               <Icon
@@ -813,8 +849,8 @@ export function AgentsPage({
               />
             </MenuButton>
           </span>
-        </Row>
-      )
+        )}
+      </Row>
     )
   }
   const table = (id: AgentKind | 'gh') => (
@@ -884,7 +920,16 @@ export function AgentsPage({
         <Err e={styleS.err} />
       </fieldset>
       <Tabs>
-        {TABS.map((x) => (
+        {TABS.map((x) => [
+          x === 'gh' && (
+            <span
+              key="services"
+              className="tab-group"
+              aria-hidden="true"
+            >
+              {t('agents.services')}
+            </span>
+          ),
           <Tab
             key={x}
             on={agent === x}
@@ -903,8 +948,8 @@ export function AgentsPage({
             ) : (
               'TypeSafe'
             )}
-          </Tab>
-        ))}
+          </Tab>,
+        ])}
       </Tabs>
       {agent === 'typesafe' ? (
         <fieldset

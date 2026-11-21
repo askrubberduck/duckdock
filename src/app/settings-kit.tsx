@@ -305,7 +305,7 @@ export function Sec({
 }: {
   id: string
   title: ReactNode
-  note?: string
+  note?: ReactNode
   head?: ReactNode
   children: ReactNode
   className?: string
@@ -343,7 +343,7 @@ export const Row = ({
   id: string
   icon?: IconName
   title: string
-  desc?: string
+  desc?: ReactNode
   hint?: string
   mark?: ReactNode
   children: ReactNode

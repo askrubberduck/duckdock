@@ -506,7 +506,7 @@ export const ru: Record<keyof typeof en, string> = {
   'settings.hosts.loginTip': 'Открыть терминал на {host} с командой {command}',
 
   'settings.agents.binaryPlaceholder': 'поиск в PATH',
-  'settings.agents.defaultPermission': 'права по умолчанию',
+  'settings.agents.defaultPermission': 'Права по умолчанию',
 
   'settings.env.intro':
     'Окружение для агентов, скриптов и терминалов на {host}. Значения могут ссылаться на {ref}; такие доходят только до агентов и скриптов.',
@@ -1274,8 +1274,10 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.signin': 'Вход',
   'agents.cli': 'Вход через CLI',
   'agents.api': 'API-ключ',
-  'agents.apiNoKey':
-    'API-ключ: для codex пока не поддерживается. codex app-server не читает ключи из окружения, а вход по ключу заменил бы вход через ChatGPT на этом хосте.',
+  'agents.noKey.codex':
+    'codex app-server не читает ключ из окружения, а вход по ключу заменил бы вход через ChatGPT. Войдите через CLI.',
+  'agents.noKey.antigravity': 'agy не принимает API-ключ. Войдите через CLI: agy входит при первом запуске.',
+  'agents.keysSet': 'Задано: {n} из {of}',
   'agents.status.ok': 'Вход выполнен',
   'agents.status.missing': 'Вход не выполнен',
   'agents.status.unknown': 'Состояние входа неизвестно',
@@ -1307,6 +1309,8 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.info.envKeys': 'Ключи из окружения',
   'agents.col.host': 'Хост',
   'agents.on': 'Включён',
+  'agents.noFile': 'нет файла',
+  'agents.services': 'Сервисы',
   'agents.onTip': 'Выключен: новые чаты и фабрика не используют {agent} на {host}. Открытые чаты работают.',
   'agents.hosts': 'Хосты',
   'agents.permissionHint': 'Что новый чат этого агента на этом хосте спрашивает перед запуском инструмента.',
@@ -1360,6 +1364,8 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.week': 'нед',
   'tui.ctx': 'конт',
   'usage.title': 'Использование',
+  'usage.none': '{agent} не сообщает лимиты',
+  'usage.byProvider': 'Оплата у провайдера: лимитов плана нет',
   'usage.5h': '5 часов',
   'usage.week': 'Неделя',
   'usage.resets': 'сброс {when}',
