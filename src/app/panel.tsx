@@ -962,8 +962,9 @@ export function Panel({
   host,
   ws,
   tick,
-  tab,
+  tab: want,
   setTab,
+  git,
   refresh,
   editor,
   pr,
@@ -986,6 +987,7 @@ export function Panel({
   tick: number
   tab: PanelTab
   setTab: (t: PanelTab) => void
+  git: boolean // Project.git: outside git only the Files and Status tabs
   refresh: () => void
   editor: (file?: string) => void
   pr: { list?: Result<'pr.list'> } & Pick<
@@ -1006,6 +1008,7 @@ export function Panel({
   menu: RowMenu
 }) {
   const { list, ...prActs } = pr
+  const tab = git || want === 'status' ? want : 'files'
   const count = changes.count
   const ready = () => thePr && prAct('ready', client.call, confirm, host, ws.projectId, thePr, refresh)
   const merge = () => thePr && prAct('merge', client.call, confirm, host, ws.projectId, thePr, refresh)
@@ -1060,7 +1063,10 @@ export function Panel({
       />
       <div className="bar">
         <Tabs>
-          {(['changes', 'pr', ...(ticket || lane ? ['ticket' as const] : []), 'files', 'status'] as const).map((x) => (
+          {(git
+            ? (['changes', 'pr', ...(ticket || lane ? ['ticket' as const] : []), 'files', 'status'] as const)
+            : (['files', 'status'] as const)
+          ).map((x) => (
             <Tab
               key={x}
               on={tab === x}

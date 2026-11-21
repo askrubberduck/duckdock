@@ -206,6 +206,7 @@ test('the dock sits in the right column under the panel; the column shows or hid
       tick={0}
       tab="status"
       setTab={() => {}}
+      git
       refresh={() => {}}
       editor={() => {}}
       {...panelData}
@@ -237,6 +238,7 @@ test('the right panel has no Scripts tab: the scripts moved to the dock', () => 
       tick={0}
       tab="status"
       setTab={() => {}}
+      git
       refresh={() => {}}
       editor={() => {}}
       {...panelData}
@@ -248,6 +250,32 @@ test('the right panel has no Scripts tab: the scripts moved to the dock', () => 
     ...html.matchAll(/<button type="button" role="tab" aria-selected="\w+" class="tab(?: on)?">([^<]+)<\/button>/g),
   ].map((x) => x[1])
   expect(tabs).toEqual(['Changes', 'PR', 'Files', 'Status'])
+})
+
+test('outside git the right panel shows only Files and Status; a git tab left selected falls back to Files', () => {
+  const html = renderToStaticMarkup(
+    <Panel
+      client={client}
+      host="local"
+      ws={ws(w1)}
+      tick={0}
+      tab="changes"
+      setTab={() => {}}
+      git={false}
+      refresh={() => {}}
+      editor={() => {}}
+      {...panelData}
+      pr={{ others: [], switchTo: () => {}, jump: () => {}, archive: () => {} }}
+      confirm={() => {}}
+    />,
+  )
+  const tabs = [
+    ...html.matchAll(/<button type="button" role="tab" aria-selected="(\w+)" class="tab(?: on)?">([^<]+)<\/button>/g),
+  ].map((x) => [x[2], x[1]])
+  expect(tabs).toEqual([
+    ['Files', 'true'],
+    ['Status', 'false'],
+  ])
 })
 
 // Another client started a script: only hostd's count on the workspace changes, and the list (the header's Run, the
