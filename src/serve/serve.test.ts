@@ -855,3 +855,38 @@ test('dock.get: dock.json as the settings forms show it, or why it does not pars
     c.disconnect()
   }
 })
+
+// The self-update's tab is a pty on this Mac: it runs with the local hostd off.
+test('pty.open on local runs with the local host off', async () => {
+  const own = join(home, 'local-off')
+  mkdirSync(own)
+  const p = Bun.spawn(['bun', MAIN, 'serve'], {
+    env: { ...env, HOME: own, XDG_CONFIG_HOME: own, DUCKDOCK_HOME: own, TMPDIR: own },
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'inherit',
+  })
+  procs.push(p)
+  const reader = p.stdout.getReader()
+  let line = ''
+  while (!line.includes('\n')) line += await more(reader, 'serve')
+  reader.releaseLock()
+  const { port, token } = JSON.parse(line) as { port: number; token: string }
+  const c = await connect(`ws://127.0.0.1:${port}/?token=${token}`)
+  await until(() => c.hosts().some((h) => h.name === 'local'))
+  await c.enableHost('local', false)
+  await until(() => !c.hosts().some((h) => h.name === 'local'))
+  let code: number | undefined
+  await c.openPty(
+    'local',
+    ['true'],
+    80,
+    24,
+    () => {},
+    (x) => (code = x),
+  )
+  await until(() => code !== undefined, 5000, 'the exit')
+  expect(code).toBe(0)
+  c.disconnect()
+  p.kill('SIGKILL')
+}, 20_000)

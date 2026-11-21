@@ -334,7 +334,7 @@ export async function main() {
         })
       }
       case 'pty.open': {
-        known(client, m.host)
+        if (m.host !== 'local') known(client, m.host) // local runs here: no hostd needed (the self-update with local off)
         const id = ++ptyId
         const eof = Promise.withResolvers<void>()
         // mock: never ssh or tmux (mock hosts and paths aren't real). Agent logins, installs and updates print and exit (codex
