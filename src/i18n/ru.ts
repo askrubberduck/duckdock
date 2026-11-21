@@ -1048,6 +1048,7 @@ export const ru: Record<keyof typeof en, string> = {
   'chat.planMode': 'План',
   'chat.planOff': 'Выйти из режима плана',
   'composer.add': 'Добавить',
+  'composer.attach': 'Прикрепить файлы',
   'chat.planPlaceholder':
     'План с {agent}: агент читает и планирует, ничего не меняя, пока вы не одобрите (Shift+Tab — выйти)',
   'chat.planTip': 'Режим плана: агент читает и планирует, ничего не меняя, пока вы не одобрите план',

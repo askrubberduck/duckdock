@@ -1041,6 +1041,7 @@ export const en = {
   'chat.planMode': 'Plan',
   'chat.planOff': 'Leave plan mode',
   'composer.add': 'Add',
+  'composer.attach': 'Attach files',
   'chat.planPlaceholder':
     'Plan with {agent}: it reads and plans, and changes nothing until you approve (Shift+Tab leaves)',
   'chat.planTip': 'Plan mode: the agent reads and plans, and changes nothing until you approve the plan',

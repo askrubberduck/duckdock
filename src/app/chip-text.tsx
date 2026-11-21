@@ -125,16 +125,18 @@ export function ChipText({
   }
 
   // The text as value says, drawn again only when it differs (typing leaves the nodes, and the browser's undo, alone).
+  // A text set from outside (a recall, a suggestion) puts the caret at its end, as a textarea does.
   useLayoutEffect(() => {
     const e = el.current
     if (!e) return
     const p = place.current
     place.current = null
-    if (read(e) !== value || !canonical(e) || shells.some((s) => !e.contains(s)) || tagsKey !== drawn.current) {
+    const outside = read(e) !== value
+    if (outside || !canonical(e) || shells.some((s) => !e.contains(s)) || tagsKey !== drawn.current) {
       const [a] = selection(e)
       build(e, value)
       drawn.current = tagsKey
-      select(e, Math.min(p ?? a, value.length))
+      select(e, Math.min(p ?? (outside ? value.length : a), value.length))
     } else if (p !== null) select(e, p)
   }, [value, tagsKey])
   const drawn = useRef('')
@@ -154,7 +156,10 @@ export function ChipText({
   const bind = (e: TextBox | null) => {
     el.current = e
     input.current = e
-    if (!e || 'insert' in e) return
+    if (!e || Object.hasOwn(e, 'insert')) return
+    // macOS inline predictions run as a composition in WebKit: Enter would only take the prediction. React's types
+    // lack the attribute.
+    e.setAttribute('writingsuggestions', 'false')
     Object.defineProperties(e, {
       value: { get: () => read(e) },
       selectionStart: { get: () => selection(e)[0] },
@@ -175,7 +180,8 @@ export function ChipText({
     <>
       <div
         ref={(e) => bind(e as TextBox | null)}
-        className={`chip-text${value ? '' : ' empty'}${className ? ` ${className}` : ''}`}
+        className={`chip-text${className ? ` ${className}` : ''}`}
+        data-empty={value ? undefined : ''} // not a class: the empty state's .empty would take it
         contentEditable="plaintext-only"
         suppressContentEditableWarning
         role="textbox"
