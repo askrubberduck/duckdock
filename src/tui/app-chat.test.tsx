@@ -31,6 +31,20 @@ test("tab cycles the workspaces list and the main view's tab; ^d ^s open changes
   )
 })
 
+// A project outside git (the demo's notes) has no changes: no tab, ^d opens nothing.
+test('outside git the tabs have no changes and ^d does nothing', async () => {
+  const h = await fresh()
+  await h.keys('C-k')
+  await h.type('summarise meeting notes')
+  await h.until('the palette row', (s) => s.includes('/ summarise meeting notes'))
+  await h.keys('Enter')
+  await h.until('its tabs', (s) => /notes › summarise meeting notes {2}\+ │ scripts /.test(s))
+  expect(await h.frame()).not.toMatch(/│ changes/)
+  await h.keys('C-d')
+  await h.idle()
+  expect(await h.frame()).not.toContain('enter fold/unfold')
+})
+
 test('the scripts tab shows ✕ when a script failed (the setup), without opening it', async () => {
   const h = await fresh()
   expect(await h.frame()).toMatch(/│ scripts ─/) // nothing failed nor running here

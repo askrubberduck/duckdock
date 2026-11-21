@@ -127,7 +127,7 @@ export function acts(m: ActsModel) {
     && (b.id === 'approvals'
       ? pendList().length > 0
       : b.id === 'changesTab' || b.id === 'scriptsTab'
-        ? !!w
+        ? !!w && (b.id === 'scriptsTab' || at.p.git)
         : b.id === 'interrupt'
           ? !!cur && canInterrupt(cur.key, cur.session.status)
           : b.id === 'forkTab' || b.id === 'forkWs' || b.id === 'rewind'
