@@ -40,3 +40,5 @@ export function offerOf(u: SelfUpdate | null | undefined, remote: boolean, hosts
 // The update by hand (not by brew, a paired device): the command the toast's Copy takes, and its line.
 export const HAND_CMD = 'brew update && brew upgrade duckdock'
 export const byHand = (version: string) => t('selfUpdate.byHand', { version, cmd: HAND_CMD })
+// The version's notes on the site's changelog, by its anchor.
+export const notesUrl = (version: string) => `https://duckdock.dev/changelog#v${version.split('+')[0]}`

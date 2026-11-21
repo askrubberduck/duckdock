@@ -6,7 +6,7 @@ import { dropInstall, installing, installOf, SELF, type Install } from '../../cl
 import { workState } from '../../client/look.ts'
 import { checkTitle, dismiss, noticeActs, notify, state } from '../../client/store.ts'
 import type { SelfUpdate } from '../../client/types.ts'
-import { byHand, HAND_CMD, hide, offerOf, unwait, wait } from '../../client/update-offer.ts'
+import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
 import type { FactoryCounts } from '../factory.tsx'
 import { markCounts } from '../items/host.tsx'
@@ -170,7 +170,14 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
               </>
             ) : (
               t('selfUpdate.toastSub', { current: current?.split('+')[0] ?? '' })
-            )}
+            )}{' '}
+            <a
+              href={notesUrl(latest)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              {t('selfUpdate.notes')} ↗
+            </a>
           </span>
         )}
         {o.k === 'hand' && !isRemote && (

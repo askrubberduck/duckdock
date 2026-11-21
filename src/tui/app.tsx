@@ -1095,7 +1095,11 @@ export function App({ deps }: { deps: AppDeps }) {
     approval,
     status,
     popup,
-    upbox: updateBox({ update: selfUp.update }, { selfUpdate: away.selfUpdate, copyOut }),
+    // its notes link: this machine's browser, never a host's
+    upbox: updateBox(
+      { update: selfUp.update },
+      { selfUpdate: away.selfUpdate, copyOut, openLink: (u) => links.linkWays(u).b() },
+    ),
     at: nav.at,
     chats: crumb ? [] : nav.chats,
     cur: nav.cur,

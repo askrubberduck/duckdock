@@ -2,7 +2,7 @@ import { dropInstall, installOf, SELF, type Install } from '../../client/install
 import { workState } from '../../client/look.ts'
 import { checkTitle } from '../../client/store.ts'
 import { type SelfUpdate } from '../../client/types.ts'
-import { byHand, HAND_CMD, hide, offerOf, unwait, wait } from '../../client/update-offer.ts'
+import { byHand, HAND_CMD, hide, notesUrl, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
 import { VERSION } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
@@ -30,7 +30,11 @@ const btn = (label: string, click: () => void, kind: 'pri' | 'sec' | 'dim' = 'se
 // composer has them): its buttons are clicks, and the ? menu has its rows (items/host.ts updateItems).
 export function updateBox(
   { update }: { update: SelfUpdate | null },
-  { selfUpdate, copyOut }: Pick<Away, 'selfUpdate'> & { copyOut: (s: string) => void },
+  {
+    selfUpdate,
+    copyOut,
+    openLink,
+  }: Pick<Away, 'selfUpdate'> & { copyOut: (s: string) => void; openLink: (u: string) => void },
 ) {
   const run = installOf(SELF)
   if (run) return selfRun(run)
@@ -70,6 +74,11 @@ export function updateBox(
       paddingX={1}
     >
       <text fg={C.text}>{text}</text>
+      {!waiting && (
+        <Click click={() => openLink(notesUrl(latest))}>
+          <text fg={C.dim}>{`${t('selfUpdate.notes')} ↗`}</text>
+        </Click>
+      )}
       {waiting
         && chats.map((c) => (
           <text
