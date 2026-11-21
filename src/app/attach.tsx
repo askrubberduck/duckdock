@@ -1,5 +1,5 @@
 /** @jsxImportSource react */
-// Images and files: chips in the composer's text (paste, drop, the paperclip) and in a sent message's (loaded
+// Images and files: chips in the composer's text (paste, drop, the + menu) and in a sent message's (loaded
 // through session.image and session.file). An attachment stands in the text as its tag (client/tags.ts).
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 
@@ -18,9 +18,10 @@ import {
   MAX_IMAGE_BYTES,
 } from '../protocol.ts'
 import type { TextBox } from './chip-text.tsx'
+import type { PlanToggle } from './modals.tsx'
 import { QuoteChip } from './quote.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
-import { IconButton } from './ui/ui.tsx'
+import { MenuButton } from './ui/menu.tsx'
 
 // An image the agents take (mime, url: its preview), else a file hostd writes into the worktree; n: its tag's number.
 export type Att = { name: string; bytes: number; data: string; n: number } & (
@@ -184,16 +185,49 @@ export function useAttachments(
 }
 
 // The paperclip: pick files to attach.
-export function Attach({ add }: { add: (fs: Iterable<File>) => unknown }) {
+// The composer's + menu: plan mode, where the agent has one (⇧Tab in the composer flips it too), and attach.
+export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; plan?: PlanToggle }) {
   const el = useRef<HTMLInputElement>(null)
   return (
     <>
-      <IconButton
-        icon="paperclip"
+      <MenuButton
         className="x"
-        label={t('attach.add')}
-        onClick={() => el.current?.click()}
-      />
+        label={t('composer.add')}
+        items={() => [
+          plan
+            ? {
+                label: t('chat.planMode'),
+                title: t('chat.planTip'),
+                glyph: (
+                  <Icon
+                    name="listChecks"
+                    size={14}
+                  />
+                ),
+                kbd: '⇧Tab',
+                checked: plan.on,
+                disabled: plan.lock && plan.on,
+                act: () => plan.set(!plan.on),
+              }
+            : null,
+          {
+            label: t('composer.attach'),
+            title: t('attach.add'),
+            glyph: (
+              <Icon
+                name="paperclip"
+                size={14}
+              />
+            ),
+            act: () => el.current?.click(),
+          },
+        ]}
+      >
+        <Icon
+          name="plus"
+          size={14}
+        />
+      </MenuButton>
       <input
         ref={el}
         type="file"
@@ -226,7 +260,8 @@ function headOf(data?: string) {
 // A picture over the whole window; a click or Esc closes it.
 function Lightbox({ url, label, close }: { url: string; label: string; close: () => void }) {
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close())
+    // prevented: the propagation stops short of main.tsx's Esc guard, and the desktop would leave full screen
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), e.preventDefault(), close())
     window.addEventListener('keydown', esc, true)
     return () => window.removeEventListener('keydown', esc, true)
   }, [])

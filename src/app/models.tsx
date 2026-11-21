@@ -274,7 +274,7 @@ function ModelPicker({
     <Dialog
       className="picker"
       onClose={close}
-      onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), close())}
+      onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), close())}
     >
       <PickList
         items={items}

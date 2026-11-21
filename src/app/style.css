@@ -1878,7 +1878,7 @@ button.link.omitted {
   font: var(--text-md)/var(--lh-md) var(--font-sans);
   color: var(--fg);
 }
-.composer .chip-text.empty::before {
+.composer .chip-text[data-empty]::before {
   content: attr(data-placeholder);
   position: absolute;
   color: var(--fg-faint);
@@ -3803,7 +3803,7 @@ button.model-chip.inh .chip-val {
   height: 22px;
   padding: 0 var(--sp-1-5) 0 var(--sp-1);
   margin: 0 1px;
-  vertical-align: -5px;
+  vertical-align: middle;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   background: var(--surface-3);

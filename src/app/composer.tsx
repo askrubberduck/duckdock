@@ -1,47 +1,15 @@
 /** @jsxImportSource react */
 import { t } from '../i18n/index.ts'
-import { Attach, AttChip, type useAttachments } from './attach.tsx'
+import { AddMenu, AttChip, type useAttachments } from './attach.tsx'
 import { ChipText, type TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
 import { PlanBadge, type PlanToggle } from './modals.tsx'
 import { QuoteBar, QuoteChip, type useQuotes } from './quote.tsx'
 import type { useSlash } from './slash.tsx'
 import { Icon } from './ui/icons.tsx'
-import { MenuButton } from './ui/menu.tsx'
-
-// The composer's + menu: plan mode, where the agent has one (⇧Tab in the composer flips it too).
-function AddMenu({ plan }: { plan: PlanToggle }) {
-  return (
-    <MenuButton
-      className="x"
-      label={t('composer.add')}
-      items={() => [
-        {
-          label: t('chat.planMode'),
-          title: t('chat.planTip'),
-          glyph: (
-            <Icon
-              name="listChecks"
-              size={14}
-            />
-          ),
-          kbd: '⇧Tab',
-          checked: plan.on,
-          disabled: plan.lock && plan.on,
-          act: () => plan.set(!plan.on),
-        },
-      ]}
-    >
-      <Icon
-        name="plus"
-        size={14}
-      />
-    </MenuButton>
-  )
-}
 
 // A composer, a new chat's or a chat's: its text with the command menu and its attachments as chips in it, then a
-// row: attach, chips (what differs per kind), model, Send (stop: a chat's Stop in its place). onKey runs after the
+// row: the + menu, chips (what differs per kind), model, Send (stop: a chat's Stop in its place). onKey runs after the
 // command menu; true takes the key.
 export function Composer({
   warn,
@@ -132,8 +100,10 @@ export function Composer({
         />
         {note}
         <div className="box-row chips">
-          <Attach add={att.add} />
-          {plan && <AddMenu plan={plan} />}
+          <AddMenu
+            add={att.add}
+            plan={plan}
+          />
           {plan && <PlanBadge {...plan} />}
           {chips}
           <span className="grow" />

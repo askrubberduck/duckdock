@@ -58,6 +58,7 @@ import { fileMenus } from './items/files.tsx'
 import { summaryItems, switcherItems } from './items/host.tsx'
 import { canAddWs } from './items/palette.tsx'
 import { addable, sidebarMenus } from './items/sidebar.tsx'
+import { imeKey } from './keys.ts'
 import { links } from './markdown.tsx'
 import {
   boards,
@@ -1207,6 +1208,23 @@ const boot = (client: ReturnType<typeof createWsClient>) => {
   // spinner or pulse runs.
   const hidden = () => document.documentElement.toggleAttribute('data-hidden', document.hidden)
   document.addEventListener('visibilitychange', hidden)
+  // The desktop's WKWebView hands an Esc the page left alone to the window, whose cancelOperation leaves native full
+  // screen. So the page takes every Esc, after its own handlers: a bubble listener added while the event is in its
+  // capture phase runs after every other (settings and the factory skip a prevented Esc). An IME's Esc and a search
+  // field's clear keep theirs. A propagation stopped before it leaves it for the next key, which only removes it.
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key !== 'Escape' || imeKey(e)) return
+      const last = (x: KeyboardEvent) => {
+        window.removeEventListener('keydown', last)
+        const search = e.target instanceof HTMLInputElement && e.target.type === 'search' && e.target.value
+        if (x === e && !search) e.preventDefault()
+      }
+      window.addEventListener('keydown', last)
+    },
+    true,
+  )
   syncLoadout(client)
   root.render(
     <Boundary>
