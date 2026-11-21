@@ -116,6 +116,7 @@ export type Pop = { up?: Pop } & (
     }
   | FormPop
   | { k: 'tasks'; idx: number } // /tasks: the chat's background tasks
+  | { k: 'log'; key: string } // a failed hidden install's log (client/installs.ts), by its key: r retry, t terminal
   | { k: 'rename'; text: string; q: string; save: (v: string) => Promise<unknown> } // l: a workspace label or chat title
   | { k: 'approve'; key: Key; id: string; at: number }
 ) // !: a chat's approval on the notice line (no popup)

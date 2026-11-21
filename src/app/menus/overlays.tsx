@@ -29,6 +29,7 @@ import {
   NewWorkspace,
   Notices,
   OpenAsk,
+  InstallLog,
   ViewLog,
   run,
   type Client,
@@ -318,6 +319,12 @@ export const dialogs = (
     )}
     {overlay?.k === 'notices' && <Notices close={() => setOverlay(null)} />}
     {overlay?.k === 'labs' && <Labs close={() => setOverlay(null)} />}
+    {overlay?.k === 'installLog' && (
+      <InstallLog
+        id={overlay.key}
+        close={() => setOverlay(null)}
+      />
+    )}
     {overlay?.k === 'viewLog' && (
       <ViewLog
         title={overlay.title}

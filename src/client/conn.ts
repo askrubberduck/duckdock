@@ -131,9 +131,10 @@ async function open(
 }
 
 const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`
-// argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs).
-export const terminalArgv = (host: string, argv: string[]) =>
-  host === 'local' ? argv : [...ssh(), '-t', host, argv.map(quote).join(' ')]
+// argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs); tty false: without one (a
+// hidden install).
+export const terminalArgv = (host: string, argv: string[], tty = true) =>
+  host === 'local' ? argv : [...ssh(), ...(tty ? ['-t'] : []), host, argv.map(quote).join(' ')]
 
 const built = (v: string) => Number(/\+(\d+)\./.exec(v)?.[1] ?? 0) // 0: unstamped ("+dev"), or predates build times
 // What a client at `self` does about a hostd at `version` (unless it's busy): nothing, replace it,
@@ -675,6 +676,23 @@ export function createClient(
         (await exitOf(Bun.spawn(terminalArgv(host, argv), { stdin: 'inherit', stdout: 'inherit', stderr: 'inherit' })))
         ?? -1
       ) // -1: exit event lost
+    },
+    // No terminal (its own session: /dev/tty opens nothing) and stdin closed: stdout and stderr go to onData.
+    async hidden(host, argv, onData) {
+      const p = Bun.spawn(terminalArgv(host, argv, false), {
+        stdin: 'ignore',
+        stdout: 'pipe',
+        stderr: 'pipe',
+        detached: true,
+      })
+      const read = async (s: ReadableStream<Uint8Array>) => {
+        const dec = new TextDecoder()
+        for await (const c of s) onData(dec.decode(c, { stream: true }))
+      }
+      const reads = Promise.all([read(p.stdout), read(p.stderr)])
+      const code = await exitOf(p)
+      await Promise.race([reads, Bun.sleep(500)]) // flush output; a background child may hold the pipes open
+      return code ?? -1 // -1: exit event lost
     },
     // trackers.json changed (serve's trackers.set): connected hosts follow at once, the others on connect.
     async trackersChanged() {

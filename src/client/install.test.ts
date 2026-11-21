@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import type { HostStatus } from '../protocol.ts'
-import { INSTALLABLE, installCmd, installDone, updateCmd, type Installable } from './install.ts'
+import { INSTALLABLE, installCmd, installDone, SUDO_EXIT, updateCmd, upgradeCmd, type Installable } from './install.ts'
 
 // Each install command runs as the terminal tab runs it (sh -c on the "host"), with a PATH of stand-ins only: no real
 // curl, wget, sudo, package manager or brew is reachable (/opt/homebrew/bin and /usr/local/bin are checked below).
@@ -62,7 +62,11 @@ function host(name: string, fakes: Record<string, string>, uid = 1000, missing: 
 // Every argv a tab may run: installs, and updates by each way of installing.
 const VIAS = [undefined, { by: 'brew', pkg: 'codex', cask: true }, { by: 'npm', pkg: '@openai/codex' }] as const
 const ALL = INSTALLABLE.flatMap((t) =>
-  [installCmd(t), ...VIAS.map((v) => updateCmd(t, v))].filter((a) => a !== null).map((a) => [t, a] as const),
+  [{}, { hidden: true }].flatMap((how) =>
+    [installCmd(t, how), ...VIAS.map((v) => updateCmd(t, v, how))]
+      .filter((a) => a !== null)
+      .map((a) => [t, a] as const),
+  ),
 )
 
 test("every install and update command is one line with no '!', for csh login shells", () => {
@@ -235,7 +239,7 @@ test('opencode: its v2 installer (bash), with a warning only when it replaces a 
   expect([nobash.code, nobash.out.trim()]).toEqual([1, "duckdock: opencode's installer needs bash"])
 })
 
-test("claude, codex, gh: Homebrew offered first; yes or Enter: brew; n or no answer: the vendor's way", () => {
+test('claude, codex, gh: with Homebrew, brew installs it, no question', () => {
   const mac = { uname: 'case "$1" in -s) echo Darwin ;; -m) echo arm64 ;; esac', brew: '', curl: 'exit 22' }
   const h = host('brew-offer', mac)
   for (const [tool, pkg] of [
@@ -243,31 +247,15 @@ test("claude, codex, gh: Homebrew offered first; yes or Enter: brew; n or no ans
     ['codex', '--cask codex'],
     ['gh', 'gh'],
   ] as const) {
-    for (const a of ['y\n', '\n']) {
-      rmSync(join(h.root, 'calls'), { force: true })
-      const r = h.run(tool, a)
-      expect([tool, r.code, r.out.includes(`brew install ${pkg}? [Y/n]`), r.calls]).toEqual([
-        tool,
-        0,
-        true,
-        [`brew install ${pkg}`],
-      ])
-    }
-    for (const a of ['n\n', undefined]) {
-      rmSync(join(h.root, 'calls'), { force: true })
-      const r = h.run(tool, a)
-      expect([tool, r.calls.some((c) => c.startsWith('brew')), r.calls.some((c) => c.startsWith('curl'))]).toEqual([
-        tool,
-        false,
-        true,
-      ])
-    }
+    rmSync(join(h.root, 'calls'), { force: true })
+    const r = h.run(tool)
+    expect([tool, r.code, r.out.includes('[Y/n]'), r.calls]).toEqual([tool, 0, false, [`brew install ${pkg}`]])
   }
-  // Linux: casks don't exist there, so only gh is offered.
+  // Linux: casks don't exist there, so only gh goes by brew.
   const lin = host('brew-linux', { brew: '', curl: 'exit 22' })
-  expect(lin.run('claude', 'y\n').calls.some((c) => c.startsWith('brew'))).toBe(false)
+  expect(lin.run('claude').calls.some((c) => c.startsWith('brew'))).toBe(false)
   rmSync(join(lin.root, 'calls'), { force: true })
-  expect(lin.run('gh', 'y\n').calls).toEqual(['brew install gh'])
+  expect(lin.run('gh').calls).toEqual(['brew install gh'])
 })
 
 test("updates go the way the tool was installed: brew upgrade, npm, claude update, the vendor's installer without a brew offer", () => {
@@ -323,4 +311,25 @@ test('codegraph: npm; graphify: uv, else pipx, then its skill; floorplan: the cl
     [1, 'duckdock: installing graphify needs uv or pipx'],
     [1, 'duckdock: floorplan is a Claude Code plugin: install claude first'],
   ])
+})
+
+// A hidden run (client/installs.ts) can answer nothing: sudo -n stops at a password with SUDO_EXIT, and no script
+// reads the stdin it is given.
+test('hidden: sudo -n with its own exit, stdin closed', () => {
+  const hidden = { hidden: true }
+  // sudo wants a password: sudo -n fails, the run stops before the package manager, with SUDO_EXIT
+  const pw = host('apt-sudo-pw', { 'apt-get': '', sudo: 'case "$1" in -n) exit 1 ;; esac' })
+  const r = pw.run('git', undefined, installCmd('git', hidden))
+  expect([r.code, r.out.includes('needs an admin password'), r.calls]).toEqual([SUDO_EXIT, true, ['sudo -n true']])
+  // no password asked: sudo -n runs it
+  const ok = host('apt-sudo-nopw', { 'apt-get': '', sudo: '' }).run('git', undefined, installCmd('git', hidden))
+  expect([ok.code, ok.calls.at(-1)]).toEqual([0, 'sudo -n sh -c apt-get update && apt-get install -y git'])
+  // every hidden script closes its stdin first; the terminal's keep it
+  for (const a of [
+    ...INSTALLABLE.map((t) => installCmd(t, hidden)),
+    updateCmd('codex', VIAS[1], hidden)!,
+    upgradeCmd('cask', hidden),
+  ])
+    expect(a[2]!.startsWith('exec </dev/null; ')).toBe(true)
+  expect(installCmd('git')[2]!.includes('</dev/null')).toBe(false)
 })

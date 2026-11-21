@@ -1,13 +1,30 @@
+import { dropInstall, installOf, SELF, type Install } from '../../client/installs.ts'
 import { workState } from '../../client/look.ts'
 import { checkTitle } from '../../client/store.ts'
 import { type SelfUpdate } from '../../client/types.ts'
 import { byHand, HAND_CMD, hide, offerOf, unwait, wait } from '../../client/update-offer.ts'
 import { t, tn } from '../../i18n/index.ts'
+import { VERSION } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
-import { cut } from '../keys.ts'
-import { C, Click } from '../views.tsx'
+import { cut, spinFrame } from '../keys.ts'
+import { C, Click, useTick } from '../views.tsx'
 
 const W = 44
+const btn = (label: string, click: () => void, kind: 'pri' | 'sec' | 'dim' = 'sec') => (
+  <Click
+    key={label}
+    click={click}
+    marginRight={2}
+    backgroundColor={kind === 'pri' ? C.accent : kind === 'sec' ? C.userBg : undefined}
+  >
+    <text
+      fg={kind === 'pri' ? C.accentText : kind === 'sec' ? C.text : C.dim}
+      wrapMode="none"
+    >
+      {` ${label} `}
+    </text>
+  </Click>
+)
 // The newer duckdock's offer (client/update-offer.ts), bottom right over the main view, as the app's: install now, or
 // once the chats go quiet (the wait lists them); not by brew: what to run, by hand. × hides this version. No keys (the
 // composer has them): its buttons are clicks, and the ? menu has its rows (items/host.ts updateItems).
@@ -15,26 +32,13 @@ export function updateBox(
   { update }: { update: SelfUpdate | null },
   { selfUpdate, copyOut }: Pick<Away, 'selfUpdate'> & { copyOut: (s: string) => void },
 ) {
+  const run = installOf(SELF)
+  if (run) return selfRun(run)
   const o = offerOf(update, false)
   if (!o) return null
   const { latest, chats } = o
   const now = o.k === 'hand' ? null : () => void selfUpdate(latest, o.brew)
   const waiting = o.k === 'wait'
-  const btn = (label: string, click: () => void, kind: 'pri' | 'sec' | 'dim' = 'sec') => (
-    <Click
-      key={label}
-      click={click}
-      marginRight={2}
-      backgroundColor={kind === 'pri' ? C.accent : kind === 'sec' ? C.userBg : undefined}
-    >
-      <text
-        fg={kind === 'pri' ? C.accentText : kind === 'sec' ? C.text : C.dim}
-        wrapMode="none"
-      >
-        {` ${label} `}
-      </text>
-    </Click>
-  )
   const x = btn('×', () => hide(latest), 'dim')
   const text =
     o.k === 'wait'
@@ -84,5 +88,55 @@ export function updateBox(
         {buttons}
       </box>
     </box>
+  )
+}
+
+// The hidden update (client/installs.ts SELF) in the offer's place: its spinner, or its failure with Retry, the log
+// and this terminal; × drops the failure.
+function selfRun(x: Install) {
+  const code = x.code,
+    failed = code !== undefined
+  return (
+    <box
+      position="absolute"
+      right={1}
+      bottom={0}
+      width={W}
+      border
+      borderColor={failed ? C.err : C.accent}
+      title={` ${failed ? t('selfUpdate.failed', { code }) : t('tui.selfUpdate.waitTitle', { version: x.version ?? '' })} `}
+      titleColor={failed ? C.err : C.accent}
+      backgroundColor={C.bg}
+      flexDirection="column"
+      paddingX={1}
+    >
+      {failed ? (
+        <text fg={C.text}>{t('selfUpdate.failNote', { version: VERSION.split('+')[0] ?? '' })}</text>
+      ) : (
+        <Spinning text={t('tui.selfUpdate.runNote')} />
+      )}
+      {failed && (
+        <box
+          flexDirection="row"
+          height={1}
+        >
+          {[
+            btn(t('install.retry'), () => void x.retry(), 'pri'),
+            btn(t('install.showLog'), x.show),
+            btn(t('install.openTerm'), x.term),
+            btn('×', () => dropInstall(SELF), 'dim'),
+          ]}
+        </box>
+      )}
+    </box>
+  )
+}
+function Spinning({ text }: { text: string }) {
+  useTick(true)
+  return (
+    <text fg={C.text}>
+      <span fg={C.ok}>{spinFrame()}</span>
+      {` ${text}`}
+    </text>
   )
 }

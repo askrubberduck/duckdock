@@ -2,6 +2,7 @@
 // The status bar (hosts, the phone's tabs), the toasts and the update's offer.
 import type { Dispatch, SetStateAction } from 'react'
 
+import { dropInstall, installing, installOf, SELF, type Install } from '../../client/installs.ts'
 import { workState } from '../../client/look.ts'
 import { checkTitle, dismiss, noticeActs, notify, state } from '../../client/store.ts'
 import type { SelfUpdate } from '../../client/types.ts'
@@ -81,10 +82,17 @@ export const statusBar = (
             update.brew && !isRemote ? selfUpdate(update.latest, update.brew) : notify(byHand(update.latest))
           }
         >
-          <Icon
-            name="arrowDown"
-            size={12}
-          />
+          {installing(SELF) ? (
+            <span
+              className="spin"
+              aria-hidden
+            />
+          ) : (
+            <Icon
+              name="arrowDown"
+              size={12}
+            />
+          )}
           {t('sbar.update', { version: update.latest })}
         </button>
       )}
@@ -124,6 +132,8 @@ export const statusBar = (
 export type UpdateToastModel = { update?: SelfUpdate | null; current?: string }
 export type UpdateToastActions = Pick<FooterActions, 'selfUpdate'>
 export function updateToast({ update, current }: UpdateToastModel, { selfUpdate }: UpdateToastActions) {
+  const run = installOf(SELF)
+  if (run) return selfRun(run, current)
   const o = offerOf(update, isRemote)
   if (!o) return null
   const { latest, chats } = o
@@ -207,6 +217,63 @@ export function updateToast({ update, current }: UpdateToastModel, { selfUpdate 
           className="rm"
           label={t('selfUpdate.hide')}
           onClick={() => hide(latest)}
+        />
+      )}
+    </div>
+  )
+}
+
+// The hidden update (client/installs.ts SELF) in the offer's place: its progress, or its failure with Retry, the
+// log and the terminal tab; × drops the failure.
+function selfRun(x: Install, current?: string) {
+  const v = x.version ?? '',
+    code = x.code,
+    failed = code !== undefined
+  return (
+    <div
+      className="uptoast"
+      role={failed ? 'alert' : 'status'}
+    >
+      {failed ? (
+        <Icon name="alert" />
+      ) : (
+        <span
+          className="spin"
+          aria-hidden
+        />
+      )}
+      <div className="body">
+        <span className="title">
+          {failed ? t('selfUpdate.failed', { code }) : t('selfUpdate.running', { version: v })}
+        </span>
+        <span className="sub">
+          {failed ? t('selfUpdate.failNote', { version: current?.split('+')[0] ?? '' }) : t('selfUpdate.runNote')}
+        </span>
+        {failed && (
+          <div className="acts">
+            <button
+              className="primary"
+              onClick={() => void x.retry()}
+            >
+              {t('install.retry')}
+            </button>
+            <button onClick={x.show}>{t('install.showLog')}</button>
+            <button
+              className="ghost"
+              title={t('install.termTip')}
+              onClick={x.term}
+            >
+              {t('install.openTerm')}
+            </button>
+          </div>
+        )}
+      </div>
+      {failed && (
+        <IconButton
+          icon="x"
+          className="rm"
+          label={t('toast.dismiss')}
+          onClick={() => dropInstall(SELF)}
         />
       )}
     </div>

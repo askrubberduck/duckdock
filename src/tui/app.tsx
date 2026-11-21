@@ -179,6 +179,7 @@ export function App({ deps }: { deps: AppDeps }) {
     client,
     cur: nav.cur,
     later: nav.later,
+    setPop: nav.setPop,
     linkWays: links.linkWays,
     late: { leaveTick: () => title.leave() },
   })

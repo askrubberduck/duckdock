@@ -7,6 +7,7 @@ import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalS
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Installable } from '../client/install.ts'
+import { installed, installing, installKey } from '../client/installs.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
 import { getVersion, loadUpdates, msg, notifyError, state, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -162,7 +163,20 @@ function KeyField({
   )
 }
 
-// A missing tool's Install (or an opencode v1's upgrade): a terminal tab on the host running its method (client/install.ts).
+// The pressed Install or Update while its hidden run goes (client/installs.ts): a disabled spinner.
+export const Installing = ({ up, className }: { up?: boolean; className?: string }) => (
+  <button
+    className={className}
+    disabled
+  >
+    <span
+      className="spin"
+      aria-hidden
+    />{' '}
+    {t(up ? 'install.updating' : 'install.installing')}
+  </button>
+)
+// A missing tool's Install (or an opencode v1's upgrade): its method run hidden on the host (client/install.ts).
 // upgrade: the tool is there but too old, so the button says so rather than "Install".
 export function InstallButton({
   tool,
@@ -175,6 +189,8 @@ export function InstallButton({
   install: (t: Installable) => void
   upgrade?: boolean
 }) {
+  useSyncExternalStore(subscribe, getVersion, getVersion)
+  if (installing(installKey(host, tool))) return <Installing className="ghost" />
   return (
     <button
       className="ghost"
@@ -189,8 +205,8 @@ export function InstallButton({
     </button>
   )
 }
-// A newer version of an installed tool (tool.updates, asked when the page opens): its update in a terminal tab, the way
-// the tool was installed (client/install.ts updateCmd).
+// A newer version of an installed tool (tool.updates, asked when the page opens): its update run hidden, the way the
+// tool was installed (client/install.ts updateCmd).
 export function UpdateButton({
   tool,
   host,
@@ -206,6 +222,13 @@ export function UpdateButton({
 }) {
   useSyncExternalStore(subscribe, getVersion, getVersion)
   const version = state.updates.get(host)?.latest[tool]
+  if (version && x && installing(installKey(host, tool)))
+    return (
+      <Installing
+        up
+        className="ghost"
+      />
+    )
   return version && x ? (
     <button
       className="ghost"
@@ -945,17 +968,19 @@ export function AgentsPage({
   // Every host's status, for every tab: asked when the page opens and when the host (re)connects, the cached answer
   // (useStatus's); Refresh asks it fresh. Its tools' updates once a page, when it is first connected.
   const [sts, setSts] = useState<Record<string, Known>>({})
-  const asked = useRef(new Map<string, boolean>()),
+  const asked = useRef(new Map<string, string>()),
     updated = useRef(new Set<string>())
   const ask = (n: string, refresh = false) =>
     remember(`${n}/status`, client.call(n, 'host.status', refresh ? { refresh } : {})).then(
       (x) => setSts((o) => ({ ...o, [n]: { st: x, err: '' } })),
       (e) => setSts((o) => ({ ...o, [n]: { st: null, err: msg(e) } })),
     )
-  const links = state.hosts.map((o) => `${o.name}:${o.connected}`).join()
+  // An install done there (client/installs.ts) asks again too.
+  const linkOf = (o: HostState) => `${o.connected}:${installed(o.name)}`
+  const links = state.hosts.map((o) => `${o.name}:${linkOf(o)}`).join()
   useEffect(() => {
     for (const o of state.hosts) {
-      if (asked.current.get(o.name) !== o.connected) (asked.current.set(o.name, o.connected), void ask(o.name))
+      if (asked.current.get(o.name) !== linkOf(o)) (asked.current.set(o.name, linkOf(o)), void ask(o.name))
       if (o.connected && !updated.current.has(o.name)) (updated.current.add(o.name), void loadUpdates(client, o.name))
     }
   }, [links])

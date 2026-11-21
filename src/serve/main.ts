@@ -336,6 +336,16 @@ export async function main() {
       case 'pty.open': {
         if (m.host !== 'local') known(client, m.host) // local runs here: no hostd needed (the self-update with local off)
         const id = ++ptyId
+        // hidden (an install, client/installs.ts): no terminal at all, so nothing can wait on one; the mock's says what
+        // it would run. Its page gone, it runs to its end: a brew or apt cut midway is worse than a retry's lock.
+        if (m.hidden) {
+          const data = (s: string) => to(by, { type: 'pty.data', pty: id, data: Buffer.from(s).toString('base64') })
+          void client
+            .hidden(m.host, m.argv, data)
+            .catch((e: unknown) => (data(`\n${e instanceof Error ? e.message : String(e)}\n`), -1))
+            .then((code) => to(by, { type: 'pty.exit', pty: id, code }))
+          return { pty: id }
+        }
         const eof = Promise.withResolvers<void>()
         // mock: never ssh or tmux (mock hosts and paths aren't real). Agent logins, installs and updates print and exit (codex
         // fails; a login asks to open a page first, as its CLI would through the shims), `tmux new` is a plain shell in

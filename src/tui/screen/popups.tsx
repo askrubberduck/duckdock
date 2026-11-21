@@ -2,6 +2,7 @@ import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
 import { who } from '../../client/board.ts'
+import { installOf, logText } from '../../client/installs.ts'
 import { todoCount } from '../../client/steps.ts'
 import { lastLines, taskAge } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
@@ -82,7 +83,12 @@ export function popupView(m: PopupViewModel) {
     3 + text.split('\n').reduce((n, l) => n + Math.ceil(width(l) / Math.max(1, Math.min(cols - 4, 72) - 2)), 0) // a 72-wide confirm's, by line
   let popup: ReactNode = null
   let keysHint: string | null = null
+  const logOf = (key: string) => {
+    const x = installOf(key)
+    return x && t(x.up ? 'update.logTitle' : 'install.logTitle', { tool: x.tool, host: x.host })
+  }
   const popName = (p: Pop): string => {
+    if (p.k === 'log') return logOf(p.key) ?? ''
     if (p.k !== 'menu')
       return p.k === 'rename'
         ? p.text
@@ -370,6 +376,34 @@ export function popupView(m: PopupViewModel) {
           value={pop.q}
           onInput={(v: string) => setPop((m) => (m?.k === 'rename' ? { ...m, q: v } : m))}
         />
+      </Popup>
+    )
+  } else if (pop?.k === 'log') {
+    // A failed install's log (client/installs.ts): its command and exit, then its output, scrolled.
+    const x = installOf(pop.key)
+    popup = x && (
+      <Popup
+        title={popTitle(pop)}
+        cols={cols}
+        rows={lines}
+        height={lines - 2}
+        width={100}
+        hint={t('tui.logKeys')}
+      >
+        <text
+          fg={C.dim}
+          flexShrink={0}
+          wrapMode="none"
+        >
+          {t('install.exit', { code: x.code ?? -1 })}
+        </text>
+        <scrollbox
+          ref={docRef}
+          flexGrow={1}
+        >
+          <text fg={C.text}>{logText(x.log)}</text>
+          {x.sudo && <text fg={C.warn}>{t('install.sudo', { tool: x.tool, host: x.host })}</text>}
+        </scrollbox>
       </Popup>
     )
   } else if (pop?.k === 'choose' && scrolls(pop)) {

@@ -19,7 +19,7 @@ import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
 import { createHub } from './hub.ts'
-import { seedHosts, type Step } from './seed.ts'
+import { mockLimits, seedHosts, type Step } from './seed.ts'
 import { createSessions } from './sessions.ts'
 import { createWorkspaces } from './workspaces.ts'
 
@@ -190,6 +190,12 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
         stdout: 'inherit',
         stderr: 'inherit',
       }).exited
+    },
+    // As serve's mock PTY: it says what it would run, then succeeds.
+    async hidden(host, argv, onData) {
+      await new Promise((r) => setTimeout(r, 1000 / mockLimits.speed)) // its output after serve's answer, as a real run's
+      onData(`[mock ${host}] $ ${argv.join(' ')}\n`)
+      return 0
     },
     async addHost(name) {
       if (!hosts.some((h) => h.name === name))
