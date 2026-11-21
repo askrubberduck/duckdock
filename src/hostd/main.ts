@@ -1,4 +1,4 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { duckdockHome } from './db.ts'
@@ -55,4 +55,6 @@ export async function main(args: string[]) {
       }
     }, 500)
   }
+  // Its socket gone (its home deleted, as a test's temp home is): no client can reach it, whoever started it.
+  const gone = setInterval(() => existsSync(server.path) || (clearInterval(gone), void server.stop().then(exit)), 5000)
 }
