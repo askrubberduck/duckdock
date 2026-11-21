@@ -348,6 +348,8 @@ test("an archived chat leaves the chat rows and Needs you for Archived: after it
     [main.id, a2.id, 20],
     [main.id, a1.id, 10],
   ])
+  // the chats layout: its archived chats go to its history, its archived workspaces stay
+  expect(archivedRows([g], () => true).map((r) => [r.w.id, r.s?.id])).toEqual([[old.id, undefined]])
 })
 
 test("a group's layout where its copies differ: the current host's copy's, else the first copy's", () => {

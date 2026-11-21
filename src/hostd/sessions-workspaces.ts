@@ -1083,7 +1083,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       const { agentSessions } = await import('../adapters/import.ts')
       const o = settings.listEnv(p.agent) // the host layers, as session.import asks with
       const found = await agentSessions(p.agent, w.dir, o).catch(() => [])
-      const held = new Set(db.list().map((s) => `${s.agent}:${s.agentSessionId}`)),
+      // an archived chat's stays listed: session.import restores it
+      const held = new Set(db.list().flatMap((s) => (s.archivedAt ? [] : [`${s.agent}:${s.agentSessionId}`]))),
         kinds = db.kinds(p.agent)
       return found
         .filter((x) => !held.has(`${p.agent}:${x.id}`))

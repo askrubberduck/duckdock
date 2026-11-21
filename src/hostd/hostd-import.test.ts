@@ -55,7 +55,7 @@ test("import lands in the project's folder workspace, creating both on demand", 
   })
 })
 
-test("workspace.history lists the dir's agent sessions no chat holds; a removed chat's comes back into its workspace", async () => {
+test("workspace.history lists the dir's agent sessions no live chat holds; a removed chat's comes back into its workspace, an archived one is restored", async () => {
   const dir = realpathSync(await repo())
   const fakeHome = await temp()
   for (const id of [CL1, CL2])
@@ -77,6 +77,16 @@ test("workspace.history lists the dir's agent sessions no chat holds; a removed 
       workspace: s.workspace.id,
     })
     expect(back.workspace.id).toBe(s.workspace.id)
+    expect(await ids()).toEqual([CL2])
+    // an archived chat's stays listed; its import restores that chat, no second one
+    await c.call('session.archive', { session: back.id })
+    expect((await ids()).sort()).toEqual([CL1, CL2])
+    const again = await c.call<Session>('session.import', {
+      agent: 'claude',
+      agentSessionId: CL1,
+      workspace: s.workspace.id,
+    })
+    expect([again.id, again.archivedAt]).toEqual([back.id, undefined])
     expect(await ids()).toEqual([CL2])
     c.close()
   })

@@ -470,7 +470,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'workspace.history': (host, p) => {
       const w = ws(host, p.id)
-      return gone
+      // a removed chat's, and an archived one's (session.import restores it), as hostd
+      const archived = hosts.find((h) => h.name === host)!.sessions.filter((s) => s.archivedAt)
+      return [...gone, ...archived]
         .filter((s) => s.workspace.id === w.id && s.agent === p.agent && s.agentSessionId)
         .map((s) => ({
           agent: s.agent,
@@ -481,6 +483,10 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         }))
     },
     'session.import': (host, p) => {
+      const archived = hosts
+        .find((h) => h.name === host)!
+        .sessions.find((x) => x.archivedAt && x.agent === p.agent && x.agentSessionId === p.agentSessionId)
+      if (archived) return (delete archived.archivedAt, emit({ type: 'hosts' }), archived)
       const was = gone.findIndex((x) => x.agentSessionId === p.agentSessionId)
       const s = session(
         rid(),
