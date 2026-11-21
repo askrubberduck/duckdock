@@ -33,7 +33,7 @@ import { fmtDuration, isAgentTool, outputOf, report, summary, type Key } from '.
 import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
-import { type LoadFile, type LoadImage, MsgText } from './attach.tsx'
+import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
 import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
 import {
@@ -94,12 +94,13 @@ function liveOf(k: Key | undefined, id: string, from: number | undefined, on: bo
 const RunEnd = ({ ms, ok, code }: { ms?: number; ok: boolean; code?: number | null }) =>
   ms === undefined ? null : <span className={`run-end${ok ? ' ok' : ' err'}`}>{runEnd(ms, ok, code)}</span>
 
-export const CopyBtn = ({ text }: { text: string }) => (
+// also: runs on the click too (a user message remembers its files).
+export const CopyBtn = ({ text, also }: { text: string; also?: () => void }) => (
   <IconButton
     icon="copy"
     className="copy reveal"
     label={t('chat.copy')}
-    onClick={() => copy(text)}
+    onClick={() => (copy(text), also?.())}
   />
 )
 
@@ -921,7 +922,12 @@ function ItemBody({
           <div className="who reveal">
             {i.steer && <span>{t('chat.steer')} ·</span>}
             <span title={fullTime(i.e.ts)}>{fmtTime(i.e.ts)}</span>
-            <CopyBtn text={i.e.text} />
+            <CopyBtn
+              text={i.e.text}
+              {...(image && {
+                also: () => remember({ s: i.e.text, images: i.e.images, files: i.e.files, f: image, file }),
+              })}
+            />
           </div>
         </div>
       )

@@ -1,7 +1,18 @@
 import { expect, test } from 'bun:test'
 
 import { cleanFileName, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
-import { type Att, attsDrop, attsPut, lru, pastedFiles, readAttachments, sendable, shared } from './attach.tsx'
+import {
+  type Att,
+  attsDrop,
+  attsPut,
+  copiedRefs,
+  lru,
+  pastedFiles,
+  readAttachments,
+  reread,
+  sendable,
+  shared,
+} from './attach.tsx'
 
 test('pending attachments are per chat: adding and sending in one leaves the others alone', () => {
   const img = (name: string): Att => ({ mime: 'image/png', data: '', name, bytes: 1, url: '', n: 1 })
@@ -107,4 +118,23 @@ test('a paste attaches what WebKit puts in items alone (a screenshot, a copied i
   ).toEqual([shot])
   const a = new File(['a'], 'a.txt')
   expect(pastedFiles(d([a], [{ kind: 'file', getAsFile: () => shot }]))).toEqual([a])
+})
+
+test('a copied message pastes with its files: each tagged one read again, its new tag where the old stood', async () => {
+  const c = {
+    s: 'pic [Image #2]\nfile [File #1], again [Image #2], typed [Image #9]',
+    images: [{ id: 'i2', mime: 'image/png' as const, bytes: 3, name: 'a.png', n: 2 }],
+    files: [{ id: 'f1', name: 'r.json', bytes: 2, n: 1 }],
+    f: async () => ({ mime: 'image/png', data: 'AAAA' }),
+    file: async () => [new Uint8Array([1]), new Uint8Array([2])],
+  }
+  const { refs, wrap } = copiedRefs(c)
+  const atts = await reread(c, refs)
+  expect(atts.map((a) => [a.name, a.data, a.mime])).toEqual([
+    ['a.png', 'AAAA', 'image/png'],
+    ['r.json', 'AQI=', undefined],
+  ])
+  expect(wrap(['[Image #5]', '[File #6]'])).toBe('pic [Image #5]\nfile [File #6], again [Image #5], typed [Image #9]')
+  const { file: _, ...noFile } = c // a file the message cannot read back: the paste stays text
+  await expect(reread(noFile, copiedRefs(noFile).refs)).rejects.toThrow('r.json')
 })
