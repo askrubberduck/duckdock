@@ -234,7 +234,7 @@ export function Confirm({ label, act, danger }: { label: string; act: () => unkn
   return armed ? (
     <span
       className="confirm"
-      onKeyDown={(e) => e.key === 'Escape' && (e.stopPropagation(), setArmed(false))}
+      onKeyDown={(e) => e.key === 'Escape' && (e.preventDefault(), e.stopPropagation(), setArmed(false))}
     >
       <button
         autoFocus

@@ -260,7 +260,8 @@ function headOf(data?: string) {
 // A picture over the whole window; a click or Esc closes it.
 function Lightbox({ url, label, close }: { url: string; label: string; close: () => void }) {
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), close())
+    // prevented: the propagation stops short of main.tsx's Esc guard, and the desktop would leave full screen
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && (e.stopPropagation(), e.preventDefault(), close())
     window.addEventListener('keydown', esc, true)
     return () => window.removeEventListener('keydown', esc, true)
   }, [])
