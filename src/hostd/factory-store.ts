@@ -370,7 +370,7 @@ export function createFactoryStore(raw: Database) {
   // start read them (none before it), desc a hash of its title and description then. gate_by: an FP-<n>'s blockers as
   // the gate set them (JSON), kept once it is filed as a ticket: no tracker link can name an FP-<n>. builder_agent,
   // builder_model: its builder chat's, set once one is made (the router's data): the model as the agent
-  // last reported it, else as asked (builder_asked: the chat's, else the agent settings' default) or the form a run
+  // last reported it, else as asked (builder_asked: the chat's model, else none) or the form a run
   // asked so reported. check_out: the round's check ([factory] check) passed, its output's tail; null: not run yet.
   // parent: FactoryItem's. seen_at: a proposed ticket's updatedAt as the gate last read it (a change: its facts again).
   // signed: the sha the human accepted for its merge (a resolve to pr, factory.accept on a pr item). merge_wait,

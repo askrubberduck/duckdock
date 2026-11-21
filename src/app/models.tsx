@@ -25,7 +25,7 @@ import { Dialog, Switch } from './ui/ui.tsx'
 
 type Listing = Result<'agent.models'>
 type Call = Client['call']
-export { canSeed, MAX_SLOTS, nextEffort, seedLoadout, switchBy, windowLabel, type Slot } from '../client/models.ts'
+export { MAX_SLOTS, nextEffort, switchBy, windowLabel, type Slot } from '../client/models.ts'
 
 const listings = new Map<string, Listing | null>() // null: in flight
 const keyOf = (host: string, agent: AgentKind, project?: ProjectId) => `${host}\0${agent}\0${project ?? ''}`
@@ -56,16 +56,14 @@ export function loadStatus(call: Call, host: string, refresh = false) {
 }
 
 // The loadout lives in serve's prefs file (client/prefs.ts), shared with the TUI; serve sends it on connect and
-// on every change. null: not heard yet; undefined: never set, so seed it.
-let shared: Slot[] | undefined | null = null
-let save = (_: Slot[], _ifAbsent: boolean) => {}
+// on every change; none set: empty.
+let shared: Slot[] | undefined
+let save = (_: Slot[]) => {}
 export const loadout = (): Slot[] => shared ?? []
-export const needsSeed = () => shared === undefined
-// ifAbsent: a seed, which serve drops when the file got a loadout meanwhile (and sends that one).
-export function setLoadout(l: Slot[], ifAbsent = false) {
+export function setLoadout(l: Slot[]) {
   shared = l.slice(0, MAX_SLOTS)
   changed()
-  save(shared, ifAbsent)
+  save(shared)
 }
 // Settings › Open links and the browser through the host, in the same file (serve sends them with the loadout, and
 // the browsers installed on its machine).
@@ -93,12 +91,11 @@ export function setLinks(v: Links) {
 }
 export function syncLoadout(
   client: Pick<Client, 'on'> & {
-    setLoadout(l: Slot[], ifAbsent?: boolean): Promise<unknown>
+    setLoadout(l: Slot[]): Promise<unknown>
     setLinks?(v: Links): Promise<unknown>
   },
 ) {
-  save = (l, ifAbsent) =>
-    void client.setLoadout(l, ifAbsent).catch((e) => notify(t('loadout.notSaved', { err: msg(e) })))
+  save = (l) => void client.setLoadout(l).catch((e) => notify(t('loadout.notSaved', { err: msg(e) })))
   saveLinks = (v) => void client.setLinks?.(v).catch((e) => notifyError(e))
   return client.on((u) => {
     if (u.type !== 'loadout') return
@@ -117,7 +114,6 @@ export function syncLoadout(
     changed()
   })
 }
-export const slotsFor = (a: AgentKind) => loadout().filter((s) => s.agent === a)
 // A slot dragged out of the slots row is removed; dragleave fires for children too, so the pointer decides.
 export const outside = (r: { left: number; right: number; top: number; bottom: number }, x: number, y: number) =>
   x < r.left || x >= r.right || y < r.top || y >= r.bottom

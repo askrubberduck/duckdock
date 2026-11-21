@@ -508,7 +508,7 @@ export interface Session {
   // Messages from other chats waiting for its user (session.deliver); absent: none. Its chat stays marked unread until
   // each is delivered or discarded.
   pending?: number
-  // The chat's own choice (session.create / session.configure); absent: the agent settings' default.
+  // The chat's own choice (session.create / session.configure); absent: the agent CLI's default.
   model?: string
   effort?: string
   fast?: boolean // fast mode, where the model has one (ModelInfo.fast)

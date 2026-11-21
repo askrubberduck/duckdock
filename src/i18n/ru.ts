@@ -1308,8 +1308,6 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.col.host': 'Хост',
   'agents.hosts': 'Хосты',
   'agents.permissionHint': 'Что новый чат этого агента на этом хосте спрашивает перед запуском инструмента.',
-  'agents.model': 'Модель новых чатов',
-  'agents.modelHint': 'Выбор набора на странице «Модели», иначе настройка этого хоста, иначе модель CLI по умолчанию.',
   'agents.settingsFile': 'Файл настроек',
   'agents.settingsFileHint': 'Собственная конфигурация агента на этом хосте.',
   'agents.executable': 'исполняемый файл',

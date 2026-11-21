@@ -7,25 +7,9 @@ import { act, type ReactNode } from 'react'
 import { createMockClient } from '../client/mock.ts'
 import { t } from '../i18n/index.ts'
 import { TYPESAFE_KEY } from '../protocol.ts'
-import { defaultModel, HostsTable, TypeSafe } from './agents.tsx'
+import { HostsTable, TypeSafe } from './agents.tsx'
 import { all, html } from './factory-harness.tsx'
 import { Chip } from './ui/menu.tsx'
-
-// Settings › Agents' tab names an agent's default model: the loadout's slot, else the host's setting, else the CLI's own.
-test("defaultModel: loadout slot, then host setting, then the CLI's default", () => {
-  const list = {
-    models: [
-      { id: 'opus', name: 'Opus 5.5', provider: '', efforts: ['low', 'high'], isDefault: true },
-      { id: 'sonnet', name: 'Sonnet 5.5', provider: '', efforts: [] },
-    ],
-    fetchedAt: 0,
-  } as never
-  expect(defaultModel(list, { agent: 'claude', model: 'sonnet', effort: 'low' }, { model: 'opus' })).toBe('Sonnet 5.5')
-  expect(defaultModel(list, undefined, { model: 'sonnet' })).toBe('Sonnet 5.5')
-  expect(defaultModel(list, undefined, {})).toBe('Opus 5.5')
-  expect(defaultModel(undefined, undefined, { model: 'x' })).toBe('x')
-  expect(defaultModel(undefined, undefined, {})).toBeUndefined()
-})
 
 // The TypeSafe tab: its chip no key, then key set once the key is saved as the host secret; model and URL saved to HostSettings.typesafe.
 test('TypeSafe tab: key set by secret.set, model and base URL by setHost typesafe', async () => {

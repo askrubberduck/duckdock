@@ -29,6 +29,8 @@ const ROLE_NAME = /^[a-z][a-z0-9-]{0,39}$/
 // A message is "<at> must be <what>"; one starting with :, . or a space follows <at>; at the root with no <at>, it is
 // itself; UNKNOWN is "unknown setting <at>".
 const UNKNOWN = 'unknown setting'
+// A dropped key no schema knows (a retired setting): it changes nothing, so nobody hears of it.
+export const unknownKey = (dropped: string) => dropped.startsWith(UNKNOWN)
 const TABLE = { error: 'a table' }
 // unset: what a required key's absence says.
 export const rule = <T>(what: string, ok: (v: unknown) => boolean, unset = what) =>
@@ -103,8 +105,6 @@ const filled = (hi: number, unset?: string) =>
 
 const agentSettings = table({
   binary: str, // executable path; default: PATH lookup
-  model: str,
-  effort: str, // claude, antigravity: low|medium|high|xhigh|max; codex: model_reasoning_effort; opencode: variant
   defaultPermission: oneOf(['bypass', 'ask']), // when session.create omits permission
   env,
 })

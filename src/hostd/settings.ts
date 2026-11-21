@@ -58,6 +58,7 @@ import {
   projectSettings,
   PROVIDER_ENV,
   syncedTrackers,
+  unknownKey,
 } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
 import type { Db, ProjectRow } from './db.ts'
@@ -514,7 +515,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const secrets = secretStore(home)
   // A stored layer from an older build: keys the schema no longer accepts are dropped, or every write would refuse the
   // layer for a key the patch never touched. checkHost's and checkProject's rules past the schema are not swept. Writes
-  // stay strict. gone: what went, by scope, till the next start (settings.get's warning).
+  // stay strict. gone: an invalid value that went, by scope, till the next start (settings.get's warning); a retired key
+  // goes silently.
   const gone = new Map<string, string>()
   for (const [scope, schema, at] of [
     ['host', hostSettings, 'host'],
@@ -525,7 +527,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     parse(schema, v, at, dropped)
     if (!dropped.length) continue
     db.setSettings(scope, v)
-    gone.set(scope, `dropped from saved settings: ${dropped.join('; ')}`)
+    const said = dropped.filter((d) => !unknownKey(d))
+    if (!said.length) continue
+    gone.set(scope, `dropped from saved settings: ${said.join('; ')}`)
     console.warn(`duckdock hostd: ${gone.get(scope)}`)
   }
   const host = () => db.settings('host'),
@@ -707,8 +711,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         used,
       ),
       binary: ag.binary,
-      model: s.model ?? ag.model,
-      effort: s.effort ?? ag.effort,
+      model: s.model,
+      effort: s.effort,
       ...(s.fast && { fast: true }),
       ...(s.options && { options: s.options }),
       ...(s.plan && { plan: true }),

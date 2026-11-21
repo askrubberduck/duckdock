@@ -219,26 +219,28 @@ test("5: kinds and the router hold from the project file only while it is truste
   expect((await c.call<FactoryRoute[]>('factory.route', { project: p.id }))[0]!.auto).toBe(false)
 }, 30_000)
 
-test("6: the builder's model as resolved (the agent settings' default, then as it reports it), pinned when its chat is made again", async () => {
+test("6: the builder's model as resolved (the factory's builder, then as it reports it), pinned when its chat is made again", async () => {
   const models: (string | null)[] = []
   const l = await line(
     'held',
-    {},
+    { builder: { agent: 'claude', model: 'opus-h' } },
     undefined,
     (f): AdapterFactory =>
       async (o) => (models.push(o.model ?? null), f(o)),
   )
   const pinned = () => openDb(l.home).raw.query("SELECT builder_model FROM factory_items WHERE key = 'ENG-1'").get()
-  await l.c.call('settings.setHost', { patch: { agents: { claude: { model: 'opus-h' } } } })
   await l.enqueue('ENG-1', 'x', { title: 'fix it' })
   const turn = await until(() => l.a.emits[0] ?? null, 10_000, 'its turn')
-  expect(pinned()).toEqual({ builder_model: 'opus-h' }) // the chat's none: the host default, resolved
+  expect(pinned()).toEqual({ builder_model: 'opus-h' }) // the builder's, resolved
   turn({ type: 'turn_complete', model: 'claude-opus-h-1' })
   expect(
     await until(() => (pinned() as any)?.builder_model === 'claude-opus-h-1' || null, 10_000, 'the reported model'),
   ).toBe(true)
-  expect(models).toEqual(['opus-h']) // the chat's none: the host default, resolved
-  await l.c.call('settings.setHost', { patch: { agents: { claude: { model: 'sonnet-h' } } } })
+  expect(models).toEqual(['opus-h'])
+  await l.c.call('settings.setLocal', {
+    project: l.p.id,
+    patch: { factory: { builder: { agent: 'claude', model: 'sonnet-h' } } },
+  })
   await until(() => l.a.sends[1] ?? null, 10_000, 'the retry')
   await l.c.call('session.remove', { session: (await l.item('ENG-1')).session })
   await l.reach('ENG-1', 'waiting-human')
@@ -322,13 +324,12 @@ test("11: a late turn's reported model goes on its run after a stop, a drop and 
   const models: (string | null)[] = []
   const l = await line(
     'held',
-    {},
+    { builder: { agent: 'claude', model: 'opus' } },
     undefined,
     (f): AdapterFactory =>
       async (o) => (models.push(o.model ?? null), f(o)),
   )
   const db = openDb(l.home).raw
-  await l.c.call('settings.setHost', { patch: { agents: { claude: { model: 'opus' } } } })
   await l.enqueue('ENG-1', 'x', { title: 'fix it' })
   const late = await until(() => l.a.emits[0] ?? null, 10_000, 'its turn')
   await l.c.call('factory.stop', { project: l.p.id, key: 'ENG-1' })
