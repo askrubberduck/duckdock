@@ -709,6 +709,28 @@ button.board-ic .icon {
   width: 100%;
   justify-content: flex-start;
 }
+/* a chats-layout project's history (chat-history.tsx), its last row */
+.proj-hist {
+  min-height: var(--h-xs);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1-5);
+  width: 100%;
+  padding: 0 var(--sp-2) 0 var(--sp-6);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: var(--text-2xs)/1 var(--font-mono);
+  text-align: left;
+}
+.proj-hist:hover,
+.proj-hist[aria-expanded="true"] {
+  color: var(--fg);
+}
+.proj-hist[aria-expanded="true"] {
+  background: var(--selected);
+}
 .proj-empty > button {
   margin-left: var(--sp-2);
 }
@@ -800,26 +822,12 @@ button.board-ic .icon {
 .tabrow > button.history {
   margin-left: auto;
 }
-/* the history's rows (chat-history.tsx): a title in the UI font, whose chat it was in its colour. The kind is a data
-   attribute: as a class, "chat" took the chat pane's .chat. */
-.menu:has(.hist-kind) {
+/* the history's rows (chat-history.tsx): a title in the UI font; its kind, agent and age at the end */
+.menu:has(.mi-aside) {
   min-width: 280px;
 }
-.mi:has(.hist-kind) .mi-label {
+.mi:has(.mi-aside) .mi-label {
   font-family: var(--font-sans);
-}
-.hist-kind {
-  display: inline-flex;
-  color: var(--fg-muted);
-}
-.hist-kind[data-kind="chat"] {
-  color: var(--accent-text);
-}
-.hist-kind[data-kind="reviewer"] {
-  color: var(--ok);
-}
-.hist-kind[data-kind="builder"] {
-  color: var(--warn);
 }
 .tabrow > button.new-chat.on {
   box-shadow: inset 0 -2px var(--fg);

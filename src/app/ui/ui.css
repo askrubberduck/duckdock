@@ -830,6 +830,10 @@ html:has(.settings-screen) :not(.settings-screen, .settings-screen *) {
   padding-block: var(--sp-1);
   font-family: var(--font-mono);
 }
+.mi-aside {
+  font: var(--text-xs)/var(--lh-xs) var(--font-sans);
+  color: var(--fg-muted);
+}
 .mi kbd {
   margin: 0;
   border: none;

@@ -265,6 +265,19 @@ test('a chats-layout project without chats says so and offers a new chat', () =>
   expect(block(render(empty, chatActs), 'dd')).toContain(t('side.noChats'))
 })
 
+test("a chats-layout project's history is its last row, with or without chats; none without a folder workspace", () => {
+  const hist = `class="proj-hist"`
+  const html = render(hc, chatActs),
+    d = block(html, 'dd')
+  expect(d.indexOf(hist)).toBeGreaterThan(d.indexOf('Brin prototype'))
+  expect(d).toContain(t('history.title'))
+  expect(block(html, 'app')).not.toContain(hist) // the workspaces layout: in the tab row
+  const empty = { ...hc, sessions: hc.sessions.filter((x) => x.workspace.projectId !== dd.id) }
+  expect(block(render(empty, chatActs), 'dd')).toContain(hist)
+  const noFolder = { ...hc, workspaces: hc.workspaces.filter((w) => w.id !== fDd.id) }
+  expect(block(render(noFolder, chatActs), 'dd')).not.toContain(hist)
+})
+
 test("a new chat being written (no chat yet) is its project's first row, selected; the open chat is not", () => {
   const html = render(hc, chatActs, { draft: 'local/f-notes' }),
     n = block(html, 'notes'),

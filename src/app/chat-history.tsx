@@ -1,36 +1,30 @@
 /** @jsxImportSource react */
-// The tab row's history: the workspace's agent conversations no chat holds (a removed chat's too), asked on open,
-// one call per agent, each list shown as it comes (codex's takes seconds); one picked comes back as a chat
-// (session.import into this workspace).
+// The history: the workspace's agent conversations no chat holds (a removed chat's too), asked on open, one call per
+// agent, each list shown as it comes (codex's takes seconds); one picked comes back as a chat (session.import into this
+// workspace). The tab row's icon; label: the sidebar's row under a chats-layout project's chats (its folder workspace).
 import { useRef, useState } from 'react'
 
 import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { AGENTS, type ChatKind, type Result, type Session, type WorkspaceId } from '../protocol.ts'
+import { AGENTS, type Result, type Session, type WorkspaceId } from '../protocol.ts'
 import { type Client, run } from './modals.tsx'
-import { Icon, type IconName } from './ui/icons.tsx'
+import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 
 type Past = Result<'workspace.history'>[number]
-
-const KIND_ICON: Record<ChatKind, IconName> = {
-  chat: 'circle',
-  builder: 'wrench',
-  reviewer: 'eye',
-  role: 'listChecks',
-  product: 'sparkles',
-}
 
 export function ChatHistory({
   call,
   host,
   ws,
   done,
+  label,
 }: {
   call: Client['call']
   host: string
   ws: WorkspaceId
   done: (s: Session) => void
+  label?: string
 }) {
   const [at, setAt] = useState<DOMRect | null>(null)
   const [list, setList] = useState<Past[]>([])
@@ -48,27 +42,12 @@ export function ChatHistory({
           .finally(() => n === opened.current && setWaiting((w) => w - 1)),
       )
   }
+  // the human's own chat has no kind word
   const rows: MenuItems = list.map((x) => ({
     label: x.title.replace(/\s+/g, ' ').trim() || x.agentSessionId,
-    glyph: (
-      <span
-        className="hist-kind"
-        data-kind={x.kind}
-      >
-        <Icon name={KIND_ICON[x.kind]} />
-      </span>
-    ),
-    note: (
-      <>
-        <span
-          className="hist-kind"
-          data-kind={x.kind}
-        >
-          {t(`history.kind.${x.kind}`)}
-        </span>
-        {` · ${x.agent} · ${ago(Date.now() - x.at)}`}
-      </>
-    ),
+    aside: [x.kind !== 'chat' && t(`history.kind.${x.kind}`), x.agent, ago(Date.now() - x.at)]
+      .filter(Boolean)
+      .join(' · '),
     act: () =>
       void run(
         call(host, 'session.import', { agent: x.agent, agentSessionId: x.agentSessionId, workspace: ws }).then(done),
@@ -82,21 +61,26 @@ export function ChatHistory({
   return (
     <>
       <button
-        className="new-chat history"
-        aria-label={t('history.title')}
-        title={t('history.title')}
+        className={label ? 'proj-hist' : 'new-chat history'}
+        aria-label={label ? undefined : t('history.title')}
+        title={label ? undefined : t('history.title')}
         aria-haspopup="menu"
         aria-expanded={!!at}
         onMouseDown={(e) => e.preventDefault()}
         onClick={(e) => (at ? setAt(null) : open(e.currentTarget.getBoundingClientRect()))}
       >
-        <Icon name="history" />
+        <Icon
+          name="history"
+          size={label ? 12 : undefined}
+        />
+        {label}
       </button>
       {at && (
         <Menu
           anchor={at}
           items={items}
           close={() => setAt(null)}
+          right={!!label}
         />
       )}
     </>

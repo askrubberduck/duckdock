@@ -38,6 +38,7 @@ import {
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { ChatKind, Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
+import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
 import type { ChatRow } from './items/sidebar.tsx'
 import { kbd } from './keys.ts'
@@ -952,6 +953,15 @@ export function Sidebar({
             boardTip = boardN ? `${t('board.title')} · ${tn('side.boardYou', boardN)}` : t('board.title')
           // the project file waiting for approval: the one trust state the sidebar shows
           const ask = g.on.find((x) => x.p.trustColor === 'yellow')
+          // the chats layout's history: its folder workspace's, on the first connected host that has one
+          const folder =
+            !chats || isRemote
+              ? undefined
+              : g.on.flatMap(({ h, p }) =>
+                  h.connected
+                    ? h.workspaces.filter((w) => w.projectId === p.id && w.mode === 'folder').map((w) => ({ h, w }))
+                    : [],
+                )[0]
           return (
             <div
               key={g.key}
@@ -1047,33 +1057,45 @@ export function Sidebar({
               </div>
               {open
                 && (chats ? (
-                  chats.length || drafting ? (
-                    <>
-                      {drafting && (
-                        <div className="row ws side-chat sel">
-                          <MarkGlyph />
-                          <span className="name">{t('cmd.newChat')}</span>
-                        </div>
-                      )}
-                      {chats.map(chatLine)}
-                    </>
-                  ) : (
-                    <div className="proj-empty">
-                      {t('side.noChats')}
-                      <button
-                        type="button"
-                        className="ghost sm"
-                        disabled={!g.on.some((x) => x.h.connected)}
-                        onClick={(e) => newChat(g, e.currentTarget.getBoundingClientRect())}
-                      >
-                        <Icon
-                          name="plus"
-                          size={12}
-                        />{' '}
-                        {t('side.newChatBtn')}
-                      </button>
-                    </div>
-                  )
+                  <>
+                    {chats.length || drafting ? (
+                      <>
+                        {drafting && (
+                          <div className="row ws side-chat sel">
+                            <MarkGlyph />
+                            <span className="name">{t('cmd.newChat')}</span>
+                          </div>
+                        )}
+                        {chats.map(chatLine)}
+                      </>
+                    ) : (
+                      <div className="proj-empty">
+                        {t('side.noChats')}
+                        <button
+                          type="button"
+                          className="ghost sm"
+                          disabled={!g.on.some((x) => x.h.connected)}
+                          onClick={(e) => newChat(g, e.currentTarget.getBoundingClientRect())}
+                        >
+                          <Icon
+                            name="plus"
+                            size={12}
+                          />{' '}
+                          {t('side.newChatBtn')}
+                        </button>
+                      </div>
+                    )}
+                    {folder && (
+                      <ChatHistory
+                        key={key(folder.h.name, folder.w.id)}
+                        call={call}
+                        host={folder.h.name}
+                        ws={folder.w.id}
+                        done={(s) => pickChat(folder.h.name, s)}
+                        label={t('history.title')}
+                      />
+                    )}
+                  </>
                 ) : live.length ? (
                   live.map(wsLine)
                 ) : (

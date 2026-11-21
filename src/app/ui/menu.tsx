@@ -11,7 +11,7 @@ import { Icon } from './icons.tsx'
 import { Empty } from './ui.tsx'
 
 // checked set: a radio item. null in a list: separator. sub: a submenu (→ / hover opens it). glyph: before the label;
-// note: a second line under it; end: a control at the row's end (its clicks stay its own). bare: the glyph alone shows,
+// note: a second line under it; aside: muted text at the row's end, on its line; end: a control at the row's end (its clicks stay its own). bare: the glyph alone shows,
 // the label is its name (a colour swatch).
 interface MenuItem {
   label: string
@@ -26,6 +26,7 @@ interface MenuItem {
   act?: () => void
   glyph?: ReactNode
   note?: ReactNode
+  aside?: string
   end?: ReactNode
 }
 export type MenuItems = (MenuItem | null)[]
@@ -152,11 +153,13 @@ export function Menu({
   items,
   close,
   back,
+  right,
 }: {
   anchor: Anchor
   items: MenuItems
   close: () => void
   back?: () => void
+  right?: boolean // opens beside its anchor, as a submenu (a sidebar row's)
 }) {
   const rows = useRef<(HTMLDivElement | null)[]>([])
   const [idx, setIdx] = useState(-1)
@@ -180,7 +183,7 @@ export function Menu({
     <Popover
       anchor={anchor}
       close={back ?? close}
-      side={back ? 'right' : 'down'}
+      side={back || right ? 'right' : 'down'}
       nested={!!back}
       role="menu"
       className="menu"
@@ -222,6 +225,7 @@ export function Menu({
                 {it.note && <span className="mi-note">{it.note}</span>}
               </span>
             )}
+            {it.aside && <span className="mi-aside">{it.aside}</span>}
             {it.kbd && <kbd>{it.kbd}</kbd>}
             {it.end && <span onClick={(e) => e.stopPropagation()}>{it.end}</span>}
             {it.sub && (
