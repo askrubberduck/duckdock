@@ -4,7 +4,7 @@ import { AddMenu, AttChip, type useAttachments } from './attach.tsx'
 import { ChipText, type TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
 import { PlanBadge, type PlanToggle } from './modals.tsx'
-import { QuoteChip, type useQuotes } from './quote.tsx'
+import { PasteChip, QuoteChip, type useQuotes } from './quote.tsx'
 import type { useSlash } from './slash.tsx'
 import { Icon } from './ui/icons.tsx'
 
@@ -69,8 +69,10 @@ export function Composer({
           tags={[...att.tags, ...quotes.tags]}
           chip={(s) => {
             const a = att.byTag(s),
-              q = quotes.byTag(s)
+              q = quotes.byTag(s),
+              p = quotes.pasteByTag(s)
             if (q) return <QuoteChip text={q.text} />
+            if (p) return <PasteChip text={p.text} />
             return (
               a && (
                 <AttChip
@@ -85,7 +87,7 @@ export function Composer({
           }}
           rows={rows}
           placeholder={placeholder}
-          onPaste={att.onPaste}
+          onPaste={(e) => att.onPaste(e, mode === 'shell' ? undefined : quotes.paste)} // a shell command takes text
           onSelect={slash.onSelect}
           onKeyDown={(e) => {
             if (slash.onKey(e) || onKey?.(e)) return

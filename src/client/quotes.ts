@@ -1,6 +1,6 @@
 // A part of the chat quoted in a message is a markdown quote: its lines start with "> ". The app and the TUI add
 // one from a transcript selection and show a run of quoted lines in a sent message as one chip; the agent reads
-// plain markdown.
+// plain markdown. A long paste goes the same way as a fenced block: a chip in the composer and in the transcript.
 
 export const quote = (s: string) =>
   s
@@ -9,11 +9,11 @@ export const quote = (s: string) =>
     .map((l) => (l.trim() ? `> ${l.trimEnd()}` : '>'))
     .join('\n')
 
-// The text with the quote of s on lines of its own in place of [from, to); the spaces around it go.
-function insertQuote(text: string, s: string, from: number, to: number) {
+// The text with block on lines of its own in place of [from, to); the spaces around it go.
+function onLines(text: string, block: string, from: number, to: number) {
   const before = text.slice(0, from).replace(/[ \t]+$/, ''),
     after = text.slice(to).replace(/^[ \t]+/, '')
-  return `${before}${before && !before.endsWith('\n') ? '\n' : ''}${quote(s)}\n${after.startsWith('\n') ? '' : '\n'}${after}`
+  return `${before}${before && !before.endsWith('\n') ? '\n' : ''}${block}\n${after.startsWith('\n') ? '' : '\n'}${after}`
 }
 
 // A reply's quote goes first, a blank line, then the text.
@@ -57,11 +57,62 @@ export const freeQuote = (n: number, text: string) => {
 export function expandQuotes(text: string, quotes: { n: number; text: string }[]) {
   for (const q of quotes) {
     const at = text.indexOf(quoteTag(q.n))
-    if (at >= 0) text = insertQuote(text, q.text, at, at + quoteTag(q.n).length)
+    if (at >= 0) text = onLines(text, quote(q.text), at, at + quoteTag(q.n).length)
   }
   return text
 }
-// A chat's quotes waiting in its composer, and the text they make of a draft.
-export type Quotes = { added: { n: number; text: string }[]; reply?: string }
+
+// A paste over 10 lines or 1000 characters stands in the composer as its tag, as in Claude Code, and goes as a fenced
+// block: its fence longer than any run of backticks in it. The transcript shows such a block as a chip again.
+const PASTE_LINES = 10,
+  PASTE_CHARS = 1000
+const lineCount = (s: string) => s.split('\n').length
+export const bigPaste = (s: string) => lineCount(s) > PASTE_LINES || s.length > PASTE_CHARS
+export type Pasted = { n: number; text: string }
+export const pasteTag = (p: Pasted) => `[Pasted text #${p.n} +${lineCount(p.text)} lines]`
+export const freePaste = (n: number, text: string) => {
+  while (text.includes(`[Pasted text #${n} `)) n++
+  return n
+}
+const fenced = (s: string) => {
+  const f = '`'.repeat(Math.max(3, ...[...s.matchAll(/`+/g)].map((m) => m[0].length + 1)))
+  return `${f}\n${s}\n${f}`
+}
+// Pastes go after quotes: a paste's own text may hold anything, a quote tag too.
+function expandPastes(text: string, pastes: Pasted[]) {
+  for (const p of pastes) {
+    const at = text.indexOf(pasteTag(p))
+    if (at >= 0) text = onLines(text, fenced(p.text), at, at + pasteTag(p).length)
+  }
+  return text
+}
+
+// A chat's quotes and pastes waiting in its composer, and the text they make of a draft.
+export type Quotes = { added: { n: number; text: string }[]; reply?: string; pasted?: Pasted[] }
 export const quotesOut = (q: Quotes | undefined, text: string) =>
-  q ? withReply(q.reply, expandQuotes(text, q.added)) : text
+  q ? withReply(q.reply, expandPastes(expandQuotes(text, q.added), q.pasted ?? [])) : text
+
+// A sent message's text cut into plain parts, quotes and pastes: a fenced block a paste would be is a paste (its
+// fences and the blank line after it gone), the rest read for quotes.
+export type MsgSeg = QuoteSeg | { paste: string }
+export function msgSegs(text: string): MsgSeg[] {
+  const out: MsgSeg[] = [],
+    ls = text.split('\n')
+  let plain = 0 // the first line not yet out
+  const flush = (to: number) => to > plain && out.push(...quoteSegs(ls.slice(plain, to).join('\n')))
+  for (let i = 0; i < ls.length; i++) {
+    const open = /^(`{3,})[^`]*$/.exec(ls[i]!)?.[1]
+    if (!open) continue
+    const end = ls.findIndex((l, j) => j > i && new RegExp(`^\`{${open.length},}\\s*$`).test(l))
+    if (end < 0) break // unclosed: plain text
+    const body = ls.slice(i + 1, end).join('\n')
+    if (bigPaste(body)) {
+      flush(i)
+      out.push({ paste: body })
+      plain = end + 1 + (ls[end + 1] === '' ? 1 : 0)
+    }
+    i = end
+  }
+  flush(ls.length)
+  return out.filter((s) => s !== '')
+}

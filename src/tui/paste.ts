@@ -1,6 +1,7 @@
 import { type PasteEvent, stripAnsiSequences, decodePasteBytes } from '@opentui/core'
 
 import { clipAtts } from '../client/clip-files.ts'
+import { bigPaste } from '../client/quotes.ts'
 import { notify, selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { clipText } from './clip.ts'
@@ -12,13 +13,27 @@ import { run } from './nav.ts'
 
 type PasteActsModel = Pick<Nav, 'cur' | 'filter' | 'focusRef' | 'mode' | 'popRef'>
   & Pick<Prompts, 'prompt' | 'qRef' | 'setQ'>
-  & Pick<Composer, 'attach' | 'attachPath' | 'compose' | 'inputRef'>
+  & Pick<Composer, 'attach' | 'attachPath' | 'compose' | 'inputRef' | 'pasteIn'>
   & Pick<Board, 'boardPaste'>
 // Pastes: ^v's clipboard image or text, and a bracketed paste: to the prompt (dropped), "Other…"'s field, the
 // composer (image paths attach), the board's prompt or, with no input focused, into the composer.
 export function pasteActs(m: PasteActsModel) {
-  const { attach, attachPath, boardPaste, compose, cur, filter, focusRef, inputRef, mode, popRef, prompt, qRef, setQ } =
-    m
+  const {
+    attach,
+    attachPath,
+    boardPaste,
+    compose,
+    cur,
+    filter,
+    focusRef,
+    inputRef,
+    mode,
+    pasteIn,
+    popRef,
+    prompt,
+    qRef,
+    setQ,
+  } = m
   // ctrl+v: the clipboard's image or copied file, else its text (a terminal's own paste is a bracketed one, below).
   function pasteClip() {
     const k = cur?.key,
@@ -37,7 +52,9 @@ export function pasteActs(m: PasteActsModel) {
         if (atts.length) return void atts.forEach((a) => attach(k, a))
         if (why) return
         const s = await clipText()
-        if (s && selectedRow()?.key === k) inputRef.current?.insertText(s)
+        if (!s || selectedRow()?.key !== k) return
+        if (bigPaste(s)) pasteIn(s)
+        else inputRef.current?.insertText(s)
       }),
     )
   }
@@ -67,11 +84,16 @@ export function pasteActs(m: PasteActsModel) {
             if (why) notify(`✕ ${why}`)
             return atts.forEach((a) => attach(k, a))
           }
-          if (text && selectedRow()?.key === k) inputRef.current?.insertText(text)
+          if (!text || selectedRow()?.key !== k) return
+          if (bigPaste(text.replace(/\r\n?/g, '\n'))) pasteIn(text)
+          else inputRef.current?.insertText(text)
         }),
       )
       return true
     }
+    // a long paste: a chip, as in the app (a terminal may send its newlines as \r)
+    if (free && cur && focusRef.current === 'composer' && bigPaste(text.replace(/\r\n?/g, '\n')))
+      return (pasteIn(text), true)
     if (popRef.current || filter?.typing || focusRef.current === 'composer') return false
     compose(text)
     return true

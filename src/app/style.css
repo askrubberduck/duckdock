@@ -9183,3 +9183,9 @@ details.more[open] summary::after {
 .quote-line .att-chip {
   max-width: 100%;
 }
+/* a sent paste, open under its chip */
+.bubble .paste-body {
+  margin: var(--sp-1) 0;
+  max-height: 300px;
+  white-space: pre;
+}

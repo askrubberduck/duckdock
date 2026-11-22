@@ -53,6 +53,7 @@ export const ru: Record<keyof typeof en, string> = {
   'count.chats': '{n} чат|{n} чата|{n} чатов',
   'count.files': '{n} файл|{n} файла|{n} файлов',
   'count.lines': '+{n} строка|+{n} строки|+{n} строк',
+  'count.pasted': 'Вставка · {n} строка|Вставка · {n} строки|Вставка · {n} строк',
   'count.turns': '{n} ход|{n} хода|{n} ходов',
   'count.turnsShort': '{n}х',
   'count.toolUses': '{n} вызов инструмента|{n} вызова инструментов|{n} вызовов инструментов',
