@@ -104,21 +104,31 @@ test('secret RPCs are write-only', async () => {
 })
 
 test('an agent turned off on the host: host.status says so, session.create is refused, an open chat goes on', async () => {
-  const h = await hostd()
-  const project = await h.call<Project>('project.add', { path: await repo() })
-  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
-  const open = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
-  await h.call('settings.setHost', { patch: { agents: { claude: { off: true } } } })
-  expect((await h.call<HostStatus>('host.status')).agents.claude.off).toBe(true)
-  const e = await h.call('session.create', { workspace: ws.id, agent: 'claude' }).catch((x) => x)
-  expect(isKind(e, 'refused')).toBe(true)
-  expect(e.message).toBe('claude is turned off on this host')
-  await h.call('session.send', { session: open.id, text: 'still here' })
-  await h.call('settings.setHost', { patch: { agents: { claude: { off: null } } } })
-  expect((await h.call<HostStatus>('host.status')).agents.claude.off).toBeUndefined()
-  expect(await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })).toMatchObject({
-    agent: 'claude',
-  })
+  // host.status runs each tool's --version it finds on PATH, up to 15 s each: this in-process hostd would wait on this
+  // machine's CLIs. PATH: git, and /bin for the sh that runs it.
+  const bin = await temp(),
+    path = process.env.PATH
+  symlinkSync(Bun.which('git')!, join(bin, 'git'))
+  process.env.PATH = `${bin}:/bin`
+  try {
+    const h = await hostd()
+    const project = await h.call<Project>('project.add', { path: await repo() })
+    const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+    const open = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+    await h.call('settings.setHost', { patch: { agents: { claude: { off: true } } } })
+    expect((await h.call<HostStatus>('host.status')).agents.claude.off).toBe(true)
+    const e = await h.call('session.create', { workspace: ws.id, agent: 'claude' }).catch((x) => x)
+    expect(isKind(e, 'refused')).toBe(true)
+    expect(e.message).toBe('claude is turned off on this host')
+    await h.call('session.send', { session: open.id, text: 'still here' })
+    await h.call('settings.setHost', { patch: { agents: { claude: { off: null } } } })
+    expect((await h.call<HostStatus>('host.status')).agents.claude.off).toBeUndefined()
+    expect(await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })).toMatchObject({
+      agent: 'claude',
+    })
+  } finally {
+    process.env.PATH = path
+  }
 })
 test('adapter gets 5-layer env with secrets resolved, agent settings, prompt; missing secret errors name it', async () => {
   const src = await repo()
