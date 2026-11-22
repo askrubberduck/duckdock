@@ -7,17 +7,18 @@
 // scripts, local overrides) collect in a draft with a dirty footer (⌘S / Discard). Saves send a JSON merge patch from
 // the loaded copy to the edited one; hostd validates and its error shows inline. App prefs live in this browser only,
 // except the loadout (models.tsx); groups and pins are serve's state.db's (shared.ts).
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Installable } from '../client/install.ts'
 import { fmtTime } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
-import { getVersion, key, notify, state, subscribe, notifyError } from '../client/store.ts'
+import { key, notify, state, notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
 import { AgentsPage } from './agents.tsx'
 import { DevicesPage } from './devices.tsx'
+import { COLD, useSlice } from './hooks/use-slice.ts'
 import { keyChar } from './keys.ts'
 import { lab, Loadout, offHosts } from './models.tsx'
 import { prefs } from './prefs.ts'
@@ -283,7 +284,7 @@ export function Settings({
   openFile: (host: string, path: string) => void // an agent's settings file or the app's (About), in the user's editor
   fileItems: (host: string, path: string) => MenuItems
 }) {
-  useSyncExternalStore(subscribe, getVersion)
+  useSlice(COLD)
   const pk = init.project
   const [host, setHost] = useState(() => {
     const want = pk ? pk.slice(0, pk.indexOf('/')) : init.host

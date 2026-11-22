@@ -13,6 +13,17 @@ export function useSlice(want: Slice | ((s: Slice) => boolean)) {
   return useSyncExternalStore(sub, snap, snap)
 }
 
+// One value of a slice, re-read on its bumps: a re-render only when the value changes (Object.is). get returns the same
+// value for the same store (a number, a boolean, an event as stored), never a new object.
+export function useSelect<T>(slice: Slice, get: () => T): T {
+  const sub = useCallback((fn: () => void) => subscribeTo((s) => s === slice, fn), [slice])
+  return useSyncExternalStore(sub, get, get)
+}
+
+// Everything but one chat's transcript or row: App and the views not under a chat. A reply to the open chat moves
+// chat:k and row:k only (store.ts sync), so these do not re-render for it; a status, mark or unread moves the tree.
+export const COLD = (s: Slice) => !s.startsWith('chat:') && !s.startsWith('row:')
+
 // A chat's session row as the store has it now, re-read on each change of the row (row:k).
 export function useRow(k: Key | undefined) {
   useSlice(`row:${k ?? ''}`)

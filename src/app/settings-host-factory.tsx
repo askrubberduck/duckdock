@@ -5,7 +5,7 @@
 // app (All hosts) to the app layer (serve's dock.json, every host's), or on a repository's page to its layer (dock.json's
 // repos); ↺ writes null. A value the trusted project file sets is the file's to change. "host only" drops the project
 // column; the app layer has none, nor on or the host's wip.
-import { useState, useSyncExternalStore } from 'react'
+import { useState } from 'react'
 
 import {
   configPatch,
@@ -38,7 +38,6 @@ import {
 import { fmtTime, providerOut } from '../client/look.ts'
 import { configLabel, configOf, slotOf } from '../client/models.ts'
 import { hostProjects } from '../client/sidebar.ts'
-import { getVersion, subscribe } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import {
@@ -51,6 +50,7 @@ import {
   configText,
   FACTORY_AUTO_FROM,
 } from '../protocol.ts'
+import { COLD, useSlice } from './hooks/use-slice.ts'
 import { load, ModelMenu, peek } from './models.tsx'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
@@ -88,7 +88,7 @@ export function FactoryPage({
   copy?: { key: string | null; repo?: (patch: unknown) => Promise<unknown> }
   dock?: DockSettings
 }) {
-  useSyncExternalStore(subscribe, getVersion) // the model listings the effort cells read
+  useSlice(COLD) // the model listings the effort cells read
   const host = h.name,
     projects = hostProjects(h)
   const [picked, setPid] = useState<ProjectId | ''>(

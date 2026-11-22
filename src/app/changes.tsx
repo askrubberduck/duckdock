@@ -17,7 +17,7 @@ import {
   type SessionId,
   type WorkspaceId,
 } from '../protocol.ts'
-import { useTranscript } from './hooks/use-slice.ts'
+import { useSelect } from './hooks/use-slice.ts'
 import { copy, isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Chip, type MenuItems } from './ui/menu.tsx'
@@ -81,8 +81,12 @@ export function useChanges({
   const [sel, setSel] = useState<string | null>(null) // a path: a refresh may list new files before it
   const [seek, setSeek] = useState(0) // moves when a file is shown: the main view scrolls to it
   const [asTree, setAsTree] = useState(false)
-  const last = useTranscript(chat?.k).events.findLast((e) => e.type === 'turn_end') // its turns, as they end (chat:k)
-  const turns = Array.from({ length: last?.type === 'turn_end' ? last.turn : 0 }, (_, i) => i + 1)
+  // the chat's turns, as each ends: its last turn_end's number (chat:k), read only while All changes shows
+  const n = useSelect(`chat:${chat?.k ?? ''}`, () => {
+    const e = on && chat ? state.events.get(chat.k)?.findLast((e) => e.type === 'turn_end') : undefined
+    return e?.type === 'turn_end' ? e.turn : 0
+  })
+  const turns = Array.from({ length: n }, (_, i) => i + 1)
   useEffect(() => {
     setPick(def)
     setSel(null)

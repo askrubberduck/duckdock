@@ -1,6 +1,6 @@
-import { useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
-import { pendingApproval, pendingQuestion, state } from '../../client/store.ts'
+import { canInterrupt, pendingApproval, pendingQuestion, state, type Slice } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { PermissionMode, Project } from '../../protocol.ts'
 import { useAttachments } from '../attach.tsx'
@@ -21,7 +21,7 @@ import { loadout, peekStatus, type Slot, useAvailability } from '../models.tsx'
 import { useQuotes } from '../quote.tsx'
 import { useSlash } from '../slash.tsx'
 import { isRemote } from '../tauri.ts'
-import { heldOf } from './use-slice.ts'
+import { heldOf, useSelect } from './use-slice.ts'
 // The open chat as App shows it: the composer's draft, model, plan and permission, what waits for an answer (an
 // approval, a question, a held message), the turn's retry, and whether Send can go.
 import type { WsRow } from './use-workspace.ts'
@@ -74,15 +74,16 @@ export function useChat({
   const setText = (v: string | ((was: string) => string)) => setDraft(draftFor, v)
   const pending = cur && pendingApproval(cur.key)
   const quest = cur && !pending ? pendingQuestion(cur.key) : undefined
-  const events = cur ? (state.events.get(cur.key) ?? []) : []
-  // With no approval pending, the latest message from another chat still held (the keys' y and n). App's own reads
-  // of the transcript (held, the last turn's end, retry): its views read theirs (use-slice.ts useTranscript).
-  // length: the store may append in place.
-  const lastHeld = useMemo(() => heldOf(events), [events, events.length])
-  const held = cur && !pending ? lastHeld : undefined
-  const lastEnd = events.findLast((e) => e.type === 'turn_end') // the palette's Fork forks here
-  // The last turn failed: Retry (y) sends its message again (retrySend).
-  const failedMsg = cur?.session.status === 'error' ? retryOf(events) : undefined
+  // App's own reads of the transcript, each a value of chat:k that re-renders App only when it changes (useSelect):
+  // its views read theirs (use-slice.ts useTranscript). held: with no approval pending, the latest message from
+  // another chat still held (the keys' y and n); lastEnd: the palette's Fork forks there; failedMsg: the last turn
+  // failed, Retry (y) sends its message again (retrySend); stoppable: the palette's interrupt.
+  const ck: Slice = `chat:${cur?.key ?? ''}`,
+    evs = () => (cur && state.events.get(cur.key)) || []
+  const held = useSelect(ck, () => (cur && !pending ? heldOf(evs()) : undefined))
+  const lastEnd = useSelect(ck, () => evs().findLast((e) => e.type === 'turn_end'))
+  const failedMsg = useSelect(ck, () => (cur?.session.status === 'error' ? retryOf(evs()) : undefined))
+  const stoppable = useSelect(ck, () => !!cur && canInterrupt(cur.key, cur.session.status))
   const retry = cur && failedMsg && (() => void run(retrySend(call, cur.host.name, failedMsg)))
   const att = useAttachments(
     view === 'chat' || view === 'changes' ? draftFor : undefined, // the composer is under All changes too
@@ -151,6 +152,7 @@ export function useChat({
     quest,
     held,
     lastEnd,
+    stoppable,
     retry,
     att,
     quotes,

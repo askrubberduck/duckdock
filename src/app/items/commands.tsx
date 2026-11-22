@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { placeOf } from '../../client/sidebar.ts'
-import { canInterrupt, wsLabel } from '../../client/store.ts'
+import { wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type AgentKind, type ScriptState, type Project } from '../../protocol.ts'
@@ -35,6 +35,7 @@ export type CommandItemsModel = {
   cur: Row | undefined
   composing: boolean
   lastEnd: Ev<'turn_end'> | undefined
+  stoppable: boolean // the open chat's interrupt: a turn or a shell under way (canInterrupt)
   agent: AgentKind
   newPlan: boolean
   dock: ReturnType<typeof useDock>
@@ -89,6 +90,7 @@ export const commandItems = (
     cur,
     composing,
     lastEnd,
+    stoppable,
     agent,
     newPlan,
     dock,
@@ -223,7 +225,7 @@ export const commandItems = (
       key: '.',
       label: t('cmd.interrupt'),
       run: () => interrupt(),
-      off: !cur || !canInterrupt(cur.key, cur.session.status),
+      off: !stoppable,
     },
     { id: 'remove', key: 'Backspace', label: t('cmd.removeChat'), run: () => remove(), off: !cur || composing }, // the composer hides the chat
     {
