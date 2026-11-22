@@ -40,13 +40,16 @@ const [{ createClient }, { startServer }, { ownHome, stopHostd }] = await Promis
 const server = (await startServer(ownHome(dd)))!
 const client: Client = createClient(['local'])
 afterAll(async () => {
-  await client.removeHost('local')
-  await server.stop()
-  await stopHostd(dd)
-  dropHome()
-  for (const [k, v] of Object.entries(env))
-    if (v === undefined) delete process.env[k]
-    else process.env[k] = v
+  try {
+    await client.removeHost('local')
+    await server.stop()
+    await stopHostd(dd)
+  } finally {
+    dropHome()
+    for (const [k, v] of Object.entries(env))
+      if (v === undefined) delete process.env[k]
+      else process.env[k] = v
+  }
 })
 
 let w: WorkspaceId, s: SessionId
