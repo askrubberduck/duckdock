@@ -13,11 +13,12 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
 import { all } from './factory-harness.tsx'
+import { fakeDocument } from './fake-dom.ts'
 import { WIDE } from './phone.tsx'
 import { frameOf, place, placePop } from './ui/menu.tsx'
 import { Work } from './work.tsx'
 
-;(globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} }
+fakeDocument()
 export const width = (w: number) => void ((globalThis as any).innerWidth = w)
 export const text = (n: ReactNode): string =>
   typeof n === 'string' || typeof n === 'number'

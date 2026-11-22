@@ -5,12 +5,13 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import type { Links } from '../client/prefs.ts'
 import { t } from '../i18n/index.ts'
+import { fakeDocument } from './fake-dom.ts'
 import { Labs } from './modals.tsx'
 import { lab, syncLoadout } from './models.tsx'
 import { Sidebar } from './side.tsx'
 
 // As shared.test: the sidebar in OpenTUI's test renderer, its tree read without a DOM.
-;(globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} }
+fakeDocument()
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))
   else if (isValidElement(n)) (out.push(n as ReactElement<any>), all((n as ReactElement<any>).props.children, out))

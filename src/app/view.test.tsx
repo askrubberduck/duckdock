@@ -7,6 +7,7 @@ import { act, useState, type ReactNode } from 'react'
 import { mineOf } from '../client/views.ts'
 import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
+import { until } from '../test-hostd.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
 import { all } from './factory-harness.tsx'
 import { links } from './markdown.tsx'
@@ -29,7 +30,9 @@ const opens = (ports: Record<string, number>, log: string[] = []) => ({
     method === 'view.run' ? { name: p.name, state: 'ready', stage: 'manual' } : { port: ports[p.name]! }
   ),
 })
-const mount = async (client: object) => {
+// ready: the first state the test reads, waited for by the clock.
+type Probe = { find: (f: (e: any) => boolean) => any[]; frame: () => any }
+const mount = async (client: object, ready: (m: Probe) => boolean) => {
   let el: ReactNode = null,
     show = (_: ShownView | null) => {}
   function Pane(p: { v: ShownView }) {
@@ -49,12 +52,10 @@ const mount = async (client: object) => {
     )
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(60)
-      await r.renderOnce()
-    })
-  await settle()
+  // Rendered again till ok: the state the next lines read, never a fixed wait. Each poll its own act, which flushes the
+  // updates that came since.
+  const settle = (ok: () => boolean) =>
+    until(async () => (await act(async () => void (await r.renderOnce())), ok())).then(() => {})
   const find = (f: (e: any) => boolean) => all(el).filter(f)
   const button = (label: string) =>
     find(
@@ -62,28 +63,36 @@ const mount = async (client: object) => {
         (e.type === 'button' || e.props.icon)
         && (e.props.title === label || e.props.label?.startsWith(label) || [e.props.children].flat().includes(label)),
     )[0]! // IconButton: its label
-  return {
+  const m = {
     find,
     settle,
     done: () => r.renderer.destroy(),
     frame: () => find((e) => e.type === 'iframe')[0],
     button,
-    show: async (x: ShownView | null) => (await act(async () => show(x)), await settle()),
-    press: async (label: string) => (await act(async () => button(label).props.onClick()), await settle()),
+    show: async (x: ShownView | null, ok: () => boolean) => (await act(async () => show(x)), await settle(ok)),
+    press: async (label: string, ok: () => boolean) => (
+      await act(async () => button(label).props.onClick()),
+      await settle(ok)
+    ),
   }
+  await settle(() => ready(m))
+  return m
 }
 
 test('a view opens at once, building: view.open, then an iframe of its forwarded port; Open in browser is the old link', async () => {
   const forwards: [string, number][] = [],
     log: string[] = []
   let answer = (_: { port: number }) => {}
-  const m = await mount({
-    call: (_h: string, method: string, p: object) => (
-      log.push(`${method} ${JSON.stringify(p)}`),
-      new Promise((res) => (answer = res))
-    ),
-    forwardPort: async (h: string, p: number) => (forwards.push([h, p]), { port: 4100 }),
-  })
+  const m = await mount(
+    {
+      call: (_h: string, method: string, p: object) => (
+        log.push(`${method} ${JSON.stringify(p)}`),
+        new Promise((res) => (answer = res))
+      ),
+      forwardPort: async (h: string, p: number) => (forwards.push([h, p]), { port: 4100 }),
+    },
+    (m) => m.find((e) => e.props.className === 'fac-vtag ').length === 1,
+  )
   expect(log).toEqual([`view.open ${JSON.stringify({ project: 'p1', key: 'DD-81', name: 'floorplan' })}`])
   expect(m.find((e) => e.props.className === 'fac-vtag ').length).toBe(1) // building
   expect(m.find((e) => e.props.className === 'spin').length).toBe(1)
@@ -92,21 +101,21 @@ test('a view opens at once, building: view.open, then an iframe of its forwarded
   expect(m.button(t('view.browser')).props.disabled).toBe(true) // no port yet
 
   await act(async () => answer({ port: 4100 }))
-  await m.settle()
+  await m.settle(() => !!m.frame())
   expect(forwards).toEqual([['box', 4100]])
   const f = m.frame()!
   expect(f.props.src).toBe('http://127.0.0.1:4100/')
   expect(f.props.sandbox).toBe('allow-scripts allow-same-origin allow-forms allow-popups allow-downloads')
   expect(m.find((e) => e.props.className === 'spin').length).toBe(1) // loading
   await act(async () => f.props.onLoad())
-  await m.settle()
+  await m.settle(() => !m.find((e) => e.props.className === 'spin').length)
   expect(m.find((e) => e.props.className === 'spin').length).toBe(0)
 
   const opened: [string, string?][] = [],
     was = links.open
   links.open = (url, h) => void opened.push([url, h])
   try {
-    await m.press(t('view.browser'))
+    await m.press(t('view.browser'), () => opened.length > 0)
   } finally {
     links.open = was
   }
@@ -118,31 +127,36 @@ test('a failed build shows its log; Reload builds again. A failed forward: Reloa
   let built = false,
     ok = false
   const calls: string[] = []
-  const m = await mount({
-    call: async (_h: string, method: string, p: object) => {
-      calls.push(`${method} ${JSON.stringify(p)}`)
-      if (method === 'view.run') return { name: 'floorplan', state: 'ready', stage: 'manual' }
-      if (!built) throw new Error('floorplan failed: no such file')
-      return { port: 4101 }
+  const m = await mount(
+    {
+      call: async (_h: string, method: string, p: object) => {
+        calls.push(`${method} ${JSON.stringify(p)}`)
+        if (method === 'view.run') return { name: 'floorplan', state: 'ready', stage: 'manual' }
+        if (!built) throw new Error('floorplan failed: no such file')
+        return { port: 4101 }
+      },
+      forwardPort: async () =>
+        ok ? { port: 4200 } : Promise.reject(new Error('Could not open a tunnel to box: refused')),
     },
-    forwardPort: async () =>
-      ok ? { port: 4200 } : Promise.reject(new Error('Could not open a tunnel to box: refused')),
-  })
+    (m) => m.find((e) => e.props.children === 'floorplan failed: no such file').length > 0,
+  )
   const p = JSON.stringify({ project: 'p1', key: 'DD-81', name: 'floorplan' })
   expect(m.find((e) => e.props.children === 'floorplan failed: no such file').length).toBe(1)
   expect(m.button(t('view.reload')).props.disabled).toBe(false)
   built = true
-  await m.press(t('view.reload'))
+  await m.press(
+    t('view.reload'),
+    () => m.find((e) => e.props.children === 'Could not open a tunnel to box: refused').length > 0,
+  )
   expect(calls).toEqual([`view.open ${p}`, `view.open ${p}`])
   expect(m.frame()).toBeUndefined()
   expect(m.find((e) => e.props.children === 'Could not open a tunnel to box: refused').length).toBe(1)
   expect(m.find((e) => e.type === 'button' && e.props.children === t('view.browser')).length).toBe(2) // the bar's and the error's
   ok = true
-  await m.press(t('view.reload')) // a port: the forward again, no build
+  await m.press(t('view.reload'), () => m.frame()?.props.src === 'http://127.0.0.1:4200/') // a port: the forward again, no build
   expect(calls.length).toBe(2)
   expect(m.frame()?.props.src).toBe('http://127.0.0.1:4200/')
-  await m.press(t('view.rebuildTip'))
-  await m.settle()
+  await m.press(t('view.rebuildTip'), () => calls.length === 4 && !!m.frame())
   expect(calls.slice(2)).toEqual([`view.run ${p}`, `view.open ${p}`])
   expect(m.frame()?.props.src).toBe('http://127.0.0.1:4200/')
   m.done()
@@ -150,28 +164,35 @@ test('a failed build shows its log; Reload builds again. A failed forward: Reloa
 
 test("another view: its own pane, port and forward; each forward given back on reload and close; a workspace's build tracked", async () => {
   const log: string[] = []
-  const m = await mount({
-    ...opens({ floorplan: 4100, coverage: 4300 }),
-    forwardPort: async (h: string, p: number) => (log.push(`fwd ${h} ${p}`), { port: p + 1, id: p }),
-    unforwardPort: async (h: string, p: number, id: number) => void log.push(`unfwd ${h} ${p} ${id}`),
-  })
+  const m = await mount(
+    {
+      ...opens({ floorplan: 4100, coverage: 4300 }),
+      forwardPort: async (h: string, p: number) => (log.push(`fwd ${h} ${p}`), { port: p + 1, id: p }),
+      unforwardPort: async (h: string, p: number, id: number) => void log.push(`unfwd ${h} ${p} ${id}`),
+    },
+    (m) => !!m.frame(),
+  )
   expect(m.frame()?.props.src).toBe('http://127.0.0.1:4101/')
-  await m.press(t('view.reload')) // the next forward taken before the last is given back: the tunnel stays up
+  // the next forward taken before the last is given back: the tunnel stays up
+  await m.press(
+    t('view.reload'),
+    () => log.filter((x) => x === 'fwd box 4100').length === 2 && log.includes('unfwd box 4100 4100'),
+  )
   const w = asWorkspaceId('w1')
-  await m.show({ host: 'box', name: 'coverage', target: 'DD-90', at: { workspace: w }, ws: w })
+  await m.show(
+    { host: 'box', name: 'coverage', target: 'DD-90', at: { workspace: w }, ws: w },
+    () => m.frame()?.props.src === 'http://127.0.0.1:4301/',
+  )
   expect(mineOf('box', w, 'coverage')).toBe('ready')
   expect(m.frame()?.props.src).toBe('http://127.0.0.1:4301/')
   expect(m.find((e) => e.type === 'b')[0]!.props.children).toBe('coverage')
-  await m.show(null)
-  await Bun.sleep(10)
-  expect(log).toEqual([
-    'fwd box 4100',
-    'fwd box 4100',
-    'unfwd box 4100 4100',
-    'fwd box 4300',
-    'unfwd box 4100 4100',
-    'unfwd box 4300 4300',
-  ])
+  await m.show(null, () => !m.frame())
+  await until(() => log.length >= 6) // a forward is given back a timer after its pane goes
+  // the reload's: the next forward taken before the last is given back. The other pane's forward and floorplan's
+  // release race (coverage's open against that timer), so their order is not the contract; 4300's is.
+  expect(log.slice(0, 3)).toEqual(['fwd box 4100', 'fwd box 4100', 'unfwd box 4100 4100'])
+  expect(log.slice(3).toSorted()).toEqual(['fwd box 4300', 'unfwd box 4100 4100', 'unfwd box 4300 4300'])
+  expect(log.indexOf('fwd box 4300')).toBeLessThan(log.indexOf('unfwd box 4300 4300'))
   m.done()
 })
 

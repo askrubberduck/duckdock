@@ -5,11 +5,12 @@ import { act, isValidElement, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import type { AgentEvent, Session, SessionEvent } from '../protocol.ts'
+import { fakeDocument } from './fake-dom.ts'
 import { RunningStrip } from './running.tsx'
 
 // The strip's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and its lines pressed, without
 // a DOM. document: the popover's outside-press listener only.
-;(globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} }
+fakeDocument()
 const calls: string[] = []
 const client = {
   call: async (_h: string, m: string) => (
