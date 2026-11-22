@@ -4,7 +4,7 @@
 import { createContext, createElement, useContext, useSyncExternalStore, type ReactNode } from 'react'
 
 import { prefixOf, ticketPrefixes, type RepoMap, type Ticket } from '../tickets-shared.ts'
-import { changed, state, subscribe } from './store.ts'
+import { bump, state, subscribe } from './store.ts'
 
 // A key in text: DD-151 or #DD-151, upper case. TICKET_KEY: a whole string that is one.
 export const KEY_IN_TEXT = /#?\b([A-Z][A-Z0-9]*-\d+)\b/g
@@ -30,7 +30,7 @@ const NOT_PROSE = new RegExp(
 // ticket listed. The app sets it from trackers.get and each trackers.set, the TUI from trackers.json.
 let reposAt = 0
 export function setTicketRepos(r: Record<string, RepoMap>) {
-  ;((state.trackerRepos = r), reposAt++, changed())
+  ;((state.trackerRepos = r), reposAt++, bump('lists'))
 }
 
 // What the listings and the map are now; the index below is built once per one.

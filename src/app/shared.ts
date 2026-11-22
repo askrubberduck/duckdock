@@ -6,7 +6,7 @@
 import { applyDelta, applyShelf, journal, MAX_TEXT, validOp, type Batch, type Op } from '../client/journal.ts'
 import type { Shelf } from '../client/sidebar.ts'
 import type { Snapshot } from '../client/state.ts'
-import { changed, notify, state, type SeenStore, notifyError } from '../client/store.ts'
+import { bump, changed, notify, state, type SeenStore, notifyError } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { isKind } from '../protocol.ts'
@@ -48,7 +48,8 @@ function push(...ops: Op[]) {
   show()
   void flush()
 }
-function show() {
+// seen: a seen moved too, one bump of both
+function show(seen = false) {
   const at = snap ?? { drafts: {}, shelf: { groups: [], pins: [], chatOrder: {}, chatPins: [] }, lost: [] }
   const d = new Map(
     Object.entries(at.drafts)
@@ -65,7 +66,8 @@ function show() {
     shelf: ops.reduce(applyShelf, at.shelf),
     lost: at.lost.filter((x) => !ops.some((op) => op.t === 'lost.dismiss' && op.id === x.id)),
   }
-  changed()
+  if (seen) bump('tree', 'app')
+  else changed()
 }
 let client: Serve
 async function flush() {
@@ -135,11 +137,14 @@ function restoreCopy() {
   setDrafts((m) => new Map(m).set(k, text))
 }
 
+// Whether a seen moved on another device: its show() bumps the tree too (the unread marks).
 function mergeSeen(seen: Record<string, number> = {}) {
+  let more = false
   for (const [k, n] of Object.entries(seen)) {
     if (n > (known.get(k) ?? 0)) known.set(k, n)
-    if (n > (state.seen.get(k) ?? 0)) state.seen.set(k, n)
+    if (n > (state.seen.get(k) ?? 0)) (state.seen.set(k, n), (more = true))
   }
+  return more
 }
 const seen: SeenStore = {
   load: () => (Object.keys(snap!.seen).length ? { ...snap!.seen } : undefined),
@@ -162,15 +167,14 @@ export function startShared(c: Serve, reload = () => location.reload()): Promise
     if (u.snapshot) {
       const first = !snap
       snap = u.snapshot
-      mergeSeen(snap.seen)
+      const moved = mergeSeen(snap.seen)
       if (first) ready.resolve(seen)
-      show()
+      show(moved)
       if (first) restoreCopy()
       void flush()
     } else if (u.delta && snap) {
       snap = applyDelta(snap, u.delta)
-      mergeSeen(u.delta.seen)
-      show()
+      show(mergeSeen(u.delta.seen))
     }
   })
   return ready.promise

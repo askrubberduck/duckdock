@@ -3,7 +3,7 @@ import type { Snapshot, State } from '../client/state.ts'
 // The TUI's seen marks and drafts on the shared store (client/state.ts), three ways in: hydrate (the start), remote (a
 // snapshot after anyone's commit) and the user's edits, only the last making ops. A key with an op not yet committed
 // keeps its text against snapshots. The journal is this process's own (fresh id), in memory until it exits.
-import { changed, state, type Key, type SeenStore } from '../client/store.ts'
+import { bump, changed, state, type Key, type SeenStore } from '../client/store.ts'
 
 export function synced(store: State, log: (s: string) => void) {
   const jr = journal(),
@@ -63,11 +63,12 @@ export function synced(store: State, log: (s: string) => void) {
     // The composer shows something else for k (a recalled message): a remote draft is taken, not seen (main.tsx sets this).
     hides: (_k: Key) => false,
     remote(s: Snapshot) {
-      let more = JSON.stringify(s.lost) !== JSON.stringify(lost)
+      let more = JSON.stringify(s.lost) !== JSON.stringify(lost),
+        seen = false // the unread marks: the tree's
       lost = s.lost
       for (const [k, n] of Object.entries(s.seen)) {
         if (n > (known.get(k) ?? 0)) known.set(k, n)
-        if (n > (state.seen.get(k) ?? 0)) (state.seen.set(k, n), (more = true))
+        if (n > (state.seen.get(k) ?? 0)) (state.seen.set(k, n), (seen = true))
       }
       for (const k of new Set([...drafts.keys(), ...Object.keys(s.drafts)])) {
         if (jr.pending(k)) continue
@@ -78,7 +79,10 @@ export function synced(store: State, log: (s: string) => void) {
         out.onDraft(k, d?.text ?? '')
         more = true
       }
-      if (more) changed()
+      // one bump, as before: the tree's too when a seen moved
+      if (seen && more) bump('tree', 'app')
+      else if (seen) bump('tree')
+      else if (more) changed()
     },
     // On exit: committed within 2 s, else kept for the next start.
     exit() {
