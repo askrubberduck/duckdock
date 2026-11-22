@@ -822,7 +822,7 @@ test('secrets.json that does not read fails closed: kind settings, redaction kee
   expect(s.values()).toEqual({ TOK: 'hunter2-good' })
   for (const bad of ['{"TOK": {"value": "hunter2-cut', '{"TOK": {"value": 7, "updatedAt": 1}}']) {
     writeFileSync(path, bad, { mode: 0o600 })
-    expect(s.values()).toEqual({ TOK: 'hunter2-good' }) // what running agents got stays redacted
+    expect(s.values()).toMatchObject({ TOK: 'hunter2-good' }) // what running agents got stays redacted
     expect(s.error()).toContain(path)
     expect(s.error()).not.toContain('hunter2')
     for (const read of [() => s.resolve({ A: 'x' }), () => s.value('TOK')]) {
@@ -839,6 +839,23 @@ test('secrets.json that does not read fails closed: kind settings, redaction kee
   }
   rmSync(path)
   expect([s.error(), s.values()]).toEqual([undefined, {}])
+})
+
+test('secrets.json against its schema: redaction still takes every value in it; a chmod is seen both ways', async () => {
+  const home = await temp(),
+    path = join(home, 'secrets.json')
+  writeFileSync(path, '{"TOK": {"value": "hunter2-tok", "updatedAt": 1}, "BAD": {"value": 42}}', { mode: 0o600 })
+  const s = secretStore(home) // no good read before
+  expect(Object.values(s.values())).toEqual(['hunter2-tok'])
+  writeFileSync(path, '{"TOK": {"value": "hunter2-tok"}, "NEW": {"value": "hunter2-new"', { mode: 0o600 })
+  expect(Object.values(s.values()).sort()).toEqual(['hunter2-new', 'hunter2-tok'])
+  writeFileSync(path, '{"TOK": {"value": "hunter2-tok", "updatedAt": 1}}', { mode: 0o600 })
+  expect(s.value('TOK')).toBe('hunter2-tok')
+  chmodSync(path, 0o000)
+  expect(() => s.value('TOK')).toThrow(path)
+  expect(s.values()).toEqual({ TOK: 'hunter2-tok' })
+  chmodSync(path, 0o600)
+  expect([s.error(), s.value('TOK')]).toEqual([undefined, 'hunter2-tok'])
 })
 
 test('secrets.json: writes from two processes at once lose none', async () => {

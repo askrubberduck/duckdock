@@ -422,28 +422,56 @@ export const mcpMissing = (
 // $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt, from}}. Values only ever leave through resolve(). from
 // vault: the vault put it there (hostd/vault.ts); the host's own one it never overwrites unasked, nor deletes. One store
 // a file in a hostd; a write's whole read-modify-write holds secrets.json.lock (serve's push writes the file too).
+// Every string value a secrets.json that fails its schema still holds, for redaction alone. JSON that does not parse:
+// each string after a "value" key (a cut one to the end), by a made-up name.
+const lenient = (text: string): Record<string, string> => {
+  let j: unknown
+  try {
+    j = JSON.parse(text)
+  } catch {
+    const unquote = (s: string) => {
+      try {
+        return JSON.parse(`"${s}"`) as string
+      } catch {
+        return s
+      }
+    }
+    return Object.fromEntries(
+      [...text.matchAll(/"value"\s*:\s*"((?:[^"\\]|\\.)*)/g)].map((m, i) => [`UNREAD_${i}`, unquote(m[1]!)]),
+    )
+  }
+  return isObj(j)
+    ? Object.fromEntries(
+        Object.entries(j).flatMap(([n, x]) => (isObj(x) && typeof x.value === 'string' ? [[n, x.value]] : [])),
+      )
+    : {}
+}
+
 export function secretStore(home: string) {
   const path = join(home, 'secrets.json')
   type Data = z.infer<typeof vaultSecrets>
   const unreadable = () => new Error(`${path} is unreadable; fix its permissions`)
-  const read = (): Data => {
+  // The file's text; null: not there.
+  const textOf = (): string | null => {
     let mode: number
     try {
       mode = statSync(path).mode
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {}
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
       throw unreadable()
     }
     if (mode & 0o077) {
       console.warn(`duckdock hostd: ${path} was readable by group/others; setting it to 0600`)
       chmodSync(path, 0o600)
     }
-    let text: string
     try {
-      text = readFileSync(path, 'utf8')
+      return readFileSync(path, 'utf8')
     } catch {
       throw unreadable()
     }
+  }
+  const strict = (text: string | null): Data => {
+    if (text === null) return {}
     let j: unknown
     try {
       j = JSON.parse(text)
@@ -452,6 +480,7 @@ export function secretStore(home: string) {
     }
     return parse(vaultSecrets, j, path)
   }
+  const read = () => strict(textOf())
   const write = (d: Data) => {
     const tmp = `${path}.${randomBytes(4).toString('hex')}.tmp`
     const fd = openSync(tmp, 'wx', 0o600) // created 0600, never wider
@@ -474,26 +503,35 @@ export function secretStore(home: string) {
       const d = fn(read())
       if (d) write(d)
     })
-  // The last good read's values; failed: the file's read error since then (the values stay, for redaction).
+  // good: the last valid read's values, what resolve takes. failed: the file's read error since then, retried on each
+  // call. seen: what redaction takes, never hung on the schema: good, and while the file fails every string value it
+  // still holds.
   let at = '-',
     good: Record<string, string> = {},
+    seen = good,
     failed: string | undefined
   const load = () => {
     let key = ''
     try {
-      const st = statSync(path)
-      key = `${st.mtimeMs}:${st.size}:${st.ino}`
+      const st = statSync(path) // ctime and mode: a chmod moves them alone
+      key = `${st.mtimeMs}:${st.ctimeMs}:${st.size}:${st.ino}:${st.mode}`
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') key = 'unreadable'
     }
     if (key === at) return
+    let text: string | null = null
     try {
-      good = Object.fromEntries(Object.entries(read()).map(([n, x]) => [n, x.value]))
+      text = textOf()
+      seen = good = Object.fromEntries(Object.entries(strict(text)).map(([n, x]) => [n, x.value]))
       failed = undefined
+      at = key
     } catch (e) {
       failed = (e as Error).message
+      at = '-'
+      seen = { ...good }
+      for (const [n, v] of Object.entries(text === null ? {} : lenient(text)))
+        seen[seen[n] === undefined || seen[n] === v ? n : `${n}_NOW`] = v
     }
-    at = key
   }
   // The values, or kind settings naming the file while it does not read: nothing resolves from a last good read.
   const current = () => {
@@ -554,10 +592,11 @@ export function secretStore(home: string) {
     },
     fromVault: () => Object.entries(read()).flatMap(([n, s]) => (s.from === 'vault' ? [n] : [])),
     // Every stored value by name, for redaction: an agent can read secrets.json (or any other chat's env) as well
-    // as its own. Re-read when the file changes; the last good values while it does not read (error says why).
+    // as its own. Re-read when the file changes; while it does not read (error says why), the last good values and
+    // every string value the file still holds.
     values(): Record<string, string> {
       load()
-      return good
+      return seen
     },
     // The file's read error, naming the file; undefined: it reads, or is not there.
     error() {
