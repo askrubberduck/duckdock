@@ -27,7 +27,7 @@ import { planOf } from '../client/tools.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, type AgentKind, type Method, REMOTE_METHODS, VERSION } from '../protocol.ts'
 import { patchTrackers, trackersView, type TrackersPatch } from '../tickets.ts'
-import { node, openDevices, proxies, tailscale, whyNotServed } from './devices.ts'
+import { node, openDevices, proxies, whyNotServed } from './devices.ts'
 import {
   applyState,
   BACKPRESSURE,
@@ -42,7 +42,7 @@ import {
 } from './handlers.ts'
 import { needsNow, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
-import { nodeState, sock, startNode, tailscaledFor } from './tsnode.ts'
+import { cliAsync, sock, startNode, stateOf, tailscaledFor } from './tsnode.ts'
 import { errorFrame, type FromServe, PROTOCOL, Refused, refusal, REMOTE_OPS, REVOKED, type ToServe } from './wire.ts'
 
 // The app's own session.create keys; no env. options: outputStyle only (claude's `agent` picks a definition that can
@@ -541,8 +541,13 @@ export async function main() {
     said = ''
   if (!process.env.DUCKDOCK_MOCK) {
     tsd = startNode(join(dirname(PREFS), 'tsnode.log'))
-    const keep = () => {
-      const n = nodeState()
+    // Each pass runs status and serve status once each, off the event loop. Served with nothing to say: the next pass in
+    // 60 s; else in 5 s, so a sign-in or a lost serve recovers soon.
+    let due = 0,
+      keeping = false
+    const keep = async () => {
+      const st = await cliAsync('status', '--json'),
+        n = stateOf(st.out)
       if (n.state === 'NeedsLogin' && !n.url && (!signing || signing.exitCode !== null)) {
         // Waits for the sign-in; asked again if it ends without one (an expired link).
         signing = Bun.spawn(
@@ -557,18 +562,26 @@ export async function main() {
           { stdout: 'ignore', stderr: 'ignore', env: { ...process.env, TS_BE_CLI: '1' } },
         )
       }
-      if (n.state === 'Running' && !proxies(tailscale('serve', 'status').out, server.port!)) {
-        const r = tailscale('serve', '--bg', String(server.port))
-        if (!r.ok) console.error(`serve --remote: tailscale serve --bg ${server.port}: ${r.out}`)
+      let why = nodeWhy(n.state, n.out, readRemote().name)
+      if (!why) {
+        let served = await cliAsync('serve', 'status')
+        if (!proxies(served.out, server.port!)) {
+          const r = await cliAsync('serve', '--bg', String(server.port))
+          if (!r.ok) console.error(`serve --remote: tailscale serve --bg ${server.port}: ${r.out}`)
+          else served = await cliAsync('serve', 'status')
+        }
+        why = whyNotServed(st, served, server.port!)
       }
-      const why =
-        nodeWhy(n.state, n.out, readRemote().name)
-        ?? whyNotServed(tailscale('status', '--json'), tailscale('serve', 'status'), server.port!)
-        ?? ''
-      if (why !== said) (said = why) && console.error(`serve --remote: ${why}`)
+      due = Date.now() + (why ? 5000 : 60_000)
+      if ((why ?? '') !== said) (said = why ?? '') && console.error(`serve --remote: ${why}`)
     }
-    keep()
-    life.every(5000, keep, { unref: true })
+    const tick = () => {
+      if (keeping || Date.now() < due) return
+      keeping = true
+      void keep().finally(() => (keeping = false))
+    }
+    tick()
+    life.every(5000, tick, { unref: true })
   }
   // ALIVE: each socket pinged; one with no pong for deadMs (its silence, a hung page) is closed.
   life.every(ALIVE.pingMs, () => each((ws) => send(ws, { type: 'ping' })), { unref: true })

@@ -25,18 +25,29 @@ export function tailscaledFor(target = `${process.platform}-${process.arch}`, he
     ?? (here ? (Bun.which('tailscaled', { PATH: process.env.PATH ?? '' }) ?? undefined) : undefined)
   )
 }
-// The node's CLI over its socket; not running: fails with why.
-export function cli(...args: string[]): { ok: boolean; out: string } {
+// The node's CLI over its socket; not running: fails with why. On macOS each local API call of a run also runs
+// `lsof -c IPNExtension` (tailscale's safesocket_darwin.go readMacosSameUserProof, from client/local DoLocalRequest's
+// auth token, which --socket does not skip): a run costs a walk of every process's files.
+const cliArgv = (args: string[]) => {
   const bin = tailscaledFor()
-  if (!bin) return { ok: false, out: "no tailscaled here for the panel's node" }
-  if (!existsSync(sock())) return { ok: false, out: "the panel's node is not running" }
-  const r = Bun.spawnSync([bin, `--socket=${sock()}`, ...args], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    timeout: 10_000,
-    env: { ...process.env, TS_BE_CLI: '1' },
-  })
+  if (!bin) return "no tailscaled here for the panel's node"
+  if (!existsSync(sock())) return "the panel's node is not running"
+  return [bin, `--socket=${sock()}`, ...args]
+}
+const CLI = { stdout: 'pipe', stderr: 'pipe', timeout: 10_000 } as const
+export function cli(...args: string[]): { ok: boolean; out: string } {
+  const a = cliArgv(args)
+  if (typeof a === 'string') return { ok: false, out: a }
+  const r = Bun.spawnSync(a, { ...CLI, env: { ...process.env, TS_BE_CLI: '1' } })
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() }
+}
+// cli off the event loop: serve --remote's checks.
+export async function cliAsync(...args: string[]): Promise<{ ok: boolean; out: string }> {
+  const a = cliArgv(args)
+  if (typeof a === 'string') return { ok: false, out: a }
+  const p = Bun.spawn(a, { ...CLI, env: { ...process.env, TS_BE_CLI: '1' } })
+  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
+  return { ok: code === 0, out: `${out}${err}`.trim() }
 }
 
 // The daemon, started by serve --remote and stopped with it (its pid kept for setRemote's stop).
@@ -78,13 +89,14 @@ export async function stopNode() {
 }
 
 // What the node says: its state (Running, NeedsLogin, NeedsMachineAuth, …), the sign-in link while it waits for one.
-export function nodeState(): { state?: string; url?: string; out: string } {
-  const r = cli('status', '--json')
+export const nodeState = () => stateOf(cli('status', '--json').out)
+// The same, from a `status --json` already run.
+export function stateOf(out: string): { state?: string; url?: string; out: string } {
   try {
-    const st = JSON.parse(r.out)
-    return { state: st?.BackendState, url: st?.AuthURL || undefined, out: r.out }
+    const st = JSON.parse(out)
+    return { state: st?.BackendState, url: st?.AuthURL || undefined, out }
   } catch {
-    return { out: r.out }
+    return { out }
   }
 }
 // Its state file (the keys: who it is), base64, "" none; a stopped node's only (the daemon rewrites it).
