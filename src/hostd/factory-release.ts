@@ -451,7 +451,9 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         ),
       )
       .get(dir)!
-  async function held(r: ItemRow | RunRow, heads: Map<string, Promise<string>>, fetched: Fetched) {
+  // A branch's reverts, read once a poll for all its held runs (by dir and branch): heldOf matches each run's SHA.
+  type Reverts = Map<string, ReturnType<typeof gitRun>>
+  async function held(r: ItemRow | RunRow, heads: Map<string, Promise<string>>, fetched: Fetched, logs: Reverts) {
     const dir = db.project(r.project)?.path
     if (!dir || settings.isMoved(r.project)) return // git's origin off the approved one: undecided till confirmed
     let reverts: string | null = null
@@ -477,17 +479,19 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       const base = r.pr_base ?? db.workspace(r.workspace!)?.baseBranch ?? (await headOf(dir, rm, heads, env))
       // Committed within the window: from the merge (a revert of it cannot come before) to its end.
       // Dates filtered here: git's --since stops the walk at the first older commit, and dates need not be in order.
-      const out = await gitRun(
-        dir,
-        [
-          'log',
-          `${rm}/${base}`,
-          '--format=%H %ct%n%b%x00',
-          '--fixed-strings',
-          `--grep=This reverts commit ${r.reason}`,
-        ],
-        env,
-      )
+      const branch = `${rm}/${base}`,
+        k = `${dir}\n${branch}`
+      const out = await (logs.get(k)
+        ?? logs
+          .set(
+            k,
+            gitRun(
+              dir,
+              ['log', branch, '--format=%H %ct%n%b%x00', '--fixed-strings', '--grep=This reverts commit '],
+              env,
+            ),
+          )
+          .get(k)!)
       if (out.code !== 0) return failed('git log', out)
       reverts = out.stdout
     }
@@ -995,12 +999,13 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
         for (const r of store.itemsIn(x.id))
           if (SYNCED.includes(r.state)) once(`sync\n${runKey(r)}`, () => mods().sync(r))
     const fetched: Fetched = new Map(),
-      heads = new Map<string, Promise<string>>() // a project's origin, once a poll
+      heads = new Map<string, Promise<string>>(), // a project's origin, once a poll
+      logs: Reverts = new Map()
     for (const r of [...store.queuedBlocked(), ...store.deadBlocked()])
       once(`blocks\n${runKey(r)}`, () => blocks(r, heads, fetched))
     // A held window follows heldDays as it is now: its end moves by the change (held_days: the length it has).
     store.reholdAll(heldDaysOf)
-    for (const r of store.held()) once(runKey(r), () => held(r, heads, fetched))
+    for (const r of store.held()) once(runKey(r), () => held(r, heads, fetched, logs))
     // Kept, its release still to come: looked for while it is recent.
     // ponytail: a release more than 30 days after the merge is never set; a release rule (DD-38) sets it itself.
     for (const r of store.keptSince(Date.now() - 30 * 86_400_000)) {
