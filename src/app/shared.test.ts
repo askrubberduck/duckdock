@@ -454,6 +454,24 @@ test("F16: an answer after a TUI's delete (its delta first) never brings the dra
   expect(f.sh.drafts().has('h/x')).toBe(false)
 })
 
+// The answer and the echo of a typed draft show nothing new: no App frame for them, the shown map stays, and its revs
+// still move (the next edit's base is the echo's rev).
+test('an ack or echo equal to what is shown bumps nothing; its rev still moves', async () => {
+  const sent: Op[][] = []
+  const f = await fakePage(async (b) => (sent.push(b.ops), { revs: { 'h/a': 2 } }))
+  await f.emit({ type: 'state', state: 1, dbId: 'eq', snapshot: snapshot('eq', { 'h/a': { text: 'a', rev: 1 } }) })
+  f.sh.setDrafts((m) => new Map(m).set('h/a', 'ab'))
+  const typed = f.sh.drafts(),
+    app = versionOf((s) => s === 'app')
+  await Bun.sleep(10) // the answer
+  await f.emit({ type: 'state', state: 1, dbId: 'eq', delta: { drafts: { 'h/a': { text: 'ab', rev: 3 } } } })
+  expect(f.sh.drafts()).toBe(typed)
+  expect(versionOf((s) => s === 'app')).toBe(app)
+  f.sh.setDrafts((m) => new Map(m).set('h/a', 'abc'))
+  await Bun.sleep(10)
+  expect(sent.at(-1)).toEqual([{ t: 'draft', key: 'h/a', text: 'abc', base: 3 }])
+})
+
 test("F19: an edit typed over the rendered text takes its rev, not a newer snapshot's not rendered yet", async () => {
   const sent: Op[][] = []
   const f = await fakePage(async (b) => (sent.push(b.ops), { revs: {} }))

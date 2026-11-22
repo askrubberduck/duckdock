@@ -60,14 +60,23 @@ function show(seen = false) {
   const ops = jr.j.ops
   const revs = new Map(Object.entries(at.drafts).map(([k, x]) => [k, x.rev]))
   for (const [k, m] of mine) revs.set(k, m.rev) // an overlay shown: its own rev, not the hidden snapshot's
-  revsOf.set(d, revs)
-  shown = {
+  const next = {
     drafts: d,
     shelf: ops.reduce(applyShelf, at.shelf),
     lost: at.lost.filter((x) => !ops.some((op) => op.t === 'lost.dismiss' && op.id === x.id)),
   }
-  if (seen) bump('tree', 'app')
-  else changed()
+  // An ack or echo of what is shown already changes nothing on screen: the shown objects stay, no App frame. The revs
+  // move all the same, onto the drafts map the composer renders.
+  const same =
+    next.drafts.size === shown.drafts.size
+    && [...next.drafts].every(([k, v]) => shown.drafts.get(k) === v)
+    && JSON.stringify(next.shelf) === JSON.stringify(shown.shelf)
+    && next.lost.length === shown.lost.length
+    && next.lost.every((x, i) => x.id === shown.lost[i]!.id)
+  revsOf.set(same ? shown.drafts : d, revs)
+  if (!same) shown = next
+  if (seen) bump('tree', ...(same ? [] : ['app' as const]))
+  else if (!same) changed()
 }
 let client: Serve
 async function flush() {
