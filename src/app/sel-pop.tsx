@@ -1,11 +1,12 @@
 /** @jsxImportSource react */
-import { type RefObject, useEffect, useState } from 'react'
+import { type RefObject, useEffect, useRef, useState } from 'react'
 
 import { t } from '../i18n/index.ts'
-import { MAC, MOD } from './keys.ts'
+import { imeKey, MAC, MOD } from './keys.ts'
 import { Icon } from './ui/icons.tsx'
 
-export type QuoteActs = { add: (s: string) => void; reply: (s: string) => void }
+// reply: sends the quote and the text typed under it; true once hostd took it.
+export type QuoteActs = { add: (s: string) => void; reply: (quote: string, text: string) => Promise<boolean> }
 
 // The text selected inside root, and where it stands; null: none there.
 function picked(root: HTMLElement | null) {
@@ -18,15 +19,21 @@ function picked(root: HTMLElement | null) {
 }
 
 // Over a selection in the transcript, once the mouse is up: Add to chat (⌘L) and Reply. It goes with the selection,
-// a scroll or Esc. ⌘C copies as before.
+// a scroll or Esc. ⌘C copies as before. Reply turns it into a field under the quote: Enter sends, Esc drops it; while
+// it is open, a scroll or a click in the transcript leaves it.
 export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; acts: QuoteActs }) {
   const [sel, setSel] = useState<ReturnType<typeof picked>>(null)
+  const [reply, setReply] = useState<string | null>(null)
+  const [sending, setSending] = useState(false)
+  const typing = useRef(false)
+  typing.current = reply !== null
+  const close = () => (setSel(null), setReply(null))
   useEffect(() => {
     const el = root.current
     if (!el) return
-    const up = () => setTimeout(() => setSel(picked(el))) // a click inside clears the selection after mouseup
-    const change = () => globalThis.getSelection?.()?.isCollapsed && setSel(null)
-    const hide = () => setSel(null)
+    const up = () => setTimeout(() => typing.current || setSel(picked(el))) // a click inside clears the selection after mouseup
+    const change = () => !typing.current && globalThis.getSelection?.()?.isCollapsed && setSel(null)
+    const hide = () => typing.current || setSel(null)
     el.addEventListener('mouseup', up)
     el.addEventListener('scroll', hide)
     document.addEventListener('selectionchange', change)
@@ -36,35 +43,85 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
       document.removeEventListener('selectionchange', change)
     )
   }, [root])
-  const done = (f: (s: string) => void) => {
+  const add = () => {
     if (!sel) return
-    f(sel.text)
+    acts.add(sel.text)
     globalThis.getSelection?.()?.removeAllRanges()
     setSel(null)
+  }
+  const send = () => {
+    if (!sel || reply === null || !reply.trim() || sending) return
+    setSending(true)
+    void acts
+      .reply(sel.text, reply)
+      .then((ok) => ok && close())
+      .finally(() => setSending(false))
   }
   useEffect(() => {
     if (!sel) return
     const key = (e: KeyboardEvent) => {
+      if (typing.current) return // the field takes its own keys
       if (e.key === 'Escape') return setSel(null)
       const mod = MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey
-      if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyL') (e.preventDefault(), done(acts.add))
+      if (mod && !e.altKey && !e.shiftKey && e.code === 'KeyL') (e.preventDefault(), add())
     }
     document.addEventListener('keydown', key)
     return () => document.removeEventListener('keydown', key)
   }, [sel, acts])
   if (!sel) return null
   const up = sel.at.top > 48
+  const style = {
+    left: Math.max(8, Math.min(sel.at.left, window.innerWidth - (reply === null ? 260 : 370))),
+    ...(up ? { bottom: window.innerHeight - sel.at.top + 6 } : { top: sel.at.bottom + 6 }),
+  }
+  if (reply !== null)
+    return (
+      <div
+        className="sel-pop reply"
+        style={style}
+      >
+        <div
+          className="q"
+          title={sel.text}
+        >
+          {sel.text.split('\n').find((l) => l.trim()) ?? sel.text}
+        </div>
+        <div className="row">
+          <textarea
+            autoFocus
+            rows={2}
+            value={reply}
+            placeholder={t('chat.replyPh')}
+            onChange={(e) => setReply(e.target.value)}
+            onKeyDown={(e) => {
+              if (imeKey(e.nativeEvent)) return
+              if (e.key === 'Escape') close()
+              else if (e.key === 'Enter' && !e.shiftKey) (e.preventDefault(), send())
+            }}
+          />
+          <button
+            className="primary sm icon-only"
+            disabled={!reply.trim() || sending}
+            title={t('chat.send')}
+            aria-label={t('chat.send')}
+            onClick={send}
+          >
+            <Icon
+              name="arrowUp"
+              size={14}
+            />
+          </button>
+        </div>
+      </div>
+    )
   return (
     <div
       className="sel-pop"
       role="toolbar"
-      style={{
-        left: Math.max(8, Math.min(sel.at.left, window.innerWidth - 260)),
-        ...(up ? { bottom: window.innerHeight - sel.at.top + 6 } : { top: sel.at.bottom + 6 }),
-      }}
+      style={style}
       onMouseDown={(e) => e.preventDefault()} // the selection stays
     >
-      <button onClick={() => done(acts.add)}>
+      <button onClick={add}>
         <Icon
           name="plus"
           size={14}
@@ -72,7 +129,7 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
         {t('chat.addToChat')}
         <kbd>{MOD}L</kbd>
       </button>
-      <button onClick={() => done(acts.reply)}>
+      <button onClick={() => setReply('')}>
         <Icon
           name="reply"
           size={14}

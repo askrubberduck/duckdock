@@ -1,13 +1,11 @@
 /** @jsxImportSource react */
 // Parts of the transcript quoted in the composer (sel-pop.tsx picks them): Add to chat puts a chip at the cursor, its
-// tag in the text (client/quotes.ts); Reply puts one quote over the text. Both go out as markdown quotes.
+// tag in the text (client/quotes.ts). It goes out as a markdown quote.
 import { type RefObject, useRef, useState } from 'react'
 
 import { freeQuote, type Quotes, quotesOut, quoteTag } from '../client/quotes.ts'
-import { t } from '../i18n/index.ts'
 import type { TextBox } from './chip-text.tsx'
 import { Icon } from './ui/icons.tsx'
-import { IconButton } from './ui/ui.tsx'
 
 // Per chat key, as attachments are: a quote only ever goes with the chat it was added in.
 export function useQuotes(
@@ -33,16 +31,10 @@ export function useQuotes(
       if (input.current) input.current.insert(`${quoteTag(n)} `)
       else append(to, `${quoteTag(n)} `)
     },
-    reply(s: string) {
-      const to = now.current.k
-      if (to) (put(to, (q) => ({ ...q, reply: s })), focus())
-    },
-    unreply: () => k && put(k, (q) => ({ added: q.added })),
-    replying: mine.reply,
     tags: live.map((q) => quoteTag(q.n)),
     byTag: (s: string) => live.find((q) => quoteTag(q.n) === s),
-    // the text that goes: the reply first, each chip in place
-    out: (s: string) => quotesOut({ added: live, reply: mine.reply }, s),
+    // the text that goes: each chip in place
+    out: (s: string) => quotesOut({ added: live }, s),
     clear: () => k && setAll((m) => new Map([...m].filter(([x]) => x !== k))),
   }
 }
@@ -60,20 +52,4 @@ export const QuoteChip = ({ text }: { text: string }) => (
     />
     <span className="nm">{text.split('\n').find((l) => l.trim()) ?? text}</span>
   </span>
-)
-
-// The reply's quote over the composer's text.
-export const QuoteBar = ({ text, remove }: { text: string; remove: () => void }) => (
-  <div
-    className="quote-bar"
-    title={text}
-  >
-    <span className="t">{text.split('\n').find((l) => l.trim()) ?? text}</span>
-    <IconButton
-      icon="x"
-      className="rm"
-      label={t('chat.unquote')}
-      onClick={remove}
-    />
-  </div>
 )

@@ -4,6 +4,7 @@ import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { uploaded } from '../../client/attach.ts'
+import { withReply } from '../../client/quotes.ts'
 import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../client/store.ts'
 import { answerPlan, type PlanAct } from '../../client/tools.ts'
 import type { HostState } from '../../client/types.ts'
@@ -46,6 +47,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     | 'missing'
     | 'offline'
     | 'hostDown'
+    | 'sendTip'
     | 'draftFor'
     | 'setDraft'
   > & {
@@ -242,7 +244,7 @@ export function chatActs(deps: ChatDeps) {
       || (deps.missing && !deps.bang)
       || deps.offline
       || deps.hostDown
-      || (!deps.text.trim() && !deps.att.atts.length && !deps.quotes.replying)
+      || (!deps.text.trim() && !deps.att.atts.length)
     )
       return
     const unquote = deps.quotes.clear // this chat's quotes go with its attachments
@@ -295,6 +297,20 @@ export function chatActs(deps: ChatDeps) {
       )
     }
   }
+  // A reply typed in the selection's popup (sel-pop.tsx): the quote first, then the text; the composer's draft stays.
+  // true once hostd took it.
+  function replyQuote(quote: string, text: string): Promise<boolean> {
+    const r = deps.cur
+    if ((deps.missing || deps.offline || deps.hostDown) && deps.sendTip) notify(deps.sendTip, 'error')
+    if (deps.sending.current || !r || deps.missing || deps.offline || deps.hostDown || !text.trim())
+      return Promise.resolve(false)
+    deps.sending.current = true
+    return run(
+      deps.call(r.host.name, 'session.send', { session: r.session.id, text: withReply(quote, text) }).then(() => true),
+    )
+      .then((ok) => ok === true)
+      .finally(() => (deps.sending.current = false))
+  }
   // The text (and images) go once hostd took them; refused, they stay. One send at a time; text typed meanwhile stays.
   function sent(p: Promise<unknown>) {
     deps.sending.current = true
@@ -340,6 +356,7 @@ export function chatActs(deps: ChatDeps) {
     forkAt,
     histKey,
     send,
+    replyQuote,
     chatSel,
     busy,
     nextWaiting,
