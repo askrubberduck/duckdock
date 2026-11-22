@@ -16,6 +16,10 @@ export async function main(args: string[]) {
   }
   // main.ts's stamp, already in VERSION: not for the scripts and agents this hostd spawns.
   delete process.env.DUCKDOCK_BUILD
+  // launchd's job markers, for this process alone: a child with the desktop's XPC_FLAGS=0x2 finds nothing in the
+  // login keychain, so `claude auth status` says signed out right after a login.
+  delete process.env.XPC_FLAGS
+  delete process.env.XPC_SERVICE_NAME
   const home = duckdockHome()
   const pidfile = join(home, 'hostd.pid')
   const exit = () => {
