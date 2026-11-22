@@ -371,9 +371,18 @@ export function createFactory(
       return none
     }
   }
-  // A project file edited since trust (an agent raising its limits) drops them.
-  const config = (project: ProjectId): FactoryConfig | null =>
-    effectiveOr(project, (s) => (s.factory ? factoryOf({ ...DEFAULTS, ...s.factory }) : null), null)
+  // A project file edited since trust (an agent raising its limits) drops them. Read once a project per synchronous
+  // pass: a tick and factory.list ask for every item, and each read is the files and a dozen queries.
+  const configs = new Map<ProjectId, FactoryConfig | null>()
+  const config = (project: ProjectId): FactoryConfig | null => {
+    if (!configs.size) queueMicrotask(() => configs.clear())
+    if (!configs.has(project))
+      configs.set(
+        project,
+        effectiveOr(project, (s) => (s.factory ? factoryOf({ ...DEFAULTS, ...s.factory }) : null), null),
+      )
+    return configs.get(project)!
+  }
   const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
   // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
   // later step sees it); over a limit: parked. An act already under way is not called back (protocol.ts factory.halt).
