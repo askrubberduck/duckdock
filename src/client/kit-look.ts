@@ -18,6 +18,28 @@ import type { HostState } from './types.ts'
 export const kitSource = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = state.hosts): string | null =>
   dockHub(hosts) ?? (hosts.some((h) => h.member?.name) ? null : 'local')
 
+// A kit's name as its file's (KIT_NAME in src/kit-schema.ts): Cyrillic spelled in Latin, the rest lower case, runs of
+// anything else one -. '': nothing of it left.
+const LAT: Record<string, string> = Object.fromEntries(
+  [...'абвгдеёжзийклмнопрстуфхцчшщъыьэюя'].map((c, i) => [
+    c,
+    'a b v g d e e zh z i y k l m n o p r s t u f h ts ch sh sch  y  e yu ya'.split(' ')[i] ?? '',
+  ]),
+)
+export const kitSlug = (title: string) =>
+  [
+    ...title
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, ''),
+  ]
+    .map((c) => LAT[c] ?? c)
+    .join('')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 41)
+    .replace(/-+$/, '')
+
 // none: not on this host; off: the host is not connected; hub: its hub places it; approve: no version of it may go yet
 // (it runs programs the human has not approved); pending: not placed yet; conflicts: n paths left as they were;
 // password: a tool's install wants an admin's password (tool: its name); failed: a tool's install or install.sh

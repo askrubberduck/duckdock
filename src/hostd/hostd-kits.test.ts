@@ -422,6 +422,7 @@ test("a capture takes a host's agent's files as a kit; placed back there it has 
   const b = await c.call<{ token: string }>('kit.capture', {
     agent: 'claude',
     name: 'mine',
+    title: 'Мой кит',
     agents: ['claude'],
     skills: what.skills,
     subagents: what.agents,
@@ -429,7 +430,9 @@ test("a capture takes a host's agent's files as a kit; placed back there it has 
   })
   const r = await c.call<{ data: string }>('blob.read', { token: b.token, offset: 0 })
   const { readKit } = await import('../kit.ts')
-  const v = await send(readKit(Buffer.from(r.data, 'base64')).files)
+  const got = readKit(Buffer.from(r.data, 'base64'))
+  expect(got.manifest).toMatchObject({ name: 'mine', title: 'Мой кит' })
+  const v = await send(got.files)
   expect(v.conflicts).toEqual([])
   expect(v.files).toBe(2)
   // nothing outside the agent's dirs

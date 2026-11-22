@@ -2937,6 +2937,7 @@ export const kitOn = (h: KitHosts | null | undefined, host: string) => h === 'al
 // host gets none). exec: what its version may run (src/kit.ts execOf); '' none.
 export type LibraryKit = {
   name: string
+  title?: string
   description?: string
   version: string
   exec: string

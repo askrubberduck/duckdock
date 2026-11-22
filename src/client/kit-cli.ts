@@ -8,7 +8,7 @@ import { KIT_AGENTS } from '../agents.ts'
 import { encodeKit, filesOf, kitOf, readKit, shortVersion } from '../kit.ts'
 import type { KitHosts, LibraryKit, Method, Params } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
-import { kitSource, reviewText } from './kit-look.ts'
+import { kitSlug, kitSource, reviewText } from './kit-look.ts'
 import { hostNames } from './prefs.ts'
 
 const USAGE = `usage: duckdock kit ls
@@ -24,6 +24,7 @@ const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 export const kitRow = (k: LibraryKit) =>
   [
     k.name,
+    ...(k.title ? [k.title] : []),
     k.missing ? 'file gone' : shortVersion(k.version),
     k.hosts === null ? 'on no host' : k.hosts === 'all' ? 'all hosts' : k.hosts.join(', '),
     ...(k.approve ? [`waits for approval (duckdock kit approve ${k.name})`] : []),
@@ -117,7 +118,8 @@ export async function main(argv: string[]) {
     const b = await c
       .call(from, 'kit.capture', {
         agent,
-        name: arg,
+        name: kitSlug(arg) || fail(`${arg}: the file name needs a letter or a digit`),
+        ...(kitSlug(arg) !== arg && { title: arg }),
         skills: what.skills,
         subagents: what.agents,
         commands: what.commands,

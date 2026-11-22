@@ -507,6 +507,7 @@ export function createKits(o: {
       const q = JSON.stringify // a TOML basic string, as JSON writes it
       const toml = [
         `name = ${q(p.name)}`,
+        ...(p.title ? [`title = ${q(p.title)}`] : []),
         ...(p.description ? [`description = ${q(p.description)}`] : []),
         `agents = ${q(p.agents ?? [p.agent])}`,
         ...(secrets.length ? [`secrets = ${q(secrets)}`] : []),

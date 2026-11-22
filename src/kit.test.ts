@@ -3,6 +3,8 @@ import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { kitSlug } from './client/kit-look.ts'
+import { KIT_NAME } from './kit-schema.ts'
 import { encodeKit, filesOf, kitOf, readKit, packTar, renamed, scanKit, unpackTar } from './kit.ts'
 
 const dir = () => {
@@ -86,4 +88,16 @@ test("an agent's or skill's frontmatter hooks make the whole version its exec; h
   const hooked = k('---\nname: r\nhooks:\n  PreToolUse: []\n---\nreview\n')
   expect(hooked.exec).toBe(hooked.version)
   expect(k('---\nname: r\n---\nhooks: are mentioned here only\n').exec).toBe('')
+})
+
+test("a kit's file name comes from any name the human gives it", () => {
+  for (const [title, file] of <[string, string][]>[
+    ['vk-base', 'vk-base'],
+    ['VK Base!', 'vk-base'],
+    ['Мой кит для ревью', 'moi-kit-dlya-revyu'],
+    ['café', 'cafe'],
+    ['---', ''],
+  ])
+    expect(kitSlug(title)).toBe(file)
+  expect(KIT_NAME.test(kitSlug('x'.repeat(60) + ' y'))).toBe(true)
 })

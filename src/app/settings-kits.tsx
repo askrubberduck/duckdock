@@ -220,8 +220,9 @@ export function KitsPage({
                           >
                             {isOpen ? '⌄' : '›'}
                           </span>
-                          <b className="mono">{k.name}</b>
+                          {k.title ? <b>{k.title}</b> : <b className="mono">{k.name}</b>}
                         </button>
+                        {k.title && <div className="dim small mono">{`${k.name}.ddkit`}</div>}
                         {k.description && <div className="dim small">{k.description}</div>}
                       </td>
                       <td className="mono">

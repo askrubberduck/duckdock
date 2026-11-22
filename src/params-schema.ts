@@ -752,6 +752,7 @@ export const PARAMS = {
   'kit.capture': P({
     agent: kitAgent,
     name: kitName,
+    title: upTo(80).optional(),
     description: upTo(200).optional(),
     agents: z.array(agent).optional(),
     skills: z.array(str).max(500),

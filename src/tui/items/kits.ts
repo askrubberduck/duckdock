@@ -65,7 +65,8 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
     const conflicts = per.flatMap((x) => (x.mine?.conflicts ?? []).map((c) => ({ host: x.h.name, c })))
     const lines: Cell[][] = [
       [
-        [k.name, C.text],
+        [k.title ?? k.name, C.text],
+        ...(k.title ? [[`  ${k.name}`, C.dim] as Cell] : []),
         [`  ${k.missing ? t('kits.fileGone') : k.version.slice(0, 4)}`, k.missing ? C.err : C.dim],
         [`  ${k.hosts === null ? t('kits.hostsNone') : k.hosts === 'all' ? t('kits.all') : k.hosts.join(', ')}`, C.dim],
         ...(k.description ? [[`  ${k.description}`, C.dim] as Cell] : []),

@@ -61,6 +61,7 @@ const kitMcp = mcpServer.extend({
 export const kitManifest = z.strictObject(
   {
     name: kitName,
+    title: upTo(80).optional(), // the name the human reads; name: the file's, normalized (kitSlug)
     description: upTo(200).optional(),
     agents: z
       .array(

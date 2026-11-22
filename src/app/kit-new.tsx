@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react'
 
 import { KIT_AGENTS } from '../agents.ts'
 import { download, uploaded } from '../client/attach.ts'
+import { kitSlug } from '../client/kit-look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, LibraryKit, Result } from '../protocol.ts'
@@ -161,12 +162,14 @@ export function KitNew({
     () => void (host && client.call(host, 'kit.capturable', { agent }).then(setWhat, () => setWhat(undefined))),
     [host, agent],
   )
+  const slug = kitSlug(name)
   const go = () =>
     s.go(async () => {
-      if (taken.includes(name.trim())) throw new Error(t('kits.newTaken', { name: name.trim() }))
+      if (taken.includes(slug)) throw new Error(t('kits.newTaken', { name: slug }))
       const b = await client.call(host, 'kit.capture', {
         agent,
-        name: name.trim(),
+        name: slug,
+        ...(name.trim() !== slug && { title: name.trim() }),
         agents: kitAgents,
         skills: pick.skills ? (what?.skills ?? []) : [],
         subagents: pick.agents ? (what?.agents ?? []) : [],
@@ -182,7 +185,7 @@ export function KitNew({
     })
   const row = (k: 'skills' | 'agents' | 'commands' | 'mcp', label: string, names: string[] = []) => (
     <li>
-      <label>
+      <label className="check">
         <input
           type="checkbox"
           checked={pick[k]}
@@ -211,6 +214,9 @@ export function KitNew({
           onChange={(e) => setName(e.target.value)}
         />
       </div>
+      {!!name.trim() && (
+        <p className="dim small mono">{slug ? t('kits.newFile', { file: `${slug}.ddkit` }) : t('kits.newNoFile')}</p>
+      )}
       <div className="field">
         <label>{t('kits.newHost')}</label>
         <Seg
@@ -240,7 +246,10 @@ export function KitNew({
         <label>{t('kits.newFor')}</label>
         <span className="kit-pick">
           {KIT_AGENTS.map((a) => (
-            <label key={a}>
+            <label
+              key={a}
+              className="check"
+            >
               <input
                 type="checkbox"
                 checked={kitAgents.includes(a)}
@@ -264,7 +273,7 @@ export function KitNew({
         <button
           type="button"
           className="primary"
-          disabled={!name.trim() || !host || !kitAgents.length}
+          disabled={!slug || !host || !kitAgents.length}
           onClick={() => void go()}
         >
           {t('kits.newGo')}
