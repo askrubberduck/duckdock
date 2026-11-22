@@ -244,7 +244,8 @@ async function signedIn(client: Pick<Client, 'call'>, host: string, kind: LoginK
     const ps = await client.call(host, 'agent.providers', { agent: kind, refresh: true }).catch(() => null)
     return ps && ps.some((p) => p.id === target && p.saved)
   }
-  const auth = loginAuth(await client.call(host, 'host.status', { refresh: kind === 'gh' }).catch(() => null), kind)
+  // refresh: a cached answer predates the login (gh's and opencode's are kept a minute)
+  const auth = loginAuth(await client.call(host, 'host.status', { refresh: true }).catch(() => null), kind)
   return auth?.auth === 'ok' ? true : auth?.auth === 'missing' ? false : null
 }
 

@@ -171,7 +171,8 @@ async function opencodeAuth(
 ): Promise<AgentAuth> {
   if (!path) return { auth: 'unknown', detail: 'opencode not found' }
   if (isV1(version)) return { auth: 'unknown', detail: NEEDS_V2(version!) }
-  const r = await run([path, 'auth', 'list', '--standalone', '--format', 'json'], home)
+  const r = await run([path, 'auth', 'list', '--standalone', '--format', 'json'], home, 30_000) // 2.3: up to 20 s
+  if (r?.code === null) return { auth: 'unknown', detail: 'opencode auth list timed out' }
   return r ? opencodeAuthOf(r.out) : { auth: 'unknown', detail: 'opencode auth list failed' }
 }
 
@@ -226,11 +227,28 @@ async function ghAuth(path: string | null, env: Record<string, string>): Promise
 // One gh answer per 60 s: the login poll and every settings load would each wait on GitHub otherwise.
 let ghLast: { at: number; v: Promise<AgentAuth> } | null = null
 const GH_TTL_MS = 60_000
-// opencode 2.3's `auth list --standalone` takes 5–20 s: one answer per minute and per path, version and env, and
-// host.status waits for it at most OC_WAIT_MS (the next status, within the minute, gets the answer).
-const ocAuths = ttlCache<Promise<AgentAuth>>(60_000)
-const OC_WAIT_MS = 3000
 const UPDATES_TTL_MS = 6 * 3600_000
+
+// opencode 2.3's `auth list --standalone` takes 5–20 s. Its answer is kept a minute from when it came, per path,
+// version and env (a key set through duckdock is another env); an unknown one is not kept. A plain status waits for a
+// run at most OC_WAIT_MS, then shows the last answer, or "slow"; one run per key at a time. A refresh (a login's check,
+// the Refresh button) runs it again and waits for it whole.
+const ocDone = ttlCache<AgentAuth>(60_000)
+const ocRuns = new Map<string, Promise<AgentAuth>>()
+const OC_WAIT_MS = 3000
+const OC_SLOW: AgentAuth = { auth: 'unknown', detail: 'opencode auth list is slow; it answers on the next status' }
+function ocStatus(key: string, refresh: boolean, ask: () => Promise<AgentAuth>): Promise<AgentAuth> {
+  const hit = refresh ? undefined : ocDone.get(key)
+  if (hit) return Promise.resolve(hit)
+  let p = refresh ? undefined : ocRuns.get(key)
+  if (!p) {
+    const q = ask().then((v) => (v.auth !== 'unknown' && ocDone.set(key, v), v))
+    void q.finally(() => ocRuns.get(key) === q && ocRuns.delete(key))
+    ocRuns.set(key, (p = q))
+  }
+  if (refresh) return p
+  return Promise.race([p, Bun.sleep(OC_WAIT_MS).then(() => ocDone.peek(key) ?? OC_SLOW)])
+}
 
 // The status commands host.status runs; tests stub them (test-setup.ts): an in-process hostd sees this machine's CLIs.
 export const authProbe = { claudeAuth, codexAuth, opencodeAuth, antigravityAuth, ghAuth }
@@ -310,17 +328,10 @@ async function hostStatus(
   const ocKey = createHash('sha256')
     .update(JSON.stringify([oc?.path, oc?.version, ocHome]))
     .digest('hex')
-  const ocP = ocAuths.once(ocKey, refresh, () => authProbe.opencodeAuth(oc?.path ?? null, oc?.version, ocHome))
   const auths = await Promise.all([
     authProbe.claudeAuth(tools.claude?.path ?? null, keySet, homeEnv(s, 'claude')),
     authProbe.codexAuth(tools.codex?.path ?? null, homeEnv(s, 'codex')),
-    Promise.race([
-      ocP,
-      Bun.sleep(OC_WAIT_MS).then((): AgentAuth => ({
-        auth: 'unknown',
-        detail: 'opencode auth list is slow; it answers on the next status',
-      })),
-    ]),
+    ocStatus(ocKey, refresh, () => authProbe.opencodeAuth(oc?.path ?? null, oc?.version, ocHome)),
     authProbe.antigravityAuth(tools.antigravity?.path ?? null, homeEnv(s, 'antigravity')),
   ])
   const gh = await ghP
