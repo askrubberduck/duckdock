@@ -11,7 +11,7 @@ import { readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } f
 import type { ClientUpdate } from '../client/types.ts'
 import { createWsClient, wsLimits } from '../client/ws.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
-import { type SessionEvent, VERSION } from '../protocol.ts'
+import { type Session, type SessionEvent, VERSION } from '../protocol.ts'
 import { more, until } from '../test-hostd.ts'
 import { CODE_MS, openDevices } from './devices.ts'
 
@@ -125,6 +125,67 @@ test('two live pages both get state, hosts and their own replies; neither gets B
   expect(got.flat()).not.toContain('notice')
   pages.forEach((c) => c.disconnect())
   await Bun.sleep(50)
+})
+
+test('a page gets the hosts once, then a turn as row frames, each seq one more', async () => {
+  const ws = new WebSocket(s.url)
+  const frames: {
+    type: string
+    seq?: number
+    host?: string
+    hosts?: { sessions: Session[] }[]
+    event?: SessionEvent
+  }[] = []
+  ws.onmessage = (e) => void frames.push(JSON.parse(e.data))
+  const state = () => frames.filter((f) => f.type === 'hosts' || f.type === 'host' || f.type === 'row')
+  const snap = await until(() => state()[0])
+  expect(snap.type).toBe('hosts')
+  const chat = snap.hosts![0]!.sessions.find((x) => x.status === 'idle' && !x.archivedAt && !x.workspace.archivedAt)!
+  ws.send(
+    JSON.stringify({
+      op: 'call',
+      id: 1,
+      host: 'local',
+      method: 'session.send',
+      params: { session: chat.id, text: 'hi' },
+    }),
+  )
+  await until(() => frames.some((f) => f.event?.session === chat.id && f.event.type === 'turn_end'), 15_000)
+  const after = state().slice(1)
+  expect(after.map((f) => f.seq)).toEqual(after.map((_, i) => snap.seq! + 1 + i))
+  expect(after.some((f) => f.type === 'hosts')).toBe(false)
+  expect(after.filter((f) => f.type === 'row' && f.host === 'local').length).toBeGreaterThan(3)
+  ws.close()
+})
+
+test('a seq gap closes the page: it reconnects and folds rows onto the new snapshot', async () => {
+  const host = (sessions: Session[]) => ({ name: 'h', connected: true, projects: [], workspaces: [], sessions })
+  const row = (id: string) => ({ id: asSessionId(id), title: id }) as Session
+  let opens = 0
+  const fake = Bun.serve({
+    port: 0,
+    fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response('no', { status: 400 })),
+    websocket: {
+      message() {},
+      open(ws) {
+        const n = ++opens
+        ws.send(JSON.stringify({ type: 'hosts', seq: 10 * n, hosts: [host([row('a')])] }))
+        ws.send(JSON.stringify({ type: 'row', seq: 10 * n + 1, host: 'h', change: { session: row('b') } }))
+        if (n === 1) ws.send(JSON.stringify({ type: 'row', seq: 13, host: 'h', change: { session: row('lost') } }))
+      },
+    },
+  })
+  const retryMs = wsLimits.retryMs
+  wsLimits.retryMs = 25
+  try {
+    const c = await connect(`ws://127.0.0.1:${fake.port}/`)
+    await until(() => opens === 2 && c.connected() && c.hosts()[0]?.connected)
+    expect(c.hosts()[0]!.sessions.map((x) => x.title)).toEqual(['a', 'b'])
+    c.disconnect()
+  } finally {
+    wsLimits.retryMs = retryMs
+    void fake.stop(true)
+  }
 })
 
 test('a page that stops answering pings is closed with its own PTYs; the other page keeps its PTYs', async () => {

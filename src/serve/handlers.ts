@@ -23,7 +23,7 @@ import {
   writeTrackers,
 } from '../client/prefs.ts'
 import { busy, type Snapshot, type State } from '../client/state.ts'
-import type { Client } from '../client/types.ts'
+import type { Client, ClientUpdate } from '../client/types.ts'
 import { VERSION } from '../protocol.ts'
 import { createTickets, type TicketAct, ticketAct, type Tickets, trackersView } from '../tickets.ts'
 import type { FromServe, ToServe } from './wire.ts'
@@ -42,6 +42,13 @@ export function backend(log?: (s: string) => void) {
   watchLoadout(() => void client.dockChanged?.(), DOCK)
   watchLoadout(() => void client.dockChanged?.()) // prefs.json: the Labs (settings.labs) go with it
   return { client, tickets }
+}
+
+// A hosts update as its frame: the row it names, else the host, else all hosts.
+export function hostsFrame(client: Client, u: Extract<ClientUpdate, { type: 'hosts' }>, seq: number): FromServe {
+  if (u.host && u.change) return { type: 'row', seq, host: u.host, change: u.change }
+  const host = u.host && client.hosts().find((h) => h.name === u.host)
+  return host ? { type: 'host', seq, host } : { type: 'hosts', seq, hosts: client.hosts() }
 }
 
 export const known = (client: Client, host: string) => {

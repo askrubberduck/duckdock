@@ -362,6 +362,30 @@ test('allowlist: hostd methods and serve ops off it are refused, rights never ra
   expect(JSON.stringify(log)).not.toContain('very secret')
 })
 
+test('a device gets the hosts once, then a turn as row frames', async () => {
+  const { token } = await paired('rows')
+  const c = await connect(token)
+  const state = () => c.frames.filter((f) => f.type === 'hosts' || f.type === 'host' || f.type === 'row')
+  const snap = await until(() => state()[0])
+  expect(snap.type).toBe('hosts')
+  const chat = (snap.hosts as HostState[])[0]!.sessions.find(
+    (x) => x.status === 'idle' && !x.archivedAt && !x.workspace.archivedAt,
+  )!
+  expect(
+    (await c.rpc({ op: 'call', host: 'local', method: 'session.send', params: { session: chat.id, text: 'hi' } }))
+      .error,
+  ).toBeUndefined()
+  await until(
+    () => c.frames.some((f) => f.type === 'event' && f.event.session === chat.id && f.event.type === 'turn_end'),
+    15_000,
+  )
+  const after = state().slice(1)
+  expect(after.map((f) => f.seq)).toEqual(after.map((_, i) => snap.seq + 1 + i))
+  expect(after.some((f) => f.type === 'hosts')).toBe(false)
+  expect(after.filter((f) => f.type === 'row').length).toBeGreaterThan(3)
+  c.ws.close()
+})
+
 test('tickets from a paired device: comment, move, create, params checked and journaled by key and status; no tracker config or credential change', async () => {
   const { token, device } = await paired('ticket-phone')
   const c = await connect(token)

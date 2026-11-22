@@ -28,7 +28,7 @@ import { lifetime } from '../lifetime.ts'
 import { ALIVE, type AgentKind, type Method, REMOTE_METHODS, VERSION } from '../protocol.ts'
 import { patchTrackers, trackersView, type TrackersPatch } from '../tickets.ts'
 import { node, openDevices, proxies, tailscale, whyNotServed } from './devices.ts'
-import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
+import { applyState, backend, checkLinks, hostsFrame, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
 import { needsNow, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
 import { nodeState, sock, startNode, tailscaledFor } from './tsnode.ts'
@@ -196,11 +196,13 @@ export async function main() {
   const sent = new Map<Sock, Snapshot>() // what that socket's state was built from
   const each = (fn: (ws: Sock) => void) => socks.forEach(fn)
   const send = (ws: Sock, m: FromServe) => void (ws.readyState === 1 && ws.send(JSON.stringify(m)))
-  const all = (m: FromServe) => each((ws) => send(ws, m))
+  const all = (m: FromServe) => {
+    const s = JSON.stringify(m)
+    each((ws) => void (ws.readyState === 1 && ws.send(s)))
+  }
 
-  life.add(
-    client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? { type: 'hosts', hosts: client.hosts() } : u)),
-  )
+  let seq = 0 // the last host-state frame's (wire.ts)
+  life.add(client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? hostsFrame(client, u, ++seq) : u)))
   const loadout = (ws: Sock) => send(ws, loadoutMsg())
   life.add(watchLoadout(() => each(loadout)))
 
@@ -471,7 +473,7 @@ export async function main() {
         seen(device)
         send(ws, { type: 'state', state: 1, dbId: store.dbId })
         fullState(ws)
-        send(ws, { type: 'hosts', hosts: client.hosts() })
+        send(ws, { type: 'hosts', seq, hosts: client.hosts() })
         loadout(ws)
       },
       close(ws) {

@@ -50,7 +50,7 @@ import { patchTrackers, trackersView } from '../tickets.ts'
 // `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
 // plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import { localeOf } from './env.ts' // first: fixes PATH before anything spawns
-import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
+import { applyState, backend, checkLinks, hostsFrame, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
 import { panel } from './panel.ts'
 import { errorFrame, type FromServe, type ToServe } from './wire.ts'
 
@@ -116,12 +116,14 @@ export async function main() {
   }
   let ptyId = 0
   const to = (ws: Sock, m: FromServe) => void (ws.readyState === 1 && ws.send(JSON.stringify(m)))
-  const send = (m: FromServe) => pages.forEach((ws) => to(ws, m))
+  const send = (m: FromServe) => {
+    const s = JSON.stringify(m)
+    pages.forEach((ws) => void (ws.readyState === 1 && ws.send(s)))
+  }
 
   const life = lifetime() // its subscriptions, stopped as it exits
-  life.add(
-    client.on((u) => u.type !== 'ptyExit' && send(u.type === 'hosts' ? { type: 'hosts', hosts: client.hosts() } : u)),
-  ) // ptyExit: ws.ts's own
+  let seq = 0 // the last host-state frame's (wire.ts)
+  life.add(client.on((u) => u.type !== 'ptyExit' && send(u.type === 'hosts' ? hostsFrame(client, u, ++seq) : u))) // ptyExit: ws.ts's own
   // The loadout file is shared with the TUI: its edits reach the UI; the UI's own writes are not echoed.
   // ponytail: last writer wins. Within one poll (250ms) of a UI write, a TUI write can land unseen by the
   // UI until the next change; a revision number on loadout.set if both ever edit at once.
@@ -529,7 +531,7 @@ export async function main() {
     // First, before the hosts: the db's id (another one reloads the app: its unsent ops were for the old one).
     to(ws, { type: 'state', state: 1, dbId: store.dbId })
     fullState(ws)
-    to(ws, { type: 'hosts', hosts: client.hosts() })
+    to(ws, { type: 'hosts', seq, hosts: client.hosts() })
     sendLoadout(ws)
     to(ws, { type: 'dock', ...dockRead() }) // a page back after a drop reads it again
     to(ws, { type: 'archive', ...archive.status() })
