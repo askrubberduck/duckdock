@@ -53,7 +53,7 @@ const HOST_ROWS: readonly Page['k'][] = ['env', 'mcp', 'git']
 const APP_ROWS: readonly Page['k'][] = ['mcp', 'git']
 // Devices only with the "remote" lab on, Factory with the "factory" one. A paired phone keeps the pages of its own: serve
 // --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
-const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications']
+const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications', 'kits', 'vault']
 // A page of a host's (per host, or its models): none while every host is off.
 const shown = (ks: readonly PageK[]) =>
   ks.filter(
@@ -786,11 +786,17 @@ export function Settings({
                 toMcp={hostMcp}
               />
             )}
-            {page.k === 'vault' && <VaultPage client={client} />}
+            {page.k === 'vault' && (
+              <VaultPage
+                client={client}
+                readOnly={isRemote}
+              />
+            )}
             {page.k === 'kits' && (
               <KitsPage
                 client={client}
                 term={isRemote ? undefined : kitTerm}
+                readOnly={isRemote}
                 toHub={() => go({ k: 'hub' })}
               />
             )}

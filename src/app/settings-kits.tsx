@@ -31,10 +31,12 @@ export function KitsPage({
   client,
   toHub,
   term,
+  readOnly: ro = false,
 }: {
   client: Pick<WsClient, 'call' | 'on'>
   toHub: () => void
   term?: (host: string, kit: string, tool: string, argv: string[]) => void
+  readOnly?: boolean // a phone: it reads, it changes nothing (serve --remote refuses the rest)
 }) {
   const [ask, setAsk] = useState<string | null>(null) // the kit whose approval is open
   const [log, setLog] = useState<{ host: string; name: string } | null>(null)
@@ -118,7 +120,7 @@ export function KitsPage({
           role="status"
         >
           <span className="grow">{t('kits.pending', { from: lib.pending, to: src })}</span>
-          {term && <button onClick={() => setFresh(true)}>{t('kits.fresh', { host: src })}</button>}
+          {!ro && <button onClick={() => setFresh(true)}>{t('kits.fresh', { host: src })}</button>}
         </div>
       )}
       <Sec
@@ -127,8 +129,8 @@ export function KitsPage({
         head={
           <>
             <span className="grow" />
-            <button onClick={() => file.current?.click()}>{t('kits.import')}</button>
-            {term && (
+            {!ro && <button onClick={() => file.current?.click()}>{t('kits.import')}</button>}
+            {!ro && (
               <button
                 className="primary"
                 onClick={() => setMaking(true)}
@@ -173,7 +175,11 @@ export function KitsPage({
               role="status"
             >
               <span className="grow">{t('kits.waits', { name: k.name, v: short(k.version) })}</span>
-              {term && <button onClick={() => setAsk(k.name)}>{t('kits.look')}</button>}
+              {!ro ? (
+                <button onClick={() => setAsk(k.name)}>{t('kits.look')}</button>
+              ) : (
+                <span className="dim small">{t('kits.approveElsewhere')}</span>
+              )}
             </div>
           ))}
         {lib && !lib.kits.length && <Empty>{t('kits.none')}</Empty>}
@@ -242,7 +248,10 @@ export function KitsPage({
                           ))}
                       </td>
                       <td>
-                        <div className="row-actions">
+                        <div
+                          className="row-actions"
+                          hidden={ro}
+                        >
                           {!k.missing && (
                             <button
                               className="ghost sm"
@@ -295,25 +304,27 @@ export function KitsPage({
                             <header>
                               <b>{t('kits.col.hosts')}</b>
                               <span className="grow" />
-                              <Seg
-                                name={`kit-hosts-${k.name}`}
-                                value={k.hosts === null ? 'none' : k.hosts === 'all' ? 'all' : 'some'}
-                                onChange={(v) =>
-                                  void assign(
-                                    k.name,
-                                    v === 'all'
-                                      ? 'all'
-                                      : v === 'none'
-                                        ? null
-                                        : state.hosts.filter((h) => kitOn(k.hosts, h.name)).map((h) => h.name),
-                                  )
-                                }
-                                options={[
-                                  { value: 'all', label: t('kits.all') },
-                                  { value: 'some', label: t('kits.some') },
-                                  { value: 'none', label: t('kits.nowhere') },
-                                ]}
-                              />
+                              {!ro && (
+                                <Seg
+                                  name={`kit-hosts-${k.name}`}
+                                  value={k.hosts === null ? 'none' : k.hosts === 'all' ? 'all' : 'some'}
+                                  onChange={(v) =>
+                                    void assign(
+                                      k.name,
+                                      v === 'all'
+                                        ? 'all'
+                                        : v === 'none'
+                                          ? null
+                                          : state.hosts.filter((h) => kitOn(k.hosts, h.name)).map((h) => h.name),
+                                    )
+                                  }
+                                  options={[
+                                    { value: 'all', label: t('kits.all') },
+                                    { value: 'some', label: t('kits.some') },
+                                    { value: 'none', label: t('kits.nowhere') },
+                                  ]}
+                                />
+                              )}
                             </header>
                             <table className="table kit-host-grid">
                               <thead>
@@ -338,7 +349,7 @@ export function KitsPage({
                                           <Switch
                                             aria-label={t('kits.hostOn', { host: h.name })}
                                             checked={kitOn(k.hosts, h.name)}
-                                            disabled={k.hosts === 'all' || k.hosts === null}
+                                            disabled={ro || k.hosts === 'all' || k.hosts === null}
                                             onChange={(e) =>
                                               void assign(
                                                 k.name,
@@ -367,7 +378,7 @@ export function KitsPage({
                                               {t('install.openTerm')}
                                             </button>
                                           )}
-                                          {(l.k === 'failed' || l.k === 'unknown') && (
+                                          {!ro && (l.k === 'failed' || l.k === 'unknown') && (
                                             <button
                                               className="sm"
                                               onClick={() =>
@@ -381,7 +392,7 @@ export function KitsPage({
                                               {t('kits.rerun')}
                                             </button>
                                           )}
-                                          {!!mine && (!!mine.tools.length || !!mine.script) && (
+                                          {!ro && !!mine && (!!mine.tools.length || !!mine.script) && (
                                             <button
                                               className="sm ghost"
                                               onClick={() => setLog({ host: h.name, name: k.name })}
@@ -394,43 +405,44 @@ export function KitsPage({
                                           )}
                                         </td>
                                       </tr>
-                                      {mine?.conflicts.map((c) => (
-                                        <tr
-                                          key={c.path}
-                                          data-conflict={c.path}
-                                        >
-                                          <td />
-                                          <td
-                                            colSpan={2}
-                                            className="mono small"
+                                      {!ro
+                                        && mine?.conflicts.map((c) => (
+                                          <tr
+                                            key={c.path}
+                                            data-conflict={c.path}
                                           >
-                                            {c.path}
-                                          </td>
-                                          <td>
-                                            <span className="dim small">
-                                              {t(`kits.why.${c.reason}`, { kit: c.other ?? '' })}
-                                            </span>{' '}
-                                            <div className="row-actions">
-                                              <button
-                                                className="sm"
-                                                disabled={c.reason === 'link'}
-                                                onClick={() => void resolve(h.name, k.name, c, 'keep')}
-                                              >
-                                                {c.reason === 'kit'
-                                                  ? t('kits.keepOther', { kit: c.other ?? '' })
-                                                  : t('kits.keep')}
-                                              </button>
-                                              <button
-                                                className="sm primary"
-                                                disabled={c.reason === 'link'}
-                                                onClick={() => void resolve(h.name, k.name, c, 'take')}
-                                              >
-                                                {c.kit ? t('kits.take', { kit: k.name }) : t('kits.takeGone')}
-                                              </button>
-                                            </div>
-                                          </td>
-                                        </tr>
-                                      ))}
+                                            <td />
+                                            <td
+                                              colSpan={2}
+                                              className="mono small"
+                                            >
+                                              {c.path}
+                                            </td>
+                                            <td>
+                                              <span className="dim small">
+                                                {t(`kits.why.${c.reason}`, { kit: c.other ?? '' })}
+                                              </span>{' '}
+                                              <div className="row-actions">
+                                                <button
+                                                  className="sm"
+                                                  disabled={c.reason === 'link'}
+                                                  onClick={() => void resolve(h.name, k.name, c, 'keep')}
+                                                >
+                                                  {c.reason === 'kit'
+                                                    ? t('kits.keepOther', { kit: c.other ?? '' })
+                                                    : t('kits.keep')}
+                                                </button>
+                                                <button
+                                                  className="sm primary"
+                                                  disabled={c.reason === 'link'}
+                                                  onClick={() => void resolve(h.name, k.name, c, 'take')}
+                                                >
+                                                  {c.kit ? t('kits.take', { kit: k.name }) : t('kits.takeGone')}
+                                                </button>
+                                              </div>
+                                            </td>
+                                          </tr>
+                                        ))}
                                     </Fragment>
                                   )
                                 })}

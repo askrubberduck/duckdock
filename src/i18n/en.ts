@@ -3158,6 +3158,7 @@ export const en = {
   'kits.newGo': 'Make the kit',
   'kits.export': 'Export',
   'kits.newTaken': 'A kit {name} is there already: pick another name.',
+  'kits.approveElsewhere': 'Approve it in the app on a computer, in the TUI or with duckdock kit approve.',
   'kits.state.none': 'not here',
   'kits.state.off': 'off line',
   'kits.state.hub': 'via its hub',
