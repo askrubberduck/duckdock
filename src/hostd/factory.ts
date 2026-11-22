@@ -563,6 +563,8 @@ export function createFactory(
     ...release,
     ...lessons,
     ...metrics,
+    // The factory tables' own writes so far (factory-store.ts rev): server.ts factorySeen's gate.
+    rev: store.rev,
     stop() {
       cx.down = true
       life.stop()

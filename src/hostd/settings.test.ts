@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { asProjectId } from '../ids.ts'
+import { asProjectId, asSessionId } from '../ids.ts'
 import {
   gateSpec,
   isKind,
@@ -1275,6 +1275,10 @@ test('settings read again only when moved stay fresh: another connection, a file
   expect(foo()).toBe('repo')
   openDb(home).setSettings(`local:${id}`, { env: { FOO: 'other' } }) // another connection: data_version moves
   expect(foo()).toBe('other')
+  db.setSettings(`local:${id}`, { env: { FOO: 'own' } }) // this connection, outside settings.ts: settingsRev moves
+  expect(foo()).toBe('own')
+  db.appendEvent(asSessionId('nope'), { type: 'assistant_text', text: 'x' }) // a chat's write moves nothing it reads
+  expect(foo()).toBe('own')
   s.setLocal({ project: id, patch: { env: { FOO: '${secret:K}' } } })
   s.secretSet({ name: 'K', value: 'v1' })
   expect(foo()).toBe('v1')

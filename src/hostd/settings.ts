@@ -811,17 +811,13 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     }
   }
   // A project's settings, read again only when their inputs moved, each checked at every read: the DB gate (PRAGMA
-  // data_version moves on another connection's commit, total_changes() on this one's: one query), the project file's
-  // descriptor (fileKey: the file chosen and its folders, as readProjectFile chooses it; its read, hash and parse kept
-  // while it holds), its git config's stat (originOf) and the secrets' read (a stat). A read that finds one moved builds
-  // the snapshot again; a first origin is adopted then, as each read of the facts did.
-  const gateQ = db.raw.query<{ v: number; t: number }, []>(
-    'SELECT (SELECT data_version FROM pragma_data_version) AS v, total_changes() AS t',
-  )
-  const gateNow = () => {
-    const g = gateQ.get()!
-    return `${g.v}:${g.t}`
-  }
+  // data_version moves on another connection's commit; db.settingsRev on this one's settings-row writes, so a chat's
+  // events and rows move nothing: one query), the project file's descriptor (fileKey: the file chosen and its folders,
+  // as readProjectFile chooses it; its read, hash and parse kept while it holds), its git config's stat (originOf) and
+  // the secrets' read (a stat). The project's row: its path and git never change, and its removal is a settings write.
+  // A read that finds one moved builds the snapshot again; a first origin is adopted then, as each read of the facts did.
+  const gateQ = db.raw.query<{ data_version: number }, []>('PRAGMA data_version')
+  const gateNow = () => `${gateQ.get()!.data_version}:${db.settingsRev()}`
   const gitKey = (id: ProjectId) => {
     const c = origins.get(id)?.config
     if (!c) return ''
