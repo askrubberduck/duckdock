@@ -35,6 +35,7 @@ import { dockSettings, parse } from '../settings-schema.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { redact } from './redact.ts'
 import { BOARD_RULES } from './sessions-board.ts'
 import { idleLimits } from './sessions-turns.ts'
 import {
@@ -846,9 +847,16 @@ test('secrets.json against its schema: redaction still takes every value in it; 
     path = join(home, 'secrets.json')
   writeFileSync(path, '{"TOK": {"value": "hunter2-tok", "updatedAt": 1}, "BAD": {"value": 42}}', { mode: 0o600 })
   const s = secretStore(home) // no good read before
-  expect(Object.values(s.values())).toEqual(['hunter2-tok'])
-  writeFileSync(path, '{"TOK": {"value": "hunter2-tok"}, "NEW": {"value": "hunter2-new"', { mode: 0o600 })
-  expect(Object.values(s.values()).sort()).toEqual(['hunter2-new', 'hunter2-tok'])
+  const hidden = (x: string) => redact(x, s.values(), s.strays())
+  expect(hidden('a hunter2-tok b')).toBe('a ${secret:SECRETS_JSON} b')
+  // not JSON: every string token, whatever its key, a cut last one, each line of one a raw newline breaks
+  writeFileSync(
+    path,
+    '{"TOK": {"value": "hunter2-tok"}, "X": {"token": "hunter2-token"}, "Y": {"value": "line-one-x\\\nline-two-secret"}, "NEW": {"value": "hunter2-new',
+    { mode: 0o600 },
+  )
+  for (const v of ['hunter2-tok', 'hunter2-token', 'line-two-secret', 'hunter2-new']) expect(hidden(v)).not.toContain(v)
+  expect(hidden('updatedAt value TOK')).toBe('updatedAt value TOK') // keys and short strings hide nothing
   writeFileSync(path, '{"TOK": {"value": "hunter2-tok", "updatedAt": 1}}', { mode: 0o600 })
   expect(s.value('TOK')).toBe('hunter2-tok')
   chmodSync(path, 0o000)
@@ -856,6 +864,11 @@ test('secrets.json against its schema: redaction still takes every value in it; 
   expect(s.values()).toEqual({ TOK: 'hunter2-tok' })
   chmodSync(path, 0o600)
   expect([s.error(), s.value('TOK')]).toEqual([undefined, 'hunter2-tok'])
+  // the last good values and the broken file's strings side by side: no name overwrites another
+  s.set({ name: 'TOK_NOW', value: 'hunter2-other' })
+  expect(s.value('TOK_NOW')).toBe('hunter2-other') // read: the last good values hold it
+  writeFileSync(path, '{"TOK": {"value": "hunter2-rotated"}}', { mode: 0o600 })
+  for (const v of ['hunter2-tok', 'hunter2-other', 'hunter2-rotated']) expect(hidden(v)).not.toContain(v)
 })
 
 test('secrets.json: writes from two processes at once lose none', async () => {

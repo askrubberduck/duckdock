@@ -9,11 +9,14 @@ import type { Question } from '../protocol.ts'
 
 // What redaction matches, by name: each secret whole and, as output often comes line by line, each line of a
 // multi-line one (NAME:1, NAME:2…) without its indentation or CR, by the rule above.
-// sets: several may hold the same name (a chat's value, rotated since, and the store's): every value counts.
+// sets: several may hold the same name (a chat's value, rotated since, and the store's): every value counts. A set of
+// pairs may hold one name many times (a broken secrets.json's strings, settings.ts).
 // ponytail: a 4-character line that is also an ordinary word ("true") is hidden there too; raise the floor if it bites.
-export function secretLines(...sets: Record<string, string>[]): [string, string][] {
+export type SecretSet = Record<string, string> | readonly (readonly [string, string])[]
+const pairsOf = (s: SecretSet): readonly (readonly [string, string])[] => (Array.isArray(s) ? s : Object.entries(s))
+export function secretLines(...sets: SecretSet[]): [string, string][] {
   return sets.flatMap((secrets) =>
-    Object.entries(secrets).flatMap(([n, x]): [string, string][] => [
+    pairsOf(secrets).flatMap(([n, x]): [string, string][] => [
       ...(x.length >= 8 ? [[n, x] as [string, string]] : []),
       ...(x.includes('\n')
         ? x
@@ -106,7 +109,7 @@ const text = (s: string, lines: [string, string][], stored = false) => {
 // Every string in v, however deeply nested, redacted: text entering hostd's storage or leaving it for the first time.
 // Matched on the raw text, nothing exempt: placeholder-shaped text holding a secret is no placeholder of hostd's.
 // Object keys are not, but for an agent's tool or approval input (redactWith).
-export function redact<T>(v: T, ...sets: Record<string, string>[]): T {
+export function redact<T>(v: T, ...sets: SecretSet[]): T {
   return redactWith(v, secretLines(...sets), false)
 }
 
@@ -115,7 +118,7 @@ export function redact<T>(v: T, ...sets: Record<string, string>[]): T {
 // written by redact, so a hit lying wholly inside one is left: matching into it would only mangle it.
 // ponytail: text stored before a value became a secret, shaped as a known secret's placeholder around that value,
 // keeps it; delete this pass (and the exemption) if that case matters more than later-added secrets.
-export function redactStored<T>(v: T, ...sets: Record<string, string>[]): T {
+export function redactStored<T>(v: T, ...sets: SecretSet[]): T {
   return redactWith(v, secretLines(...sets), true)
 }
 

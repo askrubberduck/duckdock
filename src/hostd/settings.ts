@@ -419,34 +419,22 @@ export const mcpMissing = (
   return missing
 }
 
+// Every string a secrets.json that fails its read still holds, for redaction alone, whatever its key and whether or
+// not the JSON parses: each string token but an object key (a cut last one to the end), decoded, else its raw text.
+// Redaction's length rule (redact.ts secretLines) keeps the short ones from hiding ordinary text.
+const strays = (text: string): string[] =>
+  [...text.matchAll(/"((?:[^"\\]|\\.)*)(?:"|$)/gs)].flatMap((m) => {
+    if (/^\s*:/.test(text.slice(m.index + m[0].length))) return [] // a key
+    try {
+      return [JSON.parse(`"${m[1]}"`) as string]
+    } catch {
+      return [m[1]!]
+    }
+  })
+
 // $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt, from}}. Values only ever leave through resolve(). from
 // vault: the vault put it there (hostd/vault.ts); the host's own one it never overwrites unasked, nor deletes. One store
 // a file in a hostd; a write's whole read-modify-write holds secrets.json.lock (serve's push writes the file too).
-// Every string value a secrets.json that fails its schema still holds, for redaction alone. JSON that does not parse:
-// each string after a "value" key (a cut one to the end), by a made-up name.
-const lenient = (text: string): Record<string, string> => {
-  let j: unknown
-  try {
-    j = JSON.parse(text)
-  } catch {
-    const unquote = (s: string) => {
-      try {
-        return JSON.parse(`"${s}"`) as string
-      } catch {
-        return s
-      }
-    }
-    return Object.fromEntries(
-      [...text.matchAll(/"value"\s*:\s*"((?:[^"\\]|\\.)*)/g)].map((m, i) => [`UNREAD_${i}`, unquote(m[1]!)]),
-    )
-  }
-  return isObj(j)
-    ? Object.fromEntries(
-        Object.entries(j).flatMap(([n, x]) => (isObj(x) && typeof x.value === 'string' ? [[n, x.value]] : [])),
-      )
-    : {}
-}
-
 export function secretStore(home: string) {
   const path = join(home, 'secrets.json')
   type Data = z.infer<typeof vaultSecrets>
@@ -503,13 +491,14 @@ export function secretStore(home: string) {
       const d = fn(read())
       if (d) write(d)
     })
-  // good: the last valid read's values, what resolve takes. failed: the file's read error since then, retried on each
-  // call. seen: what redaction takes, never hung on the schema: good, and while the file fails every string value it
-  // still holds.
+  // good: the last valid read's values, what resolve takes. failed: the file's read error since then; stray: every
+  // string it still holds, redacted beside good (the schema decides nothing there). A failed read is tried again once a
+  // second while the file's stat holds, at once when it moves.
   let at = '-',
     good: Record<string, string> = {},
-    seen = good,
-    failed: string | undefined
+    stray: string[] = [],
+    failed: string | undefined,
+    failedAt = 0
   const load = () => {
     let key = ''
     try {
@@ -518,19 +507,18 @@ export function secretStore(home: string) {
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== 'ENOENT') key = 'unreadable'
     }
-    if (key === at) return
+    if (key === at && (!failed || Date.now() - failedAt < 1000)) return
+    at = key
     let text: string | null = null
     try {
       text = textOf()
-      seen = good = Object.fromEntries(Object.entries(strict(text)).map(([n, x]) => [n, x.value]))
+      good = Object.fromEntries(Object.entries(strict(text)).map(([n, x]) => [n, x.value]))
+      stray = []
       failed = undefined
-      at = key
     } catch (e) {
       failed = (e as Error).message
-      at = '-'
-      seen = { ...good }
-      for (const [n, v] of Object.entries(text === null ? {} : lenient(text)))
-        seen[seen[n] === undefined || seen[n] === v ? n : `${n}_NOW`] = v
+      failedAt = Date.now()
+      stray = text === null ? [] : strays(text)
     }
   }
   // The values, or kind settings naming the file while it does not read: nothing resolves from a last good read.
@@ -592,11 +580,15 @@ export function secretStore(home: string) {
     },
     fromVault: () => Object.entries(read()).flatMap(([n, s]) => (s.from === 'vault' ? [n] : [])),
     // Every stored value by name, for redaction: an agent can read secrets.json (or any other chat's env) as well
-    // as its own. Re-read when the file changes; while it does not read (error says why), the last good values and
-    // every string value the file still holds.
+    // as its own. Re-read when the file changes; the last good values while it does not read (error says why).
     values(): Record<string, string> {
       load()
-      return seen
+      return good
+    },
+    // While the file does not read, every string it still holds (strays), redacted beside values() by one name.
+    strays(): [string, string][] {
+      load()
+      return stray.map((v) => ['SECRETS_JSON', v])
     },
     // The file's read error, naming the file; undefined: it reads, or is not there.
     error() {
@@ -868,10 +860,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // The one redactor for what leaves hostd: every stored secret, plus extra (values resolved for a chat, which may
   // since have been rotated or deleted from the store).
   const redactAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redact(v, secrets.values(), { ...vault.values(), ...extra })
+    redact(v, secrets.values(), secrets.strays(), { ...vault.values(), ...extra })
   // Text hostd stored redacted, redacted again on its way out (redact.ts).
   const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redactStored(v, secrets.values(), { ...vault.values(), ...extra })
+    redactStored(v, secrets.values(), secrets.strays(), { ...vault.values(), ...extra })
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
     return effective(l.host, l.gated, l.local, l.app, l.repo)
@@ -905,7 +897,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     redact: redactAll,
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).
-    secretLines: (extra: Record<string, string> = {}) => secretLines(secrets.values(), { ...vault.values(), ...extra }),
+    secretLines: (extra: Record<string, string> = {}) =>
+      secretLines(secrets.values(), secrets.strays(), { ...vault.values(), ...extra }),
 
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {
