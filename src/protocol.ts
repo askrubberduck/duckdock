@@ -1541,6 +1541,61 @@ export interface FactoryItem {
   createdAt: number
   updatedAt: number
 }
+// What the Factory's counts read while it is closed (factory.counts): factory.list's items, decisions, lessons and
+// admission cut to the fields that lane.ts factoryCounts, serve's needsOf and views.ts feed read. A factory.list result
+// is one too.
+export type CountedItem = Pick<
+  FactoryItem,
+  | 'project'
+  | 'key'
+  | 'run'
+  | 'state'
+  | 'notReady'
+  | 'asking'
+  | 'dispute'
+  | 'ask'
+  | 'acceptor'
+  | 'report'
+  | 'watch'
+  | 'session'
+  | 'reviewer'
+  | 'workspace'
+  | 'views'
+>
+export interface FactoryCounted {
+  items: CountedItem[]
+  decisions: FactoryDecision[]
+  lessons: Pick<FactoryLesson, 'id'>[]
+  admission: Record<string, Pick<FactoryAdmission, 'lost'>>
+}
+// A list cut to FactoryCounted: hostd's factory.counts, the mock's.
+export const counted = (r: {
+  items: FactoryItem[]
+  decisions: FactoryDecision[]
+  lessons: Pick<FactoryLesson, 'id'>[]
+  admission: Record<string, FactoryAdmission>
+}): FactoryCounted => ({
+  items: r.items.map((i) => ({
+    project: i.project,
+    key: i.key,
+    run: i.run,
+    state: i.state,
+    ...(i.notReady && { notReady: i.notReady }),
+    asking: i.asking,
+    dispute: i.dispute,
+    ask: i.ask,
+    acceptor: i.acceptor,
+    report: i.report,
+    watch: i.watch,
+    session: i.session,
+    reviewer: i.reviewer,
+    workspace: i.workspace,
+    ...(i.views && { views: i.views }),
+  })),
+  decisions: r.decisions,
+  lessons: r.lessons.map((l) => ({ id: l.id })),
+  admission: Object.fromEntries(Object.entries(r.admission).map(([k, a]) => [k, { lost: a.lost }])),
+})
 // Waits for the human (lane.ts needOf says what): its question to the human, a dispute, the builder's own ask, an
 // accept, a report, a park, a watch. hostd puts it on the builder chat (Session.owes); the Factory counts it.
 export const needsHuman = (
@@ -2599,6 +2654,9 @@ export interface Methods {
       releases: Partial<Record<ProjectId, FactoryReleases>>
     },
   ] // events: the last 200 (FactoryEvent), oldest first; releases: by project with a [factory.release] rule, its candidate and last tags (FactoryReleases); mergeQueue: by project with a [factory.merge] rule and a PR, its pr keys in merge order (mergeQueueOf); halted: by project, its halt; week: by configured project, the spent of the runs let go without the human in the last 7 days (an auto rule, the product, decide: the week cap's); next: the host's next start (FactoryNext), over all its projects; slots: the host's wip places (wip: its cap, null none) and those held by project, over all its projects; providers: the host's out ones; signoff: by project, the release candidate's sha waiting for the human's factory.release_signoff (R5); configured: by project, its settings with the defaults; lessons: those proposed (the human's to approve); paused: projects whose autopass is paused (factory.resume); decisions: of the matters still open, those pending (the human's), under way, or decide's answers (listed); admission: by project with a watch model
+  // factory.list cut to what its counts read (FactoryCounted): no log, events or verdicts. The closed Factory's
+  // watcher and serve's push read it.
+  'factory.counts': [ParamsOf['factory.counts'], FactoryCounted]
   'factory.halt': [ParamsOf['factory.halt'], {}]
   // The review rounds on the PR of the item's current run (FactoryReview), from GitHub (cached a minute); none: no PR.
   'factory.reviews': [ParamsOf['factory.reviews'], FactoryReview[]]
@@ -3030,6 +3088,7 @@ export const REMOTE_METHODS: readonly Method[] = [
   'pr.list',
   'pr.view',
   'factory.list',
+  'factory.counts',
   'factory.ready',
   'factory.metrics',
   'factory.route',

@@ -150,6 +150,7 @@ export type Ctx = Deps & {
   again(r: ItemRow): void
   midChats(r: ItemRow): Session[]
   view(r: ItemRow): FactoryItem
+  lightView(r: ItemRow): FactoryItem // view without the verdict and a document's result (factory.counts)
   bySession(id: string): ItemRow | null
   byChat(id: string): ItemRow | null
   builderOf(r: Pick<ItemRow, 'project' | 'kind'>, c: FactoryConfig): AgentConfig & { why?: string }

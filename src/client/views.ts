@@ -1,16 +1,16 @@
 import { asProjectId } from '../ids.ts'
 // Views (protocol.ts ViewSettings) as clients follow them, for their toasts: an item's build that ended since the
 // last list this client saw it in (building, then ready or failed), and the state of the builds this client started in
-// a workspace (hostd tells no client of those). Every factory.list a client reads goes through feed; onEnd hears the
-// ends (the views lab on).
-import type { FactoryItem, ProjectId, ViewState } from '../protocol.ts'
+// a workspace (hostd tells no client of those). Every factory.list or factory.counts a client reads goes through feed;
+// onEnd hears the ends (the views lab on).
+import type { CountedItem, ProjectId, ViewState } from '../protocol.ts'
 
 const seen = new Map<string, ViewState['state']>() // by host/project/key/name
-let onEnd: ((host: string, item: FactoryItem, v: ViewState) => void) | null = null
+let onEnd: ((host: string, item: CountedItem, v: ViewState) => void) | null = null
 export const onViewEnd = (f: typeof onEnd) => void (onEnd = f)
 // project: the list's (factory.list's own), else all of the host's: what it no longer has (an item gone, a view gone
 // from it) is forgotten, so nothing waits on it.
-export function feed(host: string, items: FactoryItem[], project?: ProjectId) {
+export function feed(host: string, items: CountedItem[], project?: ProjectId) {
   const here = new Set<string>()
   for (const i of items)
     for (const v of i.views ?? []) {

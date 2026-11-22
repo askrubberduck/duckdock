@@ -653,13 +653,13 @@ test('a refusal reaches the app in its language (ws.ts), any other error as sent
   }
 })
 
-test('one host that never answers factory.list does not stop pushes of the others', async () => {
+test('one host that never answers factory.counts does not stop pushes of the others', async () => {
   const host = (name: string) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }) as HostState
   const list = { items: [item({ state: 'proposed' })], decisions: [], lessons: [], admission: {} }
   const client = {
     hosts: () => [host('hung'), host('mac')],
     call: (h: string) =>
-      h === 'hung' ? new Promise<never>(() => {}) : Promise.resolve(list as unknown as Result<'factory.list'>),
+      h === 'hung' ? new Promise<never>(() => {}) : Promise.resolve(list as unknown as Result<'factory.counts'>),
   }
   const at = Date.now()
   expect([...(await needsNow(client as never, 200))]).toEqual([['mac', 1]])

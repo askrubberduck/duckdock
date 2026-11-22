@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import {
   canMove,
+  counted,
   type FactoryItem,
   type Project,
   queueOf,
@@ -200,6 +201,8 @@ test('an item waiting for the human holds its wip place', async () => {
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-17' })
   await aTick() // a tick past it
   expect((await list()).items.map((x) => x.state)).toEqual(['waiting-human', 'queued'])
+  // factory.counts: the whole list cut to what its counts read, field for field (protocol.ts counted)
+  expect(await c.call('factory.counts', {})).toEqual(counted(await c.call<Result<'factory.list'>>('factory.list', {})))
   await c.call('factory.resolve', { project: p.id, key: 'ENG-16', to: 'dropped' })
   await reach('ENG-17', 'waiting-human') // its place freed: it ran
 })

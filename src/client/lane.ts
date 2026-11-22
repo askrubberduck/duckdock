@@ -34,6 +34,7 @@ import {
   queueOf,
   RUNNING,
   STARTED,
+  type FactoryCounted,
   type Result,
   type TodoItem,
   whyText,
@@ -108,11 +109,13 @@ export const titleOf = (i: FactoryItem) => {
 // Waits at the gate for the human's go: proposed, ready (not its author's to fix), and no product or watch deciding it.
 // Decide's answers alone, sure or not, leave the go to the human; a product decision pending the human counts as
 // itself (factoryCounts' pending decisions).
-export const awaitsGo = (i: FactoryItem, ds: readonly FactoryDecision[]) =>
-  i.state === 'proposed' && !i.notReady && !decidingOf(stagesOf(ds, i))
+export const awaitsGo = (
+  i: Pick<FactoryItem, 'state' | 'notReady' | 'project' | 'key' | 'run'>,
+  ds: readonly FactoryDecision[],
+) => i.state === 'proposed' && !i.notReady && !decidingOf(stagesOf(ds, i))
 // A host's Factory counts: Needs you (lost admissions, proposed lessons, pending decisions, items waiting, the gate's
 // go included) and the Gate; the sidebar's, the Factory screen open or closed.
-export const factoryCounts = (r: Result<'factory.list'>) => ({
+export const factoryCounts = (r: FactoryCounted) => ({
   needs:
     Object.values(r.admission ?? {}).filter((a) => a.lost).length
     + (r.lessons ?? []).length
