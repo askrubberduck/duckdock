@@ -24,6 +24,7 @@ import { dirname, join, relative, sep } from 'node:path'
 
 import { vaultJson } from '../kit-schema.ts'
 import {
+  HostError,
   type Params,
   type Result,
   TRACKER_SECRETS,
@@ -87,8 +88,12 @@ export function createVault(o: {
   }
   const write = (es: Entry[]) => atomic(index, Buffer.from(JSON.stringify({ entries: es }, null, 2) + '\n'))
   const fileOf = (id: string) => join(dir, 'files', id)
-  const valueOf = (e: Entry): string =>
-    e.kind === 'secret' ? (values.values()[e.name] ?? '') : readFileSync(fileOf(e.id)).toString('base64')
+  const valueOf = (e: Entry): string => {
+    if (e.kind === 'file') return readFileSync(fileOf(e.id)).toString('base64')
+    const v = values.value(e.name)
+    if (v === undefined) throw new HostError('absent', `${e.name} has no value in the vault; set it again`)
+    return v
+  }
   const view = (e: Entry): VaultEntry => {
     if (e.kind === 'secret') return { ...e, sha256: sha(values.values()[e.name] ?? '') }
     const b = readFileSync(fileOf(e.id))

@@ -84,7 +84,7 @@ import { createScripts } from './scripts.ts'
 import { BOARD_TOOLS } from './sessions-board.ts'
 import { listDirs } from './sessions-workspaces.ts'
 import { createSessions } from './sessions.ts'
-import { type Broadcast, createSettings, secretStore, usesSecret } from './settings.ts'
+import { type Broadcast, createSettings, usesSecret } from './settings.ts'
 import { hostSystem } from './system.ts'
 import { createTrackers } from './trackers.ts'
 import { toolUpdates, viaOf } from './updates.ts'
@@ -586,7 +586,7 @@ export async function startServer(
   const vault = createVault({
     home,
     raw: db.raw,
-    host: secretStore(home),
+    host: settings.secrets,
     changed: () => (broadcast('kits', { library: true }), hub.kitsChanged(true)),
     notPending: () => library.notPending(),
   })
@@ -1261,7 +1261,13 @@ export async function startServer(
         !!p?.refresh,
       )
       // opencode's auth list ran with the agent's resolved secrets: its output may echo one
-      return { ...st, agents: { ...st.agents, opencode: settings.redact(st.agents.opencode) } }
+      const agents = { ...st.agents, opencode: settings.redact(st.agents.opencode) }
+      // secrets.json does not read: no agent starts (spawn's kind settings), each says why
+      const bad = settings.secrets.error()
+      if (bad)
+        for (const a of AGENTS)
+          agents[a] = { ...agents[a], warning: [agents[a].warning, bad].filter(Boolean).join('; ') }
+      return { ...st, agents }
     },
     'tool.updates': updates,
     'host.system': hostSystem,

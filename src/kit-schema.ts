@@ -116,9 +116,14 @@ export const vaultJson = z.strictObject(
   },
   TABLE,
 )
+// A host's secrets.json is of its form too (hostd/settings.ts secretStore), from its vault's mark.
 export const vaultSecrets = z.record(
   rule<string>('a secret name', (k) => isStr(k) && SECRET.test(k)),
-  z.object({ value: rule<string>('a string', isStr), updatedAt: rule<number>('a time', (v) => typeof v === 'number') }),
+  z.object({
+    value: rule<string>('a string', isStr),
+    updatedAt: rule<number>('a time', (v) => typeof v === 'number'),
+    from: z.literal('vault').optional(),
+  }),
   TABLE,
 )
 // kits.json, a kit, its ready version, and the vault's files (hostd/vault.ts): secrets.json, vault.json, files/<id>.

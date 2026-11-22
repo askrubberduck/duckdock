@@ -814,6 +814,74 @@ test('hostd home is 0700 and the DB 0600; corrupt secrets.json is not quoted', a
   expect(() => s.list()).toThrow(/^(?![\s\S]*hunter2)[\s\S]*secrets\.json is not valid JSON/)
 })
 
+test('secrets.json that does not read fails closed: kind settings, redaction keeps the last good values', async () => {
+  const home = await temp()
+  const s = secretStore(home),
+    path = join(home, 'secrets.json')
+  s.set({ name: 'TOK', value: 'hunter2-good' })
+  expect(s.values()).toEqual({ TOK: 'hunter2-good' })
+  for (const bad of ['{"TOK": {"value": "hunter2-cut', '{"TOK": {"value": 7, "updatedAt": 1}}']) {
+    writeFileSync(path, bad, { mode: 0o600 })
+    expect(s.values()).toEqual({ TOK: 'hunter2-good' }) // what running agents got stays redacted
+    expect(s.error()).toContain(path)
+    expect(s.error()).not.toContain('hunter2')
+    for (const read of [() => s.resolve({ A: 'x' }), () => s.value('TOK')]) {
+      const e = (() => {
+        try {
+          read()
+        } catch (e) {
+          return e
+        }
+      })()
+      expect(isKind(e, 'settings')).toBe(true)
+    }
+    expect(() => s.set({ name: 'B', value: 'b' })).toThrow(path) // never written over
+  }
+  rmSync(path)
+  expect([s.error(), s.values()]).toEqual([undefined, {}])
+})
+
+test('secrets.json: writes from two processes at once lose none', async () => {
+  const home = await temp()
+  const store = JSON.stringify(join(import.meta.dir, 'settings.ts'))
+  const one = (p: string) =>
+    Bun.spawn(
+      [
+        process.execPath,
+        '-e',
+        `const { secretStore } = await import(${store}); const s = secretStore(${JSON.stringify(home)}); for (let i = 0; i < 30; i++) s.set({ name: '${p}' + i, value: 'v' })`,
+      ],
+      { stderr: 'inherit' },
+    ).exited
+  expect(await Promise.all([one('A'), one('B')])).toEqual([0, 0])
+  expect(secretStore(home).list().length).toBe(60)
+})
+
+test('a broken secrets.json: no agent starts, with kind settings; settings.get says why; a fix starts it', async () => {
+  const src = await repo()
+  const h = await hostd()
+  const project = await h.call<Project>('project.add', { path: src })
+  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+  const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+  const path = join(h.home, 'secrets.json')
+  writeFileSync(path, '{', { mode: 0o600 })
+  const e = await h.call('session.send', { session: s.id, text: 'x' }).catch((e: Error) => e)
+  expect(isKind(e, 'settings')).toBe(true)
+  expect(h.starts).toEqual([])
+  expect((await h.call<SettingsView>('settings.get', { project: project.id })).warning).toContain(path)
+  rmSync(path)
+  await h.call('session.send', { session: s.id, text: 'x' })
+  expect(h.starts.length).toBe(1)
+})
+
+test('vault.get of a secret indexed without its value: kind absent, never an empty value', async () => {
+  const h = await hostd()
+  const e = await h.call<{ id: string }>('vault.set', { kind: 'secret', name: 'V', value: 'v4lue', hosts: 'all' })
+  expect(await h.call('vault.get', { id: e.id })).toEqual({ value: 'v4lue' })
+  writeFileSync(join(h.home, 'vault', 'secrets.json'), '{}', { mode: 0o600 })
+  expect(isKind(await h.call('vault.get', { id: e.id }).catch((x: Error) => x), 'absent')).toBe(true)
+})
+
 test('copyIgnored caps at 1000 files and 100 MB, counting the rest as skipped', async () => {
   const src = await repo({ '.gitignore': 'gen/\nbig.bin\n' })
   mkdirSync(join(src, 'gen'))
