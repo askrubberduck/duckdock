@@ -95,14 +95,23 @@ export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' 
 
   return (
     <>
-      <p className="dim">{t('vault.intro')}</p>
-      <section className="card row">
-        <header>
-          <b>{src === 'local' ? t('kits.sourceLocal') : t('kits.sourceHub', { host: src || '…' })}</b>
-          <span className="dim">{t('vault.sourceHint')}</span>
-        </header>
-      </section>
-      <div className="banner warn">{t('vault.plain', { host: src || '…' })}</div>
+      <Sec
+        id="vault-about"
+        title={
+          <>
+            {t('settings.page.vault')} <span className="badge">{t('settings.experimental')}</span>
+          </>
+        }
+      >
+        <p className="dim">{t('vault.intro')}</p>
+        <section className="card row">
+          <header>
+            <b>{src === 'local' ? t('kits.sourceLocal') : t('kits.sourceHub', { host: src || '…' })}</b>
+            <span className="dim">{t('vault.sourceHint')}</span>
+          </header>
+        </section>
+        <div className="banner warn">{t('vault.plain', { host: src || '…' })}</div>
+      </Sec>
       <Err e={err} />
       <Sec
         id="vault"
