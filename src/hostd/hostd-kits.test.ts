@@ -489,3 +489,31 @@ test("a capture carries the host's MCP server whose env names secrets only; the 
   expect(kept.length).toBe(1)
   expect(readFileSync(join(user, '.duckdock/replaced', kept[0]!), 'utf8')).toBe('mine')
 })
+
+test('kit.edit makes a version from the one shown; a stale base, a key or a mixed name refuses it', async () => {
+  const { c } = await rig()
+  await c.call('kit.put', { token: await put(c, encodeKit(kit({ ...SKILL, 'agents/r.md': 'r' }))) })
+  await c.call('kit.put', {
+    token: await put(c, encodeKit(kit({ 'skills/y/SKILL.md': '---\nname: y\n---\n' }, 'name = "b"\n'))),
+  })
+  const shown = await c.call<any>('kit.show', { name: 'vk-base' })
+  expect(shown.files.map((f: { path: string }) => f.path)).toEqual(['agents/r.md', 'kit.toml', 'skills/x/SKILL.md'])
+  const f = await c.call<{ data: string }>('kit.file', { name: 'vk-base', path: 'agents/r.md' })
+  expect(Buffer.from(f.data, 'base64').toString()).toBe('r')
+  const k = await c.call<any>('kit.edit', {
+    name: 'vk-base',
+    base: shown.version,
+    title: 'База',
+    drop: ['agents/r.md'],
+    take: [{ kit: 'b', paths: ['skills/y'] }],
+  })
+  expect(k).toMatchObject({ name: 'vk-base', title: 'База', parts: { skills: 2, agents: 0 } })
+  expect(k.ready.version).toBe(k.version) // runs nothing: ready at once
+  await expect(c.call('kit.edit', { name: 'vk-base', base: shown.version, title: 'x' })).rejects.toThrow(
+    'changed since',
+  )
+  const key = Buffer.from('AKIA' + 'ABCDEFGHIJKLMNOP').toString('base64')
+  await expect(
+    c.call('kit.edit', { name: 'vk-base', base: k.version, put: [{ path: 'agents/k.md', data: key }] }),
+  ).rejects.toThrow('looks like a key')
+})

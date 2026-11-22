@@ -42,6 +42,7 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
       importFile: async () => [],
       exportFile: async () => '',
       capture: async () => {},
+      editShell: async () => false,
       note: () => {},
       review: async () => ({
         name: 'vk-base',

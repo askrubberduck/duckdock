@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
 import { kitManifest, type KitManifest } from './kit-schema.ts'
-import type { KitExec } from './protocol.ts'
+import type { KitExec, KitShow, Params } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 export const KIT_LIMITS = { entries: 2000, bytes: 50 << 20, instructions: 64 << 10 }
@@ -156,12 +156,7 @@ const canonical = (v: unknown): string =>
           .join(',')}}`
       : JSON.stringify(v)
 
-// files as a kit: kit.toml parsed, each skill with its SKILL.md.
-export function kitOf(files: KitFiles): Kit {
-  for (const p of files.keys()) {
-    const err = kitPathError(p) // every builder of a kit, not only a tar's reader
-    if (err) throw new Error(err)
-  }
+function manifestOf(files: KitFiles): KitManifest {
   const toml = files.get('kit.toml')
   if (!toml) throw new Error('a kit needs kit.toml')
   let raw: unknown
@@ -170,7 +165,16 @@ export function kitOf(files: KitFiles): Kit {
   } catch (e) {
     throw new Error(`kit.toml: ${(e as Error).message}`)
   }
-  const manifest = parse(kitManifest, raw, 'kit.toml')
+  return parse(kitManifest, raw, 'kit.toml')
+}
+
+// files as a kit: kit.toml parsed, each skill with its SKILL.md.
+export function kitOf(files: KitFiles): Kit {
+  for (const p of files.keys()) {
+    const err = kitPathError(p) // every builder of a kit, not only a tar's reader
+    if (err) throw new Error(err)
+  }
+  const manifest = manifestOf(files)
   if ((files.get('instructions.md')?.data.length ?? 0) > KIT_LIMITS.instructions)
     throw new Error(`instructions.md is over ${KIT_LIMITS.instructions >> 10} KB: every chat carries it`)
   const lower = new Set([...files.keys()].map((p) => p.toLowerCase()))
@@ -268,3 +272,115 @@ export function renamed(files: KitFiles, name: string): KitFiles {
   const next = top.replace(/^(\s*name\s*=\s*).*$/m, `$1${JSON.stringify(name)}`) + (head < 0 ? '' : toml.slice(head))
   return new Map([...files, ['kit.toml', { data: new TextEncoder().encode(next), x: false }]])
 }
+
+// kit.toml of a manifest (kit.capture, kit.edit). A string as JSON writes it: a TOML basic string.
+const tomlKey = (k: string) => (/^[A-Za-z0-9_-]+$/.test(k) ? k : JSON.stringify(k))
+const tomlVal = (v: unknown): string =>
+  Array.isArray(v)
+    ? `[${v.map(tomlVal).join(', ')}]`
+    : v && typeof v === 'object'
+      ? `{ ${Object.entries(v)
+          .filter(([, x]) => x !== undefined)
+          .map(([k, x]) => `${tomlKey(k)} = ${tomlVal(x)}`)
+          .join(', ')} }`
+      : JSON.stringify(v).replaceAll('\x7f', '\\u007f') // TOML refuses a raw DEL; JSON leaves it
+export function manifestToml({ tools, mcp, ...top }: KitManifest): string {
+  const lines = (o: object) =>
+    Object.entries(o).flatMap(([k, v]) => (v === undefined ? [] : [`${tomlKey(k)} = ${tomlVal(v)}`]))
+  return `${[
+    ...lines(top),
+    ...(tools ? ['', '[tools]', ...lines(tools)] : []),
+    ...Object.entries(mcp ?? {}).flatMap(([n, d]) => ['', `[mcp.${tomlKey(n)}]`, ...lines(d)]),
+  ].join('\n')}\n`
+}
+
+const secretsOf = (d: NonNullable<KitManifest['mcp']>[string]) =>
+  Object.values(d.env ?? {}).map((v) => v.slice('${secret:'.length, -1))
+// A kit path's part: a skill is its dir, the rest their files.
+const partOf = (f: string) => (f.startsWith('skills/') ? f.split('/').slice(0, 2).join('/') : f)
+// A kit edited (kit.edit), in this order: parts dropped; parts taken from a library kit (lib) or from a captured kit
+// (merged, whole), each one replacing the kit's part of that name whole; files put (the human's text wins); kit.toml's
+// fields set. An MCP server comes and goes with the secrets it names that nothing else in the kit names. kit.toml is
+// written again only when its fields change: a hand-written one keeps its comments otherwise.
+export function editKit(k: Kit, p: Params<'kit.edit'>, lib: (name: string) => Kit | null, merged?: Kit): Kit {
+  const files: KitFiles = new Map(k.files)
+  const under = (path: string, f: string) => f === path || f.startsWith(`${path}/`)
+  const cut = (path: string) => {
+    for (const f of [...files.keys()]) if (under(path, f)) files.delete(f)
+  }
+  for (const d of p.drop ?? []) {
+    if (d === 'kit.toml') throw new Error('kit.toml stays: change its fields instead')
+    cut(d)
+  }
+  const takeFrom = (src: Kit, paths: string[], what: string) => {
+    for (const path of paths) {
+      const got = [...src.files].filter(([f]) => f !== 'kit.toml' && under(path, f))
+      if (!got.length) throw new Error(`${what} has no ${path}`)
+      cut(path)
+      for (const [f, d] of got) files.set(f, d)
+    }
+  }
+  const takes = (p.take ?? []).map((t) => {
+    const src = lib(t.kit)
+    if (!src) throw new Error(`no kit ${t.kit} in the library`)
+    takeFrom(src, t.paths, t.kit)
+    return [src.manifest, t.mcp ?? []] as const
+  })
+  if (merged) {
+    takeFrom(merged, [...new Set([...merged.files.keys()].filter((f) => f !== 'kit.toml').map(partOf))], 'the capture')
+    takes.push([merged.manifest, Object.keys(merged.manifest.mcp ?? {})])
+  }
+  for (const f of p.put ?? []) files.set(f.path, { data: Buffer.from(f.data, 'base64'), x: f.x ?? false })
+  const m = files.get('kit.toml') === k.files.get('kit.toml') ? structuredClone(k.manifest) : manifestOf(files)
+  let touched = false
+  // a server's secrets out, but those another server or a file of the kit names
+  const unname = (d: NonNullable<KitManifest['mcp']>[string]) => {
+    const text = [...files].filter(([f]) => f !== 'kit.toml').map(([, x]) => new TextDecoder().decode(x.data))
+    const still = new Set(Object.values(m.mcp ?? {}).flatMap(secretsOf))
+    m.secrets = m.secrets?.filter((s) => !secretsOf(d).includes(s) || still.has(s) || text.some((x) => x.includes(s)))
+  }
+  for (const [from, names] of takes)
+    for (const n of names) {
+      const d = from.mcp?.[n]
+      if (!d) throw new Error(`no MCP server ${n} there`)
+      const was = m.mcp?.[n]
+      m.mcp = { ...m.mcp, [n]: d }
+      if (was) unname(was)
+      m.secrets = [...new Set([...(m.secrets ?? []), ...secretsOf(d)])]
+      touched = true
+    }
+  for (const n of p.dropMcp ?? []) {
+    const d = m.mcp?.[n]
+    if (!d) throw new Error(`the kit has no MCP server ${n}`)
+    delete m.mcp![n]
+    unname(d)
+    touched = true
+  }
+  if (m.mcp && !Object.keys(m.mcp).length) delete m.mcp
+  if (m.secrets && !m.secrets.length) delete m.secrets
+  for (const f of ['title', 'description'] as const) {
+    const v = p[f]
+    if (v === undefined) continue
+    if (v) m[f] = v
+    else delete m[f]
+    touched = true
+  }
+  if (p.agents) ((m.agents = p.agents), (touched = true))
+  if (m.name !== k.manifest.name) throw new Error(`a kit keeps its name (${k.manifest.name}): its file is named so`)
+  if (touched) files.set('kit.toml', { data: new TextEncoder().encode(manifestToml(m)), x: false })
+  let bytes = 0
+  for (const f of files.values()) bytes += f.data.length
+  if (bytes > KIT_LIMITS.bytes || files.size > KIT_LIMITS.entries)
+    throw new Error(`a kit holds at most ${KIT_LIMITS.bytes >> 20} MB in ${KIT_LIMITS.entries} files`)
+  return kitOf(files)
+}
+
+// What the editor shows of a kit (kit.show): hostd's and the mock's.
+export const showKit = (k: Kit): KitShow => ({
+  version: k.version,
+  files: [...k.files]
+    .map(([path, f]) => ({ path, size: f.data.length }))
+    .toSorted((a, b) => (a.path < b.path ? -1 : 1)),
+  mcp: Object.keys(k.manifest.mcp ?? {}),
+  tools: Object.values(k.manifest.tools ?? {}).flatMap((l) => (l ?? []).map((t) => t.name)),
+})

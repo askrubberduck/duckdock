@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { kitSlug } from './client/kit-look.ts'
 import { KIT_NAME } from './kit-schema.ts'
-import { encodeKit, filesOf, kitOf, readKit, packTar, renamed, scanKit, unpackTar } from './kit.ts'
+import { editKit, encodeKit, filesOf, kitOf, readKit, packTar, renamed, scanKit, unpackTar } from './kit.ts'
 
 const dir = () => {
   const d = mkdtempSync(join(tmpdir(), 'kit-'))
@@ -100,4 +100,74 @@ test("a kit's file name comes from any name the human gives it", () => {
   ])
     expect(kitSlug(title)).toBe(file)
   expect(KIT_NAME.test(kitSlug('x'.repeat(60) + ' y'))).toBe(true)
+})
+
+test('an edit drops, takes, puts and sets fields; an MCP server goes with its secrets; a hand kit.toml stays', () => {
+  const t = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
+  const base = kitOf(
+    new Map([
+      [
+        'kit.toml',
+        t('# mine\nname = "a"\n\n[mcp.lin]\ncommand = "lin"\nrepos = ["*"]\nenv = { K = "${secret:LIN}" }\n'),
+      ],
+      ['skills/x/SKILL.md', t('---\nname: x\n---\n')],
+      ['agents/r.md', t('r')],
+    ]),
+  )
+  const other = kitOf(
+    new Map([
+      ['kit.toml', t('name = "b"\n')],
+      ['skills/y/SKILL.md', t('---\nname: y\n---\n')],
+      ['skills/y/more.md', t('more')],
+    ]),
+  )
+  const lib = (n: string) => (n === 'b' ? other : null)
+  const files = editKit(base, { name: 'a', base: base.version, drop: ['agents/r.md'] }, lib).files
+  expect([...files.keys()].toSorted()).toEqual(['kit.toml', 'skills/x/SKILL.md'])
+  expect(new TextDecoder().decode(files.get('kit.toml')!.data)).toStartWith('# mine') // no field changed
+  const k = editKit(
+    base,
+    {
+      name: 'a',
+      base: base.version,
+      title: 'Кит А',
+      take: [{ kit: 'b', paths: ['skills/y'] }],
+      put: [{ path: 'commands/go.md', data: Buffer.from('go').toString('base64') }],
+      dropMcp: ['lin'],
+    },
+    lib,
+  )
+  expect(k.manifest).toEqual({ name: 'a', title: 'Кит А' })
+  expect(k.exec).toBe('') // its MCP server gone: nothing to approve
+  expect([...k.files.keys()].toSorted()).toEqual([
+    'agents/r.md',
+    'commands/go.md',
+    'kit.toml',
+    'skills/x/SKILL.md',
+    'skills/y/SKILL.md',
+    'skills/y/more.md',
+  ])
+  expect(() =>
+    editKit(base, { name: 'a', base: base.version, take: [{ kit: 'b', paths: ['skills/z'] }] }, lib),
+  ).toThrow('b has no skills/z')
+  expect(() =>
+    editKit(base, { name: 'a', base: base.version, put: [{ path: 'skills/z/a.md', data: '' }] }, lib),
+  ).toThrow('no SKILL.md')
+  // a taken part replaces the kit's part of that name whole
+  const two = kitOf(new Map([...base.files, ['skills/x/old.md', t('old')]]))
+  const x = kitOf(
+    new Map([
+      ['kit.toml', t('name = "b"\n')],
+      ['skills/x/SKILL.md', t('---\nname: x\n---\nnew\n')],
+    ]),
+  )
+  const swapped = editKit(two, { name: 'a', base: two.version, take: [{ kit: 'b', paths: ['skills/x'] }] }, () => x)
+  expect([...swapped.files.keys()].filter((f) => f.startsWith('skills/'))).toEqual(['skills/x/SKILL.md'])
+  // a captured kit's MCP server comes with its secret
+  const cap = kitOf(
+    new Map([['kit.toml', t('name = "c"\n[mcp.gh]\ncommand = "gh"\nrepos = ["*"]\nenv = { T = "${secret:GH}" }\n')]]),
+  )
+  const m = editKit(base, { name: 'a', base: base.version }, lib, cap).manifest
+  expect(Object.keys(m.mcp!)).toEqual(['lin', 'gh'])
+  expect(m.secrets).toEqual(['GH'])
 })

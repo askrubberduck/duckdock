@@ -1,7 +1,7 @@
 // Kits as hostd's (kit-library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
 // host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
 import { KIT_AGENTS } from '../../agents.ts'
-import { encodeKit, execView, type Kit, kitOf, readKit, renamed, scanKit } from '../../kit.ts'
+import { editKit, encodeKit, execView, type Kit, kitOf, readKit, renamed, scanKit, showKit } from '../../kit.ts'
 import {
   agentOn,
   HostError,
@@ -150,6 +150,34 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       promote(l, name)
       changed(host, true)
       return { ...view(l, name), ...(found.length && { warnings: found }) }
+    },
+    'kit.show': (host, p) => {
+      const b = libOf(host).bytes.get(p.name)
+      if (!b) throw new Error(`no kit ${p.name}`)
+      return showKit(readKit(b))
+    },
+    'kit.file': (host, p) => {
+      const b = libOf(host).bytes.get(p.name)
+      const f = b && readKit(b).files.get(p.path)
+      if (!f) throw new Error(`no ${p.path} in kit ${p.name}`)
+      return { data: Buffer.from(f.data).toString('base64') }
+    },
+    // as hostd's: from the version shown (base), a key refuses it
+    'kit.edit': (host, p) => {
+      notPending(host)
+      const l = libOf(host),
+        b = l.bytes.get(p.name)
+      if (!b) throw new Error(`no kit ${p.name}`)
+      const k = readKit(b)
+      if (k.version !== p.base) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
+      const lib = (n: string) => (l.bytes.has(n) ? readKit(l.bytes.get(n)!) : null)
+      const kit = editKit(k, p, lib, p.merge ? readKit(take(host, p.merge)) : undefined)
+      const found = scanKit(kit.files)
+      if (found.length) throw new Error(`what looks like a key is in the kit: ${found.join(', ')}`)
+      l.bytes.set(p.name, Buffer.from(encodeKit(kit.files)))
+      promote(l, p.name)
+      changed(host, true)
+      return view(l, p.name)
     },
     'kit.capturable': () => ({
       dir: '/home/me/.claude',

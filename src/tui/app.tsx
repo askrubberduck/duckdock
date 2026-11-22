@@ -782,6 +782,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                             importFile: kits.importFile,
                                                             exportFile: kits.exportFile,
                                                             capture: kits.capture,
+                                                            editShell: kits.editShell,
                                                             note: (text) => notify(text),
                                                             review: kits.review,
                                                             approve: kits.approve,

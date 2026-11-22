@@ -9235,3 +9235,32 @@ details.more[open] summary::after {
   flex-wrap: wrap;
   gap: var(--sp-3);
 }
+.kit-tree.sub {
+  padding-left: calc(var(--sp-4) + var(--sp-1));
+  margin-top: var(--sp-0-5);
+}
+/* the kit editor (kit-edit.tsx): a row a part, struck out while it goes */
+.modal.wide {
+  width: min(720px, 92vw);
+  max-height: 84vh;
+}
+.kit-part {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 28px;
+}
+.kit-part.gone .name {
+  text-decoration: line-through;
+  color: var(--fg-muted);
+}
+.kit-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+}
+.kit-text {
+  width: 100%;
+  min-height: 40vh;
+  resize: vertical;
+}

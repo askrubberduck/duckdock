@@ -2841,6 +2841,9 @@ export interface Methods {
     { dir: string; skills: string[]; agents: string[]; commands: string[]; mcp: string[] },
   ]
   'kit.capture': [ParamsOf['kit.capture'], BlobInfo]
+  'kit.show': [ParamsOf['kit.show'], KitShow]
+  'kit.file': [ParamsOf['kit.file'], { data: string }]
+  'kit.edit': [ParamsOf['kit.edit'], LibraryKit]
   'kit.assign': [ParamsOf['kit.assign'], {}]
   'kit.remove': [ParamsOf['kit.remove'], {}]
   // A hub's move (client/hub.ts moveHub): pending marks this library as waiting for from's (null: none, the human's
@@ -2917,6 +2920,14 @@ export type KitReview = {
   from: KitExec | null
   to: KitExec
   files: { added: string[]; removed: string[]; changed: string[] }
+}
+// A library kit's files (its kit.toml among them) and its MCP servers, for its editor. tools, install: what it runs,
+// shown, changed in a shell only (duckdock kit open).
+export type KitShow = {
+  version: string
+  files: { path: string; size: number }[]
+  mcp: string[]
+  tools: string[]
 }
 // A kit's tool on a host. password: its install needs an admin's password (argv: its run in a terminal there);
 // conflict: a file not the kit's has its place (~/.local/bin).

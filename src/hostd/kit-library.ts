@@ -20,8 +20,16 @@ import { dirname, join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
 import { KIT_NAME, kitsJson, librarySnapshot, vaultJson, vaultSecrets } from '../kit-schema.ts'
-import { encodeKit, execView, type Kit, kitOf, readKit, renamed, scanKit, sha256 } from '../kit.ts'
-import { type BlobInfo, HostError, type KitHosts, type KitReview, type LibraryKit, type Params } from '../protocol.ts'
+import { editKit, encodeKit, showKit, execView, type Kit, kitOf, readKit, renamed, scanKit, sha256 } from '../kit.ts'
+import {
+  type BlobInfo,
+  HostError,
+  type KitHosts,
+  type KitReview,
+  type KitShow,
+  type LibraryKit,
+  type Params,
+} from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 
 type Assign = { hosts: Record<string, KitHosts>; approved?: Record<string, string[]>; pending?: string }
@@ -301,6 +309,34 @@ export function createKitLibrary(o: {
       promote(name, a)
       o.changed()
       return { ...view(name, kitAt(name), a), ...(found.length && { warnings: found }) }
+    },
+    show: (p: Params<'kit.show'>): KitShow => {
+      const k = kitAt(p.name)
+      if (!k) throw new Error(`no kit ${p.name} in ${dir()}`)
+      return showKit(k)
+    },
+    file: (p: Params<'kit.file'>) => {
+      const f = kitAt(p.name)?.files.get(p.path)
+      if (!f) throw new Error(`no ${p.path} in kit ${p.name}`)
+      return { data: Buffer.from(f.data).toString('base64') }
+    },
+    // A new version from the one the editor showed (base); a key in it refuses it, as a pack's.
+    edit: (p: Params<'kit.edit'>) => {
+      notPending()
+      const k = kitAt(p.name)
+      if (!k) throw new Error(`no kit ${p.name} in ${dir()}`)
+      if (k.version !== p.base) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
+      // the capture's blob read, taken only once the edit holds: a refused edit leaves it for the next try
+      const kit = editKit(k, p, kitAt, p.merge ? readKit(readFileSync(o.path(p.merge))) : undefined)
+      const found = scanKit(kit.files, o.secrets())
+      if (found.length)
+        throw new Error(`what looks like a key is in the kit: ${found.slice(0, 5).join(', ')}; take it out`)
+      writeAtomic(file(p.name), encodeKit(kit.files))
+      if (p.merge) o.take(p.merge)
+      const a = readAssign()
+      promote(p.name, a)
+      o.changed()
+      return view(p.name, kitAt(p.name), a)
     },
     assign: (p: Params<'kit.assign'>) => {
       notPending()

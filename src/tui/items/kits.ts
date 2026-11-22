@@ -18,6 +18,7 @@ export type KitsActions = {
   importFile: (path: string) => Promise<string[]> // what in it looks like a key
   exportFile: (name: string, path: string) => Promise<string>
   capture: (line: string) => Promise<unknown>
+  editShell: (name: string) => Promise<boolean> // false: nothing changed
   note: (text: string) => void // a line on the notice bar
   review: (name: string) => Promise<KitReview>
   approve: (name: string, exec: string) => Promise<unknown>
@@ -42,7 +43,7 @@ const fg = (l: KitHostLook) =>
 // r: its conflicts, by number, then t (the kit's) or k (the host's); a: the folder's version's approval (y);
 // t: a tool's install that wants a password, in this terminal; x: run its tools and install.sh again on a host
 // (by number); l: a host's log (by number); e: export it to a file here; d: remove the kit (y); i on any row: import
-// a .ddkit by its path here; c: a new kit from a host's agent (name [host] [agent]);
+// a .ddkit by its path here; o: the kit in a folder here and a shell in it, packed back on its exit; c: a new kit from a host's agent (name [host] [agent]);
 // n on the pending line: start the library again on the source (y).
 export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsActions): Item[] {
   const importKit = () =>
@@ -151,6 +152,12 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
               ),
           })),
         r: pickConflict,
+        o: () =>
+          void a.run(
+            a
+              .editShell(k.name)
+              .then((ch) => a.note(t(ch ? 'tui.kits.edited' : 'tui.kits.unchanged', { name: k.name }))),
+          ),
         e: () =>
           a.setPop((m) => ({
             k: 'rename',
