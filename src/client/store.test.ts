@@ -597,6 +597,10 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
   expect(moved(row('b', { lastSeq: 3, replySeq: 3 }))).toEqual(['tree', 'row:sl/b']) // hidden: now unread
   expect(moved(row('a', { context: { used: 1, window: 2 } as never, todos: [] as never }))).toEqual(['row:sl/a'])
   expect(moved(row('a', { status: 'working' }))).toEqual(['tree', 'row:sl/a'])
+  // a hidden chat already working and read: its first reply leaves the mark working, yet it is now unread
+  state.seen.set('sl/b', 3)
+  moved(row('b', { status: 'working' }))
+  expect(moved(row('b', { lastSeq: 4, replySeq: 4, said: 'x' }))).toEqual(['tree', 'row:sl/b'])
   for (const o of [
     { approval: { type: 'approval_request', id: 'p' } as never },
     { tasks: [{ id: 't', kind: 'agent', description: 'd', status: 'running', startedAt: 1 }] as never },

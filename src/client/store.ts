@@ -359,7 +359,7 @@ export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(ke
 // Any other field counts toward the tree. Their readers, which must follow row:k:
 // - said: the sidebar's hover card (app side.tsx), the turn's notification (app main.tsx, at a status change);
 // - lastSeq: the chat pane's loading (app panes/chat.tsx), the store's behind();
-// - replySeq: unread (unreadOf), and so the mark, which the tree part of sync also compares;
+// - replySeq: unread (unreadOf), which the tree part of sync compares on its own (the mark can hide it);
 // - context: the usage ring (app usage.tsx); todos: the todo strip (app panes/chat.tsx);
 // - suggestion: the composer (app panes/composer.tsx).
 // A field added here needs its readers moved to row:k first.
@@ -878,12 +878,16 @@ export function connect(client: Client, seen?: SeenStore) {
   serveUp = up
   let wasUp = false
   const down = new Map<string, number>() // host -> when it dropped; 0 while up
-  // Each session row's tree part as last synced by its own change: the row without ROW_ONLY, and its mark (unread
-  // included). The mock changes rows in place, so the old row itself cannot say what moved. A whole-host or bare
+  // Each session row's tree part as last synced by its own change: the row without ROW_ONLY, its mark and its unread.
+  // The mock changes rows in place, so the old row itself cannot say what moved. A whole-host or bare
   // update forgets them all: the rows may have moved without a change of their own.
   const trees = new Map<Key, string>()
   const treeOf = (host: string, s: Session) =>
-    JSON.stringify([Object.entries(s).filter(([f]) => !ROW_ONLY.has(f)), chatMark(host, s)])
+    JSON.stringify([
+      Object.entries(s).filter(([f]) => !ROW_ONLY.has(f)),
+      chatMark(host, s),
+      unreadOf(key(host, s.id), s), // apart: the mark hides it behind working, input, error and bg
+    ])
   const sync = (u?: Extract<ClientUpdate, { type: 'hosts' }>) => {
     state.hosts = client.hosts()
     for (const h of state.hosts) {
