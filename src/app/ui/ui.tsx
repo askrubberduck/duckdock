@@ -132,15 +132,22 @@ export function Resizer({
     else col().style[dim] = d.was
   }
   const cancel = () => end(false)
+  // The a11y values follow the column's size and the window's, never a render: reading the size right after each
+  // commit forced a reflow per streamed event. A ResizeObserver calls back after layout, so its read forces none.
+  const latest = useRef({ min, max })
+  latest.current = { min, max }
   useLayoutEffect(() => {
     const aria = () => {
+      const { min, max } = latest.current
       ref.current!.setAttribute('aria-valuenow', String(Math.round(cur())))
       ref.current!.setAttribute('aria-valuemax', String(Math.round(Math.max(min, max()))))
     }
     aria()
+    const ro = new ResizeObserver(aria)
+    ro.observe(col())
     addEventListener('resize', aria)
-    return () => removeEventListener('resize', aria)
-  })
+    return () => (ro.disconnect(), removeEventListener('resize', aria))
+  }, [dim])
   return (
     <div
       ref={ref}
