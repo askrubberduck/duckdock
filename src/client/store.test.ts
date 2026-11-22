@@ -558,6 +558,72 @@ test('slices: one flush a frame, a subscriber hears only its slices, getVersion 
   offs.forEach((off) => off())
 })
 
+// Design 2: what each change moves. A row change of ROW_ONLY fields alone is its row's (and its chat's, for an event);
+// a change of anything the sidebar shows (status, marks, unread) is the tree's too. A bump moves versions at once.
+test('slices: a row change of its own fields moves its row, a change the sidebar shows the tree', async () => {
+  const h = 'sl',
+    fns = new Set<(u: ClientUpdate) => void>(),
+    ss = ['a', 'b'].map((id) => ({ id, status: 'idle', workspace: { id: 'w' }, lastSeq: 2, replySeq: 2 }) as Session)
+  let connected = true
+  const client = {
+    hosts: () => [{ name: h, connected, projects: [], workspaces: [], sessions: ss }],
+    on: (fn: (u: ClientUpdate) => void) => (fns.add(fn), () => void fns.delete(fn)),
+    call: async () => [],
+  } as unknown as Client
+  const send = (u: ClientUpdate) => fns.forEach((fn) => fn(u))
+  const all: Slice[] = ['tree', 'notices', 'lists', 'app', 'chat:sl/a', 'row:sl/a', 'chat:sl/b', 'row:sl/b']
+  const moved = (f: () => void) => {
+    const was = all.map((s) => versionOf((x) => x === s))
+    f()
+    return all.filter((s, i) => versionOf((x) => x === s) !== was[i])
+  }
+  // as the mock: the row changed in place, its change naming it
+  const row = (id: string, o: Partial<Session>) => () => {
+    const s = ss.find((x) => x.id === id)!
+    Object.assign(s, o)
+    send({ type: 'hosts', host: h, change: { session: s } })
+  }
+  state.seen.set('sl/b', 2) // b read
+  connect(client)
+  await Bun.sleep(10) // a, selected, read
+  expect(moved(() => see('sl/a'))).toEqual(['tree']) // a's unread reply seen
+  moved(row('a', {}))
+  moved(row('b', {})) // a row's first change after a whole-host update: the tree's, as nothing is known of it
+  const reply = () => {
+    send({ type: 'event', host: h, event: { type: 'assistant_text', text: 'x', session: 'a', seq: 3, ts: 3 } as never })
+    row('a', { lastSeq: 3, replySeq: 3, said: 'x' })()
+  }
+  expect(moved(reply)).toEqual(['chat:sl/a', 'row:sl/a']) // on screen: seen as it comes
+  expect(moved(row('b', { lastSeq: 3, replySeq: 3 }))).toEqual(['tree', 'row:sl/b']) // hidden: now unread
+  expect(moved(row('a', { context: { used: 1, window: 2 } as never }))).toEqual(['row:sl/a'])
+  // the sidebar's workspace line shows a todo list's done/total: the tree's, 0/2 to 1/2 too
+  const todo = (status: string) => ({ text: 'x', status })
+  expect(moved(row('a', { todos: [todo('pending'), todo('pending')] as never }))).toEqual(['tree', 'row:sl/a'])
+  expect(moved(row('a', { todos: [todo('done'), todo('pending')] as never }))).toEqual(['tree', 'row:sl/a'])
+  expect(moved(row('a', { status: 'working' }))).toEqual(['tree', 'row:sl/a'])
+  // a hidden chat already working and read: its first reply leaves the mark working, yet it is now unread
+  state.seen.set('sl/b', 3)
+  moved(row('b', { status: 'working' }))
+  expect(moved(row('b', { lastSeq: 4, replySeq: 4, said: 'x' }))).toEqual(['tree', 'row:sl/b'])
+  for (const o of [
+    { approval: { type: 'approval_request', id: 'p' } as never },
+    { tasks: [{ id: 't', kind: 'agent', description: 'd', status: 'running', startedAt: 1 }] as never },
+    { bg: 1 },
+    { pending: 1 },
+    { owes: true as const },
+  ])
+    expect(moved(row('b', o))).toEqual(['tree', 'row:sl/b'])
+  expect(moved(() => see('sl/b'))).toEqual(['tree'])
+  expect(moved(() => send({ type: 'output', host: h, session: 'a', id: 'x', tail: 'out' } as never))).toEqual([
+    'chat:sl/a',
+  ])
+  expect(moved(() => send({ type: 'pending', host: h, session: 'a', id: 'y', name: 'Bash' } as never))).toEqual([
+    'chat:sl/a',
+  ])
+  connected = false
+  expect(moved(() => send({ type: 'hosts', host: h }))).toEqual(['tree']) // a host drop: downSince
+})
+
 test('notices: levels, errors stay until dismissed, info and ok expire after 6 s, repeats count up, last 50', () => {
   jest.useFakeTimers()
   try {

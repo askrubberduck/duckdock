@@ -22,7 +22,7 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { keyOf, prefixOf, ticketPrefixes, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
-import type { Client, HostState } from './types.ts'
+import type { Client, ClientUpdate, HostState } from './types.ts'
 
 // A refusal's text: an Error's message, else the value itself.
 export const msg = (e: unknown) => String((e as Error)?.message ?? e)
@@ -354,6 +354,17 @@ const sessionMark = (s: Session, unread: boolean) =>
     !!s.bg,
   )
 export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(key(host, s.id), s))
+
+// A session row's fields that only the row's own views read: a change of these alone bumps row:k, not the tree (sync).
+// Any other field counts toward the tree. Their readers, which must follow row:k:
+// - said: the sidebar's hover card (app side.tsx), the turn's notification (app main.tsx, at a status change);
+// - lastSeq: the chat pane's loading (app panes/chat.tsx), the store's behind();
+// - replySeq: unread (unreadOf), which the tree part of sync compares on its own (the mark can hide it);
+// - context: the usage ring (app usage.tsx);
+// - suggestion: the composer (app panes/composer.tsx).
+// A field added here needs its readers moved to row:k first, and no tree view may read it (the sidebar, tabs,
+// palette, dock, counts, the order). todos is not one: the sidebar's workspace line shows its done/total.
+const ROW_ONLY: ReadonlySet<string> = new Set<keyof Session>(['said', 'lastSeq', 'replySeq', 'context', 'suggestion'])
 
 // The ⚙ of a factory chat's row: its kind (Session.kind), on a workspace's row its first factory chat's; null: none.
 export const factoryKind = (ss: Session[]) => ss.find((s) => s.kind !== 'chat')?.kind ?? null
@@ -861,7 +872,17 @@ export function connect(client: Client, seen?: SeenStore) {
   serveUp = up
   let wasUp = false
   const down = new Map<string, number>() // host -> when it dropped; 0 while up
-  const sync = () => {
+  // Each session row's tree part as last synced by its own change: the row without ROW_ONLY, its mark and its unread.
+  // The mock changes rows in place, so the old row itself cannot say what moved. A whole-host or bare
+  // update forgets them all: the rows may have moved without a change of their own.
+  const trees = new Map<Key, string>()
+  const treeOf = (host: string, s: Session) =>
+    JSON.stringify([
+      Object.entries(s).filter(([f]) => !ROW_ONLY.has(f)),
+      chatMark(host, s),
+      unreadOf(key(host, s.id), s), // apart: the mark hides it behind working, input, error and bg
+    ])
+  const sync = (u?: Extract<ClientUpdate, { type: 'hosts' }>) => {
     state.hosts = client.hosts()
     for (const h of state.hosts) {
       if (h.connected) down.set(h.name, 0)
@@ -909,11 +930,20 @@ export function connect(client: Client, seen?: SeenStore) {
       if (first) select(first)
       else state.selected = null
     }
-    bump('tree')
+    // One row's change: its row:k, and the tree only when more than ROW_ONLY moved (a mark or unread too).
+    const c = u?.host ? u.change : undefined,
+      s = c && 'session' in c ? c.session : undefined
+    if (!u?.host || !s) return (trees.clear(), bump('tree'))
+    const k = key(u.host, s.id),
+      was = trees.get(k),
+      now = treeOf(u.host, s)
+    trees.set(k, now)
+    if (was === now) bump(`row:${k}`)
+    else bump('tree', `row:${k}`)
   }
   opened = (k) => void (subscribed.has(k) || read(k))
   client.on((u) => {
-    if (u.type === 'hosts') return sync()
+    if (u.type === 'hosts') return sync(u)
     if (u.type === 'notice') {
       if (u.host) return void notify(u.text)
       // serve's own (a refusal): it says why, not "reconnecting", and goes like that one on reconnect.

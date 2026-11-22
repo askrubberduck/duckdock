@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { fake } from '../adapters/fake.ts'
 import { journal, MAX_TEXT, type Batch, type Op } from '../client/journal.ts'
 import { openState } from '../client/state.ts'
-import { dismiss, state } from '../client/store.ts'
+import { dismiss, state, versionOf } from '../client/store.ts'
 import { createWsClient, offline } from '../client/ws.ts'
 import { startServer } from '../hostd/server.ts'
 import { t } from '../i18n/index.ts'
@@ -215,8 +215,10 @@ test("check 8 (app side): an app change reaches a TUI within 1 s and a TUI's rea
   await until(() => t.drafts.get('local/c8') === 'from app', 1000)
   t.drafts.set('local/c8b', 'from tui')
   await until(() => p.drafts().get('local/c8b') === 'from tui', 1000)
+  const tree = versionOf((x) => x === 'tree')
   t.seen.save({ 'local/c8': 9 })
   await until(() => seenNine && state.seen.get('local/c8') === 9, 1000)
+  expect(versionOf((x) => x === 'tree')).toBeGreaterThan(tree) // a remote seen: the unread marks, the tree's
   expect(Date.now() - t0).toBeLessThan(2000)
   for (const ch of 'typing on')
     (p.setDrafts((m) => new Map(m).set('local/c8', `${m.get('local/c8')}${ch}`)), await Bun.sleep(5))
