@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -45,3 +45,41 @@ echo '[{"id":"anthropic","name":"Anthropic","connections":[{"type":"env","name":
     await b.stop()
   }
 }, 30_000)
+
+// opencode 2.3's auth list can take 20 s: a plain host.status answers before it ends ("slow", one run in flight), a
+// refresh waits for a fresh one whole, and a plain status within the minute has that answer, asked no more.
+test('host.status: a slow opencode auth list holds a plain status 3 s at most; a refresh waits for it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'duckdock-ocslow-'))
+  const bin = join(dir, 'bin'),
+    sh = join(dir, 'loginsh'),
+    done = join(dir, 'done')
+  mkdirSync(bin)
+  writeFileSync(
+    join(bin, 'opencode'),
+    `#!/bin/sh
+case "$1" in --version) echo 'opencode v2.3.2'; exit 0;; esac
+printf '%s\\n' "$*" >> "${dir}/calls"
+sleep 6
+echo '[{"id":"anthropic","name":"Anthropic","connections":[{"type":"env","name":"ANTHROPIC_API_KEY"}]}]'
+touch "${done}"
+`,
+  )
+  writeFileSync(sh, `#!/bin/sh\nPATH=${bin}:/usr/bin:/bin; eval "$2"\n`)
+  for (const f of [join(bin, 'opencode'), sh]) chmodSync(f, 0o755)
+  const b = bridge(dir, { SHELL: sh })
+  const calls = () => readFileSync(join(dir, 'calls'), 'utf8').trim().split('\n').length
+  try {
+    await b.ask('host.info') // hostd up: its start is not the status's wait
+    expect((await b.ask('host.status')).agents.opencode).toMatchObject({
+      auth: 'unknown',
+      detail: 'opencode auth list is slow; it answers on the next status',
+    })
+    expect(existsSync(done)).toBe(false) // answered while the listing ran
+    expect((await b.ask('host.status', { refresh: true })).agents.opencode).toMatchObject({ auth: 'ok' })
+    expect(calls()).toBe(2)
+    expect((await b.ask('host.status')).agents.opencode).toMatchObject({ auth: 'ok', detail: 'Anthropic' })
+    expect(calls()).toBe(2)
+  } finally {
+    await b.stop()
+  }
+}, 40_000)

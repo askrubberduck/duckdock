@@ -56,6 +56,7 @@ import { parse } from '../settings-schema.ts'
 import type { TicketView } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
 import { createArchive } from './archive.ts'
+import { authProbe } from './auth-probe.ts'
 import { createBlobs } from './blob.ts'
 import { createCheckpoints } from './checkpoints.ts'
 import { ensureHome, openDb } from './db.ts'
@@ -171,7 +172,8 @@ async function opencodeAuth(
 ): Promise<AgentAuth> {
   if (!path) return { auth: 'unknown', detail: 'opencode not found' }
   if (isV1(version)) return { auth: 'unknown', detail: NEEDS_V2(version!) }
-  const r = await run([path, 'auth', 'list', '--standalone', '--format', 'json'], home)
+  const r = await run([path, 'auth', 'list', '--standalone', '--format', 'json'], home, 30_000) // 2.3: up to 20 s
+  if (r?.code === null) return { auth: 'unknown', detail: 'opencode auth list timed out' }
   return r ? opencodeAuthOf(r.out) : { auth: 'unknown', detail: 'opencode auth list failed' }
 }
 
@@ -227,6 +229,33 @@ async function ghAuth(path: string | null, env: Record<string, string>): Promise
 let ghLast: { at: number; v: Promise<AgentAuth> } | null = null
 const GH_TTL_MS = 60_000
 const UPDATES_TTL_MS = 6 * 3600_000
+
+// opencode 2.3's `auth list --standalone` takes 5–20 s. Its answer is kept a minute from when it came, per path,
+// version and env (a key set through duckdock is another env); an unknown one is not kept. A plain status waits for a
+// run at most OC_WAIT_MS, then shows the last answer, or "slow"; one run per key at a time. A refresh (a login's check,
+// the Refresh button) runs it again and waits for it whole; only the newest run's answer is kept (one started before a
+// login may end after the check's).
+const ocDone = ttlCache<AgentAuth>(60_000)
+const ocRuns = new Map<string, Promise<AgentAuth>>()
+const OC_WAIT_MS = 3000
+const OC_SLOW: AgentAuth = { auth: 'unknown', detail: 'opencode auth list is slow; it answers on the next status' }
+function ocStatus(key: string, refresh: boolean, ask: () => Promise<AgentAuth>): Promise<AgentAuth> {
+  const hit = refresh ? undefined : ocDone.get(key)
+  if (hit) return Promise.resolve(hit)
+  let p = refresh ? undefined : ocRuns.get(key)
+  if (!p) {
+    const q: Promise<AgentAuth> = ask().then(
+      (v) => (v.auth !== 'unknown' && ocRuns.get(key) === q && ocDone.set(key, v), v),
+    )
+    void q.finally(() => ocRuns.get(key) === q && ocRuns.delete(key))
+    ocRuns.set(key, (p = q))
+  }
+  if (refresh) return p
+  return Promise.race([p, Bun.sleep(OC_WAIT_MS).then(() => ocDone.peek(key) ?? OC_SLOW)])
+}
+
+// A status command, or the tests' one answer (auth-probe.ts).
+const asked = (f: () => Promise<AgentAuth>) => (authProbe.fixed ? Promise.resolve(authProbe.fixed) : f())
 
 const TOOLS: Tool[] = ['git', 'tmux', 'gh', 'codegraph', 'graphify', 'floorplan', ...AGENTS]
 
@@ -296,13 +325,18 @@ async function hostStatus(
     ocEnv = agentEnv('opencode') // a missing secret: opencode's own store alone
   } catch {}
   if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS)
-    ghLast = { at: Date.now(), v: ghAuth(tools.gh?.path ?? null, ghEnv) }
+    ghLast = { at: Date.now(), v: asked(() => ghAuth(tools.gh?.path ?? null, ghEnv)) }
   const ghP = ghLast.v
+  const oc = tools.opencode,
+    ocHome = { ...homeEnv(s, 'opencode'), ...ocEnv }
+  const ocKey = createHash('sha256')
+    .update(JSON.stringify([oc?.path, oc?.version, ocHome]))
+    .digest('hex')
   const auths = await Promise.all([
-    claudeAuth(tools.claude?.path ?? null, keySet, homeEnv(s, 'claude')),
-    codexAuth(tools.codex?.path ?? null, homeEnv(s, 'codex')),
-    opencodeAuth(tools.opencode?.path ?? null, tools.opencode?.version, { ...homeEnv(s, 'opencode'), ...ocEnv }),
-    antigravityAuth(tools.antigravity?.path ?? null, homeEnv(s, 'antigravity')),
+    asked(() => claudeAuth(tools.claude?.path ?? null, keySet, homeEnv(s, 'claude'))),
+    asked(() => codexAuth(tools.codex?.path ?? null, homeEnv(s, 'codex'))),
+    ocStatus(ocKey, refresh, () => asked(() => opencodeAuth(oc?.path ?? null, oc?.version, ocHome))),
+    asked(() => antigravityAuth(tools.antigravity?.path ?? null, homeEnv(s, 'antigravity'))),
   ])
   const gh = await ghP
   const agents = Object.fromEntries(

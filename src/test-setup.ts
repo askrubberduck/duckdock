@@ -40,6 +40,11 @@ const { accountProbe } = await import('./hostd/accounts.ts')
 accountProbe.claudeStatus = async () => null
 accountProbe.claudeProfile = () => null
 
+// Nor this machine's agent CLIs for host.status (an in-process hostd finds them on PATH): their speed is the host's, up
+// to 20 s each. A hostd process a test spawns (bridge) runs its own stand-ins.
+const { authProbe } = await import('./hostd/auth-probe.ts')
+authProbe.fixed = { auth: 'unknown', detail: 'not asked in tests' }
+
 // No test may leave a hostd answering in a home it registered (src/test-hostd.ts): the run fails naming it. Report
 // only: nothing is stopped or signalled here. The registry is this process's own, so under --parallel each file's check covers
 // its own homes.
