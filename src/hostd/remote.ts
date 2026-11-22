@@ -16,6 +16,7 @@ import type { BridgeSessionHandle } from '@anthropic-ai/claude-agent-sdk/bridge'
 import { AGENT_TRAITS } from '../agents.ts'
 import {
   IMAGE_MIMES,
+  type AgentKind,
   type HostSettings,
   type ApprovalDecision,
   type ImageInput,
@@ -31,12 +32,14 @@ import { usesSecret } from './settings.ts'
 
 const BASE = 'https://api.anthropic.com'
 
-// The claude home the host's chats get (its CLAUDE_CONFIG_DIR, host env then claude's own; a ${secret:…} one skipped),
-// as server.ts homeEnv resolves it; else ~/.claude.
-function claudeHome(s: HostSettings) {
-  const v = { ...s.env, ...s.agents?.claude?.env }[AGENT_TRAITS.claude.homeEnv]
-  return v && !usesSecret(v) ? v : join(homedir(), AGENT_TRAITS.claude.homeDir)
+// The agent's home-dir override as its chats get it (host env, then its own); a ${secret:…} one is skipped. undefined:
+// none, its default home.
+export const homeOverride = (s: HostSettings, a: AgentKind): string | undefined => {
+  const v = { ...s.env, ...s.agents?.[a]?.env }[AGENT_TRAITS[a].homeEnv]
+  return v && !usesSecret(v) ? v : undefined
 }
+// The claude home the host's chats get: its override, else ~/.claude.
+export const claudeHome = (s: HostSettings) => homeOverride(s, 'claude') ?? join(homedir(), AGENT_TRAITS.claude.homeDir)
 
 // The claude.ai login as `claude` keeps it: macOS keychain (the account picks the right one of two items), else the
 // home's .credentials.json. null: none.

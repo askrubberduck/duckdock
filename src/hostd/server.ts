@@ -77,7 +77,7 @@ import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
 import { reloadPath, runFile, which } from './proc.ts'
 import { capRedacted } from './redact.ts'
-import { createRemote, type Remote } from './remote.ts'
+import { claudeHome, createRemote, homeOverride, type Remote } from './remote.ts'
 import { createRestore, restoreTrees, takeRestore } from './restore.ts'
 import { createReview } from './review.ts'
 import { createScripts } from './scripts.ts'
@@ -265,15 +265,13 @@ const asked = (f: () => Promise<AgentAuth>) => (authProbe.fixed ? Promise.resolv
 
 const TOOLS: Tool[] = ['git', 'tmux', 'gh', 'codegraph', 'graphify', 'floorplan', ...AGENTS]
 
-// The home-dir override as the agent's chats get it (host env, then its own); a ${secret:…} one is skipped.
-const homeEnv = (s: HostSettings, a: AgentKind): Record<string, string> => {
-  const v = { ...s.env, ...s.agents?.[a]?.env }[AGENT_TRAITS[a].homeEnv]
-  return v && !usesSecret(v) ? { [AGENT_TRAITS[a].homeEnv]: v } : {}
-}
+// The home-dir override as the agent's chats get it (remote.ts homeOverride), as an env.
+const homeEnv = (s: HostSettings, a: AgentKind): Record<string, string> =>
+  ((v) => (v ? { [AGENT_TRAITS[a].homeEnv]: v } : {}))(homeOverride(s, a))
 
 // A Claude Code plugin as a tool: its install in the plugins file of the claude home its chats get.
 async function claudePlugin(id: string, s: HostSettings): Promise<ToolStatus | null> {
-  const home = homeEnv(s, 'claude')[AGENT_TRAITS.claude.homeEnv] ?? join(homedir(), AGENT_TRAITS.claude.homeDir)
+  const home = claudeHome(s)
   const f = join(home, 'plugins', 'installed_plugins.json')
   try {
     const i = parse(claudePlugins, JSON.parse(await readFile(f, 'utf8')), f).plugins?.[id]?.[0]
