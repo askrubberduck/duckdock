@@ -254,7 +254,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
 
   // A step its project's settings did not read for (a broken trusted file): skipped, and the workspace says why.
   const unread = (w: Workspace, skipped: string, e: unknown) =>
-    broadcast('notice', { workspace: w.id, text: `✕ ${w.name}: ${skipped}: ${(e as Error).message}` })
+    broadcast('notice', { workspace: w.id, text: `✕ ${w.name}: ${skipped}: ${settings.errorText(w.projectId, e)}` })
 
   async function dropWorktree(repo: string, dir: string, branch: string | null, ownsBranch: boolean) {
     // Cleanup failures (e.g. dir already gone) leave leftovers rather than blocking the removal.

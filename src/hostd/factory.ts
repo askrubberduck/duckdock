@@ -405,7 +405,7 @@ export function createFactory(
       settings.effective(project)
       return why
     } catch (e) {
-      return because('badSettings', { error: (e as Error).message })
+      return because('badSettings', { error: settings.errorText(project, e) })
     }
   }
   const park = (r: ItemRow, why: FactoryWhy) =>

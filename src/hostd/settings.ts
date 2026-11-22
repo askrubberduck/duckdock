@@ -992,6 +992,13 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     secretValue: (name: string): string | undefined => secrets.values()[name], // host-side callers' own (the factory watch's key); never sent
     secretValues: () => secrets.values(), // a kit's key scan (kit-library.ts); never sent
     redact: redactAll,
+    // A project's settings error as it leaves hostd (a park's reason, a notice, the log): redacted, and the project's own
+    // path made relative, as a file name.
+    errorText(projectId: ProjectId, e: unknown) {
+      const path = db.project(projectId)?.path
+      const t = String((e as Error)?.message ?? e)
+      return redactAll(path ? t.replaceAll(path + sep, '').replaceAll(path, '.') : t)
+    },
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).
     secretLines: (extra: Record<string, string> = {}) =>
