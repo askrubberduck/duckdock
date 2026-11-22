@@ -3053,6 +3053,7 @@ export const en = {
   'kits.why.edited': 'Changed on the host since the kit put it there',
   'kits.why.foreign': 'A file the kit did not put there',
   'kits.why.kit': 'The kit {kit} puts this file',
+  'kits.why.error': 'duckdock could not write or remove it here (rights)',
   'kits.why.link': 'A link on the way: remove it on the host',
   'kits.keep': "Keep the host's",
   'kits.keepOther': "Keep {kit}'s",

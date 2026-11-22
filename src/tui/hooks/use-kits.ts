@@ -35,7 +35,7 @@ export function useKits({
     hosts.forEach((h) => void loadHost(h))
     return client.on((u) => {
       if (u.type !== 'kits') return
-      if (u.library) void loadLib()
+      if (u.library) u.host === KIT_SOURCE && void loadLib()
       else void loadHost(u.host)
     })
   }, [open, hosts.join()])

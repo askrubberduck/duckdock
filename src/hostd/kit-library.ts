@@ -16,9 +16,10 @@ import {
 import { join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
-import { KIT_NAME } from '../kit-schema.ts'
+import { KIT_NAME, kitsJson } from '../kit-schema.ts'
 import { type Kit, readKit } from '../kit.ts'
 import type { BlobInfo, KitHosts, LibraryKit, Params } from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
 
 type Assign = { hosts: Record<string, KitHosts> }
 
@@ -46,13 +47,23 @@ export function createKitLibrary(o: {
     }
     renameSync(tmp, path)
   }
+  // None yet: no kit on a host. A broken one fails every call: read as none, kit-sync would drop each kit everywhere.
   const readAssign = (): Assign => {
+    const f = join(dir(), 'kits.json')
+    let text: string
     try {
-      const j = JSON.parse(readFileSync(join(dir(), 'kits.json'), 'utf8')) as Partial<Assign>
-      return { hosts: j.hosts ?? {} }
-    } catch {
-      return { hosts: {} } // none yet, or broken: a broken one is rewritten by the next change
+      text = readFileSync(f, 'utf8')
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return { hosts: {} }
+      throw e
     }
+    let j: unknown
+    try {
+      j = JSON.parse(text)
+    } catch {
+      throw new Error(`${f} is not valid JSON; fix or remove it`)
+    }
+    return parse(kitsJson, j, f)
   }
   const writeAssign = (a: Assign) =>
     writeAtomic(join(dir(), 'kits.json'), Buffer.from(JSON.stringify(a, null, 2) + '\n'))

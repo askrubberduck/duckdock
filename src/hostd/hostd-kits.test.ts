@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 
@@ -168,4 +168,32 @@ test("a hub's member takes kit.apply from its hub alone", async () => {
   await expect(
     c.call('kit.apply', { name: 'vk-base', version: lib.version, exec: '', token: await put(c, b) }),
   ).rejects.toMatchObject({ kind: 'hub' })
+})
+
+test("a file the kit found as its own is the human's again on a drop; a kit that gave way takes the path back", async () => {
+  const { c, user, claude, send } = await rig()
+  mkdirSync(join(claude, 'agents'), { recursive: true })
+  writeFileSync(join(claude, 'agents/rev.md'), 'r1') // the human's, the kit's bytes
+  await send(kit({ ...SKILL, 'agents/rev.md': 'r1' }))
+  await c.call('kit.drop', { name: 'vk-base' })
+  expect(readFileSync(join(claude, 'agents/rev.md'), 'utf8')).toBe('r1') // found, never written: left
+
+  // other gives way to vk-base on a path vk-base writes, then vk-base drops: other takes it.
+  rmSync(join(claude, 'agents/rev.md'))
+  await send(kit({ ...SKILL, 'agents/rev.md': 'mine' }))
+  const v = await send(kit({ 'agents/rev.md': 'theirs' }, 'name = "other"\n'))
+  const path = join(claude, 'agents/rev.md')
+  const cf = v.conflicts.find((x: any) => x.path === path)
+  expect(cf.reason).toBe('kit')
+  await c.call('kit.resolve', { name: 'other', path, take: 'keep', disk: cf.disk, kit: cf.kit })
+  await c.call('kit.drop', { name: 'vk-base' })
+  expect(readFileSync(path, 'utf8')).toBe('theirs')
+  expect(user).toBeTruthy()
+})
+
+test('a broken kits.json fails kit.list instead of reading as no kit on any host', async () => {
+  const { c, user } = await rig()
+  await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: 'all' })
+  writeFileSync(join(user, '.duckdock/kits/kits.json'), '{"hosts": {"vk-base": "all",}}')
+  await expect(c.call('kit.list')).rejects.toThrow('not valid JSON')
 })

@@ -62,7 +62,8 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.list': (host) => {
       const l = libOf(host)
       const names = [...new Set([...l.bytes.keys(), ...l.hosts.keys()])].toSorted()
-      return { dir: '/home/mock/.duckdock/kits', kits: names.map((n) => view(n, l.bytes.get(n), l.hosts.get(n))) }
+      const kits = names.map((n) => view(n, l.bytes.get(n), l.hosts.get(n)))
+      return { dir: '/home/mock/.duckdock/kits', kits: kits.filter((k) => !k.missing || k.hosts) } // as hostd's
     },
     'kit.get': (host, p) => {
       const b = libOf(host).bytes.get(p.name)

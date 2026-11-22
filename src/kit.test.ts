@@ -41,3 +41,12 @@ test('dotdot refused', () => {
   ])
   expect(() => unpackTar(packTar(f))).toThrow('no place')
 })
+test('two paths one letter case apart are refused: APFS takes them as one file', () => {
+  const t = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
+  const f = new Map([
+    ['kit.toml', t('name="a"')],
+    ['agents/r.md', t('1')],
+    ['agents/R.md', t('2')],
+  ])
+  expect(() => unpackTar(packTar(f))).toThrow('letter case')
+})

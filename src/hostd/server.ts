@@ -1251,7 +1251,8 @@ export async function startServer(
     'pr.merge': prAct('merge', '--squash'),
     'pr.checkLog': prCheckLog,
     'settings.get': settings.get,
-    'settings.setHost': (p) => mcpChanged(settings.setHost(p)),
+    // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
+    'settings.setHost': (p) => (broadcast('kits', { library: false }), mcpChanged(settings.setHost(p))),
     'mcp.offer': relay.offer,
     'mcp.relay': relay.relay,
     'mcp.answer': relay.answer,

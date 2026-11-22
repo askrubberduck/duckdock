@@ -3066,6 +3066,7 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.why.edited': 'Изменён на хосте после установки',
   'kits.why.foreign': 'Файл не из кита',
   'kits.why.kit': 'Этот файл ставит кит {kit}',
+  'kits.why.error': 'duckdock не смог записать или удалить его (права)',
   'kits.why.link': 'На пути ссылка: уберите её на хосте',
   'kits.keep': 'Оставить свой',
   'kits.keepOther': 'Оставить от {kit}',

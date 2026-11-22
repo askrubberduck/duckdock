@@ -78,3 +78,16 @@ export const kitManifest = z.strictObject(
   TABLE,
 )
 export type KitManifest = z.infer<typeof kitManifest>
+// The library's kits.json (hostd/kit-library.ts): each kit's hosts, all or a list.
+export const kitsJson = z.strictObject(
+  {
+    hosts: z.record(
+      kitName,
+      z.union([z.literal('all'), z.array(rule<string>('a host name', isStr), { error: 'a list of hosts' })], {
+        error: '"all" or a list of hosts',
+      }),
+      TABLE,
+    ),
+  },
+  TABLE,
+)

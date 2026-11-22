@@ -2795,10 +2795,10 @@ export type LibraryKit = {
   missing?: true
 }
 // A path the kit would write and did not. reason: edited (its file, changed since), foreign (a file not the kit's),
-// kit (other: the kit that has it), link (a link on its way). disk, kit: their sha256 ('' none: the kit drops it).
+// kit (other: the kit that has it), link (a link on its way), error (it could not be written or removed). disk, kit: their sha256 ('' none: the kit drops it).
 export type KitConflict = {
   path: string
-  reason: 'edited' | 'foreign' | 'kit' | 'link'
+  reason: 'edited' | 'foreign' | 'kit' | 'link' | 'error'
   other?: string
   disk: string
   kit: string

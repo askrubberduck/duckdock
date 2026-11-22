@@ -10,7 +10,7 @@ import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 import { kitManifest, type KitManifest } from './kit-schema.ts'
 import { parse } from './settings-schema.ts'
 
-export const KIT_LIMITS = { entries: 2000, bytes: 50 << 20 }
+export const KIT_LIMITS = { entries: 2000, bytes: 50 << 20, instructions: 64 << 10 }
 export type KitFile = { data: Uint8Array; x: boolean } // x: executable (0755)
 export type KitFiles = Map<string, KitFile>
 export type Kit = { manifest: KitManifest; files: KitFiles; version: string; exec: string }
@@ -117,8 +117,9 @@ export function unpackTar(tar: Uint8Array): KitFiles {
     if (type !== '0' && type !== '\0') throw new Error(`${JSON.stringify(path)}: a kit holds regular files only`)
     const err = kitPathError(path)
     if (err) throw new Error(err)
-    if (seen.has(path)) throw new Error(`${JSON.stringify(path)} is twice in the kit`)
-    seen.add(path)
+    // A case-insensitive disk (APFS) takes two of them as one file.
+    if (seen.has(path.toLowerCase())) throw new Error(`${JSON.stringify(path)} is twice in the kit (letter case aside)`)
+    seen.add(path.toLowerCase())
     const data = tar.subarray(at + BLOCK, at + BLOCK + size)
     if (data.length < size) throw new Error("a kit's tar ends early")
     files.set(path, { data: new Uint8Array(data), x: (octal(h, 100, 8, 'mode') & 0o111) !== 0 })
@@ -156,7 +157,12 @@ export function kitOf(files: KitFiles): Kit {
     throw new Error(`kit.toml: ${(e as Error).message}`)
   }
   const manifest = parse(kitManifest, raw, 'kit.toml')
+  if ((files.get('instructions.md')?.data.length ?? 0) > KIT_LIMITS.instructions)
+    throw new Error(`instructions.md is over ${KIT_LIMITS.instructions >> 10} KB: every chat carries it`)
+  const lower = new Set([...files.keys()].map((p) => p.toLowerCase()))
   for (const p of files.keys()) {
+    if ([...lower].some((x) => x.startsWith(`${p.toLowerCase()}/`)))
+      throw new Error(`${p} is a file and a folder in the kit`)
     const s = p.split('/')
     if (s[0] === 'skills' && !files.has(`skills/${s[1]}/SKILL.md`)) throw new Error(`skills/${s[1]} has no SKILL.md`)
   }

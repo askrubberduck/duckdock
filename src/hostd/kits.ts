@@ -98,6 +98,7 @@ export function createKits(o: {
     rows: o.raw.query<Row, [string]>('SELECT * FROM kit_files WHERE kit = ?'),
     row: o.raw.query<Row, [string, string]>('SELECT * FROM kit_files WHERE kit = ? AND path = ?'),
     owner: o.raw.query<Row, [string, string]>("SELECT * FROM kit_files WHERE path = ? AND kit != ? AND state = 'own'"),
+    byPath: o.raw.query<Row, [string, string]>('SELECT * FROM kit_files WHERE path = ? AND kit != ?'),
     put: o.raw.query(
       'INSERT OR REPLACE INTO kit_files (kit, path, base, want, state, other, mark) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ),
@@ -204,23 +205,34 @@ export function createKits(o: {
     }
   }
 
-  // kit's files in place (null: none, a drop): what the module comment says.
+  // kit's files in place (null: none, a drop): what the module comment says. A file the kit found with its sha256 and
+  // never wrote (mark found) is the human's again once the kit lets it go: released, not removed. A path that fails
+  // (no right to write it) is a conflict of its own; the rest still go. Returns the paths it removed or released.
   function place(name: string, kit: Kit | null) {
     const want = kit ? targets(kit, o.host()) : new Map<string, Target>()
     const rows = new Map(q.rows.all(name).map((r) => [r.path, r]))
+    const freed: string[] = []
     const conflict = (path: string, t: Target | null, base: string, mark: string, other = '') =>
       put({ kit: name, path, base, want: t?.sha ?? '', state: 'conflict', other, mark })
+    const tried = (path: string, t: Target | null, base: string, f: () => void) => {
+      try {
+        f()
+      } catch {
+        conflict(path, t, base, 'error')
+      }
+    }
     for (const [path, t] of want) {
       const r = rows.get(path),
         d = disk(path, t.base)
-      const own = () => put({ kit: name, path, base: t.base, want: t.sha, state: 'own', other: '', mark: '' })
+      const own = (mark = '') => put({ kit: name, path, base: t.base, want: t.sha, state: 'own', other: '', mark })
+      const wrote = () => tried(path, t, t.base, () => (write(path, t), own()))
       if (d === 'link') {
         conflict(path, t, t.base, 'link')
         continue
       }
       if (r?.state === 'own') {
-        if (d === t.sha) own()
-        else if (d === r.want || d === '') (write(path, t), own())
+        if (d === t.sha) own(r.mark)
+        else if (d === r.want || d === '') wrote()
         else conflict(path, t, t.base, 'edited')
         continue
       }
@@ -234,24 +246,45 @@ export function createKits(o: {
         continue
       }
       if (w) conflict(path, t, t.base, 'kit', w.kit)
-      else if (d === '') (write(path, t), own())
-      else if (d === t.sha) own()
+      else if (d === '') wrote()
+      else if (d === t.sha) own('found')
       else conflict(path, t, t.base, r?.state === 'conflict' && r.mark === 'edited' ? 'edited' : 'foreign')
     }
     for (const r of rows.values()) {
       if (want.has(r.path)) continue
       const d = disk(r.path, r.base)
-      if (r.state === 'own' && (d === r.want || d === '')) (remove(r.path, r.base), q.del.run(name, r.path))
+      if (r.state === 'own' && r.mark === 'found') (q.del.run(name, r.path), freed.push(r.path))
+      else if (r.state === 'own' && (d === r.want || d === ''))
+        tried(r.path, null, r.base, () => (remove(r.path, r.base), q.del.run(name, r.path), freed.push(r.path)))
       else if (r.state === 'own' || (r.state === 'conflict' && r.want === '' && d !== ''))
         conflict(r.path, null, r.base, 'edited')
       else q.del.run(name, r.path)
     }
+    return freed
+  }
+  // The kits that gave way to name on a path it freed: placed again from their copies, so the path is theirs now.
+  function revive(name: string, freed: string[]) {
+    const others = new Set(
+      freed.flatMap((path) =>
+        q.byPath.all(path, name).flatMap((r) => (r.state === 'suppressed' || r.state === 'conflict' ? [r.kit] : [])),
+      ),
+    )
+    for (const k of others)
+      try {
+        place(k, readKit(readFileSync(copy(k))))
+      } catch {} // its copy gone or broken: it shows as it was till its next apply
+  }
+  const placed = (name: string, kit: Kit | null) => o.raw.transaction(() => revive(name, place(name, kit)))()
+  // The agents placed for and the dirs they were placed in: a change of either is a redo.
+  const placedFor = (m: KitManifest) => {
+    const h = o.host()
+    return JSON.stringify(agentsOf(m, h).placed.map((a) => [a, rootOf(a, h)]))
   }
 
   function statusOf(i: Install): HostKit {
     const h = o.host()
     const m = JSON.parse(i.manifest) as KitManifest
-    const { placed, skipped } = agentsOf(m, h)
+    const { skipped } = agentsOf(m, h)
     const rows = q.rows.all(i.name)
     const conflicts: KitConflict[] = rows
       .filter((r) => r.state === 'conflict')
@@ -275,7 +308,7 @@ export function createKits(o: {
       missingSecrets: (m.secrets ?? []).filter((n) => !o.hasSecret(n)),
       instructions: !!i.text,
       at: i.at,
-      ...(JSON.stringify(placed) !== i.agents && { redo: true as const }),
+      ...(placedFor(m) !== i.agents && { redo: true as const }),
     }
   }
   const status = (name: string) => {
@@ -302,15 +335,14 @@ export function createKits(o: {
           closeSync(fd)
         }
         renameSync(tmp, copy(p.name))
-        o.raw.transaction(() => place(p.name, kit))()
-        const h = o.host()
+        placed(p.name, kit)
         const text = kit.files.get('instructions.md')
         q.setInstall.run(
           p.name,
           kit.version,
           kit.exec,
           JSON.stringify(kit.manifest),
-          JSON.stringify(agentsOf(kit.manifest, h).placed),
+          placedFor(kit.manifest),
           text ? new TextDecoder().decode(text.data).trim() : '',
           Date.now(),
         )
@@ -319,7 +351,7 @@ export function createKits(o: {
       }),
     drop: (p: Params<'kit.drop'>) =>
       serial(() => {
-        o.raw.transaction(() => place(p.name, null))()
+        placed(p.name, null)
         // A file it could not remove (edited) stays the human's.
         o.raw.query("DELETE FROM kit_files WHERE kit = ? AND state != 'own'").run(p.name)
         q.unInstall.run(p.name)
@@ -341,8 +373,11 @@ export function createKits(o: {
           if (!r.want) q.del.run(p.name, r.path)
           else if (w) put({ ...r, state: 'suppressed', other: w.kit, mark: w.want })
           else put({ ...r, state: 'keep', other: '', mark: d })
-        } else if (!r.want) (remove(r.path, r.base), q.del.run(p.name, r.path))
-        else {
+        } else if (!r.want) {
+          remove(r.path, r.base)
+          q.del.run(p.name, r.path)
+          o.raw.transaction(() => revive(p.name, [r.path]))()
+        } else {
           const t = targets(readKit(readFileSync(copy(p.name))), o.host()).get(r.path)
           if (!t || t.sha !== r.want) throw new HostError('stale', `${p.path} is not the kit's now; look again`)
           write(r.path, t)

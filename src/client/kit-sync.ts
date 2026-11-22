@@ -1,7 +1,7 @@
 // The kits on each host as the library wants them (protocol.ts kit.*), from this client: what kit.list assigns a host
 // against its kit.status, a kit sent (kit.get, relayed blob, kit.apply) where its version differs or wants placing again,
-// dropped where the library no longer assigns it. No timer: a host's connect and the library's kits notification start
-// a host's run; one run a host at a time, one asked meanwhile runs after it. A kit whose exec is not '' waits for its
+// dropped where the library no longer assigns it. No timer: a host's connect, its kits notification and the library's
+// start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit whose exec is not '' waits for its
 // approval; a kit whose file is gone stays where it is.
 import { kitOn } from '../protocol.ts'
 import { KIT_SOURCE } from './kit-look.ts'
@@ -22,15 +22,19 @@ export function kitSync(o: { client: Client; log: (s: string) => void }) {
       if (k.missing || !kitOn(k.hosts, host) || k.exec !== '') continue
       const h = have.get(k.name)
       if (h && h.version === k.version && !h.redo) continue
-      const b = await c.call(KIT_SOURCE, 'kit.get', { name: k.name })
-      const moved = await relay(call, KIT_SOURCE, host, b, k.name, () => {})
-      await c.call(host, 'kit.apply', { name: k.name, version: k.version, exec: k.exec, token: moved.token })
-      o.log(`kit ${k.name} ${k.version.slice(0, 4)} on ${host}`)
+      await (async () => {
+        const b = await c.call(KIT_SOURCE, 'kit.get', { name: k.name })
+        const moved = await relay(call, KIT_SOURCE, host, b, k.name, () => {})
+        await c.call(host, 'kit.apply', { name: k.name, version: k.version, exec: k.exec, token: moved.token })
+        o.log(`kit ${k.name} ${k.version.slice(0, 4)} on ${host}`)
+      })().catch((e: Error) => o.log(`kit ${k.name} on ${host}: ${e?.message ?? e}`)) // the next kit still goes
     }
     for (const name of have.keys()) {
       if (lib.kits.some((k) => k.name === name && kitOn(k.hosts, host))) continue
-      await c.call(host, 'kit.drop', { name })
-      o.log(`kit ${name} off ${host}`)
+      await c.call(host, 'kit.drop', { name }).then(
+        () => o.log(`kit ${name} off ${host}`),
+        (e: Error) => o.log(`kit ${name} off ${host}: ${e?.message ?? e}`),
+      )
     }
   }
   // A hub's member gets its kits from the hub, not from here.
@@ -53,7 +57,8 @@ export function kitSync(o: { client: Client; log: (s: string) => void }) {
   const all = () => c.hosts().forEach((h) => sync(h.name))
 
   const off = c.on((u) => {
-    if (u.type === 'kits' && u.library && u.host === KIT_SOURCE) return all()
+    // A host's own kits changed (its settings too: an agent on or off, a dir moved): a redo may be due there.
+    if (u.type === 'kits') return u.library ? u.host === KIT_SOURCE && all() : sync(u.host)
     if (u.type !== 'hosts') return
     const src = c.hosts().find((h) => h.name === KIT_SOURCE)?.connected && !up.has(KIT_SOURCE)
     for (const h of c.hosts()) {
