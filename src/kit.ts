@@ -131,10 +131,19 @@ export function unpackTar(tar: Uint8Array): KitFiles {
   return files
 }
 
-// What a version may run: install.sh or an MCP server can start any file of the kit, so the whole version; [tools]
-// alone run none of its files, so their hash; nothing: '' (no approval needed).
+// A Markdown file's frontmatter (between its first two --- lines) names hooks: an agent's or a skill's hooks run
+// commands by themselves (Claude Code), so they run what the kit holds as install.sh would.
+const HOOKS = /^hooks\s*:/m
+export const hasHooks = (f: KitFile) => {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\s*(\r?\n|$)/.exec(new TextDecoder().decode(f.data))
+  return !!m && HOOKS.test(m[1]!)
+}
+// What a version may run: install.sh, an MCP server or a frontmatter's hooks can start any file of the kit, so the
+// whole version (the human's call, 2026-11-22: hooks count); [tools] alone run none of its files, so their hash;
+// nothing: '' (no approval needed).
 export function execOf(m: KitManifest, files: KitFiles, version: string): string {
   if (files.has('install.sh') || Object.keys(m.mcp ?? {}).length) return version
+  for (const [p, f] of files) if (p.endsWith('.md') && p !== 'instructions.md' && hasHooks(f)) return version
   return m.tools && Object.values(m.tools).some((l) => l?.length) ? sha(canonical(m.tools)) : ''
 }
 const canonical = (v: unknown): string =>
