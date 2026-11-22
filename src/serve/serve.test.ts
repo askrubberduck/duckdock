@@ -4,6 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import type { ServerWebSocket } from 'bun'
+
 import { findBrowsers } from '../client/hostlogin.ts'
 import type { Slot } from '../client/models.ts'
 import { loginCmd } from '../client/native.ts'
@@ -14,6 +16,7 @@ import { asProjectId, asSessionId } from '../ids.ts'
 import { type Session, type SessionEvent, VERSION } from '../protocol.ts'
 import { more, until } from '../test-hostd.ts'
 import { CODE_MS, openDevices } from './devices.ts'
+import { sendFrame } from './handlers.ts'
 
 const MAIN = join(import.meta.dir, '../main.ts')
 const home = await mkdtemp(join(tmpdir(), 'dd-serve-'))
@@ -186,6 +189,40 @@ test('a seq gap closes the page: it reconnects and folds rows onto the new snaps
     wsLimits.retryMs = retryMs
     void fake.stop(true)
   }
+})
+
+test('a frame Bun drops past its backpressure limit cuts the socket: no page keeps a row it never got', async () => {
+  // The same burst over a small limit: through sendFrame, and with a bare send as serve did before.
+  const burst = async (send: (ws: ServerWebSocket<unknown>, s: string) => unknown) => {
+    const statuses: number[] = []
+    const fake = Bun.serve({
+      port: 0,
+      fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response('no', { status: 400 })),
+      websocket: {
+        backpressureLimit: 1024,
+        closeOnBackpressureLimit: false,
+        message() {},
+        open(ws) {
+          const big = 'x'.repeat(1 << 20)
+          for (let i = 0; i < 4; i++) send(ws, big)
+          statuses.push(ws.send('probe')) // past the limit still: dropped
+        },
+      },
+    })
+    try {
+      const ws = new WebSocket(`ws://127.0.0.1:${fake.port}/`)
+      let closed = false
+      ws.onclose = () => (closed = true)
+      await until(() => statuses.length)
+      await Bun.sleep(500) // a socket left open stays open
+      return { closed, statuses }
+    } finally {
+      void fake.stop(true)
+    }
+  }
+  const bare = await burst((ws, s) => ws.send(s))
+  expect(bare).toEqual({ closed: false, statuses: [0] }) // the hole: a frame dropped, the page none the wiser
+  expect((await burst(sendFrame)).closed).toBe(true)
 })
 
 test('a page that stops answering pings is closed with its own PTYs; the other page keeps its PTYs', async () => {

@@ -50,7 +50,18 @@ import { patchTrackers, trackersView } from '../tickets.ts'
 // `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
 // plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import { localeOf } from './env.ts' // first: fixes PATH before anything spawns
-import { applyState, backend, checkLinks, hostsFrame, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
+import {
+  applyState,
+  BACKPRESSURE,
+  backend,
+  checkLinks,
+  hostsFrame,
+  known,
+  loadoutMsg,
+  saveTrackers,
+  sendFrame,
+  ticketOp,
+} from './handlers.ts'
 import { panel } from './panel.ts'
 import { errorFrame, type FromServe, type ToServe } from './wire.ts'
 
@@ -115,10 +126,10 @@ export async function main() {
     return p
   }
   let ptyId = 0
-  const to = (ws: Sock, m: FromServe) => void (ws.readyState === 1 && ws.send(JSON.stringify(m)))
+  const to = (ws: Sock, m: FromServe) => sendFrame(ws, JSON.stringify(m))
   const send = (m: FromServe) => {
     const s = JSON.stringify(m)
-    pages.forEach((ws) => void (ws.readyState === 1 && ws.send(s)))
+    pages.forEach((ws) => sendFrame(ws, s))
   }
 
   const life = lifetime() // its subscriptions, stopped as it exits
@@ -575,7 +586,7 @@ export async function main() {
       (result) => ({ id: m.id, result }),
       (e) => errorFrame(m.id, e),
     )
-    if (ws.readyState === 1) ws.send(JSON.stringify(r))
+    sendFrame(ws, JSON.stringify(r))
   }
 
   const server = Bun.serve<Page>({
@@ -590,6 +601,7 @@ export async function main() {
     },
     websocket: {
       maxPayloadLength: 32 << 20, // a session.send with inline images (the clients' go through blobs, a chunk a frame)
+      backpressureLimit: BACKPRESSURE,
       open: take,
       close: release,
       message: (ws, raw) => onFrame(ws, raw),
