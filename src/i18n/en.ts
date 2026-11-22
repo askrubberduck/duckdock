@@ -3102,7 +3102,8 @@ export const en = {
   'kits.hostsHint': 'All: new hosts too. Chosen: the switches pick. A host off line catches up when it connects.',
   'kits.waits': '{name} {v} waits for approval: it installs programs or runs a script.',
   'kits.look': 'Look',
-  'kits.execHint': 'The kit installs programs or runs a script: each new version of that part waits for your approval.',
+  'kits.execHint':
+    'The kit installs programs, runs a script or has hooks: each new version of that part waits for your approval.',
   'kits.rerun': 'Run again',
   'kits.log': 'Log',
   'kits.logTitle': '{name} on {host}: log',
@@ -3112,7 +3113,7 @@ export const en = {
     'The approval is for every host of the kit: {n} now, the off-line ones and every host it gets later. Check what this version runs.',
   'kits.approve.tools': 'Tools',
   'kits.approve.hint':
-    'Packages go by name: the manager installs their current version. A binary goes only with the sha256s above. install.sh and MCP servers can run any file of the kit: so the whole version is approved.',
+    'Packages go by name: the manager installs their current version. A binary goes only with the sha256s above. install.sh, MCP servers and the hooks of an agent or a skill can run any file of the kit: so the whole version is approved.',
   'kits.approve.files': 'Files: +{added}, ~{changed}, -{removed}',
   'kits.approve.holds': 'Until you approve it, the hosts keep {v}.',
   'kits.approve.holdsNone': 'Until you approve it, the kit goes to no host.',

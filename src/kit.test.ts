@@ -72,3 +72,18 @@ test('a key scan finds the key shapes and a stored secret; a rename changes the 
   ])
   expect(new TextDecoder().decode(renamed(f, 'b').get('kit.toml')!.data)).toBe('name = "b"\n[mcp.x]\nname = "keep"\n')
 })
+
+test("an agent's or skill's frontmatter hooks make the whole version its exec; hooks in its text do not", () => {
+  const t = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
+  const k = (agent: string) =>
+    kitOf(
+      new Map([
+        ['kit.toml', t('name = "a"\n')],
+        ['skills/s/SKILL.md', t('---\nname: s\n---\nhi\n')],
+        ['agents/r.md', t(agent)],
+      ]),
+    )
+  const hooked = k('---\nname: r\nhooks:\n  PreToolUse: []\n---\nreview\n')
+  expect(hooked.exec).toBe(hooked.version)
+  expect(k('---\nname: r\n---\nhooks: are mentioned here only\n').exec).toBe('')
+})
