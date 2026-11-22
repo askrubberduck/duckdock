@@ -162,9 +162,13 @@ export async function checkpoint(
 const empty = { patch: '', stat: [] as DiffStat[] }
 
 export async function diffRange(dir: string, from: string, to: string) {
-  const args = ['diff', '-M', '--no-ext-diff', from, to]
-  const [patch, numstat] = await Promise.all([git(dir, args), git(dir, [...args, '--numstat', '-z'])])
-  // -z: "added\tremoved\tpath\0", or for a rename "added\tremoved\t\0old\0new\0"; stat names the new path.
+  // One run: the numstat, an empty field, then the patch (-z leaves the patch as it is).
+  const out = await git(dir, ['diff', '-M', '--no-ext-diff', '--numstat', '-z', '--patch', from, to])
+  // -z: "added\tremoved\tpath\0", or for a rename "added\tremoved\t\0old\0new\0"; stat names the new path. No path is
+  // empty, so the first "\0\0" ends the numstat.
+  const at = out.indexOf('\0\0'),
+    numstat = at < 0 ? out : out.slice(0, at + 1),
+    patch = at < 0 ? '' : out.slice(at + 2)
   const f = numstat.split('\0')
   const stat: DiffStat[] = []
   for (let i = 0; i < f.length - 1; i++) {
