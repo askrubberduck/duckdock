@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
-import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import type { Client } from '../client/types.ts'
 import type { SessionId, WorkspaceId } from '../protocol.ts'
-import { appHarness, home } from './app-harness.tsx'
+import { appHarness, home, keepHome } from './app-harness.tsx'
 import { SPIN } from './keys.ts'
 
 // The TUI in-process (app-harness.tsx) on a hostd of the test's own whose claude is fixtures/fake-claude.ts under the
 // Agent SDK. Its tasks: a background one left by the first turn, two subagents by the second. HOME is a temp dir too.
+const dropHome = keepHome()
 const dd = join(home, 'dd'),
   bin = join(home, 'bin'),
   repo = join(home, 'repo')
@@ -43,7 +43,7 @@ afterAll(async () => {
   await client.removeHost('local')
   await server.stop()
   await stopHostd(dd)
-  await rm(dd, { recursive: true, force: true })
+  dropHome()
   for (const [k, v] of Object.entries(env))
     if (v === undefined) delete process.env[k]
     else process.env[k] = v
