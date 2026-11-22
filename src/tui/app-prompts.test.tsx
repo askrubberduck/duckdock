@@ -225,12 +225,18 @@ test("a line question's options: listed numbered; a bare number answers with tha
   const h = await fresh()
   await h.type('line pick')
   await h.keys('Enter')
+  // The composer's prompt answers the question only once it shows the row's ask (its placeholder): the transcript's
+  // options come with the events, the row a frame or more later under load, and an enter before it sends the digit as
+  // a message, which starts a turn.
   await h.until(
-    'the options',
+    'the options and the answer prompt',
     (s) =>
-      s.includes('1. Keep them — v1 readers go on') && s.includes('2. Drop legacy_id') && s.includes('echo: line pick'),
+      s.includes('1. Keep them — v1 readers go on')
+      && s.includes('2. Drop legacy_id')
+      && s.includes("your answer to the line's question"),
   )
   await h.type('2')
+  await h.until('the digit in the composer', (s) => !s.includes("your answer to the line's question"))
   await h.keys('Enter')
   await h.until("option 2's label as the answer", (s) => s.includes('? asked you') && s.includes('⎿  Drop legacy_id'))
 })
