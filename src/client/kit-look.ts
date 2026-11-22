@@ -23,7 +23,7 @@ export function kitHostLook(k: LibraryKit, h: HostState, have: HostKit | undefin
   if (!h.connected) return { k: 'off' }
   if (h.member?.name) return { k: 'hub' }
   if (on && !k.ready && !have) return { k: 'approve' }
-  if (on && k.ready && (!have || have.version !== k.ready.version)) return { k: 'pending' }
+  if (on && k.ready && !k.missing && (!have || have.version !== k.ready.version)) return { k: 'pending' }
   if (have?.conflicts.length) return { k: 'conflicts', n: have.conflicts.length }
   const pw = have?.tools.find((t) => t.state === 'password')
   if (pw) return { k: 'password', tool: pw.name }

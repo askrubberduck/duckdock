@@ -27,4 +27,20 @@ export function pkgArgv(m: Manager, name: string, o: { root: boolean; hidden: bo
   const steps = CMD[m](checked(name))
   return m === 'brew' || o.root ? steps : steps.map((s) => ['sudo', ...(o.hidden ? ['-n'] : []), '--', ...s])
 }
+// The same in a terminal, where sudo asks: one argv; several steps go through sh, the name as its $1, never its text.
+export function pkgTermArgv(m: Manager, name: string): string[] {
+  const steps = CMD[m](checked(name))
+  if (m === 'brew') return steps[0]!
+  if (steps.length === 1) return ['sudo', '--', ...steps[0]!]
+  const n = steps.flat().filter((x) => x === name).length
+  if (n !== 1) throw new Error('a step names the package more than once')
+  return [
+    'sudo',
+    'sh',
+    '-c',
+    steps.map((s) => s.map((x) => (x === name ? '"$1"' : x)).join(' ')).join(' && '),
+    'sh',
+    name,
+  ]
+}
 export const npmArgv = (name: string) => ['npm', 'i', '-g', '--', checked(name)]

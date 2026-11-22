@@ -61,7 +61,11 @@ export async function main(argv: string[]) {
     console.log(reviewText(r))
     if (!r.to.exec) fail(`${arg} runs nothing: no approval needed`)
     process.stdout.write(`approve ${shortVersion(r.to.version)}? [y/N] `)
-    const answer = (await new Promise<string>((res) => process.stdin.once('data', (d) => res(String(d))))).trim()
+    const answer = (
+      await new Promise<string>(
+        (res) => (process.stdin.once('data', (d) => res(String(d))), process.stdin.once('end', () => res(''))),
+      )
+    ).trim()
     if (answer !== 'y') fail('not approved')
     console.log(kitRow(await call('kit.approve', { name: arg, exec: r.to.exec })))
   } else if (cmd === 'open' && arg) {

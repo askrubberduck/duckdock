@@ -52,7 +52,7 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { isObj, parse } from '../settings-schema.ts'
 import type { TicketView } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
 import { createArchive } from './archive.ts'
@@ -1268,7 +1268,11 @@ export async function startServer(
     'pr.checkLog': prCheckLog,
     'settings.get': settings.get,
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
-    'settings.setHost': (p) => (broadcast('kits', { library: false }), mcpChanged(settings.setHost(p))),
+    'settings.setHost': (p) => {
+      const r = mcpChanged(settings.setHost(p))
+      broadcast('kits', { library: isObj(p.patch) && 'kits' in p.patch }) // kits.dir moved the library
+      return r
+    },
     'mcp.offer': relay.offer,
     'mcp.relay': relay.relay,
     'mcp.answer': relay.answer,

@@ -377,7 +377,8 @@ export function createKits(o: {
         runAfter(p.name)
         return status(p.name)
       }),
-    drop: (p: Params<'kit.drop'>) =>
+    drop: (p: Params<'kit.drop'>) => (
+      o.run.kill(p.name),
       serial(() => {
         placed(p.name, null)
         // A file it could not remove (edited) stays the human's.
@@ -388,7 +389,8 @@ export function createKits(o: {
         rmSync(copy(p.name), { force: true })
         o.changed()
         return {}
-      }),
+      })
+    ),
     status: (): { kits: HostKit[] } => ({ kits: q.installs.all().map(statusOf) }),
     resolve: (p: Params<'kit.resolve'>) =>
       serial(() => {

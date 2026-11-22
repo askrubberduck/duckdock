@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { encodeKit, filesOf, readKit, packTar, unpackTar } from './kit.ts'
+import { encodeKit, filesOf, kitOf, readKit, packTar, unpackTar } from './kit.ts'
 
 const dir = () => {
   const d = mkdtempSync(join(tmpdir(), 'kit-'))
@@ -49,4 +49,11 @@ test('two paths one letter case apart are refused: APFS takes them as one file',
     ['agents/R.md', t('2')],
   ])
   expect(() => unpackTar(packTar(f))).toThrow('letter case')
+})
+
+test('a package with / needs cmd: it is no command to look for', () => {
+  const t = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
+  const f = (toml: string) => new Map([['kit.toml', t(toml)]])
+  expect(() => kitOf(f('name = "a"\n[tools]\nnpm = [{ name = "@s/q" }]\n'))).toThrow('needs cmd')
+  expect(kitOf(f('name = "a"\n[tools]\nnpm = [{ name = "@s/q", cmd = "q" }]\n')).exec).toMatch(/^[0-9a-f]{64}$/)
 })

@@ -345,7 +345,13 @@ export function KitsPage({
                                           {(l.k === 'failed' || l.k === 'unknown') && (
                                             <button
                                               className="sm"
-                                              onClick={() => void rerun(h.name, k.name, true)}
+                                              onClick={() =>
+                                                void rerun(
+                                                  h.name,
+                                                  k.name,
+                                                  mine?.script?.state === 'failed' || mine?.script?.state === 'unknown',
+                                                )
+                                              }
                                             >
                                               {t('kits.rerun')}
                                             </button>
@@ -432,7 +438,10 @@ export function KitsPage({
           host={log.host}
           name={log.name}
           close={() => setLog(null)}
-          rerun={() => void rerun(log.host, log.name, true)}
+          rerun={() => {
+            const st = kitOf(log.host, log.name)?.script?.state
+            void rerun(log.host, log.name, st === 'failed' || st === 'unknown')
+          }}
         />
       )}
       {drop && (

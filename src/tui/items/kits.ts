@@ -168,7 +168,10 @@ export function kitsItems({ lib, have, hosts }: KitsModel, a: KitsActions): Item
         x: () =>
           pickHost(
             per.filter((y) => y.mine).map((y) => y.h.name),
-            (h) => void a.run(a.rerun(h, k.name, true)),
+            (h) => {
+              const st = per.find((y) => y.h.name === h)?.mine?.script?.state
+              void a.run(a.rerun(h, k.name, st === 'failed' || st === 'unknown'))
+            },
           ),
         l: () =>
           pickHost(

@@ -281,6 +281,13 @@ test("a binary is placed in ~/.local/bin only with its sha256; a file not the ki
   await until(async () => (await tool('bad')) === 'failed')
   expect(existsSync(join(user, '.local/bin/bad'))).toBe(false)
   expect(existsSync(f)).toBe(false) // rtk left the kit, unchanged: gone
+  // install.sh waits while a tool is not there
+  const mark = join(user, 'ran')
+  await send(kit({ ...SKILL, 'install.sh': `echo x > ${mark}` }, bin('0'.repeat(64), 'bad')))
+  await until(async () =>
+    (await c.call<{ text: string }>('kit.log', { name: 'vk-base' })).text.includes('waits for its tools'),
+  )
+  expect(existsSync(mark)).toBe(false)
   writeFileSync(join(user, '.local/bin/mine'), 'x')
   await send(kit(SKILL, bin(sha256(body), 'mine')))
   expect(await tool('mine')).toBe('conflict')

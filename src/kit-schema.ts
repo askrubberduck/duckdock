@@ -24,13 +24,19 @@ const pkgName = rule<string>('a package name (no option, URL or path)', (v) => {
   return !v.includes('://') && !v.includes('..') && !v.startsWith('/') && !v.includes('//')
 })
 const cmd = rule<string>('a command name', (v) => isStr(v) && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$/.test(v))
-const tool = z.strictObject({ name: pkgName, cmd: cmd.optional() }, TABLE)
+// cmd: what shows it is there; a name with / (a scope, a tap) is no command, so it needs one.
+const tool = z
+  .strictObject({ name: pkgName, cmd: cmd.optional() }, TABLE)
+  .refine((t) => t.cmd || !t.name.includes('/'), { error: 'needs cmd: a name with / is no command', path: ['cmd'] })
 const PLATFORM = /^(linux|darwin)-(x64|arm64)$/
 const bin = z.strictObject(
   {
     name: cmd,
     url: rule<string>('an https URL', (v) => isStr(v) && /^https:\/\/[^\s]+$/.test(v)),
-    path: upTo(200).optional(),
+    path: rule<string>(
+      'a path in the archive (no * ? [)',
+      (v) => isStr(v) && v.length <= 200 && !/[*?[]/.test(v),
+    ).optional(),
     sha256: z.record(
       rule<string>('a platform like linux-x64', (k) => isStr(k) && PLATFORM.test(k)),
       rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v)),

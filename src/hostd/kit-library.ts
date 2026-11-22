@@ -94,11 +94,23 @@ export function createKitLibrary(o: {
   const readyAt = (name: string) => readAt(name, ready(name))
   const ok = (a: Assign, k: Kit) => !k.exec || !!a.approved?.[k.manifest.name]?.includes(k.exec)
   // The folder's version into .approved when it may go.
+  // One read: the bytes checked are the bytes copied (a sync tool may replace the file between two).
   const promote = (name: string, a: Assign) => {
     const k = kitAt(name)
     if (!k || !ok(a, k) || readyAt(name)?.version === k.version) return
+    const b = readFileSync(file(name))
+    const x = readKit(b)
+    if (x.manifest.name !== name || !ok(a, x)) return
     mkdirSync(join(dir(), '.approved'), { recursive: true, mode: 0o700 })
-    writeAtomic(ready(name), readFileSync(file(name)))
+    writeAtomic(ready(name), b)
+  }
+  // On a list: a promote that fails (a read-only or full disk) leaves that kit as it was, the list still answers.
+  const tryPromote = (name: string, a: Assign) => {
+    try {
+      promote(name, a)
+    } catch (e) {
+      console.error(`duckdock hostd: kit ${name}: ${(e as Error).message}`)
+    }
   }
   const view = (name: string, kit: Kit | null, a: Assign): LibraryKit => {
     const hosts = a.hosts[name]
@@ -138,7 +150,7 @@ export function createKitLibrary(o: {
         .toSorted()
         .map((n) => [n, kitAt(n)] as const)
         .filter(([n, k]) => k || a.hosts[n]) // a broken file on no host: not a kit of the library
-        .map(([n, k]) => (promote(n, a), view(n, k, a)))
+        .map(([n, k]) => (tryPromote(n, a), view(n, k, a)))
       return { dir: dir(), kits }
     },
     get: (p: Params<'kit.get'>) => {

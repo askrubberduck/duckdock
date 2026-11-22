@@ -22,7 +22,7 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
-import { MANAGERS, type Manager, npmArgv, pkgArgv } from '../install-argv.ts'
+import { MANAGERS, type Manager, npmArgv, pkgArgv, pkgTermArgv } from '../install-argv.ts'
 import { type Kit, sha256 } from '../kit.ts'
 import { KIT_LOG, type KitScript, type KitTool } from '../protocol.ts'
 import { redactStream } from './redact.ts'
@@ -31,6 +31,8 @@ import { table } from './schema.ts'
 type Run = { kit: string; sha: string; state: KitScript['state']; code: number | null; at: number }
 type Bin = { kit: string; name: string; path: string; sha: string; dl: string }
 const BREW = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin']
+const PKG_MS = 15 * 60_000 // a package's install at most
+const SCRIPT_MS = 30 * 60_000 // install.sh at most
 
 export function createKitRun(o: {
   home: string
@@ -85,25 +87,50 @@ export function createKitRun(o: {
   const bindir = () => join(user(), '.local', 'bin')
   const PATH = () => [bindir(), ...(process.env.PATH ?? '').split(':'), ...BREW].filter(Boolean).join(':')
   const has = (cmd: string) => !!Bun.which(cmd, { PATH: PATH() })
+  // A command hostd runs (sh, sudo, a manager, npm) by its path off ~/.local/bin: a kit's binary never stands in.
+  const sys = (cmd: string) =>
+    Bun.which(cmd, {
+      PATH: [...(process.env.PATH ?? '').split(':'), ...BREW].filter((d) => d && d !== bindir()).join(':'),
+    })
   const manager = (): Manager | null =>
-    (process.platform === 'darwin' ? (['brew'] as const) : MANAGERS).find((m) => has(m)) ?? null
+    (process.platform === 'darwin' ? (['brew'] as const) : MANAGERS).find((m) => sys(m)) ?? null
+  const live = new Map<string, Set<number>>() // by kit: its runs' process groups, for a drop to stop
   const root = () => process.getuid?.() === 0
 
-  // argv, its output to the kit's log; its exit code (null: it could not start).
-  async function exec(kit: string, argv: string[], cwd: string, env: Record<string, string>, secrets = {}) {
+  // argv (its command by its path, sys), its output to the kit's log, in its own process group: past ms, or on a drop,
+  // the group is killed. Its exit code (null: it could not start, or was killed).
+  async function exec(
+    kit: string,
+    argv: string[],
+    cwd: string,
+    env: Record<string, string>,
+    secrets: Record<string, string>,
+    ms: number,
+  ) {
     say(kit, `$ ${argv.join(' ')}\n`)
     const push = redactStream(
       () => o.lines(secrets),
       (s) => say(kit, s),
     )
+    const bin = sys(argv[0]!)
+    if (!bin) return (push(`${argv[0]}: not found\n`, true), null)
+    let timer: Timer | undefined
     try {
-      const p = Bun.spawn(argv, {
+      const p = Bun.spawn([bin, ...argv.slice(1)], {
         cwd,
         env: { ...process.env, ...env, PATH: PATH() },
         stdin: 'ignore',
         stdout: 'pipe',
         stderr: 'pipe',
+        detached: true,
       })
+      const g = live.get(kit) ?? (live.set(kit, new Set()), live.get(kit)!)
+      g.add(p.pid)
+      timer = setTimeout(() => {
+        say(kit, `killed after ${ms / 60_000} min\n`)
+        kill(p.pid)
+      }, ms)
+      void p.exited.finally(() => g.delete(p.pid))
       const read = async (r: ReadableStream<Uint8Array>) => {
         const dec = new TextDecoder()
         for await (const c of r) push(dec.decode(c, { stream: true }))
@@ -111,25 +138,47 @@ export function createKitRun(o: {
       await Promise.all([read(p.stdout), read(p.stderr)])
       const code = await p.exited
       push('', true)
-      return code
+      return p.signalCode ? null : code
     } catch (e) {
       push(`${(e as Error).message}\n`, true)
       return null
+    } finally {
+      clearTimeout(timer)
     }
+  }
+  const kill = (pid: number) => {
+    try {
+      process.kill(-pid, 'SIGKILL')
+    } catch {} // gone
   }
 
   const binPlatform = () => `${process.platform}-${process.arch}`
-  // A binary's place, and whether it is the kit's as the kit wants it.
+  // A file's sha256, read again only when its stat changed: a status reads every kit binary.
+  const shas = new Map<string, { key: string; sha: string }>()
+  const diskSha = (path: string) => {
+    let st
+    try {
+      st = lstatSync(path)
+    } catch {
+      return ''
+    }
+    if (!st.isFile()) return 'other'
+    const key = `${st.mtimeMs}:${st.size}:${st.ino}`
+    const hit = shas.get(path)
+    if (hit?.key === key) return hit.sha
+    const sha = sha256(readFileSync(path))
+    shas.set(path, { key, sha })
+    return sha
+  }
+  // A binary's place, and whether it is the kit's as the kit wants it; another kit's or a file not written by it there
+  // is a conflict.
   function binState(kit: string, b: NonNullable<NonNullable<Kit['manifest']['tools']>['bin']>[number]) {
     const path = join(bindir(), b.name)
     const want = b.sha256[binPlatform()]
     const row = q.binAt.get(path)
-    let disk = ''
-    try {
-      if (lstatSync(path).isFile()) disk = sha256(readFileSync(path))
-      else disk = 'other'
-    } catch {}
-    if (disk && (!row || row.kit !== kit || row.sha !== disk)) return { path, want, state: 'conflict' as const }
+    const disk = diskSha(path)
+    if ((row && row.kit !== kit) || (disk && (!row || row.sha !== disk)))
+      return { path, want, state: 'conflict' as const }
     return { path, want, state: disk && row?.dl === want ? ('ok' as const) : ('missing' as const) }
   }
   async function getBin(kit: string, b: NonNullable<NonNullable<Kit['manifest']['tools']>['bin']>[number]) {
@@ -146,9 +195,12 @@ export function createKitRun(o: {
       const tmp = join(o.home, 'tmp', `kitbin-${randomBytes(4).toString('hex')}`)
       writeFileSync(tmp, dl, { mode: 0o600 })
       try {
-        const p = Bun.spawnSync(['tar', '-xzOf', tmp, '--', b.path ?? b.name], { stderr: 'pipe' })
-        if (p.exitCode !== 0) throw new Error(`${b.name}: ${b.path ?? b.name} is not in the archive`)
-        data = new Uint8Array(p.stdout)
+        const tar = sys('tar')
+        if (!tar) throw new Error(`${b.name}: no tar here`)
+        const p = Bun.spawn([tar, '-xzOf', tmp, '--', b.path ?? b.name], { stdout: 'pipe', stderr: 'ignore' })
+        data = new Uint8Array(await new Response(p.stdout).arrayBuffer())
+        if ((await p.exited) !== 0 || !data.length)
+          throw new Error(`${b.name}: ${b.path ?? b.name} is no file in the archive`)
       } finally {
         rmSync(tmp, { force: true })
       }
@@ -163,6 +215,11 @@ export function createKitRun(o: {
       closeSync(fd)
     }
     chmodSync(part, 0o755)
+    // A file put there while it downloaded is the human's: left.
+    if (binState(kit, b).state !== 'missing') {
+      rmSync(part, { force: true })
+      throw new Error(`${b.name}: ${path} appeared meanwhile; left as it is`)
+    }
     renameSync(part, path)
     q.setBin.run(kit, b.name, path, sha256(data), want)
   }
@@ -207,13 +264,22 @@ export function createKitRun(o: {
         mark(name, { ...x, state: 'failed' })
         continue
       }
-      if (m !== 'brew' && !root() && (await exec(name, ['sudo', '-n', 'true'], user(), env.env)) !== 0) {
-        mark(name, { ...x, state: 'password', argv: pkgArgv(m, p.name, { root: false, hidden: false }).at(-1)! })
+      if (m !== 'brew' && !root() && !sys('sudo')) {
+        say(name, `${p.name}: installing it needs root, and there is no sudo here\n`)
+        mark(name, { ...x, state: 'failed' })
+        continue
+      }
+      if (
+        m !== 'brew'
+        && !root()
+        && (await exec(name, ['sudo', '-n', 'true'], user(), env.env, env.secrets, PKG_MS)) !== 0
+      ) {
+        mark(name, { ...x, state: 'password', argv: pkgTermArgv(m, p.name) })
         continue
       }
       let ok = true
       for (const argv of pkgArgv(m, p.name, { root: root(), hidden: true }))
-        if ((await exec(name, argv, user(), env.env)) !== 0) ok = false
+        if ((await exec(name, argv, user(), env.env, env.secrets, PKG_MS)) !== 0) ok = false
       mark(name, { ...x, state: ok && has(p.cmd ?? p.name) ? 'ok' : 'failed' })
     }
     for (const p of t.npm ?? []) {
@@ -221,7 +287,9 @@ export function createKitRun(o: {
       const x: KitTool = { kind: 'npm', name: p.name, state: 'running' }
       mark(name, x)
       o.changed()
-      const code = has('npm') ? await exec(name, npmArgv(p.name), user(), env.env) : (say(name, 'no npm here\n'), 1)
+      const code = sys('npm')
+        ? await exec(name, npmArgv(p.name), user(), env.env, env.secrets, PKG_MS)
+        : (say(name, 'no npm here\n'), 1)
       mark(name, { ...x, state: code === 0 && has(p.cmd ?? p.name) ? 'ok' : 'failed' })
     }
     for (const b of t.bin ?? []) {
@@ -259,7 +327,7 @@ export function createKitRun(o: {
     q.setRun.run(name, sha, 'running', null, Date.now())
     o.changed()
     const env = o.env(kit.manifest.secrets ?? [])
-    const code = await exec(name, ['sh', 'install.sh'], dir, env.env, env.secrets)
+    const code = await exec(name, ['sh', 'install.sh'], dir, env.env, env.secrets, SCRIPT_MS)
     q.setRun.run(name, sha, code === 0 ? 'ok' : 'failed', code, Date.now())
     say(name, `install.sh exited ${code}\n`)
   }
@@ -269,9 +337,13 @@ export function createKitRun(o: {
     run: async (name: string, kit: Kit, force = false) => {
       busy.delete(name)
       await install(name, kit)
-      await script(name, kit, force)
+      // install.sh after its tools only: one that is not there yet waits (the terminal's rerun runs it then).
+      if (toolsOf(name, kit).every((x) => x.state === 'ok')) await script(name, kit, force)
+      else say(name, 'install.sh waits for its tools\n')
       o.changed()
     },
+    // A drop's first step, before its turn in the queue: what the kit runs now stops.
+    kill: (name: string) => live.get(name)?.forEach(kill),
     state: (name: string, kit: Kit): { tools: KitTool[]; script?: KitScript } => {
       const r = kit.files.has('install.sh') ? q.run.get(name) : null
       return {
