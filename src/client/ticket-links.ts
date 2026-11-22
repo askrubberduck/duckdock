@@ -59,10 +59,10 @@ export function ticketRef(key: string): TicketRef | undefined {
 }
 
 // The text cut at its keys that link (known: ticketRef, or a board's own); raw: as written (#DD-1 keeps its #). Code,
-// links and URLs stay text.
+// links and URLs stay text, each a string of its own (md.ts ticketMd links a URL in inline code).
 export type TicketSpan = string | { raw: string; ref: TicketRef }
 export function ticketSpans(text: string, known: (key: string) => TicketRef | undefined = ticketRef): TicketSpan[] {
-  if (!/[A-Z]-\d/.test(text)) return [text]
+  if (!/[A-Z]-\d|`/.test(text)) return [text]
   const out: TicketSpan[] = []
   let at = 0
   const prose = (to: number) => {

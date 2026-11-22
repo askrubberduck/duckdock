@@ -109,10 +109,16 @@ export function mdNode(c: MdColors): MarkdownOptions['renderNode'] {
 
 // The agent's markdown with its ticket keys that link (ticket-links.ts) as [KEY](KEY): OpenTUI draws a link's label
 // alone when it is its URL, and a click hands the key to openLink (use-links.ts), which opens its popup. #KEY keeps
-// its # outside the link.
+// its # outside the link. A URL alone in inline code becomes [URL](URL): OpenTUI links no code span, and a code label
+// gets "(URL)" after it.
+const CODE_URL = /^(`+) ?(https?:\/\/[^\s`]+) ?\1$/
 export const ticketMd = (text: string) =>
   ticketSpans(text)
-    .map((x) => (typeof x === 'string' ? x : `${x.raw.startsWith('#') ? '#' : ''}[${x.ref.key}](${x.ref.key})`))
+    .map((x) =>
+      typeof x === 'string'
+        ? x.replace(CODE_URL, '[$2]($2)')
+        : `${x.raw.startsWith('#') ? '#' : ''}[${x.ref.key}](${x.ref.key})`,
+    )
     .join('')
 
 const DIFF_LANG = /^(diff|patch)\b/
