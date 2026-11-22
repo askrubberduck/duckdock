@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { DUCKS } from '../../hostd/db.ts'
 import { chatKind, cleanName, HostError, midTurn, originKey, otherAgent, secretNames } from '../../protocol.ts'
-import type { BlobInfo, MovedChat, PrCheck, Review, Session, Workspace, WorkspaceId } from '../../protocol.ts'
+import type { BlobInfo, MovedChat, PrCheck, Project, Review, Session, Workspace, WorkspaceId } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
   DEMO_PRS,
@@ -36,6 +36,15 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     h.sessions = h.sessions.filter((s) => s.workspace.id !== id)
     h.workspaces = h.workspaces.filter((w) => w.id !== id)
   }
+  // A workspace row changed. Its chats share its object, so with a chat in it the whole host goes (hostd's wsChanged
+  // sends the workspace and each of its chats).
+  const wsRow = (host: string, w: Workspace) =>
+    emit(
+      H(host).sessions.some((s) => s.workspace.id === w.id)
+        ? { type: 'hosts', host }
+        : { type: 'hosts', host, change: { workspace: w } },
+    )
+  const projRow = (host: string, x: Project) => emit({ type: 'hosts', host, change: { project: x } })
   const blob = (token: string) => join(tmpdir(), `dd-mock-blob-${token.replace(/[^\w-]/g, '')}`) // a file: the TUI's ticket edit opens it in $VISUAL
   const reviews = new Map<string, Review>() // by the reviewed chat
   // Scripts: one "dev" run script per workspace that prints a line a second while running.
@@ -59,7 +68,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       n = [...running.keys()].filter((k) => k.startsWith(`${host}/${workspace}/`)).length
     if (n) w.running = n
     else delete w.running
-    emit({ type: 'hosts' })
+    wsRow(host, w)
   }
   const stopScript = (host: string, workspace: WorkspaceId, name: string) => {
     const k = `${host}/${workspace}/${name}`
@@ -81,7 +90,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (!path.startsWith('/')) throw new Error(`path must be absolute or start with ~: ${p.path}`)
       let x = h.projects.find((x) => x.path === path)
       if (!x) h.projects.push((x = project(rid(), path, entry(path) ? isGit(path) : undefined)))
-      emit({ type: 'hosts' })
+      projRow(host, x)
       return x
     },
     'project.list': (host) => H(host).projects,
@@ -94,7 +103,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (h.projects.some((x) => x.path === path) || entry(path)) throw new Error(`${p.path} exists already`)
       const x = { ...project(rid(), path), origin: p.url }
       h.projects.push(x)
-      emit({ type: 'hosts' })
+      projRow(host, x)
       return x
     },
     'fs.list': (host, p) => {
@@ -116,7 +125,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (inside.length && !p.force) throw new Error('project has workspaces; pass force')
       inside.forEach((w) => dropWorkspace(host, w.id))
       h.projects = h.projects.filter((x) => x.id !== p.id)
-      emit({ type: 'hosts' })
+      emit(inside.length ? { type: 'hosts', host } : { type: 'hosts', host, change: { projectRemoved: p.id } })
       return {}
     },
     'project.branches': (host, p) => {
@@ -132,7 +141,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'project.rename': (host, p) => {
       const x = proj(host, p.id)
       x.name = cleanName(p.name, 'name')
-      emit({ type: 'hosts' })
+      projRow(host, x)
       return x
     },
     'project.order': (host, p) => {
@@ -142,7 +151,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         if (i < 0) delete x.rank
         else x.rank = i
       }
-      emit({ type: 'hosts' })
+      emit({ type: 'hosts', host }) // every project of the host
       return {}
     },
     'workspace.create': (host, p) => {
@@ -177,10 +186,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
         setTimeout(() => {
           w.setup = { state: 'ok', code: 0 }
           emit({ type: 'scriptExit', host, workspace: w.id, name: 'setup', code: 0 })
-          emit({ type: 'hosts' })
+          wsRow(host, w)
         }, 1500)
       }
-      emit({ type: 'hosts' })
+      wsRow(host, w)
       return w
     },
     'workspace.list': (host, p) => H(host).workspaces.filter((w) => !p.project || w.projectId === p.project),
@@ -190,7 +199,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (busy && !p.force)
         throw new HostError('busy', `workspace busy: ${busy} chat(s) working; pass force to remove anyway`)
       dropWorkspace(host, p.id)
-      emit({ type: 'hosts' })
+      emit({ type: 'hosts', host }) // its chats go with it
       return {}
     },
     'workspace.archive': (host, p) => {
@@ -212,7 +221,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       w.archivedAt = Date.now()
       delete w.port
       if (p.movedTo) w.movedTo = p.movedTo
-      emit({ type: 'hosts' })
+      wsRow(host, w)
       return w
     },
     'workspace.restore': (host, p) => {
@@ -221,7 +230,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       delete w.archivedAt
       delete w.movedTo
       w.port = newPort()
-      emit({ type: 'hosts' })
+      wsRow(host, w)
       return w
     },
     // The mock tree is always dirty (workspace.status), so a switch needs force.
@@ -247,7 +256,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       const from = w.branch
       w.branch = to
       for (const s of chats) mods().push(host, s.id, { type: 'branch_switch', from, to })
-      emit({ type: 'hosts' })
+      wsRow(host, w)
       return w
     },
     'workspace.diff': (host, p) => {
@@ -393,7 +402,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       reviews.set(target.id, v)
       w.review = { session: target.id, round: n, pass: false }
       mods().push(host, target.id, { type: 'review', review: structuredClone(v) })
-      emit({ type: 'hosts' })
+      wsRow(host, w)
       return r
     },
     'workspace.review_dismiss': (host, p) => {
@@ -466,7 +475,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     'workspace.rename': (host, p) => {
       const w = ws(host, p.id)
       w.label = cleanName(p.label, 'label')
-      emit({ type: 'hosts' })
+      wsRow(host, w)
       return w
     },
     'script.run': (host, p) => {
@@ -600,7 +609,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           { type: 'moved', fromHost: p.fromHost, session: s.id, seq: s.lastSeq, ts: Date.now() },
         ])
       }
-      emit({ type: 'hosts' })
+      wsRow(host, w)
       return w
     },
     'blob.read': (_, p) => {

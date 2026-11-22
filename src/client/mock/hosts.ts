@@ -88,17 +88,17 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const relayout = (host: string) => {
     for (const x of cx.H(host).projects)
       x.layout = layoutOf(x.git, cx.call(host, 'settings.get', { project: x.id }).effective.layout)
-    emit({ type: 'hosts' })
+    emit({ type: 'hosts', host }) // every project of the host
   }
-  const recolor = (p: Project) => {
+  const recolor = (host: string, p: Project) => {
     const t = trustOf(p)
     p.trustColor = trustColor(p.trustMode, t.source, t.state)
-    emit({ type: 'hosts' })
+    emit({ type: 'hosts', host, change: { project: p } })
     return p
   }
   approved.set('p2', hashOf('p2')!)
   legacy.trustMode = 'unsafe'
-  ;[demo, app, notes, legacy].forEach(recolor)
+  ;[demo, app, notes, legacy].forEach((p) => recolor(cx.hosts.find((h) => h.projects.includes(p))!.name, p))
 
   // Each demo copy's remotes' URLs, its origin's as seeded: what project.setRemote reads back.
   const remoteUrls: Record<string, Record<string, string | null>> = {}
@@ -175,7 +175,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const x = proj(host, p.project)
       if (!['trusted', 'ask', 'unsafe'].includes(p.mode)) throw new Error(`mode must be "trusted", "ask" or "unsafe"`)
       x.trustMode = p.mode
-      recolor(x)
+      recolor(host, x)
       relayout(host)
       return x
     },
@@ -190,7 +190,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       if (r === DEFAULT_REMOTE) delete x.remote
       else x.remote = r
       x.origin = urls[r] ??= `https://github.com/${r}/${x.name}.git`
-      emit({ type: 'hosts' })
+      emit({ type: 'hosts', host, change: { project: x } })
       return x
     },
     'agent.models': (host, p) => modelsOf(host, p.agent),
@@ -401,13 +401,13 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       if (p.hash !== hashOf(x.id)) throw new Error('project settings file changed since it was shown; review it again')
       approved.set(x.id, p.hash)
       relayout(host)
-      return trustOf(recolor(x))
+      return trustOf(recolor(host, x))
     },
     'settings.untrust': (host, p) => {
       const x = proj(host, p.project)
       approved.delete(x.id)
       relayout(host)
-      return trustOf(recolor(x))
+      return trustOf(recolor(host, x))
     },
     'settings.useRepo': (host, p) => {
       const k = `${host}/${proj(host, p.project).id}`

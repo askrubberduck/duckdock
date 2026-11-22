@@ -125,10 +125,10 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
   const s1 = hosts[1]!
   setInterval(() => {
     s1.connected = false
-    deps.emit({ type: 'hosts' })
+    deps.emit({ type: 'hosts', host: s1.name })
     setTimeout(() => {
       s1.connected = true
-      deps.emit({ type: 'hosts' })
+      deps.emit({ type: 'hosts', host: s1.name })
     }, 8000)
   }, 60000)
   const { api: host, ...h } = createHosts(deps, mods, seed)
@@ -179,7 +179,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
             const s = ss.find((x) => x.id === i.session)
             if (s) needsHuman(i) ? (s.owes = true) : delete s.owes
           }
-          cx.emit({ type: 'hosts' })
+          cx.emit({ type: 'hosts', host }) // its line's chats
         }
       }
       return r
