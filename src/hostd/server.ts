@@ -1050,8 +1050,13 @@ export async function startServer(
         for (const proj of projects) {
           try {
             if (!settings.effective(proj.id).autoArchiveOnMerge) continue
-          } catch {
-            continue // a broken trusted file: off
+          } catch (e) {
+            // a broken trusted file: off, said once while it stays
+            const error = `settings: ${(e as Error).message}`
+            if (pollErrs.get(proj.id) !== error)
+              console.warn(`duckdock hostd: PR poll of ${proj.name}: auto-archive off: ${error}`)
+            pollErrs.set(proj.id, error)
+            continue
           }
           const { error = '' } = await prList({ project: proj.id })
           if (error && pollErrs.get(proj.id) !== error)

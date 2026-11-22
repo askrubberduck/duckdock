@@ -398,8 +398,18 @@ export function createFactory(
     const over = overOf(now, config(r.project))
     return over ? (park(r, over), false) : true
   }
+  // No settings because the trusted file is broken: the item parks with the file's error, not a bare noSettings.
+  const brokenOr = (project: ProjectId, why: FactoryWhy) => {
+    if (why.code !== 'noSettings') return why
+    try {
+      settings.effective(project)
+      return why
+    } catch (e) {
+      return because('badSettings', { error: (e as Error).message })
+    }
+  }
   const park = (r: ItemRow, why: FactoryWhy) =>
-    void (canMove(must(r.project, r.key).state, 'waiting-human') && move(r, 'waiting-human', why))
+    void (canMove(must(r.project, r.key).state, 'waiting-human') && move(r, 'waiting-human', brokenOr(r.project, why)))
   const gitEnv = (h = settings.hostEnv()) => ({ ...h.env, GIT_TERMINAL_PROMPT: '0' })
   // Every send of the line, through the board (sessions-board.ts boardFactory): dropped if the item moved (a stop,
   // a park) while sessions.send prepared it (a trust restart, say); the chat may be idle all along, so a stop

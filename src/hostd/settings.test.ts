@@ -1262,6 +1262,15 @@ test('settings read again only when moved stay fresh: another connection, a file
   expect(notes.filter(([m]: any) => m === 'project').length).toBe(1)
 })
 
+test('a tracker set up without its token on this host: left out, and settings.get says so', async () => {
+  const home = await temp()
+  const s = createSettings(openDb(home), home, () => {})
+  s.syncTrackers({ trackers: { linear: {}, jira: { site: 'x.atlassian.net', email: 'a@b' } } })
+  s.secretSet({ name: 'DUCKDOCK_JIRA_TOKEN', value: 'jira-token-1' })
+  expect(Object.keys(s.trackers())).toEqual(['jira'])
+  expect(s.get({}).warning).toBe('linear is set up, but this host has no DUCKDOCK_LINEAR_KEY: its tickets are off here')
+})
+
 test("a rotated secret: a chat's old value and the store's new one are both redacted", async () => {
   const home = await temp()
   const s = createSettings(openDb(home), home, () => {})

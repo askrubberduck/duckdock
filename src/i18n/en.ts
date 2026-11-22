@@ -2823,6 +2823,7 @@ export const en = {
   'factory.why.writesFailed': '{error}; ran: {ran}',
   'factory.why.factory': 'factory: {text}',
   'factory.why.noSettings': 'no factory settings (is the project file still trusted?)',
+  'factory.why.badSettings': 'the trusted project file is broken: {error}',
   'factory.why.turns': '{n} turns',
   'factory.why.usd': 'over ${usd}',
   'factory.why.stall': '{n} turns without a file change',

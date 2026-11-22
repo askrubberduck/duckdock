@@ -82,6 +82,19 @@ test('an empty diff never becomes a PR: sent back, then waiting-human', async ()
   expect(ghCalls()).toEqual([])
 })
 
+test('a trusted project file that breaks under a working item parks it with the file error', async () => {
+  ghReset()
+  const l = await line('held', { retries: 0 })
+  await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+  await l.c.call('factory.enqueue', { project: l.p.id, key: 'ENG-3' })
+  const emit = await until(() => l.a.emits[0] ?? null, 10_000, "the builder's turn")
+  mkdirSync(join(l.src, '.duckdock'), { recursive: true })
+  writeFileSync(join(l.src, '.duckdock/settings.toml'), '[factory\n')
+  emit({ type: 'turn_complete', costUsd: 0.1 })
+  const it = await l.reach('ENG-3', 'waiting-human')
+  expect(it.reason).toStartWith('the trusted project file is broken: project settings: .duckdock/settings.toml:')
+})
+
 // A builder's first turn ends with a background task running and no commits (WKS-80): not judged yet.
 async function bgTurn(key: string) {
   ghReset()

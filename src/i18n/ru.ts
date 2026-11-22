@@ -2837,6 +2837,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.why.writesFailed': '{error}; выполнено: {ran}',
   'factory.why.factory': 'фабрика: {text}',
   'factory.why.noSettings': 'нет настроек фабрики (файл проекта ещё доверенный?)',
+  'factory.why.badSettings': 'доверенный файл проекта сломан: {error}',
   'factory.why.turns': 'ходов: {n}',
   'factory.why.usd': 'больше ${usd}',
   'factory.why.stall': 'ходов без изменений файлов: {n}',
