@@ -71,6 +71,11 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       ...(k?.exec && !l.approved.get(name)?.has(k.exec) && { approve: true as const }),
     }
   }
+  // As hostd's: a library waiting for its copy takes no change.
+  const notPending = (host: string) => {
+    const from = libOf(host).pending
+    if (from) throw new Error(`the kit library waits for its copy from ${from}; wait for it, or start again here`)
+  }
   const take = (host: string, token: string) =>
     Buffer.from(cx.call(host, 'blob.read', { token, offset: 0 }).data, 'base64')
   const changed = (host: string, library: boolean) => cx.emit({ type: 'kits', host, library })
@@ -99,6 +104,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return { token, size: b.length, sha256: new Bun.CryptoHasher('sha256').update(b).digest('hex') }
     },
     'kit.put': (host, p) => {
+      notPending(host)
       const b = take(host, p.token)
       const k = readKit(b)
       const l = libOf(host)
@@ -109,6 +115,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return view(l, k.manifest.name)
     },
     'kit.assign': (host, p) => {
+      notPending(host)
       const l = libOf(host)
       if (!l.bytes.has(p.name) && p.hosts !== null) throw new Error(`no kit ${p.name}`)
       if (p.hosts === null) l.hosts.delete(p.name)
@@ -118,7 +125,8 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     },
     'kit.pending': (host, p) => {
       const l = libOf(host)
-      if (p.from === null) delete l.pending
+      // as hostd's: null starts the library again empty
+      if (p.from === null) libs.set(host, { bytes: new Map(), ready: new Map(), hosts: new Map(), approved: new Map() })
       else l.pending = p.from
       changed(host, true)
       return {}
@@ -143,6 +151,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return {}
     },
     'kit.remove': (host, p) => {
+      notPending(host)
       const l = libOf(host)
       l.bytes.delete(p.name)
       l.ready.delete(p.name)
@@ -205,6 +214,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       }
     },
     'kit.approve': (host, p) => {
+      notPending(host)
       const l = libOf(host),
         b = l.bytes.get(p.name)
       if (!b) throw new Error(`no kit ${p.name}`)

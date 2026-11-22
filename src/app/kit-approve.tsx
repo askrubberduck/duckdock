@@ -9,6 +9,9 @@ import type { KitExec, KitReview, LibraryKit, Result } from '../protocol.ts'
 import { Err, useSave, type WsClient } from './settings-kit.tsx'
 import { Dialog } from './ui/ui.tsx'
 
+// The kits' source; '' while it is not known: its calls fail, saying so.
+const src = () => kitSource() ?? ''
+
 const short = (v: string) => v.slice(0, 4)
 
 // Each line of what the version runs, + new, - gone, ' ' kept: packages, binaries with their sha256s, MCP servers.
@@ -63,7 +66,7 @@ export function KitApprove({
 }) {
   const [r, setR] = useState<KitReview>()
   const s = useSave()
-  useEffect(() => void s.go(() => client.call(kitSource(), 'kit.review', { name: kit.name }).then(setR)), [kit.version])
+  useEffect(() => void s.go(() => client.call(src(), 'kit.review', { name: kit.name }).then(setR)), [kit.version])
   const from = r?.from ?? null
   return (
     <Dialog
@@ -142,9 +145,7 @@ export function KitApprove({
           disabled={!r}
           onClick={() =>
             void s.go(() =>
-              client
-                .call(kitSource(), 'kit.approve', { name: kit.name, exec: r!.to.exec })
-                .then(() => (done(), close())),
+              client.call(src(), 'kit.approve', { name: kit.name, exec: r!.to.exec }).then(() => (done(), close())),
             )
           }
         >

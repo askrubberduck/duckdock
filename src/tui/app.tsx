@@ -742,7 +742,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                   : m.kind === 'kits'
                                                     ? kitsItems(
                                                         {
-                                                          source: kitSource(),
+                                                          source: kitSource() ?? '…',
                                                           lib: kits.lib,
                                                           have: kits.have,
                                                           hosts: state.hosts,

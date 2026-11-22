@@ -3089,6 +3089,7 @@ export const en = {
   'kits.freshAsk':
     'Start the kit library on {host} empty? The kits on {from} are not copied. Hosts keep their kits till you change the library.',
   'hub.kits': 'Keeps the kits for this computer: Settings › Kits.',
+  'kits.sourceUnknown': 'The kits are on the hub, which has not answered yet.',
   'kits.state.none': 'not here',
   'kits.state.off': 'off line',
   'kits.state.hub': 'via its hub',

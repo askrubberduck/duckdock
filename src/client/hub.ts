@@ -68,7 +68,8 @@ export async function moveHub(call: Call, hosts: Pick<HostState, 'name' | 'hub' 
   const epoch = 1 + Math.max(0, ...hosts.map((h) => h.member?.epoch ?? 0))
   const was = kitSource(hosts),
     to = hub ?? 'local'
-  if (was !== to) await call(to, 'kit.pending', { from: was })
+  // the old source not known (out of view): the new one waits; its Start again empties it
+  if (was !== to) await call(to, 'kit.pending', { from: was ?? 'unknown' })
   const out = hub ? await setHub(call, hub, membersOf(hosts, hub), epoch) : []
   const left: string[] = []
   for (const h of hosts)
@@ -83,7 +84,7 @@ export async function moveHub(call: Call, hosts: Pick<HostState, 'name' | 'hub' 
     ...(out.length ? [`hub members not set up: ${out.map((x) => x.why).join('; ')}`] : []),
     ...(left.length ? [`still a hub: ${left.join('; ')}`] : []),
   ]
-  if (was !== to) await copyLibrary(call, was, to).catch(() => {}) // the old source off line: copied at its connect
+  if (was && was !== to) await copyLibrary(call, was, to).catch(() => {}) // the old source off line: copied at its connect
   if (why.length) throw new Error(why.join('. '))
 }
 
@@ -97,7 +98,7 @@ export async function setHub(call: Call, hub: string, members: string[], epoch: 
   )
   const ok = members.filter((_, i) => got[i]!.status === 'fulfilled')
   const ms = got.flatMap((g) => (g.status === 'fulfilled' ? [g.value] : []))
-  const { key } = await call(hub, 'hub.set', { members: ms, epoch })
+  const { key } = await call(hub, 'hub.set', { members: ms, epoch, self: hub })
   if (ok.length && !KEY.test(key)) throw new Error(`${hub} gave no usable hub key`)
   for (const m of ok) {
     const line = `restrict,command="${remoteBin(m)} hostd --bridge" ${key}\n`

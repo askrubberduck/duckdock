@@ -32,7 +32,10 @@ test('the hub key makes ~/.ssh and the file when there are none', async () => {
 
 test('moveHub: the new hub first; an old one that cannot stop is named, the new one stays', async () => {
   const calls: string[] = []
-  const call = (async (host: string, _m: string, p: { members: unknown[] }) => {
+  const kits: string[] = []
+  const call = (async (host: string, m: string, p: { members: unknown[] }) => {
+    if (m !== 'hub.set')
+      return (kits.push(`${host}:${m}`), host === 'old' ? Promise.reject(new Error('disconnected')) : {})
     calls.push(`${host}:${p.members.length}`)
     if (host === 'old') throw new Error('disconnected')
     return { key: 'x' }
@@ -49,4 +52,6 @@ test('moveHub: the new hub first; an old one that cannot stop is named, the new 
     else process.env.DUCKDOCK_SSH = was
   }
   expect(calls).toEqual(['b:0', 'old:0']) // old cannot be a member here (no ssh): the hub is set without it
+  // the kits' library: b waits for old's first; old off line, its copy waits for its connect
+  expect(kits).toEqual(['b:kit.pending', 'old:library.export'])
 })

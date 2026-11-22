@@ -60,7 +60,7 @@ test('a library that waits for its copy drops nothing; the copy brings its kits 
   s.stop()
 })
 
-test('while the library is pending, a kit it does not list stays on the host', async () => {
+test('while the library is pending, nothing is placed or dropped', async () => {
   const calls: string[] = []
   const call = (async (h: string, m: string) => {
     calls.push(`${h} ${m}`)
@@ -70,7 +70,7 @@ test('while the library is pending, a kit it does not list stays on the host', a
   }) as never
   const s = core({ call, targets: () => ['vps'], source: () => 'hub', log: () => {} })
   s.sync('vps')
-  await until(async () => calls.includes('vps kit.status'))
+  await until(async () => calls.includes('hub kit.list'))
   await Bun.sleep(50)
-  expect(calls).not.toContain('vps kit.drop')
+  expect(calls).toEqual(['hub kit.list'])
 })

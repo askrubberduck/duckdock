@@ -108,6 +108,8 @@ test("the hub places its library's kits on its members, from its own connection"
   writeFileSync(join(dir, 'm3.env'), `export HOME=${muser}; export CLAUDE_CONFIG_DIR=${muser}/claude\n`)
   const s = await start(await temp())
   const c = await client(s.path)
+  const own = await temp() // the hub's own claude dir: it places its kits on itself too
+  await c.call('settings.setHost', { patch: { env: { CLAUDE_CONFIG_DIR: own } } })
   const { encodeKit } = await import('../kit.ts')
   const text = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
   const b = encodeKit(
@@ -120,12 +122,15 @@ test("the hub places its library's kits on its members, from its own connection"
     offset: 0,
     data: Buffer.from(b).toString('base64'),
   })
-  await c.call('kit.put', { token, hosts: 'all' })
-  await c.call('hub.set', { members: [member('m3')], epoch: 1 })
+  // by name: the hub's own alias on the client (hub.set self) and its member's
+  await c.call('kit.put', { token, hosts: ['hubbox', 'm3'] })
+  await c.call('hub.set', { members: [member('m3')], epoch: 1, self: 'hubbox' })
   await until(async () => existsSync(join(muser, 'claude/skills/x/SKILL.md')), 20_000)
+  await until(async () => existsSync(join(own, 'skills/x/SKILL.md')), 20_000)
   // and takes it off once the library does
   await c.call('kit.assign', { name: 'vk-base', hosts: null })
   await until(async () => !existsSync(join(muser, 'claude/skills/x/SKILL.md')), 20_000)
+  await until(async () => !existsSync(join(own, 'skills/x/SKILL.md')), 20_000)
   await c.call('hub.set', { members: [], epoch: 2 })
 }, 60_000)
 

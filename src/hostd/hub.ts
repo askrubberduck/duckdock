@@ -47,7 +47,8 @@ export function createHub(
     config = join(dir, 'ssh_config'),
     key = join(dir, 'id_ed25519'),
     named = join(dir, 'name'),
-    leavingFile = join(dir, 'leaving')
+    leavingFile = join(dir, 'leaving'),
+    aliasFile = join(dir, 'alias') // its own alias on the client (hub.set self): what its kits' hosts call it
   let client: Client | null = null
   let archive: ArchiveRunner | null = null // its members' archive, on the client of the day
   let kits: ReturnType<typeof kitSync> | null = null // the kits it places on itself (SELF) and its members
@@ -118,6 +119,7 @@ export function createHub(
             .map((h) => h.name),
         ],
         source: () => SELF,
+        alias: (h) => (h === SELF && existsSync(aliasFile) ? readFileSync(aliasFile, 'utf8').trim() : h),
         log: (s) => log(`kits: ${s}`),
       })
       const up = new Set<string>()
@@ -188,6 +190,7 @@ export function createHub(
       const text = p.members.map((m) => block(m.block)).join('\n\n')
       const k = await pub()
       line.setEpoch(p.epoch) // before the leaves: each dropped one gets the new epoch
+      if (p.self) writeFileSync(aliasFile, p.self, { mode: 0o600 })
       const kept = new Set(p.members.map((m) => aliasOf(m.block)))
       // Each one dropped gets its hub.leave now; one off line (or whose reply is lost) is kept as leaving till then.
       const dropped = [...new Set([...members(), ...leaving()])].filter((n) => !kept.has(n)),

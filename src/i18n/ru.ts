@@ -3102,6 +3102,7 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.freshAsk':
     'Начать библиотеку китов на {host} с пустой? Киты с {from} не скопируются. Хосты держат свои киты, пока вы не измените библиотеку.',
   'hub.kits': 'Держит киты за этот компьютер: Настройки › Киты.',
+  'kits.sourceUnknown': "Киты на hub'е, он ещё не ответил.",
   'kits.state.none': 'не здесь',
   'kits.state.off': 'не в сети',
   'kits.state.hub': 'через hub',

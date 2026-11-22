@@ -39,7 +39,7 @@ export async function main(argv: string[]) {
   const c = (await import('./conn.ts')).createClient(hostNames())
   const until = Date.now() + 8_000
   while (Date.now() < until && c.hosts().some((h) => !h.connected && !h.error)) await Bun.sleep(100)
-  const KIT_SOURCE = kitSource(c.hosts())
+  const KIT_SOURCE = kitSource(c.hosts()) ?? fail('a host names a hub that does not answer: the kits are on it')
   if (!c.hosts().find((h) => h.name === KIT_SOURCE)?.connected) fail(`the kits' source ${KIT_SOURCE} is not connected`)
   const call = <M extends Method>(m: M, p: Params<M>) => c.call(KIT_SOURCE, m, p).catch((e: Error) => fail(e.message))
   const put = async (bytes: Uint8Array) => {

@@ -500,6 +500,7 @@ export const PARAMS = {
   // keys; none: no hub. epoch: the move's (client/hub.ts moveHub), its joins' and leaves'.
   'hub.set': P({
     epoch,
+    self: str.optional(), // the hub's own alias on the client: its kits' hosts name it so
     members: z
       .array(
         z.object({

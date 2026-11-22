@@ -302,3 +302,29 @@ test("a kit's MCP server is under the host's: the host's of its name wins", asyn
   await c.call('settings.setHost', { patch: { mcp: { gh: { command: 'y', repos: [] } } } })
   expect(await missing()).toBeUndefined()
 })
+
+test('a library snapshot carries its kits, ready versions, hosts and approvals; a pending library takes no change', async () => {
+  const { c, user } = await rig()
+  const TOOLS = 'name = "vk-base"\n[tools]\npkg = [{ name = "sh", cmd = "sh" }]\n'
+  const a = await lib(c, kit(SKILL, TOOLS))
+  await c.call('kit.approve', { name: 'vk-base', exec: a.exec })
+  await c.call('kit.assign', { name: 'vk-base', hosts: ['vps'] })
+  writeFileSync(join(user, '.duckdock/kits/broken.ddkit'), 'not a kit') // left out of the snapshot
+  const snap = await c.call<{ token: string }>('library.export')
+  const r = await c.call<{ data: string }>('blob.read', { token: snap.token, offset: 0 })
+  await c.call('kit.pending', { from: 'old-hub' })
+  expect((await c.call<any>('kit.list')).pending).toBe('old-hub')
+  await expect(c.call('kit.assign', { name: 'vk-base', hosts: 'all' })).rejects.toThrow(
+    'waits for its copy from old-hub',
+  )
+  await c.call('library.import', { token: await put(c, Buffer.from(r.data, 'base64')) })
+  const l = await c.call<any>('kit.list')
+  expect(l.pending).toBeUndefined()
+  expect(l.kits).toEqual([
+    expect.objectContaining({ name: 'vk-base', hosts: ['vps'], ready: { version: a.version, exec: a.exec } }),
+  ])
+  // start again: empty
+  await c.call('kit.pending', { from: 'old-hub' })
+  await c.call('kit.pending', { from: null })
+  expect((await c.call<any>('kit.list')).kits).toEqual([])
+})

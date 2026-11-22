@@ -19,7 +19,7 @@ import {
 import { join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
-import { KIT_NAME, kitsJson, LIBRARY_FILE, librarySnapshot } from '../kit-schema.ts'
+import { KIT_NAME, kitsJson, librarySnapshot } from '../kit-schema.ts'
 import { execView, type Kit, readKit, sha256 } from '../kit.ts'
 import { type BlobInfo, HostError, type KitHosts, type KitReview, type LibraryKit, type Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
@@ -92,6 +92,11 @@ export function createKitLibrary(o: {
     return kit
   }
   const kitAt = (name: string) => readAt(name, file(name))
+  // A library waiting for its copy takes no change: the copy would undo it.
+  const notPending = () => {
+    const from = readAssign().pending
+    if (from) throw new Error(`the kit library waits for its copy from ${from}; wait for it, or start again here`)
+  }
   const readyAt = (name: string) => readAt(name, ready(name))
   const ok = (a: Assign, k: Kit) => !k.exec || !!a.approved?.[k.manifest.name]?.includes(k.exec)
   // The folder's version into .approved when it may go.
@@ -154,11 +159,13 @@ export function createKitLibrary(o: {
         .map(([n, k]) => (tryPromote(n, a), view(n, k, a)))
       return { dir: dir(), kits, ...(a.pending && { pending: a.pending }) }
     },
+    // from null: the copy given up, the library started again empty (kit-sync then takes its kits off the hosts).
     pending: (p: Params<'kit.pending'>) => {
-      const a = readAssign()
-      if (p.from === null) delete a.pending
-      else a.pending = p.from
-      writeAssign(a)
+      if (p.from === null) {
+        for (const n of names()) rmSync(file(n), { force: true })
+        rmSync(join(dir(), '.approved'), { recursive: true, force: true })
+        writeAssign({ hosts: {} })
+      } else writeAssign({ ...readAssign(), pending: p.from })
       o.changed()
       return {}
     },
@@ -166,9 +173,9 @@ export function createKitLibrary(o: {
       const files: Record<string, string> = {}
       const at = (rel: string) => (files[rel] = readFileSync(join(dir(), rel)).toString('base64'))
       if (existsSync(join(dir(), 'kits.json'))) at('kits.json')
-      for (const n of names()) at(`${n}.ddkit`)
-      for (const f of existsSync(join(dir(), '.approved')) ? readdirSync(join(dir(), '.approved')) : [])
-        if (LIBRARY_FILE.test(`.approved/${f}`)) at(`.approved/${f}`)
+      // what reads as a kit only: a broken file would fail every import of it
+      for (const n of names()) if (kitAt(n)) at(`${n}.ddkit`)
+      for (const n of names()) if (readyAt(n)) at(`.approved/${n}.ddkit`)
       return o.info(o.hold(Buffer.from(JSON.stringify({ files }))))
     },
     // Each file checked first (a kit by readKit, kits.json by its schema), then this library replaced by it whole.
@@ -180,18 +187,23 @@ export function createKitLibrary(o: {
         throw new Error('not a library snapshot')
       }
       const snap = parse(librarySnapshot, j, 'library')
-      const bytes = Object.fromEntries(Object.entries(snap.files).map(([f, b]) => [f, Buffer.from(b, 'base64')]))
-      for (const [f, b] of Object.entries(bytes))
-        if (f === 'kits.json') parse(kitsJson, JSON.parse(b.toString('utf8')), f)
-        else if (readKit(b).manifest.name !== f.replace(/^\.approved\//, '').slice(0, -6))
-          throw new Error(`${f} holds another kit`)
+      const all = Object.entries(snap.files).map(([f, b]) => [f, Buffer.from(b, 'base64')] as const)
+      const json = all.find(([f]) => f === 'kits.json')?.[1]
+      const kitFiles = all.filter(([f]) => f !== 'kits.json')
+      const a: Assign = json ? parse(kitsJson, JSON.parse(json.toString('utf8')), 'kits.json') : { hosts: {} }
+      for (const [f, b] of kitFiles) {
+        const k = readKit(b),
+          name = f.replace(/^\.approved\//, '').slice(0, -6)
+        if (k.manifest.name !== name) throw new Error(`${f} holds another kit`)
+        // a ready version is one that runs nothing or one the snapshot's approvals name
+        if (f.startsWith('.approved/') && !ok(a, k)) throw new Error(`${f} runs what the library never approved`)
+      }
       for (const n of names()) rmSync(file(n), { force: true })
       rmSync(join(dir(), '.approved'), { recursive: true, force: true })
       mkdirSync(join(dir(), '.approved'), { recursive: true, mode: 0o700 })
-      for (const [f, b] of Object.entries(bytes)) writeAtomic(join(dir(), f), b)
-      const a = readAssign()
+      for (const [f, b] of kitFiles) writeAtomic(join(dir(), f), b)
       delete a.pending
-      writeAssign(a)
+      writeAssign(a) // last: a cut import leaves the pending mark
       o.changed()
       return {}
     },
@@ -220,6 +232,7 @@ export function createKitLibrary(o: {
       }
     },
     approve: (p: Params<'kit.approve'>) => {
+      notPending()
       const k = kitAt(p.name)
       if (!k) throw new Error(`no kit ${p.name} in ${dir()}`)
       if (k.exec !== p.exec) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
@@ -231,6 +244,7 @@ export function createKitLibrary(o: {
       return view(p.name, k, a)
     },
     put: (p: Params<'kit.put'>) => {
+      notPending()
       const bytes = o.take(p.token)
       const kit = readKit(bytes)
       const name = kit.manifest.name
@@ -242,6 +256,7 @@ export function createKitLibrary(o: {
       return view(name, kitAt(name), a)
     },
     assign: (p: Params<'kit.assign'>) => {
+      notPending()
       if (!kitAt(p.name) && p.hosts !== null) throw new Error(`no kit ${p.name} in ${dir()}`)
       const a = readAssign()
       if (p.hosts === null) delete a.hosts[p.name]
@@ -251,6 +266,7 @@ export function createKitLibrary(o: {
       return {}
     },
     remove: (p: Params<'kit.remove'>) => {
+      notPending()
       const a = readAssign()
       delete a.hosts[p.name]
       delete a.approved?.[p.name]
