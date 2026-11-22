@@ -348,7 +348,8 @@ type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
 
 // The tables made, then their statements: each the line's one way to read or write that fact.
 export function createFactoryStore(conn: Database) {
-  // This store's writes so far (rev): every statement of it but a SELECT counts as it runs, and it holds all the
+  // This store's writes so far (rev): every statement of it but a SELECT counts as it runs (a read written WITH … SELECT
+  // counts too: a rebuild more, never one less), and it holds all the
   // factory's SQL (server.ts factorySeen's gate; another connection's writes show in PRAGMA data_version).
   let writes = 0
   const counted = new WeakMap<object, object>()

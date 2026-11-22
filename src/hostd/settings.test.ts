@@ -1301,6 +1301,13 @@ test('settings read again only when moved stay fresh: another connection, a file
   notes.length = 0
   s.setLocal({ project: id, patch: { layout: 'workspaces' } })
   expect(notes.filter(([m]: any) => m === 'project').length).toBe(1)
+  // a rename after a snapshot no read observed yet: the notice that follows carries the new name
+  notes.length = 0
+  openDb(home).setSettings(`local:${id}`, { layout: 'chats' })
+  s.isMoved(id) // builds it, notifies nothing
+  db.setProjectName(id, 'renamed')
+  s.view(db.project(id)!)
+  expect(notes.map(([, p]: any) => p.name)).toEqual(['renamed'])
 })
 
 test('the PR poll says a broken trusted file once while it stays, and again after a fix that turned auto-archive off', async () => {

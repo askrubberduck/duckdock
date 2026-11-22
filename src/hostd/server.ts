@@ -586,7 +586,8 @@ export async function startServer(
     home,
     raw: db.raw,
     host: settings.secrets,
-    changed: () => (broadcast('kits', { library: true }), hub.kitsChanged(true)),
+    // a vault secret moved: factory.list's text is redacted with it too
+    changed: () => (broadcast('kits', { library: true }), hub.kitsChanged(true), factorySeen(true)),
     notPending: () => library.notPending(),
   })
   settings.vault.values = vault.values
