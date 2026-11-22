@@ -18,10 +18,11 @@ type HitRow = { session: SessionId; seq: number; ts: number; type: SessionEvent[
 // user event carries another chat's framed text, a subagent's text is its own work: neither is the chat's message.
 const SEARCHED =
   "type IN ('user', 'assistant_text') AND json_extract(payload, '$.relay') IS NULL AND json_extract(payload, '$.parent') IS NULL"
-// A message a later rewound event put away (handoff.ts liveEvents): never a hit.
+// A message a later rewound event put away (handoff.ts liveEvents): never a hit. Without stats (no ANALYZE) the
+// planner walks the chat's (session_id, seq) range instead: 30 to 100 times slower.
 const LIVE = `
   NOT EXISTS (
-    SELECT 1 FROM events r
+    SELECT 1 FROM events r INDEXED BY events_type
     WHERE r.session_id = e.session_id AND r.type = 'rewound' AND r.seq > e.seq AND json_extract(r.payload, '$.to') < e.seq
   )
 `
