@@ -88,6 +88,7 @@ export function useKits({
         skills: what.skills,
         subagents: what.agents,
         commands: what.commands,
+        mcp: what.mcp,
       })
       const bytes = Buffer.concat(await download(call, host, b.token))
       const up = await uploaded(call, src(), { files: [{ name: 'kit', data: bytes.toString('base64') }] })

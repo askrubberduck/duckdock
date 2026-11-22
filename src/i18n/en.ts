@@ -3147,6 +3147,7 @@ export const en = {
   'kits.importGo': 'Import',
   'kits.new': 'New kit…',
   'kits.newTitle': 'New kit',
+  'kits.newMcp': "the host's MCP servers (their secrets go by name)",
   'kits.newName': 'Name',
   'kits.newHost': 'From host',
   'kits.newAgent': 'From agent',
@@ -3155,7 +3156,7 @@ export const en = {
   'kits.newCommands': 'commands',
   'kits.newFor': 'For agents',
   'kits.newHint':
-    "Secrets are not taken. On that host the files are the same: duckdock takes them as the kit's, with no conflicts. Tools and install.sh are added by editing the kit: duckdock kit open.",
+    "Secrets are not taken. On that host the files are the same: duckdock takes them as the kit's, with no conflicts. MCP servers go in the version's exec: the kit waits for approval. Tools and install.sh are added by editing the kit: duckdock kit open.",
   'kits.newGo': 'Make the kit',
   'kits.export': 'Export',
   'kits.newTaken': 'A kit {name} is there already: pick another name.',

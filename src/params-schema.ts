@@ -757,6 +757,7 @@ export const PARAMS = {
     skills: z.array(str).max(500),
     subagents: z.array(str).max(500),
     commands: z.array(str).max(500),
+    mcp: z.array(mcpName).max(100).optional(), // the host's servers it carries (their secrets by name)
   }),
   'kit.assign': P({ name: kitName, hosts: kitHosts.nullable() }),
   'kit.remove': P({ name: kitName }),

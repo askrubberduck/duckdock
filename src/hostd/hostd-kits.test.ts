@@ -437,3 +437,52 @@ test("a capture takes a host's agent's files as a kit; placed back there it has 
     c.call('kit.capture', { agent: 'claude', name: 'x', skills: ['s/../../..'], subagents: [], commands: [] }),
   ).rejects.toThrow('no skill, agent or command name')
 })
+
+test("a capture carries the host's MCP server whose env names secrets only; the vault's Replace keeps the host's own beside", async () => {
+  const { c, user, claude } = await rig()
+  mkdirSync(join(claude, 'skills/s'), { recursive: true })
+  writeFileSync(join(claude, 'skills/s/SKILL.md'), '---\nname: s\n---\n')
+  await c.call('settings.setHost', {
+    patch: {
+      mcp: {
+        gh: { command: 'npx', args: ['-y', 'gh-mcp'], repos: ['github.com/a/*'], env: { T: '${secret:GH_T}' } },
+        raw: { command: 'x', repos: [], env: { T: 'a-literal-value' } },
+      },
+    },
+  })
+  const what = await c.call<any>('kit.capturable', { agent: 'claude' })
+  expect(what.mcp).toEqual(['gh'])
+  await expect(
+    c.call('kit.capture', { agent: 'claude', name: 'm', skills: ['s'], subagents: [], commands: [], mcp: ['raw'] }),
+  ).rejects.toThrow('holds a value')
+  const b = await c.call<{ token: string }>('kit.capture', {
+    agent: 'claude',
+    name: 'm',
+    skills: ['s'],
+    subagents: [],
+    commands: [],
+    mcp: ['gh'],
+  })
+  const r = await c.call<{ data: string }>('blob.read', { token: b.token, offset: 0 })
+  const { readKit } = await import('../kit.ts')
+  const k = readKit(Buffer.from(r.data, 'base64'))
+  expect(k.manifest.mcp?.gh).toEqual({
+    command: 'npx',
+    args: ['-y', 'gh-mcp'],
+    repos: ['github.com/a/*'],
+    env: { T: '${secret:GH_T}' },
+  })
+  expect(k.manifest.secrets).toEqual(['GH_T'])
+  expect(k.exec).toBe(k.version)
+
+  await c.call('secret.set', { name: 'OWN', value: 'mine' })
+  await c.call('secret.set', { name: 'OWN', value: 'vault', from: 'vault', replace: true })
+  expect((await c.call<any[]>('secret.list')).map((x) => x.name)).toContain('OWN_BEFORE_VAULT')
+  writeFileSync(join(user, '.netrc'), 'mine')
+  const data = Buffer.from('vault').toString('base64')
+  await c.call('vault.put', { path: '~/.netrc', mode: 0o600, data, over: sha256(Buffer.from('mine')) })
+  const { readdirSync } = await import('node:fs')
+  const kept = readdirSync(join(user, '.duckdock/replaced'))
+  expect(kept.length).toBe(1)
+  expect(readFileSync(join(user, '.duckdock/replaced', kept[0]!), 'utf8')).toBe('mine')
+})

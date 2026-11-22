@@ -2838,7 +2838,7 @@ export interface Methods {
   // the source's kit.put; nothing is approved, and a key in it refuses it.
   'kit.capturable': [
     ParamsOf['kit.capturable'],
-    { dir: string; skills: string[]; agents: string[]; commands: string[] },
+    { dir: string; skills: string[]; agents: string[]; commands: string[]; mcp: string[] },
   ]
   'kit.capture': [ParamsOf['kit.capture'], BlobInfo]
   'kit.assign': [ParamsOf['kit.assign'], {}]
