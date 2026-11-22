@@ -1193,6 +1193,28 @@ test('a chat renamed to a title holding a secret is stored and broadcast redacte
   expect(JSON.stringify([h.notes, await h.call('session.list')])).not.toContain(A)
 })
 
+test("an origin's move notifies where view() did: never from isMoved, from approvedOrigin only when it saw the move", async () => {
+  const home = await temp()
+  const src = await repo()
+  const db = openDb(home),
+    id = asProjectId('p1')
+  db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
+  const notes: unknown[] = []
+  const s = createSettings(db, home, (m) => void (m === 'project' && notes.push(m)))
+  const row = () => db.project(id)!
+  const count = (f: () => unknown) => ((notes.length = 0), f(), notes.length)
+  s.view(row())
+  // a first remote: isMoved reads it first, approvedOrigin then sees no move
+  await git(src, ['remote', 'add', 'origin', 'https://github.com/me/x.git'])
+  expect([count(() => s.isMoved(id)), count(() => s.approvedOrigin(row()))]).toEqual([0, 0])
+  s.view(row())
+  // a set-url: the next view sends it
+  await git(src, ['remote', 'set-url', 'origin', 'https://github.com/me/y.git'])
+  expect([count(() => s.isMoved(id)), count(() => s.approvedOrigin(row())), count(() => s.view(row()))]).toEqual([
+    0, 0, 1,
+  ])
+})
+
 test('settings read again only when moved stay fresh: another connection, a file edit, a secret, a write here', async () => {
   const home = await temp()
   const src = await repo({ '.duckdock/settings.toml': '[env]\nFOO = "repo"\n' })

@@ -830,7 +830,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const f = factsOf(p, file)
     return { file, f, layers: layersOf(p, file, f, have) }
   }
-  // observed: notified since it was built (look); gitMoved: built again for its git config (approvedOrigin's notice).
+  // observed: notified since it was built (look).
   type Snap = ReturnType<typeof build> & {
     gate: string
     fileKey: string
@@ -838,7 +838,6 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     have: object
     p: ProjectRow
     observed: boolean
-    gitMoved: boolean
   }
   const snaps = new Map<ProjectId, Snap>()
   const snap = (projectId: ProjectId): Snap => {
@@ -851,8 +850,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const p = project(projectId)
     const file = was && was.fileKey === fk ? was.file : readProjectFile(p.path)
     const b = build(p, file, have)
-    const s: Snap = { ...b, gate, fileKey: fk, gitKey: gitKey(projectId), have, p, observed: false, gitMoved: false }
-    s.gitMoved = !!was && was.gitKey !== s.gitKey // originOf may have found the config just now
+    const s: Snap = { ...b, gate, fileKey: fk, gitKey: gitKey(projectId), have, p, observed: false } // originOf may have found the config just now
     // the first origin, adopted (no row yet: no approval to protect); the gate after its own write
     if (s.f.origin && !db.settings(`origin:${p.id}`).origin) {
       put(`origin:${p.id}`, { origin: s.f.origin })
@@ -1091,8 +1089,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // The origin a copy's chats' MCP servers, tracker scope and hub placing follow (server.ts, the factory): the approved
     // one while the copy's names another repository. A config re-read since: the snapshot's observe broadcasts it.
     approvedOrigin: (p: ProjectRow) => {
-      const s = snap(p.id)
-      if (s.gitMoved) look(s)
+      const was = snaps.get(p.id)?.gitKey,
+        s = snap(p.id)
+      if (s.gitKey !== was) look(s) // this call saw the config move
       return s.f.approved
     },
     // The project's release waits while its origin is off the approved one: push, PR, merge, cut, a landing read
