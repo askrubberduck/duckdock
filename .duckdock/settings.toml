@@ -1,10 +1,19 @@
 # Dev copies run against their own DUCKDOCK_HOME (tmp/ is ignored), never the hostd that runs these scripts.
 # Cross-compiling (dist, desktop) needs every platform's OpenTUI native package, which plain `bun install` skips.
-# A new worktree gets its own codegraph index (.mcp.json's server reads it), where codegraph is installed.
+# A new worktree gets its own codegraph index (.mcp.json's server reads it), where codegraph is installed. It starts as
+# a copy of the main checkout's index and syncs from there: the index keeps paths relative, and a sync costs a sixth of
+# an init's CPU. No main index, no sqlite3 or a failed copy: a full init.
 [scripts.setup]
 command = '''
 bun install --os='*' --cpu='*' || exit 1
-if command -v codegraph >/dev/null; then codegraph init .; fi
+if command -v codegraph >/dev/null; then
+  main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+  src="$main/.codegraph/codegraph.db"
+  if [ "$main" != "$PWD" ] && [ -f "$src" ] && command -v sqlite3 >/dev/null \
+    && mkdir -p .codegraph && sqlite3 "$src" ".backup .codegraph/codegraph.db" \
+    && cp "$main/.codegraph/.gitignore" .codegraph/ && codegraph sync .; then :
+  else rm -rf .codegraph; codegraph init .; fi
+fi
 '''
 
 # A dev hostd starts detached, in its own session, so Stop's group kill misses it: the EXIT trap kills it by its pidfile.
