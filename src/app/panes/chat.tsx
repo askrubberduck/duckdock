@@ -8,7 +8,7 @@ import { openTodos } from '../../client/steps.ts'
 import { wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, type Project, type SessionEvent, type HostStatus } from '../../protocol.ts'
+import { AGENTS, type Project, type Session, type SessionEvent, type HostStatus } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
@@ -18,6 +18,7 @@ import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
 import { Deliver, LineItem, OpenEvent, ReviewAct } from '../chat-rows.tsx'
 import type { Ev } from '../chat-turns.ts'
 import { Chat } from '../chat.tsx'
+import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import type { FileMenus } from '../items/files.tsx'
 import { canAddWs } from '../items/palette.tsx'
@@ -62,8 +63,6 @@ export type ChatBodyModel = {
   composing: boolean
   pending: Ev<'approval_request'> | undefined
   quest: Ev<'question'> | undefined
-  events: SessionEvent[]
-  held: Ev<'message'> | undefined
   hostDown: boolean
   lane: Lane | null
   waiting: Row[]
@@ -236,8 +235,6 @@ export const chatBody = (
     composing,
     pending,
     quest,
-    events,
-    held,
     hostDown,
     lane,
     waiting,
@@ -299,53 +296,62 @@ export const chatBody = (
                           ),
                       }}
                     >
-                      <Deliver.Provider
-                        value={{
-                          keyed: held?.id,
-                          act: (id, deliver) =>
-                            void run(call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver })),
-                        }}
+                      <ChatLive
+                        row={cur}
+                        pending={!!pending}
                       >
-                        <Chat
-                          key={cur.key}
-                          k={cur.key}
-                          lane={lane ? laneFeed(lane, events) : undefined}
-                          events={events}
-                          loading={!events.length && cur.session.lastSeq > 0}
-                          agent={cur.session.agent}
-                          status={cur.session.status}
-                          ws={wsLabel(wsRow!.ws)}
-                          dir={tilde(cur.host.name, cur.session.workspace.dir)}
-                          approve={answer}
-                          changes={() => showChanges()}
-                          link={chatLink}
-                          from={cur.session.handoffFrom}
-                          fork={isRemote ? undefined : forkAt(cur)}
-                          retry={retry || undefined}
-                          image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
-                          file={(id) =>
-                            call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
-                              download(call, cur.host.name, r.token),
-                            )
-                          }
-                          strip={pending?.id}
-                          quote={quote}
-                          hidden={!!overlay && overlay.k !== 'usage'}
-                          asking={cur.session.asking}
-                          answerAsk={(text) => {
-                            // the card's the call itself (refused: its text stays), the error shown aside
-                            const a = cur.session.asking
-                              ? call(cur.host.name, 'factory.answer', {
-                                  project: cur.session.asking.project,
-                                  key: cur.session.asking.key,
-                                  text,
-                                })
-                              : Promise.reject(new Error(t('factory.answerGone')))
-                            void run(a)
-                            return a
-                          }}
-                        />
-                      </Deliver.Provider>
+                        {({ events, held, session }) => (
+                          <Deliver.Provider
+                            value={{
+                              keyed: held?.id,
+                              act: (id, deliver) =>
+                                void run(
+                                  call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver }),
+                                ),
+                            }}
+                          >
+                            <Chat
+                              key={cur.key}
+                              k={cur.key}
+                              lane={lane ? laneFeed(lane, events) : undefined}
+                              events={events}
+                              loading={!events.length && session.lastSeq > 0}
+                              agent={cur.session.agent}
+                              status={cur.session.status}
+                              ws={wsLabel(wsRow!.ws)}
+                              dir={tilde(cur.host.name, cur.session.workspace.dir)}
+                              approve={answer}
+                              changes={() => showChanges()}
+                              link={chatLink}
+                              from={cur.session.handoffFrom}
+                              fork={isRemote ? undefined : forkAt(cur)}
+                              retry={retry || undefined}
+                              image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
+                              file={(id) =>
+                                call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
+                                  download(call, cur.host.name, r.token),
+                                )
+                              }
+                              strip={pending?.id}
+                              quote={quote}
+                              hidden={!!overlay && overlay.k !== 'usage'}
+                              asking={cur.session.asking}
+                              answerAsk={(text) => {
+                                // the card's the call itself (refused: its text stays), the error shown aside
+                                const a = cur.session.asking
+                                  ? call(cur.host.name, 'factory.answer', {
+                                      project: cur.session.asking.project,
+                                      key: cur.session.asking.key,
+                                      text,
+                                    })
+                                  : Promise.reject(new Error(t('factory.answerGone')))
+                                void run(a)
+                                return a
+                              }}
+                            />
+                          </Deliver.Provider>
+                        )}
+                      </ChatLive>
                     </ReviewAct.Provider>
                   </OpenEvent.Provider>
                 </LineItem.Provider>
@@ -371,12 +377,7 @@ export const chatBody = (
               />
             )}
           </HostDown.Provider>
-          {openTodos(cur.session) && (
-            <TodoStrip
-              key={cur.key}
-              items={cur.session.todos!}
-            />
-          )}
+          <TodosLive row={cur} />
           {composerEl}
         </Boundary>
       ) : (
@@ -510,3 +511,31 @@ export const changesAndTerms = (
 )
 
 const ChangesView = lazy(loadDiff)
+
+// The open chat's transcript and row, read here (chat:k, row:k): a reply re-renders the chat, not App. pending: an
+// approval waits, so no message shows as held.
+function ChatLive({
+  row,
+  pending,
+  children,
+}: {
+  row: Row
+  pending: boolean
+  children: (live: { events: SessionEvent[]; held: Ev<'message'> | undefined; session: Session }) => ReactNode
+}) {
+  const { events, lastHeld } = useTranscript(row.key)
+  const session = useRow(row.key) ?? row.session
+  return children({ events, held: pending ? undefined : lastHeld, session })
+}
+// The chat's todo list, from its row now (row:k).
+function TodosLive({ row }: { row: Row }) {
+  const s = useRow(row.key) ?? row.session
+  return (
+    openTodos(s) && (
+      <TodoStrip
+        key={row.key}
+        items={s.todos!}
+      />
+    )
+  )
+}

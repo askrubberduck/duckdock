@@ -38,7 +38,6 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     | 'pickSel'
     | 'text'
     | 'pending'
-    | 'events'
     | 'setText'
     | 'att'
     | 'quotes'
@@ -223,7 +222,9 @@ export function chatActs(deps: ChatDeps) {
         ? deps.hist.current
         : (deps.hist.current = { k: deps.cur.key, i: -1, draft: '', shown: '' })
     if (h.i >= 0 && ta.value !== h.shown) h.i = -1
-    const sent = deps.events.flatMap((x) => (x.type === 'user' && !x.origin ? [x.text] : [])).reverse() // the human's own
+    const sent = (state.events.get(deps.cur.key) ?? [])
+      .flatMap((x) => (x.type === 'user' && !x.origin ? [x.text] : []))
+      .reverse() // the human's own, as the store has them now
     const i = recall(
       sent.length,
       h.i,

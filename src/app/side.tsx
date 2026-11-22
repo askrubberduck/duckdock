@@ -40,6 +40,7 @@ import { t, tn } from '../i18n/index.ts'
 import type { ChatKind, Project, ProjectId, PullRequest, Session, Workspace } from '../protocol.ts'
 import { ChatHistory } from './chat-history.tsx'
 import type { FactoryCounts, FactoryView } from './factory.tsx'
+import { useRow } from './hooks/use-slice.ts'
 import type { ChatRow } from './items/sidebar.tsx'
 import { kbd } from './keys.ts'
 import { type Client, run } from './modals.tsx'
@@ -150,7 +151,7 @@ export function WsPeek({
     branch = w.branch ?? w.dir,
     label = wsLabel(w)
   const tk = ticketOf(h.projects.find((p) => p.id === w.projectId)?.approvedOrigin, w.branch)
-  const line = s?.said // its last line
+  const line = (useRow(s && key(h.name, s.id)) ?? s)?.said // its last line, from its row now (row:k)
   return (
     <Popover
       id="ws-peek"
