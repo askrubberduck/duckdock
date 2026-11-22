@@ -242,6 +242,7 @@ export const composerOf = (
         <RunningStrip
           client={client}
           host={cur.host.name}
+          connected={cur.host.connected}
           session={cur.session}
           events={events}
         />

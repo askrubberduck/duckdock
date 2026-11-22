@@ -100,6 +100,15 @@ export const fake: AdapterFactory = async ({
         task: { id: `bg${n}`, kind: 'bash', description: 'fake bg', status: 'running', startedAt: 1 },
         outputFile: text.slice(4),
       })
+    // "!bgmove <id> <file>": the ended task's output moved to file (claude's task_notification after task_updated)
+    if (text.startsWith('!bgmove ')) {
+      const [, task, file] = text.split(' ')
+      emit({
+        type: 'task',
+        task: { id: task!, kind: 'bash', description: 'fake bg', status: 'stopped', startedAt: 1, endedAt: 2 },
+        outputFile: file!,
+      })
+    }
     // "!live <n>": the process runs n background tasks that make no task events (claude's Monitor, say)
     if (text.startsWith('!live ')) emit({ type: 'background', live: Number(text.slice(6)) })
     // "!long <text>": thinking, a tool's output and an error whose text runs past TEXT_CAP, 10 characters before the cut

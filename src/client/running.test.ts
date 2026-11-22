@@ -1,7 +1,7 @@
-import { expect, test } from 'bun:test'
+import { expect, jest, test } from 'bun:test'
 
 import type { AgentEvent, BgTask, Session, SessionEvent } from '../protocol.ts'
-import { runningOf, strip } from './running.ts'
+import { pollTask, runningOf, strip } from './running.ts'
 
 const log = (es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: (i + 1) * 1000 }) as SessionEvent)
@@ -82,4 +82,48 @@ test('a subagent left unanswered by an earlier, interrupted turn is not running 
   expect(
     runningOf(chat('working', [task('a', 'agent', 'Cut off', 1, { tool: 'old' })]), es, [], now).map((x) => x.text),
   ).toEqual(["◐ This turn's · 0 tool uses", '◐ Cut off · 0 tool uses'])
+})
+
+// An open task's output polls while the task runs; an ended one till two answers match, at most 5 reads (hostd
+// re-reads up to 1 MiB a read). The cleanup drops a late answer of the run it ends.
+test('a picked task polls its output while it runs, then till it settles', async () => {
+  jest.useFakeTimers()
+  const secs = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      jest.advanceTimersByTime(1000)
+      for (let j = 0; j < 5; j++) await Promise.resolve()
+    }
+  }
+  const poll = (status: BgTask['status'], answers: string[]) => {
+    const shown: string[] = []
+    let reads = 0
+    const stop = pollTask(
+      task('a', 'bash', 'dev', 0, { status }),
+      async () => answers[Math.min(reads++, answers.length - 1)]!,
+      (x) => shown.push(x),
+    )
+    return { shown, stop, reads: () => reads }
+  }
+  const run = poll('running', ['a'])
+  await secs(6)
+  expect(run.reads()).toBe(4)
+  run.stop()
+  const settles = poll('completed', ['a', 'b', 'b'])
+  await secs(60)
+  expect([settles.reads(), settles.shown]).toEqual([3, ['a', 'b', 'b']])
+  const moves = poll('stopped', ['a', 'b', 'c', 'd', 'e', 'f', 'g'])
+  await secs(60)
+  expect([moves.reads(), moves.shown.at(-1)]).toEqual([5, 'e'])
+  let late!: (x: string) => void
+  const shown: string[] = []
+  const stop = pollTask(
+    task('a', 'bash', 'dev', 0, { status: 'completed' }),
+    () => new Promise<string>((r) => (late = r)),
+    (x) => shown.push(x),
+  )
+  stop()
+  late('old')
+  await secs(1)
+  expect(shown).toEqual([])
+  jest.useRealTimers()
 })

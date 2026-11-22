@@ -2,7 +2,7 @@
 // The chat's running strip: the session's live tasks (agents, commands, scripts), opened to their output.
 import { useEffect, useState } from 'react'
 
-import { detailId, detailsOf, runningOf, strip, type RunLine } from '../client/running.ts'
+import { detailId, detailsOf, pollTask, runningOf, strip, type RunLine } from '../client/running.ts'
 import { lastLines, taskAge, notifyError } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -37,16 +37,18 @@ const TaskState = ({
 )
 
 // What runs in the open chat, above its composer while anything does (client/running.ts). A line opens the tasks
-// popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while open) and Stop
+// popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while it runs, then till it settles) and Stop
 // for a running one, then the agents running in the turn. Run scripts are not chat: the dock and the status bar show them.
 export function RunningStrip({
   client,
   host,
+  connected,
   session,
   events,
 }: {
   client: Client
   host: string
+  connected: boolean
   session: Session
   events: SessionEvent[]
 }) {
@@ -65,17 +67,14 @@ export function RunningStrip({
     return () => clearInterval(i)
   }, [!all.length])
   useEffect(() => {
-    if (!open || !task) return
+    if (!open || !task || !connected) return
     const id = task.id
-    const load = () =>
-      client.call(host, 'session.taskOutput', { session: session.id, task: id }).then(
-        (r) => setOut({ for: id, text: r.text }),
-        () => {},
-      )
-    void load()
-    const timer = setInterval(load, 2000)
-    return () => clearInterval(timer)
-  }, [open, host, session.id, task?.id])
+    return pollTask(
+      task,
+      () => client.call(host, 'session.taskOutput', { session: session.id, task: id }).then((r) => r.text),
+      (text) => setOut({ for: id, text }),
+    )
+  }, [open, host, connected, session.id, task?.id, task?.status, task?.outputRev])
   if (!all.length && !open) return null
   const stop = (id: string) =>
     client.call(host, 'session.stopTask', { session: session.id, task: id }).catch((e: Error) => notifyError(e))

@@ -492,7 +492,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const ts = (l.tasks ??= new Map())
       const task = redact(e.task, l.secrets)
       if (task.command) task.command = capRedacted(task.command, (x) => x, TASK_CMD, 'head')
-      ts.set(e.task.id, { task, out: e.outputFile ?? ts.get(e.task.id)?.out })
+      const was = ts.get(e.task.id),
+        out = e.outputFile ?? was?.out
+      const rev = (was?.task.outputRev ?? 0) + Number(!!was && out !== was.out)
+      if (rev) task.outputRev = rev
+      ts.set(e.task.id, { task, out })
       const ended = [...ts.values()].filter((x) => x.task.status !== 'running')
       for (const x of ended.slice(0, Math.max(0, ended.length - KEEP_TASKS))) ts.delete(x.task.id)
       return broadcast('session', must(id))
