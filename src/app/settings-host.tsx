@@ -104,6 +104,7 @@ function Secrets({ client, host }: { client: Client; host: string }) {
           className="secret-row"
         >
           <span className="mono">{x.name}</span>
+          {x.from === 'vault' && <span className="badge accent">{t('vault.fromVault')}</span>}
           <span className="dim small grow">
             {t('settings.secrets.updated', { date: new Date(x.updatedAt).toLocaleString(locale()) })}
           </span>

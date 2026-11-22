@@ -34,7 +34,9 @@ export function createArchive(o: {
   home: string // hostd's (~/.duckdock)
   db: Database
   roots: () => { claude: string[]; codex: string[] } // the transcripts' dirs (server.ts agentHomes)
+  hidden?: (abs: string) => boolean // never in the set: the secrets, the vault and its files (vault.ts)
 }) {
+  const hidden = o.hidden ?? (() => false)
   const tmp = join(o.home, 'tmp', 'archive')
   const user = () => process.env.HOME || homedir()
   // What the last list named: its path on the wire to the file a read opens (a snapshot's in tmp).
@@ -50,6 +52,7 @@ export function createArchive(o: {
     } catch {
       return // gone, or never there
     }
+    if (hidden(p)) return
     if (st.isFile()) {
       const path = rel(p)
       out.set(path, { path, size: st.size, mtime: Math.floor(st.mtimeMs), kind: kindOf(p), src: p })
@@ -109,7 +112,8 @@ export function createArchive(o: {
     },
     read(p: Params<'archive.read'>): Result<'archive.read'> {
       const src = named.get(p.path)
-      if (!src) throw new Error(`${p.path} is not in the archive set`)
+      // hidden checked on the data as it is now: a file the vault put since the list is not served
+      if (!src || hidden(src)) throw new Error(`${p.path} is not in the archive set`)
       const fd = openSync(src, 'r')
       try {
         const buf = Buffer.alloc(p.length)

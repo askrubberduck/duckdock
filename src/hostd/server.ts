@@ -84,12 +84,13 @@ import { createScripts } from './scripts.ts'
 import { BOARD_TOOLS } from './sessions-board.ts'
 import { listDirs } from './sessions-workspaces.ts'
 import { createSessions } from './sessions.ts'
-import { type Broadcast, createSettings, usesSecret } from './settings.ts'
+import { type Broadcast, createSettings, secretStore, usesSecret } from './settings.ts'
 import { hostSystem } from './system.ts'
 import { createTrackers } from './trackers.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
 import { settlePending, usageByBranch, usageReport } from './usage.ts'
+import { createVault } from './vault.ts'
 import { createViews } from './views.ts'
 
 interface Conn {
@@ -578,7 +579,16 @@ export async function startServer(
   })
   settings.kits.instructions = kits.instructions
   settings.kits.mcp = kits.mcp
+  const vault = createVault({
+    home,
+    raw: db.raw,
+    host: secretStore(home),
+    changed: () => (broadcast('kits', { library: true }), hub.kitsChanged(true)),
+    notPending: () => library.notPending(),
+  })
+  settings.vault.values = vault.values
   const library = createKitLibrary({
+    vault: vault.dir,
     dir: () => db.settings('host').kits?.dir ?? join(home, 'kits'),
     take: takeBlob,
     hold: blobs.hold,
@@ -626,7 +636,7 @@ export async function startServer(
     claude: agentHomes('claude').map((d) => join(d, 'projects')),
     codex: agentHomes('codex').map((d) => join(d, 'sessions')),
   })
-  const archive = createArchive({ home, db: db.raw, roots })
+  const archive = createArchive({ home, db: db.raw, roots, hidden: (abs) => vault.hidden(abs) })
   const restore = createRestore({ home, roots })
   const scanner = createScanner({
     db: db.raw,
@@ -1431,6 +1441,14 @@ export async function startServer(
     'kit.status': kits.status,
     'kit.resolve': kits.resolve,
     'kit.rerun': kits.rerun,
+    'vault.list': vault.list,
+    'vault.set': vault.set,
+    'vault.delete': vault.delete,
+    'vault.get': vault.get,
+    'vault.put': vault.put,
+    'vault.drop': vault.drop,
+    'vault.state': vault.state,
+    'vault.keep': vault.keep,
     'kit.log': kits.log,
     'kit.review': library.review,
     'kit.approve': library.approve,
@@ -1448,6 +1466,8 @@ export async function startServer(
     'factory.release': member.check,
     'kit.apply': fromHub,
     'kit.drop': fromHub,
+    'vault.put': fromHub,
+    'vault.drop': fromHub,
   }
 
   function handle(s: Sock, line: string) {

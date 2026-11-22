@@ -32,13 +32,14 @@ import { HubPage } from './settings-hub.tsx'
 import { Ctx, HostRows, Sec, type WsClient } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
+import { VaultPage } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import type { MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
-const DOCK = ['agents', 'models', 'env', 'mcp', 'factory', 'git'] as const
+const DOCK = ['agents', 'models', 'env', 'vault', 'mcp', 'factory', 'git'] as const
 const MORE = ['hub', 'kits', 'archive', 'devices'] as const
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
@@ -76,6 +77,7 @@ const ICON = {
   account: 'plug',
   hub: 'layers',
   kits: 'layers',
+  vault: 'key',
   archive: 'folder',
   devices: 'phone',
   agents: 'terminal',
@@ -135,6 +137,7 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('trackers.repos'),
   ],
   hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
+  vault: () => ['vault secret secrets file files ssh key netrc token', t('vault.add'), t('vault.entries')],
   kits: () => ['kit kits ddkit skills agents commands instructions library', t('kits.import'), t('kits.dir')],
   archive: () => [
     'archive backup copy history state.db transcripts icloud dropbox restore',
@@ -764,6 +767,7 @@ export function Settings({
                 toMcp={hostMcp}
               />
             )}
+            {page.k === 'vault' && <VaultPage client={client} />}
             {page.k === 'kits' && (
               <KitsPage
                 client={client}

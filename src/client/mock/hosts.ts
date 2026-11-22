@@ -16,7 +16,7 @@ import {
   trustColor,
   trustState,
 } from '../../hostd/settings.ts'
-import { AGENTS, agentOn } from '../../protocol.ts'
+import { AGENTS, agentOn, TRACKER_SECRETS } from '../../protocol.ts'
 import type {
   AgentKind,
   AgentUsage,
@@ -126,7 +126,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     if (!x.approvedOrigin && x.origin) x.approvedOrigin = x.origin
     return originMoved(x.approvedOrigin, x.origin)
   }
-  const secrets = new Map<string, Map<string, number>>() // host -> name -> updatedAt; values are dropped
+  // host -> name -> its time, its value's sha256 (values are dropped) and from (the vault's)
+  const secrets = new Map<string, Map<string, { at: number; sha: string; from?: 'vault' }>>()
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
 
   const api = {
@@ -425,10 +426,19 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     },
     'secret.set': (host, p) => {
       if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`)
-      return (secretsOf(host).set(p.name, Date.now()), {})
+      // as hostd's secretStore: the vault never sets a tracker's, nor overwrites the host's own unasked
+      const had = secretsOf(host).get(p.name)
+      if (p.from === 'vault' && (Object.values(TRACKER_SECRETS) as string[]).includes(p.name))
+        throw new Error(`${p.name} is a tracker's: the vault does not set it`)
+      if (p.from === 'vault' && had && had.from !== 'vault' && !p.replace)
+        throw new Error(`${p.name} is this host's own; refused unless replaced`)
+      const sha = new Bun.CryptoHasher('sha256').update(p.value).digest('hex')
+      return (secretsOf(host).set(p.name, { at: Date.now(), sha, ...(p.from && { from: p.from }) }), {})
     },
-    'secret.delete': (host, p) => (secretsOf(host).delete(p.name), {}),
-    'secret.list': (host) => [...secretsOf(host)].map(([name, updatedAt]) => ({ name, updatedAt })),
+    'secret.delete': (host, p) =>
+      (p.from !== 'vault' || secretsOf(host).get(p.name)?.from === 'vault') && secretsOf(host).delete(p.name) ? {} : {},
+    'secret.list': (host) =>
+      [...secretsOf(host)].map(([name, s]) => ({ name, updatedAt: s.at, ...(s.from && { from: s.from }) })),
     'hub.join': (host, p) => {
       const h = hostSettings.get(host) ?? {}
       if (!hubJoins(h.hub, p))
@@ -466,6 +476,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   return {
     api,
     hostOf: (host: string) => hostSettings.get(host),
+    secretsOf, // the vault's host side (kits.ts vault.state)
     // a running chat's rate-limit update
     liveUsage: (host: string, agent: AgentKind) => {
       const u = usage.get(`${host}/${agent}`) ?? usageOf(host, agent)

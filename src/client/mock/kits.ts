@@ -2,7 +2,15 @@
 // host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
 import { KIT_AGENTS } from '../../agents.ts'
 import { encodeKit, execView, type Kit, readKit } from '../../kit.ts'
-import { agentOn, HostError, type HostKit, type KitHosts, type LibraryKit } from '../../protocol.ts'
+import {
+  agentOn,
+  HostError,
+  type HostKit,
+  type KitHosts,
+  type LibraryKit,
+  TRACKER_SECRETS,
+  type VaultEntry,
+} from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 
 const text = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
@@ -40,6 +48,12 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   local.bytes.set('notes', seedKit('notes', 'Note skills', ['skills/notes/SKILL.md', 'instructions.md']))
   local.hosts.set('vk-base', 'all')
   const snaps = new Map<string, Lib>() // library.export's, by their token
+  const vaults = new Map<string, Map<string, { e: VaultEntry; value: string }>>() // a source's entries
+  const vaultOf = (host: string) => vaults.get(host) ?? (vaults.set(host, new Map()), vaults.get(host)!)
+  const files = new Map<string, Map<string, { disk: string; ours?: string }>>() // a host's vault files
+  const filesOf = (host: string) => files.get(host) ?? (files.set(host, new Map()), files.get(host)!)
+  const keeps = new Map<string, string>() // host\0kind:name -> the sha256 the human kept
+  const hash = (b: string | Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex')
   const placed = new Map<string, Map<string, HostKit>>()
   const placedOf = (host: string) => placed.get(host) ?? (placed.set(host, new Map()), placed.get(host)!)
 
@@ -201,6 +215,105 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return {}
     },
     'kit.status': (host) => ({ kits: [...placedOf(host).values()] }),
+    // The vault as hostd's (vault.ts): entries on the source, a host's secrets (hosts.ts) and files.
+    'vault.list': (host) => ({ entries: [...vaultOf(host).values()].map((x) => x.e) }),
+    'vault.set': (host, p) => {
+      notPending(host)
+      if (p.kind === 'secret' && (Object.values(TRACKER_SECRETS) as string[]).includes(p.name))
+        throw new Error(`${p.name} is a tracker's: set it on the Account page`)
+      const v = vaultOf(host)
+      const was = [...v.values()].find((x) => x.e.kind === p.kind && x.e.name === p.name)
+      if (!was && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
+      const value = p.value ?? was!.value
+      const e = {
+        id: was?.e.id ?? crypto.randomUUID(),
+        kind: p.kind,
+        name: p.name,
+        ...(p.kind === 'file' && { mode: p.mode ?? was?.e.mode ?? 0o600 }),
+        sha256: hash(p.kind === 'secret' ? value : Buffer.from(value, 'base64')),
+        hosts: p.hosts === undefined ? (was?.e.hosts ?? null) : p.hosts,
+        at: Date.now(),
+      }
+      v.set(e.id, { e, value })
+      changed(host, true)
+      return e
+    },
+    'vault.delete': (host, p) => {
+      notPending(host)
+      if (!vaultOf(host).delete(p.id)) throw new Error(`no vault entry ${p.id}`)
+      changed(host, true)
+      return {}
+    },
+    'vault.get': (host, p) => {
+      const x = vaultOf(host).get(p.id)
+      if (!x) throw new Error(`no vault entry ${p.id}`)
+      return { value: x.value }
+    },
+    'vault.put': (host, p) => {
+      fromHub(host)
+      const f = filesOf(host),
+        was = f.get(p.path)
+      if (was && was.disk !== was.ours && !p.replace)
+        throw new Error(`${p.path} is this host's own; refused unless replaced`)
+      const sha = hash(Buffer.from(p.data, 'base64'))
+      f.set(p.path, { disk: sha, ours: sha })
+      return {}
+    },
+    'vault.drop': (host, p) => {
+      fromHub(host)
+      const x = filesOf(host).get(p.path)
+      if (x?.ours === p.sha256 && x.disk === x.ours) filesOf(host).delete(p.path)
+      else if (x) delete x.ours
+      return {}
+    },
+    'vault.state': (host, p) => {
+      const s = mods().secretsOf(host),
+        f = filesOf(host)
+      const kept = (k: string, sha: string) => !!sha && keeps.get(`${host}\0${k}`) === sha
+      return {
+        secrets: Object.fromEntries(
+          p.secrets.map((n) => {
+            const x = s.get(n)
+            return [
+              n,
+              x
+                ? {
+                    sha256: x.sha,
+                    ...(x.from && { from: x.from }),
+                    ...(kept(`secret:${n}`, x.sha) && { kept: true as const }),
+                  }
+                : { sha256: '' },
+            ]
+          }),
+        ),
+        files: Object.fromEntries(
+          p.files.map((n) => {
+            const x = f.get(n)
+            return [
+              n,
+              x
+                ? {
+                    sha256: x.disk,
+                    ...(x.ours && { ours: x.ours }),
+                    ...(kept(`file:${n}`, x.disk) && { kept: true as const }),
+                  }
+                : { sha256: '' },
+            ]
+          }),
+        ),
+        owned: {
+          secrets: [...s].flatMap(([n, x]) => (x.from === 'vault' ? [n] : [])),
+          files: [...f].flatMap(([n, x]) => (x.ours ? [n] : [])),
+        },
+      }
+    },
+    'vault.keep': (host, p) => {
+      const now =
+        p.kind === 'secret' ? (mods().secretsOf(host).get(p.name)?.sha ?? '') : (filesOf(host).get(p.name)?.disk ?? '')
+      if (now !== p.seen) throw new Error(`${p.name} changed since it was shown; look again`)
+      keeps.set(`${host}\0${p.kind}:${p.name}`, now)
+      return {}
+    },
     'kit.review': (host, p) => {
       const l = libOf(host),
         b = l.bytes.get(p.name)

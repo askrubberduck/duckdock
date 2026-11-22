@@ -328,3 +328,54 @@ test('a library snapshot carries its kits, ready versions, hosts and approvals; 
   await c.call('kit.pending', { from: null })
   expect((await c.call<any>('kit.list')).kits).toEqual([])
 })
+
+test("vault.put writes under $HOME only: not over the host's own file unasked, not through a link, not in duckdock's home", async () => {
+  const { c, user } = await rig()
+  const data = Buffer.from('ssh-ed25519 AAAA k').toString('base64')
+  mkdirSync(join(user, '.ssh'), { recursive: true })
+  writeFileSync(join(user, '.ssh/authorized_keys'), 'mine\n')
+  await expect(c.call('vault.put', { path: '~/.ssh/authorized_keys', mode: 0o600, data })).rejects.toThrow(
+    "this host's own",
+  )
+  expect(readFileSync(join(user, '.ssh/authorized_keys'), 'utf8')).toBe('mine\n')
+  mkdirSync(join(user, 'away'))
+  symlinkSync(join(user, 'away'), join(user, 'lnk'))
+  await expect(c.call('vault.put', { path: '~/lnk/x', mode: 0o600, data })).rejects.toThrow('a link')
+  expect(existsSync(join(user, 'away/x'))).toBe(false)
+  await expect(c.call('vault.put', { path: '~/.duckdock/x', mode: 0o600, data })).rejects.toThrow("duckdock's own home")
+  await expect(c.call('vault.put', { path: '~/../etc/x', mode: 0o600, data })).rejects.toThrow('must be')
+  // its own: written 0600, replaced by the vault, dropped only while unchanged
+  await c.call('vault.put', { path: '~/.netrc', mode: 0o600, data })
+  expect(statSync(join(user, '.netrc')).mode & 0o777).toBe(0o600)
+  writeFileSync(join(user, '.netrc'), 'edited')
+  await c.call('vault.drop', { path: '~/.netrc', sha256: sha256(Buffer.from(data, 'base64')) })
+  expect(readFileSync(join(user, '.netrc'), 'utf8')).toBe('edited')
+})
+
+test("the vault sets no tracker's secret and no host's own unasked; its files and the secrets stay out of the archive", async () => {
+  const { c, user } = await rig()
+  await expect(c.call('secret.set', { name: 'DUCKDOCK_LINEAR_KEY', value: 'x', from: 'vault' })).rejects.toThrow(
+    "a tracker's",
+  )
+  await expect(c.call('vault.set', { kind: 'secret', name: 'DUCKDOCK_JIRA_TOKEN', value: 'x' })).rejects.toThrow(
+    "a tracker's",
+  )
+  await c.call('secret.set', { name: 'GH', value: 'own' })
+  await expect(c.call('secret.set', { name: 'GH', value: 'v', from: 'vault' })).rejects.toThrow("this host's own")
+  await c.call('secret.set', { name: 'GH2', value: 'v', from: 'vault' })
+  expect((await c.call<any[]>('secret.list')).find((s) => s.name === 'GH2')?.from).toBe('vault')
+  await c.call('secret.delete', { name: 'GH', from: 'vault' }) // the host's own: left
+  expect((await c.call<any[]>('secret.list')).map((s) => s.name)).toContain('GH')
+
+  await c.call('vault.set', { kind: 'secret', name: 'VAULT_T', value: 'tok', hosts: 'all' })
+  await c.call('vault.put', { path: '~/notes/key', mode: 0o600, data: Buffer.from('k').toString('base64') })
+  writeFileSync(join(user, 'notes/plain'), 'p')
+  const { files } = await c.call<{ files: { path: string }[] }>('archive.list', { paths: ['~/notes', '~/.duckdock'] })
+  const paths = files.map((f) => f.path)
+  expect(paths).toContain('notes/plain')
+  expect(paths).not.toContain('notes/key')
+  expect(paths.some((p) => p.includes('secrets.json') || p.includes('.duckdock/vault'))).toBe(false)
+  await expect(c.call('archive.read', { path: 'notes/key', offset: 0, length: 10 })).rejects.toThrow(
+    'not in the archive set',
+  )
+})

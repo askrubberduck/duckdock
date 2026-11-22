@@ -49,6 +49,42 @@ export function kitSync(o: {
         .call(host, 'kit.drop', { name: kit })
         .then(() => o.log(`kit ${kit} off ${host}`), refused(`kit ${kit} off ${host}`, host))
     }
+    if (!skip.has(host)) await vault(host, src, name)
+  }
+  // The vault's entries for host: one it lacks, or an older one of the vault's own, put; the host's own (not the
+  // vault's, or the vault's changed by hand) left for the human; one the vault put that is no longer the host's,
+  // dropped (a file only while it is still what the vault put).
+  async function vault(host: string, src: string, name: string) {
+    const mine = (await o.call(src, 'vault.list', {})).entries.filter((e) => kitOn(e.hosts, name))
+    const ask = (files: string[]) =>
+      o.call(host, 'vault.state', { secrets: mine.filter((e) => e.kind === 'secret').map((e) => e.name), files })
+    let st = await ask(mine.filter((e) => e.kind === 'file').map((e) => e.name))
+    const gone = st.owned.files.filter((f) => !(f in st.files))
+    if (gone.length) st = await ask([...Object.keys(st.files), ...gone])
+    for (const e of mine) {
+      const x = e.kind === 'secret' ? st.secrets[e.name] : st.files[e.name]
+      if (!x) continue
+      const ours =
+        e.kind === 'secret'
+          ? st.secrets[e.name]?.from === 'vault'
+          : !!st.files[e.name]?.ours && x.sha256 === st.files[e.name]?.ours
+      if (ours && x.sha256 === e.sha256) continue // as the vault has it
+      if (x.sha256 && !ours) continue // the host's own: the human's call (take or keep)
+      await (async () => {
+        const { value } = await o.call(src, 'vault.get', { id: e.id })
+        if (e.kind === 'secret') await o.call(host, 'secret.set', { name: e.name, value, from: 'vault' })
+        else await o.call(host, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value, replace: ours })
+        o.log(`vault ${e.name} on ${host}`)
+      })().catch(refused(`vault ${e.name} on ${host}`, host))
+    }
+    for (const n of st.owned.secrets)
+      if (!mine.some((e) => e.kind === 'secret' && e.name === n))
+        await o.call(host, 'secret.delete', { name: n, from: 'vault' }).catch(refused(`vault ${n} off ${host}`, host))
+    for (const f of st.owned.files) {
+      const ours = st.files[f]?.ours
+      if (ours && !mine.some((e) => e.kind === 'file' && e.name === f))
+        await o.call(host, 'vault.drop', { path: f, sha256: ours }).catch(refused(`vault ${f} off ${host}`, host))
+    }
   }
   // A host that refuses kind hub joined a hub after this side last looked: left to it.
   const refused = (what: string, host: string) => (e: Error) => {
