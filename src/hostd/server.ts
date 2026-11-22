@@ -591,6 +591,7 @@ export async function startServer(
     notPending: () => library.notPending(),
   })
   settings.vault.values = vault.values
+  settings.vault.strays = vault.strays
   const library = createKitLibrary({
     vault: vault.dir,
     vaultFiles: () => vault.snapshot(),

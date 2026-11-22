@@ -912,6 +912,20 @@ test('vault.get of a secret indexed without its value: kind absent, never an emp
   expect(isKind(await h.call('vault.get', { id: e.id }).catch((x: Error) => x), 'absent')).toBe(true)
 })
 
+test("the vault's secrets.json that does not read: what it still holds is redacted from a chat's output", async () => {
+  const src = await repo()
+  const h = await hostd()
+  await h.call('vault.set', { kind: 'secret', name: 'V', value: 'hunter2-vault', hosts: 'all' })
+  writeFileSync(join(h.home, 'vault', 'secrets.json'), '{"V": {"value": "swordfish-later"}}', { mode: 0o600 })
+  const project = await h.call<Project>('project.add', { path: src })
+  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+  const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+  await h.call('session.send', { session: s.id, text: 'swordfish-later and hunter2-vault' })
+  await until(async () => JSON.stringify(await h.call('session.events', { session: s.id, since: 0 })).includes('echo:'))
+  const text = JSON.stringify(await h.call('session.events', { session: s.id, since: 0 }))
+  expect([text.includes('swordfish-later'), text.includes('hunter2-vault')]).toEqual([false, false])
+})
+
 test('copyIgnored caps at 1000 files and 100 MB, counting the rest as skipped', async () => {
   const src = await repo({ '.gitignore': 'gen/\nbig.bin\n' })
   mkdirSync(join(src, 'gen'))

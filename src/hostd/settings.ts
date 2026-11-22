@@ -716,7 +716,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const board = { you: (_: ProjectId) => 0, on: () => {} }
   // The kits' instructions on this host (hostd/kits.ts sets it once made): every chat's after the style and prompt.
   // The vault's values on its own host (hostd/vault.ts sets it): redacted as the host's own.
-  const vault = { values: (): Record<string, string> => ({}) }
+  const vault = { values: (): Record<string, string> => ({}), strays: (): [string, string][] => [] }
   const kits = {
     instructions: (): string[] => [],
     // the kits' MCP servers (kit: whose), under the app's and the host's
@@ -860,10 +860,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // The one redactor for what leaves hostd: every stored secret, plus extra (values resolved for a chat, which may
   // since have been rotated or deleted from the store).
   const redactAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redact(v, secrets.values(), secrets.strays(), { ...vault.values(), ...extra })
+    redact(v, secrets.values(), secrets.strays(), vault.strays(), { ...vault.values(), ...extra })
   // Text hostd stored redacted, redacted again on its way out (redact.ts).
   const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redactStored(v, secrets.values(), secrets.strays(), { ...vault.values(), ...extra })
+    redactStored(v, secrets.values(), secrets.strays(), vault.strays(), { ...vault.values(), ...extra })
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
     return effective(l.host, l.gated, l.local, l.app, l.repo)
@@ -898,7 +898,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).
     secretLines: (extra: Record<string, string> = {}) =>
-      secretLines(secrets.values(), secrets.strays(), { ...vault.values(), ...extra }),
+      secretLines(secrets.values(), secrets.strays(), vault.strays(), { ...vault.values(), ...extra }),
 
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {
