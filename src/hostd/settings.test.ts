@@ -848,15 +848,20 @@ test('secrets.json against its schema: redaction still takes every value in it; 
   writeFileSync(path, '{"TOK": {"value": "hunter2-tok", "updatedAt": 1}, "BAD": {"value": 42}}', { mode: 0o600 })
   const s = secretStore(home) // no good read before
   const hidden = (x: string) => redact(x, s.values(), s.strays())
-  expect(hidden('a hunter2-tok b')).toBe('a ${secret:SECRETS_JSON} b')
-  // not JSON: every string token, whatever its key, a cut last one, each line of one a raw newline breaks
+  expect(hidden('a hunter2-tok b')).toBe('a ${secret:?} b') // a marker that names no secret
+  // not JSON: every fragment, whatever its key, a cut last one, each line of one a raw newline breaks
   writeFileSync(
     path,
     '{"TOK": {"value": "hunter2-tok"}, "X": {"token": "hunter2-token"}, "Y": {"value": "line-one-x\\\nline-two-secret"}, "NEW": {"value": "hunter2-new',
     { mode: 0o600 },
   )
   for (const v of ['hunter2-tok', 'hunter2-token', 'line-two-secret', 'hunter2-new']) expect(hidden(v)).not.toContain(v)
-  expect(hidden('updatedAt value TOK')).toBe('updatedAt value TOK') // keys and short strings hide nothing
+  expect(hidden('updatedAt value TOK')).toBe('updatedAt value TOK') // the schema's words and short strings hide nothing
+  // a trailing backslash, a key holding the secret: neither escapes, and the error quotes neither
+  writeFileSync(path, '{"hunter2-key-secret": {"value": "hunter2-tail\\', { mode: 0o600 })
+  for (const v of ['hunter2-tail', 'hunter2-key-secret']) expect(hidden(v)).not.toContain(v)
+  writeFileSync(path, '{"hunter2-key-secret": {"value": "x", "updatedAt": 1}}', { mode: 0o600 })
+  expect(s.error()).toBe(`${path} is invalid: an entry fails the schema`)
   writeFileSync(path, '{"TOK": {"value": "hunter2-tok", "updatedAt": 1}}', { mode: 0o600 })
   expect(s.value('TOK')).toBe('hunter2-tok')
   chmodSync(path, 0o000)

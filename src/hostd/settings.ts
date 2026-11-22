@@ -419,18 +419,13 @@ export const mcpMissing = (
   return missing
 }
 
-// Every string a secrets.json that fails its read still holds, for redaction alone, whatever its key and whether or
-// not the JSON parses: each string token but an object key (a cut last one to the end), decoded, else its raw text.
-// Redaction's length rule (redact.ts secretLines) keeps the short ones from hiding ordinary text.
-const strays = (text: string): string[] =>
-  [...text.matchAll(/"((?:[^"\\]|\\.)*)(?:"|$)/gs)].flatMap((m) => {
-    if (/^\s*:/.test(text.slice(m.index + m[0].length))) return [] // a key
-    try {
-      return [JSON.parse(`"${m[1]}"`) as string]
-    } catch {
-      return [m[1]!]
-    }
-  })
+// What redaction takes from a secrets.json that fails its read: every fragment of its raw text between JSON's marks
+// and white space, keys too, at redaction's length or over, but for the schema's own words. A dumb rule on purpose:
+// no edge of a broken file escapes it, and it over-redacts only while the file is broken, which hostd says loudly.
+const SCHEMA_WORDS = new Set(['value', 'updatedAt', 'from', 'vault', 'true', 'false', 'null'])
+const strays = (text: string): string[] => [
+  ...new Set(text.split(/[\s{}[\]",:\\]+/).filter((x) => x.length >= 8 && !SCHEMA_WORDS.has(x))),
+]
 
 // $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt, from}}. Values only ever leave through resolve(). from
 // vault: the vault put it there (hostd/vault.ts); the host's own one it never overwrites unasked, nor deletes. One store
@@ -466,7 +461,11 @@ export function secretStore(home: string) {
     } catch {
       throw new Error(`${path} is not valid JSON; fix or remove it`) // never the parser's message: it quotes the content
     }
-    return parse(vaultSecrets, j, path)
+    try {
+      return parse(vaultSecrets, j, path)
+    } catch {
+      throw new Error(`${path} is invalid: an entry fails the schema`) // never the schema's message: it quotes a key
+    }
   }
   const read = () => strict(textOf())
   const write = (d: Data) => {
@@ -585,10 +584,10 @@ export function secretStore(home: string) {
       load()
       return good
     },
-    // While the file does not read, every string it still holds (strays), redacted beside values() by one name.
+    // While the file does not read, what it still holds (strays), redacted beside values() under a marker.
     strays(): [string, string][] {
       load()
-      return stray.map((v) => ['SECRETS_JSON', v])
+      return stray.map((v) => ['?', v]) // ${secret:?}: a marker that names no secret
     },
     // The file's read error, naming the file; undefined: it reads, or is not there.
     error() {
