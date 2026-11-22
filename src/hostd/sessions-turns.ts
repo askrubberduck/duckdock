@@ -724,7 +724,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // async: a settings failure (missing secret, broken project file) takes the start-failed path.
     const p = (async () => {
       const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))
-      l.secrets = { ...secrets, ...l.answers } // before the factory runs: its errors are redacted too
+      l.secrets = secretsNow(l, secrets) // before the factory runs: its errors are redacted too
       l.trusted = start.trusted
       l.envKey = envKeyOf(start)
       // The env the agent process gets (the adapters spread hostd's own under it).
@@ -809,6 +809,22 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const s = l.adapter && db.get(id)
       if (s) setStale(id, l, (midTurn(s.status) || !!bgCount(l)) && envMoved(s, l))
     }
+  }
+  // A chat's secrets as its agent starts: those it starts with and its secret answers, and each value an earlier start
+  // had that these lack (a rotated one): the transcript and the human may still show it. Kept as NAME:n, a name no
+  // stored secret has.
+  const secretsNow = (l: Live, fresh: Record<string, string>) => {
+    const now = { ...fresh, ...l.answers },
+      vals = new Set(Object.values(now))
+    for (const [n, v] of Object.entries(l.secrets ?? {})) {
+      if (vals.has(v)) continue
+      const base = n.split(':')[0]!
+      let k = n.includes(':') ? n : `${base}:0`
+      for (let i = 1; Object.hasOwn(now, k); i++) k = `${base}:${i}`
+      now[k] = v
+      vals.add(v)
+    }
+    return now
   }
   // Session.newSettings, broadcast when it flips.
   const setStale = (id: SessionId, l: Live, on: boolean) => {
@@ -1404,7 +1420,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // is stored (one that can't be fails the send here, as adapterFor would).
       await retrust(s) // trust changed since the agent started (revoked, or the file edited)
       if (!l.adapter)
-        l.secrets = { ...settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets, ...l.answers }
+        l.secrets = secretsNow(l, settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets)
       if (still && !still()) return {}
       // Images are kept as sent (not redacted); the text is, by append.
       const { refs, images: imgs } = images.store(s.id, pics)
