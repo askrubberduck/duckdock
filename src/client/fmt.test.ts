@@ -174,11 +174,12 @@ test("review fixes: a not-ready proposal is its author's, a To PR under way GitH
   ).toMatch(/^QUEUE WAIT tracker retry \d\d:\d\d$/)
 })
 
-test("a project's release sign-off is one YOU entry, whatever its held tickets", () => {
-  const f = (phase: Fmt['phase']): Fmt => ({ phase, cond: 'YOU', detail: '' })
+test("a project's release sign-off is one YOU entry, whatever its held tickets; a card owing its own need stays", () => {
+  const f = (phase: Fmt['phase'], detail = 'sign off v1.2.0'): Fmt => ({ phase, cond: 'YOU', detail })
   const xs = [
     { k: 'h/p1/DD-81', f: f('RELEASE'), so: 'abc' },
     { k: 'h/p1/DD-115', f: f('RELEASE'), so: 'abc' },
+    { k: 'h/p1/DD-116', f: f('RELEASE', 'answer'), so: 'abc' },
     { k: 'h/p2/X-1', f: f('RELEASE'), so: 'def' },
     { k: 'h/p1/DD-9', f: f('REVIEW'), so: 'abc' },
     { k: 'h/p3/Y-1', f: f('RELEASE'), so: undefined },
@@ -186,6 +187,7 @@ test("a project's release sign-off is one YOU entry, whatever its held tickets",
   ]
   expect(oneSignoff(xs, (x) => x.so).map((x) => x.k)).toEqual([
     'h/p1/DD-81',
+    'h/p1/DD-116',
     'h/p2/X-1',
     'h/p1/DD-9',
     'h/p3/Y-1',

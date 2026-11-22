@@ -153,6 +153,19 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   expect(
     needsYou({ items: [{ ...merge, session: 'b6' as never }], decisions: [], lessons: [], admission: {} }, chat),
   ).toBe(1)
+  // ...but a release's sign-off is the project's one entry: its items' chats awaiting approval count each
+  const chats2 = [
+    { id: 'r2', status: 'needs-approval' },
+    { id: 'r3', status: 'needs-approval' },
+  ] as never
+  const so = { signoff: { [p]: 'abc1234' } }
+  const relChats = [
+    { ...rel[0]!, session: 'r2' as never },
+    { ...rel[1]!, session: 'r3' as never },
+  ]
+  expect(needsYou({ items: relChats, decisions: [], lessons: [], admission: {}, ...so }, chats2)).toBe(3)
+  // every pending product decision of an owed item's run is that item's entry, not only the latest
+  expect(n([work], { decisions: [on({ id: 1 }), on({ id: 2 })] })).toBe(1)
   const you = (i: FactoryItem, signoff?: string) => fmtText(i, { now, signoff }).includes('YOU')
   expect([you(merge), you({ ...merge, signed: sha }), you(rel[0]!, 'abc1234'), you(busy)]).toEqual([
     true,

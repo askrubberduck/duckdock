@@ -297,11 +297,12 @@ export const fmtText = (i: FactoryItem, x?: FmtCtx) => {
 }
 
 // A release's sign-off is its project's (factory.release_signoff) though every held ticket asks it: of a YOU list
-// (k: host/project/key) the first of a project keeps it, the rest go.
+// (k: host/project/key) the first of a project keeps it, the rest go. A card that owes its own need (its YOU no
+// sign-off) stays.
 export const oneSignoff = <X extends { k: string; f: Fmt }>(xs: X[], signoff: (x: X) => string | undefined) => {
   const seen = new Set<string>()
   return xs.filter((x) => {
-    if (x.f.phase !== 'RELEASE' || !signoff(x)) return true
+    if (x.f.phase !== 'RELEASE' || !signoff(x) || !x.f.detail?.startsWith('sign off ')) return true
     const p = x.k.slice(0, x.k.lastIndexOf('/'))
     return !seen.has(p) && !!seen.add(p)
   })
