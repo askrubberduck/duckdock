@@ -74,3 +74,27 @@ test('while the library is pending, nothing is placed or dropped', async () => {
   await Bun.sleep(50)
   expect(calls).toEqual(['hub kit.list'])
 })
+
+test("kit-sync puts the vault's secrets and files on their hosts, leaves a host's own, takes the vault's off once unassigned", async () => {
+  const c = createMockClient()
+  const s = kitSync({ client: c, log: () => {} })
+  await c.call('server-1', 'secret.set', { name: 'OWN', value: 'mine' })
+  const a = await c.call('local', 'vault.set', { kind: 'secret', name: 'TOK', value: 't', hosts: 'all' })
+  await c.call('local', 'vault.set', { kind: 'secret', name: 'OWN', value: 'vault', hosts: 'all' })
+  await c.call('local', 'vault.set', {
+    kind: 'file',
+    name: '~/.netrc',
+    value: Buffer.from('n').toString('base64'),
+    hosts: ['server-1'],
+  })
+  for (const h of c.hosts()) s.sync(h.name)
+  const secrets = async () => (await c.call('server-1', 'secret.list', {})).map((x) => `${x.name}:${x.from ?? 'own'}`)
+  await until(async () => (await secrets()).includes('TOK:vault'))
+  expect(await secrets()).toContain('OWN:own') // a conflict: the human's to take or keep
+  const st = await c.call('server-1', 'vault.state', { secrets: [], files: ['~/.netrc'] })
+  expect(st.files['~/.netrc']?.ours).toBeTruthy()
+  await c.call('local', 'vault.set', { kind: 'secret', name: 'TOK', hosts: null })
+  await until(async () => !(await secrets()).includes('TOK:vault'))
+  expect(a.sha256).toMatch(/^[0-9a-f]{64}$/)
+  s.stop()
+})

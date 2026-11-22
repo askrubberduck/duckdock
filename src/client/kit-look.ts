@@ -1,7 +1,15 @@
 // A kit on a host as the app and the TUI show it (Settings › Kits, the TUI's kits): one word from the library's kit,
 // the host and its kit.status. Free of node and zod: the app bundles it.
 import { t } from '../i18n/index.ts'
-import { type HostKit, type KitExec, kitOn, type KitReview, type LibraryKit } from '../protocol.ts'
+import {
+  type HostKit,
+  type KitExec,
+  kitOn,
+  type KitReview,
+  type LibraryKit,
+  type VaultEntry,
+  type VaultHostState,
+} from '../protocol.ts'
 import { dockHub, state } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -94,3 +102,25 @@ export function reviewText(r: KitReview) {
     }),
   ].join('\n')
 }
+
+// A vault entry on a host, the app's and the TUI's word: none: not for it; off; hub: its hub puts it; pending: not
+// there yet; conflict: the host's own is there (take or keep); kept: the human kept the host's own; edited: the vault's
+// changed there by hand (left as it is); ok: as the vault has it.
+// refused: a path this host refuses (a link on its way, a folder there).
+export type VaultLook = { k: 'none' | 'off' | 'hub' | 'pending' | 'conflict' | 'kept' | 'edited' | 'refused' | 'ok' }
+export function vaultLook(e: VaultEntry, h: HostState, st: VaultHostState | undefined): VaultLook {
+  const on = kitOn(e.hosts, h.name)
+  const x = e.kind === 'secret' ? st?.secrets[e.name] : st?.files[e.name]
+  if (!on) return { k: 'none' }
+  if (!h.connected) return { k: 'off' }
+  if (h.member?.name) return { k: 'hub' }
+  if (!x?.sha256) return { k: 'pending' }
+  if (x.sha256 === 'other') return { k: 'refused' }
+  const ours = e.kind === 'secret' ? st?.secrets[e.name]?.from === 'vault' : st?.files[e.name]?.ours
+  if (x.kept) return { k: 'kept' }
+  if (e.kind === 'file' && ours && ours !== x.sha256) return { k: 'edited' }
+  if (!ours) return { k: 'conflict' }
+  const modeOk = e.kind === 'secret' || st?.files[e.name]?.mode === (e.mode ?? 0o600)
+  return { k: x.sha256 === e.sha256 && modeOk ? 'ok' : 'pending' }
+}
+export const vaultWord = (l: VaultLook) => t(`vault.state.${l.k}`)

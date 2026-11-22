@@ -142,6 +142,11 @@ const hex64 = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$
 const kitHosts = z.union([z.literal('all'), z.array(str, { error: 'a list of hosts' }).max(1000)], {
   error: '"all" or a list of hosts',
 })
+// A vault file's path: under the host's home, ~/…, no . or .. segment (hostd checks the rest on the disk).
+const vaultPath = rule<string>(
+  'a path under ~/, without . or .. segments',
+  (v) => isStr(v) && /^~\/[^/]/.test(v) && v.length <= 1024 && !v.split('/').some((x) => x === '..' || x === '.' || !x),
+)
 const blob = z.object({ token: str, size: num, sha256: str }) // sha256: hex
 export type BlobInfo = z.infer<typeof blob>
 const moved = z.object({ host: str, workspace: workspaceId })
@@ -493,8 +498,8 @@ export const PARAMS = {
   'settings.untrust': P(project),
   'settings.useRepo': P({ ...project, on: bool }),
   'settings.approveOrigin': P({ ...project, now: str }), // now: the origin shown (SettingsView.originChanged.now)
-  'secret.set': P({ name: str, value: str }), // the name's form: settings.ts
-  'secret.delete': P({ name: str }),
+  'secret.set': P({ name: str, value: str, from: z.literal('vault').optional(), replace: bool.optional() }), // the name's form: settings.ts
+  'secret.delete': P({ name: str, from: z.literal('vault').optional() }),
   'secret.list': P({}),
   // The hub's members: an ssh_config Host block each (sshconfig.ts blockError), and the known_hosts lines of its host
   // keys; none: no hub. epoch: the move's (client/hub.ts moveHub), its joins' and leaves'.
@@ -741,6 +746,28 @@ export const PARAMS = {
   'kit.drop': P({ name: kitName }),
   'kit.status': P({}),
   'kit.rerun': P({ name: kitName, script: bool.optional() }),
+  'vault.list': P({}),
+  'vault.set': P({
+    kind: oneOf(['secret', 'file']),
+    name: str, // a secret's name, a file's path (~/…)
+    mode: z.union([z.literal(0o600), z.literal(0o644)], { error: '0600 or 0644' }).optional(),
+    value: str.optional(), // a secret's value, a file's data (base64); none: kept
+    hosts: kitHosts.nullable().optional(),
+  }),
+  'vault.delete': P({ id: str }),
+  'vault.get': P({ id: str }),
+  'vault.put': P({
+    path: vaultPath,
+    mode: z.union([z.literal(0o600), z.literal(0o644)], { error: '0600 or 0644' }),
+    data: rule<string>('base64', isStr),
+    over: z.union([hex64, z.literal('')]).optional(), // the sha256 seen there ('' none); none: the vault's own only
+  }),
+  'vault.drop': P({ path: vaultPath, sha256: hex64 }),
+  'vault.state': P({
+    secrets: z.array(rule<string>('a secret name', (v) => isStr(v) && /^[A-Z_][A-Z0-9_]*$/.test(v))).max(1000),
+    files: z.array(vaultPath).max(1000),
+  }),
+  'vault.keep': P({ kind: oneOf(['secret', 'file']), name: str, seen: z.union([hex64, z.literal('')]) }),
   'kit.log': P({ name: kitName }),
   'kit.resolve': P({
     name: kitName,

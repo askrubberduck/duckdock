@@ -127,6 +127,17 @@ test("the hub places its library's kits on its members, from its own connection"
   await c.call('hub.set', { members: [member('m3')], epoch: 1, self: 'hubbox' })
   await until(async () => existsSync(join(muser, 'claude/skills/x/SKILL.md')), 20_000)
   await until(async () => existsSync(join(own, 'skills/x/SKILL.md')), 20_000)
+  // and its vault's secret, marked the vault's there
+  await c.call('vault.set', { kind: 'secret', name: 'VAULT_T', value: 'tok', hosts: ['m3'] })
+  const m = await client(join(mhome, 'hostd.sock'))
+  await until(
+    async () =>
+      (await m.call<{ name: string; from?: string }[]>('secret.list')).some(
+        (x) => x.name === 'VAULT_T' && x.from === 'vault',
+      ),
+    20_000,
+  )
+  m.close()
   // and takes it off once the library does
   await c.call('kit.assign', { name: 'vk-base', hosts: null })
   await until(async () => !existsSync(join(muser, 'claude/skills/x/SKILL.md')), 20_000)

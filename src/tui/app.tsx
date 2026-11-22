@@ -52,6 +52,7 @@ import { useSlash } from './hooks/use-slash.ts'
 import { useTickets } from './hooks/use-tickets.ts'
 import { useTitle } from './hooks/use-title.ts'
 import { useTrust } from './hooks/use-trust.ts'
+import { useVault } from './hooks/use-vault.ts'
 import { useWsOps } from './hooks/use-ws-ops.ts'
 import { accountsItems } from './items/accounts.ts'
 import { archiveItems } from './items/archive.ts'
@@ -74,6 +75,7 @@ import { searchItems, messageRows } from './items/search.ts'
 import { ticketItems } from './items/tickets.ts'
 import { trustItems } from './items/trust.ts'
 import { usageItems } from './items/usage.ts'
+import { vaultItems } from './items/vault.ts'
 import { sideCols, footBorder, selAt } from './keys.ts'
 import { wsId, run, connectedHosts, findProject } from './nav.ts'
 import { pasteActs } from './paste.ts'
@@ -339,6 +341,12 @@ export function App({ deps }: { deps: AppDeps }) {
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'kits',
     hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
     suspended: away.suspended,
+  })
+  const vault = useVault({
+    call,
+    client,
+    open: nav.pop?.k === 'menu' && nav.pop.kind === 'vault',
+    hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
   })
   const checkpoints = useCheckpoints({
     call,
@@ -739,35 +747,55 @@ export function App({ deps }: { deps: AppDeps }) {
                                                         setPop,
                                                       },
                                                     )
-                                                  : m.kind === 'kits'
-                                                    ? kitsItems(
+                                                  : m.kind === 'vault'
+                                                    ? vaultItems(
                                                         {
                                                           source: kitSource() ?? '…',
-                                                          lib: kits.lib,
-                                                          have: kits.have,
+                                                          v: vault.v,
+                                                          st: vault.st,
                                                           hosts: state.hosts,
                                                         },
                                                         {
-                                                          assign: kits.assign,
-                                                          remove: kits.remove,
-                                                          resolve: kits.resolve,
-                                                          importFile: kits.importFile,
-                                                          review: kits.review,
-                                                          approve: kits.approve,
-                                                          rerun: kits.rerun,
-                                                          log: kits.log,
-                                                          term: kits.term,
-                                                          fresh: kits.fresh,
+                                                          addSecret: vault.addSecret,
+                                                          addFile: vault.addFile,
+                                                          assign: vault.assign,
+                                                          remove: vault.remove,
+                                                          take: vault.take,
+                                                          keep: vault.keep,
                                                           clock: Date.now,
                                                           run,
                                                           setPop,
                                                         },
                                                       )
-                                                    : m.kind === 'statuses'
-                                                        || m.kind === 'views'
-                                                        || m.kind === 'decisions'
-                                                      ? (m.rows ?? [])
-                                                      : activity.map((a): Item => ({ left: a, right: '' }))
+                                                    : m.kind === 'kits'
+                                                      ? kitsItems(
+                                                          {
+                                                            source: kitSource() ?? '…',
+                                                            lib: kits.lib,
+                                                            have: kits.have,
+                                                            hosts: state.hosts,
+                                                          },
+                                                          {
+                                                            assign: kits.assign,
+                                                            remove: kits.remove,
+                                                            resolve: kits.resolve,
+                                                            importFile: kits.importFile,
+                                                            review: kits.review,
+                                                            approve: kits.approve,
+                                                            rerun: kits.rerun,
+                                                            log: kits.log,
+                                                            term: kits.term,
+                                                            fresh: kits.fresh,
+                                                            clock: Date.now,
+                                                            run,
+                                                            setPop,
+                                                          },
+                                                        )
+                                                      : m.kind === 'statuses'
+                                                          || m.kind === 'views'
+                                                          || m.kind === 'decisions'
+                                                        ? (m.rows ?? [])
+                                                        : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // The full list: the selection on its last row loads the next page.
   useEffect(() => {

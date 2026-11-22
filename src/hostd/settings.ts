@@ -71,6 +71,7 @@ export const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/
 const SECRET_REF = /\$\{secret:([^}]*)\}/g
 export const usesSecret = (v: string) => v.includes('${secret:')
 const MAX_PROJECT_FILE = 256 << 10
+const sha256Hex = (s: string) => createHash('sha256').update(s).digest('hex')
 
 type Obj = Record<PropertyKey, unknown>
 export const inside = (root: string, p: string) => p === root || p.startsWith(root + sep)
@@ -414,10 +415,11 @@ export const mcpMissing = (
   return missing
 }
 
-// $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt}}. Values only ever leave through resolve().
+// $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt, from}}. Values only ever leave through resolve(). from
+// vault: the vault put it there (hostd/vault.ts); the host's own one it never overwrites unasked, nor deletes.
 export function secretStore(home: string) {
   const path = join(home, 'secrets.json')
-  type Data = Record<string, { value: string; updatedAt: number }>
+  type Data = Record<string, { value: string; updatedAt: number; from?: 'vault' }>
   const read = (): Data => {
     let mode: number
     try {
@@ -459,15 +461,46 @@ export function secretStore(home: string) {
   }
   return {
     set(p: Params<'secret.set'>) {
-      write({ ...read(), [name(p.name)]: { value: p.value, updatedAt: Date.now() } })
+      const d = read(),
+        n = name(p.name),
+        had = d[n]
+      if (p.from === 'vault') {
+        if ((Object.values(TRACKER_SECRETS) as string[]).includes(n))
+          throw new Error(`${n} is a tracker's: the vault does not set it`)
+        if (had && had.from !== 'vault' && !p.replace)
+          throw new Error(`${n} is this host's own; refused unless replaced`)
+      }
+      write({ ...d, [n]: { value: p.value, updatedAt: Date.now(), ...(p.from && { from: p.from }) } })
       return {}
     },
     delete(p: Params<'secret.delete'>) {
-      const { [name(p.name)]: _, ...rest } = read()
+      const { [name(p.name)]: was, ...rest } = read()
+      if (p.from === 'vault' && was?.from !== 'vault') return {} // the host's own: left
       write(rest)
       return {}
     },
-    list: (): Result<'secret.list'> => Object.entries(read()).map(([name, s]) => ({ name, updatedAt: s.updatedAt })),
+    list: (): Result<'secret.list'> =>
+      Object.entries(read()).map(([name, s]) => ({ name, updatedAt: s.updatedAt, ...(s.from && { from: s.from }) })),
+    // Each name's sha256 of its value (vault.state), and its from; never a value.
+    // the vault's own: its sha256; the host's own: 'own', never a hash of it
+    hashes: (names: string[]) => {
+      const d = read()
+      return Object.fromEntries(
+        names.map((n) => {
+          const x = Object.hasOwn(d, n) ? d[n] : undefined
+          return [
+            n,
+            !x ? { sha256: '' } : x.from === 'vault' ? { sha256: sha256Hex(x.value), from: x.from } : { sha256: 'own' },
+          ]
+        }),
+      )
+    },
+    // A secret's sha256 for a keep, kept on the host: never sent.
+    ownSha: (n: string) => {
+      const d = read()
+      return Object.hasOwn(d, n) ? sha256Hex(d[n]!.value) : ''
+    },
+    fromVault: () => Object.entries(read()).flatMap(([n, s]) => (s.from === 'vault' ? [n] : [])),
     // Every stored value by name, for redaction: an agent can read secrets.json (or any other chat's env) as well
     // as its own. Re-read when the file changes; {} while it is unreadable.
     values(): Record<string, string> {
@@ -609,6 +642,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued.
   const board = { you: (_: ProjectId) => 0, on: () => {} }
   // The kits' instructions on this host (hostd/kits.ts sets it once made): every chat's after the style and prompt.
+  // The vault's values on its own host (hostd/vault.ts sets it): redacted as the host's own.
+  const vault = { values: (): Record<string, string> => ({}) }
   const kits = {
     instructions: (): string[] => [],
     mcp: (): NonNullable<HostSettings['mcp']> => ({}), // the kits' MCP servers: under the app's and the host's
@@ -750,9 +785,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   }
   // The one redactor for what leaves hostd: every stored secret, plus extra (values resolved for a chat, which may
   // since have been rotated or deleted from the store).
-  const redactAll = <T>(v: T, extra: Record<string, string> = {}): T => redact(v, secrets.values(), extra)
+  const redactAll = <T>(v: T, extra: Record<string, string> = {}): T =>
+    redact(v, secrets.values(), { ...vault.values(), ...extra })
   // Text hostd stored redacted, redacted again on its way out (redact.ts).
-  const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T => redactStored(v, secrets.values(), extra)
+  const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T =>
+    redactStored(v, secrets.values(), { ...vault.values(), ...extra })
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
     return effective(l.host, l.gated, l.local, l.app, l.repo)
@@ -769,6 +806,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   return {
     board,
     kits,
+    vault,
     agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,
@@ -779,7 +817,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     redact: redactAll,
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).
-    secretLines: (extra: Record<string, string> = {}) => secretLines(secrets.values(), extra),
+    secretLines: (extra: Record<string, string> = {}) => secretLines(secrets.values(), { ...vault.values(), ...extra }),
 
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {

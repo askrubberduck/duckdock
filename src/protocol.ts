@@ -2448,10 +2448,11 @@ export interface Methods {
   // The copy's current origin approved (SettingsView.originChanged): its repo layer, MCP servers, tracker scope, hub
   // placing and releases follow it. now: the origin shown; one that moved again since is refused with kind stale.
   'settings.approveOrigin': [ParamsOf['settings.approveOrigin'], {}]
-  // Write-only: values never leave hostd.
+  // Write-only: values never leave hostd. from vault: the vault's (hostd/vault.ts): one of the host's own is refused
+  // unless replace; a delete from vault removes only the vault's. A tracker's name is never the vault's.
   'secret.set': [ParamsOf['secret.set'], {}]
   'secret.delete': [ParamsOf['secret.delete'], {}]
-  'secret.list': [ParamsOf['secret.list'], { name: string; updatedAt: number }[]]
+  'secret.list': [ParamsOf['secret.list'], { name: string; updatedAt: number; from?: 'vault' }[]]
   // This host becomes the hub of members (none: not a hub): it keeps a connection to each, as a client does, without
   // a client open. key: its public ssh key, for each member's authorized_keys.
   // A member it drops gets hub.leave, at once or, off line, once it is back (the hub keeps it till then).
@@ -2790,9 +2791,45 @@ export interface Methods {
   // rerun: its tools checked and the missing ones installed again; script: its install.sh run again too. log: the
   // tools' and install.sh's last output here, redacted, its last KIT_LOG bytes.
   'kit.rerun': [ParamsOf['kit.rerun'], HostKit]
+  // The vault on the kits' source (hostd/vault.ts): secrets and files, each for the hosts it names, never archived
+  // (a hub's move carries it, with the library).
+  // list: no value in it; set: a new entry, or one's value, data or hosts; get: one's value or data (base64), for its
+  // route only (kit-sync).
+  'vault.list': [ParamsOf['vault.list'], { entries: VaultEntry[] }]
+  'vault.set': [ParamsOf['vault.set'], VaultEntry]
+  'vault.delete': [ParamsOf['vault.delete'], {}]
+  'vault.get': [ParamsOf['vault.get'], { value: string }]
+  // A host's side. put: a file under $HOME (not in duckdock's own home), 0600 or 0644, at most VAULT_FILE bytes; one
+  // there that is not the vault's is refused unless over is its sha256 (the human's Replace). drop: the vault's file, if it is still the sha256 it put.
+  // state: what the host has of these secrets and files (sha256s; kept: the human chose the host's own), and every one
+  // the vault put here (owned). keep: the host's own secret or file stays, while it is the sha256 seen.
+  'vault.put': [ParamsOf['vault.put'], {}]
+  'vault.drop': [ParamsOf['vault.drop'], {}]
+  'vault.state': [ParamsOf['vault.state'], VaultHostState]
+  'vault.keep': [ParamsOf['vault.keep'], {}]
   'kit.log': [ParamsOf['kit.log'], { text: string }]
 }
 export const KIT_LOG = 256 << 10
+export const VAULT_FILE = 1 << 20
+// A vault entry. A secret by its name, a file by its path under the host's home (~/…) and mode; sha256: its value's or
+// data's, to tell a host's copy from it.
+export type VaultEntry = {
+  id: string
+  kind: 'secret' | 'file'
+  name: string // the secret's name, or the file's path (~/…)
+  mode?: 0o600 | 0o644
+  size?: number
+  sha256: string
+  hosts: KitHosts | null
+  at: number
+}
+// sha256 '' none there; 'other' something not a file, or a path refused (a link on its way); a secret of the host's own
+// 'own' (no hash of it leaves the host). ours: the sha256 the vault put; mode: the file's now.
+export type VaultHostState = {
+  secrets: Record<string, { sha256: string; from?: 'vault'; kept?: true }>
+  files: Record<string, { sha256: string; ours?: string; mode?: number; kept?: true }>
+  owned: { secrets: string[]; files: string[] }
+}
 // What a kit version may run, as the approval shows it: its tools, its install.sh text, its MCP servers.
 export type KitExec = {
   version: string

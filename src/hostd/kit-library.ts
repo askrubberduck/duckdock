@@ -16,10 +16,10 @@ import {
   statSync,
   writeSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
-import { KIT_NAME, kitsJson, librarySnapshot } from '../kit-schema.ts'
+import { KIT_NAME, kitsJson, librarySnapshot, vaultJson, vaultSecrets } from '../kit-schema.ts'
 import { execView, type Kit, readKit, sha256 } from '../kit.ts'
 import { type BlobInfo, HostError, type KitHosts, type KitReview, type LibraryKit, type Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
@@ -28,6 +28,8 @@ type Assign = { hosts: Record<string, KitHosts>; approved?: Record<string, strin
 
 export function createKitLibrary(o: {
   dir: () => string
+  vault: string // the vault's dir (hostd/vault.ts): it moves with the library
+  vaultFiles: () => string[] // its files a snapshot carries, under that dir
   take: (token: string) => Buffer // a blob's bytes, the blob removed
   hold: (b: Buffer) => string // bytes as a new blob's token
   info: (token: string) => Promise<BlobInfo>
@@ -41,15 +43,21 @@ export function createKitLibrary(o: {
   const file = (name: string) => join(dir(), `${name}.ddkit`)
   const ready = (name: string) => join(dir(), '.approved', `${name}.ddkit`)
   const writeAtomic = (path: string, b: Uint8Array) => {
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     const tmp = `${path}.tmp`
-    const fd = openSync(tmp, 'w', 0o600)
     try {
-      writeSync(fd, b)
-      fsyncSync(fd)
-    } finally {
-      closeSync(fd)
+      const fd = openSync(tmp, 'w', 0o600)
+      try {
+        writeSync(fd, b)
+        fsyncSync(fd)
+      } finally {
+        closeSync(fd)
+      }
+      renameSync(tmp, path)
+    } catch (e) {
+      rmSync(tmp, { force: true })
+      throw e
     }
-    renameSync(tmp, path)
   }
   // None yet: no kit on a host. A broken one fails every call: read as none, kit-sync would drop each kit everywhere.
   const readAssign = (): Assign => {
@@ -149,6 +157,7 @@ export function createKitLibrary(o: {
       .map((f) => f.slice(0, -6))
 
   return {
+    notPending,
     list: () => {
       const a = readAssign()
       const all = new Set([...names(), ...Object.keys(a.hosts)])
@@ -176,6 +185,8 @@ export function createKitLibrary(o: {
       // what reads as a kit only: a broken file would fail every import of it
       for (const n of names()) if (kitAt(n)) at(`${n}.ddkit`)
       for (const n of names()) if (readyAt(n)) at(`.approved/${n}.ddkit`)
+      const v = (rel: string) => (files[`vault/${rel}`] = readFileSync(join(o.vault, rel)).toString('base64'))
+      for (const f of o.vaultFiles()) if (existsSync(join(o.vault, f))) v(f)
       return o.info(o.hold(Buffer.from(JSON.stringify({ files }))))
     },
     // Each file checked first (a kit by readKit, kits.json by its schema), then this library replaced by it whole.
@@ -189,7 +200,12 @@ export function createKitLibrary(o: {
       const snap = parse(librarySnapshot, j, 'library')
       const all = Object.entries(snap.files).map(([f, b]) => [f, Buffer.from(b, 'base64')] as const)
       const json = all.find(([f]) => f === 'kits.json')?.[1]
-      const kitFiles = all.filter(([f]) => f !== 'kits.json')
+      const kitFiles = all.filter(([f]) => f !== 'kits.json' && !f.startsWith('vault/'))
+      const vaultFiles = all.filter(([f]) => f.startsWith('vault/'))
+      const vj = vaultFiles.find(([f]) => f === 'vault/vault.json')?.[1],
+        vs = vaultFiles.find(([f]) => f === 'vault/secrets.json')?.[1]
+      if (vj) parse(vaultJson, JSON.parse(vj.toString('utf8')), 'vault/vault.json') // a broken one: refused here
+      if (vs) parse(vaultSecrets, JSON.parse(vs.toString('utf8')), 'vault/secrets.json')
       const a: Assign = json ? parse(kitsJson, JSON.parse(json.toString('utf8')), 'kits.json') : { hosts: {} }
       for (const [f, b] of kitFiles) {
         const k = readKit(b),
@@ -202,6 +218,9 @@ export function createKitLibrary(o: {
       rmSync(join(dir(), '.approved'), { recursive: true, force: true })
       mkdirSync(join(dir(), '.approved'), { recursive: true, mode: 0o700 })
       for (const [f, b] of kitFiles) writeAtomic(join(dir(), f), b)
+      rmSync(o.vault, { recursive: true, force: true })
+      mkdirSync(join(o.vault, 'files'), { recursive: true, mode: 0o700 })
+      for (const [f, b] of vaultFiles) writeAtomic(join(o.vault, f.slice('vault/'.length)), b)
       delete a.pending
       writeAssign(a) // last: a cut import leaves the pending mark
       o.changed()
