@@ -93,7 +93,7 @@ export function createTrackers<S>(o: {
       ) // its errors are redacted by tickets.ts and hostd's fail
     return relay(op, args, trusted, new Set(), rid)
   }
-  const late = ttlCache<{ s: S; rid: string }>(trackerLimits.lateMs) // by ask id: a write's that ended unknown
+  const late = ttlCache<{ s: S; rid: string }>(trackerLimits.lateMs, Infinity, () => performance.now(), true) // by ask id: a write's that ended unknown
   // A client that lets an ask time out (a blocked event loop: DD-98's remote panel) goes first in the order, so the
   // next ask goes to another offerer; a read is asked of the next one at once. A write is not: the silent client may
   // still run it.

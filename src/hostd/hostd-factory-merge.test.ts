@@ -277,6 +277,17 @@ test("test: the project's scripts on the head's sha, after the setup; a failure 
   expect(merges()).toEqual([])
 }, 30_000)
 
+// A test's result is kept by all its run executes: the same sha with another command runs again.
+test('test: a script edited after a failure runs again on the same sha', async () => {
+  const { c, p, view, waits, merges, sha } = await atPr({ test: ['t'] })
+  await c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command: 'exit 4' } } } } })
+  view()
+  await waits(`M3 (the test on the base failed at ${sha.slice(0, 12)}: t: exit 4)`)
+  await c.call('settings.setLocal', { project: p.id, patch: { scripts: { run: { t: { command: 'true' } } } } })
+  view()
+  await until(() => (merges().length === 2 ? true : null), 15_000, 'the merge')
+}, 30_000)
+
 test('test: a passing run merges the head', async () => {
   const { c, p, view, merges, sha } = await atPr({ test: ['t'] })
   await c.call('settings.setLocal', {

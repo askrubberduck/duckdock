@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -53,7 +54,7 @@ import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
-import { runNamed } from './scripts.ts'
+import { namedRun, runNamed } from './scripts.ts'
 
 const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR
 const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/
@@ -109,7 +110,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     track,
     verdictOf,
   } = cx
-  const reviewCache = ttlCache<FactoryReview[]>(REVIEWS_MS) // factory.reviews, by PR URL
+  // factory.reviews: fresh, a PR URL read REVIEWS_MS ago at most; kept, an item's last rounds read (by project and key,
+  // its current run's PR URL), shown through a gh failure. One a factory item: bounded by the items, never evicted.
+  const fresh = ttlCache<true>(REVIEWS_MS, 500),
+    kept = new Map<string, { url: string; v: FactoryReview[] }>()
   // The item's ticket follows it, on the side: a tracker failure is a log note, the item goes on.
   // ponytail: not persisted; a hostd stopped mid-call loses that move. A pending-moves table if that bites.
   const ticket = (r: ItemRow, state: 'started' | 'done') => {
@@ -149,9 +153,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const n = Number(/\/pull\/(\d+)$/.exec(url ?? '')?.[1]),
       w = r.workspace ? db.workspace(r.workspace) : null
     if (!n || !w) return []
-    const live = reviewCache.get(url!)
-    if (live) return live
-    const hit = reviewCache.peek(url!)
+    const k = `${project}\n${key}`,
+      had = kept.get(k),
+      hit = had && had.url === url ? had.v : undefined
+    if (hit && fresh.get(url!)) return hit
     const h = settings.hostEnv()
     const rounds = await prReviews(w.dir, n, { ...h.env, ...settings.ghEnv(project) }).catch((e) =>
       hit ? null : Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))),
@@ -169,7 +174,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           : null
       v.push({ ...x, changed })
     }
-    reviewCache.set(url!, v)
+    kept.set(k, { url: url!, v })
+    fresh.set(url!, true)
     if (hit && JSON.stringify(hit) !== JSON.stringify(v)) status(r.project, r.key)
     return v
   }
@@ -710,12 +716,26 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     setWait(r, wait)
   }
   // [factory.merge] test on the head's sha, on the base's head now (behind said so first): once a sha, in a checkout of
-  // its own after the setup. null: passed; M3test: failed; a checkout that failed: tried at the next poll.
-  const tested = ttlCache<Promise<FactoryWhy | null | undefined>>(86_400_000)
+  // its own after the setup. null: passed; M3test: failed; a checkout that failed: tried at the next poll. Kept by the
+  // sha, the project and all the run executes (namedRun: shell, commands, cwds; each step's env as it resolves now, a
+  // failure to resolve as its text), hashed: the env holds secrets. runNamed still resolves each step's env as it starts.
+  const tested = ttlCache<Promise<FactoryWhy | null | undefined>>(86_400_000, 500)
   const baseTest = async (r: ItemRow, names: string[], dir: string) => {
     const sha = r.sha!,
       at = sha.slice(0, 12)
-    const w = await tested.once(sha, undefined, async () => {
+    const envOf = (secrets: boolean) => {
+      try {
+        return Object.entries(settings.scriptEnv(r.project, secrets).env).sort(([a], [b]) => (a < b ? -1 : 1))
+      } catch (e) {
+        return String((e as Error)?.message ?? e)
+      }
+    }
+    const run = namedRun(settings, r.project, names, true)
+    const steps = run.steps.map((s) => [s.name, s.command, s.cwd, envOf(s.secrets)])
+    const k = createHash('sha256')
+      .update(JSON.stringify([sha, r.project, run.shell, steps]))
+      .digest('hex')
+    const w = await tested.once(k, undefined, async () => {
       const o = await detached(dir, sha, gitEnv(), (wt) =>
         runNamed(settings, r.project, names, wt, limits.factoryCheckMs, true),
       )
@@ -723,7 +743,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       log(r, 'pr', 'pr', o.failed ? `test on the base failed at ${at}` : `test on the base passed at ${at}`)
       return o.failed ? because('M3test', { sha: at, how: `${o.failed.name}: ${o.failed.how}` }) : null
     })
-    if (w === undefined) tested.delete(sha)
+    if (w === undefined) tested.delete(k)
     return w ?? null
   }
   // sha lacks the remote's base head; a failed fetch or read: not behind (the merge's own check is GitHub's).

@@ -223,6 +223,23 @@ test("Linear: list normalized, filtered by the repo's team, cached 60 s; view wi
   )
 })
 
+// The listing says which tracker owns a key: views, however many, never evict it, so a key keeps going to its owner.
+test('a listed key keeps its tracker past many views', async () => {
+  const { f, calls } = fake((url, b) =>
+    b
+      ? { data: { viewer: { assignedIssues: { nodes: [LIN_NODE] } } } }
+      : url.includes('/search/jql')
+        ? { issues: [JIRA_ISSUE] }
+        : JIRA_ISSUE,
+  )
+  const tk = createTickets(() => cfg, f)
+  await tk.list()
+  for (let i = 0; i < 600; i++) await tk.view('API-7', `https://github.com/acme/r${i}`)
+  calls.length = 0
+  await tk.view('API-7', undefined, true)
+  expect([...new Set(calls.map((c) => new URL(c.url).host))]).toEqual(['acme.atlassian.net'])
+})
+
 test('Jira: list by JQL, Basic auth, ADF view; both trackers merge by update time', async () => {
   const { f, calls } = fake((url, b) =>
     b

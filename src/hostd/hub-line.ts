@@ -152,7 +152,7 @@ export function createHubLine({ raw, self, call, members, log, lines }: HubDeps)
     ),
     joined = new Set<string>(),
     why = new Map<string, string>(), // a free, releasing or moving claim's wait, by origin\nkey
-    answers = ttlCache<Params<'hub.answer'>>(2 * HUB_ASK_MS) // by ask id: the same answer again
+    answers = ttlCache<Params<'hub.answer'>>(2 * HUB_ASK_MS, Infinity, () => performance.now(), true) // by ask id: the same answer again
   const setRoom = (r: Room) => (
     rooms.set(r.host, r),
     raw.query('INSERT OR REPLACE INTO hub_rooms VALUES (?, ?)').run(r.host, JSON.stringify(r))

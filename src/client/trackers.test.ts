@@ -124,6 +124,17 @@ test('relay: what sync left is removed, the client offers and answers asks with 
     { id: 'a3', error: 'ticket comment refused: the project is not trusted' },
   ])
   expect(fetched.length).toBe(1)
+
+  // An ask answered stays answered within its ttl, however many asks come after: a1 again runs nothing.
+  for (let b = 0; b < 110; b++) {
+    for (let i = 0; i < 10; i++) ask({ id: `n${b}-${i}`, op: 'delete', args: {}, trusted: true })
+    await until(() => answers.length === 13 + 10 * b) // a write the socket takes whole
+  }
+  ask({ id: 'a1', op: 'search', args: { query: 'fix' }, trusted: false })
+  await until(() => answers.length === 1104)
+  expect(answers.at(-1)).toEqual(answers[0])
+  expect(fetched.length).toBe(1)
+  answers.splice(3) // the next tests count from a3
 })
 
 test('off: no offer, nothing synced, asks refused', async () => {

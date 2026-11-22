@@ -90,7 +90,13 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   const chatsOf = (project: ProjectId) => db.list().filter((s) => taggable(s, project))
   const queued = new Map<SessionId, PostId[]>() // chat -> posts waiting for it to settle
   const sending = new Set<SessionId>() // chat -> a wake's send under way: a second drain waits for it
-  const wakes = ttlCache<number>(BOARD_WINDOW_MS) // chat -> agents' wakes in the window its first began
+  // chat -> agents' wakes in the window its first began (at): a limit's counter, swept by its ttl alone, never by a max.
+  // An entry lives a window from its last wake, so its own window (at) is checked on the read.
+  const wakes = ttlCache<{ n: number; at: number }>(BOARD_WINDOW_MS, Infinity, () => performance.now(), true)
+  const wakesOf = (id: SessionId) => {
+    const w = wakes.get(id)
+    return w && performance.now() - w.at < BOARD_WINDOW_MS ? w : undefined
+  }
   const woken = new Set<SessionId>() // a line's chat whose turn under way a wake started (boardTurn)
   // A line's reviewer, role or product chat: it judges on its own (judging, reader).
   const judge = (id: SessionId) => {
@@ -148,14 +154,15 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
         store.drop(p.id, id)
         continue
       }
-      if (p.author.kind === 'human' || (wakes.get(id) ?? 0) < BOARD_WAKES) return p
+      if (p.author.kind === 'human' || (wakesOf(id)?.n ?? 0) < BOARD_WAKES) return p
       store.drop(p.id, id)
       console.warn(`duckdock hostd: board: chat ${id} woken ${BOARD_WAKES} times in the window; post ${p.id} not sent`)
     }
   }
   // A wake sent: counted in the chat's window (an agent's; the window keeps its start) and its chain.
   const counted = (id: SessionId, p: Post) => {
-    if (p.author.kind !== 'human') wakes.set(id, (wakes.get(id) ?? 0) + 1, Date.now() - (wakes.age(id) ?? 0))
+    const w = wakesOf(id)
+    if (p.author.kind !== 'human') wakes.set(id, { n: (w?.n ?? 0) + 1, at: w?.at ?? performance.now() })
     store.setChain(id, p.depth + 1)
   }
   // One post per wake, once the chat is settled; the next waits for it to settle again (boardSettled).

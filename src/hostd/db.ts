@@ -466,13 +466,14 @@ export function openDb(home: string) {
       ids.forEach((id, i) => db.query('UPDATE projects SET rank = ? WHERE id = ?').run(i, id))
     }),
     removeProject: (id: ProjectId) => {
-      db.query('DELETE FROM settings WHERE scope IN (?, ?, ?, ?, ?, ?)').run(
+      db.query('DELETE FROM settings WHERE scope IN (?, ?, ?, ?, ?, ?, ?)').run(
         `local:${id}`,
         `trust:${id}`,
         `mode:${id}`,
         `repo:${id}`,
         `origin:${id}`,
         `remote:${id}`,
+        `factory:${id}`,
       )
       db.query('DELETE FROM projects WHERE id = ?').run(id)
     },

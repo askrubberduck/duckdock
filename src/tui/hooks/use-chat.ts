@@ -14,7 +14,7 @@ import { tree } from '../transcript.tsx'
 import { type Nav } from './use-nav.ts'
 
 const LISTED_MS = 5 * 60_000
-const listed = ttlCache<Promise<unknown>>(LISTED_MS)
+const listed = ttlCache<Promise<unknown>>(LISTED_MS, 100)
 // The open chat: its waiting approval or question, its transcript's tree, and its ticket lane.
 const NONE: SessionEvent[] = []
 type ChatModel = Pick<Nav, 'cur'> & { call: Client['call']; client: Client; tickets: Tickets }

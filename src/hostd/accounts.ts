@@ -22,7 +22,7 @@ interface Opts {
   now?: () => number
 }
 
-const cache = ttlCache<Promise<Account>>(60_000)
+const cache = ttlCache<Promise<Account>>(60_000, 100)
 export const resetAccounts = () => cache.clear()
 
 async function claudeStatus(env: Env): Promise<ClaudeAuthStatus | null> {

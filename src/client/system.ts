@@ -80,7 +80,7 @@ export const hot = (s: HostSystem) => {
 // A check started on a host (one of its items newly claimed): its cpu bar pulses for PULSE_MS. prev: the host's last
 // list (none: the first read, no pulse).
 export const PULSE_MS = 1500
-const pulses = ttlCache<true>(PULSE_MS)
+const pulses = ttlCache<true>(PULSE_MS, 100)
 export function notePulses(host: string, prev: FactoryItem[] | undefined, next: FactoryItem[], now = Date.now()) {
   if (!prev) return
   const was = new Set(prev.filter((i) => i.state === 'claimed').map((i) => `${i.project}/${i.key}`))

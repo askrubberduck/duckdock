@@ -44,7 +44,7 @@ export function listingOptions(
 }
 // The agents turned off on a host, as its host.status says (AgentAuth.off), asked again LIST_RETRY after: the models
 // menu hides them.
-const offs = ttlCache<Promise<AgentKind[]>>(LIST_RETRY)
+const offs = ttlCache<Promise<AgentKind[]>>(LIST_RETRY, 100)
 const offNow = new Map<string, AgentKind[]>()
 export function offOn(call: Client['call'], host: string): AgentKind[] {
   void offs
