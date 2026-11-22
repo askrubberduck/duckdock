@@ -2234,6 +2234,8 @@ export const en = {
   'labs.board': 'Board',
   'labs.board.note':
     "The project board: chats see it, post on it and wake each other with tags. Off: no chat gets the board's tools or rules, and the board's page is hidden.",
+  'labs.mcp': 'MCP Relay',
+  'labs.mcp.note': "Stdio MCP servers a host runs for its repos' chats: the MCP Relay page in Settings.",
   'labs.views': 'Views',
   'labs.views.note':
     'Visual maps (floorplan and others) at the gate, on acceptance and in any workspace: a Views section in project settings, a button named after the view, v in the TUI.',
@@ -2895,6 +2897,7 @@ export const en = {
   'factory.signoff': 'Sign off release {sha}',
   'devices.refused': 'Not allowed from a paired device: {what}',
   'settings.page.hub': 'Hub',
+  'settings.page.board': 'Board',
   'settings.page.mcp': 'MCP Relay',
   'hub.intro':
     'One host keeps a connection to every other host, with no app open. It gives their agents tickets and its MCP servers.',
@@ -3054,6 +3057,7 @@ export const en = {
   'vault.state.ok': '✓',
   'vault.fromVault': 'from the vault',
   'settings.experimental': 'experimental',
+  'settings.beta': 'beta',
   'settings.page.kits': 'Kits',
   'kits.intro':
     'A kit is a .ddkit file: skills, agents, commands and instructions. duckdock puts it on the hosts you pick and keeps it up to date. A kit holds no secrets: only their names.',

@@ -23,7 +23,7 @@ import { keyChar } from './keys.ts'
 import { lab, Loadout, offHosts } from './models.tsx'
 import { prefs } from './prefs.ts'
 import { AccountPage, type TicketsApi } from './settings-account.tsx'
-import { GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
+import { BoardPage, GeneralPage, NotificationsPage, AppearancePage, EditorPage } from './settings-app.tsx'
 import { ArchivePage } from './settings-archive.tsx'
 import { DockBanner, useDock } from './settings-dock.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
@@ -41,9 +41,10 @@ import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
 const DOCK = ['agents', 'models', 'env', 'factory', 'git'] as const
-const MORE = ['hub', 'mcp', 'kits', 'archive', 'devices'] as const
-// Pages in testing: a tag on their nav item (the human's, 2026-11-22).
-const EXPERIMENTAL: readonly string[] = ['mcp', 'kits', 'archive']
+const MORE = ['hub', 'board', 'mcp', 'kits', 'archive', 'devices'] as const
+// Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay experimental (a lab), the rest beta.
+const BETA: readonly string[] = ['board', 'kits', 'archive']
+const EXPERIMENTAL: readonly string[] = ['mcp']
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'mcp', 'factory', 'git']
@@ -52,14 +53,16 @@ const APP_LAYER: readonly Page['k'][] = ['factory']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
 const HOST_ROWS: readonly Page['k'][] = ['env', 'mcp', 'git']
 const APP_ROWS: readonly Page['k'][] = ['mcp', 'git']
-// Devices only with the "remote" lab on, Factory with the "factory" one. A paired phone keeps the pages of its own: serve
+// Devices only with the "remote" lab on, Factory with the "factory" one, MCP Relay with the "mcp" one. A paired phone keeps the pages of its own: serve
 // --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
 const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications', 'kits', 'env']
 // A page of a host's (per host, or its models): none while every host is off.
 const shown = (ks: readonly PageK[]) =>
   ks.filter(
     (k) =>
-      (isRemote ? REMOTE_PAGES.includes(k) : (k !== 'devices' || lab('remote')) && (k !== 'factory' || lab('factory')))
+      (isRemote
+        ? REMOTE_PAGES.includes(k)
+        : (k !== 'devices' || lab('remote')) && (k !== 'factory' || lab('factory')) && (k !== 'mcp' || lab('mcp')))
       && (!!state.hosts.length || (k !== 'models' && !PER_HOST.includes(k))),
   )
 // The deep-link vocabulary main.tsx uses: a page, a host's, or a project's ("host/projectId", its repo's page on that
@@ -79,6 +82,7 @@ const ICON = {
   editor: 'pencil',
   account: 'plug',
   hub: 'layers',
+  board: 'board',
   kits: 'layers',
   archive: 'folder',
   devices: 'phone',
@@ -138,6 +142,7 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('trackers.agents'),
     t('trackers.repos'),
   ],
+  board: () => ['board posts tags wake', t('labs.board.note')],
   hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
   kits: () => ['kit kits ddkit skills agents commands instructions library', t('kits.import'), t('kits.dir')],
   archive: () => [
@@ -378,7 +383,8 @@ export function Settings({
     hostPage
     && ((HOST_ROWS.includes(page.k) ? !state.hosts.length : !h)
       || (page.k === 'repo' && !proj)
-      || (page.k === 'factory' && !lab('factory')))
+      || (page.k === 'factory' && !lab('factory'))
+      || (page.k === 'mcp' && !lab('mcp')))
   // HOST_ROWS' app-layer form reads a connected host's settings: the screen's, else any up
   const appH = h?.connected ? h : (state.hosts.find((x) => x.connected) ?? h)
   useEffect(() => void (gone && dirty && notify(t('settings.lost'), 'error')), [gone]) // its page unmounted with the draft
@@ -481,11 +487,11 @@ export function Settings({
           { k },
           host,
           ICON[k],
-          EXPERIMENTAL.includes(k) ? (
+          BETA.includes(k) || EXPERIMENTAL.includes(k) ? (
             <>
               {pageTitle(k)}
               <span className="grow" />
-              <span className="badge">{t('settings.experimental')}</span>
+              <span className="badge">{t(BETA.includes(k) ? 'settings.beta' : 'settings.experimental')}</span>
             </>
           ) : (
             pageTitle(k)
@@ -779,12 +785,13 @@ export function Settings({
                 toGh={() => go({ k: 'agents' }, cur, 'gh')}
               />
             )}
+            {page.k === 'board' && <BoardPage />}
             {page.k === 'hub' && (
               <HubPage
                 api={client.hub}
                 call={(...x) => client.call(...x)}
                 toTrackers={() => ((sec.current = 'trackerAgents'), go({ k: 'account' }))}
-                toMcp={hostMcp}
+                toMcp={lab('mcp') ? hostMcp : undefined}
               />
             )}
             {page.k === 'kits' && (

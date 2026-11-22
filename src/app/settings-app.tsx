@@ -269,6 +269,25 @@ function PushSec({ api }: { api: WsClient['push'] }) {
   )
 }
 
+// The board's switch, moved here from Labs: still the "board" lab in prefs.json, which the TUI's /labs shares.
+export function BoardPage() {
+  const on = hostBrowsing().labs
+  return (
+    <Row
+      id="board"
+      title={t('labs.board')}
+      desc={t('labs.board.note')}
+    >
+      <Switch
+        name="board"
+        aria-label={t('labs.board')}
+        checked={on.includes('board')}
+        onChange={(e) => setLinks({ labs: e.target.checked ? [...on, 'board'] : on.filter((x) => x !== 'board') })}
+      />
+    </Row>
+  )
+}
+
 export function NotificationsPage({ push }: { push?: WsClient['push'] }) {
   const p = prefs()
   return (
