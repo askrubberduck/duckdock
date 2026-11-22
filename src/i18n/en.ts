@@ -53,6 +53,7 @@ export const en = {
   'count.chats': '{n} chat|{n} chats',
   'count.files': '{n} file|{n} files',
   'count.lines': '+{n} line|+{n} lines',
+  'count.pasted': 'Pasted text · {n} line|Pasted text · {n} lines',
   'count.turns': '{n} turn|{n} turns',
   'count.turnsShort': '{n}t',
   'count.toolUses': '{n} tool use|{n} tool uses',

@@ -800,6 +800,7 @@ export function App({ deps }: { deps: AppDeps }) {
     attachPath: comp.attachPath,
     compose: comp.compose,
     inputRef: comp.inputRef,
+    pasteIn: comp.pasteIn,
     boardPaste: board.boardPaste,
   })
   const quoteSel = useQuoteSel(nav.mainRef)

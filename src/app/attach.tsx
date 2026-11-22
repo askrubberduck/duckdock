@@ -4,7 +4,7 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 
 import type { LocalAtt } from '../client/clip-files.ts'
-import { type QuoteSeg, quoteSegs } from '../client/quotes.ts'
+import { bigPaste, type MsgSeg, msgSegs } from '../client/quotes.ts'
 import { imgExt, kb, notify } from '../client/store.ts'
 import { freeN, kept, type Seg, segments, tag } from '../client/tags.ts'
 import { t } from '../i18n/index.ts'
@@ -19,7 +19,7 @@ import {
 } from '../protocol.ts'
 import type { TextBox } from './chip-text.tsx'
 import type { PlanToggle } from './modals.tsx'
-import { QuoteChip } from './quote.tsx'
+import { PasteChip, QuoteChip } from './quote.tsx'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
@@ -189,7 +189,8 @@ export function useAttachments(
   // ⌘V: files and images on the clipboard are attached; text pastes as text. A Finder copy gives a webview its names
   // as text alone (one a line, \r between): with clip, the Mac's files of those names are attached instead. The text
   // of the message last copied here attaches that message's files again (copied).
-  const onPaste = (e: React.ClipboardEvent) => {
+  // big: takes a long paste (bigPaste) as a chip instead.
+  const onPaste = (e: React.ClipboardEvent, big?: (s: string) => void) => {
     const fs = pastedFiles(e.clipboardData)
     if (fs.length) return (e.preventDefault(), void add(fs))
     const s = e.clipboardData.getData('text/plain')
@@ -204,6 +205,9 @@ export function useAttachments(
         (err: Error) => (notify(err.message, 'error'), asText()),
       )
     }
+    // a Finder copy's names stand between \r, no \n: those are files, never a paste
+    if (big && to && (s.includes('\n') || !s.includes('\r')) && bigPaste(s.replaceAll('\r\n', '\n')))
+      return (e.preventDefault(), big(s.replaceAll('\r\n', '\n')))
     if (!clip || !s || s.includes('\n') || s.length > 4096) return
     e.preventDefault()
     void clip().then(({ atts, why, names }) => {
@@ -499,7 +503,7 @@ const sentChip = (k: string, x: { image: ImageRef } | { file: FileRef }, f: Load
   )
 
 // A user message's text with its attachments as chips where their tags stand; those no tag names (a message from
-// claude.ai) as a row above it. text: how the plain parts render.
+// claude.ai) as a row above it. text: how the plain parts render. A long paste is a chip a click opens below it.
 export function MsgText({
   k,
   s,
@@ -518,7 +522,14 @@ export function MsgText({
   text: (s: string) => ReactNode
 }) {
   const { segs: tagged, rest } = segments(s, images, files)
-  const segs = tagged.flatMap((x): (Seg | QuoteSeg)[] => (typeof x === 'string' ? quoteSegs(x) : [x])) // quotes (sel-pop.tsx) as chips too
+  const segs = tagged.flatMap((x): (Seg | MsgSeg)[] => (typeof x === 'string' ? msgSegs(x) : [x])) // quotes (sel-pop.tsx) and pastes as chips too
+  const [open, setOpen] = useState(new Set<number>())
+  const flip = (i: number) =>
+    setOpen((o) => {
+      const n = new Set(o)
+      if (!n.delete(i)) n.add(i)
+      return n
+    })
   const extra = [...rest.images.map((image) => ({ image })), ...rest.files.map((file) => ({ file }))]
   const chips = segs.some((x) => typeof x !== 'string')
   // A selection inside the text copies each chip as its tag, and the files go with it (remember).
@@ -551,6 +562,18 @@ export function MsgText({
                   className="quote-line"
                 >
                   <QuoteChip text={x.quote} />
+                </span>
+              ) : 'paste' in x ? (
+                <span
+                  key={i}
+                  className="quote-line"
+                >
+                  <PasteChip
+                    text={x.paste}
+                    on={open.has(i)}
+                    flip={() => flip(i)}
+                  />
+                  {open.has(i) && <pre className="log paste-body">{x.paste}</pre>}
                 </span>
               ) : (
                 sentChip(k, x, f, file, i)

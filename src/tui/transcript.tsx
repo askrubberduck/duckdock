@@ -22,7 +22,7 @@ import {
 } from '../client/board.ts'
 import { FROM_LOOK, fmtTime, MARK_LOOK, msgState, prevModels, turnFoot } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
-import { quoteSegs } from '../client/quotes.ts'
+import { msgSegs } from '../client/quotes.ts'
 import {
   agentNow,
   agentUses,
@@ -761,9 +761,10 @@ export const Entry = memo(
               backgroundColor={C.userBg}
               flexShrink={0}
             >
-              {/* quotes from the transcript (client/quotes.ts): a dim line each, its first */}
+              {/* quotes from the transcript (client/quotes.ts): a dim line each, its first; a long paste a line a click
+                  opens */}
               <box flexDirection="column">
-                {quoteSegs(e.text).map((x, i) =>
+                {msgSegs(e.text).map((x, i) =>
                   typeof x === 'string' ? (
                     <text
                       key={i}
@@ -772,6 +773,30 @@ export const Entry = memo(
                       {i ? '  ' : '❯ '}
                       <TicketText s={x} />
                     </text>
+                  ) : 'paste' in x ? (
+                    <Click
+                      key={i}
+                      click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}
+                    >
+                      <box flexDirection="column">
+                        <text
+                          fg={C.dim}
+                          wrapMode="none"
+                        >
+                          {`${i ? '  ' : '❯ '}⎿  ${tn('count.pasted', x.paste.split('\n').length)}${open ? ' ▾' : ' ▸'}`}
+                        </text>
+                        {open && (
+                          <box
+                            border={['left']}
+                            borderColor={C.dim}
+                            paddingLeft={1}
+                            flexShrink={0}
+                          >
+                            <text fg={C.bright}>{x.paste}</text>
+                          </box>
+                        )}
+                      </box>
+                    </Click>
                   ) : (
                     <text
                       key={i}

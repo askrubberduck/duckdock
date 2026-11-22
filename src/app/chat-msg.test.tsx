@@ -7,6 +7,7 @@ import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
 import { merged } from '../client/board.ts'
+import { tn } from '../i18n/index.ts'
 import { asSessionId } from '../ids.ts'
 import type { AgentEvent, FactoryItem, Post, SessionEvent } from '../protocol.ts'
 import { LineItem, type Link } from './chat-rows.tsx'
@@ -564,4 +565,12 @@ test('two board posts with one chat stay unfolded; a message of the human ends a
   expect(h).not.toContain('board · thread with')
   expect(h).toContain('Ours do not overlap')
   expect(h).toContain('msg-out')
+})
+
+test('a long paste in a sent message is a chip, its text folded; a short fenced block stays text', () => {
+  const log = Array.from({ length: 12 }, (_, i) => `line ${i}`).join('\n')
+  const h = chat({ type: 'user', text: `see\n\`\`\`\n${log}\n\`\`\`\n\nwhy?` })
+  expect(h).toContain(tn('count.pasted', 12))
+  expect(h).not.toContain('paste-body') // folded till a click
+  expect(chat({ type: 'user', text: '```\nshort\n```' })).toContain('short')
 })

@@ -4,7 +4,7 @@ import { useRef, useState, useEffect } from 'react'
 import { slashAt } from '../../app/slash.tsx'
 import { uploaded } from '../../client/attach.ts'
 import { fileAtt, type LocalAtt } from '../../client/clip-files.ts'
-import { freeQuote, type Quotes, quotesOut, quoteTag } from '../../client/quotes.ts'
+import { freePaste, freeQuote, pasteTag, type Quotes, quotesOut, quoteTag } from '../../client/quotes.ts'
 import { type Key, notify, selectedRow, state, recall, asksHuman, pendingApproval } from '../../client/store.ts'
 import { freeN, kept, tag } from '../../client/tags.ts'
 import { answerPlan, planOf } from '../../client/tools.ts'
@@ -70,6 +70,22 @@ export function useComposer(m: ComposerModel) {
     setQuotes(k, { ...q, added: [...q.added, { n, text: s }] })
     if (ta) ta.insertText(`${quoteTag(n)} `)
     else drafts.current.set(k, `${drafts.current.get(k) ?? ''}${quoteTag(n)} `)
+  }
+  // A long paste (bigPaste) as its tag at the cursor; it goes out as a fenced block (client/quotes.ts).
+  function pasteIn(s: string) {
+    if (!cur) return
+    const k = cur.key,
+      q = quotesRef.current.get(k) ?? { added: [] },
+      ta = inputRef.current
+    if (isShell(ta?.plainText ?? drafts.current.get(k))) return void ta?.insertText(s) // a shell command: text, sent as is
+    const n = freePaste(
+      Math.max(0, ...(q.pasted ?? []).map((x) => x.n)) + 1,
+      ta?.plainText ?? drafts.current.get(k) ?? '',
+    )
+    const p = { n, text: s.replace(/\r\n?/g, '\n') }
+    setQuotes(k, { ...q, pasted: [...(q.pasted ?? []), p] })
+    if (ta) ta.insertText(`${pasteTag(p)} `)
+    else drafts.current.set(k, `${drafts.current.get(k) ?? ''}${pasteTag(p)} `)
   }
   // Rows the composer's text takes (it grows with it, up to COMPOSER_MAX).
   const [inRows, setInRows] = useState(1)
@@ -204,7 +220,7 @@ export function useComposer(m: ComposerModel) {
       return slashRun(name)
     }
     // /dismiss <finding> <reason>: a finding of the chat's review (the one a reviewer chat reviews); refused: the text stays.
-    const dm = /^\/dismiss\s+(\S+)\s+([\s\S]+)$/.exec(value.trim())
+    const dm = /^\/dismiss\s+(\S+)\s+([\s\S]+)$/.exec(quotesOut(quoted, value).trim())
     if (dm)
       return void run(
         call(cur.host.name, 'workspace.review_dismiss', {
@@ -214,6 +230,7 @@ export function useComposer(m: ComposerModel) {
         }).then(() => {
           if (drafts.current.get(k) !== value) return
           drafts.current.delete(k)
+          if (quoted) setQuotes(k, { added: [] })
           if (selectedRow()?.key === k) inputRef.current?.setText('')
         }),
       )
@@ -234,10 +251,15 @@ export function useComposer(m: ComposerModel) {
       if (answering.current.has(k)) return
       answering.current.add(k)
       return void run(
-        call(cur.host.name, 'factory.answer', { project: a.project, key: a.key, text: askAnswer(value, a.options) })
+        call(cur.host.name, 'factory.answer', {
+          project: a.project,
+          key: a.key,
+          text: askAnswer(quotesOut(quoted, value), a.options),
+        })
           .then(() => {
             if (drafts.current.get(k) !== value) return // typed on meanwhile
             drafts.current.delete(k)
+            if (quoted) setQuotes(k, { added: [] })
             if (selectedRow()?.key === k) inputRef.current?.setText('')
           })
           .finally(() => answering.current.delete(k)),
@@ -303,6 +325,7 @@ export function useComposer(m: ComposerModel) {
     quotes,
     setQuotes,
     quoteIn,
+    pasteIn,
     inRows,
     slashQ,
     slashMid,
