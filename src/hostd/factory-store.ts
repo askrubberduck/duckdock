@@ -515,6 +515,10 @@ export function createFactoryStore(raw: Database) {
     )
   `,
   )
+  // A run's log and verdicts: factory.list reads them for each item. The log's key comes first: a project's reads
+  // (listLog's last 500, movesIn) keep their table scan in rowid order, with no sort.
+  raw.run('CREATE INDEX IF NOT EXISTS factory_log_item ON factory_log (key, project, run)')
+  raw.run('CREATE INDEX IF NOT EXISTS factory_verdicts_run ON factory_verdicts (project, key, run)')
   // A key enqueued again replaces its row: the run it held is kept here, for metrics, and one still merged is held
   // here (state, reason: its landed SHA, and the window's columns, as factory_items').
   table(
@@ -1285,10 +1289,11 @@ export function createFactoryStore(raw: Database) {
         .query('SELECT 1 FROM factory_log WHERE project = ? AND key = ? AND run = ? AND to_state = ? AND ts > ?')
         .get(r.project, r.key, r.run, to, ts),
     // The week cap's runs: those a rule, the product or the decide model let go since, and the research the product made.
+    // NOT INDEXED: the DISTINCT would walk factory_log_item and read each row through it, 3 times slower than a scan.
     goesSince: (project: string, since: number) =>
       raw
         .query<Pick<LogRow, 'key' | 'run'>, Bind>(`
-          SELECT DISTINCT key, run FROM factory_log
+          SELECT DISTINCT key, run FROM factory_log NOT INDEXED
           WHERE project = ?
             AND ts >= ?
             AND to_state = 'queued'
