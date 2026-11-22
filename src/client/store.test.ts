@@ -13,6 +13,7 @@ import {
   type SessionStatus,
   type Workspace,
 } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
 import type { TicketList } from '../tickets.ts'
 import {
   ago,
@@ -51,6 +52,11 @@ import {
   span,
   state,
   subscribe,
+  subscribeTo,
+  versionOf,
+  bump,
+  getVersion,
+  type Slice,
   taskList,
   ticketOf,
   tokens,
@@ -520,6 +526,35 @@ test('changes coalesce: a burst notifies subscribers once', async () => {
   await Bun.sleep(30)
   off()
   expect(n).toBe(1)
+})
+
+// Slices (Design 2): one flush a frame; a slice subscriber hears only a frame with its slices; the global version and
+// subscribers move on every bump, so a subscriber not yet on slices sees no change.
+test('slices: one flush a frame, a subscriber hears only its slices, getVersion moves on every bump', async () => {
+  const heard = { all: 0, chat: 0, tree: 0 },
+    isChat = (s: Slice) => s === 'chat:h/a'
+  const offs = [
+    subscribe(() => heard.all++),
+    subscribeTo(isChat, () => heard.chat++),
+    subscribeTo(
+      (s) => s === 'tree',
+      () => heard.tree++,
+    ),
+  ]
+  const v = getVersion(),
+    c = versionOf(isChat)
+  bump('chat:h/a')
+  bump('chat:h/a', 'notices')
+  changed()
+  expect([getVersion() - v, versionOf(isChat) - c]).toEqual([3, 2])
+  await until(() => heard.all)
+  await Bun.sleep(30) // no second flush for the same frame
+  expect(heard).toEqual({ all: 1, chat: 1, tree: 0 })
+  bump('tree')
+  await until(() => heard.tree)
+  await Bun.sleep(30)
+  expect(heard).toEqual({ all: 2, chat: 1, tree: 1 })
+  offs.forEach((off) => off())
 })
 
 test('notices: levels, errors stay until dismissed, info and ok expire after 6 s, repeats count up, last 50', () => {

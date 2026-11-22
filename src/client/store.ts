@@ -50,19 +50,43 @@ const dropOutputs = (k: Key) => {
   for (const o of state.outputs.keys()) if (o.startsWith(`${k}#`)) state.outputs.delete(o)
 }
 
+// What a change touched: tree (hosts, projects, workspaces, session membership and marks, selected, seen), notices,
+// lists (prs, tickets, updates), one chat's transcript (chat:k: events, outputs, pending, target), one session row's
+// own fields (row:k), app (anything else: changed()).
+export type Slice = 'tree' | 'notices' | 'lists' | 'app' | `chat:${Key}` | `row:${Key}`
 let version = 0
-const subs = new Set<() => void>()
+const versions = new Map<Slice, number>(),
+  dirty = new Set<Slice>()
+const subs = new Set<() => void>(),
+  sliceSubs = new Set<{ want: (s: Slice) => boolean; fn: () => void }>()
+// The global ones hear every bump; subscribeTo only a frame whose bumps include a slice it wants.
 export const subscribe = (fn: () => void) => (subs.add(fn), () => void subs.delete(fn))
 export const getVersion = () => version
-// The version moves at once; subscribers hear once per frame, so a burst of events re-renders once.
+export function subscribeTo(want: (s: Slice) => boolean, fn: () => void) {
+  const x = { want, fn }
+  sliceSubs.add(x)
+  return () => void sliceSubs.delete(x)
+}
+// The sum of the wanted slices' versions: it only rises, a useSyncExternalStore snapshot.
+export const versionOf = (want: (s: Slice) => boolean) => {
+  let n = 0
+  for (const [s, v] of versions) if (want(s)) n += v
+  return n
+}
+// The versions move at once; subscribers hear once per frame, so a burst of events re-renders once.
 let flushing: ReturnType<typeof setTimeout> | undefined
-export const changed = () => {
+export function bump(...ss: Slice[]) {
   version++
+  for (const s of ss) (versions.set(s, (versions.get(s) ?? 0) + 1), dirty.add(s))
   flushing ??= setTimeout(() => {
     flushing = undefined
+    const d = [...dirty]
+    dirty.clear()
     subs.forEach((fn) => fn())
+    for (const x of sliceSubs) if (d.some(x.want)) x.fn()
   }, 16)
 }
+export const changed = () => bump('app')
 
 export function rows(): { host: HostState; session: Session; key: Key }[] {
   return state.hosts.flatMap((host) =>
@@ -87,11 +111,11 @@ export function select(k: Key | undefined) {
   if (state.target && state.target.k !== k) release(state.target.k) // another chat picked: the jump is off
   if (shown !== k) shown = null
   opened?.(k)
-  changed()
+  bump('tree')
 }
 export function see(k: Key | null) {
   shown = k
-  if (k && markSeen(k)) changed()
+  if (k && markSeen(k)) bump('tree')
 }
 
 export const fuzzy = (q: string, s: string) => {
@@ -247,7 +271,7 @@ export function notify(msg: string, level?: NoticeLevel, alone = false, down = f
     ;(timer as { unref?: () => void }).unref?.()
     expiry.set(n.id, timer)
   }
-  changed()
+  bump('notices')
   return n.id
 }
 // A failed call's error notice; one that failed for serve being down (ws.ts offline) counts on its standing notice.
@@ -263,7 +287,7 @@ export function dismiss(id: number) {
   const ns = state.notices.filter((n) => n.id !== id)
   if (ns.length === state.notices.length) return
   state.notices = ns
-  changed()
+  bump('notices')
 }
 
 // When a live turn_start reached this UI ("host/session#seq"), for the running-turn timer. The latest turn per chat.
@@ -549,7 +573,7 @@ export function loadOlder(k: Key): Promise<void> {
         (evs) => {
           if (state.events.get(k)?.[0]?.seq !== first.seq) return // trimmed meanwhile: the page would leave a gap
           append(k, evs, false)
-          changed()
+          bump(`chat:${k}`)
         },
         (err: Error) => void notifyError(err),
       )
@@ -562,7 +586,7 @@ export function loadOlder(k: Key): Promise<void> {
 let bottom: Key | null = null
 export function pinned(k: Key, atBottom: boolean) {
   if (atBottom && reaching.has(k)) return // opened at its bottom on the way to a hit: the pages loaded stay
-  if (atBottom) ((bottom = k), trim(k) && changed())
+  if (atBottom) ((bottom = k), trim(k) && bump(`chat:${k}`))
   else if (bottom === k) bottom = null
 }
 function trim(k: Key) {
@@ -576,13 +600,13 @@ const viewed = new Map<Key, number>() // when each chat stopped being the select
 let evicting: ReturnType<typeof setInterval> | undefined
 function evict() {
   const now = Date.now()
-  let cut = false
+  const cut: Slice[] = []
   for (const [k, arr] of state.events) {
     if (k === state.selected || reaching.has(k) || arr.length <= TAIL || now - (viewed.get(k) ?? 0) < EVICT_MS) continue
     state.events.set(k, arr.slice(-TAIL))
-    cut = true
+    cut.push(`chat:${k}`)
   }
-  if (cut) changed()
+  if (cut.length) bump(...cut)
 }
 
 // Opening a chat at a search hit (DD-145 §8): its pages load back from the tail it opened with, as loadOlder does,
@@ -596,14 +620,14 @@ export function reach(k: Key, seq: number) {
   if (bottom === k) bottom = null
   const mine: Target = { k, seq, ready: false }
   state.target = mine
-  changed()
+  bump(`chat:${k}`)
   const on = () => state.target === mine
   void (async () => {
     for (let i = 0; on() && !state.events.get(k)?.length && i < 50; i++) await new Promise((r) => setTimeout(r, 100))
     let idle = 0
     while (on()) {
       const first = state.events.get(k)?.[0]?.seq
-      if (first !== undefined && first <= seq) return ((state.target = { ...mine, ready: true }), changed())
+      if (first !== undefined && first <= seq) return ((state.target = { ...mine, ready: true }), bump(`chat:${k}`))
       if (first === undefined || idle >= 2) return (notify(t('toast.matchNotReached'), 'error'), release(k))
       await loadOlder(k)
       idle = (state.events.get(k)?.[0]?.seq ?? first) < first ? 0 : idle + 1
@@ -613,7 +637,7 @@ export function reach(k: Key, seq: number) {
 // The jump is over (placed, given up, cancelled): k's pages go back to pinned's rules.
 export function release(k: Key) {
   reaching.delete(k)
-  if (state.target?.k === k) ((state.target = null), changed())
+  if (state.target?.k === k) ((state.target = null), bump(`chat:${k}`))
 }
 
 // What interrupt stops (app Stop and ., TUI esc): a turn under way, one asking too, or a shell the chat runs (session.shell).
@@ -648,7 +672,7 @@ export async function loadPrs(client: Client, host: string, project: ProjectId, 
     .catch((e: Error) => ({ prs: [], error: e.message, fetchedAt: Date.now() }))
   if (prAsk.get(k) !== n) return state.prs.get(k) ?? r
   state.prs.set(k, r)
-  changed()
+  bump('lists')
   return r
 }
 
@@ -658,7 +682,7 @@ export async function loadUpdates(client: Pick<Client, 'call'>, host: string, re
     .call(host, 'tool.updates', refresh ? { refresh } : {})
     .catch((e: Error) => ({ latest: {}, error: e.message, fetchedAt: Date.now() }))
   state.updates.set(host, r)
-  changed()
+  bump('lists')
 }
 
 // A project's tickets (tickets.ts), asked as its PRs are; list: serve's (the app) or tickets.ts's own (the TUI).
@@ -674,7 +698,7 @@ export async function loadTickets(
   const r = await list(origin, refresh).catch((e: Error) => ({ tickets: [], error: e.message, fetchedAt: Date.now() }))
   if (ticketAsk.get(origin) !== n) return state.tickets.get(origin) ?? r
   state.tickets.set(origin, r)
-  changed()
+  bump('lists')
   return r
 }
 // The listed ticket a branch names (keyOf); one not listed (done, someone else's, the factory's) as its key only, when
@@ -811,7 +835,7 @@ export function connect(client: Client, seen?: SeenStore) {
           )
         append(k, evs, false)
         if (evs.length && behind(k)) read(k) // one lost while this was read; nothing new: the next update reads again
-        changed()
+        bump(`chat:${k}`)
       },
       (err: Error) => {
         if (current !== client || reading.get(k) !== mine) return // its host went down: read again once it is back
@@ -877,7 +901,7 @@ export function connect(client: Client, seen?: SeenStore) {
       if (first) select(first)
       else state.selected = null
     }
-    changed()
+    bump('tree')
   }
   opened = (k) => void (subscribed.has(k) || read(k))
   client.on((u) => {
@@ -900,17 +924,18 @@ export function connect(client: Client, seen?: SeenStore) {
             && (e.type === 'tool_call' || e.type === 'shell' || e.type === 'tool_result' || e.type === 'shell_end'),
         )
       if (last?.type === 'tool_result' || last?.type === 'shell_end') return
-      return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, '')), changed())
+      return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, '')), bump(`chat:${k}`))
     }
     if (u.type === 'pending')
-      return void (state.pending.set(key(u.host, u.session), { id: u.id, name: u.name, at: Date.now() }), changed())
+      return void (state.pending.set(key(u.host, u.session), { id: u.id, name: u.name, at: Date.now() }),
+      bump(`chat:${key(u.host, u.session)}`))
     if (u.type !== 'event') return // script output: not shown in the TUI yet
     const k = key(u.host, u.event.session),
       last = state.events.get(k)?.at(-1)?.seq
     if (!subscribed.has(k)) return // another client's (serve shares its hostd connection)
     append(k, [u.event], true)
     if (last !== undefined && u.event.seq > last + 1) read(k)
-    changed()
+    bump(`chat:${k}`)
   })
   sync()
 }
