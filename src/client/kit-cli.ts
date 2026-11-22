@@ -7,12 +7,13 @@ import { dirname, join, resolve } from 'node:path'
 import { encodeKit, filesOf, kitOf, readKit, shortVersion } from '../kit.ts'
 import type { KitHosts, LibraryKit, Method, Params } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
-import { KIT_SOURCE } from './kit-look.ts'
+import { KIT_SOURCE, reviewText } from './kit-look.ts'
 
 const USAGE = `usage: duckdock kit ls
        duckdock kit open <name> [dir]
        duckdock kit pack <dir> [--hosts all|<host,host>]
-       duckdock kit import <file.ddkit> [--hosts all|<host,host>]`
+       duckdock kit import <file.ddkit> [--hosts all|<host,host>]
+       duckdock kit approve <name>`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 
 export const kitRow = (k: LibraryKit) =>
@@ -20,7 +21,7 @@ export const kitRow = (k: LibraryKit) =>
     k.name,
     k.missing ? 'file gone' : shortVersion(k.version),
     k.hosts === null ? 'on no host' : k.hosts === 'all' ? 'all hosts' : k.hosts.join(', '),
-    ...(k.exec ? ['runs programs: waits for approval'] : []),
+    ...(k.approve ? [`waits for approval (duckdock kit approve ${k.name})`] : []),
     ...(k.description ? [k.description] : []),
   ].join('\t')
 
@@ -50,10 +51,27 @@ export async function main(argv: string[]) {
     const l = await call('kit.list', {})
     console.log(`library: ${l.dir} on ${KIT_SOURCE}`)
     for (const k of l.kits) console.log(kitRow(k))
+  } else if (cmd === 'approve' && arg && !out) {
+    const r = await call('kit.review', { name: arg })
+    const hostsOf = (await call('kit.list', {})).kits.find((k) => k.name === arg)?.hosts
+    console.log(`${arg}: ${r.from ? shortVersion(r.from.version) : '—'} -> ${shortVersion(r.to.version)}`)
+    console.log(
+      `for every host of the kit: ${hostsOf === 'all' ? 'all hosts, new ones too' : (hostsOf ?? []).join(', ') || 'none yet'}`,
+    )
+    console.log(reviewText(r))
+    if (!r.to.exec) fail(`${arg} runs nothing: no approval needed`)
+    process.stdout.write(`approve ${shortVersion(r.to.version)}? [y/N] `)
+    const answer = (
+      await new Promise<string>(
+        (res) => (process.stdin.once('data', (d) => res(String(d))), process.stdin.once('end', () => res(''))),
+      )
+    ).trim()
+    if (answer !== 'y') fail('not approved')
+    console.log(kitRow(await call('kit.approve', { name: arg, exec: r.to.exec })))
   } else if (cmd === 'open' && arg) {
     const dir = resolve(out ?? arg)
     if (existsSync(dir) && readdirSync(dir).length) fail(`${dir} is not empty`)
-    const b = await call('kit.get', { name: arg })
+    const b = await call('kit.get', { name: arg, current: true })
     const kit = readKit(Buffer.concat(await download(c.call.bind(c), KIT_SOURCE, b.token)))
     for (const [p, f] of kit.files) {
       mkdirSync(dirname(join(dir, p)), { recursive: true })

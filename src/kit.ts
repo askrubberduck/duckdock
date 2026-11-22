@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
 
 import { kitManifest, type KitManifest } from './kit-schema.ts'
+import type { KitExec } from './protocol.ts'
 import { parse } from './settings-schema.ts'
 
 export const KIT_LIMITS = { entries: 2000, bytes: 50 << 20, instructions: 64 << 10 }
@@ -203,3 +204,14 @@ export function filesOf(dir: string): KitFiles {
 
 export const shortVersion = (v: string) => v.slice(0, 4)
 export const sha256 = sha
+
+// What a version may run, for its approval.
+export const execView = (k: Kit): KitExec => ({
+  version: k.version,
+  exec: k.exec,
+  pkg: k.manifest.tools?.pkg ?? [],
+  npm: k.manifest.tools?.npm ?? [],
+  bin: k.manifest.tools?.bin ?? [],
+  install: k.files.has('install.sh') ? new TextDecoder().decode(k.files.get('install.sh')!.data) : null,
+  mcp: k.manifest.mcp ?? {},
+})

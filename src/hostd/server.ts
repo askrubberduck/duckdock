@@ -52,7 +52,7 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
-import { parse } from '../settings-schema.ts'
+import { isObj, parse } from '../settings-schema.ts'
 import type { TicketView } from '../tickets.ts'
 import { resolveAccount } from './accounts.ts'
 import { createArchive } from './archive.ts'
@@ -68,6 +68,7 @@ import { gitSigning } from './git.ts'
 import { createHubMember } from './hub-member.ts'
 import { createHub } from './hub.ts'
 import { createKitLibrary } from './kit-library.ts'
+import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
 import { createMcpRelay } from './mcp-relay.ts'
@@ -548,15 +549,30 @@ export async function startServer(
     blobs.remove(token)
     return b
   }
+  const kitsChanged = () => (commandCache.clear(), mcpChanged(undefined), broadcast('kits', { library: false }))
   const kits = createKits({
     home,
     raw: db.raw,
     host: () => db.settings('host'),
     hasSecret: (n) => settings.secretValue(n) !== undefined,
     take: takeBlob,
-    changed: () => (commandCache.clear(), broadcast('kits', { library: false })),
+    run: createKitRun({
+      home,
+      raw: db.raw,
+      // the host env and the kit's secrets this host has, resolved: a missing one is left out, its run says so
+      env: (names) =>
+        settings.mcpEnv(
+          Object.fromEntries(
+            names.filter((n) => settings.secretValue(n) !== undefined).map((n) => [n, `\${secret:${n}}`]),
+          ),
+        ),
+      lines: settings.secretLines,
+      changed: () => broadcast('kits', { library: false }),
+    }),
+    changed: kitsChanged,
   })
   settings.kits.instructions = kits.instructions
+  settings.kits.mcp = kits.mcp
   const library = createKitLibrary({
     dir: () => db.settings('host').kits?.dir ?? join(home, 'kits'),
     take: takeBlob,
@@ -1252,7 +1268,11 @@ export async function startServer(
     'pr.checkLog': prCheckLog,
     'settings.get': settings.get,
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
-    'settings.setHost': (p) => (broadcast('kits', { library: false }), mcpChanged(settings.setHost(p))),
+    'settings.setHost': (p) => {
+      const r = mcpChanged(settings.setHost(p))
+      broadcast('kits', { library: isObj(p.patch) && 'kits' in p.patch }) // kits.dir moved the library
+      return r
+    },
     'mcp.offer': relay.offer,
     'mcp.relay': relay.relay,
     'mcp.answer': relay.answer,
@@ -1398,6 +1418,10 @@ export async function startServer(
     'kit.drop': kits.drop,
     'kit.status': kits.status,
     'kit.resolve': kits.resolve,
+    'kit.rerun': kits.rerun,
+    'kit.log': kits.log,
+    'kit.review': library.review,
+    'kit.approve': library.approve,
   }
 
   // A hub's member places kits from its hub alone (kit-sync on the hub): another client's would fight it.

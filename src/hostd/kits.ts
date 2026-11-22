@@ -32,6 +32,7 @@ import {
   type KitConflict,
   type Params,
 } from '../protocol.ts'
+import type { KitRun } from './kit-run.ts'
 import { table } from './schema.ts'
 import { usesSecret } from './settings.ts'
 
@@ -61,6 +62,7 @@ export function createKits(o: {
   host: () => HostSettings
   hasSecret: (name: string) => boolean
   take: (token: string) => Buffer // a blob's bytes, the blob removed
+  run: KitRun // its tools and install.sh, once its files are placed
   changed: () => void // a kit placed or dropped: the slash menus and the clients follow
 }) {
   table(
@@ -281,6 +283,27 @@ export function createKits(o: {
     return JSON.stringify(agentsOf(m, h).placed.map((a) => [a, rootOf(a, h)]))
   }
 
+  // Each placed kit as read from its copy, by version: status asks for its tools often.
+  const read = new Map<string, Kit>()
+  const placedKit = (i: Install) => {
+    const k = read.get(i.name)
+    if (k?.version === i.version) return k
+    try {
+      const x = readKit(readFileSync(copy(i.name)))
+      read.set(i.name, x)
+      return x
+    } catch {
+      return null // its copy gone: no tools shown
+    }
+  }
+  // Its tools and install.sh, after what the queue holds; the call that placed it answers first.
+  const runAfter = (name: string, force = false) =>
+    void serial(async () => {
+      const i = q.install.get(name),
+        k = i && placedKit(i)
+      if (k) await o.run.run(name, k, force)
+    }).catch((e: Error) => console.error(`duckdock hostd: kit ${name}: ${e.message}`))
+
   function statusOf(i: Install): HostKit {
     const h = o.host()
     const m = JSON.parse(i.manifest) as KitManifest
@@ -309,6 +332,10 @@ export function createKits(o: {
       instructions: !!i.text,
       at: i.at,
       ...(placedFor(m) !== i.agents && { redo: true as const }),
+      ...(() => {
+        const k = placedKit(i)
+        return k ? o.run.state(i.name, k) : { tools: [] }
+      })(),
     }
   }
   const status = (name: string) => {
@@ -347,18 +374,23 @@ export function createKits(o: {
           Date.now(),
         )
         o.changed()
+        runAfter(p.name)
         return status(p.name)
       }),
-    drop: (p: Params<'kit.drop'>) =>
+    drop: (p: Params<'kit.drop'>) => (
+      o.run.kill(p.name),
       serial(() => {
         placed(p.name, null)
         // A file it could not remove (edited) stays the human's.
         o.raw.query("DELETE FROM kit_files WHERE kit = ? AND state != 'own'").run(p.name)
         q.unInstall.run(p.name)
+        o.run.drop(p.name)
+        read.delete(p.name)
         rmSync(copy(p.name), { force: true })
         o.changed()
         return {}
-      }),
+      })
+    ),
     status: (): { kits: HostKit[] } => ({ kits: q.installs.all().map(statusOf) }),
     resolve: (p: Params<'kit.resolve'>) =>
       serial(() => {
@@ -387,6 +419,19 @@ export function createKits(o: {
         o.changed()
         return status(p.name)
       }),
+    rerun: (p: Params<'kit.rerun'>) => {
+      const s = status(p.name)
+      runAfter(p.name, !!p.script)
+      return s
+    },
+    log: (p: Params<'kit.log'>) => (status(p.name), { text: o.run.log(p.name) }),
+    // The MCP servers of the kits here, by name: the first kit's (by name) of two that name one.
+    mcp: (): Record<string, NonNullable<KitManifest['mcp']>[string]> => {
+      const out: Record<string, NonNullable<KitManifest['mcp']>[string]> = {}
+      for (const i of q.installs.all())
+        for (const [n, srv] of Object.entries((JSON.parse(i.manifest) as KitManifest).mcp ?? {})) out[n] ??= srv
+      return out
+    },
     // Every kit's instructions.md here, by name: the chats' instructions after the style.
     instructions: () => q.installs.all().flatMap((i) => (i.text ? [i.text] : [])),
   }

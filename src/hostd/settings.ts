@@ -609,7 +609,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued.
   const board = { you: (_: ProjectId) => 0, on: () => {} }
   // The kits' instructions on this host (hostd/kits.ts sets it once made): every chat's after the style and prompt.
-  const kits = { instructions: (): string[] => [] }
+  const kits = {
+    instructions: (): string[] => [],
+    mcp: (): NonNullable<HostSettings['mcp']> => ({}), // the kits' MCP servers: under the app's and the host's
+  }
   // What view and layers both judge a project by, read once for the two: each is a query or a stat.
   const factsOf = (p: ProjectRow, file: ProjectFile) => {
     const mode = modeOf(p.id),
@@ -755,10 +758,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     return effective(l.host, l.gated, l.local, l.app, l.repo)
   }
 
-  // The MCP servers this host runs for its chats (mcp-run.ts): the app's under the host's, by name, the host's winning
-  // whole; missing (mcpMissing) are not run.
+  // The MCP servers this host runs for its chats (mcp-run.ts): the kits' under the app's under the host's, by name, the
+  // upper winning whole; missing (mcpMissing) are not run.
   const mcp = () => {
-    const all = { ...app().mcp, ...host().mcp },
+    const all = { ...kits.mcp(), ...app().mcp, ...host().mcp },
       have = secrets.values()
     return { all, missing: mcpMissing(all, (n) => Object.hasOwn(have, n), host().env) }
   }

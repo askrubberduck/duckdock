@@ -14,7 +14,16 @@ const kit: LibraryKit = {
   hosts: 'all',
 }
 const c = { path: '/h/a.md', reason: 'foreign' as const, disk: 'a'.repeat(64), kit: 'b'.repeat(64) }
-const vps: HostKit = { ...kit, files: 1, conflicts: [c], skipped: [], missingSecrets: [], instructions: false, at: 1 }
+const vps: HostKit = {
+  ...kit,
+  files: 1,
+  conflicts: [c],
+  skipped: [],
+  missingSecrets: [],
+  instructions: false,
+  at: 1,
+  tools: [],
+}
 
 test('/kits: space takes a kit off every host; r picks a conflict, t takes the kit file with the sha256s shown', () => {
   const did: unknown[] = []
@@ -30,6 +39,16 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
       remove: async () => {},
       resolve: async (...x) => void did.push(['resolve', ...x]),
       importFile: async () => {},
+      review: async () => ({
+        name: 'vk-base',
+        from: null,
+        to: {} as never,
+        files: { added: [], removed: [], changed: [] },
+      }),
+      approve: async () => {},
+      rerun: async () => {},
+      log: async () => '',
+      term: async () => {},
       clock: () => 0,
       run: (p) => p,
       setPop: (p) => void (pop = typeof p === 'function' ? p(pop) : p),

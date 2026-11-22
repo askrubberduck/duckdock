@@ -259,6 +259,7 @@ export function Settings({
   login,
   logout,
   install,
+  kitTerm,
   addHost,
   reconnect,
   openFile,
@@ -271,6 +272,7 @@ export function Settings({
   login: (host: string, kind: LoginKind, device?: boolean, target?: string) => void // target: an agent's provider
   logout: (host: string, kind: LoginKind, target?: string) => void
   install: (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back?: string) => void
+  kitTerm?: (host: string, kit: string, tool: string, argv: string[]) => void // a kit tool's install that wants a password
   addHost: () => void
   reconnect: (host: string) => void
   openFile: (host: string, path: string) => void // an agent's settings file or the app's (About), in the user's editor
@@ -765,6 +767,7 @@ export function Settings({
             {page.k === 'kits' && (
               <KitsPage
                 client={client}
+                term={isRemote ? undefined : kitTerm}
                 toHub={() => go({ k: 'hub' })}
               />
             )}

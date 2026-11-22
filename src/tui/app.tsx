@@ -337,6 +337,7 @@ export function App({ deps }: { deps: AppDeps }) {
     client,
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'kits',
     hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
+    suspended: away.suspended,
   })
   const checkpoints = useCheckpoints({
     call,
@@ -745,6 +746,11 @@ export function App({ deps }: { deps: AppDeps }) {
                                                           remove: kits.remove,
                                                           resolve: kits.resolve,
                                                           importFile: kits.importFile,
+                                                          review: kits.review,
+                                                          approve: kits.approve,
+                                                          rerun: kits.rerun,
+                                                          log: kits.log,
+                                                          term: kits.term,
                                                           clock: Date.now,
                                                           run,
                                                           setPop,

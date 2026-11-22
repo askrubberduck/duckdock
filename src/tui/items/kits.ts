@@ -1,7 +1,7 @@
-import { kitHostLook, type KitHostLook } from '../../client/kit-look.ts'
+import { kitHostLook, type KitHostLook, kitWord, reviewText } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { HostKit, KitConflict, Result } from '../../protocol.ts'
+import type { HostKit, KitConflict, KitReview, Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 
@@ -15,19 +15,28 @@ export type KitsActions = {
   remove: (name: string) => Promise<unknown>
   resolve: (host: string, name: string, c: KitConflict, take: 'take' | 'keep') => Promise<unknown>
   importFile: (path: string) => Promise<unknown>
+  review: (name: string) => Promise<KitReview>
+  approve: (name: string, exec: string) => Promise<unknown>
+  rerun: (host: string, name: string, script: boolean) => Promise<unknown>
+  log: (host: string, name: string) => Promise<string>
+  term: (host: string, name: string, argv: string[]) => Promise<unknown>
   clock: () => number
   run: Run
   setPop: SetPop
 }
 
-const word = (l: KitHostLook) =>
-  l.k === 'conflicts' || l.k === 'secrets' ? t(`kits.state.${l.k}`, { n: l.n }) : t(`kits.state.${l.k}`)
 const fg = (l: KitHostLook) =>
-  l.k === 'ok' ? C.ok : l.k === 'conflicts' || l.k === 'approve' ? C.warn : l.k === 'secrets' ? C.err : C.dim
-
+  l.k === 'ok'
+    ? C.ok
+    : ['conflicts', 'approve', 'password', 'unknown'].includes(l.k)
+      ? C.warn
+      : l.k === 'secrets' || l.k === 'failed'
+        ? C.err
+        : C.dim
 // /kits: a row per library kit, its hosts' states under it. space: all hosts or none; h: the chosen hosts (a list);
-// r: its conflicts, by number, then t (the kit's) or k (the host's); d: remove the kit (y); i on any row: import a
-// .ddkit by its path here.
+// r: its conflicts, by number, then t (the kit's) or k (the host's); a: the folder's version's approval (y);
+// t: a tool's install that wants a password, in this terminal; x: run its tools and install.sh again on a host
+// (by number); l: a host's log (by number); d: remove the kit (y); i on any row: import a .ddkit by its path here.
 export function kitsItems({ lib, have, hosts }: KitsModel, a: KitsActions): Item[] {
   const importKit = () =>
     a.setPop((m) => ({
@@ -58,12 +67,27 @@ export function kitsItems({ lib, have, hosts }: KitsModel, a: KitsActions): Item
               .filter((x) => x.l.k !== 'none')
               .flatMap((x): Cell[] => [
                 [`  ${x.h.name} `, C.dim],
-                [word(x.l), fg(x.l)],
+                [kitWord(x.l), fg(x.l)],
               ]),
           ]
         : []),
-      ...(k.exec ? [[[`  ${t('kits.approveLater')}`, C.warn] as Cell]] : []),
+      ...(k.approve ? [[[`  ${t('kits.waits', { name: k.name, v: k.version.slice(0, 4) })}`, C.warn] as Cell]] : []),
     ]
+    // One host of hosts, by number (one alone: at once).
+    const pickHost = (hosts: string[], go: (h: string) => void) =>
+      hosts.length === 1
+        ? go(hosts[0]!)
+        : hosts.length
+          && a.setPop((m) => ({
+            k: 'choose',
+            at: a.clock(),
+            text: hosts
+              .slice(0, 9)
+              .map((h, i) => `${i + 1} ${h}`)
+              .join('  '),
+            up: m ?? undefined,
+            opts: Object.fromEntries(hosts.slice(0, 9).map((h, i) => [String(i + 1), () => go(h)])),
+          }))
     const pickConflict = () =>
       conflicts.length
       && a.setPop((m) => ({
@@ -117,6 +141,55 @@ export function kitsItems({ lib, have, hosts }: KitsModel, a: KitsActions): Item
               ),
           })),
         r: pickConflict,
+        a: () =>
+          k.approve
+          && void a.run(
+            a.review(k.name).then((r) =>
+              a.setPop((m) => ({
+                k: 'choose',
+                at: a.clock(),
+                title: t('kits.approve.title', {
+                  name: k.name,
+                  from: r.from ? r.from.version.slice(0, 4) : '—',
+                  to: k.version.slice(0, 4),
+                }),
+                text: `${t('kits.approve.scope', { n: per.filter((x) => x.l.k !== 'none').length })}\n\n${reviewText(r)}`,
+                hint: t('tui.kits.approveKeys', { v: k.version.slice(0, 4) }),
+                up: m ?? undefined,
+                opts: { y: () => void a.run(a.approve(k.name, r.to.exec)) },
+              })),
+            ),
+          ),
+        t: () => {
+          const x = per.find((y) => y.l.k === 'password' && y.mine)
+          const tool = x?.mine?.tools.find((y) => y.state === 'password')
+          if (x && tool?.argv) void a.run(a.term(x.h.name, k.name, tool.argv))
+        },
+        x: () =>
+          pickHost(
+            per.filter((y) => y.mine).map((y) => y.h.name),
+            (h) => {
+              const st = per.find((y) => y.h.name === h)?.mine?.script?.state
+              void a.run(a.rerun(h, k.name, st === 'failed' || st === 'unknown'))
+            },
+          ),
+        l: () =>
+          pickHost(
+            per.filter((y) => y.mine).map((y) => y.h.name),
+            (h) =>
+              void a.run(
+                a.log(h, k.name).then((text) =>
+                  a.setPop((m) => ({
+                    k: 'choose',
+                    at: a.clock(),
+                    title: t('kits.logTitle', { name: k.name, host: h }),
+                    text: text || t('kits.logNone'),
+                    up: m ?? undefined,
+                    opts: {},
+                  })),
+                ),
+              ),
+          ),
         d: () =>
           a.setPop((m) => ({
             k: 'choose',
