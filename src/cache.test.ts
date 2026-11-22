@@ -79,3 +79,15 @@ test('sweep: an insert drops the entries past ms, a live one stays', () => {
   expect([...c.keys()]).toEqual(['c', 'd'])
   expect(c.peek('a')).toBeUndefined()
 })
+
+// The sweep stops at the first live entry, so the map must run in time order: a swept insert takes now(), not the t
+// a caller gives, and an entry get still returns is never swept.
+test("sweep: an insert ignores the caller's t", () => {
+  let t = 150
+  const c = ttlCache<number>(100, () => t, true)
+  c.set('a', 1, 0)
+  c.once('b', false, () => 2, 500)
+  t = 240
+  c.set('c', 3)
+  expect([c.get('a'), c.get('b'), [...c.keys()]]).toEqual([1, 2, ['a', 'b', 'c']])
+})

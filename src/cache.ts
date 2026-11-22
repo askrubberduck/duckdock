@@ -1,6 +1,7 @@
 // A map whose entries live ms from their insert, on the clock now. get: a live entry; peek: any, stale too; age: a
 // live entry's ms since its insert. sweep: each insert drops the entries past ms, for a cache keyed by ids that never
-// repeat; its peek sees no stale entry then.
+// repeat; its peek sees no stale entry then. sweep needs a now that never goes back (performance.now, not Date.now),
+// and it stamps each insert with now(), ignoring a caller's t: the map stays in time order.
 export function ttlCache<V>(ms: number, now = Date.now, sweep = false) {
   const m = new Map<string, { at: number; v: V }>()
   const get = (k: string, t = now()) => {
@@ -10,6 +11,7 @@ export function ttlCache<V>(ms: number, now = Date.now, sweep = false) {
   // A re-insert goes last, so the map runs oldest first: the sweep stops at the first live entry.
   const put = (k: string, v: V, t: number) => {
     if (!sweep) return void m.set(k, { at: t, v })
+    t = now()
     m.delete(k)
     m.set(k, { at: t, v })
     for (const [key, e] of m) {
