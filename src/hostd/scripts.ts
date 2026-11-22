@@ -64,24 +64,21 @@ function free(port: number) {
   return true
 }
 
-// The factory's runs of the project's own scripts ([factory] check, [factory.merge] and [factory.release] test): each
-// [scripts.run.<name>] of names in dir, in order, within ms for them all; fresh (a checkout no workspace set up):
-// [scripts.setup] first, without secrets as a workspace's. The first that fails (exit, timeout, a name the project
-// lacks, a cwd outside dir) ends it: its name and how. tail: the output's end, redacted.
-// What runNamed runs, resolved now: its shell and each step's command, cwd and env (secrets' values in). A result kept
-// for a run keys on all of it (factory-release.ts tested).
+// What runNamed runs: its shell and each step's command and cwd; each step's env is resolved as it starts. A result
+// kept for a run keys on these and the env (factory-release.ts tested).
 export function namedRun(settings: Settings, project: ProjectId, names: readonly string[], fresh = false) {
   const sc = settings.effective(project).scripts
   const steps: { name: string; command?: string; cwd?: string; secrets: boolean }[] = [
     ...(fresh && sc?.setup ? [{ name: 'setup', command: sc.setup, secrets: false }] : []),
     ...names.map((name) => ({ name, ...sc?.run?.[name], secrets: true })),
   ]
-  return {
-    shell: settings.shell(project),
-    steps: steps.map((s) => ({ ...s, ...settings.scriptEnv(project, s.secrets) })),
-  }
+  return { shell: settings.shell(project), steps }
 }
 
+// The factory's runs of the project's own scripts ([factory] check, [factory.merge] and [factory.release] test): each
+// [scripts.run.<name>] of names in dir, in order, within ms for them all; fresh (a checkout no workspace set up):
+// [scripts.setup] first, without secrets as a workspace's. The first that fails (exit, timeout, a name the project
+// lacks, a cwd outside dir) ends it: its name and how. tail: the output's end, redacted.
 export async function runNamed(
   settings: Settings,
   project: ProjectId,
@@ -100,7 +97,7 @@ export async function runNamed(
     if (!s.command) return fail('no such script in [scripts.run]')
     const cwd = resolve(dir, s.cwd ?? '.')
     if (!inside(dir, cwd)) return fail(`cwd escapes the checkout: ${s.cwd}`)
-    const { env, secrets } = s
+    const { env, secrets } = settings.scriptEnv(project, s.secrets)
     Object.assign(used, secrets)
     const left = end - Date.now()
     const o = await runFile([shell, '-lc', s.command], { cwd, env, timeoutMs: Math.max(1, left) })

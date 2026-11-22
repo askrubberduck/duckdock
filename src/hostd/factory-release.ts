@@ -717,18 +717,21 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
   }
   // [factory.merge] test on the head's sha, on the base's head now (behind said so first): once a sha, in a checkout of
   // its own after the setup. null: passed; M3test: failed; a checkout that failed: tried at the next poll. Kept by the
-  // sha, the project and all the run executes (namedRun: shell, commands, cwds, env), hashed: its env holds secrets.
+  // sha, the project and all the run executes (namedRun: shell, commands, cwds; each step's env as it resolves now, a
+  // failure to resolve as its text), hashed: the env holds secrets. runNamed still resolves each step's env as it starts.
   const tested = ttlCache<Promise<FactoryWhy | null | undefined>>(86_400_000, 500)
   const baseTest = async (r: ItemRow, names: string[], dir: string) => {
     const sha = r.sha!,
       at = sha.slice(0, 12)
+    const envOf = (secrets: boolean) => {
+      try {
+        return Object.entries(settings.scriptEnv(r.project, secrets).env).sort(([a], [b]) => (a < b ? -1 : 1))
+      } catch (e) {
+        return String((e as Error)?.message ?? e)
+      }
+    }
     const run = namedRun(settings, r.project, names, true)
-    const steps = run.steps.map((s) => [
-      s.name,
-      s.command,
-      s.cwd,
-      Object.entries(s.env).sort(([a], [b]) => (a < b ? -1 : 1)),
-    ])
+    const steps = run.steps.map((s) => [s.name, s.command, s.cwd, envOf(s.secrets)])
     const k = createHash('sha256')
       .update(JSON.stringify([sha, r.project, run.shell, steps]))
       .digest('hex')

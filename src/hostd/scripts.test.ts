@@ -2,10 +2,12 @@ import { afterEach, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { asProjectId } from '../ids.ts'
 import type { Project, Result, SettingsView, Workspace } from '../protocol.ts'
 import { cleanup, client, repo as baseRepo, start, temp as baseTemp, until } from './hostd-harness.ts'
-import { limits } from './scripts.ts'
+import { limits, runNamed } from './scripts.ts'
 import { limits as serverLimits } from './server.ts'
+import type { Settings } from './settings.ts'
 
 const saved = { ...limits }
 const savedServer = { ...serverLimits }
@@ -517,4 +519,20 @@ test('a restarted hostd kills script groups its predecessor left running', async
   } finally {
     proc.kill('SIGKILL')
   }
+})
+
+// Each step's env resolves as that step starts: the setup runs before a later step's missing secret stops the run.
+test('runNamed: the setup runs before a later step fails on a missing secret', async () => {
+  const dir = await temp()
+  const settings = {
+    effective: () => ({ scripts: { setup: 'touch .set-up', run: { t: { command: 'true' } } } }),
+    shell: () => 'sh',
+    redact: (s: string) => s,
+    scriptEnv: (_p: unknown, secrets: boolean) => {
+      if (secrets) throw new Error('missing secret TOK (used by env T); add it with secret.set')
+      return { env: { PATH: process.env.PATH ?? '' }, secrets: {} }
+    },
+  } as unknown as Settings
+  await expect(runNamed(settings, asProjectId('p'), ['t'], dir, 10_000, true)).rejects.toThrow('missing secret TOK')
+  expect(existsSync(join(dir, '.set-up'))).toBe(true)
 })
