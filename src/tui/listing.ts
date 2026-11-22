@@ -4,7 +4,7 @@ import { changed } from '../client/store.ts'
 // too). A failure lists what it had (nothing at first) and asks again only after LIST_RETRY: a render that asks
 // must never become a call loop when the host refuses.
 import type { Client } from '../client/types.ts'
-import { AGENTS, type AgentKind, type AgentOption, type ModelInfo, type ProjectId } from '../protocol.ts'
+import { AGENTS, agentOn, type AgentKind, type AgentOption, type ModelInfo, type ProjectId } from '../protocol.ts'
 
 export const LIST_TTL = 10 * 60_000,
   LIST_RETRY = 30_000
@@ -42,14 +42,14 @@ export function listingOptions(
   listing(call, host, agent, project)
   return listings.get(`${host}/${agent}/${project ?? ''}`)?.options ?? []
 }
-// The agents turned off on a host, as its host.status says (AgentAuth.off), asked again LIST_RETRY after: the models
-// menu hides them.
+// The agents turned off on a host, as its settings say (agentOn), asked again LIST_RETRY after: the models menu hides
+// them. A setting, not host.status: that one probes every agent's login.
 const offs = ttlCache<Promise<AgentKind[]>>(LIST_RETRY, 100)
 const offNow = new Map<string, AgentKind[]>()
 export function offOn(call: Client['call'], host: string): AgentKind[] {
   void offs
     .once(host, false, () =>
-      Promise.resolve(call(host, 'host.status', {})).then((st) => AGENTS.filter((a) => st.agents[a].off)),
+      Promise.resolve(call(host, 'settings.get', {})).then((v) => AGENTS.filter((a) => !agentOn(v.host, a))),
     )
     .then((l) => {
       if (offNow.get(host)?.join() === l.join()) return

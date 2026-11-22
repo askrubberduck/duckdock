@@ -5,16 +5,19 @@
 // the chat's history first when Remote goes on. What comes back goes through the chat's own paths: messages (and
 // their images) as session.send, approval answers as session.approve, an interrupt as session.interrupt, a model as
 // session.configure, a title as session.rename. A permission mode is refused: duckdock sets one when a chat is made.
-import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { createHash, randomUUID } from 'node:crypto'
+import { readFileSync, statSync } from 'node:fs'
 import { homedir, hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
 
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { BridgeSessionHandle } from '@anthropic-ai/claude-agent-sdk/bridge'
 
+import { AGENT_TRAITS } from '../agents.ts'
 import {
   IMAGE_MIMES,
+  type AgentKind,
+  type HostSettings,
   type ApprovalDecision,
   type ImageInput,
   type ImageMime,
@@ -25,24 +28,47 @@ import {
   type WorkspaceId,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
+import { usesSecret } from './settings.ts'
 
 const BASE = 'https://api.anthropic.com'
 
-// The claude.ai login as `claude` keeps it: macOS keychain (the account picks the right one of two items), else
-// ~/.claude/.credentials.json. null: none.
-async function claudeToken(): Promise<string | null> {
+// The env an agent's chats get, as far as its home goes: hostd's own, then the host's, then the agent's own.
+const envOf = (s: HostSettings, a: AgentKind): Record<string, string | undefined> => ({
+  ...process.env,
+  ...s.env,
+  ...s.agents?.[a]?.env,
+})
+// The agent's home-dir override as its chats get it (envOf); a ${secret:…} one is skipped. undefined: none, its
+// default home.
+export const homeOverride = (s: HostSettings, a: AgentKind): string | undefined => {
+  const v = envOf(s, a)[AGENT_TRAITS[a].homeEnv]
+  return v && !usesSecret(v) ? v : undefined
+}
+// The claude home the host's chats get: its override, else ~/.claude.
+export const claudeHome = (s: HostSettings) => homeOverride(s, 'claude') ?? join(homedir(), AGENT_TRAITS.claude.homeDir)
+
+// The keychain service Claude Code keeps its login under (2.1.330, its m8): CLAUDE_SECURESTORAGE_CONFIG_DIR, when
+// defined, decides: empty, the plain name; else suffixed by its hash. Else the plain name without a CLAUDE_CONFIG_DIR,
+// suffixed by the home's hash with one. The suffix: "-" and the first 8 hex of sha256 over the dir as given, NFC.
+export function keychainService(env: Record<string, string | undefined>, home: string) {
+  const e = env.CLAUDE_SECURESTORAGE_CONFIG_DIR,
+    plain = e !== undefined ? !e : !env.CLAUDE_CONFIG_DIR
+  const dir = (e !== undefined ? e : home).normalize('NFC')
+  return `Claude Code-credentials${plain ? '' : `-${createHash('sha256').update(dir).digest('hex').slice(0, 8)}`}`
+}
+// The claude login's sources for the host's chats: their home and its keychain service.
+const claudeLogin = (s: HostSettings) => {
+  const home = claudeHome(s)
+  return { home, service: keychainService(envOf(s, 'claude'), home) }
+}
+
+// The claude.ai login as `claude` keeps it: macOS keychain (service: keychainService; the account picks the right one
+// of two items), else the home's .credentials.json. null: none.
+async function claudeToken(home: string, service: string): Promise<string | null> {
   let raw = ''
   if (process.platform === 'darwin') {
     const p = Bun.spawn(
-      [
-        'security',
-        'find-generic-password',
-        '-a',
-        process.env.USER || userInfo().username,
-        '-s',
-        'Claude Code-credentials',
-        '-w',
-      ],
+      ['security', 'find-generic-password', '-a', process.env.USER || userInfo().username, '-s', service, '-w'],
       { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore' },
     )
     const timer = setTimeout(() => p.kill(), 10_000) // a keychain that asks the user would wait forever
@@ -50,7 +76,7 @@ async function claudeToken(): Promise<string | null> {
     clearTimeout(timer)
   }
   try {
-    raw ||= readFileSync(join(homedir(), '.claude', '.credentials.json'), 'utf8')
+    raw ||= readFileSync(join(home, '.credentials.json'), 'utf8')
     return JSON.parse(raw)?.claudeAiOauth?.accessToken || null
   } catch {
     return null
@@ -67,6 +93,18 @@ export const remoteDeps = {
       >
     >,
   token: claudeToken,
+  // Where the login lives, as stat keys: a logout or another account's login moves one, and the login is read again.
+  loginKey: (home: string) =>
+    [join(homedir(), 'Library', 'Keychains', 'login.keychain-db'), join(home, '.credentials.json')]
+      .map((p) => {
+        try {
+          const s = statSync(p)
+          return `${s.mtimeMs}:${s.size}:${s.ino}`
+        } catch {
+          return '-'
+        }
+      })
+      .join(),
   timeoutMs: 15_000,
   renewIn: (expiresInS: number) => Math.max(60, expiresInS - 300) * 1000, // the SDK's expires_in is in seconds
   quickClose: 60_000, // a bridge that closes this soon after attaching is not re-attached again
@@ -176,14 +214,23 @@ export function createRemote(db: Db, chat: Chat) {
   // Enables still creating their claude.ai session; off: hostd stops or the chat goes meanwhile, so nothing attaches.
   const enabling = new Map<SessionId, { off?: boolean }>()
 
-  // A bridge call with the login: a rejected one is read again and retried once (the CLI may have refreshed it).
+  // A bridge call with the login: the one last read, kept while its sources' stat keys stay (a read spawns `security`)
+  // and till claude.ai rejects it; a rejected one is read again and retried once (the CLI may have refreshed it).
+  let login: { token: string; key: string } | null = null
   async function withLogin<T>(f: (token: string) => Promise<T>): Promise<Exclude<T, { reason: 'oauth_rejected' }>> {
     for (let i = 0; i < 2; i++) {
-      const token = await remoteDeps.token()
+      const { home, service } = claudeLogin(db.settings('host')),
+        key = `${home}\n${service}\n${remoteDeps.loginKey(home)}` // another home or item is another login
+      let token = i === 0 && login?.key === key ? login.token : null
+      if (!token) {
+        token = await remoteDeps.token(home, service)
+        login = token ? { token, key } : null
+      }
       if (!token) break
       const r = await f(token)
       if (!(r && typeof r === 'object' && (r as { reason?: unknown }).reason === 'oauth_rejected'))
         return r as Exclude<T, { reason: 'oauth_rejected' }>
+      login = null
     }
     throw new RemoteError(`log in to claude.ai on ${hostname()} (run \`claude\`, then /login)`, true)
   }
@@ -192,11 +239,13 @@ export function createRemote(db: Db, chat: Chat) {
     const c = await withLogin((t) => b.fetchRemoteCredentials(cse, BASE, t, remoteDeps.timeoutMs))
     if (!c) throw new RemoteError('claude.ai did not answer; try again')
     if ('terminal' in c) {
-      if (c.reason === 'untrusted_device' || c.reason === 'session_stale_relogin')
+      if (c.reason === 'untrusted_device' || c.reason === 'session_stale_relogin') {
+        login = null
         throw new RemoteError(
           `claude.ai wants a fresh login on ${hostname()} (${c.reason}): run \`claude\`, then /login`,
           true,
         )
+      }
       throw new RemoteError(`claude.ai refused (${c.reason}${'status' in c ? ` ${c.status}` : ''})`)
     }
     return c
@@ -240,6 +289,7 @@ export function createRemote(db: Db, chat: Chat) {
         })
         renew(id, m, c.expires_in)
       } catch (e) {
+        login = null // a renew that failed reads the login again
         if (!m.closing) fail(id, e)
       }
     }, remoteDeps.renewIn(expiresIn))
