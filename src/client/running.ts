@@ -89,11 +89,30 @@ export const detailsOf = (s: Session, lines: RunLine[]): Detail[] => [
   ...lines.filter((x) => !x.task).map((line) => ({ id: detailId(line), line })),
 ]
 
-// The picked task's output (TUI /tasks, the app's popover): read now, then every 2 s while the task runs. Its caller's
-// effect reruns on the task's status, so an ended task gets one last read, for output written after the status changed.
-export function pollTask(task: BgTask, load: () => unknown) {
-  void load()
-  if (task.status !== 'running') return
-  const timer = setInterval(load, 2000)
-  return () => clearInterval(timer)
+// The picked task's output (TUI /tasks, the app's popover): read now, then every 2 s. An ended task's tail can land
+// after its status (hostd says stopped before the agent stops; a notification moves the output file), so it is read
+// till two answers in a row match, at most SETTLE_READS times. The caller's effect reruns on the status and on a
+// reconnect, and its cleanup drops the late answers of the run it ends.
+const SETTLE_READS = 5
+export function pollTask(task: BgTask, read: () => Promise<string>, show: (text: string) => void) {
+  const ended = task.status !== 'running'
+  let live = true,
+    reads = 0,
+    last: string | undefined
+  const tick = () => {
+    reads++
+    if (ended && reads >= SETTLE_READS) clearInterval(timer)
+    read().then(
+      (text) => {
+        if (!live) return
+        show(text)
+        if (ended && text === last) clearInterval(timer)
+        last = text
+      },
+      () => {},
+    )
+  }
+  const timer = setInterval(tick, 2000)
+  tick()
+  return () => ((live = false), clearInterval(timer))
 }

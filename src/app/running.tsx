@@ -37,16 +37,18 @@ const TaskState = ({
 )
 
 // What runs in the open chat, above its composer while anything does (client/running.ts). A line opens the tasks
-// popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while it runs) and Stop
+// popover at it: the chat's background tasks, the picked one's output tail (polled every 2 s while it runs, then till it settles) and Stop
 // for a running one, then the agents running in the turn. Run scripts are not chat: the dock and the status bar show them.
 export function RunningStrip({
   client,
   host,
+  connected,
   session,
   events,
 }: {
   client: Client
   host: string
+  connected: boolean
   session: Session
   events: SessionEvent[]
 }) {
@@ -65,15 +67,14 @@ export function RunningStrip({
     return () => clearInterval(i)
   }, [!all.length])
   useEffect(() => {
-    if (!open || !task) return
+    if (!open || !task || !connected) return
     const id = task.id
-    const load = () =>
-      client.call(host, 'session.taskOutput', { session: session.id, task: id }).then(
-        (r) => setOut({ for: id, text: r.text }),
-        () => {},
-      )
-    return pollTask(task, load)
-  }, [open, host, session.id, task?.id, task?.status])
+    return pollTask(
+      task,
+      () => client.call(host, 'session.taskOutput', { session: session.id, task: id }).then((r) => r.text),
+      (text) => setOut({ for: id, text }),
+    )
+  }, [open, host, connected, session.id, task?.id, task?.status])
   if (!all.length && !open) return null
   const stop = (id: string) =>
     client.call(host, 'session.stopTask', { session: session.id, task: id }).catch((e: Error) => notifyError(e))

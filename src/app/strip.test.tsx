@@ -47,7 +47,7 @@ function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
 test('the running strip lists what runs in the chat above the composer, no run scripts; a line opens the tasks popover at it', async () => {
   let el: ReactNode
   function Host() {
-    el = RunningStrip({ client, host: 'local', session, events: es })
+    el = RunningStrip({ client, host: 'local', connected: true, session, events: es })
     return <text>strip</text>
   }
   const s = await testRender(<Host />, { width: 20, height: 2 })
@@ -105,7 +105,7 @@ test('the strip and the popover name each agent', async () => {
     },
   ] as Session['tasks']
   function Host() {
-    el = RunningStrip({ client, host: 'local', session: { ...session, tasks }, events: named })
+    el = RunningStrip({ client, host: 'local', connected: true, session: { ...session, tasks }, events: named })
     return <text>strip</text>
   }
   const s = await testRender(<Host />, { width: 20, height: 2 })
@@ -131,7 +131,13 @@ test('the strip and the popover name each agent', async () => {
 test('nothing runs: no strip', async () => {
   let el: ReactNode = 'unset'
   function Host() {
-    el = RunningStrip({ client, host: 'local', session: { ...session, status: 'idle', tasks: [] }, events: [] })
+    el = RunningStrip({
+      client,
+      host: 'local',
+      connected: true,
+      session: { ...session, status: 'idle', tasks: [] },
+      events: [],
+    })
     return <text>strip</text>
   }
   const s = await testRender(<Host />, { width: 20, height: 2 })
@@ -158,7 +164,7 @@ test('a subagent of the turn is in the popover; its line and +N more open at the
   ).map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: Date.now() + i }) as SessionEvent)
   let el: ReactNode
   function Host() {
-    el = RunningStrip({ client, host: 'local', session: { ...session, tasks: [] }, events: turn })
+    el = RunningStrip({ client, host: 'local', connected: true, session: { ...session, tasks: [] }, events: turn })
     return <text>strip</text>
   }
   const s = await testRender(<Host />, { width: 20, height: 2 })
