@@ -34,6 +34,11 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
   const decisionsOf = (project?: ProjectId) => store.listDecisions(project).filter(mods().openOf).map(mods().decisionOf)
   const admissionOf = (ps: { id: ProjectId }[]) =>
     Object.fromEntries(ps.map((x) => [x.id, mods().admissionOf(x.id)]).filter(([, a]) => a))
+  // By project, the release candidate waiting for the human's sign-off (R5).
+  const signoffOf = (ps: { id: ProjectId }[]): Record<string, string> =>
+    Object.fromEntries(
+      ps.flatMap((x) => ((a) => (a && config(x.id)?.release?.signoff ? [[x.id, a]] : []))(switches(x.id).awaiting)),
+    )
   return {
     api: {
       // What a hub places by (protocol.ts FactoryRoom): the git projects with an origin, as the line holds them now.
@@ -103,11 +108,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           week: Object.fromEntries(ps.filter((x) => config(x.id)).map((x) => [x.id, mods().weekSpent(x.id)])),
           admission: admissionOf(ps),
           lessons,
-          signoff: Object.fromEntries(
-            ps.flatMap((x) =>
-              ((a) => (a && config(x.id)?.release?.signoff ? [[x.id, a]] : []))(switches(x.id).awaiting),
-            ),
-          ),
+          signoff: signoffOf(ps),
           releases: Object.fromEntries(
             ps.flatMap((x) =>
               ((r) =>
@@ -136,6 +137,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           decisions: decisionsOf(),
           lessons: store.listLessons(undefined),
           admission: admissionOf(db.projects()),
+          signoff: signoffOf(db.projects()),
         }),
       // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
       metrics(p: Params<'factory.metrics'>): FactoryMetrics[] {

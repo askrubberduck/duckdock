@@ -21,6 +21,7 @@ import {
   escapable,
   GATE_KEYS,
   gateVerdicts,
+  needsYou,
   refinable,
   refine,
   short,
@@ -226,7 +227,8 @@ export function Factory({
   const chatOf = (host: string, i: FactoryItem, id = i.session) =>
     state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
 
-  // The forms (factory-needs.tsx): a lost admission, a proposed lesson, a pending decision, a waiting item.
+  // The forms (factory-needs.tsx): a lost admission, a proposed lesson, a pending decision, a waiting item. A busy
+  // one (its To PR under way) shows its progress line, never counted.
   let primary: (() => unknown) | undefined
   const prim = (f: () => unknown) => ((primary ??= f), f)
   const note = (k: string) => ({
@@ -240,7 +242,7 @@ export function Factory({
       client,
       notes,
       going,
-      needs: toks.filter((x) => needsHuman(x.i)).map(({ p, i, k }) => ({ p, i, k })),
+      needs: toks.filter((x) => needsHuman(x.i) || x.i.busy).map(({ p, i, k }) => ({ p, i, k })),
       ruling: projects.flatMap((p) => p.decisions.filter((d) => d.pending).map((d) => ({ p, d }))),
       lost: projects.filter((p) => p.admission?.lost),
       proposed: projects.flatMap((p) =>
@@ -525,10 +527,11 @@ export function Factory({
   const firstK = first ? `${first.host}/${first.id}` : ''
   const none = up.length > 0 && up.every((h) => lists[h]) && !every.length,
     unset = every.filter((p) => !p.config && p.items.some((i) => !OFF_LINE.includes(i.state)))
+  // Needs you as the badge and serve's push count it (lane.ts needsYou), over the hosts shown.
+  const needs = shown.reduce((n, [h, r]) => n + needsYou(r, state.hosts.find((x) => x.name === h)?.sessions), 0)
   useEffect(
-    () =>
-      void onCounts?.({ needs: yous.length, gate: gateN, ...(first && { first: { host: first.host, id: first.id } }) }),
-    [yous.length, gateN, firstK],
+    () => void onCounts?.({ needs, gate: gateN, ...(first && { first: { host: first.host, id: first.id } }) }),
+    [needs, gateN, firstK],
   )
   // ? the vocabulary; M the numbers; G the enqueue form; F, B the views; ⌘↵ the open card's primary act; never while
   // typing.

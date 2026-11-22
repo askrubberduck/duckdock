@@ -140,6 +140,24 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
   expect(s.text.join('\n')).toMatch(/FAIL reverted|FAIL PR closed/)
 })
 
+// The board's YOU counts what the badge and serve's push count (lane.ts needsYou): a lost admission, a lesson and a chat
+// awaiting an approval too, though no card shows them.
+test("the board's YOU: Needs you whole, the card-less ones too", () => {
+  const fac = {
+    box: list([factoryItem(p1, 'DD-1', 'waiting-human', 0)], {
+      admission: { p1: { lost: true } } as never,
+      lessons: [{ id: 1 }] as never,
+    }),
+  }
+  const o = factoryOf(
+    fac,
+    { ...acts([], []), sessionsOf: () => [{ id: asSessionId('c1'), status: 'needs-approval' }] },
+    0,
+  )
+  expect([o.yous.length, o.needs]).toEqual([1, 4])
+  expect(o.cells.find((c) => c.id === 'you')?.text).toBe('YOU 4')
+})
+
 // The card's acts, one per kind of what the human owes.
 function card(i: FactoryItem, o: Partial<Result<'factory.list'>> = {}) {
   const pops: Pop[] = [],

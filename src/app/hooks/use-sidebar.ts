@@ -7,7 +7,7 @@ import {
   groups,
   groupWss,
   liveKey,
-  needsYou,
+  chatsNeedYou,
   prune,
   quiet,
   waitingOf,
@@ -47,7 +47,7 @@ export function useSidebar({
 }) {
   const here = wsRow && project ? { h: wsRow.host, p: project } : bare // the project ⌘⇧N adds to
   const side = groups(state.hosts, curHost),
-    needs = needsYou(state.hosts, curHost)
+    needs = chatsNeedYou(state.hosts, curHost)
   const working = overlay?.k === 'work',
     workN = workCards(state.hosts, state.prs, state.tickets).filter((c) => c.column === 'needs').length
   // Other hosts' asking or failed chats: the switcher's pill, a line per host in Needs you and the status bar.

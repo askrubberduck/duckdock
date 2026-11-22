@@ -15,7 +15,7 @@ import {
   landing,
   liveKey,
   membersOn,
-  needsYou,
+  chatsNeedYou,
   place,
   placeOf,
   prune,
@@ -141,12 +141,13 @@ test("needs you: asking, then failed chats, never unread ones, across hosts; the
         : s.status === 'error'
           ? 'error'
           : undefined
-  const view = (only?: string) => needsYou([a, b], only, unread).map((x) => `${x.m} ${x.h.name}/${x.p.name}/${x.w.id}`)
+  const view = (only?: string) =>
+    chatsNeedYou([a, b], only, unread).map((x) => `${x.m} ${x.h.name}/${x.p.name}/${x.w.id}`)
   expect(view()).toEqual(['input box/api/v1', 'error local/web/w1', 'error box/api/v1']) // w2: archived
   expect(view('local')).toEqual(['error local/web/w1'])
   const boxLater = (h: string) => (h === 'box' ? 2 : 1)
   expect(
-    needsYou([a, b], null, unread, boxLater)
+    chatsNeedYou([a, b], null, unread, boxLater)
       .filter((x) => x.m === 'error')
       .map((x) => x.h.name),
   ).toEqual(['box', 'local'])
@@ -342,7 +343,7 @@ test("an archived chat leaves the chat rows and Needs you for Archived: after it
   const g = groups([host('local', [p], [main, old], [live, a1, a2, inOld])])[0]!
   expect(chatRows(g).map((r) => r.s.id)).toEqual([live.id])
   expect(chatRows(g, [], `local/${a1.id}`).map((r) => r.s.id)).toEqual([live.id]) // open, it stays in Archived
-  expect(needsYou(g.on.map((x) => x.h))).toEqual([])
+  expect(chatsNeedYou(g.on.map((x) => x.h))).toEqual([])
   expect(archivedRows([g]).map((r) => [r.w.id, r.s?.id, r.at])).toEqual([
     [old.id, undefined, 5],
     [main.id, a2.id, 20],

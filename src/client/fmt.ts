@@ -4,6 +4,7 @@
 // not translated; phrases (the YOU strip's question, the history) are the screens' own, through i18n.
 import {
   factOf,
+  needsHuman,
   type FactoryDecision,
   type FactoryItem,
   type FactoryReleases,
@@ -17,9 +18,11 @@ import {
   heldWindow,
   needOf,
   openBlockers,
+  owesYou,
   prOfItem,
   queueIn,
   roleName,
+  signsMerge,
   stagesOf,
 } from './lane.ts'
 
@@ -128,10 +131,10 @@ const prN = (i: FactoryItem) => {
   return n ? `#${n}` : 'PR'
 }
 
-// The YOU an item owes the human: its action, as the board says it; null: none.
+// The YOU an item owes the human (lane.ts owesYou): its action, as the board says it; null: none.
 function youOf(i: FactoryItem, x: FmtCtx): string | null {
-  if (i.busy) return null // its To PR under way: GitHub's, nothing to answer till it lands or fails
-  const n = needOf(i)
+  if (!owesYou(i, x.decisions ?? [], x.signoff)) return null
+  const n = needsHuman(i) && needOf(i)
   if (n)
     return n.k === 'answer' || n.k === 'ask'
       ? 'answer'
@@ -148,10 +151,8 @@ function youOf(i: FactoryItem, x: FmtCtx): string | null {
                 : 'resolve'
   if (decidingOf(stagesOf(x.decisions ?? [], i)) === 'you') return 'confirm'
   if (awaitsGo(i, x.decisions ?? [])) return 'put on line?'
-  const m = factOf(i.mergeWhy)
-  if (i.state === 'pr' && (m === 'M5' || m === 'M6') && i.sha && i.signed !== i.sha) return `merge ${prN(i)}?`
-  if (factOf(i.releaseWhy) === 'R5' && x.signoff) return `sign off ${x.release?.next ?? 'release'}`
-  return null
+  if (signsMerge(i)) return `merge ${prN(i)}?`
+  return `sign off ${x.release?.next ?? 'release'}`
 }
 
 // A WAIT's object and fact; null: it waits on nothing.

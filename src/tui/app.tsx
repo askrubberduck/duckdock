@@ -668,6 +668,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                             changesOf: (h, w) => (nav.pickWs(wsId(h, w)), nav.focusOn('changes')),
                                             connectedHosts,
                                             findProject,
+                                            sessionsOf,
                                             showTicket: tk.showTicket,
                                             viewsOf: views.viewsOf,
                                             openView: views.openView,
@@ -827,7 +828,8 @@ export function App({ deps }: { deps: AppDeps }) {
   const popk = popKeys({
     menuItems,
     call,
-    toggleLine: () => factory.toggleLine(factoryOf(factory.fac, { connectedHosts, findProject }, Date.now()).stopped),
+    toggleLine: () =>
+      factory.toggleLine(factoryOf(factory.fac, { connectedHosts, findProject, sessionsOf }, Date.now()).stopped),
     resumeProviders: factory.resumeProviders,
     lines,
     cur: nav.cur,

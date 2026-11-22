@@ -122,6 +122,35 @@ test('needsYou: one rule for what needs you', () => {
   })
 })
 
+// The human's decisions O1 and O2 (2026-11-23): Needs you counts a merge-PR sign, a release's sign-off once a project
+// and chats awaiting approval, everywhere; a busy item (its To PR under way) needs nothing.
+test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt says YOU for the same items', () => {
+  const p = asProjectId('p1'),
+    q = asProjectId('p2'),
+    sha = 'a'.repeat(40)
+  const merge = factoryItem(p, 'DD-1', 'pr', now, { sha, mergeWhy: because('M5', { paths: 'x', sha: 'aaaaaaaaaaaa' }) })
+  const r5 = (project: typeof p, key: string) =>
+    factoryItem(project, key, 'merged', now, { releaseWhy: because('R5', { sha: 'abc1234' }) })
+  const rel = [r5(p, 'DD-2'), r5(p, 'DD-3'), r5(q, 'DD-4')]
+  const busy = factoryItem(p, 'DD-5', 'waiting-human', now, { busy: 'pr' })
+  const n = (items: FactoryItem[], o: object = {}) =>
+    needsYou({ items, decisions: [], lessons: [], admission: {}, ...o })
+  expect(n([merge])).toBe(1)
+  expect(n([{ ...merge, signed: sha }])).toBe(0) // signed: the rule's
+  expect(n(rel, { signoff: { [p]: 'abc1234', [q]: 'def5678' } })).toBe(2) // one a project
+  expect(n(rel)).toBe(0) // no candidate waits for the sign-off
+  expect(n([busy])).toBe(0)
+  expect(needOf(busy)).toEqual({ k: 'busy' }) // shown as it is, not counted
+  expect(n([busy], { decisions: [decision({ pending: true, project: q, key: 'DD-9' })] })).toBe(1) // of no item
+  const you = (i: FactoryItem, signoff?: string) => fmtText(i, { now, signoff }).includes('YOU')
+  expect([you(merge), you({ ...merge, signed: sha }), you(rel[0]!, 'abc1234'), you(busy)]).toEqual([
+    true,
+    false,
+    true,
+    false,
+  ])
+})
+
 test('a spark: a block a value, lowest to highest; all equal the lowest; null a blank', () => {
   expect(spark([2, null, 7 / 3])).toBe('▁ █')
   expect(spark([4, 2, 9])).toBe('▃▁█')
@@ -384,8 +413,8 @@ test('needs you: one per item, gone once answered', () => {
   answered.asking = { ...answered.asking!, answered: true }
   expect([needKind(answered), needOf(answered), needsHuman(answered)]).toEqual([undefined, null, false])
   expect(factoryCounts({ items: [answered] } as never).needs).toBe(0)
-  // a To PR under way keeps the need under it in Needs you; with none under it, none
-  expect(needsHuman(pageItem({ asking: null, state: 'waiting-human', busy: 'pr' }))).toBe(true)
+  // a To PR under way needs nothing of the human, the need under it neither (O2, the human's 2026-11-23)
+  expect(needsHuman(pageItem({ asking: null, state: 'waiting-human', busy: 'pr' }))).toBe(false)
   expect(needsHuman(pageItem({ asking: null, busy: 'pr' }))).toBe(false)
 })
 
