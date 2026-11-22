@@ -21,6 +21,7 @@ import {
   escapable,
   GATE_KEYS,
   gateVerdicts,
+  needsYou,
   refinable,
   refine,
   short,
@@ -226,7 +227,8 @@ export function Factory({
   const chatOf = (host: string, i: FactoryItem, id = i.session) =>
     state.hosts.find((h) => h.name === host)?.sessions.find((s) => s.id === id)
 
-  // The forms (factory-needs.tsx): a lost admission, a proposed lesson, a pending decision, a waiting item.
+  // The forms (factory-needs.tsx): a lost admission, a proposed lesson, a pending decision, a waiting item. A busy
+  // one (its To PR under way) shows its progress line, never counted.
   let primary: (() => unknown) | undefined
   const prim = (f: () => unknown) => ((primary ??= f), f)
   const note = (k: string) => ({
@@ -240,7 +242,7 @@ export function Factory({
       client,
       notes,
       going,
-      needs: toks.filter((x) => needsHuman(x.i)).map(({ p, i, k }) => ({ p, i, k })),
+      needs: toks.filter((x) => needsHuman(x.i) || x.i.busy).map(({ p, i, k }) => ({ p, i, k })),
       ruling: projects.flatMap((p) => p.decisions.filter((d) => d.pending).map((d) => ({ p, d }))),
       lost: projects.filter((p) => p.admission?.lost),
       proposed: projects.flatMap((p) =>
@@ -509,6 +511,22 @@ export function Factory({
   const outs = [...new Set(projects.map((p) => p.host))].flatMap((host) =>
     (lists[host]?.providers ?? []).map((p) => ({ ...p, host })),
   )
+  // Needs you as the badge and serve's push count it (lane.ts needsYou): over the hosts shown, and over the project picked
+  // (its cut of its host's list and chats) for the YOU cell; the strip may group rows, the number is that one rule.
+  const sessionsOf = (h: string) => state.hosts.find((x) => x.name === h)?.sessions ?? []
+  const needs = shown.reduce((n, [h, r]) => n + needsYou(r, sessionsOf(h)), 0)
+  const cut = (h: string, r: Result<'factory.list'>, id: ProjectId) =>
+    needsYou(
+      {
+        items: r.items.filter((i) => i.project === id),
+        decisions: r.decisions.filter((d) => d.project === id),
+        lessons: r.lessons.filter((l) => l.project === id),
+        admission: r.admission[id] ? { [id]: r.admission[id] } : {},
+        ...(r.signoff?.[id] && { signoff: { [id]: r.signoff[id] } }),
+      },
+      sessionsOf(h).filter((s) => s.workspace.projectId === id),
+    )
+  const shownNeeds = proj ? projects.reduce((n, p) => n + cut(p.host, lists[p.host]!, p.id), 0) : needs
   const stopped = !!projects.length && projects.every((p) => p.halted),
     cells: Cell[] = board(
       toks.filter((x) => x.f.cond !== 'YOU' || mine.includes(x)).map((x) => x.f), // YOU as the strip counts it
@@ -517,7 +535,7 @@ export function Factory({
         wip: wipMax(projects.map((p) => lists[p.host]!)),
         stopped,
         providers: outs,
-        you: yous.length - mine.length,
+        you: Math.max(0, shownNeeds - mine.length), // YOU in all: needsYou's count
       },
     )
   const gateN = every.reduce((n, p) => n + p.items.filter((i) => GATE.includes(i.state)).length, 0)
@@ -526,9 +544,8 @@ export function Factory({
   const none = up.length > 0 && up.every((h) => lists[h]) && !every.length,
     unset = every.filter((p) => !p.config && p.items.some((i) => !OFF_LINE.includes(i.state)))
   useEffect(
-    () =>
-      void onCounts?.({ needs: yous.length, gate: gateN, ...(first && { first: { host: first.host, id: first.id } }) }),
-    [yous.length, gateN, firstK],
+    () => void onCounts?.({ needs, gate: gateN, ...(first && { first: { host: first.host, id: first.id } }) }),
+    [needs, gateN, firstK],
   )
   // ? the vocabulary; M the numbers; G the enqueue form; F, B the views; ⌘↵ the open card's primary act; never while
   // typing.

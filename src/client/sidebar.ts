@@ -118,7 +118,7 @@ export const archivedRows = (gs: Group[], chats: (g: Group) => boolean = () => f
 // "Needs you": every chat asking or failed, in that order (MARKS'), latest activity first within; only: just that host's.
 // An unread reply is not a need: its workspace's row goes bold instead.
 const NEEDS = MARKS.filter((m) => m === 'input' || m === 'error')
-export function needsYou(hosts: HostState[], only?: string | null, mark = chatMark, at = lastActive) {
+export function chatsNeedYou(hosts: HostState[], only?: string | null, mark = chatMark, at = lastActive) {
   const all = hosts
     .filter((h) => !only || h.name === only)
     .flatMap((h) => h.sessions.map((s) => ({ h, s, m: mark(h.name, s), t: at(h.name, s) })))
@@ -138,8 +138,8 @@ export function urgentChat(host: string, ss: Session[], mark = chatMark, at = la
   return [...ss].sort((a, b) => rank(a) - rank(b) || at(host, b) - at(host, a))[0]
 }
 
-// The host's asking or failed chats, asking first (needsYou's order): the switcher's counts; the first is the one to open.
-export const waitingOf = (h: HostState, mark = chatMark, at = lastActive) => needsYou([h], null, mark, at)
+// The host's asking or failed chats, asking first (chatsNeedYou's order): the switcher's counts; the first is the one to open.
+export const waitingOf = (h: HostState, mark = chatMark, at = lastActive) => chatsNeedYou([h], null, mark, at)
 
 // The current host: the open workspace's (however it was opened, a restore too), else the pref's while configured, else local, else
 // (local off) the first.

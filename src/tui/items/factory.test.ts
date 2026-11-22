@@ -39,6 +39,7 @@ function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
     tabTo: none,
     changesOf: none,
     connectedHosts: () => ['box'],
+    sessionsOf: () => [],
     findProject: () => undefined,
     showTicket: async () => {},
     viewsOf: () => [],
@@ -138,6 +139,33 @@ test('the Board: the phase columns, j/k down a column then the next', () => {
   )
   expect(s.order.map((c) => c.x.i.key)).toEqual(['DD-2', 'DD-3', 'DD-4', 'DD-5', 'DD-6', 'DD-1', 'DD-9', 'DD-8'])
   expect(s.text.join('\n')).toMatch(/FAIL reverted|FAIL PR closed/)
+})
+
+// The board's YOU counts what the badge and serve's push count (lane.ts needsYou): a lost admission, a lesson and a chat
+// awaiting an approval too, though no card shows them.
+test("the board's YOU: Needs you whole, the card-less ones too", () => {
+  const fac = {
+    box: list([factoryItem(p1, 'DD-1', 'waiting-human', 0)], {
+      admission: { p1: { lost: true } } as never,
+      lessons: [{ id: 1 }] as never,
+    }),
+  }
+  const o = factoryOf(
+    fac,
+    { ...acts([], []), sessionsOf: () => [{ id: asSessionId('c1'), status: 'needs-approval' }] },
+    0,
+  )
+  expect([o.yous.length, o.needs]).toEqual([1, 4])
+  expect(o.cells.find((c) => c.id === 'you')?.text).toBe('YOU 4')
+})
+
+// The screen draws the same: its header's YOU is Needs you, a chat awaiting an approval alone is one.
+test("the screen's header: YOU counts a chat awaiting an approval", () => {
+  const l = factoryLayout(
+    { fac: { box: list([]) }, cols: 160, lines: 48, now: 0 },
+    { ...acts([], []), sessionsOf: () => [{ id: asSessionId('c1'), status: 'needs-approval' }] },
+  )
+  expect(txt(paint(l.rows[0]!))).toContain('YOU 1')
 })
 
 // The card's acts, one per kind of what the human owes.

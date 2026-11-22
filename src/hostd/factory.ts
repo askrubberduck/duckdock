@@ -70,7 +70,6 @@ import {
   askOf,
   createFactoryStore,
   said,
-  toItem,
   viewStates,
   type DecisionRow,
   type By,
@@ -529,13 +528,11 @@ export function createFactory(
   life.after(0, cx.tick)
 
   // A builder chat: its working item's open question, and whether any item it builds waits for the human (a park, a
-  // dispute, an accept… in any state: needsHuman; an answered question no more).
+  // dispute, an accept… in any state: needsHuman over its view, busy too; an answered question no more).
   sessions.onItem((id) => {
     const r = cx.bySession(id),
       q = askingOf(r?.asking),
-      owes = store
-        .ofChat(id)
-        .some((x) => needsHuman({ ...toItem(x), asking: x.answer == null ? askingOf(x.asking) : null }))
+      owes = store.ofChat(id).some((x) => needsHuman(cx.lightView(x)))
     return {
       ...(q && {
         asking: {

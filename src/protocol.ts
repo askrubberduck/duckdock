@@ -1562,12 +1562,18 @@ export type CountedItem = Pick<
   | 'reviewer'
   | 'workspace'
   | 'views'
+  | 'busy'
+  | 'sha'
+  | 'signed'
+  | 'mergeWhy'
+  | 'releaseWhy'
 >
 export interface FactoryCounted {
   items: CountedItem[]
   decisions: FactoryDecision[]
   lessons: Pick<FactoryLesson, 'id'>[]
   admission: Record<string, Pick<FactoryAdmission, 'lost'>>
+  signoff?: Record<string, string> // factory.list's: by project, the release candidate waiting for the human's sign-off
 }
 // A list cut to FactoryCounted: hostd's factory.counts, the mock's.
 export const counted = (r: {
@@ -1575,6 +1581,7 @@ export const counted = (r: {
   decisions: FactoryDecision[]
   lessons: Pick<FactoryLesson, 'id'>[]
   admission: Record<string, FactoryAdmission>
+  signoff?: Record<string, string>
 }): FactoryCounted => ({
   items: r.items.map((i) => ({
     project: i.project,
@@ -1592,23 +1599,31 @@ export const counted = (r: {
     reviewer: i.reviewer,
     workspace: i.workspace,
     ...(i.views && { views: i.views }),
+    ...(i.busy && { busy: i.busy }),
+    ...(i.sha && { sha: i.sha }),
+    ...(i.signed && { signed: i.signed }),
+    ...(i.mergeWhy && { mergeWhy: i.mergeWhy }),
+    ...(i.releaseWhy && { releaseWhy: i.releaseWhy }),
   })),
   decisions: r.decisions,
   lessons: r.lessons.map((l) => ({ id: l.id })),
   admission: Object.fromEntries(Object.entries(r.admission).map(([k, a]) => [k, { lost: a.lost }])),
+  ...(r.signoff && { signoff: r.signoff }),
 })
 // Waits for the human (lane.ts needOf says what): its question to the human, a dispute, the builder's own ask, an
-// accept, a report, a park, a watch. hostd puts it on the builder chat (Session.owes); the Factory counts it.
+// accept, a report, a park, a watch; never while busy (its To PR under way: nothing to answer till it lands or fails;
+// the human's, 2026-11-23). hostd puts it on the builder chat (Session.owes); lane.ts needsYou counts it.
 export const needsHuman = (
-  i: Pick<FactoryItem, 'state' | 'asking' | 'dispute' | 'ask' | 'acceptor' | 'report' | 'watch'>,
+  i: Pick<FactoryItem, 'state' | 'asking' | 'dispute' | 'ask' | 'acceptor' | 'report' | 'watch' | 'busy'>,
 ) =>
-  (i.asking?.to === 'human' && !i.asking.product && !i.asking.answered)
-  || (!!i.dispute && !i.dispute.product)
-  || !!i.ask
-  || (i.state === 'delivered' && i.acceptor === 'human')
-  || i.report
-  || i.state === 'waiting-human'
-  || !!i.watch
+  !i.busy
+  && ((i.asking?.to === 'human' && !i.asking.product && !i.asking.answered)
+    || (!!i.dispute && !i.dispute.product)
+    || !!i.ask
+    || (i.state === 'delivered' && i.acceptor === 'human')
+    || !!i.report
+    || i.state === 'waiting-human'
+    || !!i.watch)
 // A project's outcomes over the last days (factory.metrics), by run (each enqueue of a key is one). closed: runs that
 // reached their end then; held: kept of kept + escaped, its Wilson 95% interval (null with none); fpy: of the runs
 // merged then, those kept with no defect sent back, no wait for the human and one review round; limited: of

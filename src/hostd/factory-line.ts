@@ -1281,8 +1281,9 @@ export function createLine(cx: Deps, mods: () => Ctx) {
             await mods().pr(r, verdict?.sha === r.sha ? verdict : undefined) // the reviewer's table goes on the PR when it judged this HEAD
             toPr.delete(k) // done: the answer is not busy
             return view(must(r.project, r.key))
-          })().finally(() => toPr.delete(k))
+          })().finally(() => (toPr.delete(k), r.session && sessions.touch(r.session)))
           toPr.set(k, v)
+          if (r.session) sessions.touch(r.session) // its chat owes nothing while busy (Session.owes), and again after
           return v
         }
         if (p.to === 'already') {

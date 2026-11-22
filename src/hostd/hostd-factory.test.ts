@@ -640,7 +640,12 @@ test('the user sends a waiting item to a PR over the line: only with commits ahe
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-23' })
   const it = await reach('ENG-23', 'waiting-human')
   const to = () => c.call<FactoryItem>('factory.resolve', { project: p.id, key: 'ENG-23', to: 'pr' })
+  // its chat is told at once: it owes nothing while the To PR runs, and owes again once it fails
+  const owes: unknown[] = []
+  c.on((m) => void (m.method === 'session' && m.params.id === it.session && owes.push(m.params.owes)))
   await expect(to()).rejects.toThrow('ENG-23 has no commits ahead of')
+  await until(() => owes.length >= 2 || null, 5000, 'the chat told twice')
+  expect(owes.slice(0, 2)).toEqual([undefined, true])
   const dir = (await c.call<Session[]>('session.list')).find((s) => s.id === it.session)!.workspace.dir
   await git(dir, ['add', '.'])
   await commit(dir, 'work')
@@ -649,9 +654,12 @@ test('the user sends a waiting item to a PR over the line: only with commits ahe
   expect(ghCalls()).toEqual([])
   await git(dir, ['add', '.'])
   await commit(dir, 'more')
-  // a repeat click while the push runs is the same call: one log note, one gh pr create; others see it busy
-  const [done, again, mid] = await Promise.all([to(), to(), list()])
+  // a repeat click while the push runs is the same call: one log note, one gh pr create; others see it busy, and its
+  // builder chat owes the human nothing meanwhile (O2: a busy item needs nothing; hostd's owes as the mock's)
+  expect((await c.call<Session[]>('session.list')).find((s) => s.id === it.session)!.owes).toBe(true)
+  const [done, again, mid, chats] = await Promise.all([to(), to(), list(), c.call<Session[]>('session.list')])
   expect(mid.items.find((x) => x.key === 'ENG-23')!.busy).toBe('pr')
+  expect(chats.find((s) => s.id === it.session)!.owes).toBeUndefined()
   expect(again).toEqual(done)
   expect([done.state, done.reason, done.busy]).toEqual(['pr', 'https://github.com/o/r/pull/7', undefined])
   expect(ghCalls()).toEqual(['pr create --draft --fill --head duckdock/eng-23'])

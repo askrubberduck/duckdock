@@ -19,6 +19,7 @@ import {
   lineProjects,
   linkOf,
   needOf,
+  needsYou,
   pathText,
   queueIn,
   rankBefore,
@@ -46,6 +47,7 @@ import {
   type FactoryItem,
   type Params,
   type Project,
+  type Session,
   type ProjectId,
   type Result,
   type ViewState,
@@ -75,7 +77,12 @@ export type Tok = {
   f: Fmt
   k: string
 }
-type Hosts = { connectedHosts: () => string[]; findProject: (host: string, id: ProjectId) => Project | undefined }
+// sessionsOf: a host's chats, for the chats awaiting an approval that Needs you counts (lane.ts needsYou).
+type Hosts = {
+  connectedHosts: () => string[]
+  findProject: (host: string, id: ProjectId) => Project | undefined
+  sessionsOf: (host: string) => readonly Pick<Session, 'id' | 'status'>[]
+}
 
 const ctxOf = (r: Result<'factory.list'>, id: ProjectId, now: number): FmtCtx => ({
   items: r.items.filter((i) => i.project === id),
@@ -90,7 +97,7 @@ const ctxOf = (r: Result<'factory.list'>, id: ProjectId, now: number): FmtCtx =>
 })
 // Every connected host's tickets on the line (a dropped one off it, but one back to its author) with their words; the
 // YOU ones, a failure's first, then the oldest; the board's cells; the line stopped (all its projects halted).
-export function factoryOf(fac: Lists, { connectedHosts, findProject }: Hosts, now: number) {
+export function factoryOf(fac: Lists, { connectedHosts, findProject, sessionsOf }: Hosts, now: number) {
   const shown = Object.entries(fac).filter(([h]) => connectedHosts().includes(h))
   const projects = shown.flatMap(([host, r]) =>
     lineProjects(r).map((id) => ({ host, r, id, name: findProject(host, id)?.name ?? id })),
@@ -106,6 +113,9 @@ export function factoryOf(fac: Lists, { connectedHosts, findProject }: Hosts, no
     toks.filter((x) => x.f.cond === 'YOU'),
     (x) => x.r.signoff?.[x.id],
   ).sort((a, b) => +failing(b.i) - +failing(a.i) || a.i.updatedAt - b.i.updatedAt)
+  // Needs you as the badge and serve's push count it; the YOU cell's rest (no item on the board): admissions, lessons,
+  // decisions, chats.
+  const needs = shown.reduce((n, [h, r]) => n + needsYou(r, sessionsOf(h)), 0)
   const stopped = !!projects.length && projects.every((p) => p.r.halted[p.id])
   const cells = board(
     toks.filter((x) => x.f.cond !== 'YOU' || yous.includes(x)).map((x) => x.f), // YOU as the strip counts it
@@ -114,9 +124,10 @@ export function factoryOf(fac: Lists, { connectedHosts, findProject }: Hosts, no
       wip: wipMax(shown.map(([, r]) => r)),
       stopped,
       providers: shown.flatMap(([, r]) => r.providers),
+      you: Math.max(0, needs - yous.length),
     },
   )
-  return { projects, toks, yous, cells, stopped }
+  return { projects, toks, yous, cells, stopped, needs }
 }
 
 // The question a YOU entry asks, in a line (the app's strip's).

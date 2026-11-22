@@ -668,6 +668,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                             changesOf: (h, w) => (nav.pickWs(wsId(h, w)), nav.focusOn('changes')),
                                             connectedHosts,
                                             findProject,
+                                            sessionsOf,
                                             showTicket: tk.showTicket,
                                             viewsOf: views.viewsOf,
                                             openView: views.openView,
@@ -827,7 +828,8 @@ export function App({ deps }: { deps: AppDeps }) {
   const popk = popKeys({
     menuItems,
     call,
-    toggleLine: () => factory.toggleLine(factoryOf(factory.fac, { connectedHosts, findProject }, Date.now()).stopped),
+    toggleLine: () =>
+      factory.toggleLine(factoryOf(factory.fac, { connectedHosts, findProject, sessionsOf }, Date.now()).stopped),
     resumeProviders: factory.resumeProviders,
     lines,
     cur: nav.cur,
@@ -1086,7 +1088,7 @@ export function App({ deps }: { deps: AppDeps }) {
       const sel = selAt(p, menuItems(p)),
         l = factoryLayout(
           { fac: factory.fac, fv: p.fv, cols, lines, now: Date.now(), sel: menuItems(p)[sel]?.id },
-          { connectedHosts, findProject },
+          { connectedHosts, findProject, sessionsOf },
         )
       return { rows: l.rows.map((x) => paint(x, l.order[sel]?.id)), stopped: l.stopped }
     },

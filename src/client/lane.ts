@@ -34,6 +34,7 @@ import {
   queueOf,
   RUNNING,
   STARTED,
+  type CountedItem,
   type FactoryCounted,
   type Session,
   type Result,
@@ -109,22 +110,54 @@ export const titleOf = (i: FactoryItem) => {
 
 // Waits at the gate for the human's go: proposed, ready (not its author's to fix), and no product or watch deciding it.
 // Decide's answers alone, sure or not, leave the go to the human; a product decision pending the human counts as
-// itself (factoryCounts' pending decisions).
+// itself (owesYou's "confirm").
 export const awaitsGo = (
   i: Pick<FactoryItem, 'state' | 'notReady' | 'project' | 'key' | 'run'>,
   ds: readonly FactoryDecision[],
 ) => i.state === 'proposed' && !i.notReady && !decidingOf(stagesOf(ds, i))
-// What needs you on a host, one rule for the app's badge and serve's push (the human's, 2026-11-22): lost admissions,
-// proposed lessons, pending decisions, items waiting for the human or for the go (awaitsGo), and its chats waiting for
-// an approval. A waiting item's own chats are that item's one entry.
+// Its PR waits for the human's merge sign: the rule's M5 or M6 on its sha, not signed yet.
+export const signsMerge = (i: Pick<FactoryItem, 'state' | 'mergeWhy' | 'sha' | 'signed'>) => {
+  const m = factOf(i.mergeWhy)
+  return i.state === 'pr' && (m === 'M5' || m === 'M6') && !!i.sha && i.signed !== i.sha
+}
+// What the human owes an item (fmt.ts youOf says it): its need (needsHuman), its product decision pending the human,
+// the gate's go (awaitsGo), its merge sign, or its project's release sign-off (R5; signoff: the project's candidate).
+// Never while busy.
+export const owesYou = (
+  i: Pick<
+    FactoryItem,
+    keyof Parameters<typeof needsHuman>[0] | 'notReady' | 'project' | 'key' | 'run' | 'mergeWhy' | 'sha' | 'signed'
+  >
+    & Pick<FactoryItem, 'releaseWhy'>,
+  ds: readonly FactoryDecision[],
+  signoff?: string,
+) =>
+  !i.busy
+  && (needsHuman(i)
+    || decidingOf(stagesOf(ds, i)) === 'you'
+    || awaitsGo(i, ds)
+    || signsMerge(i)
+    || (factOf(i.releaseWhy) === 'R5' && !!signoff))
+// What needs you on a host, one count for the app's badge, serve's push, the open Factory and the TUI's board (the
+// human's, 2026-11-22 and 2026-11-23): lost admissions, proposed lessons, pending decisions of no item, items the
+// human owes (owesYou), a release's sign-off once a project, and its chats waiting for an approval. A waiting item's
+// own chats are that item's one entry.
 export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id' | 'status'>[] = []) {
   const ds = r.decisions ?? []
-  const theirs = new Set(r.items.filter(needsHuman).flatMap((i) => [i.session, i.reviewer].filter(Boolean)))
+  const owed = r.items.filter((i) => owesYou(i, ds, r.signoff?.[i.project])),
+    signing = owed.filter((i) => !owesYou(i, ds)) // the release's sign-off alone: one a project
+  // the decisions and chats an owed item's one entry stands for: its run's product decisions pending you ("confirm"),
+  // and its chats, unless its entry is the release's sign-off alone (a chat's approval is its own act then)
+  const of = (d: FactoryDecision, i: CountedItem) => d.project === i.project && d.key === i.key && d.run === i.run
+  const inItem = (d: FactoryDecision) => !d.question && owed.some((i) => of(d, i)),
+    theirs = new Set(owed.filter((i) => !signing.includes(i)).flatMap((i) => [i.session, i.reviewer].filter(Boolean)))
   return (
     Object.values(r.admission ?? {}).filter((a) => a.lost).length
     + (r.lessons ?? []).length
-    + ds.filter((d) => d.pending).length
-    + r.items.filter((i) => needsHuman(i) || awaitsGo(i, ds)).length
+    + ds.filter((d) => d.pending && !inItem(d)).length
+    + owed.length
+    - signing.length
+    + new Set(signing.map((i) => i.project)).size
     + sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)).length
   )
 }
@@ -418,9 +451,11 @@ export type Need =
   | { k: 'seen' } // a role's role+report accept
   | { k: 'ask' } // the builder's own question in its chat (session.answer)
   | { k: 'watch'; note: string }
-  | { k: 'busy' } // the user's To PR under way: nothing to answer till it lands or fails
+  | { k: 'busy' } // the user's To PR under way: nothing to answer till it lands or fails; shown, never counted
+// What it needs of the human, as needsHuman says it does (busy aside: shown, no need).
 export function needOf(i: FactoryItem): Need | null {
   if (i.busy) return { k: 'busy' }
+  if (!needsHuman(i)) return null
   if (i.asking?.to === 'human' && !i.asking.product && !i.asking.answered)
     return {
       k: 'answer',

@@ -10,7 +10,7 @@ import {
   membersOn,
   type Group,
   type liveKey,
-  type needsYou,
+  type chatsNeedYou,
   type Place,
   placeOf,
   urgentChat,
@@ -313,7 +313,7 @@ export function Sidebar({
   curHost: string
   otherN: number
   here?: { h: HostState; p: Project }
-  needs: ReturnType<typeof needsYou>
+  needs: ReturnType<typeof chatsNeedYou>
   others: Others
   connecting: boolean
   pinned: Placed[]
