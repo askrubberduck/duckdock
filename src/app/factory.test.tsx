@@ -712,3 +712,35 @@ test("DD-165: a proposal decide was unsure of is the human's go, counted for the
   expect(counts.at(-1)).toMatchObject({ needs: 1, gate: 2 })
   m.done()
 })
+
+// The YOU cell and the count the page sends are needsYou's (lane.ts), as the badge's and the TUI's: a lost admission
+// and a chat awaiting an approval count beside the waiting item, whatever rows the strip shows.
+test("the page's YOU cell and its count: needsYou's number", async () => {
+  const mock = createMockClient()
+  const p1 = asProjectId('p1')
+  state.hosts = mock
+    .hosts()
+    .map((h) =>
+      h.name === 'local'
+        ? { ...h, sessions: [{ id: 'c1', status: 'needs-approval', workspace: { projectId: p1 } }] as never }
+        : h,
+    )
+  const call = (async (h: string, m: string, a: unknown) => {
+    const r = await mock.call(h as never, m as never, a as never)
+    if (m !== 'factory.list' || h !== 'local') return r
+    const l = r as Result<'factory.list'>
+    return {
+      ...l,
+      items: [factoryItem(p1, 'DD-1', 'waiting-human', 0)],
+      admission: { [p1]: { lost: true } } as never,
+      lessons: [],
+      decisions: [],
+    }
+  }) as never
+  const counts: FactoryCounts[] = []
+  const m = await mount({ tickets: mockTickets(), call } as never, { onCounts: (n) => counts.push(n) })
+  await m.you()
+  expect(counts.at(-1)).toMatchObject({ needs: 3 })
+  expect(cells(m.v.el)[2]).toMatch(/^YOU 3\b/)
+  m.done()
+})
