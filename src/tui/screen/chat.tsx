@@ -394,6 +394,7 @@ export function composerView(m: ComposerViewModel) {
         now: Date.now(),
         bg: cur.session.bg ?? 0,
         plan,
+        newSettings: !!cur.session.newSettings,
         todos: openTodos(cur.session),
       },
       mainW - 6,

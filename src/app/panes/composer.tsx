@@ -212,13 +212,16 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         AGENT_TRAITS[cur.session.agent].plan ? { on: !!cur.session.plan, set: chatPlan, lock: isRemote } : undefined
       }
       strip={
-        <RunningStrip
-          client={client}
-          host={cur.host.name}
-          connected={cur.host.connected}
-          session={cur.session}
-          events={events}
-        />
+        <>
+          {cur.session.newSettings && <div className="banner warn">{t('chat.newSettings')}</div>}
+          <RunningStrip
+            client={client}
+            host={cur.host.name}
+            connected={cur.host.connected}
+            session={cur.session}
+            events={events}
+          />
+        </>
       }
       onKey={(e) => {
         if (e.key === 'Escape' && (pending || held)) return (e.currentTarget.blur(), true) // y / n / a answer from outside the text

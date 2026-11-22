@@ -1089,6 +1089,7 @@ export const ru: Record<keyof typeof en, string> = {
   'chat.whatToDoPhone': 'Что сделать в {name}?',
   'chat.permDefault': '{mode} (по умолчанию)',
   'chat.plan': 'план',
+  'chat.newSettings': 'перезапустится с новыми настройками',
   'chat.planMode': 'План',
   'chat.planOff': 'Выйти из режима плана',
   'composer.add': 'Добавить',

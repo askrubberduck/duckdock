@@ -2,7 +2,7 @@
 // hostd serves it with the trackers a client synced here, else relays it as tracker.ask to its hub's connection (the
 // hub of this host's epoch, hub.join), else the last client that offered (it holds the tokens). Tokens of trackers
 // never pass through here in relay mode, and never leave in sync mode.
-import { randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 
 import { ttlCache } from '../cache.ts'
 import { trackerArgs } from '../params-schema.ts'
@@ -77,6 +77,14 @@ export function createTrackers<S>(o: {
     const c = o.settings.trackers()
     return c.linear || c.jira ? c : null
   }
+  // One tickets client while the synced trackers and their tokens hold (its listings and views cached by origin), a new
+  // one once they move: keyed by their hash, as it holds the tokens.
+  let client: { key: string; t: ReturnType<typeof createTickets> } | undefined
+  const ticketsFor = (c: NonNullable<ReturnType<typeof synced>>) => {
+    const key = createHash('sha256').update(JSON.stringify(c)).digest('hex')
+    if (client?.key !== key) client = { key, t: createTickets(() => c, o.fetch) }
+    return client.t
+  }
   // rid: an agent's create's or comment's once key: its relayed ask carries it, and a late answer is kept under it.
   const run = (
     op: (typeof TRACKER_OPS)[number],
@@ -85,12 +93,7 @@ export function createTrackers<S>(o: {
     rid?: string,
   ): Promise<unknown> => {
     const c = synced()
-    if (c)
-      return runOp(
-        createTickets(() => c, o.fetch),
-        op,
-        args,
-      ) // its errors are redacted by tickets.ts and hostd's fail
+    if (c) return runOp(ticketsFor(c), op, args) // its errors are redacted by tickets.ts and hostd's fail
     return relay(op, args, trusted, new Set(), rid)
   }
   const late = ttlCache<{ s: S; rid: string }>(trackerLimits.lateMs, Infinity, () => performance.now(), true) // by ask id: a write's that ended unknown

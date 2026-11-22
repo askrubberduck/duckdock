@@ -1082,6 +1082,7 @@ export const en = {
   'chat.whatToDoPhone': 'What should happen in {name}?',
   'chat.permDefault': '{mode} (default)',
   'chat.plan': 'plan',
+  'chat.newSettings': 'restarts with new settings',
   'chat.planMode': 'Plan',
   'chat.planOff': 'Leave plan mode',
   'composer.add': 'Add',
