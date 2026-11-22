@@ -3050,6 +3050,7 @@ export const en = {
   'vault.state.conflict': 'its own',
   'vault.state.kept': 'its own, kept',
   'vault.state.edited': 'changed: left',
+  'vault.state.refused': 'refused here (a link on its way)',
   'vault.state.ok': '✓',
   'vault.fromVault': 'from the vault',
   'settings.page.kits': 'Kits',

@@ -760,10 +760,13 @@ export const PARAMS = {
     path: vaultPath,
     mode: z.union([z.literal(0o600), z.literal(0o644)], { error: '0600 or 0644' }),
     data: rule<string>('base64', isStr),
-    replace: bool.optional(),
+    over: z.union([hex64, z.literal('')]).optional(), // the sha256 seen there ('' none); none: the vault's own only
   }),
   'vault.drop': P({ path: vaultPath, sha256: hex64 }),
-  'vault.state': P({ secrets: z.array(str).max(1000), files: z.array(vaultPath).max(1000) }),
+  'vault.state': P({
+    secrets: z.array(rule<string>('a secret name', (v) => isStr(v) && /^[A-Z_][A-Z0-9_]*$/.test(v))).max(1000),
+    files: z.array(vaultPath).max(1000),
+  }),
   'vault.keep': P({ kind: oneOf(['secret', 'file']), name: str, seen: z.union([hex64, z.literal('')]) }),
   'kit.log': P({ name: kitName }),
   'kit.resolve': P({

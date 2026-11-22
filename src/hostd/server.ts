@@ -589,6 +589,7 @@ export async function startServer(
   settings.vault.values = vault.values
   const library = createKitLibrary({
     vault: vault.dir,
+    vaultFiles: () => vault.snapshot(),
     dir: () => db.settings('host').kits?.dir ?? join(home, 'kits'),
     take: takeBlob,
     hold: blobs.hold,
@@ -636,7 +637,7 @@ export async function startServer(
     claude: agentHomes('claude').map((d) => join(d, 'projects')),
     codex: agentHomes('codex').map((d) => join(d, 'sessions')),
   })
-  const archive = createArchive({ home, db: db.raw, roots, hidden: (abs) => vault.hidden(abs) })
+  const archive = createArchive({ home, db: db.raw, roots, hidden: () => vault.hidden() })
   const restore = createRestore({ home, roots })
   const scanner = createScanner({
     db: db.raw,
@@ -1468,6 +1469,8 @@ export async function startServer(
     'kit.drop': fromHub,
     'vault.put': fromHub,
     'vault.drop': fromHub,
+    'secret.set': (p: Params<'secret.set'>, s: Sock) => void (p.from === 'vault' && fromHub(p, s)),
+    'secret.delete': (p: Params<'secret.delete'>, s: Sock) => void (p.from === 'vault' && fromHub(p, s)),
   }
 
   function handle(s: Sock, line: string) {

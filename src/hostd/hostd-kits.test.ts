@@ -379,3 +379,13 @@ test("the vault sets no tracker's secret and no host's own unasked; its files an
     'not in the archive set',
   )
 })
+
+test("a broken vault.json fails the vault, never reads as empty; a second name for duckdock's home stays out of the archive", async () => {
+  const { c, user } = await rig()
+  await c.call('vault.set', { kind: 'secret', name: 'TOK', value: 't', hosts: 'all' })
+  writeFileSync(join(user, '.duckdock/vault/vault.json'), '{"entries": [{"id": "../../x"}]}')
+  await expect(c.call('vault.list')).rejects.toThrow()
+  symlinkSync(join(user, '.duckdock'), join(user, 'dd'))
+  const { files } = await c.call<{ files: { path: string }[] }>('archive.list', { paths: ['~/dd'] })
+  expect(files.some((f) => f.path.includes('secrets.json') || f.path.includes('vault'))).toBe(false)
+})

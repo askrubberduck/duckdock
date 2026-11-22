@@ -2791,7 +2791,8 @@ export interface Methods {
   // rerun: its tools checked and the missing ones installed again; script: its install.sh run again too. log: the
   // tools' and install.sh's last output here, redacted, its last KIT_LOG bytes.
   'kit.rerun': [ParamsOf['kit.rerun'], HostKit]
-  // The vault on the kits' source (hostd/vault.ts): secrets and files, each for the hosts it names, never exported.
+  // The vault on the kits' source (hostd/vault.ts): secrets and files, each for the hosts it names, never archived
+  // (a hub's move carries it, with the library).
   // list: no value in it; set: a new entry, or one's value, data or hosts; get: one's value or data (base64), for its
   // route only (kit-sync).
   'vault.list': [ParamsOf['vault.list'], { entries: VaultEntry[] }]
@@ -2799,7 +2800,7 @@ export interface Methods {
   'vault.delete': [ParamsOf['vault.delete'], {}]
   'vault.get': [ParamsOf['vault.get'], { value: string }]
   // A host's side. put: a file under $HOME (not in duckdock's own home), 0600 or 0644, at most VAULT_FILE bytes; one
-  // there that is not the vault's is refused unless replace. drop: the vault's file, if it is still the sha256 it put.
+  // there that is not the vault's is refused unless over is its sha256 (the human's Replace). drop: the vault's file, if it is still the sha256 it put.
   // state: what the host has of these secrets and files (sha256s; kept: the human chose the host's own), and every one
   // the vault put here (owned). keep: the host's own secret or file stays, while it is the sha256 seen.
   'vault.put': [ParamsOf['vault.put'], {}]
@@ -2822,10 +2823,11 @@ export type VaultEntry = {
   hosts: KitHosts | null
   at: number
 }
-// sha256 '' none there; 'other' something not a file. ours: the sha256 the vault put (a file) or holds (a secret).
+// sha256 '' none there; 'other' something not a file, or a path refused (a link on its way); a secret of the host's own
+// 'own' (no hash of it leaves the host). ours: the sha256 the vault put; mode: the file's now.
 export type VaultHostState = {
   secrets: Record<string, { sha256: string; from?: 'vault'; kept?: true }>
-  files: Record<string, { sha256: string; ours?: string; kept?: true }>
+  files: Record<string, { sha256: string; ours?: string; mode?: number; kept?: true }>
   owned: { secrets: string[]; files: string[] }
 }
 // What a kit version may run, as the approval shows it: its tools, its install.sh text, its MCP servers.

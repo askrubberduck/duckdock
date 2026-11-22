@@ -34,9 +34,11 @@ export function createArchive(o: {
   home: string // hostd's (~/.duckdock)
   db: Database
   roots: () => { claude: string[]; codex: string[] } // the transcripts' dirs (server.ts agentHomes)
-  hidden?: (abs: string) => boolean // never in the set: the secrets, the vault and its files (vault.ts)
+  // never in the set: the secrets, the vault and its files (vault.ts), by device and inode, built once per walk
+  hidden?: () => (st: { dev: number | bigint; ino: number | bigint }) => boolean
 }) {
-  const hidden = o.hidden ?? (() => false)
+  let hidden: (st: { dev: number | bigint; ino: number | bigint }) => boolean = () => false
+  const hiddenNow = () => (hidden = o.hidden?.() ?? (() => false))
   const tmp = join(o.home, 'tmp', 'archive')
   const user = () => process.env.HOME || homedir()
   // What the last list named: its path on the wire to the file a read opens (a snapshot's in tmp).
@@ -52,7 +54,7 @@ export function createArchive(o: {
     } catch {
       return // gone, or never there
     }
-    if (hidden(p)) return
+    if (hidden(st)) return // a folder: all in it too
     if (st.isFile()) {
       const path = rel(p)
       out.set(path, { path, size: st.size, mtime: Math.floor(st.mtimeMs), kind: kindOf(p), src: p })
@@ -88,6 +90,7 @@ export function createArchive(o: {
   return {
     list(p: Params<'archive.list'>): Result<'archive.list'> {
       mkdirSync(tmp, { recursive: true, mode: 0o700 })
+      hiddenNow()
       const out = new Map<string, ArchiveFile & { src: string }>()
       snapshot(rel(join(o.home, 'state.db')), o.db.serialize(), out)
       const oc = vendorData.opencode()
@@ -113,7 +116,7 @@ export function createArchive(o: {
     read(p: Params<'archive.read'>): Result<'archive.read'> {
       const src = named.get(p.path)
       // hidden checked on the data as it is now: a file the vault put since the list is not served
-      if (!src || hidden(src)) throw new Error(`${p.path} is not in the archive set`)
+      if (!src || hiddenNow()(statSync(src))) throw new Error(`${p.path} is not in the archive set`)
       const fd = openSync(src, 'r')
       try {
         const buf = Buffer.alloc(p.length)

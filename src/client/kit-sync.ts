@@ -68,12 +68,13 @@ export function kitSync(o: {
         e.kind === 'secret'
           ? st.secrets[e.name]?.from === 'vault'
           : !!st.files[e.name]?.ours && x.sha256 === st.files[e.name]?.ours
-      if (ours && x.sha256 === e.sha256) continue // as the vault has it
+      const modeOk = e.kind === 'secret' || st.files[e.name]?.mode === (e.mode ?? 0o600)
+      if (ours && x.sha256 === e.sha256 && modeOk) continue // as the vault has it
       if (x.sha256 && !ours) continue // the host's own: the human's call (take or keep)
       await (async () => {
         const { value } = await o.call(src, 'vault.get', { id: e.id })
         if (e.kind === 'secret') await o.call(host, 'secret.set', { name: e.name, value, from: 'vault' })
-        else await o.call(host, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value, replace: ours })
+        else await o.call(host, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value })
         o.log(`vault ${e.name} on ${host}`)
       })().catch(refused(`vault ${e.name} on ${host}`, host))
     }

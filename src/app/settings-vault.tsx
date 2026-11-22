@@ -78,7 +78,13 @@ export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' 
       const { value } = await client.call(src, 'vault.get', { id: e.id })
       if (e.kind === 'secret')
         await client.call(host, 'secret.set', { name: e.name, value, from: 'vault', replace: true })
-      else await client.call(host, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value, replace: true })
+      else
+        await client.call(host, 'vault.put', {
+          path: e.name,
+          mode: e.mode ?? 0o600,
+          data: value,
+          over: st[host]?.files[e.name]?.sha256 ?? '',
+        })
       await load()
     })
   const keep = (e: VaultEntry, host: string) =>

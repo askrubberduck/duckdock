@@ -3063,6 +3063,7 @@ export const ru: Record<keyof typeof en, string> = {
   'vault.state.conflict': 'свой',
   'vault.state.kept': 'свой, оставлен',
   'vault.state.edited': 'изменён — оставлен',
+  'vault.state.refused': 'путь закрыт (на пути ссылка)',
   'vault.state.ok': '✓',
   'vault.fromVault': 'из хранилища',
   'settings.page.kits': 'Киты',

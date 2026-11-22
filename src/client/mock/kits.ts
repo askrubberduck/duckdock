@@ -9,6 +9,7 @@ import {
   type KitHosts,
   type LibraryKit,
   TRACKER_SECRETS,
+  VAULT_FILE,
   type VaultEntry,
 } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
@@ -50,7 +51,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   const snaps = new Map<string, Lib>() // library.export's, by their token
   const vaults = new Map<string, Map<string, { e: VaultEntry; value: string }>>() // a source's entries
   const vaultOf = (host: string) => vaults.get(host) ?? (vaults.set(host, new Map()), vaults.get(host)!)
-  const files = new Map<string, Map<string, { disk: string; ours?: string }>>() // a host's vault files
+  const files = new Map<string, Map<string, { disk: string; ours?: string; mode?: number }>>() // a host's vault files
   const filesOf = (host: string) => files.get(host) ?? (files.set(host, new Map()), files.get(host)!)
   const keeps = new Map<string, string>() // host\0kind:name -> the sha256 the human kept
   const hash = (b: string | Uint8Array) => new Bun.CryptoHasher('sha256').update(b).digest('hex')
@@ -221,6 +222,15 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       notPending(host)
       if (p.kind === 'secret' && (Object.values(TRACKER_SECRETS) as string[]).includes(p.name))
         throw new Error(`${p.name} is a tracker's: set it on the Account page`)
+      if (p.kind === 'secret' && !/^[A-Z_][A-Z0-9_]*$/.test(p.name))
+        throw new Error('secret name must match ^[A-Z_][A-Z0-9_]*$')
+      if (
+        p.kind === 'file'
+        && (!/^~\/[^/]/.test(p.name) || p.name.split('/').some((x) => x === '..' || x === '.' || !x))
+      )
+        throw new Error(`${p.name}: a vault file is a path under ~/`)
+      if (p.kind === 'file' && p.value !== undefined && Buffer.from(p.value, 'base64').length > VAULT_FILE)
+        throw new Error(`${p.name}: a vault file is at most 1 MB`)
       const v = vaultOf(host)
       const was = [...v.values()].find((x) => x.e.kind === p.kind && x.e.name === p.name)
       if (!was && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
@@ -232,7 +242,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         ...(p.kind === 'file' && { mode: p.mode ?? was?.e.mode ?? 0o600 }),
         sha256: hash(p.kind === 'secret' ? value : Buffer.from(value, 'base64')),
         hosts: p.hosts === undefined ? (was?.e.hosts ?? null) : p.hosts,
-        at: Date.now(),
+        at: p.value === undefined && was ? was.e.at : Date.now(),
       }
       v.set(e.id, { e, value })
       changed(host, true)
@@ -253,10 +263,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       fromHub(host)
       const f = filesOf(host),
         was = f.get(p.path)
-      if (was && was.disk !== was.ours && !p.replace)
-        throw new Error(`${p.path} is this host's own; refused unless replaced`)
+      if (was && was.disk !== (p.over ?? was.ours))
+        throw new Error(`${p.path} is this host's own, or changed since it was shown`)
       const sha = hash(Buffer.from(p.data, 'base64'))
-      f.set(p.path, { disk: sha, ours: sha })
+      f.set(p.path, { disk: sha, ours: sha, mode: p.mode })
       return {}
     },
     'vault.drop': (host, p) => {
@@ -310,7 +320,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'vault.keep': (host, p) => {
       const now =
         p.kind === 'secret' ? (mods().secretsOf(host).get(p.name)?.sha ?? '') : (filesOf(host).get(p.name)?.disk ?? '')
-      if (now !== p.seen) throw new Error(`${p.name} changed since it was shown; look again`)
+      if (p.kind === 'file' && now !== p.seen) throw new Error(`${p.name} changed since it was shown; look again`)
       keeps.set(`${host}\0${p.kind}:${p.name}`, now)
       return {}
     },

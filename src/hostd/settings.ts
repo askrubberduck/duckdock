@@ -482,14 +482,23 @@ export function secretStore(home: string) {
     list: (): Result<'secret.list'> =>
       Object.entries(read()).map(([name, s]) => ({ name, updatedAt: s.updatedAt, ...(s.from && { from: s.from }) })),
     // Each name's sha256 of its value (vault.state), and its from; never a value.
+    // the vault's own: its sha256; the host's own: 'own', never a hash of it
     hashes: (names: string[]) => {
       const d = read()
       return Object.fromEntries(
-        names.map((n) => [
-          n,
-          d[n] ? { sha256: sha256Hex(d[n].value), ...(d[n].from && { from: d[n].from }) } : { sha256: '' },
-        ]),
+        names.map((n) => {
+          const x = Object.hasOwn(d, n) ? d[n] : undefined
+          return [
+            n,
+            !x ? { sha256: '' } : x.from === 'vault' ? { sha256: sha256Hex(x.value), from: x.from } : { sha256: 'own' },
+          ]
+        }),
       )
+    },
+    // A secret's sha256 for a keep, kept on the host: never sent.
+    ownSha: (n: string) => {
+      const d = read()
+      return Object.hasOwn(d, n) ? sha256Hex(d[n]!.value) : ''
     },
     fromVault: () => Object.entries(read()).flatMap(([n, s]) => (s.from === 'vault' ? [n] : [])),
     // Every stored value by name, for redaction: an agent can read secrets.json (or any other chat's env) as well

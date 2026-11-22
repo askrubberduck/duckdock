@@ -69,7 +69,13 @@ export function useVault({
     take: async (e: VaultEntry, host: string) => {
       const { value } = await call(src(), 'vault.get', { id: e.id })
       if (e.kind === 'secret') await call(host, 'secret.set', { name: e.name, value, from: 'vault', replace: true })
-      else await call(host, 'vault.put', { path: e.name, mode: e.mode ?? 0o600, data: value, replace: true })
+      else
+        await call(host, 'vault.put', {
+          path: e.name,
+          mode: e.mode ?? 0o600,
+          data: value,
+          over: st[host]?.files[e.name]?.sha256 ?? '',
+        })
       await load()
     },
     keep: (e: VaultEntry, host: string) => {

@@ -16,11 +16,13 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   writeSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 
+import { vaultJson } from '../kit-schema.ts'
 import {
   type Params,
   type Result,
@@ -29,6 +31,7 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
+import { parse } from '../settings-schema.ts'
 import { table } from './schema.ts'
 import { SECRET_NAME, secretStore } from './settings.ts'
 
@@ -47,25 +50,40 @@ export function createVault(o: {
   const ensure = () => (mkdirSync(join(dir, 'files'), { recursive: true, mode: 0o700 }), dir)
   const values = secretStore(ensure())
   const index = join(dir, 'vault.json')
+  // None yet: no entry. A broken one fails every call: read as none, kit-sync would take every entry off every host.
   const read = (): Entry[] => {
+    let text: string
     try {
-      return (JSON.parse(readFileSync(index, 'utf8')) as { entries: Entry[] }).entries
-    } catch {
-      return [] // none yet
+      text = readFileSync(index, 'utf8')
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw e
     }
+    let j: unknown
+    try {
+      j = JSON.parse(text)
+    } catch {
+      throw new Error(`${index} is not valid JSON; fix or remove it`)
+    }
+    return parse(vaultJson, j, index).entries
   }
   const atomic = (path: string, b: Uint8Array, mode = 0o600) => {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     const tmp = `${path}.${randomBytes(4).toString('hex')}.tmp`
-    const fd = openSync(tmp, 'wx', mode)
     try {
-      writeSync(fd, b)
-      fsyncSync(fd)
-    } finally {
-      closeSync(fd)
+      const fd = openSync(tmp, 'wx', mode)
+      try {
+        writeSync(fd, b)
+        fsyncSync(fd)
+      } finally {
+        closeSync(fd)
+      }
+      chmodSync(tmp, mode)
+      renameSync(tmp, path)
+    } catch (e) {
+      rmSync(tmp, { force: true }) // no part left beside it
+      throw e
     }
-    chmodSync(tmp, mode)
-    renameSync(tmp, path)
   }
   const write = (es: Entry[]) => atomic(index, Buffer.from(JSON.stringify({ entries: es }, null, 2) + '\n'))
   const fileOf = (id: string) => join(dir, 'files', id)
@@ -89,14 +107,27 @@ export function createVault(o: {
   }
 
   const user = () => process.env.HOME || homedir()
-  // A ~/ path on this host, its parents checked: no link and nothing but dirs between $HOME and it, not in hostd's home.
-  function place(p: string) {
+  const idOf = (st: { dev: number | bigint; ino: number | bigint }) => `${st.dev}:${st.ino}`
+  const homeId = () => {
+    try {
+      return idOf(statSync(o.home))
+    } catch {
+      return null
+    }
+  }
+  // A ~/ path's form: under ~/, no . or .. segment.
+  function form(p: string) {
     if (!VAULT_PATH.test(p) || p.split('/').some((x) => x === '..' || x === '.' || !x))
       throw new Error(`${p}: a vault file is a path under ~/`)
-    const abs = join(user(), p.slice(2))
-    if (abs === o.home || abs.startsWith(o.home + sep)) throw new Error(`${p}: duckdock's own home takes no vault file`)
+    return join(user(), p.slice(2))
+  }
+  // A ~/ path on this host, its parents checked: no link and nothing but dirs between $HOME and it, and none of them
+  // hostd's own home (by its device and inode: a letter case or a second name for it is the same folder).
+  function place(p: string) {
+    const abs = form(p)
+    const home = homeId()
     let at = user()
-    for (const part of relative(user(), dirname(abs)).split(sep).filter(Boolean)) {
+    for (const part of relative(user(), abs).split(sep).filter(Boolean)) {
       at = join(at, part)
       let st
       try {
@@ -104,7 +135,9 @@ export function createVault(o: {
       } catch {
         break // the rest is made
       }
-      if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`${p}: ${at} is a link or no folder: refused`)
+      if (home && idOf(st) === home) throw new Error(`${p}: duckdock's own home takes no vault file`)
+      if (at !== abs && (st.isSymbolicLink() || !st.isDirectory()))
+        throw new Error(`${p}: ${at} is a link or no folder: refused`)
     }
     return abs
   }
@@ -116,12 +149,26 @@ export function createVault(o: {
       return ''
     }
   }
+  const modeOf = (abs: string) => {
+    try {
+      return lstatSync(abs).mode & 0o777
+    } catch {
+      return undefined
+    }
+  }
   const keptOf = (key: string, now: string) => !!now && q.kept.get(key)?.sha === now
 
   return {
-    // What the archive leaves out: the secrets, the vault, and every file the vault put on this host.
-    hidden: (abs: string) =>
-      abs === join(o.home, 'secrets.json') || abs === dir || abs.startsWith(dir + sep) || !!q.file.get(abs),
+    // What the archive leaves out, by device and inode (a second name for one is the same file): the secrets, the
+    // vault's folder (and so all in it), and every file the vault put on this host. Built once per walk.
+    hidden: () => {
+      const ids = new Set<string>()
+      for (const f of [join(o.home, 'secrets.json'), dir, ...q.files.all().map((r) => r.path)])
+        try {
+          ids.add(idOf(statSync(f)))
+        } catch {} // not there
+      return (st: { dev: number | bigint; ino: number | bigint }) => ids.has(idOf(st))
+    },
     // The vault's values, for redaction on its own host.
     values: () => values.values(),
 
@@ -134,7 +181,7 @@ export function createVault(o: {
         if (!SECRET_NAME.test(p.name)) throw new Error(`secret name must match ${SECRET_NAME.source}`)
         if ((Object.values(TRACKER_SECRETS) as string[]).includes(p.name))
           throw new Error(`${p.name} is a tracker's: set it on the Account page`)
-      } else place(p.name) // its form; the source's own disk is not where it goes
+      } else form(p.name) // its form; the source's own disk is not where it goes
       if (!e && p.value === undefined) throw new Error(`${p.name}: a new entry needs its value`)
       if (!e) es.push((e = { id: randomUUID(), kind: p.kind, name: p.name, hosts: null, at: Date.now() }))
       if (p.kind === 'file') e.mode = p.mode ?? e.mode ?? 0o600
@@ -176,7 +223,9 @@ export function createVault(o: {
       const now = diskSha(abs),
         ours = q.file.get(abs)?.sha
       if (now === 'other') throw new Error(`${p.path} is no file here: left as it is`)
-      if (now && now !== ours && !p.replace) throw new Error(`${p.path} is this host's own; refused unless replaced`)
+      // over: what the caller saw there; the host's own is replaced only by its Replace, by that sha256
+      if (now && now !== (p.over ?? ours))
+        throw new Error(`${p.path} is this host's own, or changed since it was shown`)
       atomic(abs, b, p.mode)
       q.setFile.run(abs, sha(b))
       return {}
@@ -191,18 +240,34 @@ export function createVault(o: {
     state(p: Params<'vault.state'>): VaultHostState {
       const hs = o.host.hashes(p.secrets)
       return {
+        // the host's own shows 'own', not its hash: a secret stays write-only
         secrets: Object.fromEntries(
           Object.entries(hs).map(([n, x]) => [
             n,
-            { ...x, ...(keptOf(`secret:${n}`, x.sha256) && { kept: true as const }) },
+            { ...x, ...(keptOf(`secret:${n}`, o.host.ownSha(n)) && { kept: true as const }) },
           ]),
         ),
+        // a path refused here (a link on its way) is 'other': the rest still answer
         files: Object.fromEntries(
           p.files.map((f) => {
-            const abs = place(f),
-              now = diskSha(abs),
-              ours = q.file.get(abs)?.sha
-            return [f, { sha256: now, ...(ours && { ours }), ...(keptOf(`file:${f}`, now) && { kept: true as const }) }]
+            let abs: string
+            try {
+              abs = place(f)
+            } catch {
+              return [f, { sha256: 'other' }]
+            }
+            const now = diskSha(abs),
+              ours = q.file.get(abs)?.sha,
+              mode = modeOf(abs)
+            return [
+              f,
+              {
+                sha256: now,
+                ...(ours && { ours }),
+                ...(mode !== undefined && { mode }),
+                ...(keptOf(`file:${f}`, now) && { kept: true as const }),
+              },
+            ]
           }),
         ),
         owned: {
@@ -214,14 +279,21 @@ export function createVault(o: {
         },
       }
     },
+    // A secret's seen is no hash (the host's own shows none): its value is kept as it is now.
     keep(p: Params<'vault.keep'>) {
-      const now = p.kind === 'secret' ? (o.host.hashes([p.name])[p.name]?.sha256 ?? '') : diskSha(place(p.name))
-      if (now !== p.seen) throw new Error(`${p.name} changed since it was shown; look again`)
+      const now = p.kind === 'secret' ? o.host.ownSha(p.name) : diskSha(place(p.name))
+      if (p.kind === 'file' && now !== p.seen) throw new Error(`${p.name} changed since it was shown; look again`)
       q.keep.run(`${p.kind}:${p.name}`, now)
       return {}
     },
-    // The vault's files for a library snapshot (kit-library.ts export, import), by their path under <home>/vault.
+    // The vault's files for a library snapshot (kit-library.ts export, import), by their path under <home>/vault:
+    // its entries' own only (no part file a cut write left).
     dir,
+    snapshot: () => [
+      'secrets.json',
+      'vault.json',
+      ...read().flatMap((e) => (e.kind === 'file' ? [`files/${e.id}`] : [])),
+    ],
   }
 }
 export type Vault = ReturnType<typeof createVault>
