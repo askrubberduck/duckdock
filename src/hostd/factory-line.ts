@@ -1207,6 +1207,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
       // A workspace an item still on the line works in: session.start never puts a user's chat there.
       busy: (workspace: string) => store.inWorkspace(workspace).some((r) => !OFF_LINE.includes(r.state)),
       documents: (session: string) => ((r) => !!r && isDoc(r))(bySession(session)), // a builder whose result is a document: its MCP server lists factory_result
+      // The items going to PR now (FactoryItem.busy 'pr'), held in memory: server.ts factorySeen's gate.
+      goingToPr: () => [...toPr.keys()].join(' '),
       onEvent,
       onSession,
       onRemoved,

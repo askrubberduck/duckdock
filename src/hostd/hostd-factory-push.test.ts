@@ -1,7 +1,10 @@
 // factory notifications: hostd says a project's factory.list changed, on a factory call and on its own moves; a still
 // line says nothing.
 import { afterEach, expect, test } from 'bun:test'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
+import { openDb } from './db.ts'
 import { aTick, cleanup, fakeGh, line, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
@@ -21,4 +24,18 @@ test("a factory call and the line's own moves each say factory {project}; a stil
   const m = said().length
   await aTick()
   expect(said().length).toBe(m)
+})
+
+test('a factory project changed outside any call says factory {project}: its settings file, another connection', async () => {
+  const { c, p, src, home } = await line('held')
+  const said = () => c.notes.filter((n) => n.method === 'factory').length
+  await c.call('project.setTrust', { project: p.id, mode: 'trusted' })
+  await aTick()
+  let n = said()
+  mkdirSync(join(src, '.duckdock'), { recursive: true })
+  writeFileSync(join(src, '.duckdock/settings.toml'), '[factory]\nwip = 3\n') // its configured wip moves
+  await until(() => (said() > n ? true : null), 5_000, 'the file edit said')
+  n = said()
+  openDb(home).setSettings(`factory:${p.id}`, { paused: true }) // a write hostd did not make
+  await until(() => (said() > n ? true : null), 5_000, 'the other connection said')
 })
