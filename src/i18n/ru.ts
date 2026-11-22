@@ -164,6 +164,7 @@ export const ru: Record<keyof typeof en, string> = {
   'history.kind.product': 'продукт',
   'tab.close': 'Закрыть вкладку',
   'tab.exited': 'завершён с кодом {code}',
+  'tab.overflow': 'Страница не успевала читать вывод. duckdock остановил этот терминал.',
   'tab.retry': 'Повторить',
   'tab.nativeExited': 'native завершён; сессия возвращена',
   'tab.nativeDetached': 'отключено — откройте native снова (⌘O), чтобы подключиться',

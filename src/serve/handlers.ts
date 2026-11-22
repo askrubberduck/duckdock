@@ -50,8 +50,9 @@ export function backend(log?: (s: string) => void) {
 // would keep what that frame changed stale for good, so the socket is cut and its reconnect gets a snapshot.
 // BACKPRESSURE: a page's queue before that. Over Bun's 16 MB: a connect's state snapshot alone is up to ~100 MB, and
 // the frames after it would be cut, its reconnect sending it again. ponytail: a page that stops reading holds up to
-// this much; a state snapshot in chunks if memory ever matters.
-export const BACKPRESSURE = 256 << 20
+// this much; a state snapshot in chunks if memory ever matters. A queue past it already as a page connects (a snapshot
+// over 256 MB) would loop: cut, reconnect, the same queue. DUCKDOCK_TEST_BACKPRESSURE: tests' smaller one.
+export const BACKPRESSURE = Number(process.env.DUCKDOCK_TEST_BACKPRESSURE) || 256 << 20
 export function sendFrame(ws: Pick<ServerWebSocket<unknown>, 'readyState' | 'send' | 'terminate'>, s: string) {
   if (ws.readyState === 1 && ws.send(s) === 0) ws.terminate()
 }

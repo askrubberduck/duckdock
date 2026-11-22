@@ -191,6 +191,50 @@ test('a seq gap closes the page: it reconnects and folds rows onto the new snaps
   }
 })
 
+test('a PTY flood to a page that stops reading ends that PTY with the reason: the socket and the other PTY live', async () => {
+  const p = Bun.spawn(['bun', MAIN, 'serve'], {
+    env: { ...env, DUCKDOCK_TEST_BACKPRESSURE: String(1 << 20) },
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'inherit',
+  })
+  procs.push(p)
+  const reader = p.stdout.getReader()
+  let line = ''
+  while (!line.includes('\n')) line += await more(reader, 'serve')
+  reader.releaseLock()
+  const { port, token } = JSON.parse(line) as { port: number; token: string }
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`)
+  const ids: number[] = []
+  let out = '',
+    stalled = false,
+    closed = false
+  const exits = new Map<number, { code: number; reason?: string }>()
+  ws.onmessage = (e) => {
+    const m = JSON.parse(String(e.data))
+    if (m.result?.pty) ids[m.id] = m.result.pty
+    if (m.type === 'pty.exit') exits.set(m.pty, { code: m.code, reason: m.reason })
+    if (m.type !== 'pty.data') return
+    out += Buffer.from(m.data, 'base64').toString()
+    if (!stalled && out.includes('x')) ((stalled = true), Bun.sleepSync(3000)) // the page reads nothing meanwhile
+  }
+  ws.onclose = () => (closed = true)
+  await new Promise((r) => (ws.onopen = r))
+  const open = (id: number, cmd: string) =>
+    ws.send(JSON.stringify({ op: 'pty.open', id, host: 'local', argv: ['sh', '-c', cmd], cols: 80, rows: 24 }))
+  open(1, 'sleep 4; echo alive; exec sleep 30')
+  open(2, `tr '\\0' x </dev/zero`) // no end of its own
+  await until(() => exits.has(ids[2]!) || closed, 30_000, 'the flood to end')
+  await until(() => out.includes('alive') || closed, 10_000, 'the other PTY')
+  expect({ closed, flood: exits.get(ids[2]!), other: exits.has(ids[1]!) }).toEqual({
+    closed: false,
+    flood: { code: -1, reason: 'overflow' },
+    other: false,
+  })
+  ws.close()
+  p.kill('SIGKILL')
+}, 60_000)
+
 test('a frame Bun drops past its backpressure limit cuts the socket: no page keeps a row it never got', async () => {
   // The same burst over a small limit: through sendFrame, and with a bare send as serve did before.
   const burst = async (send: (ws: ServerWebSocket<unknown>, s: string) => unknown) => {

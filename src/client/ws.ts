@@ -72,7 +72,10 @@ export function createWsClient(
   const pending = new Map<number, { res: (r: unknown) => void; rej: (e: Error) => void }>()
   const listeners = new Set<(u: ClientUpdate) => void>()
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
-  const ptys = new Map<number, { onData: (b: Uint8Array) => void; onExit: (code: number) => void }>()
+  const ptys = new Map<
+    number,
+    { onData: (b: Uint8Array) => void; onExit: (code: number, reason?: 'overflow') => void }
+  >()
   const send = (m: ToServe) => sock?.send(JSON.stringify(m))
   // R: the op's result, as its caller declares it (wire.ts says each op's).
   const rpc = <R>(m: Req) =>
@@ -144,7 +147,7 @@ export function createWsClient(
     else if (m.type === 'check') checks.get(m.check)?.(m)
     else if (m.type === 'pty.data') ptys.get(m.pty)?.onData(fromBase64(m.data))
     else if (m.type === 'pty.exit') {
-      ptys.get(m.pty)?.onExit(m.code)
+      ptys.get(m.pty)?.onExit(m.code, m.reason)
       ptys.delete(m.pty)
       emit({ type: 'ptyExit', pty: m.pty })
     }
@@ -266,7 +269,7 @@ export function createWsClient(
       cols: number,
       rows: number,
       onData: (b: Uint8Array) => void,
-      onExit: (code: number) => void,
+      onExit: (code: number, reason?: 'overflow') => void,
       relay?: boolean,
     ): Promise<Pty> {
       const { pty } = await rpc<{ pty: number }>({ op: 'pty.open', host, argv, cols, rows, relay })

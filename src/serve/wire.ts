@@ -209,7 +209,7 @@ export type FromServe =
   | { type: 'log'; text: string }
   | ({ type: 'check'; check: number } & CheckStep)
   | { type: 'pty.data'; pty: number; data: string } // base64
-  | { type: 'pty.exit'; pty: number; code: number }
+  | { type: 'pty.exit'; pty: number; code: number; reason?: 'overflow' } // overflow: serve ended it, the page fell behind
   // serve's and serve --remote's, to each page every ALIVE.pingMs: answer pong. A page with no pong for ALIVE.deadMs is
   // closed (with its PTYs and checks). Other frames don't count.
   | { type: 'ping' }

@@ -197,12 +197,17 @@ export async function main() {
   }
   life.add(store.watch(stateTo))
 
+  // Once per PTY, whoever asks (an overflow, its page gone, its login relay at shutdown): a reused group gets no SIGTERM.
+  const killed = new WeakSet<Subprocess>()
   const kill = (p: Subprocess) => {
+    if (killed.has(p)) return
+    killed.add(p)
     p.terminal?.close() // SIGHUP to the pty's foreground group
     try {
       process.kill(-p.pid, 'SIGTERM') // its own session: the whole group
     } catch {}
   }
+  const PTY_MAX = BACKPRESSURE / 4 // a page's queue past which a PTY's output ends that PTY (pty.open's out)
   const closePtys = (ws: Sock) => {
     for (const id of ws.data.ptys) {
       const p = ptys.get(id)
@@ -366,12 +371,27 @@ export async function main() {
         // fails; a login asks to open a page first, as its CLI would through the shims), `tmux new` is a plain shell in
         // a temp dir, other tmux commands report "no session".
         const mock = !!process.env.DUCKDOCK_MOCK
-        const out = (b: Uint8Array) =>
-          ptys.has(id) && to(by, { type: 'pty.data', pty: id, data: Buffer.from(b).toString('base64') })
-        // The UI asks how to open a login's URL, and answers with url.open.
+        // A page that does not keep up with this PTY (its queue past PTY_MAX): this PTY ends, with the reason, before the
+        // queue reaches the limit and sendFrame cuts the socket with all its PTYs.
+        const out = (b: Uint8Array) => {
+          if (!ptys.has(id)) return
+          if (by.getBufferedAmount() <= PTY_MAX)
+            return to(by, { type: 'pty.data', pty: id, data: Buffer.from(b).toString('base64') })
+          ptys.delete(id) // its exit below sends no second pty.exit
+          by.data.ptys.delete(id)
+          void relay?.close() // its fallback asks no more
+          kill(p)
+          to(by, { type: 'pty.exit', pty: id, code: -1, reason: 'overflow' })
+        }
+        // The UI asks how to open a login's URL, and answers with url.open; none once the PTY ended.
         const relay = m.relay
-          ? hostLogin(m.host, m.argv, out, undefined, mock ? undefined : loginLog, (url) =>
-              to(by, { type: 'openAsk', host: m.host, pty: id, url }),
+          ? hostLogin(
+              m.host,
+              m.argv,
+              out,
+              undefined,
+              mock ? undefined : loginLog,
+              (url) => void (ptys.has(id) && to(by, { type: 'openAsk', host: m.host, pty: id, url })),
             )
           : null
         if (relay) relays.set(id, relay)
