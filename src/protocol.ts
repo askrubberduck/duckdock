@@ -3263,6 +3263,10 @@ export type ErrorKind =
   // the state the call was made on changed since it was shown (settings.approveOrigin's origin; a plan's hand-off whose
   // plan no longer waits, or whose chat is not the one its hand-off made: handOffOk)
   | 'stale'
+  // a settings or secrets file that does not read (hostd's secrets.json): nothing starts from it till it reads
+  | 'settings'
+  // what the call names is there, its value not (a vault secret indexed without one)
+  | 'absent'
 // host: kind claimed's holder (the wire carries it).
 export class HostError extends Error {
   kind: ErrorKind

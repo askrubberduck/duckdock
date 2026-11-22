@@ -1,5 +1,5 @@
 // Settings layers, secrets and the bits of workspace setup they drive. See protocol.ts for the layers.
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import {
   chmodSync,
   closeSync,
@@ -19,7 +19,10 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join, resolve, sep } from 'node:path'
 
+import type { z } from 'zod'
+
 import { AGENT_TRAITS } from '../agents.ts'
+import { vaultSecrets } from '../kit-schema.ts'
 import { sessionOpts } from '../params-schema.ts'
 import {
   AGENTS,
@@ -63,6 +66,7 @@ import {
 } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
 import type { Db, ProjectRow } from './db.ts'
+import { withLockSync } from './flock.ts'
 import { cleanOrigin } from './git.ts'
 import { runFile, which } from './proc.ts'
 import { redact, redactStored, secretLines } from './redact.ts'
@@ -415,31 +419,66 @@ export const mcpMissing = (
   return missing
 }
 
+// What redaction takes from a secrets.json that fails its read, for redaction's own rules (secretLines) to match:
+// every whole JSON string in it, keys too, each decoded alone (its raw text when that fails); and, for a damaged tail
+// no whole string covers, every fragment between JSON's marks and white space of 8 characters or more but for the
+// schema's own words. It over-redacts only while the file is broken, which hostd says loudly.
+const SCHEMA_WORDS = new Set(['value', 'updatedAt', 'from', 'vault', 'true', 'false', 'null'])
+const strays = (text: string): string[] => {
+  const whole = [...text.matchAll(/"((?:[^"\\]|\\.)*)"/gs)].map((m) => {
+    try {
+      return JSON.parse(m[0]) as string
+    } catch {
+      return m[1]!
+    }
+  })
+  const bits = text.split(/[\s{}[\]",:\\]+/).filter((x) => x.length >= 8 && !SCHEMA_WORDS.has(x))
+  return [...new Set([...whole, ...bits])]
+}
+
 // $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt, from}}. Values only ever leave through resolve(). from
-// vault: the vault put it there (hostd/vault.ts); the host's own one it never overwrites unasked, nor deletes.
+// vault: the vault put it there (hostd/vault.ts); the host's own one it never overwrites unasked, nor deletes. One store
+// a file in a hostd; a write's whole read-modify-write holds secrets.json.lock (serve's push writes the file too).
 export function secretStore(home: string) {
   const path = join(home, 'secrets.json')
-  type Data = Record<string, { value: string; updatedAt: number; from?: 'vault' }>
-  const read = (): Data => {
+  type Data = z.infer<typeof vaultSecrets>
+  const unreadable = () => new Error(`${path} is unreadable; fix its permissions`)
+  // The file's text; null: not there.
+  const textOf = (): string | null => {
     let mode: number
     try {
       mode = statSync(path).mode
-    } catch {
-      return {}
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null
+      throw unreadable()
     }
     if (mode & 0o077) {
       console.warn(`duckdock hostd: ${path} was readable by group/others; setting it to 0600`)
       chmodSync(path, 0o600)
     }
     try {
-      return JSON.parse(readFileSync(path, 'utf8'))
+      return readFileSync(path, 'utf8')
+    } catch {
+      throw unreadable()
+    }
+  }
+  const strict = (text: string | null): Data => {
+    if (text === null) return {}
+    let j: unknown
+    try {
+      j = JSON.parse(text)
     } catch {
       throw new Error(`${path} is not valid JSON; fix or remove it`) // never the parser's message: it quotes the content
     }
+    try {
+      return parse(vaultSecrets, j, path)
+    } catch {
+      throw new Error(`${path} is invalid: an entry fails the schema`) // never the schema's message: it quotes a key
+    }
   }
+  const read = () => strict(textOf())
   const write = (d: Data) => {
-    const tmp = `${path}.tmp`
-    rmSync(tmp, { force: true })
+    const tmp = `${path}.${randomBytes(4).toString('hex')}.tmp`
     const fd = openSync(tmp, 'wx', 0o600) // created 0600, never wider
     try {
       try {
@@ -454,34 +493,76 @@ export function secretStore(home: string) {
       throw e
     } // the secrets never left beside it
   }
-  let cached = { key: '-', values: {} as Record<string, string> }
+  // fn's result written over the file it read, under the lock; undefined: nothing to write.
+  const change = (fn: (d: Data) => Data | undefined) =>
+    withLockSync(`${path}.lock`, 5000, `${path} is held by another write; try again`, () => {
+      const d = fn(read())
+      if (d) write(d)
+    })
+  // good: the last valid read's values, what resolve takes. failed: the file's read error since then; stray: every
+  // string it still holds, redacted beside good (the schema decides nothing there). A failed read is tried again once a
+  // second while the file's stat holds, at once when it moves.
+  let at = '-',
+    good: Record<string, string> = {},
+    stray: string[] = [],
+    failed: string | undefined,
+    failedAt = 0
+  const load = () => {
+    let key = ''
+    try {
+      const st = statSync(path) // ctime and mode: a chmod moves them alone
+      key = `${st.mtimeMs}:${st.ctimeMs}:${st.size}:${st.ino}:${st.mode}`
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') key = 'unreadable'
+    }
+    if (key === at && (!failed || Date.now() - failedAt < 1000)) return
+    at = key
+    let text: string | null = null
+    try {
+      text = textOf()
+      good = Object.fromEntries(Object.entries(strict(text)).map(([n, x]) => [n, x.value]))
+      stray = []
+      failed = undefined
+    } catch (e) {
+      failed = (e as Error).message
+      failedAt = Date.now()
+      stray = text === null ? [] : strays(text)
+    }
+  }
+  // The values, or kind settings naming the file while it does not read: nothing resolves from a last good read.
+  const current = () => {
+    load()
+    if (failed) throw new HostError('settings', failed)
+    return good
+  }
   const name = (n: unknown) => {
     if (typeof n !== 'string' || !SECRET_NAME.test(n)) throw new Error(`secret name must match ${SECRET_NAME.source}`)
     return n
   }
   return {
     set(p: Params<'secret.set'>) {
-      const d = read(),
-        n = name(p.name),
-        had = d[n]
-      if (p.from === 'vault') {
-        if ((Object.values(TRACKER_SECRETS) as string[]).includes(n))
-          throw new Error(`${n} is a tracker's: the vault does not set it`)
-        if (had && had.from !== 'vault' && !p.replace)
-          throw new Error(`${n} is this host's own; refused unless replaced`)
-      }
-      // the host's own the vault replaces: kept beside it, as NAME_BEFORE_VAULT (redacted as every secret)
-      const kept =
-        p.from === 'vault' && had && had.from !== 'vault' && had.value !== p.value
-          ? { [`${n}_BEFORE_VAULT`]: { value: had.value, updatedAt: Date.now() } }
-          : {}
-      write({ ...d, ...kept, [n]: { value: p.value, updatedAt: Date.now(), ...(p.from && { from: p.from }) } })
+      const n = name(p.name)
+      change((d) => {
+        const had = d[n]
+        if (p.from === 'vault') {
+          if ((Object.values(TRACKER_SECRETS) as string[]).includes(n))
+            throw new Error(`${n} is a tracker's: the vault does not set it`)
+          if (had && had.from !== 'vault' && !p.replace)
+            throw new Error(`${n} is this host's own; refused unless replaced`)
+        }
+        // the host's own the vault replaces: kept beside it, as NAME_BEFORE_VAULT (redacted as every secret)
+        const kept =
+          p.from === 'vault' && had && had.from !== 'vault' && had.value !== p.value
+            ? { [`${n}_BEFORE_VAULT`]: { value: had.value, updatedAt: Date.now() } }
+            : {}
+        return { ...d, ...kept, [n]: { value: p.value, updatedAt: Date.now(), ...(p.from && { from: p.from }) } }
+      })
       return {}
     },
     delete(p: Params<'secret.delete'>) {
-      const { [name(p.name)]: was, ...rest } = read()
-      if (p.from === 'vault' && was?.from !== 'vault') return {} // the host's own: left
-      write(rest)
+      const n = name(p.name)
+      // the host's own, for the vault: left
+      change(({ [n]: was, ...rest }) => (p.from === 'vault' && was?.from !== 'vault' ? undefined : rest))
       return {}
     },
     list: (): Result<'secret.list'> =>
@@ -507,38 +588,33 @@ export function secretStore(home: string) {
     },
     fromVault: () => Object.entries(read()).flatMap(([n, s]) => (s.from === 'vault' ? [n] : [])),
     // Every stored value by name, for redaction: an agent can read secrets.json (or any other chat's env) as well
-    // as its own. Re-read when the file changes; {} while it is unreadable.
+    // as its own. Re-read when the file changes; the last good values while it does not read (error says why).
     values(): Record<string, string> {
-      let key = ''
-      try {
-        const st = statSync(path)
-        key = `${st.mtimeMs}:${st.size}:${st.ino}`
-      } catch {}
-      if (key !== cached.key) {
-        let d: Data = {}
-        try {
-          d = key ? read() : {}
-        } catch {}
-        cached = {
-          key,
-          values: Object.fromEntries(
-            Object.entries(d).flatMap(([n, x]) => (typeof x?.value === 'string' ? [[n, x.value]] : [])),
-          ),
-        }
-      }
-      return cached.values
+      load()
+      return good
     },
+    // While the file does not read, what it still holds (strays), redacted beside values() under a marker.
+    strays(): [string, string][] {
+      load()
+      return stray.map((v) => ['?', v]) // ${secret:?}: a marker that names no secret
+    },
+    // The file's read error, naming the file; undefined: it reads, or is not there.
+    error() {
+      load()
+      return failed
+    },
+    // One value, or kind settings while the file does not read: never a last good one in its place.
+    value: (n: string): string | undefined => current()[n],
     // Replaces ${secret:NAME}; a missing one is an error naming it, never the value. used: the
-    // values substituted, by name, for redacting them from agent output.
+    // values substituted, by name, for redacting them from agent output. Kind settings while the file does not read.
     resolve(e: Record<string, string>, used: Record<string, string> = {}) {
-      let d: Data | null = null
+      const d = current()
       return Object.fromEntries(
         Object.entries(e).map(([k, v]) => [
           k,
           v.replace(SECRET_REF, (_, n: string) => {
-            d ??= read()
             if (!Object.hasOwn(d, n)) throw new Error(`missing secret ${n} (used by env ${k}); add it with secret.set`)
-            return (used[n] = d[n]!.value)
+            return (used[n] = d[n]!)
           }),
         ]),
       )
@@ -648,7 +724,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const board = { you: (_: ProjectId) => 0, on: () => {} }
   // The kits' instructions on this host (hostd/kits.ts sets it once made): every chat's after the style and prompt.
   // The vault's values on its own host (hostd/vault.ts sets it): redacted as the host's own.
-  const vault = { values: (): Record<string, string> => ({}) }
+  const vault = { values: (): Record<string, string> => ({}), strays: (): [string, string][] => [] }
   const kits = {
     instructions: (): string[] => [],
     // the kits' MCP servers (kit: whose), under the app's and the host's
@@ -792,10 +868,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // The one redactor for what leaves hostd: every stored secret, plus extra (values resolved for a chat, which may
   // since have been rotated or deleted from the store).
   const redactAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redact(v, secrets.values(), { ...vault.values(), ...extra })
+    redact(v, secrets.values(), secrets.strays(), vault.strays(), { ...vault.values(), ...extra })
   // Text hostd stored redacted, redacted again on its way out (redact.ts).
   const redactStoredAll = <T>(v: T, extra: Record<string, string> = {}): T =>
-    redactStored(v, secrets.values(), { ...vault.values(), ...extra })
+    redactStored(v, secrets.values(), secrets.strays(), vault.strays(), { ...vault.values(), ...extra })
   const gatedOf = (projectId: ProjectId) => {
     const l = strict(projectId)
     return effective(l.host, l.gated, l.local, l.app, l.repo)
@@ -820,6 +896,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,
+    secrets, // the one store of this host's secrets.json (the vault's host)
     secretSet: secrets.set,
     secretDelete: secrets.delete,
     secretList: secrets.list,
@@ -828,11 +905,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     redact: redactAll,
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).
-    secretLines: (extra: Record<string, string> = {}) => secretLines(secrets.values(), { ...vault.values(), ...extra }),
+    secretLines: (extra: Record<string, string> = {}) =>
+      secretLines(secrets.values(), secrets.strays(), vault.strays(), { ...vault.values(), ...extra }),
 
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {
-        const warning = gone.get('host')
+        const warning = [gone.get('host'), secrets.error()].filter(Boolean).join('; ')
         const [a, h] = [app(), host()],
           { missing } = mcp()
         // a kit's server the app's or the host's of its name does not stand in for
@@ -850,7 +928,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
           ...(warning && { warning }),
         }
       }
-      const l = layers(p.project)
+      const l = layers(p.project),
+        warning = [l.warning, secrets.error()].filter(Boolean).join('; ')
       return {
         app: l.app,
         host: l.host,
@@ -867,7 +946,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ...(l.file.error && { error: l.file.error }),
         ...(fileLayer(l.file.settings) && { file: fileLayer(l.file.settings) }),
         from: layersFrom(l.host, l.gated, l.local, l.app, l.repo),
-        ...(l.warning && { warning: l.warning }),
+        ...(warning && { warning }),
       }
     },
     setHost(p: Params<'settings.setHost'>) {

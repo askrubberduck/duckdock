@@ -134,7 +134,7 @@ function authItems(
   { run, login, logout }: { run: Run } & Pick<Away, 'login' | 'logout'>,
 ): Item[] {
   const st = missing?.host === host ? missing.st : null
-  return LOGINS.flatMap((kind): Item[] => {
+  const rows = LOGINS.flatMap((kind): Item[] => {
     if (st && !st.tools[kind]) return []
     const a = loginAuth(st, kind)
     if (a?.auth === 'ok' && canLogout(kind)) {
@@ -156,6 +156,10 @@ function authItems(
         : []),
     ]
   })
+  // hostd's warnings on the agents (a key beside a subscription, a secrets.json that does not read), as the app's
+  // banners: after the sign-in rows, each once
+  const warned = new Set(LOGINS.flatMap((k) => loginAuth(st, k)?.warning ?? []))
+  return [...rows, ...[...warned].map((w) => ({ left: `  ${w}`, right: '', fg: C.warn, keep: true }))]
 }
 // An install or update row, run hidden (client/installs.ts): while it runs, a spinner (the popup stays); failed, the
 // failure, whose ⏎ opens its log.

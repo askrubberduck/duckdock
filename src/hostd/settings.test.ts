@@ -35,6 +35,7 @@ import { dockSettings, parse } from '../settings-schema.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { redact } from './redact.ts'
 import { BOARD_RULES } from './sessions-board.ts'
 import { idleLimits } from './sessions-turns.ts'
 import {
@@ -812,6 +813,130 @@ test('hostd home is 0700 and the DB 0600; corrupt secrets.json is not quoted', a
   writeFileSync(join(home, 'secrets.json'), '{"A": {"value": "hunter2-leak', { mode: 0o600 })
   const s = secretStore(home)
   expect(() => s.list()).toThrow(/^(?![\s\S]*hunter2)[\s\S]*secrets\.json is not valid JSON/)
+})
+
+test('secrets.json that does not read fails closed: kind settings, redaction keeps the last good values', async () => {
+  const home = await temp()
+  const s = secretStore(home),
+    path = join(home, 'secrets.json')
+  s.set({ name: 'TOK', value: 'hunter2-good' })
+  expect(s.values()).toEqual({ TOK: 'hunter2-good' })
+  for (const bad of ['{"TOK": {"value": "hunter2-cut', '{"TOK": {"value": 7, "updatedAt": 1}}']) {
+    writeFileSync(path, bad, { mode: 0o600 })
+    expect(s.values()).toMatchObject({ TOK: 'hunter2-good' }) // what running agents got stays redacted
+    expect(s.error()).toContain(path)
+    expect(s.error()).not.toContain('hunter2')
+    for (const read of [() => s.resolve({ A: 'x' }), () => s.value('TOK')]) {
+      const e = (() => {
+        try {
+          read()
+        } catch (e) {
+          return e
+        }
+      })()
+      expect(isKind(e, 'settings')).toBe(true)
+    }
+    expect(() => s.set({ name: 'B', value: 'b' })).toThrow(path) // never written over
+  }
+  rmSync(path)
+  expect([s.error(), s.values()]).toEqual([undefined, {}])
+})
+
+test('secrets.json against its schema: redaction still takes every value in it; a chmod is seen both ways', async () => {
+  const home = await temp(),
+    path = join(home, 'secrets.json')
+  writeFileSync(path, '{"TOK": {"value": "hunter2-tok", "updatedAt": 1}, "BAD": {"value": 42}}', { mode: 0o600 })
+  const s = secretStore(home) // no good read before
+  const hidden = (x: string) => redact(x, s.values(), s.strays())
+  expect(hidden('a hunter2-tok b')).toBe('a ${secret:?} b') // a marker that names no secret
+  // not JSON: every fragment, whatever its key, a cut last one, each line of one a raw newline breaks
+  writeFileSync(
+    path,
+    '{"TOK": {"value": "hunter2-tok"}, "X": {"token": "hunter2-token"}, "Y": {"value": "line-one-x\\\nline-two-secret"}, "NEW": {"value": "hunter2-new',
+    { mode: 0o600 },
+  )
+  for (const v of ['hunter2-tok', 'hunter2-token', 'line-two-secret', 'hunter2-new']) expect(hidden(v)).not.toContain(v)
+  expect(hidden('updatedAt value TOK')).toBe('updatedAt value TOK') // the schema's words and short strings hide nothing
+  // beside an invalid entry, each value as redaction takes a valid file's: whole, decoded, by its lines, any word
+  const values = ['abcd efgh', 'abcd:efgh', 'abcd"efgh', 'abcd\nefgh', 'abcd2efgh', 'ab12\nlonger-line', 'updatedAt']
+  const file = Object.fromEntries(values.map((value, i) => [`S${i}`, { value, updatedAt: 1 }]))
+  writeFileSync(path, JSON.stringify({ ...file, BAD: { value: 42 } }).replace('abcd2efgh', 'abcd\\u0032efgh'), {
+    mode: 0o600,
+  })
+  for (const v of [...values.flatMap((v) => [v, ...v.split('\n')]), 'abcd2efgh'])
+    if (v.length >= 4) expect(hidden(`<${v}>`)).not.toContain(v)
+  // a trailing backslash, a key holding the secret: neither escapes, and the error quotes neither
+  writeFileSync(path, '{"hunter2-key-secret": {"value": "hunter2-tail\\', { mode: 0o600 })
+  for (const v of ['hunter2-tail', 'hunter2-key-secret']) expect(hidden(v)).not.toContain(v)
+  writeFileSync(path, '{"hunter2-key-secret": {"value": "x", "updatedAt": 1}}', { mode: 0o600 })
+  expect(s.error()).toBe(`${path} is invalid: an entry fails the schema`)
+  writeFileSync(path, '{"TOK": {"value": "hunter2-tok", "updatedAt": 1}}', { mode: 0o600 })
+  expect(s.value('TOK')).toBe('hunter2-tok')
+  chmodSync(path, 0o000)
+  expect(() => s.value('TOK')).toThrow(path)
+  expect(s.values()).toEqual({ TOK: 'hunter2-tok' })
+  chmodSync(path, 0o600)
+  expect([s.error(), s.value('TOK')]).toEqual([undefined, 'hunter2-tok'])
+  // the last good values and the broken file's strings side by side: no name overwrites another
+  s.set({ name: 'TOK_NOW', value: 'hunter2-other' })
+  expect(s.value('TOK_NOW')).toBe('hunter2-other') // read: the last good values hold it
+  writeFileSync(path, '{"TOK": {"value": "hunter2-rotated"}}', { mode: 0o600 })
+  for (const v of ['hunter2-tok', 'hunter2-other', 'hunter2-rotated']) expect(hidden(v)).not.toContain(v)
+})
+
+test('secrets.json: writes from two processes at once lose none', async () => {
+  const home = await temp()
+  const store = JSON.stringify(join(import.meta.dir, 'settings.ts'))
+  const one = (p: string) =>
+    Bun.spawn(
+      [
+        process.execPath,
+        '-e',
+        `const { secretStore } = await import(${store}); const s = secretStore(${JSON.stringify(home)}); for (let i = 0; i < 30; i++) s.set({ name: '${p}' + i, value: 'v' })`,
+      ],
+      { stderr: 'inherit' },
+    ).exited
+  expect(await Promise.all([one('A'), one('B')])).toEqual([0, 0])
+  expect(secretStore(home).list().length).toBe(60)
+})
+
+test('a broken secrets.json: no agent starts, with kind settings; settings.get says why; a fix starts it', async () => {
+  const src = await repo()
+  const h = await hostd()
+  const project = await h.call<Project>('project.add', { path: src })
+  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+  const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+  const path = join(h.home, 'secrets.json')
+  writeFileSync(path, '{', { mode: 0o600 })
+  const e = await h.call('session.send', { session: s.id, text: 'x' }).catch((e: Error) => e)
+  expect(isKind(e, 'settings')).toBe(true)
+  expect(h.starts).toEqual([])
+  expect((await h.call<SettingsView>('settings.get', { project: project.id })).warning).toContain(path)
+  rmSync(path)
+  await h.call('session.send', { session: s.id, text: 'x' })
+  expect(h.starts.length).toBe(1)
+})
+
+test('vault.get of a secret indexed without its value: kind absent, never an empty value', async () => {
+  const h = await hostd()
+  const e = await h.call<{ id: string }>('vault.set', { kind: 'secret', name: 'V', value: 'v4lue', hosts: 'all' })
+  expect(await h.call('vault.get', { id: e.id })).toEqual({ value: 'v4lue' })
+  writeFileSync(join(h.home, 'vault', 'secrets.json'), '{}', { mode: 0o600 })
+  expect(isKind(await h.call('vault.get', { id: e.id }).catch((x: Error) => x), 'absent')).toBe(true)
+})
+
+test("the vault's secrets.json that does not read: what it still holds is redacted from a chat's output", async () => {
+  const src = await repo()
+  const h = await hostd()
+  await h.call('vault.set', { kind: 'secret', name: 'V', value: 'hunter2-vault', hosts: 'all' })
+  writeFileSync(join(h.home, 'vault', 'secrets.json'), '{"V": {"value": "swordfish-later"}}', { mode: 0o600 })
+  const project = await h.call<Project>('project.add', { path: src })
+  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+  const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+  await h.call('session.send', { session: s.id, text: 'swordfish-later and hunter2-vault' })
+  await until(async () => JSON.stringify(await h.call('session.events', { session: s.id, since: 0 })).includes('echo:'))
+  const text = JSON.stringify(await h.call('session.events', { session: s.id, since: 0 }))
+  expect([text.includes('swordfish-later'), text.includes('hunter2-vault')]).toEqual([false, false])
 })
 
 test('copyIgnored caps at 1000 files and 100 MB, counting the rest as skipped', async () => {

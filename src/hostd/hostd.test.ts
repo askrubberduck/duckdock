@@ -438,7 +438,7 @@ test("background tasks: an output path in duckdock's own home is refused, also t
     home = await temp()
   const server = await start(home)
   const c = await client(server.path)
-  writeFileSync(join(home, 'secrets.json'), '{"K":{"value":"short-secret"}}')
+  writeFileSync(join(home, 'secrets.json'), '{"K":{"value":"short-secret","updatedAt":1}}')
   symlinkSync(join(home, 'secrets.json'), join(dir, 'link'))
   const s = await chat(c, dir, 'folder')
   for (const [i, out] of [join(home, 'secrets.json'), join(dir, 'link')].entries()) {

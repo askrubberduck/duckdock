@@ -24,6 +24,7 @@ import { dirname, join, relative, sep } from 'node:path'
 
 import { vaultJson } from '../kit-schema.ts'
 import {
+  HostError,
   type Params,
   type Result,
   TRACKER_SECRETS,
@@ -87,8 +88,12 @@ export function createVault(o: {
   }
   const write = (es: Entry[]) => atomic(index, Buffer.from(JSON.stringify({ entries: es }, null, 2) + '\n'))
   const fileOf = (id: string) => join(dir, 'files', id)
-  const valueOf = (e: Entry): string =>
-    e.kind === 'secret' ? (values.values()[e.name] ?? '') : readFileSync(fileOf(e.id)).toString('base64')
+  const valueOf = (e: Entry): string => {
+    if (e.kind === 'file') return readFileSync(fileOf(e.id)).toString('base64')
+    const v = values.value(e.name)
+    if (v === undefined) throw new HostError('absent', `${e.name} has no value in the vault; set it again`)
+    return v
+  }
   const view = (e: Entry): VaultEntry => {
     if (e.kind === 'secret') return { ...e, sha256: sha(values.values()[e.name] ?? '') }
     const b = readFileSync(fileOf(e.id))
@@ -163,7 +168,12 @@ export function createVault(o: {
     // vault's folder (and so all in it), and every file the vault put on this host. Built once per walk.
     hidden: () => {
       const ids = new Set<string>()
-      for (const f of [join(o.home, 'secrets.json'), dir, ...q.files.all().map((r) => r.path)])
+      for (const f of [
+        join(o.home, 'secrets.json'),
+        join(o.home, 'secrets.json.lock'),
+        dir,
+        ...q.files.all().map((r) => r.path),
+      ])
         try {
           ids.add(idOf(statSync(f)))
         } catch {} // not there
@@ -171,6 +181,8 @@ export function createVault(o: {
     },
     // The vault's values, for redaction on its own host.
     values: () => values.values(),
+    // Its secrets.json's strings while that does not read (secretStore's strays): redacted as the host's.
+    strays: () => values.strays(),
     // Its files' lines too (a token in a .netrc), for a kit's key scan: each line of 8 characters or more.
     fileLines: () =>
       read().flatMap((e) =>

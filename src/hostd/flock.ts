@@ -26,3 +26,14 @@ export async function withLock<T>(file: string, waitMs: number, busy: string, fn
     closeSync(fd) // drops the lock
   }
 }
+// withLock for a short synchronous fn: the thread sleeps while it waits.
+export function withLockSync<T>(file: string, waitMs: number, busy: string, fn: () => T): T {
+  mkdirSync(dirname(file), { recursive: true })
+  const fd = openSync(file, 'a', 0o600)
+  try {
+    for (const t0 = Date.now(); !lockNow(fd); Bun.sleepSync(10)) if (Date.now() - t0 > waitMs) throw new Error(busy)
+    return fn()
+  } finally {
+    closeSync(fd)
+  }
+}
