@@ -1,0 +1,52 @@
+import { expect, test } from 'bun:test'
+import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+import { encodeKit, filesOf, readKit, packTar, unpackTar } from './kit.ts'
+
+const dir = () => {
+  const d = mkdtempSync(join(tmpdir(), 'kit-'))
+  writeFileSync(join(d, 'kit.toml'), 'name = "vk-base"\nagents = ["claude"]\n')
+  mkdirSync(join(d, 'skills/x'), { recursive: true })
+  writeFileSync(join(d, 'skills/x/SKILL.md'), '---\nname: x\n---\nhi')
+  return d
+}
+test('round trip and stable version', () => {
+  const d = dir()
+  const a = readKit(encodeKit(filesOf(d)))
+  const b = readKit(encodeKit(filesOf(d)))
+  expect(a.version).toBe(b.version)
+  expect(a.exec).toBe('')
+  expect([...a.files.keys()]).toEqual(['kit.toml', 'skills/x/SKILL.md'])
+})
+test('system tar reads', () => {
+  const d = dir()
+  const t = join(d, 'k.tar')
+  Bun.spawnSync(['tar', '--format=ustar', '-cf', t, 'kit.toml', 'skills'], { cwd: d })
+  expect(unpackTar(new Uint8Array(readFileSync(t))).size).toBe(2)
+})
+test('link refused', () => {
+  const d = dir()
+  symlinkSync('/etc/passwd', join(d, 'skills/x/p'))
+  expect(() => filesOf(d)).toThrow('link')
+  const t = join(d, 'k.tar')
+  Bun.spawnSync(['tar', '--format=ustar', '-cf', t, 'kit.toml', 'skills'], { cwd: d })
+  expect(() => unpackTar(new Uint8Array(readFileSync(t)))).toThrow('regular files')
+})
+test('dotdot refused', () => {
+  const f = new Map([
+    ['kit.toml', { data: new TextEncoder().encode('name="a"'), x: false }],
+    ['skills/../x', { data: new Uint8Array(1), x: false }],
+  ])
+  expect(() => unpackTar(packTar(f))).toThrow('no place')
+})
+test('two paths one letter case apart are refused: APFS takes them as one file', () => {
+  const t = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
+  const f = new Map([
+    ['kit.toml', t('name="a"')],
+    ['agents/r.md', t('1')],
+    ['agents/R.md', t('2')],
+  ])
+  expect(() => unpackTar(packTar(f))).toThrow('letter case')
+})

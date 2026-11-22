@@ -122,6 +122,7 @@ export function wsActs(m: WsActsModel) {
       void refreshDevices()
       setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })
     },
+    kits: () => setPop({ k: 'menu', kind: 'kits', q: '', idx: 0, title: t('settings.page.kits') }),
     archive: () =>
       setPop({
         k: 'menu',

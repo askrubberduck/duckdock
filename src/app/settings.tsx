@@ -30,6 +30,7 @@ import { McpPage } from './settings-host-mcp.tsx'
 import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostDefaults, HostWarning } from './settings-host.tsx'
 import { HubPage } from './settings-hub.tsx'
 import { Ctx, HostRows, Sec, type WsClient } from './settings-kit.tsx'
+import { KitsPage } from './settings-kits.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
@@ -38,7 +39,7 @@ import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
 const DOCK = ['agents', 'models', 'env', 'mcp', 'factory', 'git'] as const
-const MORE = ['hub', 'archive', 'devices'] as const
+const MORE = ['hub', 'kits', 'archive', 'devices'] as const
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'mcp', 'factory', 'git']
@@ -74,6 +75,7 @@ const ICON = {
   editor: 'pencil',
   account: 'plug',
   hub: 'layers',
+  kits: 'layers',
   archive: 'folder',
   devices: 'phone',
   agents: 'terminal',
@@ -133,6 +135,7 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('trackers.repos'),
   ],
   hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
+  kits: () => ['kit kits ddkit skills agents commands instructions library', t('kits.import'), t('kits.dir')],
   archive: () => [
     'archive backup copy history state.db transcripts icloud dropbox restore',
     t('archive.on'),
@@ -757,6 +760,12 @@ export function Settings({
                 call={(...x) => client.call(...x)}
                 toTrackers={() => ((sec.current = 'trackerAgents'), go({ k: 'account' }))}
                 toMcp={hostMcp}
+              />
+            )}
+            {page.k === 'kits' && (
+              <KitsPage
+                client={client}
+                toHub={() => go({ k: 'hub' })}
               />
             )}
             {page.k === 'archive' && file && (

@@ -115,6 +115,7 @@ export function createWsClient(
       || m.type === 'notice'
       || m.type === 'factory'
       || m.type === 'post'
+      || m.type === 'kits'
       || m.type === 'loadout'
       || m.type === 'dock'
       || m.type === 'openAsk'

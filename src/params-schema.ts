@@ -3,6 +3,7 @@
 import { z } from 'zod'
 
 import { blockError } from './client/sshconfig.ts'
+import { kitName } from './kit-schema.ts'
 import {
   AGENTS,
   FACTORY_KINDS,
@@ -137,6 +138,10 @@ const images = z.array(image, { error: 'an array' })
 const file = z.object({ name: fileName, ...bytes }).refine(either, one)
 export type FileInput = z.infer<typeof file>
 const files = z.array(file, { error: 'an array' })
+const hex64 = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
+const kitHosts = z.union([z.literal('all'), z.array(str, { error: 'a list of hosts' }).max(1000)], {
+  error: '"all" or a list of hosts',
+})
 const blob = z.object({ token: str, size: num, sha256: str }) // sha256: hex
 export type BlobInfo = z.infer<typeof blob>
 const moved = z.object({ host: str, workspace: workspaceId })
@@ -721,5 +726,20 @@ export const PARAMS = {
     sha256: rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v)).optional(),
   }),
   'archive.restore': P({ stamp: rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) }),
+  'kit.list': P({}),
+  'kit.get': P({ name: kitName }),
+  'kit.put': P({ token: str, hosts: kitHosts.optional() }),
+  'kit.assign': P({ name: kitName, hosts: kitHosts.nullable() }),
+  'kit.remove': P({ name: kitName }),
+  'kit.apply': P({ name: kitName, version: hex64, exec: z.union([hex64, z.literal('')]), token: str }),
+  'kit.drop': P({ name: kitName }),
+  'kit.status': P({}),
+  'kit.resolve': P({
+    name: kitName,
+    path: str,
+    take: oneOf(['take', 'keep']),
+    disk: z.union([hex64, z.literal('')]),
+    kit: z.union([hex64, z.literal('')]),
+  }),
 } satisfies Record<Method, z.ZodType>
 export type ParamsOf = { [M in Method]: z.infer<(typeof PARAMS)[M]> }

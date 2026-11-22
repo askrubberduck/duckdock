@@ -3262,7 +3262,8 @@ fieldset.host-page {
   transform: rotate(90deg);
 }
 .agent-hosts .row-actions,
-.archive-hosts .row-actions {
+.archive-hosts .row-actions,
+.kit-hosts .row-actions {
   justify-content: flex-end;
 }
 .usage-inline,
@@ -9188,4 +9189,32 @@ details.more[open] summary::after {
   margin: var(--sp-1) 0;
   max-height: 300px;
   white-space: pre;
+}
+
+/* Settings › Kits (settings-kits.tsx) */
+.kit-hosts td .badge {
+  margin-right: var(--sp-1);
+}
+.kit-hosts tr.open > td {
+  background: var(--selected);
+}
+.kit-hosts tr.detail > td {
+  padding: 0 var(--sp-4) var(--sp-3) var(--sp-6);
+  background: color-mix(in srgb, var(--selected) 50%, transparent);
+}
+.kit-hosts .row-chev {
+  display: inline-flex;
+  color: var(--fg-muted);
+  margin-right: var(--sp-1);
+}
+.kit-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1-5);
+}
+.kit-parts .badge {
+  font-family: var(--font-mono);
+}
+.kit-host-grid {
+  width: 100%;
 }

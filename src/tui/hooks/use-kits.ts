@@ -1,0 +1,57 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+
+import { useEffect, useState } from 'react'
+
+import { uploaded } from '../../client/attach.ts'
+import { KIT_SOURCE } from '../../client/kit-look.ts'
+import type { Client } from '../../client/types.ts'
+import type { HostKit, KitConflict, LibraryKit, Result } from '../../protocol.ts'
+
+// /kits while open: the library (kit.list) and each connected host's kits (kit.status), read again on a kits
+// notification; its actions (the library's assign, import and remove, a host's resolve) read again after.
+export function useKits({
+  call,
+  client,
+  open,
+  hosts,
+}: {
+  call: Client['call']
+  client: Client
+  open: boolean
+  hosts: string[]
+}) {
+  const [lib, setLib] = useState<Result<'kit.list'>>()
+  const [have, setHave] = useState<Record<string, HostKit[]>>({})
+  const loadLib = () => call(KIT_SOURCE, 'kit.list', {}).then(setLib, () => setLib(undefined))
+  const loadHost = (h: string) =>
+    call(h, 'kit.status', {}).then(
+      (r) => setHave((m) => ({ ...m, [h]: r.kits })),
+      () => {},
+    )
+  useEffect(() => {
+    if (!open) return
+    void loadLib()
+    hosts.forEach((h) => void loadHost(h))
+    return client.on((u) => {
+      if (u.type !== 'kits') return
+      if (u.library) u.host === KIT_SOURCE && void loadLib()
+      else void loadHost(u.host)
+    })
+  }, [open, hosts.join()])
+  return {
+    lib,
+    have,
+    assign: (name: string, hosts: LibraryKit['hosts']) => call(KIT_SOURCE, 'kit.assign', { name, hosts }).then(loadLib),
+    remove: (name: string) => call(KIT_SOURCE, 'kit.remove', { name }).then(loadLib),
+    resolve: (host: string, name: string, c: KitConflict, take: 'take' | 'keep') =>
+      call(host, 'kit.resolve', { name, path: c.path, take, disk: c.disk, kit: c.kit }).finally(() => loadHost(host)),
+    // A .ddkit file on this machine into the library, on no host.
+    importFile: async (path: string) => {
+      const data = readFileSync(resolve(path.replace(/^~(?=\/)/, process.env.HOME ?? '~'))).toString('base64')
+      const up = await uploaded(call, KIT_SOURCE, { files: [{ name: 'kit', data }] })
+      await call(KIT_SOURCE, 'kit.put', { token: up.files![0]!.token })
+      await loadLib()
+    },
+  }
+}

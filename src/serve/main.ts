@@ -21,6 +21,7 @@ import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../c
 import { checkMembers, membersOf, moveHub } from '../client/hub.ts'
 import { INSTALLABLE, installCmd, updateCmd, upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
+import { kitSync } from '../client/kit-sync.ts'
 import { mockSsh } from '../client/mock.ts'
 import { moveWorkspace } from '../client/move.ts'
 import {
@@ -160,6 +161,7 @@ export async function main() {
     changed: () => send({ type: 'archive', ...archive.status() }),
   })
   life.add(archive.stop)
+  life.add(kitSync({ client, log: (s) => console.error(`duckdock serve: ${s}`) }).stop)
   // Seen marks, drafts and the shelf in state.db (client/state.ts; mock: a fresh one per run), shared with the TUIs:
   // a socket gets the snapshot once, then what changed since what it was sent (a full one is up to ~100 MB). The app
   // needs it: one that does not open stops serve.

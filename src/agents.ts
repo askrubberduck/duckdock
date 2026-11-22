@@ -36,6 +36,9 @@ export interface AgentTraits {
   deviceLogin: boolean
   // Only its v2 works: a v1 is reinstalled.
   needsV2: boolean
+  // Where a kit's parts go (hostd/kits.ts): its dir (env: the variable naming it, from the host env; else dir under
+  // $HOME) and each part's folder in it; null: a kit puts no file there (its instructions still reach the chats).
+  kit: { env: string | null; dir: string; skills: string; agents?: string; commands?: string } | null
 }
 
 export const AGENT_TRAITS = {
@@ -55,6 +58,7 @@ export const AGENT_TRAITS = {
     console: 'console.anthropic.com',
     deviceLogin: false,
     needsV2: false,
+    kit: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude', skills: 'skills', agents: 'agents', commands: 'commands' },
   },
   codex: {
     exe: 'codex',
@@ -72,6 +76,8 @@ export const AGENT_TRAITS = {
     console: 'platform.openai.com',
     deviceLogin: true,
     needsV2: false,
+    // Its user skills are $HOME/.agents/skills, whatever CODEX_HOME says (learn.chatgpt.com/docs/build-skills).
+    kit: { env: null, dir: '.agents', skills: 'skills' },
   },
   // homeEnv is its config dir; its history is under $XDG_DATA_HOME/opencode (usage-scan.ts vendorData).
   opencode: {
@@ -90,6 +96,14 @@ export const AGENT_TRAITS = {
     console: 'console.anthropic.com',
     deviceLogin: false,
     needsV2: true,
+    // opencode.ai/docs: skills, agents and commands under its config dir (the singular names are legacy).
+    kit: {
+      env: 'OPENCODE_CONFIG_DIR',
+      dir: '.config/opencode',
+      skills: 'skills',
+      agents: 'agents',
+      commands: 'commands',
+    },
   },
   // homeEnv is read off the agy binary's strings: no Antigravity doc names a home variable, and agy 1.5.2 keeps its
   // login and conversations in ~/.gemini/antigravity-cli whatever ANTIGRAVITY_APP_DATA_DIR says (tried), so for agy
@@ -110,8 +124,12 @@ export const AGENT_TRAITS = {
     console: 'console.anthropic.com',
     deviceLogin: false,
     needsV2: false,
+    kit: null,
   },
 } satisfies Record<AgentKind, AgentTraits>
 
 // A tool kind (protocol.ts Tool) or a name that is an agent's.
 export const isAgent = (t: string): t is AgentKind => Object.hasOwn(AGENT_TRAITS, t)
+
+// The agents a kit installs for (kit.toml agents): those it puts files for.
+export const KIT_AGENTS = (Object.keys(AGENT_TRAITS) as AgentKind[]).filter((a) => AGENT_TRAITS[a].kit)

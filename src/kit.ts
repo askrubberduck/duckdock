@@ -1,0 +1,205 @@
+// A kit (.ddkit): a zstd tar of kit.toml, skills/<a>/…, agents/<a>.md, commands/<a>.md, instructions.md and install.sh.
+// Read strictly at the boundary (readKit): regular files and dirs only, the allowed paths only, ENTRIES and BYTES at
+// most. Its version is the sha256 of its canonical tar (paths sorted, mtime 0, owner 0, mode 0644 or 0755), so the
+// same files make the same version whoever packs them.
+import { createHash } from 'node:crypto'
+import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { zstdCompressSync, zstdDecompressSync } from 'node:zlib'
+
+import { kitManifest, type KitManifest } from './kit-schema.ts'
+import { parse } from './settings-schema.ts'
+
+export const KIT_LIMITS = { entries: 2000, bytes: 50 << 20, instructions: 64 << 10 }
+export type KitFile = { data: Uint8Array; x: boolean } // x: executable (0755)
+export type KitFiles = Map<string, KitFile>
+export type Kit = { manifest: KitManifest; files: KitFiles; version: string; exec: string }
+
+const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex')
+const PART = /^[A-Za-z0-9][\w.-]{0,63}$/ // a skill's, agent's or command's name
+const SEG = /^[\w@+.-]{1,100}$/ // a file name below a skill's dir
+
+// Where a path may sit in a kit: an error naming it, or null.
+export function kitPathError(p: string): string | null {
+  const bad = `${JSON.stringify(p)} has no place in a kit`
+  if (p === 'kit.toml' || p === 'instructions.md' || p === 'install.sh') return null
+  const s = p.split('/')
+  if (s.some((x) => x === '.' || x === '..' || !SEG.test(x))) return bad
+  if (s[0] === 'skills') return s.length >= 3 && PART.test(s[1]!) ? null : bad
+  if (s[0] === 'agents' || s[0] === 'commands')
+    return s.length === 2 && s[1]!.endsWith('.md') && PART.test(s[1]!.slice(0, -3)) ? null : bad
+  return bad
+}
+// A dir entry: one a path above may need.
+const dirOk = (d: string) =>
+  ['skills', 'agents', 'commands'].includes(d) || (d.startsWith('skills/') && kitPathError(`${d}/x`) === null)
+
+// ustar: a 512-byte header per file, its data padded to 512, two zero blocks at the end.
+const BLOCK = 512
+function header(path: string, size: number, x: boolean) {
+  const h = new Uint8Array(BLOCK)
+  const enc = new TextEncoder()
+  let name = path,
+    prefix = ''
+  if (enc.encode(path).length > 100) {
+    const cut = path.lastIndexOf('/', 155)
+    if (cut < 1 || enc.encode(path.slice(cut + 1)).length > 100) throw new Error(`${path}: path too long for a kit`)
+    prefix = path.slice(0, cut)
+    name = path.slice(cut + 1)
+  }
+  const put = (s: string, at: number) => h.set(enc.encode(s), at)
+  const oct = (n: number, width: number, at: number) => put(n.toString(8).padStart(width - 1, '0') + '\0', at)
+  put(name, 0)
+  oct(x ? 0o755 : 0o644, 8, 100)
+  oct(0, 8, 108)
+  oct(0, 8, 116)
+  oct(size, 12, 124)
+  oct(0, 12, 136)
+  put('        ', 148)
+  put('0', 156)
+  put('ustar\0', 257)
+  put('00', 263)
+  put(prefix, 345)
+  oct(
+    h.reduce((a, b) => a + b, 0),
+    7,
+    148,
+  )
+  return h
+}
+
+// The canonical tar of files: what a version hashes and a .ddkit holds.
+export function packTar(files: KitFiles): Uint8Array {
+  const parts: Uint8Array[] = []
+  for (const p of [...files.keys()].toSorted()) {
+    const f = files.get(p)!
+    parts.push(header(p, f.data.length, f.x), f.data, new Uint8Array((BLOCK - (f.data.length % BLOCK)) % BLOCK))
+  }
+  parts.push(new Uint8Array(BLOCK * 2))
+  return Buffer.concat(parts)
+}
+
+const field = (h: Uint8Array, at: number, len: number) => {
+  const b = h.subarray(at, at + len)
+  const end = b.indexOf(0)
+  return new TextDecoder('utf-8', { fatal: true }).decode(end < 0 ? b : b.subarray(0, end))
+}
+const octal = (h: Uint8Array, at: number, len: number, what: string) => {
+  const s = field(h, at, len).trim()
+  if (!/^[0-7]+$/.test(s)) throw new Error(`a kit's tar has a bad ${what}`)
+  return parseInt(s, 8)
+}
+
+// A tar's files, refused whole on anything outside the contract.
+export function unpackTar(tar: Uint8Array): KitFiles {
+  const files: KitFiles = new Map()
+  const seen = new Set<string>()
+  let total = 0
+  for (let at = 0; ;) {
+    if (at + BLOCK > tar.length) throw new Error("a kit's tar ends early")
+    const h = tar.subarray(at, at + BLOCK)
+    if (h.every((b) => b === 0)) break
+    let sum = 0
+    for (let i = 0; i < BLOCK; i++) sum += i >= 148 && i < 156 ? 32 : h[i]!
+    if (sum !== octal(h, 148, 8, 'checksum')) throw new Error("a kit's tar has a bad checksum")
+    const type = String.fromCharCode(h[156]!)
+    const prefix = field(h, 345, 155)
+    let path = (prefix ? `${prefix}/` : '') + field(h, 0, 100)
+    if (path.startsWith('./')) path = path.slice(2)
+    const size = octal(h, 124, 12, 'size')
+    if (++total > KIT_LIMITS.entries) throw new Error(`a kit holds at most ${KIT_LIMITS.entries} entries`)
+    if (type === '5') {
+      const d = path.replace(/\/$/, '')
+      if (d && !dirOk(d)) throw new Error(`${JSON.stringify(path)} has no place in a kit`)
+      at += BLOCK
+      continue
+    }
+    if (type !== '0' && type !== '\0') throw new Error(`${JSON.stringify(path)}: a kit holds regular files only`)
+    const err = kitPathError(path)
+    if (err) throw new Error(err)
+    // A case-insensitive disk (APFS) takes two of them as one file.
+    if (seen.has(path.toLowerCase())) throw new Error(`${JSON.stringify(path)} is twice in the kit (letter case aside)`)
+    seen.add(path.toLowerCase())
+    const data = tar.subarray(at + BLOCK, at + BLOCK + size)
+    if (data.length < size) throw new Error("a kit's tar ends early")
+    files.set(path, { data: new Uint8Array(data), x: (octal(h, 100, 8, 'mode') & 0o111) !== 0 })
+    at += BLOCK + Math.ceil(size / BLOCK) * BLOCK
+  }
+  if ([...files.values()].reduce((n, f) => n + f.data.length, 0) > KIT_LIMITS.bytes)
+    throw new Error(`a kit holds at most ${KIT_LIMITS.bytes >> 20} MB`)
+  return files
+}
+
+// What a version may run: install.sh or an MCP server can start any file of the kit, so the whole version; [tools]
+// alone run none of its files, so their hash; nothing: '' (no approval needed).
+export function execOf(m: KitManifest, files: KitFiles, version: string): string {
+  if (files.has('install.sh') || Object.keys(m.mcp ?? {}).length) return version
+  return m.tools && Object.values(m.tools).some((l) => l?.length) ? sha(canonical(m.tools)) : ''
+}
+const canonical = (v: unknown): string =>
+  Array.isArray(v)
+    ? `[${v.map(canonical).join(',')}]`
+    : v && typeof v === 'object'
+      ? `{${Object.keys(v)
+          .toSorted()
+          .map((k) => `${JSON.stringify(k)}:${canonical((v as Record<string, unknown>)[k])}`)
+          .join(',')}}`
+      : JSON.stringify(v)
+
+// files as a kit: kit.toml parsed, each skill with its SKILL.md.
+export function kitOf(files: KitFiles): Kit {
+  const toml = files.get('kit.toml')
+  if (!toml) throw new Error('a kit needs kit.toml')
+  let raw: unknown
+  try {
+    raw = Bun.TOML.parse(new TextDecoder().decode(toml.data))
+  } catch (e) {
+    throw new Error(`kit.toml: ${(e as Error).message}`)
+  }
+  const manifest = parse(kitManifest, raw, 'kit.toml')
+  if ((files.get('instructions.md')?.data.length ?? 0) > KIT_LIMITS.instructions)
+    throw new Error(`instructions.md is over ${KIT_LIMITS.instructions >> 10} KB: every chat carries it`)
+  const lower = new Set([...files.keys()].map((p) => p.toLowerCase()))
+  for (const p of files.keys()) {
+    if ([...lower].some((x) => x.startsWith(`${p.toLowerCase()}/`)))
+      throw new Error(`${p} is a file and a folder in the kit`)
+    const s = p.split('/')
+    if (s[0] === 'skills' && !files.has(`skills/${s[1]}/SKILL.md`)) throw new Error(`skills/${s[1]} has no SKILL.md`)
+  }
+  const version = sha(packTar(files))
+  return { manifest, files, version, exec: execOf(manifest, files, version) }
+}
+
+export const encodeKit = (files: KitFiles) => zstdCompressSync(packTar(files))
+// A .ddkit's bytes as a kit; its tar may be at most BYTES and a little.
+export function readKit(bytes: Uint8Array): Kit {
+  let tar: Uint8Array
+  try {
+    tar = zstdDecompressSync(bytes, { maxOutputLength: KIT_LIMITS.bytes + (KIT_LIMITS.entries + 2) * 2 * BLOCK })
+  } catch {
+    throw new Error(`not a .ddkit (zstd), or over ${KIT_LIMITS.bytes >> 20} MB`)
+  }
+  return kitOf(unpackTar(tar))
+}
+
+// A folder's kit files (kit pack, kit capture): what has a place in a kit, nothing else; a link is refused.
+export function filesOf(dir: string): KitFiles {
+  const files: KitFiles = new Map()
+  const walk = (rel: string) => {
+    for (const n of readdirSync(join(dir, rel)).toSorted()) {
+      if (n.startsWith('.')) continue // .DS_Store, .git: an editor's, not the kit's
+      const p = rel ? `${rel}/${n}` : n
+      const st = lstatSync(join(dir, p))
+      if (st.isSymbolicLink()) throw new Error(`${p} is a link: a kit holds regular files only`)
+      if (st.isDirectory()) {
+        if (dirOk(p)) walk(p)
+      } else if (st.isFile() && kitPathError(p) === null)
+        files.set(p, { data: readFileSync(join(dir, p)), x: (st.mode & 0o111) !== 0 })
+    }
+  }
+  walk('')
+  return files
+}
+
+export const shortVersion = (v: string) => v.slice(0, 4)
+export const sha256 = sha

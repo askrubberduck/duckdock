@@ -366,7 +366,10 @@ export const mcpName = rule<string>(
 const strs = z.array(str, { error: 'a list of strings' })
 // A stdio MCP server this host runs for the chats of repos (git origins): its own, and as a hub its members' (hub.ts,
 // mcp-relay.ts). env as an agent's, ${secret:…} included.
-const mcpServer = z.strictObject({ command: str, args: strs.optional(), env: env.optional(), repos: strs }, TABLE)
+export const mcpServer = z.strictObject(
+  { command: str, args: strs.optional(), env: env.optional(), repos: strs },
+  TABLE,
+)
 
 export const hostSettings = table({
   agents: z.partialRecord(z.enum(AGENTS), agentSettings, TABLE),
@@ -397,6 +400,8 @@ export const hostSettings = table({
   // Roles for every project's line; a project role of the same name merges over the host's.
   roles,
   mcp: z.record(mcpName, mcpServer, TABLE), // project MCP servers, by name
+  // the kit library's folder on this host, when it is the kits' source (hostd/kit-library.ts); default <home>/kits
+  kits: table({ dir: rule<string>('an absolute path', (d) => isStr(d) && isAbsolute(d)) }),
   // the hub this host joined and its epoch (protocol.ts HubEpoch; hub.join, hub.leave a new epoch with no name): it
   // places this host's factory tickets
   hub: z.strictObject({ name: upTo(200).optional(), epoch: count }, TABLE),
