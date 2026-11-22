@@ -400,8 +400,8 @@ export function createClient(
       await rpc('tracker.offer', { on: mode === 'relay' && !!(c.linear || c.jira) }).catch(warn)
     }
     // Only TRACKER_OPS; writes only for a trusted project (hostd refuses them too); only while relaying. An ask with an
-    // id already answered (or under way) gets that answer again: its write is not made twice.
-    const asked = ttlCache<Promise<{ result?: unknown; error?: string }>>(connLimits.askMs)
+    // id already answered (or under way) gets that answer again: its write is not made twice. Swept: ask ids never repeat.
+    const asked = ttlCache<Promise<{ result?: unknown; error?: string }>>(connLimits.askMs, Date.now, true)
     const answer = async (a: Notifications['tracker.ask']) => {
       const r = await asked.once(a.id, false, async () => {
         try {
