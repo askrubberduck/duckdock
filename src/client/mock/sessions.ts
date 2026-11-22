@@ -103,11 +103,13 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     return { h, s }
   }
   // hostd's rules (sessions.ts retitle, cleanName); chats share their workspace's object.
-  const retitle = (s: Session, title: string) => {
+  const retitle = (host: string, s: Session, title: string) => {
     s.title = title
-    if (!s.workspace.label && defaultNamed(s.workspace)) s.workspace.label = title
-    emit({ type: 'hosts' })
+    const named = !s.workspace.label && defaultNamed(s.workspace)
+    if (named) s.workspace.label = title
+    emit(named ? { type: 'hosts', host } : row(host, s)) // a new label: the workspace and its other chats too
   }
+  const row = (host: string, s: Session) => ({ type: 'hosts' as const, host, change: { session: s } })
   const guesses = new Map<string, string>() // session -> the suggestion its running turn ends with
   const push = (host: string, id: string, e: AgentEvent) => {
     const h = hosts.find((x) => x.name === host)
@@ -130,7 +132,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     emit({ type: 'event', host, event: ev })
     if (e.type === 'turn_end' && host === 'local' && AGENT_TRAITS[s.agent].usage === 'plan')
       mods().liveUsage(host, s.agent)
-    emit({ type: 'hosts' })
+    emit(row(host, s))
   }
   const timers = new Map<string, Timer[]>()
   const play = (host: string, id: string, steps: Step[]) => {
@@ -153,7 +155,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
     if (s.archivedAt) throw new Error(`chat ${s.title} is archived; restore it first`)
     const title = s.title === s.workspace.name && p.text.trim().split('\n')[0]!.replace(/\s+/g, ' ').trim().slice(0, 60)
-    if (title) retitle(s, title)
+    if (title) retitle(host, s, title)
     const rd = mods().blobReader([...(p.images ?? []), ...(p.files ?? [])].flatMap((x) => x.token ?? []))
     let checked: [ReturnType<typeof checkImages>, ReturnType<typeof checkFiles>]
     try {
@@ -391,7 +393,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           : (mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'))
       if (src) s.handoffFrom = src.id
       H(host).sessions.push(s)
-      emit({ type: 'hosts' })
+      emit(row(host, s))
       if (src) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
       if (p.prompt || p.images?.length || p.files?.length)
         send(
@@ -489,7 +491,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const archived = hosts
         .find((h) => h.name === host)!
         .sessions.find((x) => x.archivedAt && x.agent === p.agent && x.agentSessionId === p.agentSessionId)
-      if (archived) return (delete archived.archivedAt, emit({ type: 'hosts' }), archived)
+      if (archived) return (delete archived.archivedAt, emit(row(host, archived)), archived)
       const was = gone.findIndex((x) => x.agentSessionId === p.agentSessionId)
       const s = session(
         rid(),
@@ -502,7 +504,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       s.agentSessionId = p.agentSessionId
       s.permission = p.permission ?? mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'
       hosts.find((h) => h.name === host)!.sessions.push(s)
-      emit({ type: 'hosts' })
+      emit(row(host, s))
       setTimeout(
         () => push(host, s.id, { type: 'assistant_text', text: '(imported transcript tail) Done refactoring.' }),
         100,
@@ -525,7 +527,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         if (Object.keys(o).length) s.options = o
         else delete s.options
       }
-      emit({ type: 'hosts' })
+      emit(row(host, s))
       return s
     },
     'session.deliver': (host, p) => {
@@ -594,7 +596,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const { s } = find(host, p.session)
       if (p.muted) s.muted = true
       else delete s.muted
-      emit({ type: 'hosts' })
+      emit(row(host, s))
       return {}
     },
     'board.seen': (host, p) => (known(host, p.project), {}), // the mock's posts are the human's: none tags @human
@@ -660,14 +662,14 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'session.rename': (host, p) => {
       const { s } = find(host, p.session)
-      retitle(s, cleanName(p.title, 'title'))
+      retitle(host, s, cleanName(p.title, 'title'))
       return s
     },
     'session.remote': (host, p) => {
       const { s } = find(host, p.session)
       if (p.on) s.remote = `https://claude.ai/code/cse_mock${s.id}`
       else delete s.remote
-      emit({ type: 'hosts' })
+      emit(row(host, s))
       return s
     },
     'session.compact': (host, p) => {
@@ -684,7 +686,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         [0, { type: 'status', status: 'idle' }],
       ])
       setTimeout(
-        () => ((s.context = { ...s.context!, used: Math.round(s.context!.window * 0.04) }), emit({ type: 'hosts' })),
+        () => ((s.context = { ...s.context!, used: Math.round(s.context!.window * 0.04) }), emit(row(host, s))),
         1250,
       )
       return {}
@@ -723,7 +725,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (x?.status !== 'running') throw new Error(`no running task ${p.task} in session ${p.session}`)
       Object.assign(x, { status: 'stopped', endedAt: Date.now() })
       s.bg = s.tasks!.filter((x) => x.status === 'running').length || undefined
-      emit({ type: 'hosts' })
+      emit(row(host, s))
       return {}
     },
     'session.interrupt': (host, p) => {
@@ -852,7 +854,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         push(host, s.id, { type: 'status', status: 'idle' })
       }
       s.archivedAt = Date.now()
-      emit({ type: 'hosts' })
+      emit(row(host, s))
       return s
     },
     'session.restore': (host, p) => {
@@ -860,7 +862,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
       delete s.archivedAt
-      emit({ type: 'hosts' })
+      emit(row(host, s))
       return s
     },
     'session.remove': (host, p) => {
@@ -868,7 +870,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       gone.push(s) // workspace.history lists it again
       h.sessions = h.sessions.filter((s) => s.id !== p.session)
       log.delete(p.session)
-      emit({ type: 'hosts' })
+      emit({ type: 'hosts', host, change: { removed: p.session } })
       return {}
     },
   } satisfies Partial<Handlers>

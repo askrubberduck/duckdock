@@ -3,7 +3,8 @@ import { expect, setSystemTime, test } from 'bun:test'
 import { asProjectId } from '../ids.ts'
 import { type DockSettings, FACTORY_KINDS, type HostError, isKind, LIVE, midTurn, ONCE_MS } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
-import { createMockClient, mockTickets } from './mock.ts'
+import { applyRow } from './host-rows.ts'
+import { createMockClient, mockLimits, mockTickets } from './mock.ts'
 import { newChat } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -426,6 +427,50 @@ test('a folder chat with a PR and no folder workspace yet is refused at workspac
     newChat(c, 'local', { path: '/Users/me/code/web', mode: 'folder', pr: 7, agent: 'claude' }),
   ).rejects.toThrow('pr takes a worktree workspace and no branch')
   expect(calls).toEqual(['project.add', 'workspace.list', 'workspace.create'])
+})
+
+test("the mock's hosts updates name what changed: a copy folded from them equals hosts() after a run", async () => {
+  const speed = mockLimits.speed
+  mockLimits.speed = 10
+  const c = createMockClient()
+  let copy = structuredClone(c.hosts())
+  let rows = 0
+  c.on((u) => {
+    if (u.type !== 'hosts') return
+    if (!u.host) return void (copy = structuredClone(c.hosts()))
+    const i = copy.findIndex((h) => h.name === u.host)
+    copy[i] = u.change
+      ? (rows++, applyRow(copy[i]!, structuredClone(u.change)))
+      : structuredClone(c.hosts().find((h) => h.name === u.host)!)
+  })
+  // After each step: a whole-host update would mend what an earlier wrong change broke.
+  const step = async <T>(p: Promise<T>) => {
+    const r = await p
+    expect(copy).toEqual(structuredClone(c.hosts()))
+    return r
+  }
+  try {
+    const h = 'local'
+    const project = (await step(c.call(h, 'project.add', { path: '/Users/me/code/web' }))).id
+    await step(c.call(h, 'project.rename', { id: project, name: 'web2' }))
+    const ws = await step(c.call(h, 'workspace.create', { project, mode: 'worktree' }))
+    const s = await step(c.call(h, 'session.create', { workspace: ws.id, agent: 'claude' }))
+    await step(c.call(h, 'session.rename', { session: s.id, title: 'named' })) // labels its workspace too
+    await step(c.call(h, 'session.send', { session: s.id, text: 'hello there' }))
+    await step(c.call(h, 'session.configure', { session: s.id, model: 'opus' }))
+    await step(c.call(h, 'workspace.rename', { id: ws.id, label: 'with a chat' }))
+    await step(c.call(h, 'project.setTrust', { project, mode: 'ask' }))
+    await step(until(() => c.hosts()[0]!.sessions.find((x) => x.id === s.id)?.status === 'idle'))
+    await step(c.call(h, 'session.archive', { session: s.id }))
+    await step(c.call(h, 'session.restore', { session: s.id }))
+    await step(c.call(h, 'session.remove', { session: s.id }))
+    await step(until(() => c.hosts()[0]!.workspaces.find((x) => x.id === ws.id)?.setup?.state === 'ok'))
+    await step(c.call(h, 'workspace.remove', { id: ws.id }))
+    await step(c.call(h, 'project.remove', { id: project }))
+    expect(rows).toBeGreaterThan(10)
+  } finally {
+    mockLimits.speed = speed
+  }
 })
 
 test('the mock archives and restores a chat as hostd does: its turn stopped, the same refusals', async () => {
