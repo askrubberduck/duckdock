@@ -3066,6 +3066,10 @@ export const ONCE_MS = 30 * 86_400_000
 // accounts' names. No tracker.*: tracker.sync can repoint a stored token. blob.*: a message's attachments; a blob
 // is reached only by its random token.
 export const REMOTE_METHODS: readonly Method[] = [
+  'kit.list', // the kits and the vault: read only on a phone, no value of a secret
+  'kit.status',
+  'vault.list',
+  'vault.state',
   'blob.read',
   'blob.write',
   'host.info',

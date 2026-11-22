@@ -78,3 +78,29 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
   expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: null }]])
   state.hosts = had
 })
+
+test('Kits on a phone: it reads, it changes nothing', async () => {
+  const had = state.hosts
+  state.hosts = ['local', 'vps'].map((name) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }))
+  const client = {
+    call: async (host: string, m: string) =>
+      m === 'kit.list' ? { dir: '/k', kits: [kit] } : m === 'kit.status' ? { kits: host === 'vps' ? [onVps] : [] } : {},
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = KitsPage({ client, toHub: () => {}, readOnly: true })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await act(async () => {
+    await Bun.sleep(20)
+    await r.renderOnce()
+  })
+  const buttons = all(el)
+    .filter((e) => e.type === 'button')
+    .map((e) => label(e))
+  expect(buttons).not.toContain(t('kits.import'))
+  expect(buttons).not.toContain(t('kits.new'))
+  state.hosts = had
+})
