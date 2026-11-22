@@ -470,7 +470,12 @@ export function secretStore(home: string) {
         if (had && had.from !== 'vault' && !p.replace)
           throw new Error(`${n} is this host's own; refused unless replaced`)
       }
-      write({ ...d, [n]: { value: p.value, updatedAt: Date.now(), ...(p.from && { from: p.from }) } })
+      // the host's own the vault replaces: kept beside it, as NAME_BEFORE_VAULT (redacted as every secret)
+      const kept =
+        p.from === 'vault' && had && had.from !== 'vault' && had.value !== p.value
+          ? { [`${n}_BEFORE_VAULT`]: { value: had.value, updatedAt: Date.now() } }
+          : {}
+      write({ ...d, ...kept, [n]: { value: p.value, updatedAt: Date.now(), ...(p.from && { from: p.from }) } })
       return {}
     },
     delete(p: Params<'secret.delete'>) {

@@ -3160,6 +3160,7 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.importGo': 'Импортировать',
   'kits.new': 'Новый кит…',
   'kits.newTitle': 'Новый кит',
+  'kits.newMcp': 'MCP-серверы хоста (секреты — по имени)',
   'kits.newName': 'Имя',
   'kits.newHost': 'Взять с хоста',
   'kits.newAgent': 'Из агента',
@@ -3168,7 +3169,7 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.newCommands': 'команды',
   'kits.newFor': 'Агенты кита',
   'kits.newHint':
-    'Секреты не берутся. На том хосте файлы те же — duckdock примет их своими, конфликтов не будет. Утилиты и install.sh добавляются правкой кита: duckdock kit open.',
+    'Секреты не берутся. На том хосте файлы те же — duckdock примет их своими, конфликтов не будет. MCP-серверы входят в исполняемую часть: кит ждёт одобрения. Утилиты и install.sh добавляются правкой кита: duckdock kit open.',
   'kits.newGo': 'Собрать кит',
   'kits.export': 'Экспорт',
   'kits.newTaken': 'Кит {name} уже есть: выберите другое имя.',

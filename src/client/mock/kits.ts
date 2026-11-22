@@ -147,7 +147,13 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       changed(host, true)
       return { ...view(l, name), ...(found.length && { warnings: found }) }
     },
-    'kit.capturable': () => ({ dir: '/home/me/.claude', skills: ['review'], agents: ['reviewer'], commands: [] }),
+    'kit.capturable': () => ({
+      dir: '/home/me/.claude',
+      skills: ['review'],
+      agents: ['reviewer'],
+      commands: [],
+      mcp: [],
+    }),
     'kit.capture': (host, p) => {
       const b = seedKit(p.name, p.description ?? '', [
         ...p.skills.map((s) => `skills/${s}/SKILL.md`),

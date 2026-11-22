@@ -17,6 +17,7 @@ import {
   rmSync,
   writeSync,
 } from 'node:fs'
+import type { Stats } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join, relative, sep } from 'node:path'
 
@@ -46,6 +47,7 @@ type Row = {
   other: string // conflict kit, suppressed: the kit that has it
   mark: string // conflict: its reason; keep: the disk's sha256 kept; suppressed: the winner's sha256 then
 }
+const SECRET_ONLY = /^\$\{secret:[A-Z_][A-Z0-9_]*\}$/
 type Install = {
   name: string
   version: string
@@ -441,25 +443,36 @@ export function createKits(o: {
       const h = o.host(),
         k: NonNullable<AgentTraits['kit']> = AGENT_TRAITS[p.agent].kit!,
         root = rootOf(p.agent, h)
-      const ls = (part: string | undefined, ok: (n: string) => boolean) => {
+      // what a kit can hold only: no link, a name in the contract (a linked skill, a name with a space: left out)
+      const ls = (part: string | undefined, ok: (n: string, st: Stats) => boolean) => {
         if (!part) return []
         try {
-          return readdirSync(join(root, part)).filter(ok).toSorted()
+          return readdirSync(join(root, part))
+            .filter((n) => {
+              const st = lstatSync(join(root, part, n))
+              return !st.isSymbolicLink() && ok(n, st)
+            })
+            .toSorted()
         } catch {
           return []
         }
       }
+      const md = (n: string, st: Stats) => st.isFile() && n.endsWith('.md') && partName(n.slice(0, -3))
       return {
         dir: root,
-        skills: ls(k.skills, (n) => {
+        skills: ls(k.skills, (n, st) => {
           try {
-            return lstatSync(join(root, k.skills, n, 'SKILL.md')).isFile()
+            return st.isDirectory() && partName(n) && lstatSync(join(root, k.skills, n, 'SKILL.md')).isFile()
           } catch {
             return false
           }
         }),
-        agents: ls(k.agents, (n) => n.endsWith('.md')).map((n) => n.slice(0, -3)),
-        commands: ls(k.commands, (n) => n.endsWith('.md')).map((n) => n.slice(0, -3)),
+        agents: ls(k.agents, md).map((n) => n.slice(0, -3)),
+        commands: ls(k.commands, md).map((n) => n.slice(0, -3)),
+        // the host's MCP servers a kit can carry: their env names secrets only (a kit carries no value)
+        mcp: Object.entries(h.mcp ?? {})
+          .filter(([, d]) => Object.values(d.env ?? {}).every((v) => SECRET_ONLY.test(v)))
+          .map(([n]) => n),
       }
     },
     // A kit of what is picked, as kit pack would make it from a folder; a key in it refuses it.
@@ -483,10 +496,34 @@ export function createKits(o: {
       for (const s of p.skills) add(`skills/${s}`, join(root, k.skills, s))
       for (const a of p.subagents) if (k.agents) add(`agents/${a}.md`, join(root, k.agents, `${a}.md`))
       for (const c of p.commands) if (k.commands) add(`commands/${c}.md`, join(root, k.commands, `${c}.md`))
+      const servers = (p.mcp ?? []).map((n) => {
+        const d = h.mcp?.[n]
+        if (!d) throw new Error(`no MCP server ${n} on this host`)
+        if (!Object.values(d.env ?? {}).every((v) => SECRET_ONLY.test(v)))
+          throw new Error(`MCP server ${n}: its env holds a value; a kit carries secrets by name only`)
+        return [n, d] as const
+      })
+      const secrets = [...new Set(servers.flatMap(([, d]) => Object.values(d.env ?? {}).map((v) => v.slice(9, -1))))]
+      const q = JSON.stringify // a TOML basic string, as JSON writes it
       const toml = [
-        `name = ${JSON.stringify(p.name)}`,
-        ...(p.description ? [`description = ${JSON.stringify(p.description)}`] : []),
-        `agents = ${JSON.stringify(p.agents ?? [p.agent])}`,
+        `name = ${q(p.name)}`,
+        ...(p.description ? [`description = ${q(p.description)}`] : []),
+        `agents = ${q(p.agents ?? [p.agent])}`,
+        ...(secrets.length ? [`secrets = ${q(secrets)}`] : []),
+        ...servers.flatMap(([n, d]) => [
+          '',
+          `[mcp.${n}]`,
+          `command = ${q(d.command)}`,
+          ...(d.args ? [`args = ${q(d.args)}`] : []),
+          `repos = ${q(d.repos)}`,
+          ...(d.env
+            ? [
+                `env = { ${Object.entries(d.env)
+                  .map(([k, v]) => `${k} = ${q(v)}`)
+                  .join(', ')} }`,
+              ]
+            : []),
+        ]),
       ].join('\n')
       files.set('kit.toml', { data: new TextEncoder().encode(toml + '\n'), x: false })
       const kit = kitOf(files) // the contract's checks: paths, sizes, each skill's SKILL.md

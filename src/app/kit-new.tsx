@@ -153,7 +153,7 @@ export function KitNew({
   const [host, setHost] = useState(hosts.includes('local') ? 'local' : (hosts[0] ?? ''))
   const [agent, setAgent] = useState<AgentKind>('claude')
   const [what, setWhat] = useState<Result<'kit.capturable'>>()
-  const [pick, setPick] = useState({ skills: true, agents: true, commands: false })
+  const [pick, setPick] = useState({ skills: true, agents: true, commands: false, mcp: false })
   const [kitAgents, setKitAgents] = useState<AgentKind[]>([...KIT_AGENTS])
   const [name, setName] = useState('')
   const s = useSave()
@@ -171,6 +171,7 @@ export function KitNew({
         skills: pick.skills ? (what?.skills ?? []) : [],
         subagents: pick.agents ? (what?.agents ?? []) : [],
         commands: pick.commands ? (what?.commands ?? []) : [],
+        mcp: pick.mcp ? (what?.mcp ?? []) : [],
       })
       const parts = await download((...x) => client.call(...x), host, b.token)
       const data = new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()).toBase64()
@@ -179,7 +180,7 @@ export function KitNew({
       done(k.name)
       close()
     })
-  const row = (k: 'skills' | 'agents' | 'commands', label: string, names: string[] = []) => (
+  const row = (k: 'skills' | 'agents' | 'commands' | 'mcp', label: string, names: string[] = []) => (
     <li>
       <label>
         <input
@@ -233,6 +234,7 @@ export function KitNew({
         {row('skills', t('kits.newSkills'), what?.skills)}
         {row('agents', t('kits.newAgents'), what?.agents)}
         {row('commands', t('kits.newCommands'), what?.commands)}
+        {row('mcp', t('kits.newMcp'), what?.mcp)}
       </ul>
       <div className="field">
         <label>{t('kits.newFor')}</label>

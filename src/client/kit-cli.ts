@@ -121,6 +121,7 @@ export async function main(argv: string[]) {
         skills: what.skills,
         subagents: what.agents,
         commands: what.commands,
+        mcp: what.mcp,
       })
       .catch((e: Error) => fail(e.message))
     const bytes = Buffer.concat(await download(c.call.bind(c), from, b.token))

@@ -236,6 +236,11 @@ export function createVault(o: {
       // over: what the caller saw there; the host's own is replaced only by its Replace, by that sha256
       if (now && now !== (p.over ?? ours))
         throw new Error(`${p.path} is this host's own, or changed since it was shown`)
+      // the host's own it replaces: a copy in duckdock's home (0600), never lost
+      if (now && now !== ours) {
+        const copy = join(o.home, 'replaced', `${Date.now()}-${p.path.slice(2).replaceAll('/', '_')}`)
+        atomic(copy, readFileSync(abs))
+      }
       atomic(abs, b, p.mode)
       q.setFile.run(abs, sha(b))
       return {}
