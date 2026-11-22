@@ -6,7 +6,7 @@
 // their images) as session.send, approval answers as session.approve, an interrupt as session.interrupt, a model as
 // session.configure, a title as session.rename. A permission mode is refused: duckdock sets one when a chat is made.
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { homedir, hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
 
@@ -67,6 +67,18 @@ export const remoteDeps = {
       >
     >,
   token: claudeToken,
+  // Where the login lives, as stat keys: a logout or another account's login moves one, and the login is read again.
+  loginKey: () =>
+    [join(homedir(), 'Library', 'Keychains', 'login.keychain-db'), join(homedir(), '.claude', '.credentials.json')]
+      .map((p) => {
+        try {
+          const s = statSync(p)
+          return `${s.mtimeMs}:${s.size}:${s.ino}`
+        } catch {
+          return '-'
+        }
+      })
+      .join(),
   timeoutMs: 15_000,
   renewIn: (expiresInS: number) => Math.max(60, expiresInS - 300) * 1000, // the SDK's expires_in is in seconds
   quickClose: 60_000, // a bridge that closes this soon after attaching is not re-attached again
@@ -176,12 +188,17 @@ export function createRemote(db: Db, chat: Chat) {
   // Enables still creating their claude.ai session; off: hostd stops or the chat goes meanwhile, so nothing attaches.
   const enabling = new Map<SessionId, { off?: boolean }>()
 
-  // A bridge call with the login: the one last read, kept till claude.ai rejects it (a read spawns `security`); a
-  // rejected one is read again and retried once (the CLI may have refreshed it).
-  let login: string | null = null
+  // A bridge call with the login: the one last read, kept while its sources' stat keys stay (a read spawns `security`)
+  // and till claude.ai rejects it; a rejected one is read again and retried once (the CLI may have refreshed it).
+  let login: { token: string; key: string } | null = null
   async function withLogin<T>(f: (token: string) => Promise<T>): Promise<Exclude<T, { reason: 'oauth_rejected' }>> {
     for (let i = 0; i < 2; i++) {
-      const token = (i === 0 && login) || (login = await remoteDeps.token())
+      const key = remoteDeps.loginKey()
+      let token = i === 0 && login?.key === key ? login.token : null
+      if (!token) {
+        token = await remoteDeps.token()
+        login = token ? { token, key } : null
+      }
       if (!token) break
       const r = await f(token)
       if (!(r && typeof r === 'object' && (r as { reason?: unknown }).reason === 'oauth_rejected'))
