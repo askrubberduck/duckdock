@@ -121,7 +121,7 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
 // read: the saved config, read on every call (Settings edits it). Listings and views are cached 60 s (refresh skips
 // that), one request per key at a time.
 export function createTickets(read: () => Trackers, f: Fetch = fetch) {
-  const cache = ttlCache<Promise<any>>(60_000)
+  const cache = ttlCache<Promise<any>>(60_000, 500)
 
   // Every failure goes through here: the token never reaches a message. absent: the port's own not-found.
   // A response not of schema's shape fails as one: "<tracker>: response.<path> must be <what>".

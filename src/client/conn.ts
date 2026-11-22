@@ -386,6 +386,7 @@ export function createClient(
     // id already answered (or under way) gets that answer again: its write is not made twice. Swept: ask ids never repeat.
     const asked = ttlCache<Promise<{ result?: unknown; error?: string }>>(
       connLimits.askMs,
+      1000,
       () => performance.now(),
       true,
     )

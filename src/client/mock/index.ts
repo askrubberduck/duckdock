@@ -107,7 +107,7 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
   } satisfies Deps
   // As once.ts: a rid's result kept as JSON (its retry gets the answer as it was then); past ONCE_MS the result goes and
   // a retry gets kind done, running nothing. A throw keeps nothing: the rid runs again.
-  const done = ttlCache<string>(ONCE_MS)
+  const done = ttlCache<string>(ONCE_MS, 10_000)
   const once = <R>(key: string, m: Method, run: () => R): R => {
     const hit = done.get(key)
     if (hit !== undefined) return (JSON.parse(hit) as { r: R }).r

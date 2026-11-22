@@ -90,7 +90,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   const chatsOf = (project: ProjectId) => db.list().filter((s) => taggable(s, project))
   const queued = new Map<SessionId, PostId[]>() // chat -> posts waiting for it to settle
   const sending = new Set<SessionId>() // chat -> a wake's send under way: a second drain waits for it
-  const wakes = ttlCache<number>(BOARD_WINDOW_MS) // chat -> agents' wakes in the window its first began
+  const wakes = ttlCache<number>(BOARD_WINDOW_MS, 1000) // chat -> agents' wakes in the window its first began
   const woken = new Set<SessionId>() // a line's chat whose turn under way a wake started (boardTurn)
   // A line's reviewer, role or product chat: it judges on its own (judging, reader).
   const judge = (id: SessionId) => {

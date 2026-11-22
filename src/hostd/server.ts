@@ -241,7 +241,7 @@ const UPDATES_TTL_MS = 6 * 3600_000
 // run at most OC_WAIT_MS, then shows the last answer, or "slow"; one run per key at a time. A refresh (a login's check,
 // the Refresh button) runs it again and waits for it whole; only the newest run's answer is kept (one started before a
 // login may end after the check's).
-const ocDone = ttlCache<AgentAuth>(60_000)
+const ocDone = ttlCache<AgentAuth>(60_000, 100)
 const ocRuns = new Map<string, Promise<AgentAuth>>()
 const OC_WAIT_MS = 3000
 const OC_SLOW: AgentAuth = { auth: 'unknown', detail: 'opencode auth list is slow; it answers on the next status' }
@@ -822,7 +822,7 @@ export async function startServer(
 
   // agent.providers: an agent's provider catalog with this host's connections, from the user's home with the env its
   // chats get; kept as agent.models is, refresh after a key changes.
-  const providerCache = ttlCache<Promise<AgentProvider[]>>(limits.modelsTtl)
+  const providerCache = ttlCache<Promise<AgentProvider[]>>(limits.modelsTtl, 100)
   const agentProviders = (p: Params<'agent.providers'>) =>
     providerCache.once(p.agent, p.refresh, () => {
       const { env, binary, secrets } = settings.listEnv(p.agent)

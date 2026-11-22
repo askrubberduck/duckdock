@@ -313,7 +313,7 @@ export function inspectHead(
 // Its readiness facts (factory.ready, its own row) and its run's review rounds (factory.reviews), read in parallel,
 // a few seconds kept by host/project/key/run: the TUI's moving selection reads each once. A failed read gives none.
 // inspectDone: its inspector closed, read afresh when it opens again.
-const cache = ttlCache<Promise<Pick<InspectData, 'facts' | 'reviews'>>>(10_000)
+const cache = ttlCache<Promise<Pick<InspectData, 'facts' | 'reviews'>>>(10_000, 200)
 const keyOf = (host: string, i: Pick<FactoryItem, 'project' | 'key' | 'run'>) =>
   `${host}/${i.project}/${i.key}/${i.run}`
 export const inspectDone = (host: string, i: Pick<FactoryItem, 'project' | 'key' | 'run'>) =>

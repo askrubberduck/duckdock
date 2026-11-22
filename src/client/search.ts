@@ -109,7 +109,7 @@ type Page = { got: Raw[]; total: number; more: boolean; busy: boolean; error?: s
 // One search box's: set(q) searches q once typing pauses (WAIT_MS); more() loads the full list's next pages until
 // SEARCH_PAGE more rows show or none is left. The same query asked again within 30 s is the cached answer.
 export function messageSearch(client: Pick<Client, 'call'>, mode: SearchMode, onChange: () => void) {
-  const cache = ttlCache<Promise<Answer>>(30_000)
+  const cache = ttlCache<Promise<Answer>>(30_000, 100)
   let q = '',
     gen = 0,
     timer: ReturnType<typeof setTimeout> | undefined,

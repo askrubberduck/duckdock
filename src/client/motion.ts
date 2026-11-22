@@ -28,7 +28,7 @@ export type Motion =
   | 'log'
 export const MOTION_MS = 2000 // the longest any motion is drawn
 export const FLASH_MS = 1600
-const marks = ttlCache<number[]>(MOTION_MS) // its lit glyphs (a beam's), else []
+const marks = ttlCache<number[]>(MOTION_MS, 1000) // its lit glyphs (a beam's), else []
 
 const flashOn = (o: FactoryItem, i: FactoryItem) =>
   (!!i.verdict && (o.verdict?.run !== i.verdict.run || o.verdict.round !== i.verdict.round))

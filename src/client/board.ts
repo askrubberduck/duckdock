@@ -249,7 +249,7 @@ export function onPost(c: Pick<Client, 'on'>, host: string, project: ProjectId, 
 // The posts this client loaded (a board's pages, merged) or heard live (onPost), for HELD_MS: what a chat's reply to
 // one names. Each hold drops the stale ones.
 const HELD_MS = 60 * 60_000
-const held = ttlCache<Post>(HELD_MS)
+const held = ttlCache<Post>(HELD_MS, 1000)
 function hold(ps: readonly Post[]) {
   held.clear((k) => held.age(k) === undefined)
   for (const p of ps) held.set(p.id, p)

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -109,7 +110,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     track,
     verdictOf,
   } = cx
-  const reviewCache = ttlCache<FactoryReview[]>(REVIEWS_MS) // factory.reviews, by PR URL
+  const reviewCache = ttlCache<FactoryReview[]>(REVIEWS_MS, 500) // factory.reviews, by PR URL
   // The item's ticket follows it, on the side: a tracker failure is a log note, the item goes on.
   // ponytail: not persisted; a hostd stopped mid-call loses that move. A pending-moves table if that bites.
   const ticket = (r: ItemRow, state: 'started' | 'done') => {
@@ -710,12 +711,17 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     setWait(r, wait)
   }
   // [factory.merge] test on the head's sha, on the base's head now (behind said so first): once a sha, in a checkout of
-  // its own after the setup. null: passed; M3test: failed; a checkout that failed: tried at the next poll.
-  const tested = ttlCache<Promise<FactoryWhy | null | undefined>>(86_400_000)
+  // its own after the setup. null: passed; M3test: failed; a checkout that failed: tried at the next poll. Kept by what
+  // the run reads besides the sha: the project, the scripts' names and their env (hashed: it holds secrets).
+  const tested = ttlCache<Promise<FactoryWhy | null | undefined>>(86_400_000, 500)
   const baseTest = async (r: ItemRow, names: string[], dir: string) => {
     const sha = r.sha!,
       at = sha.slice(0, 12)
-    const w = await tested.once(sha, undefined, async () => {
+    const env = Object.entries(settings.scriptEnv(r.project, true).env).sort(([a], [b]) => (a < b ? -1 : 1))
+    const k = createHash('sha256')
+      .update(JSON.stringify([sha, r.project, names, env]))
+      .digest('hex')
+    const w = await tested.once(k, undefined, async () => {
       const o = await detached(dir, sha, gitEnv(), (wt) =>
         runNamed(settings, r.project, names, wt, limits.factoryCheckMs, true),
       )
@@ -723,7 +729,7 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
       log(r, 'pr', 'pr', o.failed ? `test on the base failed at ${at}` : `test on the base passed at ${at}`)
       return o.failed ? because('M3test', { sha: at, how: `${o.failed.name}: ${o.failed.how}` }) : null
     })
-    if (w === undefined) tested.delete(sha)
+    if (w === undefined) tested.delete(k)
     return w ?? null
   }
   // sha lacks the remote's base head; a failed fetch or read: not behind (the merge's own check is GitHub's).
