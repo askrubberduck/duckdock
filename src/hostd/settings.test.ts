@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
+import { asProjectId } from '../ids.ts'
 import {
   gateSpec,
   isKind,
@@ -1190,6 +1191,75 @@ test('a chat renamed to a title holding a secret is stored and broadcast redacte
     'deploy ${secret:A}',
   )
   expect(JSON.stringify([h.notes, await h.call('session.list')])).not.toContain(A)
+})
+
+test("an origin's move notifies where view() did: never from isMoved, from approvedOrigin only when it saw the move", async () => {
+  const home = await temp()
+  const src = await repo()
+  const db = openDb(home),
+    id = asProjectId('p1')
+  db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
+  const notes: unknown[] = []
+  const s = createSettings(db, home, (m) => void (m === 'project' && notes.push(m)))
+  const row = () => db.project(id)!
+  const count = (f: () => unknown) => ((notes.length = 0), f(), notes.length)
+  s.view(row())
+  // a first remote: isMoved reads it first, approvedOrigin then sees no move
+  await git(src, ['remote', 'add', 'origin', 'https://github.com/me/x.git'])
+  expect([count(() => s.isMoved(id)), count(() => s.approvedOrigin(row()))]).toEqual([0, 0])
+  s.view(row())
+  // a set-url: the next view sends it
+  await git(src, ['remote', 'set-url', 'origin', 'https://github.com/me/y.git'])
+  expect([count(() => s.isMoved(id)), count(() => s.approvedOrigin(row())), count(() => s.view(row()))]).toEqual([
+    0, 0, 1,
+  ])
+  // another set-url: gh's and the push's reads leave the move for approvedOrigin to see
+  await git(src, ['remote', 'set-url', 'origin', 'https://github.com/me/z.git'])
+  expect([
+    count(() => s.ghRepo(id)),
+    count(() => s.pushUrl(id)),
+    count(() => s.approvedOrigin(row())),
+    count(() => s.view(row())),
+  ]).toEqual([0, 0, 1, 0])
+})
+
+test('settings read again only when moved stay fresh: another connection, a file edit, a secret, a write here', async () => {
+  const home = await temp()
+  const src = await repo({ '.duckdock/settings.toml': '[env]\nFOO = "repo"\n' })
+  await git(src, ['remote', 'add', 'origin', 'https://github.com/me/x.git'])
+  const db = openDb(home),
+    id = asProjectId('p1')
+  db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
+  const notes: unknown[] = []
+  const s = createSettings(db, home, (m, p) => void notes.push([m, p]))
+  s.setTrust({ project: id, mode: 'trusted' })
+  const foo = () => s.spawn('claude', id, {}).env.FOO
+  // all in one synchronous pass: each read checks what it reads from
+  expect(foo()).toBe('repo')
+  openDb(home).setSettings(`local:${id}`, { env: { FOO: 'other' } }) // another connection: data_version moves
+  expect(foo()).toBe('other')
+  s.setLocal({ project: id, patch: { env: { FOO: '${secret:K}' } } })
+  s.secretSet({ name: 'K', value: 'v1' })
+  expect(foo()).toBe('v1')
+  s.setLocal({ project: id, patch: { env: null } })
+  writeFileSync(join(src, '.duckdock/settings.toml'), '[env]\nFOO = "edited"\n')
+  expect(foo()).toBe('edited')
+  // a repo layer's secret this host lacks, then gets: seen at the next read
+  s.setDock({ dock: { repos: { 'github.com/me/x': { env: { NPM_TOKEN: '${secret:NPM}' } } } } })
+  expect(s.get({ project: id }).repoMissing).toEqual(['NPM'])
+  s.secretSet({ name: 'NPM', value: 'n' })
+  expect(s.get({ project: id }).repoMissing).toBeUndefined()
+  // a project notice where view() sent it: not from repoLayers, at the next read of the view
+  notes.length = 0
+  openDb(home).setSettings(`local:${id}`, { layout: 'chats' })
+  s.repoLayers()
+  expect(notes).toEqual([])
+  s.view(db.project(id)!)
+  expect(notes.filter(([m]: any) => m === 'project').length).toBe(1)
+  // a write here: one notice, as the view moved
+  notes.length = 0
+  s.setLocal({ project: id, patch: { layout: 'workspaces' } })
+  expect(notes.filter(([m]: any) => m === 'project').length).toBe(1)
 })
 
 test("a rotated secret: a chat's old value and the store's new one are both redacted", async () => {

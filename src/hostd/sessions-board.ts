@@ -81,10 +81,10 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   settings.board.on = () => {
     for (const id of queued.keys()) void drain(id) // the wakes queued while off
   }
-  // Project.boardYou may have changed: settings.view broadcasts the project if it did.
+  // Project.boardYou may have changed: settings.observe broadcasts the project if it did.
   const youChanged = (project: ProjectId) => {
     const p = db.project(project)
-    if (p) settings.view(p)
+    if (p) settings.observe(p)
   }
   // A chat its project's board may tag: live, outside an archived workspace.
   const chatsOf = (project: ProjectId) => db.list().filter((s) => taggable(s, project))
