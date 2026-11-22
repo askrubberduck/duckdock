@@ -252,6 +252,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     return p
   }
 
+  // A step its project's settings did not read for (a broken trusted file): skipped, and the workspace says why.
+  const unread = (w: Workspace, skipped: string, e: unknown) =>
+    broadcast('notice', { workspace: w.id, text: `✕ ${w.name}: ${skipped}: ${settings.errorText(w.projectId, e)}` })
+
   async function dropWorktree(repo: string, dir: string, branch: string | null, ownsBranch: boolean) {
     // Cleanup failures (e.g. dir already gone) leave leftovers rather than blocking the removal.
     await worktreeRemove(repo, dir).catch(() => {})
@@ -643,7 +647,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       let drop = false
       try {
         drop = !!settings.effective(w.projectId).deleteBranchOnArchive
-      } catch {} // a broken trusted file: off
+      } catch (e) {
+        unread(w, 'branch kept', e) // a broken trusted file: off
+      }
       // Only a branch duckdock made; its tip kept for restore. One git refuses to delete (checked out elsewhere) stays,
       // and so does not hold the archive.
       if (drop && w.branch && db.ownsBranch(w.id) && (await hasRef(w.repoPath, `refs/heads/${w.branch}`))) {
@@ -707,7 +713,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         const eff = settings.effective(w.projectId)
         files = eff.files
         if (!kept) await upstream(w.projectId, w.repoPath, w.dir, eff.pushUpstream) // its config went with the worktree
-      } catch {} // a broken trusted file: setup skips too
+      } catch (e) {
+        unread(w, 'files not copied, push upstream not set', e) // a broken trusted file: setup skips too
+      }
       if (files?.length)
         await copyIgnored(w.repoPath, w.dir, files, ownFile).catch((e: Error) =>
           broadcast('notice', { workspace: w.id, text: `✕ ${w.name}: files not copied: ${e.message}` }),
@@ -974,7 +982,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           let on: boolean | undefined
           try {
             on = settings.effective(w.projectId).pushUpstream
-          } catch {} // a broken trusted file: off
+          } catch (e) {
+            unread(w, 'push upstream not set', e) // a broken trusted file: off
+          }
           await upstream(w.projectId, w.repoPath, w.dir, on) // its config went with the pruned worktree
           return true
         })

@@ -1048,11 +1048,19 @@ export async function startServer(
         const ids = new Set(projects.map((p) => p.id))
         for (const id of pollErrs.keys()) if (!ids.has(id)) pollErrs.delete(id)
         for (const proj of projects) {
+          let on: boolean | undefined
           try {
-            if (!settings.effective(proj.id).autoArchiveOnMerge) continue
-          } catch {
-            continue // a broken trusted file: off
+            on = settings.effective(proj.id).autoArchiveOnMerge
+          } catch (e) {
+            // a broken trusted file: off, said once while it stays
+            const error = `settings: ${settings.errorText(proj.id, e)}`
+            if (pollErrs.get(proj.id) !== error)
+              console.warn(`duckdock hostd: PR poll of ${proj.name}: auto-archive off: ${error}`)
+            pollErrs.set(proj.id, error)
+            continue
           }
+          if (pollErrs.get(proj.id)?.startsWith('settings: ')) pollErrs.delete(proj.id) // it reads again: a next break is said
+          if (!on) continue
           const { error = '' } = await prList({ project: proj.id })
           if (error && pollErrs.get(proj.id) !== error)
             console.warn(`duckdock hostd: PR poll of ${proj.name}: ${error}`)

@@ -36,6 +36,7 @@ import { dockSettings, parse } from '../settings-schema.ts'
 import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, readBlob, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { limits } from './limits.ts'
 import { redact } from './redact.ts'
 import { BOARD_RULES } from './sessions-board.ts'
 import { idleLimits } from './sessions-turns.ts'
@@ -1260,6 +1261,55 @@ test('settings read again only when moved stay fresh: another connection, a file
   notes.length = 0
   s.setLocal({ project: id, patch: { layout: 'workspaces' } })
   expect(notes.filter(([m]: any) => m === 'project').length).toBe(1)
+})
+
+test('the PR poll says a broken trusted file once while it stays, and again after a fix that turned auto-archive off', async () => {
+  const poll = limits.prPollMs
+  Object.assign(limits, { prPollMs: 50 })
+  const warned: string[] = []
+  const warn = console.warn
+  console.warn = (...a: unknown[]) => void warned.push(a.join(' '))
+  try {
+    const src = await repo()
+    const h = await hostd()
+    const project = await h.call<Project>('project.add', { path: src })
+    await h.call('project.setTrust', { project: project.id, mode: 'trusted' })
+    const toml = join(src, '.duckdock/settings.toml')
+    mkdirSync(join(src, '.duckdock'))
+    const off = () => warned.filter((w) => w.includes('auto-archive off')).length
+    writeFileSync(toml, '[x\n')
+    await until(() => off() === 1 || null, 5000, 'said')
+    await Bun.sleep(200)
+    expect(off()).toBe(1) // once while it stays
+    writeFileSync(toml, 'autoArchiveOnMerge = false\n')
+    await Bun.sleep(200)
+    writeFileSync(toml, '[x\n')
+    await until(() => off() === 2 || null, 5000, 'said again')
+    expect(warned.some((w) => w.includes(src))).toBe(false) // the project's path, relative
+  } finally {
+    console.warn = warn
+    Object.assign(limits, { prPollMs: poll })
+  }
+})
+
+test("a settings error as it leaves hostd: redacted, the project's path relative, a sibling's left", async () => {
+  const home = await temp()
+  const db = openDb(home),
+    id = asProjectId('p1')
+  db.insertProject({ id, path: '/x/p', name: 'p', git: false, createdAt: 1 })
+  const s = createSettings(db, home, () => {})
+  s.secretSet({ name: 'K', value: 'probe_secret_577' })
+  const e = new Error("/x/p/.duckdock/settings.toml: EACCES; /x/p2/y; in '/x/p': key probe_secret_577 (/x/p)")
+  expect(s.errorText(id, e)).toBe(".duckdock/settings.toml: EACCES; /x/p2/y; in '.': key ${secret:K} (.)")
+})
+
+test('a tracker set up without its token on this host: left out, and settings.get says so', async () => {
+  const home = await temp()
+  const s = createSettings(openDb(home), home, () => {})
+  s.syncTrackers({ trackers: { linear: {}, jira: { site: 'x.atlassian.net', email: 'a@b' } } })
+  s.secretSet({ name: 'DUCKDOCK_JIRA_TOKEN', value: 'jira-token-1' })
+  expect(Object.keys(s.trackers())).toEqual(['jira'])
+  expect(s.get({}).warning).toBe('linear is set up, but this host has no DUCKDOCK_LINEAR_KEY: its tickets are off here')
 })
 
 test("a rotated secret: a chat's old value and the store's new one are both redacted", async () => {

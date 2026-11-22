@@ -958,6 +958,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     return effective(l.host, l.gated, l.local, l.app, l.repo)
   }
 
+  // A tracker a client synced (tracker.sync) whose token this host lacks: trackers() leaves it out, settings.get says so.
+  const trackerGaps = () => {
+    const t = db.settings('trackers'),
+      v = secrets.values()
+    return (['linear', 'jira'] as const)
+      .filter((k) => t[k] && !v[TRACKER_SECRETS[k]])
+      .map((k) => `${k} is set up, but this host has no ${TRACKER_SECRETS[k]}: its tickets are off here`)
+  }
   // The MCP servers this host runs for its chats (mcp-run.ts): the kits' under the app's under the host's, by name, the
   // upper winning whole; missing (mcpMissing) are not run.
   const mcp = () => {
@@ -984,6 +992,16 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     secretValue: (name: string): string | undefined => secrets.values()[name], // host-side callers' own (the factory watch's key); never sent
     secretValues: () => secrets.values(), // a kit's key scan (kit-library.ts); never sent
     redact: redactAll,
+    // A project's settings error as it leaves hostd (a park's reason, a notice, the log): redacted, and the project's own
+    // path made relative, as a file name.
+    errorText(projectId: ProjectId, e: unknown) {
+      const path = db.project(projectId)?.path
+      const t = String((e as Error)?.message ?? e)
+      // its files, and the folder itself where it stands alone: never a sibling sharing its prefix
+      return redactAll(
+        path ? t.replaceAll(path + sep, '').replace(new RegExp(`${RegExp.escape(path)}(?![\\w.-])`, 'g'), '.') : t,
+      )
+    },
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).
     secretLines: (extra: Record<string, string> = {}) =>
@@ -991,7 +1009,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
 
     get(p: Params<'settings.get'>): SettingsView {
       if (p.project === undefined) {
-        const warning = [gone.get('host'), secrets.error()].filter(Boolean).join('; ')
+        const warning = [gone.get('host'), secrets.error(), ...trackerGaps()].filter(Boolean).join('; ')
         const [a, h] = [app(), host()],
           { missing } = mcp()
         // a kit's server the app's or the host's of its name does not stand in for
@@ -1010,7 +1028,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         }
       }
       const l = layers(p.project),
-        warning = [l.warning, secrets.error()].filter(Boolean).join('; ')
+        warning = [l.warning, secrets.error(), ...trackerGaps()].filter(Boolean).join('; ')
       return {
         app: l.app,
         host: l.host,
@@ -1212,6 +1230,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     // The trackers a client synced (tracker.sync), each only with its token stored: what tracker.call serves itself.
     // Never sent anywhere.
+    // A tracker set up without its token here is left out: settings.get says so (trackerGaps).
     trackers(): Trackers {
       const t = db.settings('trackers'),
         v = secrets.values()
