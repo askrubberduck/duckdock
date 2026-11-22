@@ -9,7 +9,7 @@ bun install --os='*' --cpu='*' || exit 1
 if command -v codegraph >/dev/null; then
   main=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
   src="$main/.codegraph/codegraph.db"
-  if [ "$main" != "$PWD" ] && [ -f "$src" ] && command -v sqlite3 >/dev/null \
+  if [ "$main" != "$(pwd -P)" ] && [ -f "$src" ] && command -v sqlite3 >/dev/null \
     && mkdir -p .codegraph && sqlite3 "$src" ".backup .codegraph/codegraph.db" \
     && cp "$main/.codegraph/.gitignore" .codegraph/ && codegraph sync .; then :
   else rm -rf .codegraph; codegraph init .; fi
