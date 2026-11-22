@@ -81,7 +81,7 @@ export type Tok = {
 type Hosts = {
   connectedHosts: () => string[]
   findProject: (host: string, id: ProjectId) => Project | undefined
-  sessionsOf?: (host: string) => readonly Pick<Session, 'id' | 'status'>[]
+  sessionsOf: (host: string) => readonly Pick<Session, 'id' | 'status'>[]
 }
 
 const ctxOf = (r: Result<'factory.list'>, id: ProjectId, now: number): FmtCtx => ({
@@ -115,7 +115,7 @@ export function factoryOf(fac: Lists, { connectedHosts, findProject, sessionsOf 
   ).sort((a, b) => +failing(b.i) - +failing(a.i) || a.i.updatedAt - b.i.updatedAt)
   // Needs you as the badge and serve's push count it; the YOU cell's rest (no item on the board): admissions, lessons,
   // decisions, chats.
-  const needs = shown.reduce((n, [h, r]) => n + needsYou(r, sessionsOf?.(h)), 0)
+  const needs = shown.reduce((n, [h, r]) => n + needsYou(r, sessionsOf(h)), 0)
   const stopped = !!projects.length && projects.every((p) => p.r.halted[p.id])
   const cells = board(
     toks.filter((x) => x.f.cond !== 'YOU' || yous.includes(x)).map((x) => x.f), // YOU as the strip counts it

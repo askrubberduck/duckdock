@@ -142,6 +142,17 @@ test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt 
   expect(n([busy])).toBe(0)
   expect(needOf(busy)).toEqual({ k: 'busy' }) // shown as it is, not counted
   expect(n([busy], { decisions: [decision({ pending: true, project: q, key: 'DD-9' })] })).toBe(1) // of no item
+  // a decision is the item's one entry only when the item is counted for it: a decide question pending on a working
+  // item counts itself; the item's pending product decision is its "confirm"
+  const work = factoryItem(p, 'DD-6', 'working', now)
+  const on = (o: Partial<FactoryDecision>) => decision({ project: p, key: 'DD-6', run: work.run, pending: true, ...o })
+  expect(n([work], { decisions: [on({ question: 'class' })] })).toBe(1)
+  expect(n([work], { decisions: [on({})] })).toBe(1)
+  // an owed item's chats are its entry: a PR waiting for its merge sign whose builder waits for an approval is one
+  const chat = [{ id: 'b6', status: 'needs-approval' }] as never
+  expect(
+    needsYou({ items: [{ ...merge, session: 'b6' as never }], decisions: [], lessons: [], admission: {} }, chat),
+  ).toBe(1)
   const you = (i: FactoryItem, signoff?: string) => fmtText(i, { now, signoff }).includes('YOU')
   expect([you(merge), you({ ...merge, signed: sha }), you(rel[0]!, 'abc1234'), you(busy)]).toEqual([
     true,

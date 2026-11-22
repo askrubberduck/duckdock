@@ -649,9 +649,12 @@ test('the user sends a waiting item to a PR over the line: only with commits ahe
   expect(ghCalls()).toEqual([])
   await git(dir, ['add', '.'])
   await commit(dir, 'more')
-  // a repeat click while the push runs is the same call: one log note, one gh pr create; others see it busy
-  const [done, again, mid] = await Promise.all([to(), to(), list()])
+  // a repeat click while the push runs is the same call: one log note, one gh pr create; others see it busy, and its
+  // builder chat owes the human nothing meanwhile (O2: a busy item needs nothing; hostd's owes as the mock's)
+  expect((await c.call<Session[]>('session.list')).find((s) => s.id === it.session)!.owes).toBe(true)
+  const [done, again, mid, chats] = await Promise.all([to(), to(), list(), c.call<Session[]>('session.list')])
   expect(mid.items.find((x) => x.key === 'ENG-23')!.busy).toBe('pr')
+  expect(chats.find((s) => s.id === it.session)!.owes).toBeUndefined()
   expect(again).toEqual(done)
   expect([done.state, done.reason, done.busy]).toEqual(['pr', 'https://github.com/o/r/pull/7', undefined])
   expect(ghCalls()).toEqual(['pr create --draft --fill --head duckdock/eng-23'])

@@ -1088,7 +1088,7 @@ export function App({ deps }: { deps: AppDeps }) {
       const sel = selAt(p, menuItems(p)),
         l = factoryLayout(
           { fac: factory.fac, fv: p.fv, cols, lines, now: Date.now(), sel: menuItems(p)[sel]?.id },
-          { connectedHosts, findProject },
+          { connectedHosts, findProject, sessionsOf },
         )
       return { rows: l.rows.map((x) => paint(x, l.order[sel]?.id)), stopped: l.stopped }
     },

@@ -145,12 +145,13 @@ export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id
   const ds = r.decisions ?? []
   const owed = r.items.filter((i) => owesYou(i, ds, r.signoff?.[i.project])),
     signing = owed.filter((i) => !owesYou(i, ds)) // the release's sign-off alone: one a project
-  const theirs = new Set(r.items.filter(needsHuman).flatMap((i) => [i.session, i.reviewer].filter(Boolean)))
+  // the decisions and chats an owed item's one entry stands for: its product decision pending you ("confirm"), its chats
+  const inItem = new Set(owed.map((i) => stagesOf(ds, i).product).filter((d) => d?.pending)),
+    theirs = new Set(owed.flatMap((i) => [i.session, i.reviewer].filter(Boolean)))
   return (
     Object.values(r.admission ?? {}).filter((a) => a.lost).length
     + (r.lessons ?? []).length
-    + ds.filter((d) => d.pending && !r.items.some((i) => i.project === d.project && i.key === d.key && i.run === d.run))
-      .length
+    + ds.filter((d) => d.pending && !inItem.has(d)).length
     + owed.length
     - signing.length
     + new Set(signing.map((i) => i.project)).size

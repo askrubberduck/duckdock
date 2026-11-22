@@ -39,6 +39,7 @@ function acts(pops: Pop[], calls: unknown[][]): FactoryActions {
     tabTo: none,
     changesOf: none,
     connectedHosts: () => ['box'],
+    sessionsOf: () => [],
     findProject: () => undefined,
     showTicket: async () => {},
     viewsOf: () => [],
@@ -156,6 +157,15 @@ test("the board's YOU: Needs you whole, the card-less ones too", () => {
   )
   expect([o.yous.length, o.needs]).toEqual([1, 4])
   expect(o.cells.find((c) => c.id === 'you')?.text).toBe('YOU 4')
+})
+
+// The screen draws the same: its header's YOU is Needs you, a chat awaiting an approval alone is one.
+test("the screen's header: YOU counts a chat awaiting an approval", () => {
+  const l = factoryLayout(
+    { fac: { box: list([]) }, cols: 160, lines: 48, now: 0 },
+    { ...acts([], []), sessionsOf: () => [{ id: asSessionId('c1'), status: 'needs-approval' }] },
+  )
+  expect(txt(paint(l.rows[0]!))).toContain('YOU 1')
 })
 
 // The card's acts, one per kind of what the human owes.
