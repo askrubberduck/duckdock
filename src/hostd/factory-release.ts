@@ -54,7 +54,7 @@ import { checkList, gh, prOpenReview, prReviews } from './gh.ts'
 import { git, tryGit, worktreeDetach } from './git.ts'
 import { limits } from './limits.ts'
 import { runFile } from './proc.ts'
-import { runNamed } from './scripts.ts'
+import { namedRun, runNamed } from './scripts.ts'
 
 const REVIEWS_MS = 60_000 // factory.reviews asks GitHub at most once a minute per PR
 const VERSION = /^v?\d+(\.\d+)+([\w.+-]*)$/
@@ -716,15 +716,21 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     setWait(r, wait)
   }
   // [factory.merge] test on the head's sha, on the base's head now (behind said so first): once a sha, in a checkout of
-  // its own after the setup. null: passed; M3test: failed; a checkout that failed: tried at the next poll. Kept by what
-  // the run reads besides the sha: the project, the scripts' names and their env (hashed: it holds secrets).
+  // its own after the setup. null: passed; M3test: failed; a checkout that failed: tried at the next poll. Kept by the
+  // sha, the project and all the run executes (namedRun: shell, commands, cwds, env), hashed: its env holds secrets.
   const tested = ttlCache<Promise<FactoryWhy | null | undefined>>(86_400_000, 500)
   const baseTest = async (r: ItemRow, names: string[], dir: string) => {
     const sha = r.sha!,
       at = sha.slice(0, 12)
-    const env = Object.entries(settings.scriptEnv(r.project, true).env).sort(([a], [b]) => (a < b ? -1 : 1))
+    const run = namedRun(settings, r.project, names, true)
+    const steps = run.steps.map((s) => [
+      s.name,
+      s.command,
+      s.cwd,
+      Object.entries(s.env).sort(([a], [b]) => (a < b ? -1 : 1)),
+    ])
     const k = createHash('sha256')
-      .update(JSON.stringify([sha, r.project, names, env]))
+      .update(JSON.stringify([sha, r.project, run.shell, steps]))
       .digest('hex')
     const w = await tested.once(k, undefined, async () => {
       const o = await detached(dir, sha, gitEnv(), (wt) =>

@@ -110,6 +110,8 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   `src/hostd/hostd-harness.ts`). Do not write a local copy of them.
 - A value kept for a while is a `ttlCache` (`src/cache.ts`, zod- and node-free): `get`/`peek`, the
   single-flight `once` that drops a rejected promise, `clear` by key. Never a `Map` of `{ at, … }`.
+  A finite `max` only on a cache of values read again on a miss; a record a contract counts on (a dedupe, a
+  limit's counter) sweeps by its own ttl alone (`max` `Infinity`, `sweep` on), never by capacity.
 - A command the factory runs (a check, a test) is a list of the project's `[scripts.run]` names, run by
   `runNamed` (`src/hostd/scripts.ts`), with `[scripts.setup]` first in a fresh checkout. Never a shell
   string in `[factory]`.

@@ -68,6 +68,20 @@ function free(port: number) {
 // [scripts.run.<name>] of names in dir, in order, within ms for them all; fresh (a checkout no workspace set up):
 // [scripts.setup] first, without secrets as a workspace's. The first that fails (exit, timeout, a name the project
 // lacks, a cwd outside dir) ends it: its name and how. tail: the output's end, redacted.
+// What runNamed runs, resolved now: its shell and each step's command, cwd and env (secrets' values in). A result kept
+// for a run keys on all of it (factory-release.ts tested).
+export function namedRun(settings: Settings, project: ProjectId, names: readonly string[], fresh = false) {
+  const sc = settings.effective(project).scripts
+  const steps: { name: string; command?: string; cwd?: string; secrets: boolean }[] = [
+    ...(fresh && sc?.setup ? [{ name: 'setup', command: sc.setup, secrets: false }] : []),
+    ...names.map((name) => ({ name, ...sc?.run?.[name], secrets: true })),
+  ]
+  return {
+    shell: settings.shell(project),
+    steps: steps.map((s) => ({ ...s, ...settings.scriptEnv(project, s.secrets) })),
+  }
+}
+
 export async function runNamed(
   settings: Settings,
   project: ProjectId,
@@ -76,22 +90,17 @@ export async function runNamed(
   ms: number,
   fresh = false,
 ): Promise<{ tail: string; failed?: { name: string; how: string } }> {
-  const sc = settings.effective(project).scripts,
-    shell = settings.shell(project),
+  const { shell, steps } = namedRun(settings, project, names, fresh),
     end = Date.now() + ms,
     out: string[] = [],
     used: Record<string, string> = {}
-  const steps = [
-    ...(fresh && sc?.setup ? [{ name: 'setup', command: sc.setup, secrets: false }] : []),
-    ...names.map((name) => ({ name, ...sc?.run?.[name], secrets: true })),
-  ]
   const tail = () => settings.redact(out.join('').trim(), used).slice(-4000)
   for (const s of steps) {
     const fail = (how: string) => ({ tail: tail(), failed: { name: s.name, how } })
-    if (!('command' in s) || !s.command) return fail('no such script in [scripts.run]')
+    if (!s.command) return fail('no such script in [scripts.run]')
     const cwd = resolve(dir, s.cwd ?? '.')
     if (!inside(dir, cwd)) return fail(`cwd escapes the checkout: ${s.cwd}`)
-    const { env, secrets } = settings.scriptEnv(project, s.secrets)
+    const { env, secrets } = s
     Object.assign(used, secrets)
     const left = end - Date.now()
     const o = await runFile([shell, '-lc', s.command], { cwd, env, timeoutMs: Math.max(1, left) })
