@@ -88,6 +88,10 @@ export const kitsJson = z.strictObject(
       }),
       TABLE,
     ),
+    // each kit's approved execs (the human's kit.approve): a version with one of them goes to the hosts
+    approved: z
+      .record(kitName, z.array(rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))), TABLE)
+      .optional(),
   },
   TABLE,
 )

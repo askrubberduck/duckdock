@@ -68,6 +68,7 @@ import { gitSigning } from './git.ts'
 import { createHubMember } from './hub-member.ts'
 import { createHub } from './hub.ts'
 import { createKitLibrary } from './kit-library.ts'
+import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
 import { createMcpRelay } from './mcp-relay.ts'
@@ -548,15 +549,30 @@ export async function startServer(
     blobs.remove(token)
     return b
   }
+  const kitsChanged = () => (commandCache.clear(), mcpChanged(undefined), broadcast('kits', { library: false }))
   const kits = createKits({
     home,
     raw: db.raw,
     host: () => db.settings('host'),
     hasSecret: (n) => settings.secretValue(n) !== undefined,
     take: takeBlob,
-    changed: () => (commandCache.clear(), broadcast('kits', { library: false })),
+    run: createKitRun({
+      home,
+      raw: db.raw,
+      // the host env and the kit's secrets this host has, resolved: a missing one is left out, its run says so
+      env: (names) =>
+        settings.mcpEnv(
+          Object.fromEntries(
+            names.filter((n) => settings.secretValue(n) !== undefined).map((n) => [n, `\${secret:${n}}`]),
+          ),
+        ),
+      lines: settings.secretLines,
+      changed: () => broadcast('kits', { library: false }),
+    }),
+    changed: kitsChanged,
   })
   settings.kits.instructions = kits.instructions
+  settings.kits.mcp = kits.mcp
   const library = createKitLibrary({
     dir: () => db.settings('host').kits?.dir ?? join(home, 'kits'),
     take: takeBlob,
@@ -1398,6 +1414,10 @@ export async function startServer(
     'kit.drop': kits.drop,
     'kit.status': kits.status,
     'kit.resolve': kits.resolve,
+    'kit.rerun': kits.rerun,
+    'kit.log': kits.log,
+    'kit.review': library.review,
+    'kit.approve': library.approve,
   }
 
   // A hub's member places kits from its hub alone (kit-sync on the hub): another client's would fight it.

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { zstdCompressSync } from 'node:zlib'
 
@@ -8,7 +8,13 @@ import { encodeKit, type KitFiles, packTar } from '../kit.ts'
 import type { AdapterStart, Session, Workspace } from '../protocol.ts'
 import { cleanup, client, repo, sha256, start, temp, waitStatus } from './hostd-harness.ts'
 
-afterEach(cleanup)
+const HOME = process.env.HOME
+afterEach(async () => {
+  await cleanup()
+  process.env.HOME = HOME
+  globalThis.fetch = realFetch
+})
+const realFetch = globalThis.fetch
 
 const text = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
 const kit = (files: Record<string, string>, toml = 'name = "vk-base"\n'): KitFiles =>
@@ -22,6 +28,7 @@ const put = async (c: C, b: Uint8Array) =>
 
 async function rig() {
   const user = await temp()
+  process.env.HOME = user // ~/.local/bin, codex's ~/.agents: the test's own
   const home = join(user, '.duckdock')
   const starts: AdapterStart[] = []
   const s = await start(home, (o) => (starts.push(o), fake(o)))
@@ -34,9 +41,10 @@ async function rig() {
   })
   // In the library, then on this host: what kit-sync does.
   const send = async (files: KitFiles) => {
-    const lib = await c.call<{ version: string; exec: string; name: string }>('kit.put', {
+    const lib = await c.call<{ version: string; exec: string; name: string; approve?: true }>('kit.put', {
       token: await put(c, encodeKit(files)),
     })
+    if (lib.approve) await c.call('kit.approve', { name: lib.name, exec: lib.exec })
     const b = await c.call<{ token: string }>('kit.get', { name: lib.name })
     const st = await c.call<{ token: string }>('blob.write', {
       offset: 0,
@@ -49,7 +57,7 @@ async function rig() {
     })
     return c.call<any>('kit.apply', { name: lib.name, version: lib.version, exec: lib.exec, token: st.token })
   }
-  return { c, user, claude, oc, send, starts }
+  return { c, s, home, user, claude, oc, send, starts }
 }
 
 test('kit.apply places a kit for its agents; a new version removes what left it and leaves an edited file', async () => {
@@ -196,4 +204,94 @@ test('a broken kits.json fails kit.list instead of reading as no kit on any host
   await c.call('kit.put', { token: await put(c, encodeKit(kit(SKILL))), hosts: 'all' })
   writeFileSync(join(user, '.duckdock/kits/kits.json'), '{"hosts": {"vk-base": "all",}}')
   await expect(c.call('kit.list')).rejects.toThrow('not valid JSON')
+})
+
+type Lib = { name: string; version: string; exec: string; approve?: true; ready?: { version: string; exec: string } }
+const lib = async (c: C, files: KitFiles) => c.call<Lib>('kit.put', { token: await put(c, encodeKit(files)) })
+
+test('a version that runs something goes to no host till approved; a change that keeps its exec goes at once', async () => {
+  const { c } = await rig()
+  const TOOLS = 'name = "vk-base"\n[tools]\npkg = [{ name = "sh", cmd = "sh" }]\n'
+  const a = await lib(c, kit(SKILL, TOOLS))
+  expect(a.approve).toBe(true)
+  expect(a.ready).toBeUndefined()
+  await expect(c.call('kit.get', { name: 'vk-base' })).rejects.toThrow('no approved version')
+  await expect(c.call('kit.approve', { name: 'vk-base', exec: 'f'.repeat(64) })).rejects.toMatchObject({
+    kind: 'stale',
+  })
+  const ok = await c.call<Lib>('kit.approve', { name: 'vk-base', exec: a.exec })
+  expect(ok.ready).toEqual({ version: a.version, exec: a.exec })
+  // a skill changed, the tools not: the same exec, ready at once
+  const b = await lib(c, kit({ 'skills/x/SKILL.md': '---\nname: x\n---\nbye\n' }, TOOLS))
+  expect(b.ready?.version).toBe(b.version)
+  // install.sh: the whole version is its exec, so each change waits again
+  const s1 = await lib(c, kit({ ...SKILL, 'install.sh': 'true' }, TOOLS))
+  await c.call('kit.approve', { name: 'vk-base', exec: s1.exec })
+  const s2 = await lib(c, kit({ 'skills/x/SKILL.md': '---\nname: x\n---\nnew\n', 'install.sh': 'true' }, TOOLS))
+  expect(s2.approve).toBe(true)
+  expect(s2.ready?.version).toBe(s1.version)
+  const r = await c.call<any>('kit.review', { name: 'vk-base' })
+  expect(r.files.changed).toEqual(['skills/x/SKILL.md'])
+  expect(r.to.pkg).toEqual([{ name: 'sh', cmd: 'sh' }])
+})
+
+test('install.sh runs once per text, with the kit as its folder; kit.rerun runs it again; a cut run is unknown after a restart', async () => {
+  const { c, s, home, user, send } = await rig()
+  const mark = join(user, 'ran')
+  const v = await send(kit({ ...SKILL, 'install.sh': `test -f skills/x/SKILL.md && echo x >> ${mark}` }))
+  const st = async () => (await c.call<any>('kit.status')).kits[0]
+  const { until } = await import('./hostd-harness.ts')
+  await until(async () => (await st()).script?.state === 'ok')
+  expect(v.exec).toBe(v.version)
+  await send(kit({ ...SKILL, 'agents/a.md': 'a', 'install.sh': `test -f skills/x/SKILL.md && echo x >> ${mark}` }))
+  await until(async () => (await st()).version !== v.version)
+  await Bun.sleep(300) // a second run would have written by now
+  expect(readFileSync(mark, 'utf8')).toBe('x\n')
+  await c.call('kit.rerun', { name: 'vk-base', script: true })
+  await until(async () => readFileSync(mark, 'utf8') === 'x\nx\n')
+  expect((await c.call<{ text: string }>('kit.log', { name: 'vk-base' })).text).toContain('install.sh exited 0')
+
+  // hostd stops while it runs: the next start says unknown and runs nothing by itself
+  await send(kit({ ...SKILL, 'install.sh': `echo y >> ${mark}; sleep 3` }))
+  await until(async () => (await st()).script?.state === 'running')
+  await s.stop()
+  const c2 = await client((await start(home)).path)
+  const st2 = async () => (await c2.call<any>('kit.status')).kits[0]
+  expect((await st2()).script.state).toBe('unknown')
+  await Bun.sleep(300)
+  expect(readFileSync(mark, 'utf8')).toBe('x\nx\ny\n')
+})
+
+test("a binary is placed in ~/.local/bin only with its sha256; a file not the kit's there is a conflict", async () => {
+  const { c, user, send } = await rig()
+  const body = new TextEncoder().encode('#!/bin/sh\necho hi\n')
+  globalThis.fetch = (async () => new Response(body)) as unknown as typeof fetch
+  const plat = `${process.platform}-${process.arch}`
+  const bin = (sha: string, name = 'rtk') =>
+    `name = "vk-base"\n[[tools.bin]]\nname = "${name}"\nurl = "https://x.test/${name}-{os}-{arch}"\nsha256 = { "${plat}" = "${sha}" }\n`
+  const { until } = await import('./hostd-harness.ts')
+  const tool = async (n: string) =>
+    (await c.call<any>('kit.status')).kits[0]?.tools.find((t: any) => t.name === n)?.state
+  await send(kit(SKILL, bin(sha256(body))))
+  await until(async () => (await tool('rtk')) === 'ok')
+  const f = join(user, '.local/bin/rtk')
+  expect(readFileSync(f, 'utf8')).toContain('echo hi')
+  expect(statSync(f).mode & 0o777).toBe(0o755)
+  await send(kit(SKILL, bin('0'.repeat(64), 'bad')))
+  await until(async () => (await tool('bad')) === 'failed')
+  expect(existsSync(join(user, '.local/bin/bad'))).toBe(false)
+  expect(existsSync(f)).toBe(false) // rtk left the kit, unchanged: gone
+  writeFileSync(join(user, '.local/bin/mine'), 'x')
+  await send(kit(SKILL, bin(sha256(body), 'mine')))
+  expect(await tool('mine')).toBe('conflict')
+  expect(readFileSync(join(user, '.local/bin/mine'), 'utf8')).toBe('x')
+})
+
+test("a kit's MCP server is under the host's: the host's of its name wins", async () => {
+  const { c, send } = await rig()
+  await send(kit(SKILL, 'name = "vk-base"\n[mcp.gh]\ncommand = "x"\nrepos = []\nenv = { T = "${secret:KIT_T}" }\n'))
+  const missing = async () => (await c.call<any>('settings.get', {})).mcpMissing
+  expect(await missing()).toEqual({ gh: ['KIT_T'] })
+  await c.call('settings.setHost', { patch: { mcp: { gh: { command: 'y', repos: [] } } } })
+  expect(await missing()).toBeUndefined()
 })

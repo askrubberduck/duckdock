@@ -1,8 +1,9 @@
 // The kits on each host as the library wants them (protocol.ts kit.*), from this client: what kit.list assigns a host
 // against its kit.status, a kit sent (kit.get, relayed blob, kit.apply) where its version differs or wants placing again,
 // dropped where the library no longer assigns it. No timer: a host's connect, its kits notification and the library's
-// start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit whose exec is not '' waits for its
-// approval; a kit whose file is gone stays where it is.
+// start a host's run; one run a host at a time, one asked meanwhile runs after it. A kit goes in its
+// ready version (one that runs nothing, or approved); without one it waits for the approval. A kit whose file is gone
+// stays where it is.
 import { kitOn } from '../protocol.ts'
 import { KIT_SOURCE } from './kit-look.ts'
 import { relay } from './move.ts'
@@ -19,14 +20,15 @@ export function kitSync(o: { client: Client; log: (s: string) => void }) {
     const lib = await c.call(KIT_SOURCE, 'kit.list', {})
     const have = new Map((await c.call(host, 'kit.status', {})).kits.map((k) => [k.name, k]))
     for (const k of lib.kits) {
-      if (k.missing || !kitOn(k.hosts, host) || k.exec !== '') continue
+      const r = k.ready
+      if (k.missing || !kitOn(k.hosts, host) || !r) continue
       const h = have.get(k.name)
-      if (h && h.version === k.version && !h.redo) continue
+      if (h && h.version === r.version && !h.redo) continue
       await (async () => {
         const b = await c.call(KIT_SOURCE, 'kit.get', { name: k.name })
         const moved = await relay(call, KIT_SOURCE, host, b, k.name, () => {})
-        await c.call(host, 'kit.apply', { name: k.name, version: k.version, exec: k.exec, token: moved.token })
-        o.log(`kit ${k.name} ${k.version.slice(0, 4)} on ${host}`)
+        await c.call(host, 'kit.apply', { name: k.name, version: r.version, exec: r.exec, token: moved.token })
+        o.log(`kit ${k.name} ${r.version.slice(0, 4)} on ${host}`)
       })().catch((e: Error) => o.log(`kit ${k.name} on ${host}: ${e?.message ?? e}`)) // the next kit still goes
     }
     for (const name of have.keys()) {

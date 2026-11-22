@@ -15,11 +15,13 @@ export function useKits({
   client,
   open,
   hosts,
+  suspended,
 }: {
   call: Client['call']
   client: Client
   open: boolean
   hosts: string[]
+  suspended: (fn: () => Promise<unknown>) => Promise<void>
 }) {
   const [lib, setLib] = useState<Result<'kit.list'>>()
   const [have, setHave] = useState<Record<string, HostKit[]>>({})
@@ -44,6 +46,14 @@ export function useKits({
     have,
     assign: (name: string, hosts: LibraryKit['hosts']) => call(KIT_SOURCE, 'kit.assign', { name, hosts }).then(loadLib),
     remove: (name: string) => call(KIT_SOURCE, 'kit.remove', { name }).then(loadLib),
+    review: (name: string) => call(KIT_SOURCE, 'kit.review', { name }),
+    approve: (name: string, exec: string) => call(KIT_SOURCE, 'kit.approve', { name, exec }).then(loadLib),
+    rerun: (host: string, name: string, script: boolean) =>
+      call(host, 'kit.rerun', { name, script }).finally(() => loadHost(host)),
+    log: (host: string, name: string) => call(host, 'kit.log', { name }).then((r) => r.text),
+    // A tool's install that wants an admin's password, in this terminal; then its tools are checked again.
+    term: (host: string, name: string, argv: string[]) =>
+      suspended(() => client.interactive(host, argv)).then(() => call(host, 'kit.rerun', { name })),
     resolve: (host: string, name: string, c: KitConflict, take: 'take' | 'keep') =>
       call(host, 'kit.resolve', { name, path: c.path, take, disk: c.disk, kit: c.kit }).finally(() => loadHost(host)),
     // A .ddkit file on this machine into the library, on no host.

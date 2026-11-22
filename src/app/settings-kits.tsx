@@ -6,22 +6,38 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { uploaded } from '../client/attach.ts'
-import { KIT_SOURCE, kitHostLook, type KitHostLook } from '../client/kit-look.ts'
+import { KIT_SOURCE, kitHostLook, type KitHostLook, kitWord } from '../client/kit-look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type HostKit, type KitConflict, kitOn, type LibraryKit, type Result } from '../protocol.ts'
+import { KitApprove, KitLog } from './kit-approve.tsx'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
 
 const short = (v: string) => v.slice(0, 4)
 
-const lookText = (l: KitHostLook) =>
-  l.k === 'conflicts' || l.k === 'secrets' ? t(`kits.state.${l.k}`, { n: l.n }) : t(`kits.state.${l.k}`)
 const lookClass = (l: KitHostLook) =>
-  l.k === 'ok' ? 'ok' : l.k === 'conflicts' || l.k === 'approve' ? 'warn' : l.k === 'secrets' ? 'err' : ''
+  l.k === 'ok'
+    ? 'ok'
+    : ['conflicts', 'approve', 'password', 'unknown'].includes(l.k)
+      ? 'warn'
+      : l.k === 'secrets' || l.k === 'failed'
+        ? 'err'
+        : ''
 
-export function KitsPage({ client, toHub }: { client: Pick<WsClient, 'call' | 'on'>; toHub: () => void }) {
+// term: a kit tool's install in a terminal there (none on a phone: it neither approves nor installs).
+export function KitsPage({
+  client,
+  toHub,
+  term,
+}: {
+  client: Pick<WsClient, 'call' | 'on'>
+  toHub: () => void
+  term?: (host: string, kit: string, tool: string, argv: string[]) => void
+}) {
+  const [ask, setAsk] = useState<string | null>(null) // the kit whose approval is open
+  const [log, setLog] = useState<{ host: string; name: string } | null>(null)
   const [lib, setLib] = useState<Result<'kit.list'> | null>(null)
   const [libErr, setLibErr] = useState('')
   const [have, setHave] = useState<Record<string, HostKit[]>>({})
@@ -68,6 +84,8 @@ export function KitsPage({ client, toHub }: { client: Pick<WsClient, 'call' | 'o
         .finally(() => loadHost(host)),
     )
 
+  const rerun = (host: string, name: string, script: boolean) =>
+    s.go(() => client.call(host, 'kit.rerun', { name, script }).finally(() => loadHost(host)))
   const kitOf = (host: string, name: string) => have[host]?.find((x) => x.name === name)
   return (
     <>
@@ -129,6 +147,18 @@ export function KitsPage({ client, toHub }: { client: Pick<WsClient, 'call' | 'o
             </span>
           </div>
         )}
+        {lib?.kits
+          .filter((k) => k.approve)
+          .map((k) => (
+            <div
+              key={k.name}
+              className="banner warn"
+              role="status"
+            >
+              <span className="grow">{t('kits.waits', { name: k.name, v: short(k.version) })}</span>
+              {term && <button onClick={() => setAsk(k.name)}>{t('kits.look')}</button>}
+            </div>
+          ))}
         {lib && !lib.kits.length && <Empty>{t('kits.none')}</Empty>}
         {!!lib?.kits.length && (
           <table className="table kit-hosts">
@@ -190,7 +220,7 @@ export function KitsPage({ client, toHub }: { client: Pick<WsClient, 'call' | 'o
                               key={x.h.name}
                               className={`badge ${lookClass(x.l)}`}
                             >
-                              {`${x.h.name}: ${lookText(x.l)}`}
+                              {`${x.h.name}: ${kitWord(x.l)}`}
                             </span>
                           ))}
                       </td>
@@ -234,7 +264,7 @@ export function KitsPage({ client, toHub }: { client: Pick<WsClient, 'call' | 'o
                               )}
                             </div>
                             {!!k.parts.instructions && <p className="dim small">{t('kits.instructionsHint')}</p>}
-                            {!!k.exec && <div className="banner warn">{t('kits.approveLater')}</div>}
+                            {!!k.exec && <p className="dim small">{t('kits.execHint')}</p>}
                           </section>
                           <section className="card">
                             <header>
@@ -299,7 +329,34 @@ export function KitsPage({ client, toHub }: { client: Pick<WsClient, 'call' | 'o
                                         <td className="mono">{mine ? short(mine.version) : ''}</td>
                                         <td>
                                           {l.k !== 'none' && (
-                                            <span className={`badge ${lookClass(l)}`}>{lookText(l)}</span>
+                                            <span className={`badge ${lookClass(l)}`}>{kitWord(l)}</span>
+                                          )}
+                                          {l.k === 'password' && term && mine && (
+                                            <button
+                                              className="sm"
+                                              onClick={() => {
+                                                const x = mine.tools.find((y) => y.state === 'password')!
+                                                term(h.name, k.name, x.name, x.argv!)
+                                              }}
+                                            >
+                                              {t('install.openTerm')}
+                                            </button>
+                                          )}
+                                          {(l.k === 'failed' || l.k === 'unknown') && (
+                                            <button
+                                              className="sm"
+                                              onClick={() => void rerun(h.name, k.name, true)}
+                                            >
+                                              {t('kits.rerun')}
+                                            </button>
+                                          )}
+                                          {!!mine && (!!mine.tools.length || !!mine.script) && (
+                                            <button
+                                              className="sm ghost"
+                                              onClick={() => setLog({ host: h.name, name: k.name })}
+                                            >
+                                              {t('kits.log')}
+                                            </button>
                                           )}
                                           {!!mine?.skipped.length && (
                                             <span className="dim small">{` ${t('kits.skipped', { agents: mine.skipped.join(', ') })}`}</span>
@@ -360,6 +417,24 @@ export function KitsPage({ client, toHub }: { client: Pick<WsClient, 'call' | 'o
           </table>
         )}
       </Sec>
+      {ask && lib?.kits.find((k) => k.name === ask) && (
+        <KitApprove
+          client={client}
+          kit={lib.kits.find((k) => k.name === ask)!}
+          hosts={state.hosts.filter((h) => kitOn(lib.kits.find((k) => k.name === ask)!.hosts, h.name)).length}
+          close={() => setAsk(null)}
+          done={() => void loadLib()}
+        />
+      )}
+      {log && (
+        <KitLog
+          client={client}
+          host={log.host}
+          name={log.name}
+          close={() => setLog(null)}
+          rerun={() => void rerun(log.host, log.name, true)}
+        />
+      )}
       {drop && (
         <ConfirmDialog
           text={t('kits.removeAsk', { name: drop })}

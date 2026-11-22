@@ -3056,8 +3056,6 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.secrets': 'секреты: {names}',
   'kits.instructionsHint':
     'Инструкции идут в чаты duckdock после стиля письма. Живой чат получит их после перезапуска агента.',
-  'kits.approveLater':
-    'Кит ставит программы или запускает скрипт. Он ждёт вашего одобрения и до него не идёт ни на один хост.',
   'kits.all': 'Все',
   'kits.some': 'Выбранные',
   'kits.nowhere': 'Нигде',
@@ -3074,6 +3072,28 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.takeGone': 'Удалить',
   'kits.hostsHint':
     '«Все» включает и новые хосты. «Выбранные» открывает переключатели. Хост не в сети догонит при подключении.',
+  'kits.waits': '{name} {v} ждёт одобрения: ставит программы или запускает скрипт.',
+  'kits.look': 'Посмотреть',
+  'kits.execHint': 'Кит ставит программы или запускает скрипт: каждая новая версия этой части ждёт вашего одобрения.',
+  'kits.rerun': 'Запустить снова',
+  'kits.log': 'Лог',
+  'kits.logTitle': '{name} на {host}: лог',
+  'kits.logNone': 'Вывода пока нет.',
+  'kits.approve.title': '{name}: {from} → {to}',
+  'kits.approve.scope':
+    'Одобрение — для всех хостов кита: сейчас {n}, тех, что не в сети, и всех, что добавятся. Проверьте, что запустит эта версия.',
+  'kits.approve.tools': 'Утилиты',
+  'kits.approve.hint':
+    'Пакеты одобряются по имени: менеджер ставит их текущую версию. Бинарник — только с хешами выше. install.sh и MCP-серверы могут запускать любой файл кита, поэтому одобряется вся версия.',
+  'kits.approve.files': 'Файлы: +{added}, ~{changed}, -{removed}',
+  'kits.approve.holds': 'До одобрения хосты держат {v}.',
+  'kits.approve.holdsNone': 'До одобрения кит не идёт ни на один хост.',
+  'kits.approve.later': 'Не сейчас',
+  'kits.approve.go': 'Одобрить {v}',
+  'kits.state.password': '{tool} ждёт пароль администратора',
+  'kits.state.failed': 'установка не удалась',
+  'kits.state.unknown': 'install.sh: результат неизвестен',
+  'kits.state.running': 'ставится…',
   'kits.state.none': 'не здесь',
   'kits.state.off': 'не в сети',
   'kits.state.hub': 'через hub',
@@ -3108,7 +3128,9 @@ export const ru: Record<keyof typeof en, string> = {
   'archive.addPath': 'Добавить путь',
   'archive.secrets': 'Архив не шифруется. Путь к секрету кладёт секрет на этот диск как есть.',
   'tui.d.kits': 'библиотека китов и киты хостов',
-  'tui.kits.keys': 'space все/нигде  h хосты  r конфликты  d удалить  i импорт  esc назад',
+  'tui.kits.approveKeys': 'y одобрить {v}  esc не сейчас',
+  'tui.kits.keys':
+    'space все/нигде  h хосты  a одобрить  r конфликты  t терминал  x запустить снова  l лог  d удалить  i импорт  esc назад',
   'tui.kits.importPrompt': 'файл .ddkit: ',
   'tui.kits.hostsPrompt': 'хосты (через запятую): ',
   'tui.kits.loading': 'читаю библиотеку…',

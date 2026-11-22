@@ -97,6 +97,7 @@ export type DialogsActions = {
   login: TabActs['login']
   logout: TabActs['logout']
   install: TabActs['install']
+  kitTerm: TabActs['kitTerm']
   addProject: AddProjectAct
   addProjectAt: WorkspaceActs['addProjectAt']
   newWsIn: WorkspaceActs['newWsIn']
@@ -227,6 +228,7 @@ export const dialogs = (
     login,
     logout,
     install,
+    kitTerm,
     addProject,
     addProjectAt,
     newWsIn,
@@ -346,6 +348,7 @@ export const dialogs = (
           login={login}
           logout={logout}
           install={install}
+          kitTerm={kitTerm}
           addHost={addHost}
           reconnect={(h) => run(client.reconnectHost(h))}
           openFile={(host, path) => openEditor(host, ...split(path))}

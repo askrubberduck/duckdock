@@ -2761,7 +2761,11 @@ export interface Methods {
   // name replaced, its hosts kept; hosts: set them too); assign: its hosts (null: none); remove: its file and hosts.
   // Each change sends kits {library: true}. Nothing here approves anything.
   'kit.list': [ParamsOf['kit.list'], { dir: string; kits: LibraryKit[] }]
+  // get: the ready version (current: the folder's, to edit it). review: what the folder's version may run, against
+  // the ready one. approve: the folder's version's exec, for every host of the kit (stale when it changed since).
   'kit.get': [ParamsOf['kit.get'], BlobInfo]
+  'kit.review': [ParamsOf['kit.review'], KitReview]
+  'kit.approve': [ParamsOf['kit.approve'], LibraryKit]
   'kit.put': [ParamsOf['kit.put'], LibraryKit]
   'kit.assign': [ParamsOf['kit.assign'], {}]
   'kit.remove': [ParamsOf['kit.remove'], {}]
@@ -2775,7 +2779,39 @@ export interface Methods {
   'kit.drop': [ParamsOf['kit.drop'], {}]
   'kit.status': [ParamsOf['kit.status'], { kits: HostKit[] }]
   'kit.resolve': [ParamsOf['kit.resolve'], HostKit]
+  // rerun: its tools checked and the missing ones installed again; script: its install.sh run again too. log: the
+  // tools' and install.sh's last output here, redacted, its last KIT_LOG bytes.
+  'kit.rerun': [ParamsOf['kit.rerun'], HostKit]
+  'kit.log': [ParamsOf['kit.log'], { text: string }]
 }
+export const KIT_LOG = 256 << 10
+// What a kit version may run, as the approval shows it: its tools, its install.sh text, its MCP servers.
+export type KitExec = {
+  version: string
+  exec: string
+  pkg: { name: string; cmd?: string }[]
+  npm: { name: string; cmd?: string }[]
+  bin: { name: string; url: string; path?: string; sha256: Record<string, string> }[]
+  install: string | null
+  mcp: Record<string, { command: string; args?: string[]; repos: string[]; env?: Record<string, string> }>
+}
+// The folder's version (to) against the ready one (from; none: never approved), and its files that changed.
+export type KitReview = {
+  name: string
+  from: KitExec | null
+  to: KitExec
+  files: { added: string[]; removed: string[]; changed: string[] }
+}
+// A kit's tool on a host. password: its install needs an admin's password (argv: its run in a terminal there);
+// conflict: a file not the kit's has its place (~/.local/bin).
+export type KitTool = {
+  kind: 'pkg' | 'npm' | 'bin'
+  name: string
+  state: 'ok' | 'missing' | 'running' | 'failed' | 'password' | 'conflict'
+  argv?: string[]
+}
+// Its install.sh here: unknown: hostd stopped while it ran, and it does not run it again by itself.
+export type KitScript = { state: 'running' | 'ok' | 'failed' | 'unknown'; code?: number | null; at: number }
 // A kit's parts by count (instructions: lines).
 export type KitParts = { skills: number; agents: number; commands: number; instructions: number }
 // The hosts a kit is on: all (new ones too), or these.
@@ -2793,6 +2829,8 @@ export type LibraryKit = {
   parts: KitParts
   hosts: KitHosts | null
   missing?: true
+  ready?: { version: string; exec: string } // the version hosts get: approved, or one that runs nothing
+  approve?: true // the folder's version runs something not approved yet
 }
 // A path the kit would write and did not. reason: edited (its file, changed since), foreign (a file not the kit's),
 // kit (other: the kit that has it), link (a link on its way), error (it could not be written or removed). disk, kit: their sha256 ('' none: the kit drops it).
@@ -2816,6 +2854,8 @@ export type HostKit = {
   instructions: boolean
   at: number
   redo?: true
+  tools: KitTool[]
+  script?: KitScript
 }
 // A host dir's archive.json (src/archive.ts): the host's home and duckdock (a restore checks the home), the last pull's
 // end and size; error: the files it could not take (the rest it took), the first one's why.

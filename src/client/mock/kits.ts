@@ -1,7 +1,7 @@
 // Kits as hostd's (kit-library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
 // host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
 import { KIT_AGENTS } from '../../agents.ts'
-import { encodeKit, type Kit, readKit } from '../../kit.ts'
+import { encodeKit, execView, type Kit, readKit } from '../../kit.ts'
 import { agentOn, HostError, type HostKit, type KitHosts, type LibraryKit } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers } from './index.ts'
 
@@ -17,9 +17,23 @@ const seedKit = (name: string, description: string, parts: string[]) =>
   )
 
 export function createKits(cx: Deps, mods: () => Ctx) {
-  const libs = new Map<string, { bytes: Map<string, Uint8Array>; hosts: Map<string, KitHosts> }>()
+  type Lib = {
+    bytes: Map<string, Uint8Array>
+    ready: Map<string, Uint8Array>
+    hosts: Map<string, KitHosts>
+    approved: Map<string, Set<string>>
+  }
+  const libs = new Map<string, Lib>()
   const libOf = (host: string) =>
-    libs.get(host) ?? (libs.set(host, { bytes: new Map(), hosts: new Map() }), libs.get(host)!)
+    libs.get(host)
+    ?? (libs.set(host, { bytes: new Map(), ready: new Map(), hosts: new Map(), approved: new Map() }), libs.get(host)!)
+  // As hostd's promote: the folder's version is the ready one once it runs nothing or its exec is approved.
+  const promote = (l: Lib, name: string) => {
+    const b = l.bytes.get(name)
+    if (!b) return
+    const k = readKit(b)
+    if (!k.exec || l.approved.get(name)?.has(k.exec)) l.ready.set(name, b)
+  }
   const local = libOf('local')
   local.bytes.set('vk-base', seedKit('vk-base', 'Skills and agents', ['skills/review/SKILL.md', 'agents/reviewer.md']))
   local.bytes.set('notes', seedKit('notes', 'Note skills', ['skills/notes/SKILL.md', 'instructions.md']))
@@ -27,7 +41,10 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   const placed = new Map<string, Map<string, HostKit>>()
   const placedOf = (host: string) => placed.get(host) ?? (placed.set(host, new Map()), placed.get(host)!)
 
-  const view = (name: string, b: Uint8Array | undefined, hosts: KitHosts | undefined): LibraryKit => {
+  const view = (l: Lib, name: string): LibraryKit => {
+    const b = l.bytes.get(name),
+      hosts = l.hosts.get(name),
+      r = l.ready.get(name)
     let k: Kit | null = null
     try {
       k = b ? readKit(b) : null
@@ -48,6 +65,8 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       },
       hosts: hosts ?? null,
       ...(!k && { missing: true as const }),
+      ...(r && { ready: { version: readKit(r).version, exec: readKit(r).exec } }),
+      ...(k?.exec && !l.approved.get(name)?.has(k.exec) && { approve: true as const }),
     }
   }
   const take = (host: string, token: string) =>
@@ -62,12 +81,14 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.list': (host) => {
       const l = libOf(host)
       const names = [...new Set([...l.bytes.keys(), ...l.hosts.keys()])].toSorted()
-      const kits = names.map((n) => view(n, l.bytes.get(n), l.hosts.get(n)))
+      names.forEach((n) => promote(l, n))
+      const kits = names.map((n) => view(l, n))
       return { dir: '/home/mock/.duckdock/kits', kits: kits.filter((k) => !k.missing || k.hosts) } // as hostd's
     },
     'kit.get': (host, p) => {
-      const b = libOf(host).bytes.get(p.name)
-      if (!b) throw new Error(`no kit ${p.name}`)
+      const l = libOf(host)
+      const b = (p.current ? l.bytes : l.ready).get(p.name)
+      if (!b) throw new Error(p.current ? `no kit ${p.name}` : `${p.name} has no approved version yet`)
       const { token } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(b).toString('base64') })
       return { token, size: b.length, sha256: new Bun.CryptoHasher('sha256').update(b).digest('hex') }
     },
@@ -77,8 +98,9 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       const l = libOf(host)
       l.bytes.set(k.manifest.name, b)
       if (p.hosts !== undefined) l.hosts.set(k.manifest.name, p.hosts)
+      promote(l, k.manifest.name)
       changed(host, true)
-      return view(k.manifest.name, b, l.hosts.get(k.manifest.name))
+      return view(l, k.manifest.name)
     },
     'kit.assign': (host, p) => {
       const l = libOf(host)
@@ -91,6 +113,8 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     'kit.remove': (host, p) => {
       const l = libOf(host)
       l.bytes.delete(p.name)
+      l.ready.delete(p.name)
+      l.approved.delete(p.name)
       l.hosts.delete(p.name)
       changed(host, true)
       return {}
@@ -123,6 +147,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
         missingSecrets: [],
         instructions: k.files.has('instructions.md'),
         at: Date.now(),
+        tools: [],
       }
       placedOf(host).set(p.name, kit)
       changed(host, false)
@@ -135,6 +160,37 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return {}
     },
     'kit.status': (host) => ({ kits: [...placedOf(host).values()] }),
+    'kit.review': (host, p) => {
+      const l = libOf(host),
+        b = l.bytes.get(p.name)
+      if (!b) throw new Error(`no kit ${p.name}`)
+      const r = l.ready.get(p.name)
+      return {
+        name: p.name,
+        from: r ? execView(readKit(r)) : null,
+        to: execView(readKit(b)),
+        files: { added: [], removed: [], changed: [] },
+      }
+    },
+    'kit.approve': (host, p) => {
+      const l = libOf(host),
+        b = l.bytes.get(p.name)
+      if (!b) throw new Error(`no kit ${p.name}`)
+      if (readKit(b).exec !== p.exec) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
+      l.approved.set(p.name, new Set([...(l.approved.get(p.name) ?? []), p.exec]))
+      promote(l, p.name)
+      changed(host, true)
+      return view(l, p.name)
+    },
+    'kit.rerun': (host, p) => {
+      const k = placedOf(host).get(p.name)
+      if (!k) throw new Error(`no kit ${p.name} on this host`)
+      return k
+    },
+    'kit.log': (host, p) => {
+      if (!placedOf(host).has(p.name)) throw new Error(`no kit ${p.name} on this host`)
+      return { text: '' }
+    },
     'kit.resolve': (host, p) => {
       const k = placedOf(host).get(p.name)
       const c = k?.conflicts.find((x) => x.path === p.path)

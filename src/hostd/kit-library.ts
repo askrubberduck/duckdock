@@ -1,6 +1,8 @@
 // The kit library on the kits' source (protocol.ts kit.list): a folder of <name>.ddkit files (HostSettings kits.dir,
-// else <home>/kits) and its kits.json, the hosts each kit is on. A file is read once per change (mtime, size); one that
-// does not read as a kit is listed by none. Nothing here approves anything.
+// else <home>/kits), its kits.json (the hosts each kit is on, the execs the human approved) and .approved/<name>.ddkit,
+// the version hosts get. A version whose exec is '' or approved goes there at once; another waits for kit.approve.
+// A file is read once per change (mtime, size); one that does not read as a kit is listed by none. Only kit.approve
+// approves: put (an import, a pack) never does.
 import {
   closeSync,
   fsyncSync,
@@ -17,11 +19,11 @@ import { join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
 import { KIT_NAME, kitsJson } from '../kit-schema.ts'
-import { type Kit, readKit } from '../kit.ts'
-import type { BlobInfo, KitHosts, LibraryKit, Params } from '../protocol.ts'
+import { execView, type Kit, readKit, sha256 } from '../kit.ts'
+import { type BlobInfo, HostError, type KitHosts, type KitReview, type LibraryKit, type Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 
-type Assign = { hosts: Record<string, KitHosts> }
+type Assign = { hosts: Record<string, KitHosts>; approved?: Record<string, string[]> }
 
 export function createKitLibrary(o: {
   dir: () => string
@@ -36,6 +38,7 @@ export function createKitLibrary(o: {
     return d
   }
   const file = (name: string) => join(dir(), `${name}.ddkit`)
+  const ready = (name: string) => join(dir(), '.approved', `${name}.ddkit`)
   const writeAtomic = (path: string, b: Uint8Array) => {
     const tmp = `${path}.tmp`
     const fd = openSync(tmp, 'w', 0o600)
@@ -69,25 +72,37 @@ export function createKitLibrary(o: {
     writeAtomic(join(dir(), 'kits.json'), Buffer.from(JSON.stringify(a, null, 2) + '\n'))
 
   const cache = new Map<string, { key: string; kit: Kit | null }>()
-  const kitAt = (name: string): Kit | null => {
+  const readAt = (name: string, path: string): Kit | null => {
     let key: string
     try {
-      const st = statSync(file(name))
+      const st = statSync(path)
       key = `${st.mtimeMs}:${st.size}:${st.ino}`
     } catch {
       return null
     }
-    const hit = cache.get(name)
+    const hit = cache.get(path)
     if (hit?.key === key) return hit.kit
     let kit: Kit | null = null
     try {
-      kit = readKit(readFileSync(file(name)))
+      kit = readKit(readFileSync(path))
       if (kit.manifest.name !== name) kit = null // a file renamed by hand: its kit.toml names another
     } catch {} // not a kit
-    cache.set(name, { key, kit })
+    cache.set(path, { key, kit })
     return kit
   }
-  const view = (name: string, kit: Kit | null, hosts: KitHosts | undefined): LibraryKit => {
+  const kitAt = (name: string) => readAt(name, file(name))
+  const readyAt = (name: string) => readAt(name, ready(name))
+  const ok = (a: Assign, k: Kit) => !k.exec || !!a.approved?.[k.manifest.name]?.includes(k.exec)
+  // The folder's version into .approved when it may go.
+  const promote = (name: string, a: Assign) => {
+    const k = kitAt(name)
+    if (!k || !ok(a, k) || readyAt(name)?.version === k.version) return
+    mkdirSync(join(dir(), '.approved'), { recursive: true, mode: 0o700 })
+    writeAtomic(ready(name), readFileSync(file(name)))
+  }
+  const view = (name: string, kit: Kit | null, a: Assign): LibraryKit => {
+    const hosts = a.hosts[name]
+    const r = readyAt(name)
     const n = (top: string) => [...(kit?.files.keys() ?? [])].filter((p) => p.startsWith(`${top}/`))
     const text = kit?.files.get('instructions.md')
     const m = kit?.manifest
@@ -106,6 +121,8 @@ export function createKitLibrary(o: {
       },
       hosts: hosts ?? null,
       ...(!kit && { missing: true as const }),
+      ...(r && { ready: { version: r.version, exec: r.exec } }),
+      ...(kit && !ok(a, kit) && { approve: true as const }),
     }
   }
   const names = () =>
@@ -121,12 +138,43 @@ export function createKitLibrary(o: {
         .toSorted()
         .map((n) => [n, kitAt(n)] as const)
         .filter(([n, k]) => k || a.hosts[n]) // a broken file on no host: not a kit of the library
-        .map(([n, k]) => view(n, k, a.hosts[n]))
+        .map(([n, k]) => (promote(n, a), view(n, k, a)))
       return { dir: dir(), kits }
     },
     get: (p: Params<'kit.get'>) => {
-      if (!kitAt(p.name)) throw new Error(`no kit ${p.name} in ${dir()}`)
-      return o.info(o.hold(readFileSync(file(p.name))))
+      const path = p.current ? file(p.name) : ready(p.name)
+      if (!(p.current ? kitAt(p.name) : readyAt(p.name)))
+        throw new Error(p.current ? `no kit ${p.name} in ${dir()}` : `${p.name} has no approved version yet`)
+      return o.info(o.hold(readFileSync(path)))
+    },
+    review: (p: Params<'kit.review'>): KitReview => {
+      const k = kitAt(p.name)
+      if (!k) throw new Error(`no kit ${p.name} in ${dir()}`)
+      const r = readyAt(p.name)
+      const shas = (x: Kit | null) => new Map([...(x?.files ?? [])].map(([f, d]) => [f, sha256(d.data)]))
+      const was = shas(r),
+        now = shas(k)
+      return {
+        name: p.name,
+        from: r && execView(r),
+        to: execView(k),
+        files: {
+          added: [...now.keys()].filter((f) => !was.has(f)),
+          removed: [...was.keys()].filter((f) => !now.has(f)),
+          changed: [...now.keys()].filter((f) => was.has(f) && was.get(f) !== now.get(f)),
+        },
+      }
+    },
+    approve: (p: Params<'kit.approve'>) => {
+      const k = kitAt(p.name)
+      if (!k) throw new Error(`no kit ${p.name} in ${dir()}`)
+      if (k.exec !== p.exec) throw new HostError('stale', `${p.name} changed since it was shown; look again`)
+      const a = readAssign()
+      a.approved = { ...a.approved, [p.name]: [...new Set([...(a.approved?.[p.name] ?? []), p.exec])] }
+      writeAssign(a)
+      promote(p.name, a)
+      o.changed()
+      return view(p.name, k, a)
     },
     put: (p: Params<'kit.put'>) => {
       const bytes = o.take(p.token)
@@ -135,8 +183,9 @@ export function createKitLibrary(o: {
       writeAtomic(file(name), bytes)
       const a = readAssign()
       if (p.hosts !== undefined) ((a.hosts[name] = p.hosts), writeAssign(a))
+      promote(name, a)
       o.changed()
-      return view(name, kitAt(name), a.hosts[name])
+      return view(name, kitAt(name), a)
     },
     assign: (p: Params<'kit.assign'>) => {
       if (!kitAt(p.name) && p.hosts !== null) throw new Error(`no kit ${p.name} in ${dir()}`)
@@ -150,9 +199,10 @@ export function createKitLibrary(o: {
     remove: (p: Params<'kit.remove'>) => {
       const a = readAssign()
       delete a.hosts[p.name]
+      delete a.approved?.[p.name]
       writeAssign(a)
       rmSync(file(p.name), { force: true })
-      cache.delete(p.name)
+      rmSync(ready(p.name), { force: true })
       o.changed()
       return {}
     },

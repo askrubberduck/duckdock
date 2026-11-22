@@ -34,6 +34,7 @@ const onVps: HostKit = {
   missingSecrets: [],
   instructions: false,
   at: 1,
+  tools: [],
 }
 
 test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit off every host', async () => {

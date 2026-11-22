@@ -254,7 +254,26 @@ export function tabActs(deps: TabDeps) {
   }
   const patchTab = (id: number, p: Partial<TabBase>) =>
     deps.setTabs((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)))
-  return { closeTab, openView, native, openEvent, login, logout, install, selfUpdate, checkUpdate, patchTab }
+  // A kit's tool whose install wants an admin's password, in a terminal tab there (argv: hostd's). Then the kit's
+  // tools are checked again (kit.rerun); a failed run keeps its tab.
+  function kitTerm(host: string, kit: string, tool: string, argv: string[]) {
+    deps.setOverlay(null)
+    const id = openTab({
+      k: null,
+      host,
+      title: ['tab.install', { tool, host }],
+      argv,
+      onExit: (code) =>
+        run(
+          deps.call(host, 'kit.rerun', { name: kit }).then(() => {
+            if (!deps.tabsRef.current.some((x) => x.id === id)) return
+            if (code !== 0) return patchTab(id, { retry: () => (closeTab(id), kitTerm(host, kit, tool, argv)) })
+            closeTab(id)
+          }),
+        ),
+    })
+  }
+  return { closeTab, openView, native, openEvent, login, logout, install, kitTerm, selfUpdate, checkUpdate, patchTab }
 }
 export type TabActs = ReturnType<typeof tabActs>
 
