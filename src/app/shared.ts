@@ -6,7 +6,7 @@
 import { applyDelta, applyShelf, journal, MAX_TEXT, validOp, type Batch, type Op } from '../client/journal.ts'
 import type { Shelf } from '../client/sidebar.ts'
 import type { Snapshot } from '../client/state.ts'
-import { changed, notify, state, type SeenStore, notifyError } from '../client/store.ts'
+import { bump, changed, notify, state, type SeenStore, notifyError } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { isKind } from '../protocol.ts'
@@ -135,11 +135,14 @@ function restoreCopy() {
   setDrafts((m) => new Map(m).set(k, text))
 }
 
+// A seen moved on another device: the unread marks are the tree's.
 function mergeSeen(seen: Record<string, number> = {}) {
+  let more = false
   for (const [k, n] of Object.entries(seen)) {
     if (n > (known.get(k) ?? 0)) known.set(k, n)
-    if (n > (state.seen.get(k) ?? 0)) state.seen.set(k, n)
+    if (n > (state.seen.get(k) ?? 0)) (state.seen.set(k, n), (more = true))
   }
+  if (more) bump('tree')
 }
 const seen: SeenStore = {
   load: () => (Object.keys(snap!.seen).length ? { ...snap!.seen } : undefined),
