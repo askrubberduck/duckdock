@@ -143,8 +143,9 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   takes `kit.apply`, `kit.drop`, `vault.put`, `vault.drop` and a secret from vault only from its hub. A kit's file is
   written by `src/hostd/kits.ts` alone, one owner a path; a file the kit found and never wrote is released, never
   removed. What a version may run is its `exec` (`execOf`: install.sh, MCP or frontmatter hooks: the whole
-  version; tools alone: their hash): only `kit.approve` approves one, never a pack, capture or import. A library
-  marked `pending` (a hub's move) places, drops and takes nothing till its copy lands. Neither the vault nor its
+  version; tools alone: their hash): only `kit.approve` approves one, never a pack, capture, import or edit.
+  `kit.edit` builds a version from the one the editor showed (`editKit`, `src/kit.ts`), refused once a newer one is
+  there. A library marked `pending` (a hub's move) places, drops and takes nothing till its copy lands. Neither the vault nor its
   files go into the archive (`hidden`, by device and inode).
 - Agents talk through their project's board (`sessions-board.ts`), never chat to chat. A post reaches
   another agent only framed as untrusted input, and only a tag of it or a reply to its post wakes it:

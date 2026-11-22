@@ -104,3 +104,46 @@ test('Kits on a phone: it reads, it changes nothing', async () => {
   expect(buttons).not.toContain(t('kits.new'))
   state.hosts = had
 })
+
+test('Edit: a part removed and a name typed go in one kit.edit from the version shown', async () => {
+  const sent: unknown[][] = []
+  const client = {
+    call: async (host: string, m: string, p: unknown) => {
+      if (m === 'kit.show')
+        return {
+          version: kit.version,
+          files: ['agents/r.md', 'kit.toml', 'skills/x/SKILL.md'].map((path) => ({ path, size: 1 })),
+          mcp: [],
+          tools: [],
+        }
+      sent.push([host, m, p])
+      return kit
+    },
+  } as never
+  let el: ReactNode
+  const { KitEdit } = await import('./kit-edit.tsx')
+  function Host() {
+    el = KitEdit({ client, src: 'local', kit, lib: [kit], close: () => {}, done: () => {} })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(20)
+      await r.renderOnce()
+    })
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
+  await settle()
+  await act(async () => find((e) => e.props?.['aria-label'] === `${t('kits.removePart')} r`).props.onClick())
+  await act(async () =>
+    find((e) => e.type === 'input' && e.props['aria-label'] === t('kits.newName')).props.onChange({
+      target: { value: 'База' },
+    }),
+  )
+  await settle()
+  await act(async () => find((e) => e.type === 'button' && label(e) === t('kits.save')).props.onClick())
+  await settle()
+  expect(sent).toEqual([
+    ['local', 'kit.edit', { name: 'vk-base', base: kit.version, title: 'База', drop: ['agents/r.md'] }],
+  ])
+})

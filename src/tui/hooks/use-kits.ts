@@ -1,5 +1,6 @@
-import { readFileSync, writeFileSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
 
 import { useEffect, useState } from 'react'
 
@@ -7,6 +8,7 @@ import { KIT_AGENTS } from '../../agents.ts'
 import { download, uploaded } from '../../client/attach.ts'
 import { kitSlug, kitSource } from '../../client/kit-look.ts'
 import type { Client } from '../../client/types.ts'
+import { encodeKit, filesOf, kitOf, readKit } from '../../kit.ts'
 import type { HostKit, KitConflict, LibraryKit, Result } from '../../protocol.ts'
 
 // The kits' source; '' while it is not known: its calls fail, saying so.
@@ -75,6 +77,36 @@ export function useKits({
       const to = resolve(path.replace(/^~(?=\/)/, process.env.HOME ?? '~'))
       writeFileSync(to, Buffer.concat(await download(call, src(), b.token)))
       return to
+    },
+    // The kit in a folder here, a shell in it; on the shell's exit, the folder packed back (a key refuses it). A
+    // folder that does not pack, or a kit changed meanwhile, keeps the folder: its path is in the error.
+    editShell: async (name: string) => {
+      const b = await call(src(), 'kit.get', { name, current: true })
+      const kit = readKit(Buffer.concat(await download(call, src(), b.token)))
+      const dir = mkdtempSync(join(tmpdir(), `kit-${name}-`))
+      for (const [p, f] of kit.files) {
+        mkdirSync(dirname(join(dir, p)), { recursive: true })
+        writeFileSync(join(dir, p), f.data, { mode: f.x ? 0o755 : 0o644 })
+      }
+      await suspended(
+        () => Bun.spawn([process.env.SHELL || 'sh'], { cwd: dir, stdio: ['inherit', 'inherit', 'inherit'] }).exited,
+      )
+      try {
+        const files = filesOf(dir)
+        const now = kitOf(files)
+        if (now.version === kit.version) return (rmSync(dir, { recursive: true, force: true }), false)
+        if (now.manifest.name !== name) throw new Error(`kit.toml's name must stay ${name}`)
+        const there = (await call(src(), 'kit.list', {})).kits.find((k) => k.name === name)
+        if (there?.version !== kit.version) throw new Error(`${name} changed in the library meanwhile`)
+        const data = Buffer.from(encodeKit(files)).toString('base64')
+        const up = await uploaded(call, src(), { files: [{ name: 'kit', data }] })
+        await call(src(), 'kit.put', { token: up.files![0]!.token, from: 'pack' })
+      } catch (e) {
+        throw new Error(`${(e as Error).message}; your folder stays: ${dir}`)
+      }
+      rmSync(dir, { recursive: true, force: true })
+      await loadLib()
+      return true
     },
     // "name [host] [agent]": every skill, agent and command of that agent there (local, claude), a new kit.
     capture: async (line: string) => {

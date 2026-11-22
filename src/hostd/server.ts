@@ -1461,6 +1461,9 @@ export async function startServer(
     'vault.keep': vault.keep,
     'kit.log': kits.log,
     'kit.review': library.review,
+    'kit.show': library.show,
+    'kit.file': library.file,
+    'kit.edit': library.edit,
     'kit.approve': library.approve,
   }
 

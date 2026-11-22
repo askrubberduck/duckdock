@@ -760,6 +760,27 @@ export const PARAMS = {
     commands: z.array(str).max(500),
     mcp: z.array(mcpName).max(100).optional(), // the host's servers it carries (their secrets by name)
   }),
+  'kit.show': P({ name: kitName }),
+  'kit.file': P({ name: kitName, path: str }),
+  // A new version of a kit from its current one (base: the version seen): see editKit in src/kit.ts.
+  'kit.edit': P({
+    name: kitName,
+    base: hex64,
+    title: upTo(80).nullable().optional(), // null: none
+    description: upTo(200).nullable().optional(),
+    agents: z.array(kitAgent).min(1).optional(),
+    drop: z.array(str).max(2000).optional(), // paths; a skill's dir drops the skill
+    dropMcp: z.array(mcpName).max(100).optional(),
+    take: z
+      .array(P({ kit: kitName, paths: z.array(str).max(2000), mcp: z.array(mcpName).max(100).optional() }))
+      .max(50)
+      .optional(),
+    merge: str.optional(), // a captured kit's token on this host (kit.capture, relayed): all of it
+    put: z
+      .array(P({ path: str, data: rule<string>('base64', isStr), x: bool.optional() }))
+      .max(200)
+      .optional(),
+  }),
   'kit.assign': P({ name: kitName, hosts: kitHosts.nullable() }),
   'kit.remove': P({ name: kitName }),
   'kit.pending': P({ from: str.nullable() }),

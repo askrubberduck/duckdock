@@ -23,7 +23,18 @@ import { dirname, join, relative, sep } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits, KIT_AGENTS } from '../agents.ts'
 import type { KitManifest } from '../kit-schema.ts'
-import { encodeKit, type Kit, KIT_LIMITS, type KitFiles, kitOf, partName, readKit, scanKit, sha256 } from '../kit.ts'
+import {
+  encodeKit,
+  type Kit,
+  KIT_LIMITS,
+  type KitFiles,
+  kitOf,
+  manifestToml,
+  partName,
+  readKit,
+  scanKit,
+  sha256,
+} from '../kit.ts'
 import {
   agentOn,
   type AgentKind,
@@ -504,29 +515,19 @@ export function createKits(o: {
         return [n, d] as const
       })
       const secrets = [...new Set(servers.flatMap(([, d]) => Object.values(d.env ?? {}).map((v) => v.slice(9, -1))))]
-      const q = JSON.stringify // a TOML basic string, as JSON writes it
-      const toml = [
-        `name = ${q(p.name)}`,
-        ...(p.title ? [`title = ${q(p.title)}`] : []),
-        ...(p.description ? [`description = ${q(p.description)}`] : []),
-        `agents = ${q(p.agents ?? [p.agent])}`,
-        ...(secrets.length ? [`secrets = ${q(secrets)}`] : []),
-        ...servers.flatMap(([n, d]) => [
-          '',
-          `[mcp.${n}]`,
-          `command = ${q(d.command)}`,
-          ...(d.args ? [`args = ${q(d.args)}`] : []),
-          `repos = ${q(d.repos)}`,
-          ...(d.env
-            ? [
-                `env = { ${Object.entries(d.env)
-                  .map(([k, v]) => `${k} = ${q(v)}`)
-                  .join(', ')} }`,
-              ]
-            : []),
-        ]),
-      ].join('\n')
-      files.set('kit.toml', { data: new TextEncoder().encode(toml + '\n'), x: false })
+      const toml = manifestToml({
+        name: p.name,
+        ...(p.title && { title: p.title }),
+        ...(p.description && { description: p.description }),
+        agents: p.agents ?? [p.agent],
+        ...(secrets.length && { secrets }),
+        ...(servers.length && {
+          mcp: Object.fromEntries(
+            servers.map(([n, d]) => [n, { command: d.command, args: d.args, repos: d.repos, env: d.env }]),
+          ),
+        }),
+      })
+      files.set('kit.toml', { data: new TextEncoder().encode(toml), x: false })
       const kit = kitOf(files) // the contract's checks: paths, sizes, each skill's SKILL.md
       const found = scanKit(kit.files, o.secrets())
       if (found.length)

@@ -10,6 +10,7 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type HostKit, type KitConflict, kitOn, type LibraryKit, type Result } from '../protocol.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
+import { KitEdit } from './kit-edit.tsx'
 import { exportKit, KitImport, KitNew } from './kit-new.tsx'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -76,6 +77,7 @@ export function KitsPage({
     setImporting({ name: f.name, data: new Uint8Array(await f.arrayBuffer()).toBase64() })
   const [importing, setImporting] = useState<{ name: string; data: string } | null>(null)
   const [making, setMaking] = useState(false)
+  const [editing, setEditing] = useState<LibraryKit | null>(null)
   const opened = (name: string) => (setOpen(name), void loadLib())
   const assign = (name: string, hosts: LibraryKit['hosts']) =>
     s.go(() => client.call(src, 'kit.assign', { name, hosts }).then(loadLib))
@@ -253,6 +255,14 @@ export function KitsPage({
                           className="row-actions"
                           hidden={ro}
                         >
+                          {!k.missing && (
+                            <button
+                              className="ghost sm"
+                              onClick={() => setEditing(k)}
+                            >
+                              {t('kits.edit')}
+                            </button>
+                          )}
                           {!k.missing && (
                             <button
                               className="ghost sm"
@@ -497,6 +507,16 @@ export function KitsPage({
           src={src}
           taken={lib?.kits.map((k) => k.name) ?? []}
           close={() => setMaking(false)}
+          done={opened}
+        />
+      )}
+      {editing && (
+        <KitEdit
+          client={client}
+          src={src}
+          kit={editing}
+          lib={lib?.kits ?? []}
+          close={() => setEditing(null)}
           done={opened}
         />
       )}

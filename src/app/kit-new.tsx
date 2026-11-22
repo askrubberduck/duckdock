@@ -7,9 +7,9 @@ import { useEffect, useState } from 'react'
 import { KIT_AGENTS } from '../agents.ts'
 import { download, uploaded } from '../client/attach.ts'
 import { kitSlug } from '../client/kit-look.ts'
-import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, LibraryKit, Result } from '../protocol.ts'
+import { captureHosts, NO_PICKS, PartPicker, type Picks, useCapturable } from './kit-edit.tsx'
 import { Err, useSave, type WsClient } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
@@ -150,18 +150,14 @@ export function KitNew({
   close: () => void
   done: (name: string) => void
 }) {
-  const hosts = state.hosts.filter((h) => h.connected && !h.member?.name).map((h) => h.name)
+  const hosts = captureHosts()
   const [host, setHost] = useState(hosts.includes('local') ? 'local' : (hosts[0] ?? ''))
   const [agent, setAgent] = useState<AgentKind>('claude')
-  const [what, setWhat] = useState<Result<'kit.capturable'>>()
-  const [pick, setPick] = useState({ skills: true, agents: true, commands: false, mcp: false })
+  const what = useCapturable(client, host, agent)
+  const [pick, setPick] = useState<Picks>(NO_PICKS)
   const [kitAgents, setKitAgents] = useState<AgentKind[]>([...KIT_AGENTS])
   const [name, setName] = useState('')
   const s = useSave()
-  useEffect(
-    () => void (host && client.call(host, 'kit.capturable', { agent }).then(setWhat, () => setWhat(undefined))),
-    [host, agent],
-  )
   const slug = kitSlug(name)
   const go = () =>
     s.go(async () => {
@@ -171,10 +167,10 @@ export function KitNew({
         name: slug,
         ...(name.trim() !== slug && { title: name.trim() }),
         agents: kitAgents,
-        skills: pick.skills ? (what?.skills ?? []) : [],
-        subagents: pick.agents ? (what?.agents ?? []) : [],
-        commands: pick.commands ? (what?.commands ?? []) : [],
-        mcp: pick.mcp ? (what?.mcp ?? []) : [],
+        skills: pick.skills,
+        subagents: pick.agents,
+        commands: pick.commands,
+        mcp: pick.mcp,
       })
       const parts = await download((...x) => client.call(...x), host, b.token)
       const data = new Uint8Array(await new Blob(parts as BlobPart[]).arrayBuffer()).toBase64()
@@ -183,21 +179,6 @@ export function KitNew({
       done(k.name)
       close()
     })
-  const row = (k: 'skills' | 'agents' | 'commands' | 'mcp', label: string, names: string[] = []) => (
-    <li>
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={pick[k]}
-          onChange={(e) => setPick((p) => ({ ...p, [k]: e.target.checked }))}
-        />{' '}
-        {`${label} · ${names.length}`}
-      </label>
-      {!!names.length && (
-        <div className="dim small">{names.slice(0, 8).join(', ') + (names.length > 8 ? ', …' : '')}</div>
-      )}
-    </li>
-  )
   return (
     <Dialog
       className="kit-new"
@@ -222,7 +203,7 @@ export function KitNew({
         <Seg
           name="kit-new-host"
           value={host}
-          onChange={setHost}
+          onChange={(h) => (setHost(h), setPick(NO_PICKS))}
           options={hosts.map((h) => ({ value: h, label: h }))}
         />
       </div>
@@ -231,17 +212,18 @@ export function KitNew({
         <Seg
           name="kit-new-agent"
           value={agent}
-          onChange={setAgent}
+          onChange={(a) => (setAgent(a), setPick(NO_PICKS))}
           options={KIT_AGENTS.map((a) => ({ value: a, label: a }))}
         />
       </div>
       {what && <p className="dim small mono">{what.dir}</p>}
-      <ul className="kit-tree">
-        {row('skills', t('kits.newSkills'), what?.skills)}
-        {row('agents', t('kits.newAgents'), what?.agents)}
-        {row('commands', t('kits.newCommands'), what?.commands)}
-        {row('mcp', t('kits.newMcp'), what?.mcp)}
-      </ul>
+      {what && (
+        <PartPicker
+          names={{ skills: what.skills, agents: what.agents, commands: what.commands, mcp: what.mcp }}
+          sel={pick}
+          set={setPick}
+        />
+      )}
       <div className="field">
         <label>{t('kits.newFor')}</label>
         <span className="kit-pick">
