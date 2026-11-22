@@ -35,6 +35,7 @@ import {
   RUNNING,
   STARTED,
   type FactoryCounted,
+  type Session,
   type Result,
   type TodoItem,
   whyText,
@@ -113,14 +114,23 @@ export const awaitsGo = (
   i: Pick<FactoryItem, 'state' | 'notReady' | 'project' | 'key' | 'run'>,
   ds: readonly FactoryDecision[],
 ) => i.state === 'proposed' && !i.notReady && !decidingOf(stagesOf(ds, i))
-// A host's Factory counts: Needs you (lost admissions, proposed lessons, pending decisions, items waiting, the gate's
-// go included) and the Gate; the sidebar's, the Factory screen open or closed.
-export const factoryCounts = (r: FactoryCounted) => ({
-  needs:
+// What needs you on a host, one rule for the app's badge and serve's push (the human's, 2026-11-22): lost admissions,
+// proposed lessons, pending decisions, items waiting for the human or for the go (awaitsGo), and its chats waiting for
+// an approval. A waiting item's own chats are that item's one entry.
+export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id' | 'status'>[] = []) {
+  const ds = r.decisions ?? []
+  const theirs = new Set(r.items.filter(needsHuman).flatMap((i) => [i.session, i.reviewer].filter(Boolean)))
+  return (
     Object.values(r.admission ?? {}).filter((a) => a.lost).length
     + (r.lessons ?? []).length
-    + (r.decisions ?? []).filter((d) => d.pending).length
-    + r.items.filter((i) => needsHuman(i) || awaitsGo(i, r.decisions ?? [])).length,
+    + ds.filter((d) => d.pending).length
+    + r.items.filter((i) => needsHuman(i) || awaitsGo(i, ds)).length
+    + sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)).length
+  )
+}
+// A host's Factory counts: Needs you (needsYou) and the Gate; the sidebar's while the Factory screen is closed.
+export const factoryCounts = (r: FactoryCounted, sessions?: readonly Pick<Session, 'id' | 'status'>[]) => ({
+  needs: needsYou(r, sessions),
   gate: r.items.filter((i) => GATE.includes(i.state)).length,
 })
 

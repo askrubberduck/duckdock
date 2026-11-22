@@ -32,6 +32,7 @@ import {
   refusalText,
   factGlyph,
   factoryCounts,
+  needsYou,
   factsOf,
   HUMAN_FACTS,
   MERGE_FACTS,
@@ -85,6 +86,40 @@ test("DD-165: a proposal decide was unsure of, no product asked, is the human's 
   const card = (decisions: FactoryDecision[]) => fmtText(g, { now, decisions }).replace(/ +/g, ' ')
   expect(card([unsureClass()])).toMatch(/^GATE YOU put on line\?/)
   expect(card([unsureClass(), asked])).toMatch(/^GATE WAIT product gate/)
+})
+
+// The human's rule (2026-11-22), the app's badge and serve's push alike: a proposal counts while it is ready and no
+// product or watch decides it; a chat waiting for an approval counts, unless it is a waiting item's own.
+test('needsYou: one rule for what needs you', () => {
+  const p = asProjectId('p1'),
+    g = factoryItem(p, 'DD-1', 'proposed', now),
+    w = factoryItem(p, 'DD-2', 'waiting-human', now, { session: 'b2' as never })
+  const n = (items: FactoryItem[], decisions: FactoryDecision[] = [], sessions: object[] = []) =>
+    needsYou({ items, decisions, lessons: [], admission: {} }, sessions as never)
+  expect(n([g])).toBe(1) // ready, no one deciding: the human's go
+  expect(n([{ ...g, notReady: true }])).toBe(0) // not ready: its author's
+  expect(n([g], [decision({ outcome: 'asked' })])).toBe(0) // the product decides it
+  expect(n([g], [decision({ outcome: 'watching' })])).toBe(0) // the watch decides it
+  expect(n([g], [decision({ pending: true })])).toBe(1) // the product's decision waits for you: that one entry
+  const chats = [
+    { id: 'c1', status: 'needs-approval' },
+    { id: 'b2', status: 'needs-approval' },
+    { id: 'c3', status: 'working' },
+  ]
+  expect(n([], [], chats)).toBe(2) // each chat waiting for an approval
+  expect(n([w], [], chats)).toBe(2) // DD-2 and c1: b2 is DD-2's own chat
+  expect(
+    needsYou({
+      items: [],
+      decisions: [],
+      lessons: [{ id: 1 }],
+      admission: { p1: { lost: true }, p2: { lost: false } },
+    }),
+  ).toBe(2) // a proposed lesson, a lost admission
+  expect(factoryCounts({ items: [g, w], decisions: [], lessons: [], admission: {} }, chats as never)).toEqual({
+    needs: 3,
+    gate: 1,
+  })
 })
 
 test('a spark: a block a value, lowest to highest; all equal the lowest; null a blank', () => {

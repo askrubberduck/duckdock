@@ -4,10 +4,11 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { needsYou } from '../client/lane.ts'
 import { secretStore } from '../hostd/settings.ts'
 import type { Result } from '../protocol.ts'
 import { openDevices, type PushSub } from './devices.ts'
-import { encrypt, needsOf, newVapid, PUSH_MS, pusher, sendPush, VAPID_SECRET, vapidKeys } from './push.ts'
+import { encrypt, newVapid, PUSH_MS, pusher, sendPush, VAPID_SECRET, vapidKeys } from './push.ts'
 
 const dir = await mkdtemp(join(tmpdir(), 'dd-push-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))
@@ -65,10 +66,7 @@ test('the push holds the count and the phrase, nothing of the task, question or 
     paused: [],
     configured: {},
   } as unknown as Result<'factory.list'>
-  const n = needsOf(list, {
-    name: 'mac-studio',
-    sessions: [{ status: 'needs-approval' }, { status: 'working' }],
-  } as never)
+  const n = needsYou(list, [{ status: 'needs-approval' }, { status: 'working' }] as never)
   expect(n).toBe(4)
   let req: { url: string; init: RequestInit } | undefined
   const sub: PushSub = { device: 'd', endpoint: 'https://web.push.apple.com/QGx', ...b, lang: 'en' }
@@ -190,20 +188,4 @@ test('the VAPID pair is a duckdock secret, made once', () => {
   expect(s.list().map((x) => x.name)).toEqual([VAPID_SECRET])
   expect(JSON.parse(s.values()[VAPID_SECRET]!)).toEqual(v)
   expect(openDevices(join(dir, 'db')).list()).toEqual([]) // nothing of it in remote.db
-})
-
-test("a waiting item's question and its chat's approval are one entry", () => {
-  const list = {
-    items: [{ key: 'DD-1', state: 'working', project: 'p', session: 's1', ask: { id: 'q', questions: [], ts: 1 } }],
-    decisions: [],
-    lessons: [],
-    admission: {},
-  } as unknown as Result<'factory.list'>
-  const h = {
-    sessions: [
-      { id: 's1', status: 'needs-approval' },
-      { id: 's2', status: 'needs-approval' },
-    ],
-  } as never
-  expect(needsOf(list, h)).toBe(2) // DD-1, and s2 (a chat of no waiting item)
 })
