@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { encodeKit, filesOf, kitOf, readKit, packTar, unpackTar } from './kit.ts'
+import { encodeKit, filesOf, kitOf, readKit, packTar, renamed, scanKit, unpackTar } from './kit.ts'
 
 const dir = () => {
   const d = mkdtempSync(join(tmpdir(), 'kit-'))
@@ -56,4 +56,19 @@ test('a package with / needs cmd: it is no command to look for', () => {
   const f = (toml: string) => new Map([['kit.toml', t(toml)]])
   expect(() => kitOf(f('name = "a"\n[tools]\nnpm = [{ name = "@s/q" }]\n'))).toThrow('needs cmd')
   expect(kitOf(f('name = "a"\n[tools]\nnpm = [{ name = "@s/q", cmd = "q" }]\n')).exec).toMatch(/^[0-9a-f]{64}$/)
+})
+
+test('a key scan finds the key shapes and a stored secret; a rename changes the top-level name alone', () => {
+  const t = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
+  const f = new Map([
+    ['kit.toml', t('name = "a"\n[mcp.x]\nname = "keep"\n')],
+    ['agents/r.md', t(`ok\ntoken ghp_${'a'.repeat(36)}\n`)],
+    ['commands/c.md', t('my-own-secret-value\n-----BEGIN OPENSSH PRIVATE KEY-----\n')],
+  ])
+  expect(scanKit(f, ['my-own-secret-value'])).toEqual([
+    'agents/r.md:2 (ghp_…)',
+    'commands/c.md:1 (a stored secret)',
+    'commands/c.md:2 (-----BEGIN)',
+  ])
+  expect(new TextDecoder().decode(renamed(f, 'b').get('kit.toml')!.data)).toBe('name = "b"\n[mcp.x]\nname = "keep"\n')
 })

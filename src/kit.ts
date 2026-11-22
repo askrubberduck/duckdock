@@ -149,6 +149,10 @@ const canonical = (v: unknown): string =>
 
 // files as a kit: kit.toml parsed, each skill with its SKILL.md.
 export function kitOf(files: KitFiles): Kit {
+  for (const p of files.keys()) {
+    const err = kitPathError(p) // every builder of a kit, not only a tar's reader
+    if (err) throw new Error(err)
+  }
   const toml = files.get('kit.toml')
   if (!toml) throw new Error('a kit needs kit.toml')
   let raw: unknown
@@ -202,6 +206,8 @@ export function filesOf(dir: string): KitFiles {
   return files
 }
 
+// A skill's, agent's or command's name as a kit holds it (no / and no ..): what a capture may take.
+export const partName = (n: string) => PART.test(n)
 export const shortVersion = (v: string) => v.slice(0, 4)
 export const sha256 = sha
 
@@ -215,3 +221,41 @@ export const execView = (k: Kit): KitExec => ({
   install: k.files.has('install.sh') ? new TextDecoder().decode(k.files.get('install.sh')!.data) : null,
   mcp: k.manifest.mcp ?? {},
 })
+
+// What looks like a key in a kit's text files: a known secret's value (the host's and the vault's), and the common key
+// shapes. A heuristic: it finds what it knows, and a clean scan proves nothing.
+const KEY_SHAPES: [string, RegExp][] = [
+  ['sk-…', /\bsk-[A-Za-z0-9_-]{20,}/],
+  ['sk_live_…', /\b[sr]k_(live|test)_[A-Za-z0-9]{16,}/],
+  ['AIza…', /\bAIza[0-9A-Za-z_-]{35}/],
+  ['npm_…', /\bnpm_[A-Za-z0-9]{36}/],
+  ['glpat-…', /\bglpat-[A-Za-z0-9_-]{20,}/],
+  ['ghp_…', /\bgh[pousr]_[A-Za-z0-9]{30,}/],
+  ['github_pat_…', /\bgithub_pat_[A-Za-z0-9_]{30,}/],
+  ['xox…', /\bxox[abposr]-[A-Za-z0-9-]{10,}/],
+  ['AKIA…', /\bAKIA[0-9A-Z]{16}\b/],
+  ['-----BEGIN', /-----BEGIN [A-Z ]*PRIVATE KEY-----/],
+]
+export function scanKit(files: KitFiles, values: string[] = []): string[] {
+  const known = values.filter((v) => v.length >= 8)
+  const out: string[] = []
+  for (const [p, f] of files) {
+    const text = new TextDecoder('utf-8', { fatal: false }).decode(f.data)
+    text.split('\n').forEach((line, i) => {
+      const shape = KEY_SHAPES.find(([, re]) => re.test(line))?.[0]
+      const secret = known.some((v) => line.includes(v))
+      if (shape || secret) out.push(`${p}:${i + 1} (${secret ? 'a stored secret' : shape})`)
+    })
+  }
+  return out
+}
+
+// The kit under another name: its kit.toml's top-level name line replaced (an import beside one of the same name).
+export function renamed(files: KitFiles, name: string): KitFiles {
+  const toml = new TextDecoder().decode(files.get('kit.toml')!.data)
+  const head = toml.search(/^\s*\[/m)
+  const top = head < 0 ? toml : toml.slice(0, head)
+  if (!/^\s*name\s*=/m.test(top)) throw new Error('kit.toml has no name line to replace')
+  const next = top.replace(/^(\s*name\s*=\s*).*$/m, `$1${JSON.stringify(name)}`) + (head < 0 ? '' : toml.slice(head))
+  return new Map([...files, ['kit.toml', { data: new TextEncoder().encode(next), x: false }]])
+}

@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
 import { KIT_NAME, kitsJson, librarySnapshot, vaultJson, vaultSecrets } from '../kit-schema.ts'
-import { execView, type Kit, readKit, sha256 } from '../kit.ts'
+import { encodeKit, execView, type Kit, kitOf, readKit, renamed, scanKit, sha256 } from '../kit.ts'
 import { type BlobInfo, HostError, type KitHosts, type KitReview, type LibraryKit, type Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 
@@ -30,7 +30,9 @@ export function createKitLibrary(o: {
   dir: () => string
   vault: string // the vault's dir (hostd/vault.ts): it moves with the library
   vaultFiles: () => string[] // its files a snapshot carries, under that dir
+  secrets: () => string[] // the values a key scan looks for: this host's secrets and the vault's
   take: (token: string) => Buffer // a blob's bytes, the blob removed
+  path: (token: string) => string // a blob's file, kept (a dry put)
   hold: (b: Buffer) => string // bytes as a new blob's token
   info: (token: string) => Promise<BlobInfo>
   changed: () => void // kits {library: true}
@@ -227,9 +229,13 @@ export function createKitLibrary(o: {
       return {}
     },
     get: (p: Params<'kit.get'>) => {
-      const path = p.current ? file(p.name) : ready(p.name)
-      if (!(p.current ? kitAt(p.name) : readyAt(p.name)))
-        throw new Error(p.current ? `no kit ${p.name} in ${dir()}` : `${p.name} has no approved version yet`)
+      const cur = p.current || p.export
+      const path = cur ? file(p.name) : ready(p.name)
+      const k = cur ? kitAt(p.name) : readyAt(p.name)
+      if (!k) throw new Error(cur ? `no kit ${p.name} in ${dir()}` : `${p.name} has no approved version yet`)
+      const found = p.export ? scanKit(k.files, o.secrets()) : []
+      if (found.length)
+        throw new Error(`what looks like a key is in ${p.name}: ${found.slice(0, 5).join(', ')}; take it out first`)
       return o.info(o.hold(readFileSync(path)))
     },
     review: (p: Params<'kit.review'>): KitReview => {
@@ -262,17 +268,38 @@ export function createKitLibrary(o: {
       o.changed()
       return view(p.name, k, a)
     },
+    // from pack: a key in it refuses it; from import: it warns. as: under that name. dry: only what it would be.
     put: (p: Params<'kit.put'>) => {
       notPending()
-      const bytes = o.take(p.token)
-      const kit = readKit(bytes)
+      let bytes: Uint8Array = p.dry ? readFileSync(o.path(p.token)) : o.take(p.token)
+      let kit = readKit(bytes)
+      if (p.as && p.as !== kit.manifest.name) kit = kitOf(renamed(kit.files, p.as))
+      if (p.as && kit.manifest.name !== p.as) throw new Error(`kit.toml's name could not be changed to ${p.as}`)
+      // as: beside the kit of the same name, never over another
+      if (p.as && (kitAt(p.as) || readAssign().hosts[p.as] !== undefined))
+        throw new Error(`a kit ${p.as} is there already`)
+      if (p.as) bytes = encodeKit(kit.files)
       const name = kit.manifest.name
+      const found = scanKit(kit.files, o.secrets())
+      if (found.length && p.from !== 'import')
+        throw new Error(
+          `what looks like a key is in the kit: ${found.slice(0, 5).join(', ')}; take it out and pack again`,
+        )
+      const was = readAssign().hosts[name] !== undefined || kitAt(name) ? view(name, kitAt(name), readAssign()) : null
+      if (p.dry)
+        return {
+          ...view(name, kit, readAssign()),
+          version: kit.version,
+          exec: kit.exec,
+          ...(found.length && { warnings: found }),
+          ...(was && { replaces: was }),
+        }
       writeAtomic(file(name), bytes)
       const a = readAssign()
       if (p.hosts !== undefined) ((a.hosts[name] = p.hosts), writeAssign(a))
       promote(name, a)
       o.changed()
-      return view(name, kitAt(name), a)
+      return { ...view(name, kitAt(name), a), ...(found.length && { warnings: found }) }
     },
     assign: (p: Params<'kit.assign'>) => {
       notPending()

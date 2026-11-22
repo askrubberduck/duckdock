@@ -389,3 +389,48 @@ test("a broken vault.json fails the vault, never reads as empty; a second name f
   const { files } = await c.call<{ files: { path: string }[] }>('archive.list', { paths: ['~/dd'] })
   expect(files.some((f) => f.path.includes('secrets.json') || f.path.includes('vault'))).toBe(false)
 })
+
+test('a pack with a key is refused, an import of it warns; a dry put writes nothing; an export with a key is refused', async () => {
+  const { c } = await rig()
+  const KEY = { ...SKILL, 'agents/a.md': `ghp_${'x'.repeat(36)}` }
+  await expect(lib(c, kit(KEY))).rejects.toThrow('looks like a key')
+  const token = await put(c, encodeKit(kit(KEY)))
+  const dry = await c.call<any>('kit.put', { token, from: 'import', dry: true })
+  expect(dry.warnings).toEqual(['agents/a.md:1 (ghp_…)'])
+  expect((await c.call<any>('kit.list')).kits).toEqual([])
+  const k = await c.call<any>('kit.put', { token, from: 'import', as: 'other' })
+  expect(k.name).toBe('other')
+  await expect(c.call('kit.get', { name: 'other', export: true })).rejects.toThrow('looks like a key')
+  const again = await c.call<any>('kit.put', {
+    token: await put(c, encodeKit(kit(SKILL, 'name = "other"\n'))),
+    dry: true,
+  })
+  expect(again.replaces?.name).toBe('other')
+})
+
+test("a capture takes a host's agent's files as a kit; placed back there it has no conflict", async () => {
+  const { c, claude, send } = await rig()
+  mkdirSync(join(claude, 'skills/s'), { recursive: true })
+  writeFileSync(join(claude, 'skills/s/SKILL.md'), '---\nname: s\n---\nhi\n')
+  mkdirSync(join(claude, 'agents'), { recursive: true })
+  writeFileSync(join(claude, 'agents/rev.md'), 'review')
+  const what = await c.call<any>('kit.capturable', { agent: 'claude' })
+  expect(what).toMatchObject({ skills: ['s'], agents: ['rev'] })
+  const b = await c.call<{ token: string }>('kit.capture', {
+    agent: 'claude',
+    name: 'mine',
+    agents: ['claude'],
+    skills: what.skills,
+    subagents: what.agents,
+    commands: [],
+  })
+  const r = await c.call<{ data: string }>('blob.read', { token: b.token, offset: 0 })
+  const { readKit } = await import('../kit.ts')
+  const v = await send(readKit(Buffer.from(r.data, 'base64')).files)
+  expect(v.conflicts).toEqual([])
+  expect(v.files).toBe(2)
+  // nothing outside the agent's dirs
+  await expect(
+    c.call('kit.capture', { agent: 'claude', name: 'x', skills: ['s/../../..'], subagents: [], commands: [] }),
+  ).rejects.toThrow('no skill, agent or command name')
+})

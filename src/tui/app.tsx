@@ -9,7 +9,7 @@ import { kitSource } from '../client/kit-look.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
-import { subscribe, getVersion, fuzzy, wsLabel, state, dockHub, type ChatPlace } from '../client/store.ts'
+import { subscribe, getVersion, fuzzy, wsLabel, state, dockHub, notify, type ChatPlace } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { useMessageSearch } from '../client/use-search.ts'
 import { t } from '../i18n/index.ts'
@@ -780,6 +780,9 @@ export function App({ deps }: { deps: AppDeps }) {
                                                             remove: kits.remove,
                                                             resolve: kits.resolve,
                                                             importFile: kits.importFile,
+                                                            exportFile: kits.exportFile,
+                                                            capture: kits.capture,
+                                                            note: (text) => notify(text),
                                                             review: kits.review,
                                                             approve: kits.approve,
                                                             rerun: kits.rerun,

@@ -1,9 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 import { useEffect, useState } from 'react'
 
-import { uploaded } from '../../client/attach.ts'
+import { KIT_AGENTS } from '../../agents.ts'
+import { download, uploaded } from '../../client/attach.ts'
 import { kitSource } from '../../client/kit-look.ts'
 import type { Client } from '../../client/types.ts'
 import type { HostKit, KitConflict, LibraryKit, Result } from '../../protocol.ts'
@@ -64,7 +65,33 @@ export function useKits({
     importFile: async (path: string) => {
       const data = readFileSync(resolve(path.replace(/^~(?=\/)/, process.env.HOME ?? '~'))).toString('base64')
       const up = await uploaded(call, src(), { files: [{ name: 'kit', data }] })
-      await call(src(), 'kit.put', { token: up.files![0]!.token })
+      const k = await call(src(), 'kit.put', { token: up.files![0]!.token, from: 'import' })
+      await loadLib()
+      return k.warnings ?? []
+    },
+    // A kit's .ddkit into a file here; refused when something in it looks like a key.
+    exportFile: async (name: string, path: string) => {
+      const b = await call(src(), 'kit.get', { name, export: true })
+      const to = resolve(path.replace(/^~(?=\/)/, process.env.HOME ?? '~'))
+      writeFileSync(to, Buffer.concat(await download(call, src(), b.token)))
+      return to
+    },
+    // "name [host] [agent]": every skill, agent and command of that agent there (local, claude), a new kit.
+    capture: async (line: string) => {
+      const [name, host = 'local', agent = 'claude'] = line.trim().split(/\s+/)
+      const a = KIT_AGENTS.find((x) => x === agent)
+      if (!name || !a) throw new Error(`name [host] [${KIT_AGENTS.join('|')}]`)
+      const what = await call(host, 'kit.capturable', { agent: a })
+      const b = await call(host, 'kit.capture', {
+        agent: a,
+        name,
+        skills: what.skills,
+        subagents: what.agents,
+        commands: what.commands,
+      })
+      const bytes = Buffer.concat(await download(call, host, b.token))
+      const up = await uploaded(call, src(), { files: [{ name: 'kit', data: bytes.toString('base64') }] })
+      await call(src(), 'kit.put', { token: up.files![0]!.token, from: 'pack' })
       await loadLib()
     },
   }

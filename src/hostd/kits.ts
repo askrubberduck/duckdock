@@ -22,10 +22,11 @@ import { dirname, join, relative, sep } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits, KIT_AGENTS } from '../agents.ts'
 import type { KitManifest } from '../kit-schema.ts'
-import { type Kit, readKit, sha256 } from '../kit.ts'
+import { encodeKit, type Kit, KIT_LIMITS, type KitFiles, kitOf, partName, readKit, scanKit, sha256 } from '../kit.ts'
 import {
   agentOn,
   type AgentKind,
+  type BlobInfo,
   HostError,
   type HostKit,
   type HostSettings,
@@ -62,6 +63,8 @@ export function createKits(o: {
   host: () => HostSettings
   hasSecret: (name: string) => boolean
   take: (token: string) => Buffer // a blob's bytes, the blob removed
+  hold: (b: Buffer) => Promise<BlobInfo> // bytes as a blob for the client to read (a capture)
+  secrets: () => string[] // what a capture's key scan looks for
   run: KitRun // its tools and install.sh, once its files are placed
   changed: () => void // a kit placed or dropped: the slash menus and the clients follow
 }) {
@@ -431,6 +434,65 @@ export function createKits(o: {
       for (const i of q.installs.all())
         for (const [n, srv] of Object.entries((JSON.parse(i.manifest) as KitManifest).mcp ?? {})) out[n] ??= srv
       return out
+    },
+    // What a capture may take from an agent's dirs here: its skills (a dir with SKILL.md), agents and commands (.md).
+    capturable: (p: Params<'kit.capturable'>) => {
+      const h = o.host(),
+        k: NonNullable<AgentTraits['kit']> = AGENT_TRAITS[p.agent].kit!,
+        root = rootOf(p.agent, h)
+      const ls = (part: string | undefined, ok: (n: string) => boolean) => {
+        if (!part) return []
+        try {
+          return readdirSync(join(root, part)).filter(ok).toSorted()
+        } catch {
+          return []
+        }
+      }
+      return {
+        dir: root,
+        skills: ls(k.skills, (n) => {
+          try {
+            return lstatSync(join(root, k.skills, n, 'SKILL.md')).isFile()
+          } catch {
+            return false
+          }
+        }),
+        agents: ls(k.agents, (n) => n.endsWith('.md')).map((n) => n.slice(0, -3)),
+        commands: ls(k.commands, (n) => n.endsWith('.md')).map((n) => n.slice(0, -3)),
+      }
+    },
+    // A kit of what is picked, as kit pack would make it from a folder; a key in it refuses it.
+    capture: (p: Params<'kit.capture'>) => {
+      const h = o.host(),
+        k: NonNullable<AgentTraits['kit']> = AGENT_TRAITS[p.agent].kit!,
+        root = rootOf(p.agent, h)
+      const files: KitFiles = new Map()
+      let bytes = 0
+      const add = (rel: string, abs: string) => {
+        const st = lstatSync(abs)
+        if ((bytes += st.size) > KIT_LIMITS.bytes || files.size > KIT_LIMITS.entries)
+          throw new Error(`a kit holds at most ${KIT_LIMITS.bytes >> 20} MB in ${KIT_LIMITS.entries} files`)
+        if (st.isSymbolicLink()) throw new Error(`${abs} is a link: a kit holds regular files only`)
+        if (st.isFile()) files.set(rel, { data: readFileSync(abs), x: (st.mode & 0o111) !== 0 })
+        else if (st.isDirectory())
+          for (const n of readdirSync(abs)) if (!n.startsWith('.')) add(`${rel}/${n}`, join(abs, n))
+      }
+      for (const n of [...p.skills, ...p.subagents, ...p.commands])
+        if (!partName(n)) throw new Error(`${JSON.stringify(n)} is no skill, agent or command name`)
+      for (const s of p.skills) add(`skills/${s}`, join(root, k.skills, s))
+      for (const a of p.subagents) if (k.agents) add(`agents/${a}.md`, join(root, k.agents, `${a}.md`))
+      for (const c of p.commands) if (k.commands) add(`commands/${c}.md`, join(root, k.commands, `${c}.md`))
+      const toml = [
+        `name = ${JSON.stringify(p.name)}`,
+        ...(p.description ? [`description = ${JSON.stringify(p.description)}`] : []),
+        `agents = ${JSON.stringify(p.agents ?? [p.agent])}`,
+      ].join('\n')
+      files.set('kit.toml', { data: new TextEncoder().encode(toml + '\n'), x: false })
+      const kit = kitOf(files) // the contract's checks: paths, sizes, each skill's SKILL.md
+      const found = scanKit(kit.files, o.secrets())
+      if (found.length)
+        throw new Error(`what looks like a key is in it: ${found.slice(0, 5).join(', ')}; take it out first`)
+      return o.hold(Buffer.from(encodeKit(kit.files)))
     },
     // Every kit's instructions.md here, by name: the chats' instructions after the style.
     instructions: () => q.installs.all().flatMap((i) => (i.text ? [i.text] : [])),

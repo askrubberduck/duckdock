@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 
+import { KIT_AGENTS } from '../agents.ts'
 import { encodeKit, filesOf, kitOf, readKit, shortVersion } from '../kit.ts'
 import type { KitHosts, LibraryKit, Method, Params } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
@@ -14,7 +15,10 @@ const USAGE = `usage: duckdock kit ls
        duckdock kit open <name> [dir]
        duckdock kit pack <dir> [--hosts all|<host,host>]
        duckdock kit import <file.ddkit> [--hosts all|<host,host>]
-       duckdock kit approve <name>`
+       duckdock kit approve <name>
+       duckdock kit export <name> [file.ddkit]
+       duckdock kit capture <name> --from <host> [--agent claude|codex|opencode]   every skill, agent and command
+       duckdock kit use <name> all|none|<host,host>`
 const fail = (m = USAGE): never => (console.error(m), process.exit(2))
 
 export const kitRow = (k: LibraryKit) =>
@@ -27,6 +31,15 @@ export const kitRow = (k: LibraryKit) =>
   ].join('\t')
 
 export async function main(argv: string[]) {
+  const flag = (f: string) => {
+    const j = argv.indexOf(f)
+    if (j < 0) return undefined
+    const v = argv[j + 1] ?? fail()
+    argv.splice(j, 2)
+    return v
+  }
+  const from = flag('--from'),
+    agentFlag = flag('--agent')
   const i = argv.indexOf('--hosts')
   let hosts: KitHosts | undefined
   if (i >= 0) {
@@ -42,11 +55,12 @@ export async function main(argv: string[]) {
   const KIT_SOURCE = kitSource(c.hosts()) ?? fail('a host names a hub that does not answer: the kits are on it')
   if (!c.hosts().find((h) => h.name === KIT_SOURCE)?.connected) fail(`the kits' source ${KIT_SOURCE} is not connected`)
   const call = <M extends Method>(m: M, p: Params<M>) => c.call(KIT_SOURCE, m, p).catch((e: Error) => fail(e.message))
-  const put = async (bytes: Uint8Array) => {
+  const put = async (bytes: Uint8Array, kind: 'pack' | 'import' = 'pack') => {
     const up = await uploaded(c.call.bind(c), KIT_SOURCE, {
       files: [{ name: 'kit', data: Buffer.from(bytes).toString('base64') }],
     })
-    const k = await call('kit.put', { token: up.files![0]!.token, ...(hosts && { hosts }) })
+    const k = await call('kit.put', { token: up.files![0]!.token, from: kind, ...(hosts && { hosts }) })
+    for (const w of k.warnings ?? []) console.error(`looks like a key: ${w}; check the kit with its author`)
     console.log(kitRow(k))
   }
 
@@ -88,7 +102,32 @@ export async function main(argv: string[]) {
   } else if (cmd === 'import' && arg && !out) {
     const bytes = readFileSync(resolve(arg))
     readKit(bytes)
+    await put(bytes, 'import')
+  } else if (cmd === 'export' && arg) {
+    const b = await call('kit.get', { name: arg, export: true })
+    const to = resolve(out ?? `${arg}.ddkit`)
+    writeFileSync(to, Buffer.concat(await download(c.call.bind(c), KIT_SOURCE, b.token)))
+    console.log(`${arg} in ${to}`)
+  } else if (cmd === 'capture' && arg && !out && from) {
+    const agent =
+      KIT_AGENTS.find((a) => a === (agentFlag ?? 'claude')) ?? fail(`--agent: one of ${KIT_AGENTS.join(', ')}`)
+    const there = c.hosts().find((h) => h.name === from)
+    if (!there?.connected) fail(`host ${from} is not connected`)
+    const what = await c.call(from, 'kit.capturable', { agent }).catch((e: Error) => fail(e.message))
+    const b = await c
+      .call(from, 'kit.capture', {
+        agent,
+        name: arg,
+        skills: what.skills,
+        subagents: what.agents,
+        commands: what.commands,
+      })
+      .catch((e: Error) => fail(e.message))
+    const bytes = Buffer.concat(await download(c.call.bind(c), from, b.token))
     await put(bytes)
+  } else if (cmd === 'use' && arg && out) {
+    await call('kit.assign', { name: arg, hosts: out === 'all' ? 'all' : out === 'none' ? null : out.split(',') })
+    console.log(`${arg}: ${out}`)
   } else fail()
   process.exit(0)
 }

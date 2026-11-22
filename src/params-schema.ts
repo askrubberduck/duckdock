@@ -2,6 +2,7 @@
 // strict: other keys pass. Semantic checks (the session exists, the verdict fits the matter) stay in the handlers.
 import { z } from 'zod'
 
+import { KIT_AGENTS } from './agents.ts'
 import { blockError } from './client/sshconfig.ts'
 import { kitName } from './kit-schema.ts'
 import {
@@ -14,6 +15,7 @@ import {
   MAX_FACTORY_RESULT,
   MAX_FILE_NAME,
   TRACKER_OPS,
+  type AgentKind,
   type ImageMime,
   type Method,
   type TrackerOp,
@@ -147,6 +149,8 @@ const vaultPath = rule<string>(
   'a path under ~/, without . or .. segments',
   (v) => isStr(v) && /^~\/[^/]/.test(v) && v.length <= 1024 && !v.split('/').some((x) => x === '..' || x === '.' || !x),
 )
+// An agent a kit puts files for (AGENT_TRAITS kit).
+const kitAgent = rule<AgentKind>(`one of ${KIT_AGENTS.join(', ')}`, (v) => KIT_AGENTS.includes(v as AgentKind))
 const blob = z.object({ token: str, size: num, sha256: str }) // sha256: hex
 export type BlobInfo = z.infer<typeof blob>
 const moved = z.object({ host: str, workspace: workspaceId })
@@ -733,10 +737,26 @@ export const PARAMS = {
   }),
   'archive.restore': P({ stamp: rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) }),
   'kit.list': P({}),
-  'kit.get': P({ name: kitName, current: bool.optional() }),
+  'kit.get': P({ name: kitName, current: bool.optional(), export: bool.optional() }),
   'kit.review': P({ name: kitName }),
   'kit.approve': P({ name: kitName, exec: hex64 }),
-  'kit.put': P({ token: str, hosts: kitHosts.optional() }),
+  'kit.put': P({
+    token: str,
+    hosts: kitHosts.optional(),
+    from: oneOf(['pack', 'import']).optional(), // none: pack
+    as: kitName.optional(),
+    dry: bool.optional(),
+  }),
+  'kit.capturable': P({ agent: kitAgent }),
+  'kit.capture': P({
+    agent: kitAgent,
+    name: kitName,
+    description: upTo(200).optional(),
+    agents: z.array(agent).optional(),
+    skills: z.array(str).max(500),
+    subagents: z.array(str).max(500),
+    commands: z.array(str).max(500),
+  }),
   'kit.assign': P({ name: kitName, hosts: kitHosts.nullable() }),
   'kit.remove': P({ name: kitName }),
   'kit.pending': P({ from: str.nullable() }),
