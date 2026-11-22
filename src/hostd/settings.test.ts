@@ -1292,6 +1292,17 @@ test('the PR poll says a broken trusted file once while it stays, and again afte
   }
 })
 
+test("a settings error as it leaves hostd: redacted, the project's path relative, a sibling's left", async () => {
+  const home = await temp()
+  const db = openDb(home),
+    id = asProjectId('p1')
+  db.insertProject({ id, path: '/x/p', name: 'p', git: false, createdAt: 1 })
+  const s = createSettings(db, home, () => {})
+  s.secretSet({ name: 'K', value: 'probe_secret_577' })
+  const e = new Error("/x/p/.duckdock/settings.toml: EACCES; /x/p2/y; in '/x/p': key probe_secret_577")
+  expect(s.errorText(id, e)).toBe(".duckdock/settings.toml: EACCES; /x/p2/y; in '.': key ${secret:K}")
+})
+
 test('a tracker set up without its token on this host: left out, and settings.get says so', async () => {
   const home = await temp()
   const s = createSettings(openDb(home), home, () => {})

@@ -997,7 +997,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     errorText(projectId: ProjectId, e: unknown) {
       const path = db.project(projectId)?.path
       const t = String((e as Error)?.message ?? e)
-      return redactAll(path ? t.replaceAll(path + sep, '').replaceAll(path, '.') : t)
+      // its files, and the folder itself where it stands alone: never a sibling sharing its prefix
+      return redactAll(
+        path ? t.replaceAll(path + sep, '').replace(new RegExp(`${RegExp.escape(path)}(?![^\\s:'"])`, 'g'), '.') : t,
+      )
     },
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).

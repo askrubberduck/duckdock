@@ -343,7 +343,7 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
       try {
         cmd = settings.effective(w.projectId).scripts?.teardown
       } catch (e) {
-        return console.warn(`duckdock hostd: teardown of ${w.name} skipped: ${(e as Error).message}`)
+        return console.warn(`duckdock hostd: teardown of ${w.name} skipped: ${settings.errorText(w.projectId, e)}`)
       }
       if (!cmd) return
       const p = tryLaunch(w, 'teardown', cmd)
