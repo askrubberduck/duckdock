@@ -234,6 +234,7 @@ async function ghAuth(path: string | null, env: Record<string, string>): Promise
 // One gh answer per 60 s: the login poll and every settings load would each wait on GitHub otherwise.
 let ghLast: { at: number; v: Promise<AgentAuth> } | null = null
 const GH_TTL_MS = 60_000
+const FACTORY_FULL_MS = 30_000 // factorySeen's backstop: a full pass this often, its inputs still or not
 const UPDATES_TTL_MS = 6 * 3600_000
 
 // opencode 2.3's `auth list --standalone` takes 5–20 s. Its answer is kept a minute from when it came, per path,
@@ -730,7 +731,8 @@ export async function startServer(
 
   // agent.models: by agent + binary + cwd + env (hashed: it holds secrets). One listing per key at a time.
   type Models = Result<'agent.models'>
-  const modelCache = new Map<string, Models>()
+  // Its ttl is the listing's fetchedAt against limits.modelsTtl, read at each call; the cache bounds the keys.
+  const modelCache = ttlCache<Models>(Infinity, 200)
   const modelRuns = new Map<string, Promise<Models>>()
   // A trust change stops the project's idle agents, to restart with it (sessions.trustChanged).
   const trusted = <T>(project: ProjectId, r: T) => (sessions.trustChanged(project), r)
@@ -755,7 +757,7 @@ export async function startServer(
     fast?: boolean,
     options?: Record<string, string>,
   ) {
-    let cached = modelCache.get(listing(agent, project).key)
+    let cached = modelCache.peek(listing(agent, project).key)
     if (!cached && options && Object.keys(options).length) {
       const r = await agentModels({ agent, project })
       if (r.error) throw new Error(`cannot check ${agent}'s options: ${r.error}`)
@@ -775,7 +777,7 @@ export async function startServer(
   }
   function agentModels(p: Params<'agent.models'>): Models | Promise<Models> {
     const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
-    const hit = modelCache.get(key)
+    const hit = modelCache.peek(key) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
     let run = modelRuns.get(key)
     if (!run) {
@@ -796,11 +798,11 @@ export async function startServer(
 
   // agent.commands: as agent.models, same key and lifetime.
   type Commands = Result<'agent.commands'>
-  const commandCache = new Map<string, Commands>()
+  const commandCache = ttlCache<Commands>(Infinity, 200)
   const commandRuns = new Map<string, Promise<Commands>>()
   function agentCommands(p: Params<'agent.commands'>): Commands | Promise<Commands> {
     const { env, binary, secrets, cwd, untrusted, key } = listing(p.agent, p.project)
-    const hit = commandCache.get(key)
+    const hit = commandCache.peek(key) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.modelsTtl) return hit
     let run = commandRuns.get(key)
     if (!run) {
@@ -831,10 +833,10 @@ export async function startServer(
     })
 
   // agent.usage: per agent (the host's account), from the user's home with the host layers' env.
-  const usageCache = new Map<AgentKind, AgentUsage>()
+  const usageCache = ttlCache<AgentUsage>(Infinity, 50) // by agent; a stale one still carries a live update (peek)
   const usageRuns = new Map<AgentKind, Promise<AgentUsage>>()
   function agentUsage(p: Params<'agent.usage'>): AgentUsage | Promise<AgentUsage> {
-    const hit = usageCache.get(p.agent)
+    const hit = usageCache.peek(p.agent) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return hit
     let run = usageRuns.get(p.agent)
     if (!run) {
@@ -885,7 +887,7 @@ export async function startServer(
   // A live update often has no percentage (claude's rate_limit_event while allowed): the last known one stays, and
   // with none read yet (hostd just started) the full reading is fetched, else its fresh cache would hide it.
   function liveUsage(agent: AgentKind, e: Extract<AdapterEvent, { type: 'usage' }>) {
-    const cached = usageCache.get(agent),
+    const cached = usageCache.peek(agent),
       old = cached ?? { windows: [], fetchedAt: 0 }
     if (!cached && !usageRuns.has(agent))
       void Promise.resolve(agentUsage({ agent, refresh: true })).then((usage) => broadcast('usage', { agent, usage }))
@@ -908,7 +910,7 @@ export async function startServer(
 
   // pr.list: per project, gh run with the host env (GH_TOKEN may be a secret). One listing per project at a time.
   type Prs = Result<'pr.list'>
-  const prCache = new Map<string, Prs>()
+  const prCache = ttlCache<Prs>(Infinity, 500) // by project
   const prRuns = new Map<string, Promise<Prs>>()
   // Bumped by pr.ready and pr.merge: a listing or view begun before it is not cached (it may predate the change).
   const prGen = new Map<string, number>()
@@ -916,7 +918,7 @@ export async function startServer(
   function prList(p: Params<'pr.list'>): Prs | Promise<Prs> {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
-    const hit = prCache.get(proj.id)
+    const hit = prCache.peek(proj.id) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit
     let run = prRuns.get(proj.id)
     if (!run) {
@@ -946,13 +948,13 @@ export async function startServer(
 
   // pr.view: per project and PR, cached as pr.list (the UIs ask on open and on refresh).
   type View = Result<'pr.view'>
-  const viewCache = new Map<string, View>()
+  const viewCache = ttlCache<View>(Infinity, 500) // by project#number
   const viewRuns = new Map<string, Promise<View>>()
   function prView(p: Params<'pr.view'>): View | Promise<View> {
     const proj = db.project(p.project)
     if (!proj) throw new Error(`no project ${p.project}`)
     const k = `${proj.id}#${p.number}`
-    const hit = viewCache.get(k)
+    const hit = viewCache.peek(k) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.prsTtl) return hit
     let run = viewRuns.get(k)
     if (!run) {
@@ -1075,13 +1077,23 @@ export async function startServer(
   )
 
   // factory {project} when a project's part of factory.list changed: whatever wrote it (a call, the line's own tick, a
-  // settings file), the list says so. Compared only while a client is connected.
+  // settings file), the list says so. Compared only while a client is connected, and built only when what it reads
+  // moved: the DB (any connection's commit), a project's settings file or git config, an item going to PR (memory).
+  // Every FACTORY_FULL_MS a full pass anyway, for what the clock alone moves (a held window, a provider back).
   const factoryMarks = new Map<string, number | bigint>()
-  const factorySeen = () => {
+  let factoryGate = '',
+    factoryAt = 0
+  // all: after a factory call, whose write this pass's gate may predate.
+  const factorySeen = (all = false) => {
     if (!conns.size || !line) return
+    const ps = db.projects()
+    const g = [line.goingToPr(), ...ps.map((p) => settings.stamp(p.id))].join(',')
+    if (!all && g === factoryGate && Date.now() - factoryAt < FACTORY_FULL_MS) return
+    factoryGate = g
+    factoryAt = Date.now()
     const l = line.list({}),
       mine = <T extends { project: string }>(xs: T[], id: string) => xs.filter((x) => x.project === id)
-    for (const { id } of db.projects()) {
+    for (const { id } of ps) {
       const m = Bun.hash(
         JSON.stringify([
           mine(l.items, id),
@@ -1101,7 +1113,7 @@ export async function startServer(
       factoryMarks.set(id, m)
     }
   }
-  life.every(2000, factorySeen, { unref: true })
+  life.every(2000, () => factorySeen(), { unref: true })
   life.every(PRUNE_MS, once.prune, { unref: true }) // the once results past ONCE_MS, on an idle host too
 
   // ALIVE: a ping to each connection; one silent for deadMs (its silence timer) is closed, its tracker and MCP offers
@@ -1545,7 +1557,7 @@ export async function startServer(
       const r = rid ? once(req.method, rid, () => h(p, s)) : h(p, s)
       const seen0 =
         req.method.startsWith('factory.') && req.method !== 'factory.list' && req.method !== 'factory.counts'
-          ? factorySeen
+          ? () => factorySeen(true)
           : () => {}
       // A line chat's factory_* call, once it succeeded, goes on its project's board too.
       const tool = BOARD_TOOLS.has(req.method as Method) && 'token' in p ? p : null

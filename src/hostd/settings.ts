@@ -1112,6 +1112,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     // A project as clients see it; a read, never a notice (observe sends those).
     view: (p: ProjectRow) => view(p),
+    // What a project's settings read from now: the DB gate, its file's and its git config's stats (server.ts
+    // factorySeen's gate).
+    stamp: (projectId: ProjectId) => {
+      const s = snap(projectId)
+      return `${s.gate}|${s.fileKey}|${s.gitKey}`
+    },
     // The board's count moved (sessions-board.ts): every client is told when the project's view changed.
     observe: (p: ProjectRow) => observe(p),
     // The origin a copy's chats' MCP servers, tracker scope and hub placing follow (server.ts, the factory): the approved
