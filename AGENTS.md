@@ -137,6 +137,15 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   older epoch gets kind `hub`. A member with a hub puts a tracker key only with the hub's claim
   (`hub.ask`), from every path. The hub (`hub-line.ts`) decides an origin's claims only once the origin
   is active in its epoch; `claimFor` (`hub-policy.ts`) is the grant rule for hostd and the mock.
+- Kits (`src/kit.ts`, `src/kit-schema.ts`) and the vault (`src/hostd/vault.ts`) live on the kits' source:
+  `kitSource` (`src/client/kit-look.ts`), the hub if there is one, else `local`. One owner a route: the hub's
+  hostd places on itself and its members (`src/hostd/hub.ts`), the Mac's `kitSyncClient` on the rest; a member
+  takes `kit.apply`, `kit.drop`, `vault.put`, `vault.drop` and a secret from vault only from its hub. A kit's file is
+  written by `src/hostd/kits.ts` alone, one owner a path; a file the kit found and never wrote is released, never
+  removed. What a version may run is its `exec` (`execOf`: install.sh, MCP or frontmatter hooks: the whole
+  version; tools alone: their hash): only `kit.approve` approves one, never a pack, capture or import. A library
+  marked `pending` (a hub's move) places, drops and takes nothing till its copy lands. Neither the vault nor its
+  files go into the archive (`hidden`, by device and inode).
 - Agents talk through their project's board (`sessions-board.ts`), never chat to chat. A post reaches
   another agent only framed as untrusted input, and only a tag of it or a reply to its post wakes it:
   once settled, one post a turn, at most `BOARD_DEPTH` wakes deep and `BOARD_WAKES` per
