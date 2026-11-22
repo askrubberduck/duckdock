@@ -1,0 +1,4 @@
+# Two old commits where the private-key rule spans two fixtures; their fingerprints never change.
+# Every other fixture is allowed by value in .gitleaks.toml.
+94c42bdce758869086e3c81c699b9c649a2df3a2:src/client/hosts-lock.test.ts:private-key:54
+2854a9a347bbb878df7f45976b5391520890de07:src/client/hosts-lock.test.ts:private-key:39

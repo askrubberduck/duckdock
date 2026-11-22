@@ -13,5 +13,5 @@ regexes = [
   '''^dGhlIHNhbXBsZSBub25jZQ==$''', # RFC 6455's sample Sec-WebSocket-Key
   '''^sk-dump-0123456789abcdef$''',
   '''^lin_api_serveSECRET789$''',
-  '''^-----BEGIN OPENSSH PRIVATE KEY-----\\nb3Blbg==\\n-----END OPENSSH PRIVATE KEY-----''',
+  '''^-----BEGIN OPENSSH PRIVATE KEY-----\\nb3Blbg==\\n-----END OPENSSH PRIVATE KEY-----$''',
 ]
