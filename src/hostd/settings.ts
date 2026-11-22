@@ -999,7 +999,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const t = String((e as Error)?.message ?? e)
       // its files, and the folder itself where it stands alone: never a sibling sharing its prefix
       return redactAll(
-        path ? t.replaceAll(path + sep, '').replace(new RegExp(`${RegExp.escape(path)}(?![^\\s:'"])`, 'g'), '.') : t,
+        path ? t.replaceAll(path + sep, '').replace(new RegExp(`${RegExp.escape(path)}(?![\\w.-])`, 'g'), '.') : t,
       )
     },
     redactStored: redactStoredAll,
