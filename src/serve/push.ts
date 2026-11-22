@@ -13,12 +13,11 @@ import {
 // (VAPID, its key pair the duckdock secret VAPID_SECRET: hostd's secrets.json on the panel's machine, moved with it).
 import { mkdirSync } from 'node:fs'
 
-import type { Client, HostState } from '../client/types.ts'
+import { needsYou } from '../client/lane.ts'
+import type { Client } from '../client/types.ts'
 import { duckdockHome } from '../hostd/db.ts'
 import { secretStore } from '../hostd/settings.ts'
 import { langOf, tn } from '../i18n/index.ts'
-import { needsHuman } from '../protocol.ts'
-import type { FactoryCounted } from '../protocol.ts'
 import type { PushSub } from './devices.ts'
 
 export const PUSH_MS = 60_000 // at most one push a minute per device
@@ -110,27 +109,7 @@ export const sendPush = (s: PushSub, n: number, v: { pub: string; priv: string }
     signal: AbortSignal.timeout(10_000),
   })
 
-// A host's share of Needs you, as the app's Factory counts it (factory.tsx's inbox: waiting items, pending decisions,
-// proposed lessons, lost admissions), with the gate's proposals and its chats waiting for an approval. A waiting
-// item's own chats are that one entry: its question or approval is counted once.
-export function needsOf(r: FactoryCounted, h?: HostState) {
-  const items = r.items.filter((i) => needsHuman(i) || i.state === 'proposed')
-  const theirs = new Set(
-    items
-      .filter(needsHuman)
-      .flatMap((i) => [i.session, i.reviewer])
-      .filter(Boolean),
-  )
-  return (
-    items.length
-    + r.decisions.filter((d) => d.pending).length
-    + r.lessons.length
-    + Object.values(r.admission).filter((a) => a.lost).length
-    + (h?.sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)).length ?? 0)
-  )
-}
-
-// Each connected host's needsOf, of those that answer factory.counts within waitMs: one that hangs is left out this time,
+// Each connected host's needsYou (client/lane.ts), of those that answer factory.counts within waitMs: one that hangs is left out this time,
 // not waited for (it would hold every other host's push).
 export async function needsNow(client: Pick<Client, 'hosts' | 'call'>, waitMs = 30_000) {
   const answered = new Map<string, number>()
@@ -142,7 +121,7 @@ export async function needsNow(client: Pick<Client, 'hosts' | 'call'>, waitMs = 
       .map((h) =>
         Promise.race([
           client.call(h.name, 'factory.counts', {}).then(
-            (r) => void answered.set(h.name, needsOf(r, h)),
+            (r) => void answered.set(h.name, needsYou(r, h.sessions)),
             () => {},
           ),
           cap,

@@ -101,7 +101,7 @@ export function useWatch({
     const one = (h: string) =>
       void call(h, 'factory.counts', {})
         .then(
-          (r) => (feed(h, r.items), factoryCounts(r)),
+          (r) => (feed(h, r.items), factoryCounts(r, state.hosts.find((x) => x.name === h)?.sessions)),
           () => ({ needs: 0, gate: 0 }),
         )
         .then((n) => {
