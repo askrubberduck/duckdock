@@ -75,6 +75,8 @@ async function tests() {
     trackers: [] as string[],
     calls: [] as string[],
     stdin: [] as string[],
+    hold: undefined as Promise<void> | undefined, // its status answers once this settles
+    fail: 0, // its next status calls that fail
   }
   const ORIGIN = 'https://duckdock-me.example.ts.net' // the node's, wherever it runs
   const ok = (out: string) => ({ ok: true, out })
@@ -98,7 +100,11 @@ async function tests() {
           ...(box.on && !box.starts && { why: 'not running: see remote.log' }),
         }),
       )
-    if (sub === 'status --json') return st()
+    if (sub === 'status --json') {
+      await box.hold
+      if (box.fail > 0) return (box.fail--, { ok: false, out: 'ssh: box: timed out' })
+      return st()
+    }
     if (sub === 'export') return ok(JSON.stringify({ devices: box.devices, node: box.node }))
     if (sub.startsWith('take'))
       return (
@@ -313,6 +319,7 @@ async function tests() {
     writePrefs({ remoteAt: 'box', labs: ['remote', 'factory'] })
     Object.assign(box, { on: true, devices: 'DEVICES' })
     const stop = p.followLabs(() => {})
+    await Bun.sleep(300) // the watch takes its first look at prefs.json: a write before it would be its baseline
     const off = async () => {
       for (const end = Date.now() + 5000; box.on && Date.now() < end;) await Bun.sleep(50)
       return box.on
@@ -329,6 +336,52 @@ async function tests() {
       stop()
       writePrefs({ remoteAt: undefined, labs: ['remote'] })
       box.on = false
+    }
+  })
+
+  test('the remote lab: a status that answers after the lab and access came back on turns nothing off', async () => {
+    writePrefs({ remoteAt: 'box', labs: ['remote'] })
+    box.on = true
+    const late = Promise.withResolvers<void>()
+    box.hold = late.promise
+    const stop = p.followLabs(() => {})
+    await Bun.sleep(300)
+    try {
+      const asked = box.calls.length
+      writePrefs({ labs: [] })
+      for (
+        const end = Date.now() + 5000;
+        !box.calls.slice(asked).includes(`${PANEL} remote status --json`) && Date.now() < end;
+      )
+        await Bun.sleep(20) // the switch-off asks the status, and waits
+      expect(box.calls.slice(asked)).toContain(`${PANEL} remote status --json`)
+      writePrefs({ labs: ['remote'] }) // the lab, then the Devices switch, on again
+      box.on = true
+      late.resolve() // the stale answer
+      await Bun.sleep(600)
+      expect([box.on, box.calls.slice(asked).includes(`${PANEL} remote disable --json`)]).toEqual([true, false])
+    } finally {
+      stop()
+      box.hold = undefined
+      writePrefs({ remoteAt: undefined, labs: ['remote'] })
+      box.on = false
+    }
+  })
+
+  test('the remote lab: a switch-off that fails is tried again until access is off', async () => {
+    writePrefs({ remoteAt: 'box', labs: ['remote'] })
+    Object.assign(box, { on: true, fail: 2 })
+    const log: string[] = []
+    const stop = p.followLabs((s) => log.push(s), 100)
+    await Bun.sleep(300)
+    try {
+      writePrefs({ labs: [] })
+      for (const end = Date.now() + 5000; box.on && Date.now() < end;) await Bun.sleep(20)
+      expect([box.on, box.fail, log.length]).toEqual([false, 0, 2])
+    } finally {
+      stop()
+      Object.assign(box, { fail: 0, on: false })
+      writePrefs({ remoteAt: undefined, labs: ['remote'] })
     }
   })
 

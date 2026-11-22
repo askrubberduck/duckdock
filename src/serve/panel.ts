@@ -315,18 +315,43 @@ export function panel(
     },
     // The human's decision (2026-11-22): the remote lab turned off (the app's Labs or the TUI's, both in prefs.json) stops
     // remote access, as the Devices switch does; the paired devices stay, and the lab and the switch on bring it back.
-    // Returns the watch's stop.
-    followLabs(log: (s: string) => void) {
-      let had = readLabs().includes('remote')
-      return watchLoadout(() => {
-        const has = readLabs().includes('remote')
-        if (had && !has)
-          void side(at())
-            .status()
-            .then((s) => (s.on ? side(at()).setOn(false) : undefined))
-            .catch((e: Error) => log(`remote access not stopped with its lab: ${e.message}`))
-        had = has
+    // Returns the watch's stop. A switch-off runs in the panel's move lock (this process's queue, the machine's flock:
+    // no move and no other watcher, the TUI's or serve's, between its status and its setOn), on the one target it read,
+    // and only while the lab is still off then; one that fails is owed and tried again in retryMs.
+    followLabs(log: (s: string) => void, retryMs = 30_000) {
+      let had = readLabs().includes('remote'),
+        gen = 0, // one more each time the lab turns: a switch-off asked under an older one is moot
+        owed = false, // the lab is off, and access not yet seen off
+        running = false,
+        retry: ReturnType<typeof setTimeout> | undefined
+      const labOff = () => !readLabs().includes('remote')
+      const attempt = () => {
+        if (!owed || running) return
+        running = true
+        clearTimeout(retry)
+        const g = gen
+        const next = queue.then(() =>
+          locked(async () => {
+            const m = at()
+            const s = await side(m).status()
+            if (g === gen && labOff() && s.on) await side(m).setOn(false) // read again: turned back on meanwhile, it stays
+            if (g === gen) owed = false
+          }),
+        )
+        queue = next.catch(() => {})
+        void next
+          .catch((e: Error) => {
+            log(`remote access not stopped with its lab: ${e.message}; tried again in ${retryMs / 1000} s`)
+            retry = setTimeout(attempt, retryMs)
+          })
+          .finally(() => ((running = false), g !== gen && attempt())) // turned again meanwhile: the newer turn decides
+      }
+      const stop = watchLoadout(() => {
+        const has = !labOff()
+        if (has !== had) ((had = has), gen++, (owed = !has))
+        attempt()
       })
+      return () => (stop(), clearTimeout(retry))
     },
     status: async (): Promise<RemoteStatus> => ({ ...(await side(at()).status()), at: at() }),
     setOn: async (v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).setOn(v)), at: at() }),
