@@ -360,17 +360,11 @@ export const chatMark = (host: string, s: Session) => sessionMark(s, unreadOf(ke
 // - said: the sidebar's hover card (app side.tsx), the turn's notification (app main.tsx, at a status change);
 // - lastSeq: the chat pane's loading (app panes/chat.tsx), the store's behind();
 // - replySeq: unread (unreadOf), which the tree part of sync compares on its own (the mark can hide it);
-// - context: the usage ring (app usage.tsx); todos: the todo strip (app panes/chat.tsx);
+// - context: the usage ring (app usage.tsx);
 // - suggestion: the composer (app panes/composer.tsx).
-// A field added here needs its readers moved to row:k first.
-const ROW_ONLY: ReadonlySet<string> = new Set<keyof Session>([
-  'said',
-  'lastSeq',
-  'replySeq',
-  'context',
-  'todos',
-  'suggestion',
-])
+// A field added here needs its readers moved to row:k first, and no tree view may read it (the sidebar, tabs,
+// palette, dock, counts, the order). todos is not one: the sidebar's workspace line shows its done/total.
+const ROW_ONLY: ReadonlySet<string> = new Set<keyof Session>(['said', 'lastSeq', 'replySeq', 'context', 'suggestion'])
 
 // The ⚙ of a factory chat's row: its kind (Session.kind), on a workspace's row its first factory chat's; null: none.
 export const factoryKind = (ss: Session[]) => ss.find((s) => s.kind !== 'chat')?.kind ?? null

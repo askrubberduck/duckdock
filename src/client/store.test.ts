@@ -595,7 +595,11 @@ test('slices: a row change of its own fields moves its row, a change the sidebar
   }
   expect(moved(reply)).toEqual(['chat:sl/a', 'row:sl/a']) // on screen: seen as it comes
   expect(moved(row('b', { lastSeq: 3, replySeq: 3 }))).toEqual(['tree', 'row:sl/b']) // hidden: now unread
-  expect(moved(row('a', { context: { used: 1, window: 2 } as never, todos: [] as never }))).toEqual(['row:sl/a'])
+  expect(moved(row('a', { context: { used: 1, window: 2 } as never }))).toEqual(['row:sl/a'])
+  // the sidebar's workspace line shows a todo list's done/total: the tree's, 0/2 to 1/2 too
+  const todo = (status: string) => ({ text: 'x', status })
+  expect(moved(row('a', { todos: [todo('pending'), todo('pending')] as never }))).toEqual(['tree', 'row:sl/a'])
+  expect(moved(row('a', { todos: [todo('done'), todo('pending')] as never }))).toEqual(['tree', 'row:sl/a'])
   expect(moved(row('a', { status: 'working' }))).toEqual(['tree', 'row:sl/a'])
   // a hidden chat already working and read: its first reply leaves the mark working, yet it is now unread
   state.seen.set('sl/b', 3)
