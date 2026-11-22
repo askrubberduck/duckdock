@@ -40,10 +40,10 @@ import type { MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
-const DOCK = ['agents', 'models', 'env', 'vault', 'mcp', 'factory', 'git'] as const
-const MORE = ['hub', 'kits', 'archive', 'devices'] as const
+const DOCK = ['agents', 'models', 'env', 'vault', 'factory', 'git'] as const
+const MORE = ['hub', 'mcp', 'kits', 'archive', 'devices'] as const
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22).
-const EXPERIMENTAL: readonly string[] = ['kits', 'archive']
+const EXPERIMENTAL: readonly string[] = ['mcp', 'kits', 'archive']
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'mcp', 'factory', 'git']
