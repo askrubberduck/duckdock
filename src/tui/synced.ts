@@ -70,7 +70,6 @@ export function synced(store: State, log: (s: string) => void) {
         if (n > (known.get(k) ?? 0)) known.set(k, n)
         if (n > (state.seen.get(k) ?? 0)) (state.seen.set(k, n), (seen = true))
       }
-      if (seen) bump('tree')
       for (const k of new Set([...drafts.keys(), ...Object.keys(s.drafts)])) {
         if (jr.pending(k)) continue
         const d = s.drafts[k]
@@ -80,7 +79,10 @@ export function synced(store: State, log: (s: string) => void) {
         out.onDraft(k, d?.text ?? '')
         more = true
       }
-      if (more) changed()
+      // one bump, as before: the tree's too when a seen moved
+      if (seen && more) bump('tree', 'app')
+      else if (seen) bump('tree')
+      else if (more) changed()
     },
     // On exit: committed within 2 s, else kept for the next start.
     exit() {

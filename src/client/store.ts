@@ -55,6 +55,8 @@ const dropOutputs = (k: Key) => {
 // own fields (row:k), app (anything else: changed()).
 export type Slice = 'tree' | 'notices' | 'lists' | 'app' | `chat:${Key}` | `row:${Key}`
 let version = 0
+// ponytail: an entry per chat:k and row:k ever bumped, kept for the process's life (one number each): dropping one
+// would take versionOf back down, no longer a valid snapshot. Fold dropped ones into a base sum if it ever counts.
 const versions = new Map<Slice, number>(),
   dirty = new Set<Slice>()
 const subs = new Set<() => void>(),
