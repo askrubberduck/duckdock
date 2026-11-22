@@ -287,7 +287,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           if (db.has(id)) {
             const last = must(id).lastSeq
             for (const e of c.events) if (e.seq > last) db.insertEvent(id, remap(e))
-            db.resetAgent(id)
+            mods().resetAgent(id)
           } else {
             const from = c.opts.handoffFrom
             db.insert(

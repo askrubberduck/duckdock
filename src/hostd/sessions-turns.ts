@@ -68,6 +68,8 @@ type Resolved = Extract<AgentEvent, { type: 'approval_resolved' | 'answered' }>
 interface Live {
   adapter?: Promise<Adapter>
   instance?: Adapter
+  agentId?: string | null // instance's agentSessionId as syncAgentId last saw it; a stop or a resetAgent clears it
+  starts?: number // the current adapter's start, of all chats' (adapterStarts): resumeFailed's fence
   gen?: object // identifies the current adapter; events from stopped ones are dropped
   turn: number
   startTaken: boolean
@@ -418,13 +420,23 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
   }
 
-  function syncAgentId(id: SessionId, a: Adapter) {
+  let adapterStarts = 0
+  // agent_session_id cleared, and the id the live chat kept with it: its adapter's next event stores its id again.
+  function resetAgent(id: SessionId) {
+    db.resetAgent(id)
+    const l = lives.get(id)
+    if (l) l.agentId = undefined
+  }
+  // Every event calls it: the row is read only when the adapter's id is not the one this adapter last had here.
+  function syncAgentId(id: SessionId, l: Live, a: Adapter) {
+    if (a.agentSessionId === l.agentId) return
     const s = db.get(id)
     if (s && a.agentSessionId && a.agentSessionId !== s.agentSessionId) {
       db.setAgentSessionId(id, a.agentSessionId)
       broadcast('session', must(id))
       nameAgent(id) // a chat renamed before its agent had a session
     }
+    l.agentId = a.agentSessionId
   }
 
   function onEvent(id: SessionId, e: AdapterEvent) {
@@ -475,7 +487,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   function handle(id: SessionId, l: Live, e: AdapterEvent): Promise<void> | void {
-    if (l.instance) syncAgentId(id, l.instance)
+    if (l.instance) syncAgentId(id, l, l.instance)
     if (e.type === 'turn_started') {
       const { status } = must(id)
       if (!midTurn(status)) startTurn(id)
@@ -570,7 +582,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   // send starts a new one; one it still has (a broken binary, a bad hook, OOM), or one it cannot be asked about, is an
   // ordinary failure and the id stays. Asked with the host layers' env, not a project's. An agent whose sessions
   // cannot be read (importer.session null) is not asked: its own resume failure (resume: true) says the session is gone.
-  async function resumeFailed(id: SessionId, agent: AgentKind, agentSessionId: string, message: string) {
+  // starts: the failed adapter's start (Live.starts); one started since makes the failure moot, its id is the row's now.
+  async function resumeFailed(
+    id: SessionId,
+    agent: AgentKind,
+    agentSessionId: string,
+    message: string,
+    starts: number,
+  ) {
     const kept = await import('../adapters/import.ts')
       .then(async (m) =>
         (await m.importers[agent]()).session
@@ -578,12 +597,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           : null,
       )
       .catch(() => true)
-    if (!db.has(id)) return
+    if (!db.has(id) || lives.get(id)?.starts !== starts) return
     if (kept) {
       append(id, { type: 'error', message })
       return setStatus(id, 'error')
     }
-    db.resetAgent(id)
+    resetAgent(id)
     append(id, {
       type: 'error',
       message: `cannot resume agent session ${agentSessionId}: ${message}; the next message starts a new one, without this chat's earlier context`,
@@ -696,7 +715,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const l = live(s.id)
     l.last = Date.now()
     if (l.adapter) return l.adapter
-    const gen = (l.gen = {})
+    const gen = (l.gen = {}),
+      starts = (l.starts = ++adapterStarts)
     const resumed = s.agentSessionId
     // async: a settings failure (missing secret, broken project file) takes the start-failed path.
     const p = (async () => {
@@ -727,7 +747,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           if (l.gen !== gen) return
           // An agent that resumes lazily (claude) exits saying so.
           if (e.type === 'exit' && e.resume && resumed)
-            return void (stopAdapter(s.id, 'exited'), resumeFailed(s.id, s.agent, resumed, e.message))
+            return void (stopAdapter(s.id, 'exited'), resumeFailed(s.id, s.agent, resumed, e.message, starts))
           onEvent(s.id, e)
         },
         beforeTool: async () => {
@@ -741,7 +761,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       (a) => {
         l.instance = a
         l.quietFailed = false
-        syncAgentId(s.id, a)
+        syncAgentId(s.id, l, a)
         return a
       },
       async (e) => {
@@ -750,7 +770,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         const message = redact((e as Error).message, l.secrets)
         // Reported before the rejection: a caller (the factory's outage) reads the chat's error as it catches it.
         if (resumed && (e as { resume?: unknown }).resume === true)
-          await resumeFailed(s.id, s.agent, resumed, `agent start failed: ${message}`)
+          await resumeFailed(s.id, s.agent, resumed, `agent start failed: ${message}`, starts)
         else if (!quiet || must(s.id).status !== 'idle') {
           append(s.id, { type: 'error', message: `agent start failed: ${message}` })
           setStatus(s.id, 'error')
@@ -793,7 +813,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const p = l?.adapter
     if (!l || !p) return
     const n = bgCount(l)
-    l.adapter = l.instance = l.gen = l.bgLive = l.restart = undefined
+    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = undefined
     callsEnd(l)
     mcp?.drop(id)
     // Its background tasks die with the agent process.
@@ -1213,7 +1233,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       mods().notDelivering(s)
       eventAt(s, p.seq, s.lastSeq - 1)
       const stopped = stopAdapter(s.id, 'rewound') // drops the adapter before its first await: a send from here on starts afresh
-      db.resetAgent(s.id)
+      resetAgent(s.id)
       append(s.id, { type: 'rewound', to: p.seq })
       syncTodos(s.id)
       await stopped
@@ -1720,6 +1740,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     notReleased,
     notMidTurn,
     stopAdapter,
+    resetAgent,
     stopShells,
     newId,
     secretsOf,

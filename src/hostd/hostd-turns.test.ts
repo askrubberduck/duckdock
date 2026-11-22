@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test'
+import { afterEach, expect, mock, test } from 'bun:test'
 import { existsSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -685,4 +685,78 @@ test('a folder workspace with a working chat is busy too; a send over 1 MB is re
   await c.call('session.send', { session: s.id, text: 'hi' })
   await expect(c.call('workspace.remove', { id: s.workspace.id })).rejects.toThrow('workspace busy: 1 chat(s) working')
   await c.call('workspace.remove', { id: s.workspace.id, force: true })
+})
+
+test("the chat keeps its agent's session id: one changed mid-run (a /clear) is stored at its next event; a rewind's new agent stores its own, even the same", async () => {
+  const ids = ['s1', 's2'] // the agent after the rewind says s2 again: it is stored all the same
+  let id: string | null = null
+  let emit: (e: AdapterEvent) => void = () => {}
+  const f: AdapterFactory = async (o) => {
+    emit = o.emit
+    id = ids.shift() ?? null
+    return {
+      get agentSessionId() {
+        return id
+      },
+      send() {},
+      interrupt: async () => {},
+      approve() {},
+      stop: async () => {},
+    }
+  }
+  const c = await client((await start(await temp(), f)).path)
+  const s = await chat(c, await temp(), 'folder')
+  const idOf = async () => (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.agentSessionId
+  await c.call('session.send', { session: s.id, text: 'one' })
+  await until(async () => (await idOf()) === 's1')
+  emit({ type: 'turn_complete' })
+  await waitStatus(c, s.id, 'idle')
+  id = 's2'
+  emit({ type: 'pending', id: 'p', name: 'x' })
+  await until(async () => (await idOf()) === 's2')
+  const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+  await c.call('session.rewind', { session: s.id, seq: es.find((e) => e.type === 'user')!.seq })
+  expect(await idOf()).toBeNull()
+  await c.call('session.send', { session: s.id, text: 'two' })
+  await until(async () => (await idOf()) === 's2')
+})
+
+// resumeFailed asks the agent whether the session is gone, then forgets it: an adapter started meanwhile keeps its own.
+test("a resume failure answered after a rewind and a new agent's start leaves that agent's id", async () => {
+  const real = await import('../adapters/import.ts')
+  let gone = () => {}
+  const asked = new Promise<null>((r) => (gone = () => r(null)))
+  void mock.module('../adapters/import.ts', () => ({ ...real, agentSession: () => asked }))
+  try {
+    const home = await temp()
+    let refuse = false
+    const f: AdapterFactory = async (o) => {
+      if (o.resume && refuse) throw Object.assign(new Error('no conversation found'), { resume: true })
+      return fake(o)
+    }
+    let server = await start(home, f)
+    let c = await client(server.path)
+    const s = await chat(c, await temp(), 'folder')
+    await c.call('session.send', { session: s.id, text: 'one' })
+    await waitStatus(c, s.id, 'idle')
+    c.close()
+    await server.stop()
+    servers.splice(servers.indexOf(server), 1)
+    refuse = true
+    server = await start(home, f)
+    c = await client(server.path)
+    const quiet = c.call('session.commands', { session: s.id }) // starts the agent: its resume fails, the ask waits
+    const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+    await c.call('session.rewind', { session: s.id, seq: es.find((e) => e.type === 'user')!.seq })
+    refuse = false
+    await c.call('session.send', { session: s.id, text: 'two' })
+    await waitStatus(c, s.id, 'idle')
+    const id = (await c.call<Session[]>('session.list'))[0]!.agentSessionId
+    expect(id).toStartWith('fake-')
+    gone()
+    await quiet
+    expect((await c.call<Session[]>('session.list'))[0]!.agentSessionId).toBe(id)
+  } finally {
+    void mock.module('../adapters/import.ts', () => real)
+  }
 })
