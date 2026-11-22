@@ -4,7 +4,7 @@ import { AddMenu, AttChip, type useAttachments } from './attach.tsx'
 import { ChipText, type TextBox } from './chip-text.tsx'
 import { imeKey } from './keys.ts'
 import { PlanBadge, type PlanToggle } from './modals.tsx'
-import { QuoteBar, QuoteChip, type useQuotes } from './quote.tsx'
+import { QuoteChip, type useQuotes } from './quote.tsx'
 import type { useSlash } from './slash.tsx'
 import { Icon } from './ui/icons.tsx'
 
@@ -62,12 +62,6 @@ export function Composer({
       {strip}
       <div className={`box${mode ? ` ${mode}` : ''}${att.over ? ' drop' : ''}`}>
         {slash.popup}
-        {quotes.replying && (
-          <QuoteBar
-            text={quotes.replying}
-            remove={quotes.unreply}
-          />
-        )}
         <ChipText
           input={input}
           value={text}
@@ -111,7 +105,7 @@ export function Composer({
           {stop || (
             <button
               className="primary sm icon-only"
-              disabled={(!text.trim() && !att.atts.length && !quotes.replying) || sendOff}
+              disabled={(!text.trim() && !att.atts.length) || sendOff}
               title={sendTip ?? t('chat.send')}
               aria-label={t('chat.send')}
               onClick={send}

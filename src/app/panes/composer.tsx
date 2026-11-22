@@ -306,8 +306,7 @@ export const composerOf = (
       stop={
         canInterrupt(cur.key, cur.session.status)
         && !text.trim()
-        && !att.atts.length
-        && !composer.quotes.replying && (
+        && !att.atts.length && (
           <button
             className="sm icon-only"
             title={`${t('cmd.interrupt')} (${kbd('.')})`}

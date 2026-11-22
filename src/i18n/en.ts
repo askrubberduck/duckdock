@@ -289,7 +289,7 @@ export const en = {
   'chat.send': 'Send',
   'chat.addToChat': 'Add to chat',
   'chat.reply': 'Reply',
-  'chat.unquote': 'Remove the quote',
+  'chat.replyPh': 'Your answer to the quote',
   'chat.listening': 'The duck is listening. Say what to do.',
   'chat.start': 'Describe the task — {agent} works in {dir}',
   'chat.tools': '{n} tool|{n} tools',

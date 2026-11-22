@@ -9127,7 +9127,7 @@ details.more[open] summary::after {
   box-shadow: var(--shadow-pop);
   font-size: 12px;
 }
-.sel-pop button {
+.sel-pop > button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -9138,27 +9138,44 @@ details.more[open] summary::after {
   background: none;
   color: var(--fg);
 }
-.sel-pop button:hover {
+.sel-pop > button:hover {
   background: var(--surface-3);
 }
 .sel-pop kbd {
   color: var(--fg-muted);
   font: inherit;
 }
-.quote-bar {
-  display: flex;
-  align-items: center;
+.sel-pop.reply {
+  flex-direction: column;
   gap: var(--sp-2);
+  width: 360px;
+  padding: var(--sp-2);
+}
+.sel-pop .q {
   padding: 2px 0 2px var(--sp-2);
   border-left: 2px solid var(--border);
   color: var(--fg-muted);
-}
-.quote-bar .t {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.sel-pop .row {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--sp-2);
+}
+.sel-pop textarea {
+  flex: 1;
+  min-width: 0;
+  max-height: 160px;
+  border: 0;
+  background: none;
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  resize: none;
+  outline: none;
+  field-sizing: content;
 }
 .quote-line {
   display: block;

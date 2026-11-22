@@ -292,7 +292,7 @@ export const ru: Record<keyof typeof en, string> = {
   'chat.send': 'Отправить',
   'chat.addToChat': 'Добавить в чат',
   'chat.reply': 'Ответить',
-  'chat.unquote': 'Убрать цитату',
+  'chat.replyPh': 'Ваш ответ на цитату',
   'chat.listening': 'Утка слушает. Скажите, что сделать.',
   'chat.start': 'Опишите задачу — {agent} работает в {dir}',
   'chat.tools': '{n} инструмент|{n} инструмента|{n} инструментов',

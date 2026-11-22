@@ -587,6 +587,7 @@ function App({ client }: { client: Client }) {
     forkAt,
     histKey,
     send,
+    replyQuote,
     chatSel,
     busy,
     nextWaiting,
@@ -995,7 +996,7 @@ function App({ client }: { client: Client }) {
     addProject,
     newWsIn,
     addHost,
-    quote: { add: quotes.add, reply: quotes.reply },
+    quote: { add: quotes.add, reply: replyQuote },
   }
   const changesAndTermsModel: ChangesAndTermsModel = {
     client,
