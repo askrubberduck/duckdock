@@ -1213,6 +1213,14 @@ test("an origin's move notifies where view() did: never from isMoved, from appro
   expect([count(() => s.isMoved(id)), count(() => s.approvedOrigin(row())), count(() => s.view(row()))]).toEqual([
     0, 0, 1,
   ])
+  // another set-url: gh's and the push's reads leave the move for approvedOrigin to see
+  await git(src, ['remote', 'set-url', 'origin', 'https://github.com/me/z.git'])
+  expect([
+    count(() => s.ghRepo(id)),
+    count(() => s.pushUrl(id)),
+    count(() => s.approvedOrigin(row())),
+    count(() => s.view(row())),
+  ]).toEqual([0, 0, 1, 0])
 })
 
 test('settings read again only when moved stay fresh: another connection, a file edit, a secret, a write here', async () => {

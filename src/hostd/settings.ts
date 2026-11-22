@@ -896,6 +896,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     return v
   }
   const look = (s: Snap) => (s.observed || observe(s.p, s), s)
+  // The approved origin from its row; the facts' only with none yet, as approvedOf read it: a row read leaves the git
+  // config's key for approvedOrigin to see move.
+  const approvedRow = (projectId: ProjectId) => db.settings(`origin:${projectId}`).origin ?? snap(projectId).f.approved
   const view = (p: ProjectRow) => viewOf(p, look(snap(p.id)))
   const layers = (projectId: ProjectId) => look(snap(projectId)).layers
   // Backstop: a trusted file that no longer validates (say, a newly denied env name, or any error
@@ -1109,12 +1112,13 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ['remote', 'get-url', r],
         ['config', '--get', `remote.${r}.url`],
       ].map((a) => gitOut(p.path, a))
-      return urls.find((u) => u && !originMoved(snap(projectId).f.approved, cleanOrigin(u))) ?? null
+      const approved = approvedRow(projectId)
+      return urls.find((u) => u && !originMoved(approved, cleanOrigin(u))) ?? null
     },
     // gh's --repo: the approved repository (a network origin's host/owner/repo), whatever gh's default; none for a
     // local origin.
     ghRepo: (projectId: ProjectId) => {
-      const k = repoKey(snap(projectId).f.approved)
+      const k = repoKey(approvedRow(projectId))
       return k ? ['--repo', k] : []
     },
     // gh's GH_REPO for the project's calls on a remote other than origin: every gh command, and gh api's
@@ -1122,7 +1126,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // always did (its set-default, a fork's upstream). None for a local origin either.
     ghEnv: (projectId: ProjectId): Record<string, string> => {
       if (remoteOf(projectId) === DEFAULT_REMOTE) return {}
-      const k = repoKey(snap(projectId).f.approved)
+      const k = repoKey(approvedRow(projectId))
       return k ? { GH_REPO: k } : {}
     },
     // project.remove's: the copy's cached origin goes with it.
