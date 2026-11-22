@@ -55,6 +55,7 @@ export function HubPage({
   return (
     <>
       <p className="dim">{t('hub.intro')}</p>
+      {!!hub && <p className="dim small">{t('hub.kits')}</p>}
       <Row
         id="hub-host"
         title={t('hub.host')}

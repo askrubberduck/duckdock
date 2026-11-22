@@ -5,6 +5,7 @@ import { useSyncExternalStore, useMemo, useEffect } from 'react'
 
 import { archiveRoot, type ArchiveRunner } from '../client/archive-run.ts'
 import { journal } from '../client/decisions.ts'
+import { kitSource } from '../client/kit-look.ts'
 import { useLastOpen, type LastStore } from '../client/last.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
 import { openHit, type MsgRow } from '../client/search.ts'
@@ -740,7 +741,12 @@ export function App({ deps }: { deps: AppDeps }) {
                                                     )
                                                   : m.kind === 'kits'
                                                     ? kitsItems(
-                                                        { lib: kits.lib, have: kits.have, hosts: state.hosts },
+                                                        {
+                                                          source: kitSource(),
+                                                          lib: kits.lib,
+                                                          have: kits.have,
+                                                          hosts: state.hosts,
+                                                        },
                                                         {
                                                           assign: kits.assign,
                                                           remove: kits.remove,
@@ -751,6 +757,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                           rerun: kits.rerun,
                                                           log: kits.log,
                                                           term: kits.term,
+                                                          fresh: kits.fresh,
                                                           clock: Date.now,
                                                           run,
                                                           setPop,

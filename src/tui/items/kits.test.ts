@@ -30,6 +30,7 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
   let pop: Pop | null = null
   const items = kitsItems(
     {
+      source: 'local',
       lib: { dir: '/k', kits: [kit] },
       have: { vps: [vps] },
       hosts: [{ name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }],
@@ -49,6 +50,7 @@ test('/kits: space takes a kit off every host; r picks a conflict, t takes the k
       rerun: async () => {},
       log: async () => '',
       term: async () => {},
+      fresh: async () => {},
       clock: () => 0,
       run: (p) => p,
       setPop: (p) => void (pop = typeof p === 'function' ? p(pop) : p),

@@ -3080,6 +3080,15 @@ export const en = {
   'kits.state.failed': 'install failed',
   'kits.state.unknown': 'install.sh: result unknown',
   'kits.state.running': 'installing…',
+  'kits.sourceHub': 'Source: hub {host}',
+  'kits.sourceHubHint':
+    'The hub keeps the kits and gives them to its members while this computer sleeps. Change the hub on the Hub page.',
+  'kits.pending':
+    'The hub moved to {to}. The kit library is still on {from}, which is off line: it is copied once {from} is back. Till then the hosts keep what they have.',
+  'kits.fresh': 'Start again on {host}…',
+  'kits.freshAsk':
+    'Start the kit library on {host} empty? The kits on {from} are not copied. Hosts keep their kits till you change the library.',
+  'hub.kits': 'Keeps the kits for this computer: Settings › Kits.',
   'kits.state.none': 'not here',
   'kits.state.off': 'off line',
   'kits.state.hub': 'via its hub',

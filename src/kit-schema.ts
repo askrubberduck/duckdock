@@ -84,6 +84,18 @@ export const kitManifest = z.strictObject(
   TABLE,
 )
 export type KitManifest = z.infer<typeof kitManifest>
+// A library's snapshot (library.export, library.import): its files by name, base64; kits.json among them.
+export const librarySnapshot = z.strictObject(
+  {
+    files: z.record(
+      rule<string>('a library file', (k) => isStr(k) && LIBRARY_FILE.test(k)),
+      rule<string>('base64', isStr),
+      TABLE,
+    ),
+  },
+  TABLE,
+)
+export const LIBRARY_FILE = /^(kits\.json|(\.approved\/)?[a-z0-9][a-z0-9-]{0,40}\.ddkit)$/
 // The library's kits.json (hostd/kit-library.ts): each kit's hosts, all or a list.
 export const kitsJson = z.strictObject(
   {
@@ -94,6 +106,8 @@ export const kitsJson = z.strictObject(
       }),
       TABLE,
     ),
+    // the host whose library this one waits for (a hub's move): till its copy lands, no kit is dropped anywhere
+    pending: rule<string>('a host name', isStr).optional(),
     // each kit's approved execs (the human's kit.approve): a version with one of them goes to the hosts
     approved: z
       .record(kitName, z.array(rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))), TABLE)

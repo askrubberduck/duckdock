@@ -3,7 +3,7 @@
 // of the kit, the offline and future ones too. And a host's kit log (kit.log).
 import { useEffect, useState } from 'react'
 
-import { KIT_SOURCE, lineDiff } from '../client/kit-look.ts'
+import { kitSource, lineDiff } from '../client/kit-look.ts'
 import { t } from '../i18n/index.ts'
 import type { KitExec, KitReview, LibraryKit, Result } from '../protocol.ts'
 import { Err, useSave, type WsClient } from './settings-kit.tsx'
@@ -63,7 +63,7 @@ export function KitApprove({
 }) {
   const [r, setR] = useState<KitReview>()
   const s = useSave()
-  useEffect(() => void s.go(() => client.call(KIT_SOURCE, 'kit.review', { name: kit.name }).then(setR)), [kit.version])
+  useEffect(() => void s.go(() => client.call(kitSource(), 'kit.review', { name: kit.name }).then(setR)), [kit.version])
   const from = r?.from ?? null
   return (
     <Dialog
@@ -143,7 +143,7 @@ export function KitApprove({
           onClick={() =>
             void s.go(() =>
               client
-                .call(KIT_SOURCE, 'kit.approve', { name: kit.name, exec: r!.to.exec })
+                .call(kitSource(), 'kit.approve', { name: kit.name, exec: r!.to.exec })
                 .then(() => (done(), close())),
             )
           }

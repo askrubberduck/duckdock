@@ -7,7 +7,8 @@ import { dirname, join, resolve } from 'node:path'
 import { encodeKit, filesOf, kitOf, readKit, shortVersion } from '../kit.ts'
 import type { KitHosts, LibraryKit, Method, Params } from '../protocol.ts'
 import { download, uploaded } from './attach.ts'
-import { KIT_SOURCE, reviewText } from './kit-look.ts'
+import { kitSource, reviewText } from './kit-look.ts'
+import { hostNames } from './prefs.ts'
 
 const USAGE = `usage: duckdock kit ls
        duckdock kit open <name> [dir]
@@ -34,10 +35,12 @@ export async function main(argv: string[]) {
     argv.splice(i, 2)
   }
   const [cmd, arg, out] = argv
-  const c = (await import('./conn.ts')).createClient([KIT_SOURCE])
-  const until = Date.now() + 15_000
-  while (Date.now() < until && !c.hosts()[0]?.connected) await Bun.sleep(100)
-  if (!c.hosts()[0]?.connected) fail(`the kits' source ${KIT_SOURCE} is not connected`)
+  // The source is the hub, if one of the hosts is: each host asked, for at most a few seconds.
+  const c = (await import('./conn.ts')).createClient(hostNames())
+  const until = Date.now() + 8_000
+  while (Date.now() < until && c.hosts().some((h) => !h.connected && !h.error)) await Bun.sleep(100)
+  const KIT_SOURCE = kitSource(c.hosts())
+  if (!c.hosts().find((h) => h.name === KIT_SOURCE)?.connected) fail(`the kits' source ${KIT_SOURCE} is not connected`)
   const call = <M extends Method>(m: M, p: Params<M>) => c.call(KIT_SOURCE, m, p).catch((e: Error) => fail(e.message))
   const put = async (bytes: Uint8Array) => {
     const up = await uploaded(c.call.bind(c), KIT_SOURCE, {

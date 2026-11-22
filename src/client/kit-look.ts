@@ -2,10 +2,11 @@
 // the host and its kit.status. Free of node and zod: the app bundles it.
 import { t } from '../i18n/index.ts'
 import { type HostKit, type KitExec, kitOn, type KitReview, type LibraryKit } from '../protocol.ts'
+import { dockHub } from './store.ts'
 import type { HostState } from './types.ts'
 
-// The kits' source: the library's host.
-export const KIT_SOURCE = 'local'
+// The kits' source, the library's host: the hub, if there is one, else this computer.
+export const kitSource = (hosts?: Pick<HostState, 'name' | 'hub'>[]) => dockHub(hosts) ?? 'local'
 
 // none: not on this host; off: the host is not connected; hub: its hub places it; approve: no version of it may go yet
 // (it runs programs the human has not approved); pending: not placed yet; conflicts: n paths left as they were;

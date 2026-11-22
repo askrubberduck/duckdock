@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { useEffect, useState } from 'react'
 
 import { uploaded } from '../../client/attach.ts'
-import { KIT_SOURCE } from '../../client/kit-look.ts'
+import { kitSource } from '../../client/kit-look.ts'
 import type { Client } from '../../client/types.ts'
 import type { HostKit, KitConflict, LibraryKit, Result } from '../../protocol.ts'
 
@@ -25,7 +25,7 @@ export function useKits({
 }) {
   const [lib, setLib] = useState<Result<'kit.list'>>()
   const [have, setHave] = useState<Record<string, HostKit[]>>({})
-  const loadLib = () => call(KIT_SOURCE, 'kit.list', {}).then(setLib, () => setLib(undefined))
+  const loadLib = () => call(kitSource(), 'kit.list', {}).then(setLib, () => setLib(undefined))
   const loadHost = (h: string) =>
     call(h, 'kit.status', {}).then(
       (r) => setHave((m) => ({ ...m, [h]: r.kits })),
@@ -37,17 +37,19 @@ export function useKits({
     hosts.forEach((h) => void loadHost(h))
     return client.on((u) => {
       if (u.type !== 'kits') return
-      if (u.library) u.host === KIT_SOURCE && void loadLib()
+      if (u.library) u.host === kitSource() && void loadLib()
       else void loadHost(u.host)
     })
   }, [open, hosts.join()])
   return {
     lib,
     have,
-    assign: (name: string, hosts: LibraryKit['hosts']) => call(KIT_SOURCE, 'kit.assign', { name, hosts }).then(loadLib),
-    remove: (name: string) => call(KIT_SOURCE, 'kit.remove', { name }).then(loadLib),
-    review: (name: string) => call(KIT_SOURCE, 'kit.review', { name }),
-    approve: (name: string, exec: string) => call(KIT_SOURCE, 'kit.approve', { name, exec }).then(loadLib),
+    assign: (name: string, hosts: LibraryKit['hosts']) =>
+      call(kitSource(), 'kit.assign', { name, hosts }).then(loadLib),
+    remove: (name: string) => call(kitSource(), 'kit.remove', { name }).then(loadLib),
+    fresh: () => call(kitSource(), 'kit.pending', { from: null }).then(loadLib),
+    review: (name: string) => call(kitSource(), 'kit.review', { name }),
+    approve: (name: string, exec: string) => call(kitSource(), 'kit.approve', { name, exec }).then(loadLib),
     rerun: (host: string, name: string, script: boolean) =>
       call(host, 'kit.rerun', { name, script }).finally(() => loadHost(host)),
     log: (host: string, name: string) => call(host, 'kit.log', { name }).then((r) => r.text),
@@ -59,8 +61,8 @@ export function useKits({
     // A .ddkit file on this machine into the library, on no host.
     importFile: async (path: string) => {
       const data = readFileSync(resolve(path.replace(/^~(?=\/)/, process.env.HOME ?? '~'))).toString('base64')
-      const up = await uploaded(call, KIT_SOURCE, { files: [{ name: 'kit', data }] })
-      await call(KIT_SOURCE, 'kit.put', { token: up.files![0]!.token })
+      const up = await uploaded(call, kitSource(), { files: [{ name: 'kit', data }] })
+      await call(kitSource(), 'kit.put', { token: up.files![0]!.token })
       await loadLib()
     },
   }

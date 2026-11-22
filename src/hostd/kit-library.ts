@@ -5,6 +5,7 @@
 // approves: put (an import, a pack) never does.
 import {
   closeSync,
+  existsSync,
   fsyncSync,
   mkdirSync,
   openSync,
@@ -18,12 +19,12 @@ import {
 import { join } from 'node:path'
 
 import { KIT_AGENTS } from '../agents.ts'
-import { KIT_NAME, kitsJson } from '../kit-schema.ts'
+import { KIT_NAME, kitsJson, LIBRARY_FILE, librarySnapshot } from '../kit-schema.ts'
 import { execView, type Kit, readKit, sha256 } from '../kit.ts'
 import { type BlobInfo, HostError, type KitHosts, type KitReview, type LibraryKit, type Params } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 
-type Assign = { hosts: Record<string, KitHosts>; approved?: Record<string, string[]> }
+type Assign = { hosts: Record<string, KitHosts>; approved?: Record<string, string[]>; pending?: string }
 
 export function createKitLibrary(o: {
   dir: () => string
@@ -151,7 +152,48 @@ export function createKitLibrary(o: {
         .map((n) => [n, kitAt(n)] as const)
         .filter(([n, k]) => k || a.hosts[n]) // a broken file on no host: not a kit of the library
         .map(([n, k]) => (tryPromote(n, a), view(n, k, a)))
-      return { dir: dir(), kits }
+      return { dir: dir(), kits, ...(a.pending && { pending: a.pending }) }
+    },
+    pending: (p: Params<'kit.pending'>) => {
+      const a = readAssign()
+      if (p.from === null) delete a.pending
+      else a.pending = p.from
+      writeAssign(a)
+      o.changed()
+      return {}
+    },
+    export: () => {
+      const files: Record<string, string> = {}
+      const at = (rel: string) => (files[rel] = readFileSync(join(dir(), rel)).toString('base64'))
+      if (existsSync(join(dir(), 'kits.json'))) at('kits.json')
+      for (const n of names()) at(`${n}.ddkit`)
+      for (const f of existsSync(join(dir(), '.approved')) ? readdirSync(join(dir(), '.approved')) : [])
+        if (LIBRARY_FILE.test(`.approved/${f}`)) at(`.approved/${f}`)
+      return o.info(o.hold(Buffer.from(JSON.stringify({ files }))))
+    },
+    // Each file checked first (a kit by readKit, kits.json by its schema), then this library replaced by it whole.
+    import: (p: Params<'library.import'>) => {
+      let j: unknown
+      try {
+        j = JSON.parse(o.take(p.token).toString('utf8'))
+      } catch {
+        throw new Error('not a library snapshot')
+      }
+      const snap = parse(librarySnapshot, j, 'library')
+      const bytes = Object.fromEntries(Object.entries(snap.files).map(([f, b]) => [f, Buffer.from(b, 'base64')]))
+      for (const [f, b] of Object.entries(bytes))
+        if (f === 'kits.json') parse(kitsJson, JSON.parse(b.toString('utf8')), f)
+        else if (readKit(b).manifest.name !== f.replace(/^\.approved\//, '').slice(0, -6))
+          throw new Error(`${f} holds another kit`)
+      for (const n of names()) rmSync(file(n), { force: true })
+      rmSync(join(dir(), '.approved'), { recursive: true, force: true })
+      mkdirSync(join(dir(), '.approved'), { recursive: true, mode: 0o700 })
+      for (const [f, b] of Object.entries(bytes)) writeAtomic(join(dir(), f), b)
+      const a = readAssign()
+      delete a.pending
+      writeAssign(a)
+      o.changed()
+      return {}
     },
     get: (p: Params<'kit.get'>) => {
       const path = p.current ? file(p.name) : ready(p.name)
