@@ -543,8 +543,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const modeOf = (projectId: string): TrustMode => db.settings(`mode:${projectId}`).mode ?? 'ask'
   // The git remote the copy works with (project.setRemote): its URL is the copy's origin.
   const remoteOf = (projectId: string) => db.gitRemote(projectId)
-  const trustOf = (projectId: string, file: ProjectFile): Trust => ({
-    state: trustState(modeOf(projectId), file.source, file.hash, db.settings(`trust:${projectId}`).hash),
+  const trustOf = (projectId: string, file: ProjectFile, mode = modeOf(projectId)): Trust => ({
+    state: trustState(mode, file.source, file.hash, db.settings(`trust:${projectId}`).hash),
     hash: file.hash ?? null,
     source: file.source,
   })
@@ -603,8 +603,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     return now
   }
   const moved = (p: ProjectRow) => originMoved(approvedOf(p), originOf(p))
-  const usesRepo = (p: ProjectRow, mode: TrustMode, state: Trust['state']) =>
-    repoApplies(mode, state, !!db.settings(`repo:${p.id}`).on) && !moved(p)
+  const usesRepo = (p: ProjectRow, mode: TrustMode, state: Trust['state'], isMoved = () => moved(p)) =>
+    repoApplies(mode, state, !!db.settings(`repo:${p.id}`).on) && !isMoved()
   // Project.boardYou: sessions-board.ts sets it once the board's tables exist; till then none.
   // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued.
   const board = { you: (_: ProjectId) => 0, on: () => {} }
@@ -612,11 +612,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const factsOf = (p: ProjectRow, file: ProjectFile) => {
     const mode = modeOf(p.id),
       remote = remoteOf(p.id),
-      trust: Trust = {
-        state: trustState(mode, file.source, file.hash, db.settings(`trust:${p.id}`).hash),
-        hash: file.hash ?? null,
-        source: file.source,
-      }
+      trust = trustOf(p.id, file, mode)
     const origin = originOf(p, remote),
       approved = approvedOf(p, origin),
       moved = originMoved(approved, origin)
@@ -627,7 +623,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       origin,
       approved,
       moved,
-      repo: repoApplies(mode, trust.state, !!db.settings(`repo:${p.id}`).on) && !moved,
+      repo: usesRepo(p, mode, trust.state, () => moved),
     }
   }
   const view = (p: ProjectRow, file = readProjectFile(p.path), f = factsOf(p, file)): Project => {
@@ -635,7 +631,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const state = f.trust.state,
       color = trustColor(trustMode, file.source, state)
     const origin = f.origin
-    // The gated layers, as layers() gates them (it calls view, so view reads them itself); views and layout from them.
+    // The gated layers, as layers() gates them (from the same facts); views and layout from them.
     const repo = f.repo ? repoLayer(app(), origin) : undefined,
       gated = trustMode !== 'unsafe' && state === 'trusted' ? file.settings : null,
       local = db.settings(`local:${p.id}`)
