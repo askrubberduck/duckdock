@@ -7,7 +7,7 @@ import { act, type ReactNode } from 'react'
 import { createMockClient } from '../client/mock.ts'
 import { t } from '../i18n/index.ts'
 import { TYPESAFE_KEY } from '../protocol.ts'
-import { HostsTable, TypeSafe } from './agents.tsx'
+import { AgentBody, HostsTable, TypeSafe } from './agents.tsx'
 import { all, html } from './factory-harness.tsx'
 import { Chip } from './ui/menu.tsx'
 
@@ -118,4 +118,44 @@ test('hosts table: a row per host; Install where missing, the error where failed
   expect(box1).toContain(t('agents.offline', { host: 'box1' }))
   expect(box2).toContain('ssh: timeout')
   expect(box2).not.toContain(t('common.loading'))
+})
+
+// opencode's sign-in is its providers alone: no CLI-login card to pick, which would drop their keys. A key saved there
+// asks the host's status again, so its row stops saying "not signed in".
+test('opencode sign-in: providers without the CLI card; a key save rechecks the host', async () => {
+  const mock = createMockClient(),
+    patches: unknown[] = []
+  let rechecks = 0
+  const client = { call: mock.call } as never,
+    h = { name: 'local', connected: true } as never
+  let el: ReactNode
+  function Host() {
+    el = AgentBody({
+      client,
+      h,
+      a: 'opencode',
+      hs: {},
+      st: null,
+      setHost: async (p) => void patches.push(p),
+      reloadSettings: () => {},
+      login: () => {},
+      logout: () => {},
+      recheck: () => void rechecks++,
+    })
+    return <text>opencode</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await act(async () => {
+    await Bun.sleep(30)
+    await r.renderOnce()
+  })
+  expect(all(el).some((e) => e.props.children === t('agents.cli'))).toBe(false)
+  const providers = all(el).find((e) => typeof e.props.save === 'function' && e.props.a === 'opencode')!
+  await act(async () => {
+    await providers.props.save('OPENAI_API_KEY', 'OPENCODE_OPENAI_API_KEY')('sk-1', true)
+    await Bun.sleep(30) // the secrets' reload lands here
+  })
+  expect(patches).toEqual([{ agents: { opencode: { env: { OPENAI_API_KEY: '${secret:OPENCODE_OPENAI_API_KEY}' } } } }])
+  expect(rechecks).toBe(1)
+  r.renderer.destroy()
 })

@@ -54,9 +54,10 @@ import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch, Tab, Tabs } from './ui/ui.tsx'
 import { Usage, useUsage, MiniUsage } from './usage.tsx'
 
-// Every agent's sign-in shows two cards, its CLI login first. The second (one table, no agent branch): an API key, the env
-// the agent reads and the hostd secret behind it; providers from the agent's catalog (agent-providers.tsx: a key, each
-// a secret <AGENT>_<VAR> opencode reads from env, or the provider's own sign-in); or none, and why. codex: app-server
+// An agent's sign-in (one table, no agent branch): two cards, its CLI login first, then an API key (the env the agent
+// reads and the hostd secret behind it) or none, and why; or, with no cards, providers from the agent's catalog
+// (agent-providers.tsx: a key, each a secret <AGENT>_<VAR> opencode reads from env, or the provider's own sign-in,
+// which is what its CLI login is). codex: app-server
 // reads neither CODEX_API_KEY nor OPENAI_API_KEY, and a key login would replace the host's ChatGPT login in
 // ~/.codex/auth.json. agy takes no key.
 type Second = { key: { env: string; secret: string } } | { providers: true } | { none: MsgKey }
@@ -266,7 +267,7 @@ const shortVersion = (v?: string | null) => v?.match(/\d+(\.\d+)+/)?.[0] ?? v ??
 
 // One host's sections of an agent, under its open row: its sign-in choice, usage, defaults, paths and env. A fieldset
 // disables them while the host is offline.
-function AgentBody({
+export function AgentBody({
   client,
   h,
   a,
@@ -277,6 +278,7 @@ function AgentBody({
   file,
   login,
   logout,
+  recheck,
 }: {
   client: Client
   h: HostState
@@ -288,6 +290,7 @@ function AgentBody({
   file?: ReactNode
   login: (target: string) => void // a provider's own sign-in, in a terminal
   logout: (target: string) => void
+  recheck: () => void // the host's status again: a key changes its sign-in
 }) {
   const host = h.name
   const cur: AgentSettings = hs.agents?.[a] ?? {}
@@ -308,8 +311,8 @@ function AgentBody({
   const second = SIGNIN[a]
   const used = secondOn(a, hs)
   const [want, setWant] = useState<'cli' | 'second' | null>(null)
-  // A providers agent opens on its providers: its own logins and host variables show there, with no key of duckdock's.
-  const mode = 'none' in second ? 'cli' : (want ?? (used || 'providers' in second ? 'second' : 'cli'))
+  // A providers agent has no choice: its CLI login is one provider's sign-in, listed and added among its providers.
+  const mode = 'providers' in second ? 'second' : 'none' in second ? 'cli' : (want ?? (used ? 'second' : 'cli'))
   const set = (k: keyof AgentSettings) => (v: string) => s.go(() => setHost({ agents: { [a]: { [k]: v || null } } }))
   // A typed save lands in an open raw-env draft too, which keeps its other edits. Names match trimmed, as the
   // draft's save reads them: every row naming k goes, one [k, v] takes the first one's place.
@@ -331,6 +334,7 @@ function AgentBody({
       if (value === null) await client.call(host, 'secret.delete', { name })
       setWant(null)
       void reloadSecrets()
+      recheck()
     })
   const envSet =
     (k: string, sv = adv) =>
@@ -339,7 +343,7 @@ function AgentBody({
   // Back to the CLI login: the key references in use go from the agent's env (the keys stay saved as secrets).
   const toCli = () => {
     setWant('cli')
-    const refs = 'key' in second ? [second.key.env] : 'providers' in second ? providerRefs(a, cur.env) : []
+    const refs = 'key' in second ? [second.key.env] : []
     const gone = refs.filter((v) => cur.env?.[v]?.startsWith('${secret:'))
     if (gone.length)
       void sign.go(() =>
@@ -413,21 +417,23 @@ function AgentBody({
             </>
           }
         >
-          <div
-            className="auth-cards"
-            role="radiogroup"
-            aria-label={t('agents.signin')}
-          >
-            {card(mode === 'cli', 'terminal', t('agents.cli'), loginCmd(a).join(' '), toCli)}
-            {card(
-              mode === 'second',
-              'key',
-              t('providers' in second ? 'agents.providers' : 'agents.api'),
-              'key' in second ? second.key.env : 'providers' in second ? t('agents.providersSub') : undefined,
-              () => setWant('second'),
-              'none' in second,
-            )}
-          </div>
+          {!('providers' in second) && (
+            <div
+              className="auth-cards"
+              role="radiogroup"
+              aria-label={t('agents.signin')}
+            >
+              {card(mode === 'cli', 'terminal', t('agents.cli'), loginCmd(a).join(' '), toCli)}
+              {card(
+                mode === 'second',
+                'key',
+                t('agents.api'),
+                'key' in second ? second.key.env : undefined,
+                () => setWant('second'),
+                'none' in second,
+              )}
+            </div>
+          )}
           {'none' in second && <small className="dim">{t(second.none)}</small>}
           {mode === 'second' && 'key' in second && (
             <KeyField
@@ -888,6 +894,7 @@ function HostAgent({
   fileItems,
   login,
   logout,
+  recheck,
 }: {
   client: Client
   h: HostState
@@ -897,6 +904,7 @@ function HostAgent({
   fileItems: (host: string, path: string) => MenuItems
   login: (host: string, a: LoginKind, device?: boolean, target?: string) => void
   logout: (host: string, a: LoginKind, target?: string) => void
+  recheck: () => void
 }) {
   const { hs, err, setHost, reload } = useHostSettings(client, h)
   if (!hs) return err ? <Err e={err} /> : <div className="dim">{t('common.loading')}</div>
@@ -914,6 +922,7 @@ function HostAgent({
         reloadSettings={reload}
         login={(target) => login(h.name, a, false, target)}
         logout={(target) => logout(h.name, a, target)}
+        recheck={recheck}
         file={
           <FileRow
             st={st}
@@ -1018,6 +1027,7 @@ export function AgentsPage({
                 fileItems={fileItems}
                 login={login}
                 logout={logout}
+                recheck={() => void ask(o.name, true)}
               />
             )
       }

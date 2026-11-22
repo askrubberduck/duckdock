@@ -138,6 +138,8 @@ async function claudeAuth(path: string | null, keySet: boolean, home: Record<str
   } catch {
     return { auth: 'unknown', detail: firstLine(r?.out ?? '') || 'claude auth status failed' }
   }
+  // A key alone signs claude in: its chats get the key.
+  if (!j.loggedIn && keySet) return { auth: 'ok', detail: 'API key', info: [['login', 'ANTHROPIC_API_KEY']] }
   if (!j.loggedIn) return { auth: 'missing', detail: 'not logged in; run `claude auth login` on this host' }
   const sub = j.authMethod === 'claude.ai'
   const login = `${j.authMethod}${j.subscriptionType ? ` (${j.subscriptionType})` : ''}`

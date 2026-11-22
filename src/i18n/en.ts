@@ -6,8 +6,6 @@ export const en = {
   'common.remove': 'Remove',
   'common.crashed': 'This page failed to render',
   'common.loading': 'loading…',
-  'agents.providers': 'Providers',
-  'agents.providersSub': 'keys and sign-ins',
   'providers.none': 'No providers. Without one, opencode runs only the free OpenCode models.',
   'providers.viaKey': 'key · {env}',
   'providers.viaLogin': 'opencode sign-in',
