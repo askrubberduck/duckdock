@@ -857,6 +857,14 @@ test('secrets.json against its schema: redaction still takes every value in it; 
   )
   for (const v of ['hunter2-tok', 'hunter2-token', 'line-two-secret', 'hunter2-new']) expect(hidden(v)).not.toContain(v)
   expect(hidden('updatedAt value TOK')).toBe('updatedAt value TOK') // the schema's words and short strings hide nothing
+  // beside an invalid entry, each value as redaction takes a valid file's: whole, decoded, by its lines, any word
+  const values = ['abcd efgh', 'abcd:efgh', 'abcd"efgh', 'abcd\nefgh', 'abcd2efgh', 'ab12\nlonger-line', 'updatedAt']
+  const file = Object.fromEntries(values.map((value, i) => [`S${i}`, { value, updatedAt: 1 }]))
+  writeFileSync(path, JSON.stringify({ ...file, BAD: { value: 42 } }).replace('abcd2efgh', 'abcd\\u0032efgh'), {
+    mode: 0o600,
+  })
+  for (const v of [...values.flatMap((v) => [v, ...v.split('\n')]), 'abcd2efgh'])
+    if (v.length >= 4) expect(hidden(`<${v}>`)).not.toContain(v)
   // a trailing backslash, a key holding the secret: neither escapes, and the error quotes neither
   writeFileSync(path, '{"hunter2-key-secret": {"value": "hunter2-tail\\', { mode: 0o600 })
   for (const v of ['hunter2-tail', 'hunter2-key-secret']) expect(hidden(v)).not.toContain(v)

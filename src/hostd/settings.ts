@@ -419,13 +419,22 @@ export const mcpMissing = (
   return missing
 }
 
-// What redaction takes from a secrets.json that fails its read: every fragment of its raw text between JSON's marks
-// and white space, keys too, at redaction's length or over, but for the schema's own words. A dumb rule on purpose:
-// no edge of a broken file escapes it, and it over-redacts only while the file is broken, which hostd says loudly.
+// What redaction takes from a secrets.json that fails its read, for redaction's own rules (secretLines) to match:
+// every whole JSON string in it, keys too, each decoded alone (its raw text when that fails); and, for a damaged tail
+// no whole string covers, every fragment between JSON's marks and white space of 8 characters or more but for the
+// schema's own words. It over-redacts only while the file is broken, which hostd says loudly.
 const SCHEMA_WORDS = new Set(['value', 'updatedAt', 'from', 'vault', 'true', 'false', 'null'])
-const strays = (text: string): string[] => [
-  ...new Set(text.split(/[\s{}[\]",:\\]+/).filter((x) => x.length >= 8 && !SCHEMA_WORDS.has(x))),
-]
+const strays = (text: string): string[] => {
+  const whole = [...text.matchAll(/"((?:[^"\\]|\\.)*)"/gs)].map((m) => {
+    try {
+      return JSON.parse(m[0]) as string
+    } catch {
+      return m[1]!
+    }
+  })
+  const bits = text.split(/[\s{}[\]",:\\]+/).filter((x) => x.length >= 8 && !SCHEMA_WORDS.has(x))
+  return [...new Set([...whole, ...bits])]
+}
 
 // $DUCKDOCK_HOME/secrets.json, 0600: {NAME: {value, updatedAt, from}}. Values only ever leave through resolve(). from
 // vault: the vault put it there (hostd/vault.ts); the host's own one it never overwrites unasked, nor deletes. One store
