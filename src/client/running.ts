@@ -88,3 +88,12 @@ export const detailsOf = (s: Session, lines: RunLine[]): Detail[] => [
   ...taskList(s).map((task) => ({ id: task.id, task })),
   ...lines.filter((x) => !x.task).map((line) => ({ id: detailId(line), line })),
 ]
+
+// The picked task's output (TUI /tasks, the app's popover): read now, then every 2 s while the task runs. Its caller's
+// effect reruns on the task's status, so an ended task gets one last read, for output written after the status changed.
+export function pollTask(task: BgTask, load: () => unknown) {
+  void load()
+  if (task.status !== 'running') return
+  const timer = setInterval(load, 2000)
+  return () => clearInterval(timer)
+}

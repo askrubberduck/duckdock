@@ -1,7 +1,7 @@
-import { expect, test } from 'bun:test'
+import { expect, jest, test } from 'bun:test'
 
 import type { AgentEvent, BgTask, Session, SessionEvent } from '../protocol.ts'
-import { runningOf, strip } from './running.ts'
+import { pollTask, runningOf, strip } from './running.ts'
 
 const log = (es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: (i + 1) * 1000 }) as SessionEvent)
@@ -82,4 +82,20 @@ test('a subagent left unanswered by an earlier, interrupted turn is not running 
   expect(
     runningOf(chat('working', [task('a', 'agent', 'Cut off', 1, { tool: 'old' })]), es, [], now).map((x) => x.text),
   ).toEqual(["◐ This turn's · 0 tool uses", '◐ Cut off · 0 tool uses'])
+})
+
+// An open task's output polls only while the task runs: an ended one is read once (hostd re-reads up to 1 MiB a read).
+test('a picked task polls its output while it runs, then stops', () => {
+  jest.useFakeTimers()
+  let n = 0
+  const load = () => n++
+  const stop = pollTask(task('a', 'bash', 'dev', 0), load)
+  jest.advanceTimersByTime(6000)
+  expect(n).toBe(4)
+  stop?.()
+  n = 0
+  expect(pollTask(task('a', 'bash', 'dev', 0, { status: 'completed' }), load)).toBeUndefined()
+  jest.advanceTimersByTime(60_000)
+  expect(n).toBe(1)
+  jest.useRealTimers()
 })

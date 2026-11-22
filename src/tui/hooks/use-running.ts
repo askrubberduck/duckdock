@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 
-import { runningOf, detailsOf, type RunLine, detailId } from '../../client/running.ts'
+import { runningOf, detailsOf, pollTask, type RunLine, detailId } from '../../client/running.ts'
 import { type Client } from '../../client/types.ts'
 import { type ScriptState } from '../../protocol.ts'
 import { type Chat } from './use-chat.ts'
@@ -27,7 +27,7 @@ export function useRunning(m: RunningModel) {
   const details = cur ? detailsOf(cur.session, runLines) : []
   const openRun = (x?: RunLine) =>
     setPop({ k: 'tasks', idx: Math.max(0, x ? details.findIndex((d) => d.id === detailId(x)) : 0) })
-  // The tasks popup's selected task output, polled every 2 s while it shows.
+  // The tasks popup's selected task output, polled every 2 s while it shows and runs.
   const detail = pop?.k === 'tasks' ? details[pop.idx] : undefined,
     task = detail?.task,
     runScript = detail?.line?.script
@@ -43,10 +43,8 @@ export function useRunning(m: RunningModel) {
         (r) => setTaskOut({ for: taskKey, text: r.text }),
         () => {},
       )
-    void load()
-    const timer = setInterval(load, 2000)
-    return () => clearInterval(timer)
-  }, [taskKey])
+    return pollTask(task, load)
+  }, [taskKey, task?.status])
 
   return { runLines, details, openRun, task, runScript, taskKey, taskOut }
 }
