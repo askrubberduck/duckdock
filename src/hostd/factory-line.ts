@@ -1171,20 +1171,24 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   }
   // A blocked one waits for prPoll's blocks, one whose ticket was unreadable for its wait: neither holds a place. One
   // whose builder's provider is (maybe) out holds none either: busy would count it; nor one of a halted project.
-  const inPr = (p: ProjectId) => store.inPr().filter((x) => x.project === p).length
-  const canStart =
-    (outs = store.providersOut().length) =>
-    (r: ItemRow) => {
+  // One canStart() judges a whole queue: the PRs and the halts are read once for it, not once an item.
+  const canStart = (outs = store.providersOut().length) => {
+    let pr: ItemRow[] | undefined
+    const stops = new Map<ProjectId, boolean>()
+    const stopped = (p: ProjectId) => stops.get(p) ?? (stops.set(p, halted(p)), stops.get(p)!)
+    const inPr = (p: ProjectId) => (pr ??= store.inPr()).filter((x) => x.project === p).length
+    return (r: ItemRow) => {
       const c = config(r.project)
       return (
         !r.file
-        && !halted(r.project)
+        && !stopped(r.project)
         && !(r.wait_until! > Date.now())
         && !!c
         && !serialHolds(c.merge?.serial, isDoc(r), inPr(r.project))
         && !(outs && outNow(builderAgentOf(r, c).agent, r.project))
       )
     }
+  }
   // The item tick starts once a place frees (protocol.ts FactoryNext).
   const next = () => nextStart(store.toTick(), busy, canStart(), after)
   // The wip places held now, by project, as picks counts them.
