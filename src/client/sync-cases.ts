@@ -189,6 +189,22 @@ export async function syncCases(make: (home: string) => Promise<Under>) {
       await until(() => K.up() && ss.every((s) => upTo(`${K.host}/${s}`, last.get(s)!)), 20000)
     }, 40000)
 
+    test("after a chat runs, the client's rows are hostd's own lists", async () => {
+      const s = await chat()
+      await send(s, 'hi')
+      const hostd = async () => ({
+        projects: await driver.call('local', 'project.list', {}),
+        workspaces: await driver.call('local', 'workspace.list', {}),
+        sessions: await driver.call('local', 'session.list', {}),
+      })
+      const mine = () => {
+        const { projects, workspaces, sessions } = K.client.hosts().find((h) => h.name === K.host)!
+        return { projects, workspaces, sessions }
+      }
+      await until(async () => Bun.deepEquals(mine(), await hostd()), 10_000, "the client's rows").catch(() => {})
+      expect(mine()).toEqual(await hostd())
+    })
+
     test('a read that fails is tried again by itself, with nothing else happening, until the host answers', async () => {
       tap.fail = true
       tap.failed = 0
