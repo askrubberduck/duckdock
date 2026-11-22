@@ -3054,6 +3054,7 @@ export const en = {
   'vault.state.refused': 'refused here (a link on its way)',
   'vault.state.ok': '✓',
   'vault.fromVault': 'from the vault',
+  'settings.experimental': 'experimental',
   'settings.page.kits': 'Kits',
   'kits.intro':
     'A kit is a .ddkit file: skills, agents, commands and instructions. duckdock puts it on the hosts you pick and keeps it up to date. A kit holds no secrets: only their names.',

@@ -41,6 +41,8 @@ import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
 const DOCK = ['agents', 'models', 'env', 'vault', 'mcp', 'factory', 'git'] as const
 const MORE = ['hub', 'kits', 'archive', 'devices'] as const
+// Pages in testing: a tag on their nav item (the human's, 2026-11-22).
+const EXPERIMENTAL: readonly string[] = ['kits', 'archive']
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
 const PER_HOST: readonly PageK[] = ['agents', 'env', 'mcp', 'factory', 'git']
@@ -471,7 +473,24 @@ export function Settings({
       >
         {title}
       </div>,
-      ...shown(ks).map((k) => navBtn(k, page.k === k, { k }, host, ICON[k], pageTitle(k))),
+      ...shown(ks).map((k) =>
+        navBtn(
+          k,
+          page.k === k,
+          { k },
+          host,
+          ICON[k],
+          EXPERIMENTAL.includes(k) ? (
+            <>
+              {pageTitle(k)}
+              <span className="grow" />
+              <span className="badge">{t('settings.experimental')}</span>
+            </>
+          ) : (
+            pageTitle(k)
+          ),
+        ),
+      ),
     ]
   // A per-host page's host, in its head: switching keeps the page.
   const picker = perHost

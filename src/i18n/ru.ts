@@ -3067,6 +3067,7 @@ export const ru: Record<keyof typeof en, string> = {
   'vault.state.refused': 'путь закрыт (на пути ссылка)',
   'vault.state.ok': '✓',
   'vault.fromVault': 'из хранилища',
+  'settings.experimental': 'эксперимент',
   'settings.page.kits': 'Киты',
   'kits.intro':
     'Кит — файл .ddkit: скилы, агенты, команды и инструкции. duckdock ставит его на выбранные хосты и обновляет сам. Секретов в ките нет: только их имена.',
