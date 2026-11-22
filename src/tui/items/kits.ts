@@ -6,6 +6,7 @@ import { C } from '../views.tsx'
 import type { Cell, Item, Run, SetPop } from './pop.ts'
 
 export type KitsModel = {
+  source: string // the kits' source (kitSource)
   lib: Result<'kit.list'> | undefined
   have: Record<string, HostKit[]>
   hosts: HostState[]
@@ -20,6 +21,7 @@ export type KitsActions = {
   rerun: (host: string, name: string, script: boolean) => Promise<unknown>
   log: (host: string, name: string) => Promise<string>
   term: (host: string, name: string, argv: string[]) => Promise<unknown>
+  fresh: () => Promise<unknown> // the library on the source empty, its pending copy given up
   clock: () => number
   run: Run
   setPop: SetPop
@@ -36,8 +38,9 @@ const fg = (l: KitHostLook) =>
 // /kits: a row per library kit, its hosts' states under it. space: all hosts or none; h: the chosen hosts (a list);
 // r: its conflicts, by number, then t (the kit's) or k (the host's); a: the folder's version's approval (y);
 // t: a tool's install that wants a password, in this terminal; x: run its tools and install.sh again on a host
-// (by number); l: a host's log (by number); d: remove the kit (y); i on any row: import a .ddkit by its path here.
-export function kitsItems({ lib, have, hosts }: KitsModel, a: KitsActions): Item[] {
+// (by number); l: a host's log (by number); d: remove the kit (y); i on any row: import a .ddkit by its path here;
+// n on the pending line: start the library again on the source (y).
+export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsActions): Item[] {
   const importKit = () =>
     a.setPop((m) => ({
       k: 'rename',
@@ -202,7 +205,34 @@ export function kitsItems({ lib, have, hosts }: KitsModel, a: KitsActions): Item
     }
   }
   return [
-    { left: `${t('kits.sourceLocal')} · ${lib.dir}`, right: '', fg: C.dim, keep: true, keys },
+    {
+      left: `${source === 'local' ? t('kits.sourceLocal') : t('kits.sourceHub', { host: source })} · ${lib.dir}`,
+      right: '',
+      fg: C.dim,
+      keep: true,
+      keys,
+    },
+    ...(lib.pending
+      ? [
+          {
+            left: t('kits.pending', { from: lib.pending, to: source }),
+            right: '',
+            fg: C.warn,
+            keep: true,
+            keys: {
+              ...keys,
+              n: () =>
+                a.setPop((m) => ({
+                  k: 'choose',
+                  at: a.clock(),
+                  text: t('kits.freshAsk', { from: lib.pending ?? '', host: source }),
+                  up: m ?? undefined,
+                  opts: { y: () => void a.run(a.fresh()) },
+                })),
+            },
+          } satisfies Item,
+        ]
+      : []),
     ...(lib.kits.length ? lib.kits.map(row) : [{ left: t('kits.none'), right: '', fg: C.dim, keep: true, keys }]),
   ]
 }

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { until } from '../test-hostd.ts'
-import { kitSync } from './kit-sync.ts'
+import { kitSyncClient as kitSync, kitSync as core } from './kit-sync.ts'
 import { createMockClient } from './mock.ts'
 
 test('kit-sync puts the library kits on each host, and drops one the library takes off it', async () => {
@@ -41,4 +41,36 @@ test('kit-sync sends no version that runs something before its approval; after i
   await c.call('local', 'kit.approve', { name: 'tooled', exec: k.exec })
   await until(async () => (await on()).includes('tooled'))
   s.stop()
+})
+
+test('a library that waits for its copy drops nothing; the copy brings its kits and hosts, its pending gone', async () => {
+  const c = createMockClient()
+  const s = kitSync({ client: c, log: () => {} })
+  for (const h of c.hosts()) s.sync(h.name)
+  const on = async (h: string) => (await c.call(h, 'kit.status', {})).kits.map((x) => x.name)
+  await until(async () => (await on('server-1')).includes('vk-base'))
+  // server-1's library waits for local's: as kit-sync's source it is empty, and drops nothing meanwhile
+  await c.call('server-1', 'kit.pending', { from: 'local' })
+  const { copyLibrary } = await import('./kit-sync.ts')
+  expect((await c.call('server-1', 'kit.list', {})).pending).toBe('local')
+  await copyLibrary((h, m, p) => c.call(h, m, p), 'local', 'server-1')
+  const l = await c.call('server-1', 'kit.list', {})
+  expect(l.pending).toBeUndefined()
+  expect(l.kits.find((k) => k.name === 'vk-base')?.hosts).toBe('all')
+  s.stop()
+})
+
+test('while the library is pending, nothing is placed or dropped', async () => {
+  const calls: string[] = []
+  const call = (async (h: string, m: string) => {
+    calls.push(`${h} ${m}`)
+    if (m === 'kit.list') return { dir: '/k', kits: [], pending: 'old' }
+    if (m === 'kit.status') return { kits: [{ name: 'gone', version: 'v' }] }
+    return {}
+  }) as never
+  const s = core({ call, targets: () => ['vps'], source: () => 'hub', log: () => {} })
+  s.sync('vps')
+  await until(async () => calls.includes('hub kit.list'))
+  await Bun.sleep(50)
+  expect(calls).toEqual(['hub kit.list'])
 })

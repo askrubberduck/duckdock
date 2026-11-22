@@ -100,6 +100,40 @@ test('a hub connects to its members with its own key, and again after a restart'
   expect((await info(c)).hub).toBeUndefined()
 }, 60_000)
 
+test("the hub places its library's kits on its members, from its own connection", async () => {
+  const mhome = await temp(),
+    muser = await temp()
+  writeFileSync(join(dir, 'm3.home'), mhome)
+  // the member's agents' dirs: the test's own, never this machine's
+  writeFileSync(join(dir, 'm3.env'), `export HOME=${muser}; export CLAUDE_CONFIG_DIR=${muser}/claude\n`)
+  const s = await start(await temp())
+  const c = await client(s.path)
+  const own = await temp() // the hub's own claude dir: it places its kits on itself too
+  await c.call('settings.setHost', { patch: { env: { CLAUDE_CONFIG_DIR: own } } })
+  const { encodeKit } = await import('../kit.ts')
+  const text = (x: string) => ({ data: new TextEncoder().encode(x), x: false })
+  const b = encodeKit(
+    new Map([
+      ['kit.toml', text('name = "vk-base"\nagents = ["claude"]\n')],
+      ['skills/x/SKILL.md', text('---\nname: x\n---\nhi\n')],
+    ]),
+  )
+  const { token } = await c.call<{ token: string }>('blob.write', {
+    offset: 0,
+    data: Buffer.from(b).toString('base64'),
+  })
+  // by name: the hub's own alias on the client (hub.set self) and its member's
+  await c.call('kit.put', { token, hosts: ['hubbox', 'm3'] })
+  await c.call('hub.set', { members: [member('m3')], epoch: 1, self: 'hubbox' })
+  await until(async () => existsSync(join(muser, 'claude/skills/x/SKILL.md')), 20_000)
+  await until(async () => existsSync(join(own, 'skills/x/SKILL.md')), 20_000)
+  // and takes it off once the library does
+  await c.call('kit.assign', { name: 'vk-base', hosts: null })
+  await until(async () => !existsSync(join(muser, 'claude/skills/x/SKILL.md')), 20_000)
+  await until(async () => !existsSync(join(own, 'skills/x/SKILL.md')), 20_000)
+  await c.call('hub.set', { members: [], epoch: 2 })
+}, 60_000)
+
 // hub.set joins its members at their connection; one it drops while off line keeps it as leaving, connected, till it
 // gets its hub.leave, once it is back.
 test('a member a hub.set drops while off line gets its hub.leave once it is back', async () => {

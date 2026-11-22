@@ -3094,6 +3094,15 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.state.failed': 'установка не удалась',
   'kits.state.unknown': 'install.sh: результат неизвестен',
   'kits.state.running': 'ставится…',
+  'kits.sourceHub': 'Источник: hub {host}',
+  'kits.sourceHubHint': 'Hub хранит киты и раздаёт их членам, пока этот компьютер спит. Сменить hub — на странице Hub.',
+  'kits.pending':
+    'Hub сменился на {to}. Библиотека китов осталась на {from}, он не в сети. Скопируем, когда {from} вернётся; до тех пор хосты держат то, что у них есть.',
+  'kits.fresh': 'Начать заново на {host}…',
+  'kits.freshAsk':
+    'Начать библиотеку китов на {host} с пустой? Киты с {from} не скопируются. Хосты держат свои киты, пока вы не измените библиотеку.',
+  'hub.kits': 'Держит киты за этот компьютер: Настройки › Киты.',
+  'kits.sourceUnknown': "Киты на hub'е, он ещё не ответил.",
   'kits.state.none': 'не здесь',
   'kits.state.off': 'не в сети',
   'kits.state.hub': 'через hub',

@@ -2760,7 +2760,9 @@ export interface Methods {
   // kits.json's hosts; get: a kit's .ddkit as a blob; put: a .ddkit written as a blob, into the folder (a kit of that
   // name replaced, its hosts kept; hosts: set them too); assign: its hosts (null: none); remove: its file and hosts.
   // Each change sends kits {library: true}. Nothing here approves anything.
-  'kit.list': [ParamsOf['kit.list'], { dir: string; kits: LibraryKit[] }]
+  // pending: the library moves here from that host (a hub's move, client/kit-sync.ts copyLibrary): till its copy
+  // lands, kit-sync drops nothing anywhere.
+  'kit.list': [ParamsOf['kit.list'], { dir: string; kits: LibraryKit[]; pending?: string }]
   // get: the ready version (current: the folder's, to edit it). review: what the folder's version may run, against
   // the ready one. approve: the folder's version's exec, for every host of the kit (stale when it changed since).
   'kit.get': [ParamsOf['kit.get'], BlobInfo]
@@ -2769,6 +2771,12 @@ export interface Methods {
   'kit.put': [ParamsOf['kit.put'], LibraryKit]
   'kit.assign': [ParamsOf['kit.assign'], {}]
   'kit.remove': [ParamsOf['kit.remove'], {}]
+  // A hub's move (client/hub.ts moveHub): pending marks this library as waiting for from's (null: none, the human's
+  // fresh start); export: the whole library as a blob (its kits, their ready versions, kits.json); import: one in
+  // place of this one, its pending gone.
+  'kit.pending': [ParamsOf['kit.pending'], {}]
+  'library.export': [ParamsOf['library.export'], BlobInfo]
+  'library.import': [ParamsOf['library.import'], {}]
   // A host's kits (hostd/kits.ts), one call at a time. apply: the kit in a blob, checked against version and exec, put in
   // place: a file of the kit's is written, one that left it removed if unchanged; a file not the kit's, edited, or
   // another kit's is left as it is (a conflict). A retry of the same version does nothing new. drop: its files

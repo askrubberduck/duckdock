@@ -4,7 +4,7 @@ import { Component, type ReactNode } from 'react'
 
 import { archiveRunner } from '../client/archive-run.ts'
 import { endLogins } from '../client/hostlogin.ts'
-import { kitSync } from '../client/kit-sync.ts'
+import { kitSyncClient } from '../client/kit-sync.ts'
 import { DOCK, hostNames, readDock, readTrackers, watchLoadout, TRACKERS, lastFile } from '../client/prefs.ts'
 import { openState } from '../client/state.ts'
 import { changed, subscribe, connect, notify, flushSeen } from '../client/store.ts'
@@ -70,7 +70,7 @@ const archive = archiveRunner({
   },
   changed,
 })
-kitSync({ client, log: logActivity }) // as serve's: the TUI alone keeps the hosts' kits too
+kitSyncClient({ client, log: logActivity }) // as serve's: the TUI alone keeps the hosts' kits too
 const rpc = client.call.bind(client)
 client.call = ((host, m, p) => {
   const x = rpc(host, m, p)

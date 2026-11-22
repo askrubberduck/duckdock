@@ -22,6 +22,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     ready: Map<string, Uint8Array>
     hosts: Map<string, KitHosts>
     approved: Map<string, Set<string>>
+    pending?: string
   }
   const libs = new Map<string, Lib>()
   const libOf = (host: string) =>
@@ -38,6 +39,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
   local.bytes.set('vk-base', seedKit('vk-base', 'Skills and agents', ['skills/review/SKILL.md', 'agents/reviewer.md']))
   local.bytes.set('notes', seedKit('notes', 'Note skills', ['skills/notes/SKILL.md', 'instructions.md']))
   local.hosts.set('vk-base', 'all')
+  const snaps = new Map<string, Lib>() // library.export's, by their token
   const placed = new Map<string, Map<string, HostKit>>()
   const placedOf = (host: string) => placed.get(host) ?? (placed.set(host, new Map()), placed.get(host)!)
 
@@ -69,6 +71,11 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       ...(k?.exec && !l.approved.get(name)?.has(k.exec) && { approve: true as const }),
     }
   }
+  // As hostd's: a library waiting for its copy takes no change.
+  const notPending = (host: string) => {
+    const from = libOf(host).pending
+    if (from) throw new Error(`the kit library waits for its copy from ${from}; wait for it, or start again here`)
+  }
   const take = (host: string, token: string) =>
     Buffer.from(cx.call(host, 'blob.read', { token, offset: 0 }).data, 'base64')
   const changed = (host: string, library: boolean) => cx.emit({ type: 'kits', host, library })
@@ -83,7 +90,11 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       const names = [...new Set([...l.bytes.keys(), ...l.hosts.keys()])].toSorted()
       names.forEach((n) => promote(l, n))
       const kits = names.map((n) => view(l, n))
-      return { dir: '/home/mock/.duckdock/kits', kits: kits.filter((k) => !k.missing || k.hosts) } // as hostd's
+      return {
+        dir: '/home/mock/.duckdock/kits',
+        kits: kits.filter((k) => !k.missing || k.hosts), // as hostd's
+        ...(l.pending && { pending: l.pending }),
+      }
     },
     'kit.get': (host, p) => {
       const l = libOf(host)
@@ -93,6 +104,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return { token, size: b.length, sha256: new Bun.CryptoHasher('sha256').update(b).digest('hex') }
     },
     'kit.put': (host, p) => {
+      notPending(host)
       const b = take(host, p.token)
       const k = readKit(b)
       const l = libOf(host)
@@ -103,6 +115,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       return view(l, k.manifest.name)
     },
     'kit.assign': (host, p) => {
+      notPending(host)
       const l = libOf(host)
       if (!l.bytes.has(p.name) && p.hosts !== null) throw new Error(`no kit ${p.name}`)
       if (p.hosts === null) l.hosts.delete(p.name)
@@ -110,7 +123,35 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       changed(host, true)
       return {}
     },
+    'kit.pending': (host, p) => {
+      const l = libOf(host)
+      // as hostd's: null starts the library again empty
+      if (p.from === null) libs.set(host, { bytes: new Map(), ready: new Map(), hosts: new Map(), approved: new Map() })
+      else l.pending = p.from
+      changed(host, true)
+      return {}
+    },
+    // The snapshot: the library itself, by a token of its own (the mock keeps no files).
+    'library.export': (host) => {
+      const token = `lib-${host}-${Date.now()}`
+      snaps.set(token, libOf(host))
+      const { token: t } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(token).toString('base64') })
+      return { token: t, size: token.length, sha256: '' }
+    },
+    'library.import': (host, p) => {
+      const from = snaps.get(take(host, p.token).toString())
+      if (!from) throw new Error('not a library snapshot')
+      libs.set(host, {
+        bytes: new Map(from.bytes),
+        ready: new Map(from.ready),
+        hosts: new Map(from.hosts),
+        approved: new Map(from.approved),
+      })
+      changed(host, true)
+      return {}
+    },
     'kit.remove': (host, p) => {
+      notPending(host)
       const l = libOf(host)
       l.bytes.delete(p.name)
       l.ready.delete(p.name)
@@ -173,6 +214,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       }
     },
     'kit.approve': (host, p) => {
+      notPending(host)
       const l = libOf(host),
         b = l.bytes.get(p.name)
       if (!b) throw new Error(`no kit ${p.name}`)

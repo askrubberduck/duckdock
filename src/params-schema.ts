@@ -500,6 +500,7 @@ export const PARAMS = {
   // keys; none: no hub. epoch: the move's (client/hub.ts moveHub), its joins' and leaves'.
   'hub.set': P({
     epoch,
+    self: str.optional(), // the hub's own alias on the client: its kits' hosts name it so
     members: z
       .array(
         z.object({
@@ -733,6 +734,9 @@ export const PARAMS = {
   'kit.put': P({ token: str, hosts: kitHosts.optional() }),
   'kit.assign': P({ name: kitName, hosts: kitHosts.nullable() }),
   'kit.remove': P({ name: kitName }),
+  'kit.pending': P({ from: str.nullable() }),
+  'library.export': P({}),
+  'library.import': P({ token: str }),
   'kit.apply': P({ name: kitName, version: hex64, exec: z.union([hex64, z.literal('')]), token: str }),
   'kit.drop': P({ name: kitName }),
   'kit.status': P({}),

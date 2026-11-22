@@ -6,7 +6,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { uploaded } from '../client/attach.ts'
-import { KIT_SOURCE, kitHostLook, type KitHostLook, kitWord } from '../client/kit-look.ts'
+import { kitSource, kitHostLook, type KitHostLook, kitWord } from '../client/kit-look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type HostKit, type KitConflict, kitOn, type LibraryKit, type Result } from '../protocol.ts'
@@ -38,6 +38,7 @@ export function KitsPage({
 }) {
   const [ask, setAsk] = useState<string | null>(null) // the kit whose approval is open
   const [log, setLog] = useState<{ host: string; name: string } | null>(null)
+  const [fresh, setFresh] = useState(false) // the fresh start's confirm open
   const [lib, setLib] = useState<Result<'kit.list'> | null>(null)
   const [libErr, setLibErr] = useState('')
   const [have, setHave] = useState<Record<string, HostKit[]>>({})
@@ -45,8 +46,9 @@ export function KitsPage({
   const [drop, setDrop] = useState<string | null>(null)
   const s = useSave()
   const file = useRef<HTMLInputElement>(null)
+  const src = kitSource() ?? '' // '': not known yet (a hub out of view)
   const loadLib = () =>
-    client.call(KIT_SOURCE, 'kit.list', {}).then(
+    (src ? client.call(src, 'kit.list', {}) : Promise.reject(new Error(t('kits.sourceUnknown')))).then(
       (l) => (setLib(l), setLibErr('')),
       (e: Error) => setLibErr(e.message),
     )
@@ -56,12 +58,12 @@ export function KitsPage({
       () => {},
     )
   const live = state.hosts.filter((h) => h.connected).map((h) => h.name)
-  useEffect(() => void loadLib(), [live.includes(KIT_SOURCE)])
+  useEffect(() => void loadLib(), [src, live.includes(src)])
   useEffect(() => live.forEach((h) => void loadHost(h)), [live.join()])
   useEffect(() => {
     const off = client.on((u) => {
       if (u.type !== 'kits') return
-      if (u.library && u.host === KIT_SOURCE) void loadLib()
+      if (u.library && u.host === src) void loadLib()
       if (!u.library) void loadHost(u.host)
     })
     return () => void off()
@@ -70,13 +72,13 @@ export function KitsPage({
   const importKit = (f: File) =>
     s.go(async () => {
       const data = new Uint8Array(await f.arrayBuffer()).toBase64()
-      const up = await uploaded((...x) => client.call(...x), KIT_SOURCE, { files: [{ name: f.name, data }] })
-      const k = await client.call(KIT_SOURCE, 'kit.put', { token: up.files![0]!.token })
+      const up = await uploaded((...x) => client.call(...x), src, { files: [{ name: f.name, data }] })
+      const k = await client.call(src, 'kit.put', { token: up.files![0]!.token })
       setOpen(k.name)
       await loadLib()
     })
   const assign = (name: string, hosts: LibraryKit['hosts']) =>
-    s.go(() => client.call(KIT_SOURCE, 'kit.assign', { name, hosts }).then(loadLib))
+    s.go(() => client.call(src, 'kit.assign', { name, hosts }).then(loadLib))
   const resolve = (host: string, name: string, c: KitConflict, take: 'take' | 'keep') =>
     s.go(() =>
       client
@@ -92,8 +94,8 @@ export function KitsPage({
       <p className="dim">{t('kits.intro')}</p>
       <section className="card row">
         <header>
-          <b>{t('kits.sourceLocal')}</b>
-          <span className="dim">{t('kits.sourceLocalHint')}</span>
+          <b>{src === 'local' ? t('kits.sourceLocal') : t('kits.sourceHub', { host: src || '…' })}</b>
+          <span className="dim">{src === 'local' ? t('kits.sourceLocalHint') : t('kits.sourceHubHint')}</span>
         </header>
         <button
           className="ghost"
@@ -111,7 +113,16 @@ export function KitsPage({
           </header>
         </section>
       )}
-      <Err e={libErr && t('kits.sourceOff', { host: KIT_SOURCE, error: libErr })} />
+      <Err e={libErr && t('kits.sourceOff', { host: src, error: libErr })} />
+      {lib?.pending && (
+        <div
+          className="banner warn"
+          role="status"
+        >
+          <span className="grow">{t('kits.pending', { from: lib.pending, to: src })}</span>
+          {term && <button onClick={() => setFresh(true)}>{t('kits.fresh', { host: src })}</button>}
+        </div>
+      )}
       <Sec
         id="kits"
         title={t('kits.title')}
@@ -444,12 +455,20 @@ export function KitsPage({
           }}
         />
       )}
+      {fresh && (
+        <ConfirmDialog
+          text={t('kits.freshAsk', { from: lib?.pending ?? '', host: src })}
+          label={t('kits.fresh', { host: src })}
+          close={() => setFresh(false)}
+          act={() => s.go(() => client.call(src, 'kit.pending', { from: null }).then(loadLib))}
+        />
+      )}
       {drop && (
         <ConfirmDialog
           text={t('kits.removeAsk', { name: drop })}
           label={t('kits.remove')}
           close={() => setDrop(null)}
-          act={() => s.go(() => client.call(KIT_SOURCE, 'kit.remove', { name: drop }).then(loadLib))}
+          act={() => s.go(() => client.call(src, 'kit.remove', { name: drop }).then(loadLib))}
         />
       )}
     </>

@@ -549,7 +549,12 @@ export async function startServer(
     blobs.remove(token)
     return b
   }
-  const kitsChanged = () => (commandCache.clear(), mcpChanged(undefined), broadcast('kits', { library: false }))
+  const kitsChanged = () => (
+    commandCache.clear(),
+    mcpChanged(undefined),
+    broadcast('kits', { library: false }),
+    hub.kitsChanged(false)
+  )
   const kits = createKits({
     home,
     raw: db.raw,
@@ -567,7 +572,7 @@ export async function startServer(
           ),
         ),
       lines: settings.secretLines,
-      changed: () => broadcast('kits', { library: false }),
+      changed: () => (broadcast('kits', { library: false }), hub.kitsChanged(false)),
     }),
     changed: kitsChanged,
   })
@@ -578,7 +583,7 @@ export async function startServer(
     take: takeBlob,
     hold: blobs.hold,
     info: blobs.info,
-    changed: () => broadcast('kits', { library: true }),
+    changed: () => (broadcast('kits', { library: true }), hub.kitsChanged(true)),
   })
 
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
@@ -986,6 +991,8 @@ export async function startServer(
     (l) => broadcast('hub.lines', l),
     () => db.settings('dock'),
     runner,
+    // the kit and blob methods it calls read no connection: none is theirs
+    (m, p) => Promise.resolve(handlers[m](p, null as never)),
   )
   life.add(hub.stop)
   // The host env layer for git's network calls; a missing secret leaves hostd's own env, as gh's callers do.
@@ -1270,7 +1277,9 @@ export async function startServer(
     // an agent on or off, an agent's dir moved: the kits' redo (kit-sync reads kit.status again)
     'settings.setHost': (p) => {
       const r = mcpChanged(settings.setHost(p))
-      broadcast('kits', { library: isObj(p.patch) && 'kits' in p.patch }) // kits.dir moved the library
+      const library = isObj(p.patch) && 'kits' in p.patch // kits.dir moved the library
+      broadcast('kits', { library })
+      hub.kitsChanged(library)
       return r
     },
     'mcp.offer': relay.offer,
@@ -1414,6 +1423,9 @@ export async function startServer(
     'kit.put': library.put,
     'kit.assign': library.assign,
     'kit.remove': library.remove,
+    'kit.pending': library.pending,
+    'library.export': library.export,
+    'library.import': library.import,
     'kit.apply': kits.apply,
     'kit.drop': kits.drop,
     'kit.status': kits.status,

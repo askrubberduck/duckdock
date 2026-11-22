@@ -4,6 +4,8 @@ import { runFile } from '../hostd/proc.ts'
 import type { Method, Params, Result } from '../protocol.ts'
 import { ssh } from './deploy.ts'
 import { remoteBin } from './hosts.ts'
+import { kitSource } from './kit-look.ts'
+import { copyLibrary } from './kit-sync.ts'
 import { resolved } from './sshconfig.ts'
 import type { HostState } from './types.ts'
 
@@ -59,8 +61,15 @@ export const checkMembers = (members: string[]) =>
 // Then each other hub lets go of its members in that epoch (hub.set without them: each gets hub.leave). One the new
 // hub could not set up stays with its hub, in the new epoch too. An old hub that cannot (offline) is named in the
 // error, the new hub stays.
+// The kit library goes with the hub (its source, kit-look.ts kitSource): the new source is marked pending first, so
+// no kit is dropped while it is empty; once the hub moved, the old one's snapshot replaces it. An old source off line:
+// kit-sync copies it at its next connect.
 export async function moveHub(call: Call, hosts: Pick<HostState, 'name' | 'hub' | 'member'>[], hub: string | null) {
   const epoch = 1 + Math.max(0, ...hosts.map((h) => h.member?.epoch ?? 0))
+  const was = kitSource(hosts),
+    to = hub ?? 'local'
+  // the old source not known (out of view): the new one waits; its Start again empties it
+  if (was !== to) await call(to, 'kit.pending', { from: was ?? 'unknown' })
   const out = hub ? await setHub(call, hub, membersOf(hosts, hub), epoch) : []
   const left: string[] = []
   for (const h of hosts)
@@ -75,6 +84,7 @@ export async function moveHub(call: Call, hosts: Pick<HostState, 'name' | 'hub' 
     ...(out.length ? [`hub members not set up: ${out.map((x) => x.why).join('; ')}`] : []),
     ...(left.length ? [`still a hub: ${left.join('; ')}`] : []),
   ]
+  if (was && was !== to) await copyLibrary(call, was, to).catch(() => {}) // the old source off line: copied at its connect
   if (why.length) throw new Error(why.join('. '))
 }
 
@@ -88,7 +98,7 @@ export async function setHub(call: Call, hub: string, members: string[], epoch: 
   )
   const ok = members.filter((_, i) => got[i]!.status === 'fulfilled')
   const ms = got.flatMap((g) => (g.status === 'fulfilled' ? [g.value] : []))
-  const { key } = await call(hub, 'hub.set', { members: ms, epoch })
+  const { key } = await call(hub, 'hub.set', { members: ms, epoch, self: hub })
   if (ok.length && !KEY.test(key)) throw new Error(`${hub} gave no usable hub key`)
   for (const m of ok) {
     const line = `restrict,command="${remoteBin(m)} hostd --bridge" ${key}\n`

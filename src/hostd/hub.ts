@@ -13,9 +13,10 @@ import { archiveRestore } from '../client/archive-restore.ts'
 import { archiveRunner, type ArchiveRunner } from '../client/archive-run.ts'
 import { createClient } from '../client/conn.ts'
 import { blocks } from '../client/hosts.ts'
+import { kitSync } from '../client/kit-sync.ts'
 import { aliasOf, kv, validAlias } from '../client/sshconfig.ts'
 import type { Client } from '../client/types.ts'
-import type { HubLines, Params, Result } from '../protocol.ts'
+import type { HubLines, Method, Params, Result } from '../protocol.ts'
 import type { DockSettings } from '../settings-schema.ts'
 import type { Trackers } from '../tickets.ts'
 import { createHubLine } from './hub-line.ts'
@@ -24,6 +25,8 @@ import { runFile } from './proc.ts'
 
 // What a member's block may say: where it is and as whom. Anything else (ProxyCommand, LocalCommand, …) would run here.
 const KEYS = new Set(['host', 'hostname', 'user', 'port'])
+// The hub itself among its kits' targets: no member's alias (an alias has no NUL).
+const SELF = '\0hub'
 const LEAVE_MS = 5000 // how often new connections are joined, and a dropped member off line tried for its hub.leave
 
 // run: this host's MCP servers, offered to the members and run here for their chats.
@@ -37,14 +40,19 @@ export function createHub(
   lines: (l: HubLines) => void,
   dock: () => DockSettings | undefined,
   run?: McpRunner,
+  // This hostd's own kit methods, in process: as the kits' source it places them on itself and its members.
+  own?: <M extends Method>(method: M, params: Params<M>) => Promise<Result<M>>,
 ) {
   const dir = join(home, 'hub'),
     config = join(dir, 'ssh_config'),
     key = join(dir, 'id_ed25519'),
     named = join(dir, 'name'),
-    leavingFile = join(dir, 'leaving')
+    leavingFile = join(dir, 'leaving'),
+    aliasFile = join(dir, 'alias') // its own alias on the client (hub.set self): what its kits' hosts call it
   let client: Client | null = null
   let archive: ArchiveRunner | null = null // its members' archive, on the client of the day
+  let kits: ReturnType<typeof kitSync> | null = null // the kits it places on itself (SELF) and its members
+  let unKits = () => {}
   let since = 0 // when the client of the day was made
   // Members a hub.set dropped while they were off line: kept in the ssh_config, connected, till each gets its
   // hub.leave (protocol.ts hubJoins: only its hub lets a member go). No placing on them, no join.
@@ -73,6 +81,8 @@ export function createHub(
   const disconnect = () => {
     archive?.stop()
     archive = null
+    unKits()
+    kits = null
     client?.hosts().forEach((h) => void client!.removeHost(h.name))
     client = null
   }
@@ -97,6 +107,33 @@ export function createHub(
         },
         changed: () => {},
       })
+    if (client && own) {
+      const c = client
+      kits = kitSync({
+        call: (h, m, p) => (h === SELF ? own(m, p) : c.call(h, m, p)),
+        targets: () => [
+          SELF,
+          ...c
+            .hosts()
+            .filter((h) => h.connected && !leaving().includes(h.name))
+            .map((h) => h.name),
+        ],
+        source: () => SELF,
+        alias: (h) => (h === SELF && existsSync(aliasFile) ? readFileSync(aliasFile, 'utf8').trim() : h),
+        log: (s) => log(`kits: ${s}`),
+      })
+      const up = new Set<string>()
+      unKits = c.on((u) => {
+        if (u.type === 'kits' && !u.library) return kits?.sync(u.host)
+        if (u.type !== 'hosts') return
+        for (const h of c.hosts()) {
+          if (h.connected && !up.has(h.name)) kits?.sync(h.name) // a member just connected
+          if (h.connected) up.add(h.name)
+          else up.delete(h.name)
+        }
+      })
+      kits.sync(SELF)
+    }
   }
   let made: Promise<string> | undefined // single-flight: two sets at once make one key
   const pub = () =>
@@ -153,6 +190,7 @@ export function createHub(
       const text = p.members.map((m) => block(m.block)).join('\n\n')
       const k = await pub()
       line.setEpoch(p.epoch) // before the leaves: each dropped one gets the new epoch
+      if (p.self) writeFileSync(aliasFile, p.self, { mode: 0o600 })
       const kept = new Set(p.members.map((m) => aliasOf(m.block)))
       // Each one dropped gets its hub.leave now; one off line (or whose reply is lost) is kept as leaving till then.
       const dropped = [...new Set([...members(), ...leaving()])].filter((n) => !kept.has(n)),
@@ -202,6 +240,8 @@ export function createHub(
       await archiveRestore(join(home, 'archive', p.from), (m, x) => c.call(p.to, m, x))
       return {}
     },
+    // This host's library changed (library: every target), or its own kits (itself only).
+    kitsChanged: (library: boolean) => (library ? kits?.all() : kits?.sync(SELF)),
     // tracker.sync here: the members' offers follow.
     trackersChanged: () => client?.trackersChanged?.(),
     tick: () => (client ? line.tick() : Promise.resolve()),

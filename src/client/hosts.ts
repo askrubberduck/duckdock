@@ -168,7 +168,14 @@ export async function main([cmd, alias]: string[]) {
     if ((cmd === 'hub' || cmd === 'unhub') && named) {
       const { createClient } = await import('./conn.ts'),
         { moveHub } = await import('./hub.ts')
-      const all = [...new Set([alias, ...hostNames().filter((h) => h !== 'local')])]
+      // local too: the kits' source moves to it on an unhub (moveHub), from it on a first hub
+      const all = [
+        ...new Set([
+          alias,
+          ...hostNames().filter((h) => h !== 'local' || !off.includes('local')),
+          ...(off.includes('local') ? [] : ['local']),
+        ]),
+      ]
       const c = createClient(all, { read: () => readTrackers() }),
         until = Date.now() + 15_000,
         up = () => c.hosts().filter((h) => h.connected)
