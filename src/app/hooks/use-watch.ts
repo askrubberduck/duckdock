@@ -95,7 +95,9 @@ export function useWatch({
   useEffect(() => {
     if (!facClosed) return
     let live = true
+    // by: this connected set's hosts only (a change of it is a new run); none left counts 0, as no answer would set it
     const by = new Map<string, { needs: number; gate: number }>()
+    if (!connected.length) setFacN((f) => ({ ...f, needs: 0, gate: 0 }))
     const one = (h: string) =>
       void call(h, 'factory.counts', {})
         .then(
