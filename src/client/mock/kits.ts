@@ -15,10 +15,13 @@ import {
 import type { Ctx, Deps, Handlers } from './index.ts'
 
 const text = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
-const seedKit = (name: string, description: string, parts: string[]) =>
+const seedKit = (name: string, description: string, parts: string[], title?: string) =>
   encodeKit(
     new Map([
-      ['kit.toml', text(`name = "${name}"\ndescription = "${description}"\n`)],
+      [
+        'kit.toml',
+        text(`name = "${name}"\n${title ? `title = ${JSON.stringify(title)}\n` : ''}description = "${description}"\n`),
+      ],
       ...parts.map(
         (p) => [p, text(p.endsWith('SKILL.md') ? `---\nname: ${p.split('/')[1]}\n---\n` : `# ${p}\n`)] as const,
       ),
@@ -69,6 +72,7 @@ export function createKits(cx: Deps, mods: () => Ctx) {
     const n = (top: string) => [...(k?.files.keys() ?? [])].filter((p) => p.startsWith(`${top}/`))
     return {
       name,
+      ...(k?.manifest.title && { title: k.manifest.title }),
       ...(k?.manifest.description && { description: k.manifest.description }),
       version: k?.version ?? '',
       exec: k?.exec ?? '',
@@ -155,11 +159,16 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       mcp: [],
     }),
     'kit.capture': (host, p) => {
-      const b = seedKit(p.name, p.description ?? '', [
-        ...p.skills.map((s) => `skills/${s}/SKILL.md`),
-        ...p.subagents.map((a) => `agents/${a}.md`),
-        ...p.commands.map((c) => `commands/${c}.md`),
-      ])
+      const b = seedKit(
+        p.name,
+        p.description ?? '',
+        [
+          ...p.skills.map((s) => `skills/${s}/SKILL.md`),
+          ...p.subagents.map((a) => `agents/${a}.md`),
+          ...p.commands.map((c) => `commands/${c}.md`),
+        ],
+        p.title,
+      )
       const { token } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(b).toString('base64') })
       return { token, size: b.length, sha256: hash(b) }
     },

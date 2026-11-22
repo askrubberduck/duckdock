@@ -3160,6 +3160,8 @@ export const en = {
   'kits.newGo': 'Make the kit',
   'kits.export': 'Export',
   'kits.newTaken': 'A kit {name} is there already: pick another name.',
+  'kits.newFile': 'File: {file}',
+  'kits.newNoFile': 'Add a letter or a digit: the file needs one.',
   'kits.approveElsewhere': 'Approve it in the app on a computer, in the TUI or with duckdock kit approve.',
   'kits.state.none': 'not here',
   'kits.state.off': 'off line',

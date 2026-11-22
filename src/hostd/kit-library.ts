@@ -136,6 +136,7 @@ export function createKitLibrary(o: {
     const m = kit?.manifest
     return {
       name,
+      ...(m?.title && { title: m.title }),
       ...(m?.description && { description: m.description }),
       version: kit?.version ?? '',
       exec: kit?.exec ?? '',

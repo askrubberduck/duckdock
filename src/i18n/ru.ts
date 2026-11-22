@@ -3173,6 +3173,8 @@ export const ru: Record<keyof typeof en, string> = {
   'kits.newGo': 'Собрать кит',
   'kits.export': 'Экспорт',
   'kits.newTaken': 'Кит {name} уже есть: выберите другое имя.',
+  'kits.newFile': 'Файл: {file}',
+  'kits.newNoFile': 'Добавьте букву или цифру: без них нет имени файла.',
   'kits.approveElsewhere': 'Одобрить можно в app на компьютере, в TUI или командой duckdock kit approve.',
   'kits.state.none': 'не здесь',
   'kits.state.off': 'не в сети',

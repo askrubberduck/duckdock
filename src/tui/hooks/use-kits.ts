@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 
 import { KIT_AGENTS } from '../../agents.ts'
 import { download, uploaded } from '../../client/attach.ts'
-import { kitSource } from '../../client/kit-look.ts'
+import { kitSlug, kitSource } from '../../client/kit-look.ts'
 import type { Client } from '../../client/types.ts'
 import type { HostKit, KitConflict, LibraryKit, Result } from '../../protocol.ts'
 
@@ -80,11 +80,12 @@ export function useKits({
     capture: async (line: string) => {
       const [name, host = 'local', agent = 'claude'] = line.trim().split(/\s+/)
       const a = KIT_AGENTS.find((x) => x === agent)
-      if (!name || !a) throw new Error(`name [host] [${KIT_AGENTS.join('|')}]`)
+      if (!name || !kitSlug(name) || !a) throw new Error(`name [host] [${KIT_AGENTS.join('|')}]`)
       const what = await call(host, 'kit.capturable', { agent: a })
       const b = await call(host, 'kit.capture', {
         agent: a,
-        name,
+        name: kitSlug(name),
+        ...(kitSlug(name) !== name && { title: name }),
         skills: what.skills,
         subagents: what.agents,
         commands: what.commands,
