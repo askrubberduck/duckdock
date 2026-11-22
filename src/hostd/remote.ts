@@ -5,7 +5,7 @@
 // the chat's history first when Remote goes on. What comes back goes through the chat's own paths: messages (and
 // their images) as session.send, approval answers as session.approve, an interrupt as session.interrupt, a model as
 // session.configure, a title as session.rename. A permission mode is refused: duckdock sets one when a chat is made.
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { readFileSync, statSync } from 'node:fs'
 import { homedir, hostname, userInfo } from 'node:os'
 import { join } from 'node:path'
@@ -41,9 +41,14 @@ export const homeOverride = (s: HostSettings, a: AgentKind): string | undefined 
 // The claude home the host's chats get: its override, else ~/.claude.
 export const claudeHome = (s: HostSettings) => homeOverride(s, 'claude') ?? join(homedir(), AGENT_TRAITS.claude.homeDir)
 
+// The keychain service Claude Code keeps its login under (2.1.330): plain for its default home; for a CLAUDE_CONFIG_DIR
+// set (dir), suffixed with the first 8 hex of sha256 over that dir as given, NFC-normalised, not expanded.
+export const keychainService = (dir?: string) =>
+  `Claude Code-credentials${dir ? `-${createHash('sha256').update(dir.normalize('NFC')).digest('hex').slice(0, 8)}` : ''}`
+
 // The claude.ai login as `claude` keeps it: macOS keychain (the account picks the right one of two items), else the
-// home's .credentials.json. null: none.
-async function claudeToken(home: string): Promise<string | null> {
+// home's .credentials.json. null: none. set: the home is a CLAUDE_CONFIG_DIR set, not the default (keychainService).
+async function claudeToken(home: string, set: boolean): Promise<string | null> {
   let raw = ''
   if (process.platform === 'darwin') {
     const p = Bun.spawn(
@@ -53,7 +58,7 @@ async function claudeToken(home: string): Promise<string | null> {
         '-a',
         process.env.USER || userInfo().username,
         '-s',
-        'Claude Code-credentials',
+        keychainService(set ? home : undefined),
         '-w',
       ],
       { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore' },
@@ -206,11 +211,13 @@ export function createRemote(db: Db, chat: Chat) {
   let login: { token: string; key: string } | null = null
   async function withLogin<T>(f: (token: string) => Promise<T>): Promise<Exclude<T, { reason: 'oauth_rejected' }>> {
     for (let i = 0; i < 2; i++) {
-      const home = claudeHome(db.settings('host')),
+      const s = db.settings('host'),
+        set = !!homeOverride(s, 'claude'),
+        home = claudeHome(s),
         key = `${home}\n${remoteDeps.loginKey(home)}` // another home is another login
       let token = i === 0 && login?.key === key ? login.token : null
       if (!token) {
-        token = await remoteDeps.token(home)
+        token = await remoteDeps.token(home, set)
         login = token ? { token, key } : null
       }
       if (!token) break

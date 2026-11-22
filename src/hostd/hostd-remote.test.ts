@@ -202,7 +202,7 @@ test('remote: the kept login is read again when its sources move', async () => {
 test("remote: a login written to the configured claude home's credentials is read again", async () => {
   const b = fakeBridge(),
     homes: string[] = []
-  remoteDeps.token = async (home: string) => (b.tokens++, homes.push(home), 'fake-oauth')
+  remoteDeps.token = async (home: string, set: boolean) => (b.tokens++, homes.push(`${home} ${set}`), 'fake-oauth')
   const dir = await temp()
   writeFileSync(join(dir, '.credentials.json'), '{"a":1}')
   const c = await client((await start(await temp())).path)
@@ -212,7 +212,7 @@ test("remote: a login written to the configured claude home's credentials is rea
   await c.call('session.remote', { session: s.id, on: false })
   writeFileSync(join(dir, '.credentials.json'), '{"account":"another"}')
   await c.call('session.remote', { session: s.id, on: true })
-  expect([b.tokens, [...new Set(homes)]]).toEqual([2, [dir]])
+  expect([b.tokens, [...new Set(homes)]]).toEqual([2, [`${dir} true`]]) // set: its keychain item is the dir's
 })
 
 test('remote: a rejected login is read again once, then said in the chat and Remote stays off; no login at all likewise', async () => {
