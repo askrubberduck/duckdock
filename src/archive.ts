@@ -36,7 +36,7 @@ const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
 export async function pullHost(call: HostCall, dest: string, paths?: string[]): Promise<ArchiveMeta> {
   const info = await call('host.info', {})
-  const { files } = await call('archive.list', { ...(paths?.length && { paths }) })
+  const { files, list, roots } = await call('archive.list', { ...(paths?.length && { paths }) })
   const root = resolve(dest)
   mkdirSync(root, { recursive: true })
   // The archive's own names (archive.json, .lock, a dated copy, a .part) are no host file's.
@@ -50,7 +50,7 @@ export async function pullHost(call: HostCall, dest: string, paths?: string[]): 
   const read: Read = async (path, offset, length, put) => {
     for (let at = offset; at < offset + length;) {
       const b = Buffer.from(
-        (await call('archive.read', { path, offset: at, length: Math.min(CHUNK, offset + length - at) })).data,
+        (await call('archive.read', { path, offset: at, length: Math.min(CHUNK, offset + length - at), list })).data,
         'base64',
       )
       if (!b.length) throw new Error(`${path} shrank during the pull`)
@@ -76,6 +76,7 @@ export async function pullHost(call: HostCall, dest: string, paths?: string[]): 
     at: Date.now(),
     files: files.length,
     size: files.reduce((n, f) => n + f.size, 0),
+    roots,
     ...(failed.length && { error: `${failed.length} not pulled; ${failed[0]}` }),
   }
   writeFileSync(join(root, 'archive.json'), JSON.stringify(meta, null, 2) + '\n')
@@ -169,6 +170,18 @@ async function withFd<T>(f: string, fn: (fd: number) => Promise<T>) {
   }
 }
 const put = (fd: number) => (b: Buffer, at: number) => void writeSync(fd, b, 0, b.length, at)
+// A file's sha256, read by chunk: a file of gigabytes is never in memory whole.
+export function fileSha(f: string) {
+  const h = createHash('sha256'),
+    fd = openSync(f, 'r'),
+    b = Buffer.alloc(CHUNK)
+  try {
+    for (let n; (n = readSync(fd, b, 0, b.length, null)) > 0;) h.update(b.subarray(0, n))
+    return h.digest('hex')
+  } finally {
+    closeSync(fd)
+  }
+}
 function blocksOf(f: string, size: number) {
   const out: string[] = []
   for (let at = 0; at < size; at += ARCHIVE_BLOCK) out.push(sha(readAt(f, at, ARCHIVE_BLOCK)))

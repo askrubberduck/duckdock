@@ -676,6 +676,7 @@ type Scopes = {
   dock: DockSettings
   trackers: SyncedTrackers
   hold: { on?: true }
+  trees: { on?: true; half?: WorkspaceId[] } // a restore's trees not all back yet (restore.ts restoreTrees)
   labs: { board?: boolean }
 } & Record<`local:${string}`, ProjectSettings>
   & Record<`trust:${string}`, { hash?: string }>

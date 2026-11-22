@@ -628,7 +628,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return { token, path: blob(token) }
     },
     // The mock's hosts keep no files: an empty set, so nothing is in it to read.
-    'archive.list': () => ({ files: [] }),
+    'archive.list': () => ({ files: [], list: '1', roots: [] }),
     'archive.read': (_, p) => {
       throw new Error(`${p.path} is not in the archive set`)
     },

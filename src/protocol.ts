@@ -841,6 +841,7 @@ export interface HostInfo {
   hub?: { name: string; connected: boolean; error?: string }[] // a hub's members (hub.set), as its connections stand
   hubSince?: number // with hub: when it last began connecting to them (a hub.set or hostd's start)
   member?: HubEpoch // the hub this host joined, and its epoch (HostSettings.hub)
+  restored?: string // the archive.restore stamp this start took (hostd/restore.ts takeRestore)
 }
 
 import type {
@@ -2801,7 +2802,7 @@ export interface Methods {
   // The host's archive set (src/archive.ts pulls it): state.db, the agents' transcripts and data, attachments, and paths
   // (the client's extra ones for this host). list snapshots the SQLite ones first; read serves only what the last list
   // named, at most 1 MiB from offset.
-  'archive.list': [ParamsOf['archive.list'], { files: ArchiveFile[] }]
+  'archive.list': [ParamsOf['archive.list'], { files: ArchiveFile[]; list: string; roots: string[] }]
   'archive.read': [ParamsOf['archive.read'], { data: string }]
   // The hub's archive of its members (dock.json archive to "hub"; client/archive-run.ts in hub.ts), in
   // <home>/archive/<member>: each one's status and that root; now runs a member's pull (or joins the one under way),
@@ -2987,7 +2988,17 @@ export type HostKit = {
 }
 // A host dir's archive.json (src/archive.ts): the host's home and duckdock (a restore checks the home), the last pull's
 // end and size; error: the files it could not take (the rest it took), the first one's why.
-export type ArchiveMeta = { home: string; version: string; at: number; files: number; size: number; error?: string }
+// roots: the host's transcript dirs as it listed them (absolute): a restore may write under them, a host's own
+// CLAUDE_CONFIG_DIR or CODEX_HOME too, which the target's fresh state.db does not name yet.
+export type ArchiveMeta = {
+  home: string
+  version: string
+  at: number
+  files: number
+  size: number
+  roots?: string[]
+  error?: string
+}
 // What a frontend shows of it. tried: the last run's start; error: its failure, cleared by the next good one; running:
 // one under way.
 export type ArchiveStatus = Partial<ArchiveMeta> & { tried?: number; error?: string; running?: boolean }

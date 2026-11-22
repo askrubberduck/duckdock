@@ -46,7 +46,8 @@ export function createCheckpoints(o: {
   log: (s: string) => void
   paused: () => boolean // a restore still adds its trees back: none snapshotted half made
 }) {
-  // The head and tree the last push tried, by workspace: a failed one is not tried again till the tree changes.
+  // The head and tree the last push sent, by workspace. A failed push is tried again next round: a host lost after a
+  // network blip would otherwise keep its last work off the remote.
   const sent = new Map<WorkspaceId, string>()
   const failed = new Map<WorkspaceId, string>() // the last push's failure, logged once till it changes
   let last = 0,
@@ -61,14 +62,13 @@ export function createCheckpoints(o: {
     const key = snap && `${remote}:${snap.head}:${snap.tree}` // a new remote gets the tree as it is
     if (!snap || sent.get(w) === key) return
     if (!(await checkpoint(dir, `auto-${w}`, join(o.home, 'tmp'), snap))) return
-    sent.set(w, key!)
     const h = o.hostEnv()
     const r = await runFile(['git', 'push', '-q', '--force', '--no-verify', remote, `${autoRef(w)}:${autoRef(w)}`], {
       cwd: dir,
       env: unattended(h.env),
       timeoutMs: 60_000,
     })
-    if (r.code === 0) return void failed.delete(w)
+    if (r.code === 0) return void (sent.set(w, key!), failed.delete(w))
     const why = redact(r.stderr.trim().slice(0, 500), h.secrets) || `exit ${r.code}`
     if (failed.get(w) !== why) o.log(`checkpoint ${dir}: git push: ${why}`)
     failed.set(w, why)
@@ -84,9 +84,11 @@ export function createCheckpoints(o: {
       last = now
       try {
         // The rows read before the first push: a stop closes the DB under the round.
-        const ws = o.db.projects().flatMap((p) => o.db.workspaces(p.id))
+        // A restore's half made tree (settings trees.half) is not pushed: it would replace the checkpoint it waits for.
+        const ws = o.db.projects().flatMap((p) => o.db.workspaces(p.id)),
+          half = new Set(o.db.settings('trees').half)
         for (const w of ws)
-          if (!stopped && w.mode === 'worktree' && !w.archivedAt && existsSync(w.dir))
+          if (!stopped && w.mode === 'worktree' && !w.archivedAt && !half.has(w.id) && existsSync(w.dir))
             await push(w.dir, w.id).catch((e: Error) => o.log(`checkpoint ${w.dir}: ${e.message}`))
       } finally {
         running = false
