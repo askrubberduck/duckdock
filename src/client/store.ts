@@ -249,8 +249,14 @@ let noticeId = 0,
 const expiry = new Map<number, ReturnType<typeof setTimeout>>()
 // down: it says serve is down (a call failed for it, or the standing notice itself).
 // The dock's hub (a host whose hub has members), and the hub a host is a member of: what both frontends show.
-export const dockHub = (hosts: Pick<HostState, 'name' | 'hub'>[] = state.hosts) =>
-  hosts.find((h) => h.hub?.length)?.name
+// Two that say they are one (an old hub back after a move): the one whose members took the greater epoch.
+export const dockHub = (hosts: Pick<HostState, 'name' | 'hub' | 'member'>[] = state.hosts) => {
+  const hubs = hosts.filter((h) => h.hub?.length)
+  if (hubs.length < 2) return hubs[0]?.name
+  const epoch = (h: (typeof hubs)[number]) =>
+    Math.max(0, ...h.hub!.map((m) => hosts.find((x) => x.name === m)?.member?.epoch ?? 0))
+  return hubs.toSorted((a, b) => epoch(b) - epoch(a))[0]!.name
+}
 export const hubOf = (host: string, hosts: Pick<HostState, 'name' | 'hub'>[] = state.hosts) =>
   hosts.find((h) => h.name !== host && h.hub?.includes(host))?.name
 
