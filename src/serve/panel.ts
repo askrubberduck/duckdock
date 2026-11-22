@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path'
 
 import { buildFor, payload, ssh, TARGETS, upload } from '../client/deploy.ts'
 import { readHosts, remoteBin, SSH_CONFIG } from '../client/hosts.ts'
-import { PREFS, readPrefs, readRemote, TRACKERS, writePrefs } from '../client/prefs.ts'
+import { PREFS, readLabs, readPrefs, readRemote, TRACKERS, watchLoadout, writePrefs } from '../client/prefs.ts'
 import type { HostState } from '../client/types.ts'
 import { withLock } from '../hostd/flock.ts'
 import { runFile } from '../hostd/proc.ts'
@@ -312,6 +312,21 @@ export function panel(
       return next.catch(
         (e: Error) => (log(`remote panel on ${m}: ${e.message}`), setTimeout(() => followed.delete(m), 60_000).unref()),
       )
+    },
+    // The human's decision (2026-11-22): the remote lab turned off (the app's Labs or the TUI's, both in prefs.json) stops
+    // remote access, as the Devices switch does; the paired devices stay, and the lab and the switch on bring it back.
+    // Returns the watch's stop.
+    followLabs(log: (s: string) => void) {
+      let had = readLabs().includes('remote')
+      return watchLoadout(() => {
+        const has = readLabs().includes('remote')
+        if (had && !has)
+          void side(at())
+            .status()
+            .then((s) => (s.on ? side(at()).setOn(false) : undefined))
+            .catch((e: Error) => log(`remote access not stopped with its lab: ${e.message}`))
+        had = has
+      })
     },
     status: async (): Promise<RemoteStatus> => ({ ...(await side(at()).status()), at: at() }),
     setOn: async (v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).setOn(v)), at: at() }),

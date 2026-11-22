@@ -309,6 +309,29 @@ async function tests() {
     writeFileSync(hosts, 'box\nother\n')
   })
 
+  test('the remote lab turned off stops remote access where the panel runs; its devices stay; on again, nothing more', async () => {
+    writePrefs({ remoteAt: 'box', labs: ['remote', 'factory'] })
+    Object.assign(box, { on: true, devices: 'DEVICES' })
+    const stop = p.followLabs(() => {})
+    const off = async () => {
+      for (const end = Date.now() + 5000; box.on && Date.now() < end;) await Bun.sleep(50)
+      return box.on
+    }
+    try {
+      writePrefs({ labs: ['factory'] })
+      expect(await off()).toBe(false)
+      expect(box.devices).toBe('DEVICES')
+      writePrefs({ labs: ['factory', 'remote'] })
+      box.on = true // the Devices switch on again
+      await Bun.sleep(600) // two of the watch's polls: the lab on stops nothing
+      expect(box.on).toBe(true)
+    } finally {
+      stop()
+      writePrefs({ remoteAt: undefined, labs: ['remote'] })
+      box.on = false
+    }
+  })
+
   test('the node as remote status shows it: not signed in, its link; off stops its daemon', async () => {
     // Not the mock: real remote-cli with launchctl, systemctl and a tailscaled stand-in (its CLI under TS_BE_CLI).
     const m = join(home, 'machine'),
