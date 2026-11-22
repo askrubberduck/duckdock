@@ -168,7 +168,12 @@ export function createVault(o: {
     // vault's folder (and so all in it), and every file the vault put on this host. Built once per walk.
     hidden: () => {
       const ids = new Set<string>()
-      for (const f of [join(o.home, 'secrets.json'), dir, ...q.files.all().map((r) => r.path)])
+      for (const f of [
+        join(o.home, 'secrets.json'),
+        join(o.home, 'secrets.json.lock'),
+        dir,
+        ...q.files.all().map((r) => r.path),
+      ])
         try {
           ids.add(idOf(statSync(f)))
         } catch {} // not there
