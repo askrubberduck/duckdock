@@ -88,13 +88,19 @@ test("the host popup's writing style: as on every host by default, enter pins as
     ['log in opencode', ''],
     ['log out GitHub', 'octocat'],
   ])
-  // hostd's warning on an agent shows under its row, as the app's banner
+  // hostd's warnings on the agents show after the sign-in rows, each once, as the app's banners
+  const bad = 'secrets.json is not valid JSON'
   const warned = {
     ...st,
-    agents: { ...st.agents, codex: { ...st.agents.codex!, warning: 'secrets.json is not valid JSON' } },
+    agents: {
+      ...st.agents,
+      claude: { ...st.agents.claude!, warning: bad },
+      codex: { ...st.agents.codex!, warning: bad },
+    },
   }
   const xs = rows(await style(), none, { host: 'local', tools: [], st: warned })
-  expect(xs[xs.findIndex((x) => x.left === 'log out codex') + 1]!.left).toBe('  secrets.json is not valid JSON')
+  expect(xs[xs.findIndex((x) => x.left === 'log out GitHub') + 1]!.left).toBe(`  ${bad}`)
+  expect(xs.filter((x) => x.left === `  ${bad}`)).toHaveLength(1)
 })
 
 test("the model menu cycles the chat's agent options in place: values, then back to the default", async () => {

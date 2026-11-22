@@ -134,11 +134,9 @@ function authItems(
   { run, login, logout }: { run: Run } & Pick<Away, 'login' | 'logout'>,
 ): Item[] {
   const st = missing?.host === host ? missing.st : null
-  return LOGINS.flatMap((kind): Item[] => {
+  const rows = LOGINS.flatMap((kind): Item[] => {
     if (st && !st.tools[kind]) return []
     const a = loginAuth(st, kind)
-    // hostd's warning on the agent (a key beside a subscription, a secrets.json that does not read), as the app's banner
-    const warn: Item[] = a?.warning ? [{ left: `  ${a.warning}`, right: '', fg: C.warn, keep: true }] : []
     if (a?.auth === 'ok' && canLogout(kind)) {
       const info = new Map(a.info)
       return [
@@ -148,18 +146,20 @@ function authItems(
           fg: C.err,
           run: () => run(logout(host, kind)),
         },
-        ...warn,
       ]
     }
-    if (a?.auth === 'ok') return warn
+    if (a?.auth === 'ok') return []
     return [
       { left: t('tui.loginRow', { agent: loginName(kind) }), right: '', run: () => run(login(host, kind)) },
-      ...warn,
       ...(kind === 'codex' && host !== 'local'
         ? [{ left: t('tui.deviceRow'), right: '', run: () => run(login(host, 'codex', true)) }]
         : []),
     ]
   })
+  // hostd's warnings on the agents (a key beside a subscription, a secrets.json that does not read), as the app's
+  // banners: after the sign-in rows, each once
+  const warned = new Set(LOGINS.flatMap((k) => loginAuth(st, k)?.warning ?? []))
+  return [...rows, ...[...warned].map((w) => ({ left: `  ${w}`, right: '', fg: C.warn, keep: true }))]
 }
 // An install or update row, run hidden (client/installs.ts): while it runs, a spinner (the popup stays); failed, the
 // failure, whose ⏎ opens its log.
