@@ -1193,9 +1193,10 @@ test('a chat renamed to a title holding a secret is stored and broadcast redacte
   expect(JSON.stringify([h.notes, await h.call('session.list')])).not.toContain(A)
 })
 
-test('settings read once a pass stay fresh: a write on another connection, a file edit, a secret, a write here', async () => {
+test('settings read again only when moved stay fresh: another connection, a file edit, a secret, a write here', async () => {
   const home = await temp()
   const src = await repo({ '.duckdock/settings.toml': '[env]\nFOO = "repo"\n' })
+  await git(src, ['remote', 'add', 'origin', 'https://github.com/me/x.git'])
   const db = openDb(home),
     id = asProjectId('p1')
   db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
@@ -1203,23 +1204,31 @@ test('settings read once a pass stay fresh: a write on another connection, a fil
   const s = createSettings(db, home, (m, p) => void notes.push([m, p]))
   s.setTrust({ project: id, mode: 'trusted' })
   const foo = () => s.spawn('claude', id, {}).env.FOO
+  // all in one synchronous pass: each read checks what it reads from
   expect(foo()).toBe('repo')
-  await Bun.sleep(0)
   openDb(home).setSettings(`local:${id}`, { env: { FOO: 'other' } }) // another connection: data_version moves
-  await Bun.sleep(0)
   expect(foo()).toBe('other')
-  s.setLocal({ project: id, patch: { env: { FOO: '${secret:K}' } } }) // a write here: seen in the same pass
+  s.setLocal({ project: id, patch: { env: { FOO: '${secret:K}' } } })
   s.secretSet({ name: 'K', value: 'v1' })
   expect(foo()).toBe('v1')
-  await Bun.sleep(0)
   s.setLocal({ project: id, patch: { env: null } })
   writeFileSync(join(src, '.duckdock/settings.toml'), '[env]\nFOO = "edited"\n')
-  await Bun.sleep(0)
   expect(foo()).toBe('edited')
-  // a layout change observed: one project notice, as the view moved
+  // a repo layer's secret this host lacks, then gets: seen at the next read
+  s.setDock({ dock: { repos: { 'github.com/me/x': { env: { NPM_TOKEN: '${secret:NPM}' } } } } })
+  expect(s.get({ project: id }).repoMissing).toEqual(['NPM'])
+  s.secretSet({ name: 'NPM', value: 'n' })
+  expect(s.get({ project: id }).repoMissing).toBeUndefined()
+  // a project notice where view() sent it: not from repoLayers, at the next read of the view
   notes.length = 0
-  await Bun.sleep(0)
-  s.setLocal({ project: id, patch: { layout: 'chats' } })
+  openDb(home).setSettings(`local:${id}`, { layout: 'chats' })
+  s.repoLayers()
+  expect(notes).toEqual([])
+  s.view(db.project(id)!)
+  expect(notes.filter(([m]: any) => m === 'project').length).toBe(1)
+  // a write here: one notice, as the view moved
+  notes.length = 0
+  s.setLocal({ project: id, patch: { layout: 'workspaces' } })
   expect(notes.filter(([m]: any) => m === 'project').length).toBe(1)
 })
 

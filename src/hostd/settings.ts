@@ -668,11 +668,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     gone.set(scope, `dropped from saved settings: ${said.join('; ')}`)
     console.warn(`duckdock hostd: ${gone.get(scope)}`)
   }
-  // The pass's gate and stats (snap below); this module's own writes drop them, so a read after one sees it.
-  let pass: { gate: string; have: Record<string, string>; keys: Map<ProjectId, { file: string; git: string }> } | null =
-    null
-  const put = (...a: Parameters<Db['setSettings']>) => (db.setSettings(...a), (pass = null))
-  const drop = (...a: Parameters<Db['deleteSettings']>) => (db.deleteSettings(...a), (pass = null))
+  const put = (...a: Parameters<Db['setSettings']>) => db.setSettings(...a)
+  const drop = (...a: Parameters<Db['deleteSettings']>) => db.deleteSettings(...a)
   const host = () => db.settings('host'),
     app = () => db.settings('dock')
   const project = (id: ProjectId) => {
@@ -807,21 +804,17 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       mode,
     }
   }
-  // A project's settings, read once while their inputs hold: the DB gate (PRAGMA data_version moves on another
-  // connection's commit, total_changes() on this one's), the project file's descriptor (fileKey: the file chosen and its
-  // folders, as readProjectFile chooses it; its read, hash and parse kept while it holds), its git config (originOf) and
-  // the secrets' read. The gate and the stats are taken once a synchronous pass (a microtask drops them; so does a write
-  // here, through put). A pass that finds them moved builds the snapshot again, and observes it.
+  // A project's settings, read again only when their inputs moved, each checked at every read: the DB gate (PRAGMA
+  // data_version moves on another connection's commit, total_changes() on this one's: one query), the project file's
+  // descriptor (fileKey: the file chosen and its folders, as readProjectFile chooses it; its read, hash and parse kept
+  // while it holds), its git config's stat (originOf) and the secrets' read (a stat). A read that finds one moved builds
+  // the snapshot again; a first origin is adopted then, as each read of the facts did.
   const gateQ = db.raw.query<{ v: number; t: number }, []>(
     'SELECT (SELECT data_version FROM pragma_data_version) AS v, total_changes() AS t',
   )
-  const passOf = () => {
-    if (!pass) {
-      const g = gateQ.get()!
-      const now = (pass = { gate: `${g.v}:${g.t}`, have: secrets.values(), keys: new Map() })
-      queueMicrotask(() => void (pass === now && (pass = null)))
-    }
-    return pass
+  const gateNow = () => {
+    const g = gateQ.get()!
+    return `${g.v}:${g.t}`
   }
   const gitKey = (id: ProjectId) => {
     const c = origins.get(id)?.config
@@ -837,22 +830,35 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const f = factsOf(p, file)
     return { file, f, layers: layersOf(p, file, f, have) }
   }
-  type Snap = ReturnType<typeof build> & { gate: string; fileKey: string; gitKey: string; have: object; p: ProjectRow }
+  // observed: notified since it was built (look); gitMoved: built again for its git config (approvedOrigin's notice).
+  type Snap = ReturnType<typeof build> & {
+    gate: string
+    fileKey: string
+    gitKey: string
+    have: object
+    p: ProjectRow
+    observed: boolean
+    gitMoved: boolean
+  }
   const snaps = new Map<ProjectId, Snap>()
   const snap = (projectId: ProjectId): Snap => {
-    const ps = passOf(),
+    const gate = gateNow(),
+      have = secrets.values(),
       was = snaps.get(projectId)
-    let k = ps.keys.get(projectId)
-    if (!k)
-      ps.keys.set(projectId, (k = { file: fileKey(was?.p.path ?? project(projectId).path), git: gitKey(projectId) }))
-    if (was && was.gate === ps.gate && was.fileKey === k.file && was.gitKey === k.git && was.have === ps.have)
-      return was
+    const fk = fileKey(was?.p.path ?? project(projectId).path),
+      git = gitKey(projectId)
+    if (was && was.gate === gate && was.fileKey === fk && was.gitKey === git && was.have === have) return was
     const p = project(projectId)
-    const file = was && was.fileKey === k.file ? was.file : readProjectFile(p.path)
-    const s: Snap = { ...build(p, file, ps.have), gate: ps.gate, fileKey: k.file, gitKey: '', have: ps.have, p }
-    s.gitKey = k.git = gitKey(projectId) // originOf may have found the config just now
+    const file = was && was.fileKey === fk ? was.file : readProjectFile(p.path)
+    const b = build(p, file, have)
+    const s: Snap = { ...b, gate, fileKey: fk, gitKey: gitKey(projectId), have, p, observed: false, gitMoved: false }
+    s.gitMoved = !!was && was.gitKey !== s.gitKey // originOf may have found the config just now
+    // the first origin, adopted (no row yet: no approval to protect); the gate after its own write
+    if (s.f.origin && !db.settings(`origin:${p.id}`).origin) {
+      put(`origin:${p.id}`, { origin: s.f.origin })
+      s.gate = gateNow()
+    }
     snaps.set(projectId, s)
-    observe(p, s)
     return s
   }
   const viewOf = (p: ProjectRow, s: Snap): Project => {
@@ -880,19 +886,20 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(you && { boardYou: you }),
     }
   }
-  // The one observer of a project's settings: it adopts a first origin (no row yet: no approval to protect), and
-  // notifies every client when the project's view changed since it was last observed. A snapshot built again runs it;
-  // so do this module's writes and the board's count moving (sessions-board.ts).
+  // Notifies every client when the project's view changed since it was last observed: where view() did, at each read
+  // of the layers and of the view (once a snapshot, look), at this module's writes, and when the board's count moves
+  // (sessions-board.ts).
   const observe = (p: ProjectRow, s = snap(p.id)): Project => {
-    if (s.f.origin && !db.settings(`origin:${p.id}`).origin) put(`origin:${p.id}`, { origin: s.f.origin })
+    s.observed = true
     const v = viewOf(p, s)
     const seen = `${v.trustColor} ${v.views ?? ''} ${v.boardYou ?? 0} ${v.origin} ${v.approvedOrigin} ${v.layout}`
     if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast('project', v)
     colors.set(p.id, seen)
     return v
   }
-  const view = (p: ProjectRow) => viewOf(p, snap(p.id))
-  const layers = (projectId: ProjectId) => snap(projectId).layers
+  const look = (s: Snap) => (s.observed || observe(s.p, s), s)
+  const view = (p: ProjectRow) => viewOf(p, look(snap(p.id)))
+  const layers = (projectId: ProjectId) => look(snap(projectId)).layers
   // Backstop: a trusted file that no longer validates (say, a newly denied env name, or any error
   // in trusted mode) is an error.
   const strict = (projectId: ProjectId) => {
@@ -1083,7 +1090,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     observe: (p: ProjectRow) => observe(p),
     // The origin a copy's chats' MCP servers, tracker scope and hub placing follow (server.ts, the factory): the approved
     // one while the copy's names another repository. A config re-read since: the snapshot's observe broadcasts it.
-    approvedOrigin: (p: ProjectRow) => snap(p.id).f.approved,
+    approvedOrigin: (p: ProjectRow) => {
+      const s = snap(p.id)
+      if (s.gitMoved) look(s)
+      return s.f.approved
+    },
     // The project's release waits while its origin is off the approved one: push, PR, merge, cut, a landing read
     // (factory-release.ts).
     isMoved: (projectId: ProjectId) => !!snap(projectId).f.moved,

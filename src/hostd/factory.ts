@@ -385,10 +385,10 @@ export function createFactory(
       return none
     }
   }
-  // A project file edited since trust (an agent raising its limits) drops them, from the next pass on: the settings'
-  // snapshot (settings.ts snap) is the one memo, read once a pass.
-  const config = (project: ProjectId): FactoryConfig | null =>
-    effectiveOr(project, (s) => (s.factory ? factoryOf({ ...DEFAULTS, ...s.factory }) : null), null)
+  // A project file edited since trust (an agent raising its limits) drops them, from the next pass on.
+  const config = perPass((project): FactoryConfig | null =>
+    effectiveOr(project, (s) => (s.factory ? factoryOf({ ...DEFAULTS, ...s.factory }) : null), null),
+  )
   const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
   // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
   // later step sees it); over a limit: parked. An act already under way is not called back (protocol.ts factory.halt).
