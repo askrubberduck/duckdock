@@ -1,4 +1,4 @@
-import { afterEach, setSystemTime } from 'bun:test'
+import { afterAll, afterEach, setSystemTime } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,7 +17,12 @@ import type { Client } from '../client/types.ts'
 export const home = mkdtempSync(join(tmpdir(), 'dd-app-'))
 export const PREFS_DIR = join(home, 'duckdock-mock')
 Object.assign(process.env, { DUCKDOCK_MOCK: '1', TMPDIR: home, DUCKDOCK_HOME: home, XDG_CONFIG_HOME: home })
-process.on('exit', () => rmSync(home, { recursive: true, force: true }))
+// bun test runs no exit handlers. afterAll runs first registered first, so a file whose own afterAll still uses home
+// (a hostd there, TMPDIR too) takes keepHome's drop and calls it last.
+let keep = false
+const drop = () => rmSync(home, { recursive: true, force: true })
+export const keepHome = () => ((keep = true), drop)
+afterAll(() => keep || drop())
 
 // tmux's key names (tui-harness.ts keys) as mockInput presses: C-, M- and S- prefixes on a named key or a character.
 const NAMED: Record<string, string> = {

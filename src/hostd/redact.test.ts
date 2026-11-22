@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -154,6 +154,7 @@ test("a git error keeps stderr raw, so a secret's edge whitespace still matches 
     () => '',
     (e: Error) => e.message,
   )
+  rmSync(d, { recursive: true, force: true })
   expect(redact(message, { K: '  edge-secret-1234  ' }).trim()).toBe('git worktree: ${secret:K}')
 })
 
