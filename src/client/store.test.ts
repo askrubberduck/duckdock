@@ -61,6 +61,7 @@ import {
   ticketOf,
   tokens,
   type SeenStore,
+  dockHub,
 } from './store.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
@@ -768,4 +769,17 @@ test("tabbed: the human's chats have tabs; a checker only while it is the open o
   expect(tabbed(S('r', { reviewOf: asSessionId('a') }), false)).toBe(false)
   expect(tabbed(S('i', { itemReviewOf: asSessionId('a') }), false)).toBe(false)
   expect(tabbed(S('i', { itemReviewOf: asSessionId('a') }), true)).toBe(true)
+})
+
+test('dockHub: of two hosts that say they are the hub, the one whose members took the greater epoch', () => {
+  const h = (name: string, x: object = {}) => ({ name, ...x })
+  expect(
+    dockHub([
+      h('old', { hub: ['a'] }),
+      h('new', { hub: ['b'] }),
+      h('a', { member: { name: 'old-1', epoch: 1 } }),
+      h('b', { member: { name: 'new-1', epoch: 2 } }),
+    ]),
+  ).toBe('new')
+  expect(dockHub([h('one', { hub: ['a'] }), h('a')])).toBe('one')
 })
