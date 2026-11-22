@@ -2112,6 +2112,9 @@ export interface SettingsView {
   // Without project: this host's MCP servers (app.mcp under host.mcp) whose env names a secret this host lacks, by
   // name, with those secrets' names. Such a server is not run here: its chats are told so (notice).
   mcpMissing?: Record<string, string[]>
+  // Without project: the MCP servers this host's kits bring (hostd/kits.ts), kit: whose; one the app or the host names
+  // too is not here (theirs runs).
+  kitMcp?: Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: string }>
   warning?: string // e.g. an untrusted file's invalid branchPrefix, ignored
 }
 export interface ToolStatus {

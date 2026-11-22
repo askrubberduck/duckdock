@@ -646,7 +646,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const vault = { values: (): Record<string, string> => ({}) }
   const kits = {
     instructions: (): string[] => [],
-    mcp: (): NonNullable<HostSettings['mcp']> => ({}), // the kits' MCP servers: under the app's and the host's
+    // the kits' MCP servers (kit: whose), under the app's and the host's
+    mcp: (): Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: string }> => ({}),
   }
   // What view and layers both judge a project by, read once for the two: each is a query or a stat.
   const factsOf = (p: ProjectRow, file: ProjectFile) => {
@@ -798,7 +799,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // The MCP servers this host runs for its chats (mcp-run.ts): the kits' under the app's under the host's, by name, the
   // upper winning whole; missing (mcpMissing) are not run.
   const mcp = () => {
-    const all = { ...kits.mcp(), ...app().mcp, ...host().mcp },
+    const all = {
+        ...Object.fromEntries(Object.entries(kits.mcp()).map(([n, { kit: _, ...d }]) => [n, d])),
+        ...app().mcp,
+        ...host().mcp,
+      },
       have = secrets.values()
     return { all, missing: mcpMissing(all, (n) => Object.hasOwn(have, n), host().env) }
   }
@@ -825,6 +830,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         const warning = gone.get('host')
         const [a, h] = [app(), host()],
           { missing } = mcp()
+        // a kit's server the app's or the host's of its name does not stand in for
+        const fromKits = Object.fromEntries(
+          Object.entries(kits.mcp()).filter(([n]) => !Object.hasOwn(a.mcp ?? {}, n) && !Object.hasOwn(h.mcp ?? {}, n)),
+        )
         return {
           app: a,
           host: h,
@@ -832,6 +841,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
           source: null,
           from: layersFrom(h, null, undefined, a),
           ...(Object.keys(missing).length && { mcpMissing: missing }),
+          ...(Object.keys(fromKits).length && { kitMcp: fromKits }),
           ...(warning && { warning }),
         }
       }
