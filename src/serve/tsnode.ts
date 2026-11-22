@@ -41,14 +41,33 @@ export function cli(...args: string[]): { ok: boolean; out: string } {
   const r = Bun.spawnSync(a, { ...CLI, env: { ...process.env, TS_BE_CLI: '1' } })
   return { ok: r.exitCode === 0, out: `${r.stdout.toString()}${r.stderr.toString()}`.trim() }
 }
-// cli off the event loop: serve --remote's checks.
+// cli off the event loop: serve --remote's checks. Past its 10 s a SIGTERM, 2 s on a SIGKILL, and a second on it
+// answers failed whatever the run does (a child holding its pipes): a hung CLI never holds the next check.
 export async function cliAsync(...args: string[]): Promise<{ ok: boolean; out: string }> {
   const a = cliArgv(args)
   if (typeof a === 'string') return { ok: false, out: a }
-  const p = Bun.spawn(a, { ...CLI, env: { ...process.env, TS_BE_CLI: '1' } })
-  const [out, err, code] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited])
-  return { ok: code === 0, out: `${out}${err}`.trim() }
+  const p = Bun.spawn(a, { stdout: 'pipe', stderr: 'pipe', env: { ...process.env, TS_BE_CLI: '1' } })
+  const late = Promise.withResolvers<{ ok: boolean; out: string }>()
+  const timers = [
+    setTimeout(() => p.kill(), cliLimits.ms),
+    setTimeout(() => p.kill('SIGKILL'), cliLimits.ms + 2000),
+    setTimeout(() => late.resolve({ ok: false, out: `no answer in ${cliLimits.ms / 1000} s` }), cliLimits.ms + 3000),
+  ]
+  try {
+    return await Promise.race([
+      Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]).then(
+        ([out, err, code]) => ({
+          ok: code === 0,
+          out: `${out}${err}`.trim(),
+        }),
+      ),
+      late.promise,
+    ])
+  } finally {
+    timers.forEach(clearTimeout)
+  }
 }
+export const cliLimits = { ms: 10_000 } // tests': shorter
 
 // The daemon, started by serve --remote and stopped with it (its pid kept for setRemote's stop).
 export function startNode(log: string) {

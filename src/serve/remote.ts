@@ -538,16 +538,19 @@ export async function main() {
   // name set, tailscale serve put in front of this port once it runs; the reason in the log while it serves none.
   let tsd: ReturnType<typeof startNode>,
     signing: ReturnType<typeof Bun.spawn> | undefined,
-    said = ''
+    said = '',
+    stopped = false,
+    stopKeep = async () => {} // no pass starts after it, and the one under way has ended
   if (!process.env.DUCKDOCK_MOCK) {
     tsd = startNode(join(dirname(PREFS), 'tsnode.log'))
     // Each pass runs status and serve status once each, off the event loop. Served with nothing to say: the next pass in
     // 60 s; else in 5 s, so a sign-in or a lost serve recovers soon.
     let due = 0,
-      keeping = false
+      pass: Promise<void> | undefined
     const keep = async () => {
       const st = await cliAsync('status', '--json'),
         n = stateOf(st.out)
+      if (stopped) return // shut down meanwhile: no sign-in nor serve started after its processes are gone
       if (n.state === 'NeedsLogin' && !n.url && (!signing || signing.exitCode !== null)) {
         // Waits for the sign-in; asked again if it ends without one (an expired link).
         signing = Bun.spawn(
@@ -565,7 +568,7 @@ export async function main() {
       let why = nodeWhy(n.state, n.out, readRemote().name)
       if (!why) {
         let served = await cliAsync('serve', 'status')
-        if (!proxies(served.out, server.port!)) {
+        if (!stopped && !proxies(served.out, server.port!)) {
           const r = await cliAsync('serve', '--bg', String(server.port))
           if (!r.ok) console.error(`serve --remote: tailscale serve --bg ${server.port}: ${r.out}`)
           else served = await cliAsync('serve', 'status')
@@ -576,17 +579,20 @@ export async function main() {
       if ((why ?? '') !== said) (said = why ?? '') && console.error(`serve --remote: ${why}`)
     }
     const tick = () => {
-      if (keeping || Date.now() < due) return
-      keeping = true
-      void keep().finally(() => (keeping = false))
+      if (stopped || pass || Date.now() < due) return
+      pass = keep()
+        .catch((e: unknown) => console.error(`serve --remote: node check failed: ${(e as Error)?.message ?? e}`))
+        .finally(() => (pass = undefined)) // due unchanged: the next tick tries again
     }
     tick()
     life.every(5000, tick, { unref: true })
+    stopKeep = async () => ((stopped = true), await pass)
   }
   // ALIVE: each socket pinged; one with no pong for deadMs (its silence, a hung page) is closed.
   life.every(ALIVE.pingMs, () => each((ws) => send(ws, { type: 'ping' })), { unref: true })
   const shutdown = async () => {
     socks.clear()
+    await stopKeep() // first: a pass in flight would start an up after the kills below
     signing?.kill()
     tsd?.kill() // its state stays: the same node next start
     await Promise.all([...client.hosts()].map((h) => client.removeHost(h.name)))
