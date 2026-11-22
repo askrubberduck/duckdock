@@ -814,6 +814,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     secretDelete: secrets.delete,
     secretList: secrets.list,
     secretValue: (name: string): string | undefined => secrets.values()[name], // host-side callers' own (the factory watch's key); never sent
+    secretValues: () => secrets.values(), // a kit's key scan (kit-library.ts); never sent
     redact: redactAll,
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).

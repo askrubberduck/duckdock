@@ -5,12 +5,12 @@
 // library on no host; serve's kit-sync places what the library assigns.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
-import { uploaded } from '../client/attach.ts'
 import { kitSource, kitHostLook, type KitHostLook, kitWord } from '../client/kit-look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type HostKit, type KitConflict, kitOn, type LibraryKit, type Result } from '../protocol.ts'
 import { KitApprove, KitLog } from './kit-approve.tsx'
+import { exportKit, KitImport, KitNew } from './kit-new.tsx'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
@@ -69,14 +69,12 @@ export function KitsPage({
     return () => void off()
   }, [])
 
-  const importKit = (f: File) =>
-    s.go(async () => {
-      const data = new Uint8Array(await f.arrayBuffer()).toBase64()
-      const up = await uploaded((...x) => client.call(...x), src, { files: [{ name: f.name, data }] })
-      const k = await client.call(src, 'kit.put', { token: up.files![0]!.token })
-      setOpen(k.name)
-      await loadLib()
-    })
+  // a .ddkit read here, then the import dialog (KitImport) puts it
+  const importKit = async (f: File) =>
+    setImporting({ name: f.name, data: new Uint8Array(await f.arrayBuffer()).toBase64() })
+  const [importing, setImporting] = useState<{ name: string; data: string } | null>(null)
+  const [making, setMaking] = useState(false)
+  const opened = (name: string) => (setOpen(name), void loadLib())
   const assign = (name: string, hosts: LibraryKit['hosts']) =>
     s.go(() => client.call(src, 'kit.assign', { name, hosts }).then(loadLib))
   const resolve = (host: string, name: string, c: KitConflict, take: 'take' | 'keep') =>
@@ -130,6 +128,14 @@ export function KitsPage({
           <>
             <span className="grow" />
             <button onClick={() => file.current?.click()}>{t('kits.import')}</button>
+            {term && (
+              <button
+                className="primary"
+                onClick={() => setMaking(true)}
+              >
+                {t('kits.new')}
+              </button>
+            )}
             <input
               ref={file}
               type="file"
@@ -237,6 +243,14 @@ export function KitsPage({
                       </td>
                       <td>
                         <div className="row-actions">
+                          {!k.missing && (
+                            <button
+                              className="ghost sm"
+                              onClick={() => void s.go(() => exportKit(client, src, k))}
+                            >
+                              {t('kits.export')}
+                            </button>
+                          )}
                           <button
                             type="button"
                             className="x"
@@ -453,6 +467,23 @@ export function KitsPage({
             const st = kitOf(log.host, log.name)?.script?.state
             void rerun(log.host, log.name, st === 'failed' || st === 'unknown')
           }}
+        />
+      )}
+      {importing && (
+        <KitImport
+          client={client}
+          src={src}
+          file={importing}
+          close={() => setImporting(null)}
+          done={opened}
+        />
+      )}
+      {making && (
+        <KitNew
+          client={client}
+          src={src}
+          close={() => setMaking(false)}
+          done={opened}
         />
       )}
       {fresh && (

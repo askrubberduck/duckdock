@@ -2764,12 +2764,22 @@ export interface Methods {
   // pending: the library moves here from that host (a hub's move, client/kit-sync.ts copyLibrary): till its copy
   // lands, kit-sync drops nothing anywhere.
   'kit.list': [ParamsOf['kit.list'], { dir: string; kits: LibraryKit[]; pending?: string }]
-  // get: the ready version (current: the folder's, to edit it). review: what the folder's version may run, against
+  // get: the ready version (current: the folder's, to edit it; export: the folder's to give away, refused when
+  // something in it looks like a key). review: what the folder's version may run, against
   // the ready one. approve: the folder's version's exec, for every host of the kit (stale when it changed since).
   'kit.get': [ParamsOf['kit.get'], BlobInfo]
   'kit.review': [ParamsOf['kit.review'], KitReview]
   'kit.approve': [ParamsOf['kit.approve'], LibraryKit]
-  'kit.put': [ParamsOf['kit.put'], LibraryKit]
+  // put's from: pack (a pack, a capture: what looks like a key refuses it) or import (it warns: someone else's kit); as:
+  // the kit under that name; dry: nothing written, the blob kept for the put that follows (what it would replace).
+  'kit.put': [ParamsOf['kit.put'], LibraryKit & { warnings?: string[]; replaces?: LibraryKit }]
+  // capture: a kit from this host's agent dir (kit.capturable lists its skills, agents and commands), as a blob for
+  // the source's kit.put; nothing is approved, and a key in it refuses it.
+  'kit.capturable': [
+    ParamsOf['kit.capturable'],
+    { dir: string; skills: string[]; agents: string[]; commands: string[] },
+  ]
+  'kit.capture': [ParamsOf['kit.capture'], BlobInfo]
   'kit.assign': [ParamsOf['kit.assign'], {}]
   'kit.remove': [ParamsOf['kit.remove'], {}]
   // A hub's move (client/hub.ts moveHub): pending marks this library as waiting for from's (null: none, the human's

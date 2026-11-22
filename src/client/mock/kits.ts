@@ -1,7 +1,7 @@
 // Kits as hostd's (kit-library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
 // host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
 import { KIT_AGENTS } from '../../agents.ts'
-import { encodeKit, execView, type Kit, readKit } from '../../kit.ts'
+import { encodeKit, execView, type Kit, kitOf, readKit, renamed, scanKit } from '../../kit.ts'
 import {
   agentOn,
   HostError,
@@ -112,22 +112,50 @@ export function createKits(cx: Deps, mods: () => Ctx) {
       }
     },
     'kit.get': (host, p) => {
-      const l = libOf(host)
-      const b = (p.current ? l.bytes : l.ready).get(p.name)
-      if (!b) throw new Error(p.current ? `no kit ${p.name}` : `${p.name} has no approved version yet`)
+      const l = libOf(host),
+        cur = p.current || p.export
+      const b = (cur ? l.bytes : l.ready).get(p.name)
+      if (!b) throw new Error(cur ? `no kit ${p.name}` : `${p.name} has no approved version yet`)
+      if (p.export && scanKit(readKit(b).files).length) throw new Error(`what looks like a key is in ${p.name}`)
       const { token } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(b).toString('base64') })
       return { token, size: b.length, sha256: new Bun.CryptoHasher('sha256').update(b).digest('hex') }
     },
     'kit.put': (host, p) => {
       notPending(host)
-      const b = take(host, p.token)
-      const k = readKit(b)
-      const l = libOf(host)
-      l.bytes.set(k.manifest.name, b)
-      if (p.hosts !== undefined) l.hosts.set(k.manifest.name, p.hosts)
-      promote(l, k.manifest.name)
+      // as hostd's: from pack a key refuses it, from import it warns; as renames; dry writes nothing, keeps the blob
+      let b = p.dry
+        ? Buffer.from(cx.call(host, 'blob.read', { token: p.token, offset: 0 }).data, 'base64')
+        : take(host, p.token)
+      if (p.dry) cx.call(host, 'blob.write', { offset: 0, data: b.toString('base64') }) // the mock's read removed it
+      let k = readKit(b)
+      if (p.as && p.as !== k.manifest.name) ((k = kitOf(renamed(k.files, p.as))), (b = Buffer.from(encodeKit(k.files))))
+      const found = scanKit(k.files)
+      if (found.length && p.from !== 'import')
+        throw new Error(`what looks like a key is in the kit: ${found.join(', ')}`)
+      const l = libOf(host),
+        name = k.manifest.name
+      const was = l.bytes.has(name) ? view(l, name) : null
+      if (p.dry)
+        return {
+          ...view({ ...l, bytes: new Map([...l.bytes, [name, b]]) }, name),
+          ...(found.length && { warnings: found }),
+          ...(was && { replaces: was }),
+        }
+      l.bytes.set(name, b)
+      if (p.hosts !== undefined) l.hosts.set(name, p.hosts)
+      promote(l, name)
       changed(host, true)
-      return view(l, k.manifest.name)
+      return { ...view(l, name), ...(found.length && { warnings: found }) }
+    },
+    'kit.capturable': () => ({ dir: '/home/me/.claude', skills: ['review'], agents: ['reviewer'], commands: [] }),
+    'kit.capture': (host, p) => {
+      const b = seedKit(p.name, p.description ?? '', [
+        ...p.skills.map((s) => `skills/${s}/SKILL.md`),
+        ...p.subagents.map((a) => `agents/${a}.md`),
+        ...p.commands.map((c) => `commands/${c}.md`),
+      ])
+      const { token } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(b).toString('base64') })
+      return { token, size: b.length, sha256: hash(b) }
     },
     'kit.assign': (host, p) => {
       notPending(host)

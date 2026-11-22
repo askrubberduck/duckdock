@@ -15,7 +15,10 @@ export type KitsActions = {
   assign: (name: string, hosts: 'all' | string[] | null) => Promise<unknown>
   remove: (name: string) => Promise<unknown>
   resolve: (host: string, name: string, c: KitConflict, take: 'take' | 'keep') => Promise<unknown>
-  importFile: (path: string) => Promise<unknown>
+  importFile: (path: string) => Promise<string[]> // what in it looks like a key
+  exportFile: (name: string, path: string) => Promise<string>
+  capture: (line: string) => Promise<unknown>
+  note: (text: string) => void // a line on the notice bar
   review: (name: string) => Promise<KitReview>
   approve: (name: string, exec: string) => Promise<unknown>
   rerun: (host: string, name: string, script: boolean) => Promise<unknown>
@@ -38,7 +41,8 @@ const fg = (l: KitHostLook) =>
 // /kits: a row per library kit, its hosts' states under it. space: all hosts or none; h: the chosen hosts (a list);
 // r: its conflicts, by number, then t (the kit's) or k (the host's); a: the folder's version's approval (y);
 // t: a tool's install that wants a password, in this terminal; x: run its tools and install.sh again on a host
-// (by number); l: a host's log (by number); d: remove the kit (y); i on any row: import a .ddkit by its path here;
+// (by number); l: a host's log (by number); e: export it to a file here; d: remove the kit (y); i on any row: import
+// a .ddkit by its path here; c: a new kit from a host's agent (name [host] [agent]);
 // n on the pending line: start the library again on the source (y).
 export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsActions): Item[] {
   const importKit = () =>
@@ -47,9 +51,11 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
       text: t('tui.kits.importPrompt'),
       q: '',
       up: m ?? undefined,
-      save: (v) => a.importFile(v.trim()),
+      save: (v) => a.importFile(v.trim()).then((ws) => ws.forEach((w) => a.note(t('kits.keyWarn', { at: w })))),
     }))
-  const keys = { i: importKit }
+  const capture = () =>
+    a.setPop((m) => ({ k: 'rename', text: t('tui.kits.capturePrompt'), q: '', up: m ?? undefined, save: a.capture }))
+  const keys = { i: importKit, c: capture }
   if (!lib) return [{ left: t('tui.kits.loading'), right: '', fg: C.dim, keep: true, keys }]
   const row = (k: Result<'kit.list'>['kits'][number]): Item => {
     const per = hosts.map((h) => {
@@ -144,6 +150,15 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
               ),
           })),
         r: pickConflict,
+        e: () =>
+          a.setPop((m) => ({
+            k: 'rename',
+            text: t('tui.kits.exportPrompt'),
+            q: `${k.name}.ddkit`,
+            up: m ?? undefined,
+            save: (v) =>
+              a.exportFile(k.name, v.trim()).then((to) => a.note(t('tui.kits.exported', { name: k.name, to }))),
+          })),
         a: () =>
           k.approve
           && void a.run(
