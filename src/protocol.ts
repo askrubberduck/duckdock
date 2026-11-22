@@ -845,6 +845,7 @@ export interface HostInfo {
   hubSince?: number // with hub: when it last began connecting to them (a hub.set or hostd's start)
   member?: HubEpoch // the hub this host joined, and its epoch (HostSettings.hub)
   restored?: string // the archive.restore stamp this start took (hostd/restore.ts takeRestore)
+  trees?: true // a restore's projects or worktrees not all back yet: hostd tries again at its next start
 }
 
 import type {
@@ -2822,7 +2823,8 @@ export interface Methods {
   // The host's archive set (src/archive.ts pulls it): state.db, the agents' transcripts and data, attachments, and paths
   // (the client's extra ones for this host). list snapshots the SQLite ones first; read serves only what the last list
   // named, at most 1 MiB from offset.
-  'archive.list': [ParamsOf['archive.list'], { files: ArchiveFile[]; list: string; roots: string[] }]
+  // cut: what the walk could not take (its cap, a dir it could not read): a pull of it is no full copy
+  'archive.list': [ParamsOf['archive.list'], { files: ArchiveFile[]; list: string; roots: string[]; cut?: string }]
   'archive.read': [ParamsOf['archive.read'], { data: string }]
   // The hub's archive of its members (dock.json archive to "hub"; client/archive-run.ts in hub.ts), in
   // <home>/archive/<member>: each one's status and that root; now runs a member's pull (or joins the one under way),

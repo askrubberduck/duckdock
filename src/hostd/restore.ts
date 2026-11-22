@@ -4,6 +4,7 @@
 // every staged file in place, each one it replaces (a DB with its -wal and -shm) moved to
 // <home>/restore/before-<stamp>/ first; a stage never marked done is dropped. That start is held (host.shutdown's
 // hold): no chat starts by itself, the factory lines stand.
+import { Database } from 'bun:sqlite'
 import {
   appendFileSync,
   existsSync,
@@ -28,11 +29,16 @@ const user = () => process.env.HOME || homedir()
 const restoreDir = (home: string) => join(home, 'restore')
 const STAGE = /^\d{1,16}$/ // a stage's dir: its stamp
 const DONE = '.done' // in a stage: archive.restore marked it
+const OK = '.ok' // in a stage: its state.db's sha256 matched the archive's (archive.restore takes no other)
+const OWN = new Set([DONE, OK])
+const STALE_MS = 3_600_000 // a stage not done this long: a restore cut short, dropped by the next one
+const BEFORE_MS = 7 * 86_400_000 // what a restore replaced, kept this long (before-<stamp>)
 // A staged file's path in its stage: the target's, under $HOME relative, else under _root.
 const staged = (abs: string) => (abs.startsWith(user() + '/') ? abs.slice(user().length + 1) : join('_root', abs))
 
 export function createRestore(o: { home: string; roots: () => { claude: string[]; codex: string[] } }) {
-  const dir = restoreDir(o.home)
+  const dir = restoreDir(o.home),
+    db = join(o.home, 'state.db')
   // The file a wire path names, if a restore may write it: under the set's roots (an archive's extra paths are not).
   // Its own roots, and the archive's transcript dirs (theirs: its host's CLAUDE_CONFIG_DIR or CODEX_HOME, which only
   // the archive's state.db names). Only an agent's projects or sessions dir: an archive names no other place to write.
@@ -51,24 +57,31 @@ export function createRestore(o: { home: string; roots: () => { claude: string[]
       if (!abs) return { skipped: true }
       const stage = join(dir, p.stamp)
       if (existsSync(join(stage, DONE))) throw new Error(`restore ${p.stamp} is done already`)
+      if (!existsSync(stage)) dropStale(dir, Number(p.stamp))
       const part = join(stage, staged(abs))
       if (p.offset === 0) {
         mkdirSync(dirname(part), { recursive: true })
         writeFileSync(part, '', { mode: 0o600 })
+        if (abs === db) rmSync(join(stage, OK), { force: true }) // written again: unchecked till its sha256 matches
       } else if (!existsSync(part) || statSync(part).size !== p.offset)
         throw new Error(`${p.path}: offset ${p.offset} is not its end`)
       appendFileSync(part, Buffer.from(p.data, 'base64'))
-      if (p.sha256 !== undefined && fileSha(part) !== p.sha256) {
-        rmSync(part, { force: true })
-        throw new Error(`${p.path}: sha256 differs from the archive's`)
+      if (p.sha256 !== undefined) {
+        if (fileSha(part) !== p.sha256) {
+          rmSync(part, { force: true })
+          throw new Error(`${p.path}: sha256 differs from the archive's`)
+        }
+        if (abs === db) writeFileSync(join(stage, OK), '')
       }
       return {}
     },
-    // Marks stamp's stage done, if it holds a state.db and no other stage is done: the next start takes it.
+    // Marks stamp's stage done, if its state.db came whole (its sha256 matched) and opens as a sound DB, and no other
+    // stage is done: the next start takes it.
     commit(stamp: string) {
       const stage = join(dir, stamp)
-      if (!existsSync(join(stage, staged(join(o.home, 'state.db')))))
-        throw new Error(`restore ${stamp}: its state.db is not written`)
+      if (!existsSync(join(stage, OK))) throw new Error(`restore ${stamp}: its state.db is not written whole`)
+      if (!soundDb(join(stage, staged(db))))
+        throw new Error(`restore ${stamp}: its state.db does not open as a sound DB`)
       const other = (existsSync(dir) ? readdirSync(dir) : []).find(
         (n) => n !== stamp && STAGE.test(n) && existsSync(join(dir, n, DONE)),
       )
@@ -83,6 +96,10 @@ export function createRestore(o: { home: string; roots: () => { claude: string[]
 export function takeRestore(home: string) {
   const dir = restoreDir(home)
   if (!existsSync(dir)) return undefined
+  // What an old restore replaced: gone once BEFORE_MS passed, the host's space back.
+  for (const n of readdirSync(dir))
+    if (/^before-\d+$/.test(n) && Date.now() - Number(n.slice(7)) > BEFORE_MS)
+      rmSync(join(dir, n), { recursive: true, force: true })
   let took: string | undefined
   for (const stamp of readdirSync(dir).filter((n) => STAGE.test(n))) {
     const stage = join(dir, stamp)
@@ -97,7 +114,7 @@ export function takeRestore(home: string) {
       renameSync(from, to)
     }
     for (const rel of files(stage)) {
-      if (rel === DONE) continue
+      if (OWN.has(rel)) continue
       const abs = rel.startsWith('_root/') ? rel.slice('_root'.length) : join(user(), rel)
       // A SQLite file goes with its -wal and -shm: a stale WAL left beside another DB would replay onto it.
       const db = rel.endsWith('.db')
@@ -108,6 +125,31 @@ export function takeRestore(home: string) {
     took = stamp
   }
   return took
+}
+
+// The stages not done whose stamp is over STALE_MS before now's: a restore cut short.
+function dropStale(dir: string, now: number) {
+  if (!existsSync(dir)) return
+  for (const n of readdirSync(dir))
+    if (STAGE.test(n) && now - Number(n) > STALE_MS && !existsSync(join(dir, n, DONE)))
+      rmSync(join(dir, n), { recursive: true, force: true })
+}
+
+// A SQLite file that opens read only and passes its quick check.
+function soundDb(f: string) {
+  try {
+    const d = new Database(f, { readonly: true })
+    try {
+      return (
+        d.query<{ quick_check: string }, []>('PRAGMA quick_check').get()?.quick_check === 'ok'
+        && !!d.query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'projects'").get()
+      )
+    } finally {
+      d.close()
+    }
+  } catch {
+    return false
+  }
 }
 
 function files(dir: string, root = dir): string[] {

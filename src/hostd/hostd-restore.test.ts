@@ -1,5 +1,6 @@
 // A host's archive restored onto another (client/archive-restore.ts, hostd/restore.ts): A pulled, A gone, B takes it.
 import { afterEach, expect, test } from 'bun:test'
+import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -71,6 +72,14 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         writeFileSync(join(dest, 'archive.json'), JSON.stringify({ ...JSON.parse(meta), home: '/home/else' }))
         await expect(archiveRestore(dest, asCall(b))).rejects.toThrow("the archive's home is /home/else")
         writeFileSync(join(dest, 'archive.json'), meta)
+        // A state.db not written whole (no sha256 checked) is refused: the next start would take it in place of B's.
+        // Checked, then written again without its sha256: the check no longer holds.
+        const sha = createHash('sha256').update('!').digest('hex')
+        await b.call('archive.write', { stamp: '2', path: '.duckdock/state.db', offset: 0, data: 'IQ==', sha256: sha })
+        await b.call('archive.write', { stamp: '2', path: '.duckdock/state.db', offset: 0, data: 'IQ==' })
+        await expect(b.call('archive.restore', { stamp: '2' })).rejects.toThrow('its state.db is not written whole')
+        // What an old restore replaced goes after a week; a newer one stays.
+        mkdirSync(join(home, 'restore/before-1'), { recursive: true })
         // A stage cut before its archive.restore: dropped at the next start, nothing of it in place.
         await b.call('archive.write', { stamp: '1', path: '.claude/projects/-x/cut.jsonl', offset: 0, data: 'eA==' })
         mkdirSync(join(dest, 'notes'), { recursive: true })
@@ -92,6 +101,7 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         expect((await b2.call<{ restored?: string }>('host.info', {})).restored).toMatch(/^\d+$/)
         const chats = await b2.call<Session[]>('session.list', {})
         expect(chats.map((s) => [s.id, s.status])).toEqual([[chat.id, 'idle']])
+        expect(existsSync(join(home, 'restore/before-1'))).toBe(false)
         const before = readdirSync(join(home, 'restore')).find((n) => n.startsWith('before-'))!
         expect(existsSync(join(home, 'restore', before, '.duckdock/state.db'))).toBe(true)
         expect(await Bun.file(join(user, '.claude/projects/-x/t.jsonl')).text()).toBe('{"a":1}\n')

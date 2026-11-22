@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { type HostCall, pullHost } from '../archive.ts'
@@ -74,6 +74,15 @@ test('archive.list names the set with a state.db that opens; archive.read serves
         db.close()
         expect(await Bun.file(join(dest, 'notes/n.md')).text()).toBe('note')
         expect(await Bun.file(join(dest, '.claude/projects/-x/a.jsonl')).text()).toBe('{"a":1}\n')
+
+        // A dir the walk cannot read: the pull says the copy is not whole.
+        mkdirSync(join(user, 'notes/locked'))
+        chmodSync(join(user, 'notes/locked'), 0)
+        try {
+          expect((await pullHost(call, dest, ['~/notes'])).error).toStartWith('not all taken: cannot read')
+        } finally {
+          chmodSync(join(user, 'notes/locked'), 0o755)
+        }
       }),
     )
   } finally {

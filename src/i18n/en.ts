@@ -3228,6 +3228,8 @@ export const en = {
   'archive.now': 'Now',
   'archive.restore': 'Restore to…',
   'archive.stale': 'no copy for over {n} min',
+  'archive.trees':
+    'at the last connect, some worktrees of the restore were not back; hostd tries again at its next start',
   'archive.paths': 'Extra paths',
   'archive.pathsHint': 'absolute, or ~/ for the host’s home; a .jsonl file is pulled by its tail, others whole',
   'archive.addPath': 'Add a path',
