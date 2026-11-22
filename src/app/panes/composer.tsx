@@ -8,13 +8,14 @@ import { installable } from '../../client/install.ts'
 import { installing, installKey } from '../../client/installs.ts'
 import { canInterrupt, wsLabel, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import { type AgentKind, type PermissionMode, type Project, type SessionEvent } from '../../protocol.ts'
+import { type AgentKind, type PermissionMode, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import { Installing } from '../agents.tsx'
 import type { useAttachments } from '../attach.tsx'
 import type { Ev } from '../chat-turns.ts'
 import { Composer } from '../composer.tsx'
+import { useRow, useTranscript } from '../hooks/use-slice.ts'
 import type { WsRow } from '../hooks/use-workspace.ts'
 import { kbd } from '../keys.ts'
 import type { OpenSettings } from '../main.tsx'
@@ -48,10 +49,6 @@ export type ComposerPaneModel = {
   composing: boolean
   text: string
   pending: Ev<'approval_request'> | undefined
-  events: SessionEvent[]
-  held: Ev<'message'> | undefined
-  cost: number | undefined
-  used: number | undefined // the chat's tokens, cache included
   att: ReturnType<typeof useAttachments>
   bang: boolean
   pickSel: Slot
@@ -114,52 +111,11 @@ export const agentMissing = (
   )
 
 // The composer: a new chat's or the chat's, under the chat or All changes.
-export const composerOf = (
-  {
-    client,
-    overlay,
-    phone,
-    perm,
-    noted,
-    handoffReq,
-    wsRow,
-    project,
-    cur,
-    composing,
-    text,
-    pending,
-    events,
-    held,
-    cost,
-    used,
-    att,
-    bang,
-    pickSel,
-    optsKey,
-    pickOpts,
-    agent,
-    defPerm,
-    newPlan,
-    composer,
-  }: ComposerPaneModel,
-  {
-    setOverlay,
-    setPerm,
-    setPlan,
-    setSel,
-    setNoted,
-    call,
-    setNewOpts,
-    chatPlan,
-    chatSel,
-    switchModel,
-    busy,
-    interrupt,
-    histKey,
-    settings,
-  }: ComposerPaneActions,
-) =>
-  composing ? (
+export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
+  const { client, overlay, phone, perm, wsRow, project, cur, composing } = m,
+    { pickSel, optsKey, pickOpts, agent, defPerm, newPlan, composer } = m
+  const { setOverlay, setPerm, setPlan, setSel, call, setNewOpts, settings } = a
+  return composing ? (
     <Composer
       {...composer}
       rows={phone ? 1 : 4}
@@ -220,6 +176,23 @@ export const composerOf = (
       }
     />
   ) : cur ? (
+    <ChatComposer
+      m={m}
+      a={a}
+      row={cur}
+    />
+  ) : null
+}
+
+// The chat's composer: it reads the chat's transcript (held, the cost, a running shell's Stop) and its row (the
+// suggestion, the context) itself, so a reply re-renders it, not App.
+function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActions; row: Row }) {
+  const { client, overlay, phone, noted, handoffReq, project, text, pending, att, bang, composer } = m
+  const { setOverlay, setNoted, call, chatPlan, chatSel, switchModel, busy, interrupt, histKey, settings } = a
+  const { events, lastHeld, cost, used } = useTranscript(row.key)
+  const cur = { ...row, session: useRow(row.key) ?? row.session }
+  const held = !pending ? lastHeld : undefined
+  return (
     <Composer
       {...composer}
       rows={phone ? 1 : 3}
@@ -322,4 +295,5 @@ export const composerOf = (
         )
       }
     />
-  ) : null
+  )
+}

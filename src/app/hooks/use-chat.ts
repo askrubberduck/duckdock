@@ -1,9 +1,8 @@
 import { useMemo, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
 
 import { pendingApproval, pendingQuestion, state } from '../../client/store.ts'
-import { spentOf } from '../../client/usage.ts'
 import { t } from '../../i18n/index.ts'
-import type { PermissionMode, Project, SessionEvent } from '../../protocol.ts'
+import type { PermissionMode, Project } from '../../protocol.ts'
 import { useAttachments } from '../attach.tsx'
 import { retryOf, retrySend } from '../chat-turns.ts'
 import type { TextBox } from '../chip-text.tsx'
@@ -22,8 +21,9 @@ import { loadout, peekStatus, type Slot, useAvailability } from '../models.tsx'
 import { useQuotes } from '../quote.tsx'
 import { useSlash } from '../slash.tsx'
 import { isRemote } from '../tauri.ts'
+import { heldOf } from './use-slice.ts'
 // The open chat as App shows it: the composer's draft, model, plan and permission, what waits for an answer (an
-// approval, a question, a held message), the turn's cost and retry, and whether Send can go.
+// approval, a question, a held message), the turn's retry, and whether Send can go.
 import type { WsRow } from './use-workspace.ts'
 
 export function useChat({
@@ -75,17 +75,11 @@ export function useChat({
   const pending = cur && pendingApproval(cur.key)
   const quest = cur && !pending ? pendingQuestion(cur.key) : undefined
   const events = cur ? (state.events.get(cur.key) ?? []) : []
-  // With no approval pending, the latest message from another chat still held: y delivers it, n discards it.
+  // With no approval pending, the latest message from another chat still held (the keys' y and n). App's own reads
+  // of the transcript (held, the last turn's end, retry): its views read theirs (use-slice.ts useTranscript).
   // length: the store may append in place.
-  const lastHeld = useMemo(() => {
-    const resolved = new Set(events.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
-    return events.findLast(
-      (e): e is Extract<SessionEvent, { type: 'message' }> => e.type === 'message' && !resolved.has(e.id),
-    )
-  }, [events, events.length])
+  const lastHeld = useMemo(() => heldOf(events), [events, events.length])
   const held = cur && !pending ? lastHeld : undefined
-  // Per new event, not per render (length: the store may append in place).
-  const { cost, used } = useMemo(() => spentOf(events), [events, events.length])
   const lastEnd = events.findLast((e) => e.type === 'turn_end') // the palette's Fork forks here
   // The last turn failed: Retry (y) sends its message again (retrySend).
   const failedMsg = cur?.session.status === 'error' ? retryOf(events) : undefined
@@ -155,10 +149,7 @@ export function useChat({
     setText,
     pending,
     quest,
-    events,
     held,
-    cost,
-    used,
     lastEnd,
     retry,
     att,
