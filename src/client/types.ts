@@ -4,9 +4,11 @@ import type {
   Notifications,
   Params,
   Project,
+  ProjectId,
   Result,
   Session,
   SessionEvent,
+  SessionId,
   Workspace,
   WorkspaceId,
 } from '../protocol.ts'
@@ -33,8 +35,19 @@ export interface HostState {
   sessions: Session[] // last known rows; kept (read-only) while disconnected
 }
 
+// One row of a host, as hostd's notification of that name carries it (applyRow, host-rows.ts).
+export type RowChange =
+  | { session: Session }
+  | { removed: SessionId }
+  | { project: Project }
+  | { projectRemoved: ProjectId }
+  | { workspace: Workspace }
+  | { workspaceRemoved: WorkspaceId }
+
 export type ClientUpdate =
-  | { type: 'hosts' } // connection state or a project/workspace/session row changed; re-read hosts()
+  // Re-read hosts(). Neither field: the host list changed; host alone: that host changed whole (its connection, its
+  // hub); host and change: that one row of it.
+  | { type: 'hosts'; host?: string; change?: RowChange }
   | { type: 'event'; host: string; event: SessionEvent }
   | ({ type: 'script'; host: string } & Notifications['script']) // script output chunk
   | ({ type: 'scriptExit'; host: string } & Notifications['scriptExit'])

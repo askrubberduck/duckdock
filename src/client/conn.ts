@@ -29,11 +29,12 @@ import {
 } from '../protocol.ts'
 import { createTickets, runOp, trackerSecrets, type Trackers } from '../tickets.ts'
 import { deploy, ssh } from './deploy.ts'
+import { applyRow } from './host-rows.ts'
 import { interactiveLogin, loginLog } from './hostlogin.ts'
 import { blocks, remoteBin } from './hosts.ts'
 import { readLabs, readOff } from './prefs.ts'
 import { DEFAULT_BIN, extra } from './sshconfig.ts'
-import type { Client, ClientUpdate, HostState } from './types.ts'
+import type { Client, ClientUpdate, HostState, RowChange } from './types.ts'
 
 // A hostd notification, typed by its method.
 type Note = { [K in keyof Notifications]: { method: K; params: Notifications[K] } }[keyof Notifications]
@@ -249,6 +250,10 @@ export function createClient(
     let silence: Timer | undefined // ALIVE: no line from hostd for deadMs (it pings), a hung hostd: closed, reconnected
     const undeadline = () => (clearTimeout(deadline), (deadline = undefined))
     let buf = ''
+    const row = (change: RowChange) => (
+      Object.assign(state, applyRow(state, change)),
+      emit({ type: 'hosts', host: name, change })
+    )
     const onData = (chunk: string) => {
       deadline?.refresh()
       silence?.refresh()
@@ -277,38 +282,19 @@ export function createClient(
           else p?.res('result' in m ? m.result : undefined)
         } else if (m.method === 'event') emit({ type: 'event', host: name, event: m.params })
         else if (m.method === 'session') {
-          const s = m.params
           const was = quiet()
-          const i = state.sessions.findIndex((x) => x.id === s.id)
-          if (i < 0) state.sessions.push(s)
-          else state.sessions[i] = s
-          emit({ type: 'hosts' })
+          row({ session: m.params })
           if (!was && quiet()) tryReplace(false)
         } else if (m.method === 'removed') {
           const { session } = m.params
           log?.(`${name}: removed ${session}`)
           const was = quiet()
-          state.sessions = state.sessions.filter((x) => x.id !== session)
-          emit({ type: 'hosts' })
+          row({ removed: session })
           if (!was && quiet()) tryReplace(false)
-        } else if (m.method === 'project') {
-          const p = m.params
-          const i = state.projects.findIndex((x) => x.id === p.id)
-          if (i < 0) state.projects.push(p)
-          else state.projects[i] = p
-          emit({ type: 'hosts' })
-        } else if (m.method === 'projectRemoved') {
-          const { project } = m.params
-          state.projects = state.projects.filter((x) => x.id !== project)
-          emit({ type: 'hosts' })
-        } else if (m.method === 'workspace') {
-          const w = m.params
-          // in its place: the list's order is creation order (the sidebar's)
-          state.workspaces = state.workspaces.some((x) => x.id === w.id)
-            ? state.workspaces.map((x) => (x.id === w.id ? w : x))
-            : [...state.workspaces, w]
-          emit({ type: 'hosts' })
-        } else if (
+        } else if (m.method === 'project') row({ project: m.params })
+        else if (m.method === 'projectRemoved') row({ projectRemoved: m.params.project })
+        else if (m.method === 'workspace') row({ workspace: m.params })
+        else if (
           m.method === 'script'
           || m.method === 'scriptExit'
           || m.method === 'output'
@@ -344,13 +330,9 @@ export function createClient(
           if (via?.ask) void rpc('hub.answer', via.ask(name, m.params)).catch(() => {})
         } else if (m.method === 'hub') {
           state.hub = m.params.members.length ? m.params.members : undefined
-          emit({ type: 'hosts' })
+          emit({ type: 'hosts', host: name })
           if (trackers) void syncTrackers()
-        } else if (m.method === 'workspaceRemoved') {
-          const { workspace } = m.params
-          state.workspaces = state.workspaces.filter((x) => x.id !== workspace)
-          emit({ type: 'hosts' })
-        }
+        } else if (m.method === 'workspaceRemoved') row({ workspaceRemoved: m.params.workspace })
       }
     }
 
@@ -453,7 +435,7 @@ export function createClient(
       pending.clear()
       if (state.connected) {
         state.connected = false
-        emit({ type: 'hosts' })
+        emit({ type: 'hosts', host: name })
       }
       retry()
     }
@@ -512,7 +494,7 @@ export function createClient(
     const failed = async (why: string) => {
       if (removed) return
       state.error = why
-      emit({ type: 'hosts' })
+      emit({ type: 'hosts', host: name })
       if (why === said) return
       said = why
       let hint = ''
@@ -591,7 +573,7 @@ export function createClient(
         upAt = Date.now()
         log?.(`${name}: connected to hostd ${info!.version}, ${state.sessions.length} chats`)
         if (dock) void syncDock() // sent first: a settings.get after the emit finds the app layer
-        emit({ type: 'hosts' })
+        emit({ type: 'hosts', host: name })
         ups.forEach((f) => f())
         if (trackers) void syncTrackers()
         // After connecting: the host stays usable while a remote upload runs. A failed replace (busy meanwhile,
