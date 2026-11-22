@@ -482,6 +482,7 @@ export function KitsPage({
         <KitNew
           client={client}
           src={src}
+          taken={lib?.kits.map((k) => k.name) ?? []}
           close={() => setMaking(false)}
           done={opened}
         />

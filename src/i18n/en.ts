@@ -3154,6 +3154,7 @@ export const en = {
     "Secrets are not taken. On that host the files are the same: duckdock takes them as the kit's, with no conflicts. Tools and install.sh are added by editing the kit: duckdock kit open.",
   'kits.newGo': 'Make the kit',
   'kits.export': 'Export',
+  'kits.newTaken': 'A kit {name} is there already: pick another name.',
   'kits.state.none': 'not here',
   'kits.state.off': 'off line',
   'kits.state.hub': 'via its hub',

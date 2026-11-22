@@ -274,6 +274,10 @@ export function createKitLibrary(o: {
       let bytes: Uint8Array = p.dry ? readFileSync(o.path(p.token)) : o.take(p.token)
       let kit = readKit(bytes)
       if (p.as && p.as !== kit.manifest.name) kit = kitOf(renamed(kit.files, p.as))
+      if (p.as && kit.manifest.name !== p.as) throw new Error(`kit.toml's name could not be changed to ${p.as}`)
+      // as: beside the kit of the same name, never over another
+      if (p.as && (kitAt(p.as) || readAssign().hosts[p.as] !== undefined))
+        throw new Error(`a kit ${p.as} is there already`)
       if (p.as) bytes = encodeKit(kit.files)
       const name = kit.manifest.name
       const found = scanKit(kit.files, o.secrets())

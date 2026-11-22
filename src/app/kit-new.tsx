@@ -116,6 +116,7 @@ export function KitImport({
           <button
             type="button"
             className="ghost"
+            disabled={as !== null && !as.trim()}
             onClick={() => (as === null ? setAs(`${k.name}-2`) : void go(as.trim()))}
           >
             {as === null ? t('kits.importAs') : t('kits.importAsGo', { name: as.trim() || '…' })}
@@ -138,11 +139,13 @@ export function KitImport({
 export function KitNew({
   client,
   src,
+  taken,
   close,
   done,
 }: {
   client: Call
   src: string
+  taken: string[] // the library's names: a new kit takes none of them
   close: () => void
   done: (name: string) => void
 }) {
@@ -160,6 +163,7 @@ export function KitNew({
   )
   const go = () =>
     s.go(async () => {
+      if (taken.includes(name.trim())) throw new Error(t('kits.newTaken', { name: name.trim() }))
       const b = await client.call(host, 'kit.capture', {
         agent,
         name: name.trim(),

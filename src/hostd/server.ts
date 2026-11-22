@@ -563,7 +563,7 @@ export async function startServer(
     hasSecret: (n) => settings.secretValue(n) !== undefined,
     take: takeBlob,
     hold: (b) => blobs.info(blobs.hold(b)),
-    secrets: () => [...Object.values(settings.secretValues()), ...Object.values(vault.values())],
+    secrets: () => [...Object.values(settings.secretValues()), ...Object.values(vault.values()), ...vault.fileLines()],
     run: createKitRun({
       home,
       raw: db.raw,
@@ -593,7 +593,7 @@ export async function startServer(
     vault: vault.dir,
     vaultFiles: () => vault.snapshot(),
     path: (t) => blobs.path(t),
-    secrets: () => [...Object.values(settings.secretValues()), ...Object.values(vault.values())],
+    secrets: () => [...Object.values(settings.secretValues()), ...Object.values(vault.values()), ...vault.fileLines()],
     dir: () => db.settings('host').kits?.dir ?? join(home, 'kits'),
     take: takeBlob,
     hold: blobs.hold,

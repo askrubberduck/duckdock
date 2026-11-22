@@ -171,6 +171,16 @@ export function createVault(o: {
     },
     // The vault's values, for redaction on its own host.
     values: () => values.values(),
+    // Its files' lines too (a token in a .netrc), for a kit's key scan: each line of 8 characters or more.
+    fileLines: () =>
+      read().flatMap((e) =>
+        e.kind === 'file'
+          ? readFileSync(fileOf(e.id), 'utf8')
+              .split('\n')
+              .map((l) => l.trim())
+              .filter((l) => l.length >= 8)
+          : [],
+      ),
 
     list: (): Result<'vault.list'> => ({ entries: read().map(view) }),
     set(p: Params<'vault.set'>): VaultEntry {

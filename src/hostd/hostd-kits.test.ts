@@ -429,4 +429,8 @@ test("a capture takes a host's agent's files as a kit; placed back there it has 
   const v = await send(readKit(Buffer.from(r.data, 'base64')).files)
   expect(v.conflicts).toEqual([])
   expect(v.files).toBe(2)
+  // nothing outside the agent's dirs
+  await expect(
+    c.call('kit.capture', { agent: 'claude', name: 'x', skills: ['s/../../..'], subagents: [], commands: [] }),
+  ).rejects.toThrow('no skill, agent or command name')
 })

@@ -3167,6 +3167,7 @@ export const ru: Record<keyof typeof en, string> = {
     'Секреты не берутся. На том хосте файлы те же — duckdock примет их своими, конфликтов не будет. Утилиты и install.sh добавляются правкой кита: duckdock kit open.',
   'kits.newGo': 'Собрать кит',
   'kits.export': 'Экспорт',
+  'kits.newTaken': 'Кит {name} уже есть: выберите другое имя.',
   'kits.state.none': 'не здесь',
   'kits.state.off': 'не в сети',
   'kits.state.hub': 'через hub',

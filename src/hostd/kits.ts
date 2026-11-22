@@ -22,7 +22,7 @@ import { dirname, join, relative, sep } from 'node:path'
 
 import { AGENT_TRAITS, type AgentTraits, KIT_AGENTS } from '../agents.ts'
 import type { KitManifest } from '../kit-schema.ts'
-import { encodeKit, type Kit, type KitFiles, kitOf, readKit, scanKit, sha256 } from '../kit.ts'
+import { encodeKit, type Kit, KIT_LIMITS, type KitFiles, kitOf, partName, readKit, scanKit, sha256 } from '../kit.ts'
 import {
   agentOn,
   type AgentKind,
@@ -467,13 +467,18 @@ export function createKits(o: {
         k: NonNullable<AgentTraits['kit']> = AGENT_TRAITS[p.agent].kit!,
         root = rootOf(p.agent, h)
       const files: KitFiles = new Map()
+      let bytes = 0
       const add = (rel: string, abs: string) => {
         const st = lstatSync(abs)
+        if ((bytes += st.size) > KIT_LIMITS.bytes || files.size > KIT_LIMITS.entries)
+          throw new Error(`a kit holds at most ${KIT_LIMITS.bytes >> 20} MB in ${KIT_LIMITS.entries} files`)
         if (st.isSymbolicLink()) throw new Error(`${abs} is a link: a kit holds regular files only`)
         if (st.isFile()) files.set(rel, { data: readFileSync(abs), x: (st.mode & 0o111) !== 0 })
         else if (st.isDirectory())
           for (const n of readdirSync(abs)) if (!n.startsWith('.')) add(`${rel}/${n}`, join(abs, n))
       }
+      for (const n of [...p.skills, ...p.subagents, ...p.commands])
+        if (!partName(n)) throw new Error(`${JSON.stringify(n)} is no skill, agent or command name`)
       for (const s of p.skills) add(`skills/${s}`, join(root, k.skills, s))
       for (const a of p.subagents) if (k.agents) add(`agents/${a}.md`, join(root, k.agents, `${a}.md`))
       for (const c of p.commands) if (k.commands) add(`commands/${c}.md`, join(root, k.commands, `${c}.md`))

@@ -149,6 +149,10 @@ const canonical = (v: unknown): string =>
 
 // files as a kit: kit.toml parsed, each skill with its SKILL.md.
 export function kitOf(files: KitFiles): Kit {
+  for (const p of files.keys()) {
+    const err = kitPathError(p) // every builder of a kit, not only a tar's reader
+    if (err) throw new Error(err)
+  }
   const toml = files.get('kit.toml')
   if (!toml) throw new Error('a kit needs kit.toml')
   let raw: unknown
@@ -202,6 +206,8 @@ export function filesOf(dir: string): KitFiles {
   return files
 }
 
+// A skill's, agent's or command's name as a kit holds it (no / and no ..): what a capture may take.
+export const partName = (n: string) => PART.test(n)
 export const shortVersion = (v: string) => v.slice(0, 4)
 export const sha256 = sha
 
@@ -220,6 +226,10 @@ export const execView = (k: Kit): KitExec => ({
 // shapes. A heuristic: it finds what it knows, and a clean scan proves nothing.
 const KEY_SHAPES: [string, RegExp][] = [
   ['sk-…', /\bsk-[A-Za-z0-9_-]{20,}/],
+  ['sk_live_…', /\b[sr]k_(live|test)_[A-Za-z0-9]{16,}/],
+  ['AIza…', /\bAIza[0-9A-Za-z_-]{35}/],
+  ['npm_…', /\bnpm_[A-Za-z0-9]{36}/],
+  ['glpat-…', /\bglpat-[A-Za-z0-9_-]{20,}/],
   ['ghp_…', /\bgh[pousr]_[A-Za-z0-9]{30,}/],
   ['github_pat_…', /\bgithub_pat_[A-Za-z0-9_]{30,}/],
   ['xox…', /\bxox[abposr]-[A-Za-z0-9-]{10,}/],
