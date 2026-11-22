@@ -161,7 +161,17 @@ function inline(ts: Token[] | undefined, d = 0, refs = true): ReactNode {
       case 'del':
         return <del key={i}>{inline(x.tokens, d + 1, refs)}</del>
       case 'codespan':
-        return <code key={i}>{x.text}</code>
+        // A URL written as code (agents quote them so) still opens; not inside a link (refs false).
+        return refs && WEB.test(x.text) && !/\s/.test(x.text) ? (
+          <Link
+            key={i}
+            href={x.text}
+          >
+            <code>{x.text}</code>
+          </Link>
+        ) : (
+          <code key={i}>{x.text}</code>
+        )
       case 'br':
         return <br key={i} />
       case 'link':

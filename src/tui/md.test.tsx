@@ -152,3 +152,9 @@ test('a known ticket key becomes a link shown as the key alone; SHA-256 and a ke
     state.tickets.clear()
   }
 })
+
+test('a URL alone in inline code becomes a link; other code and a fenced block stay as written', () => {
+  expect(ticketMd('see `https://e.com/x`, `npm i`\n\n```\n`https://e.com/y`\n```')).toBe(
+    'see [https://e.com/x](https://e.com/x), `npm i`\n\n```\n`https://e.com/y`\n```',
+  )
+})

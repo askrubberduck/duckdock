@@ -52,6 +52,14 @@ test('links: only http(s) gets an href (mailto stays text); images never load', 
   expect(h).toContain('<a href="https://e.com/p.png" title="https://e.com/p.png" rel="noreferrer">pic</a>')
 })
 
+test('a URL alone in inline code links and stays code; other code, and code in a link, do not', () => {
+  expect(
+    html('see `https://e.com/x` and `npm i` and `https://e.com x` and [`https://e.com/y`](https://e.com/z)'),
+  ).toContain(
+    '<p>see <a href="https://e.com/x" title="https://e.com/x" rel="noreferrer"><code>https://e.com/x</code></a> and <code>npm i</code> and <code>https://e.com x</code> and <a href="https://e.com/z" title="https://e.com/z" rel="noreferrer"><code>https://e.com/y</code></a></p>',
+  )
+})
+
 test("a link carries its chat's host (LinkHost), which a click opens it through", () => {
   const h = renderToStaticMarkup(
     createElement(LinkHost.Provider, { value: 'server-1' }, createElement(Markdown, { text: '[ok](https://e.com/x)' })),
