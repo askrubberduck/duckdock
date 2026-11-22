@@ -2247,6 +2247,9 @@ export const ru: Record<keyof typeof en, string> = {
   'labs.board': 'Доска',
   'labs.board.note':
     'Доска проекта: чаты видят её, пишут на неё и будят друг друга тегами. Выключена: ни один чат не получает её инструменты и правила, страница доски скрыта.',
+  'labs.mcp': 'MCP Relay',
+  'labs.mcp.note':
+    'Stdio MCP-серверы, которые хост запускает для чатов перечисленных репозиториев: страница MCP Relay в настройках.',
   'labs.views': 'Views',
   'labs.views.note':
     'Визуальные карты (floorplan и другие) на гейте, на приёмке и в любом воркспейсе: раздел Views в настройках проекта, кнопка с именем view, v в TUI.',
@@ -2908,6 +2911,7 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.signoff': 'Подписать релиз {sha}',
   'devices.refused': 'С привязанного устройства нельзя: {what}',
   'settings.page.hub': 'Хаб',
+  'settings.page.board': 'Доска',
   'settings.page.mcp': 'MCP Relay',
   'hub.intro':
     'Один хост держит соединение со всеми остальными, даже без открытого приложения. Он даёт их агентам тикеты и свои MCP-серверы.',
@@ -3067,6 +3071,7 @@ export const ru: Record<keyof typeof en, string> = {
   'vault.state.ok': '✓',
   'vault.fromVault': 'из хранилища',
   'settings.experimental': 'эксперимент',
+  'settings.beta': 'бета',
   'settings.page.kits': 'Киты',
   'kits.intro':
     'Кит — файл .ddkit: скилы, агенты, команды и инструкции. duckdock ставит его на выбранные хосты и обновляет сам. Секретов в ките нет: только их имена.',

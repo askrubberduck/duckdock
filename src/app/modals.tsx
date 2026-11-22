@@ -1401,13 +1401,13 @@ export function Labs({ close }: { close: () => void }) {
       <h3>{t('labs.title')}</h3>
       <p className="dim">{t('labs.note')}</p>
       <div className="labs-list">
-        {LABS.map((id) => (
+        {LABS.filter((id) => id !== 'board').map((id) => (
           <div
             key={id}
             className="lab-row"
           >
             <div className="grow">
-              <b>{t(`labs.${id}`)}</b> <span className="lab-tag">beta</span>
+              <b>{t(`labs.${id}`)}</b> <span className="lab-tag">{t('settings.experimental')}</span>
               <small className="dim">{t(`labs.${id}.note`)}</small>
             </div>
             <Switch
