@@ -1,0 +1,359 @@
+// The kits on this host (protocol.ts kit.apply): each one's files in its agents' dirs (AGENT_TRAITS kit), what each
+// path is (kit_files), the version placed (kit_installs) and its .ddkit (<home>/kits-applied, for a conflict's take).
+// A path has one owner. A file is the kit's once written by it, or found with the kit's sha256 (the host a kit was
+// packed on owns its files at once); anything else on the way is a conflict the human resolves.
+import type { Database } from 'bun:sqlite'
+import { randomBytes } from 'node:crypto'
+import {
+  closeSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeSync,
+} from 'node:fs'
+import { homedir } from 'node:os'
+import { dirname, join, relative, sep } from 'node:path'
+
+import { AGENT_TRAITS, type AgentTraits, KIT_AGENTS } from '../agents.ts'
+import type { KitManifest } from '../kit-schema.ts'
+import { type Kit, readKit, sha256 } from '../kit.ts'
+import {
+  agentOn,
+  type AgentKind,
+  HostError,
+  type HostKit,
+  type HostSettings,
+  type KitConflict,
+  type Params,
+} from '../protocol.ts'
+import { table } from './schema.ts'
+import { usesSecret } from './settings.ts'
+
+type Row = {
+  kit: string
+  path: string
+  base: string // the part's dir it sits in: no link is followed below it, and emptied dirs go up to it
+  want: string // the kit's sha256 for it; '' the kit drops it
+  state: 'own' | 'conflict' | 'keep' | 'suppressed'
+  other: string // conflict kit, suppressed: the kit that has it
+  mark: string // conflict: its reason; keep: the disk's sha256 kept; suppressed: the winner's sha256 then
+}
+type Install = {
+  name: string
+  version: string
+  exec: string
+  manifest: string
+  agents: string
+  text: string
+  at: number
+}
+type Target = { data: Uint8Array; x: boolean; sha: string; base: string }
+
+export function createKits(o: {
+  home: string
+  raw: Database
+  host: () => HostSettings
+  hasSecret: (name: string) => boolean
+  take: (token: string) => Buffer // a blob's bytes, the blob removed
+  changed: () => void // a kit placed or dropped: the slash menus and the clients follow
+}) {
+  table(
+    o.raw,
+    `
+    CREATE TABLE IF NOT EXISTS kit_installs (
+      name TEXT PRIMARY KEY,
+      version TEXT NOT NULL,
+      exec TEXT NOT NULL,
+      manifest TEXT NOT NULL,
+      agents TEXT NOT NULL,
+      text TEXT NOT NULL DEFAULT '',
+      at INTEGER NOT NULL
+    )
+  `,
+  )
+  table(
+    o.raw,
+    `
+    CREATE TABLE IF NOT EXISTS kit_files (
+      kit TEXT NOT NULL,
+      path TEXT NOT NULL,
+      base TEXT NOT NULL,
+      want TEXT NOT NULL,
+      state TEXT NOT NULL,
+      other TEXT NOT NULL DEFAULT '',
+      mark TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (kit, path)
+    )
+  `,
+  )
+  const store = join(o.home, 'kits-applied')
+  mkdirSync(store, { recursive: true, mode: 0o700 })
+  const q = {
+    rows: o.raw.query<Row, [string]>('SELECT * FROM kit_files WHERE kit = ?'),
+    row: o.raw.query<Row, [string, string]>('SELECT * FROM kit_files WHERE kit = ? AND path = ?'),
+    owner: o.raw.query<Row, [string, string]>("SELECT * FROM kit_files WHERE path = ? AND kit != ? AND state = 'own'"),
+    put: o.raw.query(
+      'INSERT OR REPLACE INTO kit_files (kit, path, base, want, state, other, mark) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ),
+    del: o.raw.query('DELETE FROM kit_files WHERE kit = ? AND path = ?'),
+    install: o.raw.query<Install, [string]>('SELECT * FROM kit_installs WHERE name = ?'),
+    installs: o.raw.query<Install, []>('SELECT * FROM kit_installs ORDER BY name'),
+    setInstall: o.raw.query(
+      'INSERT OR REPLACE INTO kit_installs (name, version, exec, manifest, agents, text, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ),
+    unInstall: o.raw.query('DELETE FROM kit_installs WHERE name = ?'),
+  }
+  const put = (r: Row) => q.put.run(r.kit, r.path, r.base, r.want, r.state, r.other, r.mark)
+
+  // One call at a time: two applies never write the same dirs at once.
+  let queue: Promise<unknown> = Promise.resolve()
+  const serial = <T>(f: () => T): Promise<T> => {
+    const r = queue.then(f)
+    queue = r.catch(() => {})
+    return r
+  }
+
+  const user = () => process.env.HOME || homedir()
+  // An agent's dir as its chats get it: the host env's (a ${secret:…} one is no path), hostd's, else under $HOME.
+  // ponytail: opencode's default ignores XDG_CONFIG_HOME; read it if a host sets one.
+  const rootOf = (a: AgentKind, h: HostSettings) => {
+    const k: NonNullable<AgentTraits['kit']> = AGENT_TRAITS[a].kit!
+    const v = k.env ? { ...process.env, ...h.env, ...h.agents?.[a]?.env }[k.env] : undefined
+    return v && !usesSecret(v) ? v : join(user(), k.dir)
+  }
+  const agentsOf = (m: KitManifest, h: HostSettings) => {
+    const all = m.agents ?? KIT_AGENTS
+    return { placed: all.filter((a) => agentOn(h, a)), skipped: all.filter((a) => !agentOn(h, a)) }
+  }
+  // Each file of the kit at each of its agents' places.
+  function targets(kit: Kit, h: HostSettings) {
+    const out = new Map<string, Target>()
+    for (const a of agentsOf(kit.manifest, h).placed) {
+      const k: NonNullable<AgentTraits['kit']> = AGENT_TRAITS[a].kit!,
+        root = rootOf(a, h)
+      for (const [p, f] of kit.files) {
+        const [top, ...rest] = p.split('/')
+        const part = top === 'skills' ? k.skills : top === 'agents' ? k.agents : top === 'commands' ? k.commands : null
+        if (!part || !rest.length) continue
+        const base = join(root, part)
+        out.set(join(base, ...rest), { data: f.data, x: f.x, sha: sha256(f.data), base })
+      }
+    }
+    return out
+  }
+
+  // What is at path: its sha256, '' none, or link (a link, or something not a file, on the way below base).
+  function disk(path: string, base: string): string {
+    const parts = relative(base, path).split(sep)
+    let at = base
+    for (let i = 0; i < parts.length; i++) {
+      at = join(at, parts[i]!)
+      let st
+      try {
+        st = lstatSync(at)
+      } catch {
+        return ''
+      }
+      if (st.isSymbolicLink()) return 'link'
+      if (i < parts.length - 1 ? !st.isDirectory() : !st.isFile()) return 'link'
+    }
+    return sha256(readFileSync(path))
+  }
+  // Written beside it and renamed: a cut write leaves the old file or none, never half.
+  function write(path: string, t: Target) {
+    mkdirSync(t.base, { recursive: true })
+    for (let d = t.base, parts = relative(t.base, dirname(path)).split(sep).filter(Boolean); parts.length;) {
+      d = join(d, parts.shift()!)
+      try {
+        mkdirSync(d)
+      } catch {
+        if (!lstatSync(d).isDirectory()) throw new Error(`${d} is not a directory`)
+      }
+    }
+    const tmp = `${path}.ddkit-${randomBytes(4).toString('hex')}`
+    const fd = openSync(tmp, 'wx', t.x ? 0o755 : 0o644)
+    try {
+      writeSync(fd, t.data)
+      fsyncSync(fd)
+    } finally {
+      closeSync(fd)
+    }
+    try {
+      renameSync(tmp, path)
+    } catch (e) {
+      rmSync(tmp, { force: true })
+      throw e
+    }
+  }
+  // The file, then each dir it emptied up to base.
+  function remove(path: string, base: string) {
+    rmSync(path, { force: true })
+    for (let d = dirname(path); d.startsWith(base + sep); d = dirname(d)) {
+      try {
+        if (readdirSync(d).length) break
+        rmdirSync(d)
+      } catch {
+        break
+      }
+    }
+  }
+
+  // kit's files in place (null: none, a drop): what the module comment says.
+  function place(name: string, kit: Kit | null) {
+    const want = kit ? targets(kit, o.host()) : new Map<string, Target>()
+    const rows = new Map(q.rows.all(name).map((r) => [r.path, r]))
+    const conflict = (path: string, t: Target | null, base: string, mark: string, other = '') =>
+      put({ kit: name, path, base, want: t?.sha ?? '', state: 'conflict', other, mark })
+    for (const [path, t] of want) {
+      const r = rows.get(path),
+        d = disk(path, t.base)
+      const own = () => put({ kit: name, path, base: t.base, want: t.sha, state: 'own', other: '', mark: '' })
+      if (d === 'link') {
+        conflict(path, t, t.base, 'link')
+        continue
+      }
+      if (r?.state === 'own') {
+        if (d === t.sha) own()
+        else if (d === r.want || d === '') (write(path, t), own())
+        else conflict(path, t, t.base, 'edited')
+        continue
+      }
+      if (r?.state === 'keep' && d === r.mark) {
+        put({ ...r, want: t.sha })
+        continue
+      }
+      const w = q.owner.get(path, name)
+      if (r?.state === 'suppressed' && w && w.kit === r.other && w.want === r.mark) {
+        put({ ...r, want: t.sha })
+        continue
+      }
+      if (w) conflict(path, t, t.base, 'kit', w.kit)
+      else if (d === '') (write(path, t), own())
+      else if (d === t.sha) own()
+      else conflict(path, t, t.base, r?.state === 'conflict' && r.mark === 'edited' ? 'edited' : 'foreign')
+    }
+    for (const r of rows.values()) {
+      if (want.has(r.path)) continue
+      const d = disk(r.path, r.base)
+      if (r.state === 'own' && (d === r.want || d === '')) (remove(r.path, r.base), q.del.run(name, r.path))
+      else if (r.state === 'own' || (r.state === 'conflict' && r.want === '' && d !== ''))
+        conflict(r.path, null, r.base, 'edited')
+      else q.del.run(name, r.path)
+    }
+  }
+
+  function statusOf(i: Install): HostKit {
+    const h = o.host()
+    const m = JSON.parse(i.manifest) as KitManifest
+    const { placed, skipped } = agentsOf(m, h)
+    const rows = q.rows.all(i.name)
+    const conflicts: KitConflict[] = rows
+      .filter((r) => r.state === 'conflict')
+      .map((r) => {
+        const d = disk(r.path, r.base)
+        return {
+          path: r.path,
+          reason: r.mark as KitConflict['reason'],
+          ...(r.other && { other: r.other }),
+          disk: d === 'link' ? '' : d,
+          kit: r.want,
+        }
+      })
+    return {
+      name: i.name,
+      version: i.version,
+      exec: i.exec,
+      files: rows.filter((r) => r.state === 'own').length,
+      conflicts,
+      skipped,
+      missingSecrets: (m.secrets ?? []).filter((n) => !o.hasSecret(n)),
+      instructions: !!i.text,
+      at: i.at,
+      ...(JSON.stringify(placed) !== i.agents && { redo: true as const }),
+    }
+  }
+  const status = (name: string) => {
+    const i = q.install.get(name)
+    if (!i) throw new Error(`no kit ${name} on this host`)
+    return statusOf(i)
+  }
+  const copy = (name: string) => join(store, `${name}.ddkit`)
+
+  return {
+    apply: (p: Params<'kit.apply'>) =>
+      serial(() => {
+        const bytes = o.take(p.token)
+        const kit = readKit(bytes)
+        if (kit.manifest.name !== p.name) throw new Error(`the kit is ${kit.manifest.name}, not ${p.name}`)
+        if (kit.version !== p.version || kit.exec !== p.exec)
+          throw new Error(`${p.name}: its version or what it may run is not the one sent; nothing placed`)
+        const tmp = `${copy(p.name)}.tmp`
+        const fd = openSync(tmp, 'w', 0o600)
+        try {
+          writeSync(fd, bytes)
+          fsyncSync(fd)
+        } finally {
+          closeSync(fd)
+        }
+        renameSync(tmp, copy(p.name))
+        o.raw.transaction(() => place(p.name, kit))()
+        const h = o.host()
+        const text = kit.files.get('instructions.md')
+        q.setInstall.run(
+          p.name,
+          kit.version,
+          kit.exec,
+          JSON.stringify(kit.manifest),
+          JSON.stringify(agentsOf(kit.manifest, h).placed),
+          text ? new TextDecoder().decode(text.data).trim() : '',
+          Date.now(),
+        )
+        o.changed()
+        return status(p.name)
+      }),
+    drop: (p: Params<'kit.drop'>) =>
+      serial(() => {
+        o.raw.transaction(() => place(p.name, null))()
+        // A file it could not remove (edited) stays the human's.
+        o.raw.query("DELETE FROM kit_files WHERE kit = ? AND state != 'own'").run(p.name)
+        q.unInstall.run(p.name)
+        rmSync(copy(p.name), { force: true })
+        o.changed()
+        return {}
+      }),
+    status: (): { kits: HostKit[] } => ({ kits: q.installs.all().map(statusOf) }),
+    resolve: (p: Params<'kit.resolve'>) =>
+      serial(() => {
+        const r = q.row.get(p.name, p.path)
+        if (!r || r.state !== 'conflict') throw new Error(`${p.path} is no conflict of ${p.name}`)
+        const d = disk(r.path, r.base)
+        if (d === 'link' && p.take === 'take') throw new Error(`${p.path}: a link on its way; remove it by hand first`)
+        if ((d === 'link' ? '' : d) !== p.disk || r.want !== p.kit)
+          throw new HostError('stale', `${p.path} changed since it was shown; look again`)
+        const w = q.owner.get(r.path, p.name)
+        if (p.take === 'keep') {
+          if (!r.want) q.del.run(p.name, r.path)
+          else if (w) put({ ...r, state: 'suppressed', other: w.kit, mark: w.want })
+          else put({ ...r, state: 'keep', other: '', mark: d })
+        } else if (!r.want) (remove(r.path, r.base), q.del.run(p.name, r.path))
+        else {
+          const t = targets(readKit(readFileSync(copy(p.name))), o.host()).get(r.path)
+          if (!t || t.sha !== r.want) throw new HostError('stale', `${p.path} is not the kit's now; look again`)
+          write(r.path, t)
+          if (w) put({ ...w, state: 'suppressed', other: p.name, mark: r.want })
+          put({ ...r, state: 'own', other: '', mark: '' })
+        }
+        o.changed()
+        return status(p.name)
+      }),
+    // Every kit's instructions.md here, by name: the chats' instructions after the style.
+    instructions: () => q.installs.all().flatMap((i) => (i.text ? [i.text] : [])),
+  }
+}
+export type Kits = ReturnType<typeof createKits>

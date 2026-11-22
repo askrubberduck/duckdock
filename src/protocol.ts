@@ -2756,6 +2756,66 @@ export interface Methods {
   // (host.shutdown's hold) and clones the projects and worktrees it lacks. A stage never marked done is dropped then.
   'archive.write': [ParamsOf['archive.write'], { skipped?: true }]
   'archive.restore': [ParamsOf['archive.restore'], {}]
+  // The kit library (hostd/kit-library.ts), on the kits' source: local, or the hub. list: its folder's kits and
+  // kits.json's hosts; get: a kit's .ddkit as a blob; put: a .ddkit written as a blob, into the folder (a kit of that
+  // name replaced, its hosts kept; hosts: set them too); assign: its hosts (null: none); remove: its file and hosts.
+  // Each change sends kits {library: true}. Nothing here approves anything.
+  'kit.list': [ParamsOf['kit.list'], { dir: string; kits: LibraryKit[] }]
+  'kit.get': [ParamsOf['kit.get'], BlobInfo]
+  'kit.put': [ParamsOf['kit.put'], LibraryKit]
+  'kit.assign': [ParamsOf['kit.assign'], {}]
+  'kit.remove': [ParamsOf['kit.remove'], {}]
+  // A host's kits (hostd/kits.ts), one call at a time. apply: the kit in a blob, checked against version and exec, put in
+  // place: a file of the kit's is written, one that left it removed if unchanged; a file not the kit's, edited, or
+  // another kit's is left as it is (a conflict). A retry of the same version does nothing new. drop: its files
+  // removed as apply would, its instructions gone. resolve: a conflict's path, take (the kit's file) or keep (the disk's),
+  // refused (stale) unless disk and kit are the sha256s the human saw ('' for none). A hub's member takes apply and drop
+  // only from its hub's connection (kind hub).
+  'kit.apply': [ParamsOf['kit.apply'], HostKit]
+  'kit.drop': [ParamsOf['kit.drop'], {}]
+  'kit.status': [ParamsOf['kit.status'], { kits: HostKit[] }]
+  'kit.resolve': [ParamsOf['kit.resolve'], HostKit]
+}
+// A kit's parts by count (instructions: lines).
+export type KitParts = { skills: number; agents: number; commands: number; instructions: number }
+// The hosts a kit is on: all (new ones too), or these.
+export type KitHosts = 'all' | string[]
+export const kitOn = (h: KitHosts | null | undefined, host: string) => h === 'all' || (!!h && h.includes(host))
+// A library's kit. hosts null: on none. missing: in kits.json, its file gone from the folder (hosts keep theirs, a new
+// host gets none). exec: what its version may run (src/kit.ts execOf); '' none.
+export type LibraryKit = {
+  name: string
+  description?: string
+  version: string
+  exec: string
+  agents: AgentKind[]
+  secrets: string[]
+  parts: KitParts
+  hosts: KitHosts | null
+  missing?: true
+}
+// A path the kit would write and did not. reason: edited (its file, changed since), foreign (a file not the kit's),
+// kit (other: the kit that has it), link (a link on its way). disk, kit: their sha256 ('' none: the kit drops it).
+export type KitConflict = {
+  path: string
+  reason: 'edited' | 'foreign' | 'kit' | 'link'
+  other?: string
+  disk: string
+  kit: string
+}
+// A kit on a host. skipped: its agents turned off here (their part not placed); redo: placed for another set of
+// agents than this host's now (kit-sync applies it again); missingSecrets: those it names that this host lacks.
+export type HostKit = {
+  name: string
+  version: string
+  exec: string
+  files: number
+  conflicts: KitConflict[]
+  skipped: AgentKind[]
+  missingSecrets: string[]
+  instructions: boolean
+  at: number
+  redo?: true
 }
 // A host dir's archive.json (src/archive.ts): the host's home and duckdock (a restore checks the home), the last pull's
 // end and size; error: the files it could not take (the rest it took), the first one's why.
@@ -2970,6 +3030,8 @@ export interface Notifications {
   'mcp.ask': { id: string; server: string; method: 'tools/list' | 'tools/call'; params: unknown; origin: string }
   // To every connection each ALIVE.pingMs: answer with pong {n}.
   ping: { n: number }
+  // library: the kit library changed (hostd/kit-library.ts; kit-sync follows it); else this host's kits did.
+  kits: { library: boolean }
   post: Post & { new?: true } // a board post: new on its first broadcast (written); again when it wakes, hides, shows
 }
 

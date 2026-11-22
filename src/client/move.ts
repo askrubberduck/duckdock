@@ -58,7 +58,7 @@ async function landed(call: Call, to: string, x: Result<'workspace.export'>, was
 }
 
 // Each write waits for its reply before the next read: that is the backpressure.
-async function relay(
+export async function relay(
   call: Call,
   from: string,
   to: string,

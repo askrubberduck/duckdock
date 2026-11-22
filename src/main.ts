@@ -43,6 +43,9 @@ switch (cmd) {
   case 'usage':
     await (await import('./client/usage-cli.ts')).main(rest)
     break
+  case 'kit':
+    await (await import('./client/kit-cli.ts')).main(rest)
+    break
   case 'factory':
     await (await import('./client/factory-cli.ts')).main(rest)
     break
@@ -64,7 +67,7 @@ switch (cmd) {
     break
   default:
     console.error(
-      'usage: duckdock [hostd [--bridge] | host add|rm|on|off|hub|unhub <ssh-alias> | host on|off local | host ls | usage | factory | serve [--remote] | remote | mcp | --version]',
+      'usage: duckdock [hostd [--bridge] | host add|rm|on|off|hub|unhub <ssh-alias> | host on|off local | host ls | usage | factory | kit ls|open|pack|import | serve [--remote] | remote | mcp | --version]',
     )
     process.exit(2)
 }

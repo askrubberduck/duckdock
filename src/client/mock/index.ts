@@ -19,6 +19,7 @@ import type { Client, ClientUpdate, HostState } from '../types.ts'
 import { createFactory } from './factory.ts'
 import { createHosts } from './hosts.ts'
 import { createHub } from './hub.ts'
+import { createKits } from './kits.ts'
 import { mockLimits, seedHosts, type Step } from './seed.ts'
 import { createSessions } from './sessions.ts'
 import { createWorkspaces } from './workspaces.ts'
@@ -132,9 +133,10 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
   const { api: host, ...h } = createHosts(deps, mods, seed)
   const { api: workspaces, ...w } = createWorkspaces(deps, mods, seed)
   const { api: hub, ask: hubAsk, drop: hubDrop } = createHub(deps)
+  const { api: kits } = createKits(deps, mods)
   const helpers: Omit<Ctx, keyof Deps> = { ...s, ...f, ...h, ...w, hubAsk, hubDrop }
   const cx: Ctx = Object.assign(deps, helpers)
-  const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub }
+  const handlers: Handlers = { ...host, ...workspaces, ...sessions, ...factory, ...hub, ...kits }
 
   const facMarks = new Map<string, string>() // by host: factory.list as last said
   // As conn.ts: each host's refusal is its own, in failed.

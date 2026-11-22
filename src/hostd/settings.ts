@@ -608,6 +608,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // Project.boardYou: sessions-board.ts sets it once the board's tables exist; till then none.
   // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued.
   const board = { you: (_: ProjectId) => 0, on: () => {} }
+  // The kits' instructions on this host (hostd/kits.ts sets it once made): every chat's after the style and prompt.
+  const kits = { instructions: (): string[] => [] }
   // What view and layers both judge a project by, read once for the two: each is a query or a stat.
   const factsOf = (p: ProjectRow, file: ProjectFile) => {
     const mode = modeOf(p.id),
@@ -736,7 +738,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(s.fast && { fast: true }),
       ...(s.options && { options: s.options }),
       ...(s.plan && { plan: true }),
-      instructions: [STYLE_TEXT[eff.style ?? 'askrubberduck'], eff.prompt].filter(Boolean).join('\n\n') || undefined,
+      instructions:
+        [STYLE_TEXT[eff.style ?? 'askrubberduck'], eff.prompt, ...kits.instructions()].filter(Boolean).join('\n\n')
+        || undefined,
       trusted: l.mode !== 'unsafe' && l.trust.state === 'trusted',
       secrets: used,
     }
@@ -761,6 +765,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
 
   return {
     board,
+    kits,
     agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,

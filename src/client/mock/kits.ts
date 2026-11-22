@@ -1,0 +1,149 @@
+// Kits as hostd's (kit-library.ts on each host, kits.ts per host): a library of .ddkit bytes checked by readKit, each
+// host's kits by name. The mock places no file: a kit's files are its parts per agent, a seeded conflict on server-1.
+import { KIT_AGENTS } from '../../agents.ts'
+import { encodeKit, type Kit, readKit } from '../../kit.ts'
+import { agentOn, HostError, type HostKit, type KitHosts, type LibraryKit } from '../../protocol.ts'
+import type { Ctx, Deps, Handlers } from './index.ts'
+
+const text = (s: string) => ({ data: new TextEncoder().encode(s), x: false })
+const seedKit = (name: string, description: string, parts: string[]) =>
+  encodeKit(
+    new Map([
+      ['kit.toml', text(`name = "${name}"\ndescription = "${description}"\n`)],
+      ...parts.map(
+        (p) => [p, text(p.endsWith('SKILL.md') ? `---\nname: ${p.split('/')[1]}\n---\n` : `# ${p}\n`)] as const,
+      ),
+    ]),
+  )
+
+export function createKits(cx: Deps, mods: () => Ctx) {
+  const libs = new Map<string, { bytes: Map<string, Uint8Array>; hosts: Map<string, KitHosts> }>()
+  const libOf = (host: string) =>
+    libs.get(host) ?? (libs.set(host, { bytes: new Map(), hosts: new Map() }), libs.get(host)!)
+  const local = libOf('local')
+  local.bytes.set('vk-base', seedKit('vk-base', 'Skills and agents', ['skills/review/SKILL.md', 'agents/reviewer.md']))
+  local.bytes.set('notes', seedKit('notes', 'Note skills', ['skills/notes/SKILL.md', 'instructions.md']))
+  local.hosts.set('vk-base', 'all')
+  const placed = new Map<string, Map<string, HostKit>>()
+  const placedOf = (host: string) => placed.get(host) ?? (placed.set(host, new Map()), placed.get(host)!)
+
+  const view = (name: string, b: Uint8Array | undefined, hosts: KitHosts | undefined): LibraryKit => {
+    let k: Kit | null = null
+    try {
+      k = b ? readKit(b) : null
+    } catch {}
+    const n = (top: string) => [...(k?.files.keys() ?? [])].filter((p) => p.startsWith(`${top}/`))
+    return {
+      name,
+      ...(k?.manifest.description && { description: k.manifest.description }),
+      version: k?.version ?? '',
+      exec: k?.exec ?? '',
+      agents: k?.manifest.agents ?? KIT_AGENTS,
+      secrets: k?.manifest.secrets ?? [],
+      parts: {
+        skills: new Set(n('skills').map((p) => p.split('/')[1])).size,
+        agents: n('agents').length,
+        commands: n('commands').length,
+        instructions: k?.files.has('instructions.md') ? 1 : 0,
+      },
+      hosts: hosts ?? null,
+      ...(!k && { missing: true as const }),
+    }
+  }
+  const take = (host: string, token: string) =>
+    Buffer.from(cx.call(host, 'blob.read', { token, offset: 0 }).data, 'base64')
+  const changed = (host: string, library: boolean) => cx.emit({ type: 'kits', host, library })
+  // As hostd's server.ts fromHub: a hub's member takes kits from its hub alone; the mock's client is no hub.
+  const fromHub = (host: string) => {
+    if (mods().hostOf(host)?.hub?.name) throw new HostError('hub', "this host's kits come from its hub; refused")
+  }
+
+  const api = {
+    'kit.list': (host) => {
+      const l = libOf(host)
+      const names = [...new Set([...l.bytes.keys(), ...l.hosts.keys()])].toSorted()
+      return { dir: '/home/mock/.duckdock/kits', kits: names.map((n) => view(n, l.bytes.get(n), l.hosts.get(n))) }
+    },
+    'kit.get': (host, p) => {
+      const b = libOf(host).bytes.get(p.name)
+      if (!b) throw new Error(`no kit ${p.name}`)
+      const { token } = cx.call(host, 'blob.write', { offset: 0, data: Buffer.from(b).toString('base64') })
+      return { token, size: b.length, sha256: new Bun.CryptoHasher('sha256').update(b).digest('hex') }
+    },
+    'kit.put': (host, p) => {
+      const b = take(host, p.token)
+      const k = readKit(b)
+      const l = libOf(host)
+      l.bytes.set(k.manifest.name, b)
+      if (p.hosts !== undefined) l.hosts.set(k.manifest.name, p.hosts)
+      changed(host, true)
+      return view(k.manifest.name, b, l.hosts.get(k.manifest.name))
+    },
+    'kit.assign': (host, p) => {
+      const l = libOf(host)
+      if (!l.bytes.has(p.name) && p.hosts !== null) throw new Error(`no kit ${p.name}`)
+      if (p.hosts === null) l.hosts.delete(p.name)
+      else l.hosts.set(p.name, p.hosts)
+      changed(host, true)
+      return {}
+    },
+    'kit.remove': (host, p) => {
+      const l = libOf(host)
+      l.bytes.delete(p.name)
+      l.hosts.delete(p.name)
+      changed(host, true)
+      return {}
+    },
+    'kit.apply': (host, p) => {
+      fromHub(host)
+      const k = readKit(take(host, p.token))
+      if (k.manifest.name !== p.name || k.version !== p.version || k.exec !== p.exec)
+        throw new Error(`${p.name}: its version or what it may run is not the one sent; nothing placed`)
+      const h = mods().hostOf(host)
+      const agents = k.manifest.agents ?? KIT_AGENTS
+      const files = [...k.files.keys()].filter((f) => /^(skills|agents|commands)\//.test(f)).length
+      const kit: HostKit = {
+        name: p.name,
+        version: p.version,
+        exec: p.exec,
+        files: files * agents.filter((a) => agentOn(h, a)).length,
+        conflicts:
+          host === 'server-1' && p.name === 'vk-base'
+            ? [
+                {
+                  path: '/home/me/.claude/agents/reviewer.md',
+                  reason: 'edited',
+                  disk: 'a'.repeat(64),
+                  kit: 'b'.repeat(64),
+                },
+              ]
+            : [],
+        skipped: agents.filter((a) => !agentOn(h, a)),
+        missingSecrets: [],
+        instructions: k.files.has('instructions.md'),
+        at: Date.now(),
+      }
+      placedOf(host).set(p.name, kit)
+      changed(host, false)
+      return kit
+    },
+    'kit.drop': (host, p) => {
+      fromHub(host)
+      placedOf(host).delete(p.name)
+      changed(host, false)
+      return {}
+    },
+    'kit.status': (host) => ({ kits: [...placedOf(host).values()] }),
+    'kit.resolve': (host, p) => {
+      const k = placedOf(host).get(p.name)
+      const c = k?.conflicts.find((x) => x.path === p.path)
+      if (!k || !c) throw new Error(`${p.path} is no conflict of ${p.name}`)
+      if (c.disk !== p.disk || c.kit !== p.kit) throw new HostError('stale', `${p.path} changed since it was shown`)
+      k.conflicts = k.conflicts.filter((x) => x !== c)
+      if (p.take === 'take') k.files++
+      changed(host, false)
+      return k
+    },
+  } satisfies Partial<Handlers>
+  return { api }
+}

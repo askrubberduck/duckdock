@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -67,6 +67,8 @@ import { checkLog, gh, listPrs, viewPr } from './gh.ts'
 import { gitSigning } from './git.ts'
 import { createHubMember } from './hub-member.ts'
 import { createHub } from './hub.ts'
+import { createKitLibrary } from './kit-library.ts'
+import { createKits } from './kits.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
 import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
@@ -539,6 +541,28 @@ export async function startServer(
     get: () => db.settings('host').hub,
     set: (h) => void settings.setHost({ patch: { hub: h } }),
     send: (s, p) => send(s, { method: 'hub.ask', params: p }),
+  })
+  // A blob's bytes for a kit, the blob gone.
+  const takeBlob = (token: string) => {
+    const b = readFileSync(blobs.path(token))
+    blobs.remove(token)
+    return b
+  }
+  const kits = createKits({
+    home,
+    raw: db.raw,
+    host: () => db.settings('host'),
+    hasSecret: (n) => settings.secretValue(n) !== undefined,
+    take: takeBlob,
+    changed: () => (commandCache.clear(), broadcast('kits', { library: false })),
+  })
+  settings.kits.instructions = kits.instructions
+  const library = createKitLibrary({
+    dir: () => db.settings('host').kits?.dir ?? join(home, 'kits'),
+    take: takeBlob,
+    hold: blobs.hold,
+    info: blobs.info,
+    changed: () => broadcast('kits', { library: true }),
   })
 
   // Transcript roots: the agent's home dir (CLAUDE_CONFIG_DIR, CODEX_HOME) as hostd's env, the host settings and
@@ -1364,13 +1388,29 @@ export async function startServer(
       setTimeout(() => void server.stop().then(onShutdown)) // after the reply; the next start takes it
       return {}
     },
+    'kit.list': library.list,
+    'kit.get': library.get,
+    'kit.put': library.put,
+    'kit.assign': library.assign,
+    'kit.remove': library.remove,
+    'kit.apply': kits.apply,
+    'kit.drop': kits.drop,
+    'kit.status': kits.status,
+    'kit.resolve': kits.resolve,
   }
 
+  // A hub's member places kits from its hub alone (kit-sync on the hub): another client's would fight it.
+  const fromHub = (_: unknown, s: Sock) => {
+    if (member.hubbed() && !member.joined(s))
+      throw new HostError('hub', "this host's kits come from its hub; refused from another connection")
+  }
   // A ONCE method's check before its rid is looked up: the hub's factory.enqueue and factory.release from its joined
   // connection in its epoch (hub-member.ts), so an old hub's retry is refused too.
   const before: Partial<Record<Method, (p: never, s: Sock) => void>> = {
     'factory.enqueue': (p: Params<'factory.enqueue'>, s: Sock) => void (p.hub !== undefined && member.check(p, s)),
     'factory.release': member.check,
+    'kit.apply': fromHub,
+    'kit.drop': fromHub,
   }
 
   function handle(s: Sock, line: string) {

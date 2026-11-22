@@ -33,6 +33,7 @@ import { useFactory } from './hooks/use-factory.ts'
 import { useForm } from './hooks/use-form.tsx'
 import { useHostInfo } from './hooks/use-host-info.ts'
 import { useKeys } from './hooks/use-keys.ts'
+import { useKits } from './hooks/use-kits.ts'
 import { useLastChat } from './hooks/use-last-chat.ts'
 import { useLinks } from './hooks/use-links.ts'
 import { useLoadout } from './hooks/use-loadout.ts'
@@ -61,6 +62,7 @@ import { dirItems } from './items/dirs.ts'
 import { metricsLines, metricsOf } from './items/factory-metrics.ts'
 import { factorySettingsItems, modelPickItems } from './items/factory-settings.ts'
 import { factoryItems, factoryLayout, factoryOf, paint } from './items/factory.ts'
+import { kitsItems } from './items/kits.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
 import { newChatItems } from './items/new-chat.ts'
@@ -329,6 +331,12 @@ export function App({ deps }: { deps: AppDeps }) {
     hub: dockHub(),
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'archive' && readDock()?.archive?.to === 'hub',
     restoreOps: { restore: archive.restore, rekey: shared.rekey, removeHost: (h) => client.removeHost(h) },
+  })
+  const kits = useKits({
+    call,
+    client,
+    open: nav.pop?.k === 'menu' && nav.pop.kind === 'kits',
+    hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
   })
   const checkpoints = useCheckpoints({
     call,
@@ -729,11 +737,24 @@ export function App({ deps }: { deps: AppDeps }) {
                                                         setPop,
                                                       },
                                                     )
-                                                  : m.kind === 'statuses'
-                                                      || m.kind === 'views'
-                                                      || m.kind === 'decisions'
-                                                    ? (m.rows ?? [])
-                                                    : activity.map((a): Item => ({ left: a, right: '' }))
+                                                  : m.kind === 'kits'
+                                                    ? kitsItems(
+                                                        { lib: kits.lib, have: kits.have, hosts: state.hosts },
+                                                        {
+                                                          assign: kits.assign,
+                                                          remove: kits.remove,
+                                                          resolve: kits.resolve,
+                                                          importFile: kits.importFile,
+                                                          clock: Date.now,
+                                                          run,
+                                                          setPop,
+                                                        },
+                                                      )
+                                                    : m.kind === 'statuses'
+                                                        || m.kind === 'views'
+                                                        || m.kind === 'decisions'
+                                                      ? (m.rows ?? [])
+                                                      : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))
   // The full list: the selection on its last row loads the next page.
   useEffect(() => {

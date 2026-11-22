@@ -1,0 +1,80 @@
+// A kit's kit.toml (src/kit.ts reads it out of a .ddkit), parsed once there. Secrets go by name only: a value never
+// rides in a kit.
+import { z } from 'zod'
+
+import { KIT_AGENTS } from './agents.ts'
+import type { AgentKind } from './protocol.ts'
+import { mcpServer, mcpName, rule, isStr, upTo } from './settings-schema.ts'
+
+const TABLE = { error: 'a table' }
+export const KIT_NAME = /^[a-z0-9][a-z0-9-]{0,40}$/
+export const kitName = rule<string>(
+  'lower case letters, digits and - (up to 41), starting with a letter or digit',
+  (v) => isStr(v) && KIT_NAME.test(v),
+)
+const SECRET_NAME = /^[A-Z_][A-Z0-9_]*$/
+const secretName = rule<string>(
+  'a secret name: upper case letters, digits and _',
+  (v) => isStr(v) && SECRET_NAME.test(v),
+)
+// A package a manager installs by name: no option, URL or path.
+export const PKG_NAME = /^(?!-)[A-Za-z0-9@][A-Za-z0-9@._/+-]*$/
+const pkgName = rule<string>('a package name (no option, URL or path)', (v) => {
+  if (!isStr(v) || v.length > 200 || !PKG_NAME.test(v)) return false
+  return !v.includes('://') && !v.includes('..') && !v.startsWith('/') && !v.includes('//')
+})
+const cmd = rule<string>('a command name', (v) => isStr(v) && /^[A-Za-z0-9][A-Za-z0-9._+-]{0,99}$/.test(v))
+const tool = z.strictObject({ name: pkgName, cmd: cmd.optional() }, TABLE)
+const PLATFORM = /^(linux|darwin)-(x64|arm64)$/
+const bin = z.strictObject(
+  {
+    name: cmd,
+    url: rule<string>('an https URL', (v) => isStr(v) && /^https:\/\/[^\s]+$/.test(v)),
+    path: upTo(200).optional(),
+    sha256: z.record(
+      rule<string>('a platform like linux-x64', (k) => isStr(k) && PLATFORM.test(k)),
+      rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v)),
+      TABLE,
+    ),
+  },
+  TABLE,
+)
+// A kit's env names its secrets only: the value is the host's (its secrets or the vault's).
+const kitMcp = mcpServer.extend({
+  env: z
+    .record(
+      rule<string>('named like an environment variable', (k) => isStr(k) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(k)),
+      rule<string>(
+        '${secret:NAME}: a kit carries no values',
+        (v) => isStr(v) && /^\$\{secret:[A-Z_][A-Z0-9_]*\}$/.test(v),
+      ),
+      TABLE,
+    )
+    .optional(),
+})
+export const kitManifest = z.strictObject(
+  {
+    name: kitName,
+    description: upTo(200).optional(),
+    agents: z
+      .array(
+        rule<AgentKind>(KIT_AGENTS.join(', '), (v) => KIT_AGENTS.includes(v as AgentKind)),
+        { error: 'a list of agents' },
+      )
+      .optional(),
+    secrets: z.array(secretName, { error: 'a list of secret names' }).optional(),
+    tools: z
+      .strictObject(
+        {
+          pkg: z.array(tool, { error: 'a list of packages' }).optional(),
+          npm: z.array(tool, { error: 'a list of packages' }).optional(),
+          bin: z.array(bin, { error: 'a list of binaries' }).optional(),
+        },
+        TABLE,
+      )
+      .optional(),
+    mcp: z.record(mcpName, kitMcp, TABLE).optional(),
+  },
+  TABLE,
+)
+export type KitManifest = z.infer<typeof kitManifest>

@@ -317,6 +317,7 @@ export function createClient(
           || m.method === 'notice'
           || m.method === 'factory'
           || m.method === 'post'
+          || m.method === 'kits'
         ) {
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate) // TS does not correlate method and params here
           if (m.method === 'scriptExit' && quiet()) tryReplace(false)

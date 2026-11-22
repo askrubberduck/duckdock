@@ -62,6 +62,7 @@ export type Pop = { up?: Pop } & (
         | 'labs'
         | 'devices'
         | 'archive'
+        | 'kits'
         | 'findings'
         | 'statuses'
         | 'views'
