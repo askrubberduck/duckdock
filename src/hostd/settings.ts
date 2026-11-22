@@ -543,8 +543,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const modeOf = (projectId: string): TrustMode => db.settings(`mode:${projectId}`).mode ?? 'ask'
   // The git remote the copy works with (project.setRemote): its URL is the copy's origin.
   const remoteOf = (projectId: string) => db.gitRemote(projectId)
-  const trustOf = (projectId: string, file: ProjectFile): Trust => ({
-    state: trustState(modeOf(projectId), file.source, file.hash, db.settings(`trust:${projectId}`).hash),
+  const trustOf = (projectId: string, file: ProjectFile, mode = modeOf(projectId)): Trust => ({
+    state: trustState(mode, file.source, file.hash, db.settings(`trust:${projectId}`).hash),
     hash: file.hash ?? null,
     source: file.source,
   })
@@ -565,7 +565,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       return ''
     }
   }
-  const originOf = (p: ProjectRow) => {
+  const originOf = (p: ProjectRow, remote = remoteOf(p.id)) => {
     let c = origins.get(p.id)
     if (!c) {
       if (!existsSync(p.path)) return null // the folder is gone, for now: not cached, so its return is seen
@@ -574,7 +574,6 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       origins.set(p.id, c)
     }
     if (!c.config) return null
-    const remote = remoteOf(p.id)
     let key = `-:${remote}`
     try {
       const st = statSync(c.config)
@@ -596,25 +595,44 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     const now = originOf(p)
     if (now) db.setSettings(`origin:${p.id}`, { origin: now })
   }
-  const approvedOf = (p: ProjectRow) => {
+  const approvedOf = (p: ProjectRow, now?: string | null) => {
     const was = db.settings(`origin:${p.id}`).origin
     if (was) return was
-    approve(p)
-    return originOf(p)
+    if (now === undefined) return (approve(p), originOf(p))
+    if (now) db.setSettings(`origin:${p.id}`, { origin: now })
+    return now
   }
   const moved = (p: ProjectRow) => originMoved(approvedOf(p), originOf(p))
-  const usesRepo = (p: ProjectRow, mode: TrustMode, state: Trust['state']) =>
-    repoApplies(mode, state, !!db.settings(`repo:${p.id}`).on) && !moved(p)
+  const usesRepo = (p: ProjectRow, mode: TrustMode, state: Trust['state'], isMoved = () => moved(p)) =>
+    repoApplies(mode, state, !!db.settings(`repo:${p.id}`).on) && !isMoved()
   // Project.boardYou: sessions-board.ts sets it once the board's tables exist; till then none.
   // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued.
   const board = { you: (_: ProjectId) => 0, on: () => {} }
-  const view = (p: ProjectRow, file = readProjectFile(p.path)): Project => {
-    const trustMode = modeOf(p.id)
-    const state = trustOf(p.id, file).state,
+  // What view and layers both judge a project by, read once for the two: each is a query or a stat.
+  const factsOf = (p: ProjectRow, file: ProjectFile) => {
+    const mode = modeOf(p.id),
+      remote = remoteOf(p.id),
+      trust = trustOf(p.id, file, mode)
+    const origin = originOf(p, remote),
+      approved = approvedOf(p, origin),
+      moved = originMoved(approved, origin)
+    return {
+      mode,
+      remote,
+      trust,
+      origin,
+      approved,
+      moved,
+      repo: usesRepo(p, mode, trust.state, () => moved),
+    }
+  }
+  const view = (p: ProjectRow, file = readProjectFile(p.path), f = factsOf(p, file)): Project => {
+    const trustMode = f.mode
+    const state = f.trust.state,
       color = trustColor(trustMode, file.source, state)
-    const origin = originOf(p)
-    // The gated layers, as layers() gates them (it calls view, so view reads them itself); views and layout from them.
-    const repo = usesRepo(p, trustMode, state) ? repoLayer(app(), origin) : undefined,
+    const origin = f.origin
+    // The gated layers, as layers() gates them (from the same facts); views and layout from them.
+    const repo = f.repo ? repoLayer(app(), origin) : undefined,
       gated = trustMode !== 'unsafe' && state === 'trusted' ? file.settings : null,
       local = db.settings(`local:${p.id}`)
     const views = Object.keys({ ...repo?.views, ...gated?.views, ...local.views })
@@ -625,8 +643,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       trustMode,
       trustColor: color,
       origin,
-      approvedOrigin: approvedOf(p),
-      ...(remoteOf(p.id) !== DEFAULT_REMOTE && { remote: remoteOf(p.id) }),
+      approvedOrigin: f.approved,
+      ...(f.remote !== DEFAULT_REMOTE && { remote: f.remote }),
       layout,
       ...(views.length && { views }),
       ...(you && { boardYou: you }),
@@ -640,9 +658,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // a valid branchPrefix applies, and nothing else in it, broken or not, affects the project.
   const layers = (projectId: ProjectId) => {
     const p = project(projectId)
-    const file = readProjectFile(p.path)
-    const mode = view(p, file).trustMode
-    const trust = trustOf(projectId, file)
+    const file = readProjectFile(p.path),
+      f = factsOf(p, file)
+    const mode = view(p, file, f).trustMode
+    const trust = f.trust
     let gated: ProjectSettings | null = null
     let badPrefix: string | undefined
     if (mode === 'unsafe') {
@@ -661,16 +680,16 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // own, but for a copy trusted or opted in here, not moved (usesRepo); its env without what names a secret this host
     // lacks (repoEnv).
     const a = app(),
-      stored = repoLayer(a, approvedOf(p))
+      stored = repoLayer(a, f.approved)
     const have = secrets.values()
-    const run = usesRepo(p, mode, trust.state) && stored ? repoEnv(stored.env, (n) => Object.hasOwn(have, n)) : null
+    const run = f.repo && stored ? repoEnv(stored.env, (n) => Object.hasOwn(have, n)) : null
     return {
       app: a,
       host: host(),
       stored,
       repo: run ? { ...stored, ...(stored!.env && { env: run.env }) } : undefined,
       repoMissing: run?.missing ?? [],
-      moved: moved(p),
+      moved: f.moved,
       local: db.settings(`local:${projectId}`),
       file,
       trust,
