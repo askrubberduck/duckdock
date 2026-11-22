@@ -621,6 +621,42 @@ test('a deferred trust restart: said again after trust went back and changed aga
   }
 })
 
+test("settings an agent's env comes from moved: it restarts at the next send; background tasks hold it, the chat says so", async () => {
+  const src = await repo()
+  const h = await hostd()
+  const project = await h.call<Project>('project.add', { path: src })
+  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+  const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+  const send = async (text: string) => (
+    await waitStatus(h, s.id, 'idle'),
+    await h.call('session.send', { session: s.id, text }),
+    await waitStatus(h, s.id, 'idle')
+  )
+  const held = async () => (await h.call<Session[]>('session.list')).find((x) => x.id === s.id)!.newSettings
+  await send('one')
+  await h.call('settings.setLocal', { project: project.id, patch: { env: { FOO: 'a' } } })
+  await send('two')
+  expect(h.starts.map((x) => x.env?.FOO)).toEqual([undefined, 'a'])
+  await send('!live 1') // background work the agent runs
+  await h.call('secret.set', { name: 'K', value: 'v1' })
+  await h.call('settings.setLocal', { project: project.id, patch: { env: { FOO: '${secret:K}' } } })
+  await until(held)
+  await send('three')
+  expect(h.starts).toHaveLength(2) // held by its background work
+  await send('!live 0')
+  expect(await held()).toBeUndefined()
+  await send('four')
+  expect(h.starts.map((x) => x.env?.FOO)).toEqual([undefined, 'a', 'v1'])
+  const notes = (await h.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).flatMap((e) =>
+    e.type === 'error' ? [e.message] : [],
+  )
+  expect(notes).toEqual([
+    'settings changed: the agent restarts with them',
+    "settings changed: they apply once the agent's background tasks end",
+    'settings changed: the agent restarts with them',
+  ])
+})
+
 test('trust gate: untrusted project file applies only branchPrefix; trust needs the shown hash; edits flip to changed', async () => {
   const src = await repo({ '.gitignore': '.env\n' })
   writeFileSync(join(src, '.env'), 'A=1\n')

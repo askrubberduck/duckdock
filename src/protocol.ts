@@ -532,6 +532,9 @@ export interface Session {
   // Waiting on the human, with what a hostd restart would not keep: a secret question (openAsks drops it), or another
   // tool call of the turn still running (a subagent's, say). Absent: none, or the wait survives a restart.
   restartCuts?: true
+  // The settings its agent's env comes from moved since the agent started, and a turn or background tasks hold its
+  // restart: the agent restarts with them at the chat's next send once they end. Absent: none waits.
+  newSettings?: true
   // The agent's guess at the next message (AdapterEvent suggestion), held in hostd's memory till the next turn
   // starts. The composer offers it while empty.
   suggestion?: string

@@ -484,6 +484,7 @@ export function statusSegs(
     now: number
     bg?: number
     plan?: boolean
+    newSettings?: boolean // Session.newSettings
     todos?: TodoItem[]
   },
   w: number,
@@ -492,6 +493,7 @@ export function statusSegs(
   const segs: Seg[] = [
     ...(o.model ? [{ text: o.effort ? `${o.model} ${o.effort}` : o.model, level: '' }] : []),
     ...(o.plan ? [{ text: t('chat.plan'), level: 'plan' }] : []),
+    ...(o.newSettings ? [{ text: t('chat.newSettings'), level: 'warn' }] : []),
     ...(o.bg ? [{ text: `${MARK_LOOK.bg.glyph} ${tn('tasks.count', o.bg)}`, level: '' }] : []),
     ...(todo
       ? [

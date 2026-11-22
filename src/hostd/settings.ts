@@ -668,8 +668,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     gone.set(scope, `dropped from saved settings: ${said.join('; ')}`)
     console.warn(`duckdock hostd: ${gone.get(scope)}`)
   }
-  const put = (...a: Parameters<Db['setSettings']>) => db.setSettings(...a)
-  const drop = (...a: Parameters<Db['deleteSettings']>) => db.deleteSettings(...a)
+  // A settings write's, once a pass, after it: sessions-turns.ts sets it, to judge the running agents' env again.
+  const writes = { after: () => {} }
+  let after = false
+  const wrote = () => {
+    if (!after) ((after = true), queueMicrotask(() => ((after = false), writes.after())))
+  }
+  const put = (...a: Parameters<Db['setSettings']>) => (db.setSettings(...a), wrote())
+  const drop = (...a: Parameters<Db['deleteSettings']>) => (db.deleteSettings(...a), wrote())
   const host = () => db.settings('host'),
     app = () => db.settings('dock')
   const project = (id: ProjectId) => {
@@ -986,8 +992,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,
     secrets, // the one store of this host's secrets.json (the vault's host)
-    secretSet: secrets.set,
-    secretDelete: secrets.delete,
+    writes,
+    secretSet: (p: Params<'secret.set'>) => (secrets.set(p), wrote(), {}),
+    secretDelete: (p: Params<'secret.delete'>) => (secrets.delete(p), wrote(), {}),
     secretList: secrets.list,
     secretValue: (name: string): string | undefined => secrets.values()[name], // host-side callers' own (the factory watch's key); never sent
     secretValues: () => secrets.values(), // a kit's key scan (kit-library.ts); never sent

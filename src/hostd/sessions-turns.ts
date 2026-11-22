@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { closeSync, constants, fstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
@@ -85,6 +85,8 @@ interface Live {
   secrets?: Record<string, string> // resolved secret values the adapter was started with, by name, and answers
   answers?: Record<string, string> // secret answers given in this chat: kept in secrets across adapter restarts
   trusted?: boolean // the project's trust the adapter was started with (its own settings, hooks and plugins loaded)
+  envKey?: string // the settings its env came from, as envKeyOf hashed them at its start
+  stale?: boolean // Session.newSettings: they moved since its start; a turn or background tasks hold its restart
   account?: Promise<Account> // whose account the adapter runs on, resolved from its env at start
   started?: number // the current turn's start
   retrustSaid?: boolean // the transcript says its restart for a trust change waits for background tasks
@@ -188,6 +190,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }),
       ...(bg && { bg }),
       ...(restartCuts(l) && { restartCuts: true as const }),
+      ...(l?.stale && l.adapter && (midTurn(s.status) || bg) && { newSettings: true as const }),
       ...(l?.suggestion && { suggestion: l.suggestion }),
       ...itemOf(s.id),
       ...(approval && { approval: settings.redactStored(approval, l?.secrets) }),
@@ -721,8 +724,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // async: a settings failure (missing secret, broken project file) takes the start-failed path.
     const p = (async () => {
       const { secrets, ...start } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))
-      l.secrets = { ...secrets, ...l.answers } // before the factory runs: its errors are redacted too
+      l.secrets = secretsNow(l, secrets) // before the factory runs: its errors are redacted too
       l.trusted = start.trusted
+      l.envKey = envKeyOf(start)
       // The env the agent process gets (the adapters spread hostd's own under it).
       const acc = (l.account = resolveAccount(s.agent, { ...process.env, ...start.env } as Record<string, string>))
       acc.then(
@@ -782,28 +786,89 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   const RESTARTS = 'project trust changed: the agent restarts with it'
-  // The project's trust moved since this idle chat's agent started, or configure set options it can't take live
-  // (l.restart): it stops, to start with them as now, unless background tasks run (they would die with it, a dev
-  // server say); then it waits for them, said once.
+  // What an agent's env comes from, hashed (it holds secret values): its env and binary, every settings layer's and
+  // the secrets' part in them.
+  const envKeyOf = (x: { env: Record<string, string>; binary?: string }) =>
+    createHash('sha256')
+      .update(JSON.stringify([x.env, x.binary ?? null]))
+      .digest('hex')
+  // The settings this agent's env comes from moved since its start. A start that fails now (a broken secrets.json)
+  // moves nothing: the agent keeps running on what it has.
+  const envMoved = (s: Session, l: Live) => {
+    if (!l.envKey) return false
+    try {
+      return envKeyOf(settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))) !== l.envKey
+    } catch {
+      return false
+    }
+  }
+  // A settings write (settings.ts writes): a held agent whose env's settings moved shows it; an idle one restarts at its
+  // next send (retrust).
+  settings.writes.after = () => {
+    for (const [id, l] of lives) {
+      const s = l.adapter && db.get(id)
+      if (s) setStale(id, l, (midTurn(s.status) || !!bgCount(l)) && envMoved(s, l))
+    }
+  }
+  // A chat's secrets as its agent starts: those it starts with and its secret answers, and each value an earlier start
+  // had that these lack (a rotated one): the transcript and the human may still show it. Kept as NAME:n, a name no
+  // stored secret has.
+  const secretsNow = (l: Live, fresh: Record<string, string>) => {
+    const now = { ...fresh, ...l.answers },
+      vals = new Set(Object.values(now))
+    const was = Object.entries(l.secrets ?? {}).filter(([, v]) => !vals.has(v))
+    // the earlier ones keep their NAME:n, so a transcript's label stays; a value just left behind takes the next n
+    for (const [n, v] of was) if (n.includes(':')) ((now[n] = v), vals.add(v))
+    for (const [n, v] of was) {
+      if (n.includes(':') || vals.has(v)) continue
+      let i = 0
+      while (Object.hasOwn(now, `${n}:${i}`)) i++
+      now[`${n}:${i}`] = v
+      vals.add(v)
+    }
+    return now
+  }
+  // Session.newSettings, broadcast when it flips.
+  const setStale = (id: SessionId, l: Live, on: boolean) => {
+    if (!!l.stale === on) return
+    l.stale = on
+    if (db.has(id)) broadcast('session', must(id))
+  }
+  // The project's trust or the settings the agent's env comes from moved since this idle chat's agent started, or
+  // configure set options it can't take live (l.restart): it stops, to start with them as now, unless background tasks
+  // run (they would die with it, a dev server say); then it waits for them, said once. A turn or background tasks
+  // holding a settings restart: the chat shows it (Session.newSettings) till it runs.
   async function retrust(s: Session) {
     const l = lives.get(s.id)
-    if (!l?.adapter || midTurn(s.status)) return
-    const trust = l.trusted !== settings.trusted(s.workspace.projectId)
-    if (!trust && !l.restart) return void (l.retrustSaid = false) // changed back
+    if (!l?.adapter) return
+    const trust = l.trusted !== settings.trusted(s.workspace.projectId),
+      env = !trust && envMoved(s, l)
+    if (midTurn(s.status)) return setStale(s.id, l, env)
+    if (!trust && !env && !l.restart) return void ((l.retrustSaid = false), setStale(s.id, l, false)) // changed back
     if (bgCount(l)) {
       if (!l.retrustSaid)
         append(s.id, {
           type: 'error',
           message: trust
             ? 'project trust changed: the agent keeps the old trust until its background tasks end'
-            : "agent options changed: they apply once the agent's background tasks end",
+            : env
+              ? "settings changed: they apply once the agent's background tasks end"
+              : "agent options changed: they apply once the agent's background tasks end",
         })
       l.retrustSaid = true
+      setStale(s.id, l, env)
       return
     }
     l.retrustSaid = false
     await stopAdapter(s.id, 'trust')
-    append(s.id, { type: 'error', message: trust ? RESTARTS : 'agent options changed: the agent restarts with them' })
+    append(s.id, {
+      type: 'error',
+      message: trust
+        ? RESTARTS
+        : env
+          ? 'settings changed: the agent restarts with them'
+          : 'agent options changed: the agent restarts with them',
+    })
   }
 
   // reason: said in the chat when background work ends with the agent.
@@ -813,7 +878,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const p = l?.adapter
     if (!l || !p) return
     const n = bgCount(l)
-    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = undefined
+    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = l.envKey = undefined
+    l.stale = false
     callsEnd(l)
     mcp?.drop(id)
     // Its background tasks die with the agent process.
@@ -1356,7 +1422,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // is stored (one that can't be fails the send here, as adapterFor would).
       await retrust(s) // trust changed since the agent started (revoked, or the file edited)
       if (!l.adapter)
-        l.secrets = { ...settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets, ...l.answers }
+        l.secrets = secretsNow(l, settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets)
       if (still && !still()) return {}
       // Images are kept as sent (not redacted); the text is, by append.
       const { refs, images: imgs } = images.store(s.id, pics)

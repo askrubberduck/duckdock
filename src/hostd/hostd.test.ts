@@ -783,14 +783,23 @@ test("an untitled chat takes its first message's line, a default-named workspace
   expect(
     (await c.call<SessionEvent[]>('session.events', { session: sx.id, since: 0 })).find((e) => e.type === 'user'),
   ).toMatchObject({ text: 'push with ${secret:GH_TOKEN} now' })
-  // Rotated while its agent runs: the agent still has the old value, which stays redacted; deleted: sends still go.
+  // Rotated while its agent runs: the agent restarts with the new value at the next send; the old one stays redacted
+  // for the chat (GH_TOKEN:0); deleted: sends still go.
   await c.call('secret.set', { name: 'GH_TOKEN', value: 'ghp_rotated456' })
-  await send(sx.id, 'old ghp_sekrit123')
+  await send(sx.id, 'old ghp_sekrit123 new ghp_rotated456')
   const texts = async () =>
     (await c.call<SessionEvent[]>('session.events', { session: sx.id, since: 0 })).flatMap((e) =>
       'text' in e ? [e.text] : [],
     )
-  expect((await texts()).slice(-2)).toEqual(['old ${secret:GH_TOKEN}', 'echo: old ${secret:GH_TOKEN}'])
+  expect((await texts()).slice(-2)).toEqual([
+    'old ${secret:GH_TOKEN:0} new ${secret:GH_TOKEN}',
+    'echo: old ${secret:GH_TOKEN:0} new ${secret:GH_TOKEN}',
+  ])
+  // Rotated again: each old value keeps its label, the one just left behind takes the next
+  await c.call('secret.set', { name: 'GH_TOKEN', value: 'ghp_third789' })
+  await send(sx.id, 'ghp_sekrit123 ghp_rotated456 ghp_third789')
+  expect((await texts()).at(-1)).toBe('echo: ${secret:GH_TOKEN:0} ${secret:GH_TOKEN:1} ${secret:GH_TOKEN}')
+  await c.call('secret.set', { name: 'GH_TOKEN', value: 'ghp_rotated456' })
   await c.call('secret.delete', { name: 'GH_TOKEN' })
   await send(sx.id, 'still here')
   expect((await texts()).at(-1)).toBe('echo: still here')
