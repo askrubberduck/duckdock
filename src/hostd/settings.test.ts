@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
-import { asProjectId } from '../ids.ts'
+import { asProjectId, asSessionId } from '../ids.ts'
 import {
   gateSpec,
   isKind,
@@ -1275,6 +1275,10 @@ test('settings read again only when moved stay fresh: another connection, a file
   expect(foo()).toBe('repo')
   openDb(home).setSettings(`local:${id}`, { env: { FOO: 'other' } }) // another connection: data_version moves
   expect(foo()).toBe('other')
+  db.setSettings(`local:${id}`, { env: { FOO: 'own' } }) // this connection, outside settings.ts: settingsRev moves
+  expect(foo()).toBe('own')
+  db.appendEvent(asSessionId('nope'), { type: 'assistant_text', text: 'x' }) // a chat's write moves nothing it reads
+  expect(foo()).toBe('own')
   s.setLocal({ project: id, patch: { env: { FOO: '${secret:K}' } } })
   s.secretSet({ name: 'K', value: 'v1' })
   expect(foo()).toBe('v1')
@@ -1297,6 +1301,13 @@ test('settings read again only when moved stay fresh: another connection, a file
   notes.length = 0
   s.setLocal({ project: id, patch: { layout: 'workspaces' } })
   expect(notes.filter(([m]: any) => m === 'project').length).toBe(1)
+  // a rename after a snapshot no read observed yet: the notice that follows carries the new name
+  notes.length = 0
+  openDb(home).setSettings(`local:${id}`, { layout: 'chats' })
+  s.isMoved(id) // builds it, notifies nothing
+  db.setProjectName(id, 'renamed')
+  s.view(db.project(id)!)
+  expect(notes.map(([, p]: any) => p.name)).toEqual(['renamed'])
 })
 
 test('the PR poll says a broken trusted file once while it stays, and again after a fix that turned auto-archive off', async () => {

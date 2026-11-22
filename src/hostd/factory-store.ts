@@ -347,7 +347,38 @@ export const toItem = (
 type Run = Pick<ItemRow, 'project' | 'key' | 'run'>
 
 // The tables made, then their statements: each the line's one way to read or write that fact.
-export function createFactoryStore(raw: Database) {
+export function createFactoryStore(conn: Database) {
+  // This store's writes so far (rev): every statement of it but a SELECT counts as it runs (a read written WITH … SELECT
+  // counts too: a rebuild more, never one less), and it holds all the
+  // factory's SQL (server.ts factorySeen's gate; another connection's writes show in PRAGMA data_version).
+  let writes = 0
+  const counted = new WeakMap<object, object>()
+  const count = (st: object) => {
+    let w = counted.get(st)
+    if (!w)
+      counted.set(
+        st,
+        (w = new Proxy(st, {
+          get(t, k) {
+            const v: unknown = Reflect.get(t, k, t)
+            if (typeof v !== 'function') return v
+            return ['run', 'get', 'all', 'values'].includes(k as string)
+              ? (...a: unknown[]) => (writes++, v.apply(t, a))
+              : v.bind(t)
+          },
+        })),
+      )
+    return w
+  }
+  const raw = new Proxy(conn, {
+    get(t, k) {
+      if (k === 'query' || k === 'prepare')
+        return (sql: string) => ((st) => (/^\s*SELECT\b/i.test(sql) ? st : count(st)))(t[k](sql))
+      if (k === 'run') return (...a: Parameters<Database['run']>) => (writes++, t.run(...a))
+      const v: unknown = Reflect.get(t, k, t)
+      return typeof v === 'function' ? v.bind(t) : v
+    },
+  })
   // sha: the candidate, claimed and then reviewed; it is what gets pushed. The review's facts: its chat, the
   // round (one per claimed → reviewing), dirty and base at its start, the criteria, and this round's messages sent
   // to the reviewer and turns of it counted (fewer turns than messages on an idle chat: a turn a restart cut short).
@@ -756,6 +787,7 @@ export function createFactoryStore(raw: Database) {
   }
 
   return {
+    rev: () => writes,
     get,
     must: (project: string, key: string) => {
       const r = get(project, key)

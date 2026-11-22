@@ -586,7 +586,8 @@ export async function startServer(
     home,
     raw: db.raw,
     host: settings.secrets,
-    changed: () => (broadcast('kits', { library: true }), hub.kitsChanged(true)),
+    // a vault secret moved: factory.list's text is redacted with it too
+    changed: () => (broadcast('kits', { library: true }), hub.kitsChanged(true), factorySeen(true)),
     notPending: () => library.notPending(),
   })
   settings.vault.values = vault.values
@@ -1078,7 +1079,8 @@ export async function startServer(
 
   // factory {project} when a project's part of factory.list changed: whatever wrote it (a call, the line's own tick, a
   // settings file), the list says so. Compared only while a client is connected, and built only when what it reads
-  // moved: the DB (any connection's commit), a project's settings file or git config, an item going to PR (memory).
+  // moved: another connection's commit (data_version), the factory tables' own writes (rev), a project's settings rows,
+  // file or git config (settings.stamp), an item going to PR (memory); a chat's events and rows move none of them.
   // Every FACTORY_FULL_MS a full pass anyway, for what the clock alone moves (a held window, a provider back).
   const factoryMarks = new Map<string, number | bigint>()
   let factoryGate = '',
@@ -1087,7 +1089,7 @@ export async function startServer(
   const factorySeen = (all = false) => {
     if (!conns.size || !line) return
     const ps = db.projects()
-    const g = [line.goingToPr(), ...ps.map((p) => settings.stamp(p.id))].join(',')
+    const g = [line.rev(), line.goingToPr(), ...ps.map((p) => settings.stamp(p.id))].join(',')
     if (!all && g === factoryGate && Date.now() - factoryAt < FACTORY_FULL_MS) return
     factoryGate = g
     factoryAt = Date.now()
@@ -1335,8 +1337,9 @@ export async function startServer(
     'settings.untrust': (p: Params<'settings.untrust'>) => trusted(p.project, settings.untrust(p)),
     'settings.useRepo': settings.useRepo,
     'settings.approveOrigin': settings.approveOrigin,
-    'secret.set': (p) => mcpChanged(settings.secretSet(p), p.name), // a server's secret: it runs now, or no longer
-    'secret.delete': (p) => mcpChanged(settings.secretDelete(p), p.name),
+    // a server's secret: it runs now, or no longer; factory.list's text is redacted with it
+    'secret.set': (p) => ((r) => (factorySeen(true), r))(mcpChanged(settings.secretSet(p), p.name)),
+    'secret.delete': (p) => ((r) => (factorySeen(true), r))(mcpChanged(settings.secretDelete(p), p.name)),
     'secret.list': settings.secretList,
     'hub.set': async (p) => {
       const r = await hub.set(p)

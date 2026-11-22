@@ -108,6 +108,7 @@ export function openDb(home: string) {
   ensureHome(home)
   const file = join(home, 'state.db')
   const db = new Database(file, { create: true, strict: true })
+  let settingsRev = 0 // settingsRev below
   db.run('PRAGMA busy_timeout = 5000') // another hostd winding down still writes for a moment
   db.run('PRAGMA journal_mode = WAL')
   for (const f of [file, `${file}-wal`, `${file}-shm`]) if (existsSync(f)) chmodSync(f, 0o600)
@@ -459,13 +460,18 @@ export function openDb(home: string) {
       db
         .query('INSERT INTO projects (id, path, name, git, created_at) VALUES (?, ?, ?, ?, ?)')
         .run(p.id, p.path, p.name, p.git ? 1 : 0, p.createdAt),
-    setProjectName: (id: ProjectId, name: string) =>
-      db.query('UPDATE projects SET name = ? WHERE id = ?').run(name, id),
+    // A project's row is what the settings' snapshot shows it with: a write of it counts as theirs (settingsRev).
+    setProjectName: (id: ProjectId, name: string) => (
+      settingsRev++,
+      db.query('UPDATE projects SET name = ? WHERE id = ?').run(name, id)
+    ),
     setProjectRanks: db.transaction((ids: ProjectId[]) => {
+      settingsRev++
       db.run('UPDATE projects SET rank = NULL')
       ids.forEach((id, i) => db.query('UPDATE projects SET rank = ? WHERE id = ?').run(i, id))
     }),
     removeProject: (id: ProjectId) => {
+      settingsRev++
       db.query('DELETE FROM settings WHERE scope IN (?, ?, ?, ?, ?, ?, ?)').run(
         `local:${id}`,
         `trust:${id}`,
@@ -477,7 +483,10 @@ export function openDb(home: string) {
       )
       db.query('DELETE FROM projects WHERE id = ?').run(id)
     },
-    deleteSettings: (scope: keyof Scopes) => db.query('DELETE FROM settings WHERE scope = ?').run(scope),
+    deleteSettings: (scope: keyof Scopes) => (
+      settingsRev++,
+      db.query('DELETE FROM settings WHERE scope = ?').run(scope)
+    ),
     // The git remote a project works with (project.setRemote), origin unless set: every git and gh call names it.
     gitRemote: (project: string): string =>
       (
@@ -490,10 +499,16 @@ export function openDb(home: string) {
       JSON.parse(
         db.query<{ json: string }, Bind>('SELECT json FROM settings WHERE scope = ?').get(scope)?.json ?? '{}',
       ),
-    setSettings: (scope: keyof Scopes, v: object) =>
+    setSettings: (scope: keyof Scopes, v: object) => (
+      settingsRev++,
       db
         .query('INSERT INTO settings VALUES (?, ?) ON CONFLICT (scope) DO UPDATE SET json = excluded.json')
-        .run(scope, JSON.stringify(v)),
+        .run(scope, JSON.stringify(v))
+    ),
+    // This connection's writes of what the settings' snapshot reads so far: setSettings, deleteSettings, removeProject,
+    // setProjectName and setProjectRanks are their only writers (settings.ts's snapshot gate; another connection's show
+    // in PRAGMA data_version).
+    settingsRev: () => settingsRev,
     // session.create's settings layer (env/model/effort), kept for every later adapter start.
     sessionOpts: (id: SessionId): SessionOpts =>
       JSON.parse(
