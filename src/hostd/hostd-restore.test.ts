@@ -5,7 +5,7 @@ import { join } from 'node:path'
 
 import { type HostCall, pullHost } from '../archive.ts'
 import { archiveRestore } from '../client/archive-restore.ts'
-import type { Project, Session, Workspace } from '../protocol.ts'
+import { HostError, type Project, type Session, type Workspace } from '../protocol.ts'
 import { git, tryGit } from './git.ts'
 import { cleanup, client, moveRig, servers, start, temp, until, withClaudeDir } from './hostd-harness.ts'
 import { limits } from './limits.ts'
@@ -48,6 +48,10 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         )
         mkdirSync(join(user, '.claude/projects/-x'), { recursive: true })
         writeFileSync(join(user, '.claude/projects/-x/t.jsonl'), '{"a":1}\n')
+        // codex in a home of A's own: only A's state.db names it, and B's fresh one does not.
+        await a.call('settings.setHost', { patch: { env: { CODEX_HOME: join(user, 'codex-alt') } } })
+        mkdirSync(join(user, 'codex-alt/sessions'), { recursive: true })
+        writeFileSync(join(user, 'codex-alt/sessions/s.jsonl'), '{"c":1}\n')
         const dest = await temp()
         await pullHost(asCall(a), dest)
 
@@ -57,28 +61,41 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
         rmSync(w.dir, { recursive: true, force: true })
         rmSync(w2.dir, { recursive: true, force: true })
         rmSync(join(user, '.claude/projects/-x/t.jsonl'))
+        rmSync(join(user, 'codex-alt'), { recursive: true, force: true })
         rmSync(home, { recursive: true, force: true }) // B: a fresh host
 
         const b = await client((await start(home)).path)
         await b.call('project.add', { path: await temp() }) // B's own history, moved aside
         // The archive's home must be B's: one of another user is refused before anything is sent.
-        writeFileSync(join(dest, 'archive.json'), JSON.stringify({ home: '/home/else' }))
+        const meta = await Bun.file(join(dest, 'archive.json')).text()
+        writeFileSync(join(dest, 'archive.json'), JSON.stringify({ ...JSON.parse(meta), home: '/home/else' }))
         await expect(archiveRestore(dest, asCall(b))).rejects.toThrow("the archive's home is /home/else")
-        writeFileSync(join(dest, 'archive.json'), JSON.stringify({ home: user }))
+        writeFileSync(join(dest, 'archive.json'), meta)
         // A stage cut before its archive.restore: dropped at the next start, nothing of it in place.
         await b.call('archive.write', { stamp: '1', path: '.claude/projects/-x/cut.jsonl', offset: 0, data: 'eA==' })
         mkdirSync(join(dest, 'notes'), { recursive: true })
         writeFileSync(join(dest, 'notes/n.md'), 'an extra path') // outside the set's roots: skipped
-        expect(await archiveRestore(dest, asCall(b))).toEqual({ skipped: ['notes/n.md'] })
+        // The restore is done once B's next start says it took it: the call follows B through its restart.
+        // An archive.restore lost before it reached B: no success, and the stage waits for B's next start, which drops it.
+        const lost = ((m: string, p: unknown) =>
+          m === 'archive.restore'
+            ? Promise.reject(new HostError('disconnected', 'b is disconnected'))
+            : b.call(m, p)) as HostCall
+        await expect(archiveRestore(dest, lost, 1500)).rejects.toThrow('the target did not confirm the restore')
+        let cur = b
+        const done = archiveRestore(dest, ((m: string, p: unknown) => cur.call(m, p)) as HostCall)
         await until(() => b.closed())
         servers.splice(0) // stopped by its archive.restore
-
         const b2 = await client((await start(home)).path)
+        cur = b2
+        expect(await done).toEqual({ skipped: ['notes/n.md'] })
+        expect((await b2.call<{ restored?: string }>('host.info', {})).restored).toMatch(/^\d+$/)
         const chats = await b2.call<Session[]>('session.list', {})
         expect(chats.map((s) => [s.id, s.status])).toEqual([[chat.id, 'idle']])
         const before = readdirSync(join(home, 'restore')).find((n) => n.startsWith('before-'))!
         expect(existsSync(join(home, 'restore', before, '.duckdock/state.db'))).toBe(true)
         expect(await Bun.file(join(user, '.claude/projects/-x/t.jsonl')).text()).toBe('{"a":1}\n')
+        expect(await Bun.file(join(user, 'codex-alt/sessions/s.jsonl')).text()).toBe('{"c":1}\n')
         expect(existsSync(join(user, '.claude/projects/-x/cut.jsonl'))).toBe(false)
         expect(readdirSync(join(home, 'restore')).filter((n) => !n.startsWith('before-'))).toEqual([])
         await until(() => existsSync(join(w.dir, '.git')), 20_000)

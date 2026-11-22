@@ -725,7 +725,13 @@ export const PARAMS = {
   'blob.read': P({ token: str, offset: nonNeg }),
   'blob.write': P({ token: str.optional(), offset: nonNeg, data: rule<string>('base64', isStr) }),
   'archive.list': P({ paths: z.array(archivePath, { error: 'a list of paths' }).max(100).optional() }),
-  'archive.read': P({ path: str, offset: nonNeg, length: intRange(1, 1 << 20) }),
+  // list: the archive.list this read follows (its id), whose snapshots it reads
+  'archive.read': P({
+    path: str,
+    offset: nonNeg,
+    length: intRange(1, 1 << 20),
+    list: rule<string>('a list id', (v) => isStr(v) && /^\d{1,16}$/.test(v)),
+  }),
   'archive.status': P({}),
   'archive.now': P({ host: str }),
   'archive.restoreTo': P({ from: str, to: str }),
@@ -735,6 +741,7 @@ export const PARAMS = {
     offset: nonNeg,
     data: rule<string>('base64', isStr),
     sha256: rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v)).optional(),
+    roots: z.array(archivePath, { error: 'a list of paths' }).max(100).optional(), // the archive's (ArchiveMeta roots)
   }),
   'archive.restore': P({ stamp: rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) }),
   'kit.list': P({}),

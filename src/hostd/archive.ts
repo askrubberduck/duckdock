@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import {
   closeSync,
   existsSync,
+  rmSync,
   lstatSync,
   statSync,
   mkdirSync,
@@ -21,11 +22,24 @@ import { openVendor, vendorData } from './usage-scan.ts'
 // A walk stops there: a path set on a whole disk by mistake.
 // ponytail: a sync walk and serialize, ~0.1 s on 6 GB of transcripts; async if it ever stalls hostd.
 const MAX_FILES = 200_000
+// The lists whose snapshots stay readable: a pull reads the snapshot of its own list, not the next one's.
+// ponytail: a count of lists, not a pull's end; five pulls at once of one host would cut the oldest.
+const KEEP_LISTS = 4
+// A live SQLite file and its companions: the walk leaves them to the list's snapshot.
+const SQLITE_FILES = ['', '-wal', '-shm', '-journal']
 
 // The set's roots, as a list walks them and a restore writes into them: dirs (whole trees) and the SQLite files.
 export function archiveRoots(home: string, roots: { claude: string[]; codex: string[] }) {
   return {
-    dirs: [...roots.claude, ...roots.codex, vendorData.antigravity(), join(home, 'files'), join(home, 'images')],
+    dirs: [
+      ...new Set([
+        ...roots.claude,
+        ...roots.codex,
+        vendorData.antigravity(),
+        join(home, 'files'),
+        join(home, 'images'),
+      ]),
+    ],
     dbs: [join(home, 'state.db'), vendorData.opencode()],
   }
 }
@@ -43,11 +57,15 @@ export function createArchive(o: {
   const user = () => process.env.HOME || homedir()
   // What the last list named: its path on the wire to the file a read opens (a snapshot's in tmp).
   const named = new Map<string, string>()
+  const lists: string[] = [] // the latest lists' ids, oldest first: their snapshots' prefix in tmp
+  const snaps = new Set<string>() // the snapshots' paths on the wire
+  const snapOf = (id: string, path: string) => join(tmp, `${id}-${path.replaceAll('/', '_')}`)
 
   const rel = (abs: string) => (abs.startsWith(user() + '/') ? abs.slice(user().length + 1) : abs)
   const kindOf = (f: string): ArchiveFile['kind'] => (f.endsWith('.jsonl') ? 'tail' : 'whole')
   // top: a root, followed if it is a symlink (a dotfiles setup's ~/.claude/projects); below it, a symlink is left out.
-  function walk(p: string, out: Map<string, ArchiveFile & { src: string }>, top = false) {
+  function walk(p: string, out: Map<string, ArchiveFile & { src: string }>, skip: Set<string>, top = false) {
+    if (skip.has(p)) return
     let st
     try {
       st = top ? statSync(p) : lstatSync(p) // a symlink below a root may loop, or lead off the set
@@ -67,12 +85,12 @@ export function createArchive(o: {
     } catch {
       return
     }
-    for (const n of names) if (out.size < MAX_FILES) walk(join(p, n), out)
+    for (const n of names) if (out.size < MAX_FILES) walk(join(p, n), out, skip)
   }
   // A SQLite DB as one consistent file, its pages where the live one keeps them (VACUUM INTO moves them): an unchanged
   // page is an unchanged block.
-  function snapshot(path: string, bytes: Uint8Array, out: Map<string, ArchiveFile & { src: string }>) {
-    const src = join(tmp, path.replaceAll('/', '_'))
+  function snapshot(id: string, path: string, bytes: Uint8Array, out: Map<string, ArchiveFile & { src: string }>) {
+    const src = snapOf(id, path)
     // A WAL DB's header says WAL: a copy without its -wal would not open read-only. A rollback journal's header opens
     // as it is, and SQLite turns WAL back on once hostd opens it again.
     if (bytes.length >= 100) bytes[18] = bytes[19] = 1
@@ -91,30 +109,40 @@ export function createArchive(o: {
     list(p: Params<'archive.list'>): Result<'archive.list'> {
       mkdirSync(tmp, { recursive: true, mode: 0o700 })
       hiddenNow()
+      const id = String(Math.max(Date.now(), Number(lists.at(-1) ?? 0) + 1))
+      lists.push(id)
+      lists.splice(0, Math.max(0, lists.length - KEEP_LISTS))
+      const keep = new Set(lists)
+      for (const n of readdirSync(tmp)) if (!keep.has(n.split('-')[0]!)) rmSync(join(tmp, n), { force: true })
       const out = new Map<string, ArchiveFile & { src: string }>()
-      snapshot(rel(join(o.home, 'state.db')), o.db.serialize(), out)
+      snapshot(id, rel(join(o.home, 'state.db')), o.db.serialize(), out)
       const oc = vendorData.opencode()
       if (existsSync(oc)) {
         try {
           const v = openVendor(oc)
           try {
-            snapshot(rel(oc), v.serialize(), out)
+            snapshot(id, rel(oc), v.serialize(), out)
           } finally {
             v.close()
           }
         } catch {} // not a DB we can read: left out
       }
-      for (const d of [
-        ...archiveRoots(o.home, o.roots()).dirs,
-        ...(p.paths ?? []).map((x) => (x.startsWith('~/') ? join(user(), x.slice(2)) : x)),
-      ])
-        walk(d, out, true)
-      // Kept from earlier lists too: two clients' pulls (another's paths, the hub's) do not cut each other's reads.
-      for (const [k, f] of out) named.set(k, f.src)
-      return { files: [...out.values()].map(({ src: _, ...f }) => f) }
+      const { dirs, dbs } = archiveRoots(o.home, o.roots())
+      // and hostd's tmp: the lists' snapshots are in it, a new name each list
+      const skip = new Set([join(o.home, 'tmp'), ...dbs.flatMap((d) => SQLITE_FILES.map((x) => d + x))])
+      for (const d of [...dirs, ...(p.paths ?? []).map((x) => (x.startsWith('~/') ? join(user(), x.slice(2)) : x))])
+        walk(d, out, skip, true)
+      // Kept from earlier lists too: two clients' pulls (another's paths, the hub's) do not cut each other's reads. A
+      // snapshot is read by its list's id instead.
+      for (const [k, f] of out) f.kind === 'blocks' ? snaps.add(k) : named.set(k, f.src)
+      return { files: [...out.values()].map(({ src: _, ...f }) => f), list: id, roots: dirs }
     },
     read(p: Params<'archive.read'>): Result<'archive.read'> {
-      const src = named.get(p.path)
+      const src = snaps.has(p.path)
+        ? existsSync(snapOf(p.list, p.path))
+          ? snapOf(p.list, p.path)
+          : undefined
+        : named.get(p.path)
       // hidden checked on the data as it is now: a file the vault put since the list is not served
       if (!src || hiddenNow()(statSync(src))) throw new Error(`${p.path} is not in the archive set`)
       const fd = openSync(src, 'r')

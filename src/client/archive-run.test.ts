@@ -52,7 +52,7 @@ test('a host is pulled once it connects; a failed run keeps its error in archive
   expect(b.r.status().hosts.vps?.error).toBe('ssh: connection lost')
 })
 
-test('to the hub: this machine pulls the hub and a host outside it, never a member; now on a member is refused', async () => {
+test('to the hub: this machine pulls the hub and a host outside it, never a member; now on a member is refused; a restore goes where the archive is', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'dd-archive-run-'))
   dirs.push(dir)
   const host = (name: string, hub?: string[]): HostState => ({
@@ -64,13 +64,16 @@ test('to the hub: this machine pulls the hub and a host outside it, never a memb
     ...(hub && { hub }),
   })
   const hosts = [host('hub', ['m1']), host('m1'), host('vps')]
-  const pulled = new Set<string>()
+  const pulled = new Set<string>(),
+    sent: string[] = []
   const fns = new Set<(u: ClientUpdate) => void>()
   const client = {
     hosts: () => hosts,
     on: (f: (u: ClientUpdate) => void) => (fns.add(f), () => fns.delete(f)),
     call: async (h: string, m: string) => {
       if (m === 'archive.list') pulled.add(h)
+      if (m === 'archive.restoreTo' || m === 'archive.restore') sent.push(`${h} ${m}`)
+      if (m === 'archive.restore') throw new Error('stopped here')
       return m === 'host.info' ? { home: '/home/u', version: '1' } : { files: [] }
     },
   } as unknown as Client
@@ -85,4 +88,8 @@ test('to the hub: this machine pulls the hub and a host outside it, never a memb
   await Bun.sleep(50)
   expect([...pulled].toSorted()).toEqual(['hub', 'vps'])
   await expect(r.now('m1')).rejects.toThrow('m1 is not archived here')
+  // A member's archive is the hub's; one outside the hub is this machine's, so it is restored from here.
+  await r.restore('m1', 'vps')
+  await expect(r.restore('vps', 'm1')).rejects.toThrow('stopped here')
+  expect(sent).toEqual(['hub archive.restoreTo', 'm1 archive.restore'])
 })

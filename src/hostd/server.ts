@@ -455,7 +455,7 @@ export async function startServer(
   const restored = takeRestore(home) // before the DB opens: a restore's state.db in place
   let trees: Promise<void> | undefined // a restored start's restoreTrees, while it runs
   const db = openDb(home)
-  if (restored) db.setSettings('hold', { on: true })
+  if (restored) (db.setSettings('hold', { on: true }), db.setSettings('trees', { on: true }))
   const once = createOnce(db.raw)
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
@@ -1148,6 +1148,7 @@ export async function startServer(
         ...(await hostInfo(busy())),
         ...(members.length && { hub: members, hubSince: hub.since() }),
         ...(joined && { member: joined }),
+        ...(restored && { restored }),
       }
     },
     'host.shutdown': (p) => {
@@ -1603,11 +1604,13 @@ export async function startServer(
         closeSync(lock)
       })()),
   }
-  // A restored start: the projects and worktrees its archive had, from their origins, while it already serves.
+  // A restored start, and each start after till all are back: the projects and worktrees its archive had, from their
+  // origins, while it already serves. One that failed (a clone, a fetch, a worktree add) is tried again next start.
   const say = (m: string) => console.error(`duckdock hostd: ${m}`)
-  if (restored)
+  if (db.settings('trees').on)
     trees = Promise.resolve()
       .then(() => restoreTrees(db, say, netEnv().env))
+      .then((left) => void (left || db.setSettings('trees', {})))
       .catch((e: Error) => say(`restore: ${e.message}`))
       .finally(() => (trees = undefined))
   return server
