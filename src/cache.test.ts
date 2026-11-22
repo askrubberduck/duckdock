@@ -133,3 +133,18 @@ test("sweep: an insert ignores the caller's t", () => {
   c.set('c', 3)
   expect([c.get('a'), c.get('b'), [...c.keys()]]).toEqual([1, 2, ['a', 'b', 'c']])
 })
+
+// Neither max nor the sweep drops a pending run: a second once() of its key joins it, no second run starts.
+test('max and sweep keep a pending run', () => {
+  let t = 0,
+    n = 0
+  for (const sweep of [false, true]) {
+    const c = ttlCache<Promise<number>>(100, 1, () => t, sweep)
+    const run = () => new Promise<number>(() => void (n += 1))
+    const p = c.once('k', false, run)
+    t += 500
+    c.set('other', Promise.resolve(0))
+    expect(c.once('k', false, run)).toBe(p)
+  }
+  expect(n).toBe(2)
+})

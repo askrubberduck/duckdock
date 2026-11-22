@@ -106,14 +106,16 @@ export function createMockClient(dock?: () => DockSettings | undefined): Client 
     },
   } satisfies Deps
   // As once.ts: a rid's result kept as JSON (its retry gets the answer as it was then); past ONCE_MS the result goes and
-  // a retry gets kind done, running nothing. A throw keeps nothing: the rid runs again.
-  const done = ttlCache<string>(ONCE_MS, 10_000)
+  // a retry gets kind done, running nothing. A throw keeps nothing: the rid runs again. ran: every rid that ran, kept for
+  // good as once.ts keeps its row; only the results are bounded (a result max dropped: its retry gets kind done).
+  const done = ttlCache<string>(ONCE_MS, 1000),
+    ran = new Set<string>()
   const once = <R>(key: string, m: Method, run: () => R): R => {
     const hit = done.get(key)
     if (hit !== undefined) return (JSON.parse(hit) as { r: R }).r
-    if (done.peek(key) !== undefined)
-      throw new HostError('done', `${m} ran over ${ONCE_MS / 86_400_000} days ago: its result is gone`)
+    if (ran.has(key)) throw new HostError('done', `${m} ran over ${ONCE_MS / 86_400_000} days ago: its result is gone`)
     const r = run()
+    ran.add(key)
     done.set(key, JSON.stringify({ r }))
     return r
   }

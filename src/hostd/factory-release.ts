@@ -110,7 +110,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     track,
     verdictOf,
   } = cx
-  const reviewCache = ttlCache<FactoryReview[]>(REVIEWS_MS, 500) // factory.reviews, by PR URL
+  // factory.reviews: fresh, a PR URL read REVIEWS_MS ago at most; kept, an item's last rounds read (by project and key,
+  // its current run's PR URL), shown through a gh failure. One a factory item: bounded by the items, never evicted.
+  const fresh = ttlCache<true>(REVIEWS_MS, 500),
+    kept = new Map<string, { url: string; v: FactoryReview[] }>()
   // The item's ticket follows it, on the side: a tracker failure is a log note, the item goes on.
   // ponytail: not persisted; a hostd stopped mid-call loses that move. A pending-moves table if that bites.
   const ticket = (r: ItemRow, state: 'started' | 'done') => {
@@ -150,9 +153,10 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
     const n = Number(/\/pull\/(\d+)$/.exec(url ?? '')?.[1]),
       w = r.workspace ? db.workspace(r.workspace) : null
     if (!n || !w) return []
-    const live = reviewCache.get(url!)
-    if (live) return live
-    const hit = reviewCache.peek(url!)
+    const k = `${project}\n${key}`,
+      had = kept.get(k),
+      hit = had && had.url === url ? had.v : undefined
+    if (hit && fresh.get(url!)) return hit
     const h = settings.hostEnv()
     const rounds = await prReviews(w.dir, n, { ...h.env, ...settings.ghEnv(project) }).catch((e) =>
       hit ? null : Promise.reject(new Error(settings.redact(String(e?.message ?? e), h.secrets))),
@@ -170,7 +174,8 @@ export function createRelease(cx: Deps, mods: () => Ctx) {
           : null
       v.push({ ...x, changed })
     }
-    reviewCache.set(url!, v)
+    kept.set(k, { url: url!, v })
+    fresh.set(url!, true)
     if (hit && JSON.stringify(hit) !== JSON.stringify(v)) status(r.project, r.key)
     return v
   }

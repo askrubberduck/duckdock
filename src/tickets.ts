@@ -121,7 +121,10 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
 // read: the saved config, read on every call (Settings edits it). Listings and views are cached 60 s (refresh skips
 // that), one request per key at a time.
 export function createTickets(read: () => Trackers, f: Fetch = fetch) {
-  const cache = ttlCache<Promise<any>>(60_000, 500)
+  // Listings by origin apart from views: ownerOf reads the listings, so no view ever evicts one.
+  const lists = ttlCache<Promise<TicketList>>(60_000, 1000),
+    views = ttlCache<Promise<TicketView>>(60_000, 500)
+  const clear = () => (lists.clear(), views.clear())
 
   // Every failure goes through here: the token never reaches a message. absent: the port's own not-found.
   // A response not of schema's shape fails as one: "<tracker>: response.<path> must be <what>".
@@ -258,7 +261,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     mapped && e.absent ? null : Promise.reject(e)
   async function ownerOf(c: Trackers, key: string, origin: string | undefined): Promise<Tracker | undefined> {
     const listed: (TicketList | null)[] = await Promise.all(
-      [...cache.keys()].filter((k) => k.startsWith('l:')).map((k) => cache.peek(k)!.catch(() => null)),
+      [...lists.keys()].map((k) => lists.peek(k)!.catch(() => null)),
     )
     return repo(c, origin)?.tracker ?? listed.flatMap((l) => l?.tickets ?? []).find((x) => x.key === key)?.tracker
   }
@@ -286,7 +289,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       if (m && !which.length)
         return { tickets: [], error: `${m.tracker} is mapped for this repo but not set up`, fetchedAt: Date.now() }
       if (!which.length) return { tickets: [], unset: true, fetchedAt: Date.now() }
-      const r: TicketList = await cache.once(`l:${m ? originKey(origin!) : '*'}`, refresh, async () => {
+      const r: TicketList = await lists.once(m ? `${originKey(origin!)}` : '*', refresh, async () => {
         const got = await Promise.allSettled(which.map((x) => port(c, x).list(m)))
         const errs = got.flatMap((g) => (g.status === 'rejected' ? [String(g.reason?.message ?? g.reason)] : []))
         const tickets = got
@@ -302,7 +305,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     async view(key: string, origin?: string, refresh?: boolean): Promise<TicketView> {
       const c = read(),
         owner = await ownerOf(c, key, origin)
-      return cache.once(`v:${owner ?? '*'}:${(origin && originKey(origin)) ?? ''}:${key}`, refresh, () =>
+      return views.once(`${owner ?? '*'}:${(origin && originKey(origin)) ?? ''}:${key}`, refresh, () =>
         each(c, owner, (x) => view(port(c, x), key)),
       )
     },
@@ -319,7 +322,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const r = await each(c, await ownerOf(c, key, origin), (x) => comment(port(c, x), key, text, id)).catch(
         absentNull(mapped),
       )
-      cache.clear((k) => k.startsWith('v:') && k.endsWith(`:${key}`))
+      views.clear((k) => k.endsWith(`:${key}`))
       return r
     },
     // was: the ticket as the edit's question showed it, read again first: its title or description changed since, the
@@ -341,7 +344,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       try {
         await each(c, now ? now.x : owner, (x) => port(c, x).edit(key, e))
       } finally {
-        cache.clear() // listings show titles too
+        clear() // listings show titles too
       }
       return {}
     },
@@ -353,7 +356,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     ): Promise<{}> {
       const c = read()
       await each(c, await ownerOf(c, key, origin), (x) => link(port(c, x), key, a))
-      cache.clear((k) => k.startsWith('v:'))
+      views.clear()
       return {}
     },
     // mapped (the factory line's move): only the repo's tracker, and a key of its team or project; else null, nothing
@@ -367,7 +370,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       const c = read()
       if (mapped && !mappedFor(c, key, origin)) return null
       const r = await each(c, await ownerOf(c, key, origin), (x) => move(port(c, x), key, to)).catch(absentNull(mapped))
-      cache.clear() // its listings changed too
+      clear() // its listings changed too
       return r
     },
     // The app's and the TUI's: where key can move, and moving it there.
@@ -380,7 +383,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
     async moveTo(key: string, status: string, origin?: string): Promise<{ state: string }> {
       const c = read()
       const r = await each(c, await ownerOf(c, key, origin), (x) => move(port(c, x), key, { id: status }))
-      cache.clear()
+      clear()
       return r
     },
     // The factory line's only (mapped, as move's).
@@ -392,7 +395,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
         await ownerOf(c, key, origin),
         async (x) => (await port(c, x).release(key, version), { version }),
       ).catch(absentNull(true))
-      cache.clear((k) => k.startsWith('v:') && k.endsWith(`:${key}`))
+      views.clear((k) => k.endsWith(`:${key}`))
       return r
     },
     // To the repo's tracker, else the only one set up, else the one that owns the existing parent: listed, else the
@@ -424,7 +427,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       try {
         return await create(port(c, tracker), items, m)
       } finally {
-        cache.clear()
+        clear()
       }
     },
     // Settings' Test: who the saved credentials are.
@@ -433,7 +436,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       if (!c[tracker]) throw new Error(`${tracker} is not set up`)
       return { user: await port(c, tracker).user() }
     },
-    clear: () => cache.clear(), // the config changed
+    clear, // the config changed
     mapped: (key: string, origin?: string) => mappedFor(read(), key, origin), // the factory line's ops: key is the repo's mapped tracker's
     mappedRepo: (origin?: string) => !!repo(read(), origin), // the repo has a tracker mapped
   }

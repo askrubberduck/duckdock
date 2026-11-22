@@ -1,5 +1,5 @@
-// A map whose entries live ms from their insert, on the clock now, at most max of them (an insert past max drops the
-// oldest). get: a live entry; peek: any, stale too; age: a live entry's ms since its insert. sweep: each insert drops
+// A map whose entries live ms from their insert, on the clock now, at most max settled ones (an insert past max drops
+// the oldest). get: a live entry; peek: any, stale too; age: a live entry's ms since its insert. sweep: each insert drops
 // the entries past ms, for a cache keyed by ids that never repeat; its peek sees no stale entry then. sweep needs a now
 // that never goes back (performance.now, not Date.now), and it stamps each insert with now(), ignoring a caller's t: the
 // map stays in time order.
@@ -14,9 +14,10 @@ export function ttlCache<V>(ms: number, max: number, now = Date.now, sweep = fal
     if (sweep) t = now()
     m.delete(k)
     m.set(k, { at: t, v, ...(pending && { pending }) })
+    // A pending run stays, so once() can still join it: it is dropped once settled.
     for (const [key, e] of m) {
       if (m.size <= max && !(sweep && t - e.at >= ms)) break
-      m.delete(key)
+      if (!e.pending) m.delete(key)
     }
   }
   return {

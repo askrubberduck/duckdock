@@ -136,6 +136,16 @@ test("the mock's hub enqueue runs a rid once, as hostd's once: its answer as it 
   expect(line.items.filter((i) => i.key === 'ENG-142' && i.state === 'queued')).toHaveLength(1)
 })
 
+// The results are bounded, the record that a rid ran is not: a rid whose result went never runs again.
+test("the mock never runs a rid twice, past its results' bound too", async () => {
+  const c = createMockClient(),
+    project = asProjectId('p1'),
+    post = (rid: string) => c.call('local', 'board.say', { project, text: 'hi', rid })
+  await post('r0')
+  await Promise.all(Array.from({ length: 1000 }, (_, i) => post(`r${i + 1}`)))
+  expect(isKind(await post('r0').catch((x: unknown) => x), 'done')).toBe(true)
+})
+
 test("the mock's epic enqueue with a rid enqueues each child: the rid is the epic's call, not its children's", async () => {
   const c = createMockClient(),
     p = { project: asProjectId('p1'), key: 'ENG-150', rid: 'e1' },
