@@ -232,7 +232,7 @@ test("settings on a paired phone: its own pages only; no host's (ssh, secrets, t
     Settings({
       client: { call: mock.call, ...noDock } as never,
       tickets: mockTickets() as never,
-      init: { tab: 'env', host: 'local' },
+      init: { tab: 'agents', host: 'local' },
       close() {},
       login() {},
       logout() {},
@@ -255,7 +255,7 @@ test("settings on a paired phone: its own pages only; no host's (ssh, secrets, t
     t('settings.page.general'),
     t('settings.page.appearance'),
     t('settings.page.notifications'),
-    t('settings.page.vault'),
+    t('settings.page.env'), // its vault part alone, read only
     t('settings.page.kits') + t('settings.experimental'), // read only there
   ])
   expect(text(all(r.el()).find((e) => e.type === 'h2')!.props.children)).toBe(t('settings.page.general')) // a host page asked for: General

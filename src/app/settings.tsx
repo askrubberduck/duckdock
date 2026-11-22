@@ -40,7 +40,7 @@ import type { MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
-const DOCK = ['agents', 'models', 'env', 'vault', 'factory', 'git'] as const
+const DOCK = ['agents', 'models', 'env', 'factory', 'git'] as const
 const MORE = ['hub', 'mcp', 'kits', 'archive', 'devices'] as const
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22).
 const EXPERIMENTAL: readonly string[] = ['mcp', 'kits', 'archive']
@@ -54,7 +54,7 @@ const HOST_ROWS: readonly Page['k'][] = ['env', 'mcp', 'git']
 const APP_ROWS: readonly Page['k'][] = ['mcp', 'git']
 // Devices only with the "remote" lab on, Factory with the "factory" one. A paired phone keeps the pages of its own: serve
 // --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
-const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications', 'kits', 'vault']
+const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications', 'kits', 'env']
 // A page of a host's (per host, or its models): none while every host is off.
 const shown = (ks: readonly PageK[]) =>
   ks.filter(
@@ -80,7 +80,6 @@ const ICON = {
   account: 'plug',
   hub: 'layers',
   kits: 'layers',
-  vault: 'key',
   archive: 'folder',
   devices: 'phone',
   agents: 'terminal',
@@ -140,7 +139,6 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('trackers.repos'),
   ],
   hub: () => ['hub central ssh members key relay mcp trackers', t('hub.host'), t('hub.members')],
-  vault: () => ['vault secret secrets file files ssh key netrc token', t('vault.add'), t('vault.entries')],
   kits: () => ['kit kits ddkit skills agents commands instructions library', t('kits.import'), t('kits.dir')],
   archive: () => [
     'archive backup copy history state.db transcripts icloud dropbox restore',
@@ -183,9 +181,11 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     'settings.json config.toml',
   ],
   env: () => [
-    'environment variables PATH secret token key password',
+    'environment variables PATH secret token key password vault file files ssh netrc',
     t('settings.tab.secrets'),
     t('settings.secrets.value'),
+    t('vault.add'),
+    t('vault.entries'),
   ],
   git: () => [
     t('settings.project.branchPrefix'),
@@ -363,7 +363,7 @@ export function Settings({
   const repo = page.k === 'repo' ? repos.find((g) => g.key === page.key) : undefined
   const proj = page.k === 'repo' ? repo?.on.find((o) => o.h.name === host && o.p.id === page.id)?.p : undefined
   const cur = currentHost(state.hosts, undefined, prefs().host)?.name ?? 'local' // the app's, as main.tsx's
-  const perHost = page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
+  const perHost = !isRemote && page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
   // The app layer's save: the layer saved; a host its push missed, a notice (it reads the old layer till its next connect).
   const saveDock = dockFile.save
   const appLayer = perHost && dock && APP_LAYER.includes(page.k) && !isRemote ? saveDock : undefined
@@ -787,12 +787,6 @@ export function Settings({
                 toMcp={hostMcp}
               />
             )}
-            {page.k === 'vault' && (
-              <VaultPage
-                client={client}
-                readOnly={isRemote}
-              />
-            )}
             {page.k === 'kits' && (
               <KitsPage
                 client={client}
@@ -988,6 +982,13 @@ export function Settings({
                   )}
                 </fieldset>
               ))}
+            {/* the vault: Environment's last part, all its hosts' (a phone: this part alone, read only) */}
+            {page.k === 'env' && (
+              <VaultPage
+                client={client}
+                readOnly={isRemote}
+              />
+            )}
           </div>
           <div
             className="settings-foot"
