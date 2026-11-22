@@ -1,4 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
+import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { fakeSends } from '../adapters/fake.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
@@ -194,6 +196,23 @@ test('remote: the kept login is read again when its sources move', async () => {
   key = 'b'
   await c.call('session.remote', { session: s.id, on: true })
   expect(b.tokens).toBe(2)
+})
+
+// The credentials file watched is the configured claude home's (CLAUDE_CONFIG_DIR in the host's env), not ~/.claude.
+test("remote: a login written to the configured claude home's credentials is read again", async () => {
+  const b = fakeBridge(),
+    homes: string[] = []
+  remoteDeps.token = async (home: string) => (b.tokens++, homes.push(home), 'fake-oauth')
+  const dir = await temp()
+  writeFileSync(join(dir, '.credentials.json'), '{"a":1}')
+  const c = await client((await start(await temp())).path)
+  await c.call('settings.setHost', { patch: { env: { CLAUDE_CONFIG_DIR: dir } } })
+  const s = await chat(c, await temp(), 'folder')
+  await c.call('session.remote', { session: s.id, on: true })
+  await c.call('session.remote', { session: s.id, on: false })
+  writeFileSync(join(dir, '.credentials.json'), '{"account":"another"}')
+  await c.call('session.remote', { session: s.id, on: true })
+  expect([b.tokens, [...new Set(homes)]]).toEqual([2, [dir]])
 })
 
 test('remote: a rejected login is read again once, then said in the chat and Remote stays off; no login at all likewise', async () => {

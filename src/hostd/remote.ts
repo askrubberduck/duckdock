@@ -13,8 +13,10 @@ import { join } from 'node:path'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { BridgeSessionHandle } from '@anthropic-ai/claude-agent-sdk/bridge'
 
+import { AGENT_TRAITS } from '../agents.ts'
 import {
   IMAGE_MIMES,
+  type HostSettings,
   type ApprovalDecision,
   type ImageInput,
   type ImageMime,
@@ -25,12 +27,20 @@ import {
   type WorkspaceId,
 } from '../protocol.ts'
 import type { Db } from './db.ts'
+import { usesSecret } from './settings.ts'
 
 const BASE = 'https://api.anthropic.com'
 
-// The claude.ai login as `claude` keeps it: macOS keychain (the account picks the right one of two items), else
-// ~/.claude/.credentials.json. null: none.
-async function claudeToken(): Promise<string | null> {
+// The claude home the host's chats get (its CLAUDE_CONFIG_DIR, host env then claude's own; a ${secret:…} one skipped),
+// as server.ts homeEnv resolves it; else ~/.claude.
+function claudeHome(s: HostSettings) {
+  const v = { ...s.env, ...s.agents?.claude?.env }[AGENT_TRAITS.claude.homeEnv]
+  return v && !usesSecret(v) ? v : join(homedir(), AGENT_TRAITS.claude.homeDir)
+}
+
+// The claude.ai login as `claude` keeps it: macOS keychain (the account picks the right one of two items), else the
+// home's .credentials.json. null: none.
+async function claudeToken(home: string): Promise<string | null> {
   let raw = ''
   if (process.platform === 'darwin') {
     const p = Bun.spawn(
@@ -50,7 +60,7 @@ async function claudeToken(): Promise<string | null> {
     clearTimeout(timer)
   }
   try {
-    raw ||= readFileSync(join(homedir(), '.claude', '.credentials.json'), 'utf8')
+    raw ||= readFileSync(join(home, '.credentials.json'), 'utf8')
     return JSON.parse(raw)?.claudeAiOauth?.accessToken || null
   } catch {
     return null
@@ -68,8 +78,8 @@ export const remoteDeps = {
     >,
   token: claudeToken,
   // Where the login lives, as stat keys: a logout or another account's login moves one, and the login is read again.
-  loginKey: () =>
-    [join(homedir(), 'Library', 'Keychains', 'login.keychain-db'), join(homedir(), '.claude', '.credentials.json')]
+  loginKey: (home: string) =>
+    [join(homedir(), 'Library', 'Keychains', 'login.keychain-db'), join(home, '.credentials.json')]
       .map((p) => {
         try {
           const s = statSync(p)
@@ -193,10 +203,11 @@ export function createRemote(db: Db, chat: Chat) {
   let login: { token: string; key: string } | null = null
   async function withLogin<T>(f: (token: string) => Promise<T>): Promise<Exclude<T, { reason: 'oauth_rejected' }>> {
     for (let i = 0; i < 2; i++) {
-      const key = remoteDeps.loginKey()
+      const home = claudeHome(db.settings('host')),
+        key = `${home}\n${remoteDeps.loginKey(home)}` // another home is another login
       let token = i === 0 && login?.key === key ? login.token : null
       if (!token) {
-        token = await remoteDeps.token()
+        token = await remoteDeps.token(home)
         login = token ? { token, key } : null
       }
       if (!token) break
