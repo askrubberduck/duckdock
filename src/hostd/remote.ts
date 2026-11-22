@@ -176,14 +176,17 @@ export function createRemote(db: Db, chat: Chat) {
   // Enables still creating their claude.ai session; off: hostd stops or the chat goes meanwhile, so nothing attaches.
   const enabling = new Map<SessionId, { off?: boolean }>()
 
-  // A bridge call with the login: a rejected one is read again and retried once (the CLI may have refreshed it).
+  // A bridge call with the login: the one last read, kept till claude.ai rejects it (a read spawns `security`); a
+  // rejected one is read again and retried once (the CLI may have refreshed it).
+  let login: string | null = null
   async function withLogin<T>(f: (token: string) => Promise<T>): Promise<Exclude<T, { reason: 'oauth_rejected' }>> {
     for (let i = 0; i < 2; i++) {
-      const token = await remoteDeps.token()
+      const token = (i === 0 && login) || (login = await remoteDeps.token())
       if (!token) break
       const r = await f(token)
       if (!(r && typeof r === 'object' && (r as { reason?: unknown }).reason === 'oauth_rejected'))
         return r as Exclude<T, { reason: 'oauth_rejected' }>
+      login = null
     }
     throw new RemoteError(`log in to claude.ai on ${hostname()} (run \`claude\`, then /login)`, true)
   }
@@ -192,11 +195,13 @@ export function createRemote(db: Db, chat: Chat) {
     const c = await withLogin((t) => b.fetchRemoteCredentials(cse, BASE, t, remoteDeps.timeoutMs))
     if (!c) throw new RemoteError('claude.ai did not answer; try again')
     if ('terminal' in c) {
-      if (c.reason === 'untrusted_device' || c.reason === 'session_stale_relogin')
+      if (c.reason === 'untrusted_device' || c.reason === 'session_stale_relogin') {
+        login = null
         throw new RemoteError(
           `claude.ai wants a fresh login on ${hostname()} (${c.reason}): run \`claude\`, then /login`,
           true,
         )
+      }
       throw new RemoteError(`claude.ai refused (${c.reason}${'status' in c ? ` ${c.status}` : ''})`)
     }
     return c
@@ -240,6 +245,7 @@ export function createRemote(db: Db, chat: Chat) {
         })
         renew(id, m, c.expires_in)
       } catch (e) {
+        login = null // a renew that failed reads the login again
         if (!m.closing) fail(id, e)
       }
     }, remoteDeps.renewIn(expiresIn))

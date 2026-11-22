@@ -96,6 +96,7 @@ test('remote: on mirrors redacted events; a message, an approval answer and an i
   expect(on.remote).toBe('https://claude.ai/code/cse_fake1')
   expect(b.creates).toEqual([{ title: s.title, cwd: s.workspace.dir }])
   expect(b.attaches).toEqual([{ sessionId: 'cse_fake1', initialSequenceNum: undefined, epoch: 1 }])
+  expect(b.tokens).toBe(1) // the login read once: kept for the credentials (a read spawns `security`)
 
   // Typed here: mirrored, the secret redacted; the approval goes out as a prompt and is answered there.
   await c.call('session.send', { session: s.id, text: 'use sk-remote-5ecret' })
