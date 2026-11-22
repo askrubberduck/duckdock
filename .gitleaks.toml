@@ -1,0 +1,17 @@
+# The default rules, plus the test fixtures that look like secrets. Each value is allowed only in a test file, so a
+# real key in a test, or a fixture value outside the tests, still fails the scan. targetRules makes the allowlist a
+# rule's: a global one with paths skips the whole file, whatever its condition.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test fixtures, not credentials"
+targetRules = ["generic-api-key", "private-key"]
+condition = "AND"
+paths = ['''\.test\.tsx?$''']
+regexes = [
+  '''^dGhlIHNhbXBsZSBub25jZQ==$''', # RFC 6455's sample Sec-WebSocket-Key
+  '''^sk-dump-0123456789abcdef$''',
+  '''^lin_api_serveSECRET789$''',
+  '''^-----BEGIN OPENSSH PRIVATE KEY-----\\nb3Blbg==\\n-----END OPENSSH PRIVATE KEY-----''',
+]
