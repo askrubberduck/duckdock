@@ -357,10 +357,24 @@ export function createFactory(
     if (rev && now.state === 'reviewing' && to !== 'reviewing') queueMicrotask(() => sessions.boardWake(rev))
   }
   const heldDaysOf = (project: ProjectId) => config(project)?.heldDays ?? DEFAULTS.heldDays
-  // The project's switches (db.ts FactorySwitches).
-  const switches = (project: ProjectId) => db.settings(`factory:${project}`)
-  const flip = (project: ProjectId, f: FactorySwitches) =>
-    db.setSettings(`factory:${project}`, { ...switches(project), ...f })
+  // A project's value read once per synchronous pass (a microtask clears it): a tick and factory.list ask for every
+  // item, and each read costs queries or files.
+  const perPass = <V>(read: (p: ProjectId) => V) => {
+    const m = new Map<ProjectId, V>()
+    const get = (p: ProjectId) => {
+      if (!m.size) queueMicrotask(() => m.clear())
+      if (!m.has(p)) m.set(p, read(p))
+      return m.get(p)!
+    }
+    return Object.assign(get, { clear: () => m.clear() })
+  }
+  // The project's switches (db.ts FactorySwitches). flip is their only writer.
+  const switches = perPass((project) => db.settings(`factory:${project}`))
+  const flip = (project: ProjectId, f: FactorySwitches) => {
+    const r = db.setSettings(`factory:${project}`, { ...switches(project), ...f })
+    switches.clear()
+    return r
+  }
   const halted = (project: ProjectId) => !!switches(project).halted
   const paused = (project: ProjectId) => !!switches(project).paused
   // From the gated layers each time, none from a broken trusted file.
@@ -371,18 +385,10 @@ export function createFactory(
       return none
     }
   }
-  // A project file edited since trust (an agent raising its limits) drops them. Read once a project per synchronous
-  // pass: a tick and factory.list ask for every item, and each read is the files and a dozen queries.
-  const configs = new Map<ProjectId, FactoryConfig | null>()
-  const config = (project: ProjectId): FactoryConfig | null => {
-    if (!configs.size) queueMicrotask(() => configs.clear())
-    if (!configs.has(project))
-      configs.set(
-        project,
-        effectiveOr(project, (s) => (s.factory ? factoryOf({ ...DEFAULTS, ...s.factory }) : null), null),
-      )
-    return configs.get(project)!
-  }
+  // A project file edited since trust (an agent raising its limits) drops them, from the next pass on.
+  const config = perPass((project): FactoryConfig | null =>
+    effectiveOr(project, (s) => (s.factory ? factoryOf({ ...DEFAULTS, ...s.factory }) : null), null),
+  )
   const kindsOf = (project: ProjectId, c = config(project)) => kindsFrom(c)
   // After an await, before the act that follows it: the item as step would judge it now. Moved or halted: no act (a
   // later step sees it); over a limit: parked. An act already under way is not called back (protocol.ts factory.halt).
