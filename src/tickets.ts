@@ -118,8 +118,8 @@ export function patchTrackers(c: Trackers, raw: unknown): Trackers {
   return out
 }
 
-// read: the saved config, read on every call (Settings edits it). Listings and views are cached 60 s (refresh skips
-// that), one request per key at a time.
+// read: the saved config, read on every call (Settings edits it; hostd's trackers.ts keeps one client while it holds).
+// Listings and views are cached 60 s (refresh skips that), one request per key at a time.
 export function createTickets(read: () => Trackers, f: Fetch = fetch) {
   // Listings by origin apart from views: ownerOf reads the listings, so no view ever evicts one.
   const lists = ttlCache<Promise<TicketList>>(60_000, 1000),
@@ -399,7 +399,7 @@ export function createTickets(read: () => Trackers, f: Fetch = fetch) {
       return r
     },
     // To the repo's tracker, else the only one set up, else the one that owns the existing parent: listed, else the
-    // first that has it, Linear then Jira (a hostd with synced trackers makes these per call, so no listing is cached).
+    // first that has it, Linear then Jira (hostd keeps one client while its synced trackers hold: listings cached there too).
     // Only "not there" moves on to the next tracker: any other failure stops, so an outage never picks the other one.
     // mapped (the factory line's): only the repo's mapped tracker; unmapped, nothing is created.
     async create(

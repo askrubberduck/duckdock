@@ -816,12 +816,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   const secretsNow = (l: Live, fresh: Record<string, string>) => {
     const now = { ...fresh, ...l.answers },
       vals = new Set(Object.values(now))
-    for (const [n, v] of Object.entries(l.secrets ?? {})) {
-      if (vals.has(v)) continue
-      const base = n.split(':')[0]!
-      let k = n.includes(':') ? n : `${base}:0`
-      for (let i = 1; Object.hasOwn(now, k); i++) k = `${base}:${i}`
-      now[k] = v
+    const was = Object.entries(l.secrets ?? {}).filter(([, v]) => !vals.has(v))
+    // the earlier ones keep their NAME:n, so a transcript's label stays; a value just left behind takes the next n
+    for (const [n, v] of was) if (n.includes(':')) ((now[n] = v), vals.add(v))
+    for (const [n, v] of was) {
+      if (n.includes(':') || vals.has(v)) continue
+      let i = 0
+      while (Object.hasOwn(now, `${n}:${i}`)) i++
+      now[`${n}:${i}`] = v
       vals.add(v)
     }
     return now

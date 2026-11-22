@@ -795,6 +795,11 @@ test("an untitled chat takes its first message's line, a default-named workspace
     'old ${secret:GH_TOKEN:0} new ${secret:GH_TOKEN}',
     'echo: old ${secret:GH_TOKEN:0} new ${secret:GH_TOKEN}',
   ])
+  // Rotated again: each old value keeps its label, the one just left behind takes the next
+  await c.call('secret.set', { name: 'GH_TOKEN', value: 'ghp_third789' })
+  await send(sx.id, 'ghp_sekrit123 ghp_rotated456 ghp_third789')
+  expect((await texts()).at(-1)).toBe('echo: ${secret:GH_TOKEN:0} ${secret:GH_TOKEN:1} ${secret:GH_TOKEN}')
+  await c.call('secret.set', { name: 'GH_TOKEN', value: 'ghp_rotated456' })
   await c.call('secret.delete', { name: 'GH_TOKEN' })
   await send(sx.id, 'still here')
   expect((await texts()).at(-1)).toBe('echo: still here')
