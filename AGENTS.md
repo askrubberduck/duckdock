@@ -361,7 +361,8 @@ The rest, the release body, covers the changes since the previous tag:
 
 Publishing (not a prerelease) triggers `.github/workflows/brew.yml` (`scripts/brew-release.sh`).
 Watch the run, then check that the tap's `Casks/duckdock.rb` carries the new version. Rerun with
-`gh workflow run brew -f tag=vX.Y.Z`.
+`gh workflow run brew -f tag=vX.Y.Z`. Once the tap release is out, the script calls `SITE_DEPLOY_HOOK`
+(a repo variable, and an environment variable in duckdock's settings for a local run): duckdock.dev rebuilds its changelog.
 
 ## UI work
 

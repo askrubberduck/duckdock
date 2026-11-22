@@ -38,6 +38,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          SITE_DEPLOY_HOOK: ${{ vars.SITE_DEPLOY_HOOK }}
         run: |
           gh auth setup-git
           git config --global user.name "github-actions[bot]"

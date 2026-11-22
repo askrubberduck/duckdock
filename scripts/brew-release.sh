@@ -69,6 +69,12 @@ if [ -z "$dry" ]; then
   fi
   # Also catches a published-but-incomplete release (immutable: delete it by hand and rerun).
   complete || { echo "$rel on $tap is published but incomplete" >&2; exit 1; }
+  # duckdock.dev builds its changelog from the tap's releases: rebuild it. A failed hook leaves the release as it is.
+  if [ -n "${SITE_DEPLOY_HOOK:-}" ]; then
+    curl -fsS -X POST "$SITE_DEPLOY_HOOK" >/dev/null || echo "duckdock.dev rebuild hook failed: run it by hand" >&2
+  else
+    echo "SITE_DEPLOY_HOOK unset: duckdock.dev's changelog waits for its next build" >&2
+  fi
 fi
 
 gh repo clone "$tap" "$tmp/tap" -- --depth 1 -q
