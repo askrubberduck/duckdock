@@ -377,6 +377,7 @@ function pacer() {
   }
 }
 
+// mtime: a transcript's ctime, which every write and every utimes moves: one unchanged is the same file.
 type Cursor = { mtime: number; offset: number; head: string | null; state: string | null }
 // A file's first bytes up to its offset (1 KB at most), hashed: a file whose head is not its cursor's was replaced.
 function headOf(fd: number, offset: number) {
@@ -389,7 +390,7 @@ function opened(path: string, cur: Cursor | null) {
   const fd = openSync(path, 'r'),
     st = fstatSync(fd)
   const kept = !!cur && st.size >= cur.offset && headOf(fd, cur.offset) === cur.head
-  return { path, cur, fd, size: st.size, mtime: st.mtimeMs, kept, from: kept ? cur!.offset : 0 }
+  return { path, cur, fd, size: st.size, mtime: st.ctimeMs, kept, from: kept ? cur!.offset : 0 }
 }
 export const CHUNK = 1 << 20, // a read's most bytes
   STEP = 1 << 14 // prune's bytes between two pace() calls
@@ -821,6 +822,10 @@ export function createScanner(o: {
                     .filter((s) => s.endsWith('.jsonl'))
                     .map((s) => join(subDir, s))
                 : []
+            // Unchanged since its cursor, by a stat without an open: mtime -1 never matches, so such a file is read again.
+            const same = (x: string, c = cursor.get(x), st = statSync(x)) =>
+              c?.mtime === st.ctimeMs && c.offset === st.size
+            if ([path, ...subPaths].every((x) => same(x))) continue
             const main = opened(path, cursor.get(path))
             open = [main]
             const subs = subPaths.map((x) => opened(x, cursor.get(x)))
