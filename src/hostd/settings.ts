@@ -6,6 +6,7 @@ import {
   constants,
   existsSync,
   fstatSync,
+  lstatSync,
   fsyncSync,
   mkdirSync,
   openSync,
@@ -273,6 +274,26 @@ export function readProjectFile(dir: string): ProjectFile {
     }
   }
   return { settings: null, source: null }
+}
+
+// readProjectFile's choice without its read: the project folder's lstat, then each candidate's (and its folder's) up to
+// the first there, the one it reads. The same key: the same file, link rule and all, so its read still holds.
+function fileKey(dir: string) {
+  const at = (p: string) => {
+    try {
+      const s = lstatSync(p, { bigint: true })
+      return `${s.dev}:${s.ino}:${s.size}:${s.mtimeNs}:${s.ctimeNs}:${s.mode}`
+    } catch (e) {
+      return (e as NodeJS.ErrnoException).code ?? 'error'
+    }
+  }
+  const parts = [at(dir)]
+  for (const [rel] of PROJECT_FILES) {
+    const k = at(join(dir, rel))
+    parts.push(rel.includes('/') ? `${at(join(dir, dirname(rel)))}/${k}` : k)
+    if (k !== 'ENOENT' && k !== 'ENOTDIR') break // readBounded's null: the next candidate
+  }
+  return parts.join(',')
 }
 
 // Pure trust rules, shared with the mock client. approved: the hash the user approved, if any.
@@ -647,6 +668,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     gone.set(scope, `dropped from saved settings: ${said.join('; ')}`)
     console.warn(`duckdock hostd: ${gone.get(scope)}`)
   }
+  // The pass's gate and stats (snap below); this module's own writes drop them, so a read after one sees it.
+  let pass: { gate: string; have: Record<string, string>; keys: Map<ProjectId, { file: string; git: string }> } | null =
+    null
+  const put = (...a: Parameters<Db['setSettings']>) => (db.setSettings(...a), (pass = null))
+  const drop = (...a: Parameters<Db['deleteSettings']>) => (db.deleteSettings(...a), (pass = null))
   const host = () => db.settings('host'),
     app = () => db.settings('dock')
   const project = (id: ProjectId) => {
@@ -707,17 +733,11 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   // none of them until the human confirms (SettingsView.originChanged).
   const approve = (p: ProjectRow) => {
     const now = originOf(p)
-    if (now) db.setSettings(`origin:${p.id}`, { origin: now })
+    if (now) put(`origin:${p.id}`, { origin: now })
   }
-  const approvedOf = (p: ProjectRow, now?: string | null) => {
-    const was = db.settings(`origin:${p.id}`).origin
-    if (was) return was
-    if (now === undefined) return (approve(p), originOf(p))
-    if (now) db.setSettings(`origin:${p.id}`, { origin: now })
-    return now
-  }
-  const moved = (p: ProjectRow) => originMoved(approvedOf(p), originOf(p))
-  const usesRepo = (p: ProjectRow, mode: TrustMode, state: Trust['state'], isMoved = () => moved(p)) =>
+  // A read: the first origin is adopted by observe(), never here.
+  const approvedOf = (p: ProjectRow, now: string | null) => db.settings(`origin:${p.id}`).origin ?? now
+  const usesRepo = (p: ProjectRow, mode: TrustMode, state: Trust['state'], isMoved: () => unknown) =>
     repoApplies(mode, state, !!db.settings(`repo:${p.id}`).on) && !isMoved()
   // Project.boardYou: sessions-board.ts sets it once the board's tables exist; till then none.
   // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued.
@@ -748,41 +768,10 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       repo: usesRepo(p, mode, trust.state, () => moved),
     }
   }
-  const view = (p: ProjectRow, file = readProjectFile(p.path), f = factsOf(p, file)): Project => {
-    const trustMode = f.mode
-    const state = f.trust.state,
-      color = trustColor(trustMode, file.source, state)
-    const origin = f.origin
-    // The gated layers, as layers() gates them (from the same facts); views and layout from them.
-    const repo = f.repo ? repoLayer(app(), origin) : undefined,
-      gated = trustMode !== 'unsafe' && state === 'trusted' ? file.settings : null,
-      local = db.settings(`local:${p.id}`)
-    const views = Object.keys({ ...repo?.views, ...gated?.views, ...local.views })
-    const layout = layoutOf(p.git, effective(host(), gated, local, app(), repo).layout)
-    const you = board.you(p.id)
-    const v = {
-      ...p,
-      trustMode,
-      trustColor: color,
-      origin,
-      approvedOrigin: f.approved,
-      ...(f.remote !== DEFAULT_REMOTE && { remote: f.remote }),
-      layout,
-      ...(views.length && { views }),
-      ...(you && { boardYou: you }),
-    }
-    const seen = `${color} ${views} ${you} ${origin} ${v.approvedOrigin} ${layout}`
-    if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast('project', v)
-    colors.set(p.id, seen)
-    return v
-  }
   // The project file is repo content: until the user trusts this exact content (settings.trust) only
   // a valid branchPrefix applies, and nothing else in it, broken or not, affects the project.
-  const layers = (projectId: ProjectId) => {
-    const p = project(projectId)
-    const file = readProjectFile(p.path),
-      f = factsOf(p, file)
-    const mode = view(p, file, f).trustMode
+  const layersOf = (p: ProjectRow, file: ProjectFile, f: ReturnType<typeof factsOf>, have: Record<string, string>) => {
+    const mode = f.mode
     const trust = f.trust
     let gated: ProjectSettings | null = null
     let badPrefix: string | undefined
@@ -796,14 +785,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       else if (!file.settings) badPrefix = `branchPrefix ignored: must be ${BRANCH_PREFIX_RULE}`
     }
     const warning =
-      [file.warning, badPrefix, gone.get('host'), gone.get(`local:${projectId}`)].filter(Boolean).join('; ')
-      || undefined
+      [file.warning, badPrefix, gone.get('host'), gone.get(`local:${p.id}`)].filter(Boolean).join('; ') || undefined
     // The repo layer of its approved origin's repository (a moved copy's too: the one its editor shows, held): the human's
     // own, but for a copy trusted or opted in here, not moved (usesRepo); its env without what names a secret this host
     // lacks (repoEnv).
     const a = app(),
       stored = repoLayer(a, f.approved)
-    const have = secrets.values()
     const run = f.repo && stored ? repoEnv(stored.env, (n) => Object.hasOwn(have, n)) : null
     return {
       app: a,
@@ -812,7 +799,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       repo: run ? { ...stored, ...(stored!.env && { env: run.env }) } : undefined,
       repoMissing: run?.missing ?? [],
       moved: f.moved,
-      local: db.settings(`local:${projectId}`),
+      local: db.settings(`local:${p.id}`),
       file,
       trust,
       gated,
@@ -820,6 +807,92 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       mode,
     }
   }
+  // A project's settings, read once while their inputs hold: the DB gate (PRAGMA data_version moves on another
+  // connection's commit, total_changes() on this one's), the project file's descriptor (fileKey: the file chosen and its
+  // folders, as readProjectFile chooses it; its read, hash and parse kept while it holds), its git config (originOf) and
+  // the secrets' read. The gate and the stats are taken once a synchronous pass (a microtask drops them; so does a write
+  // here, through put). A pass that finds them moved builds the snapshot again, and observes it.
+  const gateQ = db.raw.query<{ v: number; t: number }, []>(
+    'SELECT (SELECT data_version FROM pragma_data_version) AS v, total_changes() AS t',
+  )
+  const passOf = () => {
+    if (!pass) {
+      const g = gateQ.get()!
+      const now = (pass = { gate: `${g.v}:${g.t}`, have: secrets.values(), keys: new Map() })
+      queueMicrotask(() => void (pass === now && (pass = null)))
+    }
+    return pass
+  }
+  const gitKey = (id: ProjectId) => {
+    const c = origins.get(id)?.config
+    if (!c) return ''
+    try {
+      const st = statSync(c)
+      return `${st.mtimeMs}:${st.ino}`
+    } catch {
+      return '-'
+    }
+  }
+  const build = (p: ProjectRow, file: ProjectFile, have: Record<string, string>) => {
+    const f = factsOf(p, file)
+    return { file, f, layers: layersOf(p, file, f, have) }
+  }
+  type Snap = ReturnType<typeof build> & { gate: string; fileKey: string; gitKey: string; have: object; p: ProjectRow }
+  const snaps = new Map<ProjectId, Snap>()
+  const snap = (projectId: ProjectId): Snap => {
+    const ps = passOf(),
+      was = snaps.get(projectId)
+    let k = ps.keys.get(projectId)
+    if (!k)
+      ps.keys.set(projectId, (k = { file: fileKey(was?.p.path ?? project(projectId).path), git: gitKey(projectId) }))
+    if (was && was.gate === ps.gate && was.fileKey === k.file && was.gitKey === k.git && was.have === ps.have)
+      return was
+    const p = project(projectId)
+    const file = was && was.fileKey === k.file ? was.file : readProjectFile(p.path)
+    const s: Snap = { ...build(p, file, ps.have), gate: ps.gate, fileKey: k.file, gitKey: '', have: ps.have, p }
+    s.gitKey = k.git = gitKey(projectId) // originOf may have found the config just now
+    snaps.set(projectId, s)
+    observe(p, s)
+    return s
+  }
+  const viewOf = (p: ProjectRow, s: Snap): Project => {
+    const { file, f } = s
+    const trustMode = f.mode
+    const state = f.trust.state,
+      color = trustColor(trustMode, file.source, state)
+    const origin = f.origin
+    // The gated layers, as layers() gates them (from the same facts); views and layout from them.
+    const repo = f.repo ? repoLayer(s.layers.app, origin) : undefined,
+      gated = trustMode !== 'unsafe' && state === 'trusted' ? file.settings : null,
+      local = s.layers.local
+    const views = Object.keys({ ...repo?.views, ...gated?.views, ...local.views })
+    const layout = layoutOf(p.git, effective(s.layers.host, gated, local, s.layers.app, repo).layout)
+    const you = board.you(p.id)
+    return {
+      ...p,
+      trustMode,
+      trustColor: color,
+      origin,
+      approvedOrigin: f.approved,
+      ...(f.remote !== DEFAULT_REMOTE && { remote: f.remote }),
+      layout,
+      ...(views.length && { views }),
+      ...(you && { boardYou: you }),
+    }
+  }
+  // The one observer of a project's settings: it adopts a first origin (no row yet: no approval to protect), and
+  // notifies every client when the project's view changed since it was last observed. A snapshot built again runs it;
+  // so do this module's writes and the board's count moving (sessions-board.ts).
+  const observe = (p: ProjectRow, s = snap(p.id)): Project => {
+    if (s.f.origin && !db.settings(`origin:${p.id}`).origin) put(`origin:${p.id}`, { origin: s.f.origin })
+    const v = viewOf(p, s)
+    const seen = `${v.trustColor} ${v.views ?? ''} ${v.boardYou ?? 0} ${v.origin} ${v.approvedOrigin} ${v.layout}`
+    if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast('project', v)
+    colors.set(p.id, seen)
+    return v
+  }
+  const view = (p: ProjectRow) => viewOf(p, snap(p.id))
+  const layers = (projectId: ProjectId) => snap(projectId).layers
   // Backstop: a trusted file that no longer validates (say, a newly denied env name, or any error
   // in trusted mode) is an error.
   const strict = (projectId: ProjectId) => {
@@ -951,32 +1024,32 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     },
     setHost(p: Params<'settings.setHost'>) {
       const v = checkHost(merge(host(), p.patch))
-      db.setSettings('host', v)
+      put('host', v)
       return v
     },
     setLabs(p: Params<'settings.labs'>) {
       const was = db.settings('labs').board === true
-      db.setSettings('labs', { board: p.board })
+      put('labs', { board: p.board })
       if (p.board && !was) board.on()
       return {}
     },
     // The client's whole dock.json; parsed at the RPC's door (params-schema.ts), a repo's as a local layer is.
     setDock(p: Params<'settings.dock'>) {
-      db.setSettings('dock', p.dock)
-      for (const row of db.projects()) view(row) // a repo's views added or gone: broadcast
+      put('dock', p.dock)
+      for (const row of db.projects()) observe(row) // a repo's views added or gone: broadcast
       return {}
     },
     useRepo(p: Params<'settings.useRepo'>) {
       const row = project(p.project)
-      if (p.on) db.setSettings(`repo:${row.id}`, { on: true }) // a pending origin move stays: approveOrigin's
-      else db.deleteSettings(`repo:${row.id}`)
-      view(row)
+      if (p.on) put(`repo:${row.id}`, { on: true }) // a pending origin move stays: approveOrigin's
+      else drop(`repo:${row.id}`)
+      observe(row)
       return {}
     },
     setLocal(p: Params<'settings.setLocal'>) {
       const v = checkProject(merge(db.settings(`local:${project(p.project).id}`), p.patch), 'local')
-      db.setSettings(`local:${p.project}`, v)
-      view(project(p.project)) // its layout or views changed: broadcast
+      put(`local:${p.project}`, v)
+      observe(project(p.project)) // its layout or views changed: broadcast
       return v
     },
     // hash: the one settings.get showed; a file changed since then is refused.
@@ -985,15 +1058,14 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       if (l.file.error) throw new Error('fix the project settings file before trusting it')
       if (!l.trust.hash) throw new Error('project has no settings file to trust')
       if (p.hash !== l.trust.hash) throw new Error('project settings file changed since it was shown; review it again')
-      db.setSettings(`trust:${p.project}`, { hash: p.hash })
-      view(project(p.project), l.file)
+      put(`trust:${p.project}`, { hash: p.hash })
+      observe(project(p.project))
       return trustOf(p.project, l.file)
     },
     untrust(p: Params<'settings.untrust'>) {
-      db.deleteSettings(`trust:${project(p.project).id}`)
-      const file = readProjectFile(project(p.project).path)
-      view(project(p.project), file)
-      return trustOf(p.project, file)
+      drop(`trust:${project(p.project).id}`)
+      observe(project(p.project))
+      return trustOf(p.project, layers(p.project).file)
     },
     // The human's confirmation (SettingsView.originChanged): now, the origin they were shown, is the approved one. One
     // that moved again since is refused (kind stale): they confirm what they saw, never what came after.
@@ -1002,21 +1074,19 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const now = originOf(row)
       if (now !== p.now) throw new HostError('stale', `the origin is ${now ?? 'none'} now, not ${p.now}: look again`)
       approve(row)
-      view(row)
+      observe(row)
       return {}
     },
+    // A project as clients see it; a read, never a notice (observe sends those).
     view: (p: ProjectRow) => view(p),
+    // The board's count moved (sessions-board.ts): every client is told when the project's view changed.
+    observe: (p: ProjectRow) => observe(p),
     // The origin a copy's chats' MCP servers, tracker scope and hub placing follow (server.ts, the factory): the approved
-    // one while the copy's names another repository. A config re-read since: view() broadcasts the change.
-    approvedOrigin: (p: ProjectRow) => {
-      const was = origins.get(p.id)?.key
-      originOf(p)
-      if (origins.get(p.id)?.key !== was) view(p)
-      return approvedOf(p)
-    },
+    // one while the copy's names another repository. A config re-read since: the snapshot's observe broadcasts it.
+    approvedOrigin: (p: ProjectRow) => snap(p.id).f.approved,
     // The project's release waits while its origin is off the approved one: push, PR, merge, cut, a landing read
     // (factory-release.ts).
-    isMoved: (projectId: ProjectId) => !!moved(project(projectId)),
+    isMoved: (projectId: ProjectId) => !!snap(projectId).f.moved,
     // Where a release pushes: git's origin read now, credentials kept, only while it names the approved repository;
     // null otherwise. Pushed to as a URL, so a pushurl or a remote's other config cannot redirect it. The URL as an
     // insteadOf rewrites it (a host's ssh rule) while that names the approved repository, else as written: a rule to
@@ -1029,12 +1099,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
         ['remote', 'get-url', r],
         ['config', '--get', `remote.${r}.url`],
       ].map((a) => gitOut(p.path, a))
-      return urls.find((u) => u && !originMoved(approvedOf(p), cleanOrigin(u))) ?? null
+      return urls.find((u) => u && !originMoved(snap(projectId).f.approved, cleanOrigin(u))) ?? null
     },
     // gh's --repo: the approved repository (a network origin's host/owner/repo), whatever gh's default; none for a
     // local origin.
     ghRepo: (projectId: ProjectId) => {
-      const k = repoKey(approvedOf(project(projectId)))
+      const k = repoKey(snap(projectId).f.approved)
       return k ? ['--repo', k] : []
     },
     // gh's GH_REPO for the project's calls on a remote other than origin: every gh command, and gh api's
@@ -1042,16 +1112,17 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // always did (its set-default, a fork's upstream). None for a local origin either.
     ghEnv: (projectId: ProjectId): Record<string, string> => {
       if (remoteOf(projectId) === DEFAULT_REMOTE) return {}
-      const k = repoKey(approvedOf(project(projectId)))
+      const k = repoKey(snap(projectId).f.approved)
       return k ? { GH_REPO: k } : {}
     },
     // project.remove's: the copy's cached origin goes with it.
-    forget: (id: ProjectId) => void origins.delete(id),
+    forget: (id: ProjectId) => void (origins.delete(id), snaps.delete(id)),
     // The repo layers this host's projects get (usesRepo), by their origins (server.ts agentHomes).
     repoLayers: () =>
       (app().repos ? db.projects() : []).flatMap((p) => {
-        const r = repoLayer(app(), originOf(p))
-        return r && usesRepo(p, modeOf(p.id), trustOf(p.id, readProjectFile(p.path)).state) ? [r] : []
+        const s = snap(p.id),
+          r = repoLayer(app(), s.f.origin)
+        return r && s.f.repo ? [r] : []
       }),
     // What spawn's trusted would say now: a running adapter started otherwise is restarted (sessions.ts).
     trusted(projectId: ProjectId) {
@@ -1069,8 +1140,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       const row = project(p.project)
       if (p.remote !== null && !gitOut(row.path, ['remote']).split('\n').includes(p.remote))
         throw new Error(`no remote ${p.remote} in ${row.path}`)
-      if (p.remote === null || p.remote === DEFAULT_REMOTE) db.deleteSettings(`remote:${row.id}`)
-      else db.setSettings(`remote:${row.id}`, { remote: p.remote })
+      if (p.remote === null || p.remote === DEFAULT_REMOTE) drop(`remote:${row.id}`)
+      else put(`remote:${row.id}`, { remote: p.remote })
       // The live worktrees' own pushDefault follows (sessions-workspaces.ts upstream): a plain push goes to the new one.
       // ponytail: a repo that never turned worktree config on (origin, pushUpstream off) keeps its worktrees' plain
       // push on git's default; new ones get it.
@@ -1084,16 +1155,16 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
                 ? ['config', '--worktree', '--unset', 'remote.pushDefault']
                 : ['config', '--worktree', 'remote.pushDefault', r],
             )
-      const v = view(row)
+      const v = observe(row)
       broadcast('project', v)
       return v
     },
     setTrust(p: Params<'project.setTrust'>) {
       const row = project(p.project)
-      if (p.mode === 'ask') db.deleteSettings(`mode:${row.id}`)
-      else db.setSettings(`mode:${row.id}`, { mode: p.mode })
+      if (p.mode === 'ask') drop(`mode:${row.id}`)
+      else put(`mode:${row.id}`, { mode: p.mode })
       colors.delete(row.id) // notified below either way
-      const v = view(row)
+      const v = observe(row)
       broadcast('project', v)
       return v
     },
@@ -1121,8 +1192,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     // The agent's executable: its settings path, else hostd's PATH lookup (what host.status reports).
     exe: (a: AgentKind) => host().agents?.[a]?.binary ?? which(AGENT_TRAITS[a].exe) ?? undefined,
     syncTrackers(p: Params<'tracker.sync'>) {
-      if (p.trackers === null) db.deleteSettings('trackers')
-      else db.setSettings('trackers', parse(syncedTrackers, p.trackers, 'trackers'))
+      if (p.trackers === null) drop('trackers')
+      else put('trackers', parse(syncedTrackers, p.trackers, 'trackers'))
       return {}
     },
     // The trackers a client synced (tracker.sync), each only with its token stored: what tracker.call serves itself.

@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { fake } from '../adapters/fake.ts'
+import { asProjectId } from '../ids.ts'
 import {
   gateSpec,
   isKind,
@@ -1190,6 +1191,36 @@ test('a chat renamed to a title holding a secret is stored and broadcast redacte
     'deploy ${secret:A}',
   )
   expect(JSON.stringify([h.notes, await h.call('session.list')])).not.toContain(A)
+})
+
+test('settings read once a pass stay fresh: a write on another connection, a file edit, a secret, a write here', async () => {
+  const home = await temp()
+  const src = await repo({ '.duckdock/settings.toml': '[env]\nFOO = "repo"\n' })
+  const db = openDb(home),
+    id = asProjectId('p1')
+  db.insertProject({ id, path: src, name: 'p', git: true, createdAt: 1 })
+  const notes: unknown[] = []
+  const s = createSettings(db, home, (m, p) => void notes.push([m, p]))
+  s.setTrust({ project: id, mode: 'trusted' })
+  const foo = () => s.spawn('claude', id, {}).env.FOO
+  expect(foo()).toBe('repo')
+  await Bun.sleep(0)
+  openDb(home).setSettings(`local:${id}`, { env: { FOO: 'other' } }) // another connection: data_version moves
+  await Bun.sleep(0)
+  expect(foo()).toBe('other')
+  s.setLocal({ project: id, patch: { env: { FOO: '${secret:K}' } } }) // a write here: seen in the same pass
+  s.secretSet({ name: 'K', value: 'v1' })
+  expect(foo()).toBe('v1')
+  await Bun.sleep(0)
+  s.setLocal({ project: id, patch: { env: null } })
+  writeFileSync(join(src, '.duckdock/settings.toml'), '[env]\nFOO = "edited"\n')
+  await Bun.sleep(0)
+  expect(foo()).toBe('edited')
+  // a layout change observed: one project notice, as the view moved
+  notes.length = 0
+  await Bun.sleep(0)
+  s.setLocal({ project: id, patch: { layout: 'chats' } })
+  expect(notes.filter(([m]: any) => m === 'project').length).toBe(1)
 })
 
 test("a rotated secret: a chat's old value and the store's new one are both redacted", async () => {
