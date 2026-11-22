@@ -319,14 +319,15 @@ export function panel(
     // no move and no other watcher, the TUI's or serve's, between its status and its setOn), on the one target it read,
     // and only while the lab is still off then; one that fails is owed and tried again in retryMs.
     followLabs(log: (s: string) => void, retryMs = 30_000) {
-      let had = readLabs().includes('remote'),
-        gen = 0, // one more each time the lab turns: a switch-off asked under an older one is moot
-        owed = false, // the lab is off, and access not yet seen off
-        running = false,
-        retry: ReturnType<typeof setTimeout> | undefined
       const labOff = () => !readLabs().includes('remote')
+      let had = !labOff(),
+        gen = 0, // one more each time the lab turns: a switch-off asked under an older one is moot
+        owed = !had, // the lab is off, and access not yet seen off: at the start too, whatever turned it off before
+        running = false,
+        stopped = false,
+        retry: ReturnType<typeof setTimeout> | undefined
       const attempt = () => {
-        if (!owed || running) return
+        if (stopped || !owed || running) return
         running = true
         clearTimeout(retry)
         const g = gen
@@ -341,17 +342,22 @@ export function panel(
         queue = next.catch(() => {})
         void next
           .catch((e: Error) => {
+            if (stopped) return
             log(`remote access not stopped with its lab: ${e.message}; tried again in ${retryMs / 1000} s`)
             retry = setTimeout(attempt, retryMs)
           })
           .finally(() => ((running = false), g !== gen && attempt())) // turned again meanwhile: the newer turn decides
       }
-      const stop = watchLoadout(() => {
+      const look = () => {
         const has = !labOff()
         if (has !== had) ((had = has), gen++, (owed = !has))
         attempt()
-      })
-      return () => (stop(), clearTimeout(retry))
+      }
+      const unwatch = watchLoadout(look)
+      attempt() // the labs as they are at the start
+      // Once more past the watch's first poll: a change before it took its first look is its baseline, never an event.
+      const settle = setTimeout(look, 500)
+      return () => ((stopped = true), unwatch(), clearTimeout(retry), clearTimeout(settle))
     },
     status: async (): Promise<RemoteStatus> => ({ ...(await side(at()).status()), at: at() }),
     setOn: async (v: boolean): Promise<RemoteStatus> => ({ ...(await side(at()).setOn(v)), at: at() }),

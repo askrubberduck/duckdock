@@ -385,6 +385,50 @@ async function tests() {
     }
   })
 
+  test('the remote lab off at the start, or turned off before the watch first looks, still stops access', async () => {
+    const off = async () => {
+      for (const end = Date.now() + 5000; box.on && Date.now() < end;) await Bun.sleep(20)
+      return box.on
+    }
+    writePrefs({ remoteAt: 'box', labs: [] })
+    box.on = true
+    let stop = p.followLabs(() => {})
+    try {
+      expect(await off()).toBe(false) // off at the start: no change event ever comes
+      stop()
+      writePrefs({ labs: ['remote'] })
+      box.on = true
+      stop = p.followLabs(() => {})
+      writePrefs({ labs: [] }) // at once: before the watch's first look, so its baseline
+      expect(await off()).toBe(false)
+    } finally {
+      stop()
+      writePrefs({ remoteAt: undefined, labs: ['remote'] })
+      box.on = false
+    }
+  })
+
+  test('the remote lab: a switch-off that fails after its watch stopped is not tried again', async () => {
+    writePrefs({ remoteAt: 'box', labs: [] })
+    const late = Promise.withResolvers<void>()
+    Object.assign(box, { on: true, fail: 1000, hold: late.promise }) // unreachable for good
+    const status = () => box.calls.filter((c) => c === `${PANEL} remote status --json`).length
+    const was = status()
+    const stop = p.followLabs(() => {}, 50)
+    try {
+      for (const end = Date.now() + 5000; status() === was && Date.now() < end;) await Bun.sleep(20)
+      expect(status()).toBe(was + 1) // asked, and held
+      stop()
+      late.resolve() // it fails now, past the stop
+      await Bun.sleep(400) // eight retry periods: none must come
+      expect(status()).toBe(was + 1)
+    } finally {
+      stop()
+      Object.assign(box, { fail: 0, on: false, hold: undefined })
+      writePrefs({ remoteAt: undefined, labs: ['remote'] })
+    }
+  })
+
   test('the node as remote status shows it: not signed in, its link; off stops its daemon', async () => {
     // Not the mock: real remote-cli with launchctl, systemctl and a tailscaled stand-in (its CLI under TS_BE_CLI).
     const m = join(home, 'machine'),
