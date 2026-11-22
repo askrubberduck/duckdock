@@ -1,8 +1,10 @@
 import {
+  counted,
   DECIDE_QUESTIONS,
   ENDS,
   OFF_LINE,
   originKey,
+  type FactoryCounted,
   type FactoryRoom,
   type FactoryRoute,
   type FactoryKind,
@@ -28,6 +30,10 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
       [...store.runsIn(project), ...store.itemsIn(project)],
       Date.now(),
     )
+  // factory.list's and factory.counts': the open matters' decisions, the proposed lessons, admission by project.
+  const decisionsOf = (project?: ProjectId) => store.listDecisions(project).filter(mods().openOf).map(mods().decisionOf)
+  const admissionOf = (ps: { id: ProjectId }[]) =>
+    Object.fromEntries(ps.map((x) => [x.id, mods().admissionOf(x.id)]).filter(([, a]) => a))
   return {
     api: {
       // What a hub places by (protocol.ts FactoryRoom): the git projects with an origin, as the line holds them now.
@@ -82,7 +88,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           p: r.p,
         })) // a question's or answer's gist: an agent's
         const ps = db.projects()
-        const decisions = store.listDecisions(p.project).filter(mods().openOf).map(mods().decisionOf)
+        const decisions = decisionsOf(p.project)
         const lessons = store.listLessons(p.project).map(mods().lessonOf)
         return {
           items,
@@ -95,7 +101,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           configured: Object.fromEntries(ps.map((x) => [x.id, config(x.id)]).filter(([, c]) => c)),
           mergeQueue: mods().mergeQueue(),
           week: Object.fromEntries(ps.filter((x) => config(x.id)).map((x) => [x.id, mods().weekSpent(x.id)])),
-          admission: Object.fromEntries(ps.map((x) => [x.id, mods().admissionOf(x.id)]).filter(([, a]) => a)),
+          admission: admissionOf(ps),
           lessons,
           signoff: Object.fromEntries(
             ps.flatMap((x) =>
@@ -123,6 +129,14 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           slots: { wip: db.settings('host').factory?.wip ?? null, held: mods().held() },
         }
       },
+      // The list's items cut to what the counts read (CountedItem), each without its verdict's and result's queries.
+      counts: (): FactoryCounted =>
+        counted({
+          items: store.listItems(undefined).map(mods().lightView),
+          decisions: decisionsOf(),
+          lessons: store.listLessons(undefined),
+          admission: admissionOf(db.projects()),
+        }),
       // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
       metrics(p: Params<'factory.metrics'>): FactoryMetrics[] {
         const days = p.days ?? 7

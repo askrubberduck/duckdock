@@ -1358,6 +1358,7 @@ export async function startServer(
     'factory.submit': line.submit,
     'factory.enqueue': line.enqueue,
     'factory.list': line.list,
+    'factory.counts': line.counts,
     'factory.ready': line.ready,
     'factory.room': line.room,
     'factory.intake': line.intake,
@@ -1517,7 +1518,10 @@ export async function startServer(
         rid = 'rid' in p && ONCE.includes(req.method as Method) ? p.rid : undefined
       ;(before[req.method as Method] as ((p: unknown, s: Sock) => void) | undefined)?.(p, s)
       const r = rid ? once(req.method, rid, () => h(p, s)) : h(p, s)
-      const seen0 = req.method.startsWith('factory.') && req.method !== 'factory.list' ? factorySeen : () => {}
+      const seen0 =
+        req.method.startsWith('factory.') && req.method !== 'factory.list' && req.method !== 'factory.counts'
+          ? factorySeen
+          : () => {}
       // A line chat's factory_* call, once it succeeded, goes on its project's board too.
       const tool = BOARD_TOOLS.has(req.method as Method) && 'token' in p ? p : null
       const seen = tool ? () => (seen0(), sessions.boardTool(tool.token, req.method, tool)) : seen0

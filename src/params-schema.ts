@@ -599,6 +599,7 @@ export const PARAMS = {
   'factory.intake': P(project),
   'factory.release': P({ ...project, key: ticketKey, to: upTo(200), hub: hubName, epoch, ...rid }),
   'factory.list': P({ project: projectId.optional() }),
+  'factory.counts': P({}),
   'factory.halt': P({ ...project, on: bool }),
   'factory.reviews': P(item),
   'factory.resolve': P({

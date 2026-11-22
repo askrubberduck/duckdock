@@ -89,32 +89,34 @@ export function useWatch({
     return () => void off()
   }, [])
   useEffect(() => void (!facLab && setOverlay((o) => (o?.k === 'factory' ? null : o))), [facLab])
-  // The Factory closed: its counts for the sidebar row and the phone's tab, every host's line read as it changes.
+  // The Factory closed: its counts for the sidebar row and the phone's tab (factory.counts), each host's read as its
+  // line changes, every host's every FACTORY_FALLBACK_MS; one that fails counts 0.
   const facClosed = facLab && overlay?.k !== 'factory'
   useEffect(() => {
     if (!facClosed) return
     let live = true
-    const load = () =>
-      void Promise.all(
-        connected.map((h) =>
-          call(h, 'factory.list', {}).then(
-            (r) => (feed(h, r.items), factoryCounts(r)),
-            () => ({ needs: 0, gate: 0 }),
-          ),
-        ),
-      ).then(
-        (ns) =>
-          live
-          && setFacN((f) => ({
+    const by = new Map<string, { needs: number; gate: number }>()
+    const one = (h: string) =>
+      void call(h, 'factory.counts', {})
+        .then(
+          (r) => (feed(h, r.items), factoryCounts(r)),
+          () => ({ needs: 0, gate: 0 }),
+        )
+        .then((n) => {
+          if (!live) return
+          by.set(h, n)
+          const ns = [...by.values()]
+          setFacN((f) => ({
             ...f,
             needs: ns.reduce((s, n) => s + n.needs, 0),
             gate: ns.reduce((s, n) => s + n.gate, 0),
-          })),
-      )
+          }))
+        })
+    const load = () => connected.forEach(one)
     load()
     const timer = setInterval(load, FACTORY_FALLBACK_MS),
-      off = onFactory(client, load)
-    return () => void ((live = false), clearInterval(timer), off())
+      offs = connected.map((h) => onFactory(client, () => one(h), h))
+    return () => void ((live = false), clearInterval(timer), offs.forEach((off) => off()))
   }, [facClosed, connected.join()])
   // A push tapped (serve --remote's sw.js): Factory, by /?needs on a page it opened, else its message to this one.
   useEffect(() => {

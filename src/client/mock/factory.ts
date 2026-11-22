@@ -31,10 +31,12 @@ import {
   SYNCED,
   HostError,
   originKey,
+  counted,
 } from '../../protocol.ts'
 import type {
   FactoryWhy,
   FactoryAdmission,
+  FactoryCounted,
   FactoryDecision,
   FactoryEvent,
   FactoryHalt,
@@ -494,6 +496,7 @@ export function createFactory(cx: Deps, mods: () => Ctx) {
   }
 
   const api = {
+    'factory.counts': (host): FactoryCounted => counted(api['factory.list'](host, {})),
     'factory.submit': () => {
       throw new Error('no agents in mock mode')
     },

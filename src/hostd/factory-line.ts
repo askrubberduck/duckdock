@@ -719,11 +719,12 @@ export function createLine(cx: Deps, mods: () => Ctx) {
   // The item as shown: its acceptor as the settings say now till it is delivered; agents' text redacted again.
   // The user's To PR under way, by project/key: a repeat click gets the same call (push and gh pr create once).
   const toPr = new Map<string, Promise<FactoryItem>>()
-  const view = (r: ItemRow): FactoryItem => {
+  // light: no verdict and no document result, a query each (factory.counts reads neither: lightView).
+  const view = (r: ItemRow, light = false): FactoryItem => {
     const i = toItem(
       { ...r, acceptor: r.state === 'delivered' || r.state === 'accepted' ? r.acceptor : mods().acceptorOf(r) },
-      verdictOf(r),
-      isDoc(r) ? resultOf(r) : null,
+      light ? undefined : verdictOf(r),
+      !light && isDoc(r) ? resultOf(r) : null,
     )
     return {
       ...i,
@@ -1408,7 +1409,8 @@ export function createLine(cx: Deps, mods: () => Ctx) {
     byChat,
     midChats,
     bySession,
-    view,
+    view: (r: ItemRow) => view(r), // one argument: a map's index is no light
+    lightView: (r: ItemRow) => view(r, true),
     tick,
     held,
     next,
