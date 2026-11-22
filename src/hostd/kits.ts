@@ -428,11 +428,12 @@ export function createKits(o: {
       return s
     },
     log: (p: Params<'kit.log'>) => (status(p.name), { text: o.run.log(p.name) }),
-    // The MCP servers of the kits here, by name: the first kit's (by name) of two that name one.
-    mcp: (): Record<string, NonNullable<KitManifest['mcp']>[string]> => {
-      const out: Record<string, NonNullable<KitManifest['mcp']>[string]> = {}
+    // The MCP servers of the kits here, by name: the first kit's (by name) of two that name one; kit: whose.
+    mcp: (): Record<string, NonNullable<KitManifest['mcp']>[string] & { kit: string }> => {
+      const out: Record<string, NonNullable<KitManifest['mcp']>[string] & { kit: string }> = {}
       for (const i of q.installs.all())
-        for (const [n, srv] of Object.entries((JSON.parse(i.manifest) as KitManifest).mcp ?? {})) out[n] ??= srv
+        for (const [n, srv] of Object.entries((JSON.parse(i.manifest) as KitManifest).mcp ?? {}))
+          out[n] ??= { ...srv, kit: i.name }
       return out
     },
     // What a capture may take from an agent's dirs here: its skills (a dir with SKILL.md), agents and commands (.md).

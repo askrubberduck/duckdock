@@ -2930,6 +2930,7 @@ export const en = {
   'mcp.own': "This host's",
   'mcp.noneHub': "None — add one that runs on {host}, or use the hub's below.",
   'mcp.editOn': 'Edit on {host} ›',
+  'mcp.fromKit': 'kit {kit}',
   'mcp.title': 'MCP Relay',
   'mcp.intro': 'Stdio MCP servers {host} runs for the chats of the repos each one lists.',
   'mcp.introApp':

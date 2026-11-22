@@ -235,6 +235,16 @@ export function McpPage({
             hide
           />
         )}
+        {!app
+          && [...new Set(Object.values(v?.kitMcp ?? {}).map((x) => x.kit))].map((kit) => (
+            <List
+              key={kit}
+              mcp={Object.fromEntries(Object.entries(v!.kitMcp!).filter(([, x]) => x.kit === kit))}
+              missing={missing}
+              mark={<span className="badge accent">{t('mcp.fromKit', { kit })}</span>}
+              hide
+            />
+          ))}
         {d && (
           <div className="mcp-edit">
             <label className="mcp-field">

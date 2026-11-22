@@ -2943,6 +2943,7 @@ export const ru: Record<keyof typeof en, string> = {
   'mcp.own': 'Свои у этого хоста',
   'mcp.noneHub': 'Нет — добавьте сервер, который работает на {host}, или берите серверы хаба ниже.',
   'mcp.editOn': 'Править на {host} ›',
+  'mcp.fromKit': 'кит {kit}',
   'mcp.title': 'MCP Relay',
   'mcp.intro': 'Stdio MCP-серверы, которые {host} запускает для чатов перечисленных репозиториев.',
   'mcp.introApp':
