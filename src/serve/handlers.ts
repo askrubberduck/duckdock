@@ -1,5 +1,7 @@
 // What serve (main.ts) and serve --remote (remote.ts) answer alike. Each side runs its own checks (remote.ts's
 // REMOTE_OPS, scopeOnly; main.ts's labs) before calling in here.
+import type { ServerWebSocket } from 'bun'
+
 import { createClient } from '../client/conn.ts'
 import { findBrowsers } from '../client/hostlogin.ts'
 import { validOps } from '../client/journal.ts'
@@ -23,7 +25,7 @@ import {
   writeTrackers,
 } from '../client/prefs.ts'
 import { busy, type Snapshot, type State } from '../client/state.ts'
-import type { Client } from '../client/types.ts'
+import type { Client, ClientUpdate } from '../client/types.ts'
 import { VERSION } from '../protocol.ts'
 import { createTickets, type TicketAct, ticketAct, type Tickets, trackersView } from '../tickets.ts'
 import type { FromServe, ToServe } from './wire.ts'
@@ -42,6 +44,24 @@ export function backend(log?: (s: string) => void) {
   watchLoadout(() => void client.dockChanged?.(), DOCK)
   watchLoadout(() => void client.dockChanged?.()) // prefs.json: the Labs (settings.labs) go with it
   return { client, tickets }
+}
+
+// A frame to one socket. Bun drops a send past backpressureLimit (0; -1 is queued and still delivered): the page
+// would keep what that frame changed stale for good, so the socket is cut and its reconnect gets a snapshot.
+// BACKPRESSURE: a page's queue before that. Over Bun's 16 MB: a connect's state snapshot alone is up to ~100 MB, and
+// the frames after it would be cut, its reconnect sending it again. ponytail: a page that stops reading holds up to
+// this much; a state snapshot in chunks if memory ever matters. A queue past it already as a page connects (a snapshot
+// over 256 MB) would loop: cut, reconnect, the same queue. DUCKDOCK_TEST_BACKPRESSURE: tests' smaller one.
+export const BACKPRESSURE = Number(process.env.DUCKDOCK_TEST_BACKPRESSURE) || 256 << 20
+export function sendFrame(ws: Pick<ServerWebSocket<unknown>, 'readyState' | 'send' | 'terminate'>, s: string) {
+  if (ws.readyState === 1 && ws.send(s) === 0) ws.terminate()
+}
+
+// A hosts update as its frame: the row it names, else the host, else all hosts.
+export function hostsFrame(client: Client, u: Extract<ClientUpdate, { type: 'hosts' }>, seq: number): FromServe {
+  if (u.host && u.change) return { type: 'row', seq, host: u.host, change: u.change }
+  const host = u.host && client.hosts().find((h) => h.name === u.host)
+  return host ? { type: 'host', seq, host } : { type: 'hosts', seq, hosts: client.hosts() }
 }
 
 export const known = (client: Client, host: string) => {

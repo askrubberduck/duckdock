@@ -4,6 +4,8 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import type { ServerWebSocket } from 'bun'
+
 import { findBrowsers } from '../client/hostlogin.ts'
 import type { Slot } from '../client/models.ts'
 import { loginCmd } from '../client/native.ts'
@@ -11,9 +13,10 @@ import { readHostBrowser, readLabs, readLoadout, readOpenLinks, writeLoadout } f
 import type { ClientUpdate } from '../client/types.ts'
 import { createWsClient, wsLimits } from '../client/ws.ts'
 import { asProjectId, asSessionId } from '../ids.ts'
-import { type SessionEvent, VERSION } from '../protocol.ts'
+import { type Session, type SessionEvent, VERSION } from '../protocol.ts'
 import { more, until } from '../test-hostd.ts'
 import { CODE_MS, openDevices } from './devices.ts'
+import { sendFrame } from './handlers.ts'
 
 const MAIN = join(import.meta.dir, '../main.ts')
 const home = await mkdtemp(join(tmpdir(), 'dd-serve-'))
@@ -125,6 +128,145 @@ test('two live pages both get state, hosts and their own replies; neither gets B
   expect(got.flat()).not.toContain('notice')
   pages.forEach((c) => c.disconnect())
   await Bun.sleep(50)
+})
+
+test('a page gets the hosts once, then a turn as row frames, each seq one more', async () => {
+  const ws = new WebSocket(s.url)
+  const frames: {
+    type: string
+    seq?: number
+    host?: string
+    hosts?: { sessions: Session[] }[]
+    event?: SessionEvent
+  }[] = []
+  ws.onmessage = (e) => void frames.push(JSON.parse(e.data))
+  const state = () => frames.filter((f) => f.type === 'hosts' || f.type === 'host' || f.type === 'row')
+  const snap = await until(() => state()[0])
+  expect(snap.type).toBe('hosts')
+  const chat = snap.hosts![0]!.sessions.find((x) => x.status === 'idle' && !x.archivedAt && !x.workspace.archivedAt)!
+  ws.send(
+    JSON.stringify({
+      op: 'call',
+      id: 1,
+      host: 'local',
+      method: 'session.send',
+      params: { session: chat.id, text: 'hi' },
+    }),
+  )
+  await until(() => frames.some((f) => f.event?.session === chat.id && f.event.type === 'turn_end'), 15_000)
+  const after = state().slice(1)
+  expect(after.map((f) => f.seq)).toEqual(after.map((_, i) => snap.seq! + 1 + i))
+  expect(after.some((f) => f.type === 'hosts')).toBe(false)
+  expect(after.filter((f) => f.type === 'row' && f.host === 'local').length).toBeGreaterThan(3)
+  ws.close()
+})
+
+test('a seq gap closes the page: it reconnects and folds rows onto the new snapshot', async () => {
+  const host = (sessions: Session[]) => ({ name: 'h', connected: true, projects: [], workspaces: [], sessions })
+  const row = (id: string) => ({ id: asSessionId(id), title: id }) as Session
+  let opens = 0
+  const fake = Bun.serve({
+    port: 0,
+    fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response('no', { status: 400 })),
+    websocket: {
+      message() {},
+      open(ws) {
+        const n = ++opens
+        ws.send(JSON.stringify({ type: 'hosts', seq: 10 * n, hosts: [host([row('a')])] }))
+        ws.send(JSON.stringify({ type: 'row', seq: 10 * n + 1, host: 'h', change: { session: row('b') } }))
+        if (n === 1) ws.send(JSON.stringify({ type: 'row', seq: 13, host: 'h', change: { session: row('lost') } }))
+      },
+    },
+  })
+  const retryMs = wsLimits.retryMs
+  wsLimits.retryMs = 25
+  try {
+    const c = await connect(`ws://127.0.0.1:${fake.port}/`)
+    await until(() => opens === 2 && c.connected() && c.hosts()[0]?.connected)
+    expect(c.hosts()[0]!.sessions.map((x) => x.title)).toEqual(['a', 'b'])
+    c.disconnect()
+  } finally {
+    wsLimits.retryMs = retryMs
+    void fake.stop(true)
+  }
+})
+
+test('a PTY flood to a page that stops reading ends that PTY with the reason: the socket and the other PTY live', async () => {
+  const p = Bun.spawn(['bun', MAIN, 'serve'], {
+    env: { ...env, DUCKDOCK_TEST_BACKPRESSURE: String(1 << 20) },
+    stdin: 'pipe',
+    stdout: 'pipe',
+    stderr: 'inherit',
+  })
+  procs.push(p)
+  const reader = p.stdout.getReader()
+  let line = ''
+  while (!line.includes('\n')) line += await more(reader, 'serve')
+  reader.releaseLock()
+  const { port, token } = JSON.parse(line) as { port: number; token: string }
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/?token=${token}`)
+  const ids: number[] = []
+  let out = '',
+    stalled = false,
+    closed = false
+  const exits = new Map<number, { code: number; reason?: string }>()
+  ws.onmessage = (e) => {
+    const m = JSON.parse(String(e.data))
+    if (m.result?.pty) ids[m.id] = m.result.pty
+    if (m.type === 'pty.exit') exits.set(m.pty, { code: m.code, reason: m.reason })
+    if (m.type !== 'pty.data') return
+    out += Buffer.from(m.data, 'base64').toString()
+    if (!stalled && out.includes('x')) ((stalled = true), Bun.sleepSync(3000)) // the page reads nothing meanwhile
+  }
+  ws.onclose = () => (closed = true)
+  await new Promise((r) => (ws.onopen = r))
+  const open = (id: number, cmd: string) =>
+    ws.send(JSON.stringify({ op: 'pty.open', id, host: 'local', argv: ['sh', '-c', cmd], cols: 80, rows: 24 }))
+  open(1, 'sleep 4; echo alive; exec sleep 30')
+  open(2, `tr '\\0' x </dev/zero`) // no end of its own
+  await until(() => exits.has(ids[2]!) || closed, 30_000, 'the flood to end')
+  await until(() => out.includes('alive') || closed, 10_000, 'the other PTY')
+  expect({ closed, flood: exits.get(ids[2]!), other: exits.has(ids[1]!) }).toEqual({
+    closed: false,
+    flood: { code: -1, reason: 'overflow' },
+    other: false,
+  })
+  ws.close()
+  p.kill('SIGKILL')
+}, 60_000)
+
+test('a frame Bun drops past its backpressure limit cuts the socket: no page keeps a row it never got', async () => {
+  // The same burst over a small limit: through sendFrame, and with a bare send as serve did before.
+  const burst = async (send: (ws: ServerWebSocket<unknown>, s: string) => unknown) => {
+    const statuses: number[] = []
+    const fake = Bun.serve({
+      port: 0,
+      fetch: (req, srv) => (srv.upgrade(req) ? undefined : new Response('no', { status: 400 })),
+      websocket: {
+        backpressureLimit: 1024,
+        closeOnBackpressureLimit: false,
+        message() {},
+        open(ws) {
+          const big = 'x'.repeat(1 << 20)
+          for (let i = 0; i < 4; i++) send(ws, big)
+          statuses.push(ws.send('probe')) // past the limit still: dropped
+        },
+      },
+    })
+    try {
+      const ws = new WebSocket(`ws://127.0.0.1:${fake.port}/`)
+      let closed = false
+      ws.onclose = () => (closed = true)
+      await until(() => statuses.length)
+      await Bun.sleep(500) // a socket left open stays open
+      return { closed, statuses }
+    } finally {
+      void fake.stop(true)
+    }
+  }
+  const bare = await burst((ws, s) => ws.send(s))
+  expect(bare).toEqual({ closed: false, statuses: [0] }) // the hole: a frame dropped, the page none the wiser
+  expect((await burst(sendFrame)).closed).toBe(true)
 })
 
 test('a page that stops answering pings is closed with its own PTYs; the other page keeps its PTYs', async () => {

@@ -6,7 +6,7 @@ import type { BrowserProfile, DockRead, Lab, Links, OpenLinks } from '../client/
 import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
 // Requests with an id get exactly one {id, result} | {id, error}; pty.input/resize/close have no reply.
-import type { ClientUpdate, HostState, SelfUpdate } from '../client/types.ts'
+import type { ClientUpdate, HostState, RowChange, SelfUpdate } from '../client/types.ts'
 import type { ArchiveStatus } from '../protocol.ts'
 import { type ErrorKind, HostError, type SessionEvent } from '../protocol.ts'
 import type { TicketAct, Tracker, TrackersPatch } from '../tickets.ts'
@@ -176,7 +176,11 @@ export type FromServe =
   | { id: number; result: unknown }
   | { id: number; error: string; kind?: ErrorKind; what?: string; host?: string }
   | { type: 'refused'; op: string; error: string } // serve --remote: a frame without an id (pty.input/resize/close)
-  | { type: 'hosts'; hosts: HostState[] } // on connect and on every change
+  // The host state (hostsFrame, handlers.ts): all hosts on connect and when one is added or removed, one host when it
+  // changed whole, one row of a host. seq: one more each frame; a page that sees a gap reconnects for a snapshot.
+  | { type: 'hosts'; seq: number; hosts: HostState[] }
+  | { type: 'host'; seq: number; host: HostState }
+  | { type: 'row'; seq: number; host: string; change: RowChange }
   | { type: 'event'; host: string; event: SessionEvent }
   | Extract<
       ClientUpdate,
@@ -205,7 +209,7 @@ export type FromServe =
   | { type: 'log'; text: string }
   | ({ type: 'check'; check: number } & CheckStep)
   | { type: 'pty.data'; pty: number; data: string } // base64
-  | { type: 'pty.exit'; pty: number; code: number }
+  | { type: 'pty.exit'; pty: number; code: number; reason?: 'overflow' } // overflow: serve ended it, the page fell behind
   // serve's and serve --remote's, to each page every ALIVE.pingMs: answer pong. A page with no pong for ALIVE.deadMs is
   // closed (with its PTYs and checks). Other frames don't count.
   | { type: 'ping' }

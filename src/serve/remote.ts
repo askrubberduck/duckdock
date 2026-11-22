@@ -28,7 +28,18 @@ import { lifetime } from '../lifetime.ts'
 import { ALIVE, type AgentKind, type Method, REMOTE_METHODS, VERSION } from '../protocol.ts'
 import { patchTrackers, trackersView, type TrackersPatch } from '../tickets.ts'
 import { node, openDevices, proxies, tailscale, whyNotServed } from './devices.ts'
-import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
+import {
+  applyState,
+  BACKPRESSURE,
+  backend,
+  checkLinks,
+  hostsFrame,
+  known,
+  loadoutMsg,
+  saveTrackers,
+  sendFrame,
+  ticketOp,
+} from './handlers.ts'
 import { needsNow, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
 import { nodeState, sock, startNode, tailscaledFor } from './tsnode.ts'
@@ -195,12 +206,14 @@ export async function main() {
   const socks = new Set<Sock>()
   const sent = new Map<Sock, Snapshot>() // what that socket's state was built from
   const each = (fn: (ws: Sock) => void) => socks.forEach(fn)
-  const send = (ws: Sock, m: FromServe) => void (ws.readyState === 1 && ws.send(JSON.stringify(m)))
-  const all = (m: FromServe) => each((ws) => send(ws, m))
+  const send = (ws: Sock, m: FromServe) => sendFrame(ws, JSON.stringify(m))
+  const all = (m: FromServe) => {
+    const s = JSON.stringify(m)
+    each((ws) => sendFrame(ws, s))
+  }
 
-  life.add(
-    client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? { type: 'hosts', hosts: client.hosts() } : u)),
-  )
+  let seq = 0 // the last host-state frame's (wire.ts)
+  life.add(client.on((u) => u.type !== 'ptyExit' && all(u.type === 'hosts' ? hostsFrame(client, u, ++seq) : u)))
   const loadout = (ws: Sock) => send(ws, loadoutMsg())
   life.add(watchLoadout(() => each(loadout)))
 
@@ -464,6 +477,7 @@ export async function main() {
     },
     websocket: {
       maxPayloadLength: 32 << 20, // as serve's: session.send with images
+      backpressureLimit: BACKPRESSURE,
       open(ws) {
         const { device } = ws.data
         socks.add(ws)
@@ -471,7 +485,7 @@ export async function main() {
         seen(device)
         send(ws, { type: 'state', state: 1, dbId: store.dbId })
         fullState(ws)
-        send(ws, { type: 'hosts', hosts: client.hosts() })
+        send(ws, { type: 'hosts', seq, hosts: client.hosts() })
         loadout(ws)
       },
       close(ws) {
@@ -495,8 +509,7 @@ export async function main() {
           // pty.input/resize/close (or anything else without an id): no pty here. Refused aloud, journaled without its data.
           const op = String((m as { op?: unknown }).op)
           devices.log(device, op, {}, true)
-          if (ws.readyState === 1)
-            ws.send(JSON.stringify({ type: 'refused', op, error: refusal(op) } satisfies FromServe))
+          send(ws, { type: 'refused', op, error: refusal(op) })
           return
         }
         const r: FromServe = await handle(m, ws).then(
@@ -516,7 +529,7 @@ export async function main() {
                   ? { key: m.key }
                   : m
         devices.log(device, m.op === 'call' ? String(m.method) : m.op, logged, 'error' in r && r.kind === 'refused')
-        if (ws.readyState === 1) ws.send(JSON.stringify(r))
+        sendFrame(ws, JSON.stringify(r))
       },
     },
   })

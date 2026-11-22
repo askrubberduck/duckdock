@@ -20,6 +20,7 @@ import {
 import type { Created, Status, TicketList, TicketView, Tracker, TrackersPatch, TrackersView } from '../tickets.ts'
 import type { LocalAtt } from './clip-files.ts'
 import type { CheckStep } from './deploy.ts'
+import { applyRow } from './host-rows.ts'
 import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
 import type { MoveOpts, MoveResult } from './move.ts'
@@ -71,7 +72,10 @@ export function createWsClient(
   const pending = new Map<number, { res: (r: unknown) => void; rej: (e: Error) => void }>()
   const listeners = new Set<(u: ClientUpdate) => void>()
   const emit = (u: ClientUpdate) => listeners.forEach((fn) => fn(u))
-  const ptys = new Map<number, { onData: (b: Uint8Array) => void; onExit: (code: number) => void }>()
+  const ptys = new Map<
+    number,
+    { onData: (b: Uint8Array) => void; onExit: (code: number, reason?: 'overflow') => void }
+  >()
   const send = (m: ToServe) => sock?.send(JSON.stringify(m))
   // R: the op's result, as its caller declares it (wire.ts says each op's).
   const rpc = <R>(m: Req) =>
@@ -81,7 +85,8 @@ export function createWsClient(
       send({ ...m, id } as ToServe)
     })
 
-  const onMessage = (e: MessageEvent) => {
+  let seq = 0 // the last host-state frame's (wire.ts)
+  const onMessage = (ws: WebSocket, e: MessageEvent) => {
     const m = JSON.parse(e.data) as FromServe
     if (!('type' in m)) {
       // a reply (an output update has an id too)
@@ -99,8 +104,23 @@ export function createWsClient(
         )
       else p?.res(m.result)
     } else if (m.type === 'hosts') {
+      seq = m.seq
       hosts = m.hosts
       emit({ type: 'hosts' })
+    } else if (m.type === 'host' || m.type === 'row') {
+      // A frame lost on the way (serve dropped a send): the reconnect's snapshot mends it. Till then all are off by one.
+      if (m.seq !== seq + 1) return void ws.close()
+      seq = m.seq
+      if (m.type === 'row') {
+        hosts = hosts.map((h) => (h.name === m.host ? applyRow(h, m.change) : h))
+        emit({ type: 'hosts', host: m.host, change: m.change })
+      } else {
+        const { host } = m
+        hosts = hosts.some((h) => h.name === host.name)
+          ? hosts.map((h) => (h.name === host.name ? host : h))
+          : [...hosts, host]
+        emit({ type: 'hosts', host: host.name })
+      }
     } else if (m.type === 'archive') {
       archive = m.hosts
       root = m.root
@@ -127,7 +147,7 @@ export function createWsClient(
     else if (m.type === 'check') checks.get(m.check)?.(m)
     else if (m.type === 'pty.data') ptys.get(m.pty)?.onData(fromBase64(m.data))
     else if (m.type === 'pty.exit') {
-      ptys.get(m.pty)?.onExit(m.code)
+      ptys.get(m.pty)?.onExit(m.code, m.reason)
       ptys.delete(m.pty)
       emit({ type: 'ptyExit', pty: m.pty })
     }
@@ -136,7 +156,7 @@ export function createWsClient(
   const open = () =>
     new Promise<void>((res, rej) => {
       const ws = new WebSocket(url, remote && [PROTOCOL, remote.token])
-      ws.onmessage = onMessage
+      ws.onmessage = (e) => onMessage(ws, e)
       ws.onopen = () => ((sock = ws), (upAt = Date.now()), res(), remote?.up?.())
       ws.onclose = (e) => {
         if (sock !== ws) {
@@ -249,7 +269,7 @@ export function createWsClient(
       cols: number,
       rows: number,
       onData: (b: Uint8Array) => void,
-      onExit: (code: number) => void,
+      onExit: (code: number, reason?: 'overflow') => void,
       relay?: boolean,
     ): Promise<Pty> {
       const { pty } = await rpc<{ pty: number }>({ op: 'pty.open', host, argv, cols, rows, relay })

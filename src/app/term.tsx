@@ -104,8 +104,9 @@ export function Term({
         ((warned = true), console.warn(`terminal ${argv.join(' ')}: ${pending} bytes pending`))
       term.write(b, () => (pending -= b.length))
     }
-    const onPtyExit = (code: number) => {
-      if (!disposed) term.write(`\r\n\x1b[2m[${t('tab.exited', { code })}]\x1b[0m\r\n`)
+    const onPtyExit = (code: number, reason?: 'overflow') => {
+      if (!disposed && reason) term.write(`\r\n\x1b[31m[${t('tab.overflow')}]\x1b[0m\r\n`)
+      else if (!disposed) term.write(`\r\n\x1b[2m[${t('tab.exited', { code })}]\x1b[0m\r\n`)
       exit.current(code)
     }
     client.openPty(host, argv, term.cols, term.rows, onData, onPtyExit, relay).then(

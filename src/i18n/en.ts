@@ -164,6 +164,7 @@ export const en = {
   'history.kind.product': 'product',
   'tab.close': 'Close tab',
   'tab.exited': 'exited {code}',
+  'tab.overflow': 'The page could not keep up. duckdock stopped this terminal.',
   'tab.retry': 'Retry',
   'tab.nativeExited': 'native exited; session reclaimed',
   'tab.nativeDetached': 'detached — reopen native (⌘O) to attach',

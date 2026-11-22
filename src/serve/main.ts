@@ -50,7 +50,18 @@ import { patchTrackers, trackersView } from '../tickets.ts'
 // `duckdock serve`: backend for the desktop webview. Runs the same Client as the TUI and exposes it,
 // plus PTYs, over one token-guarded WebSocket on 127.0.0.1 (wire.ts). Exits when stdin closes.
 import { localeOf } from './env.ts' // first: fixes PATH before anything spawns
-import { applyState, backend, checkLinks, known, loadoutMsg, saveTrackers, ticketOp } from './handlers.ts'
+import {
+  applyState,
+  BACKPRESSURE,
+  backend,
+  checkLinks,
+  hostsFrame,
+  known,
+  loadoutMsg,
+  saveTrackers,
+  sendFrame,
+  ticketOp,
+} from './handlers.ts'
 import { panel } from './panel.ts'
 import { errorFrame, type FromServe, type ToServe } from './wire.ts'
 
@@ -115,13 +126,15 @@ export async function main() {
     return p
   }
   let ptyId = 0
-  const to = (ws: Sock, m: FromServe) => void (ws.readyState === 1 && ws.send(JSON.stringify(m)))
-  const send = (m: FromServe) => pages.forEach((ws) => to(ws, m))
+  const to = (ws: Sock, m: FromServe) => sendFrame(ws, JSON.stringify(m))
+  const send = (m: FromServe) => {
+    const s = JSON.stringify(m)
+    pages.forEach((ws) => sendFrame(ws, s))
+  }
 
   const life = lifetime() // its subscriptions, stopped as it exits
-  life.add(
-    client.on((u) => u.type !== 'ptyExit' && send(u.type === 'hosts' ? { type: 'hosts', hosts: client.hosts() } : u)),
-  ) // ptyExit: ws.ts's own
+  let seq = 0 // the last host-state frame's (wire.ts)
+  life.add(client.on((u) => u.type !== 'ptyExit' && send(u.type === 'hosts' ? hostsFrame(client, u, ++seq) : u))) // ptyExit: ws.ts's own
   // The loadout file is shared with the TUI: its edits reach the UI; the UI's own writes are not echoed.
   // ponytail: last writer wins. Within one poll (250ms) of a UI write, a TUI write can land unseen by the
   // UI until the next change; a revision number on loadout.set if both ever edit at once.
@@ -184,12 +197,17 @@ export async function main() {
   }
   life.add(store.watch(stateTo))
 
+  // Once per PTY, whoever asks (an overflow, its page gone, its login relay at shutdown): a reused group gets no SIGTERM.
+  const killed = new WeakSet<Subprocess>()
   const kill = (p: Subprocess) => {
+    if (killed.has(p)) return
+    killed.add(p)
     p.terminal?.close() // SIGHUP to the pty's foreground group
     try {
       process.kill(-p.pid, 'SIGTERM') // its own session: the whole group
     } catch {}
   }
+  const PTY_MAX = BACKPRESSURE / 4 // a page's queue past which a PTY's output ends that PTY (pty.open's out)
   const closePtys = (ws: Sock) => {
     for (const id of ws.data.ptys) {
       const p = ptys.get(id)
@@ -353,12 +371,27 @@ export async function main() {
         // fails; a login asks to open a page first, as its CLI would through the shims), `tmux new` is a plain shell in
         // a temp dir, other tmux commands report "no session".
         const mock = !!process.env.DUCKDOCK_MOCK
-        const out = (b: Uint8Array) =>
-          ptys.has(id) && to(by, { type: 'pty.data', pty: id, data: Buffer.from(b).toString('base64') })
-        // The UI asks how to open a login's URL, and answers with url.open.
+        // A page that does not keep up with this PTY (its queue past PTY_MAX): this PTY ends, with the reason, before the
+        // queue reaches the limit and sendFrame cuts the socket with all its PTYs.
+        const out = (b: Uint8Array) => {
+          if (!ptys.has(id)) return
+          if (by.getBufferedAmount() <= PTY_MAX)
+            return to(by, { type: 'pty.data', pty: id, data: Buffer.from(b).toString('base64') })
+          ptys.delete(id) // its exit below sends no second pty.exit
+          by.data.ptys.delete(id)
+          void relay?.close() // its fallback asks no more
+          kill(p)
+          to(by, { type: 'pty.exit', pty: id, code: -1, reason: 'overflow' })
+        }
+        // The UI asks how to open a login's URL, and answers with url.open; none once the PTY ended.
         const relay = m.relay
-          ? hostLogin(m.host, m.argv, out, undefined, mock ? undefined : loginLog, (url) =>
-              to(by, { type: 'openAsk', host: m.host, pty: id, url }),
+          ? hostLogin(
+              m.host,
+              m.argv,
+              out,
+              undefined,
+              mock ? undefined : loginLog,
+              (url) => void (ptys.has(id) && to(by, { type: 'openAsk', host: m.host, pty: id, url })),
             )
           : null
         if (relay) relays.set(id, relay)
@@ -529,7 +562,7 @@ export async function main() {
     // First, before the hosts: the db's id (another one reloads the app: its unsent ops were for the old one).
     to(ws, { type: 'state', state: 1, dbId: store.dbId })
     fullState(ws)
-    to(ws, { type: 'hosts', hosts: client.hosts() })
+    to(ws, { type: 'hosts', seq, hosts: client.hosts() })
     sendLoadout(ws)
     to(ws, { type: 'dock', ...dockRead() }) // a page back after a drop reads it again
     to(ws, { type: 'archive', ...archive.status() })
@@ -573,7 +606,7 @@ export async function main() {
       (result) => ({ id: m.id, result }),
       (e) => errorFrame(m.id, e),
     )
-    if (ws.readyState === 1) ws.send(JSON.stringify(r))
+    sendFrame(ws, JSON.stringify(r))
   }
 
   const server = Bun.serve<Page>({
@@ -588,6 +621,7 @@ export async function main() {
     },
     websocket: {
       maxPayloadLength: 32 << 20, // a session.send with inline images (the clients' go through blobs, a chunk a frame)
+      backpressureLimit: BACKPRESSURE,
       open: take,
       close: release,
       message: (ws, raw) => onFrame(ws, raw),
