@@ -210,19 +210,22 @@ export function recordUsage(db: Database, u: UsageInsert): void {
 }
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+// A formatter a tz: making one costs about 40 µs, a report formats each row. An unknown tz throws and is not kept.
+const formats = new Map<string, Intl.DateTimeFormat>()
 // Local day, or the Monday of the local week (UTC arithmetic on the local date, so DST shifts cannot move it).
 export function periodOf(ts: number, by: 'day' | 'week', tz: string): string {
-  const p = Object.fromEntries(
-    new Intl.DateTimeFormat('en-CA', {
+  let f = formats.get(tz)
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-CA', {
       timeZone: tz,
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
       weekday: 'short',
     })
-      .formatToParts(ts)
-      .map((x) => [x.type, x.value]),
-  )
+    formats.set(tz, f)
+  }
+  const p = Object.fromEntries(f.formatToParts(ts).map((x) => [x.type, x.value]))
   const d = new Date(Date.UTC(+p.year!, +p.month! - 1, +p.day!))
   if (by === 'week') d.setUTCDate(d.getUTCDate() - DAYS.indexOf(p.weekday!))
   return d.toISOString().slice(0, 10)
