@@ -2,11 +2,11 @@
 // Models: the loadout (app-wide slots, Settings › Default models), the one model menu of the composer and
 // the chat header, and the full picker. Listings (agent.models) and host.status are fetched on first need
 // per host (and agent) and kept (host.status until a refresh); a slot a host cannot run is shown greyed with the reason.
-import { Fragment, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useEffect, useRef, useState } from 'react'
 
 import { MAX_SLOTS, modelLabel, same, windowLabel, type Slot } from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
-import { changed, getVersion, notify, subscribe, msg, notifyError } from '../client/store.ts'
+import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, SelfUpdate } from '../client/types.ts'
 import { optionName, t } from '../i18n/index.ts'
 import {
@@ -18,6 +18,7 @@ import {
   type Result,
   type ProjectId,
 } from '../protocol.ts'
+import { COLD, useSlice } from './hooks/use-slice.ts'
 import { ALT, kbd, MAC } from './keys.ts'
 import { AgentGlyph, Icon } from './ui/icons.tsx'
 import { Menu, PickList, Popover, type MenuItems, type PickItem } from './ui/menu.tsx'
@@ -136,7 +137,7 @@ export function unavailable(
 // Loads what availability needs on host: its status and the listings of the loadout's agents (for project:
 // the composer's workspace; Settings lists the home).
 export function useAvailability(call: Call, host: string | undefined, on = true, project?: ProjectId) {
-  useSyncExternalStore(subscribe, getVersion)
+  useSlice(COLD)
   const slots = loadout()
   useEffect(() => {
     if (!host || !on) return
@@ -209,7 +210,7 @@ function ModelPicker({
   pick: (s: Slot) => void
   close: () => void
 }) {
-  useSyncExternalStore(subscribe, getVersion)
+  useSlice(COLD)
   const [q, setQ] = useState('')
   const slots = loadout()
   const add = (s: Slot) => {
@@ -330,7 +331,7 @@ export function ModelMenu({
   options?: Record<string, string>
   setOption?: (id: string, v: string | null) => void
 }) {
-  useSyncExternalStore(subscribe, getVersion)
+  useSlice(COLD)
   const [at, setAt] = useState<DOMRect | null>(null)
   const [other, setOther] = useState(false)
   const chip = useRef<HTMLButtonElement>(null)
@@ -648,7 +649,7 @@ export const SLOT_KEY = MAC ? '^⌘' : 'Ctrl+Alt+'
 // Settings › Default models: the slots row and one column per agent on the switched host. Native drag and
 // drop; every drop has a keyboard and menu equivalent.
 export function Loadout({ call, host, setup }: { call: Call; host: string; setup: (a: AgentKind) => void }) {
-  useSyncExternalStore(subscribe, getVersion)
+  useSlice(COLD)
   const slots = loadout()
   const [q, setQ] = useState('')
   const [drag, setDrag] = useState(false)

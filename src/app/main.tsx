@@ -12,7 +12,6 @@ import { currentHost } from '../client/sidebar.ts'
 import {
   connect,
   flushSeen,
-  getVersion,
   key,
   loadPrs,
   loadTickets,
@@ -21,7 +20,6 @@ import {
   rows,
   select,
   state,
-  subscribe,
   wsLabel,
   type Key,
   msg,
@@ -49,6 +47,7 @@ import { type KeysActions, type KeysModel, useAppKeys } from './hooks/use-keys.t
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { usePoll } from './hooks/use-poll.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
+import { COLD, useSlice } from './hooks/use-slice.ts'
 import { useWatch } from './hooks/use-watch.ts'
 import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
 import { useWorkspace } from './hooks/use-workspace.ts'
@@ -164,7 +163,7 @@ export type MenuOn = (items: () => MenuItems) => {
 export type OpenFactory = (fv?: FactoryView | 'settings', pre?: Enqueue) => void
 
 function App({ client }: { client: Client }) {
-  useSyncExternalStore(subscribe, getVersion)
+  useSlice(COLD)
   const [view, setView] = useState<string>('chat') // chat | changes (All changes, its tab open: allOpen) | t<id>
   const [allOpen, setAllOpen] = useState(false)
   const [overlay, setOverlay] = useState<Overlay | null>(null)
@@ -281,6 +280,7 @@ function App({ client }: { client: Client }) {
     quest,
     held,
     lastEnd,
+    stoppable,
     retry,
     att,
     quotes,
@@ -869,6 +869,7 @@ function App({ client }: { client: Client }) {
       cur,
       composing,
       lastEnd,
+      stoppable,
       agent,
       newPlan,
       dock,

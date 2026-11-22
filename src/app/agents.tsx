@@ -3,13 +3,13 @@
 // API key kept as a hostd secret behind a ${secret:NAME} env reference, or opencode's providers), every host's install
 // and login, then the picked host's plan usage, defaults, proxy and paths, and the agent's own env. The loadout is
 // app-wide (models.tsx).
-import { Fragment, type ReactNode, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Installable } from '../client/install.ts'
 import { installed, installing, installKey } from '../client/installs.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
-import { getVersion, loadUpdates, msg, notifyError, state, subscribe } from '../client/store.ts'
+import { loadUpdates, msg, notifyError, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
 import {
@@ -29,6 +29,7 @@ import {
   type ToolStatus,
 } from '../protocol.ts'
 import { providerRefs, Providers, ref } from './agent-providers.tsx'
+import { COLD, useSlice } from './hooks/use-slice.ts'
 import { load, loadStatus } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import {
@@ -189,7 +190,7 @@ export function InstallButton({
   install: (t: Installable) => void
   upgrade?: boolean
 }) {
-  useSyncExternalStore(subscribe, getVersion, getVersion)
+  useSlice(COLD)
   if (installing(installKey(host, tool))) return <Installing className="ghost" />
   return (
     <button
@@ -220,7 +221,7 @@ export function UpdateButton({
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
   short?: boolean // the version alone after the arrow
 }) {
-  useSyncExternalStore(subscribe, getVersion, getVersion)
+  useSlice(COLD)
   const version = state.updates.get(host)?.latest[tool]
   if (version && x && installing(installKey(host, tool)))
     return (
@@ -959,7 +960,7 @@ export function AgentsPage({
   saveDock: (patch: unknown) => Promise<unknown>
   guard: (go: () => void) => void // asks first while the open host's env draft is unsaved
 }) {
-  useSyncExternalStore(subscribe, getVersion)
+  useSlice(COLD)
   const host = h.name
   const { hs: got, setHost } = useHostSettings(client, h) // TypeSafe's, the head's host
   const planS = useSave(),
