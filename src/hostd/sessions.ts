@@ -92,6 +92,7 @@ export type Ctx = Deps & {
   notMidTurn(s: Session): void
   adapterFor(s: Session, quiet?: boolean): Promise<Adapter>
   stopAdapter(id: SessionId, reason: StopReason): Promise<void>
+  resetAgent(id: SessionId): void // agent_session_id cleared with the live chat's kept id
   stopShells(id: SessionId): void
   newId(): SessionId
   secretsOf(a: AgentKind, project: ProjectId, o: object): Record<string, string>
