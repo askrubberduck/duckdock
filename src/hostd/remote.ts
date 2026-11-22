@@ -32,35 +32,43 @@ import { usesSecret } from './settings.ts'
 
 const BASE = 'https://api.anthropic.com'
 
-// The agent's home-dir override as its chats get it (host env, then its own); a ${secret:…} one is skipped. undefined:
-// none, its default home.
+// The env an agent's chats get, as far as its home goes: hostd's own, then the host's, then the agent's own.
+const envOf = (s: HostSettings, a: AgentKind): Record<string, string | undefined> => ({
+  ...process.env,
+  ...s.env,
+  ...s.agents?.[a]?.env,
+})
+// The agent's home-dir override as its chats get it (envOf); a ${secret:…} one is skipped. undefined: none, its
+// default home.
 export const homeOverride = (s: HostSettings, a: AgentKind): string | undefined => {
-  const v = { ...s.env, ...s.agents?.[a]?.env }[AGENT_TRAITS[a].homeEnv]
+  const v = envOf(s, a)[AGENT_TRAITS[a].homeEnv]
   return v && !usesSecret(v) ? v : undefined
 }
 // The claude home the host's chats get: its override, else ~/.claude.
 export const claudeHome = (s: HostSettings) => homeOverride(s, 'claude') ?? join(homedir(), AGENT_TRAITS.claude.homeDir)
 
-// The keychain service Claude Code keeps its login under (2.1.330): plain for its default home; for a CLAUDE_CONFIG_DIR
-// set (dir), suffixed with the first 8 hex of sha256 over that dir as given, NFC-normalised, not expanded.
-export const keychainService = (dir?: string) =>
-  `Claude Code-credentials${dir ? `-${createHash('sha256').update(dir.normalize('NFC')).digest('hex').slice(0, 8)}` : ''}`
+// The keychain service Claude Code keeps its login under (2.1.330, its m8): CLAUDE_SECURESTORAGE_CONFIG_DIR, when
+// defined, decides: empty, the plain name; else suffixed by its hash. Else the plain name without a CLAUDE_CONFIG_DIR,
+// suffixed by the home's hash with one. The suffix: "-" and the first 8 hex of sha256 over the dir as given, NFC.
+export function keychainService(env: Record<string, string | undefined>, home: string) {
+  const e = env.CLAUDE_SECURESTORAGE_CONFIG_DIR,
+    plain = e !== undefined ? !e : !env.CLAUDE_CONFIG_DIR
+  const dir = (e !== undefined ? e : home).normalize('NFC')
+  return `Claude Code-credentials${plain ? '' : `-${createHash('sha256').update(dir).digest('hex').slice(0, 8)}`}`
+}
+// The claude login's sources for the host's chats: their home and its keychain service.
+const claudeLogin = (s: HostSettings) => {
+  const home = claudeHome(s)
+  return { home, service: keychainService(envOf(s, 'claude'), home) }
+}
 
-// The claude.ai login as `claude` keeps it: macOS keychain (the account picks the right one of two items), else the
-// home's .credentials.json. null: none. set: the home is a CLAUDE_CONFIG_DIR set, not the default (keychainService).
-async function claudeToken(home: string, set: boolean): Promise<string | null> {
+// The claude.ai login as `claude` keeps it: macOS keychain (service: keychainService; the account picks the right one
+// of two items), else the home's .credentials.json. null: none.
+async function claudeToken(home: string, service: string): Promise<string | null> {
   let raw = ''
   if (process.platform === 'darwin') {
     const p = Bun.spawn(
-      [
-        'security',
-        'find-generic-password',
-        '-a',
-        process.env.USER || userInfo().username,
-        '-s',
-        keychainService(set ? home : undefined),
-        '-w',
-      ],
+      ['security', 'find-generic-password', '-a', process.env.USER || userInfo().username, '-s', service, '-w'],
       { stdin: 'ignore', stdout: 'pipe', stderr: 'ignore' },
     )
     const timer = setTimeout(() => p.kill(), 10_000) // a keychain that asks the user would wait forever
@@ -211,13 +219,11 @@ export function createRemote(db: Db, chat: Chat) {
   let login: { token: string; key: string } | null = null
   async function withLogin<T>(f: (token: string) => Promise<T>): Promise<Exclude<T, { reason: 'oauth_rejected' }>> {
     for (let i = 0; i < 2; i++) {
-      const s = db.settings('host'),
-        set = !!homeOverride(s, 'claude'),
-        home = claudeHome(s),
-        key = `${home}\n${remoteDeps.loginKey(home)}` // another home is another login
+      const { home, service } = claudeLogin(db.settings('host')),
+        key = `${home}\n${service}\n${remoteDeps.loginKey(home)}` // another home or item is another login
       let token = i === 0 && login?.key === key ? login.token : null
       if (!token) {
-        token = await remoteDeps.token(home, set)
+        token = await remoteDeps.token(home, service)
         login = token ? { token, key } : null
       }
       if (!token) break
