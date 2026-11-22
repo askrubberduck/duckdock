@@ -74,7 +74,7 @@ export function RunningStrip({
       () => client.call(host, 'session.taskOutput', { session: session.id, task: id }).then((r) => r.text),
       (text) => setOut({ for: id, text }),
     )
-  }, [open, host, connected, session.id, task?.id, task?.status])
+  }, [open, host, connected, session.id, task?.id, task?.status, task?.outputRev])
   if (!all.length && !open) return null
   const stop = (id: string) =>
     client.call(host, 'session.stopTask', { session: session.id, task: id }).catch((e: Error) => notifyError(e))

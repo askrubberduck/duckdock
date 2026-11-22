@@ -90,9 +90,9 @@ export const detailsOf = (s: Session, lines: RunLine[]): Detail[] => [
 ]
 
 // The picked task's output (TUI /tasks, the app's popover): read now, then every 2 s. An ended task's tail can land
-// after its status (hostd says stopped before the agent stops; a notification moves the output file), so it is read
-// till two answers in a row match, at most SETTLE_READS times. The caller's effect reruns on the status and on a
-// reconnect, and its cleanup drops the late answers of the run it ends.
+// after its status (hostd says stopped before the agent stops), so it is read till two answers in a row match, at
+// most SETTLE_READS times. The caller's effect reruns on the status, on outputRev (the agent moved the output file,
+// claude's task_notification) and on a reconnect, and its cleanup drops the late answers of the run it ends.
 const SETTLE_READS = 5
 export function pollTask(task: BgTask, read: () => Promise<string>, show: (text: string) => void) {
   const ended = task.status !== 'running'

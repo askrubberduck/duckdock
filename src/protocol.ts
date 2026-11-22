@@ -557,6 +557,9 @@ export interface BgTask {
   status: 'running' | 'completed' | 'failed' | 'stopped'
   startedAt: number
   endedAt?: number
+  // hostd's: how many times the agent named a new output file for the task after its first event (claude's
+  // task_notification can, after the task ended). A client re-reads the output when it changes.
+  outputRev?: number
 }
 
 // What fills the agent's context window, in tokens. compactAt: where the agent compacts on its own, when it says.

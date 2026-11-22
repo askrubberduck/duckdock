@@ -474,13 +474,20 @@ test('background tasks: listed on the session, output tail capped, stop by id on
   await c.call('session.stopTask', { session: s.id, task: 'bg1' })
   expect((await c.call<Session[]>('session.list'))[0]!.tasks?.[0]?.status).toBe('stopped')
   await expect(c.call('session.stopTask', { session: s.id, task: 'bg1' })).rejects.toThrow(/no running task/)
+  // An ended task's output moved (claude's task_notification): its outputRev tells the clients to read again.
+  const moved = join(dir, 'bg.final')
+  writeFileSync(moved, 'final\n')
+  await c.call('session.send', { session: s.id, text: `!bgmove bg1 ${moved}` })
+  await waitStatus(c, s.id, 'idle')
+  expect((await c.call<Session[]>('session.list'))[0]!.tasks?.[0]?.outputRev).toBe(1)
+  expect((await c.call<{ text: string }>('session.taskOutput', { session: s.id, task: 'bg1' })).text).toBe('final\n')
   // A task still running when the agent goes dies with it.
   await c.call('session.send', { session: s.id, text: `!bg ${out}` })
   await waitStatus(c, s.id, 'idle')
-  expect((await c.call<Session[]>('session.list'))[0]!.tasks?.find((x) => x.id === 'bg2')?.status).toBe('running')
+  expect((await c.call<Session[]>('session.list'))[0]!.tasks?.find((x) => x.id === 'bg3')?.status).toBe('running')
   await c.call('session.send', { session: s.id, text: '!exit' })
   await waitStatus(c, s.id, 'error')
-  expect((await c.call<Session[]>('session.list'))[0]!.tasks?.find((x) => x.id === 'bg2')).toMatchObject({
+  expect((await c.call<Session[]>('session.list'))[0]!.tasks?.find((x) => x.id === 'bg3')).toMatchObject({
     status: 'stopped',
     endedAt: expect.any(Number),
   })

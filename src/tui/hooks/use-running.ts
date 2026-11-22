@@ -44,7 +44,7 @@ export function useRunning(m: RunningModel) {
       () => call(host, 'session.taskOutput', { session, task: id }).then((r) => r.text),
       (text) => setTaskOut({ for: taskKey, text }),
     )
-  }, [taskKey, task?.status, connected])
+  }, [taskKey, task?.status, task?.outputRev, connected])
 
   return { runLines, details, openRun, task, runScript, taskKey, taskOut }
 }
