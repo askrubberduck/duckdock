@@ -1367,7 +1367,7 @@ export async function startServer(
       const agents = { ...st.agents, opencode: settings.redact(st.agents.opencode) }
       for (const a of AGENTS) {
         const read = loginReads[a]
-        agents[a] = observeLogin(a, read?.scope ?? homeOverride(host, a), check, agents[a], Date.now(), read?.sample)
+        agents[a] = observeLogin(a, read?.scope ?? homeOverride(host, a), read?.sample ?? check, agents[a], Date.now())
       }
       // secrets.json does not read: no agent starts (spawn's kind settings), each says why
       const bad = settings.secrets.error()

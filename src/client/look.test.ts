@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 
 import { t } from '../i18n/index.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { archiveLook, prevModels, signInLook, turnFoot } from './look.ts'
+import { agentHostLook, archiveLook, prevModels, signInLook, turnFoot } from './look.ts'
 import { ago } from './store.ts'
 
 test('sign-in displays the method and identity reported by each CLI', () => {
@@ -48,6 +48,23 @@ test('a detected loss shows the old login method and the elapsed time', () => {
   expect(
     signInLook('claude', { ...auth, lostLogin: { at: 1, info: [['login', 'claude.ai (pro)']] } }, 60_001),
   ).toMatchObject({ method: 'Pro', who: t('agents.signIn.lost', { ago: ago(60_000) }) })
+  const lost = signInLook('opencode', { ...auth, lostLogin: { at: 1, info: [['provider', 'Anthropic']] } }, 60_001)
+  expect(lost.tip.split('\n')).toEqual([
+    t('agents.signIn.lost', { ago: ago(60_000) }),
+    `${t('agents.info.provider')}: Anthropic`,
+    'not logged in',
+  ])
+})
+
+test("a host without the agent's CLI reads as not installed, not online", () => {
+  const h = { name: 'box', connected: true, projects: [], workspaces: [], sessions: [] }
+  const missing = { auth: 'missing' as const, detail: '' }
+  expect(agentHostLook(h, undefined, 'absent', '')).toMatchObject({
+    word: t('agents.status.notInstalled'),
+    login: false,
+  })
+  expect(agentHostLook(h, missing, 'ok', '')).toMatchObject({ word: t('agents.needLogin'), login: true })
+  expect(agentHostLook(h, missing, 'old', '').login).toBe(false)
 })
 
 const evs = (...es: AgentEvent[]) =>

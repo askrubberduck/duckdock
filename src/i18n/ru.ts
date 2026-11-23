@@ -1412,6 +1412,7 @@ export const ru: Record<keyof typeof en, string> = {
   'agents.status.ok': 'Вход выполнен',
   'agents.status.missing': 'Вход не выполнен',
   'agents.status.unknown': 'Состояние входа неизвестно',
+  'agents.status.notInstalled': 'Не установлен',
   'agents.offline': 'Неизвестно: {host} не в сети',
   'agents.notInstalled': '{agent} не установлен на этом хосте',
   'agents.login': 'Войти',
