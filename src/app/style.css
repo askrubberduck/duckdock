@@ -6895,9 +6895,6 @@ button.alias[aria-selected="true"] {
   width: 140px;
   margin-left: var(--sp-1);
 }
-.device-row .grow {
-  min-width: 0;
-}
 
 /* The phone's pairing screen (pair.tsx): a column, the action at the bottom within the thumb's reach */
 .pair-screen {
@@ -7758,12 +7755,7 @@ html.tablet .modal {
   width: min(560px, calc(100vw - 48px)) !important;
 }
 
-/* Settings › Hub and host › MCP servers (settings-hub.tsx, settings-host-mcp.tsx) */
-.mcp-row code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Settings › host › MCP servers (settings-host-mcp.tsx) */
 .mcp-edit {
   display: grid;
   gap: var(--sp-3);

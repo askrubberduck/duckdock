@@ -34,6 +34,7 @@ import {
   type WsClient,
 } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
+import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
@@ -557,24 +558,35 @@ export function AdvancedPage({
         />
         <Loading on={!st && !stErr && h.connected} />
         {st && (
-          <table className="table tools">
-            <tbody>
-              {Object.entries(st.tools).map(([tool, x]) => (
-                <tr key={tool}>
-                  <td>{tool}</td>
-                  <td>
-                    <Version
-                      host={h.name}
-                      tool={tool as Installable}
-                      x={x}
-                      install={install}
-                    />
-                  </td>
-                  <td className="mono dim">{x?.path}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <List
+            label={t('settings.adv.tools')}
+            cols="minmax(100px, 1fr) minmax(120px, 1fr) minmax(160px, 2.5fr)"
+          >
+            {Object.entries(st.tools).map(([tool, x]) => (
+              <ListRow
+                key={tool}
+                id={tool}
+                name={tool}
+                cells={[
+                  tool,
+                  <Version
+                    key="v"
+                    host={h.name}
+                    tool={tool as Installable}
+                    x={x}
+                    install={install}
+                  />,
+                  <span
+                    key="path"
+                    className="mono"
+                    title={x?.path}
+                  >
+                    {x?.path}
+                  </span>,
+                ]}
+              />
+            ))}
+          </List>
         )}
       </Sec>
       <Sec

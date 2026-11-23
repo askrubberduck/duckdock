@@ -8,6 +8,7 @@ import type { Device } from '../serve/devices.ts'
 import { DevicesPage, pairUrl, Qr } from './devices.tsx'
 import { Pair, remoteBoot, stillPairs, TOKEN, type Who } from './pair.tsx'
 import { qr } from './qr.ts'
+import { ListRow } from './ui/list.tsx'
 
 // As settings-form.test: the pages' hooks in OpenTUI's test renderer, their trees read without a DOM.
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -79,10 +80,10 @@ test('Settings › Devices: a code with its address, countdown and QR; the paire
     setOn: async (on: boolean) => ({ on, running: on, port: 7787, origin: ORIGIN }),
   }
   const p = await host(() => DevicesPage({ api }))
-  const rows = () => p.find(by('secret-row device-row')).map((e) => text(e.props.children))
+  const rows = () => p.find((e) => e.type === ListRow).map((e) => e.props.cells.join(' | '))
   expect(rows()).toEqual([
-    `iPhone 15me@x · ${t('devices.seen', { ago: '2m' })} · ${t('devices.push')}${t('devices.revoke')}`,
-    `iPadme@x · ${t('devices.never')}${t('devices.revoke')}`,
+    `iPhone 15 | me@x | ${t('devices.seen', { ago: '2m' })} · ${t('devices.push')}`,
+    `iPad | me@x | ${t('devices.never')}`,
   ])
   expect(p.find(by('mono pair-code'))).toEqual([]) // no code until asked
 
@@ -121,7 +122,9 @@ test('Settings › Devices: a code with its address, countdown and QR; the paire
   expect(p.find(by('mono pair-code'))).toEqual([])
 
   // Revoke: a confirm first, then the row is gone.
-  await act(async () => p.find(button(t('devices.revoke')))[0]!.props.onClick())
+  const revoke = p.find((e) => e.type === ListRow)[0]!.props.action // the row's one action
+  expect(revoke.props.children).toBe(t('devices.revoke'))
+  await act(async () => revoke.props.onClick())
   await p.settle()
   const ask = p.find((e) => typeof e.props.act === 'function' && e.props.label === t('devices.revoke'))[0]!
   expect(ask.props.text).toBe(t('devices.revokeQ', { name: 'iPhone 15' }))
@@ -129,7 +132,7 @@ test('Settings › Devices: a code with its address, countdown and QR; the paire
   await act(async () => (ask.props.close(), ask.props.act()))
   await p.settle()
   expect(revoked).toEqual(['d1'])
-  expect(rows().map((r) => r.split('me@x')[0])).toEqual(['iPad', 'iPhone'])
+  expect(rows().map((r) => r.split(' | ')[0])).toEqual(['iPad', 'iPhone'])
   p.done()
 }, 10_000)
 
