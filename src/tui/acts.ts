@@ -149,7 +149,7 @@ export function acts(m: ActsModel) {
         ? !!w && (b.id === 'scriptsTab' || at.p.git)
         : b.id === 'interrupt'
           ? !!cur && canInterrupt(cur.key, cur.session.status)
-          : b.id === 'forkTab' || b.id === 'forkWs' || b.id === 'rewind'
+          : b.id === 'forkTab' || b.id === 'forkWs' || b.id === 'forkHost' || b.id === 'rewind'
             ? !!cur && !midTurn(cur.session.status)
             : b.id === 'restoreWs'
               ? !!w?.archivedAt || !!at?.s?.archivedAt

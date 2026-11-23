@@ -1436,7 +1436,10 @@ export const Entry = memo(
             fg={C.dim}
             marginTop={1}
           >
-            ↪ {t('fork.from', { title: chatNear(e.session, e.from)?.title || e.from })}
+            ↪{' '}
+            {e.fromHost
+              ? t('fork.fromHost', { title: e.title ?? e.from, host: e.fromHost })
+              : t('fork.from', { title: chatNear(e.session, e.from)?.title || e.from })}
           </text>
         )
       case 'agent_stopped':

@@ -1,7 +1,7 @@
 import type { CheckStep, SshKey } from '../client/deploy.ts'
 import type { Op, StateMsg } from '../client/journal.ts'
 import type { Slot } from '../client/models.ts'
-import type { MoveOpts } from '../client/move.ts'
+import type { CopyOpts, MoveOpts } from '../client/move.ts'
 import type { BrowserProfile, DockRead, Lab, Links, OpenLinks } from '../client/prefs.ts'
 import type { Resolved } from '../client/sshconfig.ts'
 // `duckdock serve` WebSocket messages (JSON text frames), shared by serve and the web UI.
@@ -83,6 +83,8 @@ export type ToServe =
   | { id: number; op: 'host.reconnect'; alias: string } // a known host that is down: connect now, not after the backoff
   // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.
   | ({ id: number; op: 'workspace.move'; from: string; to: string } & MoveOpts)
+  // move.ts copyChat from host `from` to `to`, progress as log frames. Result: CopyResult.
+  | ({ id: number; op: 'chat.copy'; from: string; to: string } & CopyOpts)
   | {
       id: number
       op: 'pty.open'

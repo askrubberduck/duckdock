@@ -23,7 +23,7 @@ import type { CheckStep } from './deploy.ts'
 import { applyRow } from './host-rows.ts'
 import type { Batch } from './journal.ts'
 import type { Slot } from './models.ts'
-import type { MoveOpts, MoveResult } from './move.ts'
+import type { CopyOpts, CopyResult, MoveOpts, MoveResult } from './move.ts'
 import type { DockRead, Links } from './prefs.ts'
 import type { Client, ClientUpdate, HostState, SelfUpdate } from './types.ts'
 
@@ -236,6 +236,10 @@ export function createWsClient(
     moveWorkspace(from: string, to: string, o: MoveOpts, onLog: (s: string) => void = () => {}): Promise<MoveResult> {
       log = onLog
       return rpc({ op: 'workspace.move', from, to, ...o })
+    },
+    copyChat(from: string, to: string, o: CopyOpts, onLog: (s: string) => void = () => {}): Promise<CopyResult> {
+      log = onLog
+      return rpc({ op: 'chat.copy', from, to, ...o })
     },
     sshAliases: (): Promise<SshAlias[]> => rpc({ op: 'ssh.aliases' }),
     sshHost: (alias: string): Promise<SshHost> => rpc({ op: 'ssh.host.get', alias }),

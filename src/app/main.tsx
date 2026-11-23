@@ -607,6 +607,7 @@ function App({ client }: { client: Client }) {
     ...chatState,
     setNoted,
     call,
+    copyChat: (...a) => client.copyChat(...a),
     setOverlay,
     pickChat,
     setSel,

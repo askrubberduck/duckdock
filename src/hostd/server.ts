@@ -1288,7 +1288,7 @@ export async function startServer(
     'workspace.restore': sessions.workspaceRestore,
     'workspace.switch': sessions.workspaceSwitch,
     'workspace.export': sessions.workspaceExport,
-    'workspace.import': sessions.workspaceImport,
+    'workspace.import': (p) => sessions.workspaceImport(p, checkModel),
     'workspace.diff': sessions.workspaceDiff,
     'workspace.revert': sessions.workspaceRevert,
     'workspace.files': sessions.workspaceFiles,

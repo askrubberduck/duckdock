@@ -12,15 +12,18 @@ import type {
   PrCheck,
   Project,
   ProviderOut,
+  ProjectId,
   PullRequest,
   ReviewRound,
   ScriptState,
   Session,
   SessionEvent,
   SetupState,
+  Workspace,
   WorkspaceStatus,
   ViewState,
 } from '../protocol.ts'
+import { originKey } from '../protocol.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { ArchiveSettings } from '../settings-schema.ts'
 import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
@@ -405,3 +408,29 @@ export const accessText = ({ on, origin, at = 'local' }: RemoteStatus) =>
         ? t('devices.access.on', { origin })
         : t('devices.access.onAt', { host: at, origin })
 export const deviceWhere = (h: string) => (h === 'local' ? t('devices.where.mac') : h)
+
+// Where a chat of workspace w on host from can be copied (move.ts copyChat), both frontends' host list. why: none can
+// (a folder outside git: no bundle to take; a project without an origin). Else every other host, with its project of
+// the same approved origin (project.match's rule), or why it takes none: not connected, or no such project.
+export function copyHosts(
+  hosts: HostState[],
+  from: string,
+  w: Workspace,
+): { why?: string; hosts: { name: string; project?: ProjectId; why?: string }[] } {
+  const p = hosts.find((h) => h.name === from)?.projects.find((x) => x.id === w.projectId)
+  if (!p?.git) return { why: t('fork.hostNoGit'), hosts: [] }
+  const o = p.approvedOrigin && originKey(p.approvedOrigin)
+  if (!o) return { why: t('fork.hostNoOrigin'), hosts: [] }
+  const others = hosts.filter((h) => h.name !== from)
+  if (!others.length) return { why: t('fork.hostNone'), hosts: [] }
+  return {
+    hosts: others.map((h) => {
+      const there = h.projects.find((x) => x.git && x.approvedOrigin && originKey(x.approvedOrigin) === o)
+      return !h.connected
+        ? { name: h.name, why: t('fork.hostOff') }
+        : there
+          ? { name: h.name, project: there.id }
+          : { name: h.name, why: t('fork.hostNoProject', { origin: p.approvedOrigin! }) }
+    }),
+  }
+}

@@ -51,21 +51,29 @@ export function turnItems(
     cur,
     evs,
     now,
-  }: { how: 'tab' | 'workspace' | 'reset' | 'review'; cur: Cur | undefined; evs: Chat['evs']; now: number },
+  }: { how: 'tab' | 'workspace' | 'host' | 'reset' | 'review'; cur: Cur | undefined; evs: Chat['evs']; now: number },
   {
     review,
     setPop,
     call,
     run,
     pickChat,
-  }: { review: (turn?: number) => unknown; setPop: SetPop; call: Client['call']; run: Run; pickChat: Nav['pickChat'] },
+    copyTo,
+  }: {
+    review: (turn?: number) => unknown
+    setPop: SetPop
+    call: Client['call']
+    run: Run
+    pickChat: Nav['pickChat']
+    copyTo: (seq: number) => void
+  },
 ): Item[] {
   if (!cur) return []
   const host = cur.host.name,
     session = cur.session.id,
     rows: Item[] = []
   let ask = ''
-  const fork = how === 'tab' || how === 'workspace'
+  const fork = how === 'tab' || how === 'workspace' || how === 'host'
   for (const e of liveEvents(evs ?? [])) {
     if (e.type === 'user') ask = (e.origin?.body ?? e.text).trim().split('\n', 1)[0] ?? ''
     const plan = fork && e.type === 'tool_call' && planOf({ tool: e.name, input: e.input }) // forks mid-turn too
@@ -78,18 +86,20 @@ export function turnItems(
       run: () =>
         how === 'review'
           ? void review(turn)
-          : how === 'reset'
-            ? setPop({
-                k: 'choose',
-                at: now,
-                text: t('fork.resetConfirm'),
-                opts: { y: () => call(host, 'session.rewind', { session, seq }) },
-              })
-            : run(
-                call(host, 'session.fork', { session, seq, ...(how === 'workspace' && { newWorkspace: true }) }).then(
-                  (n) => pickChat(key(host, n.id)),
+          : how === 'host'
+            ? copyTo(seq)
+            : how === 'reset'
+              ? setPop({
+                  k: 'choose',
+                  at: now,
+                  text: t('fork.resetConfirm'),
+                  opts: { y: () => call(host, 'session.rewind', { session, seq }) },
+                })
+              : run(
+                  call(host, 'session.fork', { session, seq, ...(how === 'workspace' && { newWorkspace: true }) }).then(
+                    (n) => pickChat(key(host, n.id)),
+                  ),
                 ),
-              ),
     })
   }
   return how === 'reset' ? rows.slice(1) : rows

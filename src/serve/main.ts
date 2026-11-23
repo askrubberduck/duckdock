@@ -23,7 +23,7 @@ import { upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
 import { mockSsh } from '../client/mock.ts'
-import { moveWorkspace } from '../client/move.ts'
+import { copyChat, moveWorkspace } from '../client/move.ts'
 import {
   DOCK,
   dockRead,
@@ -295,6 +295,16 @@ export async function main() {
           m.from,
           m.to,
           { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged },
+          log,
+        )
+      case 'chat.copy':
+        known(client, m.from)
+        known(client, m.to)
+        return copyChat(
+          (h, method, p) => client.call(h, method, p),
+          m.from,
+          m.to,
+          { workspace: m.workspace, session: m.session, seq: m.seq, project: m.project },
           log,
         )
       case 'ssh.aliases':

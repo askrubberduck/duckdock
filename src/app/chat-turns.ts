@@ -41,7 +41,7 @@ export type Tool = {
 
 export type Item =
   // ctx: a user event's context (a fork's first message): the chat it came from, the turns before it
-  | { k: 'user'; seq: number; e: Ev<'user'>; steer: boolean; ctx?: { from?: SessionId; turns: number } }
+  | { k: 'user'; seq: number; e: Ev<'user'>; steer: boolean; ctx?: { from?: SessionId; title?: string; turns: number } }
   | { k: 'text'; seq: number; e: Ev<'assistant_text'> }
   | { k: 'think'; seq: number; e: Ev<'thinking'> }
   | { k: 'error'; seq: number; e: Ev<'error'> }
@@ -208,9 +208,11 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       }
     } else if (e.type === 'user') {
       const before = (x: SessionEvent) => x.seq < e.seq
+      const f = e.context ? events.findLast((x): x is Ev<'forked'> => x.type === 'forked' && before(x)) : undefined
       const ctx = e.context
         ? {
-            from: events.findLast((x): x is Ev<'forked'> => x.type === 'forked' && before(x))?.from,
+            from: f?.from,
+            ...(f?.fromHost && { title: f.title }), // a chat on another host: no link to it
             turns: events.findLast((x): x is Ev<'turn_end'> => x.type === 'turn_end' && before(x))?.turn ?? 0,
           }
         : undefined

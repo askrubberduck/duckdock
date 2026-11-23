@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { DUCKS } from '../../hostd/db.ts'
+import { liveEvents } from '../../hostd/handoff.ts'
 import {
+  AGENTS,
+  agentOn,
   chatKind,
   cleanName,
   dirName,
@@ -15,7 +18,18 @@ import {
   otherAgent,
   secretNames,
 } from '../../protocol.ts'
-import type { BlobInfo, MovedChat, PrCheck, Project, Review, Session, Workspace, WorkspaceId } from '../../protocol.ts'
+import type {
+  AgentKind,
+  BlobInfo,
+  MovedChat,
+  PrCheck,
+  Project,
+  Review,
+  Session,
+  SessionEvent,
+  Workspace,
+  WorkspaceId,
+} from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
   DEMO_PRS,
@@ -589,13 +603,28 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     },
     // Mock blobs are a single chunk each: read returns all of it.
     // A fake bundle; the chats blob is real.
+    // copy: that chat up to seq (hostd's), mid-turn too, a folder workspace in git too.
     'workspace.export': (host, p) => {
       const w = ws(host, p.id)
-      if (w.mode !== 'worktree') throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
+      const cut = p.copy?.seq
+      const src = p.copy && mods().find(host, p.copy.session).s
+      if (src && src.workspace.id !== w.id) throw new Error(`chat ${src.title} is not in workspace ${w.name}`)
+      if (src && !proj(host, w.projectId).git)
+        throw new Error(`workspace ${w.name} is not in git; a copy to another host takes a git repository`)
+      if (!src && w.mode !== 'worktree')
+        throw new Error(`workspace ${w.name} is a folder workspace; this takes a worktree`)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
-      const chats = H(host).sessions.filter((s) => s.workspace.id === w.id)
-      const busy = chats.filter((s) => midTurn(s.status)).length
+      const chats = src ? [src] : H(host).sessions.filter((s) => s.workspace.id === w.id)
+      const busy = src ? 0 : chats.filter((s) => midTurn(s.status)).length
       if (busy) throw new HostError('busy', `workspace busy: ${busy} chat(s) working`)
+      const copied =
+        src
+        && mods()
+          .events(src.id)
+          .filter((e) => e.seq <= cut!)
+      if (copied && !copied.some((e) => e.seq === cut)) throw new Error(`seq must be an event of session ${src.id}`)
+      if (copied && !liveEvents(copied).some((e) => e.seq === cut))
+        throw new Error(`event ${cut} of session ${src.id} was rewound away`) // hostd's eventAt
       const made = (text: string): BlobInfo => {
         const token = rid()
         writeFileSync(blob(token), text)
@@ -608,10 +637,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
               id: s.id,
               agent: s.agent,
               permission: s.permission,
-              title: s.title,
+              title: src ? (s.title.endsWith(' · fork') ? s.title : `${s.title} · fork`) : s.title,
               createdAt: s.createdAt,
               opts: {},
-              events: mods().events(s.id),
+              events: copied ?? mods().events(s.id),
             }))
       return {
         bundle: made('bundle'),
@@ -629,7 +658,22 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
           origin: proj(host, w.projectId).origin ?? null,
           secretNames: secretNames(mods().hostOf(host) ?? {}),
           envDropped: [],
-          lastSeqs: Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])),
+          lastSeqs: src ? {} : Object.fromEntries(chats.map((s) => [s.id, s.lastSeq])),
+          ...(src
+            && copied && {
+              fork: {
+                session: src.id,
+                at: cut!,
+                agent: src.agent,
+                // hostd's modelOf: the chat's layer, else the model its last turn ran
+                model:
+                  src.model
+                  ?? copied.findLast(
+                    (e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model,
+                  )?.model,
+                title: src.title,
+              },
+            }),
         },
       }
     },
@@ -644,6 +688,50 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       const chats = JSON.parse(text || '[]') as MovedChat[]
       rmSync(blob(p.bundle.token), { force: true })
       rmSync(blob(p.chats.token), { force: true })
+      // hostd's rule: the project's approved origin, as project.match
+      if (p.meta.origin && x.approvedOrigin && originKey(p.meta.origin) !== originKey(x.approvedOrigin))
+        throw new Error(
+          `project ${x.name} here is ${x.approvedOrigin}, not ${p.meta.origin}; pick the project of that origin`,
+        )
+      const f = p.meta.fork
+      // A copy (hostd's copyIn): a new workspace (workspace.create's name and branch), its chat made as session.create
+      // (this host's default permission), then the events, unresolved messages closed, and a forked event naming the
+      // source; the source's agent where it is on here, else the first one on.
+      if (f) {
+        const c = chats[0]
+        if (chats.length !== 1 || c!.id !== f.session) throw new Error('a copy carries its one chat')
+        const on = (a: AgentKind) => agentOn(mods().hostOf(host), a)
+        const agent = on(c!.agent) ? c!.agent : AGENTS.find(on)
+        if (!agent) throw new HostError('refused', 'every agent is turned off on this host') // before a workspace is made
+        const w = cx.call(host, 'workspace.create', { project: x.id, mode: 'worktree' })
+        let s: Session
+        try {
+          s = cx.call(host, 'session.create', { workspace: w.id, agent })
+        } catch (e) {
+          cx.call(host, 'workspace.remove', { id: w.id, undoImport: true, force: true }) // hostd's rollback
+          throw e
+        }
+        s.title = c!.title
+        mods().setEvents(
+          s.id,
+          c!.events.map((e) => ({ ...e, session: s.id })),
+        )
+        s.lastSeq = c!.events.at(-1)?.seq ?? 0
+        const closed = new Set(c!.events.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
+        for (const e of c!.events)
+          if (e.type === 'message' && !closed.has(e.id))
+            mods().push(host, s.id, { type: 'message_resolved', id: e.id, delivered: false })
+        mods().push(host, s.id, {
+          type: 'forked',
+          from: f.session,
+          at: f.at,
+          agent: f.agent,
+          ...(f.model && { model: f.model }),
+          fromHost: p.fromHost,
+          title: f.title,
+        })
+        return w
+      }
       let branch = p.meta.branch
       const there = h.workspaces.find((w) => w.projectId === x.id && w.branch === branch)
       if (there && !p.onDiverged)

@@ -157,7 +157,14 @@ export async function chat(
   c: Client,
   path: string,
   mode: 'worktree' | 'folder',
-  extra: { permission?: string; prompt?: string; agent?: string } = {},
+  extra: {
+    permission?: string
+    prompt?: string
+    agent?: string
+    model?: string
+    effort?: string
+    env?: Record<string, string>
+  } = {},
 ) {
   const project = await c.call<Project>('project.add', { path })
   const ws = await c.call<Workspace>('workspace.create', { project: project.id, mode })
@@ -299,13 +306,14 @@ export const status = async (dir: string) =>
 
 export async function twoHosts() {
   const { src, origin } = await moveRig()
-  const a = await client((await start(await temp())).path)
+  const aHostd = await start(await temp())
+  const a = await client(aHostd.path)
   const bPath = (await start(await temp())).path
   const b = await client(bPath)
   const dst = await temp()
   await git(dst, ['clone', '-q', origin, '.'])
   const pb = await b.call<Project>('project.add', { path: dst })
-  return { src, origin, dst, a, b, bPath, pb }
+  return { src, origin, dst, a, aHostd, b, bPath, pb }
 }
 
 // moveWorkspace over two hostds; hook runs before each call and may throw in its place.

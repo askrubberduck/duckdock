@@ -5,7 +5,7 @@ import { Fragment, type ReactNode, useContext, useEffect, useLayoutEffect, useMe
 
 import { boardRuns } from '../client/board.ts'
 import { useCleared } from '../client/cleared.ts'
-import { fmtTime, fullTime, prevModels, tipsOn, turnFoot } from '../client/look.ts'
+import { type copyHosts, fmtTime, fullTime, prevModels, tipsOn, turnFoot } from '../client/look.ts'
 import { nowStep, omittedOf } from '../client/steps.ts'
 import {
   fmtDuration,
@@ -25,6 +25,7 @@ import { t, tn } from '../i18n/index.ts'
 import {
   midTurn,
   type AgentKind,
+  type ProjectId,
   type Session,
   type SessionEvent,
   type SessionId,
@@ -56,7 +57,12 @@ import { MenuButton } from './ui/menu.tsx'
 import { Stat } from './ui/ui.tsx'
 
 // How a turn's ⋯ acts (session.fork, session.rewind) at its end's seq; review (workspace.review) at its turn number.
-export type ForkAt = (how: 'tab' | 'workspace' | 'reset' | 'review', seq: number) => void
+// hosts: where a copy can go (copyHosts); copy: the chat up to seq to host's project (copyChat).
+export type ForkAt = {
+  at: (how: 'tab' | 'workspace' | 'reset' | 'review', seq: number) => void
+  hosts: () => ReturnType<typeof copyHosts>
+  copy: (seq: number, host: string, project: ProjectId) => void
+}
 
 // retry: the failed last turn's Retry, the primary verb first (y, as the decision cards'). prev: the latest earlier
 // turn's model (its footer names the model only when it changes).
