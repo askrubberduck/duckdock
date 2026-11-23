@@ -589,8 +589,15 @@ function HostVersion({ id, h, known, install }: Pick<HostRowProps, 'id' | 'h' | 
 function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: AgentHostProps) {
   const save = useSave()
   const auth = known?.st?.agents[id]
-  const off = !!auth?.off
+  const on = !auth?.off
   const tool = known?.st?.tools[id]
+  // "checked N ago" moves on by itself
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (known?.at === undefined) return
+    const i = setInterval(() => tick((n) => n + 1), 30_000)
+    return () => clearInterval(i)
+  }, [known?.at])
   return (
     <>
       {h.connected ? (
@@ -613,13 +620,13 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
             )}
             {auth && setOn && (
               <div className="agent-host-switch">
-                <span>{t(off ? 'agents.off' : 'agents.on')}</span>
+                <span>{t(on ? 'agents.on' : 'agents.off')}</span>
                 <button
                   type="button"
                   disabled={save.busy || !!known?.err}
-                  onClick={() => void save.go(() => setOn(off))}
+                  onClick={() => void save.go(() => setOn(!on))}
                 >
-                  {t(off ? 'agents.enableOn' : 'agents.disableOn', { host: h.name })}
+                  {t(on ? 'agents.disableOn' : 'agents.enableOn', { host: h.name })}
                 </button>
               </div>
             )}
@@ -647,7 +654,8 @@ function AgentHostRow(props: AgentHostProps) {
   const { id, h, known, login } = props
   const auth = known?.st?.agents[id]
   const tool = known?.st?.tools[id]
-  const { login: needsLogin, ...look } = agentHostLook(h, auth, !toInstall(id, tool), known?.err ?? '')
+  const found = known?.st && !tool ? 'absent' : toInstall(id, tool) ? 'old' : 'ok'
+  const { login: needsLogin, ...look } = agentHostLook(h, auth, found, known?.err ?? '')
   const signIn = signInLook(id, auth)
   return (
     <ListRow

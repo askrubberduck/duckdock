@@ -204,7 +204,7 @@ const SIGN_IN: Record<AgentKind | 'gh', (info: Map<string, string>) => SignIn> =
 export function signInLook(agent: keyof typeof SIGN_IN, auth: AgentAuth | undefined, now = Date.now()) {
   const lost = auth?.auth === 'missing' ? auth.lostLogin : undefined
   const rows = lost ? lost.info : auth?.auth === 'ok' ? auth.info : undefined
-  const tip = (auth?.auth === 'ok' ? auth.info : undefined)
+  const tip = rows
     ?.filter(([key]) => key !== 'version')
     .map(([key, value]) => `${t(`agents.info.${key}` as MsgKey)}: ${value}`)
     .join('\n')
@@ -213,14 +213,14 @@ export function signInLook(agent: keyof typeof SIGN_IN, auth: AgentAuth | undefi
   return {
     method: signIn.method,
     who: observed || signIn.who,
-    tip: [observed, tip || auth?.detail].filter(Boolean).join('\n'),
+    tip: (lost ? [observed, tip, auth?.detail] : [tip || auth?.detail]).filter(Boolean).join('\n'),
   }
 }
 
 export function agentHostLook(
   h: HostState,
   auth: AgentAuth | undefined,
-  installed: boolean,
+  tool: 'ok' | 'absent' | 'old', // the agent's CLI there: found, not found, or a version it must replace
   error: string,
   now = Date.now(),
 ) {
@@ -238,7 +238,9 @@ export function agentHostLook(
     }
   if (error) return { role: 'err' as const, word: t('agents.checkFailed'), login: false }
   if (auth?.off) return { role: 'dim' as const, word: t('agents.off'), hollow: true, login: false }
-  if (installed && auth?.auth === 'missing')
+  if (tool === 'absent')
+    return { role: 'dim' as const, word: t('agents.status.notInstalled'), hollow: true, login: false }
+  if (tool === 'ok' && auth?.auth === 'missing')
     return { role: 'accent' as const, word: t('agents.needLogin'), login: true }
   return { ...link, login: false }
 }

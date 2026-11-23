@@ -1405,6 +1405,7 @@ export const en = {
   'agents.status.ok': 'Signed in',
   'agents.status.missing': 'Not signed in',
   'agents.status.unknown': 'Sign-in state unknown',
+  'agents.status.notInstalled': 'Not installed',
   'agents.offline': 'Unknown while {host} is offline',
   'agents.notInstalled': '{agent} is not installed on this host',
   'agents.login': 'Log in',
