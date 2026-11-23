@@ -6,7 +6,7 @@
 import { applyDelta, applyShelf, journal, MAX_TEXT, validOp, type Batch, type Op } from '../client/journal.ts'
 import type { Shelf } from '../client/sidebar.ts'
 import type { Snapshot } from '../client/state.ts'
-import { bump, changed, notify, state, type SeenStore, notifyError } from '../client/store.ts'
+import { bump, notify, state, type SeenStore, notifyError } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { isKind } from '../protocol.ts'
@@ -32,6 +32,10 @@ let shown = {
 // Each shown drafts map's snapshot revs: an edit's base is the rev of the text the composer rendered, not of a newer
 // snapshot it has not shown yet (renders lag show() by a frame).
 const revsOf = new WeakMap<Map<string, string>, Map<string, number>>()
+// The rev a draft's text was typed over: the shown map's while the rendered text is still the shown one (a re-render
+// waits only for the open draft's text, drafts.ts), else the rendered map's.
+const revOf = (rendered: Map<string, string>, k: string) =>
+  revsOf.get(rendered.get(k) === shown.drafts.get(k) ? shown.drafts : rendered)?.get(k)
 const known = new Map<string, number>() // seen seqs the store has or was sent
 
 export const on = () => !!snap // the store's, from its first snapshot on
@@ -65,18 +69,27 @@ function show(seen = false) {
     shelf: ops.reduce(applyShelf, at.shelf),
     lost: at.lost.filter((x) => !ops.some((op) => op.t === 'lost.dismiss' && op.id === x.id)),
   }
-  // An ack or echo of what is shown already changes nothing on screen: the shown objects stay, no App frame. The revs
-  // move all the same, onto the drafts map the composer renders.
-  const same =
-    next.drafts.size === shown.drafts.size
-    && [...next.drafts].every(([k, v]) => shown.drafts.get(k) === v)
-    && JSON.stringify(next.shelf) === JSON.stringify(shown.shelf)
-    && next.lost.length === shown.lost.length
-    && next.lost.every((x, i) => x.id === shown.lost[i]!.id)
-  revsOf.set(same ? shown.drafts : d, revs)
-  if (!same) shown = next
-  if (seen) bump('tree', ...(same ? [] : ['app' as const]))
-  else if (!same) changed()
+  // An ack or echo of what is shown already changes nothing on screen: the shown objects stay, no frame. The revs move
+  // all the same, onto the drafts map the composer renders. A drafts change bumps drafts, not app: App reads the open
+  // draft alone (drafts.ts).
+  const sameDrafts =
+      next.drafts.size === shown.drafts.size && [...next.drafts].every(([k, v]) => shown.drafts.get(k) === v),
+    sameRest =
+      JSON.stringify(next.shelf) === JSON.stringify(shown.shelf)
+      && next.lost.length === shown.lost.length
+      && next.lost.every((x, i) => x.id === shown.lost[i]!.id)
+  revsOf.set(sameDrafts ? shown.drafts : d, revs)
+  shown = {
+    drafts: sameDrafts ? shown.drafts : d,
+    shelf: sameRest ? shown.shelf : next.shelf,
+    lost: sameRest ? shown.lost : next.lost,
+  }
+  const ss = [
+    ...(seen ? ['tree' as const] : []),
+    ...(sameDrafts ? [] : ['drafts' as const]),
+    ...(sameRest ? [] : ['app' as const]),
+  ]
+  if (ss.length) bump(...ss)
 }
 let client: Serve
 async function flush() {
@@ -116,7 +129,7 @@ export function setDrafts(fn: (m: Map<string, string>) => Map<string, string>, r
   for (const k of new Set([...was.keys(), ...now.keys()])) {
     const text = now.get(k) ?? ''
     if ((was.get(k) ?? '') === text) continue
-    mine.set(k, { text, rev: mine.get(k)?.rev ?? revsOf.get(rendered)?.get(k) ?? 0 })
+    mine.set(k, { text, rev: mine.get(k)?.rev ?? revOf(rendered, k) ?? 0 })
     if (text.length > MAX_TEXT) notify(t('shared.tooLong'), 'error')
     else ops.push({ t: 'draft', key: k, text, base: mine.get(k)!.rev })
   }
@@ -129,7 +142,7 @@ export function keepCopy(m: Map<string, string>, open: string | undefined) {
   try {
     localStorage.setItem(
       DRAFTS,
-      JSON.stringify({ k: open, text: (open && m.get(open)) || '', rev: (open && revsOf.get(m)?.get(open)) || 0, db }),
+      JSON.stringify({ k: open, text: (open && m.get(open)) || '', rev: (open && revOf(m, open)) || 0, db }),
     )
   } catch {}
 }

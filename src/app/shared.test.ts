@@ -472,6 +472,25 @@ test('an ack or echo equal to what is shown bumps nothing; its rev still moves',
   expect(sent.at(-1)).toEqual([{ t: 'draft', key: 'h/a', text: 'abc', base: 3 }])
 })
 
+// App re-renders for the open draft's text only (drafts.ts): another draft's change bumps drafts, not app, and an edit
+// over the open text still shown takes the shown rev, not the one of the map App rendered before.
+test("another draft's change bumps drafts alone; an edit over the unchanged open text takes its shown rev", async () => {
+  const sent: Op[][] = []
+  const f = await fakePage(async (b) => (sent.push(b.ops), { revs: {} }))
+  const two = { 'h/a': { text: 'a', rev: 1 }, 'h/b': { text: 'x', rev: 1 } }
+  await f.emit({ type: 'state', state: 1, dbId: 'dr', snapshot: snapshot('dr', two) })
+  const rendered = f.sh.drafts(),
+    app = versionOf((s) => s === 'app'),
+    drafts = versionOf((s) => s === 'drafts')
+  const delta = { 'h/a': { text: 'a', rev: 5 }, 'h/b': { text: 'y', rev: 2 } }
+  await f.emit({ type: 'state', state: 1, dbId: 'dr', delta: { drafts: delta } })
+  expect(versionOf((s) => s === 'app')).toBe(app)
+  expect(versionOf((s) => s === 'drafts')).toBe(drafts + 1)
+  f.sh.setDrafts((m) => new Map(m).set('h/a', 'a!'), rendered)
+  await Bun.sleep(10)
+  expect(sent).toEqual([[{ t: 'draft', key: 'h/a', text: 'a!', base: 5 }]])
+})
+
 test("F19: an edit typed over the rendered text takes its rev, not a newer snapshot's not rendered yet", async () => {
   const sent: Op[][] = []
   const f = await fakePage(async (b) => (sent.push(b.ops), { revs: {} }))

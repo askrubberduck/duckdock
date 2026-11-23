@@ -52,8 +52,8 @@ const dropOutputs = (k: Key) => {
 
 // What a change touched: tree (hosts, projects, workspaces, session membership and marks, selected, seen), notices,
 // lists (prs, tickets, updates), one chat's transcript (chat:k: events, outputs, pending, target), one session row's
-// own fields (row:k), app (anything else: changed()).
-export type Slice = 'tree' | 'notices' | 'lists' | 'app' | `chat:${Key}` | `row:${Key}`
+// own fields (row:k), drafts (the app's composer drafts, app/shared.ts), app (anything else: changed()).
+export type Slice = 'tree' | 'notices' | 'lists' | 'drafts' | 'app' | `chat:${Key}` | `row:${Key}`
 let version = 0
 // ponytail: an entry per chat:k and row:k ever bumped, kept for the process's life (one number each): dropping one
 // would take versionOf back down, no longer a valid snapshot. Fold dropped ones into a base sum if it ever counts.
