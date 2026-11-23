@@ -5,8 +5,11 @@
 // <home>/restore/before-<stamp>/ first; a stage never marked done is dropped. That start is held (host.shutdown's
 // hold): no chat starts by itself, the factory lines stand.
 import { Database } from 'bun:sqlite'
+import { randomUUID } from 'node:crypto'
 import {
   appendFileSync,
+  constants,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -111,14 +114,28 @@ export function takeRestore(home: string) {
     const move = (from: string, to: string) => {
       if (!existsSync(from)) return
       mkdirSync(dirname(to), { recursive: true })
-      renameSync(from, to)
+      try {
+        renameSync(from, to)
+      } catch (e) {
+        // Another disk (a root that is a link to another mount): a copy beside the target, renamed there, then the source
+        // goes. A start cut between leaves the stage, and the next start moves it again.
+        if ((e as { code?: string }).code !== 'EXDEV') throw e
+        const tmp = aside(to)
+        copyFileSync(from, tmp, constants.COPYFILE_EXCL)
+        renameSync(tmp, to)
+        rmSync(from, { force: true })
+      }
     }
     for (const rel of files(stage)) {
       if (OWN.has(rel)) continue
       const abs = rel.startsWith('_root/') ? rel.slice('_root'.length) : join(user(), rel)
       // A SQLite file goes with its -wal and -shm: a stale WAL left beside another DB would replay onto it.
       const db = rel.endsWith('.db')
-      for (const x of db ? ['', '-wal', '-shm'] : ['']) move(abs + x, join(before, rel + x))
+      // Kept first, the backup stays as it is (a start cut mid-way already moved it); what is still beside the target then
+      // goes, a stale -wal or -shm with it, which would replay onto the restored DB.
+      for (const x of db ? ['', '-wal', '-shm'] : [''])
+        if (!existsSync(join(before, rel + x))) move(abs + x, join(before, rel + x))
+        else rmSync(abs + x, { force: true })
       move(join(stage, rel), abs)
     }
     rmSync(stage, { recursive: true, force: true })
@@ -151,6 +168,9 @@ function soundDb(f: string) {
     return false
   }
 }
+
+// A name beside f no file has: a copy or a clone goes there whole, then is renamed onto f.
+const aside = (f: string) => `${f}.duckdock-restoring-${randomUUID()}`
 
 function files(dir: string, root = dir): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
@@ -188,8 +208,7 @@ export async function restoreTrees(
           continue
         }
         // Into a dir of its own, then renamed: a clone a stop cut leaves no checkout the next run would only fetch.
-        const part = `${p.path}.restoring`
-        rmSync(part, { recursive: true, force: true })
+        const part = aside(p.path) // a new name: git clone refuses a dir that is not empty
         mkdirSync(dirname(p.path), { recursive: true })
         await git(dirname(p.path), ['clone', '-q', '-o', o, '--', origin, part], net, 600_000)
         renameSync(part, p.path)

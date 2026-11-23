@@ -35,7 +35,7 @@ import {
 
 export type HostCall = <M extends Method>(method: M, params: Params<M>) => Promise<Result<M>>
 
-const TAIL_CHECK = 4096 // a tail's last bytes here that must be the host's at that offset
+const TAIL_CHECK = 4096 // a tail's first and last bytes here that must be the host's at those offsets
 const CHUNK = 1 << 20 // archive.read's most
 const DAILY = 7
 const POOL = 8 // files pulled at once
@@ -135,9 +135,13 @@ async function pullFile(f: ArchiveFile, to: string, read: Read) {
   if (st && st.size === f.size && Math.abs(st.mtimeMs - f.mtime) < 1) return
   if (f.kind === 'tail' && st && st.size > 0 && st.size <= f.size) {
     const k = Math.min(TAIL_CHECK, st.size)
-    const theirs = Buffer.alloc(k)
-    await read(f.path, st.size - k, k, (b, at) => b.copy(theirs, at - (st.size - k)))
-    if (theirs.equals(readAt(to, st.size - k, k))) {
+    // Its start too: a file rewritten from its start under the same end is no longer this copy's.
+    const same = async (at: number) => {
+      const theirs = Buffer.alloc(k)
+      await read(f.path, at, k, (b, o) => b.copy(theirs, o - at))
+      return theirs.equals(readAt(to, at, k))
+    }
+    if ((await same(st.size - k)) && (st.size <= k || (await same(0)))) {
       if (f.size > st.size) await withFd(to, (fd) => read(f.path, st.size, f.size - st.size, put(fd)))
       return touch(to, f.mtime)
     }
