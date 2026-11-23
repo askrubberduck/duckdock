@@ -52,7 +52,7 @@ import {
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
-import { ConfirmDialog, IconButton, Switch, Tab, Tabs } from './ui/ui.tsx'
+import { ConfirmDialog, Switch, Tab, Tabs } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
 import { Usage, useUsage, MiniUsage } from './usage.tsx'
 
@@ -511,11 +511,11 @@ type HostRowProps = {
   logout: () => void
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
 }
-type AgentHostProps = Omit<HostRowProps, 'id'> & {
-  id: AgentKind
+type AgentHostProps = HostRowProps & {
   detail?: ReactNode
-  setOn?: (on: boolean) => Promise<unknown>
+  setOn?: (on: boolean) => Promise<unknown> // an agent's: gh has none
 }
+const authOf = (id: LoginKind, st: HostStatus | null | undefined) => (id === 'gh' ? st?.gh : st?.agents[id])
 
 function HostLogin({
   id,
@@ -588,7 +588,7 @@ function HostVersion({ id, h, known, install }: Pick<HostRowProps, 'id' | 'h' | 
 
 function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: AgentHostProps) {
   const save = useSave()
-  const auth = known?.st?.agents[id]
+  const auth = authOf(id, known?.st)
   const on = !auth?.off
   const tool = known?.st?.tools[id]
   // "checked N ago" moves on by itself
@@ -652,7 +652,7 @@ function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: 
 
 function AgentHostRow(props: AgentHostProps) {
   const { id, h, known, login } = props
-  const auth = known?.st?.agents[id]
+  const auth = authOf(id, known?.st)
   const tool = known?.st?.tools[id]
   const found = known?.st && !tool ? 'absent' : toInstall(id, tool) ? 'old' : 'ok'
   const { login: needsLogin, ...look } = agentHostLook(h, auth, found, known?.err ?? '')
@@ -699,53 +699,6 @@ function AgentHostRow(props: AgentHostProps) {
   )
 }
 
-function GitHubHostRow({ h, known, recheck, login, logout, install }: Omit<HostRowProps, 'id'>) {
-  const st = known?.st
-  const auth = st?.gh
-  const tool = st?.tools.gh
-  const dot = !st ? '' : auth?.auth === 'ok' ? 'ok' : auth?.auth === 'missing' || !tool ? 'err' : ''
-  const status = !st
-    ? known?.err || (h.connected ? t('common.loading') : t('agents.offline', { host: h.name }))
-    : !tool
-      ? t('agents.notInstalled', { agent: 'gh' })
-      : t(`agents.status.${auth?.auth ?? 'unknown'}`)
-  const signIn = signInLook('gh', auth)
-  return (
-    <tr
-      className={h.connected ? '' : 'off'}
-      data-host={h.name}
-    >
-      <td>
-        <span className={`dot ${dot}`} /> <span className="mono">{h.name}</span>
-      </td>
-      <td>
-        <HostVersion
-          id="gh"
-          {...{ h, known, install }}
-        />
-      </td>
-      <td title={signIn.tip || undefined}>{signIn.who || status}</td>
-      <td>
-        {h.connected && (
-          <div className="row-actions">
-            {st && (
-              <HostLogin
-                id="gh"
-                {...{ h, tool, auth, login, logout }}
-              />
-            )}
-            <IconButton
-              icon="refresh"
-              label={t('common.refresh')}
-              onClick={recheck}
-            />
-          </div>
-        )}
-      </td>
-    </tr>
-  )
-}
-
 export function HostsTable({
   id,
   hosts,
@@ -784,49 +737,26 @@ export function HostsTable({
       id="hosts"
       title={t('agents.hosts')}
     >
-      {id === 'gh' ? (
-        <>
-          <table className="table agent-hosts">
-            <thead>
-              <tr>
-                <th>{t('agents.col.host')}</th>
-                <th>{t('agents.info.version')}</th>
-                <th>{t('agents.info.account')}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {hosts.map((h) => (
-                <GitHubHostRow
-                  key={h.name}
-                  {...row(h)}
-                />
-              ))}
-            </tbody>
-          </table>
-          <small className="dim">{t('agents.ghNote')}</small>
-        </>
-      ) : (
-        <List
-          className="agent-host-list"
-          label={t('agents.hosts')}
-          cols="minmax(0, 1fr) minmax(0, 1.3fr) minmax(88px, 1fr) minmax(0, 2fr)"
-          act="var(--agent-login-width)"
-          head={[t('agents.col.host'), t('agents.col.status'), t('agents.info.version'), t('agents.signin')]}
-          open={open ?? undefined}
-          setOpen={setOpen}
-        >
-          {hosts.map((h) => (
-            <AgentHostRow
-              key={h.name}
-              id={id}
-              {...row(h)}
-              setOn={setOn && ((on) => setOn(h.name, on))}
-              detail={detail?.(h)}
-            />
-          ))}
-        </List>
-      )}
+      <List
+        className="agent-host-list"
+        label={t('agents.hosts')}
+        cols="minmax(0, 1fr) minmax(0, 1.3fr) minmax(88px, 1fr) minmax(0, 2fr)"
+        act="var(--agent-login-width)"
+        head={[t('agents.col.host'), t('agents.col.status'), t('agents.info.version'), t('agents.signin')]}
+        open={open ?? undefined}
+        setOpen={setOpen}
+      >
+        {hosts.map((h) => (
+          <AgentHostRow
+            key={h.name}
+            id={id}
+            {...row(h)}
+            setOn={setOn && ((on) => setOn(h.name, on))}
+            detail={detail?.(h)}
+          />
+        ))}
+      </List>
+      {id === 'gh' && <small className="dim">{t('agents.ghNote')}</small>}
     </Sec>
   )
 }

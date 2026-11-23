@@ -3285,10 +3285,6 @@ fieldset.host-page {
 .tab.off {
   opacity: 0.55;
 }
-.agent-hosts tr.off td {
-  color: var(--fg-muted);
-}
-.agent-hosts .row-actions,
 .kit-hosts .row-actions {
   justify-content: flex-end;
 }

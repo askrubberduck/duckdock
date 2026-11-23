@@ -130,6 +130,29 @@ test('agent hosts list keeps actions in the open body and hides them on an offli
   expect(offline).toContain('ssh: connection refused')
   expect(offline).not.toContain('<button')
   expect(offline).toContain('<div hidden=""><div>Agent settings')
+
+  // gh's hosts are the same list: Sign in in the slot only when it needs one, no on/off in the body.
+  const ghOut = { ...base, gh: { auth: 'missing' as const, detail: 'Not logged in' } }
+  const gh = (open?: string) =>
+    html(
+      <HostsTable
+        id="gh"
+        hosts={[local, { ...local, name: 'box3' }]}
+        sts={{ local: { st: base, err: '' }, box3: { st: ghOut, err: '' } }}
+        login={() => {}}
+        logout={() => {}}
+        install={() => {}}
+        recheck={() => {}}
+        setOpen={() => {}}
+        open={open}
+      />,
+    )
+  expect(gh()).not.toContain('<table')
+  expect(gh()).toContain(t('agents.loginOn', { host: 'box3' }))
+  expect(gh()).not.toContain(t('agents.loginOn', { host: 'local' }))
+  expect(gh()).toContain('gh auth setup-git') // agents.ghNote
+  expect(gh('local')).toContain(t('host.check'))
+  expect(gh('local')).not.toContain(t('agents.disableOn', { host: 'local' }))
 })
 
 // opencode's sign-in is its providers alone: no CLI-login card to pick, which would drop their keys. A key saved there
