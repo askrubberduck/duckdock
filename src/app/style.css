@@ -3285,9 +3285,6 @@ fieldset.host-page {
 .tab.off {
   opacity: 0.55;
 }
-.kit-hosts .row-actions {
-  justify-content: flex-end;
-}
 .agent-host-list {
   --agent-login-width: 76px;
   container-type: inline-size;
@@ -9286,9 +9283,6 @@ details.more[open] summary::after {
 }
 
 /* Settings › Kits (settings-kits.tsx) */
-.kit-hosts td .badge {
-  margin-right: var(--sp-1);
-}
 .kit-parts {
   display: flex;
   flex-wrap: wrap;
@@ -9297,12 +9291,19 @@ details.more[open] summary::after {
 .kit-parts .badge {
   font-family: var(--font-mono);
 }
-.kit-host-grid {
-  width: 100%;
+.kit-host-list {
   margin: var(--sp-2) 0;
 }
-.kit-host-grid td.end {
-  text-align: right;
+/* a host's conflict in its open row: the path, why, then keep or take */
+.kit-conflict {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1) var(--sp-2);
+  margin-bottom: var(--sp-2);
+}
+.kit-conflict .ls-acts {
+  margin-top: 0;
 }
 /* the new kit's parts, a check each, the names under it (kit-new.tsx) */
 .kit-tree {
