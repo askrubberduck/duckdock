@@ -9,6 +9,7 @@ import { kitName } from './kit-schema.ts'
 import {
   AGENTS,
   ARCHIVE_CLEAN_MAX,
+  dirName,
   FACTORY_KINDS,
   fileNameOk,
   IMAGE_MIMES,
@@ -85,6 +86,8 @@ const result = chars(1, MAX_FACTORY_RESULT)
 const orNull = (what: string, ok: (v: unknown) => boolean) =>
   rule<string | null>(`${what} or null`, (v) => v === null || ok(v))
 const nonEmpty200 = (v: unknown) => isStr(v) && !!v && v.length <= 200
+// A GitHub login or org: never option-like on gh's command line.
+const ghOwner = rule<string>('a GitHub owner', (v) => isStr(v) && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/.test(v))
 // What a branch diff was taken against: the base commit and the workspace's HEAD and branch then.
 const diffAt = z.object(
   { base: str, head: str.nullable(), branch: str.nullable() },
@@ -327,6 +330,13 @@ export const PARAMS = {
   'fs.list': P({ path: rule<string>('a non-empty string', (v) => isStr(v) && !!v && v.length <= 4096).optional() }),
   'project.match': P({ origin: str }),
   'project.clone': P({ url: rule<string>('a git URL', (v) => isStr(v) && !!v && !v.startsWith('-')), path: str }),
+  'fs.mkdir': P({ path: str }),
+  'gh.repos': P({ owner: ghOwner.optional() }),
+  'project.create': P({
+    name: rule<string>('a folder name', (v) => isStr(v) && dirName(v)),
+    parent: str,
+    github: z.object({ owner: ghOwner }, { error: 'an object' }).optional(),
+  }),
   'project.remove': P({ ...id, force: bool.optional() }),
   'project.branches': P({ ...project, fetch: bool.optional() }),
   'project.setTrust': P({ ...project, mode: oneOf(['trusted', 'ask', 'unsafe']) }),

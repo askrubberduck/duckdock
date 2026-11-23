@@ -1,6 +1,8 @@
 // GitHub through the host's `gh`: its own login, or GH_TOKEN in the host env. No token is read or sent here.
+import { homedir } from 'node:os'
+
 import { gh as GH, type GhCheck, type GhPr, type GhReviews } from '../external-schema.ts'
-import type { FactoryReview, PrCheck, PullRequest } from '../protocol.ts'
+import { type FactoryReview, HostError, type PrCheck, type PullRequest, type Result } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { unattended } from './checkpoints.ts'
 import { checkBranch, git, hasRef, tryGit } from './git.ts'
@@ -8,19 +10,25 @@ import { runFile } from './proc.ts'
 
 const ghLimits = { timeoutMs: 30_000 }
 
-// stdout, else an error saying what to do on this host. env: the host env layer, secrets resolved.
-export async function gh(cwd: string, args: string[], env: Record<string, string>): Promise<string> {
-  const { code, stdout, stderr } = await runFile(['gh', ...args], { cwd, env, timeoutMs: ghLimits.timeoutMs })
+// stdout, else an error saying what to do on this host (kind gh: no gh, no login). env: the host env layer, secrets
+// resolved.
+export async function gh(
+  cwd: string,
+  args: string[],
+  env: Record<string, string>,
+  timeoutMs = ghLimits.timeoutMs,
+): Promise<string> {
+  const { code, stdout, stderr } = await runFile(['gh', ...args], { cwd, env, timeoutMs })
   if (code === 0) return stdout
-  if (code === 127) throw new Error('gh not found on this host; install GitHub CLI')
+  if (code === 127) throw new HostError('gh', 'gh not found on this host; install GitHub CLI')
   if (code === 4 || /gh auth login|not logged in/i.test(stderr))
-    throw new Error('gh is not logged in; run `gh auth login` on this host')
+    throw new HostError('gh', 'gh is not logged in; run `gh auth login` on this host')
   // The first line untrimmed: callers redact it, and a trim first could cut a secret's edge off its match. The whole
   // stderr rides along unredacted, for a caller that reads gh's answer out of it.
   throw Object.assign(
     new Error(
       stderr.split('\n').find((l) => l.trim())
-        || (code === null ? `gh: no answer within ${ghLimits.timeoutMs / 1000} s` : `gh ${args[0]}: exit ${code}`),
+        || (code === null ? `gh: no answer within ${timeoutMs / 1000} s` : `gh ${args[0]}: exit ${code}`),
     ),
     { stderr },
   )
@@ -59,6 +67,61 @@ export function checkList(rollup: GhCheck[] | null | undefined): PrCheck[] {
       ...(url && { url }),
     }
   })
+}
+
+// Repos outside any project: gh runs in the home dir. A clone or a push may take long, and never prompts.
+const LONG = 10 * 60_000
+const net = (env: Record<string, string>) => ({ ...env, GIT_TERMINAL_PROMPT: '0' })
+
+// The login, then the orgs gh may read: without the read:org scope that read fails, and the login stands alone.
+export async function repoOwners(env: Record<string, string>) {
+  const me = parse(GH.user, JSON.parse(await gh(homedir(), ['api', 'user'], env)), 'gh api user').login
+  const orgs = await gh(homedir(), ['api', 'user/orgs'], env).then(
+    (o) => parse(GH.orgs, JSON.parse(o), 'gh api user/orgs').map((x) => x.login),
+    (e: unknown) => {
+      if (e instanceof HostError) throw e
+      return []
+    },
+  )
+  return [me, ...orgs.filter((o) => o !== me)]
+}
+
+export async function repoList(env: Record<string, string>, owner: string): Promise<Result<'gh.repos'>['repos']> {
+  const out = await gh(
+    homedir(),
+    ['repo', 'list', owner, '--limit', '200', '--json', 'nameWithOwner,isPrivate,updatedAt,description'],
+    env,
+  )
+  return parse(GH.repos, JSON.parse(out), 'gh repo list').map((r) => ({
+    name: r.nameWithOwner,
+    private: r.isPrivate,
+    updatedAt: r.updatedAt ?? '',
+    description: r.description ?? '',
+  }))
+}
+
+// gh's own text for a repo it cannot see: missing, or private to another login.
+export const repoMissing = (env: Record<string, string>, repo: string) =>
+  gh(homedir(), ['repo', 'view', repo, '--json', 'name'], env).then(
+    () => false,
+    (e: Error & { stderr?: string }) => {
+      if (/Could not resolve to a Repository/i.test(e.stderr ?? '')) return true
+      throw e
+    },
+  )
+
+export const repoClone = (env: Record<string, string>, repo: string, dir: string) =>
+  gh(homedir(), ['repo', 'clone', repo, dir], net(env), LONG)
+
+// A private repo from dir, its origin set and pushed; its URL as gh prints it.
+export async function repoCreate(env: Record<string, string>, repo: string, dir: string) {
+  const out = await gh(
+    dir,
+    ['repo', 'create', repo, '--private', `--source=${dir}`, '--remote=origin', '--push'],
+    net(env),
+    LONG,
+  )
+  return /https:\/\/\S+/.exec(out)?.[0] ?? `https://github.com/${repo}`
 }
 
 export async function viewPr(cwd: string, n: number, env: Record<string, string>) {

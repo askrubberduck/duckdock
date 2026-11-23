@@ -415,10 +415,27 @@ export function bridge(dir: string, env: Record<string, string | undefined>) {
   }
 }
 
+// fakeGh's gh repo and gh api user(/orgs), in dir b.
+const repoCmds = (b: string) =>
+  [
+    'if [ "$1" = repo ]; then case "$2" in',
+    `view) if [ -e "${b}/view-fail" ]; then cat "${b}/view-fail" >&2; exit 1; fi; if grep -qxF "$3" "${b}/repos" 2>/dev/null; then echo '{"name":"x"}'; exit 0; fi; echo "GraphQL: Could not resolve to a Repository with the name '$3'. (repository)" >&2; exit 1;;`,
+    `clone) if [ -e "${b}/clone-fail" ]; then cat "${b}/clone-fail" >&2; exit 1; fi; git init -q "$4"; exit 0;;`,
+    `create) if [ -e "${b}/create-fail" ]; then cat "${b}/create-fail" >&2; exit 1; fi; echo "$3" >> "${b}/repos"; echo "https://github.com/$3"; exit 0;;`,
+    `list) cat "${b}/repo-list" 2>/dev/null || echo '[]'; exit 0;;`,
+    'esac; fi',
+    `if [ "$1 $2" = "api user" ]; then echo '{"login":"me"}'; exit 0; fi`,
+    `if [ "$1 $2" = "api user/orgs" ]; then cat "${b}/orgs" 2>/dev/null || echo '[]'; exit 0; fi`,
+    '',
+  ].join('\n')
+
 // The factory line's rig (hostd-factory*.test.ts). fakeGh, at a test file's top: gh on PATH records its arguments
 // and prints a PR URL; pr view prints the file view (the PR's state), else open; pr list the file list (the merged PRs
 // of landedIs; given a head, for that --head alone), else none; pr close or pr list fails while ghFails; api prints the file
-// api (apiIs), else a PR with no reviews and no threads.
+// api (apiIs), else a PR with no reviews and no threads. gh repo and gh api user(/orgs) read ghFile's files: repos (the
+// owner/name lines repo view finds, else it answers gh's "Could not resolve"; a repo create adds its own), repo-list
+// (repo list's JSON, else none), orgs (api user/orgs' JSON, else none), and view-fail, clone-fail, create-fail (the
+// stderr that command fails with). api user's login is me; a repo clone makes its folder a git repo.
 export function fakeGh() {
   let bin = '',
     oldPath = ''
@@ -450,15 +467,19 @@ export function fakeGh() {
   // stderr: pr create fails with it, as gh does when the branch has an open PR already.
   const createFails = (stderr: string | null) =>
     stderr != null ? writeFileSync(join(bin, 'exists'), stderr) : rmSync(join(bin, 'exists'), { force: true })
-  afterEach(
-    () => (prIs(null), landedIs(null), ghFails('close', false), ghFails('list', false), apiIs(null), createFails(null)),
-  )
+  const GH_FILES = ['repos', 'repo-list', 'orgs', 'view-fail', 'clone-fail', 'create-fail'] as const
+  const ghFile = (f: (typeof GH_FILES)[number], text: string | null) =>
+    text != null ? writeFileSync(join(bin, f), text) : rmSync(join(bin, f), { force: true })
+  afterEach(() => {
+    for (const f of GH_FILES) ghFile(f, null)
+    ;(prIs(null), landedIs(null), ghFails('close', false), ghFails('list', false), apiIs(null), createFails(null))
+  })
   beforeAll(() => {
     Object.assign(limits, { prPollMs: 200 })
     bin = mkdtempSync(join(tmpdir(), 'duckdock-gh-'))
     writeFileSync(
       join(bin, 'gh'),
-      `#!/bin/sh\necho "$*" >> "${bin}/calls"\nif [ "$1" = pr ] && [ -e "${bin}/fail-$2" ]; then echo "$2 failed" >&2; exit 1; fi\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$2" = list ]; then if [ -e "${bin}/listhead" ] && [ "$4" != "$(cat "${bin}/listhead")" ]; then echo '[]'; else cat "${bin}/list" 2>/dev/null || echo '[]'; fi; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\nif [ "$2" = create ] && [ -e "${bin}/exists" ]; then cat "${bin}/exists" >&2; exit 1; fi\necho https://github.com/o/r/pull/7\n`,
+      `#!/bin/sh\necho "$*" >> "${bin}/calls"\n${repoCmds(bin)}if [ "$1" = pr ] && [ -e "${bin}/fail-$2" ]; then echo "$2 failed" >&2; exit 1; fi\nif [ "$2" = view ]; then cat "${bin}/view" 2>/dev/null || echo '{"state":"OPEN"}'; exit 0; fi\nif [ "$2" = list ]; then if [ -e "${bin}/listhead" ] && [ "$4" != "$(cat "${bin}/listhead")" ]; then echo '[]'; else cat "${bin}/list" 2>/dev/null || echo '[]'; fi; exit 0; fi\nif [ "$1" = api ]; then cat "${bin}/api" 2>/dev/null || echo '{"data":{"repository":{"pullRequest":{"reviews":{"nodes":[]},"reviewThreads":{"nodes":[]}}}}}'; exit 0; fi\nif [ "$2" = create ] && [ -e "${bin}/exists" ]; then cat "${bin}/exists" >&2; exit 1; fi\necho https://github.com/o/r/pull/7\n`,
     )
     chmodSync(join(bin, 'gh'), 0o755)
     oldPath = process.env.PATH!
@@ -475,6 +496,7 @@ export function fakeGh() {
     ghFails,
     apiIs,
     createFails,
+    ghFile,
     ghReset: () => rmSync(join(bin, 'calls'), { force: true }),
   }
 }

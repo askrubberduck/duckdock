@@ -162,12 +162,20 @@ export const everywhere = (hosts: HostState[], g: Group) => groups(hosts).find((
 
 // Where "Add to host…" clones, as the move dialog does.
 export const cloneDir = (name: string) => `~/code/${name}`
+// The folder a clone of src (a git URL, an scp form, owner/repo) goes to: its last segment without .git.
+export const repoDir = (src: string) =>
+  src
+    .trim()
+    .replace(/[/\\]+$/, '')
+    .replace(/\.git$/, '')
+    .split(/[/:\\]/)
+    .pop() ?? ''
 
-// Set the group's project up on host: a clone of its origin, or null when there is none to clone (the caller
-// asks for a folder there instead).
-export function addToHost(call: Client['call'], g: Group, host: string): Promise<Project> | null {
+// Set the group's project up on host: a clone of its origin into path (default: cloneDir of its name), or null when
+// there is none to clone (the caller asks for a folder there instead).
+export function addToHost(call: Client['call'], g: Group, host: string, path?: string): Promise<Project> | null {
   const src = g.on.find((x) => x.p.git && x.p.approvedOrigin)?.p // the repository approved, not an agent's set-url
-  return src ? call(host, 'project.clone', { url: src.approvedOrigin!, path: cloneDir(src.name) }) : null
+  return src ? call(host, 'project.clone', { url: src.approvedOrigin!, path: path ?? cloneDir(src.name) }) : null
 }
 
 // The user's groups and pins (state.db, global across hosts): members are "host/workspaceId" keys. A workspace sits
