@@ -2,21 +2,21 @@ import { useState, useEffect } from 'react'
 
 import { type Slot, modelLabel, switchBy } from '../../client/models.ts'
 import { readLoadout, PREFS, watchLoadout, readBell, readLabs } from '../../client/prefs.ts'
-import { notify, key } from '../../client/store.ts'
+import { notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { type AgentKind, type ProjectId } from '../../protocol.ts'
 import { type Pop, type FormPop } from '../items/pop.ts'
-import { listing, listings } from '../listing.ts'
+import { listing } from '../listing.ts'
 import { wsChoices, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 import { type Title } from './use-title.ts'
 
 type LoadoutModel = Pick<Title, 'bell'>
-  & Pick<Nav, 'cur' | 'pickChat' | 'popRef' | 'setPop'> & { call: Client['call']; logActivity: (line: string) => void }
-// The loadout and the models menu's picks: a chat's model in place or a hand-off, or the new-chat form's.
+  & Pick<Nav, 'cur' | 'popRef' | 'setPop'> & { call: Client['call']; logActivity: (line: string) => void }
+// The loadout and the models menu's picks: a chat's model (a fresh fork's agent too), or the new-chat form's.
 export function useLoadout(m: LoadoutModel) {
-  const { bell, call, cur, logActivity, pickChat, popRef, setPop } = m
+  const { bell, call, cur, logActivity, popRef, setPop } = m
   // Loadout: the prefs file shared with the app (client/prefs.ts).
   const [slots, setSlots] = useState(() => readLoadout(PREFS, (e) => queueMicrotask(() => logActivity(e)))) // not mid-render
   // Factory's lab turned off elsewhere (the app, another TUI): its popup, and any it opened, close.
@@ -56,8 +56,8 @@ export function useLoadout(m: LoadoutModel) {
     }
   }
   const slotLabel = (host: string, s: Slot, project?: ProjectId) => modelLabel(s, listing(call, host, s.agent, project))
-  // A pick: into the form; for a chat, its own agent's in place (session.configure), another agent's in a new
-  // chat (session.handoff) after a y.
+  // A pick: into the form; for a chat, by session.configure: its own agent's, another agent's only in a fork before its
+  // first message.
   function setModel(s: Slot, back: FormPop | undefined, keep: boolean) {
     if (back) {
       // another agent: its options start at the defaults
@@ -74,37 +74,9 @@ export function useLoadout(m: LoadoutModel) {
     }
     const r = cur
     if (!r) return
-    const how = switchBy(r.session.agent, r.session.status, s)
-    if (how === 'busy') return notify(`✕ ${t('handoff.busy')}`)
-    if (how === 'configure')
-      return void run(
-        call(r.host.name, 'session.configure', {
-          session: r.session.id,
-          model: s.model || null,
-          effort: s.effort || null,
-          fast: s.fast || null,
-        }),
-      )
-    const host = r.host.name
-    // a slot's fast is dropped where the listing says the model has none (hostd would refuse it), as in the app
-    // (kept while the listing is still loading)
-    const known = listings.get(`${host}/${s.agent}/${r.session.workspace.projectId}`)?.models
-    const fast = s.fast && (known ? !!known.find((x) => x.id === s.model)?.fast : true)
-    setPop({
-      k: 'choose',
-      at: Date.now(),
-      text: `${t('handoff.title', { target: `${s.agent} · ${slotLabel(host, s, r.session.workspace.projectId)}` })}? ${t('handoff.note')}`,
-      opts: {
-        y: () =>
-          call(host, 'session.handoff', {
-            session: r.session.id,
-            agent: s.agent,
-            ...(s.model && { model: s.model }),
-            ...(s.effort && { effort: s.effort }),
-            ...(fast && { fast: true }),
-          }).then((n) => pickChat(key(host, n.id))),
-      },
-    })
+    const p = switchBy(r.session, s)
+    if (!p) return notify(`✕ ${t('models.agentLocked')}`)
+    void run(call(r.host.name, 'session.configure', p))
   }
   // The menu over the form stays open on the form with the option set.
   function setOptionInForm(back: FormPop, id: string, v: string) {

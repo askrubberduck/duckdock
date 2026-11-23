@@ -5,6 +5,7 @@ import { createContext, type CSSProperties, useContext, useEffect, useMemo, useS
 
 import { type BoardSay, fromOf, quoteOf, who } from '../client/board.ts'
 import {
+  ctxSize,
   FINDING_GLYPH,
   FROM_LOOK,
   findingNote,
@@ -823,6 +824,23 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
     ),
   )
 
+// The context a fork's first message took to its agent (its user event's context): folded, the source chat named.
+function CtxCard({ text, ctx, link }: { text: string; ctx?: { from?: string; turns: number }; link?: Link }) {
+  const title = ctx?.from && link?.(ctx.from).title
+  return (
+    <details className="ctx-card">
+      <summary>
+        <span className="ctx-title">{title ? t('handoff.ctxFrom', { title }) : t('handoff.ctx')}</span>
+        <span className="dim">
+          {[...(ctx?.turns ? [tn('handoff.ctxTurns', ctx.turns)] : []), ctxSize(text)].join(' · ')}
+        </span>
+        <CopyBtn text={text} />
+      </summary>
+      <pre>{text}</pre>
+    </details>
+  )
+}
+
 // An item, then a line for each of its events with a part not shown. pending, approve, link: a turn's own items only
 // (a group's or an agent's steps are never asked about, nor a handoff).
 export function ItemView(p: Parameters<typeof ItemBody>[0]) {
@@ -900,7 +918,15 @@ function ItemBody({
             link={link}
           />
         )
-      return (
+      const card = i.e.context && (
+        <CtxCard
+          text={i.e.context}
+          ctx={i.ctx}
+          link={link}
+        />
+      )
+      if (card && !i.e.text && !i.e.images?.length && !i.e.files?.length) return card
+      const msg = (
         <div className={`msg-user${i.steer ? ' steer' : ''}`}>
           {k && image ? (
             <MsgText
@@ -930,6 +956,14 @@ function ItemBody({
             />
           </div>
         </div>
+      )
+      return card ? (
+        <>
+          {card}
+          {msg}
+        </>
+      ) : (
+        msg
       )
     case 'text':
       return <Markdown text={i.e.text} />

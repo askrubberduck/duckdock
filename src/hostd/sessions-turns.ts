@@ -50,7 +50,7 @@ import { snippetOf } from './chat-search.ts'
 import { defaultNamed, newSessionId, titleOf } from './db.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { checkpoint, diffRefs, git, removeCheckpoints } from './git.ts'
-import { handoffText, liveEvents } from './handoff.ts'
+import { handoffText, handoffTitle, liveEvents } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
@@ -1202,9 +1202,22 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     ) => void | Promise<void>,
   ) {
     const s = liveSession(p.session)
+    if (p.permission && !p.agent) throw new Error('permission changes only with agent')
+    if (p.agent && !s.agentOpen)
+      throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
+    // A new agent: its own picks from p alone, plan as session.create sets it.
+    const to = p.agent && p.agent !== s.agent ? p.agent : undefined
+    const agent = to ?? s.agent
+    if (to && !settings.agentOn(to)) throw new HostError('refused', agentOffText(to))
+    const fresh = (opts: ReturnType<typeof db.sessionOpts>) => {
+      if (!to) return
+      for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete opts[k]
+      if (AGENT_TRAITS[to].plan && (settings.effective(s.workspace.projectId).plan ?? true)) opts.plan = true
+    }
     // p's changes, applied to the opts as read now and again, at the end, to the opts as they are then (the agent may
     // have ended plan mode meanwhile)
     const change = (opts: ReturnType<typeof db.sessionOpts>) => {
+      fresh(opts)
       for (const k of ['model', 'effort'] as const) {
         const v = p[k]
         if (v === null) delete opts[k]
@@ -1214,7 +1227,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       else if (p.fast) opts.fast = true
       if (p.plan === null || p.plan === false) delete opts.plan
       else if (p.plan) {
-        if (!AGENT_TRAITS[s.agent].plan) throw new Error(`${s.agent} has no plan mode`)
+        if (!AGENT_TRAITS[agent].plan) throw new Error(`${agent} has no plan mode`)
         opts.plan = true
       }
       if (p.options !== undefined) {
@@ -1229,10 +1242,40 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     const opts = db.sessionOpts(s.id)
     change(opts)
-    if (AGENT_TRAITS[s.agent].providers && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model))
-      throw new Error(`${s.agent} model must be provider/model, got ${opts.model}`)
-    const v = settings.spawn(s.agent, s.workspace.projectId, opts)
-    await check(s.agent, s.workspace.projectId, v.model, v.effort, v.fast, v.options)
+    if (AGENT_TRAITS[agent].providers && opts.model !== undefined && !/^[^/]+\/.+$/.test(opts.model))
+      throw new Error(`${agent} model must be provider/model, got ${opts.model}`)
+    const v = settings.spawn(agent, s.workspace.projectId, opts)
+    await check(agent, s.workspace.projectId, v.model, v.effort, v.fast, v.options)
+    // after an await: still before the chat's first message, and no other agent took it meanwhile
+    const open = () => {
+      const n = liveSession(s.id)
+      if (!n.agentOpen || n.agent !== s.agent)
+        throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
+      return n
+    }
+    if (p.agent && !to && p.permission) {
+      const n = open()
+      db.setAgent(s.id, n.agent, p.permission, n.title) // the agent as it is: its permission alone
+    }
+    if (to) {
+      open()
+      await stopAdapter(s.id, 'idle') // one session.commands started: it is the old agent's
+      open() // synchronously from here to setAgent: a send waits for this configure (configuring)
+      resetAgent(s.id)
+      const l = lives.get(s.id)
+      if (l) l.secrets = secretsNow(l, secretsOf(to, s.workspace.projectId, db.sessionOpts(s.id))) // the old ones kept
+      db.setAgent(
+        s.id,
+        to,
+        p.permission ?? settings.defaultPermission(to, s.workspace.projectId) ?? 'bypass',
+        handoffTitle(s, to),
+      )
+      const opts = db.sessionOpts(s.id)
+      change(opts)
+      db.setSessionOpts(s.id, opts)
+      broadcast('session', must(s.id))
+      return must(s.id)
+    }
     // after the awaited check: the opts as they are now (plan may have ended), with p's changes
     let now = db.sessionOpts(s.id)
     change(now)
@@ -1282,7 +1325,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // Chats a hostd replace would cut short: a turn under way, or background work.
     busy: () => db.list().map(withTasks).filter(atWork).length,
 
-    // check: as configure's. link: session.handoff's and fork's; factory: the line's, kept in the chat's own row (its
+    // check: as configure's. link: a plan's hand-off's and fork's; factory: the line's, kept in the chat's own row (its
     // tracker writes are refused, trackers.ts), so it goes with the chat and its id reused later is a new chat.
     async create(
       p: Params<'session.create'>,
@@ -1440,6 +1483,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
     // via: hostd's own (Via); a relay's send the agent never took rejects. still is asked after the awaits below.
     async send(p: Params<'session.send'>, { relay, still, origin, planFrom, told, exitPlan }: Via = {}) {
+      await configuring.get(p.session)?.catch(() => {}) // an agent switch under way: this goes to the agent it leaves
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
       // their turn ends and this starts the next.
@@ -1471,27 +1515,45 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const fresh = (['moved', 'rewound', 'forked'] as const)
         .map((k) => db.lastEvent(s.id, k))
         .filter((e) => e && e.seq > lastTurn)
-      const moved = fresh.length > 0
+      // A fork's transcript is its source agent's, which a configure may have changed since.
+      const forked = db.lastEvent(s.id, 'forked')
+      const by = forked && forked.seq > lastTurn ? forked : undefined
+      // A relay sent again (sessions-peers.ts redrive) after a cut send stored it: the context it went with, again.
+      const again = relay ? db.events(s.id, 0).findLast((e) => e.type === 'user' && e.relay === relay.id) : undefined
       // Shell runs ended since the last send; ones ending while this awaits wait for the next.
       const ran = (l.ran ??= []),
         took = ran.length,
         bash = bashText(ran)
-      const ctx = moved
-        ? handoffText({
-            agent: s.agent,
-            model: s.model,
-            events: settings.redactStored(db.events(s.id, 0), l.secrets),
-            status: await git(mods().dirOf(s.workspace), ['status', '--short']).catch(() => null),
-            diff: null,
-            prompt: [bash, told, cmd ? '(context for the command above)' : p.text].filter(Boolean).join('\n\n'),
-            earlier: fresh.some((e) => e!.type !== 'moved'),
-          })
-        : [note, bash, told].filter(Boolean).join('\n\n')
       // A running agent's secrets are those in its env; else the ones it will start with, resolved before the message
       // is stored (one that can't be fails the send here, as adapterFor would).
       await retrust(s) // trust changed since the agent started (revoked, or the file edited)
       if (!l.adapter)
         l.secrets = secretsNow(l, settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets)
+      // Stored events were redacted with the secrets of their time; redact again with today's, the source agent's too.
+      const secrets = by
+        ? { ...secretsOf(by.agent, s.workspace.projectId, db.sessionOpts(s.id)), ...l.secrets }
+        : l.secrets
+      // The agent gets the context as it is stored: a redelivery sends that text again.
+      const reused = again?.type === 'user' ? again.context : undefined
+      const context =
+        reused
+        ?? (fresh.length
+          ? redact(
+              handoffText({
+                agent: by?.agent ?? s.agent,
+                model: by ? by.model : s.model,
+                events: settings.redactStored(db.events(s.id, 0), secrets),
+                status: await git(mods().dirOf(s.workspace), ['status', '--short']).catch(() => null),
+                notes: [bash, told].filter(Boolean).join('\n\n'),
+                follows: cmd ? 'command' : p.text ? 'text' : undefined,
+                earlier: fresh.some((e) => e!.type !== 'moved'),
+              }),
+              secrets,
+            )
+          : undefined)
+      const ctx = context ?? [note, bash, told].filter(Boolean).join('\n\n')
+      const steers = AGENT_TRAITS[s.agent].steersCommand
+      if (liveSession(s.id).agent !== s.agent) throw new Error(`chat ${s.title} changed its agent; send again`)
       if (still && !still()) return {}
       dismissProposal(s.id, l) // after still: a dropped send leaves the plan open
       // Images are kept as sent (not redacted); the text is, by append.
@@ -1504,6 +1566,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           append(s.id, {
             type: 'user',
             text: p.text,
+            // what went to the agent before text; a command's waits for the next send but where the agent steers it in
+            ...(context && (!cmd || steers) && { context }),
             ...(refs.length && { images: refs }),
             ...(stored.refs.length && { files: stored.refs }),
             ...(relay && { relay: relay.id }),
@@ -1519,15 +1583,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (!midTurn(must(s.id).status)) startTurn(s.id) // read again: dismissProposal set it after s was read
       const a = await adapterFor(s)
       l.ctxSince = undefined
-      const steers = AGENT_TRAITS[s.agent].steersCommand
-      if (!(cmd && ctx && !steers)) l.ran = l.ran!.slice(took) // that one holds the context for the next send
+      // a command's run holds the context for the next send; a reused context has none of these runs: they go with the next
+      if (!(cmd && ctx && !steers) && !reused) l.ran = l.ran!.slice(took)
       // got: the agent took the text (Adapter.send); a failure is the adapter's to report, a relay's to wait on.
       const got =
         !cmd || !ctx
           ? a.send(
-              [moved ? ctx : [ctx, p.text].filter(Boolean).join('\n\n'), filesText(stored.paths)]
-                .filter(Boolean)
-                .join('\n\n'),
+              [ctx, p.text, filesText(stored.paths)].filter(Boolean).join('\n\n'),
               imgs.length ? imgs : undefined,
               exitPlan,
             )
@@ -1559,6 +1621,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
 
     // Asks a running agent; starts one only for an idle chat, and quietly. One without commands (AGENT_TRAITS): nothing spawned.
     async commands(p: Params<'session.commands'>) {
+      await configuring.get(p.session)?.catch(() => {}) // as send: never start the agent a configure leaves
       const s = liveSession(p.session)
       const running = lives.get(s.id)?.adapter
       if (!AGENT_TRAITS[s.agent].commands || (!running && (s.status !== 'idle' || lives.get(s.id)?.quietFailed)))

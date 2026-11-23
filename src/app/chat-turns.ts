@@ -15,7 +15,7 @@ import {
   type FactorySay,
 } from '../client/tools.ts'
 import type { Client } from '../client/types.ts'
-import type { ApprovalDecision, ImageMime, SessionEvent } from '../protocol.ts'
+import type { ApprovalDecision, ImageMime, SessionEvent, SessionId } from '../protocol.ts'
 
 export type Ev<T extends SessionEvent['type']> = Extract<SessionEvent, { type: T }>
 
@@ -40,7 +40,8 @@ export type Tool = {
 } & ({ call: Ev<'tool_call'>; ask?: Ev<'approval_request'> } | { call?: undefined; ask: Ev<'approval_request'> })
 
 export type Item =
-  | { k: 'user'; seq: number; e: Ev<'user'>; steer: boolean }
+  // ctx: a user event's context (a fork's first message): the chat it came from, the turns before it
+  | { k: 'user'; seq: number; e: Ev<'user'>; steer: boolean; ctx?: { from?: SessionId; turns: number } }
   | { k: 'text'; seq: number; e: Ev<'assistant_text'> }
   | { k: 'think'; seq: number; e: Ev<'thinking'> }
   | { k: 'error'; seq: number; e: Ev<'error'> }
@@ -206,7 +207,20 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
         Object.assign(open(e), { started: true, n: e.turn }).items.push(...tail.map((i) => ({ ...i, steer: false })))
       }
     } else if (e.type === 'user') {
-      ;(live && cur!.started ? cur! : open(e)).items.push({ k: 'user', seq: e.seq, e, steer: !!(live && cur!.started) })
+      const before = (x: SessionEvent) => x.seq < e.seq
+      const ctx = e.context
+        ? {
+            from: events.findLast((x): x is Ev<'forked'> => x.type === 'forked' && before(x))?.from,
+            turns: events.findLast((x): x is Ev<'turn_end'> => x.type === 'turn_end' && before(x))?.turn ?? 0,
+          }
+        : undefined
+      ;(live && cur!.started ? cur! : open(e)).items.push({
+        k: 'user',
+        seq: e.seq,
+        e,
+        steer: !!(live && cur!.started),
+        ...(ctx && { ctx }),
+      })
     } else {
       const c = live ? cur! : open(e)
       const up = 'parent' in e && e.parent ? tools.get(e.parent) : undefined

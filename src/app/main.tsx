@@ -229,7 +229,6 @@ function App({ client }: { client: Client }) {
   const [plan, setPlan] = useState<PlanPick>('')
   const [sel, setSel] = useState<Slot | null>(null) // picked in the composer; null: the first slot this host can run
   const [noted, setNoted] = useState<Key | null>(null) // a chat whose model changed: "from the next turn" until then
-  const [handoffReq, setHandoffReq] = useState<{ k: Key; n: number } | null>(null) // "Continue with…": that chat's model menu opens
   const [, bump] = useState(0)
   const [card, setCard] = useState<{ k: string; at: DOMRect } | null>(null) // a workspace row's hover card
   const peekTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -296,7 +295,6 @@ function App({ client }: { client: Client }) {
     bang,
     toChat,
     wsRef,
-    hostSettings,
     pickSel,
     optsKey,
     setNewOpts,
@@ -443,8 +441,6 @@ function App({ client }: { client: Client }) {
     setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${block}` : block))
     ok(t('diff.commentAdded'))
   }
-
-  useEffect(() => void (handoffReq && setHandoffReq(null)), [handoffReq]) // the menu took it (child effects run first)
 
   // Other chats waiting for an approval; nextWaiting opens the next one after this chat.
   const waiting = rows().filter((r) => r.key !== cur?.key && r.session.status === 'needs-approval')
@@ -612,7 +608,6 @@ function App({ client }: { client: Client }) {
     setNoted,
     call,
     setOverlay,
-    setHandoffReq,
     pickChat,
     setSel,
     sending,
@@ -725,7 +720,6 @@ function App({ client }: { client: Client }) {
       phone,
       perm,
       noted,
-      handoffReq,
       wsRow,
       project,
       cur,
@@ -1080,8 +1074,6 @@ function App({ client }: { client: Client }) {
     ctx,
     card,
     wsRow,
-    project,
-    hostSettings,
     curStack,
     asks,
     hostNames,

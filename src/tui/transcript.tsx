@@ -20,7 +20,7 @@ import {
   quoteOf,
   who,
 } from '../client/board.ts'
-import { FROM_LOOK, fmtTime, MARK_LOOK, msgState, prevModels, turnFoot } from '../client/look.ts'
+import { ctxSize, FROM_LOOK, fmtTime, MARK_LOOK, msgState, prevModels, turnFoot } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import { msgSegs } from '../client/quotes.ts'
 import {
@@ -207,6 +207,8 @@ export function tree(es: SessionEvent[]): Node[] {
 // opening message and its turn_start goes after the message, as the message is a node of its own.
 // What opens an entry (toggle, the opened set): its seq; a thread's, minus its seq (its last member opens alone).
 export const openKey = (n: Node) => (n.run ? -n.e.seq : n.e.seq)
+// A user event's context line opens apart from its pastes: minus its seq too (a user event is never a thread).
+export const ctxKey = (n: Node) => -n.e.seq
 export const cardsBefore = <T extends { ts: number }>(cards: T[], nodes: Node[], j: number) =>
   cards.filter((c) => (j === nodes.length || c.ts < nodes[j]!.e.ts) && (!j || c.ts >= nodes[j - 1]!.e.ts))
 // A plain left click on a link (OpenTUI's markdown marks bare URLs and [label](url)) hands go its whole URL, even
@@ -524,6 +526,7 @@ export const Entry = memo(
     ask,
     go,
     opens,
+    ctxOpen,
   }: {
     n: Node
     pending: boolean
@@ -535,6 +538,7 @@ export const Entry = memo(
     ask?: Session['asking']
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
     opens?: ReadonlySet<number> // a thread's: its members opened one by one
+    ctxOpen?: boolean // a user event's context shown (ctxKey)
   }): ReactNode {
     const e = n.e,
       item = useContext(LineItem)
@@ -757,58 +761,83 @@ export const Entry = memo(
             marginTop={1}
             flexShrink={0}
           >
-            <box
-              backgroundColor={C.userBg}
-              flexShrink={0}
-            >
-              {/* quotes from the transcript (client/quotes.ts): a dim line each, its first; a long paste a line a click
+            {e.context && (
+              // the context a fork's first message took to its agent: a line a click opens
+              <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(ctxKey(n))}>
+                <box flexDirection="column">
+                  <text
+                    fg={C.dim}
+                    wrapMode="none"
+                  >
+                    {`${ctxOpen ? '▾' : '▸'} ${t('handoff.ctx')} · ${ctxSize(e.context)}`}
+                  </text>
+                  {ctxOpen && (
+                    <box
+                      border={['left']}
+                      borderColor={C.dim}
+                      paddingLeft={1}
+                      flexShrink={0}
+                    >
+                      <text fg={C.dim}>{e.context}</text>
+                    </box>
+                  )}
+                </box>
+              </Click>
+            )}
+            {(e.text || !e.context) && (
+              <box
+                backgroundColor={C.userBg}
+                flexShrink={0}
+              >
+                {/* quotes from the transcript (client/quotes.ts): a dim line each, its first; a long paste a line a click
                   opens */}
-              <box flexDirection="column">
-                {msgSegs(e.text).map((x, i) =>
-                  typeof x === 'string' ? (
-                    <text
-                      key={i}
-                      fg={C.bright}
-                    >
-                      {i ? '  ' : '❯ '}
-                      <TicketText s={x} />
-                    </text>
-                  ) : 'paste' in x ? (
-                    <Click
-                      key={i}
-                      click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}
-                    >
-                      <box flexDirection="column">
-                        <text
-                          fg={C.dim}
-                          wrapMode="none"
-                        >
-                          {`${i ? '  ' : '❯ '}⎿  ${tn('count.pasted', x.paste.split('\n').length)}${open ? ' ▾' : ' ▸'}`}
-                        </text>
-                        {open && (
-                          <box
-                            border={['left']}
-                            borderColor={C.dim}
-                            paddingLeft={1}
-                            flexShrink={0}
+                <box flexDirection="column">
+                  {msgSegs(e.text).map((x, i) =>
+                    typeof x === 'string' ? (
+                      <text
+                        key={i}
+                        fg={C.bright}
+                      >
+                        {i ? '  ' : '❯ '}
+                        <TicketText s={x} />
+                      </text>
+                    ) : 'paste' in x ? (
+                      <Click
+                        key={i}
+                        click={(m) => m.button === MouseButton.LEFT && toggle?.(e.seq)}
+                      >
+                        <box flexDirection="column">
+                          <text
+                            fg={C.dim}
+                            wrapMode="none"
                           >
-                            <text fg={C.bright}>{x.paste}</text>
-                          </box>
-                        )}
-                      </box>
-                    </Click>
-                  ) : (
-                    <text
-                      key={i}
-                      fg={C.dim}
-                      wrapMode="none"
-                    >
-                      {cut(`${i ? '  ' : '❯ '}⎿  ${x.quote.split('\n').find((l) => l.trim()) ?? x.quote}`, width - 2)}
-                    </text>
-                  ),
-                )}
+                            {`${i ? '  ' : '❯ '}⎿  ${tn('count.pasted', x.paste.split('\n').length)}${open ? ' ▾' : ' ▸'}`}
+                          </text>
+                          {open && (
+                            <box
+                              border={['left']}
+                              borderColor={C.dim}
+                              paddingLeft={1}
+                              flexShrink={0}
+                            >
+                              <text fg={C.bright}>{x.paste}</text>
+                            </box>
+                          )}
+                        </box>
+                      </Click>
+                    ) : (
+                      <text
+                        key={i}
+                        fg={C.dim}
+                        wrapMode="none"
+                      >
+                        {cut(`${i ? '  ' : '❯ '}⎿  ${x.quote.split('\n').find((l) => l.trim()) ?? x.quote}`, width - 2)}
+                      </text>
+                    ),
+                  )}
+                </box>
               </box>
-            </box>
+            )}
             {e.images?.map((x) => (
               <text
                 key={x.id}
@@ -1495,7 +1524,8 @@ export const Entry = memo(
     && a.syntax === b.syntax
     && a.width === b.width
     && a.live === b.live
-    && a.opens === b.opens,
+    && a.opens === b.opens
+    && a.ctxOpen === b.ctxOpen,
 )
 
 // Under an entry, a line for each of its events with a part not shown; a click opens it (dump).

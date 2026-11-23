@@ -6,7 +6,7 @@ import type { JSX, Dispatch, SetStateAction } from 'react'
 import { key, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Workspace, Project, ProjectId, HostSettings, PullRequest } from '../../protocol.ts'
+import type { Workspace, Project, ProjectId, PullRequest } from '../../protocol.ts'
 import { Accounts } from '../accounts.tsx'
 import type { LinkActs } from '../acts/links.ts'
 import type { TabActs } from '../acts/tabs.ts'
@@ -20,8 +20,6 @@ import { paletteItems, type Cmd } from '../items/palette.tsx'
 import type { AddProject as AddProjectAct, MenuOn, OpenFactory, OpenSettings } from '../main.tsx'
 import {
   AddHost,
-  defaultPerm,
-  HandoffModal,
   ImportModal,
   Keymap,
   Labs,
@@ -70,8 +68,6 @@ export type DialogsModel = {
   ctx: { at: Anchor; items: MenuItems } | null
   card: { k: string; at: DOMRect } | null
   wsRow: WsRow | undefined
-  project: Project | undefined
-  hostSettings: HostSettings | null
   curStack: PullRequest[] | null
   asks: { url: string; host?: string; pty?: number }[]
   hostNames: string[]
@@ -197,21 +193,7 @@ export const boards = (
 )
 
 export const dialogs = (
-  {
-    client,
-    overlay,
-    ctx,
-    card,
-    wsRow,
-    project,
-    hostSettings,
-    curStack,
-    asks,
-    hostNames,
-    curHost,
-    cmds,
-    peekAt,
-  }: DialogsModel,
+  { client, overlay, ctx, card, wsRow, curStack, asks, hostNames, curHost, cmds, peekAt }: DialogsModel,
   {
     setOverlay,
     setCtx,
@@ -402,16 +384,6 @@ export const dialogs = (
         close={() => setOverlay(null)}
         done={(s) => pickChat(overlay.host, s)}
         settings={settings}
-      />
-    )}
-    {overlay?.k === 'handoff' && (
-      <HandoffModal
-        call={call}
-        r={overlay.r}
-        slot={overlay.slot}
-        close={() => setOverlay(null)}
-        done={(s) => pickChat(overlay.r.host.name, s)}
-        def={defaultPerm(hostSettings, overlay.slot.agent, project?.trustMode === 'unsafe')}
       />
     )}
     {overlay?.k === 'move' && (

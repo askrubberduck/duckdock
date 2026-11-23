@@ -16,14 +16,13 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { newWorkspaceId } from './db.ts'
-import { checkBranch, checkpoint, cleanOrigin, diffWorking, git, hasRef, head, tryGit } from './git.ts'
-import { handoffText, handoffTitle, MAX_HANDOFF_PROMPT } from './handoff.ts'
+import { checkBranch, checkpoint, cleanOrigin, git, hasRef, tryGit } from './git.ts'
 import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { checkSessionOpts, usesSecret } from './settings.ts'
 
-// A workspace's move to another host (export, import) and a chat's handoff and fork.
+// A workspace's move to another host (export, import) and a chat's fork.
 export function createTransfer(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, blobs, must, redact, broadcast } = cx
   // workspace.export, see protocol.ts.
@@ -329,78 +328,6 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
   }
 
   const api = {
-    async handoff(
-      p: Params<'session.handoff'>,
-      check?: (
-        agent: AgentKind,
-        project: ProjectId,
-        model?: string,
-        effort?: string,
-        fast?: boolean,
-        options?: Record<string, string>,
-      ) => void | Promise<void>,
-    ) {
-      if (p.prompt && p.prompt.length > MAX_HANDOFF_PROMPT)
-        throw new Error(
-          `handoff instruction is too long (${p.prompt.length} characters, at most ${MAX_HANDOFF_PROMPT})`,
-        )
-      const { workspace: w } = mods().liveSession(p.session)
-      const base = db.sessionBase(p.session) ?? (await mods().ownBase(w)) ?? (await head(w.dir))
-      const [status, diff] = await Promise.all([
-        git(mods().dirOf(w), ['status', '--short']).catch(() => null), // untrimmed: the leading status column matters
-        base
-          ? diffWorking(w.dir, base, join(home, 'tmp')).then(
-              (d) => d.stat,
-              () => null,
-            )
-          : null,
-      ])
-      const src = mods().liveSession(p.session) // re-read after git: a turn may have started meanwhile
-      mods().notMidTurn(src)
-      const events = db.events(src.id, 0)
-      const model =
-        src.model
-        ?? events.findLast((e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model)
-          ?.model
-        ?? settings.spawn(src.agent, w.projectId, {}).model
-      // Stored events were redacted with the secrets of their time; redact again with today's, both agents'.
-      const secrets = {
-        ...mods().secretsOf(src.agent, w.projectId, db.sessionOpts(src.id)),
-        ...mods().liveSecrets(src.id),
-        ...mods().secretsOf(p.agent, w.projectId, checkSessionOpts(p)),
-      }
-      // redacted before handoffText cuts its entries (redact.ts)
-      const text = redact(
-        handoffText({
-          agent: src.agent,
-          model,
-          events: settings.redactStored(events, secrets),
-          status,
-          diff: redact(diff, secrets),
-          prompt: p.prompt,
-        }),
-        secrets,
-      )
-      const s = await mods().api.create(
-        {
-          workspace: w.id,
-          agent: p.agent,
-          permission: p.permission,
-          model: p.model,
-          effort: p.effort,
-          fast: p.fast,
-          plan: p.plan,
-        },
-        check,
-        { handoffFrom: src.id, title: handoffTitle(src, p.agent), factory: db.sessionOpts(src.id).factory },
-      )
-      mods().append(src.id, { type: 'handoff', to: s.id, agent: s.agent })
-      // A failed agent start is recorded in the new chat (error event and status); the caller still gets its id.
-      await mods()
-        .api.send({ session: s.id, text })
-        .catch(() => {})
-      return must(s.id)
-    },
     // session.fork, see protocol.ts. check: as create's.
     async fork(
       p: Params<'session.fork'>,
@@ -446,7 +373,11 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       for (const e of copied)
         if (e.type === 'message' && !closed.has(e.id))
           mods().append(s.id, { type: 'message_resolved', id: e.id, delivered: false })
-      mods().append(s.id, { type: 'forked', from: src.id, at: p.seq })
+      const model =
+        src.model
+        ?? copied.findLast((e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model)
+          ?.model
+      mods().append(s.id, { type: 'forked', from: src.id, at: p.seq, agent: src.agent, ...(model && { model }) })
       mods().append(src.id, { type: 'handoff', to: s.id, agent: s.agent })
       return mods().api.changed(s.id)
     },

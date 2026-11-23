@@ -28,7 +28,7 @@ import type { AddMode } from './add-project.tsx'
 import type { Enqueue, FactoryView } from './factory.tsx'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { ALT, kbd, letter, MAC, MOD } from './keys.ts'
-import { fastOf, hostBrowsing, setLinks, SLOT_KEY, type Slot, slotLabel } from './models.tsx'
+import { hostBrowsing, setLinks, SLOT_KEY } from './models.tsx'
 import { notices } from './notices.ts'
 import { useExpert } from './settings-host.tsx'
 import { useLoad } from './settings-kit.tsx'
@@ -63,7 +63,6 @@ export type Overlay =
   | { k: 'report' } // the usage report of every host (report.tsx)
   | { k: 'accounts' } // every host's agent accounts: plans, limits, billing (accounts.tsx)
   | { k: 'board'; host: string; project: ProjectId; at?: PostId } // a project's board (board.tsx); at: scrolled to
-  | { k: 'handoff'; r: Row; slot: Slot } // continue the chat with another agent
   | { k: 'move'; host: string; ws: Workspace; to?: string }
   | { k: 'settings'; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string }
 
@@ -223,65 +222,6 @@ export const PlanBadge = ({ on, set, lock }: PlanToggle) =>
 export const planKey = (e: React.KeyboardEvent, flip: () => void) =>
   e.key === 'Tab' && e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && (e.preventDefault(), flip(), true)
 const AGENT_CHOICES = AGENTS.map((a) => ({ value: a, label: a }))
-
-// Continue a chat in a new one with another agent (session.handoff): an optional instruction, the permission.
-export function HandoffModal({
-  call,
-  r,
-  slot,
-  def,
-  close,
-  done,
-}: {
-  call: Client['call']
-  r: Row
-  slot: Slot
-  def: PermissionMode | null
-  close: () => void
-  done: (s: Session) => void
-}) {
-  const [perm, setPerm] = useState<'' | PermissionMode>('')
-  const host = r.host.name
-  const fast = fastOf(host, slot, r.session.workspace.projectId)
-  return (
-    <FormModal
-      title={t('handoff.title', { target: `${slot.agent} · ${slotLabel(host, slot, r.session.workspace.projectId)}` })}
-      label={t('handoff.go')}
-      close={close}
-      submit={async (v) => {
-        done(
-          await call(host, 'session.handoff', {
-            session: r.session.id,
-            agent: slot.agent,
-            ...(slot.model && { model: slot.model }),
-            ...(slot.effort && { effort: slot.effort }),
-            ...(fast && { fast: true }),
-            ...(perm && { permission: perm }),
-            ...(v.prompt && { prompt: v.prompt }),
-          }),
-        )
-      }}
-    >
-      <p className="dim">{t('handoff.note')}</p>
-      <input
-        name="prompt"
-        autoFocus
-        maxLength={8000}
-        placeholder={t('handoff.prompt')}
-      />
-      <div className="frow">
-        {t('common.permission')}{' '}
-        <span className="chips">
-          <PermChip
-            value={perm}
-            set={setPerm}
-            def={def}
-          />
-        </span>
-      </div>
-    </FormModal>
-  )
-}
 
 export function ImportModal({
   call,

@@ -379,7 +379,7 @@ test('every cut hostd makes leaves no part of a secret: tool output, thinking, e
   const leak = (x: string) =>
     Array.from({ length: K.length - 5 }, (_, i) => K.slice(i, i + 6)).find((f) => x.includes(f)) ?? null
   const s = await chat(c, dir, 'folder')
-  // sent before K is a secret: stored as is, and the handoff below cuts its transcript entry (4000) inside K
+  // sent before K is a secret: stored as is, and the fork's context below cuts its transcript entry (4000) inside K
   await c.call('session.send', { session: s.id, text: `${'x'.repeat(3990)}${K} after` })
   await waitStatus(c, s.id, 'idle')
   await c.call('secret.set', { name: 'K', value: K })
@@ -420,9 +420,14 @@ test('every cut hostd makes leaves no part of a secret: tool output, thinking, e
     shellLimits.keep = keep
   }
 
-  const h = await c.call<Session>('session.handoff', { session: s.id, agent: 'codex', permission: 'bypass' })
+  // a fork's first send, to another agent: its context
+  const last = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.lastSeq
+  const h = await c.call<Session>('session.fork', { session: s.id, seq: last })
+  await c.call('session.configure', { session: h.id, agent: 'codex', permission: 'bypass' })
+  await c.call('session.send', { session: h.id, text: 'go on' })
   await waitStatus(c, h.id, 'idle')
-  cut.handoff = ((await events(h.id))[0] as any).text
+  const first = (await events(h.id)).findLast((e) => e.type === 'user')
+  cut.handoff = first?.type === 'user' ? (first.context ?? '') : ''
 
   expect(Object.keys(cut)).toEqual(['thinking', 'toolOutput', 'error', 'taskTail', 'shell', 'handoff'])
   expect(Object.fromEntries(Object.entries(cut).map(([k, v]) => [k, leak(v)]))).toEqual(
@@ -431,7 +436,7 @@ test('every cut hostd makes leaves no part of a secret: tool output, thinking, e
   expect([cut.thinking!, cut.toolOutput!, cut.error!].every((x) => x.endsWith('${secret:K…'))).toBe(true) // cut after redaction, through the placeholder
   expect(cut.taskTail!.endsWith('yyy') && cut.shell!.endsWith('000')).toBe(true)
   c.close()
-}, 30_000) // four turns, a shell and a handoff's chat in a row: past the default 15 s under load (DD-182)
+}, 30_000) // four turns, a shell and a fork's first turn in a row: past the default 15 s under load (DD-182)
 
 test("background tasks: an output path in duckdock's own home is refused, also through a link", async () => {
   const dir = await temp(),

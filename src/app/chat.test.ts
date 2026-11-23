@@ -13,7 +13,7 @@ import { asSessionId, asWorkspaceId } from '../ids.ts'
 import { CODEX_PLAN, type AgentEvent, type SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
-import { OpenEvent, Deliver, GroupRow, Omitted } from './chat-rows.tsx'
+import { OpenEvent, Deliver, GroupRow, ItemView, Omitted } from './chat-rows.tsx'
 import { clock, collapse, duration, groupTurns, retryOf, retrySend, runningTool, type Tool } from './chat-turns.ts'
 import { Chat } from './chat.tsx'
 
@@ -276,6 +276,24 @@ test('a handoff after a turn is a row of its own; the next message opens a new t
     ),
   )
   expect(ts.map((x) => kinds(collapse(x)))).toEqual([['text'], ['handoff'], ['user']])
+})
+
+test("a fork's first message: its context is a folded card naming the source chat and its turns, the text a bubble below", () => {
+  const ts = groupTurns(
+    evs(
+      { type: 'turn_start', turn: 1 },
+      { type: 'turn_end', turn: 1 },
+      { type: 'forked', from: asSessionId('src'), at: 2, agent: 'claude' },
+      { type: 'user', text: 'check the plan', context: 'You continue a chat…' },
+    ),
+  )
+  const u = ts.at(-1)!.items[0]!
+  expect(u).toMatchObject({ k: 'user', ctx: { from: 'src', turns: 1 } })
+  const html = renderToString(createElement(ItemView, { i: u, running: false, link: () => ({ title: 'schema move' }) }))
+  expect(html).toContain('ctx-card')
+  expect(html).toContain('Context from &quot;schema move&quot;')
+  expect(html).toContain('1 turn · 1k characters')
+  expect(html).toContain('check the plan')
 })
 
 test('subagent steps nest under their Agent call; an approval for one is a top-level row until answered', () => {

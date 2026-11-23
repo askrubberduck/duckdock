@@ -414,6 +414,8 @@ export const PARAMS = {
   }),
   'session.configure': P({
     ...session,
+    agent: agent.optional(), // a fork's, before its first message (Session.agentOpen)
+    permission: permission.optional(), // with agent only
     model: orNull('a non-empty string', nonEmpty200).optional(),
     effort: orNull('a non-empty string', nonEmpty200).optional(),
     fast: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),
@@ -425,17 +427,6 @@ export const PARAMS = {
       .optional(),
   }),
   'session.rename': P({ ...session, title: name100 }),
-  'session.handoff': P({
-    ...rid,
-    ...session,
-    agent,
-    permission: permission.optional(),
-    prompt: str.optional(),
-    model: str.optional(),
-    effort: str.optional(),
-    fast: bool.optional(),
-    plan: bool.optional(),
-  }),
   'session.rewind': P({ ...session, seq: num }), // the handler's eventAt says which seq
   'session.fork': P({ ...rid, ...session, seq: num, newWorkspace: bool.optional() }),
   'session.import': P({

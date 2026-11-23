@@ -6,11 +6,10 @@ import {
   configText,
   TYPESAFE_MODEL,
   type AgentConfig,
-  type AgentKind,
   type AgentUsage,
-  midTurn,
   type GateConfig,
-  type SessionStatus,
+  type Params,
+  type Session,
 } from '../protocol.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
@@ -39,10 +38,18 @@ export const normalize = (l: Slot[]): Slot[] =>
     ...(s.fast && { fast: true }),
   }))
 
-// Picking s in a running chat: its own agent switches in place (session.configure); another agent continues
-// in a new chat (session.handoff), which hostd refuses mid-turn.
-export const switchBy = (agent: AgentKind, status: SessionStatus, s: Slot): 'configure' | 'handoff' | 'busy' =>
-  s.agent === agent ? 'configure' : midTurn(status) ? 'busy' : 'handoff'
+// Picking s in a chat, as session.configure's params: its own agent's model in place; another agent only in a fork
+// before its first message (Session.agentOpen). null: the chat keeps its agent.
+export const switchBy = (c: Pick<Session, 'id' | 'agent' | 'agentOpen'>, s: Slot): Params<'session.configure'> | null =>
+  s.agent !== c.agent && !c.agentOpen
+    ? null
+    : {
+        session: c.id,
+        ...(s.agent !== c.agent && { agent: s.agent }),
+        model: s.model || null,
+        effort: s.effort || null,
+        fast: s.fast || null,
+      }
 
 // "Opus 5.5 · high · Fast": the model's listed name (else its id; no model: the agent's default), effort, fast.
 export const modelLabel = (s: Slot, models?: { id: string; name: string }[]) =>

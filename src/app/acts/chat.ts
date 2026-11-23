@@ -8,6 +8,7 @@ import { withReply } from '../../client/quotes.ts'
 import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../client/store.ts'
 import { answerPlan, type PlanAct } from '../../client/tools.ts'
 import type { HostState } from '../../client/types.ts'
+import { liveEvents } from '../../hostd/handoff.ts'
 import { t } from '../../i18n/index.ts'
 import {
   type ApprovalDecision,
@@ -53,7 +54,6 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
     setNoted: Dispatch<SetStateAction<Key | null>>
     call: Client['call']
     setOverlay: Dispatch<SetStateAction<Overlay | null>>
-    setHandoffReq: Dispatch<SetStateAction<{ k: Key; n: number } | null>>
     pickChat: WorkspaceActs['pickChat']
     setSel: Dispatch<SetStateAction<Slot | null>>
     sending: RefObject<boolean>
@@ -77,18 +77,12 @@ export function chatActs(deps: ChatDeps) {
         })
         .then(() => deps.setNoted(r.key)),
     )
-  // A model picked for a running chat: its own agent's in place, another agent's after the handoff confirm.
+  // A model picked for a running chat: its own agent's in place; another agent's only in a fork before its first message.
   function switchModel(r: Row, s: Slot) {
-    const how = switchBy(r.session.agent, r.session.status, s)
-    if (how === 'busy') notify(t('handoff.busy'), 'error')
-    else if (how === 'handoff') deps.setOverlay({ k: 'handoff', r, slot: s })
-    else void configure(r, s)
+    const p = switchBy(r.session, s)
+    if (!p) notify(t('models.agentLocked'), 'error')
+    else void run(deps.call(r.host.name, 'session.configure', p).then(() => deps.setNoted(r.key)))
   }
-  // "Continue with…": the chat's model menu, other agents only.
-  const continueWith = (r: Row) => (
-    deps.pickChat(r.host.name, r.session),
-    deps.setHandoffReq((x) => ({ k: r.key, n: (x?.n ?? 0) + 1 }))
-  )
   // ^⌘1…8: a loadout slot this host can run.
   function pickSlot(i: number) {
     const s = loadout()[i]
@@ -202,6 +196,17 @@ export function chatActs(deps: ChatDeps) {
                 })
                 .then((s) => deps.pickChat(r.host.name, s)),
             )
+  // "Continue with…": a fork of the whole chat (at its newest live event) in a new tab; its composer picks the agent
+  // before the first message. Events not loaded yet are read first.
+  const continueWith = (r: Row) =>
+    void run(
+      Promise.resolve(
+        state.events.get(r.key) ?? deps.call(r.host.name, 'session.events', { session: r.session.id, since: 0 }),
+      ).then((evs) => {
+        const seq = liveEvents(evs).at(-1)?.seq
+        if (seq !== undefined) forkAt(r)('tab', seq)
+      }),
+    )
   // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
   // text the draft.
   function histKey(e: React.KeyboardEvent<TextBox>) {
