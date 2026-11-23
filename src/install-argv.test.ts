@@ -4,8 +4,8 @@ import { npmArgv, pkgArgv, pkgTermArgv } from './install-argv.ts'
 
 test('a package goes as one argument after --: no option, no shell text, sudo -n when hidden', () => {
   expect(pkgArgv('apt-get', 'ripgrep', { root: false, hidden: true })).toEqual([
-    ['sudo', '-n', '--', 'apt-get', 'update'],
-    ['sudo', '-n', '--', 'apt-get', 'install', '-y', '--', 'ripgrep'],
+    ['sudo', '-n', '--', 'apt-get', '-o', 'DPkg::Lock::Timeout=300', 'update'],
+    ['sudo', '-n', '--', 'apt-get', '-o', 'DPkg::Lock::Timeout=300', 'install', '-y', '--', 'ripgrep'],
   ])
   expect(pkgArgv('brew', 'tmux', { root: false, hidden: true })).toEqual([['brew', 'install', 'tmux']])
   expect(npmArgv('@tobilu/qmd')).toEqual(['npm', 'i', '-g', '--', '@tobilu/qmd'])
@@ -18,7 +18,7 @@ test("a terminal's install is one argv: several steps through sh, the package as
     'sudo',
     'sh',
     '-c',
-    'apt-get update && apt-get install -y -- "$1"',
+    'apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y -- "$1"',
     'sh',
     'jq',
   ])

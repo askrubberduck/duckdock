@@ -29,7 +29,7 @@ const PKG = (hidden?: boolean) =>
   [
     'p=$1; PATH=$PATH:/opt/homebrew/bin:/usr/local/bin',
     'if [ "$(uname -s)" = Darwin ]; then command -v brew >/dev/null && exec brew install "$p"; echo "duckdock: no Homebrew on this Mac. Install it (https://brew.sh, needs an admin account), then run: brew install $p"; exit 1; fi',
-    'if command -v apt-get >/dev/null; then c="apt-get update && apt-get install -y $p"; elif command -v dnf >/dev/null; then c="dnf install -y $p"; elif command -v yum >/dev/null; then c="yum install -y $p"; elif command -v apk >/dev/null; then c="apk add $p"; elif command -v pacman >/dev/null; then c="pacman -S --noconfirm $p"; elif command -v zypper >/dev/null; then c="zypper install -y $p"; else echo "duckdock: no known package manager here. Ask your admin to install the package $p"; exit 1; fi',
+    'if command -v apt-get >/dev/null; then c="apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y $p"; elif command -v dnf >/dev/null; then c="dnf install -y $p"; elif command -v yum >/dev/null; then c="yum install -y $p"; elif command -v apk >/dev/null; then c="apk add $p"; elif command -v pacman >/dev/null; then c="pacman -S --noconfirm $p"; elif command -v zypper >/dev/null; then c="zypper install -y $p"; else echo "duckdock: no known package manager here. Ask your admin to install the package $p"; exit 1; fi',
     '[ "$(id -u)" = 0 ] && exec sh -c "$c"',
     'command -v sudo >/dev/null || { echo "duckdock: installing $p needs root and there is no sudo here. Ask your admin to run: $c"; exit 1; }',
     ...(hidden
