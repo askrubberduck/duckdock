@@ -2254,6 +2254,9 @@ export const ru: Record<keyof typeof en, string> = {
   'labs.views': 'Views',
   'labs.views.note':
     'Визуальные карты (floorplan и другие) на гейте, на приёмке и в любом воркспейсе: раздел Views в настройках проекта, кнопка с именем view, v в TUI.',
+  'labs.vault': 'Хранилище',
+  'labs.vault.note':
+    'Секреты и файлы, которые duckdock кладёт на хосты: страница «Окружение» в настройках, /env в TUI.',
   'factory.title': 'Фабрика',
   'factory.tab.floor': 'Цех',
   'factory.tab.board': 'Доска',
@@ -3248,7 +3251,7 @@ export const ru: Record<keyof typeof en, string> = {
   'archive.pathsHint': 'абсолютный путь или ~/ от home хоста; файл .jsonl тянется хвостом, остальные целиком',
   'archive.addPath': 'Добавить путь',
   'archive.secrets': 'Архив не шифруется. Путь к секрету кладёт секрет на этот диск как есть.',
-  'tui.d.env': 'переменные хостов, секреты и файлы хранилища (эксперимент)',
+  'tui.d.env': 'переменные хостов; с лабой «Хранилище» — секреты и файлы хранилища',
   'tui.env.keys':
     'a добавить переменную  e изменить  d убрать  space все/нигде  r свой на хосте  s добавить секрет  f добавить файл  esc назад',
   'tui.env.addPrompt': '{host}: ИМЯ=значение ',

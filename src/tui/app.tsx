@@ -756,6 +756,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                           st: vault.st,
                                                           hosts: state.hosts,
                                                           env: vault.env,
+                                                          lab: readLabs().includes('vault'),
                                                         },
                                                         {
                                                           setEnv: vault.setEnv,

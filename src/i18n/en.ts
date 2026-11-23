@@ -2240,6 +2240,8 @@ export const en = {
   'labs.views': 'Views',
   'labs.views.note':
     'Visual maps (floorplan and others) at the gate, on acceptance and in any workspace: a Views section in project settings, a button named after the view, v in the TUI.',
+  'labs.vault': 'Vault',
+  'labs.vault.note': 'Secrets and files duckdock places on hosts: the Environment page in Settings, /env in the TUI.',
   'factory.title': 'Factory',
   'factory.tab.floor': 'Floor',
   'factory.tab.board': 'Board',
@@ -3234,7 +3236,7 @@ export const en = {
   'archive.pathsHint': 'absolute, or ~/ for the host’s home; a .jsonl file is pulled by its tail, others whole',
   'archive.addPath': 'Add a path',
   'archive.secrets': 'The archive is not encrypted. A path to a secret puts the secret on this disk as it is.',
-  'tui.d.env': "the hosts' variables, and the vault's secrets and files (experimental)",
+  'tui.d.env': "the hosts' variables; with the vault lab, the vault's secrets and files",
   'tui.env.keys':
     'a add variable  e edit  d remove  space all/none  r its own on a host  s add secret  f add file  esc back',
   'tui.env.addPrompt': '{host}: NAME=value ',

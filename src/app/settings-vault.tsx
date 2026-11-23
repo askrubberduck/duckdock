@@ -99,7 +99,7 @@ export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' 
         id="vault-about"
         title={
           <>
-            {t('settings.page.vault')} <span className="badge">{t('settings.beta')}</span>
+            {t('settings.page.vault')} <span className="badge">{t('settings.experimental')}</span>
           </>
         }
       >

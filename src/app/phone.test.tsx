@@ -17,7 +17,7 @@ import { all, mount } from './factory-harness.tsx'
 import { useDrawers } from './hooks/use-drawers.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { linkVia } from './modals.tsx'
-import { syncLoadout } from './models.tsx'
+import { setLinks, syncLoadout } from './models.tsx'
 import { Pair } from './pair.tsx'
 import { board, host, html, text, noDock, width } from './phone-harness.tsx'
 import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc, PhoneTabs } from './phone.tsx'
@@ -250,6 +250,10 @@ test("settings on a paired phone: its own pages only; no host's (ssh, secrets, t
   expect(nav(d.el())).toContain(t('cmd.addHost'))
   d.done()
   ;(width(390), asRemote(true))
+  const off = await host(settings)
+  expect(nav(off.el())).not.toContain(t('settings.page.env')) // its vault alone: only with the vault lab
+  off.done()
+  setLinks({ labs: ['vault'] })
   const r = await host(settings)
   expect(nav(r.el())).toEqual([
     t('settings.page.general'),
@@ -260,6 +264,7 @@ test("settings on a paired phone: its own pages only; no host's (ssh, secrets, t
   ])
   expect(text(all(r.el()).find((e) => e.type === 'h2')!.props.children)).toBe(t('settings.page.general')) // a host page asked for: General
   r.done()
+  setLinks({ labs: [] })
   const ap = await host(() =>
     Settings({
       client: { call: mock.call, ...noDock } as never,
