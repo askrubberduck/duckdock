@@ -28,7 +28,7 @@ test('the TUI kit editor: space removes a part and an MCP server, the edit is a 
     kitEditItems(
       { kit, show, d, lib: [kit] },
       {
-        set: (x) => void (d = x),
+        set: (f) => void (d = f(d)),
         save: async (m) => void saved.push(m.d),
         hosts: () => ['local'],
         capturable: async () => ({}),

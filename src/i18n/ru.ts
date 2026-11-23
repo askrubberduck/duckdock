@@ -3266,6 +3266,8 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.kits.writePrompt': 'новая часть (skills/имя, agents/имя, commands/имя или instructions): ',
   'tui.kits.editKeys': 'enter текст или поле  space/d убрать или вернуть  t текст  esc выйти без сохранения',
   'tui.kits.pickKeys': 'space галочка  enter на «Добавить» добавляет  esc назад',
+  'kits.noCaptureHost': 'Нет хоста в сети, с которого можно взять части.',
+  'tui.kits.agentsBad': 'Укажите одного или нескольких: {agents}.',
   'tui.kits.importPrompt': 'файл .ddkit: ',
   'tui.kits.capturePrompt': 'новый кит (имя [хост] [агент]): ',
   'tui.kits.exportPrompt': 'экспорт в: ',

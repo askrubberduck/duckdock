@@ -91,9 +91,12 @@ export function useKits({
         try {
           writeFileSync(f, text)
           const ed = ['sh', '-c', 'exec ${VISUAL:-${EDITOR:-vi}} "$1"', 'sh', f]
-          await suspended(() => Bun.spawn(ed, { stdio: ['inherit', 'inherit', 'inherit'] }).exited)
+          let code = 0
+          await suspended(
+            async () => void (code = await Bun.spawn(ed, { stdio: ['inherit', 'inherit', 'inherit'] }).exited),
+          )
           const v = readFileSync(f, 'utf8')
-          return v === text ? null : v
+          return code !== 0 || v === text ? null : v // a non-zero exit (vim's :cq) keeps the text as it was
         } finally {
           rmSync(dir, { recursive: true, force: true })
         }

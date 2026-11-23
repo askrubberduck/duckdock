@@ -44,7 +44,7 @@ export function envItems({ source, v, st, hosts, env }: VaultModel, a: VaultActi
             const key = line.slice(0, i).trim()
             if (i < 1 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key))
               throw new Error(t('tui.env.addPrompt', { host: h.name }))
-            await a.setEnv(h.name, key, line.slice(i + 1))
+            await a.setEnv(h.name, key, line.slice(i + 1).trimStart() || null) // an empty value removes it
           },
         }))
       const vars = Object.entries(env[h.name] ?? {}).toSorted(([x], [y]) => (x < y ? -1 : 1))
@@ -68,7 +68,7 @@ export function envItems({ source, v, st, hosts, env }: VaultModel, a: VaultActi
                 text: `${h.name} ${k} = `,
                 q: val,
                 up: m ?? undefined,
-                save: (x) => a.setEnv(h.name, k, x),
+                save: (x) => a.setEnv(h.name, k, x || null),
               })),
             d: () =>
               a.setPop((m) => ({

@@ -3252,6 +3252,8 @@ export const en = {
   'tui.kits.writePrompt': 'new part (skills/name, agents/name, commands/name or instructions): ',
   'tui.kits.editKeys': 'enter text or prompt  space/d remove or keep  t text  esc leave unsaved',
   'tui.kits.pickKeys': 'space check  enter on Add adds  esc back',
+  'kits.noCaptureHost': 'No connected host to take parts from.',
+  'tui.kits.agentsBad': 'Name one or more of: {agents}.',
   'tui.kits.importPrompt': '.ddkit file: ',
   'tui.kits.capturePrompt': 'new kit (name [host] [agent]): ',
   'tui.kits.exportPrompt': 'export to: ',
