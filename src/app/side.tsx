@@ -47,6 +47,7 @@ import { type Client, run } from './modals.tsx'
 import { lab } from './models.tsx'
 import { PrBadge, TicketBadge } from './panel.tsx'
 import { prefs, setPrefs } from './prefs.ts'
+import { ProcsButton } from './procs.tsx'
 import { TrustIcon } from './settings-project.tsx'
 import { shelf } from './shared.ts'
 import { isRemote } from './tauri.ts'
@@ -683,6 +684,12 @@ export function Sidebar({
           />
         </MenuButton>
         <span className="grow" />
+        {curH && (
+          <ProcsButton
+            h={curH}
+            call={call}
+          />
+        )}
         <IconButton
           icon="settings"
           label={`${t('cmd.settings')} (${kbd(',')})`}

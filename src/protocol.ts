@@ -2206,6 +2206,22 @@ export interface HostSystem {
   gpu?: HostGpu | null // Linux with nvidia-smi only; its GPUs as one: model "2 × A100", util their mean, memory summed
 }
 export type { HostGpu } from './external-schema.ts'
+// One process of hostd's tree. cpu: % of one core since the previous sample; session, script: what started a root.
+export interface HostProc {
+  pid: number
+  ppid: number
+  name: string // the command's basename
+  cpu: number
+  rss: number // bytes
+  session?: SessionId // the chat whose agent this process is (an agent's root process only)
+  script?: { workspace: WorkspaceId; name: string } // a workspace script
+}
+// hostd and its descendants by ppid, hostd first.
+export interface HostProcs {
+  at: number
+  cpus: number
+  procs: HostProc[]
+}
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),
 // user.signingkey (null: git picks the key itself).
 export interface GitSigning {
@@ -2475,6 +2491,7 @@ export interface Methods {
     { latest: Partial<Record<Tool, string>>; fetchedAt: number; error?: string },
   ]
   'host.system': [ParamsOf['host.system'], HostSystem]
+  'host.procs': [ParamsOf['host.procs'], HostProcs]
   'git.signing': [ParamsOf['git.signing'], GitSigning]
   // What the agent CLI offers, asked with the env an agent of that project would start with (no model
   // call). A project whose file is not trusted is listed from the duckdock home with user-level agent
@@ -3407,6 +3424,8 @@ export interface AdapterStart {
   // A long-lived child the adapter spawned in its own process group; hostd kills the group on its next start if it
   // outlives a crash. Returns what to call once the child is gone.
   spawned?: (pid: number) => () => void
+  // The agent's own process as it starts, where it is not a spawned child (claude): host.procs links it to its chat.
+  agentPid?: (pid: number) => void
 
   resume?: string // agent session id; a start that fails because it cannot be resumed throws an error with resume: true
   emit: (e: AdapterEvent) => void

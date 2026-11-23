@@ -89,6 +89,7 @@ import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
 import { startedByUs } from './peer.ts'
 import { reloadPath, runFile, which } from './proc.ts'
+import { hostProcs } from './procs.ts'
 import { capRedacted } from './redact.ts'
 import { claudeHome, createRemote, homeOverride, type Remote } from './remote.ts'
 import { createRestore, restoreTrees, takeRestore } from './restore.ts'
@@ -1340,6 +1341,7 @@ export async function startServer(
     },
     'tool.updates': updates,
     'host.system': hostSystem,
+    'host.procs': () => hostProcs(sessions.agentPids(), scripts.pids()),
     'git.signing': () => gitSigning(),
     'agent.models': agentModels,
     'agent.commands': agentCommands,

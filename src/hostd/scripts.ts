@@ -452,6 +452,13 @@ export function createScripts(db: Db, settings: Settings, broadcast: Broadcast) 
     },
 
     running: () => procs.size,
+    // The running scripts' processes, each its workspace and name (host.procs).
+    pids: () =>
+      new Map(
+        [...procs.values()].flatMap((p) =>
+          p.child.pid ? [[p.child.pid, { workspace: p.ws, name: p.name }] as const] : [],
+        ),
+      ),
     runningIn: (ws: WorkspaceId) => [...procs.values()].filter((p) => p.ws === ws).length,
     withRuns,
 

@@ -9279,3 +9279,78 @@ details.more[open] summary::after {
   min-height: 40vh;
   resize: vertical;
 }
+
+/* the title bar's resources popover (procs.tsx): the host's duckdock processes, a row a process or a group */
+.procs {
+  width: 420px;
+  max-width: calc(100vw - 16px);
+  padding: var(--sp-3);
+  font-size: var(--text-xs);
+}
+.procs header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.procs h3 {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+.procs-tot {
+  margin: var(--sp-2) 0 var(--sp-3);
+  font-size: var(--text-md);
+}
+.procs-tot b {
+  margin-right: var(--sp-3);
+}
+.procs table {
+  width: 100%;
+  border-collapse: collapse;
+  border-top: 1px solid var(--border);
+}
+.procs th,
+.procs td {
+  padding: var(--sp-1) var(--sp-2);
+  text-align: left;
+  white-space: nowrap;
+}
+.procs th {
+  font-weight: 500;
+  color: var(--fg-muted);
+}
+.procs th button,
+.procs .fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.procs th.on {
+  color: var(--fg);
+}
+.procs .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.procs td:first-child {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.procs .leaf {
+  padding-left: 16px; /* under a fold's chevron */
+}
+.procs-more {
+  width: 100%;
+  margin-top: var(--sp-2);
+}

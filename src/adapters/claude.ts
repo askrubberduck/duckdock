@@ -639,7 +639,10 @@ export function claudeOptions(
     opts.emit({ type: 'question', id, questions })
     return answer
   }
+  // Read from the options though the SDK does not type it: the CLI's pid as the SDK's own spawn starts it.
+  const pidHook = opts.agentPid && { onProcessSpawned: opts.agentPid }
   return {
+    ...pidHook,
     pathToClaudeCodeExecutable: exe,
     cwd: opts.cwd,
     resume: opts.resume,

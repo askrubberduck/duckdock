@@ -38,6 +38,8 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'setMcpOpen'
     | 'hubArm'
     | 'setHubArm'
+    | 'procs'
+    | 'setProcs'
   >
   & Pick<Away, 'install' | 'login' | 'logout' | 'selfUpdate'>
   & Pick<FactorySettings, 'openFacSettings'>
@@ -82,6 +84,8 @@ export function acts(m: ActsModel) {
     mcp,
     mcpOpen,
     setMcpOpen,
+    procs,
+    setProcs,
     hubArm,
     setHubArm,
   } = m
@@ -171,7 +175,7 @@ export function acts(m: ActsModel) {
   // the host and help popups' rows (their first selectable one is where they open)
   const hostRows = (h: string) =>
     hostItems(
-      { host: h, sys, style, keep, missing, lab: readLabs().includes('factory'), mcp, mcpOpen, hubArm, update },
+      { host: h, sys, style, keep, missing, lab: readLabs().includes('factory'), mcp, mcpOpen, hubArm, update, procs },
       {
         call,
         run,
@@ -186,6 +190,7 @@ export function acts(m: ActsModel) {
         setMcpOpen,
         selfUpdate,
         check,
+        setProcs,
       },
     )
   const helpRows = () =>

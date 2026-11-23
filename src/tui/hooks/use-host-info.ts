@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { installed } from '../../client/installs.ts'
+import { type ProcView } from '../../client/procs.ts'
 import { hubOf, msg, loadUpdates, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import {
@@ -9,6 +10,7 @@ import {
   type AgentUsage,
   type HostInfo as Info,
   type HostSettings,
+  type HostProcs,
   type HostSystem,
   type Result,
   type Style,
@@ -16,6 +18,14 @@ import {
 } from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
 
+export type Procs = {
+  open: boolean
+  view: ProcView
+  closed: ReadonlySet<string>
+  host?: string // whose p and err
+  p?: HostProcs
+  err?: string
+}
 type HostInfoModel = Pick<Nav, 'cur' | 'pop'> & { call: Client['call']; client: Client }
 // The chat's agent's plan limits, and the host popup's machine, missing tools and writing style.
 export function useHostInfo(m: HostInfoModel) {
@@ -65,10 +75,13 @@ export function useHostInfo(m: HostInfoModel) {
   } | null>(null)
   const [mcpOpen, setMcpOpen] = useState(false)
   const [hubArm, setHubArm] = useState(false)
+  // The host popup's resources rows (⏎ lists them): host.procs every 2 s while listed; the view, the folded rows.
+  const [procs, setProcs] = useState<Procs>({ open: false, view: 'tree', closed: new Set() })
   const sysHost = pop?.k === 'menu' && pop.kind === 'host' ? pop.host : undefined
   useEffect(() => {
     setMcpOpen(false)
     setHubArm(false)
+    setProcs((x) => ({ ...x, open: false }))
     if (!sysHost) return void (setSys(null), setMcp(null))
     const put = (x: Omit<NonNullable<typeof mcp>, 'host'>) =>
       setMcp((m) => ({ ...(m?.host === sysHost ? m : {}), host: sysHost, ...x }))
@@ -117,6 +130,18 @@ export function useHostInfo(m: HostInfoModel) {
     )
     return () => ((on = false), clearInterval(id))
   }, [sysHost, sysHost && installed(sysHost)]) // an install done there (client/installs.ts): its rows read again
+  useEffect(() => {
+    if (!sysHost || !procs.open) return
+    let on = true
+    const load = () =>
+      call(sysHost, 'host.procs', {}).then(
+        (p) => on && setProcs((x) => ({ ...x, host: sysHost, p, err: undefined })),
+        (e) => on && setProcs((x) => ({ ...x, host: sysHost, err: msg(e) })),
+      )
+    void load()
+    const id = setInterval(load, 2000)
+    return () => ((on = false), clearInterval(id))
+  }, [sysHost, procs.open])
   useEffect(
     () => client.on((u) => void (u.type === 'usage' && setUsage((m) => ({ ...m, [`${u.host}/${u.agent}`]: u.usage })))),
     [],
@@ -137,6 +162,8 @@ export function useHostInfo(m: HostInfoModel) {
     setMcpOpen,
     hubArm,
     setHubArm,
+    procs,
+    setProcs,
   }
 }
 export type HostInfo = ReturnType<typeof useHostInfo>

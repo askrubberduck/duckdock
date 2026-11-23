@@ -67,6 +67,7 @@ type Ask = Extract<SessionEvent, { type: 'approval_request' | 'question' }>
 type Resolved = Extract<AgentEvent, { type: 'approval_resolved' | 'answered' }>
 interface Live {
   adapter?: Promise<Adapter>
+  pid?: number // the agent's own process (AdapterStart.agentPid, spawned)
   instance?: Adapter
   agentId?: string | null // instance's agentSessionId as syncAgentId last saw it; a stop or a resetAgent clears it
   starts?: number // the current adapter's start, of all chats' (adapterStarts): resumeFailed's fence
@@ -733,6 +734,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         (a) => knownAccounts.set(acc, a),
         () => {},
       )
+      const agentPid = (pid: number) => void (l.gen === gen && (l.pid = pid))
       const server = mcp?.spec(s.id, start.trusted)
       const servers = server && mcp?.servers?.(s.id, server)
       return factory(s.agent)({
@@ -746,7 +748,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
         instructions: [start.instructions, server && mods().boardRules(s.id)].filter(Boolean).join('\n\n'),
-        spawned: scripts.track,
+        // an adapter's long-lived child is its agent (codex app-server, opencode serve, agy acp)
+        spawned: (pid) => (agentPid(pid), scripts.track(pid)),
+        agentPid,
         emit: (e) => {
           if (l.gen !== gen) return
           // An agent that resumes lazily (claude) exits saying so.
@@ -887,7 +891,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const p = l?.adapter
     if (!l || !p) return
     const n = bgCount(l)
-    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = l.envKey = undefined
+    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = l.envKey = l.pid = undefined
     l.stale = false
     callsEnd(l)
     mcp?.drop(id)
@@ -1804,6 +1808,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
     // This hostd's latest turn start of a chat (the usage scan's, for a turn running now).
     turnStarted: (id: SessionId) => lives.get(id)?.started,
+    // The running agents' processes, each its chat (host.procs).
+    agentPids: () => new Map([...lives].flatMap(([id, l]) => (l.adapter && l.pid ? [[l.pid, id] as const] : []))),
   }
   return {
     withTasks,

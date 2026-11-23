@@ -143,7 +143,7 @@ const mac =
     : null
 const BSDINFO = 136 // sizeof(struct proc_bsdinfo), PROC_PIDTBSDINFO = 3
 // Linux: the fields after the command, from the state on (state ppid pgrp ...); null when gone.
-const stat = (pid: number | string) => {
+export const stat = (pid: number | string) => {
   try {
     return readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').at(-1)!.split(' ')
   } catch {
