@@ -3222,42 +3222,77 @@ fieldset.host-page {
 .tab.off {
   opacity: 0.55;
 }
-.agent-hosts tr.off td,
-.agent-hosts tr.agent-off td:not(:first-child) {
+.agent-hosts tr.off td {
   color: var(--fg-muted);
-}
-.agent-hosts tr.opens > td {
-  cursor: pointer;
-}
-.agent-hosts tr.open > td {
-  background: var(--selected);
-}
-.agent-hosts tr.detail > td {
-  padding: 0 var(--sp-4) var(--sp-3) var(--sp-6);
-  background: color-mix(in srgb, var(--selected) 50%, transparent);
-}
-.agent-hosts button.row-open {
-  height: auto;
-  padding: 0;
-  gap: var(--sp-1);
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-}
-.agent-hosts .row-chev {
-  display: inline-flex;
-  margin-right: var(--sp-1);
-  color: var(--fg-muted);
-  vertical-align: middle;
-  transition: transform var(--dur) var(--ease);
-}
-.agent-hosts .row-chev.open {
-  transform: rotate(90deg);
 }
 .agent-hosts .row-actions,
 .kit-hosts .row-actions {
   justify-content: flex-end;
+}
+.agent-host-list {
+  --agent-login-width: 76px;
+  container-type: inline-size;
+}
+@container (max-width: 470px) {
+  .agent-host-list > .ls-head {
+    display: none;
+  }
+  .agent-host-list > .ls-item > .ls-row {
+    grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr) var(--agent-login-width);
+    grid-template-areas: "chevron host version action" ". status login action";
+    padding-block: var(--sp-1);
+  }
+  .agent-host-list > .ls-item > .ls-row > :first-child {
+    grid-area: chevron;
+  }
+  .agent-host-list > .ls-item > .ls-row > :nth-child(2) {
+    grid-area: host;
+  }
+  .agent-host-list > .ls-item > .ls-row > :nth-child(3) {
+    grid-area: status;
+  }
+  .agent-host-list > .ls-item > .ls-row > :nth-child(4) {
+    grid-area: version;
+  }
+  .agent-host-list > .ls-item > .ls-row > :nth-child(5) {
+    grid-area: login;
+  }
+  .agent-host-list > .ls-item > .ls-row > .ls-act {
+    grid-area: action;
+  }
+  .settings .agent-host-list .ls-body .card.row:has(> .usage-inline) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings .agent-host-list .ls-body .usage-inline {
+    flex-wrap: wrap;
+    justify-self: stretch;
+  }
+}
+.agent-login-method {
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+  margin-inline-end: var(--sp-1);
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  font-size: var(--text-xs);
+}
+.agent-host-controls {
+  margin-top: 0;
+}
+.agent-host-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-inline-start: auto;
+}
+.agent-host-effect {
+  margin: var(--sp-1) 0 var(--sp-2);
+  text-align: end;
 }
 .usage-inline,
 .usage-win {

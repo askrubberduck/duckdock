@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -11,11 +11,12 @@ import { bridge } from './hostd-harness.ts'
 test("host.status: sign-in and config file follow the agent's home-dir override", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'duckdock-homeauth-'))
   const bin = join(dir, 'bin'),
-    sh = join(dir, 'loginsh')
+    sh = join(dir, 'loginsh'),
+    signedOut = join(dir, 'signed-out')
   mkdirSync(bin)
   const stand = {
     claude: `case "$1" in --version) echo "2.1.0 (Claude Code)";; *) echo "{\\"loggedIn\\":true,\\"authMethod\\":\\"claude.ai\\",\\"email\\":\\"\${CLAUDE_CONFIG_DIR:-none}\\",\\"configDirectory\\":\\"\${CLAUDE_CONFIG_DIR:-/default}\\"}";; esac`,
-    codex: `case "$1" in --version) echo "codex-cli 0.50.0";; *) echo "Logged in at \${CODEX_HOME:-none}";; esac`,
+    codex: `case "$1" in --version) echo "codex-cli 0.50.0";; *) if [ -f "${signedOut}" ]; then echo "Not logged in"; exit 1; fi; echo "Logged in at \${CODEX_HOME:-none}";; esac`,
     opencode: `case "$1" in --version) echo "opencode v2.0.32";; *) echo "[{\\"id\\":\\"x\\",\\"name\\":\\"\${OPENCODE_CONFIG_DIR:-none}\\",\\"connections\\":[{\\"type\\":\\"oauth\\"}]}]";; esac`,
   }
   for (const [name, body] of Object.entries(stand))
@@ -26,6 +27,10 @@ test("host.status: sign-in and config file follow the agent's home-dir override"
   const b = bridge(dir, { SHELL: sh, HOME: dir, CLAUDE_CONFIG_DIR: undefined, CODEX_HOME: undefined })
   try {
     expect((await b.ask('host.status', {})).agents.codex.detail).toBe('Logged in at none')
+    writeFileSync(signedOut, '')
+    const lost = (await b.ask('host.status', { refresh: true })).agents.codex.lostLogin
+    expect(lost).toMatchObject({ at: expect.any(Number), info: [['login', 'Logged in at none']] })
+    expect((await b.ask('host.status', { refresh: true })).agents.codex.lostLogin).toEqual(lost)
     await b.ask('settings.setHost', {
       patch: {
         agents: {
@@ -35,6 +40,8 @@ test("host.status: sign-in and config file follow the agent's home-dir override"
         },
       },
     })
+    expect((await b.ask('host.status', { refresh: true })).agents.codex.lostLogin).toBeUndefined()
+    unlinkSync(signedOut)
     const st = await b.ask('host.status', { refresh: true })
     expect(st.agents.claude).toMatchObject({ auth: 'ok', configFile: '/alt/claude/settings.json' })
     expect(st.agents.claude.info).toContainEqual(['email', '/alt/claude'])

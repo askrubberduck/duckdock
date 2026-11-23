@@ -370,7 +370,8 @@ export function opencodeAuthOf(out: string): AgentAuth {
       detail: 'no providers: add one in Settings › Agents › opencode, or run `opencode auth login` on this host',
       info,
     }
-  return { auth: 'ok', detail: [...new Set(conns.map((c) => c.of))].join(', '), info }
+  const providers = [...new Set(conns.map((c) => c.of))].join(', ')
+  return { auth: 'ok', detail: providers, info: [...info, ['provider', providers]] }
 }
 
 // GET /api/model (enabled models; settings can carry a provider's key: only these fields are kept), its default, and

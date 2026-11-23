@@ -5,6 +5,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactNode } from 'react'
 
 import { createMockClient } from '../client/mock.ts'
+import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { TYPESAFE_KEY } from '../protocol.ts'
 import { AgentBody, HostsTable, TypeSafe } from './agents.tsx'
@@ -69,55 +70,66 @@ test('TypeSafe tab: a failed typesafe.models keeps the text field and shows the 
   r.renderer.destroy()
 })
 
-// An agent's hosts table: one row per host, connected or not, from the page's statuses. A host missing claude offers
-// Install and Refresh; a signed-in one shows its email, the CLI's rows in the tooltip, and Log out only in its menu; a
-// failed status shows its error; an offline row has no actions.
-test('hosts table: a row per host; Install where missing, the error where failed, no actions offline', () => {
-  const hosts = [
-    { name: 'local', connected: true },
-    { name: 'box1', connected: false },
-    { name: 'box2', connected: true },
-    { name: 'box3', connected: true },
-  ] as never[]
-  const st = { tools: {}, agents: { claude: { auth: 'missing' } }, gh: {} } as never
-  const ok = {
-    tools: { claude: { version: '2.1.0' } },
-    agents: {
-      claude: {
-        auth: 'ok',
-        detail: 'claude.ai (max)',
-        info: [
-          ['provider', 'firstParty'],
-          ['email', 'a@b.c'],
-        ],
-      },
-    },
-    gh: {},
-  } as never
-  const out = html(
-    <HostsTable
-      id="claude"
-      hosts={hosts}
-      sts={{ local: { st, err: '' }, box2: { st: null, err: 'ssh: timeout' }, box3: { st: ok, err: '' } }}
-      recheck={() => {}}
-      login={() => {}}
-      logout={() => {}}
-      install={() => {}}
-    />,
-  )
-  const rows = [...out.matchAll(/<tr[^>]*data-host="([^"]+)"[^>]*>(.*?)<\/tr>/gs)].map((m) => [m[1], m[2]!])
-  expect(rows.map(([n]) => n)).toEqual(['local', 'box1', 'box2', 'box3'])
-  const [local, box1, box2, box3] = rows.map(([, r]) => r!)
-  expect(local).toContain(t('install.tip', { tool: 'claude', host: 'local' }))
-  expect(local).toContain(t('common.refresh'))
-  expect(box3).toContain(`>a@b.c</td>`)
-  expect(box3).toContain(`${t('agents.info.provider')}: firstParty`)
-  expect(box3).not.toContain(t('agents.logout'))
-  expect(out).toContain('<tr class="off" data-host="box1">')
-  expect(box1).not.toContain('<button')
-  expect(box1).toContain(t('agents.offline', { host: 'box1' }))
-  expect(box2).toContain('ssh: timeout')
-  expect(box2).not.toContain(t('common.loading'))
+test('agent hosts list keeps actions in the open body and hides them on an offline host', async () => {
+  const mock = createMockClient()
+  const base = await mock.call('local', 'host.status', {})
+  const local = mock.hosts()[0]!
+  const down = {
+    ...local,
+    name: 'box1',
+    connected: false,
+    error: 'ssh: connection refused',
+    downSince: Date.now() - 7_200_000,
+  }
+  const hosts = [local, down, { ...local, name: 'box2' }, { ...local, name: 'box3' }, { ...local, name: 'box4' }]
+  const missing = { ...base, tools: { ...base.tools, claude: null } }
+  const noLogin = { ...base, agents: { ...base.agents, claude: { auth: 'missing' as const, detail: 'Not logged in' } } }
+  const disabled = { ...base, agents: { ...base.agents, claude: { ...noLogin.agents.claude, off: true as const } } }
+  const at = Date.now() - 60_000
+  const view = (open?: string) =>
+    html(
+      <HostsTable
+        id="claude"
+        hosts={hosts}
+        sts={{
+          local: { st: base, err: '', at },
+          box1: { st: base, err: '' },
+          box2: { st: missing, err: '' },
+          box3: { st: noLogin, err: '' },
+          box4: { st: disabled, err: '' },
+        }}
+        login={() => {}}
+        logout={() => {}}
+        install={() => {}}
+        recheck={() => {}}
+        setOn={async () => {}}
+        setOpen={() => {}}
+        open={open}
+        detail={() => <div>Agent settings</div>}
+      />,
+    )
+  const closed = view()
+  expect([...closed.matchAll(/data-id="([^"]+)"/g)].map((m) => m[1])).toEqual(hosts.map((h) => h.name))
+  expect(closed).toContain('>Max</span>')
+  expect(closed).toContain('me@example.com')
+  expect(closed).toContain(t('install.tip', { tool: 'claude', host: 'box2' }))
+  expect(closed).toContain(t('agents.hostOfflineSince', { ago: ago(Date.now() - down.downSince) }))
+  expect(closed).toContain(t('agents.loginOn', { host: 'box3' }))
+  expect(closed).not.toContain(t('agents.loginOn', { host: 'box4' }))
+  expect(closed).toContain(t('agents.off'))
+  expect(closed).not.toContain(t('agents.disableOn', { host: 'local' }))
+  expect(closed).not.toContain('role="switch"')
+
+  const online = view('local')
+  expect(online).toContain(t('agents.checkedAt', { ago: ago(Date.now() - at) }))
+  expect(online).toContain(t('agents.disableOn', { host: 'local' }))
+  expect(online).toContain('Agent settings')
+  expect(view('box4')).toContain(t('agents.enableOn', { host: 'box4' }))
+
+  const offline = view('box1').match(/class="ls-body"[^>]*>(.*?)<\/div>/s)?.[1]
+  expect(offline).toContain('ssh: connection refused')
+  expect(offline).not.toContain('<button')
+  expect(offline).toContain('<div hidden=""><div>Agent settings')
 })
 
 // opencode's sign-in is its providers alone: no CLI-login card to pick, which would drop their keys. A key saved there
@@ -126,8 +138,8 @@ test('opencode sign-in: providers without the CLI card; a key save rechecks the 
   const mock = createMockClient(),
     patches: unknown[] = []
   let rechecks = 0
-  const client = { call: mock.call } as never,
-    h = { name: 'local', connected: true } as never
+  const client = mock,
+    h = mock.hosts()[0]!
   let el: ReactNode
   function Host() {
     el = AgentBody({

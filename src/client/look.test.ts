@@ -1,8 +1,54 @@
 // DD-169: a turn's footer names the model only when it changes.
 import { expect, test } from 'bun:test'
 
+import { t } from '../i18n/index.ts'
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { archiveLook, prevModels, turnFoot } from './look.ts'
+import { archiveLook, prevModels, signInLook, turnFoot } from './look.ts'
+import { ago } from './store.ts'
+
+test('sign-in displays the method and identity reported by each CLI', () => {
+  expect(
+    signInLook('claude', {
+      auth: 'ok',
+      detail: '',
+      info: [
+        ['login', 'claude.ai (max)'],
+        ['email', 'me@example.com'],
+      ],
+    }),
+  ).toMatchObject({ method: 'Max', who: 'me@example.com' })
+  expect(
+    signInLook('claude', {
+      auth: 'ok',
+      detail: '',
+      info: [
+        ['login', 'console'],
+        ['org', 'Example'],
+      ],
+    }),
+  ).toMatchObject({ method: 'Console', who: 'Example' })
+  expect(signInLook('claude', { auth: 'ok', detail: '', info: [['login', 'ANTHROPIC_API_KEY']] })).toMatchObject({
+    method: t('agents.api'),
+    who: 'ANTHROPIC_API_KEY',
+  })
+  expect(signInLook('claude', { auth: 'ok', detail: '', info: [['provider', 'bedrock']] }).method).toBe('Bedrock')
+  expect(signInLook('codex', { auth: 'ok', detail: '', info: [['login', 'Logged in using ChatGPT']] }).method).toBe(
+    'ChatGPT',
+  )
+  expect(signInLook('opencode', { auth: 'ok', detail: '', info: [['provider', 'Anthropic, OpenAI']] })).toMatchObject({
+    method: t('agents.signIn.providers'),
+    who: 'Anthropic, OpenAI',
+  })
+  expect(signInLook('antigravity', { auth: 'ok', detail: 'signed in' }).method).toBeUndefined()
+})
+
+test('a detected loss shows the old login method and the elapsed time', () => {
+  const auth = { auth: 'missing' as const, detail: 'not logged in' }
+  expect(signInLook('claude', auth).who).toBeUndefined()
+  expect(
+    signInLook('claude', { ...auth, lostLogin: { at: 1, info: [['login', 'claude.ai (pro)']] } }, 60_001),
+  ).toMatchObject({ method: 'Pro', who: t('agents.signIn.lost', { ago: ago(60_000) }) })
+})
 
 const evs = (...es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)

@@ -44,6 +44,7 @@ export function load(call: Call, host: string, agent: AgentKind, project?: Proje
 // host.status per host, for slot availability; refresh asks again (after a login, on leaving settings).
 const statuses = new Map<string, HostStatus | null>()
 export const peekStatus = (host: string) => statuses.get(host)
+export const cacheStatus = (host: string, status: HostStatus) => (statuses.set(host, status), changed())
 // A refresh keeps the known status until the answer replaces it (null: never loaded), and has hostd look again
 // (its login PATH: an agent installed meanwhile).
 export function loadStatus(call: Call, host: string, refresh = false) {
@@ -51,7 +52,7 @@ export function loadStatus(call: Call, host: string, refresh = false) {
   if (!statuses.has(host)) statuses.set(host, null)
   queueMicrotask(changed)
   call(host, 'host.status', refresh ? { refresh: true } : {}).then(
-    (s) => (statuses.set(host, s), changed()),
+    (s) => cacheStatus(host, s),
     () => (statuses.delete(host), changed()),
   )
 }

@@ -2160,6 +2160,7 @@ export interface AgentAuth {
   detail: string
   warning?: string // e.g. ANTHROPIC_API_KEY set while logged in with a subscription
   info?: [label: string, value: string][] // details table, from CLI output only (label: an i18n-free key, e.g. "email")
+  lostLogin?: { at: number; info?: AgentAuth['info'] } // first observed loss of a previously confirmed login
   configFile?: string // the agent's own settings file on the host; opened in an editor, never read by hostd
   off?: true // the human turned it off on this host (HostSettings.agents.<agent>.off)
 }
