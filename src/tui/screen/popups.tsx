@@ -20,7 +20,7 @@ import { type WsOps } from '../hooks/use-ws-ops.ts'
 import { boardHead, boardOf, filterOf, hhmm, sessionsOf } from '../items/board.ts'
 import { legendLines } from '../items/factory.ts'
 import { newWsSrcs } from '../items/new-ws.ts'
-import { type Pop, type Item, type Cell } from '../items/pop.ts'
+import { ADD_MODES, type Pop, type Item, type Cell } from '../items/pop.ts'
 import { width, selAt, windowStart, cut, fit } from '../keys.ts'
 import { laneLines, optionLine } from '../lane.ts'
 import { findProject, parentOf, scrolls, SLASH_MAX, run } from '../nav.ts'
@@ -106,7 +106,7 @@ export function popupView(m: PopupViewModel) {
       : p.kind === 'models'
         ? `${t('models.model')} · ${tg ? `${tg.slot.agent} · ${slotLabel(tg.host, tg.slot, tg.project)}` : ''}`
         : p.kind === 'add'
-          ? t('modal.addProject')
+          ? `${t('modal.addProject')} · ${ADD_MODES.map((x) => (x === (p.mode ?? 'folder') ? `[${t(`tui.add.mode.${x}`)}]` : t(`tui.add.mode.${x}`))).join(' ')}`
           : p.kind === 'palette'
             ? t('tui.paletteTitle')
             : p.kind === 'checks'
@@ -177,7 +177,7 @@ export function popupView(m: PopupViewModel) {
       pop.kind === 'views'
         ? t('view.keysHint')
         : pop.kind === 'add'
-          ? t('tui.addKeys')
+          ? t(pop.mode === 'clone' ? 'tui.add.cloneKeys' : pop.mode === 'new' ? 'tui.add.newKeys' : 'tui.addKeys')
           : pop.kind === 'help'
             ? t('tui.helpKeys')
             : pop.kind === 'tickets'

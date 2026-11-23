@@ -59,6 +59,7 @@ import { archiveItems } from './items/archive.ts'
 import { boardItems, filterOf, sessionsOf } from './items/board.ts'
 import { todoItems, findingItems, turnItems } from './items/chat.ts'
 import { checkItems } from './items/checks.ts'
+import { cloneItems } from './items/clone.ts'
 import { devicesItems } from './items/devices.ts'
 import { dirItems } from './items/dirs.ts'
 import { metricsLines, metricsOf } from './items/factory-metrics.ts'
@@ -68,6 +69,7 @@ import { kitsItems } from './items/kits.ts'
 import { labsItems } from './items/labs.ts'
 import { modelItems } from './items/models.ts'
 import { newChatItems } from './items/new-chat.ts'
+import { newProjectItems } from './items/new-project.ts'
 import { newWsItems } from './items/new-ws.ts'
 import { decisionItems, paletteItems } from './items/palette.ts'
 import { type Pop, type Item } from './items/pop.ts'
@@ -268,7 +270,14 @@ export function App({ deps }: { deps: AppDeps }) {
     popRef: nav.popRef,
     setPop: nav.setPop,
   })
-  const addp = useAddProject({ call, focusOn: nav.focusOn, pop: nav.pop, setPop: nav.setPop, setWsPick: nav.setWsPick })
+  const addp = useAddProject({
+    call,
+    focusOn: nav.focusOn,
+    pop: nav.pop,
+    popRef: nav.popRef,
+    setPop: nav.setPop,
+    setWsPick: nav.setWsPick,
+  })
   const form = useForm({
     call,
     client,
@@ -565,7 +574,14 @@ export function App({ deps }: { deps: AppDeps }) {
   // A menu's rows, from its builder, filtered by its query.
   const menuItems = (m: Extract<Pop, { k: 'menu' }>): Item[] =>
     m.kind === 'add'
-      ? dirItems({ m, dirs: addp.dirs }, { setPop, addProject: addp.addProject })
+      ? m.mode === 'clone'
+        ? cloneItems(
+            { m, repos: addp.reposOf(m), projects: state.hosts.find((h) => h.name === m.host)?.projects ?? [] },
+            { pick: addp.pick },
+          )
+        : m.mode === 'new'
+          ? newProjectItems({ m, repos: addp.reposOf(m) }, { create: addp.create, editRoot: addp.editRoot, setPop })
+          : dirItems({ m, dirs: addp.dirs }, { setPop, addProject: addp.addProject, newFolder: addp.newFolder })
       : m.kind === 'board'
         ? boardItems(
             { posts: board.posts, filter: filterOf(m), sessions: sessionsOf(m.host!), w: Math.min(cols - 4, 72) - 4 },
@@ -873,6 +889,8 @@ export function App({ deps }: { deps: AppDeps }) {
     boardKey: board.boardKey,
     addProject: addp.addProject,
     listed: addp.listed,
+    cycle: addp.cycle,
+    nextOwner: addp.nextOwner,
     details: running.details,
     runScript: running.runScript,
     task: running.task,
@@ -898,6 +916,7 @@ export function App({ deps }: { deps: AppDeps }) {
     inputRef: comp.inputRef,
     pasteIn: comp.pasteIn,
     boardPaste: board.boardPaste,
+    addPaste: addp.addPaste,
   })
   const quoteSel = useQuoteSel(nav.mainRef)
   const keys = useKeys({

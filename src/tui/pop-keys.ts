@@ -21,7 +21,7 @@ import { run, parentOf, connectedHosts, findProject, scrolls } from './nav.ts'
 type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' | 'pickWs' | 'popRef' | 'setPop'>
   & Pick<Composer, 'compose'>
   & Pick<Prompts, 'approveKey'>
-  & Pick<AddProject, 'addProject' | 'listed'>
+  & Pick<AddProject, 'addProject' | 'listed' | 'cycle' | 'nextOwner'>
   & Pick<Board, 'boardKey'>
   & Pick<Running, 'details' | 'runScript' | 'task'>
   & Pick<Scripts, 'setWantScript'>
@@ -44,6 +44,7 @@ export function popKeys(m: PopKeysModel) {
     call,
     compose,
     cur,
+    cycle,
     defaultWs,
     details,
     docRef,
@@ -56,6 +57,7 @@ export function popKeys(m: PopKeysModel) {
     listed,
     menuItems,
     mode,
+    nextOwner,
     opener,
     pickWs,
     popRef,
@@ -117,7 +119,9 @@ export function popKeys(m: PopKeysModel) {
       else if (dir) {
         const idx = Math.max(0, Math.min(items.length - 1, at + dir))
         setPop({ ...pop, idx, sel: items[idx]?.id })
-      } else if (pop.kind === 'add' && id === 'return') it ? it.run?.() : listed(pop) && addProject(pop) // a typed path nothing matched
+      } else if (pop.kind === 'add' && id === 'shift+tab') cycle(pop)
+      else if (pop.kind === 'add' && id === 'ctrl+o') nextOwner(pop)
+      else if (pop.kind === 'add' && id === 'return') it ? it.run?.() : listed(pop) && addProject(pop) // a typed path nothing matched
       else if (pop.kind === 'newWs' && (id === 'tab' || id === 'shift+tab')) {
         // the next source (a folder project has only the new one), the query cleared
         const srcs = newWsSrcs(findProject(pop.host!, pop.project!)),

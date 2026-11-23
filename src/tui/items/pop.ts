@@ -21,6 +21,8 @@ export type ConfigPick = {
 }
 export const NEW_WS_SRC = ['new', 'branch', 'pr', 'ticket'] as const
 export type NewWsSrc = (typeof NEW_WS_SRC)[number]
+export const ADD_MODES = ['folder', 'clone', 'new'] as const
+export type AddMode = (typeof ADD_MODES)[number]
 // A new chat's place, fixed by n in a project of the chats layout: startChat's on host, labelled for the form.
 export type ChatAt = { host: string; project: ProjectId; at: ChatPlace; label: string }
 export type FormPop = {
@@ -91,6 +93,13 @@ export type Pop = { up?: Pop } & (
       reply?: PostId
       src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is a new branch's name or the filter
       chat?: true // newWs: a new chat's workspace (startChat makes it); newChat: its list of the project's workspaces
+      // add's tab (shift+tab cycles; none: folder): folder's q is the path; clone's the source typed; new's the name.
+      // root: the folder clone and new make theirs in (folder's dir when it left); owner: the gh owner listed or
+      // created under (none: gh's login); github: new makes the GitHub repo too.
+      mode?: AddMode
+      root?: string
+      owner?: string
+      github?: true
     }
   // One letter picks (see letter); a yes/no question is the lone option y, with no hint. by: the letter that opened it.
   // doc: markdown shown above it (a delivered factory document, a ticket), ↑/↓ scroll it; note: the line over it

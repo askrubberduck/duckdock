@@ -398,6 +398,8 @@ export const caret = (ta: { cursorOffset: number; getTextRange(from: number, to:
 
 // Add project: the typed path's directory (listed with fs.list) and the part after it (filters that list).
 // Anything not starting with / or ~ filters the home directory.
+// Pasted text for a one-line query: its line breaks a space, no control characters.
+export const oneLine = (s: string) => s.replace(/\s*[\r\n]+\s*/g, ' ').replace(/[\x00-\x1f\x7f]/g, '')
 export function pathParts(q: string): { dir: string; tail: string } {
   const i = q.lastIndexOf('/')
   if (!q.startsWith('/') && !q.startsWith('~')) return { dir: '~/', tail: q }
