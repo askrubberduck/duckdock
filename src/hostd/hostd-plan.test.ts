@@ -34,6 +34,52 @@ test('a completed Codex plan survives hostd restart and implements once in a new
   c.close()
 })
 
+test('a Codex plan whose implementation fails to send leaves the chat in plan mode', async () => {
+  const home = await temp(),
+    m = manual(),
+    first = await start(home, m.factory),
+    c0 = await client(first.path)
+  const s = await chat(c0, await temp(), 'folder', { agent: 'codex' })
+  await c0.call('session.send', { session: s.id, text: 'plan it' })
+  m.emit({ type: 'turn_complete', proposal: { id: 'p', text: '1. Check the result.' } })
+  await waitStatus(c0, s.id, 'needs-approval')
+  c0.close()
+  await first.stop()
+
+  const c = await client((await start(home, () => Promise.reject(new Error('no agent')))).path)
+  await waitStatus(c, s.id, 'needs-approval')
+  await expect(c.call('session.approve', { session: s.id, id: 'p', decision: 'allow' })).rejects.toThrow('no agent')
+  expect(await waitStatus(c, s.id, 'error')).toMatchObject({ plan: true })
+  c.close()
+})
+
+test('a message sent while a Codex plan waits declines the plan and opens a turn, live and after a restart', async () => {
+  const home = await temp(),
+    m = manual()
+  let h = await start(home, m.factory),
+    c = await client(h.path)
+  const s = await chat(c, await temp(), 'folder', { agent: 'codex' })
+  for (const [i, restart] of [false, true].entries()) {
+    await c.call('session.send', { session: s.id, text: `plan ${i}` })
+    m.emit({ type: 'turn_complete', proposal: { id: `p${i}`, text: '1. Check the result.' } })
+    await waitStatus(c, s.id, 'needs-approval')
+    if (restart) {
+      c.close()
+      await h.stop()
+      h = await start(home, m.factory)
+      c = await client(h.path)
+      await waitStatus(c, s.id, 'needs-approval')
+    }
+    await c.call('session.send', { session: s.id, text: `other ${i}` })
+    expect(await waitStatus(c, s.id, 'working')).toMatchObject({ plan: true })
+    const events = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+    expect(types(events).slice(-3)).toEqual(['approval_resolved', 'user', 'turn_start'])
+    m.emit({ type: 'turn_complete' })
+    await waitStatus(c, s.id, 'idle')
+  }
+  c.close()
+})
+
 test('a Codex plan can be revised or handed off while its source stays in plan mode', async () => {
   const m = manual(),
     c = await client((await start(await temp(), m.factory)).path)
