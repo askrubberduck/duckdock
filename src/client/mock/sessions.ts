@@ -5,7 +5,15 @@ import { AGENT_TRAITS } from '../../agents.ts'
 import { snippetOf } from '../../hostd/chat-search.ts'
 import { defaultNamed } from '../../hostd/db.ts'
 import { checkFiles } from '../../hostd/files.ts'
-import { handoffText, handoffTitle, liveEvents, waiting } from '../../hostd/handoff.ts'
+import {
+  FORKED_EARLIER,
+  forkedEarlier,
+  handoffText,
+  handoffTitle,
+  liveEvents,
+  nativeCut,
+  waiting,
+} from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asSessionId } from '../../ids.ts'
 import {
@@ -202,18 +210,32 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     const fresh = evs.findLast(
       (e) => (e.type === 'forked' || e.type === 'rewound' || e.type === 'moved') && e.seq > lastTurn,
     )
-    const context =
-      fresh
-      && handoffText({
-        agent: fresh.type === 'forked' ? fresh.agent : s.agent,
-        model: fresh.type === 'forked' ? fresh.model : modelNow(host, s.id),
-        events: evs,
-        status: ' M src/app.ts\n?? src/log.ts\n',
-        follows: p.text ? 'text' : undefined,
-        earlier: fresh.type !== 'moved',
-      })
+    // hostd's native fork (sessions-turns.ts send): decided once, at a turn's end the agent marked, its agent the source's
+    const prior = fresh?.type === 'forked' ? evs.findLast((e) => e.type === 'user' && e.seq > fresh.seq) : undefined
+    const forkNow = fresh?.type === 'forked' && !prior && fresh.agent === s.agent && !!nativeCut(evs)
+    const native = forkNow || (prior?.type === 'user' && !!prior.native) ? s.agent : undefined
+    const src = fresh?.type === 'forked' ? log.get(fresh.from) : undefined
+    const earlier =
+      native
+      && fresh?.type === 'forked'
+      && forkedEarlier(
+        fresh.at,
+        src && Math.max(0, ...src.filter((e) => e.type === 'turn_start' || e.type === 'turn_end').map((e) => e.seq)),
+      )
+    const context = earlier
+      ? FORKED_EARLIER
+      : fresh
+        && !native
+        && handoffText({
+          agent: fresh.type === 'forked' ? fresh.agent : s.agent,
+          model: fresh.type === 'forked' ? fresh.model : modelNow(host, s.id),
+          events: evs,
+          status: ' M src/app.ts\n?? src/log.ts\n',
+          follows: p.text ? 'text' : undefined,
+          earlier: fresh.type !== 'moved',
+        })
     const steps = turn(host, p.session, p.text, true, refs, docs)
-    const mark = { ...(planFrom && { planFrom }), ...(context && { context }) }
+    const mark = { ...(planFrom && { planFrom }), ...(context && { context }), ...(forkNow && { native: s.agent }) }
     play(
       host,
       p.session,
@@ -386,6 +408,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
                   costUsd: 0.0123 * n,
                   diffstat: stat(PATCH_TURN),
                   model: modelNow(host, id),
+                  native: { resume: s?.agentSessionId ?? id, at: `t${n}` }, // as an adapter marks it (fake.ts)
                 },
               ],
               [0, { type: 'status', status: 'idle' }],

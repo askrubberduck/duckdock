@@ -761,6 +761,7 @@ export const Entry = memo(
             marginTop={1}
             flexShrink={0}
           >
+            {e.native && <text fg={C.dim}>{t('fork.native', { agent: e.native })}</text>}
             {e.context && (
               // the context a fork's first message took to its agent: a line a click opens
               <Click click={(m) => m.button === MouseButton.LEFT && toggle?.(ctxKey(n))}>

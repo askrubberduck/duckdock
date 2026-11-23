@@ -172,6 +172,7 @@ interface OpencodeState {
   compactions: number // automatic ones since the last tool call this turn
   model?: string // provider/model of the last step
   limits: Record<string, number> // provider/model -> context window, from /api/model
+  at?: string // this turn's last assistant message
 }
 // A prompt near the model's input limit (often MCP tool definitions) compacts, continues and compacts again forever.
 export const COMPACTION_LOOP = 'opencode: compaction loop (prompt too large for the model; check MCP servers)'
@@ -303,6 +304,7 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
         ? [{ type: 'tool_result', id: d.id, output: d.error?.message ?? '', isError: true }]
         : []
     case 'session.text.ended':
+      if (d.assistantMessageID) st.at = d.assistantMessageID
       return d.text && once(st, `${d.assistantMessageID}:${d.ordinal}`)
         ? [{ type: 'assistant_text', text: d.text }]
         : []
@@ -312,6 +314,7 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
     case 'session.step.failed': {
       // A failed step was billed too. Once per step: a re-sent end must not count twice.
       if (ev.id && !once(st, `end:${ev.id}`)) return []
+      if (d.assistantMessageID) st.at = d.assistantMessageID
       spent(st, d)
       // The step's whole exchange stays in context (opencode's own context meter adds the same).
       const k = d.tokens,
@@ -339,8 +342,15 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       if (!st.busy) return out
       const usage = [...st.by].map(([model, { tokens, cost }]) => ({ model, tokens, costUsd: cost }))
       const model = [...st.by.keys()].at(-1) ?? st.model
-      out.push({ type: 'turn_complete', costUsd: st.cost, ...(model && { model }), ...(usage.length && { usage }) })
+      out.push({
+        type: 'turn_complete',
+        costUsd: st.cost,
+        ...(model && { model }),
+        ...(usage.length && { usage }),
+        ...(st.at && { native: { resume: st.sid, at: st.at } }),
+      })
       st.busy = false
+      st.at = undefined
       st.cost = 0
       st.by = new Map()
       st.compactions = 0
@@ -979,6 +989,36 @@ function opencodeSteps(d: OcMessage): Step[] {
   }
   return steps
 }
+
+// opencode's fork copies the messages before its `before`: the first user message after at (none: all of them).
+// o.signal (in o) kills its serve.
+export const fork: NonNullable<AdapterFactory['fork']> = (src, o) =>
+  withServe({ ...o, untrusted: true }, async (s) => {
+    const path = `/api/session/${encodeURIComponent(src.resume)}`
+    let before: string | null = null,
+      seen = false
+    for (let cursor = ''; !before;) {
+      const r = parse(
+        OC.messages,
+        await s.api(
+          'GET',
+          `${path}/message?limit=${PAGE}&${cursor ? `cursor=${encodeURIComponent(cursor)}` : 'order=asc'}`,
+        ),
+        'opencode messages',
+      )
+      for (const m of r.data) {
+        if (seen && m.type === 'user' && m.id) before ??= m.id
+        if (m.id === src.at) seen = true
+      }
+      if (r.data.length < PAGE || !r.cursor?.next) break
+      cursor = r.cursor.next
+    }
+    if (!seen) throw new Error(`opencode session ${src.resume} has no message ${src.at}`)
+    const id = parse(OC.created, await s.api('POST', `${path}/fork`, { before }), 'opencode fork').data.id
+    // the fork stays in its source's directory; a move takes it to cwd from its next turn (a new workspace's)
+    await s.api('POST', `/api/session/${encodeURIComponent(id)}/move`, { directory: o.cwd })
+    return { resume: id }
+  })
 
 // opencode's stored sessions (import.ts): none to list; a rename is a session update through a short-lived server.
 export const importer: AgentImport = {

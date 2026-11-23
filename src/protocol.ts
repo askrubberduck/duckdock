@@ -297,10 +297,13 @@ export type AgentEvent =
   // relay: a delivered message event's id (its framed text), not the user's words. planFrom: a plan's hand-off, this
   // chat's first message: the plan of chat planFrom (session.create from), shown as its mirror block. context: the
   // first send after a move, rewind or fork: the condensed transcript (handoff.ts handoffText) the agent got before text.
+  // native: a fork's first send whose agent took the source's own session, forked at the cut (AdapterFactory.fork), and
+  // got no context.
   | {
       type: 'user'
       text: string
       context?: string
+      native?: AgentKind
       images?: ImageRef[]
       files?: FileRef[]
       relay?: string
@@ -361,7 +364,8 @@ export type AgentEvent =
       model?: string
       usage?: TurnUsage[]
       account?: string
-    } // model: as the agent reported it
+      native?: NativeAt
+    } // model: as the agent reported it; native: the adapter's
   | { type: 'status'; status: SessionStatus }
   | { type: 'error'; message: string }
   | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (a fork, a plan's hand-off)
@@ -3428,6 +3432,7 @@ export type AdapterEvent =
       model?: string
       usage?: TurnUsage[]
       proposal?: { id: string; text: string }
+      native?: NativeAt
     }
   // A running tool call's output as it comes, raw (codex's commandExecution); hostd sends it on as Notifications.output.
   | { type: 'output'; id: string; chunk: string }
@@ -3528,7 +3533,21 @@ export interface Adapter {
   rename?(title: string): Promise<void>
   stop(): Promise<void>
 }
-export type AdapterFactory = (opts: AdapterStart) => Promise<Adapter>
+// A turn's end in the agent's own session (resume: its id, as AdapterStart's): at, what AdapterFactory.fork cuts after
+// (claude: the turn's last transcript entry, codex: the turn's id, opencode: its last assistant message).
+export interface NativeAt {
+  resume: string
+  at: string
+}
+// fork: a new agent session of src's up to and with its turn at, src left as it is; its id resumes as AdapterStart's.
+// signal: the caller gave up (a timeout); the fork stops what it spawned.
+export type AdapterFactory = {
+  (opts: AdapterStart): Promise<Adapter>
+  fork?(
+    src: NativeAt,
+    o: { cwd: string; binary?: string; env?: Record<string, string>; signal?: AbortSignal },
+  ): Promise<{ resume: string }>
+}
 // Each adapter module exports one as listModels. Must not call a model; dies with signal. untrusted: cwd is
 // not a trusted project, read no project-level agent config (claude: user settings only; opencode: as at start).
 export type ListModels = (o: {

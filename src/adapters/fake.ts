@@ -25,6 +25,9 @@ export const fakeCalls: {
 // What each send handed the fake, in order.
 export const fakeSends: { text: string; images?: AdapterImage[] }[] = []
 
+// What fake.fork was asked, in order; fail: it throws.
+export const fakeForks: { calls: { resume: string; at: string; cwd: string }[]; fail?: boolean } = { calls: [] }
+
 export const fake: AdapterFactory = async ({
   cwd,
   permission,
@@ -168,7 +171,7 @@ export const fake: AdapterFactory = async ({
     await appendFile(join(cwd, 'fake.txt'), `${text}\n`)
     emit({ type: 'tool_result', id, output: 'ok', isError: false })
     emit({ type: 'context', used: 1000 * n, window: 200_000, compactAt: 180_000 })
-    emit({ type: 'turn_complete', costUsd: 0.01, model: model ?? 'fake-default' })
+    emit({ type: 'turn_complete', costUsd: 0.01, model: model ?? 'fake-default', native: { resume: sid, at: id } })
     // "!suggest <text>": as claude's prompt suggestion, after the turn's end
     if (text.startsWith('!suggest ')) emit({ type: 'suggestion', text: text.slice(9) })
   }
@@ -250,3 +253,9 @@ export const listUsage: ListUsage = async () => ({
     { label: 'week', usedPercent: 20, resetsAt: 2 },
   ],
 })
+
+fake.fork = async (src, o) => {
+  fakeForks.calls.push({ ...src, cwd: o.cwd })
+  if (fakeForks.fail) throw new Error('fake fork failed')
+  return { resume: `fake-fork-${src.at}-${crypto.randomUUID()}` }
+}
