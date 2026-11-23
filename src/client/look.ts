@@ -3,6 +3,7 @@
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
 import { locale, t, tn } from '../i18n/index.ts'
 import type {
+  ArchiveStatus,
   ChatReviewFinding,
   FactoryReview,
   FactoryState,
@@ -19,6 +20,8 @@ import type {
   ViewState,
 } from '../protocol.ts'
 import type { RemoteStatus } from '../serve/remote-cli.ts'
+import type { ArchiveSettings } from '../settings-schema.ts'
+import { archiveEvery, archivedHost, archiveStale } from './archive-rule.ts'
 import type { Rework } from './lane.ts'
 import { ago, fmtDuration, type Mark } from './store.ts'
 import type { HostState } from './types.ts'
@@ -162,6 +165,30 @@ export function hostLook(h: HostState) {
     down: h.downSince ? t('side.quietAt', { at: fmtTime(h.downSince) }) : word,
   }
 }
+// A host's archive by its last run, both frontends' row status: off, restoring, running, failed (since its last try),
+// no copy for long (stale: connected and its status read), never, else fresh (when). read: its status is known (a
+// hub's member reads it from the hub).
+export type ArchiveState = 'off' | 'restoring' | 'running' | 'failed' | 'stale' | 'never' | 'fresh'
+export function archiveLook(
+  s: ArchiveSettings | undefined,
+  host: string,
+  st: ArchiveStatus | undefined,
+  x: { connected: boolean; read: boolean; restoring: boolean },
+  now = Date.now(),
+): { state: ArchiveState; role: Role; word: string } {
+  const at = st?.at ? fmtTime(st.at, now) : t('archive.never')
+  if (!archivedHost(s, host)) return { state: 'off', role: 'dim', word: t('archive.off') }
+  if (x.restoring) return { state: 'restoring', role: 'ok', word: t('archive.restoring') }
+  if (st?.running) return { state: 'running', role: 'ok', word: t('archive.running') }
+  if (st?.error) {
+    const word = t('archive.failed', { ago: ago(now - (st.tried ?? now)) })
+    return { state: 'failed', role: 'err', word: st.at ? `${word} · ${t('archive.lastCopy', { at })}` : word }
+  }
+  if (x.connected && x.read && archiveStale(s, st, now))
+    return { state: 'stale', role: 'warn', word: `${at} · ${t('archive.stale', { n: 3 * archiveEvery(s) })}` }
+  return st?.at ? { state: 'fresh', role: 'ok', word: at } : { state: 'never', role: 'dim', word: at }
+}
+
 // A host's restart-hostd confirm: an outdated one restarted, a newer one replaced by this client's build, a current
 // one put there again.
 export const restartText = (h: HostState) =>

@@ -8,6 +8,7 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { all, label } from './factory-harness.tsx'
 import { ArchivePage } from './settings-archive.tsx'
+import { ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Switch } from './ui/ui.tsx'
 
@@ -93,7 +94,7 @@ test('Restore to…: another home is disabled; nothing goes without the confirm,
       await r.renderOnce()
     })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
-  const row = find((e) => e.props?.['data-host'] === 'a')!
+  const row = find((e) => e.type === ListRow && e.props.id === 'a')!
   const restore = all(row).find((e) => e.type === 'button' && label(e) === t('archive.restore'))!
   await settle()
   await act(async () => restore.props.onClick())
@@ -172,11 +173,8 @@ test('Archive to the hub: a member reads and runs on the hub; the hub itself her
   expect(seg.props.value).toBe('hub')
   expect(seg.props.options[1]).toEqual({ value: 'hub', label: t('archive.toHub', { host: 'h' }) })
   expect(all(el).some((e) => e.type === 'span' && label(e) === '/home/h/archive')).toBe(true) // the hub's root
-  const row = (name: string) => find((e) => e.props?.['data-host'] === name)
-  const words = (e: ReactElement<any>) =>
-    all(e)
-      .flatMap((x) => [x.props.children].flat().filter((c) => typeof c === 'string'))
-      .join('')
+  const row = (name: string) => find((e) => e.type === ListRow && e.props.id === name)
+  const words = (e: ReactElement<any>) => all(e).find((x) => x.type === ListStatus)!.props.word
   expect(words(row('m'))).toContain(t('archive.onHub'))
   expect(words(row('h'))).not.toContain(t('archive.onHub'))
   const now = (name: string) => all(row(name)).find((e) => e.type === 'button' && label(e) === t('archive.now'))!
@@ -225,12 +223,13 @@ test('Checkpoints: each connected host’s own from settings.get; its switch pat
     })
   await settle()
   expect(sent).toEqual([['a', 'settings.get', {}]])
+  // Behaviour change (the human, 2026-11-23): a checkbox in the row's body, no switch in the row.
   const sw = (name: string) =>
-    all(all(el).find((e) => e.props?.['data-host'] === name)!).find(
-      (e) => e.type === Switch && e.props.name === 'checkpoints',
+    all(all(el).find((e) => e.type === ListRow && e.props.id === name)!).find(
+      (e) => e.type === 'input' && e.props.name === 'checkpoints',
     )!
   const tip = (name: string) =>
-    all(all(el).find((e) => e.props?.['data-host'] === name)!).find((e) => e.type === 'label')!.props.title
+    all(all(el).find((e) => e.type === ListRow && e.props.id === name)!).find((e) => e.type === 'label')!.props.title
   expect(sw('a').props).toMatchObject({ checked: false, disabled: false })
   expect(tip('a')).toBe(t('archive.checkpointsHint', { n: 5 }))
   expect(sw('b').props.disabled).toBe(true)

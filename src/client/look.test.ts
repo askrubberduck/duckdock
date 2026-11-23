@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test'
 
 import type { AgentEvent, SessionEvent } from '../protocol.ts'
-import { prevModels, turnFoot } from './look.ts'
+import { archiveLook, prevModels, turnFoot } from './look.ts'
 
 const evs = (...es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
@@ -37,4 +37,24 @@ test('a [1m] or dated id of the same model is no change', () => {
     { type: 'turn_end', turn: 4, model: 'claude-opus-5-6' },
   )
   expect(models(es)).toEqual(['opus 5.5', undefined, undefined, 'opus 5.6'])
+})
+
+// An archived host's row status, by precedence: off, restoring, running, failed, stale (only once read and connected),
+// never, fresh.
+test('archiveLook: off first, then the run in progress, the failure, a stale copy, never, fresh', () => {
+  const now = 10 * 3_600_000
+  const on = { on: true }
+  const x = { connected: true, read: true, restoring: false }
+  const look = (s: object | undefined, st: object | undefined, o = x) =>
+    archiveLook(s as never, 'h', st as never, o, now)
+  expect(look({ on: true, hosts: { h: { on: false } } }, { running: true }).state).toBe('off')
+  expect(look(undefined, {}).state).toBe('off')
+  expect(look(on, { running: true }, { ...x, restoring: true }).state).toBe('restoring')
+  expect(look(on, { running: true, error: 'x' }).state).toBe('running')
+  expect(look(on, { error: 'x', tried: now - 3 * 3_600_000 })).toMatchObject({ state: 'failed', role: 'err' })
+  expect(look(on, { at: now - 3_600_000 })).toMatchObject({ state: 'stale', role: 'warn' })
+  expect(look(on, { at: now - 3_600_000 }, { ...x, read: false }).state).toBe('fresh')
+  expect(look(on, { at: now - 3_600_000 }, { ...x, connected: false }).state).toBe('fresh')
+  expect(look(on, {}, { ...x, connected: false }).state).toBe('never')
+  expect(look(on, { at: now - 60_000 })).toMatchObject({ state: 'fresh', role: 'ok' })
 })

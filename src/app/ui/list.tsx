@@ -13,6 +13,7 @@ import {
   type ReactNode,
 } from 'react'
 
+import type { Role } from '../../client/look.ts'
 import { t } from '../../i18n/index.ts'
 import { Chev } from './icons.tsx'
 
@@ -175,3 +176,21 @@ export function ListRow({
     </div>
   )
 }
+
+// A row's state: a dot in its role and a word (client/look.ts). hollow: off or away; pulse: in progress.
+export const ListStatus = ({
+  role,
+  word,
+  hollow,
+  pulse,
+}: {
+  role: Role
+  word: string
+  hollow?: boolean
+  pulse?: boolean
+}) => (
+  <span className="ls-st">
+    <span className={`dot ${role}${hollow ? ' hollow' : ''}${pulse ? ' pulse' : ''}`} />{' '}
+    <span className={role}>{word}</span>
+  </span>
+)
