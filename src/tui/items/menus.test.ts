@@ -209,16 +209,16 @@ test("the host popup's history row: the default, then 180 and 365 days, then off
   const seen: string[] = []
   for (let i = 0; i < 4; i++) (seen.push(row().left), row().run!(), await d.ran())
   expect(seen).toEqual([
-    'Keep history: 90 days (default)',
+    'Keep history: off (default)',
+    'Keep history: 90 days',
     'Keep history: 180 days',
     'Keep history: 365 days',
-    'Keep history: off',
   ])
-  expect(row().left).toBe('Keep history: 90 days (default)')
+  expect(row().left).toBe('Keep history: off (default)')
   expect(d.calls.map((c) => (c[2] as { patch: unknown }).patch)).toEqual([
+    { retentionDays: 90 },
     { retentionDays: 180 },
     { retentionDays: 365 },
-    { retentionDays: 'off' },
     { retentionDays: null },
   ])
   expect((await d.mock.call('local', 'settings.get', {})).host.retentionDays).toBeUndefined()

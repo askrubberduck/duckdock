@@ -19,7 +19,7 @@ import { run } from '../nav.ts'
 import { C } from '../views.tsx'
 import { type Item, type Run } from './pop.ts'
 
-const KEEP = [180, 365]
+const KEEP = [90, 180, 365]
 // The help and host popups' first rows: this client's and the host's hostd's full versions.
 export function verItems({ host }: { host?: string }): Item[] {
   const v = host && state.hosts.find((h) => h.name === host)?.version
@@ -309,15 +309,15 @@ export function hostItems(
               keep.own === 'off'
                 ? t('tui.off')
                 : keep.own === undefined
-                  ? `${t('settings.adv.keepDays', { n: RETENTION_DAYS })} (${t('common.default')})`
+                  ? `${RETENTION_DAYS === 'off' ? t('tui.off') : t('settings.adv.keepDays', { n: RETENTION_DAYS })} (${t('common.default')})`
                   : t('settings.adv.keepDays', { n: keep.own })
             }`,
             right: '↻',
             keep: true,
-            // the default, then each of KEEP longer than the host's own, then off, then back (the app sets any other)
+            // the default (off), then each of KEEP longer than the host's own, then back (the app sets any other)
             run: () => {
-              const cur = keep.own ?? RETENTION_DAYS
-              const own = cur === 'off' ? undefined : (KEEP.find((d) => d > cur) ?? 'off')
+              const cur = keep.own
+              const own = cur === undefined ? KEEP[0] : cur === 'off' ? undefined : KEEP.find((d) => d > cur)
               void run(
                 call(host, 'settings.setHost', { patch: { retentionDays: own ?? null } }).then(() =>
                   setKeep({ host, own }),
