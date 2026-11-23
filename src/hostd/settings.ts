@@ -38,6 +38,7 @@ import {
   type EffectiveSettings,
   type FactorySettings,
   type HostSettings,
+  type KitRef,
   type Notifications,
   type Params,
   type Project,
@@ -751,7 +752,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const kits = {
     instructions: (): string[] => [],
     // the kits' MCP servers (kit: whose), under the app's and the host's
-    mcp: (): Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: string }> => ({}),
+    mcp: (): Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: KitRef }> => ({}),
   }
   // What view and layers both judge a project by, read once for the two: each is a query or a stat.
   const factsOf = (p: ProjectRow, file: ProjectFile) => {
