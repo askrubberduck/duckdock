@@ -91,9 +91,11 @@ function Servers({
             id={n}
             name={n}
             cells={[
-              <span key="n">
-                {n}
-                {mark}
+              <span
+                key="n"
+                title={n}
+              >
+                {n} {mark}
               </span>,
               miss.length ? (
                 <ListStatus

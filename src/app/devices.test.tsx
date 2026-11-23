@@ -122,7 +122,9 @@ test('Settings › Devices: a code with its address, countdown and QR; the paire
   expect(p.find(by('mono pair-code'))).toEqual([])
 
   // Revoke: a confirm first, then the row is gone.
-  await act(async () => p.find((e) => e.type === ListRow)[0]!.props.action.props.onClick()) // the row's one action
+  const revoke = p.find((e) => e.type === ListRow)[0]!.props.action // the row's one action
+  expect(revoke.props.children).toBe(t('devices.revoke'))
+  await act(async () => revoke.props.onClick())
   await p.settle()
   const ask = p.find((e) => typeof e.props.act === 'function' && e.props.label === t('devices.revoke'))[0]!
   expect(ask.props.text).toBe(t('devices.revokeQ', { name: 'iPhone 15' }))

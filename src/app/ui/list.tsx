@@ -193,7 +193,10 @@ export const ListStatus = ({
   hollow?: boolean
   pulse?: boolean
 }) => (
-  <span className="ls-st">
+  <span
+    className="ls-st"
+    title={word} // a long one (an error) is cut in its cell
+  >
     <StatusDot
       role={role}
       hollow={hollow}

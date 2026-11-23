@@ -253,7 +253,7 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
                 ]}
                 action={
                   <button
-                    className="sm"
+                    className="sm danger"
                     aria-label={`${t('devices.revoke')}: ${d.name}`}
                     onClick={() => setDel(d)}
                   >
