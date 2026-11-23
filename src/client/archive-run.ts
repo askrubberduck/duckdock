@@ -74,7 +74,7 @@ export function archiveRunner(o: {
     const d = dir(host)
     try {
       await withLock(join(d, '.lock'), 0, BUSY, () =>
-        pullHost((m, p) => o.client.call(host, m, p), d, s.hosts?.[host]?.paths),
+        pullHost((m, p) => o.client.call(host, m, p), d, s.hosts?.[host]?.paths, s.clean),
       )
     } catch (e) {
       const msg = (e as Error)?.message ?? String(e)

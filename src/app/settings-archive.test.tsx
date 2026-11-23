@@ -72,7 +72,13 @@ test('Restore to…: another home is disabled; nothing goes without the confirm,
     archiveRoot: () => '/tmp/archive',
     archiveRestore: async (from: string, to: string) => void sent.push(['restore', from, to]),
     removeHost: async (h: string) => void sent.push(['rm', h]),
-    call: async (...x: unknown[]) => (x[1] === 'settings.get' ? { host: {} } : void sent.push(['call', ...x])), // checkpoints: their own test
+    // checkpoints: their own test
+    call: async (...x: unknown[]) =>
+      x[1] === 'settings.get'
+        ? { host: {} }
+        : x[1] === 'workspace.list'
+          ? (sent.push(['list', x[0]]), [])
+          : void sent.push(['call', ...x]),
     on: () => () => {},
   } as never
   let el: ReactNode
@@ -118,6 +124,7 @@ test('Restore to…: another home is disabled; nothing goes without the confirm,
   await settle()
   expect(sent).toEqual([
     ['restore', 'a', 'b'],
+    ['list', 'b'], // the target's workspaces as the restore left them: their pins move to it
     ['rm', 'a'],
   ])
   state.hosts = had

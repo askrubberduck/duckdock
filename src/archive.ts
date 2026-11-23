@@ -23,7 +23,15 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 
-import { ARCHIVE_BLOCK, type ArchiveFile, type ArchiveMeta, type Method, type Params, type Result } from './protocol.ts'
+import {
+  ARCHIVE_BLOCK,
+  ARCHIVE_CLEAN_MAX,
+  type ArchiveFile,
+  type ArchiveMeta,
+  type Method,
+  type Params,
+  type Result,
+} from './protocol.ts'
 
 export type HostCall = <M extends Method>(method: M, params: Params<M>) => Promise<Result<M>>
 
@@ -40,7 +48,9 @@ const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 export const archiveOwn = (rel: string) =>
   DATED.test(rel) || rel.endsWith('.part') || ['archive.json', '.lock'].includes(rel)
 
-export async function pullHost(call: HostCall, dest: string, paths?: string[]): Promise<ArchiveMeta> {
+// clean: days (ArchiveSettings clean): after a whole pull, the host deletes the transcripts past them that this copy
+// holds as the host has them (archive.clean decides which it may).
+export async function pullHost(call: HostCall, dest: string, paths?: string[], clean?: number): Promise<ArchiveMeta> {
   const info = await call('host.info', {})
   const { files, list, roots, cut } = await call('archive.list', { ...(paths?.length && { paths }) })
   const root = resolve(dest)
@@ -77,6 +87,7 @@ export async function pullHost(call: HostCall, dest: string, paths?: string[]): 
           .catch((e: unknown) => failed.push(`${f.path}: ${(e as Error)?.message ?? e}`))
     }),
   )
+  const cleaned = clean && !failed.length && !cut ? await cleanHost(call, files, clean, local) : undefined
   const meta: ArchiveMeta = {
     home: info.home ?? '',
     version: info.version,
@@ -84,6 +95,7 @@ export async function pullHost(call: HostCall, dest: string, paths?: string[]): 
     files: files.length,
     size: files.reduce((n, f) => n + f.size, 0),
     roots,
+    ...(cleaned && { cleaned }),
     ...(failed.length
       ? { error: `${failed.length} not pulled; ${failed[0]}` }
       : cut && { error: `not all taken: ${cut}` }),
@@ -93,6 +105,27 @@ export async function pullHost(call: HostCall, dest: string, paths?: string[]): 
 }
 
 type Read = (path: string, offset: number, length: number, put: (b: Buffer, at: number) => void) => Promise<void>
+
+// The transcripts past days that this copy holds as the host listed them (size; mtime, as a pull sets it), each with
+// its sha256 here, sent to the host in calls of ARCHIVE_CLEAN_MAX: the host deletes one only if its own sha256 matches
+// (a pull checks a tail's last bytes alone). What it deleted, all calls.
+async function cleanHost(call: HostCall, files: ArchiveFile[], days: number, local: (p: string) => string) {
+  const cut = Date.now() - days * 86_400_000
+  const held = files.filter((f) => {
+    if (f.kind !== 'tail' || f.mtime >= cut) return false
+    const st = statOf(local(f.path))
+    return !!st && st.size === f.size && Math.abs(st.mtimeMs - f.mtime) < 1
+  })
+  let out = { files: 0, bytes: 0 }
+  for (let i = 0; i < held.length; i += ARCHIVE_CLEAN_MAX) {
+    const part = []
+    for (const { path, size, mtime } of held.slice(i, i + ARCHIVE_CLEAN_MAX))
+      part.push({ path, size, mtime, sha256: await fileShaAsync(local(path)) })
+    const r = await call('archive.clean', { days, files: part })
+    out = { files: out.files + r.files, bytes: out.bytes + r.bytes }
+  }
+  return out
+}
 
 async function pullFile(f: ArchiveFile, to: string, read: Read) {
   mkdirSync(dirname(to), { recursive: true })
@@ -179,6 +212,13 @@ async function withFd<T>(f: string, fn: (fd: number) => Promise<T>) {
   }
 }
 const put = (fd: number) => (b: Buffer, at: number) => void writeSync(fd, b, 0, b.length, at)
+// A file's sha256 as a stream: the event loop runs between its chunks (a hostd hashing gigabytes keeps serving).
+export async function fileShaAsync(f: string) {
+  const h = new Bun.CryptoHasher('sha256')
+  for await (const c of Bun.file(f).stream()) h.update(c)
+  return h.digest('hex')
+}
+
 // A file's sha256, read by chunk: a file of gigabytes is never in memory whole.
 export function fileSha(f: string) {
   const h = createHash('sha256'),

@@ -7,6 +7,7 @@ import { blockError } from './client/sshconfig.ts'
 import { kitName } from './kit-schema.ts'
 import {
   AGENTS,
+  ARCHIVE_CLEAN_MAX,
   FACTORY_KINDS,
   fileNameOk,
   IMAGE_MIMES,
@@ -63,6 +64,7 @@ const chars = (lo: number, hi: number, what = `${lo} to ${hi} characters`) =>
   )
 const int = rule<number>('an integer', (v) => whole(v))
 const posInt = typed(z.int, 'a positive integer', (v) => v >= 1)
+const sha256Hex = rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v))
 const nonNeg = rule<number>('a non-negative integer', (v) => Number.isSafeInteger(v) && (v as number) >= 0)
 const epoch = nonNeg // a hub move's epoch (protocol.ts HubEpoch)
 const num = typed(z.number, 'a number')
@@ -740,10 +742,17 @@ export const PARAMS = {
     path: str,
     offset: nonNeg,
     data: rule<string>('base64', isStr),
-    sha256: rule<string>('a sha256 in hex', (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v)).optional(),
+    sha256: sha256Hex.optional(),
     roots: z.array(archivePath, { error: 'a list of paths' }).max(100).optional(), // the archive's (ArchiveMeta roots)
   }),
   'archive.restore': P({ stamp: rule<string>('a number of ms', (v) => isStr(v) && /^\d{1,16}$/.test(v)) }),
+  // days: the age a transcript must pass; files: those the archive holds whole, as archive.list named them
+  'archive.clean': P({
+    days: intRange(1, 3650),
+    files: z
+      .array(z.object({ path: str, size: nonNeg, mtime: nonNeg, sha256: sha256Hex }), { error: 'a list of files' })
+      .max(ARCHIVE_CLEAN_MAX),
+  }),
   'kit.list': P({}),
   'kit.get': P({ name: kitName, current: bool.optional(), export: bool.optional() }),
   'kit.review': P({ name: kitName }),

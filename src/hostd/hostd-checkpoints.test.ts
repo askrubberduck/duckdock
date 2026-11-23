@@ -3,7 +3,9 @@ import { afterEach, expect, test } from 'bun:test'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { asWorkspaceId } from '../ids.ts'
 import type { Project, Workspace } from '../protocol.ts'
+import { autoRef, dropAuto, restoreRef } from './checkpoints.ts'
 import { git, tryGit } from './git.ts'
 import { cleanup, client, moveRig, start, temp, until } from './hostd-harness.ts'
 import { limits } from './limits.ts'
@@ -29,3 +31,15 @@ test('a checkpoint whose push failed reaches the remote once it answers again', 
     limits.checkpointTickMs = 60_000
   }
 }, 60_000)
+
+test("a workspace a restore brought back drops its checkpoint on the remote too, with no ref of this host's own", async () => {
+  const { src, origin } = await moveRig()
+  const w = asWorkspaceId('w-restored')
+  await git(src, ['update-ref', autoRef(w), 'HEAD'])
+  await git(src, ['push', '-q', 'origin', `${autoRef(w)}:${autoRef(w)}`])
+  await git(src, ['update-ref', '-d', autoRef(w)])
+  await git(src, ['update-ref', restoreRef(w), 'HEAD']) // as restoreTrees fetches it
+  await dropAuto(src, w, () => ({}), 'origin')
+  expect(await tryGit(origin, ['rev-parse', '-q', '--verify', autoRef(w)])).toBeNull()
+  expect(await tryGit(src, ['rev-parse', '-q', '--verify', restoreRef(w)])).toBeNull()
+})

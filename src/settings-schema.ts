@@ -557,7 +557,7 @@ export const projectSettings = table({
 })
 export type ProjectSettings = z.infer<typeof projectSettings>
 // The hosts' archive (src/archive.ts, client/archive-run.ts): off by default. to: where it lies, this client's disk
-// ("mac", under dir) or the hub. every: minutes between runs (15). hosts: by alias, a host's own on and its extra paths
+// ("mac", under dir) or the hub. every: minutes between runs (15). clean: off by default (the human, 2026-11-22). hosts: by alias, a host's own on and its extra paths
 // (absolute, or ~/ for the host's home); a host not listed is archived while on.
 export const archivePath = rule<string>(
   'a path under / or ~/ (not either itself, nor /proc, /sys or /dev), without ..',
@@ -568,6 +568,8 @@ const archiveSettings = table({
   to: oneOf(['mac', 'hub']),
   dir: rule<string>('an absolute path', (d) => isStr(d) && isAbsolute(d)),
   every: minutes,
+  // days: a host's transcripts the archive holds whole are deleted from the host past this age; absent: never
+  clean: rule<number>('a whole number of days, 1 to 3650', (v) => whole(v) && v >= 1 && v <= 3650),
   hosts: z.record(z.string(), table({ on: bool, paths: z.array(archivePath, { error: 'a list of paths' }) }), TABLE),
 })
 export type ArchiveSettings = z.infer<typeof archiveSettings>
