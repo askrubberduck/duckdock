@@ -38,6 +38,7 @@ import {
 // Every demo copy's git remotes (project.branches, project.setRemote).
 export const MOCK_REMOTES = ['origin', 'upstream']
 // The demo login's GitHub (gh.repos); a host other than local has no gh login.
+const NO_GH = 'gh is not logged in; run `gh auth login` on this host'
 const GH_REPOS = [
   { name: 'me/demo', private: false, updatedAt: '2026-11-20T10:00:00Z', description: 'The demo project' },
   { name: 'me/web', private: true, updatedAt: '2026-11-18T10:00:00Z', description: '' },
@@ -46,6 +47,7 @@ const GH_REPOS = [
 
 export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const { H, ws, proj, emit } = cx
+  const ghRepos = [...GH_REPOS] // this mock's GitHub: project.create adds to it
   const dropWorkspace = (host: string, id: string) => {
     const h = H(host)
     for (const s of h.sessions) if (s.workspace.id === id) mods().forget(s.id)
@@ -117,7 +119,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       const h = H(host)
       const path = expand(host, p.path)
       if (h.projects.some((x) => x.path === path) || entry(path)) throw new Error(`${p.path} exists already`)
-      const x = { ...project(rid(), path), origin: ghShorthand(p.url) ?? p.url }
+      const short = ghShorthand(p.url)
+      if (short && host !== 'local') throw new HostError('gh', NO_GH)
+      const x = { ...project(rid(), path), origin: short ?? p.url, approvedOrigin: short ?? p.url }
       h.projects.push(x)
       projRow(host, x)
       return x
@@ -135,9 +139,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return { path }
     },
     'gh.repos': (host, p) => {
-      if (host !== 'local') throw new HostError('gh', 'gh is not logged in; run `gh auth login` on this host')
+      if (host !== 'local') throw new HostError('gh', NO_GH)
       const owner = p.owner ?? 'me'
-      return { owners: ['me', 'acme'], repos: GH_REPOS.filter((r) => r.name.startsWith(`${owner}/`)) }
+      return { owners: ['me', 'acme'], repos: ghRepos.filter((r) => r.name.startsWith(`${owner}/`)) }
     },
     'project.create': (host, p) => {
       if (!dirName(p.name)) throw new Error('name must be a folder name')
@@ -146,11 +150,13 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (!TREE[parent]) throw new Error(`no such directory: ${p.parent}`)
       if (entry(path)) throw new Error(`${p.parent}/${p.name} exists already`)
       const repo = p.github && `${p.github.owner}/${p.name}`
-      if (repo && host !== 'local') throw new HostError('gh', 'gh is not logged in; run `gh auth login` on this host')
-      if (repo && GH_REPOS.some((r) => r.name === repo)) throw new Error(`${repo} exists on GitHub already`)
+      if (repo && host !== 'local') throw new HostError('gh', NO_GH)
+      if (repo && ghRepos.some((r) => r.name === repo)) throw new Error(`${repo} exists on GitHub already`)
       TREE[parent].push(`${p.name}*`)
       TREE[path] = []
-      const x = { ...project(rid(), path, true), ...(repo && { origin: `https://github.com/${repo}.git` }) }
+      const url = repo ? `https://github.com/${repo}.git` : null
+      if (repo) ghRepos.unshift({ name: repo, private: true, updatedAt: new Date().toISOString(), description: '' })
+      const x = { ...project(rid(), path, true), origin: url, approvedOrigin: url }
       H(host).projects.push(x)
       projRow(host, x)
       return { project: x, ...(repo && { github: { url: `https://github.com/${repo}` } }) }

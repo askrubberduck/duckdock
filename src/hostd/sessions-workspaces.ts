@@ -886,14 +886,15 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       }
       return out
     },
-    // With the host env (its credentials); errors redacted like target()'s. The folder is made first, leading ones
-    // too, so a failed clone removes only what this call made.
+    // With the host env (its credentials); errors redacted like target()'s. The folder is made first (its leading
+    // ones too, kept: another call may share them), so a failed clone removes only that folder.
     async projectClone(p: Params<'project.clone'>) {
       if (!p.path) throw new Error('path is required')
       const abs = absPath(p.path)
-      const made = existsSync(abs) ? undefined : mkdirSync(abs, { recursive: true })
-      if (!made) throw new Error(`${p.path} exists already`)
+      if (existsSync(abs)) throw new Error(`${p.path} exists already`)
       const h = settings.hostEnv()
+      mkdirSync(dirname(abs), { recursive: true })
+      mkdirOne(abs, p.path)
       try {
         if (ghShorthand(p.url)) await repoClone(h.env, p.url, abs)
         else {
@@ -911,7 +912,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
             )
         }
       } catch (e) {
-        rmSync(made, { recursive: true, force: true })
+        rmSync(abs, { recursive: true, force: true })
         throw hidden(h.secrets, e)
       }
       return addProject(abs)
@@ -934,18 +935,14 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           throw hidden(h.secrets, e)
         })
     },
-    // In order: nothing is written till the name, the git identity and GitHub's name are checked; a failed git step
+    // In order: nothing is written till the name and GitHub's name are checked; the git identity is read in the new
+    // repo (global, system and includeIf config, never a parent repo's) and its lack is a failed git step, which
     // removes the folder; a failed GitHub step keeps the project.
     async projectCreate(p: Params<'project.create'>): Promise<Result<'project.create'>> {
       const parent = realPath(p.parent)
       const dir = join(parent, p.name)
       if (existsSync(dir)) throw new Error(`${join(p.parent, p.name)} exists already`)
       const h = settings.hostEnv()
-      const who = await Promise.all(
-        ['user.name', 'user.email'].map((k) => tryGit(parent, ['config', '--get', k], h.env)),
-      )
-      if (!who.every(Boolean))
-        throw new Error('git user.name and user.email are not set on this host; set them with `git config --global`')
       const repo = p.github && `${p.github.owner}/${p.name}`
       if (repo) {
         const missing = await repoMissing(h.env, repo).catch((e: unknown) => {
@@ -956,6 +953,11 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       mkdirOne(dir, join(p.parent, p.name))
       try {
         await git(dir, ['init', '-q', '-b', 'main'], h.env, 60_000)
+        const who = await Promise.all(
+          ['user.name', 'user.email'].map((k) => tryGit(dir, ['config', '--get', k], h.env)),
+        )
+        if (!who.every(Boolean))
+          throw new Error('git user.name and user.email are not set on this host; set them with `git config --global`')
         await git(
           dir,
           ['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'chore: init'],

@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
-import { existsSync, realpathSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { isKind, type Project, type Result } from '../protocol.ts'
@@ -41,7 +41,7 @@ test('fs.mkdir: makes one folder in an existing one, refuses one there, a missin
   c.close()
 })
 
-test('project.clone: owner/repo by gh, a URL by git; a failed one leaves no folder it made', async () => {
+test('project.clone: owner/repo by gh, a URL by git; a failed one removes its folder alone', async () => {
   const { c, dir } = await rig()
   const p = await c.call<Project>('project.clone', { url: 'me/app', path: join(dir, 'app') })
   expect(p).toMatchObject({ path: realpathSync(join(dir, 'app')), git: true })
@@ -53,7 +53,10 @@ test('project.clone: owner/repo by gh, a URL by git; a failed one leaves no fold
   const e = await fails(c.call('project.clone', { url: 'me/gone', path: join(dir, 'new', 'deep', 'gone') }))
   expect(e.message).toMatch(/auth/)
   expect(e.message).not.toContain(SECRET)
-  expect(existsSync(join(dir, 'new'))).toBe(false)
+  expect(existsSync(join(dir, 'new', 'deep', 'gone'))).toBe(false)
+  mkdirSync(join(dir, 'new', 'deep', 'sibling')) // another clone's, landed in the same parent meanwhile
+  await expect(c.call('project.clone', { url: 'me/gone', path: join(dir, 'new', 'deep', 'gone') })).rejects.toThrow()
+  expect(existsSync(join(dir, 'new', 'deep', 'sibling'))).toBe(true)
   await expect(c.call('project.clone', { url: join(src, 'nope'), path: join(dir, 'c') })).rejects.toThrow()
   expect(existsSync(join(dir, 'c'))).toBe(false)
   c.close()
