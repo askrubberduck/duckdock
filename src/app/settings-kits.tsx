@@ -5,7 +5,7 @@
 // library on no host; serve's kit-sync places what the library assigns.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
-import { kitSource, kitHostLook, type KitHostLook, kitWord } from '../client/kit-look.ts'
+import { kitHostLook, kitRole, kitRow, kitSource, kitWord } from '../client/kit-look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type HostKit, type KitConflict, kitOn, type LibraryKit, type Result } from '../protocol.ts'
@@ -13,19 +13,11 @@ import { KitApprove, KitLog } from './kit-approve.tsx'
 import { KitEdit } from './kit-edit.tsx'
 import { exportKit, KitImport, KitNew } from './kit-new.tsx'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
+import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
-import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
+import { ConfirmDialog, Empty } from './ui/ui.tsx'
 
 const short = (v: string) => v.slice(0, 4)
-
-const lookClass = (l: KitHostLook) =>
-  l.k === 'ok'
-    ? 'ok'
-    : ['conflicts', 'approve', 'password', 'unknown'].includes(l.k)
-      ? 'warn'
-      : l.k === 'secrets' || l.k === 'failed'
-        ? 'err'
-        : ''
 
 // term: a kit tool's install in a terminal there (none on a phone: it neither approves nor installs).
 export function KitsPage({
@@ -47,6 +39,7 @@ export function KitsPage({
   const [have, setHave] = useState<Record<string, HostKit[]>>({})
   const [open, setOpen] = useState<string | null>(null)
   const [drop, setDrop] = useState<string | null>(null)
+  const [unplace, setUnplace] = useState<{ kit: string; host: string } | null>(null)
   const s = useSave()
   const file = useRef<HTMLInputElement>(null)
   const src = kitSource() ?? '' // '': not known yet (a hub out of view)
@@ -168,307 +161,258 @@ export function KitsPage({
             </span>
           </div>
         )}
-        {lib?.kits
-          .filter((k) => k.approve)
-          .map((k) => (
-            <div
-              key={k.name}
-              className="banner warn"
-              role="status"
-            >
-              <span className="grow">{t('kits.waits', { name: k.name, v: short(k.version) })}</span>
-              {!ro ? (
-                <button onClick={() => setAsk(k.name)}>{t('kits.look')}</button>
-              ) : (
-                <span className="dim small">{t('kits.approveElsewhere')}</span>
-              )}
-            </div>
-          ))}
         {lib && !lib.kits.length && <Empty>{t('kits.none')}</Empty>}
         {!!lib?.kits.length && (
-          <table className="table kit-hosts">
-            <thead>
-              <tr>
-                <th>{t('kits.col.kit')}</th>
-                <th>{t('kits.col.version')}</th>
-                <th>{t('kits.col.hosts')}</th>
-                <th>{t('kits.col.state')}</th>
-                <th>
-                  <span className="sr-only">{t('kits.col.actions')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {lib.kits.map((k) => {
-                const looks = state.hosts.map((h) => ({ h, l: kitHostLook(k, h, kitOf(h.name, k.name)) }))
-                const on = looks.filter((x) => x.l.k !== 'none')
-                const ok = on.filter((x) => x.l.k === 'ok').length
-                const isOpen = open === k.name
-                return (
-                  <Fragment key={k.name}>
-                    <tr
-                      className={isOpen ? 'open' : k.hosts === null ? 'disabled' : ''}
-                      data-kit={k.name}
+          <List
+            label={t('kits.title')}
+            className="kit-hosts"
+            cols="minmax(160px, 1.4fr) minmax(150px, 1.2fr) 60px minmax(90px, 1fr)"
+            act="110px"
+            head={[t('kits.col.kit'), t('kits.col.state'), t('kits.col.version'), t('kits.col.hosts')]}
+            open={open ?? undefined}
+            setOpen={(x) => setOpen(x ?? null)}
+          >
+            {lib.kits.map((k) => {
+              const looks = state.hosts.map((h) => ({ h, host: h.name, l: kitHostLook(k, h, kitOf(h.name, k.name)) }))
+              const row = kitRow(k, looks)
+              const list = Array.isArray(k.hosts) ? k.hosts : []
+              return (
+                <ListRow
+                  key={k.name}
+                  id={k.name}
+                  name={k.title ?? k.name}
+                  off={k.hosts === null}
+                  cells={[
+                    <span
+                      key="name"
+                      title={k.description}
                     >
-                      <td>
-                        <button
-                          className="ghost"
-                          aria-expanded={isOpen}
-                          onClick={() => setOpen(isOpen ? null : k.name)}
-                        >
-                          <span
-                            className="row-chev"
-                            aria-hidden="true"
-                          >
-                            {isOpen ? '⌄' : '›'}
-                          </span>
-                          {k.title ? <b>{k.title}</b> : <b className="mono">{k.name}</b>}
-                        </button>
-                        {k.title && <div className="dim small mono">{`${k.name}.ddkit`}</div>}
-                        {k.description && <div className="dim small">{k.description}</div>}
-                      </td>
-                      <td className="mono">
-                        {k.missing ? <span className="badge err">{t('kits.fileGone')}</span> : short(k.version)}
-                      </td>
-                      <td>
-                        {k.hosts === null
-                          ? t('kits.hostsNone')
-                          : k.hosts === 'all'
-                            ? t('kits.hostsAll', { n: ok, of: on.length })
-                            : k.hosts.join(', ')}
-                      </td>
-                      <td>
-                        {!!ok && <span className="badge ok">{`${ok} ✓`}</span>}
-                        {on
-                          .filter((x) => x.l.k !== 'ok')
-                          .map((x) => (
-                            <span
-                              key={x.h.name}
-                              className={`badge ${lookClass(x.l)}`}
-                            >
-                              {`${x.h.name}: ${kitWord(x.l)}`}
-                            </span>
-                          ))}
-                      </td>
-                      <td>
-                        <div
-                          className="row-actions"
-                          hidden={ro}
-                        >
+                      {k.title ?? k.name}
+                      {k.title && <small className="dim mono">{` ${k.name}.ddkit`}</small>}
+                    </span>,
+                    <ListStatus
+                      key="st"
+                      role={row.role}
+                      word={row.word}
+                      hollow={row.state === 'nowhere'}
+                    />,
+                    <span
+                      key="v"
+                      className="mono"
+                    >
+                      {k.missing ? '—' : short(k.version)}
+                    </span>,
+                    <span key="hosts">
+                      {k.hosts === null ? '—' : k.hosts === 'all' ? t('kits.all') : k.hosts.join(', ')}
+                    </span>,
+                  ]}
+                  action={
+                    ro ? undefined : row.state === 'approve' ? (
+                      <button
+                        className="sm"
+                        onClick={() => setAsk(k.name)}
+                      >
+                        {t('kits.approveRow')}
+                      </button>
+                    ) : row.state === 'conflict' ? (
+                      <button
+                        className="sm"
+                        onClick={() => setOpen(k.name)}
+                      >
+                        {t('kits.resolveRow')}
+                      </button>
+                    ) : undefined
+                  }
+                  body={
+                    <>
+                      {row.state === 'approve' && (
+                        <div className="banner warn">
+                          {t('kits.waits', { name: k.name, v: short(k.version) })}
+                          {ro && ` ${t('kits.approveElsewhere')}`}
+                        </div>
+                      )}
+                      {k.description && <p className="dim small">{k.description}</p>}
+                      <div className="kit-parts">
+                        {!!k.parts.skills && <span className="badge">{t('kits.skills', { n: k.parts.skills })}</span>}
+                        {!!k.parts.agents && <span className="badge">{t('kits.agents', { n: k.parts.agents })}</span>}
+                        {!!k.parts.commands && (
+                          <span className="badge">{t('kits.commands', { n: k.parts.commands })}</span>
+                        )}
+                        {!!k.parts.instructions && (
+                          <span className="badge">{t('kits.instructions', { n: k.parts.instructions })}</span>
+                        )}
+                        {!!k.secrets.length && (
+                          <span className="badge">{t('kits.secrets', { names: k.secrets.join(', ') })}</span>
+                        )}
+                        <span className="dim small">{k.agents.join(', ')}</span>
+                      </div>
+                      {!!k.parts.instructions && <p className="dim small">{t('kits.instructionsHint')}</p>}
+                      {!!k.exec && <p className="dim small">{t('kits.execHint')}</p>}
+                      <div className="ls-acts">
+                        <b>{t('kits.col.hosts')}</b>
+                        {!ro && (
+                          <Seg
+                            name={`kit-hosts-${k.name}`}
+                            value={k.hosts === null ? 'none' : k.hosts === 'all' ? 'all' : 'some'}
+                            onChange={(v) =>
+                              void assign(
+                                k.name,
+                                v === 'all'
+                                  ? 'all'
+                                  : v === 'none'
+                                    ? null
+                                    : state.hosts.filter((h) => kitOn(k.hosts, h.name)).map((h) => h.name),
+                              )
+                            }
+                            options={[
+                              { value: 'all', label: t('kits.all') },
+                              { value: 'some', label: t('kits.some') },
+                              { value: 'none', label: t('kits.nowhere') },
+                            ]}
+                          />
+                        )}
+                      </div>
+                      <table className="table kit-host-grid">
+                        <tbody>
+                          {looks.map(({ h, l }) => {
+                            const mine = kitOf(h.name, k.name)
+                            const on = kitOn(k.hosts, h.name)
+                            return (
+                              <Fragment key={h.name}>
+                                <tr
+                                  className={h.connected ? '' : 'off'}
+                                  data-host={h.name}
+                                >
+                                  <td>
+                                    <span className={`dot ${h.connected ? 'ok' : 'hollow'}`} />{' '}
+                                    <span className="mono">{h.name}</span>
+                                  </td>
+                                  <td className="mono">{mine ? short(mine.version) : ''}</td>
+                                  <td>
+                                    {l.k !== 'none' && <span className={`badge ${kitRole(l)}`}>{kitWord(l)}</span>}
+                                    {l.k === 'password' && term && mine && (
+                                      <button
+                                        className="sm"
+                                        onClick={() => {
+                                          const x = mine.tools.find((y) => y.state === 'password')!
+                                          term(h.name, k.name, x.name, x.argv!)
+                                        }}
+                                      >
+                                        {t('install.openTerm')}
+                                      </button>
+                                    )}
+                                    {!ro && (l.k === 'failed' || l.k === 'unknown') && (
+                                      <button
+                                        className="sm"
+                                        onClick={() =>
+                                          void rerun(
+                                            h.name,
+                                            k.name,
+                                            mine?.script?.state === 'failed' || mine?.script?.state === 'unknown',
+                                          )
+                                        }
+                                      >
+                                        {t('kits.rerun')}
+                                      </button>
+                                    )}
+                                    {!ro && !!mine && (!!mine.tools.length || !!mine.script) && (
+                                      <button
+                                        className="sm ghost"
+                                        onClick={() => setLog({ host: h.name, name: k.name })}
+                                      >
+                                        {t('kits.log')}
+                                      </button>
+                                    )}
+                                    {!!mine?.skipped.length && (
+                                      <span className="dim small">{` ${t('kits.skipped', { agents: mine.skipped.join(', ') })}`}</span>
+                                    )}
+                                  </td>
+                                  <td className="end">
+                                    {!ro
+                                      && Array.isArray(k.hosts)
+                                      && (on ? (
+                                        <button
+                                          className="sm"
+                                          onClick={() => setUnplace({ kit: k.name, host: h.name })}
+                                        >
+                                          {t('kits.unplace', { host: h.name })}
+                                        </button>
+                                      ) : (
+                                        <button
+                                          className="sm"
+                                          onClick={() => void assign(k.name, [...list, h.name])}
+                                        >
+                                          {t('kits.place', { host: h.name })}
+                                        </button>
+                                      ))}
+                                  </td>
+                                </tr>
+                                {!ro
+                                  && mine?.conflicts.map((c) => (
+                                    <tr
+                                      key={c.path}
+                                      data-conflict={c.path}
+                                    >
+                                      <td
+                                        colSpan={2}
+                                        className="mono small"
+                                      >
+                                        {c.path}
+                                      </td>
+                                      <td colSpan={2}>
+                                        <span className="dim small">
+                                          {t(`kits.why.${c.reason}`, { kit: c.other ?? '' })}
+                                        </span>{' '}
+                                        <div className="row-actions">
+                                          <button
+                                            className="sm"
+                                            disabled={c.reason === 'link'}
+                                            onClick={() => void resolve(h.name, k.name, c, 'keep')}
+                                          >
+                                            {c.reason === 'kit'
+                                              ? t('kits.keepOther', { kit: c.other ?? '' })
+                                              : t('kits.keep')}
+                                          </button>
+                                          <button
+                                            className="sm primary"
+                                            disabled={c.reason === 'link'}
+                                            onClick={() => void resolve(h.name, k.name, c, 'take')}
+                                          >
+                                            {c.kit ? t('kits.take', { kit: k.name }) : t('kits.takeGone')}
+                                          </button>
+                                        </div>
+                                      </td>
+                                    </tr>
+                                  ))}
+                              </Fragment>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                      <p className="dim small">{t('kits.hostsHint')}</p>
+                      {!ro && (
+                        <div className="ls-acts">
+                          {!k.missing && <button onClick={() => setEditing(k)}>{t('kits.edit')}</button>}
                           {!k.missing && (
-                            <button
-                              className="ghost sm"
-                              onClick={() => setEditing(k)}
-                            >
-                              {t('kits.edit')}
-                            </button>
-                          )}
-                          {!k.missing && (
-                            <button
-                              className="ghost sm"
-                              onClick={() => void s.go(() => exportKit(client, src, k))}
-                            >
+                            <button onClick={() => void s.go(() => exportKit(client, src, k))}>
                               {t('kits.export')}
                             </button>
                           )}
+                          <span className="grow" />
                           <button
-                            type="button"
-                            className="x"
-                            title={t('kits.remove')}
-                            aria-label={`${t('kits.remove')} ${k.name}`}
+                            className="danger"
                             onClick={() => setDrop(k.name)}
                           >
-                            ✕
+                            {t('kits.removeGo')}
                           </button>
                         </div>
-                      </td>
-                    </tr>
-                    {isOpen && (
-                      <tr className="detail">
-                        <td colSpan={5}>
-                          <section className="card">
-                            <header>
-                              <b>{t('kits.parts')}</b>
-                              <span className="dim small">{k.agents.join(', ')}</span>
-                            </header>
-                            <div className="kit-parts">
-                              {!!k.parts.skills && (
-                                <span className="badge">{t('kits.skills', { n: k.parts.skills })}</span>
-                              )}
-                              {!!k.parts.agents && (
-                                <span className="badge">{t('kits.agents', { n: k.parts.agents })}</span>
-                              )}
-                              {!!k.parts.commands && (
-                                <span className="badge">{t('kits.commands', { n: k.parts.commands })}</span>
-                              )}
-                              {!!k.parts.instructions && (
-                                <span className="badge">{t('kits.instructions', { n: k.parts.instructions })}</span>
-                              )}
-                              {!!k.secrets.length && (
-                                <span className="badge">{t('kits.secrets', { names: k.secrets.join(', ') })}</span>
-                              )}
-                            </div>
-                            {!!k.parts.instructions && <p className="dim small">{t('kits.instructionsHint')}</p>}
-                            {!!k.exec && <p className="dim small">{t('kits.execHint')}</p>}
-                          </section>
-                          <section className="card">
-                            <header>
-                              <b>{t('kits.col.hosts')}</b>
-                              <span className="grow" />
-                              {!ro && (
-                                <Seg
-                                  name={`kit-hosts-${k.name}`}
-                                  value={k.hosts === null ? 'none' : k.hosts === 'all' ? 'all' : 'some'}
-                                  onChange={(v) =>
-                                    void assign(
-                                      k.name,
-                                      v === 'all'
-                                        ? 'all'
-                                        : v === 'none'
-                                          ? null
-                                          : state.hosts.filter((h) => kitOn(k.hosts, h.name)).map((h) => h.name),
-                                    )
-                                  }
-                                  options={[
-                                    { value: 'all', label: t('kits.all') },
-                                    { value: 'some', label: t('kits.some') },
-                                    { value: 'none', label: t('kits.nowhere') },
-                                  ]}
-                                />
-                              )}
-                            </header>
-                            <table className="table kit-host-grid">
-                              <thead>
-                                <tr>
-                                  <th className="col-on">{t('kits.col.on')}</th>
-                                  <th>{t('kits.col.host')}</th>
-                                  <th>{t('kits.col.version')}</th>
-                                  <th>{t('kits.col.state')}</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {looks.map(({ h, l }) => {
-                                  const mine = kitOf(h.name, k.name)
-                                  const list = Array.isArray(k.hosts) ? k.hosts : []
-                                  return (
-                                    <Fragment key={h.name}>
-                                      <tr
-                                        className={h.connected ? '' : 'off'}
-                                        data-host={h.name}
-                                      >
-                                        <td>
-                                          <Switch
-                                            aria-label={t('kits.hostOn', { host: h.name })}
-                                            checked={kitOn(k.hosts, h.name)}
-                                            disabled={ro || k.hosts === 'all' || k.hosts === null}
-                                            onChange={(e) =>
-                                              void assign(
-                                                k.name,
-                                                e.target.checked ? [...list, h.name] : list.filter((x) => x !== h.name),
-                                              )
-                                            }
-                                          />
-                                        </td>
-                                        <td>
-                                          <span className={`dot ${h.connected ? 'ok' : 'hollow'}`} />{' '}
-                                          <span className="mono">{h.name}</span>
-                                        </td>
-                                        <td className="mono">{mine ? short(mine.version) : ''}</td>
-                                        <td>
-                                          {l.k !== 'none' && (
-                                            <span className={`badge ${lookClass(l)}`}>{kitWord(l)}</span>
-                                          )}
-                                          {l.k === 'password' && term && mine && (
-                                            <button
-                                              className="sm"
-                                              onClick={() => {
-                                                const x = mine.tools.find((y) => y.state === 'password')!
-                                                term(h.name, k.name, x.name, x.argv!)
-                                              }}
-                                            >
-                                              {t('install.openTerm')}
-                                            </button>
-                                          )}
-                                          {!ro && (l.k === 'failed' || l.k === 'unknown') && (
-                                            <button
-                                              className="sm"
-                                              onClick={() =>
-                                                void rerun(
-                                                  h.name,
-                                                  k.name,
-                                                  mine?.script?.state === 'failed' || mine?.script?.state === 'unknown',
-                                                )
-                                              }
-                                            >
-                                              {t('kits.rerun')}
-                                            </button>
-                                          )}
-                                          {!ro && !!mine && (!!mine.tools.length || !!mine.script) && (
-                                            <button
-                                              className="sm ghost"
-                                              onClick={() => setLog({ host: h.name, name: k.name })}
-                                            >
-                                              {t('kits.log')}
-                                            </button>
-                                          )}
-                                          {!!mine?.skipped.length && (
-                                            <span className="dim small">{` ${t('kits.skipped', { agents: mine.skipped.join(', ') })}`}</span>
-                                          )}
-                                        </td>
-                                      </tr>
-                                      {!ro
-                                        && mine?.conflicts.map((c) => (
-                                          <tr
-                                            key={c.path}
-                                            data-conflict={c.path}
-                                          >
-                                            <td />
-                                            <td
-                                              colSpan={2}
-                                              className="mono small"
-                                            >
-                                              {c.path}
-                                            </td>
-                                            <td>
-                                              <span className="dim small">
-                                                {t(`kits.why.${c.reason}`, { kit: c.other ?? '' })}
-                                              </span>{' '}
-                                              <div className="row-actions">
-                                                <button
-                                                  className="sm"
-                                                  disabled={c.reason === 'link'}
-                                                  onClick={() => void resolve(h.name, k.name, c, 'keep')}
-                                                >
-                                                  {c.reason === 'kit'
-                                                    ? t('kits.keepOther', { kit: c.other ?? '' })
-                                                    : t('kits.keep')}
-                                                </button>
-                                                <button
-                                                  className="sm primary"
-                                                  disabled={c.reason === 'link'}
-                                                  onClick={() => void resolve(h.name, k.name, c, 'take')}
-                                                >
-                                                  {c.kit ? t('kits.take', { kit: k.name }) : t('kits.takeGone')}
-                                                </button>
-                                              </div>
-                                            </td>
-                                          </tr>
-                                        ))}
-                                    </Fragment>
-                                  )
-                                })}
-                              </tbody>
-                            </table>
-                            <p className="dim small">{t('kits.hostsHint')}</p>
-                          </section>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                )
-              })}
-            </tbody>
-          </table>
+                      )}
+                    </>
+                  }
+                />
+              )
+            })}
+          </List>
         )}
       </Sec>
       {ask && lib?.kits.find((k) => k.name === ask) && (
@@ -526,6 +470,21 @@ export function KitsPage({
           label={t('kits.fresh', { host: src })}
           close={() => setFresh(false)}
           act={() => s.go(() => client.call(src, 'kit.pending', { from: null }).then(loadLib))}
+        />
+      )}
+      {unplace && (
+        <ConfirmDialog
+          text={t('kits.unplaceAsk', { name: unplace.kit, host: unplace.host })}
+          label={t('kits.unplaceGo')}
+          close={() => setUnplace(null)}
+          act={() => {
+            // The kit's hosts as they are now: a placement since the click stays.
+            const now = lib?.kits.find((k) => k.name === unplace.kit)?.hosts
+            return assign(
+              unplace.kit,
+              (Array.isArray(now) ? now : []).filter((x) => x !== unplace.host),
+            )
+          }}
         />
       )}
       {drop && (
