@@ -605,9 +605,80 @@ button.x.trust:hover:not(:disabled) {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .spin {
+  .spin,
+  .ver .arc {
     animation: pulse 1.2s ease-in-out infinite !important;
   }
+}
+
+/* Version (version.tsx): the number and its ring */
+.ver {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+}
+.ver .pending {
+  color: var(--ok);
+  font-style: italic;
+}
+.ver .ring {
+  all: unset;
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--r-full);
+  cursor: pointer;
+  color: var(--fg);
+}
+.ver .ring:hover {
+  background: var(--hover);
+}
+.ver .ring:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.ver svg {
+  display: block;
+}
+.ver svg .trk {
+  fill: none;
+  stroke: var(--border-strong);
+  stroke-width: 1.5;
+}
+.ver svg path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ver .arc {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2;
+  stroke-linecap: round;
+  transform-box: view-box;
+  transform-origin: 8px 8px;
+  animation: spin 0.9s linear infinite;
+}
+.ver.run .ring {
+  color: var(--fg-muted);
+}
+.ver.fail .ring {
+  color: var(--err);
+}
+.ver.fail svg .trk {
+  stroke: var(--err);
+  stroke-width: 1.8;
+}
+.ver .ok-ring {
+  display: inline-grid;
+  color: var(--ok);
+}
+.ver .ok-ring .trk {
+  stroke: var(--ok);
 }
 @keyframes pulse {
   50% {

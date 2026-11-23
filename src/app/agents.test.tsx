@@ -108,7 +108,7 @@ test('hosts table: a row per host; Install where missing, the error where failed
   const rows = [...out.matchAll(/<tr[^>]*data-host="([^"]+)"[^>]*>(.*?)<\/tr>/gs)].map((m) => [m[1], m[2]!])
   expect(rows.map(([n]) => n)).toEqual(['local', 'box1', 'box2', 'box3'])
   const [local, box1, box2, box3] = rows.map(([, r]) => r!)
-  expect(local).toContain(t('install.button'))
+  expect(local).toContain(t('install.tip', { tool: 'claude', host: 'local' }))
   expect(local).toContain(t('common.refresh'))
   expect(box3).toContain(`>a@b.c</td>`)
   expect(box3).toContain(`${t('agents.info.provider')}: firstParty`)

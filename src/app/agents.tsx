@@ -7,13 +7,12 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import type { Installable } from '../client/install.ts'
-import { installed, installing, installKey } from '../client/installs.ts'
+import { installed, toInstall } from '../client/installs.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
 import { loadUpdates, msg, notifyError, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
 import {
-  isV1,
   AGENTS,
   TYPESAFE_KEY,
   TYPESAFE_MODEL,
@@ -52,6 +51,7 @@ import {
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch, Tab, Tabs } from './ui/ui.tsx'
+import { Version } from './ui/version.tsx'
 import { Usage, useUsage, MiniUsage } from './usage.tsx'
 
 // An agent's sign-in (one table, no agent branch): two cards, its CLI login first, then an API key (the env the agent
@@ -165,90 +165,6 @@ function KeyField({
   )
 }
 
-// The pressed Install or Update while its hidden run goes (client/installs.ts): a disabled spinner.
-export const Installing = ({ up, className }: { up?: boolean; className?: string }) => (
-  <button
-    className={className}
-    disabled
-  >
-    <span
-      className="spin"
-      aria-hidden
-    />{' '}
-    {t(up ? 'install.updating' : 'install.installing')}
-  </button>
-)
-// A missing tool's Install (or an opencode v1's upgrade): its method run hidden on the host (client/install.ts).
-// upgrade: the tool is there but too old, so the button says so rather than "Install".
-export function InstallButton({
-  tool,
-  host,
-  install,
-  upgrade,
-}: {
-  tool: Installable
-  host: string
-  install: (t: Installable) => void
-  upgrade?: boolean
-}) {
-  useSlice(COLD)
-  if (installing(installKey(host, tool))) return <Installing className="ghost" />
-  return (
-    <button
-      className="ghost"
-      title={t(upgrade ? 'install.upgradeTip' : 'install.tip', { tool, host })}
-      onClick={() => install(tool)}
-    >
-      <Icon
-        name="arrowDown"
-        size={12}
-      />{' '}
-      {t(upgrade ? 'install.upgrade' : 'install.button')}
-    </button>
-  )
-}
-// A newer version of an installed tool (tool.updates, asked when the page opens): its update run hidden, the way the
-// tool was installed (client/install.ts updateCmd).
-export function UpdateButton({
-  tool,
-  host,
-  x,
-  install,
-  short,
-}: {
-  tool: Installable
-  host: string
-  x: ToolStatus | null | undefined
-  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
-  short?: boolean // the version alone after the arrow
-}) {
-  useSlice(COLD)
-  const version = state.updates.get(host)?.latest[tool]
-  if (version && x && installing(installKey(host, tool)))
-    return (
-      <Installing
-        up
-        className="ghost"
-      />
-    )
-  return version && x ? (
-    <button
-      className="ghost"
-      title={t('install.updateTip', { tool, host, version })}
-      onClick={() => install(tool, { via: x.via })}
-    >
-      <Icon
-        name="arrowUp"
-        size={12}
-      />{' '}
-      {short ? version : t('install.update', { version })}
-    </button>
-  ) : null
-}
-// A tool to (re)install: missing, or still on a v1 where only v2 works (opencode).
-export const toInstall = (tool: string, x: { version?: string | null } | null | undefined) =>
-  !x || (isAgent(tool) && AGENT_TRAITS[tool].needsV2 && isV1(x.version))
-
 // Advanced: proxy & paths, typed fields over the agent's own env (the raw editor below lists them too): its home
 // dir, proxy base URL and write-only keys (a hostd secret <AGENT>_<VAR> behind a ${secret:…} reference). opencode
 // reads no single base URL; its provider keys are its sign-in.
@@ -263,7 +179,7 @@ type AgentTab = AgentKind | 'gh' | 'typesafe'
 const TABS: AgentTab[] = [...AGENTS, 'gh', 'typesafe']
 type Chip = 'unknown' | 'offline' | 'keySet' | 'noKey'
 const CHIP_CLASS: Record<Chip, string> = { unknown: '', offline: '', keySet: 'ok', noKey: 'warn' }
-const shortVersion = (v?: string | null) => v?.match(/\d+(\.\d+)+/)?.[0] ?? v ?? ''
+const shortVersion = (v: string) => v.match(/\d+(\.\d+)+/)?.[0] ?? v
 
 // One host's sections of an agent, under its open row: its sign-in choice, usage, defaults, paths and env. A fieldset
 // disables them while the host is offline.
@@ -695,46 +611,39 @@ function HostRow({ id, h, st, err, recheck, login, logout, install, setOn, open,
         className="mono"
         title={tool?.version ?? undefined}
       >
-        {shortVersion(tool?.version)}
+        {st && h.connected ? (
+          <Version
+            host={h.name}
+            tool={id}
+            x={tool}
+            install={install}
+            short={shortVersion}
+          />
+        ) : (
+          tool?.version && shortVersion(tool.version)
+        )}
       </td>
       <td title={tip || undefined}>{account}</td>
       <td>
         {h.connected && (
           <div className="row-actions">
             {st
-              && (toInstall(id, tool) ? (
-                <InstallButton
-                  tool={id}
-                  host={h.name}
-                  install={install}
-                  upgrade={!!tool}
-                />
+              && !toInstall(id, tool)
+              && (more.length ? (
+                <span className="split">
+                  {run}
+                  <MenuButton
+                    label={t('agents.loginMenu')}
+                    items={() => more}
+                  >
+                    <Icon
+                      name="chevronDown"
+                      size={12}
+                    />
+                  </MenuButton>
+                </span>
               ) : (
-                <>
-                  {more.length ? (
-                    <span className="split">
-                      {run}
-                      <MenuButton
-                        label={t('agents.loginMenu')}
-                        items={() => more}
-                      >
-                        <Icon
-                          name="chevronDown"
-                          size={12}
-                        />
-                      </MenuButton>
-                    </span>
-                  ) : (
-                    run
-                  )}
-                  <UpdateButton
-                    tool={id}
-                    host={h.name}
-                    x={tool}
-                    install={install}
-                    short
-                  />
-                </>
+                run
               ))}
             <IconButton
               icon="refresh"

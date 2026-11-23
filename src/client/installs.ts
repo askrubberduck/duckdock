@@ -2,10 +2,11 @@
 // frontends render from here: a running one's row spins, a failed one keeps its log for the log view. It runs through
 // Client.hidden: the app's a PTY through serve that no tab shows, the TUI's a spawn without a terminal. What follows
 // the exit (installDone, the toasts) is decided here once.
+import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { t } from '../i18n/index.ts'
-import type { ToolStatus } from '../protocol.ts'
+import { isV1, type ToolStatus } from '../protocol.ts'
 import { installArgv, installDone, SUDO_EXIT, upgradeCmd, type Installable } from './install.ts'
-import { ANSI, changed, loadUpdates, msg, notify, notifyAct } from './store.ts'
+import { ANSI, changed, loadUpdates, msg, notify, notifyAct, state } from './store.ts'
 import type { Client } from './types.ts'
 
 // The frontend's steps: done after a success (a retry's too), a failed run's log shown (by its key), or the old way,
@@ -21,6 +22,7 @@ export type Install = {
   log: string
   code?: number
   sudo?: boolean
+  error?: string // a failed run's message, its toast's text
   retry: () => Promise<boolean>
   term: () => void
   show: () => void // its log view
@@ -28,8 +30,10 @@ export type Install = {
 
 export const SELF = 'self'
 const LOG_MAX = 256 * 1024 // the log's tail kept
+const DONE_MS = 5000 // how long a run's success shows
 const runs = new Map<string, Install>(),
-  done = new Map<string, number>()
+  done = new Map<string, number>(),
+  doneAt = new Map<string, number>()
 export const installKey = (host: string, tool: Installable) => `${host}/${tool}`
 export const installOf = (key: string) => runs.get(key)
 export const installing = (key: string) => runs.has(key) && runs.get(key)!.code === undefined
@@ -60,7 +64,10 @@ async function go(
     .catch((e) => ((r.log += `\n${msg(e)}`), -1))
   return { r, code }
 }
-const failed = (r: Install, code: number, sudo = false) => (Object.assign(r, { code, sudo }), changed())
+const failed = (r: Install, code: number, error?: string, sudo = false) => (
+  Object.assign(r, { code, error, sudo }),
+  changed()
+)
 
 // A missing tool installed, or one updated (up: the way it was installed), hidden. Then hostd re-reads its login
 // PATH and says whether the tool is there (installDone); after an update, hostd checks for updates again. Failed: an
@@ -81,17 +88,20 @@ export async function install(
   const show = () => acts.log(key)
   const { r, code } = await go(key, { host, tool, up: !!up, retry, show }, argv, client, acts)
   if (code === SUDO_EXIT) {
-    failed(r, code, true)
-    notifyAct(t('install.sudo', { tool, host }), 'error', t('install.openTerm'), r.term)
+    const e = t('install.sudo', { tool, host })
+    failed(r, code, e, true)
+    notifyAct(e, 'error', t('install.openTerm'), r.term)
     return false
   }
   const res = await installDone(client, host, tool, code, !!up)
   if (res !== 'ok') {
-    failed(r, code)
-    notifyAct(t(`${k}.${res}`, { tool, host, code }), 'error', t('install.showLog'), show)
+    const e = t(`${k}.${res}`, { tool, host, code })
+    failed(r, code, e)
+    notifyAct(e, 'error', t('install.showLog'), show)
     return false
   }
   runs.delete(key)
+  doneAt.set(key, Date.now())
   done.set(host, installed(host) + 1)
   notify(t(`${k}.ok`, { tool, host }), 'ok')
   if (up) await loadUpdates(client, host, true)
@@ -123,3 +133,42 @@ export async function selfUpgrade(
 }
 // The failed run dropped (its toast or log closed for good, or its terminal run taken).
 export const dropInstall = (key: string) => void (runs.delete(key) && changed())
+
+// A tool to (re)install: missing, or still on a v1 where only v2 works (opencode).
+export const toInstall = (tool: string, x: { version?: string | null } | null | undefined) =>
+  !x || (isAgent(tool) && AGENT_TRAITS[tool].needsV2 && isV1(x.version))
+
+// A tool's version on a host as both frontends show it: up to date (none), a newer one there (avail, tool.updates),
+// its hidden run going (run) or failed (fail, its error), just done (DONE_MS), missing, or on a v1 where only v2 works.
+// next: the version a run goes to; run: the hidden run, for its log.
+export type VersionState = 'none' | 'avail' | 'run' | 'done' | 'fail' | 'missing' | 'v2'
+export function versionLook(
+  host: string,
+  tool: Installable,
+  x: { version?: string | null } | null | undefined,
+  now = Date.now(),
+) {
+  const key = installKey(host, tool)
+  const run = runs.get(key)
+  const s: VersionState = run
+    ? run.code === undefined
+      ? 'run'
+      : 'fail'
+    : now - (doneAt.get(key) ?? -Infinity) < DONE_MS
+      ? 'done'
+      : !x
+        ? 'missing'
+        : toInstall(tool, x)
+          ? 'v2'
+          : state.updates.get(host)?.latest[tool]
+            ? 'avail'
+            : 'none'
+  return {
+    state: s,
+    current: x?.version ?? undefined,
+    next: state.updates.get(host)?.latest[tool],
+    error: run?.code === undefined ? undefined : (run.error ?? t('install.exit', { code: run.code })),
+    run,
+    left: s === 'done' ? DONE_MS - (now - doneAt.get(key)!) : undefined, // till done ends
+  }
+}

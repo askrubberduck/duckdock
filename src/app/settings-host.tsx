@@ -9,7 +9,6 @@ import { systemRows } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import { RETENTION_DAYS, STYLES, type DockSettings, type HostSystem, type ToolStatus } from '../protocol.ts'
-import { InstallButton, toInstall, UpdateButton } from './agents.tsx'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { chip } from './settings-host-factory.tsx'
@@ -37,6 +36,7 @@ import {
 import { Icon } from './ui/icons.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch } from './ui/ui.tsx'
+import { Version } from './ui/version.tsx'
 
 function Secrets({ client, host }: { client: Client; host: string }) {
   const [list, err, reload] = useLoad(() => remember(`${host}/secrets`, client.call(host, 'secret.list', {})), [host])
@@ -562,27 +562,15 @@ export function AdvancedPage({
               {Object.entries(st.tools).map(([tool, x]) => (
                 <tr key={tool}>
                   <td>{tool}</td>
-                  <td className="mono">
-                    {x ? (x.version ?? '?') : <span className="err">{t('settings.hosts.missing')}</span>}
+                  <td>
+                    <Version
+                      host={h.name}
+                      tool={tool as Installable}
+                      x={x}
+                      install={install}
+                    />
                   </td>
-                  <td className="mono dim">
-                    {x?.path}{' '}
-                    {toInstall(tool, x) ? (
-                      <InstallButton
-                        tool={tool as Installable}
-                        host={h.name}
-                        install={install}
-                        upgrade={!!x}
-                      />
-                    ) : (
-                      <UpdateButton
-                        tool={tool as Installable}
-                        host={h.name}
-                        x={x}
-                        install={install}
-                      />
-                    )}
-                  </td>
+                  <td className="mono dim">{x?.path}</td>
                 </tr>
               ))}
             </tbody>
