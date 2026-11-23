@@ -5,15 +5,19 @@ import { pathParts, parentDir } from '../keys.ts'
 import { C } from '../views.tsx'
 import { type Pop, type SetPop, type Item } from './pop.ts'
 
-// Add project's rows: the typed path's directory as a file manager.
+// Add project's folder tab: the typed path's directory as a file manager, a new folder made in it.
 export function dirItems(
   { m, dirs }: { m: Extract<Pop, { k: 'menu' }>; dirs: AddProject['dirs'] },
-  { setPop, addProject }: { setPop: SetPop; addProject: AddProject['addProject'] },
+  {
+    setPop,
+    addProject,
+    newFolder,
+  }: { setPop: SetPop; addProject: AddProject['addProject']; newFolder: AddProject['newFolder'] },
 ): Item[] {
   const { dir, tail } = pathParts(m.q)
   const d = dirs?.for === `${m.host}\0${dir}` ? dirs : null
   if (d?.err) return [{ left: d.err, right: '', fg: C.err }]
-  // A file manager: enter opens a folder, tab adds it; the first rows add this folder and go up.
+  // A file manager: enter opens a folder, tab adds it; the first rows add this folder, make one in it and go up.
   const go = (q: string) => setPop({ ...m, q, idx: 0, sel: undefined })
   const r = d?.r,
     up = r && parentDir(r.path, r.home)
@@ -26,6 +30,7 @@ export function dirItems(
             run: () => addProject({ ...m, q: dir }),
             add: () => addProject({ ...m, q: dir }),
           },
+          { left: t('tui.add.newFolderRow'), right: '', run: () => newFolder(m) },
           ...(up ? [{ left: '../', right: '', run: () => go(up), keep: true }] : []),
         ]
       : []
