@@ -1,0 +1,119 @@
+/** @jsxImportSource react */
+// A tool's version on a host (client/installs.ts versionLook): the number and a ring that acts. The ring's arrow
+// updates (or, down, installs), a running arc opens the log, red with "!" retries (stopped at sudo: opens a
+// terminal); the target and the error are in its tip. While an update goes, its target shows at once, green italic;
+// a success shows a check for a while.
+import { useEffect, useState } from 'react'
+
+import type { Installable } from '../../client/install.ts'
+import { versionLook } from '../../client/installs.ts'
+import { t } from '../../i18n/index.ts'
+import type { ToolStatus } from '../../protocol.ts'
+import { COLD, useSlice } from '../hooks/use-slice.ts'
+
+const GLYPH = {
+  up: 'M8 10.8V5.4M5.7 7.6 8 5.3l2.3 2.3',
+  down: 'M8 5.2v5.4M5.7 8.4 8 10.7l2.3-2.3',
+  bang: 'M8 4.9v3.7M8 10.9v.2',
+  check: 'M4.6 8.3l2.2 2.2 4.6-4.8',
+}
+const Ring = ({ glyph, spin }: { glyph: keyof typeof GLYPH; spin?: boolean }) => (
+  <svg
+    viewBox="0 0 16 16"
+    width="18"
+    height="18"
+    aria-hidden
+  >
+    <circle
+      cx="8"
+      cy="8"
+      r="6.6"
+      className="trk"
+    />
+    {spin && (
+      <circle
+        cx="8"
+        cy="8"
+        r="6.6"
+        className="arc"
+        pathLength="100"
+        strokeDasharray="26 100"
+      />
+    )}
+    <path d={GLYPH[glyph]} />
+  </svg>
+)
+
+export function Version({
+  host,
+  tool,
+  x,
+  install,
+  short = (v) => v,
+}: {
+  host: string
+  tool: Installable
+  x: ToolStatus | null | undefined
+  install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
+  short?: (v: string) => string // the number as the list shows it; the tip keeps it whole
+}) {
+  useSlice(COLD)
+  const v = versionLook(host, tool, x)
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (v.left === undefined) return
+    const id = setTimeout(() => tick((n) => n + 1), v.left)
+    return () => clearTimeout(id)
+  }, [v.left !== undefined])
+  const num = (s: string | undefined, cls = '') => (
+    <span
+      className={`num ${cls}`}
+      title={s}
+    >
+      {s ? short(s) : '—'}
+    </span>
+  )
+  const ring = (tip: string, glyph: keyof typeof GLYPH, run: () => void, busy?: boolean) => (
+    <button
+      type="button"
+      className="ring"
+      title={tip}
+      aria-label={tip}
+      aria-busy={busy || undefined}
+      onClick={run}
+    >
+      <Ring
+        glyph={glyph}
+        spin={busy}
+      />
+    </button>
+  )
+  const w = { tool, host, version: v.next ?? '' }
+  return (
+    <span className={`ver ${v.state}`}>
+      {v.state === 'run' && v.run!.up ? num(v.next, 'pending') : num(v.current)}
+      {v.state === 'avail' && ring(t('install.updateTip', w), 'up', () => install(tool, { via: x!.via }))}
+      {v.state === 'v2' && ring(t('install.upgradeTip', w), 'up', () => install(tool))}
+      {v.state === 'missing' && ring(t('install.tip', w), 'down', () => install(tool))}
+      {v.state === 'run'
+        && ring(
+          v.run!.up ? t('install.runTip', { ...w, from: v.current ?? '' }) : t('install.runInstallTip', w),
+          v.run!.up ? 'up' : 'down',
+          v.run!.show,
+          true,
+        )}
+      {v.state === 'fail'
+        && (v.run!.sudo // a retry stops at the password again: the terminal can ask for it
+          ? ring(v.error!, 'bang', v.run!.term)
+          : ring(t('install.failTip', { error: v.error! }), 'bang', () => void v.run!.retry()))}
+      {v.state === 'done' && (
+        <span
+          className="ok-ring"
+          title={t('install.done')}
+        >
+          <Ring glyph="check" />
+        </span>
+      )}
+    </span>
+  )
+}

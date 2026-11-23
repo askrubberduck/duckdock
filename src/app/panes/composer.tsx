@@ -11,7 +11,6 @@ import { t } from '../../i18n/index.ts'
 import { type AgentKind, type PermissionMode, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
-import { Installing } from '../agents.tsx'
 import type { useAttachments } from '../attach.tsx'
 import type { Ev } from '../chat-turns.ts'
 import { Composer } from '../composer.tsx'
@@ -95,7 +94,13 @@ export const agentMissing = (
       {installable(sendAgent)
         && !isRemote
         && (installing(installKey(wsRow.host.name, sendAgent)) ? (
-          <Installing />
+          <button disabled>
+            <span
+              className="spin"
+              aria-hidden
+            />{' '}
+            {t('install.installing')}
+          </button>
         ) : (
           <button onClick={() => install(wsRow.host.name, sendAgent)}>{t('install.button')}</button>
         ))}

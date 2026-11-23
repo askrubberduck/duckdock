@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 
-import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { installed } from '../../client/installs.ts'
+import { installed, toInstall } from '../../client/installs.ts'
 import { type ProcView } from '../../client/procs.ts'
 import { hubOf, msg, loadUpdates, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
@@ -14,7 +13,6 @@ import {
   type HostSystem,
   type Result,
   type Style,
-  isV1,
 } from '../../protocol.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -111,11 +109,7 @@ export function useHostInfo(m: HostInfoModel) {
         && setMissing({
           host: sysHost,
           st,
-          tools: Object.keys(st.tools).filter(
-            (x) =>
-              !st.tools[x as keyof typeof st.tools]
-              || (isAgent(x) && AGENT_TRAITS[x].needsV2 && isV1(st.tools[x]?.version)),
-          ),
+          tools: Object.keys(st.tools).filter((x) => toInstall(x, st.tools[x as keyof typeof st.tools])),
         }),
       () => {},
     )
