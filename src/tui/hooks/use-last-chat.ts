@@ -11,5 +11,8 @@ export function useLastChat(m: LastChatModel) {
   // Tabs but none open (its chat was removed, here or elsewhere): open one, as on coming back. Only on a connected host:
   // while a connect's lists land one by one (conn.ts), a render sees sessions before the rest and the store's first
   // selection, and the row picked then (the first project's) would stay picked.
-  useEffect(() => void (!cur && wsCur && chats.length && connected && pickWs(wsCur)), [cur?.key, wsCur, chats.join()])
+  useEffect(
+    () => void (!cur && wsCur && chats.length && connected && pickWs(wsCur)),
+    [cur?.key, wsCur, chats.join(), connected],
+  )
 }
