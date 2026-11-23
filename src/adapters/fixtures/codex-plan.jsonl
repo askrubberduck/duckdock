@@ -1,0 +1,4 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","status":"inProgress"}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"id":"plan-1","type":"plan","text":"1. Check the result."}}}
+{"method":"item/completed","params":{"threadId":"child","turnId":"child-turn","item":{"id":"child-plan","type":"plan","text":"Child plan."}}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","status":"completed"}}}

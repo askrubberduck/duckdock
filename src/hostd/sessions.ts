@@ -70,7 +70,14 @@ export type Deps = {
 export type Relay = { id: string; sent: () => void }
 // planFrom: create's prompt, a plan handed off from that chat (the user event's planFrom). told: hostd's answer to dead
 // asks (an approved plan's implementPlan…): the agent gets it before text; the transcript does not, their cards show it.
-export type Via = { relay?: Relay; still?: () => boolean; origin?: UserOrigin; planFrom?: SessionId; told?: string }
+export type Via = {
+  relay?: Relay
+  still?: () => boolean
+  origin?: UserOrigin
+  planFrom?: SessionId
+  told?: string
+  exitPlan?: true
+}
 export type Ctx = Deps & {
   // The handlers one module calls of another's.
   api: {

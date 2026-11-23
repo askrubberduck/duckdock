@@ -1,12 +1,59 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import { fakeCalls } from '../adapters/fake.ts'
-import type { Project, Session, SessionEvent, Workspace } from '../protocol.ts'
-import { chat, cleanup, client, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { CODEX_PLAN, type Project, type Session, type SessionEvent, type Workspace } from '../protocol.ts'
+import { chat, cleanup, client, manual, start, temp, types, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(async () => {
   fakeCalls.length = 0
   await cleanup()
+})
+
+test('a completed Codex plan survives hostd restart and implements once in a new turn', async () => {
+  const home = await temp(),
+    m = manual(),
+    first = await start(home, m.factory),
+    c0 = await client(first.path)
+  const s = await chat(c0, await temp(), 'folder', { agent: 'codex' })
+  await c0.call('session.send', { session: s.id, text: 'plan it' })
+  m.emit({ type: 'turn_complete', proposal: { id: 'p', text: '1. Check the result.' } })
+  expect((await waitStatus(c0, s.id, 'needs-approval')).approval).toMatchObject({ id: 'p', tool: CODEX_PLAN })
+  c0.close()
+  await first.stop()
+
+  const c = await client((await start(home, m.factory)).path)
+  expect(await waitStatus(c, s.id, 'needs-approval')).toMatchObject({ plan: true, approval: { id: 'p' } })
+  const approve = { session: s.id, id: 'p', decision: 'allow', message: 'check twice' }
+  await c.call('session.approve', approve)
+  await expect(c.call('session.approve', approve)).rejects.toThrow('no pending approval')
+  expect(m.seen.sends).toEqual(['plan it', 'Implement this plan:\n\n1. Check the result.\n\ncheck twice'])
+  expect(m.seen.starts.at(-1)?.plan).toBeUndefined()
+  expect((await waitStatus(c, s.id, 'working')).plan).toBeUndefined()
+  const events = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+  expect(types(events).slice(-4)).toEqual(['approval_request', 'turn_end', 'approval_resolved', 'turn_start'])
+  c.close()
+})
+
+test('a Codex plan can be revised or handed off while its source stays in plan mode', async () => {
+  const m = manual(),
+    c = await client((await start(await temp(), m.factory)).path)
+  const s = await chat(c, await temp(), 'folder', { agent: 'codex' })
+  await c.call('session.send', { session: s.id, text: 'plan it' })
+  m.emit({ type: 'turn_complete', proposal: { id: 'p', text: '1. Check the result.' } })
+  await waitStatus(c, s.id, 'needs-approval')
+  await c.call('session.approve', { session: s.id, id: 'p', decision: 'deny', message: 'smaller steps' })
+  expect(m.seen.sends).toEqual(['plan it', 'smaller steps'])
+  expect((await waitStatus(c, s.id, 'working')).plan).toBe(true)
+
+  m.emit({ type: 'turn_complete', proposal: { id: 'p2', text: '1. Inspect.\n2. Check.' } })
+  await waitStatus(c, s.id, 'needs-approval')
+  const target = await c.call<Session>('session.create', { workspace: s.workspace.id, agent: 'claude', from: s.id })
+  await c.call('session.approve', { session: s.id, id: 'p2', decision: 'deny', to: target.id })
+  const source = await waitStatus(c, s.id, 'idle')
+  expect(source.plan).toBe(true)
+  expect(source.approval).toBeUndefined()
+  expect(m.seen.sends).toEqual(['plan it', 'smaller steps'])
+  c.close()
 })
 
 test('plan mode: on by default, host setting and project override, configure, and the agent leaving it', async () => {

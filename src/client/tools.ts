@@ -3,6 +3,7 @@ import { t, tn } from '../i18n/index.ts'
 // Claude Code's tool rows: an MCP tool's display name, and a file change's lines; what an approval would do.
 import {
   bareToolName,
+  CODEX_PLAN,
   createdKeys,
   proposedKey,
   implementPlan,
@@ -44,6 +45,7 @@ export const duckdockAsk = byBare({
 // An approval's question, its head in every place it shows (DD-55): the app's card and strip, the TUI's transcript block.
 const QUESTION: Record<string, 'ap.bash' | 'ap.edit' | 'ap.web' | 'ap.plan'> = {
   ExitPlanMode: 'ap.plan',
+  [CODEX_PLAN]: 'ap.plan',
   Bash: 'ap.bash',
   Write: 'ap.edit',
   Edit: 'ap.edit',

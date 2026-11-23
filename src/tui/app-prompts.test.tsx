@@ -182,6 +182,23 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c hands it to a new 
   expect(n).not.toContain('Continued from')
 })
 
+test('the TUI confirms a completed Codex plan and starts a new turn', async () => {
+  const { createMockClient } = await import('../client/mock.ts')
+  const client = createMockClient()
+  const { asSessionId } = await import('../ids.ts')
+  const session = asSessionId('b004')
+  const chat = await client.call('local', 'session.configure', { session, plan: true })
+  const h = await appHarness({ client, last: { host: 'local', ws: chat.workspace.id, chat: session } })
+  await h.until('the Codex chat', (s) => s.includes('explain build'))
+  await h.type('plan logging')
+  await h.keys('Enter')
+  await h.until('plan approval', (s) => s.includes('1 Approve') && s.includes('◇ Plan · 1 step'))
+  h.later(400)
+  await h.keys('1')
+  await h.until('the approved plan', (s) => s.includes('◇ Plan · 1 step · approved'))
+  expect(approvals(h)).toEqual([['local', 'session.approve', expect.objectContaining({ decision: 'allow' })]])
+})
+
 // The demo's "line …" message: the chat asks the human as a factory line's builder does (factory_ask, DD-54).
 test("a line builder's question to the human: its card in the chat, the waiting mark, answered from the prompt", async () => {
   const h = await fresh()

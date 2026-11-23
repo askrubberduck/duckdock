@@ -657,6 +657,7 @@ export const codex: AdapterFactory = async (opts) => {
   // takes precedence over the turn's model and effort, so it carries them).
   let plan = !!opts.plan,
     planned = false
+  let proposal: { id: string; text: string } | undefined
   const items = new Map<string, CodexItem>() // the running turn's started items, for approvals naming one
   const started = new Set<string>()
   // Sub-agents run threads of their own on this app-server; only ours makes this chat's turns. A spawned one's items
@@ -751,6 +752,11 @@ export const codex: AdapterFactory = async (opts) => {
     }
     if (method === 'item/started') items.set(params.item.id, params.item)
     if (method === 'item/completed') items.delete(params.item.id)
+    if (method === 'item/completed' && it?.type === 'plan' && planned && !opts.readOnly && it.text.trim()) {
+      if (proposal) opts.emit({ type: 'assistant_text', text: proposal.text })
+      proposal = { id: it.id, text: it.text }
+      return
+    }
     if (method === 'thread/tokenUsage/updated') {
       const u = params.tokenUsage
       // First update of a turn: the total before it. Unknown after a restart or resume, so derive it from the update.
@@ -765,7 +771,11 @@ export const codex: AdapterFactory = async (opts) => {
       total = u.total
     }
     let usage: TurnUsage[] | undefined
+    let ready: typeof proposal
     if (method === 'turn/completed') {
+      if (proposal && params.turn.status === 'completed') ready = proposal
+      else if (proposal) opts.emit({ type: 'assistant_text', text: proposal.text })
+      proposal = undefined
       const m = sent ?? model // the model this turn ran (the override sticks from here)
       if (before && total && m) usage = [{ model: m, tokens: codexTurnTokens(before, total), ...(long && { long }) }]
       before = long = undefined
@@ -776,7 +786,11 @@ export const codex: AdapterFactory = async (opts) => {
       started.clear()
     }
     for (const e of mapNote(n, started))
-      opts.emit(e.type === 'turn_complete' && model ? { ...e, model, ...(usage && { usage }) } : e)
+      opts.emit(
+        e.type === 'turn_complete'
+          ? { ...e, ...(model && { model }), ...(usage && { usage }), ...(ready && { proposal: ready }) }
+          : e,
+      )
   }
 
   const server = appServer(opts, {
@@ -855,6 +869,7 @@ export const codex: AdapterFactory = async (opts) => {
     turn.catch((e) => {
       undo()
       turn = null
+      proposal = undefined
       fail(e)
       opts.emit({ type: 'turn_complete' })
     })
@@ -865,7 +880,12 @@ export const codex: AdapterFactory = async (opts) => {
     get agentSessionId() {
       return threadId
     },
-    send(text: string, images?: AdapterImage[]): Promise<void> {
+    send(text: string, images?: AdapterImage[], exitPlan?: true): Promise<void> {
+      if (exitPlan && turn) {
+        const e = new Error('finish the current turn before implementing the plan')
+        fail(e)
+        return Promise.reject(e)
+      }
       // codex has no pre-tool hook without approvals, so the start checkpoint precedes the whole turn.
       const review =
         !turn
@@ -881,12 +901,13 @@ export const codex: AdapterFactory = async (opts) => {
           () => {},
         )
       if (!turn) {
+        if (exitPlan) plan = false
         const o = next
         next = null
         sent = o?.model
         if (o?.effort) effort = o.effort
         const mode =
-          plan || planned
+          plan || planned || exitPlan
             ? {
                 collaborationMode: {
                   mode: plan ? 'plan' : 'default',

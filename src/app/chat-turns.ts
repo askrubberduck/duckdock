@@ -99,6 +99,7 @@ const endsLate = (i: unknown) =>
 export function groupTurns(events: SessionEvent[]): Turn[] {
   const turns: Turn[] = []
   const tools = new Map<string, Tool>()
+  const plans = new Map<string, Tool>()
   const inner = new Set<string>()
   const calls = new Map<string, Ev<'tool_call'>>() // every turn's calls: a background Agent or Bash ends later, maybe turns later
   const shells = new Map<string, Extract<Item, { k: 'shell' }>>() // by id: an end may come turns later
@@ -187,8 +188,12 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
     }
     const live = cur && !cur.end
     if (e.type === 'approval_resolved' && !inner.has(e.id)) {
-      const x = live ? tools.get(e.id) : undefined // none: its request is not loaded, no row and no turn of its own
-      if (x && cur) ((cur.last = e.ts), Object.assign(x, { decision: e.decision, ans: e }))
+      const x = plans.get(e.id) ?? (live ? tools.get(e.id) : undefined)
+      plans.delete(e.id)
+      if (x) {
+        if (cur && live && tools.get(e.id) === x) cur.last = e.ts
+        Object.assign(x, { decision: e.decision, ans: e })
+      }
       continue
     }
     if (e.type === 'turn_start') {
@@ -251,9 +256,10 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
           if (x.told && x.call) x.told = factorySayOf(x.call, events, e.output) // a proposal's key is its result's
           if (!e.isError && x.call && lineAskOf(x.call.name, x.call.input)) asked = x // a refused ask (one open already) asks nothing
         } else c.items.push({ k: 'done', seq: e.seq, e, call: a }) // after its placeholder result, or its call not loaded (trimmed): its own text till older events load
-      } else if (e.type === 'approval_request')
-        tool(c.items, e.id, e.seq, inner.has(e.id) ? `ask:${e.id}` : e.id, { ask: e })
-      else if (e.type === 'approval_resolved' && inner.has(e.id)) {
+      } else if (e.type === 'approval_request') {
+        const x = tool(c.items, e.id, e.seq, inner.has(e.id) ? `ask:${e.id}` : e.id, { ask: e })
+        if (planOf(e)) plans.set(e.id, x)
+      } else if (e.type === 'approval_resolved' && inner.has(e.id)) {
         // answered: the row goes, the decision joins the step
         const a = tools.get(`ask:${e.id}`),
           x = tools.get(e.id) ?? subs.get(e.id)
