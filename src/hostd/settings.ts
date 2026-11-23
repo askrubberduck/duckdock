@@ -980,6 +980,16 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       have = secrets.values()
     return { all, missing: mcpMissing(all, (n) => Object.hasOwn(have, n), host().env) }
   }
+  // A project's settings error as it leaves hostd (a park's reason, a notice, the log): redacted, and the project's own
+  // path made relative, as a file name.
+  const errorText = (projectId: ProjectId, e: unknown) => {
+    const path = db.project(projectId)?.path
+    const t = String((e as Error)?.message ?? e)
+    // its files, and the folder itself where it stands alone: never a sibling sharing its prefix
+    return redactAll(
+      path ? t.replaceAll(path + sep, '').replace(new RegExp(`${RegExp.escape(path)}(?![\\w.-])`, 'g'), '.') : t,
+    )
+  }
 
   return {
     board,
@@ -996,16 +1006,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     secretValue: (name: string): string | undefined => secrets.values()[name], // host-side callers' own (the factory watch's key); never sent
     secretValues: () => secrets.values(), // a kit's key scan (kit-library.ts); never sent
     redact: redactAll,
-    // A project's settings error as it leaves hostd (a park's reason, a notice, the log): redacted, and the project's own
-    // path made relative, as a file name.
-    errorText(projectId: ProjectId, e: unknown) {
-      const path = db.project(projectId)?.path
-      const t = String((e as Error)?.message ?? e)
-      // its files, and the folder itself where it stands alone: never a sibling sharing its prefix
-      return redactAll(
-        path ? t.replaceAll(path + sep, '').replace(new RegExp(`${RegExp.escape(path)}(?![\\w.-])`, 'g'), '.') : t,
-      )
-    },
+    errorText,
     redactStored: redactStoredAll,
     // What redactAll matches (redact.ts safeAt).
     secretLines: (extra: Record<string, string> = {}) =>
@@ -1166,14 +1167,16 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
           r = repoLayer(app(), s.f.origin)
         return r && s.f.repo ? [r] : []
       }),
-    // What spawn's trusted would say now: a running adapter started otherwise is restarted (sessions.ts).
+    // What spawn's trusted would say now: a running adapter started otherwise is restarted (sessions.ts). Settings it
+    // cannot read throw kind settings with their reason: a broken file is not an untrusted one.
     trusted(projectId: ProjectId) {
+      let l
       try {
-        const l = layers(projectId)
-        return l.mode !== 'unsafe' && l.trust.state === 'trusted'
-      } catch {
-        return false
+        l = layers(projectId)
+      } catch (e) {
+        throw new HostError('settings', errorText(projectId, e))
       }
+      return l.mode !== 'unsafe' && l.trust.state === 'trusted'
     },
     remote: remoteOf,
     // project.setRemote: a remote the copy has; its URL is the origin from now on (a new repository waits for

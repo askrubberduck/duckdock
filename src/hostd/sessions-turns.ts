@@ -802,6 +802,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return false
     }
   }
+  // The project's trust moved since this agent's start. Settings that do not read now (kind settings) move nothing, as
+  // envMoved: the agent keeps running with its trust.
+  const trustMoved = (s: Session, l: Live) => {
+    try {
+      return l.trusted !== settings.trusted(s.workspace.projectId)
+    } catch {
+      return false
+    }
+  }
   // A settings write (settings.ts writes): a held agent whose env's settings moved shows it; an idle one restarts at its
   // next send (retrust).
   settings.writes.after = () => {
@@ -841,7 +850,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   async function retrust(s: Session) {
     const l = lives.get(s.id)
     if (!l?.adapter) return
-    const trust = l.trusted !== settings.trusted(s.workspace.projectId),
+    const trust = trustMoved(s, l),
       env = !trust && envMoved(s, l)
     if (midTurn(s.status)) return setStale(s.id, l, env)
     if (!trust && !env && !l.restart) return void ((l.retrustSaid = false), setStale(s.id, l, false)) // changed back
@@ -1102,7 +1111,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           const s = db.get(id)
           if (!s || !settled(s.status)) continue
           // A restart retrust deferred for background tasks: this stop is it.
-          const deferred = l.retrustSaid && l.trusted !== settings.trusted(s.workspace.projectId)
+          const deferred = l.retrustSaid && trustMoved(s, l)
           l.retrustSaid = false
           void stopAdapter(id, 'idle').then(() => deferred && append(id, { type: 'error', message: RESTARTS }))
         }

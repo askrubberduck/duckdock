@@ -289,9 +289,15 @@ export function createTrackers<S>(o: {
       if (open.has(k)) return 'busy'
       const q: Open = { ask, title: a.title, body: a.body }
       open.set(k, q) // held while it reads
-      const v = (await run('get', { key, ...(origin && { origin }) }, o.settings.trusted(s.workspace.projectId)).catch(
-        () => null,
-      )) as TicketView | null
+      // a settings read that throws (trusted) fails the read too: the question shows the edit alone
+      let v: TicketView | null = null
+      try {
+        v = (await run(
+          'get',
+          { key, ...(origin && { origin }) },
+          o.settings.trusted(s.workspace.projectId),
+        )) as TicketView
+      } catch {}
       if (!v) return (open.get(k) === q && open.delete(k), null)
       q.was = { title: v.ticket.title, body: v.body }
       return { key, title: v.ticket.title, body: v.body, tracker: v.ticket.tracker }
@@ -376,7 +382,8 @@ export function createTrackers<S>(o: {
         items = s?.todos
       const origin = s && o.origin(s.workspace.projectId)
       const open = () => !!s && o.settings.trusted(s.workspace.projectId) && (!!synced() || offering.size > 0)
-      if (!items || !ws || !key || !origin || !open()) return Promise.resolve()
+      // open() is checked in the chain alone: a settings read that throws (trusted) is warned of there, never thrown
+      if (!items || !ws || !key || !origin) return Promise.resolve()
       const text = todosText(items)
       const p = (mirrors.get(ws) ?? Promise.resolve())
         .then(async () => {
