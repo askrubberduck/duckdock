@@ -496,8 +496,11 @@ function App({ client }: { client: Client }) {
   const curH = currentHost(state.hosts, wsRow?.host.name, prefs().host),
     curHost = curH?.name ?? 'local'
   // No host on: Settings, whose Hosts list turns one on.
-  const addProject: AddProject = (host = curH?.name, q = '~/') =>
-    host ? setOverlay({ k: 'project', host, q }) : settings()
+  // A path given (the palette's, a folder asked for) opens the Folder tab at it; else the tab used last.
+  const addProject: AddProject = (host = curH?.name, q) =>
+    host
+      ? setOverlay({ k: 'project', host, q: q ?? '~/', mode: q ? 'folder' : (prefs().addMode ?? 'folder') })
+      : settings()
   const addHost = () => setOverlay({ k: 'host' })
 
   const { openEditor, wsViewRun, wsViewOpen } = linkActs({ client, call, viewFailed, errText })
@@ -529,6 +532,7 @@ function App({ client }: { client: Client }) {
     archiveWs,
     restoreWs,
     addProjectAt,
+    openProject,
     pickProject,
     newWsIn,
     newChatIn,
@@ -1107,6 +1111,7 @@ function App({ client }: { client: Client }) {
     kitTerm,
     addProject,
     addProjectAt,
+    openProject,
     newWsIn,
     addHost,
     unpeek,

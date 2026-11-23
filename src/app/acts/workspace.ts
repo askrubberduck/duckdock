@@ -166,8 +166,10 @@ export function workspaceActs(deps: WorkspaceDeps) {
         .call(h.name, 'workspace.restore', { id: w.id })
         .then(() => (ok(t('toast.restored', { name: wsLabel(w) })), pickWs(h.name, w.id))),
     )
-  async function addProjectAt(host: string, path: string) {
-    const p = await deps.call(host, 'project.add', { path })
+  const addProjectAt = async (host: string, path: string) =>
+    openProject(host, await deps.call(host, 'project.add', { path }))
+  // A project just added, cloned or found: its parent goes to the folder picker's recent dirs, then it opens.
+  async function openProject(host: string, p: Project) {
     const dirs = prefs().recentDirs
     setPrefs({
       recentDirs: {
@@ -233,7 +235,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
   // Not set up there: a clone of the origin (the new project joins this one), else a folder picked on that host.
   const addTo = (g: Group, host: string) => {
     const p = addToHost(deps.call, g, host)
-    if (!p) return deps.addProject(host)
+    if (!p) return deps.addProject(host, '~/')
     notify(t('side.cloning', { name: g.name, host }))
     void run(p.then((x) => ok(t('side.cloned', { name: x.name, host }))))
   }
@@ -293,6 +295,7 @@ export function workspaceActs(deps: WorkspaceDeps) {
     archiveWs,
     restoreWs,
     addProjectAt,
+    openProject,
     pickProject,
     newWsIn,
     newChatIn,

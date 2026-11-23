@@ -24,12 +24,12 @@ import {
   type PostId,
 } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
+import type { AddMode } from './add-project.tsx'
 import type { Enqueue, FactoryView } from './factory.tsx'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { ALT, kbd, letter, MAC, MOD } from './keys.ts'
 import { fastOf, hostBrowsing, setLinks, SLOT_KEY, type Slot, slotLabel } from './models.tsx'
 import { notices } from './notices.ts'
-import { prefs } from './prefs.ts'
 import { useExpert } from './settings-host.tsx'
 import { useLoad } from './settings-kit.tsx'
 import type { SettingsTab } from './settings.tsx'
@@ -50,7 +50,7 @@ export type Overlay =
   | { k: 'notices' } // recent notices, newest first
   | { k: 'confirm'; text: string; act: () => Promise<unknown>; label?: string; danger?: false }
   | { k: 'host' }
-  | { k: 'project'; host: string; q: string }
+  | { k: 'project'; host: string; q: string; mode: AddMode } // q: the Folder tab's path
   | { k: 'workspace'; host: string; project: Project; ticket?: Ticket } // ticket: Start work's, picked in the Ticket source
   | { k: 'chat'; host: string; project: Project } // New chat in a git project of the chats layout (new-chat.tsx)
   | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that key
@@ -356,8 +356,8 @@ export function ImportModal({
   )
 }
 
-// Folders of q's directory part on host (fs.list), filtered by the rest; shared by the add-project and move pickers.
-function useFolders(call: Client['call'], host: string, q: string) {
+// Folders of q's directory part on host (fs.list), filtered by the rest; shared by the add-project and move pickers (add-project.tsx).
+export function useFolders(call: Client['call'], host: string, q: string) {
   const cut = q.lastIndexOf('/')
   const valid = q.startsWith('/') || q.startsWith('~')
   const dir = !valid ? '~/' : cut < 0 ? '~' : q.slice(0, cut + 1)
@@ -381,107 +381,6 @@ function useFolders(call: Client['call'], host: string, q: string) {
   const base = d === '~' ? (cur?.r?.home ?? '') : d
   const up = base && `${parent(base)}/`.replace('//', '/')
   return { valid, dir, tail, cur, items, empty, up }
-}
-
-// Folder picker over fs.list on any connected host. The input is the path; the list shows the folders of
-// its directory part, filtered by the rest.
-export function AddProject({
-  call,
-  host,
-  q,
-  set,
-  add,
-  close,
-}: {
-  call: Client['call']
-  host: string
-  q: string
-  set: (host: string, q: string) => void
-  add: (host: string, path: string) => Promise<void>
-  close: () => void
-}) {
-  const { valid, dir, tail, cur, items, empty, up } = useFolders(call, host, q)
-  const [busy, setBusy] = useState(false)
-  const target = (tail ? q : dir).replace(/(.)\/$/, '$1')
-  const git = tail ? cur?.r?.dirs.find((d) => d.name === tail)?.git : cur?.r?.git
-  const home = target === '~' || target === cur?.r?.home // the whole home folder: offered, not the obvious click
-  const h = state.hosts.find((x) => x.name === host)
-  const shortcuts = [
-    ...new Set(
-      ['~/', ...(prefs().recentDirs[host] ?? []), ...(h?.projects.map((p) => parent(p.path)) ?? [])].map((p) =>
-        p === '~/' ? p : `${tilde(host, p).replace(/\/$/, '')}/`,
-      ),
-    ),
-  ].slice(0, 8)
-  const go = (path: string) => {
-    if (busy) return
-    setBusy(true)
-    add(host, path).catch((e) => (notifyError(e), setBusy(false)))
-  }
-  const keepFocus = (e: React.MouseEvent) => e.preventDefault() // chips leave the caret in the path input
-  return (
-    <Dialog
-      className="picker"
-      onClose={close}
-    >
-      <h3>{t('modal.addProject')}</h3>
-      <div className="chips">
-        {state.hosts.map((x) => (
-          <button
-            key={x.name}
-            className={`chip${x.name === host ? ' on' : ''}`}
-            disabled={!x.connected}
-            onMouseDown={keepFocus}
-            onClick={() => set(x.name, '~/')}
-          >
-            {x.name}
-            {x.connected ? '' : ` · ${t('common.disconnected')}`}
-          </button>
-        ))}
-      </div>
-      <div className="chips small">
-        {shortcuts.map((s) => (
-          <button
-            key={s}
-            className="chip"
-            onMouseDown={keepFocus}
-            onClick={() => set(host, s)}
-          >
-            {s}
-          </button>
-        ))}
-      </div>
-      <PickList
-        items={items}
-        q={q}
-        setQ={(v) => set(host, v)}
-        filter={tail}
-        placeholder="~/code/repo"
-        empty={empty}
-        onPick={(x) => (x.git ? go(dir + x.id) : set(host, `${dir}${x.id}/`))}
-        onKey={(e, sel) => {
-          const atEnd = e.currentTarget.selectionStart === q.length
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey || !sel)) (e.preventDefault(), valid && go(target))
-          else if ((e.key === 'Tab' && !e.shiftKey) || (e.key === 'ArrowRight' && atEnd && sel)) {
-            e.preventDefault()
-            if (sel) set(host, `${dir}${sel.id}/`)
-          } else if (e.key === 'Backspace' && !tail && atEnd && valid) (e.preventDefault(), up && set(host, up))
-        }}
-      />
-      {cur?.r?.truncated && <div className="dim small">{t('pick.truncated')}</div>}
-      <div className="actions">
-        <button
-          className={home ? '' : 'primary'}
-          disabled={busy || !valid}
-          onClick={() => go(target)}
-        >
-          {busy ? '…' : t('pick.add', { path: target })}
-        </button>
-        <span className="dim small">{git === undefined ? '' : git ? t('pick.gitNote') : t('pick.folderNote')}</span>
-      </div>
-      <div className="dim small">{t('pick.keys')}</div>
-    </Dialog>
-  )
 }
 
 // New workspace: a new branch (name, branch), an existing branch (local or origin's, fetched first), an open
@@ -627,8 +526,8 @@ export function NewWorkspace({
   )
 }
 
-// The move dialog's folder field: path input plus the target host's folders; picking one enters it.
-function FolderPick({
+// The move dialog's folder field and add-project's root: path input plus the target host's folders; picking one enters it.
+export function FolderPick({
   call,
   host,
   q,
