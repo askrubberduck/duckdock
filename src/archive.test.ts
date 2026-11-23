@@ -82,7 +82,7 @@ test('a second pull reads only the tail and the changed block; a file gone from 
   h.files['.duckdock/state.db']!.data = db2
   delete h.files['.duckdock/files/s/x.png']
   await pullHost(h.call, dest)
-  expect(h.reads['.claude/projects/-x/a.jsonl']).toBe(4096 + 8) // the tail check and the new line
+  expect(h.reads['.claude/projects/-x/a.jsonl']).toBe(4096 + 4096 + 8) // the end and start checks, and the new line
   expect(h.reads['.duckdock/state.db']).toBe(ARCHIVE_BLOCK)
   expect(readFileSync(join(dest, '.claude/projects/-x/a.jsonl'), 'utf8').endsWith('{"b":2}\n')).toBe(true)
   expect(readFileSync(join(dest, '.duckdock/state.db')).equals(db2)).toBe(true)
@@ -159,4 +159,16 @@ test('with clean, a whole pull asks the host to delete the old transcripts it no
   h.fail('x.png')
   expect((await pullHost(h.call, dest, undefined, 7)).cleaned).toBeUndefined()
   expect(h.cleans).toHaveLength(1)
+})
+
+test('a tail rewritten from its start under the same end comes whole, its old copy kept', async () => {
+  const end = Buffer.from('e'.repeat(5000))
+  const h = host({ 'a.jsonl': { data: Buffer.concat([Buffer.from('OLD-START\n'), end]), kind: 'tail' } })
+  const dest = tmp()
+  await pullHost(h.call, dest)
+  const now = Buffer.concat([Buffer.from('NEW-START\n'), end, Buffer.from('more\n')])
+  h.files['a.jsonl'] = { data: now, kind: 'tail', mtime: 2000 }
+  await pullHost(h.call, dest)
+  expect(readFileSync(join(dest, 'a.jsonl')).equals(now)).toBe(true)
+  expect(readdirSync(dest).filter((n) => n.startsWith('a.jsonl.'))).toHaveLength(1)
 })

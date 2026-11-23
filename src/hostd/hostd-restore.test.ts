@@ -2,7 +2,7 @@
 import { afterEach, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
 import { type HostCall, pullHost } from '../archive.ts'
 import { archiveRestore } from '../client/archive-restore.ts'
@@ -148,7 +148,7 @@ test("a restore's trees come back on a later run once their origin answers; a ha
     const logs: string[] = []
     renameSync(origin, `${origin}.away`) // the origin does not answer: the clone fails, nothing of it stays
     expect(await restoreTrees(db, (m) => logs.push(m), {})).toBe(1)
-    expect(existsSync(src) || existsSync(`${src}.restoring`)).toBe(false)
+    expect(existsSync(src) || readdirSync(dirname(src)).some((n) => n.includes('.duckdock-restoring-'))).toBe(false)
     renameSync(`${origin}.away`, origin)
     expect(await restoreTrees(db, (m) => logs.push(m), {})).toBe(0)
     expect((await git(w.dir, ['branch', '--show-current'])).trim()).toBe(w.branch!)
