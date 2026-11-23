@@ -1,10 +1,9 @@
 import { readdir, readFile } from 'node:fs/promises'
-import { availableParallelism } from 'node:os'
 import { basename } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
 import type { HostProc, HostProcs } from '../protocol.ts'
-import { runFile, stat } from './proc.ts'
+import { runFile } from './proc.ts'
 
 type Row = { pid: number; ppid: number; name: string; cpu: number; rss: number }
 
@@ -17,22 +16,34 @@ let prev = { at: 0, ticks: new Map<number, number>() }
 async function linux(): Promise<Row[]> {
   const at = performance.now(),
     ticks = new Map<number, number>()
-  const rows = (await readdir('/proc')).flatMap((d) => {
-    const f = /^\d+$/.test(d) ? stat(d) : null
-    if (!f) return []
-    const pid = Number(d)
-    ticks.set(pid, Number(f[11]) + Number(f[12])) // utime + stime
-    return [{ pid, ppid: Number(f[1]), name: '', cpu: 0, rss: Number(f[21]) * PAGE }]
-  })
+  // async reads: the whole system's pids, a sync read each would stall hostd's event loop
+  const rows = (
+    await Promise.all(
+      (await readdir('/proc')).map(async (d) => {
+        if (!/^\d+$/.test(d)) return []
+        const s = await readFile(`/proc/${d}/stat`, 'utf8').catch(() => null)
+        if (!s) return []
+        const f = s.split(') ').at(-1)!.split(' '), // the fields after the command, from the state on
+          pid = Number(d)
+        ticks.set(pid, Number(f[11]) + Number(f[12])) // utime + stime
+        return [{ pid, ppid: Number(f[1]), name: '', cpu: 0, rss: Number(f[21]) * PAGE }]
+      }),
+    )
+  ).flat()
   const s = (at - prev.at) / 1000
-  for (const r of rows) r.cpu = ((ticks.get(r.pid)! - (prev.ticks.get(r.pid) ?? 0)) / TICK / s) * 100
+  // a reused pid can have fewer ticks than the one before it
+  for (const r of rows) r.cpu = Math.max(0, ((ticks.get(r.pid)! - (prev.ticks.get(r.pid) ?? 0)) / TICK / s) * 100)
   prev = { at, ticks }
   return rows
 }
 
 // macOS: ps's %cpu is the kernel's recent average, rss in KiB; comm is the full path, the last column.
 async function darwin(): Promise<Row[]> {
-  const r = await runFile(['ps', '-A', '-o', 'pid=,ppid=,rss=,%cpu=,comm='], { timeoutMs: 10_000 })
+  // LC_ALL=C: a locale's decimal comma would break the %cpu column
+  const r = await runFile(['ps', '-A', '-o', 'pid=,ppid=,rss=,%cpu=,comm='], {
+    env: { LC_ALL: 'C' },
+    timeoutMs: 10_000,
+  })
   if (r.code !== 0) throw new Error(`ps failed: ${r.stderr.trim()}`)
   return r.stdout.split('\n').flatMap((l) => {
     const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+([\d.]+)\s+(.*\S)/.exec(l)
@@ -71,8 +82,6 @@ export async function hostProcs(
 ): Promise<HostProcs> {
   const rows = await cache.once('procs', false, sample)
   return {
-    at: Date.now(),
-    cpus: availableParallelism(),
     procs: rows.map((r) => {
       const session = sessions.get(r.pid),
         script = scripts.get(r.pid)

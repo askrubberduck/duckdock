@@ -187,8 +187,6 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       ])
       const ws = h.workspaces[0]
       return {
-        at: Date.now(),
-        cpus: 8,
         procs: [
           { pid: 4242, ppid: 1, name: 'duckdock', cpu: 0.6, rss: 88 * mb },
           ...chats,

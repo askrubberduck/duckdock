@@ -2218,8 +2218,6 @@ export interface HostProc {
 }
 // hostd and its descendants by ppid, hostd first.
 export interface HostProcs {
-  at: number
-  cpus: number
   procs: HostProc[]
 }
 // Commit signing as the host's git config sets it outside any repo: commit.gpgsign, gpg.format (default openpgp),

@@ -8,8 +8,6 @@ const MB = 2 ** 20
 const chat = asSessionId('s1'),
   ws = asWorkspaceId('w1')
 const p: HostProcs = {
-  at: 0,
-  cpus: 8,
   procs: [
     { pid: 1, ppid: 0, name: 'duckdock', cpu: 1, rss: 80 * MB },
     { pid: 2, ppid: 1, name: 'claude', cpu: 40, rss: 300 * MB, session: chat },

@@ -30,13 +30,13 @@ const sum = (n: Node): { cpu: number; rss: number } =>
   n.kids.map(sum).reduce((a, b) => ({ cpu: a.cpu + b.cpu, rss: a.rss + b.rss }), { cpu: n.cpu, rss: n.rss })
 
 function rows(nodes: Node[], sort: ProcSort, closed: ReadonlySet<string>, depth = 0): ProcRow[] {
-  const by = (n: Node) => (sort === 'cpu' ? sum(n).cpu : sum(n).rss)
-  return [...nodes]
-    .sort((a, b) => by(b) - by(a))
-    .flatMap((n) => {
+  return nodes
+    .map((n) => ({ n, s: sum(n) }))
+    .sort((a, b) => (sort === 'cpu' ? b.s.cpu - a.s.cpu : b.s.rss - a.s.rss))
+    .flatMap(({ n, s }) => {
       const open = !closed.has(n.key),
         kids = n.kids.length > 0,
-        v = n.group || (kids && !open) ? sum(n) : n
+        v = n.group || (kids && !open) ? s : n
       return [
         { key: n.key, depth, label: n.label, cpu: v.cpu, rss: v.rss, kids, open },
         ...(kids && open ? rows(n.kids, sort, closed, depth + 1) : []),

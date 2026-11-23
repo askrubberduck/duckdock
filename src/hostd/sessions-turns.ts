@@ -734,7 +734,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         (a) => knownAccounts.set(acc, a),
         () => {},
       )
-      const agentPid = (pid: number) => void (l.gen === gen && (l.pid = pid))
+      const agentPid = (pid: number) => void (l.gen === gen && (l.pid ??= pid)) // the first: a later child is not the agent
       const server = mcp?.spec(s.id, start.trusted)
       const servers = server && mcp?.servers?.(s.id, server)
       return factory(s.agent)({
