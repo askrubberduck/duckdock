@@ -294,7 +294,7 @@ export const project = (id: string, path: string, git = !path.includes('/notes')
     layout: layoutOf(git),
   }
 }
-// Folder tree for fs.list, the same on every host; "name*" is a git repo.
+// Each host's folder tree at start (fs.list); "name*" is a git repo.
 export const TREE: Record<string, string[]> = {
   '/': ['Users', 'home', 'srv'],
   '/Users': ['me'],
@@ -309,9 +309,9 @@ export const TREE: Record<string, string[]> = {
 export const HOME = (host: string) => (host === 'local' ? '/Users/me' : '/home/me')
 export const expand = (host: string, p: string) =>
   (p === '~' || p.startsWith('~/') ? HOME(host) + p.slice(1) : p).replace(/(.)\/+$/, '$1')
-export const entry = (p: string) =>
-  (TREE[p.slice(0, p.lastIndexOf('/')) || '/'] ?? []).find((k) => k.replace('*', '') === p.split('/').pop())
-export const isGit = (p: string) => !!entry(p)?.endsWith('*')
+export const entry = (t: Record<string, string[]>, p: string) =>
+  (t[p.slice(0, p.lastIndexOf('/')) || '/'] ?? []).find((k) => k.replace('*', '') === p.split('/').pop())
+export const isGit = (t: Record<string, string[]>, p: string) => !!entry(t, p)?.endsWith('*')
 let nextPort = 41000
 export const newPort = () => (nextPort += 10)
 export const FILES = [

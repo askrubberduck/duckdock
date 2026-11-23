@@ -536,3 +536,11 @@ test("the mock's clone and create follow hostd's gh rules", async () => {
   const bare = await c.call('local', 'project.create', { name: 'dd206b', parent: '~/code' })
   expect(bare.project).toMatchObject({ origin: null, approvedOrigin: null })
 })
+
+test("the mock's new folders stay on their host and in their mock", async () => {
+  const c = createMockClient()
+  await c.call('local', 'fs.mkdir', { path: '/srv/dd206' })
+  expect(await c.call('server-1', 'fs.mkdir', { path: '/srv/dd206' })).toEqual({ path: '/srv/dd206' })
+  const names = (x: { dirs: { name: string }[] }) => x.dirs.map((d) => d.name)
+  expect(names(await createMockClient().call('local', 'fs.list', { path: '/srv' }))).not.toContain('dd206')
+})

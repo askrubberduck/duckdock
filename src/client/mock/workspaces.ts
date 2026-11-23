@@ -48,6 +48,9 @@ const GH_REPOS = [
 export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const { H, ws, proj, emit } = cx
   const ghRepos = [...GH_REPOS] // this mock's GitHub: project.create adds to it
+  // Each host's own folders: fs.mkdir and project.create add to them.
+  const trees = new Map<string, Record<string, string[]>>()
+  const treeOf = (host: string) => trees.get(host) ?? trees.set(host, structuredClone(TREE)).get(host)!
   const dropWorkspace = (host: string, id: string) => {
     const h = H(host)
     for (const s of h.sessions) if (s.workspace.id === id) mods().forget(s.id)
@@ -106,8 +109,9 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       const h = H(host)
       const path = expand(host, p.path)
       if (!path.startsWith('/')) throw new Error(`path must be absolute or start with ~: ${p.path}`)
+      const t = treeOf(host)
       let x = h.projects.find((x) => x.path === path)
-      if (!x) h.projects.push((x = project(rid(), path, entry(path) ? isGit(path) : undefined)))
+      if (!x) h.projects.push((x = project(rid(), path, entry(t, path) ? isGit(t, path) : undefined)))
       projRow(host, x)
       return x
     },
@@ -118,7 +122,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (!p.url) throw new Error('url must be a git URL')
       const h = H(host)
       const path = expand(host, p.path)
-      if (h.projects.some((x) => x.path === path) || entry(path)) throw new Error(`${p.path} exists already`)
+      if (h.projects.some((x) => x.path === path) || entry(treeOf(host), path))
+        throw new Error(`${p.path} exists already`)
       const short = ghShorthand(p.url)
       if (short && host !== 'local') throw new HostError('gh', NO_GH)
       const x = { ...project(rid(), path), origin: short ?? p.url, approvedOrigin: short ?? p.url }
@@ -127,15 +132,16 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return x
     },
     'fs.mkdir': (host, p) => {
+      const t = treeOf(host)
       const path = expand(host, p.path)
       const parent = path.slice(0, path.lastIndexOf('/')) || '/',
         name = path.split('/').pop()!
       if (!path.startsWith('/')) throw new Error(`path must be absolute or start with ~: ${p.path}`)
       if (!dirName(name)) throw new Error(`not a folder name: ${name}`)
-      if (!TREE[parent]) throw new Error(`no such directory: ${parent}`)
-      if (entry(path)) throw new Error(`${p.path} exists already`)
-      TREE[parent].push(name)
-      TREE[path] = []
+      if (!t[parent]) throw new Error(`no such directory: ${parent}`)
+      if (entry(t, path)) throw new Error(`${p.path} exists already`)
+      t[parent].push(name)
+      t[path] = []
       return { path }
     },
     'gh.repos': (host, p) => {
@@ -145,15 +151,16 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
     },
     'project.create': (host, p) => {
       if (!dirName(p.name)) throw new Error('name must be a folder name')
+      const t = treeOf(host)
       const parent = expand(host, p.parent),
         path = `${parent}/${p.name}`
-      if (!TREE[parent]) throw new Error(`no such directory: ${p.parent}`)
-      if (entry(path)) throw new Error(`${p.parent}/${p.name} exists already`)
+      if (!t[parent]) throw new Error(`no such directory: ${p.parent}`)
+      if (entry(t, path)) throw new Error(`${p.parent}/${p.name} exists already`)
       const repo = p.github && `${p.github.owner}/${p.name}`
       if (repo && host !== 'local') throw new HostError('gh', NO_GH)
       if (repo && ghRepos.some((r) => r.name === repo)) throw new Error(`${repo} exists on GitHub already`)
-      TREE[parent].push(`${p.name}*`)
-      TREE[path] = []
+      t[parent].push(`${p.name}*`)
+      t[path] = []
       const url = repo ? `https://github.com/${repo}.git` : null
       if (repo) ghRepos.unshift({ name: repo, private: true, updatedAt: new Date().toISOString(), description: '' })
       const x = { ...project(rid(), path, true), origin: url, approvedOrigin: url }
@@ -162,14 +169,15 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       return { project: x, ...(repo && { github: { url: `https://github.com/${repo}` } }) }
     },
     'fs.list': (host, p) => {
+      const t = treeOf(host)
       const path = expand(host, p.path ?? '~')
-      const kids = TREE[path] ?? (entry(path) ? [] : null)
+      const kids = t[path] ?? (entry(t, path) ? [] : null)
       if (!kids) throw new Error(`no such directory: ${p.path}`)
       const dirs = kids.map((k) => ({ name: k.replace('*', ''), git: k.endsWith('*') }))
       return {
         path,
         home: HOME(host),
-        git: isGit(path),
+        git: isGit(t, path),
         truncated: false,
         dirs: dirs.sort((a, b) => Number(b.git) - Number(a.git)),
       }
