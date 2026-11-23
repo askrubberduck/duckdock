@@ -4,6 +4,7 @@ import { type Installable } from '../../client/install.ts'
 import { installKey, installOf } from '../../client/installs.ts'
 import { fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
+import { cpuText, memText, procRows, procTotals } from '../../client/procs.ts'
 import { dockHub, hubOf, notify, state } from '../../client/store.ts'
 import { systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
@@ -12,7 +13,7 @@ import { t } from '../../i18n/index.ts'
 import { RETENTION_DAYS, VERSION, STYLES, type HostSettings } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettings } from '../hooks/use-factory-settings.ts'
-import { type HostInfo } from '../hooks/use-host-info.ts'
+import { type HostInfo, type Procs } from '../hooks/use-host-info.ts'
 import { width } from '../keys.ts'
 import { run } from '../nav.ts'
 import { C } from '../views.tsx'
@@ -128,6 +129,54 @@ function mcpItems(
   ]
 }
 
+// The host popup's resources row: duckdock's cpu and memory there; ⏎ lists its processes below it, a row a process or
+// a group (⏎ folds it), and the view's row (⏎ turns tree / by chat).
+function procItems(
+  { host, procs }: { host: string; procs: Procs },
+  { setProcs }: { setProcs: HostInfo['setProcs'] },
+): Item[] {
+  const p = procs.host === host ? procs.p : undefined,
+    tot = p && procTotals(p)
+  const head: Item = {
+    left: tot
+      ? `${t('procs.title')}: ${t('procs.cpu')} ${cpuText(tot.cpu)} · ${t('procs.mem')} ${memText(tot.rss)}`
+      : t('procs.title'),
+    right: `⏎ ${t('tui.mcp.list')}`,
+    keep: true,
+    run: () => setProcs((x) => ({ ...x, open: !x.open })),
+  }
+  if (!procs.open) return [head]
+  if (procs.host === host && procs.err) return [head, { left: `  ${procs.err}`, right: '', fg: C.err, keep: true }]
+  if (!p) return [head, { left: `  ${t('common.loading')}`, right: '', fg: C.dim, keep: true }]
+  const h = state.hosts.find((x) => x.name === host)
+  const names = {
+    chat: (id: string) => h?.sessions.find((s) => s.id === id)?.title,
+    workspace: (id: string) => h?.workspaces.find((w) => w.id === id)?.name,
+  }
+  const view: Item = {
+    left: `  ${[t('procs.tree'), t('procs.chats')].map((x, i) => ((i === 0) === (procs.view === 'tree') ? `[${x}]` : x)).join(' ')}`,
+    right: '↻',
+    keep: true,
+    run: () => setProcs((x) => ({ ...x, view: x.view === 'tree' ? 'chats' : 'tree' })),
+  }
+  const fold = (k: string) =>
+    setProcs((x) => ({
+      ...x,
+      closed: x.closed.has(k) ? new Set([...x.closed].filter((y) => y !== k)) : new Set([...x.closed, k]),
+    }))
+  return [
+    head,
+    view,
+    ...procRows(p, procs.view, 'mem', procs.closed, names).map((r) => ({
+      left: `  ${'  '.repeat(r.depth)}${r.kids ? (r.open ? '▾' : '▸') : ' '} ${r.label}`,
+      right: `${cpuText(r.cpu).padStart(7)} ${memText(r.rss).padStart(10)}`,
+      fg: C.dim,
+      keep: true,
+      ...(r.kids && { run: () => fold(r.key) }),
+    })),
+  ]
+}
+
 // The host popup's sign-in rows, one per tool its status found: signed in, log out (red, the account beside it); else
 // log in (codex by device code too, remote). Before the status: log in each; a missing tool has its install row.
 function authItems(
@@ -191,7 +240,8 @@ export function hostItems(
     mcpOpen,
     hubArm,
     update,
-  }: { host: string; lab?: boolean } & Pick<Ver, 'update'>
+    procs,
+  }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'style' | 'keep' | 'missing' | 'mcp' | 'mcpOpen' | 'hubArm'>,
   {
     call,
@@ -207,8 +257,10 @@ export function hostItems(
     setMcpOpen,
     selfUpdate,
     check,
+    setProcs,
   }: {
     call: Client['call']
+    setProcs?: HostInfo['setProcs']
     run: Run
     setStyle: HostInfo['setStyle']
     setKeep: HostInfo['setKeep']
@@ -277,6 +329,7 @@ export function hostItems(
       : []),
     ...hubItems({ host, mcp, hubArm }, { run, setHub, setHubArm }),
     ...mcpItems({ host, mcp, mcpOpen }, { setMcpOpen }),
+    ...(procs && setProcs ? procItems({ host, procs }, { setProcs }) : []),
     ...(lab ? [{ left: t('factorySettings.open'), right: '', run: () => openFacSettings(host) }] : []),
     ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) =>
       installRow(host, tool, t('tui.installRow', { tool }), () => run(install(host, tool))),

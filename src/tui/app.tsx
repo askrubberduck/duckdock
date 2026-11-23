@@ -494,6 +494,8 @@ export function App({ deps }: { deps: AppDeps }) {
     mcp: host.mcp,
     mcpOpen: host.mcpOpen,
     setMcpOpen: host.setMcpOpen,
+    procs: host.procs,
+    setProcs: host.setProcs,
     hubArm: host.hubArm,
     setHubArm: host.setHubArm,
     install: away.install,

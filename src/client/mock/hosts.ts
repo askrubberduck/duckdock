@@ -170,6 +170,33 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       hostd: { version: 'mock', pid: 4242, startedAt: Date.now() - 3600_000 },
       gpu: null,
     }),
+    // hostd, each chat's agent with its MCP server, a script under the first workspace
+    'host.procs': (host) => {
+      const h = cx.H(host),
+        mb = 2 ** 20
+      const chats = h.sessions.slice(0, 3).flatMap((x, i) => [
+        {
+          pid: 5000 + i * 10,
+          ppid: 4242,
+          name: x.agent,
+          cpu: [38.5, 2.1, 0][i]!,
+          rss: [330, 140, 90][i]! * mb,
+          session: x.id,
+        },
+        { pid: 5001 + i * 10, ppid: 5000 + i * 10, name: 'duckdock', cpu: 0.1, rss: 40 * mb },
+      ])
+      const ws = h.workspaces[0]
+      return {
+        procs: [
+          { pid: 4242, ppid: 1, name: 'duckdock', cpu: 0.6, rss: 88 * mb },
+          ...chats,
+          ...(ws
+            ? [{ pid: 6000, ppid: 4242, name: 'sh', cpu: 0, rss: 2 * mb, script: { workspace: ws.id, name: 'dev' } }]
+            : []),
+          ...(ws ? [{ pid: 6001, ppid: 6000, name: 'bun', cpu: 6.1, rss: 86 * mb }] : []),
+        ],
+      }
+    },
     'git.signing': () => ({ on: true, format: 'ssh', key: '~/.ssh/id_ed25519.pub' }),
     'project.setTrust': (host, p) => {
       const x = proj(host, p.project)
