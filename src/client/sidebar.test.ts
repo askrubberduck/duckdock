@@ -21,6 +21,7 @@ import {
   prune,
   quiet,
   rekey,
+  repoDir,
   type Shelf,
   urgentChat,
 } from './sidebar.ts'
@@ -173,6 +174,8 @@ test("Add to host clones the project's origin on that host; a folder has nothing
   const app = groups(client.hosts()).find((g) => g.name === 'app')!
   await addToHost(call, app, 'local')
   expect(calls).toEqual([['local', 'project.clone', { url: 'git@github.com:me/app.git', path: '~/code/app' }]])
+  await addToHost(call, app, 'local', '~/src/app2')
+  expect(calls[1]).toEqual(['local', 'project.clone', { url: 'git@github.com:me/app.git', path: '~/src/app2' }])
   expect(
     groups(client.hosts())
       .find((g) => g.name === 'app')!
@@ -389,4 +392,15 @@ test("quiet across hosts reads the group's layout on the current host: local's c
   const g = groups([host('local', [p], [w], [chat(w, 'idle')]), host('box', [q], [v], [chat(v, 'idle')])])[0]!
   const mark = () => undefined
   expect([quiet(g, 'local', mark), quiet(g, 'box', mark)]).toEqual([true, false])
+})
+
+test("repoDir: a clone source's folder is its last segment without .git", () => {
+  for (const [src, dir] of [
+    ['git@github.com:me/app.git', 'app'],
+    ['https://github.com/me/app/', 'app'],
+    ['ssh://git@host:22/team/svc.git', 'svc'],
+    ['me/web', 'web'],
+    ['host:repo', 'repo'],
+  ])
+    expect(repoDir(src!)).toBe(dir!)
 })

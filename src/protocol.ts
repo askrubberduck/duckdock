@@ -199,6 +199,12 @@ export function originKey(url: string): string | null {
   }
   return key.replace(/\/+/g, '/').toLowerCase()
 }
+// A clone source typed as GitHub's owner/repo: its https URL, else null (a URL, an scp form, a path). A local path is
+// absolute or starts with ~, so a relative a/b is GitHub's.
+export const ghShorthand = (s: string) =>
+  /^[\w.-]+\/[\w.-]+$/.test(s) && !s.startsWith('.') ? `https://github.com/${s.replace(/\.git$/, '')}.git` : null
+// One folder's name a client may make (fs.mkdir's, project.create's): no separator, not . or .., at most 100.
+export const dirName = (s: string) => /^[\w.-]{1,100}$/.test(s) && s !== '.' && s !== '..'
 
 // An approval's input fitted to ASK_CAP (hostd's, on the redacted input; adapters send it whole): its strings in order,
 // those under WHOLE never cut nor counted (what "always" grants, a change's path and kind: a change cut whole still
@@ -2248,8 +2254,24 @@ export interface Methods {
   ]
   // Git projects whose origin is the same repo as origin (scp, ssh and https forms alike; .git and credentials ignored).
   'project.match': [ParamsOf['project.match'], Project[]]
-  // `git clone url path` with the host env (credentials of this host), then project.add. path must not exist.
+  // `git clone url path` with the host env (credentials of this host), then project.add. path must not exist. A url
+  // of GitHub's owner/repo form (ghShorthand) clones by `gh repo clone`. A failed clone leaves no folder.
   'project.clone': [ParamsOf['project.clone'], Project]
+  // Makes one folder (its parent must exist, its name passes dirName, it must not exist); answers its realpath.
+  'fs.mkdir': [ParamsOf['fs.mkdir'], { path: string }]
+  // The host gh's owners (its login, then its orgs where gh may read them) and owner's repos (default: the login),
+  // at most 200, by gh's order. name: owner/repo. Kept 60 s per owner. No gh or no login: kind gh.
+  'gh.repos': [
+    ParamsOf['gh.repos'],
+    {
+      owners: string[]
+      repos: { name: string; private: boolean; updatedAt: string; description: string }[]
+    },
+  ]
+  // A new git project parent/name: one empty commit on main, then project.add. With github, a private
+  // github.owner/name is created and pushed, refused before any write when it exists. A failed GitHub step keeps the
+  // project and answers github.error; a failed git step leaves no folder. Refused without git user.name and user.email.
+  'project.create': [ParamsOf['project.create'], { project: Project; github?: { url: string } | { error: string } }]
   // Refuses while workspaces exist unless force, which removes them (and their chats) first.
   'project.remove': [ParamsOf['project.remove'], {}]
   // Branches by last commit, newest first (at most 500 in all). remote: origin's, as last fetched; fetch runs
@@ -3346,6 +3368,8 @@ export type ErrorKind =
   | 'settings'
   // what the call names is there, its value not (a vault secret indexed without one)
   | 'absent'
+  // the host's gh is missing or not logged in
+  | 'gh'
 // host: kind claimed's holder (the wire carries it).
 export class HostError extends Error {
   kind: ErrorKind

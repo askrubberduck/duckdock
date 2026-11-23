@@ -243,6 +243,10 @@ export const gh = {
     baseRefName: z.unknown().optional(),
     isCrossRepository: b.nullish(),
   }),
+  // gh repo list --json nameWithOwner,isPrivate,updatedAt,description; gh api user; gh api user/orgs (gh.repos).
+  repos: list(obj({ nameWithOwner: s, isPrivate: b, updatedAt: s.nullish(), description: s.nullish() })),
+  user: obj({ login: s }),
+  orgs: list(obj({ login: s })),
 }
 export type GhMerged = z.infer<typeof gh.merged>
 export type GhLanded = z.infer<typeof gh.landed>[number]

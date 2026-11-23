@@ -1,6 +1,15 @@
 import { expect, test } from 'bun:test'
 
-import { FACTORY_WHY, hubJoins, hubLeaves, repoKey, whyText, type FactoryWhyCode } from './protocol.ts'
+import {
+  dirName,
+  FACTORY_WHY,
+  ghShorthand,
+  hubJoins,
+  hubLeaves,
+  repoKey,
+  whyText,
+  type FactoryWhyCode,
+} from './protocol.ts'
 
 // whyText says every code (FACTORY_WHY), each arg in its text: hostd's reason, log and status read it.
 test('whyText is total over FACTORY_WHY and drops no arg', () => {
@@ -66,4 +75,25 @@ test('repoKey: network origins key a repo, local ones none', () => {
     null,
   ])
     expect([o, repoKey(o)]).toEqual([o, null])
+})
+
+// A relative a/b is GitHub's; a URL, an scp form, a path or a dotted owner is not.
+test('ghShorthand: owner/repo to its https URL, anything else null', () => {
+  expect(ghShorthand('me/app')).toBe('https://github.com/me/app.git')
+  expect(ghShorthand('my-org/a.b_c.git')).toBe('https://github.com/my-org/a.b_c.git')
+  for (const s of [
+    'git@github.com:me/app.git',
+    'https://github.com/me/app',
+    '/abs/a/b',
+    '~/a/b',
+    'a/b/c',
+    '.x/y',
+    'app',
+  ])
+    expect(ghShorthand(s)).toBeNull()
+})
+
+test('dirName: one folder name, no separator, not . or .., at most 100', () => {
+  for (const s of ['app', 'my.app-2', '.config', 'a'.repeat(100)]) expect(dirName(s)).toBe(true)
+  for (const s of ['', '.', '..', '../x', 'a/b', 'a b', 'a'.repeat(101)]) expect(dirName(s)).toBe(false)
 })

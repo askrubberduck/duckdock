@@ -4,7 +4,17 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { DUCKS } from '../../hostd/db.ts'
-import { chatKind, cleanName, HostError, midTurn, originKey, otherAgent, secretNames } from '../../protocol.ts'
+import {
+  chatKind,
+  cleanName,
+  dirName,
+  ghShorthand,
+  HostError,
+  midTurn,
+  originKey,
+  otherAgent,
+  secretNames,
+} from '../../protocol.ts'
 import type { BlobInfo, MovedChat, PrCheck, Project, Review, Session, Workspace, WorkspaceId } from '../../protocol.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
@@ -27,6 +37,12 @@ import {
 
 // Every demo copy's git remotes (project.branches, project.setRemote).
 export const MOCK_REMOTES = ['origin', 'upstream']
+// The demo login's GitHub (gh.repos); a host other than local has no gh login.
+const GH_REPOS = [
+  { name: 'me/demo', private: false, updatedAt: '2026-11-20T10:00:00Z', description: 'The demo project' },
+  { name: 'me/web', private: true, updatedAt: '2026-11-18T10:00:00Z', description: '' },
+  { name: 'acme/api', private: true, updatedAt: '2026-11-15T10:00:00Z', description: 'Acme API' },
+]
 
 export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
   const { H, ws, proj, emit } = cx
@@ -101,10 +117,43 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       const h = H(host)
       const path = expand(host, p.path)
       if (h.projects.some((x) => x.path === path) || entry(path)) throw new Error(`${p.path} exists already`)
-      const x = { ...project(rid(), path), origin: p.url }
+      const x = { ...project(rid(), path), origin: ghShorthand(p.url) ?? p.url }
       h.projects.push(x)
       projRow(host, x)
       return x
+    },
+    'fs.mkdir': (host, p) => {
+      const path = expand(host, p.path)
+      const parent = path.slice(0, path.lastIndexOf('/')) || '/',
+        name = path.split('/').pop()!
+      if (!path.startsWith('/')) throw new Error(`path must be absolute or start with ~: ${p.path}`)
+      if (!dirName(name)) throw new Error(`not a folder name: ${name}`)
+      if (!TREE[parent]) throw new Error(`no such directory: ${parent}`)
+      if (entry(path)) throw new Error(`${p.path} exists already`)
+      TREE[parent].push(name)
+      TREE[path] = []
+      return { path }
+    },
+    'gh.repos': (host, p) => {
+      if (host !== 'local') throw new HostError('gh', 'gh is not logged in; run `gh auth login` on this host')
+      const owner = p.owner ?? 'me'
+      return { owners: ['me', 'acme'], repos: GH_REPOS.filter((r) => r.name.startsWith(`${owner}/`)) }
+    },
+    'project.create': (host, p) => {
+      if (!dirName(p.name)) throw new Error('name must be a folder name')
+      const parent = expand(host, p.parent),
+        path = `${parent}/${p.name}`
+      if (!TREE[parent]) throw new Error(`no such directory: ${p.parent}`)
+      if (entry(path)) throw new Error(`${p.parent}/${p.name} exists already`)
+      const repo = p.github && `${p.github.owner}/${p.name}`
+      if (repo && host !== 'local') throw new HostError('gh', 'gh is not logged in; run `gh auth login` on this host')
+      if (repo && GH_REPOS.some((r) => r.name === repo)) throw new Error(`${repo} exists on GitHub already`)
+      TREE[parent].push(`${p.name}*`)
+      TREE[path] = []
+      const x = { ...project(rid(), path, true), ...(repo && { origin: `https://github.com/${repo}.git` }) }
+      H(host).projects.push(x)
+      projRow(host, x)
+      return { project: x, ...(repo && { github: { url: `https://github.com/${repo}` } }) }
     },
     'fs.list': (host, p) => {
       const path = expand(host, p.path ?? '~')

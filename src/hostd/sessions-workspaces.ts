@@ -4,17 +4,22 @@ import {
   type Dirent,
   existsSync,
   fstatSync,
+  mkdirSync,
   openSync,
   readdirSync,
   readSync,
   realpathSync,
+  rmSync,
   statSync,
 } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
+import { ttlCache } from '../cache.ts'
 import {
   cleanName,
+  dirName,
+  ghShorthand,
   HostError,
   midTurn,
   type Params,
@@ -29,7 +34,7 @@ import {
 } from '../protocol.ts'
 import { dropAuto } from './checkpoints.ts'
 import { defaultNamed, DUCK_NAMES, newProjectId, newWorkspaceId, type ProjectRow } from './db.ts'
-import { resolveTarget } from './gh.ts'
+import { repoClone, repoCreate, repoList, repoMissing, repoOwners, resolveTarget } from './gh.ts'
 import {
   checkBranch,
   checkpoint,
@@ -850,6 +855,25 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   const projectRemoving = (id: string) => removingProjects.has(id)
   const markImported = (id: WorkspaceId, x: { branch: string; tip: string | null }) => void imported.set(id, x)
 
+  // e's text redacted for the client, its kind kept.
+  const hidden = (secrets: Record<string, string>, e: unknown) => {
+    const m = capRedacted(String((e as Error)?.message ?? e), (x) => redact(x, secrets), 2000, 'head', '').trim()
+    return e instanceof HostError ? new HostError(e.kind, m) : new Error(m)
+  }
+  // One new folder in an existing one, never one that is there. shown: the path as the client gave it.
+  const mkdirOne = (abs: string, shown: string) => {
+    try {
+      mkdirSync(abs)
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code
+      if (code === 'EEXIST') throw new Error(`${shown} exists already`)
+      if (code === 'ENOENT') throw new Error(`no such directory: ${dirname(shown)}`)
+      throw e
+    }
+  }
+  // gh.repos by owner ('': the login's), 60 s; a create clears its owner's.
+  const ghLists = ttlCache<Promise<Result<'gh.repos'>>>(60_000, 50)
+
   const api = {
     wsChanged,
     projectAdd: (p: Params<'project.add'>) => addProject(p.path),
@@ -862,22 +886,96 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       }
       return out
     },
-    // With the host env (its credentials); errors redacted like target()'s.
+    // With the host env (its credentials); errors redacted like target()'s. The folder is made first, leading ones
+    // too, so a failed clone removes only what this call made.
     async projectClone(p: Params<'project.clone'>) {
       if (!p.path) throw new Error('path is required')
       const abs = absPath(p.path)
-      if (existsSync(abs)) throw new Error(`${p.path} exists already`)
+      const made = existsSync(abs) ? undefined : mkdirSync(abs, { recursive: true })
+      if (!made) throw new Error(`${p.path} exists already`)
       const h = settings.hostEnv()
-      const r = await runFile(['git', 'clone', '-q', '--', p.url, abs], {
-        env: { ...h.env, GIT_TERMINAL_PROMPT: '0' },
-        timeoutMs: 10 * 60_000,
-      })
-      if (r.code !== 0)
-        throw new Error(
-          capRedacted(r.stderr, (x) => redact(x, h.secrets), 2000, 'head', '').trim()
-            || (r.code === null ? 'git clone: no answer within 10 min' : `git clone: exit ${r.code}`),
-        )
+      try {
+        if (ghShorthand(p.url)) await repoClone(h.env, p.url, abs)
+        else {
+          const r = await runFile(['git', 'clone', '-q', '--', p.url, abs], {
+            env: { ...h.env, GIT_TERMINAL_PROMPT: '0' },
+            timeoutMs: 10 * 60_000,
+          })
+          if (r.code !== 0)
+            throw new Error(
+              r.stderr.trim()
+                ? r.stderr
+                : r.code === null
+                  ? 'git clone: no answer within 10 min'
+                  : `git clone: exit ${r.code}`,
+            )
+        }
+      } catch (e) {
+        rmSync(made, { recursive: true, force: true })
+        throw hidden(h.secrets, e)
+      }
       return addProject(abs)
+    },
+    fsMkdir(p: Params<'fs.mkdir'>): Result<'fs.mkdir'> {
+      const abs = absPath(p.path)
+      if (!dirName(basename(abs))) throw new Error(`not a folder name: ${basename(abs)}`)
+      mkdirOne(abs, p.path)
+      return { path: realpathSync(abs) }
+    },
+    // gh's errors keep their kind, redacted like target()'s.
+    ghRepos(p: Params<'gh.repos'>) {
+      const h = settings.hostEnv()
+      return ghLists
+        .once(p.owner ?? '', false, async (): Promise<Result<'gh.repos'>> => {
+          const owners = await repoOwners(h.env)
+          return { owners, repos: await repoList(h.env, p.owner ?? owners[0]!) }
+        })
+        .catch((e: unknown) => {
+          throw hidden(h.secrets, e)
+        })
+    },
+    // In order: nothing is written till the name, the git identity and GitHub's name are checked; a failed git step
+    // removes the folder; a failed GitHub step keeps the project.
+    async projectCreate(p: Params<'project.create'>): Promise<Result<'project.create'>> {
+      const parent = realPath(p.parent)
+      const dir = join(parent, p.name)
+      if (existsSync(dir)) throw new Error(`${join(p.parent, p.name)} exists already`)
+      const h = settings.hostEnv()
+      const who = await Promise.all(
+        ['user.name', 'user.email'].map((k) => tryGit(parent, ['config', '--get', k], h.env)),
+      )
+      if (!who.every(Boolean))
+        throw new Error('git user.name and user.email are not set on this host; set them with `git config --global`')
+      const repo = p.github && `${p.github.owner}/${p.name}`
+      if (repo) {
+        const missing = await repoMissing(h.env, repo).catch((e: unknown) => {
+          throw hidden(h.secrets, e)
+        })
+        if (!missing) throw new Error(`${repo} exists on GitHub already`)
+      }
+      mkdirOne(dir, join(p.parent, p.name))
+      try {
+        await git(dir, ['init', '-q', '-b', 'main'], h.env, 60_000)
+        await git(
+          dir,
+          ['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'chore: init'],
+          h.env,
+          60_000,
+        )
+      } catch (e) {
+        rmSync(dir, { recursive: true, force: true })
+        throw hidden(h.secrets, e)
+      }
+      let project = await addProject(dir)
+      if (!repo) return { project }
+      const github = await repoCreate(h.env, repo, dir).then(
+        (url) => ({ url }),
+        (e: unknown) => ({ error: hidden(h.secrets, e).message }),
+      )
+      ghLists.clear((k) => k === '' || k === p.github!.owner)
+      const row = db.project(project.id) // its origin now set
+      if (row) broadcast('project', (project = settings.view(row)))
+      return { project, github }
     },
     projectList: () => db.projects().map(settings.view),
     projectRename(p: Params<'project.rename'>) {
