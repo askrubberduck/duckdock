@@ -77,17 +77,24 @@ test("every install and update command is one line with no '!', for csh login sh
 test('git/tmux: the package manager through sudo; as root without it; no sudo: what to ask the admin', () => {
   const sudo = host('apt-sudo', { 'apt-get': '', sudo: '' })
   expect(sudo.run('git').code).toBe(0)
-  expect(sudo.run('git').calls.at(-1)).toBe('sudo sh -c apt-get update && apt-get install -y git')
+  expect(sudo.run('git').calls.at(-1)).toBe(
+    'sudo sh -c apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y git',
+  )
 
   const root = host('apt-root', { 'apt-get': '' }, 0)
   const r = root.run('tmux')
   expect(r.code).toBe(0)
-  expect(r.calls).toEqual(['apt-get update', 'apt-get install -y tmux'])
+  expect(r.calls).toEqual([
+    'apt-get -o DPkg::Lock::Timeout=300 update',
+    'apt-get -o DPkg::Lock::Timeout=300 install -y tmux',
+  ])
 
   const none = host('apt-nosudo', { 'apt-get': '' })
   const n = none.run('tmux')
   expect(n.code).toBe(1)
-  expect(n.out).toContain('Ask your admin to run: apt-get update && apt-get install -y tmux')
+  expect(n.out).toContain(
+    'Ask your admin to run: apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y tmux',
+  )
   expect(n.calls).toEqual([])
 
   for (const [pm, cmd] of [
@@ -203,7 +210,7 @@ test('through a csh login shell, as ssh hands the quoted line to it, the command
     expect([shell, r.exitCode, readFileSync(join(h.root, 'calls'), 'utf8').trim().split('\n').at(-1)]).toEqual([
       shell,
       0,
-      'sudo sh -c apt-get update && apt-get install -y git',
+      'sudo sh -c apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y git',
     ])
   }
 })
@@ -323,7 +330,10 @@ test('hidden: sudo -n with its own exit, stdin closed', () => {
   expect([r.code, r.out.includes('needs an admin password'), r.calls]).toEqual([SUDO_EXIT, true, ['sudo -n true']])
   // no password asked: sudo -n runs it
   const ok = host('apt-sudo-nopw', { 'apt-get': '', sudo: '' }).run('git', undefined, installCmd('git', hidden))
-  expect([ok.code, ok.calls.at(-1)]).toEqual([0, 'sudo -n sh -c apt-get update && apt-get install -y git'])
+  expect([ok.code, ok.calls.at(-1)]).toEqual([
+    0,
+    'sudo -n sh -c apt-get -o DPkg::Lock::Timeout=300 update && apt-get -o DPkg::Lock::Timeout=300 install -y git',
+  ])
   // every hidden script closes its stdin first; the terminal's keep it
   for (const a of [
     ...INSTALLABLE.map((t) => installCmd(t, hidden)),

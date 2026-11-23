@@ -12,9 +12,10 @@ const checked = (name: string) => {
 }
 const CMD: Record<Manager, (n: string) => string[][]> = {
   brew: (n) => [['brew', 'install', n]],
+  // apt waits up to 5 min for dpkg's lock (unattended-upgrades on a fresh Ubuntu); an apt before 1.9.11 ignores it.
   'apt-get': (n) => [
-    ['apt-get', 'update'],
-    ['apt-get', 'install', '-y', '--', n],
+    ['apt-get', '-o', 'DPkg::Lock::Timeout=300', 'update'],
+    ['apt-get', '-o', 'DPkg::Lock::Timeout=300', 'install', '-y', '--', n],
   ],
   dnf: (n) => [['dnf', 'install', '-y', '--', n]],
   yum: (n) => [['yum', 'install', '-y', '--', n]],
