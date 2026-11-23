@@ -3133,8 +3133,9 @@ export const ONCE: readonly Method[] = [
 // A project's git remote unless project.setRemote names another (Project.remote).
 export const DEFAULT_REMOTE = 'origin'
 export const ONCE_MS = 30 * 86_400_000
-// The host settings' retentionDays when unset: a ONCE row and an untouched chat's events go after it (hostd/server.ts).
-export const RETENTION_DAYS = 90
+// The host settings' retentionDays when unset: off, everything kept (the human, 2026-11-23). A number: a ONCE row and an
+// untouched chat's events go after it (hostd/server.ts).
+export const RETENTION_DAYS: number | 'off' = 'off'
 // All a paired device (`duckdock serve --remote`, a phone over the tailnet) may call; serve refuses the rest before
 // hostd sees it. Also refused there: workspace.git other than fetch/pull/push, session.create with env, options or any
 // key but the app's plain ones, and with permission "bypass" where the project's default is "ask" (a phone never
