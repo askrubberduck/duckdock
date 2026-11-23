@@ -309,7 +309,8 @@ export function Settings({
   // The project the host's Factory page opens on: a deep link's.
   const facPick = init.tab === 'factory' && pk ? pk.slice(pk.indexOf('/') + 1) : undefined
   const [dock, setDock] = useState(!facPick) // APP_LAYER pages: All hosts picked; a project's factory opens on its host
-  const [openHost, setOpenHost] = useState<string | null>(host) // HOST_ROWS pages: the host whose row is open
+  // HOST_ROWS pages: the host whose row is open. A page opens with none; only a link to a host's row opens one.
+  const [openHost, setOpenHost] = useState<string | null>(null)
   const [agent, setAgent] = useState<AgentKind | 'gh' | 'typesafe'>(init.agent ?? 'claude') // the open tab on Agents
   const dockFile = useDock(client),
     file = dockFile.file
@@ -323,21 +324,21 @@ export function Settings({
   const search = useRef<HTMLInputElement>(null)
   const guard = (go: () => void) => (dirty ? setLeaving(() => go) : go())
   const pickAgent = (a: AgentKind | 'gh' | 'typesafe') => a !== agent && guard(() => setAgent(a)) // the draft is the open agent's
-  const go = (to: Page, toHost = host, a?: AgentKind | 'gh') => {
+  const go = (to: Page, toHost = host, a?: AgentKind | 'gh', row?: string) => {
     if (JSON.stringify(to) === JSON.stringify(page) && toHost === host)
-      return HOST_ROWS.includes(to.k) && openHost !== toHost ? guard(() => setOpenHost(toHost)) : a && pickAgent(a)
+      return HOST_ROWS.includes(to.k) && row && openHost !== row ? guard(() => setOpenHost(row)) : a && pickAgent(a)
     // another sub-page of the same copy: its draft is one for all of them, kept
     if (to.k === 'repo' && page.k === 'repo' && to.key === page.key && to.id === page.id && toHost === host)
       return (setLeaving(null), setPage(to))
     guard(() => {
       setPage(to)
       setHost(toHost)
-      setOpenHost(toHost)
+      setOpenHost(row ?? null)
       if (a) setAgent(a)
       setLeaving(null)
     })
   }
-  const hostMcp = (to: string) => go({ k: 'mcp' }, to) // that host's own MCP row (a hub's)
+  const hostMcp = (to: string) => go({ k: 'mcp' }, to, undefined, to) // that host's own MCP row (a hub's), open
   const leave = () => {
     const f = leaving
     setLeaving(null)
@@ -450,7 +451,11 @@ export function Settings({
   ]
   const ql = q.trim().toLowerCase()
   const found = ql ? all.filter((x) => (x.only ? x.terms : `${x.path} ${x.terms}`).toLowerCase().includes(ql)) : []
-  const pick = (x: (typeof all)[number]) => (go(x.page, x.host, x.agent), setQ(''))
+  // A found host's entry on a host-rows page opens that host's row.
+  const pick = (x: (typeof all)[number]) => (
+    go(x.page, x.host, x.agent, HOST_ROWS.includes(x.page.k) ? x.host : undefined),
+    setQ('')
+  )
   const navBtn = (
     key: string,
     on: boolean,

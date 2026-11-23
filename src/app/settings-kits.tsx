@@ -291,6 +291,8 @@ export function KitsPage({
                         {looks.map(({ h, l }) => {
                           const mine = kitOf(h.name, k.name)
                           const on = kitOn(k.hosts, h.name)
+                          // An off-line host reads off line, the kit there or not (kitRow still counts it as not here).
+                          const shown: typeof l = h.connected ? l : { k: 'off' }
                           const pick = Array.isArray(k.hosts) && !ro
                           // The slot, first match: a password, a failed run, a conflict, else placing it here.
                           const action =
@@ -337,6 +339,7 @@ export function KitsPage({
                           const skipped = !!mine?.skipped.length
                           const body = (!!conflicts.length || logs || skipped || (pick && on)) && (
                             <>
+                              {/* off line: hostd cannot take a resolve, so its buttons wait */}
                               {conflicts.map((c) => (
                                 <div
                                   key={c.path}
@@ -348,7 +351,7 @@ export function KitsPage({
                                   <div className="ls-acts">
                                     <button
                                       className="sm"
-                                      disabled={c.reason === 'link'}
+                                      disabled={c.reason === 'link' || !h.connected}
                                       onClick={() => void resolve(h.name, k.name, c, 'keep')}
                                     >
                                       {c.reason === 'kit'
@@ -357,7 +360,7 @@ export function KitsPage({
                                     </button>
                                     <button
                                       className="sm primary"
-                                      disabled={c.reason === 'link'}
+                                      disabled={c.reason === 'link' || !h.connected}
                                       onClick={() => void resolve(h.name, k.name, c, 'take')}
                                     >
                                       {c.kit ? t('kits.take', { kit: k.name }) : t('kits.takeGone')}
@@ -404,9 +407,9 @@ export function KitsPage({
                                 </span>,
                                 <ListStatus
                                   key="st"
-                                  role={kitRole(l)}
-                                  word={kitWord(l)}
-                                  hollow={l.k === 'none' || l.k === 'off'}
+                                  role={kitRole(shown)}
+                                  word={kitWord(shown)}
+                                  hollow={shown.k === 'none' || shown.k === 'off'}
                                 />,
                               ]}
                               action={action}
