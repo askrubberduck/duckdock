@@ -3236,12 +3236,6 @@ fieldset.host-page {
   padding: 0 var(--sp-4) var(--sp-3) var(--sp-6);
   background: color-mix(in srgb, var(--selected) 50%, transparent);
 }
-.host-row > fieldset {
-  padding-left: var(--sp-6);
-}
-.host-row > summary .dot {
-  margin-left: var(--sp-1);
-}
 .agent-hosts button.row-open {
   height: auto;
   padding: 0;

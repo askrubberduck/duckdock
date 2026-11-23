@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { Installable } from '../client/install.ts'
-import { fmtTime } from '../client/look.ts'
+import { fmtTime, hostLook } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
 import { key, notify, state, notifyError } from '../client/store.ts'
@@ -36,6 +36,7 @@ import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { VaultPage } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
+import { StatusDot } from './ui/list.tsx'
 import type { MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
@@ -648,25 +649,30 @@ export function Settings({
                 : []),
             ])}
             {!isRemote && <div className="nav-group">{t('settings.group.hosts')}</div>}
-            {(isRemote ? [] : state.hosts).map((x) =>
-              navBtn(
+            {(isRemote ? [] : state.hosts).map((x) => {
+              const l = hostLook(x)
+              return navBtn(
                 `h/${x.name}`,
                 page.k === 'host' && host === x.name,
                 { k: 'host' },
                 x.name,
                 null,
                 <>
-                  <span className={`dot ${x.connected ? 'ok' : 'hollow'}`} />
+                  <StatusDot
+                    role={l.role}
+                    hollow={!x.connected}
+                    pulse={l.pulse}
+                  />
                   <span className="mono">{x.name}</span>
                   {!!x.hub?.length && <span className="badge accent">{t('settings.page.hub')}</span>}
                   <span className="grow" />
                   <span className="dim">
-                    {x.name === cur ? t('settings.nav.current') : x.connected ? '' : t('settings.nav.offline')}
+                    {x.name === cur ? t('settings.nav.current') : l.role === 'ok' ? '' : x.connected ? l.word : l.down}
                   </span>
                 </>,
                 ' nav-host',
-              ),
-            )}
+              )
+            })}
             {(isRemote ? [] : offHosts()).map((x) => (
               <div
                 key={`off/${x}`}

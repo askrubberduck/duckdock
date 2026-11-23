@@ -5,12 +5,14 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { createPortal } from 'react-dom'
 
 import { installed } from '../client/installs.ts'
+import { hostLook } from '../client/look.ts'
 import { notify, msg } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import type { createWsClient } from '../client/ws.ts'
 import { t } from '../i18n/index.ts'
 import { kbd } from './keys.ts'
-import { Chev, Icon, type IconName } from './ui/icons.tsx'
+import { Icon, type IconName } from './ui/icons.tsx'
+import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Empty, IconButton } from './ui/ui.tsx'
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
@@ -481,29 +483,42 @@ export function HostRows({
       id="hosts"
       title={t('agents.hosts')}
     >
-      {hosts.map((h) => (
-        <details
-          key={h.name}
-          className="card adv host-row"
-          open={open === h.name}
-          data-host={h.name}
-        >
-          <summary onClick={(e) => (e.preventDefault(), guard(() => setOpen(open === h.name ? null : h.name)))}>
-            <Chev />
-            <span className={`dot ${h.connected ? 'ok' : 'hollow'}`} />
-            <span className="mono">{h.name}</span>
-            {!h.connected && <span className="dim small">{t('settings.nav.offline')}</span>}
-          </summary>
-          {open === h.name && (
-            <fieldset
-              className="host-page"
-              disabled={!h.connected}
-            >
-              {render(h)}
-            </fieldset>
-          )}
-        </details>
-      ))}
+      <List
+        label={t('agents.hosts')}
+        className="host-rows"
+        cols="minmax(140px, 1fr) minmax(160px, 2fr)"
+        open={open ?? undefined}
+        setOpen={(x) => guard(() => setOpen(x ?? null))}
+      >
+        {hosts.map((h) => {
+          const look = hostLook(h)
+          return (
+            <ListRow
+              key={h.name}
+              id={h.name}
+              name={h.name}
+              cells={[
+                h.name,
+                <ListStatus
+                  key="st"
+                  role={look.role}
+                  word={h.connected ? look.word : look.down}
+                  hollow={!h.connected}
+                  pulse={look.pulse}
+                />,
+              ]}
+              body={
+                <fieldset
+                  className="host-page"
+                  disabled={!h.connected}
+                >
+                  {render(h)}
+                </fieldset>
+              }
+            />
+          )
+        })}
+      </List>
     </Sec>
   )
 }
