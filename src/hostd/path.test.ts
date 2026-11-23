@@ -76,3 +76,35 @@ test('a hostd started without the login PATH reads it again and finds its agents
     await b.stop()
   }
 }, 30_000)
+
+// A tool's --version is kept by its binary (DD-192): a second status asks no CLI again, and one that hangs holds the
+// status for VERSION_MS at most and shows no version, as one that fails.
+test('host.status: a version is asked once a binary; a hung --version holds the status 3 s at most', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'duckdock-path-'))
+  const bin = join(dir, 'bin'),
+    sh = join(dir, 'loginsh'),
+    calls = join(dir, 'calls')
+  require('node:fs').mkdirSync(bin)
+  writeFileSync(
+    join(bin, 'claude'),
+    `#!/bin/sh\n[ "$1" = --version ] && echo x >> ${calls}\necho "9.9.9 (Claude Code)"\n`,
+  )
+  writeFileSync(join(bin, 'codex'), '#!/bin/sh\n[ "$1" = --version ] && exec sleep 30\necho "Logged in"\n')
+  writeFileSync(sh, `#!/bin/sh\nPATH=${bin}:/usr/bin:/bin; eval "$2"\n`)
+  for (const f of [join(bin, 'claude'), join(bin, 'codex'), sh]) chmodSync(f, 0o755)
+  const b = bridge(dir, { SHELL: sh })
+  const asks = () => require('node:fs').readFileSync(calls, 'utf8').split('\n').filter(Boolean).length
+  try {
+    await b.ask('host.info') // hostd up, and claude's version kept
+    expect(asks()).toBe(1)
+    const t = performance.now()
+    const st = await b.ask('host.status')
+    expect(performance.now() - t).toBeLessThan(10_000)
+    expect(st.tools.claude?.version).toBe('9.9.9 (Claude Code)')
+    expect(st.tools.codex).toEqual({ path: join(bin, 'codex'), version: null })
+    await b.ask('host.status')
+    expect(asks()).toBe(1)
+  } finally {
+    await b.stop()
+  }
+}, 30_000)

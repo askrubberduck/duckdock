@@ -14,21 +14,24 @@ test("host.status: opencode v1 needs v2; v2's auth list asked standalone, as JSO
   const bin = join(dir, 'bin'),
     sh = join(dir, 'loginsh')
   mkdirSync(bin)
-  writeFileSync(join(dir, 'version'), '1.19.3')
-  writeFileSync(
-    join(bin, 'opencode'),
-    `#!/bin/sh
-case "$1" in --version) cat "${dir}/version"; exit 0;; esac
+  // An update replaces the binary: hostd keeps a version by the binary's path, mtime and size.
+  const opencode = (version: string) =>
+    writeFileSync(
+      join(bin, 'opencode'),
+      `#!/bin/sh
+case "$1" in --version) echo '${version}'; exit 0;; esac
 printf '%s\\n' "$*" >> "${dir}/calls"
 echo '[{"id":"anthropic","name":"Anthropic","connections":[{"type":"env","name":"ANTHROPIC_API_KEY"}]}]'
 `,
-  )
+      { mode: 0o755 },
+    )
+  opencode('1.19.3')
   writeFileSync(sh, `#!/bin/sh\nPATH=${bin}:/usr/bin:/bin; eval "$2"\n`)
-  for (const f of [join(bin, 'opencode'), sh]) chmodSync(f, 0o755)
+  chmodSync(sh, 0o755)
   const b = bridge(dir, { SHELL: sh })
   try {
     expect((await b.ask('host.status')).agents.opencode).toMatchObject({ auth: 'unknown', detail: NEEDS_V2('1.19.3') })
-    writeFileSync(join(dir, 'version'), 'opencode v2.0.32')
+    opencode('opencode v2.0.32')
     expect((await b.ask('host.status')).agents.opencode).toMatchObject({
       auth: 'ok',
       detail: 'Anthropic',
