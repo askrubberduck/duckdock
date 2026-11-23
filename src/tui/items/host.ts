@@ -1,6 +1,5 @@
 import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
 import { membersOf } from '../../client/hub.ts'
-import { type Installable } from '../../client/install.ts'
 import { installKey, installOf } from '../../client/installs.ts'
 import { fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
@@ -10,6 +9,7 @@ import { systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
+import { type Installable } from '../../install-cmd.ts'
 import { RETENTION_DAYS, VERSION, STYLES, type HostSettings } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettings } from '../hooks/use-factory-settings.ts'
@@ -211,8 +211,8 @@ function authItems(
   const warned = new Set(LOGINS.flatMap((k) => loginAuth(st, k)?.warning ?? []))
   return [...rows, ...[...warned].map((w) => ({ left: `  ${w}`, right: '', fg: C.warn, keep: true }))]
 }
-// An install or update row, run hidden (client/installs.ts): while it runs, a spinner (the popup stays); failed, the
-// failure, whose ⏎ opens its log.
+// An install or update row, run hidden (client/installs.ts): while it waits or runs, a spinner (the popup stays);
+// failed, the failure, whose ⏎ opens its log.
 function installRow(host: string, tool: Installable, left: string, go: () => unknown): Item {
   const x = installOf(installKey(host, tool))
   if (!x) return { left, right: '', keep: true, run: go }
@@ -221,7 +221,7 @@ function installRow(host: string, tool: Installable, left: string, go: () => unk
       left,
       right: '',
       keep: true,
-      lines: [['spin', [` ${t(x.up ? 'tui.updating' : 'tui.installing', { tool })}`, C.dim]]],
+      lines: [['spin', [` ${t(x.queued ? 'tui.queued' : x.up ? 'tui.updating' : 'tui.installing', { tool })}`, C.dim]]],
     }
   const fail = t(x.up ? 'update.fail' : 'install.fail', { tool, host, code: x.code })
   return { left: `✕ ${fail}`, right: t('install.showLog'), fg: C.err, run: x.show }

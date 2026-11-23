@@ -136,6 +136,7 @@ export function createWsClient(
       || m.type === 'factory'
       || m.type === 'post'
       || m.type === 'kits'
+      || m.type === 'hostOps'
       || m.type === 'loadout'
       || m.type === 'dock'
       || m.type === 'openAsk'
@@ -172,7 +173,7 @@ export function createWsClient(
         sock = null
         for (const p of pending.values()) p.rej(offline())
         pending.clear()
-        for (const [pty, p] of ptys) (p.onExit(-1), emit({ type: 'ptyExit', pty })) // serve kills a UI's PTYs with its socket; a hidden install runs on
+        for (const [pty, p] of ptys) (p.onExit(-1), emit({ type: 'ptyExit', pty })) // serve kills a UI's PTYs with its socket; a hidden run (duckdock's own update) runs on
         ptys.clear()
         hosts = hosts.map((h) => ({ ...h, connected: false }))
         emit({ type: 'hosts' })

@@ -7,6 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
 
+import { followOps } from '../client/installs.ts'
 import { useLastOpen } from '../client/last.ts'
 import { currentHost } from '../client/sidebar.ts'
 import {
@@ -1208,6 +1209,7 @@ const root = createRoot(document.getElementById('root')!)
 const boot = (client: ReturnType<typeof createWsClient>) => {
   client.ready.catch(() => client.reconnect()) // serve not up yet: keep retrying
   void startShared(client).then((seen) => connect(client, seen)) // the seen seqs from serve's state.db
+  followOps(client)
   addEventListener('pagehide', flushSeen) // also fires on close and reload
   // Hidden, the window keeps its events (approval notifications; tauri.conf.json throttles, never suspends) but no
   // spinner or pulse runs.

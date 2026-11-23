@@ -2,8 +2,8 @@
 // host's manager, npm's, binaries from a URL checked by sha256 into ~/.local/bin) and then its install.sh. A tool
 // present (which cmd) is not installed again. install.sh runs once per sha256: kit_runs keeps it; a run cut by a
 // stop is unknown at the next start, and only kit.rerun runs it again. Output goes through redactStream into a log
-// of the last KIT_LOG bytes per kit.
-// ponytail: a kit's run waits in its host's one queue; a long npm or apt keeps the next apply waiting meanwhile.
+// of the last KIT_LOG bytes per kit. A run is an op of the host's one queue (hostd/host-ops.ts): it waits behind an
+// install, and a long npm or apt keeps the next apply waiting meanwhile.
 import type { Database } from 'bun:sqlite'
 import { randomBytes } from 'node:crypto'
 import {
@@ -19,18 +19,16 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 
 import { MANAGERS, type Manager, npmArgv, pkgArgv, pkgTermArgv } from '../install-argv.ts'
 import { type Kit, sha256 } from '../kit.ts'
 import { KIT_LOG, type KitScript, type KitTool } from '../protocol.ts'
-import { redactStream } from './redact.ts'
+import { binDir, exec as run, kill, runPath, sys, userHome as user } from './host-ops.ts'
 import { table } from './schema.ts'
 
 type Run = { kit: string; sha: string; state: KitScript['state']; code: number | null; at: number }
 type Bin = { kit: string; name: string; path: string; sha: string; dl: string }
-const BREW = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin']
 const PKG_MS = 15 * 60_000 // a package's install at most
 const SCRIPT_MS = 30 * 60_000 // install.sh at most
 
@@ -83,74 +81,29 @@ export function createKitRun(o: {
     logs.set(kit, l.length > KIT_LOG ? l.slice(-KIT_LOG) : l)
   }
 
-  const user = () => process.env.HOME || homedir()
-  const bindir = () => join(user(), '.local', 'bin')
-  const PATH = () => [bindir(), ...(process.env.PATH ?? '').split(':'), ...BREW].filter(Boolean).join(':')
-  const has = (cmd: string) => !!Bun.which(cmd, { PATH: PATH() })
-  // A command hostd runs (sh, sudo, a manager, npm) by its path off ~/.local/bin: a kit's binary never stands in.
-  const sys = (cmd: string) =>
-    Bun.which(cmd, {
-      PATH: [...(process.env.PATH ?? '').split(':'), ...BREW].filter((d) => d && d !== bindir()).join(':'),
-    })
+  const has = (cmd: string) => !!Bun.which(cmd, { PATH: runPath() })
   const manager = (): Manager | null =>
     (process.platform === 'darwin' ? (['brew'] as const) : MANAGERS).find((m) => sys(m)) ?? null
   const live = new Map<string, Set<number>>() // by kit: its runs' process groups, for a drop to stop
   const root = () => process.getuid?.() === 0
 
-  // argv (its command by its path, sys), its output to the kit's log, in its own process group: past ms, or on a drop,
-  // the group is killed. Its exit code (null: it could not start, or was killed).
-  async function exec(
+  // argv to the kit's log, its process group the kit's (a drop kills it). Its exit code (null: not started, or killed).
+  const exec = (
     kit: string,
     argv: string[],
     cwd: string,
     env: Record<string, string>,
     secrets: Record<string, string>,
     ms: number,
-  ) {
-    say(kit, `$ ${argv.join(' ')}\n`)
-    const push = redactStream(
-      () => o.lines(secrets),
-      (s) => say(kit, s),
-    )
-    const bin = sys(argv[0]!)
-    if (!bin) return (push(`${argv[0]}: not found\n`, true), null)
-    let timer: Timer | undefined
-    try {
-      const p = Bun.spawn([bin, ...argv.slice(1)], {
-        cwd,
-        env: { ...process.env, ...env, PATH: PATH() },
-        stdin: 'ignore',
-        stdout: 'pipe',
-        stderr: 'pipe',
-        detached: true,
-      })
-      const g = live.get(kit) ?? (live.set(kit, new Set()), live.get(kit)!)
-      g.add(p.pid)
-      timer = setTimeout(() => {
-        say(kit, `killed after ${ms / 60_000} min\n`)
-        kill(p.pid)
-      }, ms)
-      void p.exited.finally(() => g.delete(p.pid))
-      const read = async (r: ReadableStream<Uint8Array>) => {
-        const dec = new TextDecoder()
-        for await (const c of r) push(dec.decode(c, { stream: true }))
-      }
-      await Promise.all([read(p.stdout), read(p.stderr)])
-      const code = await p.exited
-      push('', true)
-      return p.signalCode ? null : code
-    } catch (e) {
-      push(`${(e as Error).message}\n`, true)
-      return null
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-  const kill = (pid: number) => {
-    try {
-      process.kill(-pid, 'SIGKILL')
-    } catch {} // gone
-  }
+  ) =>
+    run(argv, {
+      cwd,
+      env,
+      ms,
+      say: (s) => say(kit, s),
+      lines: () => o.lines(secrets),
+      group: live.get(kit) ?? (live.set(kit, new Set()), live.get(kit)!),
+    })
 
   const binPlatform = () => `${process.platform}-${process.arch}`
   // A file's sha256, read again only when its stat changed: a status reads every kit binary.
@@ -173,7 +126,7 @@ export function createKitRun(o: {
   // A binary's place, and whether it is the kit's as the kit wants it; another kit's or a file not written by it there
   // is a conflict.
   function binState(kit: string, b: NonNullable<NonNullable<Kit['manifest']['tools']>['bin']>[number]) {
-    const path = join(bindir(), b.name)
+    const path = join(binDir(), b.name)
     const want = b.sha256[binPlatform()]
     const row = q.binAt.get(path)
     const disk = diskSha(path)
@@ -333,14 +286,16 @@ export function createKitRun(o: {
   }
 
   return {
-    // Its tools, then its install.sh (force: again, kit.rerun).
+    // Its tools, then its install.sh (force: again, kit.rerun). True: its tools are there and install.sh did not fail.
     run: async (name: string, kit: Kit, force = false) => {
       busy.delete(name)
       await install(name, kit)
       // install.sh after its tools only: one that is not there yet waits (the terminal's rerun runs it then).
-      if (toolsOf(name, kit).every((x) => x.state === 'ok')) await script(name, kit, force)
+      const ok = toolsOf(name, kit).every((x) => x.state === 'ok')
+      if (ok) await script(name, kit, force)
       else say(name, 'install.sh waits for its tools\n')
       o.changed()
+      return ok && q.run.get(name)?.state !== 'failed'
     },
     // A drop's first step, before its turn in the queue: what the kit runs now stops.
     kill: (name: string) => live.get(name)?.forEach(kill),

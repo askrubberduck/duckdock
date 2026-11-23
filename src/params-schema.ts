@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { KIT_AGENTS } from './agents.ts'
 import { blockError } from './client/sshconfig.ts'
+import { INSTALLABLE } from './install-cmd.ts'
 import { kitName } from './kit-schema.ts'
 import {
   AGENTS,
@@ -830,6 +831,10 @@ export const PARAMS = {
   }),
   'vault.keep': P({ kind: oneOf(['secret', 'file']), name: str, seen: z.union([hex64, z.literal('')]) }),
   'kit.log': P({ name: kitName }),
+  'tool.install': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),
+  'host.ops': P({}),
+  'host.opLog': P({ key: str }),
+  'host.opDrop': P({ key: str }),
   'kit.resolve': P({
     name: kitName,
     path: str,

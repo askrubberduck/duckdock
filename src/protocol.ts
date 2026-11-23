@@ -2926,8 +2926,32 @@ export interface Methods {
   'vault.state': [ParamsOf['vault.state'], VaultHostState]
   'vault.keep': [ParamsOf['vault.keep'], {}]
   'kit.log': [ParamsOf['kit.log'], { text: string }]
+  // The host's one queue (hostd/host-ops.ts): tool installs and updates, and kit runs (kit.apply, kit.rerun), one at a
+  // time in order. install: a tool's install, or with up its update the way it was installed (hostd reads ToolStatus.via
+  // itself), hidden; its key is the tool's, and one queued or running is returned, never run twice. ops: those queued
+  // or running and the last finished ones (in memory: a restart forgets them), oldest first. opLog: an op's output,
+  // redacted, its last KIT_LOG bytes. opDrop: a finished op gone.
+  'tool.install': [ParamsOf['tool.install'], { key: string }]
+  'host.ops': [ParamsOf['host.ops'], HostOp[]]
+  'host.opLog': [ParamsOf['host.opLog'], { text: string }]
+  'host.opDrop': [ParamsOf['host.opDrop'], {}]
 }
 export const KIT_LOG = 256 << 10
+// One op of a host's queue. password: a hidden run stopped at sudo's password (SUDO_EXIT), term: its argv for a
+// terminal. missing: it exited 0, and the tool is still not found. code: its exit, -1 when it could not start or was
+// killed. at: its last state change, hostd's clock.
+export type HostOp = {
+  key: string
+  kind: 'install' | 'update' | 'kit'
+  tool?: Tool
+  kit?: string
+  state: 'queued' | 'running' | 'ok' | 'failed' | 'missing' | 'password'
+  code?: number
+  term?: string[]
+  at: number
+}
+// An op past its run: hostd drops it on host.opDrop, a client toasts it once.
+export const OP_DONE: ReadonlySet<HostOp['state']> = new Set(['ok', 'failed', 'missing', 'password'])
 export const VAULT_FILE = 1 << 20
 // A vault entry. A secret by its name, a file by its path under the host's home (~/…) and mode; sha256: its value's or
 // data's, to tell a host's copy from it.
@@ -3269,6 +3293,7 @@ export interface Notifications {
   ping: { n: number }
   // library: the kit library changed (hostd/kit-library.ts; kit-sync follows it); else this host's kits did.
   kits: { library: boolean }
+  hostOps: { ops: HostOp[] } // the host's queue (host.ops) after any op's change
   post: Post & { new?: true } // a board post: new on its first broadcast (written); again when it wakes, hides, shows
 }
 

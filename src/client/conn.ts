@@ -133,7 +133,7 @@ async function open(
 
 const quote = (a: string) => `'${a.replaceAll("'", `'\\''`)}'`
 // argv that runs `argv` on host with a terminal attached (TUI interactive(), serve PTYs); tty false: without one (a
-// hidden install).
+// hidden run, duckdock's own update).
 export const terminalArgv = (host: string, argv: string[], tty = true) =>
   host === 'local' ? argv : [...ssh(), ...(tty ? ['-t'] : []), host, argv.map(quote).join(' ')]
 
@@ -305,6 +305,7 @@ export function createClient(
           || m.method === 'factory'
           || m.method === 'post'
           || m.method === 'kits'
+          || m.method === 'hostOps'
         ) {
           emit({ type: m.method, host: name, ...m.params } as ClientUpdate) // TS does not correlate method and params here
           if (m.method === 'scriptExit' && quiet()) tryReplace(false)

@@ -4,10 +4,10 @@
 import type { Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
-import { installable } from '../../client/install.ts'
-import { installing, installKey } from '../../client/installs.ts'
+import { installing, installKey, installOf } from '../../client/installs.ts'
 import { canInterrupt, wsLabel, type Key } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
+import { installable } from '../../install-cmd.ts'
 import { type AgentKind, type PermissionMode, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { TabActs } from '../acts/tabs.ts'
@@ -99,7 +99,7 @@ export const agentMissing = (
               className="spin"
               aria-hidden
             />{' '}
-            {t('install.installing')}
+            {t(installOf(installKey(wsRow.host.name, sendAgent))?.queued ? 'install.queued' : 'install.installing')}
           </button>
         ) : (
           <button onClick={() => install(wsRow.host.name, sendAgent)}>{t('install.button')}</button>

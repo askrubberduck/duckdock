@@ -2,12 +2,12 @@
 // Settings › a host's pages: Connection, Environment (with its secrets), Git, Advanced.
 import { useEffect, useRef, useState } from 'react'
 
-import type { Installable } from '../client/install.ts'
 import { restartText } from '../client/look.ts'
 import { loadUpdates, notify, msg, notifyError } from '../client/store.ts'
 import { systemRows } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
+import type { Installable } from '../install-cmd.ts'
 import { RETENTION_DAYS, STYLES, type DockSettings, type HostSystem, type ToolStatus } from '../protocol.ts'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'

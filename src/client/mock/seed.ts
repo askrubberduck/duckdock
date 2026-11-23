@@ -361,6 +361,14 @@ export function session(
 
 // speed: the scripted steps' pace, divided into their delays (tests set it to reach the demo's late steps sooner).
 export const mockLimits = { speed: 1 }
+// A tool.install's run on a mock host (hosts.ts): it says what it would run, then exits 0. A test sets its own.
+export const mockInstall = {
+  run: async (host: string, argv: string[], say: (s: string) => void): Promise<number> => {
+    await new Promise((r) => setTimeout(r, 1000 / mockLimits.speed))
+    say(`[mock ${host}] $ ${argv.join(' ')}\n`)
+    return 0
+  },
+}
 // out: providers a test puts out on the mock's hosts (none in the demo); factory.providerResume brings one back.
 export const mockOut: { host: string; out: ProviderOut }[] = []
 
