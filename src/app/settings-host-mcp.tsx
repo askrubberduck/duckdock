@@ -12,6 +12,7 @@ import { originKey, type DockSettings, type HostSettings } from '../protocol.ts'
 import { chip } from './settings-host-factory.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import { Err, KV, Loading, Mark, objOf, rowsOf, Sec, useLoad, useSave, type Rows } from './settings-kit.tsx'
+import { List, ListRow, ListStatus } from './ui/list.tsx'
 
 type Def = NonNullable<HostSettings['mcp']>[string]
 export type Draft = { was: string | null; name: string; command: string; args: string; env: Rows; repos: string[] }
@@ -59,7 +60,7 @@ function origins() {
 }
 
 // missing: by server name, its incomplete marks; mark: beside each server's name (its layer's chip).
-function List({
+function Servers({
   mcp,
   edit,
   missing,
@@ -77,35 +78,58 @@ function List({
   const xs = Object.entries(mcp ?? {})
   if (!xs.length) return hide ? null : <p className="dim small">{none}</p>
   return (
-    <>
-      {xs.map(([n, d]) => (
-        <div
-          key={n}
-          className="secret-row mcp-row"
-        >
-          <b className="mono">{n}</b>
-          {mark}
-          <code className="dim grow">{[d.command, ...(d.args ?? [])].join(' ')}</code>
-          <span className="dim small mono">{d.repos.map((r) => originKey(r) ?? r).join(', ')}</span>
-          {missing?.(n).map((x) => (
-            <span
-              key={x}
-              className="err small"
-            >
-              {x}
-            </span>
-          ))}
-          {edit && (
-            <button
-              className="sm"
-              onClick={() => edit(n)}
-            >
-              {t('mcp.edit')}
-            </button>
-          )}
-        </div>
-      ))}
-    </>
+    <List
+      label={t('settings.page.mcp')}
+      cols="minmax(120px, 1fr) minmax(160px, 2fr) minmax(100px, 1fr)"
+      act={edit ? '80px' : undefined}
+    >
+      {xs.map(([n, d]) => {
+        const miss = missing?.(n) ?? []
+        return (
+          <ListRow
+            key={n}
+            id={n}
+            name={n}
+            cells={[
+              <span key="n">
+                {n}
+                {mark}
+              </span>,
+              miss.length ? (
+                <ListStatus
+                  key="st"
+                  role="err"
+                  word={miss.join(' · ')}
+                />
+              ) : (
+                <code
+                  key="cmd"
+                  title={[d.command, ...(d.args ?? [])].join(' ')}
+                >
+                  {[d.command, ...(d.args ?? [])].join(' ')}
+                </code>
+              ),
+              <span
+                key="repos"
+                className="mono small"
+              >
+                {d.repos.map((r) => originKey(r) ?? r).join(', ')}
+              </span>,
+            ]}
+            action={
+              edit && (
+                <button
+                  className="sm"
+                  onClick={() => edit(n)}
+                >
+                  {t('mcp.edit')}
+                </button>
+              )
+            }
+          />
+        )
+      })}
+    </List>
   )
 }
 
@@ -219,7 +243,7 @@ export function McpPage({
         />
         <Loading on={loading} />
         {v && (
-          <List
+          <Servers
             mcp={mcp}
             edit={(n) => setD(draftOf(n, mcp?.[n]))}
             missing={missing}
@@ -228,7 +252,7 @@ export function McpPage({
           />
         )}
         {appOnly && (
-          <List
+          <Servers
             mcp={appOnly}
             missing={missing}
             mark={chip('app')}
@@ -237,7 +261,7 @@ export function McpPage({
         )}
         {!app
           && [...new Map(Object.values(v?.kitMcp ?? {}).map((x) => [x.kit.name, x.kit])).values()].map((kit) => (
-            <List
+            <Servers
               key={kit.name}
               mcp={Object.fromEntries(Object.entries(v!.kitMcp!).filter(([, x]) => x.kit.name === kit.name))}
               missing={missing}
@@ -349,7 +373,7 @@ export function McpPage({
           note={hub}
         >
           <Err e={hubErr} />
-          {hubSettings && <List mcp={hubSettings.host.mcp} />}
+          {hubSettings && <Servers mcp={hubSettings.host.mcp} />}
           <small className="dim">
             {t('mcp.fromHubHint', { hub })}{' '}
             <button

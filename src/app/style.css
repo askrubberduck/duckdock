@@ -7755,12 +7755,7 @@ html.tablet .modal {
   width: min(560px, calc(100vw - 48px)) !important;
 }
 
-/* Settings › Hub and host › MCP servers (settings-hub.tsx, settings-host-mcp.tsx) */
-.mcp-row code {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
+/* Settings › host › MCP servers (settings-host-mcp.tsx) */
 .mcp-edit {
   display: grid;
   gap: var(--sp-3);
