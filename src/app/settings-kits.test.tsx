@@ -9,6 +9,7 @@ import { t } from '../i18n/index.ts'
 import type { HostKit, LibraryKit } from '../protocol.ts'
 import { all, label } from './factory-harness.tsx'
 import { KitsPage } from './settings-kits.tsx'
+import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog } from './ui/ui.tsx'
 
@@ -78,6 +79,44 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
   sent.length = 0
   await act(async () => find((e) => e.type === Seg && e.props.name === 'kit-hosts-vk-base').props.onChange('none'))
   expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: null }]])
+  state.hosts = had
+})
+
+// A kit's hosts are a list: one action in a row's slot. A host without the kit places it there and has no body; a host
+// with a conflict says Resolve and opens on it, its body ends with Remove.
+test('Kits: a host row has one action; a placed one is removed from its open body', async () => {
+  const had = state.hosts
+  state.hosts = ['local', 'vps'].map((name) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }))
+  const some = { ...kit, hosts: ['vps'] }
+  const client = {
+    call: async (host: string, m: string) =>
+      m === 'kit.list'
+        ? { dir: '/k', kits: [some] }
+        : m === 'kit.status'
+          ? { kits: host === 'vps' ? [{ ...onVps, hosts: ['vps'] }] : [] }
+          : {},
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = KitsPage({ client, toHub: () => {} })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  await act(async () => {
+    await Bun.sleep(20)
+    await r.renderOnce()
+  })
+  const row = (id: string) => all(el).find((e) => e.type === ListRow && e.props.id === id)!.props
+  expect(label(row('local').action)).toBe(t('kits.place', { host: 'local' }))
+  expect(row('local').body).toBeUndefined()
+  expect(label(row('vps').action)).toBe(t('kits.resolveRow'))
+  const inVps = all(row('vps').body)
+    .filter((e) => e.type === 'button')
+    .map((e) => label(e))
+  expect(inVps.at(-1)).toBe(t('kits.unplace', { host: 'vps' }))
+  expect(all(el).find((e) => e.type === List && e.props.className === 'kit-host-list')!.props.open).toBe('vps')
+  r.renderer.destroy()
   state.hosts = had
 })
 

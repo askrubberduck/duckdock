@@ -3,7 +3,7 @@
 // kits (kit.status, again on that host's). A kit opens to its parts and its hosts: all, chosen ones, or none
 // (kit.assign); a conflict there takes the kit's file or keeps the host's (kit.resolve). Import puts a .ddkit in the
 // library on no host; serve's kit-sync places what the library assigns.
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { kitHostLook, kitRole, kitRow, kitSource, kitWord } from '../client/kit-look.ts'
 import { state } from '../client/store.ts'
@@ -38,6 +38,8 @@ export function KitsPage({
   const [libErr, setLibErr] = useState('')
   const [have, setHave] = useState<Record<string, HostKit[]>>({})
   const [open, setOpen] = useState<string | null>(null)
+  // A kit's open host row, by kit; till the human picks one, its first host with a conflict.
+  const [hostOpen, setHostOpen] = useState<Record<string, string | undefined>>({})
   const [drop, setDrop] = useState<string | null>(null)
   const [unplace, setUnplace] = useState<{ kit: string; host: string } | null>(null)
   const s = useSave()
@@ -217,7 +219,7 @@ export function KitsPage({
                     ) : row.state === 'conflict' ? (
                       <button
                         className="sm"
-                        onClick={() => setOpen(k.name)}
+                        onClick={() => (setOpen(k.name), setHostOpen(({ [k.name]: _, ...o }) => o))}
                       >
                         {t('kits.resolveRow')}
                       </button>
@@ -272,123 +274,147 @@ export function KitsPage({
                           />
                         )}
                       </div>
-                      <table className="table kit-host-grid">
-                        <tbody>
-                          {looks.map(({ h, l }) => {
-                            const mine = kitOf(h.name, k.name)
-                            const on = kitOn(k.hosts, h.name)
-                            return (
-                              <Fragment key={h.name}>
-                                <tr
-                                  className={h.connected ? '' : 'off'}
-                                  data-host={h.name}
+                      <List
+                        label={t('kits.col.hosts')}
+                        className="kit-host-list"
+                        cols="minmax(100px, 1fr) 48px minmax(120px, 2fr)"
+                        act="170px"
+                        head={[t('agents.col.host'), t('kits.col.version'), t('kits.col.state')]}
+                        open={
+                          k.name in hostOpen
+                            ? hostOpen[k.name]
+                            : looks.find(({ host, l }) => l.k === 'conflicts' && kitOf(host, k.name)?.conflicts.length)
+                                ?.host
+                        }
+                        setOpen={(x) => setHostOpen((o) => ({ ...o, [k.name]: x }))}
+                      >
+                        {looks.map(({ h, l }) => {
+                          const mine = kitOf(h.name, k.name)
+                          const on = kitOn(k.hosts, h.name)
+                          const pick = Array.isArray(k.hosts) && !ro
+                          // The slot, first match: a password, a failed run, a conflict, else placing it here.
+                          const action =
+                            l.k === 'password' && term && mine ? (
+                              <button
+                                className="sm"
+                                onClick={() => {
+                                  const x = mine.tools.find((y) => y.state === 'password')!
+                                  term(h.name, k.name, x.name, x.argv!)
+                                }}
+                              >
+                                {t('install.openTerm')}
+                              </button>
+                            ) : !ro && (l.k === 'failed' || l.k === 'unknown') ? (
+                              <button
+                                className="sm"
+                                onClick={() =>
+                                  void rerun(
+                                    h.name,
+                                    k.name,
+                                    mine?.script?.state === 'failed' || mine?.script?.state === 'unknown',
+                                  )
+                                }
+                              >
+                                {t('kits.rerun')}
+                              </button>
+                            ) : !ro && l.k === 'conflicts' ? (
+                              <button
+                                className="sm"
+                                onClick={() => setHostOpen((o) => ({ ...o, [k.name]: h.name }))}
+                              >
+                                {t('kits.resolveRow')}
+                              </button>
+                            ) : pick && !on ? (
+                              <button
+                                className="sm"
+                                onClick={() => void assign(k.name, [...list, h.name])}
+                              >
+                                {t('kits.place', { host: h.name })}
+                              </button>
+                            ) : undefined
+                          const conflicts = ro ? [] : (mine?.conflicts ?? [])
+                          const logs = !ro && !!mine && (!!mine.tools.length || !!mine.script)
+                          const skipped = !!mine?.skipped.length
+                          const body = (!!conflicts.length || logs || skipped || (pick && on)) && (
+                            <>
+                              {conflicts.map((c) => (
+                                <div
+                                  key={c.path}
+                                  className="kit-conflict"
+                                  data-conflict={c.path}
                                 >
-                                  <td>
-                                    <span className={`dot ${h.connected ? 'ok' : 'hollow'}`} />{' '}
-                                    <span className="mono">{h.name}</span>
-                                  </td>
-                                  <td className="mono">{mine ? short(mine.version) : ''}</td>
-                                  <td>
-                                    {l.k !== 'none' && <span className={`badge ${kitRole(l)}`}>{kitWord(l)}</span>}
-                                    {l.k === 'password' && term && mine && (
-                                      <button
-                                        className="sm"
-                                        onClick={() => {
-                                          const x = mine.tools.find((y) => y.state === 'password')!
-                                          term(h.name, k.name, x.name, x.argv!)
-                                        }}
-                                      >
-                                        {t('install.openTerm')}
-                                      </button>
-                                    )}
-                                    {!ro && (l.k === 'failed' || l.k === 'unknown') && (
-                                      <button
-                                        className="sm"
-                                        onClick={() =>
-                                          void rerun(
-                                            h.name,
-                                            k.name,
-                                            mine?.script?.state === 'failed' || mine?.script?.state === 'unknown',
-                                          )
-                                        }
-                                      >
-                                        {t('kits.rerun')}
-                                      </button>
-                                    )}
-                                    {!ro && !!mine && (!!mine.tools.length || !!mine.script) && (
-                                      <button
-                                        className="sm ghost"
-                                        onClick={() => setLog({ host: h.name, name: k.name })}
-                                      >
-                                        {t('kits.log')}
-                                      </button>
-                                    )}
-                                    {!!mine?.skipped.length && (
-                                      <span className="dim small">{` ${t('kits.skipped', { agents: mine.skipped.join(', ') })}`}</span>
-                                    )}
-                                  </td>
-                                  <td className="end">
-                                    {!ro
-                                      && Array.isArray(k.hosts)
-                                      && (on ? (
-                                        <button
-                                          className="sm"
-                                          onClick={() => setUnplace({ kit: k.name, host: h.name })}
-                                        >
-                                          {t('kits.unplace', { host: h.name })}
-                                        </button>
-                                      ) : (
-                                        <button
-                                          className="sm"
-                                          onClick={() => void assign(k.name, [...list, h.name])}
-                                        >
-                                          {t('kits.place', { host: h.name })}
-                                        </button>
-                                      ))}
-                                  </td>
-                                </tr>
-                                {!ro
-                                  && mine?.conflicts.map((c) => (
-                                    <tr
-                                      key={c.path}
-                                      data-conflict={c.path}
+                                  <span className="mono small">{c.path}</span>
+                                  <span className="dim small">{t(`kits.why.${c.reason}`, { kit: c.other ?? '' })}</span>
+                                  <div className="ls-acts">
+                                    <button
+                                      className="sm"
+                                      disabled={c.reason === 'link'}
+                                      onClick={() => void resolve(h.name, k.name, c, 'keep')}
                                     >
-                                      <td
-                                        colSpan={2}
-                                        className="mono small"
-                                      >
-                                        {c.path}
-                                      </td>
-                                      <td colSpan={2}>
-                                        <span className="dim small">
-                                          {t(`kits.why.${c.reason}`, { kit: c.other ?? '' })}
-                                        </span>{' '}
-                                        <div className="row-actions">
-                                          <button
-                                            className="sm"
-                                            disabled={c.reason === 'link'}
-                                            onClick={() => void resolve(h.name, k.name, c, 'keep')}
-                                          >
-                                            {c.reason === 'kit'
-                                              ? t('kits.keepOther', { kit: c.other ?? '' })
-                                              : t('kits.keep')}
-                                          </button>
-                                          <button
-                                            className="sm primary"
-                                            disabled={c.reason === 'link'}
-                                            onClick={() => void resolve(h.name, k.name, c, 'take')}
-                                          >
-                                            {c.kit ? t('kits.take', { kit: k.name }) : t('kits.takeGone')}
-                                          </button>
-                                        </div>
-                                      </td>
-                                    </tr>
-                                  ))}
-                              </Fragment>
-                            )
-                          })}
-                        </tbody>
-                      </table>
+                                      {c.reason === 'kit'
+                                        ? t('kits.keepOther', { kit: c.other ?? '' })
+                                        : t('kits.keep')}
+                                    </button>
+                                    <button
+                                      className="sm primary"
+                                      disabled={c.reason === 'link'}
+                                      onClick={() => void resolve(h.name, k.name, c, 'take')}
+                                    >
+                                      {c.kit ? t('kits.take', { kit: k.name }) : t('kits.takeGone')}
+                                    </button>
+                                  </div>
+                                </div>
+                              ))}
+                              {skipped && (
+                                <p className="dim small">{t('kits.skipped', { agents: mine!.skipped.join(', ') })}</p>
+                              )}
+                              <div className="ls-acts">
+                                {logs && (
+                                  <button
+                                    className="sm ghost"
+                                    onClick={() => setLog({ host: h.name, name: k.name })}
+                                  >
+                                    {t('kits.log')}
+                                  </button>
+                                )}
+                                <span className="grow" />
+                                {pick && on && (
+                                  <button
+                                    className="sm"
+                                    onClick={() => setUnplace({ kit: k.name, host: h.name })}
+                                  >
+                                    {t('kits.unplace', { host: h.name })}
+                                  </button>
+                                )}
+                              </div>
+                            </>
+                          )
+                          return (
+                            <ListRow
+                              key={h.name}
+                              id={h.name}
+                              name={h.name}
+                              cells={[
+                                h.name,
+                                <span
+                                  key="v"
+                                  className="mono"
+                                >
+                                  {mine ? short(mine.version) : '—'}
+                                </span>,
+                                <ListStatus
+                                  key="st"
+                                  role={kitRole(l)}
+                                  word={kitWord(l)}
+                                  hollow={l.k === 'none' || l.k === 'off'}
+                                />,
+                              ]}
+                              action={action}
+                              body={body || undefined}
+                            />
+                          )
+                        })}
+                      </List>
                       <p className="dim small">{t('kits.hostsHint')}</p>
                       {!ro && (
                         <div className="ls-acts">
