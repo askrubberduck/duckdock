@@ -147,7 +147,8 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   removed. What a version may run is its `exec` (`execOf`: install.sh, MCP or frontmatter hooks: the whole
   version; tools alone: their hash): only `kit.approve` approves one, never a pack, capture, import or edit.
   `kit.edit` builds a version from the one the editor showed (`editKit`, `src/kit.ts`), refused once a newer one is
-  there. A library marked `pending` (a hub's move) places, drops and takes nothing till its copy lands. Neither the vault nor its
+  there. The editor's draft, its parts as listed and its save are `src/client/kit-edit.ts`: the app's
+  and the TUI's editors render it. A library marked `pending` (a hub's move) places, drops and takes nothing till its copy lands. Neither the vault nor its
   files go into the archive (`hidden`, by device and inode).
 - Agents talk through their project's board (`sessions-board.ts`), never chat to chat. A post reaches
   another agent only framed as untrusted input, and only a tag of it or a reply to its post wakes it:

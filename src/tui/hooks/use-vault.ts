@@ -10,7 +10,7 @@ import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
 // The kits' source; '' while it is not known: its calls fail, saying so.
 const src = () => kitSource() ?? ''
 
-// /vault while open: the vault's entries (vault.list) and each connected host's state of them (vault.state), read
+// /env while open: each connected host's variables (settings.get), the vault's entries (vault.list) and each connected host's state of them (vault.state), read
 // again on a kits notification and after each action.
 export function useVault({
   call,
@@ -25,7 +25,14 @@ export function useVault({
 }) {
   const [v, setV] = useState<Result<'vault.list'>>()
   const [st, setSt] = useState<Record<string, VaultHostState>>({})
+  const [env, setEnvs] = useState<Record<string, Record<string, string>>>({})
+  const loadEnv = (h: string) =>
+    call(h, 'settings.get', {}).then(
+      (r) => setEnvs((m) => ({ ...m, [h]: r.host.env ?? {} })),
+      () => {},
+    )
   const load = async () => {
+    for (const h of hosts) void loadEnv(h)
     const x = await call(src(), 'vault.list', {}).catch(() => undefined)
     setV(x)
     for (const h of hosts)
@@ -43,6 +50,9 @@ export function useVault({
     return client.on((u) => void (u.type === 'kits' && load()))
   }, [open, hosts.join()])
   return {
+    env,
+    setEnv: (h: string, key: string, value: string | null) =>
+      call(h, 'settings.setHost', { patch: { env: { [key]: value } } }).then(() => loadEnv(h)),
     v,
     st,
     // NAME=value: a secret for every host.
