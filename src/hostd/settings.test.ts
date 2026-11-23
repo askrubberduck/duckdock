@@ -955,6 +955,45 @@ test('a broken secrets.json: no agent starts, with kind settings; settings.get s
   expect(h.starts.length).toBe(1)
 })
 
+test('trusted: settings that do not read throw kind settings with their reason, redacted; never an untrusted false', async () => {
+  const home = await temp()
+  const db = openDb(home),
+    id = asProjectId('p1')
+  db.insertProject({ id, path: join(home, 'p'), name: 'p', git: false, createdAt: 1 })
+  const s = createSettings(db, home, () => {})
+  s.secretSet({ name: 'K', value: 'probe_secret_o6' })
+  db.raw.query("INSERT INTO settings VALUES ('local:p1', 'probe_secret_o6')").run()
+  const e = (() => {
+    try {
+      return s.trusted(id)
+    } catch (e) {
+      return e
+    }
+  })()
+  expect(isKind(e, 'settings')).toBe(true)
+  expect((e as Error).message).toContain('${secret:K}')
+  expect((e as Error).message).not.toContain('probe_secret_o6')
+})
+
+test("settings that stop reading under a trusted project's running agent leave it alone: no restart", async () => {
+  const h = await hostd()
+  const project = await h.call<Project>('project.add', { path: await repo() })
+  await h.call('project.setTrust', { project: project.id, mode: 'trusted' })
+  const ws = await h.call<Workspace>('workspace.create', { project: project.id, mode: 'folder' })
+  const s = await h.call<Session>('session.create', { workspace: ws.id, agent: 'claude' })
+  await h.call('session.send', { session: s.id, text: 'x' })
+  await until(async () => JSON.stringify(await h.call('session.events', { session: s.id, since: 0 })).includes('echo:'))
+  await waitStatus(h, s.id, 'idle')
+  const other = new Database(join(h.home, 'state.db'))
+  other.query('INSERT OR REPLACE INTO settings VALUES (?, ?)').run(`local:${project.id}`, '{')
+  other.close()
+  await h.call('session.send', { session: s.id, text: 'y' }).catch(() => {})
+  await Bun.sleep(200)
+  expect(h.starts.length).toBe(1)
+  const events = await h.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+  expect(JSON.stringify(events)).not.toContain('project trust changed')
+})
+
 test('vault.get of a secret indexed without its value: kind absent, never an empty value', async () => {
   const h = await hostd()
   const e = await h.call<{ id: string }>('vault.set', { kind: 'secret', name: 'V', value: 'v4lue', hosts: 'all' })

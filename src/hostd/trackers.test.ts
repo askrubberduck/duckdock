@@ -2,8 +2,16 @@ import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
 
 import { fake } from '../adapters/fake.ts'
-import { asSessionId } from '../ids.ts'
-import { type AdapterStart, isKind, type Project, type Session, type TodoItem, type Workspace } from '../protocol.ts'
+import { asProjectId, asSessionId } from '../ids.ts'
+import {
+  type AdapterStart,
+  HostError,
+  isKind,
+  type Project,
+  type Session,
+  type TodoItem,
+  type Workspace,
+} from '../protocol.ts'
 import { openDb, type TodoNotes } from './db.ts'
 import { git } from './git.ts'
 import { cleanup, client, commit, start, temp, until } from './hostd-harness.ts'
@@ -19,7 +27,7 @@ const session = (branch: string | null, projectId = 'p1', todos?: TodoItem[]) =>
 function unit(
   o: {
     synced?: object
-    trusted?: boolean
+    trusted?: boolean | Error // an Error: settings.trusted throws it
     branch?: string | null
     fetch?: any
     factory?: boolean
@@ -32,7 +40,14 @@ function unit(
     notes = new Map<string, TodoNotes>()
   const t = createTrackers<string>({
     home: '/h',
-    settings: { trackers: () => (o.synced ?? {}) as any, trusted: () => o.trusted ?? true, boardOn: () => true },
+    settings: {
+      trackers: () => (o.synced ?? {}) as any,
+      trusted: () => {
+        if (o.trusted instanceof Error) throw o.trusted
+        return o.trusted ?? true
+      },
+      boardOn: () => true,
+    },
     session: (id) =>
       id === 's1' ? session(o.branch === undefined ? 'duckdock/eng-7-fix' : o.branch, 'p1', o.todos) : null,
     origin: () => 'git@github.com:acme/web.git',
@@ -219,6 +234,28 @@ test('checks: unknown op, untrusted writes, no key', async () => {
   ])
   u.t.closed('a')
   expect(await searched).toBe('the duckdock client disconnected')
+})
+
+test("settings that do not read: every tracker call refuses with kind settings and their reason, never 'not trusted'", async () => {
+  const why = 'JSON Parse error: Unexpected identifier "${secret:K}"'
+  const u = unit({ trusted: new HostError('settings', why), todos: [{ text: 'a', status: 'pending' }] })
+  u.t.offer({ on: true }, 'a')
+  const token = u.t.spec(asSessionId('s1'), true)!.env.DUCKDOCK_MCP_TOKEN!
+  const p1 = asProjectId('p1')
+  for (const go of [
+    () => u.t.call({ token, op: 'comment', args: { text: 'x' } }),
+    () => u.t.call({ token, op: 'search' }),
+    () => u.t.move(p1, 'ENG-7', 'done'),
+    () => u.t.get(p1, 'ENG-7'),
+  ]) {
+    const e = await go().catch((x: Error) => x)
+    expect(isKind(e, 'settings')).toBe(true)
+    expect((e as Error).message).toBe(why)
+  }
+  // the reads that answer null still do; nothing is asked of the client
+  expect(await u.t.before(asSessionId('s1'), { title: 't' }, 'ask1')).toBeNull()
+  await u.t.todos(asSessionId('s1'))
+  expect(u.asked).toEqual([])
 })
 
 test('sync: synced trackers are served here, no client asked; the token is not in an error', async () => {
