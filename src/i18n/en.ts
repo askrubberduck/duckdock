@@ -2643,6 +2643,8 @@ export const en = {
   'factory.ready.kindNone': 'add a “Kind: <name>” line to the description',
   'factory.ready.lineClosed': 'the ticket is {state}: only an open ticket goes on the line',
   'factory.setUpLine': 'Set up the line',
+  'factory.settingsBroken': 'The settings file is broken: {error}',
+  'factory.settingsOpen': 'Open project settings',
   'factory.notSetUp': 'not set up',
   'factory.notSetUpNote': '(not set up)',
   'factory.settings': 'Line settings',

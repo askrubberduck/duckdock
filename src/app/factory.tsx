@@ -109,6 +109,7 @@ export function Factory({
   openChat,
   openTicket,
   setUp,
+  openProject,
   onCounts,
 }: {
   client: Client
@@ -119,6 +120,7 @@ export function Factory({
   openChat: (host: string, s: Session) => void
   openTicket?: (key: string) => void
   setUp: SetUp
+  openProject: (host: string, id: ProjectId) => void // the project's settings page
   onCounts?: (n: FactoryCounts) => void
 }) {
   const [lists, setLists] = useState<Lists>({})
@@ -523,9 +525,18 @@ export function Factory({
         lessons: r.lessons.filter((l) => l.project === id),
         admission: r.admission[id] ? { [id]: r.admission[id] } : {},
         ...(r.signoff?.[id] && { signoff: { [id]: r.signoff[id] } }),
+        ...(r.settingsError?.[id] && { settingsError: { [id]: r.settingsError[id] } }),
       },
       sessionsOf(h).filter((s) => s.workspace.projectId === id),
     )
+  // A project whose settings do not read (hostd's settingsError): a row each under the bar, the one picked alone.
+  const broken = shown.flatMap(([host, r]) =>
+    (state.hosts.find((x) => x.name === host)?.projects ?? []).flatMap(({ id, name }) => {
+      const error = r.settingsError?.[id],
+        p = every.find((x) => x.host === host && x.id === id)
+      return error && (!proj || proj === `${host}/${id}`) ? [{ host, id, name, error, pc: p && pc.get(p) }] : []
+    }),
+  )
   const shownNeeds = proj ? projects.reduce((n, p) => n + cut(p.host, lists[p.host]!, p.id), 0) : needs
   const stopped = !!projects.length && projects.every((p) => p.halted),
     cells: Cell[] = board(
@@ -741,6 +752,31 @@ export function Factory({
           />
         </span>
       </div>
+      {broken.map((b) => (
+        <div
+          key={`${b.host}/${b.id}`}
+          className="banner err flat ff-broken"
+          role="alert"
+          data-broken={b.id}
+        >
+          <b>
+            {b.pc && (
+              <i
+                className="pc"
+                style={{ ['--pc' as string]: b.pc }}
+              />
+            )}
+            {b.name}
+          </b>
+          <span>{t('factory.settingsBroken', { error: b.error })}</span>
+          <button
+            className="sm"
+            onClick={() => openProject(b.host, b.id)}
+          >
+            {t('factory.settingsOpen')}
+          </button>
+        </div>
+      ))}
       {yous.length > 0 && (
         <div
           className="ff-needs"

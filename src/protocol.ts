@@ -1578,6 +1578,7 @@ export interface FactoryCounted {
   lessons: Pick<FactoryLesson, 'id'>[]
   admission: Record<string, Pick<FactoryAdmission, 'lost'>>
   signoff?: Record<string, string> // factory.list's: by project, the release candidate waiting for the human's sign-off
+  settingsError?: Record<ProjectId, string> // by project whose settings do not read (a broken trusted file): errorText
 }
 // A list cut to FactoryCounted: hostd's factory.counts, the mock's.
 export const counted = (r: {
@@ -1586,6 +1587,7 @@ export const counted = (r: {
   lessons: Pick<FactoryLesson, 'id'>[]
   admission: Record<string, FactoryAdmission>
   signoff?: Record<string, string>
+  settingsError?: Record<ProjectId, string>
 }): FactoryCounted => ({
   items: r.items.map((i) => ({
     project: i.project,
@@ -1613,6 +1615,7 @@ export const counted = (r: {
   lessons: r.lessons.map((l) => ({ id: l.id })),
   admission: Object.fromEntries(Object.entries(r.admission).map(([k, a]) => [k, { lost: a.lost }])),
   ...(r.signoff && { signoff: r.signoff }),
+  ...(r.settingsError && { settingsError: r.settingsError }),
 })
 // Waits for the human (lane.ts needOf says what): its question to the human, a dispute, the builder's own ask, an
 // accept, a report, a park, a watch; never while busy (its To PR under way: nothing to answer till it lands or fails;
@@ -2672,6 +2675,7 @@ export interface Methods {
       admission: Record<string, FactoryAdmission>
       lessons: FactoryLesson[]
       signoff?: Record<string, string>
+      settingsError?: Record<ProjectId, string> // FactoryCounted's
       providers: ProviderOut[]
       slots: { wip: number | null; held: Record<ProjectId, number> }
       week: Record<ProjectId, number>

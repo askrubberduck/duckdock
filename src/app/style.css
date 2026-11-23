@@ -7945,11 +7945,26 @@ button.ac {
   color: var(--fg);
 }
 .projs .pc,
-.lane-h .pc {
+.lane-h .pc,
+.ff-broken .pc {
   width: 3px;
   height: 13px;
   border-radius: 2px;
   background: var(--pc);
+}
+/* a project whose settings do not read: its row under the bar (factory.tsx broken) */
+.ff-broken {
+  flex: none;
+  padding: var(--sp-1-5) 20px;
+}
+.ff-broken > b {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.ff-broken > span {
+  flex: 1;
 }
 .projs .n,
 .lane-h small {

@@ -41,6 +41,7 @@ import { fmtTime, REWORK_GLYPH } from '../../client/look.ts'
 import { key, notify, state, type Key } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { kindName, t } from '../../i18n/index.ts'
+import { asProjectId } from '../../ids.ts'
 import {
   GATE,
   RUNNING,
@@ -127,7 +128,13 @@ export function factoryOf(fac: Lists, { connectedHosts, findProject, sessionsOf 
       you: Math.max(0, needs - yous.length),
     },
   )
-  return { projects, toks, yous, cells, stopped, needs }
+  // the projects whose settings do not read (hostd's settingsError), each its line under the tabs
+  const broken = shown.flatMap(([host, r]) =>
+    Object.keys(r.settingsError ?? {})
+      .map(asProjectId)
+      .map((id) => ({ host, id, name: findProject(host, id)?.name ?? id, error: r.settingsError?.[id] ?? '' })),
+  )
+  return { projects, toks, yous, cells, stopped, needs, broken }
 }
 
 // The question a YOU entry asks, in a line (the app's strip's).
@@ -233,6 +240,8 @@ export function factoryLayout(m: FactoryModel, hosts: Hosts) {
   const tab = (v: FactoryView): Cell =>
     v === fv ? [`[${t(`factory.tab.${v}`)}]`, C.text, 'b'] : [` ${t(`factory.tab.${v}`)} `, C.dim]
   rows.push([], [tab('floor'), [' ', C.dim], tab('board')])
+  for (const b of o.broken)
+    rows.push([[`! ${b.name} · ${t('factory.settingsBroken', { error: b.error.replace(/\s+/g, ' ') })}`, C.err]])
   if (!o.projects.length) {
     if (!Object.keys(m.fac).length) rows.push([], [[t('common.loading'), C.dim]])
     else rows.push([], [[t('factory.empty'), C.text, 'b']], [[t('factory.emptyHow'), C.dim]])

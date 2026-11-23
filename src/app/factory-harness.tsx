@@ -5,6 +5,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, useState, type ReactElement, type ReactNode } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 
+import type { ProjectId } from '../protocol.ts'
 import { Factory, type Enqueue, type FactoryCounts, type FactoryView } from './factory.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 
@@ -27,6 +28,7 @@ export async function mount(
     fv?: FactoryView
     pre?: Enqueue
     setUp?: (h: string, p?: string) => void
+    openProject?: (h: string, id: ProjectId) => void
     openTicket?: (key: string) => void
     onCounts?: (n: FactoryCounts) => void
     extra?: (v: V) => ReactNode
@@ -48,6 +50,7 @@ export async function mount(
       openChat() {},
       openTicket: o.openTicket,
       setUp: o.setUp ?? (() => {}),
+      openProject: o.openProject ?? (() => {}),
       onCounts: o.onCounts,
     })
     if (o.extra) v.extra = o.extra(v)
