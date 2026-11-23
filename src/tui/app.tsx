@@ -143,7 +143,14 @@ export function App({ deps }: { deps: AppDeps }) {
     setPop: nav.setPop,
     late: { showTicket: (k, origin) => void run(tk.showTicket(k, origin)) },
   })
-  useLastChat({ chats: nav.chats, cur: nav.cur, lastChat: nav.lastChat, pickWs: nav.pickWs, wsCur: nav.wsCur })
+  useLastChat({
+    at: nav.at,
+    chats: nav.chats,
+    cur: nav.cur,
+    lastChat: nav.lastChat,
+    pickWs: nav.pickWs,
+    wsCur: nav.wsCur,
+  })
   const views = viewsLab({ call, cur: nav.cur, setPop: nav.setPop })
   // Diff highlighting: OpenTUI's bundled tree-sitter grammars (js/ts/tsx/markdown/zig); other files get +/- colors and plain C.text.
   const syntax = useMemo(
