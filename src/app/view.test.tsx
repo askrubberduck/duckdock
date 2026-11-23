@@ -10,12 +10,13 @@ import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { until } from '../test-hostd.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
 import { all } from './factory-harness.tsx'
+import { fakeDocument } from './fake-dom.ts'
 import { links } from './markdown.tsx'
 import { ViewPane, viewKey, type ShownView } from './view.tsx'
 
 // A view's tab pane in OpenTUI's test renderer, its tree read without a DOM (as phone.test), keyed by viewKey;
 // show swaps the view (null: closed).
-;(globalThis as any).document ??= { addEventListener() {}, removeEventListener() {} }
+fakeDocument()
 const v: ShownView = {
   host: 'box',
   name: 'floorplan',
