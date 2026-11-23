@@ -429,7 +429,7 @@ export function openDb(home: string) {
     // The chats whose newest event is older than before: the prune's candidates (server.ts pruneChats).
     idleChats: (before: number) =>
       db
-        .query<{ id: SessionId }, Bind>(`SELECT id FROM sessions s WHERE ${IDLE}`)
+        .query<{ id: SessionId }, Bind>(`SELECT id FROM sessions s WHERE ${IDLE} ORDER BY rowid`)
         .all(before)
         .map((r) => r.id),
     // A chat's events, while it is still idle: the row stays (factory items, usage and the board name it) and keeps

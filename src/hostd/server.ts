@@ -418,6 +418,10 @@ async function hostInfo(busy: HostInfo['busy']): Promise<HostInfo> {
   }
 }
 
+// An idle chat whose events a prune may drop: settled, no background task running (bg: Session.bg, held in memory),
+// no message waiting or undelivered (Session.pending: a hold start's too), and none the factory line needs (named).
+export const prunable = (s: Pick<Session, 'status' | 'pending'>, bg: number, named: boolean) =>
+  settled(s.status) && !s.pending && !bg && !named
 // Starts hostd on <home>/hostd.sock. Returns null when another hostd holds <home>/hostd.lock: it runs, or starts.
 // onShutdown runs after host.shutdown stopped the server (hostd main exits the process).
 export async function startServer(
@@ -1660,9 +1664,9 @@ export async function startServer(
     conns.clear()
   })
 
-  // An idle chat's events past retentionDays, and its images: only a settled chat with no message waiting and none the
-  // factory line needs (named). One chat a step, yielding between, so a big DB never blocks the loop; one run at a time,
-  // chained, and stop waits for it to end before the DB closes. The first runs once hostd serves.
+  // An idle chat's events past retentionDays, and its images: only a prunable one. One chat a step, yielding between, so
+  // a big DB never blocks the loop; one run at a time, chained. Stop ends it at its next step and waits for that before
+  // the DB closes. The first runs once hostd serves.
   const images = createImages(home)
   let pruning = Promise.resolve()
   const pruneChats = async () => {
@@ -1670,8 +1674,9 @@ export async function startServer(
     if (k === Infinity) return
     const before = Date.now() - k
     for (const id of db.idleChats(before)) {
+      if (stopped) break
       const s = db.get(id)
-      if (s && settled(s.status) && !s.pending && !line?.named(id) && db.dropEvents(id, before)) images.drop(id)
+      if (s && prunable(s, sessions.bgOf(id), !line || line.named(id)) && db.dropEvents(id, before)) images.drop(id)
       await Bun.sleep(0)
     }
   }

@@ -16,6 +16,7 @@ import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { chat, cleanup, client, commit, killable, manual, moveRig, start, temp, until } from './hostd-harness.ts'
 import { createOnce } from './once.ts'
+import { prunable } from './server.ts'
 
 afterEach(cleanup)
 
@@ -225,9 +226,17 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
       .run(Date.now())
     db.close()
   }
-  // A start, then its stop: stop waits for the start's prune to end.
-  const after = async () => {
-    await (await start(home)).stop()
+  // A start, then its stop once the start's prune is through: it takes the chats as made, offline last.
+  const after = async (pruned: boolean) => {
+    const srv = await start(home)
+    if (pruned)
+      await until(() => {
+        const db = openDb(home),
+          gone = !db.events(line.offline.id, 0).length
+        db.close()
+        return gone
+      })
+    await srv.stop()
     const db = openDb(home)
     const r = {
       chats: db.raw.query('SELECT count(*) AS n FROM sessions').get(),
@@ -245,7 +254,7 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     return r
   }
   seed('off')
-  expect(await after()).toEqual({
+  expect(await after(false)).toEqual({
     chats: { n: 7 },
     emptied: [],
     orphans: { n: 0 },
@@ -253,7 +262,7 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     once: [{ rid: 'cut' }, { rid: 'gone' }, { rid: 'new' }],
   })
   seed(30)
-  expect(await after()).toEqual({
+  expect(await after(true)).toEqual({
     chats: { n: 7 },
     emptied: ['idle', 'offline'],
     orphans: { n: 0 },
@@ -265,4 +274,15 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
   expect([db.get(ss.idle.id)?.lastSeq, db.turns(ss.idle.id), db.cost(ss.idle.id)]).toEqual([last, 2, 1])
   expect(db.appendEvent(ss.idle.id, { type: 'user', text: 'back' }).seq).toBe(last + 1)
   db.close()
+})
+
+test('prunable: a settled chat with no background task, no message waiting or undelivered, none on the line', () => {
+  const idle = { status: 'idle' as const }
+  expect(prunable(idle, 0, false)).toBe(true)
+  expect(prunable({ status: 'error' }, 0, false)).toBe(true)
+  expect(prunable({ status: 'working' }, 0, false)).toBe(false)
+  expect(prunable({ status: 'needs-approval' }, 0, false)).toBe(false) // an open ask or approval
+  expect(prunable(idle, 1, false)).toBe(false) // a background task runs (Session.bg)
+  expect(prunable({ ...idle, pending: 1 }, 0, false)).toBe(false) // a message waits, or a hold start's undelivered one
+  expect(prunable(idle, 0, true)).toBe(false) // the factory line names it
 })
