@@ -44,6 +44,7 @@ export function ArchivePage({
       .go(() =>
         restoreHost(from, to, {
           restore: client.archiveRestore,
+          workspaces: (h) => client.call(h, 'workspace.list', {}),
           rekey: (a, b) => shelfOp({ t: 'rekey', from: a, to: b }),
           removeHost: client.removeHost,
         }),
@@ -142,6 +143,23 @@ export function ArchivePage({
         />
       </Sec>
       <Sec
+        id="archive-clean"
+        title={t('archive.clean')}
+        note={a?.clean ? t('archive.cleanDays', { n: a.clean }) : t('archive.cleanNote')}
+        className="row"
+      >
+        <AutoField
+          label=""
+          type="number"
+          min={1}
+          value={a?.clean === undefined ? '' : String(a.clean)}
+          placeholder="—"
+          name="archive-clean"
+          hint={t('archive.cleanHint')}
+          save={(x) => set({ clean: x ? Number(x) : null })}
+        />
+      </Sec>
+      <Sec
         id="archive-hosts"
         title={t('archive.host')}
       >
@@ -201,7 +219,12 @@ export function ArchivePage({
                       )}
                       {h.trees && <span className="warn small">{` · ${t('archive.trees')}`}</span>}
                     </td>
-                    <td className="mono small">{st?.size !== undefined && archiveSize(st.size)}</td>
+                    <td className="mono small">
+                      {st?.size !== undefined && archiveSize(st.size)}
+                      {!!st?.cleaned?.bytes && (
+                        <span className="dim">{` · ${t('archive.cleaned', { size: archiveSize(st.cleaned.bytes) })}`}</span>
+                      )}
+                    </td>
                     <td>
                       <label title={t('archive.checkpointsHint', { n: cp[h.name]?.every ?? CHECKPOINT_EVERY })}>
                         <Switch

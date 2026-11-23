@@ -333,7 +333,12 @@ export function App({ deps }: { deps: AppDeps }) {
     call,
     hub: dockHub(),
     open: nav.pop?.k === 'menu' && nav.pop.kind === 'archive' && readDock()?.archive?.to === 'hub',
-    restoreOps: { restore: archive.restore, rekey: shared.rekey, removeHost: (h) => client.removeHost(h) },
+    restoreOps: {
+      restore: archive.restore,
+      workspaces: (h) => client.call(h, 'workspace.list', {}),
+      rekey: shared.rekey,
+      removeHost: (h) => client.removeHost(h),
+    },
   })
   const kits = useKits({
     call,

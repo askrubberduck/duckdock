@@ -1461,6 +1461,7 @@ export async function startServer(
     'archive.now': (p) => hub.archiveNow(p),
     'archive.restoreTo': (p) => hub.archiveRestore(p),
     'archive.write': restore.write,
+    'archive.clean': archive.clean,
     'archive.restore': (p) => {
       restore.commit(p.stamp)
       db.setSettings('hold', { on: true })

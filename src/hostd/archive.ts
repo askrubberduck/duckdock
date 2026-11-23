@@ -16,6 +16,7 @@ import {
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+import { fileShaAsync } from '../archive.ts'
 import { ARCHIVE_BLOCK, type ArchiveFile, type Params, type Result } from '../protocol.ts'
 import { openVendor, vendorData } from './usage-scan.ts'
 
@@ -27,6 +28,17 @@ const MAX_FILES = 200_000
 const KEEP_LISTS = 4
 // A live SQLite file and its companions: the walk leaves them to the list's snapshot.
 const SQLITE_FILES = ['', '-wal', '-shm', '-journal']
+const DAY_MS = 86_400_000
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g // an agent session's id, in a transcript's path
+// The agent sessions of the chats kept here, live or not, now or earlier (a /clear's): a chat neither archived nor in an
+// archived workspace.
+const KEPT = `
+  SELECT s.agent_session_id AS id FROM sessions s JOIN workspaces w ON w.id = s.workspace_id
+  WHERE s.chat_archived_at IS NULL AND w.archived_at IS NULL AND s.agent_session_id IS NOT NULL
+  UNION
+  SELECT a.agent_session AS id FROM agent_sessions a JOIN sessions s ON s.id = a.session_id
+  JOIN workspaces w ON w.id = s.workspace_id
+  WHERE s.chat_archived_at IS NULL AND w.archived_at IS NULL`
 
 // The set's roots, as a list walks them and a restore writes into them: dirs (whole trees) and the SQLite files.
 export function archiveRoots(home: string, roots: { claude: string[]; codex: string[] }) {
@@ -145,6 +157,48 @@ export function createArchive(o: {
       // snapshot is read by its list's id instead.
       for (const [k, f] of out) f.kind === 'blocks' ? snaps.add(k) : named.set(k, f.src)
       return { files: [...out.values()].map(({ src: _, ...f }) => f), list: id, roots: dirs, ...(cut ? { cut } : {}) }
+    },
+    // The transcripts (a .jsonl under an agent's projects or sessions dir) past p.days that are as the archive holds them
+    // (size, mtime and sha256), of no chat kept here: deleted. A file changed since, or a kept chat's, stays.
+    async clean(p: Params<'archive.clean'>): Promise<Result<'archive.clean'>> {
+      const cut = Date.now() - p.days * DAY_MS,
+        r = o.roots(),
+        dirs = [...r.claude, ...r.codex]
+      const keptNow = () =>
+        new Set(
+          o.db
+            .query<{ id: string }, []>(KEPT)
+            .all()
+            .map((x) => x.id),
+        )
+      const ofKept = (abs: string, kept: Set<string>) => [...abs.matchAll(UUID)].some((m) => kept.has(m[0]))
+      const kept = keptNow()
+      hiddenNow()
+      let files = 0,
+        bytes = 0
+      for (const f of p.files) {
+        if (!f.path.endsWith('.jsonl') || f.path.split('/').includes('..') || f.mtime >= cut) continue
+        const abs = f.path.startsWith('/') ? f.path : join(user(), f.path)
+        if (!dirs.some((d) => abs.startsWith(d + '/'))) continue
+        if (ofKept(abs, kept)) continue
+        let st
+        try {
+          st = lstatSync(abs)
+        } catch {
+          continue
+        }
+        if (!st.isFile() || hidden(st) || st.size !== f.size || Math.floor(st.mtimeMs) !== f.mtime) continue
+        // Its content as the archive's copy: size and mtime cannot show a start rewritten under the same tail.
+        if ((await fileShaAsync(abs).catch(() => '')) !== f.sha256) continue
+        // Asked again after the hash's awaits, with no await before the delete: a chat restored meanwhile keeps its own.
+        if (ofKept(abs, keptNow())) continue
+        try {
+          rmSync(abs)
+          files++
+          bytes += f.size
+        } catch {} // left: the next run tries again
+      }
+      return { files, bytes }
     },
     read(p: Params<'archive.read'>): Result<'archive.read'> {
       const src = snaps.has(p.path)

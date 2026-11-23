@@ -12,6 +12,7 @@ import { runFile } from './proc.ts'
 import { redact } from './redact.ts'
 
 export const autoRef = (w: WorkspaceId) => `refs/duckdock-checkpoints/auto-${w}`
+export const restoreRef = (w: WorkspaceId) => `refs/duckdock-restore/auto-${w}` // a restore's copy of it (restore.ts)
 const SNAP_MS = 5 * 60_000 // a snapshot's git add: a hung clean filter or mount does not stop the rounds for good
 
 // git's env for a push or fetch that must never wait for a human: no credential prompt, ssh in batch mode.
@@ -23,11 +24,16 @@ export const unattended = (env: Record<string, string>) => ({
 })
 
 // A workspace gone or archived: its checkpoint dropped here and, best effort, on its project's remote (it may hold
-// untracked files).
+// untracked files). One a restore took (refs/duckdock-restore/auto-<id>, restore.ts) has its checkpoint on the remote
+// with no ref of this host's own: that goes too.
 // env: the host env layer's, asked only when there is a ref to drop (it throws on a missing secret: hostd's env then).
 export async function dropAuto(repo: string, w: WorkspaceId, env: () => Record<string, string>, remote: string) {
-  if ((await tryGit(repo, ['rev-parse', '-q', '--verify', autoRef(w)])) === null) return
-  await tryGit(repo, ['update-ref', '-d', autoRef(w)])
+  const has = async (r: string) => (await tryGit(repo, ['rev-parse', '-q', '--verify', r])) !== null
+  const own = await has(autoRef(w)),
+    restored = await has(restoreRef(w))
+  if (!own && !restored) return
+  if (own) await tryGit(repo, ['update-ref', '-d', autoRef(w)])
+  if (restored) await tryGit(repo, ['update-ref', '-d', restoreRef(w)])
   let e: Record<string, string> = {}
   try {
     e = env()

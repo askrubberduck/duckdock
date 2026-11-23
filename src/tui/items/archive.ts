@@ -32,14 +32,24 @@ export type ArchiveActions = {
 
 // /archive: the archive's off line (enter turns it on), a row per host (enter runs it now, space its own on, p its
 // paths, r restores it to another host: picked by number, then y; c a connected host's checkpoints to origin), where it
-// lies (enter switches this machine and the hub) and the secrets note; o turns the archive on or off from any row. With
+// lies (enter switches this machine and the hub) and the secrets note; o turns the archive on or off from any row, k sets
+// the days after which the hosts are cleaned. With
 // to "hub", a member of the hub reads its status from the hub, and its now is the hub's.
 export function archiveItems(
   { s, hosts, status, hub, onHub, root, now, restoring, checkpoints }: ArchiveModel,
   { now: runNow, hubNow, dock, restore, checkpoints: setCheckpoints, clock, run, setPop }: ArchiveActions,
 ): Item[] {
   const toggle = () => run(dock({ archive: { on: !s?.on } }))
-  const keys = { o: toggle }
+  // k: the days after which a host's archived transcripts go (empty: never), from any row
+  const clean = () =>
+    setPop((m) => ({
+      k: 'rename',
+      text: t('tui.archive.cleanPrompt'),
+      q: s?.clean ? String(s.clean) : '',
+      up: m ?? undefined,
+      save: (v) => dock({ archive: { clean: v.trim() ? Number(v.trim()) : null } }),
+    }))
+  const keys = { o: toggle, k: clean }
   const toHub = s?.to === 'hub'
   const where: Item = {
     lines: [
@@ -50,6 +60,7 @@ export function archiveItems(
       ],
       [[`  ${t('archive.dir')}: ${toHub ? (onHub?.root ?? '…') : root}`, C.dim]],
       [[`  ${t('archive.hubHint')}`, C.dim]],
+      [[`  ${s?.clean ? t('archive.cleanDays', { n: s.clean }) : t('archive.cleanNote')}  (k)`, C.dim]],
     ],
     left: t('archive.to'),
     right: '',
@@ -80,6 +91,9 @@ export function archiveItems(
         [`  ${t('archive.last')}: ${last}`, C.dim],
         ...(viaHub ? [[`  ${t('archive.onHub')}`, C.dim] as Cell] : []),
         ...(st?.size !== undefined ? [[`  ${archiveSize(st.size)}`, C.dim] as Cell] : []),
+        ...(st?.cleaned?.bytes
+          ? [[`  ${t('archive.cleaned', { size: archiveSize(st.cleaned.bytes) })}`, C.dim] as Cell]
+          : []),
       ],
       ...(st?.error ? [[[`  ${st.error}`, C.err] as Cell]] : []),
       ...(connected && on && (!viaHub || !!onHub) && !st?.running && archiveStale(s, st, now)

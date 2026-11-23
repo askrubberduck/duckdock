@@ -27,8 +27,12 @@ const tmp = () => {
 // A host of files in memory; reads counts the bytes each path served; failAt: a read of that path throws.
 function host(files: Record<string, { data: Buffer; kind: ArchiveFile['kind']; mtime?: number }>) {
   const reads: Record<string, number> = {}
+  const cleans: { files: { path: string }[] }[] = []
   let failAt: string | undefined
-  const call = (async (method: string, p: { path: string; offset: number; length: number }) => {
+  const call = (async (
+    method: string,
+    p: { path: string; offset: number; length: number; files?: { path: string }[] },
+  ) => {
     if (method === 'host.info') return { home: '/home/u', version: '1' }
     if (method === 'archive.list')
       return {
@@ -46,12 +50,13 @@ function host(files: Record<string, { data: Buffer; kind: ArchiveFile['kind']; m
           }),
         })),
       }
+    if (method === 'archive.clean') return (cleans.push({ files: p.files ?? [] }), { files: 1, bytes: 2 })
     if (p.path === failAt) throw new Error('connection lost')
     const b = files[p.path]!.data.subarray(p.offset, p.offset + p.length)
     reads[p.path] = (reads[p.path] ?? 0) + b.length
     return { data: b.toString('base64') }
   }) as HostCall
-  return { call, reads, files, fail: (p?: string) => (failAt = p) }
+  return { call, reads, files, cleans, fail: (p?: string) => (failAt = p) }
 }
 
 test('a second pull reads only the tail and the changed block; a file gone from the host stays', async () => {
@@ -139,4 +144,19 @@ test('a DB keeps 7 daily copies; a path off the archive dir is refused', async (
   expect((await pullHost(bad.call, dest)).error).toStartWith('4 not pulled; ../escape: refused archive path')
   expect(existsSync(join(dest, '..', 'escape'))).toBe(false)
   writeFileSync(join(dest, 'x'), '') // dest still usable
+})
+
+test('with clean, a whole pull asks the host to delete the old transcripts it now holds; a pull with a failure asks nothing', async () => {
+  const h = host({
+    'old.jsonl': { data: Buffer.from('a\n'), kind: 'tail' }, // mtime 1000: long past
+    'new.jsonl': { data: Buffer.from('b\n'), kind: 'tail', mtime: Date.now() },
+    'x.png': { data: Buffer.from('p'), kind: 'whole' },
+  })
+  const dest = tmp()
+  expect((await pullHost(h.call, dest, undefined, 7)).cleaned).toEqual({ files: 1, bytes: 2 })
+  expect(h.cleans.map((c) => c.files.map((f) => f.path))).toEqual([['old.jsonl']])
+  h.files['x.png'] = { data: Buffer.from('q'), kind: 'whole', mtime: 2000 }
+  h.fail('x.png')
+  expect((await pullHost(h.call, dest, undefined, 7)).cleaned).toBeUndefined()
+  expect(h.cleans).toHaveLength(1)
 })

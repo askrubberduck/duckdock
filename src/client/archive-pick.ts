@@ -1,6 +1,7 @@
 // Restore to…, as the app and the TUI pick and confirm it: the other connected hosts, one of another home than the
 // archive's refused (its paths would not resolve there); once restored, from's pins move to to and from leaves.
 import { t } from '../i18n/index.ts'
+import type { Workspace } from '../protocol.ts'
 import { key, notify, state, type Key } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -27,12 +28,17 @@ export async function restoreHost(
   to: string,
   o: {
     restore: (from: string, to: string) => Promise<unknown>
+    workspaces: (host: string) => Promise<Pick<Workspace, 'id'>[]> // the host's workspace.list
     rekey: (from: Key, to: Key) => unknown
     removeHost: (host: string) => Promise<unknown>
   },
 ) {
   await o.restore(from, to)
-  for (const w of state.hosts.find((h) => h.name === from)?.workspaces ?? []) o.rekey(key(from, w.id), key(to, w.id))
+  // to's workspaces now are from's (its state.db), asked of to itself: a from this client never saw connected (a host
+  // already lost when the app started) knows none, and this client's list of to may predate the restore (via the hub).
+  const known = state.hosts.find((x) => x.name === from)?.workspaces ?? []
+  for (const id of new Set([...known, ...(await o.workspaces(to))].map((w) => w.id)))
+    o.rekey(key(from, id), key(to, id))
   await o.removeHost(from)
   notify(t('archive.restored', { from, to }))
 }

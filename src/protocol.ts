@@ -2845,6 +2845,8 @@ export interface Methods {
   // (host.shutdown's hold) and clones the projects and worktrees it lacks. A stage never marked done is dropped then.
   'archive.write': [ParamsOf['archive.write'], { skipped?: true }]
   'archive.restore': [ParamsOf['archive.restore'], {}]
+  // The transcripts it deleted, of those named: what the archive holds whole, past days, of no chat kept here.
+  'archive.clean': [ParamsOf['archive.clean'], { files: number; bytes: number }]
   // The kit library (hostd/kit-library.ts), on the kits' source: local, or the hub. list: its folder's kits and
   // kits.json's hosts; get: a kit's .ddkit as a blob; put: a .ddkit written as a blob, into the folder (a kit of that
   // name replaced, its hosts kept; hosts: set them too); assign: its hosts (null: none); remove: its file and hosts.
@@ -3025,6 +3027,7 @@ export type ArchiveMeta = {
   files: number
   size: number
   roots?: string[]
+  cleaned?: { files: number; bytes: number } // what this run's archive.clean deleted on the host
   error?: string
 }
 // What a frontend shows of it. tried: the last run's start; error: its failure, cleared by the next good one; running:
@@ -3041,6 +3044,8 @@ export type ArchiveFile = {
   blocks?: string[]
 }
 export const ARCHIVE_BLOCK = 1 << 20
+// archive.clean's most files a call: a client sends more in several.
+export const ARCHIVE_CLEAN_MAX = 5000
 // Host settings checkpoints' every when unset (hostd/checkpoints.ts), in minutes.
 export const CHECKPOINT_EVERY = 15
 // A move's bundle (and its chats) cap: the client checks it before relaying, hostd in blob.write.

@@ -3236,6 +3236,12 @@ export const ru: Record<keyof typeof en, string> = {
   'archive.dirHint': 'папка iCloud Drive или Dropbox хранит копию в облаке',
   'archive.every': 'Каждые',
   'archive.minutes': '{n} мин',
+  'archive.clean': 'Чистить хосты',
+  'archive.cleanNote': 'Выключено: транскрипты остаются на хостах.',
+  'archive.cleanDays': 'Через {n} дн. транскрипт, который есть в архиве, удаляется с хоста.',
+  'archive.cleanHint':
+    'Дни. Пусто: никогда. Остаются транскрипты чатов, которые не в архиве. Архивный чат после чистки не продолжит сессию агента.',
+  'archive.cleaned': 'на хосте освобождено {size}',
   'archive.host': 'Хост',
   'archive.last': 'Последний прогон',
   'archive.size': 'Размер',
@@ -3285,6 +3291,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.archive.keys':
     'enter сейчас  space вкл/выкл  p пути  r восстановить на…  c checkpoint  o архив вкл/выкл  esc назад',
   'tui.archive.pathPrompt': 'пути (через запятую): ',
+  'tui.archive.cleanPrompt': 'чистить хосты через дней (пусто: никогда): ',
   'tui.d.archive': 'Архив хостов',
   'archive.toHub': 'Хаб ({host})',
   'archive.toHubNone': 'Хаб: не настроен',

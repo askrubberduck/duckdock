@@ -21,7 +21,7 @@ import { dirname, join, relative } from 'node:path'
 import { fileSha } from '../archive.ts'
 import type { Params, Result, WorkspaceId } from '../protocol.ts'
 import { archiveRoots } from './archive.ts'
-import { unattended } from './checkpoints.ts'
+import { restoreRef, unattended } from './checkpoints.ts'
 import type { openDb } from './db.ts'
 import { git, tryGit } from './git.ts'
 
@@ -232,7 +232,7 @@ export async function restoreTrees(
       half(w.id, true)
       // Its checkpoint: the branch where the old host had it, its files as they were. Only one at or past the branch,
       // on the remote and here: an old one (checkpoints turned off, a push that failed) would set the branch back.
-      const ref = `refs/duckdock-restore/auto-${w.id}`
+      const ref = restoreRef(w.id)
       const base = await tryGit(p.path, ['rev-parse', '--verify', '-q', `${ref}^`])
       const ahead = async (r: string) =>
         (await tryGit(p.path, ['rev-parse', '--verify', '-q', r])) === null || isAncestor(p.path, r, base!)

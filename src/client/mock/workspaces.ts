@@ -641,6 +641,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       throw new Error(`${p.to} is no connected member`)
     },
     'archive.write': () => ({ skipped: true }), // the mock's hosts keep no files
+    'archive.clean': () => ({ files: 0, bytes: 0 }),
     'archive.restore': (_, p) => {
       throw new Error(`restore ${p.stamp}: its state.db is not written`)
     },
