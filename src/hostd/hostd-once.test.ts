@@ -187,10 +187,11 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     recent = await chat(c0, await temp(), 'folder')
   c0.close()
   await first.stop()
+  let last = 0 // the idle chat's last seq before a prune
   const seed = (retentionDays: number | 'off') => {
     const db = openDb(home)
     db.setSettings('host', { retentionDays })
-    db.appendEvent(idle.id, { type: 'user', text: 'kettle idle' })
+    last = db.appendEvent(idle.id, { type: 'user', text: 'kettle idle' }).seq
     db.appendEvent(recent.id, { type: 'user', text: 'kettle recent' })
     db.raw.query('UPDATE events SET ts = ?').run(old)
     db.appendEvent(recent.id, { type: 'user', text: 'kettle today' })
@@ -233,4 +234,9 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
     orphans: { n: 0 },
     once: [{ rid: 'cut' }, { rid: 'new' }],
   })
+  // The pruned chat numbers on from its last seq: no client sees a seq go back.
+  const db = openDb(home)
+  expect(db.get(idle.id)?.lastSeq).toBe(last)
+  expect(db.appendEvent(idle.id, { type: 'user', text: 'back' }).seq).toBe(last + 1)
+  db.close()
 })

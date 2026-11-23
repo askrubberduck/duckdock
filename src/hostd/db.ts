@@ -104,6 +104,8 @@ type SessionJoinRow = SessionRow
   }
 type EventRow = { session_id: SessionId; seq: number; ts: number; type: string; payload: string }
 
+// A chat whose newest event is older than the bound ts: dropIdle's.
+const IDLE = '(SELECT ts FROM events e WHERE e.session_id = s.id ORDER BY seq DESC LIMIT 1) < ?'
 export function openDb(home: string) {
   ensureHome(home)
   const file = join(home, 'state.db')
@@ -173,7 +175,8 @@ export function openDb(home: string) {
       renamed INTEGER,
       answers TEXT,
       board_muted INTEGER NOT NULL DEFAULT 0,
-      chat_archived_at INTEGER
+      chat_archived_at INTEGER,
+      events_floor INTEGER NOT NULL DEFAULT 0
     )
   `,
   )
@@ -245,7 +248,7 @@ export function openDb(home: string) {
       s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_branch AS ws_base_branch, w.project_id,
       w.name AS workspace_name, w.label, w.archived_at, w.moved_from AS ws_moved_from, w.moved_to,
       w.created_at AS ws_created_at, w.review,
-      (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id) AS last_seq,
+      max(s.events_floor, (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id)) AS last_seq,
       (${lastOf(REPLY, 'seq')}) AS reply_seq,
       (${lastOf(ACTIVITY, 'ts')}) AS active_at,
       (${lastOf(SAID, "json_extract(payload, '$.text')")}) AS said
@@ -309,9 +312,15 @@ export function openDb(home: string) {
         .map(toEvent),
     )
 
+  // A chat's next seq: past its events and past events_floor, the last seq a prune dropped (dropIdle): no seq goes back.
   const append = db.transaction((session: SessionId, e: AgentEvent): SessionEvent => {
     const { seq } = db
-      .query<{ seq: number }, Bind>('SELECT coalesce(max(seq), 0) + 1 AS seq FROM events WHERE session_id = ?')
+      .query<{ seq: number }, Bind>(`
+        SELECT max(
+          (SELECT coalesce(max(seq), 0) FROM events WHERE session_id = ?1),
+          coalesce((SELECT events_floor FROM sessions WHERE id = ?1), 0)
+        ) + 1 AS seq
+      `)
       .get(session)!
     const ts = Date.now()
     db.query('INSERT INTO events VALUES (?, ?, ?, ?, ?)').run(session, seq, ts, e.type, JSON.stringify(e))
@@ -414,16 +423,15 @@ export function openDb(home: string) {
     // The events of each chat whose newest event is older than before: the chat row stays (factory items, usage and
     // the board name it), its transcript goes; chat_search's trigger drops their rows. ponytail: one newest-event
     // lookup a chat each run; a column of the chat's last ts if chats grow past what that takes.
-    dropIdle: (before: number) =>
-      void db
-        .query(`
-        DELETE FROM events
-        WHERE session_id IN (
-          SELECT id FROM sessions s
-          WHERE (SELECT ts FROM events e WHERE e.session_id = s.id ORDER BY seq DESC LIMIT 1) < ?
-        )
-      `)
-        .run(before),
+    // Their last seq goes to events_floor first, so the chat's next event numbers on from it.
+    dropIdle: db.transaction((before: number) => {
+      db.query(`
+        UPDATE sessions AS s
+        SET events_floor = (SELECT max(seq) FROM events e WHERE e.session_id = s.id)
+        WHERE ${IDLE}
+      `).run(before)
+      db.query(`DELETE FROM events WHERE session_id IN (SELECT id FROM sessions s WHERE ${IDLE})`).run(before)
+    }),
     // The kinds removed chats of agent had, by agent session (absent: 'chat').
     kinds: (agent: AgentKind) =>
       new Map(
