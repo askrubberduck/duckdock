@@ -117,7 +117,7 @@ export function ListRow({
         : e.key === 'ArrowLeft' || e.key === 'Escape'
           ? false
           : undefined
-    if (to === undefined) return
+    if (to === undefined || (to === on && e.key !== 'Enter')) return // a closed row's Esc reaches the screen
     e.preventDefault()
     if (to !== on) toggle(id, to)
   }
@@ -177,6 +177,10 @@ export function ListRow({
   )
 }
 
+// A state's dot in its role. hollow: off or away; pulse: in progress.
+export const StatusDot = ({ role, hollow, pulse }: { role: Role; hollow?: boolean; pulse?: boolean }) => (
+  <span className={`dot ${role}${hollow ? ' hollow' : ''}${pulse ? ' pulse' : ''}`} />
+)
 // A row's state: a dot in its role and a word (client/look.ts). hollow: off or away; pulse: in progress.
 export const ListStatus = ({
   role,
@@ -190,7 +194,11 @@ export const ListStatus = ({
   pulse?: boolean
 }) => (
   <span className="ls-st">
-    <span className={`dot ${role}${hollow ? ' hollow' : ''}${pulse ? ' pulse' : ''}`} />{' '}
+    <StatusDot
+      role={role}
+      hollow={hollow}
+      pulse={pulse}
+    />{' '}
     <span className={role}>{word}</span>
   </span>
 )
