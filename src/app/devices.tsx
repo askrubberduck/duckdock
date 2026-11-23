@@ -15,6 +15,7 @@ import type { RemoteStatus } from '../serve/remote-cli.ts'
 import type { Issued } from '../serve/wire.ts'
 import { qr } from './qr.ts'
 import { Err, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { List, ListRow } from './ui/list.tsx'
 import { ConfirmDialog, Empty, Switch } from './ui/ui.tsx'
 
 export type DevicesApi = {
@@ -233,26 +234,36 @@ export function DevicesPage({ api, hosts = [] }: { api: DevicesApi; hosts?: stri
           retry={reload}
         />
         {list && !list.length && <Empty>{t('devices.none')}</Empty>}
-        {list?.map((d) => (
-          <div
-            key={d.id}
-            className="secret-row device-row"
+        {!!list?.length && (
+          <List
+            label={t('devices.paired')}
+            cols="minmax(120px, 1fr) minmax(120px, 1fr) minmax(140px, 1.2fr)"
+            act="110px"
           >
-            <div className="grow">
-              <b>{d.name}</b>
-              <div className="dim small">
-                {d.login} · {d.seen ? t('devices.seen', { ago: ago(Date.now() - d.seen) }) : t('devices.never')}
-                {d.push && ` · ${t('devices.push')}`}
-              </div>
-            </div>
-            <button
-              className="danger"
-              onClick={() => setDel(d)}
-            >
-              {t('devices.revoke')}
-            </button>
-          </div>
-        ))}
+            {list.map((d) => (
+              <ListRow
+                key={d.id}
+                id={d.id}
+                name={d.name}
+                cells={[
+                  d.name,
+                  d.login,
+                  (d.seen ? t('devices.seen', { ago: ago(Date.now() - d.seen) }) : t('devices.never'))
+                    + (d.push ? ` · ${t('devices.push')}` : ''),
+                ]}
+                action={
+                  <button
+                    className="sm"
+                    aria-label={`${t('devices.revoke')}: ${d.name}`}
+                    onClick={() => setDel(d)}
+                  >
+                    {t('devices.revoke')}
+                  </button>
+                }
+              />
+            ))}
+          </List>
+        )}
         {del && (
           <ConfirmDialog
             text={t('devices.revokeQ', { name: del.name })}
