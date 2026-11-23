@@ -148,7 +148,7 @@ export function createTrackers<S>(o: {
     settled(session)
   }
   const mirrors = new Map<string, Promise<void>>() // workspace -> its last todos send
-  const todoErrs = new Map<string, string>() // workspace -> its last todos send's error, said once while it stays
+  const todoErrs = ttlCache<string>(Infinity, 1000) // workspace -> its last todos send's error, said once while it stays
 
   return {
     // At an agent's start: its MCP server, with a fresh token for this chat. Ticket tools only when a call could be
@@ -400,7 +400,7 @@ export function createTrackers<S>(o: {
           () => void todoErrs.delete(ws),
           (e) => {
             const error = `task list to ${key} failed: ${(e as Error)?.message ?? e}`
-            if (todoErrs.get(ws) !== error) console.warn(`duckdock hostd: ${error}`)
+            if (todoErrs.peek(ws) !== error) console.warn(`duckdock hostd: ${error}`)
             todoErrs.set(ws, error)
           },
         )
