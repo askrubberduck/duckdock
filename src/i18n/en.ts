@@ -510,6 +510,8 @@ export const en = {
   'host.check.idle': 'Resolves the config, connects, reads the platform and looks for duckdock on the host.',
   'host.hint.auth': 'No key offered is authorized on the host. Add the key to ssh-agent, or pick another identity:',
   'host.hint.hostkey': 'The host key is unknown or has changed. Connect once in a terminal to check and accept it:',
+  'host.hint.newkey': 'The host key is new. Compare its fingerprint with the one the host shows, then trust it:',
+  'host.trust': 'Trust',
   'host.hint.resolve': "ssh can't find that host. Check the Host name or IP.",
   'host.hint.down':
     "The host doesn't answer. Check that it is up and that the network or jump host lets you through, then Check again.",

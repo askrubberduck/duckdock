@@ -2,7 +2,8 @@ import { VERSION } from '../../protocol.ts'
 import type { CheckStep } from '../deploy.ts'
 import { aliasOf, blockError, extra, kv, type Resolved } from '../sshconfig.ts'
 // Add host and Settings › Connection without ssh: made-up ~/.ssh/config aliases, duckdock's own blocks in memory. A
-// check fails at connect for ~/.ssh/id_rsa (the host takes no such key) and passes otherwise.
+// check fails at connect for ~/.ssh/id_rsa (the host takes no such key), for mac-mini's unknown host key until trusted, and
+// passes otherwise.
 export function mockSsh() {
   const own = new Map([
     [
@@ -37,6 +38,8 @@ export function mockSsh() {
       jump: v('proxyjump'),
     }
   }
+  const MINI_KEY = 'ED25519 SHA256:yCdFP4PNojaoVS7fdKt4L9pfxm24+IQBrLJN/FOYVf8'
+  let miniTrusted = false
   const of = (a: string) => (own.has(a) ? fields(own.get(a)!) : config[a])
   return {
     hosts: async () =>
@@ -100,11 +103,30 @@ export function mockSsh() {
         })
         return false
       }
+      if (r.hostname === 'mac-mini.local' && !miniTrusted) {
+        out({ step: 'connect', state: 'run' })
+        await nap(400)
+        const why = 'Host key verification failed.'
+        const no = `No ED25519 host key is known for ${r.hostname} and you have requested strict checking.`
+        out({
+          step: 'connect',
+          state: 'fail',
+          ms: 400,
+          why,
+          detail: `$ ssh ${alias} true\n${no}\n${why}`,
+          key: MINI_KEY,
+        })
+        return false
+      }
       return (
         !!(await step('connect', 812, ''))
         && !!(await step('platform', 64, 'Linux x86_64'))
         && !!(await step('hostd', 210, alias === 'staging-db' ? VERSION : ''))
       )
+    },
+    trust: async (target: { alias?: string; raw?: string }, key: string) => {
+      if (key !== MINI_KEY) throw new Error('the host key changed since the check')
+      miniTrusted = true
     },
     keys: async () => [
       { path: '~/.ssh/deploy_ed25519', agent: false },
