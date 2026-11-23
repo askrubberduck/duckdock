@@ -22,10 +22,18 @@ const text = (n: ReactNode): string =>
         : ''
 
 // The dialog on local with a fake call: answers by method, every call kept.
-async function mount(mode: AddMode, answer: Record<string, (p: any) => unknown>) {
-  state.hosts = [{ name: 'local', connected: true, projects: [duck], sessions: [], workspaces: [] }] as never
+async function mount(mode: AddMode, answer: Record<string, (p: any) => unknown>, more: Project[] = []) {
+  const host = (name: string, projects: Project[]) => ({
+    name,
+    connected: true,
+    projects,
+    sessions: [],
+    workspaces: [],
+  })
+  state.hosts = [host('local', [duck]), ...(more.length ? [host('mac', more)] : [])] as never
   const calls: [string, any][] = [],
-    opened: Project[] = []
+    opened: Project[] = [],
+    wss: string[] = []
   const call = (async (_h: string, m: string, p: unknown) => (calls.push([m, p]), answer[m]!(p))) as never
   let el: ReactNode = null,
     q = ''
@@ -40,6 +48,7 @@ async function mount(mode: AddMode, answer: Record<string, (p: any) => unknown>)
       set: (_h, q, mode) => setO({ q, mode }),
       add: async () => {},
       open: async (_h, p) => void opened.push(p),
+      openWs: (_h, id) => void wss.push(id),
       close() {},
     })
     return <text>x</text>
@@ -55,7 +64,7 @@ async function mount(mode: AddMode, answer: Record<string, (p: any) => unknown>)
   const list = () => find((e) => typeof e.props.onPick === 'function' && Array.isArray(e.props.items))!
   const primary = () => find((e) => e.type === 'button' && e.props.className === 'primary')!
   const fire = async (f: () => void) => (await act(async () => f()), await settle())
-  return { calls, opened, find, list, primary, fire, q: () => q, done: () => r.renderer.destroy() }
+  return { calls, opened, wss, find, list, primary, fire, q: () => q, done: () => r.renderer.destroy() }
 }
 const ls = () => ({
   path: '/home/me/code',
@@ -140,5 +149,85 @@ test('Clone waits for the match: an added repo typed and clicked at once opens, 
   expect(v.calls.some(([m]) => m === 'project.clone')).toBe(false)
   await v.fire(() => answer([duck]))
   expect(text(v.primary().props.children)).toBe(t('add.open'))
+  v.done()
+})
+
+test('from another host: a batch of 3 clones one at a time, a failure stops none, the one here is off', async () => {
+  const git = (id: string, name: string) =>
+    ({
+      id: asProjectId(id),
+      name,
+      path: `/m/${name}`,
+      git: true,
+      approvedOrigin: `git@github.com:me/${name}.git`,
+    }) as Project
+  state.notices = []
+  const v = await mount(
+    'clone',
+    {
+      'gh.repos': () => ({ owners: [], repos: [] }),
+      'project.match': () => [],
+      'project.clone': (p) =>
+        p.path === '~/code/b' ? Promise.reject(new Error('~/code/b exists already')) : { ...duck, path: p.path },
+    },
+    [git('m1', 'a'), git('m2', 'b'), git('m3', 'c')],
+  )
+  const chip = v.find((e) => e.type === 'button' && text(e.props.children) === t('add.fromHost', { host: 'mac' }))!
+  await v.fire(() => chip.props.onClick())
+  const every = v.list().props.items[0]
+  expect(every.label).toBe(t('add.allBut', { n: 3 }))
+  await v.fire(() => v.list().props.onPick(every))
+  expect(text(v.primary().props.children)).toBe(t('add.cloneN', { n: 3 }))
+  await v.fire(() => v.primary().props.onClick())
+  expect(v.calls.filter(([m]) => m === 'project.clone')).toEqual(
+    ['a', 'b', 'c'].map((n) => ['project.clone', { url: `git@github.com:me/${n}.git`, path: `~/code/${n}` }]),
+  )
+  const words = v
+    .find((e) => e.props.className === 'pick-list add-batch')!
+    .props.children.map(
+      (row: ReactElement<any>) => all(row).find((e: ReactElement<any>) => typeof e.props.word === 'string')?.props.word,
+    )
+  expect(words).toEqual([t('add.st.ok'), t('add.st.err'), t('add.st.ok')])
+  expect(text(v.find((e) => e.props.className === 'banner err')?.props.children)).toContain('~/code/b exists already')
+  expect(state.notices).toEqual([]) // the dialog is open: its rows tell, no toast
+  v.done()
+})
+
+test('New: project.create with the owner, then its first workspace opens', async () => {
+  const v = await mount('new', {
+    'gh.repos': () => ({ owners: ['me', 'org'], repos: [] }),
+    'project.create': (p) => ({ project: { ...duck, name: p.name }, github: { url: 'https://github.com/org/play' } }),
+    'workspace.create': () => ({ id: 'w1' }),
+  })
+  const name = () => v.find((e) => e.type === 'input' && e.props['aria-invalid'] !== undefined)!
+  await v.fire(() => name().props.onChange({ target: { value: 'play' } }))
+  const box = () => v.find((e) => e.type === 'input' && e.props.type === 'checkbox')!
+  await v.fire(() => box().props.onChange({ target: { checked: true } }))
+  await v.fire(() => v.find((e) => e.props.label === t('add.owner'))!.props.onChange('org'))
+  await v.fire(() => v.primary().props.onClick())
+  expect(v.calls.filter(([m]) => m === 'project.create' || m === 'workspace.create')).toEqual([
+    ['project.create', { name: 'play', parent: '~/code/', github: { owner: 'org' } }],
+    ['workspace.create', { project: duck.id, mode: 'worktree' }],
+  ])
+  expect(v.wss).toEqual(['w1'])
+  v.done()
+})
+
+test('New: a GitHub failure is a toast, and the workspace still opens', async () => {
+  state.notices = []
+  const v = await mount('new', {
+    'gh.repos': () => ({ owners: ['me'], repos: [] }),
+    'project.create': () => ({ project: duck, github: { error: 'HTTP 403' } }),
+    'workspace.create': () => ({ id: 'w1' }),
+  })
+  const name = () => v.find((e) => e.type === 'input' && e.props['aria-invalid'] !== undefined)!
+  await v.fire(() => name().props.onChange({ target: { value: 'play' } }))
+  await v.fire(() =>
+    v.find((e) => e.type === 'input' && e.props.type === 'checkbox')!.props.onChange({ target: { checked: true } }),
+  )
+  await v.fire(() => v.primary().props.onClick())
+  expect(v.calls.find(([m]) => m === 'project.create')?.[1].github).toEqual({ owner: 'me' })
+  expect(state.notices.map((n) => n.text)).toEqual([t('add.repoFailed', { error: 'HTTP 403' })])
+  expect(v.wss).toEqual(['w1'])
   v.done()
 })

@@ -2206,7 +2206,7 @@ button.link.omitted {
 .modal.picker .pick-list {
   height: 40vh;
 }
-/* Add project (add-project.tsx): its tabs, the root field, the new folder's name row and the command preview */
+/* Add project (add-project.tsx): its tabs, root field, new folder row, command preview, batch progress, New's steps */
 .modal.add .add-mode {
   margin: var(--sp-1) 0 var(--sp-2);
 }
@@ -2247,6 +2247,27 @@ button.link.omitted {
 }
 .add-preview.bad {
   color: var(--err);
+}
+.add-batch .row {
+  cursor: default;
+}
+.add-batch .ls-st {
+  margin-left: auto;
+}
+.add-batch .spin {
+  color: var(--accent);
+}
+.add-gh {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.add-steps {
+  margin: 0;
+  padding-left: var(--sp-4);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
 }
 .modal.open-ask {
   width: min(520px, 92vw);

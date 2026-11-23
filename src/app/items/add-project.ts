@@ -1,6 +1,6 @@
-// Add project's lists (add-project.tsx): the Folder tab's rows and the Clone tab's sources. The dialog's PickList picks
-// them; a row carries no act.
-import type { Group } from '../../client/sidebar.ts'
+// Add project's lists (add-project.tsx): the Folder tab's rows, the Clone tab's sources and another host's projects.
+// The dialog's PickList picks them; a row carries no act.
+import { originOf, type Group } from '../../client/sidebar.ts'
 import { ago } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { ghShorthand, originKey, type Result } from '../../protocol.ts'
@@ -38,4 +38,42 @@ export const sourceRows = ({ host, source, url, repos, all, now }: SourceModel):
       badge: on && (on.h.name === host ? t('add.here') : t('add.onHost', { host: on.h.name })),
     }
   })
+}
+
+export const ALL = '\0all' // the "select all" row's id: no group key is so
+
+export type FromRow = PickItem & { checked: boolean; clone?: { g: Group; origin: string } } // clone: not on "select all"
+// The git projects of host from with an approved origin (what addToHost clones), "select all" first. One in a group
+// that is on host already is there by its origin: badged and off.
+export const fromRows = ({
+  host,
+  from,
+  all,
+  picked,
+}: {
+  host: string
+  from: string
+  all: Group[]
+  picked: string[]
+}) => {
+  const rows: FromRow[] = all.flatMap((g) => {
+    const p = g.on.find((x) => x.h.name === from)?.p
+    if (!p?.git || !p.approvedOrigin) return []
+    const here = g.on.some((x) => x.h.name === host)
+    return [
+      {
+        id: g.key,
+        label: p.name,
+        sub: `${p.path} · ${originOf(g)}`,
+        disabled: here,
+        badge: here ? t('add.here') : undefined,
+        checked: !here && picked.includes(g.key),
+        clone: { g, origin: p.approvedOrigin },
+      },
+    ]
+  })
+  const free = rows.filter((x) => !x.disabled)
+  return free.length
+    ? [{ id: ALL, label: t('add.allBut', { n: free.length }), checked: free.every((x) => x.checked) }, ...rows]
+    : rows
 }
