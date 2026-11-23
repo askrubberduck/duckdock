@@ -330,7 +330,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     for (const ev of open) l.asks.set(ev.id, { qs: ev.type === 'question' ? ev.questions : null, ev, dead: true })
     return true
   }
-  const deadOf = (l: Live) => [...l.asks.values()].filter((a) => a.dead)
+  const deadOf = (l: Live) =>
+    [...l.asks.values()].filter(({ dead, ev }) => dead && !(ev.type === 'approval_request' && ev.tool === CODEX_PLAN)) // a plan cuts no turn
   function dismissProposal(id: SessionId, l: Live) {
     const ask = [...l.asks.values()].find(({ ev }) => ev.type === 'approval_request' && ev.tool === CODEX_PLAN)
     if (!ask) return
@@ -352,7 +353,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(p.to && { to: p.to }),
       ...(message && { message }),
     })
-    if (allow) setPlan(p.session, false)
     const told = allow ? [implementPlan(plan), message].filter(Boolean).join('\n\n') : message
     if (!told) {
       setStatus(p.session, 'idle')
@@ -360,9 +360,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     // The follow-up opens its own turn and holds board wakes until it settles.
     db.setStatus(p.session, 'idle')
+    if (allow) setPlan(p.session, false) // before the send: an agent it starts starts out of plan mode
     try {
       return await api.send({ session: p.session, text: '' }, { told, ...(allow && { exitPlan: true }) })
     } catch (e) {
+      if (allow) setPlan(p.session, true) // the plan was not sent: the chat keeps planning
       if (db.get(p.session)?.status === 'idle') setStatus(p.session, 'idle')
       throw e
     }
@@ -1442,7 +1444,6 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
       // their turn ends and this starts the next.
       const d = lives.get(p.session)
-      if (d) dismissProposal(p.session, d)
       if (d && deadOf(d).length) {
         liveSession(p.session)
         const t = await deadReply(p.session, d)
@@ -1492,6 +1493,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (!l.adapter)
         l.secrets = secretsNow(l, settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id)).secrets)
       if (still && !still()) return {}
+      dismissProposal(s.id, l) // after still: a dropped send leaves the plan open
       // Images are kept as sent (not redacted); the text is, by append.
       const { refs, images: imgs } = images.store(s.id, pics)
       const stored = attachments.store(mods().dirOf(s.workspace), s.id, docs)
@@ -1514,7 +1516,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (title) retitle(s.id, title)
       if (title && !cmd && AGENT_TRAITS[s.agent].autoTitle && p.text.trim().split(/\s+/).length > titling.words)
         autoTitle(s.id, redact(p.text, l.secrets), title)
-      if (!midTurn(s.status)) startTurn(s.id)
+      if (!midTurn(must(s.id).status)) startTurn(s.id) // read again: dismissProposal set it after s was read
       const a = await adapterFor(s)
       l.ctxSince = undefined
       const steers = AGENT_TRAITS[s.agent].steersCommand
