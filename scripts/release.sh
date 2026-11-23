@@ -1,9 +1,9 @@
 #!/bin/sh
 # Cut a duckdock release: release.sh [--dry-run] [<X.Y.Z> <notes-file>].
-# The notes file's first line is the title phrase ("vX.Y.Z — <phrase>"); the rest is the release body.
+# The notes file's first line is the title phrase (the title is "vX.Y.Z — <phrase>"); the rest is the release body.
 # No arguments: the [factory.release] recipe, run by hostd in a detached worktree at origin/main's head. The
-# version is the newest vX.Y.Z tag's bump (below); the phrase the newest commit subject since it, its type and refs
-# cut, the body every subject since it, cut the same (release commits aside); its packages installed first (a fresh worktree has none).
+# version is the newest vX.Y.Z tag's bump (below); the notes are release/notes.md, landed on main first (a list of
+# commit subjects is no release notes), and the release commit removes release/; its packages installed first.
 # Every step stops the script on failure; nothing is retried. --dry-run still runs the read-only
 # preconditions (reporting, not refusing) and prints the remaining commands without running them.
 set -eu
@@ -16,19 +16,14 @@ if [ $# -eq 0 ]; then
   git fetch --quiet --tags origin
   last=$(git tag -l 'v*' --sort=-version:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1)
   [ -n "$last" ] || { echo "no vX.Y.Z tag to bump" >&2; exit 2; }
-  notes=$(mktemp)
   subjects=$(git log --format=%s "$last..HEAD" | grep -Ev '^(release|chore\(release\)): ' || true)
   [ -n "$subjects" ] || { echo "nothing since $last" >&2; exit 2; }
   # Before 1.0 a "!" bumps the minor, anything else (a feat too) the patch; a major is the human's, by hand.
   bump='{ print $1 "." $2 "." $3 + 1 }'
   echo "$subjects" | grep -Eq '^[a-z]+(\([^)]*\))?!: ' && bump='{ print $1 "." $2 + 1 ".0" }'
   ver=$(echo "${last#v}" | awk -F. "$bump")
-  # The notes are public and the PRs and tickets private: cut each subject's type and refs.
-  pub() { sed -E 's/^([a-z]+(\([^)]*\))?!?: )+//; s/ \((#[0-9]+|DD-[0-9]+)(, (#[0-9]+|DD-[0-9]+))*\)//g'; }
-  # Only what the human sees: build, ci, test, docs, refactor and chore stay out.
-  seen=$(echo "$subjects" | grep -E '^(feat|fix|perf|revert)(\(|!|:)' || true)
-  [ -n "$seen" ] || { echo "nothing the human sees since $last" >&2; exit 2; }
-  { echo "$seen" | head -n 1 | pub; echo; echo "$seen" | pub | awk '{ print "- " toupper(substr($0, 1, 1)) substr($0, 2) }'; } >"$notes"
+  notes=$(git rev-parse --show-toplevel)/release/notes.md
+  [ -f "$notes" ] || { echo "no $notes: write the notes first (AGENTS.md \"Release\")" >&2; exit 2; }
 else
   ver=${1:?$usage}
   notes=${2:?$usage}
@@ -73,7 +68,9 @@ done
 
 run "sed -i '' -E '1,/\"version\":/s/(\"version\": \")[^\"]*\"/\\1$ver\"/' package.json"
 run "[ \"\$(git diff --name-only)\" = package.json ] && grep -q '\"version\": \"$ver\"' package.json"
-run "git commit -q -m 'chore(release): $ver' package.json"
+run "git add package.json"
+[ -z "$recipe" ] || run "git rm -q -r --cached release" # the files stay for the media below
+run "git commit -q -m 'chore(release): $ver'"
 run "git push origin HEAD:main"
 [ -z "$recipe" ] || run "bun install --os='*' --cpu='*'"
 run "export PATH=/opt/homebrew/opt/rustup/bin:\$HOME/.cargo/bin:\$PATH; bun run desktop:build"
