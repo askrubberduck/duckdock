@@ -148,6 +148,7 @@ export function createTrackers<S>(o: {
     settled(session)
   }
   const mirrors = new Map<string, Promise<void>>() // workspace -> its last todos send
+  const todoErrs = new Map<string, string>() // workspace -> its last todos send's error, said once while it stays
 
   return {
     // At an agent's start: its MCP server, with a fresh token for this chat. Ticket tools only when a call could be
@@ -374,7 +375,8 @@ export function createTrackers<S>(o: {
     // only when the text changed. A write, so a trusted project's only; skipped with no tracker known here (agents
     // "off", or relay with no client), checked again when its turn in the chain comes. A cleared list leaves the
     // comment; an emptied one updates it, never creates one. Chained per workspace, so two chats ending turns together
-    // make one comment; a failure stores nothing, so the next turn_end retries.
+    // make one comment; a failure stores nothing, so the next turn_end retries. Its error is said when it changes, not
+    // on every turn (a broken settings file fails each one alike).
     todos(session: SessionId): Promise<void> {
       const s = o.session(session),
         ws = s?.workspace.id,
@@ -394,7 +396,14 @@ export function createTrackers<S>(o: {
           } | null
           if (r?.id) o.setNote(ws, { ...o.note(ws), [key]: { comment: r.id, text } })
         })
-        .catch((e) => console.warn(`duckdock hostd: task list to ${key} failed: ${(e as Error)?.message ?? e}`))
+        .then(
+          () => void todoErrs.delete(ws),
+          (e) => {
+            const error = `task list to ${key} failed: ${(e as Error)?.message ?? e}`
+            if (todoErrs.get(ws) !== error) console.warn(`duckdock hostd: ${error}`)
+            todoErrs.set(ws, error)
+          },
+        )
       mirrors.set(ws, p)
       void p.then(() => mirrors.get(ws) === p && mirrors.delete(ws))
       return p

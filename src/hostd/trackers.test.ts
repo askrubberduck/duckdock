@@ -254,7 +254,16 @@ test("settings that do not read: every tracker call refuses with kind settings a
   }
   // the reads that answer null still do; nothing is asked of the client
   expect(await u.t.before(asSessionId('s1'), { title: 't' }, 'ask1')).toBeNull()
-  await u.t.todos(asSessionId('s1'))
+  // the task list's failure is said once while it stays, not at every turn_end
+  const warn = console.warn,
+    warned: string[] = []
+  console.warn = (s: string) => void warned.push(s)
+  try {
+    for (let i = 0; i < 3; i++) await u.t.todos(asSessionId('s1'))
+  } finally {
+    console.warn = warn
+  }
+  expect(warned).toEqual([`duckdock hostd: task list to ENG-7 failed: ${why}`])
   expect(u.asked).toEqual([])
 })
 
