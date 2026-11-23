@@ -327,6 +327,8 @@ Answer in the human's language (usually Russian).
   release notes, PR bodies, agent messages. One idea a sentence, at most 20 words, active voice,
   the imperative for steps, one term for one thing. No filler, no preamble, no recap, no hedging.
   Chats get the same rule from `STYLE_TEXT.askrubberduck` (`src/hostd/settings.ts`).
+  Release notes keep the plain words and drop the 20-word and one-idea limits: their sentences may
+  join with "and", "but", "so" (the human, 2026-11-24).
 - Address the human as "you" («вы»). In the third person, write "the human" («человек»), never "the
   user" or "the owner".
 - No emoji, no exclamation marks. Do not write "AI", "smart", "magical", "powerful", "supercharge",
@@ -341,16 +343,17 @@ Run one `bun run test:all` on `main` first. `scripts/release.sh X.Y.Z <notes>` (
 checkout (first entry of `git worktree list`), on a dirty tree or behind `origin/main`: a dirty tree
 stamps `-dirty` into the build id. It needs the `bun install --os='*' --cpu='*'` above. With no
 arguments it is the `[factory.release]` recipe (`.duckdock/settings.toml`): run by hostd in its own
-detached worktree at `origin/main`, it bumps the newest tag, takes the notes from the `feat`, `fix`,
-`perf` and `revert` subjects since it, without their types and refs, and installs the packages
-itself. Its title is the newest of them without its type. With none of them since the tag, it
-refuses: there is nothing for the human to see.
+detached worktree at `origin/main`, it bumps the newest tag and installs the packages itself. Its notes
+are `release/notes.md`, media beside it, landed on `main` by a `docs(release): …` PR first; without the
+file it refuses. The release commit removes `release/`. With nothing but release commits since the tag,
+it refuses too.
 
 The version follows the commit subjects since the previous tag. Before 1.0, a `!` bumps the minor
 (`0.4.3` to `0.5.0`); any other subject, a `feat` too, bumps the patch. A major is the human's
 decision, given by hand.
 
-The notes file's first line is the title phrase: `vX.Y.Z — <image>`. The image is one lowercase
+The notes file's first line is the title phrase, the image alone: the release's title is
+`vX.Y.Z — <image>`. The image is one lowercase
 phrase of at most 8 words, one idea: the release's main change as the human sees it, as in the
 skills repo (`v3.24.0 — the duck gets its own folder`). No type, zone or code name in it.
 
@@ -358,12 +361,28 @@ The notes are public: `scripts/brew-release.sh` copies them to the tap's release
 changelog reads them from there. The repo, its PRs and its tickets are private. So the notes carry:
 - no refs (`#n`, `DD-n`) and no "your decision";
 - nothing of how duckdock itself is made: no gate, review, test counts, CI, release recipe, version
-  rules, AGENTS.md, repo scripts or the repo's own factory line. Those go in the PR body;
-- a Labs feature (factory, board, remote panel, views) marked `(Labs)` after its bold topic.
+  rules, AGENTS.md, repo scripts or the repo's own factory line. Those go in the PR body.
 
-They speak in the duck's voice (askrubberduck `BRAND.md`), within the Texts rules: dry, a little
-tired, technically exact. The lead gives the punchline first and ends with something true. Nothing
-celebrates: the duck is mildly relieved. "The duck" is duckdock, "you" the human.
+Notes tell the release as a story for a person who never saw the code (the human, 2026-11-24):
+- One topic is one thing the human can now do, or no longer suffers from. A feature and the fixes it
+  got before the release are one topic, never a bullet each. Lead plus 3 to 6 topics; small fixes
+  nobody felt go into one closing `Also: …` line, or out.
+- No split by kind: no feature, fix, improvement or experimental groups, no `(Labs)` tag. A Labs
+  feature says in its text how to turn it on ("turn on the Factory lab in Settings").
+- No insides: no process or module names (hostd, serve, a tick, a pass), no setting keys the human
+  does not type, no query counts. Say what they see, where, and why it matters to them.
+- A behaviour change is a sentence in its topic: what the human meets now, and what to do if they
+  want the old way. No "Behaviour change." label.
+- The duck's voice (askrubberduck `BRAND.md`): dry, a little tired, technically exact. The duck says
+  what bothered it and what it did about it. The lead gives the punchline first and ends with
+  something true. One aside a topic at most; the joke is on tools, never on people. Nothing
+  celebrates: the duck is mildly relieved. "The duck" is duckdock, "you" the human.
+
+Before: `**Faster host status.** A tool's version is asked once per binary and kept until the binary
+changes. A CLI that takes over 3 seconds to answer --version no longer holds the page.`
+After: `**Host status stops waiting.** Some CLIs take their time to say which version they are. The
+duck now asks once and remembers, and a CLI that thinks for more than 3 seconds shows no version
+instead of holding the page.`
 
 An image or a video shows a visible change. Put the file beside the notes file and link it by the
 tap release's URL: `![what it shows](https://github.com/askrubberduck/homebrew-tap/releases/download/duckdock-X.Y.Z/<file>)`.
@@ -372,7 +391,7 @@ tap. Formats: png, jpg, gif, webp, mp4, webm. No name starts with `duckdock-`.
 
 The rest, the release body, covers the changes since the previous tag:
 - a lead paragraph: what changed for the human;
-- `## What changed`: a bold topic per bullet, "Behaviour change." where one is, an image where it helps;
+- `## What changed`: a bold topic per bullet, as above, an image where it helps;
 - `## What to do`: only when the human must act;
 - `## What this release does not claim`: only the limits the human meets, such as a feature the TUI
   lacks. Leave it out when there are none;
