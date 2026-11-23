@@ -784,6 +784,13 @@ export function App({ deps }: { deps: AppDeps }) {
                                                             exportFile: kits.exportFile,
                                                             capture: kits.capture,
                                                             editShell: kits.editShell,
+                                                            edit: (k) =>
+                                                              kits.edit(k, {
+                                                                note: (x) => notify(x),
+                                                                clock: Date.now,
+                                                                run,
+                                                                setPop,
+                                                              }),
                                                             note: (text) => notify(text),
                                                             review: kits.review,
                                                             approve: kits.approve,
@@ -799,6 +806,8 @@ export function App({ deps }: { deps: AppDeps }) {
                                                       : m.kind === 'statuses'
                                                           || m.kind === 'views'
                                                           || m.kind === 'decisions'
+                                                          || m.kind === 'kitEdit'
+                                                          || m.kind === 'kitPick'
                                                         ? (m.rows ?? [])
                                                         : activity.map((a): Item => ({ left: a, right: '' }))
             ).filter((x) => x.sticky || fuzzy(m.q.toLowerCase(), `${x.left} ${x.right}`.toLowerCase()))

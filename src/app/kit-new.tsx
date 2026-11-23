@@ -6,10 +6,12 @@ import { useEffect, useState } from 'react'
 
 import { KIT_AGENTS } from '../agents.ts'
 import { download, uploaded } from '../client/attach.ts'
+import { captureHosts, NO_PICKS, type Picks } from '../client/kit-edit.ts'
 import { kitSlug } from '../client/kit-look.ts'
+import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, LibraryKit, Result } from '../protocol.ts'
-import { captureHosts, NO_PICKS, PartPicker, type Picks, useCapturable } from './kit-edit.tsx'
+import { PartPicker, useCapturable } from './kit-edit.tsx'
 import { Err, useSave, type WsClient } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
@@ -150,7 +152,7 @@ export function KitNew({
   close: () => void
   done: (name: string) => void
 }) {
-  const hosts = captureHosts()
+  const hosts = captureHosts(state.hosts)
   const [host, setHost] = useState(hosts.includes('local') ? 'local' : (hosts[0] ?? ''))
   const [agent, setAgent] = useState<AgentKind>('claude')
   const what = useCapturable(client, host, agent)

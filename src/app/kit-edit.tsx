@@ -5,7 +5,27 @@
 import { useEffect, useState } from 'react'
 
 import { KIT_AGENTS } from '../agents.ts'
-import { download, uploaded } from '../client/attach.ts'
+import {
+  addTake,
+  captureHosts,
+  dec,
+  draftOf,
+  draftParts,
+  kitPicks,
+  type KitDraft,
+  NO_PICKS,
+  PART_GROUPS,
+  PART_NAME,
+  pathFor,
+  type PartGroup,
+  type Picks,
+  picksPaths,
+  removeMcp,
+  removePart,
+  saveDraft,
+  textPath,
+  toggleAgent,
+} from '../client/kit-edit.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind, KitShow, LibraryKit, Result } from '../protocol.ts'
@@ -14,19 +34,16 @@ import { Seg } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
 
 type Call = Pick<WsClient, 'call'>
-type Group = 'skills' | 'agents' | 'commands' | 'mcp'
-export type Picks = Record<Group, string[]>
-export const NO_PICKS: Picks = { skills: [], agents: [], commands: [], mcp: [] }
 const GROUP_LABEL = {
   skills: 'kits.newSkills',
   agents: 'kits.newAgents',
   commands: 'kits.newCommands',
   mcp: 'kits.partMcp',
-} as const satisfies Record<Group, string>
+} as const satisfies Record<PartGroup, string>
 
 // A check per name, under a check per group (all or none): a capture's (kit.capturable) or another kit's parts.
 export function PartPicker({ names, sel, set }: { names: Partial<Picks>; sel: Picks; set: (p: Picks) => void }) {
-  const groups = (Object.keys(GROUP_LABEL) as Group[]).filter((g) => names[g]?.length)
+  const groups = (Object.keys(GROUP_LABEL) as PartGroup[]).filter((g) => names[g]?.length)
   if (!groups.length) return <p className="dim small">{t('kits.nothingThere')}</p>
   return (
     <ul className="kit-tree">
@@ -65,28 +82,6 @@ export function PartPicker({ names, sel, set }: { names: Partial<Picks>; sel: Pi
   )
 }
 
-// A kit path's part: a skill is its dir; the rest are files.
-const partOf = (path: string) => (path.startsWith('skills/') ? path.split('/').slice(0, 2).join('/') : path)
-const PART_GROUP = (p: string) =>
-  p.startsWith('skills/')
-    ? 'skills'
-    : p.startsWith('agents/')
-      ? 'agents'
-      : p.startsWith('commands/')
-        ? 'commands'
-        : p === 'instructions.md'
-          ? 'instructions'
-          : p === 'install.sh'
-            ? 'install'
-            : 'toml'
-const partName = (p: string) => (p.includes('/') ? p.split('/')[1]!.replace(/\.md$/, '') : p)
-// The file the Text button opens for a part.
-const textPath = (p: string) => (p.startsWith('skills/') ? `${p}/SKILL.md` : p)
-const pathFor = (kind: string, name: string) =>
-  kind === 'skills' ? `skills/${name}/SKILL.md` : kind === 'instructions' ? 'instructions.md' : `${kind}/${name}.md`
-const enc = (s: string) => new TextEncoder().encode(s).toBase64()
-const dec = (b: string) => new TextDecoder().decode(Uint8Array.fromBase64(b))
-
 type Add = null | 'host' | 'kit' | 'write'
 
 export function KitEdit({
@@ -105,76 +100,23 @@ export function KitEdit({
   done: (name: string) => void
 }) {
   const [show, setShow] = useState<KitShow>()
-  const [title, setTitle] = useState(kit.title ?? '')
-  const [desc, setDesc] = useState(kit.description ?? '')
-  const [agents, setAgents] = useState<AgentKind[]>(kit.agents)
-  const [drop, setDrop] = useState<string[]>([]) // parts
-  const [dropMcp, setDropMcp] = useState<string[]>([])
-  const [put, setPut] = useState<Record<string, string>>({}) // path -> text
-  const [take, setTake] = useState<{ kit: string; paths: string[]; mcp: string[] }[]>([])
-  const [fromHost, setFromHost] = useState<{ host: string; agent: AgentKind; picks: Picks } | null>(null)
+  const [d, setD] = useState<KitDraft>(() => draftOf(kit))
   const [adding, setAdding] = useState<Add>(null)
   const [text, setText] = useState<{ path: string; value: string } | null>(null)
   const s = useSave()
   useEffect(() => void s.go(() => client.call(src, 'kit.show', { name: kit.name }).then(setShow)), [])
+  const call = ((...x: Parameters<Call['call']>) => client.call(...x)) as Call['call']
 
-  const toggle = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x])
   const openText = (path: string) =>
-    put[path] !== undefined
-      ? setText({ path, value: put[path]! })
+    d.put[path] !== undefined
+      ? setText({ path, value: d.put[path]! })
       : void s.go(() =>
           client.call(src, 'kit.file', { name: kit.name, path }).then((r) => setText({ path, value: dec(r.data) })),
         )
-  const added = [
-    ...Object.keys(put).filter((p) => !show?.files.some((f) => f.path === p)),
-    ...take.flatMap((x) => x.paths),
-    ...(fromHost
-      ? [
-          ...fromHost.picks.skills.map((n) => `skills/${n}`),
-          ...fromHost.picks.agents.map((n) => `agents/${n}.md`),
-          ...fromHost.picks.commands.map((n) => `commands/${n}.md`),
-        ]
-      : []),
-  ].map(partOf)
-  const have = [...new Set((show?.files ?? []).map((f) => partOf(f.path)))]
-  const parts = [...new Set([...have, ...added])].filter((p) => p !== 'kit.toml')
-  const mcp = [...(show?.mcp ?? []), ...take.flatMap((x) => x.mcp), ...(fromHost?.picks.mcp ?? [])].filter(
-    (n, i, a) => a.indexOf(n) === i,
-  )
-  const groups = ['skills', 'agents', 'commands', 'instructions', 'install'] as const
-
+  const view = show && draftParts(d, show)
   const save = () =>
     s.go(async () => {
-      let merge: string | undefined
-      const h = fromHost
-      if (h && Object.values(h.picks).some((l) => l.length)) {
-        const b = await client.call(h.host, 'kit.capture', {
-          agent: h.agent,
-          name: kit.name,
-          skills: h.picks.skills,
-          subagents: h.picks.agents,
-          commands: h.picks.commands,
-          mcp: h.picks.mcp,
-        })
-        const data = new Uint8Array(
-          await new Blob((await download((...x) => client.call(...x), h.host, b.token)) as BlobPart[]).arrayBuffer(),
-        ).toBase64()
-        merge = (await uploaded((...x) => client.call(...x), src, { files: [{ name: 'kit', data }] })).files![0]!.token
-      }
-      const k = await client.call(src, 'kit.edit', {
-        name: kit.name,
-        base: show!.version,
-        ...(title.trim() !== (kit.title ?? '') && { title: title.trim() || null }),
-        ...(desc.trim() !== (kit.description ?? '') && { description: desc.trim() || null }),
-        ...(agents.join() !== kit.agents.join() && { agents }),
-        ...(drop.length && { drop }),
-        ...(dropMcp.length && { dropMcp }),
-        ...(take.length && { take }),
-        ...(merge && { merge }),
-        ...(Object.keys(put).length && {
-          put: Object.entries(put).map(([path, v]) => ({ path, data: enc(v), x: path === 'install.sh' })),
-        }),
-      })
+      const k = await saveDraft(call, src, kit, show!, d)
       done(k.name)
       close()
     })
@@ -203,7 +145,7 @@ export function KitEdit({
           <button
             type="button"
             className="primary"
-            onClick={() => (setPut({ ...put, [text.path]: text.value }), setText(null))}
+            onClick={() => (setD({ ...d, put: { ...d.put, [text.path]: text.value } }), setText(null))}
           >
             {t('kits.done')}
           </button>
@@ -214,9 +156,9 @@ export function KitEdit({
     return (
       <FromHost
         client={client}
-        at={fromHost}
+        at={d.fromHost}
         close={() => setAdding(null)}
-        add={(x) => (setFromHost(x), setAdding(null))}
+        add={(x) => (setD({ ...d, fromHost: x }), setAdding(null))}
       />
     )
   if (adding === 'kit')
@@ -226,21 +168,14 @@ export function KitEdit({
         src={src}
         kits={lib.filter((k) => k.name !== kit.name && !k.missing)}
         close={() => setAdding(null)}
-        add={(x) => {
-          const was = take.find((y) => y.kit === x.kit)
-          const both = was
-            ? { kit: x.kit, paths: [...new Set([...was.paths, ...x.paths])], mcp: [...new Set([...was.mcp, ...x.mcp])] }
-            : x
-          setTake([...take.filter((y) => y.kit !== x.kit), both])
-          setAdding(null)
-        }}
+        add={(x) => (setD(addTake(d, x)), setAdding(null))}
       />
     )
   if (adding === 'write')
     return (
       <WritePart
         close={() => setAdding(null)}
-        add={(path, v) => (setPut({ ...put, [path]: v }), setAdding(null))}
+        add={(path, v) => (setD({ ...d, put: { ...d.put, [path]: v } }), setAdding(null))}
       />
     )
   return (
@@ -252,19 +187,19 @@ export function KitEdit({
       <div className="field">
         <label>{t('kits.newName')}</label>
         <input
-          value={title}
+          value={d.title}
           placeholder={kit.name}
           aria-label={t('kits.newName')}
-          onChange={(e) => setTitle(e.target.value)}
+          onChange={(e) => setD({ ...d, title: e.target.value })}
         />
       </div>
       <p className="dim small mono">{t('kits.editFile', { file: `${kit.name}.ddkit` })}</p>
       <div className="field">
         <label>{t('kits.editDesc')}</label>
         <input
-          value={desc}
+          value={d.desc}
           aria-label={t('kits.editDesc')}
-          onChange={(e) => setDesc(e.target.value)}
+          onChange={(e) => setD({ ...d, desc: e.target.value })}
         />
       </div>
       <div className="field">
@@ -277,137 +212,76 @@ export function KitEdit({
             >
               <input
                 type="checkbox"
-                checked={agents.includes(a)}
-                onChange={() => setAgents(toggle(agents, a))}
+                checked={d.agents.includes(a)}
+                onChange={() => setD(toggleAgent(d, a))}
               />{' '}
               {a}
             </label>
           ))}
         </span>
       </div>
-      {show && (
+      {show && view && (
         <div className="kit-parts-edit">
-          {groups.map((g) => {
-            const ps = parts.filter((p) => PART_GROUP(p) === g)
+          {PART_GROUPS.map((g) => {
+            const ps = view.parts.filter((x) => x.group === g)
             if (!ps.length) return null
             return (
               <div key={g}>
                 <div className="nav-group">{`${t(`kits.part.${g}`)} · ${ps.length}`}</div>
-                {ps.map((p) => {
-                  // a part dropped and taken again is a fresh one (the save drops, then takes it whole)
-                  const fresh = added.includes(p),
-                    gone = drop.includes(p) && !fresh
-                  return (
-                    <div
-                      key={p}
-                      className={`kit-part${gone ? ' gone' : ''}`}
+                {ps.map((x) => (
+                  <div
+                    key={x.p}
+                    className={`kit-part${x.gone ? ' gone' : ''}`}
+                  >
+                    <span className="mono name">{x.name}</span>
+                    {x.fresh && <span className="badge ok">{t('kits.partNew')}</span>}
+                    {x.gone && <span className="badge">{t('kits.partGone')}</span>}
+                    {x.edited && <span className="badge">{t('kits.partEdited')}</span>}
+                    <span className="grow" />
+                    {!x.gone && (view.have.includes(x.p) || d.put[textPath(x.p)] !== undefined) && (
+                      <button
+                        type="button"
+                        className="ghost sm"
+                        onClick={() => openText(textPath(x.p))}
+                      >
+                        {t('kits.text')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className={x.gone ? 'ghost sm' : 'x'}
+                      aria-label={`${x.gone ? t('kits.keepPart') : t('kits.removePart')} ${x.name}`}
+                      onClick={() => setD(removePart(d, x))}
                     >
-                      <span className="mono name">{partName(p)}</span>
-                      {fresh && <span className="badge ok">{t('kits.partNew')}</span>}
-                      {gone && <span className="badge">{t('kits.partGone')}</span>}
-                      {put[textPath(p)] !== undefined && !fresh && (
-                        <span className="badge">{t('kits.partEdited')}</span>
-                      )}
-                      <span className="grow" />
-                      {!gone && (have.includes(p) || put[textPath(p)] !== undefined) && (
-                        <button
-                          type="button"
-                          className="ghost sm"
-                          onClick={() => openText(textPath(p))}
-                        >
-                          {t('kits.text')}
-                        </button>
-                      )}
-                      {fresh ? (
-                        <button
-                          type="button"
-                          className="x"
-                          aria-label={`${t('kits.removePart')} ${partName(p)}`}
-                          onClick={() => {
-                            const { [textPath(p)]: _, ...rest } = put
-                            setPut(rest)
-                            setTake(take.map((x) => ({ ...x, paths: x.paths.filter((y) => partOf(y) !== p) })))
-                            if (fromHost) {
-                              const n = partName(p),
-                                pk = fromHost.picks
-                              setFromHost({
-                                ...fromHost,
-                                picks: {
-                                  ...pk,
-                                  skills: pk.skills.filter((x) => x !== n || !p.startsWith('skills/')),
-                                  agents: pk.agents.filter((x) => x !== n || !p.startsWith('agents/')),
-                                  commands: pk.commands.filter((x) => x !== n || !p.startsWith('commands/')),
-                                },
-                              })
-                            }
-                          }}
-                        >
-                          ✕
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          className={gone ? 'ghost sm' : 'x'}
-                          aria-label={`${gone ? t('kits.keepPart') : t('kits.removePart')} ${partName(p)}`}
-                          onClick={() => {
-                            const { [textPath(p)]: _, ...rest } = put
-                            if (!gone) setPut(rest)
-                            setDrop(toggle(drop, p))
-                          }}
-                        >
-                          {gone ? t('kits.keepPart') : '✕'}
-                        </button>
-                      )}
-                    </div>
-                  )
-                })}
+                      {x.gone ? t('kits.keepPart') : '✕'}
+                    </button>
+                  </div>
+                ))}
               </div>
             )
           })}
-          {!!mcp.length && (
+          {!!view.mcp.length && (
             <div>
-              <div className="nav-group">{`${t('kits.partMcp')} · ${mcp.length}`}</div>
-              {mcp.map((n) => {
-                const gone = dropMcp.includes(n),
-                  fresh = !show.mcp.includes(n)
-                return (
-                  <div
-                    key={n}
-                    className={`kit-part${gone ? ' gone' : ''}`}
+              <div className="nav-group">{`${t('kits.partMcp')} · ${view.mcp.length}`}</div>
+              {view.mcp.map((m) => (
+                <div
+                  key={m.n}
+                  className={`kit-part${m.gone ? ' gone' : ''}`}
+                >
+                  <span className="mono name">{m.n}</span>
+                  {m.fresh && <span className="badge ok">{t('kits.partNew')}</span>}
+                  {m.gone && <span className="badge">{t('kits.partGone')}</span>}
+                  <span className="grow" />
+                  <button
+                    type="button"
+                    className={m.gone ? 'ghost sm' : 'x'}
+                    aria-label={`${m.gone ? t('kits.keepPart') : t('kits.removePart')} ${m.n}`}
+                    onClick={() => setD(removeMcp(d, m))}
                   >
-                    <span className="mono name">{n}</span>
-                    {fresh && <span className="badge ok">{t('kits.partNew')}</span>}
-                    {gone && <span className="badge">{t('kits.partGone')}</span>}
-                    <span className="grow" />
-                    {fresh ? (
-                      <button
-                        type="button"
-                        className="x"
-                        aria-label={`${t('kits.removePart')} ${n}`}
-                        onClick={() => {
-                          setTake(take.map((x) => ({ ...x, mcp: x.mcp.filter((y) => y !== n) })))
-                          if (fromHost)
-                            setFromHost({
-                              ...fromHost,
-                              picks: { ...fromHost.picks, mcp: fromHost.picks.mcp.filter((y) => y !== n) },
-                            })
-                        }}
-                      >
-                        ✕
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className={gone ? 'ghost sm' : 'x'}
-                        aria-label={`${gone ? t('kits.keepPart') : t('kits.removePart')} ${n}`}
-                        onClick={() => setDropMcp(toggle(dropMcp, n))}
-                      >
-                        {gone ? t('kits.keepPart') : '✕'}
-                      </button>
-                    )}
-                  </div>
-                )
-              })}
+                    {m.gone ? t('kits.keepPart') : '✕'}
+                  </button>
+                </div>
+              ))}
             </div>
           )}
           {!!show.tools.length && <p className="dim small">{t('kits.toolsShown', { names: show.tools.join(', ') })}</p>}
@@ -453,7 +327,7 @@ export function KitEdit({
         <button
           type="button"
           className="primary"
-          disabled={!show || !agents.length || s.busy}
+          disabled={!show || !d.agents.length || s.busy}
           onClick={() => void save()}
         >
           {t('kits.save')}
@@ -462,9 +336,6 @@ export function KitEdit({
     </Dialog>
   )
 }
-
-// The hosts a capture may come from: connected, no hub's member (its hub would be the source).
-export const captureHosts = () => state.hosts.filter((h) => h.connected && !h.member?.name).map((h) => h.name)
 
 // A host's agent's parts, a check each (kit.capturable).
 export function useCapturable(client: Call, host: string, agent: AgentKind) {
@@ -487,7 +358,7 @@ function FromHost({
   close: () => void
   add: (x: { host: string; agent: AgentKind; picks: Picks }) => void
 }) {
-  const hosts = captureHosts()
+  const hosts = captureHosts(state.hosts)
   const [host, setHost] = useState(at?.host ?? (hosts.includes('local') ? 'local' : (hosts[0] ?? '')))
   const [agent, setAgent] = useState<AgentKind>(at?.agent ?? 'claude')
   const [picks, setPicks] = useState<Picks>(at?.picks ?? NO_PICKS)
@@ -567,8 +438,6 @@ function FromKit({
       void (name && s.go(() => client.call(src, 'kit.show', { name }).then((x) => (setShow(x), setPicks(NO_PICKS))))),
     [name],
   )
-  const paths = [...new Set((show?.files ?? []).map((f) => partOf(f.path)))]
-  const of = (g: string) => paths.filter((p) => PART_GROUP(p) === g).map(partName)
   return (
     <Dialog
       className="kit-edit"
@@ -598,7 +467,7 @@ function FromKit({
           </div>
           {show && (
             <PartPicker
-              names={{ skills: of('skills'), agents: of('agents'), commands: of('commands'), mcp: show.mcp }}
+              names={kitPicks(show)}
               sel={picks}
               set={setPicks}
             />
@@ -621,11 +490,7 @@ function FromKit({
           onClick={() =>
             add({
               kit: name,
-              paths: [
-                ...picks.skills.map((n) => `skills/${n}`),
-                ...picks.agents.map((n) => `agents/${n}.md`),
-                ...picks.commands.map((n) => `commands/${n}.md`),
-              ],
+              paths: picksPaths(picks),
               mcp: picks.mcp,
             })
           }
@@ -642,7 +507,7 @@ function WritePart({ close, add }: { close: () => void; add: (path: string, text
   const [kind, setKind] = useState<'skills' | 'agents' | 'commands' | 'instructions'>('skills')
   const [name, setName] = useState('')
   const [text, setText] = useState('')
-  const okName = kind === 'instructions' || /^[A-Za-z0-9][\w.-]{0,63}$/.test(name)
+  const okName = kind === 'instructions' || PART_NAME.test(name)
   return (
     <Dialog
       className="kit-edit wide"

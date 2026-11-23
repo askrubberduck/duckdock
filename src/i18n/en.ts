@@ -3242,9 +3242,12 @@ export const en = {
   'tui.d.kits': "the kit library and the hosts' kits",
   'tui.kits.approveKeys': 'y approve {v}  esc not now',
   'tui.kits.keys':
-    'space all/none  h hosts  a approve  r conflicts  t terminal  x run again  l log  o edit in a shell  e export  d remove  i import  c new kit  esc back',
+    'space all/none  h hosts  a approve  r conflicts  t terminal  x run again  l log  p edit  o edit in a shell  e export  d remove  i import  c new kit  esc back',
   'tui.kits.edited': '{name}: a new version is in the library',
   'tui.kits.unchanged': '{name}: nothing changed',
+  'tui.kits.writePrompt': 'new part (skills/name, agents/name, commands/name or instructions): ',
+  'tui.kits.editKeys': 'enter text or prompt  space/d remove or keep  t text  esc leave unsaved',
+  'tui.kits.pickKeys': 'space check  enter on Add adds  esc back',
   'tui.kits.importPrompt': '.ddkit file: ',
   'tui.kits.capturePrompt': 'new kit (name [host] [agent]): ',
   'tui.kits.exportPrompt': 'export to: ',

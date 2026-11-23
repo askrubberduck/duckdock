@@ -6,10 +6,14 @@ import { useEffect, useState } from 'react'
 
 import { KIT_AGENTS } from '../../agents.ts'
 import { download, uploaded } from '../../client/attach.ts'
+import { captureHosts, dec, draftOf, saveDraft } from '../../client/kit-edit.ts'
 import { kitSlug, kitSource } from '../../client/kit-look.ts'
+import { state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
+import { t } from '../../i18n/index.ts'
 import { encodeKit, filesOf, kitOf, readKit } from '../../kit.ts'
 import type { HostKit, KitConflict, LibraryKit, Result } from '../../protocol.ts'
+import { type KitEditDeps, openKitEdit } from '../items/kit-edit.ts'
 
 // The kits' source; '' while it is not known: its calls fail, saying so.
 const src = () => kitSource() ?? ''
@@ -77,6 +81,38 @@ export function useKits({
       const to = resolve(path.replace(/^~(?=\/)/, process.env.HOME ?? '~'))
       writeFileSync(to, Buffer.concat(await download(call, src(), b.token)))
       return to
+    },
+    // The kit's editor (items/kit-edit.ts): a text in $EDITOR here, in a file of its name; the save one kit.edit.
+    edit: async (k: LibraryKit, ui: Pick<KitEditDeps, 'note' | 'clock' | 'run' | 'setPop'>) => {
+      const show = await call(src(), 'kit.show', { name: k.name })
+      const editor = async (text: string, path: string) => {
+        const dir = mkdtempSync(join(tmpdir(), `kit-${k.name}-`)),
+          f = join(dir, path.split('/').pop()!)
+        try {
+          writeFileSync(f, text)
+          const ed = ['sh', '-c', 'exec ${VISUAL:-${EDITOR:-vi}} "$1"', 'sh', f]
+          await suspended(() => Bun.spawn(ed, { stdio: ['inherit', 'inherit', 'inherit'] }).exited)
+          const v = readFileSync(f, 'utf8')
+          return v === text ? null : v
+        } finally {
+          rmSync(dir, { recursive: true, force: true })
+        }
+      }
+      openKitEdit(
+        { kit: k, show, d: draftOf(k), lib: lib?.kits ?? [] },
+        {
+          ...ui,
+          hosts: () => captureHosts(state.hosts),
+          capturable: (h, agent) => call(h, 'kit.capturable', { agent }),
+          show: (name) => call(src(), 'kit.show', { name }),
+          file: (path) => call(src(), 'kit.file', { name: k.name, path }).then((r) => dec(r.data)),
+          editor,
+          save: (m) =>
+            saveDraft(call, src(), m.kit, m.show, m.d).then(
+              () => (ui.note(t('tui.kits.edited', { name: k.title ?? k.name })), loadLib()),
+            ),
+        },
+      )
     },
     // The kit in a folder here, a shell in it; on the shell's exit, the folder packed back (a key refuses it). A
     // folder that does not pack, or a kit changed meanwhile, keeps the folder: its path is in the error.

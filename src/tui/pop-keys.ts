@@ -34,6 +34,8 @@ type PopKeysModel = Pick<Nav, 'cur' | 'docRef' | 'focusOn' | 'mode' | 'opener' |
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
   }
 // An open popup's keys: a menu's, a rename's, the tasks', a choice's letter and the form's; esc goes back.
+// Letter menus: a row's own keys by keyId, and no filter typed.
+const LETTERS = new Set(['archive', 'kits', 'vault', 'kitEdit', 'kitPick'])
 export function popKeys(m: PopKeysModel) {
   const {
     addProject,
@@ -130,7 +132,7 @@ export function popKeys(m: PopKeysModel) {
       } else if (pop.kind === 'views' && k.sequence === 'R') (setPop(pop.back ?? null), it?.add?.())
       else if (fac && k.sequence === 'A') toggleLine()
       else if (fac && k.sequence === 'R') resumeProviders()
-      else if ((pop.kind === 'archive' || pop.kind === 'kits' || pop.kind === 'vault') && it?.keys?.[id]) it.keys[id]!()
+      else if (LETTERS.has(pop.kind) && it?.keys?.[id]) it.keys[id]!()
       else if (fac && (id === 'tab' || k.sequence === 'v'))
         setPop({ ...pop, fv: pop.fv === 'board' ? 'floor' : 'board', idx: 0, sel: undefined })
       else if (fac && k.sequence === '?') setPop({ ...pop, legend: pop.legend ? undefined : true, metrics: undefined })
@@ -149,7 +151,7 @@ export function popKeys(m: PopKeysModel) {
         } finally {
           opener.current = null
         }
-      } else if (fac || pop.kind === 'archive' || pop.kind === 'kits' || pop.kind === 'vault') return true // no filter here
+      } else if (fac || LETTERS.has(pop.kind)) return true // no filter here
       else if (id === 'backspace')
         setPop((m) => (m?.k === 'menu' ? { ...m, q: m.q.slice(0, -1), idx: 0, sel: undefined } : m))
       // Functional: keys typed in one burst arrive before the next render.
