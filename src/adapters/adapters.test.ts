@@ -2509,6 +2509,46 @@ test('codex slash commands: /review, then the enabled skills; an untrusted proje
   expect(await names(true)).toEqual(['review', 'fix-it'])
 })
 
+test('codex offers the main thread’s completed plan and switches to default for implementation', async () => {
+  const dir = await temp('dd-codex-')
+  const out = join(dir, 'log')
+  const { a, log, done } = await fakeCodex({ plan: true }, { FAKE_CODEX_TURN: 'codex-plan.jsonl', FAKE_CODEX_LOG: out })
+  try {
+    await a.send('make a plan')
+    await done
+    expect(log).toMatchObject([
+      { type: 'turn_started' },
+      { type: 'turn_complete', proposal: { id: 'plan-1', text: '1. Check the result.' } },
+    ])
+    await a.send('implement it', undefined, true)
+    const finish = await until(() => log.filter((e) => e.type === 'turn_complete').at(1))
+    expect(finish.proposal).toBeUndefined()
+    const starts = (await Bun.file(out).text())
+      .trim()
+      .split('\n')
+      .map((line) => JSON.parse(line))
+      .filter((m) => m.method === 'turn/start')
+    expect(starts.map((m) => m.params.collaborationMode.mode)).toEqual(['plan', 'default'])
+  } finally {
+    await a.stop()
+  }
+})
+
+test('codex shows the interrupted plan as text without offering approval', async () => {
+  const { a, log, done } = await fakeCodex({ plan: true }, { FAKE_CODEX_TURN: 'codex-plan-interrupted.jsonl' })
+  try {
+    await a.send('make a plan')
+    await done
+    expect(log).toEqual([
+      { type: 'turn_started' },
+      { type: 'assistant_text', text: '1. Check the result.' },
+      { type: 'turn_complete' },
+    ])
+  } finally {
+    await a.stop()
+  }
+})
+
 test('codex /review: its argument picks the target; anything else is no review', () => {
   const r = (text: string) => codexReview(text, (b) => b === 'deadbeef')
   expect(r('/review')).toEqual({ type: 'uncommittedChanges' })

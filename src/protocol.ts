@@ -37,9 +37,13 @@ export const taggable = (
   s: { archivedAt?: number; workspace: { projectId: ProjectId; archivedAt?: number } },
   project: ProjectId,
 ) => s.workspace.projectId === project && !shelved(s)
-// claude's ExitPlanMode ask: its plan, markdown. One cut for transport (hidden) is no plan to act on: a plain ask.
+export const CODEX_PLAN = 'CodexPlan'
+// A plan cut for transport (hidden) cannot be implemented from this ask.
 export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) => {
-  const plan = a?.tool === 'ExitPlanMode' && !a.hidden ? (a.input as { plan?: unknown } | null)?.plan : undefined
+  const plan =
+    (a?.tool === 'ExitPlanMode' || a?.tool === CODEX_PLAN) && !a.hidden
+      ? (a.input as { plan?: unknown } | null)?.plan
+      : undefined
   return typeof plan === 'string' && plan ? plan : undefined
 }
 // session.approve's to, a plan's hand-off (hostd and the mock): a deny, to a live chat that this chat's hand-off made
@@ -3416,7 +3420,13 @@ export type AdapterEvent =
           | 'todos'
       }
     >
-  | { type: 'turn_complete'; costUsd?: number; model?: string; usage?: TurnUsage[] }
+  | {
+      type: 'turn_complete'
+      costUsd?: number
+      model?: string
+      usage?: TurnUsage[]
+      proposal?: { id: string; text: string }
+    }
   // A running tool call's output as it comes, raw (codex's commandExecution); hostd sends it on as Notifications.output.
   | { type: 'output'; id: string; chunk: string }
   // A tool call whose input is still coming; hostd sends it on as Notifications.pending.
@@ -3492,8 +3502,8 @@ export interface Adapter {
   // Resolves once the agent itself took the text (claude: handed to its CLI; codex: turn/start or turn/steer
   // answered; opencode: the prompt posted; antigravity: the first update of its prompt's turn), rejects if it never will
   // (a stop, an exit, a failure: also reported as events); void: taken at once. session.deliver resolves a message
-  // on it.
-  send(text: string, images?: AdapterImage[]): void | Promise<void>
+  // on it. exitPlan starts a new turn in work mode after approval of a completed plan.
+  send(text: string, images?: AdapterImage[], exitPlan?: true): void | Promise<void>
   interrupt(): Promise<void>
   // stop: the turn stops next (session.approve's to: a hand-off); the message goes as it is
   approve(id: string, decision: ApprovalDecision, message?: string, stop?: boolean): void

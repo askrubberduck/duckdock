@@ -10,7 +10,7 @@ import { fmtDuration, state } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
 import { setLang } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
-import type { AgentEvent, SessionEvent } from '../protocol.ts'
+import { CODEX_PLAN, type AgentEvent, type SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { OpenEvent, Deliver, GroupRow, Omitted } from './chat-rows.tsx'
@@ -579,14 +579,14 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
   const ask = {
     type: 'approval_request',
     id: 'p',
-    tool: 'ExitPlanMode',
+    tool: CODEX_PLAN,
     input: { plan: '## Steps\n\n1. **edit** it' },
   } as const
   const chat = (...more: AgentEvent[]) =>
     renderToString(
       createElement(Chat, {
         k: 'h/s',
-        agent: 'claude',
+        agent: 'codex',
         status: 'needs-approval',
         ws: 'w',
         dir: '/w',
@@ -595,7 +595,13 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
         strip: 'p',
         link: () => ({ title: '' }),
         image: () => new Promise<never>(() => {}),
-        events: evs({ type: 'user', text: 'plan it' }, { type: 'turn_start', turn: 1 }, ask, ...more),
+        events: evs(
+          { type: 'user', text: 'plan it' },
+          { type: 'turn_start', turn: 1 },
+          ask,
+          { type: 'turn_end', turn: 1 },
+          ...more,
+        ),
       }),
     )
   expect(chat()).toContain('<strong>edit</strong>')

@@ -14,6 +14,7 @@ import {
   agentOffText,
   implementPlan,
   planOf,
+  CODEX_PLAN,
   settled,
   midTurn,
   atWork,
@@ -39,7 +40,6 @@ import {
   type SessionStatus,
   type StopReason,
   ROLE_DENIED_TOOLS,
-  type TurnUsage,
   bareToolName,
   type SessionId,
   type WorkspaceId,
@@ -331,6 +331,42 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     return true
   }
   const deadOf = (l: Live) => [...l.asks.values()].filter((a) => a.dead)
+  function dismissProposal(id: SessionId, l: Live) {
+    const ask = [...l.asks.values()].find(({ ev }) => ev.type === 'approval_request' && ev.tool === CODEX_PLAN)
+    if (!ask) return
+    l.asks.delete(ask.ev.id)
+    append(id, { type: 'approval_resolved', id: ask.ev.id, decision: 'deny' })
+    setStatus(id, 'idle')
+  }
+
+  async function answerProposal(p: Params<'session.approve'>, l: Live, ev: Extract<Ask, { type: 'approval_request' }>) {
+    const plan = planOf(ev)
+    if (!plan) throw new HostError('stale', 'the full plan is unavailable')
+    const allow = p.decision === 'allow' || p.decision === 'always'
+    const message = p.to ? undefined : p.message
+    l.asks.delete(p.id)
+    append(p.session, {
+      type: 'approval_resolved',
+      id: p.id,
+      decision: allow ? 'allow' : 'deny',
+      ...(p.to && { to: p.to }),
+      ...(message && { message }),
+    })
+    if (allow) setPlan(p.session, false)
+    const told = allow ? [implementPlan(plan), message].filter(Boolean).join('\n\n') : message
+    if (!told) {
+      setStatus(p.session, 'idle')
+      return {}
+    }
+    // The follow-up opens its own turn and holds board wakes until it settles.
+    db.setStatus(p.session, 'idle')
+    try {
+      return await api.send({ session: p.session, text: '' }, { told, ...(allow && { exitPlan: true }) })
+    } catch (e) {
+      if (db.get(p.session)?.status === 'idle') setStatus(p.session, 'idle')
+      throw e
+    }
+  }
   // Answers a dead ask (openAsks): e goes in the log, text waits. Once none is left, what they said is the text the
   // caller resumes the agent with (resume): the cut turn goes on; with nothing to say it ends. Without e: those left
   // are declined (a send, an interrupt).
@@ -497,7 +533,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (!midTurn(status)) startTurn(id)
       return
     }
-    if (e.type === 'turn_complete') return endTurn(id, e.costUsd, e.model, e.usage)
+    if (e.type === 'turn_complete') return endTurn(id, e)
     if (e.type === 'usage') return usage(must(id).agent, e)
     if (e.type === 'context') {
       const { type: _, ...c } = e
@@ -614,7 +650,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     setStatus(id, 'error')
   }
 
-  async function endTurn(id: SessionId, costUsd?: number, model?: string, use?: TurnUsage[]) {
+  async function endTurn(id: SessionId, completed?: Extract<AdapterEvent, { type: 'turn_complete' }>) {
+    const { costUsd, model, usage: use, proposal } = completed ?? {}
     const l = live(id)
     const accP = l.account,
       started = l.started // this turn's: a restart during the awaits below sets the next one's
@@ -668,6 +705,23 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       )
     }
     if (!db.get(id)) return
+    if (proposal) {
+      const request = {
+        type: 'approval_request',
+        id: proposal.id,
+        tool: CODEX_PLAN,
+        input: { plan: proposal.text },
+      } as const
+      const shown = redact(request, l.secrets)
+      if (
+        must(id).plan
+        && !fitAsk(shown.input).hidden
+        && Buffer.byteLength(JSON.stringify(shown)) + 100 <= eventBytes()
+      ) {
+        const ev = append(id, request)
+        if (ev.type === 'approval_request') l.asks.set(ev.id, { ev, qs: null })
+      } else append(id, { type: 'assistant_text', text: proposal.text })
+    }
     append(id, {
       type: 'turn_end',
       turn,
@@ -677,7 +731,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(use?.length && { usage: use }),
       ...(known && { account: known.id }),
     })
-    setStatus(id, 'idle')
+    setStatus(id, l.asks.size ? 'needs-approval' : 'idle')
     mods().queueDiff(must(id).workspace.id)
     if (accP && !known) {
       void accP
@@ -1383,11 +1437,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return must(id)
     },
     // via: hostd's own (Via); a relay's send the agent never took rejects. still is asked after the awaits below.
-    async send(p: Params<'session.send'>, { relay, still, origin, planFrom, told }: Via = {}) {
+    async send(p: Params<'session.send'>, { relay, still, origin, planFrom, told, exitPlan }: Via = {}) {
       await lives.get(p.session)?.ending // lives.get: no entry for an id liveSession has not checked
       // Sent while dead asks wait: they are declined; after what was answered, if any, it resumes the cut turn, else
       // their turn ends and this starts the next.
       const d = lives.get(p.session)
+      if (d) dismissProposal(p.session, d)
       if (d && deadOf(d).length) {
         liveSession(p.session)
         const t = await deadReply(p.session, d)
@@ -1472,6 +1527,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
                 .filter(Boolean)
                 .join('\n\n'),
               imgs.length ? imgs : undefined,
+              exitPlan,
             )
           : // codex steers it into the command's turn. opencode runs a command fire-and-forget (a steer could overtake
             // it and open the turn itself) and claude would queue it as a turn of its own, with no user message: the
@@ -1515,6 +1571,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       must(p.session)
       stopShells(p.session)
       const l = lives.get(p.session)
+      if (l) dismissProposal(p.session, l)
       if (l && deadOf(l).length) await deadReply(p.session, l) // declined: their turn ends
       await (await l?.adapter)?.interrupt()
       return {}
@@ -1602,6 +1659,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           || !handOffOk(p.session, p.decision, db.get(p.to) ?? undefined))
       )
         throw new HostError('stale', `session ${p.to} is no chat this plan was handed off to`)
+      if (ask.ev.tool === CODEX_PLAN) return answerProposal(p, l, ask.ev)
       if (ask.dead) return deadApprove(p, l, ask.ev)
       if (!l.adapter) throw none
       l.asks.delete(p.id)

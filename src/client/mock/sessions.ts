@@ -12,6 +12,8 @@ import {
   ACTIVITY,
   BOARD_PAGE,
   cleanName,
+  CODEX_PLAN,
+  implementPlan,
   MAX_MESSAGE,
   handOffOk,
   HostError,
@@ -60,7 +62,14 @@ function derive(s: Session, evs: SessionEvent[]) {
     said = evs.findLast((e) => e.type === 'assistant_text')
   const turn = evs.slice(evs.findLastIndex((e) => e.type === 'turn_end') + 1),
     done = new Set(turn.flatMap((e) => (e.type === 'approval_resolved' || e.type === 'answered' ? [e.id] : [])))
-  const approval = turn.flatMap((e) => (e.type === 'approval_request' && !done.has(e.id) ? [e] : [])).at(-1),
+  const open = (e: SessionEvent) => e.type === 'approval_request' && !done.has(e.id)
+  const proposal =
+    s.agent === 'codex' && s.status === 'needs-approval'
+      ? evs
+          .slice(evs.findLastIndex((e) => e.type === 'turn_start') + 1)
+          .findLast((e) => e.type === 'approval_request' && e.tool === CODEX_PLAN && !done.has(e.id))
+      : undefined
+  const approval = proposal ?? turn.findLast(open),
     question =
       s.status === 'needs-approval'
         ? turn.flatMap((e) => (e.type === 'question' && !done.has(e.id) ? [e] : [])).at(-1)
@@ -185,6 +194,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       return ref
     })
     if (p.text.startsWith('suggest ')) guesses.set(p.session, p.text.slice(8))
+    dismissProposal(host, s)
     const steps = turn(host, p.session, p.text, true, refs, docs)
     play(host, p.session, planFrom ? steps.map(([d, e]) => [d, e.type === 'user' ? { ...e, planFrom } : e]) : steps)
   }
@@ -200,6 +210,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     const n = (turns.get(id) ?? 0) + 1
     turns.set(id, n)
     const wrote = /^write (\S+)$/.exec(text)?.[1]
+    const s = H(host).sessions.find((s) => s.id === id)
+    const codexPlan = s?.agent === 'codex' && s.plan
     return [
       ...(prompt
         ? ([[0, { type: 'user', text, ...(images?.length && { images }), ...(files?.length && { files }) }]] as Step[])
@@ -211,18 +223,18 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         300,
         { type: 'tool_result', id: `r${n}`, output: 'import { serve } from "bun";\n\nserve({ ... })', isError: false },
       ],
-      // "plan …": claude's plan, asking for approval
-      ...(text.startsWith('plan ')
+      ...(text.startsWith('plan ') && (s?.agent === 'claude' || codexPlan)
         ? ([
             [
               300,
               {
                 type: 'approval_request',
                 id: `pl${n}`,
-                tool: 'ExitPlanMode',
+                tool: codexPlan ? CODEX_PLAN : 'ExitPlanMode',
                 input: { plan: '## Plan\n\n1. **Wrap** fetch in src/app.ts' },
               },
             ],
+            ...(codexPlan ? ([[0, { type: 'turn_end', turn: n }]] as Step[]) : []),
             [0, { type: 'status', status: 'needs-approval' }],
           ] as Step[])
         : text.startsWith('ask ')
@@ -357,6 +369,12 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
               [0, { type: 'status', status: 'idle' }],
             ] as Step[])),
     ]
+  }
+
+  function dismissProposal(host: string, s: Session) {
+    if (s.approval?.tool !== CODEX_PLAN) return
+    push(host, s.id, { type: 'approval_resolved', id: s.approval.id, decision: 'deny' })
+    push(host, s.id, { type: 'status', status: 'idle' })
   }
 
   // Scripted history and live activity.
@@ -732,6 +750,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const { s } = find(host, p.session)
       shells.get(s.id)?.forEach((f) => f())
       shells.delete(s.id)
+      dismissProposal(host, s)
       if (s.status === 'working') {
         timers.get(p.session)?.forEach(clearTimeout)
         push(host, p.session, { type: 'error', message: 'interrupted by user' })
@@ -741,8 +760,10 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       return {}
     },
     'session.approve': (host, p) => {
-      find(host, p.session)
-      const plan = log.get(p.session)?.some((e) => e.type === 'approval_request' && e.id === p.id && planOf(e))
+      const { s } = find(host, p.session)
+      const event = log.get(p.session)?.findLast((e) => e.type === 'approval_request' && e.id === p.id)
+      const ask = event?.type === 'approval_request' ? event : undefined
+      const plan = planOf(ask)
       if (p.to) {
         if (
           !plan
@@ -753,6 +774,25 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           )
         )
           throw new HostError('stale', `session ${p.to} is no chat this plan was handed off to`)
+      }
+      if (ask?.tool === CODEX_PLAN && plan) {
+        if (s.approval?.id !== p.id) throw new Error(`no pending approval ${p.id} in session ${p.session}`)
+        const allow = p.decision === 'allow' || p.decision === 'always'
+        const message = p.to ? undefined : p.message
+        if (allow) delete s.plan
+        push(host, p.session, {
+          type: 'approval_resolved',
+          id: p.id,
+          decision: allow ? 'allow' : 'deny',
+          ...(p.to && { to: p.to }),
+          ...(message && { message }),
+        })
+        const text = allow ? [implementPlan(plan), message].filter(Boolean).join('\n\n') : message
+        if (text) play(host, s.id, turn(host, s.id, text, false))
+        else push(host, s.id, { type: 'status', status: 'idle' })
+        return {}
+      }
+      if (p.to) {
         push(host, p.session, { type: 'approval_resolved', id: p.id, decision: p.decision, to: p.to })
         push(host, p.session, { type: 'status', status: 'working' })
         return cx.call(host, 'session.interrupt', { session: p.session })

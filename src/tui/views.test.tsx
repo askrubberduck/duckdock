@@ -17,6 +17,7 @@ import { capDiff } from '../diff.ts'
 import { t, tn } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import {
+  CODEX_PLAN,
   VERSION,
   type AdapterEvent,
   type AgentEvent,
@@ -1300,7 +1301,7 @@ test('workspaces panel: main first, enter folds a project, one folded archive ro
 
 test("a plan's three outcomes in the transcript: approved, handed off naming the chat that runs it, denied with the reason; the new chat mirrors it", async () => {
   const was = state.hosts
-  const ask: AgentEvent = { type: 'approval_request', id: 'p', tool: 'ExitPlanMode', input: { plan: '1. do it' } }
+  const ask: AgentEvent = { type: 'approval_request', id: 'p', tool: CODEX_PLAN, input: { plan: '1. do it' } }
   const frame = async (es: AgentEvent[]) => {
     const nodes = tree(es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: 0 })))
     const E = () => {

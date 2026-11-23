@@ -1,0 +1,3 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","status":"inProgress"}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"id":"plan-1","type":"plan","text":"1. Check the result."}}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","status":"interrupted"}}}
