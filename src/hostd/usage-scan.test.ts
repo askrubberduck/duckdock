@@ -613,6 +613,7 @@ async function oldChat(
   const db = openDb(home)
   db.raw.run('UPDATE events SET ts = ? WHERE session_id = ?', [1e12, s.id])
   db.raw.run('DELETE FROM usage')
+  db.setSettings('host', { retentionDays: 'off' }) // events from 2001: the default retention would drop them at start
   edit(db, s.id)
   db.close()
   return { s, c: await client((await start(home, m.factory)).path) }

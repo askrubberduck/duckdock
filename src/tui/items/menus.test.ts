@@ -49,7 +49,7 @@ test("the host popup's writing style: as on every host by default, enter pins as
     missing: HostInfo['missing'] = null,
   ) =>
     hostItems(
-      { host: 'local', sys: null, style: s, missing, mcp: null, mcpOpen: false, hubArm: false },
+      { host: 'local', sys: null, style: s, keep: null, missing, mcp: null, mcpOpen: false, hubArm: false },
       {
         call: d.call,
         run: d.run,
@@ -59,6 +59,7 @@ test("the host popup's writing style: as on every host by default, enter pins as
         selfUpdate: async () => {},
         check: async () => {},
         setStyle,
+        setKeep: none,
         openFacSettings: none,
         setHub: async () => {},
         setHubArm: none,
@@ -180,6 +181,49 @@ test('a query ranks a waiting chat above its workspace of the same name', async 
   expect(at(/app › clean build dir claude/)).toBeLessThan(at(/app › clean build dir workspace/))
 })
 
+test("the host popup's history row: the default, then 180 and 365 days, then off, then the default again", async () => {
+  const d = demo()
+  let keep: HostInfo['keep'] = { host: 'local', own: undefined }
+  const row = () =>
+    by(
+      hostItems(
+        { host: 'local', sys: null, style: null, keep, missing: null, mcp: null, mcpOpen: false, hubArm: false },
+        {
+          call: d.call,
+          run: d.run,
+          login: async () => {},
+          logout: async () => {},
+          install: async () => {},
+          selfUpdate: async () => {},
+          check: async () => {},
+          setStyle: none,
+          setKeep: (k) => void (keep = typeof k === 'function' ? k(keep) : k),
+          openFacSettings: none,
+          setHub: async () => {},
+          setHubArm: none,
+          setMcpOpen: none,
+        },
+      ),
+      'Keep history',
+    )
+  const seen: string[] = []
+  for (let i = 0; i < 4; i++) (seen.push(row().left), row().run!(), await d.ran())
+  expect(seen).toEqual([
+    'Keep history: 90 days (default)',
+    'Keep history: 180 days',
+    'Keep history: 365 days',
+    'Keep history: off',
+  ])
+  expect(row().left).toBe('Keep history: 90 days (default)')
+  expect(d.calls.map((c) => (c[2] as { patch: unknown }).patch)).toEqual([
+    { retentionDays: 180 },
+    { retentionDays: 365 },
+    { retentionDays: 'off' },
+    { retentionDays: null },
+  ])
+  expect((await d.mock.call('local', 'settings.get', {})).host.retentionDays).toBeUndefined()
+})
+
 test('the host, usage and trust popups: their rows, and what a row runs', async () => {
   const d = demo()
   const host = hostItems(
@@ -187,6 +231,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       host: 'local',
       sys: { host: 'local', s: await d.mock.call('local', 'host.system', {}) },
       style: null,
+      keep: null,
       missing: null,
       mcp: null,
       mcpOpen: false,
@@ -201,6 +246,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       selfUpdate: async () => {},
       check: async () => {},
       setStyle: none,
+      setKeep: none,
       openFacSettings: none,
       setHub: async () => {},
       setHubArm: none,
@@ -332,7 +378,16 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
   }
   const rows = (host: string, o: { hubArm?: boolean; mcpOpen?: boolean } = {}) =>
     hostItems(
-      { host, sys: null, style: null, missing: null, mcp: { ...mcp, host }, mcpOpen: !!o.mcpOpen, hubArm: !!o.hubArm },
+      {
+        host,
+        sys: null,
+        style: null,
+        keep: null,
+        missing: null,
+        mcp: { ...mcp, host },
+        mcpOpen: !!o.mcpOpen,
+        hubArm: !!o.hubArm,
+      },
       {
         call: d.call,
         run: (p) => p,
@@ -342,6 +397,7 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
         selfUpdate: async () => {},
         check: async () => {},
         setStyle: none,
+        setKeep: none,
         openFacSettings: none,
         setHub: async (x) => void hubs.push(x),
         setHubArm: (x) => void armed.push(x as boolean),

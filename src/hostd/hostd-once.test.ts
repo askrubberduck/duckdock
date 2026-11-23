@@ -12,6 +12,7 @@ import {
   type Workspace,
   type WorkspaceStatus,
 } from '../protocol.ts'
+import { openDb } from './db.ts'
 import { git } from './git.ts'
 import { chat, cleanup, client, commit, killable, manual, moveRig, start, temp, until } from './hostd-harness.ts'
 import { createOnce } from './once.ts'
@@ -146,4 +147,90 @@ test("the prune keeps every rid and unknown row; a retry after a done row's resu
   expect(db.query('SELECT rid FROM once WHERE result IS NOT NULL').all()).toEqual([])
   expect(db.query('SELECT count(*) AS n FROM once').get()).toEqual({ n: 4 })
   expect(runs).toBe(3)
+})
+
+test('a done row past keep goes whole and its rid runs again; within it, past ONCE_MS, kind done; unknown rows stay', async () => {
+  const db = new Database(':memory:'),
+    day = 86_400_000
+  let t = 1_000_000,
+    runs = 0
+  const once = createOnce(
+    db,
+    () => t,
+    () => 60 * day,
+  )
+  const run = () => (runs++, { ran: runs })
+  once('script.run', 'old', run)
+  const cut = once('script.run', 'cut', async () => {
+    await Bun.sleep(1)
+    throw new HostError('unknown', 'no answer')
+  })
+  await Promise.resolve(cut).catch(() => {})
+  t += 45 * day
+  expect(() => once('script.run', 'old', run)).toThrow(expect.objectContaining({ kind: 'done' }))
+  t += 16 * day
+  once.prune()
+  expect(db.query('SELECT rid, state FROM once').all()).toEqual([{ rid: 'cut', state: 'unknown' }])
+  expect(once('script.run', 'old', run)).toEqual({ ran: 2 })
+  expect(() => once('script.run', 'cut', run)).toThrow(expect.objectContaining({ kind: 'unknown' }))
+})
+
+// The host's retentionDays at its start (and every PRUNE_MS): off keeps all; 30 drops a ONCE row and an idle chat's
+// events past it, its chat row and chat_search kept consistent, and keeps a recent chat whole.
+test("hostd's start prunes by retentionDays: an idle chat's events and an old ONCE row go, a recent chat stays", async () => {
+  const home = await temp(),
+    day = 86_400_000,
+    old = Date.now() - 40 * day
+  const first = await start(home),
+    c0 = await client(first.path)
+  const idle = await chat(c0, await temp(), 'folder'),
+    recent = await chat(c0, await temp(), 'folder')
+  c0.close()
+  await first.stop()
+  const seed = (retentionDays: number | 'off') => {
+    const db = openDb(home)
+    db.setSettings('host', { retentionDays })
+    db.appendEvent(idle.id, { type: 'user', text: 'kettle idle' })
+    db.appendEvent(recent.id, { type: 'user', text: 'kettle recent' })
+    db.raw.query('UPDATE events SET ts = ?').run(old)
+    db.appendEvent(recent.id, { type: 'user', text: 'kettle today' })
+    db.raw.run('DELETE FROM once')
+    db.raw
+      .query("INSERT INTO once (rid, method, state, result, at) VALUES ('gone', 'script.run', 'done', NULL, ?)")
+      .run(old)
+    db.raw.query("INSERT INTO once (rid, method, state, at) VALUES ('cut', 'script.run', 'unknown', ?)").run(old)
+    db.raw
+      .query("INSERT INTO once (rid, method, state, result, at) VALUES ('new', 'script.run', 'done', '{}', ?)")
+      .run(Date.now())
+    db.close()
+  }
+  const after = async () => {
+    await (await start(home)).stop()
+    const db = openDb(home)
+    const r = {
+      chats: db.raw.query('SELECT count(*) AS n FROM sessions').get(),
+      idle: db.events(idle.id, 0).length,
+      recent: db.events(recent.id, 0).length,
+      // chat_search rows without their event: none, the trigger dropped them with it
+      orphans: db.raw
+        .query('SELECT count(*) AS n FROM chat_search WHERE rowid NOT IN (SELECT rowid FROM events)')
+        .get(),
+      once: db.raw.query('SELECT rid FROM once ORDER BY rid').all(),
+    }
+    db.close()
+    return r
+  }
+  seed('off')
+  const all = await after()
+  expect(all.idle).toBeGreaterThan(0)
+  expect(all).toMatchObject({ chats: { n: 2 }, once: [{ rid: 'cut' }, { rid: 'gone' }, { rid: 'new' }] })
+  seed(30)
+  const kept = all.recent + 2 // the second seed's two new events
+  expect(await after()).toEqual({
+    chats: { n: 2 },
+    idle: 0,
+    recent: kept,
+    orphans: { n: 0 },
+    once: [{ rid: 'cut' }, { rid: 'new' }],
+  })
 })

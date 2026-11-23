@@ -411,6 +411,19 @@ export function openDb(home: string) {
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },
+    // The events of each chat whose newest event is older than before: the chat row stays (factory items, usage and
+    // the board name it), its transcript goes; chat_search's trigger drops their rows. ponytail: one newest-event
+    // lookup a chat each run; a column of the chat's last ts if chats grow past what that takes.
+    dropIdle: (before: number) =>
+      void db
+        .query(`
+        DELETE FROM events
+        WHERE session_id IN (
+          SELECT id FROM sessions s
+          WHERE (SELECT ts FROM events e WHERE e.session_id = s.id ORDER BY seq DESC LIMIT 1) < ?
+        )
+      `)
+        .run(before),
     // The kinds removed chats of agent had, by agent session (absent: 'chat').
     kinds: (agent: AgentKind) =>
       new Map(

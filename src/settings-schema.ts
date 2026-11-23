@@ -409,6 +409,12 @@ export const hostSettings = table({
   // Each worktree's state, uncommitted and untracked files too, force-pushed to origin as
   // refs/duckdock-checkpoints/auto-<workspace> every `every` minutes (15) while on (hostd/checkpoints.ts); off by default.
   checkpoints: table({ on: bool, every: minutes }),
+  // How long hostd keeps a ONCE call's row after its run and a chat's events after its last one (hostd/server.ts);
+  // default RETENTION_DAYS. off: for good.
+  retentionDays: rule<number | 'off'>(
+    'a whole number of days, 30 or more, or "off"',
+    (v) => v === 'off' || (whole(v) && v >= 30),
+  ),
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
     url: rule<string>('an http(s) URL', (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)),

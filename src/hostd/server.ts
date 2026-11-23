@@ -54,6 +54,7 @@ import {
   AGENT_METHODS,
   agentOn,
   ONCE,
+  RETENTION_DAYS,
   HostError,
   TYPESAFE_KEY,
   VERSION,
@@ -487,7 +488,6 @@ export async function startServer(
   let trees: Promise<void> | undefined // a restored start's restoreTrees, while it runs
   const db = openDb(home)
   if (restored) (db.setSettings('hold', { on: true }), db.setSettings('trees', { on: true }))
-  const once = createOnce(db.raw)
   let remote: Remote | undefined // made once sessions are: it sends through them, they report to it
   let line: ReturnType<typeof createFactory> | undefined // the factory, as remote
   let viewsAt: ReturnType<typeof createViews> | undefined // views, as remote
@@ -511,6 +511,16 @@ export async function startServer(
     if (method === 'session') line?.onSession(params as Session)
   }
   const settings = createSettings(db, home, broadcast)
+  // What the host keeps: a ONCE row and an idle chat's events, the host's retentionDays after their end (off: for good),
+  // read at each prune, after createSettings swept a saved value the schema refuses. Pruned at the start and every
+  // PRUNE_MS (below).
+  const keepMs = () => {
+    const d = db.settings('host').retentionDays ?? RETENTION_DAYS
+    return d === 'off' ? Infinity : d * 86_400_000
+  }
+  const once = createOnce(db.raw, Date.now, keepMs)
+  const dropIdle = () => keepMs() < Infinity && db.dropIdle(Date.now() - keepMs())
+  dropIdle()
   // ponytail: script output goes to every client; subscribe per workspace if it gets chatty.
   const scripts = createScripts(db, settings, broadcast)
   const event = (e: SessionEvent) => {
@@ -1149,7 +1159,7 @@ export async function startServer(
     }
   }
   life.every(2000, () => factorySeen(), { unref: true })
-  life.every(PRUNE_MS, once.prune, { unref: true }) // the once results past ONCE_MS, on an idle host too
+  life.every(PRUNE_MS, () => (once.prune(), dropIdle()), { unref: true }) // as at the start, on an idle host too
 
   // ALIVE: a ping to each connection; one silent for deadMs (its silence timer) is closed, its tracker and MCP offers
   // with it.

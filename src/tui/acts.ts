@@ -25,7 +25,20 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
   & Pick<Prompts, 'pendList'>
   & Pick<Running, 'details'>
   & Pick<ChatActs, 'lostHere'>
-  & Pick<HostInfo, 'missing' | 'setStyle' | 'style' | 'sys' | 'mcp' | 'mcpOpen' | 'setMcpOpen' | 'hubArm' | 'setHubArm'>
+  & Pick<
+    HostInfo,
+    | 'missing'
+    | 'setStyle'
+    | 'style'
+    | 'keep'
+    | 'setKeep'
+    | 'sys'
+    | 'mcp'
+    | 'mcpOpen'
+    | 'setMcpOpen'
+    | 'hubArm'
+    | 'setHubArm'
+  >
   & Pick<Away, 'install' | 'login' | 'logout' | 'selfUpdate'>
   & Pick<FactorySettings, 'openFacSettings'>
   & Pick<Ver, 'update'>
@@ -60,6 +73,8 @@ export function acts(m: ActsModel) {
     pendList,
     setPop,
     setStyle,
+    setKeep,
+    keep,
     st,
     style,
     sys,
@@ -156,7 +171,7 @@ export function acts(m: ActsModel) {
   // the host and help popups' rows (their first selectable one is where they open)
   const hostRows = (h: string) =>
     hostItems(
-      { host: h, sys, style, missing, lab: readLabs().includes('factory'), mcp, mcpOpen, hubArm, update },
+      { host: h, sys, style, keep, missing, lab: readLabs().includes('factory'), mcp, mcpOpen, hubArm, update },
       {
         call,
         run,
@@ -164,6 +179,7 @@ export function acts(m: ActsModel) {
         logout,
         install,
         setStyle,
+        setKeep,
         openFacSettings,
         setHub,
         setHubArm,

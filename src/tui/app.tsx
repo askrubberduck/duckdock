@@ -488,6 +488,8 @@ export function App({ deps }: { deps: AppDeps }) {
     missing: host.missing,
     setStyle: host.setStyle,
     style: host.style,
+    setKeep: host.setKeep,
+    keep: host.keep,
     sys: host.sys,
     mcp: host.mcp,
     mcpOpen: host.mcpOpen,

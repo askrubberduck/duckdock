@@ -171,7 +171,7 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   `host.shutdown` with `hold` makes the next start, once, start no chat by itself: no such resend,
   no board wake, and every factory line halted; the human delivers and resumes by hand.
 - A call whose second run repeats an effect is a `ONCE` method (`src/protocol.ts`); its params take
-  `rid`. `src/hostd/once.ts` runs a rid once and keeps its row for good. A sync run's writes and its
+  `rid`. `src/hostd/once.ts` runs a rid once and keeps its row `retentionDays` (a host setting, default 90; `off` keeps it for good). A sync run's writes and its
   done share one transaction. A run awaiting an effect is running till done; after a restart it is
   unknown, and its retry gets kind `unknown` and runs nothing. An agent's `ticket_create` and
   `ticket_comment` take their own `rid` (`src/hostd/trackers.ts`), never a dedupe by content.
