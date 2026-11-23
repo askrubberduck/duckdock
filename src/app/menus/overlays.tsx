@@ -11,6 +11,7 @@ import { Accounts } from '../accounts.tsx'
 import type { LinkActs } from '../acts/links.ts'
 import type { TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
+import { AddProject } from '../add-project.tsx'
 import { Board } from '../board.tsx'
 import { Factory, type FactoryCounts } from '../factory.tsx'
 import type { WsRow } from '../hooks/use-workspace.ts'
@@ -19,7 +20,6 @@ import { paletteItems, type Cmd } from '../items/palette.tsx'
 import type { AddProject as AddProjectAct, MenuOn, OpenFactory, OpenSettings } from '../main.tsx'
 import {
   AddHost,
-  AddProject,
   defaultPerm,
   HandoffModal,
   ImportModal,
@@ -101,6 +101,7 @@ export type DialogsActions = {
   kitTerm: TabActs['kitTerm']
   addProject: AddProjectAct
   addProjectAt: WorkspaceActs['addProjectAt']
+  openProject: WorkspaceActs['openProject']
   newWsIn: WorkspaceActs['newWsIn']
   addHost: () => void
   unpeek: () => void
@@ -233,6 +234,7 @@ export const dialogs = (
     kitTerm,
     addProject,
     addProjectAt,
+    openProject,
     newWsIn,
     addHost,
     unpeek,
@@ -372,8 +374,10 @@ export const dialogs = (
         call={call}
         host={overlay.host}
         q={overlay.q}
-        set={(host, q) => setOverlay({ k: 'project', host, q })}
+        mode={overlay.mode}
+        set={(host, q, mode) => setOverlay({ k: 'project', host, q, mode })}
         add={addProjectAt}
+        open={openProject}
         close={() => setOverlay(null)}
       />
     )}

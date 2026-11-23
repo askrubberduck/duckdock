@@ -2,6 +2,7 @@
 import type { LastStore } from '../client/last.ts'
 import { changed } from '../client/store.ts'
 import { langOf, setLang } from '../i18n/index.ts'
+import type { AddMode } from './add-project.tsx'
 
 export interface Prefs {
   fontSize: number
@@ -19,6 +20,7 @@ export interface Prefs {
   host?: string // the host the sidebar shows (main.tsx); absent or no longer configured: local
   lastWs: Record<string, string> // host -> the workspace open there last (acts/workspace.ts switchHost)
   recentDirs: Record<string, string[]> // host -> parents of the last added project paths (folder picker)
+  addMode?: AddMode // Add project's tab last picked (add-project.tsx); absent: Folder
   sideWidth?: number // px, dragged; absent: the stylesheet's default
   panelWidth?: number
   sideOpen: boolean // the right column: the panel over the dock (dock.tsx Side)

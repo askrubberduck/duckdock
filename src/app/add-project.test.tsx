@@ -1,0 +1,128 @@
+/** @jsxImportSource react */
+import { expect, test } from 'bun:test'
+
+import { testRender } from '@opentui/react/test-utils'
+import { act, useState, type ReactElement, type ReactNode } from 'react'
+
+import { state } from '../client/store.ts'
+import { t } from '../i18n/index.ts'
+import { asProjectId } from '../ids.ts'
+import { HostError, type Project } from '../protocol.ts'
+import { AddProject, type AddMode } from './add-project.tsx'
+import { all } from './factory-harness.tsx'
+
+const duck = { id: asProjectId('p1'), name: 'duck', path: '/home/me/code/duck', git: true } as Project
+const text = (n: ReactNode): string =>
+  typeof n === 'string' || typeof n === 'number'
+    ? String(n)
+    : Array.isArray(n)
+      ? n.map(text).join('')
+      : n && typeof n === 'object' && 'props' in n
+        ? text((n as ReactElement<any>).props.children)
+        : ''
+
+// The dialog on local with a fake call: answers by method, every call kept.
+async function mount(mode: AddMode, answer: Record<string, (p: any) => unknown>) {
+  state.hosts = [{ name: 'local', connected: true, projects: [duck], sessions: [], workspaces: [] }] as never
+  const calls: [string, any][] = [],
+    opened: Project[] = []
+  const call = (async (_h: string, m: string, p: unknown) => (calls.push([m, p]), answer[m]!(p))) as never
+  let el: ReactNode = null,
+    q = ''
+  function Host() {
+    const [o, setO] = useState({ q: '~/code/', mode })
+    q = o.q
+    el = AddProject({
+      call,
+      host: 'local',
+      q: o.q,
+      mode: o.mode,
+      set: (_h, q, mode) => setO({ q, mode }),
+      add: async () => {},
+      open: async (_h, p) => void opened.push(p),
+      close() {},
+    })
+    return <text>x</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(300) // past the match's 250 ms
+      await r.renderOnce()
+    })
+  await settle()
+  const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
+  const list = () => find((e) => typeof e.props.onPick === 'function' && Array.isArray(e.props.items))!
+  const primary = () => find((e) => e.type === 'button' && e.props.className === 'primary')!
+  const fire = async (f: () => void) => (await act(async () => f()), await settle())
+  return { calls, opened, find, list, primary, fire, q: () => q, done: () => r.renderer.destroy() }
+}
+const ls = () => ({
+  path: '/home/me/code',
+  home: '/home/me',
+  git: false,
+  dirs: [{ name: 'duck', git: true }],
+  truncated: false,
+})
+const nop = { preventDefault() {}, stopPropagation() {} }
+
+test('a new folder is made inside the current one, then entered', async () => {
+  const v = await mount('folder', { 'fs.list': ls, 'fs.mkdir': (p) => ({ path: p.path }) })
+  const row = v.list().props.items.find((x: { label: string }) => x.label === t('add.newFolder'))
+  await v.fire(() => v.list().props.onPick(row))
+  const name = () => v.find((e) => e.type === 'input' && e.props['aria-label'] === t('add.newFolder'))!
+  await v.fire(() => name().props.onChange({ target: { value: 'duck' } }))
+  expect(name().props['aria-invalid']).toBe(true) // a folder there has the name
+  await v.fire(() => name().props.onChange({ target: { value: 'play' } }))
+  await v.fire(() => name().props.onKeyDown({ key: 'Enter', ...nop }))
+  expect(v.calls.filter(([m]) => m === 'fs.mkdir')).toEqual([['fs.mkdir', { path: '~/code/play' }]])
+  expect(v.q()).toBe('~/code/play/')
+  v.done()
+})
+
+test('a repo picked from the gh list clones into root/name', async () => {
+  const v = await mount('clone', {
+    'gh.repos': () => ({ owners: ['me'], repos: [{ name: 'me/site', private: true, updatedAt: '', description: '' }] }),
+    'project.match': () => [],
+    'project.clone': (p) => ({ ...duck, path: p.path }),
+  })
+  await v.fire(() => v.list().props.onPick({ id: 'me/site' }))
+  await v.fire(() => v.primary().props.onClick())
+  expect(v.calls.filter(([m]) => m === 'project.clone')).toEqual([
+    ['project.clone', { url: 'me/site', path: '~/code/site' }],
+  ])
+  expect(v.calls.find(([m]) => m === 'project.match')?.[1]).toEqual({ origin: 'https://github.com/me/site.git' })
+  expect(v.opened).toHaveLength(1)
+  v.done()
+})
+
+test('owner/repo of a project added here opens it and clones nothing', async () => {
+  const v = await mount('clone', {
+    'gh.repos': () => ({ owners: ['me'], repos: [] }),
+    'project.match': () => [duck],
+    'project.clone': () => duck,
+  })
+  await v.fire(() => v.list().props.setQ('me/duck'))
+  expect(text(v.primary().props.children)).toBe(t('add.open'))
+  await v.fire(() => v.primary().props.onClick())
+  expect(v.opened).toEqual([duck])
+  expect(v.calls.some(([m]) => m === 'project.clone')).toBe(false)
+  v.done()
+})
+
+test('gh missing or logged out: its text in a banner, and a URL still clones', async () => {
+  const NO_GH = 'gh is not logged in; run `gh auth login` on this host'
+  const v = await mount('clone', {
+    'gh.repos': () => Promise.reject(new HostError('gh', NO_GH)),
+    'project.match': () => [],
+    'project.clone': (p) => ({ ...duck, path: p.path }),
+  })
+  expect(text(v.find((e) => e.props.className === 'banner warn')?.props.children)).toContain(NO_GH)
+  const url = 'git@gitlab.example.org:infra/deploy-tools.git'
+  await v.fire(() => v.list().props.setQ(url))
+  await v.fire(() => v.primary().props.onClick())
+  expect(v.calls.filter(([m]) => m === 'project.clone')).toEqual([
+    ['project.clone', { url, path: '~/code/deploy-tools' }],
+  ])
+  v.done()
+})
