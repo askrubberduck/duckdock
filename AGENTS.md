@@ -170,6 +170,11 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   between receipt and resolution sends it twice: the human chose that over a lost message. A
   `host.shutdown` with `hold` makes the next start, once, start no chat by itself: no such resend,
   no board wake, and every factory line halted; the human delivers and resumes by hand.
+- A host has one queue of ops, owned by hostd (`createHostOps`, `src/hostd/host-ops.ts`; the human,
+  2026-11-23): tool installs and updates (`tool.install`) and kit applies, drops and runs, one at a
+  time, every client told by `hostOps`. A client runs no install itself; it renders hostd's ops
+  (`src/client/installs.ts`). Only duckdock's own update runs on the client: it works with local's
+  hostd off, and it replaces hostd's binary.
 - A call whose second run repeats an effect is a `ONCE` method (`src/protocol.ts`); its params take
   `rid`. `src/hostd/once.ts` runs a rid once and keeps its row `retentionDays` (a host setting,
   default off; `off` keeps it for good). A sync run's writes and its done share one transaction. A
@@ -181,7 +186,7 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   operation; never in an `agent === '…'` branch. A new agent is an entry in `AGENTS`
   (`src/protocol.ts`), `AGENT_TRAITS`, the five tables of `src/adapters/index.ts`, `importers`
   (`src/adapters/import.ts`, with its module's `importer`), `RESOLVE` (`src/hostd/accounts.ts`),
-  `AGENT_INSTALL` (`src/client/install.ts`), `AGENT_LATEST` (`src/hostd/updates.ts`), `LOGIN_ARGS`
+  `AGENT_INSTALL` (`src/install-cmd.ts`), `AGENT_LATEST` (`src/hostd/updates.ts`), `LOGIN_ARGS`
   (`src/client/native.ts`) and, with transcripts, the scanner in `src/hostd/usage-scan.ts`. A role's
   agent stays `claude` in `src/settings-schema.ts` (`factoryRole`): its type is that literal.
 - Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`). It owns the

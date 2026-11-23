@@ -6,12 +6,12 @@
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
-import type { Installable } from '../client/install.ts'
 import { installed, toInstall } from '../client/installs.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
 import { loadUpdates, msg, notifyError, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
+import type { Installable } from '../install-cmd.ts'
 import {
   AGENTS,
   TYPESAFE_KEY,

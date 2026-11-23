@@ -19,7 +19,7 @@ import {
 } from '../client/hostlogin.ts'
 import { addAlias, readHosts, removeAlias, restoreBlock, validAlias } from '../client/hosts.ts'
 import { checkMembers, membersOf, moveHub } from '../client/hub.ts'
-import { INSTALLABLE, installCmd, updateCmd, upgradeCmd } from '../client/install.ts'
+import { upgradeCmd } from '../client/install.ts'
 import { delta } from '../client/journal.ts'
 import { kitSyncClient } from '../client/kit-sync.ts'
 import { mockSsh } from '../client/mock.ts'
@@ -43,6 +43,7 @@ import { pollSelfUpdate } from '../client/self-update.ts'
 import { openState, type Snapshot } from '../client/state.ts'
 import type { SelfUpdate } from '../client/types.ts'
 import { exitOf } from '../hostd/proc.ts'
+import { INSTALLABLE, installCmd, updateCmd } from '../install-cmd.ts'
 import { lifetime } from '../lifetime.ts'
 import { ALIVE, type Method } from '../protocol.ts'
 import { parse, tracker } from '../settings-schema.ts'
@@ -362,7 +363,7 @@ export async function main() {
       case 'pty.open': {
         if (m.host !== 'local') known(client, m.host) // local runs here: no hostd needed (the self-update with local off)
         const id = ++ptyId
-        // hidden (an install, client/installs.ts): no terminal at all, so nothing can wait on one; the mock's says what
+        // hidden (duckdock's own update, client/installs.ts): no terminal at all, so nothing can wait on one; the mock's says what
         // it would run. Its page gone, it runs to its end: a brew or apt cut midway is worse than a retry's lock.
         if (m.hidden) {
           const data = (s: string) => to(by, { type: 'pty.data', pty: id, data: Buffer.from(s).toString('base64') })

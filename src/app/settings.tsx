@@ -9,12 +9,12 @@
 // except the loadout (models.tsx); groups and pins are serve's state.db's (shared.ts).
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 
-import type { Installable } from '../client/install.ts'
 import { fmtTime, hostLook } from '../client/look.ts'
 import type { LoginKind } from '../client/native.ts'
 import { currentHost, groups, originOf, type Group } from '../client/sidebar.ts'
 import { key, notify, state, notifyError } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
+import type { Installable } from '../install-cmd.ts'
 import { AGENTS, type AgentKind, type Project, type ToolStatus } from '../protocol.ts'
 import { AgentsPage } from './agents.tsx'
 import { DevicesPage } from './devices.tsx'

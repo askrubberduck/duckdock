@@ -58,6 +58,7 @@ export type ClientUpdate =
   | ({ type: 'notice'; host: string; workspace: WorkspaceId | '' } & Omit<Notifications['notice'], 'workspace'>) // '': the client's own, of no workspace
   | ({ type: 'factory'; host: string } & Notifications['factory']) // read factory.list of the project again
   | ({ type: 'kits'; host: string } & Notifications['kits']) // a host's kits, or its library (kit-sync follows that)
+  | ({ type: 'hostOps'; host: string } & Notifications['hostOps']) // the host's queue (client/installs.ts follows it)
   | ({ type: 'post'; host: string } & Notifications['post']) // a board post written, woke a chat, hidden or shown
   // ws.ts only: serve's prefs file (prefs.ts) on connect and on change; browsers: those installed on serve's machine.
   | {
@@ -93,7 +94,7 @@ export interface Client {
   // Caller suspends the UI. relay: an agent login whose URLs go to it (hostlogin.ts), a remote one through the host;
   // argv is the bare command.
   interactive(host: string, argv: string[], relay?: Ask): Promise<number>
-  // Runs argv on the host hidden (a hidden install, client/installs.ts): no terminal for the human, its output to
+  // Runs argv on the host hidden (duckdock's own update, client/installs.ts SELF): no terminal for the human, its output to
   // onData; resolves to its exit code, -1 when the exit is lost.
   hidden(host: string, argv: string[], onData: (s: string) => void): Promise<number>
   // Adds/drops a host connection at runtime (removeHost stops reconnecting for good). addHost of a known host that is

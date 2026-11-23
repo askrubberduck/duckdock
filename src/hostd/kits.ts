@@ -46,6 +46,7 @@ import {
   type KitRef,
   type Params,
 } from '../protocol.ts'
+import type { HostOps } from './host-ops.ts'
 import type { KitRun } from './kit-run.ts'
 import { table } from './schema.ts'
 import { usesSecret } from './settings.ts'
@@ -80,6 +81,7 @@ export function createKits(o: {
   hold: (b: Buffer) => Promise<BlobInfo> // bytes as a blob for the client to read (a capture)
   secrets: () => string[] // what a capture's key scan looks for
   run: KitRun // its tools and install.sh, once its files are placed
+  ops: Pick<HostOps, 'serial' | 'queue'> // the host's one queue: its calls and runs wait behind an install
   changed: () => void // a kit placed or dropped: the slash menus and the clients follow
 }) {
   table(
@@ -131,13 +133,8 @@ export function createKits(o: {
   }
   const put = (r: Row) => q.put.run(r.kit, r.path, r.base, r.want, r.state, r.other, r.mark)
 
-  // One call at a time: two applies never write the same dirs at once.
-  let queue: Promise<unknown> = Promise.resolve()
-  const serial = <T>(f: () => T): Promise<T> => {
-    const r = queue.then(f)
-    queue = r.catch(() => {})
-    return r
-  }
+  // One call at a time, in the host's queue: two applies never write the same dirs at once.
+  const serial = o.ops.serial
 
   const user = () => process.env.HOME || homedir()
   // An agent's dir as its chats get it: the host env's (a ${secret:…} one is no path), hostd's, else under $HOME.
@@ -313,13 +310,24 @@ export function createKits(o: {
       return null // its copy gone: no tools shown
     }
   }
-  // Its tools and install.sh, after what the queue holds; the call that placed it answers first.
+  // Its tools and install.sh, an op after what the queue holds; the call that placed it answers first. Each run is its
+  // own op: one asked while another runs still runs after it (a new version's). Its log is the kit's.
+  let runs = 0
   const runAfter = (name: string, force = false) =>
-    void serial(async () => {
-      const i = q.install.get(name),
-        k = i && placedKit(i)
-      if (k) await o.run.run(name, k, force)
-    }).catch((e: Error) => console.error(`duckdock hostd: kit ${name}: ${e.message}`))
+    void o.ops.queue(
+      { key: `kit/${name}/${++runs}`, kind: 'kit', kit: name },
+      async () => {
+        const i = q.install.get(name),
+          k = i && placedKit(i)
+        const ok =
+          !k
+          || (await o.run
+            .run(name, k, force)
+            .catch((e: Error) => (console.error(`duckdock hostd: kit ${name}: ${e.message}`), false)))
+        return { state: ok ? 'ok' : 'failed' }
+      },
+      () => o.run.log(name),
+    )
 
   function statusOf(i: Install): HostKit {
     const h = o.host()

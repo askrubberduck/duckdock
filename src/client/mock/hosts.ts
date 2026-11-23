@@ -16,22 +16,25 @@ import {
   trustColor,
   trustState,
 } from '../../hostd/settings.ts'
-import { AGENTS, agentOn, TRACKER_SECRETS } from '../../protocol.ts'
+import { installCmd, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
+import { AGENTS, agentOn, KIT_LOG, OP_DONE, TRACKER_SECRETS } from '../../protocol.ts'
 import type {
   AgentKind,
   AgentUsage,
   DockSettings,
+  HostOp,
   HostSettings,
   HostStatus,
   Project,
   ProjectSettings,
   SettingsSource,
+  Tool,
   Trust,
 } from '../../protocol.ts'
 import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf, withCharge } from '../../protocol.ts'
 import { dockSettings, parse } from '../../settings-schema.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
-import { HOME, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
+import { HOME, mockInstall, modelsOf, providersOf, usageOf, usageReportOf } from './seed.ts'
 import { MOCK_REMOTES } from './workspaces.ts'
 
 export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legacy }: Seed) {
@@ -129,6 +132,14 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   // host -> name -> its time, its value's sha256 (values are dropped) and from (the vault's)
   const secrets = new Map<string, Map<string, { at: number; sha: string; from?: 'vault' }>>()
   const secretsOf = (host: string) => secrets.get(host) ?? secrets.set(host, new Map()).get(host)!
+  // As hostd's host-ops.ts: one queue a host, each op's change to the clients (hostOps). put: what an op installed,
+  // found by host.status after it.
+  const ops = new Map<string, Map<string, { op: HostOp; log: string }>>()
+  const opsOf = (host: string) => ops.get(host) ?? ops.set(host, new Map()).get(host)!
+  const opList = (host: string) => [...opsOf(host).values()].map((r) => ({ ...r.op }))
+  const chains = new Map<string, Promise<unknown>>()
+  const put = new Map<string, Set<Tool>>()
+  const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
   const api = {
     'host.info': () => ({
@@ -346,8 +357,55 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
               },
               gh: { auth: 'unknown', detail: 'gh not found' },
             }
+      for (const t of putOf(host)) tools[t] ??= { path: `/usr/local/bin/${t}`, version: '1.0.0' }
       for (const a of AGENTS) if (!agentOn(hostSettings.get(host), a)) st.agents[a].off = true // hostd's hostStatus
       return st
+    },
+    'tool.install': (host, p) => {
+      const m = opsOf(host),
+        was = m.get(p.tool)
+      if (was && !OP_DONE.has(was.op.state)) return { key: p.tool }
+      m.delete(p.tool)
+      const op: HostOp = {
+        key: p.tool,
+        kind: p.up ? 'update' : 'install',
+        tool: p.tool,
+        state: 'queued',
+        at: Date.now(),
+      }
+      const rec = { op, log: '' }
+      m.set(p.tool, rec)
+      const set = (x: Partial<HostOp>) => (
+        Object.assign(op, x, { at: Date.now() }),
+        emit({ type: 'hostOps', host, ops: opList(host) })
+      )
+      set({})
+      const say = (s: string) => void (rec.log = (rec.log + s).slice(-KIT_LOG))
+      const via = p.up ? api['host.status'](host).tools[p.tool]?.via : undefined
+      const argv = (hidden: boolean) => (p.up ? updateCmd(p.tool, via, { hidden }) : installCmd(p.tool, { hidden }))
+      const run = async () => {
+        set({ state: 'running' })
+        const a = argv(true)
+        const code = a ? await mockInstall.run(host, a, say).catch((e: Error) => (say(`${e.message}\n`), -1)) : -1
+        if (code === SUDO_EXIT) return set({ state: 'password', code, term: argv(false)! })
+        if (code === 0) putOf(host).add(p.tool)
+        set({ state: installResult(!!api['host.status'](host).tools[p.tool], code, !!p.up), code })
+      }
+      const next = (chains.get(host) ?? Promise.resolve()).then(run)
+      chains.set(host, next)
+      return { key: p.tool }
+    },
+    'host.ops': (host) => opList(host),
+    'host.opLog': (host, p) => {
+      const r = opsOf(host).get(p.key)
+      if (!r) throw new Error(`no op ${p.key} on this host`)
+      return { text: r.log }
+    },
+    'host.opDrop': (host, p) => {
+      const r = opsOf(host).get(p.key)
+      if (r && !OP_DONE.has(r.op.state)) throw new Error(`${p.key} is still ${r.op.state}`)
+      if (r) (opsOf(host).delete(p.key), emit({ type: 'hostOps', host, ops: opList(host) }))
+      return {}
     },
     'tool.updates': (host) => ({
       latest: host === 'local' ? { claude: '2.1.5', codex: '0.52.0' } : { claude: '2.1.5' },

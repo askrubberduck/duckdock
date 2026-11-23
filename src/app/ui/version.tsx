@@ -2,12 +2,12 @@
 // A tool's version on a host (client/installs.ts versionLook): the number and a ring that acts. The ring's arrow
 // updates (or, down, installs), a running arc opens the log, red with "!" retries (stopped at sudo: opens a
 // terminal); the target and the error are in its tip. While an update goes, its target shows at once, green italic;
-// a success shows a check for a while.
+// a success shows a check for a while. One queued behind another op of its host says so in its tip.
 import { useEffect, useState } from 'react'
 
-import type { Installable } from '../../client/install.ts'
 import { versionLook } from '../../client/installs.ts'
 import { t } from '../../i18n/index.ts'
+import type { Installable } from '../../install-cmd.ts'
 import type { ToolStatus } from '../../protocol.ts'
 import { COLD, useSlice } from '../hooks/use-slice.ts'
 
@@ -97,7 +97,11 @@ export function Version({
       {v.state === 'missing' && ring(t('install.tip', w), 'down', () => install(tool))}
       {v.state === 'run'
         && ring(
-          v.run!.up ? t('install.runTip', { ...w, from: v.current ?? '' }) : t('install.runInstallTip', w),
+          v.run!.queued
+            ? t('install.queued')
+            : v.run!.up
+              ? t('install.runTip', { ...w, from: v.current ?? '' })
+              : t('install.runInstallTip', w),
           v.run!.up ? 'up' : 'down',
           v.run!.show,
           true,

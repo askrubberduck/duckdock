@@ -77,6 +77,7 @@ import { createFactory } from './factory.ts'
 import { lockNow } from './flock.ts'
 import { checkLog, gh, listPrs, viewPr } from './gh.ts'
 import { gitSigning } from './git.ts'
+import { createHostOps } from './host-ops.ts'
 import { createHubMember } from './hub-member.ts'
 import { createHub } from './hub.ts'
 import { createImages } from './images.ts'
@@ -604,8 +605,18 @@ export async function startServer(
     broadcast('kits', { library: false }),
     hub.kitsChanged(false)
   )
+  // The host's one queue: tool installs and updates, the kits' calls and runs (host-ops.ts).
+  const ops = createHostOps({
+    changed: (l) => broadcast('hostOps', { ops: l }),
+    lines: () => settings.secretLines(),
+    env: (t) => (t === 'floorplan' ? homeEnv(settings.get({}).host, 'claude') : {}),
+    status: async (t) => (await findTools(settings.get({}).host, true))[t],
+    reload: () => reloadPath(console.error),
+    updated: async () => updates({ refresh: true }),
+  })
   const kits = createKits({
     home,
+    ops,
     raw: db.raw,
     host: () => db.settings('host'),
     hasSecret: (n) => settings.secretValue(n) !== undefined,
@@ -1540,6 +1551,10 @@ export async function startServer(
     'vault.state': vault.state,
     'vault.keep': vault.keep,
     'kit.log': kits.log,
+    'tool.install': ops['tool.install'],
+    'host.ops': ops['host.ops'],
+    'host.opLog': ops['host.opLog'],
+    'host.opDrop': ops['host.opDrop'],
     'kit.review': library.review,
     'kit.show': library.show,
     'kit.file': library.file,

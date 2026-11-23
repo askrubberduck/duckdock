@@ -3,8 +3,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { INSTALLABLE, installCmd, SUDO_EXIT, updateCmd, type Installable } from '../install-cmd.ts'
 import type { HostStatus } from '../protocol.ts'
-import { INSTALLABLE, installCmd, installDone, SUDO_EXIT, updateCmd, upgradeCmd, type Installable } from './install.ts'
+import { installDone, upgradeCmd } from './install.ts'
 
 // Each install command runs as the terminal tab runs it (sh -c on the "host"), with a PATH of stand-ins only: no real
 // curl, wget, sudo, package manager or brew is reachable (/opt/homebrew/bin and /usr/local/bin are checked below).

@@ -1,19 +1,19 @@
-// Hidden installs and updates (client/install.ts): one run per host and tool, and duckdock's own (SELF). Both
-// frontends render from here: a running one's row spins, a failed one keeps its log for the log view. It runs through
-// Client.hidden: the app's a PTY through serve that no tab shows, the TUI's a spawn without a terminal. What follows
-// the exit (installDone, the toasts) is decided here once.
+// Hidden installs and updates as hostd's queue has them (host.ops, hostd/host-ops.ts), and duckdock's own (SELF), run
+// here. Both frontends render from here: a queued one's row says so, a running one's spins, a failed one keeps its
+// log for the log view. followOps keeps each host's ops; what follows an op's end (the toasts) is decided here once.
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { t } from '../i18n/index.ts'
-import { isV1, type ToolStatus } from '../protocol.ts'
-import { installArgv, installDone, SUDO_EXIT, upgradeCmd, type Installable } from './install.ts'
+import type { Installable } from '../install-cmd.ts'
+import { type HostOp, isV1, OP_DONE, type ToolStatus } from '../protocol.ts'
+import { upgradeCmd } from './install.ts'
 import { ANSI, changed, loadUpdates, msg, notify, notifyAct, state } from './store.ts'
 import type { Client } from './types.ts'
 
 // The frontend's steps: done after a success (a retry's too), a failed run's log shown (by its key), or the old way,
-// in a terminal (the app's tab, the TUI suspended).
-export type Acts = { done: () => unknown; log: (key: string) => void; term: () => void }
-// code: set once it failed; sudo: it stopped at sudo's password (SUDO_EXIT). retry runs it hidden again, term the
-// old way.
+// in a terminal (the app's tab, the TUI suspended): argv, hostd's for one stopped at sudo's password.
+export type Acts = { done: () => unknown; log: (key: string) => void; term: (argv?: string[]) => void }
+// code: set once it failed; sudo: it stopped at sudo's password (SUDO_EXIT); queued: it waits behind another op of
+// its host. retry runs it hidden again, term the old way.
 export type Install = {
   host: string
   tool: Installable | 'duckdock'
@@ -23,6 +23,7 @@ export type Install = {
   code?: number
   sudo?: boolean
   error?: string // a failed run's message, its toast's text
+  queued: boolean
   retry: () => Promise<boolean>
   term: () => void
   show: () => void // its log view
@@ -31,12 +32,44 @@ export type Install = {
 export const SELF = 'self'
 const LOG_MAX = 256 * 1024 // the log's tail kept
 const DONE_MS = 5000 // how long a run's success shows
-const runs = new Map<string, Install>(),
-  done = new Map<string, number>(),
+const NONE: Acts = { done: () => {}, log: () => {}, term: () => {} }
+const self = new Map<string, Install>() // duckdock's own run, the one run here
+const ops = new Map<string, { host: string; op: HostOp }>() // hostd's installs and updates, by installKey
+const logs = new Map<string, string>() // a failed op's, from host.opLog
+const acts = new Map<string, Acts>() // the steps of the frontend that asked for it; another's op has none
+const waits = new Map<string, ((ok: boolean) => void)[]>() // install()'s, till its op ends
+const done = new Map<string, number>(),
   doneAt = new Map<string, number>()
+let client: Pick<Client, 'call'> | undefined
+
 export const installKey = (host: string, tool: Installable) => `${host}/${tool}`
-export const installOf = (key: string) => runs.get(key)
-export const installing = (key: string) => runs.has(key) && runs.get(key)!.code === undefined
+export function installOf(key: string): Install | undefined {
+  if (key === SELF) return self.get(key)
+  const x = ops.get(key),
+    tool = x?.op.tool
+  if (!x || !tool || x.op.state === 'ok') return undefined
+  const { host, op } = x,
+    a = acts.get(key) ?? NONE,
+    k = op.kind === 'update' ? 'update' : 'install'
+  const error =
+    op.state === 'password'
+      ? t('install.sudo', { tool, host })
+      : t(`${k}.${op.state === 'missing' ? 'missing' : 'fail'}`, { tool, host, code: op.code ?? -1 })
+  return {
+    host,
+    tool,
+    up: op.kind === 'update',
+    log: logs.get(key) ?? '',
+    ...(OP_DONE.has(op.state) && { code: op.code ?? -1, sudo: op.state === 'password', error }),
+    queued: op.state === 'queued',
+    retry: () =>
+      client ? install(client, host, tool, op.kind === 'update' ? {} : undefined, a) : Promise.resolve(false),
+    term: () => void (!installing(key) && (dropInstall(key), a.term(op.term))),
+    show: () => a.log(key),
+  }
+}
+export const installing = (key: string) =>
+  key === SELF ? self.has(key) && self.get(key)!.code === undefined : !OP_DONE.has(ops.get(key)?.op.state ?? 'ok')
 // How many runs succeeded on host: a page that shows its tools reads its status again when this moves.
 export const installed = (host: string) => done.get(host) ?? 0
 // The log as text: a progress line's last state (\r), no terminal escapes.
@@ -47,70 +80,121 @@ export const logText = (s: string) =>
     .join('\n')
     .trimEnd()
 
-// Runs it, its output kept; resolves to its exit code (-1: the run failed, its error in the log). Its terminal run
-// drops it first; not while a retry runs.
-async function go(
-  key: string,
-  x: Omit<Install, 'log' | 'term'>,
-  argv: string[],
-  client: Pick<Client, 'hidden'>,
-  acts: Acts,
-) {
-  const r: Install = { ...x, log: '', term: () => void (!installing(key) && (dropInstall(key), acts.term())) }
-  runs.set(key, r)
+// An op's end, once: ok, its toast, the update check's answer (hostd ran it again), the asker's done; else its log
+// read, then its toast: the log's, or at sudo's password the terminal's (another frontend's op: no button).
+async function ended(c: Pick<Client, 'call'>, key: string, host: string, op: HostOp, tool: Installable) {
+  const a = acts.get(key),
+    k = op.kind === 'update' ? 'update' : 'install'
+  const ws = waits.get(key) ?? []
+  waits.delete(key)
+  if (op.state === 'ok') {
+    doneAt.set(key, Date.now())
+    done.set(host, installed(host) + 1)
+    notify(t(`${k}.ok`, { tool, host }), 'ok')
+    if (op.kind === 'update') await loadUpdates(c, host)
+    await a?.done()
+    return ws.forEach((w) => w(true))
+  }
+  const log = await c.call(host, 'host.opLog', { key: op.key }).then(
+    (r) => r.text,
+    (e: unknown) => msg(e),
+  )
+  logs.set(key, log.slice(-LOG_MAX))
   changed()
-  const code = await client
+  const x = installOf(key)
+  if (!x?.error) return ws.forEach((w) => w(false)) // dropped meanwhile
+  const act = x.sudo ? x.term : x.show
+  if (a) notifyAct(x.error, 'error', t(x.sudo ? 'install.openTerm' : 'install.showLog'), act)
+  else notify(x.error, 'error')
+  ws.forEach((w) => w(false))
+}
+// A host's ops as hostd said them (host.ops, a hostOps event): an older answer changes nothing; one that ends toasts.
+function take(c: Pick<Client, 'call'>, host: string, list: HostOp[]) {
+  const now = new Set<string>()
+  let moved = false // nothing new: no render (a host's connect reads an empty list)
+  for (const op of list) {
+    const tool = op.tool
+    if (!tool) continue // a kit's run: its kit's page shows it
+    const key = installKey(host, tool),
+      was = ops.get(key)?.op
+    now.add(key)
+    if (was && (op.at < was.at || (op.at === was.at && op.state === was.state))) continue
+    ops.set(key, { host, op })
+    moved = true
+    if (was?.state !== op.state && !OP_DONE.has(op.state)) logs.delete(key)
+    if (was && !OP_DONE.has(was.state) && OP_DONE.has(op.state)) void ended(c, key, host, op, tool)
+  }
+  for (const [key, x] of ops) if (x.host === host && !now.has(key)) (ops.delete(key), logs.delete(key), (moved = true))
+  if (moved) changed()
+}
+
+// Each host's ops: read at its connect, then kept by its hostOps events. The frontends call it beside store.connect.
+export function followOps(c: Pick<Client, 'call' | 'on' | 'hosts'>) {
+  client = c
+  const read = new Set<string>()
+  const sync = () => {
+    for (const h of c.hosts()) {
+      if (!h.connected) read.delete(h.name)
+      else if (!read.has(h.name)) {
+        read.add(h.name)
+        void c.call(h.name, 'host.ops', {}).then(
+          (l) => take(c, h.name, l),
+          () => read.delete(h.name),
+        )
+      }
+    }
+  }
+  const off = c.on(
+    (u) => void (u.type === 'hostOps' ? take(c, u.host, u.ops) : u.type === 'hosts' && !u.change && sync()),
+  )
+  sync()
+  return off
+}
+
+// A missing tool installed, or one updated (up: the way it was installed, as hostd finds it), hidden, as an op of the
+// host's queue: one queued or running for it already takes no second. Resolves true once installed (its end: ended).
+export async function install(
+  c: Pick<Client, 'call'>,
+  host: string,
+  tool: Installable,
+  up: { via?: ToolStatus['via'] } | undefined,
+  a: Acts,
+): Promise<boolean> {
+  const key = installKey(host, tool)
+  if (installing(key)) return false
+  client = c
+  acts.set(key, a)
+  const end = new Promise<boolean>((r) => waits.set(key, [...(waits.get(key) ?? []), r]))
+  try {
+    await c.call(host, 'tool.install', { tool, ...(up && { up: true }) })
+  } catch (e) {
+    waits.delete(key)
+    notify(msg(e), 'error')
+    return false
+  }
+  return end
+}
+
+// duckdock's own, run here: its output kept; resolves to its exit code (-1: the run failed, its error in the log). Its
+// terminal run drops it first; not while a retry runs.
+async function go(x: Omit<Install, 'log' | 'term' | 'queued'>, argv: string[], c: Pick<Client, 'hidden'>, a: Acts) {
+  const r: Install = {
+    ...x,
+    log: '',
+    queued: false,
+    term: () => void (!installing(SELF) && (dropInstall(SELF), a.term())),
+  }
+  self.set(SELF, r)
+  changed()
+  const code = await c
     .hidden(x.host, argv, (s) => void (r.log = (r.log + s).slice(-LOG_MAX)))
     .catch((e) => ((r.log += `\n${msg(e)}`), -1))
   return { r, code }
 }
-const failed = (r: Install, code: number, error?: string, sudo = false) => (
-  Object.assign(r, { code, error, sudo }),
-  changed()
-)
 
-// A missing tool installed, or one updated (up: the way it was installed), hidden. Then hostd re-reads its login
-// PATH and says whether the tool is there (installDone); after an update, hostd checks for updates again. Failed: an
-// error toast with its log, or, stopped at sudo's password, with the terminal. Resolves true once installed.
-export async function install(
-  client: Pick<Client, 'call' | 'hidden'>,
-  host: string,
-  tool: Installable,
-  up: { via?: ToolStatus['via'] } | undefined,
-  acts: Acts,
-): Promise<boolean> {
-  const key = installKey(host, tool)
-  if (installing(key)) return false
-  const argv = await installArgv(client, host, tool, up, { hidden: true })
-  if (!argv || installing(key)) return false // floorplan's argv waits on settings.get: a second click meanwhile
-  const k = up ? 'update' : 'install'
-  const retry = () => install(client, host, tool, up, acts)
-  const show = () => acts.log(key)
-  const { r, code } = await go(key, { host, tool, up: !!up, retry, show }, argv, client, acts)
-  if (code === SUDO_EXIT) {
-    const e = t('install.sudo', { tool, host })
-    failed(r, code, e, true)
-    notifyAct(e, 'error', t('install.openTerm'), r.term)
-    return false
-  }
-  const res = await installDone(client, host, tool, code, !!up)
-  if (res !== 'ok') {
-    const e = t(`${k}.${res}`, { tool, host, code })
-    failed(r, code, e)
-    notifyAct(e, 'error', t('install.showLog'), show)
-    return false
-  }
-  runs.delete(key)
-  doneAt.set(key, Date.now())
-  done.set(host, installed(host) + 1)
-  notify(t(`${k}.ok`, { tool, host }), 'ok')
-  if (up) await loadUpdates(client, host, true)
-  await acts.done()
-  return true
-}
-
-// A newer duckdock (latest) by brew, hidden, on this machine (local). Resolves true once installed: the frontend
-// restarts or quits (acts.done). Failed: the update's own box shows it, with its log (no toast).
+// A newer duckdock (latest) by brew, hidden, on this machine (local), not through hostd: it works with local's hostd
+// off, and replaces hostd's binary. Resolves true once installed: the frontend restarts or quits (acts.done). Failed:
+// the update's own box shows it, with its log (no toast).
 export async function selfUpgrade(
   client: Pick<Client, 'hidden'>,
   latest: string,
@@ -118,7 +202,7 @@ export async function selfUpgrade(
   acts: Acts,
 ) {
   if (installing(SELF)) return false
-  const x: Omit<Install, 'log' | 'term'> = {
+  const x: Omit<Install, 'log' | 'term' | 'queued'> = {
     host: 'local',
     tool: 'duckdock',
     up: true,
@@ -126,21 +210,30 @@ export async function selfUpgrade(
     retry: () => selfUpgrade(client, latest, brew, acts),
     show: () => acts.log(SELF),
   }
-  const { r, code } = await go(SELF, x, upgradeCmd(brew, { hidden: true }), client, acts)
-  if (code === 0) return (runs.delete(SELF), changed(), await acts.done(), true)
-  failed(r, code)
+  const { r, code } = await go(x, upgradeCmd(brew, { hidden: true }), client, acts)
+  if (code === 0) return (self.delete(SELF), changed(), await acts.done(), true)
+  Object.assign(r, { code, sudo: false })
+  changed()
   return false
 }
-// The failed run dropped (its toast or log closed for good, or its terminal run taken).
-export const dropInstall = (key: string) => void (runs.delete(key) && changed())
+// The failed run dropped (its toast or log closed for good, or its terminal run taken): a host's op from hostd too.
+export function dropInstall(key: string) {
+  if (self.delete(key)) return void changed()
+  const x = ops.get(key)
+  if (!x || !OP_DONE.has(x.op.state)) return
+  ops.delete(key)
+  logs.delete(key)
+  changed()
+  void client?.call(x.host, 'host.opDrop', { key: x.op.key }).catch(() => {})
+}
 
 // A tool to (re)install: missing, or still on a v1 where only v2 works (opencode).
 export const toInstall = (tool: string, x: { version?: string | null } | null | undefined) =>
   !x || (isAgent(tool) && AGENT_TRAITS[tool].needsV2 && isV1(x.version))
 
 // A tool's version on a host as both frontends show it: up to date (none), a newer one there (avail, tool.updates),
-// its hidden run going (run) or failed (fail, its error), just done (DONE_MS), missing, or on a v1 where only v2 works.
-// next: the version a run goes to; run: the hidden run, for its log.
+// its op queued or running (run; run.queued) or failed (fail, its error), just done (DONE_MS), missing, or on a v1
+// where only v2 works. next: the version a run goes to; run: the op, for its log.
 export type VersionState = 'none' | 'avail' | 'run' | 'done' | 'fail' | 'missing' | 'v2'
 export function versionLook(
   host: string,
@@ -149,7 +242,7 @@ export function versionLook(
   now = Date.now(),
 ) {
   const key = installKey(host, tool)
-  const run = runs.get(key)
+  const run = installOf(key)
   const s: VersionState = run
     ? run.code === undefined
       ? 'run'

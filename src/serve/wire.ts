@@ -186,7 +186,19 @@ export type FromServe =
   | { type: 'event'; host: string; event: SessionEvent }
   | Extract<
       ClientUpdate,
-      { type: 'script' | 'scriptExit' | 'output' | 'pending' | 'usage' | 'notice' | 'factory' | 'post' | 'kits' }
+      {
+        type:
+          | 'script'
+          | 'scriptExit'
+          | 'output'
+          | 'pending'
+          | 'usage'
+          | 'notice'
+          | 'factory'
+          | 'post'
+          | 'kits'
+          | 'hostOps'
+      }
     >
   // On connect and on every change of the file; absent: never set. browsers: those installed on serve's machine. version:
   // serve's VERSION; prefsFile: that file (Settings › About); update: a newer duckdock (self-update.ts), null: none.
