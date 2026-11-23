@@ -1,6 +1,6 @@
-// Add project's lists (add-project.tsx): the Folder tab's rows and the Clone tab's sources. The dialog's PickList picks
-// them; a row carries no act.
-import type { Group } from '../../client/sidebar.ts'
+// Add project's lists (add-project.tsx): the Folder tab's rows, the Clone tab's sources and another host's projects.
+// The dialog's PickList picks them; a row carries no act.
+import { originOf, repoDir, type Group } from '../../client/sidebar.ts'
 import { ago } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import { ghShorthand, originKey, type Result } from '../../protocol.ts'
@@ -38,4 +38,61 @@ export const sourceRows = ({ host, source, url, repos, all, now }: SourceModel):
       badge: on && (on.h.name === host ? t('add.here') : t('add.onHost', { host: on.h.name })),
     }
   })
+}
+
+export const ALL = '\0all' // the "select all" row's id: no group key is so
+
+export type FromRow = PickItem & {
+  checked: boolean
+  clone?: { g: Group; origin: string; dir: string } // not on "select all"
+  ids?: string[] // "select all": what it checks
+}
+// The git projects of host from with an approved origin (what addToHost clones), "select all" first. One in a group
+// that is on host already is there by its origin: badged and off. Each clones to root/repoDir(origin): one whose folder
+// a checked one takes already is badged and off too, and "select all" takes one a folder.
+export const fromRows = ({
+  host,
+  from,
+  all,
+  picked,
+}: {
+  host: string
+  from: string
+  all: Group[]
+  picked: string[]
+}) => {
+  const found = all.flatMap((g) => {
+    const p = g.on.find((x) => x.h.name === from)?.p
+    return p?.git && p.approvedOrigin
+      ? [{ g, p, origin: p.approvedOrigin, dir: repoDir(p.approvedOrigin), here: g.on.some((x) => x.h.name === host) }]
+      : []
+  })
+  const owner = new Map<string, string>() // a folder -> the checked row that takes it
+  for (const x of found) if (!x.here && picked.includes(x.g.key) && !owner.has(x.dir)) owner.set(x.dir, x.g.key)
+  const rows: FromRow[] = found.map(({ g, p, origin, dir, here }) => {
+    const taken = !here && (owner.get(dir) ?? g.key) !== g.key
+    return {
+      id: g.key,
+      label: p.name,
+      sub: `${p.path} · ${originOf(g)}`,
+      disabled: here || taken,
+      badge: here ? t('add.here') : taken ? t('add.dirTaken', { dir }) : undefined,
+      checked: owner.get(dir) === g.key,
+      clone: { g, origin, dir },
+    }
+  })
+  const dirs = new Map(owner) // "select all": the checked ones, then the first free one a folder left
+  for (const x of found) if (!x.here && !dirs.has(x.dir)) dirs.set(x.dir, x.g.key)
+  const ids = [...dirs.values()]
+  return ids.length
+    ? [
+        {
+          id: ALL,
+          label: t('add.allBut', { n: ids.length }),
+          checked: dirs.size === owner.size, // every folder taken
+          ids,
+        },
+        ...rows,
+      ]
+    : rows
 }

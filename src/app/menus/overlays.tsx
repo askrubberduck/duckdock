@@ -378,6 +378,7 @@ export const dialogs = (
         set={(host, q, mode) => setOverlay({ k: 'project', host, q, mode })}
         add={addProjectAt}
         open={openProject}
+        openWs={(host, id) => (setOverlay(null), pickWs(host, id))}
         close={() => setOverlay(null)}
       />
     )}

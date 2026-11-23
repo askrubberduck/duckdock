@@ -1,17 +1,20 @@
 /** @jsxImportSource react */
 // Add project: one dialog, a tab a source. Folder picks (or makes) a folder on the host; Clone clones GitHub's owner/repo
-// or any git URL into the root folder, or opens the project when the repo is there already. The tab is remembered.
+// or any git URL into the root folder, or opens the project when the repo is there already; from another host it clones
+// several of that host's projects, one at a time. New makes a git project (and, if asked, its private GitHub repo), then
+// its first workspace, and opens it. The tab is remembered.
 import { useEffect, useRef, useState } from 'react'
 
-import { addToHost, groups, repoDir } from '../client/sidebar.ts'
-import { msg, notifyError, state } from '../client/store.ts'
+import { addToHost, groups, repoDir, type Group } from '../client/sidebar.ts'
+import { msg, notify, notifyError, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { dirName, ghShorthand, isKind, type Project, type Result } from '../protocol.ts'
-import { folderRows, NEW_DIR, sourceRows } from './items/add-project.ts'
+import { dirName, ghShorthand, isKind, type Project, type Result, type Workspace } from '../protocol.ts'
+import { ALL, folderRows, fromRows, NEW_DIR, sourceRows, type FromRow } from './items/add-project.ts'
 import { isMod, keyChar, MAC, MOD } from './keys.ts'
 import { FolderPick, parent, tilde, useFolders, type Client } from './modals.tsx'
 import { ok } from './notices.ts'
 import { prefs, setPrefs } from './prefs.ts'
+import { ListStatus } from './ui/list.tsx'
 import { PickList, Seg } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
 
@@ -21,6 +24,8 @@ const MODES: AddMode[] = ['folder', 'clone', 'new']
 // A clone source that is a URL (scheme://… or the scp form user@host:path), not a filter of the gh list.
 const isUrl = (s: string) => /^[a-z][\w+.-]*:\/\/|^[\w.-]+@[^\s:]+:/i.test(s)
 const join = (root: string, name: string) => `${root.replace(/\/+$/, '')}/${name}`
+// A project of the batch clone from another host: waits, runs, then ok or err (err: its error's text).
+type Job = { id: string; name: string; g: Group; path: string; st: 'wait' | 'run' | 'ok' | 'err'; err?: string }
 
 // The host gh's owners and owner's repos (gh.repos); owners stay from the host's last answer while another owner loads.
 function useGhRepos(call: Client['call'], host: string | null, owner: string | undefined) {
@@ -73,6 +78,7 @@ export function AddProject({
   set,
   add,
   open,
+  openWs,
   close,
 }: {
   call: Client['call']
@@ -82,6 +88,7 @@ export function AddProject({
   set: (host: string, q: string, mode: AddMode) => void
   add: (host: string, path: string) => Promise<void>
   open: (host: string, p: Project) => Promise<void>
+  openWs: (host: string, id: Workspace['id']) => void
   close: () => void
 }) {
   const { valid, dir, tail, cur, items, empty, up } = useFolders(call, host, q)
@@ -93,7 +100,15 @@ export function AddProject({
   const [named, setNamed] = useState<string | null>(null) // the project folder as typed; null: repoDir of the source
   const [ownerBy, setOwner] = useState<Record<string, string>>({})
   const [err, setErr] = useState<unknown>(null)
+  const [fromBy, setFrom] = useState<Record<string, string>>({}) // the Clone tab's other host, by the dialog's host
+  const [picked, setPicked] = useState<string[]>([]) // its projects checked, by group key
+  const [fq, setFq] = useState('') // their filter
+  const [batch, setBatch] = useState<{ from: string; root: string; jobs: Job[] } | null>(null)
+  const [newName, setNewName] = useState('')
+  const [github, setGithub] = useState(false)
+  const [newOwner, setNewOwner] = useState<string | null>(null)
   const alive = useRef(true)
+  const cloning = useRef(false)
   useEffect(() => () => void (alive.current = false), [])
   const at = useRef({ host, mode }) // where the dialog is now: a late answer for another host or tab is dropped
   at.current = { host, mode }
@@ -103,7 +118,8 @@ export function AddProject({
   const source = src.trim()
   const short = ghShorthand(source)
   const url = isUrl(source)
-  const gh = useGhRepos(call, mode === 'clone' ? host : null, ownerBy[host])
+  const gh = useGhRepos(call, mode === 'folder' ? null : host, ownerBy[host])
+  const from = state.hosts.find((x) => x.connected && x.name === fromBy[host])?.name // gone when that host drops
   const hits = useMatch(call, mode === 'clone' && (short || url) ? (short ?? source) : null)
   const here = hits?.find((x) => x.host === host)
   const there = here ? undefined : hits?.[0]
@@ -145,6 +161,54 @@ export function AddProject({
     )
   }
 
+  // One at a time; a failure does not stop the rest. Collapsed (the dialog closed), each result is a toast.
+  // One batch a dialog: the ref catches a second call in the same tick (a double click), before the batch renders.
+  const cloneMany = async (rows: { id: string; name: string; g: Group; dir: string }[], src: string) => {
+    if (cloning.current) return
+    cloning.current = true
+    const jobs: Job[] = rows.map((x) => ({ ...x, path: join(root, x.dir), st: 'wait' }))
+    const upd = (i: number, j: Partial<Job>) =>
+      setBatch((b) => b && { ...b, jobs: b.jobs.map((x, k) => (k === i ? { ...x, ...j } : x)) })
+    setBatch({ from: src, root, jobs })
+    for (const [i, j] of jobs.entries()) {
+      upd(i, { st: 'run' })
+      await addToHost(call, j.g, host, j.path)?.then(
+        () => (upd(i, { st: 'ok' }), alive.current || ok(t('side.cloned', { name: j.name, host }))),
+        (e) => (
+          upd(i, { st: 'err', err: msg(e) }),
+          alive.current || notify(t('add.failed', { name: j.name, error: msg(e) }), 'error')
+        ),
+      )
+    }
+  }
+  // Collapsed mid-batch, the failures seen so far become toasts, as the ones still to come will.
+  const collapse = () => {
+    const jobs = batch?.jobs ?? []
+    if (jobs.some((j) => j.st === 'wait' || j.st === 'run'))
+      for (const j of jobs) if (j.err) notify(t('add.failed', { name: j.name, error: j.err }), 'error')
+    close()
+  }
+  // project.create, then its first workspace, which opens. A GitHub failure leaves the project local: a toast says so.
+  // Closed meanwhile, or moved to another host or tab, the dialog opens nothing: a toast tells the result.
+  const create = (owner: string | undefined) => {
+    setBusy(true)
+    setErr(null)
+    const name = newName.trim()
+    const stale = () => !alive.current || at.current.host !== host || at.current.mode !== 'new'
+    call(host, 'project.create', { name, parent: root, ...(owner && { github: { owner } }) }).then(
+      async ({ project: p, github: g }) => {
+        if (g && 'error' in g) notify(t('add.repoFailed', { error: g.error }), 'error')
+        const w = await call(host, 'workspace.create', { project: p.id, mode: 'worktree' }).catch(
+          (e) => (notifyError(e), null),
+        )
+        if (stale()) ok(t('add.created', { name, host }))
+        else if (w) openWs(host, w.id)
+        else await open(host, p) // the project's empty state offers a workspace
+      },
+      (e) => (stale() ? notifyError(e) : (setErr(e), setBusy(false))),
+    )
+  }
+
   const keepFocus = (e: React.MouseEvent) => e.preventDefault() // chips leave the caret in the path input
   const hostChips = (
     <div className="chips">
@@ -154,7 +218,7 @@ export function AddProject({
           className={`chip${x.name === host ? ' on' : ''}`}
           disabled={!x.connected || busy}
           onMouseDown={keepFocus}
-          onClick={() => (setErr(null), set(x.name, '~/', mode))}
+          onClick={() => (setErr(null), setPicked([]), set(x.name, '~/', mode))}
         >
           {x.name}
           {x.connected ? '' : ` · ${t('common.disconnected')}`}
@@ -298,22 +362,36 @@ export function AddProject({
     // Clone or Open waits for the match of this source: before it, an added repo would be cloned again.
     const ready = !!source && dirName(name) && !busy && hits !== null
     const primary = () => (here ? !busy && run(Promise.resolve(here.p)) : ready && clone())
+    const others = state.hosts.filter((x) => x.connected && x.name !== host)
+    const chips = (gh.owners.length > 0 || others.length > 0) && (
+      <div className="chips small">
+        {gh.owners.map((o) => (
+          <button
+            key={o}
+            className={`chip${!from && o === (ownerBy[host] ?? gh.owners[0]) ? ' on' : ''}`}
+            onMouseDown={keepFocus}
+            onClick={() => (setOwner({ ...ownerBy, [host]: o }), setFrom({ ...fromBy, [host]: '' }))}
+          >
+            {o}
+          </button>
+        ))}
+        {gh.owners.length > 0 && others.length > 0 && <span className="dim small">·</span>}
+        {others.map((x) => (
+          <button
+            key={x.name}
+            className={`chip${from === x.name ? ' on' : ''}`}
+            onMouseDown={keepFocus}
+            onClick={() => (setFrom({ ...fromBy, [host]: x.name }), setPicked([]), setFq(''), setErr(null))}
+          >
+            {t('add.fromHost', { host: x.name })}
+          </button>
+        ))}
+      </div>
+    )
+    if (from) return fromList(from, chips)
     return (
       <>
-        {gh.owners.length > 0 && (
-          <div className="chips small">
-            {gh.owners.map((o) => (
-              <button
-                key={o}
-                className={`chip${o === (ownerBy[host] ?? gh.owners[0]) ? ' on' : ''}`}
-                onMouseDown={keepFocus}
-                onClick={() => setOwner({ ...ownerBy, [host]: o })}
-              >
-                {o}
-              </button>
-            ))}
-          </div>
-        )}
+        {chips}
         <PickList
           key="clone"
           items={repos}
@@ -379,33 +457,246 @@ export function AddProject({
     )
   }
 
+  // Another host's projects, checked to clone into the root folder; those here already are off.
+  const fromList = (from: string, chips: React.ReactNode) => {
+    const rows = fromRows({ host, from, all: groups(state.hosts), picked })
+    const sel = rows.flatMap((x) => (x.checked && x.clone ? [{ id: x.id, name: x.label, ...x.clone }] : []))
+    const go = () => sel.length && void cloneMany(sel, from)
+    const toggle = (x: FromRow) =>
+      setPicked(
+        x.id === ALL
+          ? x.checked
+            ? []
+            : (x.ids ?? [])
+          : x.checked
+            ? picked.filter((k) => k !== x.id)
+            : [...picked, x.id],
+      )
+    return (
+      <>
+        {chips}
+        <PickList
+          key="from"
+          items={rows.map((x) => ({
+            ...x,
+            glyph: (
+              <input
+                type="checkbox"
+                tabIndex={-1}
+                readOnly
+                checked={x.checked}
+                disabled={x.disabled}
+              />
+            ),
+          }))}
+          q={fq}
+          setQ={setFq}
+          placeholder={t('add.fromFilter', { host: from })}
+          empty={t('add.fromNone', { host: from })}
+          onPick={toggle}
+          onKey={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), go())}
+        />
+        {rootField}
+        {sel.length > 0 && <p className="add-preview">{sel.map((x) => join(root, x.dir)).join(', ')}</p>}
+        <div className="actions">
+          <button
+            type="button"
+            onClick={close}
+          >
+            {t('common.cancel')}
+          </button>
+          <span className="grow" />
+          <button
+            type="button"
+            className="primary"
+            disabled={!sel.length}
+            onClick={go}
+          >
+            {t('add.cloneN', { n: sel.length })}
+          </button>
+        </div>
+      </>
+    )
+  }
+
+  // The batch's progress: each row's state is a mark and a word (the lists' rule), its error in the row's tooltip and
+  // a banner. Collapse closes the dialog; the clones go on.
+  const batchView = ({ from, root: at, jobs }: NonNullable<typeof batch>) => {
+    const done = jobs.filter((j) => j.st === 'ok' || j.st === 'err').length
+    return (
+      <>
+        <div className="dim small">{t('add.batchHead', { host: from, root: at, done, n: jobs.length })}</div>
+        <div className="pick-list add-batch">
+          {jobs.map((j) => (
+            <div
+              key={j.id}
+              className="row"
+              title={j.err}
+            >
+              <span className="name">
+                {j.name}
+                <span className="sub small">{j.path}</span>
+              </span>
+              {j.st === 'run' ? (
+                <span className="ls-st">
+                  <span className="spin" /> <span className="accent">{t('add.st.run')}</span>
+                </span>
+              ) : (
+                <ListStatus
+                  role={j.st === 'ok' ? 'ok' : j.st === 'err' ? 'err' : 'dim'}
+                  hollow={j.st === 'wait'}
+                  word={t(`add.st.${j.st}`)}
+                />
+              )}
+            </div>
+          ))}
+        </div>
+        {jobs.map(
+          (j) =>
+            j.err && (
+              <div
+                key={j.id}
+                className="banner err"
+              >
+                {t('add.failed', { name: j.name, error: j.err })}
+              </div>
+            ),
+        )}
+        <div className="actions">
+          <span className="grow" />
+          <button
+            type="button"
+            disabled={done === jobs.length}
+            onClick={collapse}
+          >
+            {t('add.collapse')}
+          </button>
+          <button
+            type="button"
+            className="primary"
+            disabled={done < jobs.length}
+            onClick={close}
+          >
+            {t('add.done')}
+          </button>
+        </div>
+      </>
+    )
+  }
+
+  const newTab = () => {
+    const name = newName.trim()
+    const ghErr = gh.err !== undefined
+    const on = github && !ghErr
+    const owner = on ? (newOwner && gh.owners.includes(newOwner) ? newOwner : gh.owners[0]) : undefined
+    const path = join(root, name)
+    const ready = dirName(name) && !busy && (!on || !!owner) // the box on: its owner first
+    const go = () => ready && create(owner)
+    return (
+      <>
+        <label>
+          {t('add.name')}{' '}
+          <input
+            autoFocus
+            className="mono"
+            value={newName}
+            spellCheck={false}
+            disabled={busy}
+            aria-invalid={!!name && !dirName(name)}
+            onChange={(e) => (setNewName(e.target.value), setErr(null))}
+            onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), go())}
+          />
+        </label>
+        {rootField}
+        <div className="add-gh">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={on}
+              disabled={ghErr || busy}
+              onChange={(e) => setGithub(e.target.checked)}
+            />
+            {t('add.github')}
+          </label>
+          {owner && (
+            <Seg
+              value={owner}
+              onChange={setNewOwner}
+              label={t('add.owner')}
+              options={gh.owners.map((o) => ({ value: o, label: o }))}
+            />
+          )}
+          {on && !owner && <span className="dim small">{t('common.loading')}</span>}
+        </div>
+        {ghErr && (
+          <div className={`banner ${isKind(gh.err, 'gh') ? 'warn' : 'err'}`}>
+            {t('add.ghLater', { error: msg(gh.err), host })}
+          </div>
+        )}
+        {err !== null && <div className="banner err">{msg(err)}</div>}
+        {dirName(name) && (
+          <ol className="add-steps">
+            <li>{t('add.step.dir', { path })}</li>
+            <li>{t('add.step.git')}</li>
+            {owner && <li>{t('add.step.repo', { repo: `${owner}/${name}` })}</li>}
+            <li>{t('add.step.ws')}</li>
+          </ol>
+        )}
+        <div className="actions">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={close}
+          >
+            {t('common.cancel')}
+          </button>
+          <span className="grow" />
+          <button
+            type="button"
+            className="primary"
+            disabled={!ready}
+            onClick={go}
+          >
+            {busy ? t('add.creating') : t('add.create')}
+          </button>
+        </div>
+      </>
+    )
+  }
+
   return (
     <Dialog
       className={`picker add ${mode}`}
-      onClose={busy ? undefined : close}
+      onClose={busy ? undefined : collapse}
       onKeyDown={(e) => {
-        if (!isMod(e, MAC, false) || e.altKey || e.shiftKey) return
+        if (batch || !isMod(e, MAC, false) || e.altKey || e.shiftKey) return
         const k = keyChar(e),
           m = MODES[Number(k) - 1]
-        if (m && m !== 'new' && !busy) (e.preventDefault(), pick(m))
+        if (m && !busy) (e.preventDefault(), pick(m))
         else if (k === 'n' && mode === 'folder' && valid && naming === null) (e.preventDefault(), setNaming(tail))
       }}
     >
       <h3>{t('modal.addProject')}</h3>
-      {hostChips}
-      <div className="add-mode">
-        <Seg
-          value={mode}
-          onChange={pick}
-          options={MODES.map((m, i) => ({
-            value: m,
-            label: t(`add.mode.${m}`),
-            title: `${MOD}${i + 1}`,
-            disabled: busy || m === 'new', // the New tab comes with its form (DD-208)
-          }))}
-        />
-      </div>
-      {mode === 'clone' ? cloneTab() : folderTab()}
+      {batch ? (
+        batchView(batch)
+      ) : (
+        <>
+          {hostChips}
+          <div className="add-mode">
+            <Seg
+              value={mode}
+              onChange={pick}
+              options={MODES.map((m, i) => ({
+                value: m,
+                label: t(`add.mode.${m}`),
+                title: `${MOD}${i + 1}`,
+                disabled: busy,
+              }))}
+            />
+          </div>
+          {mode === 'clone' ? cloneTab() : mode === 'new' ? newTab() : folderTab()}
+        </>
+      )}
     </Dialog>
   )
 }
