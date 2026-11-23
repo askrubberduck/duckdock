@@ -9,6 +9,7 @@ import { t } from '../../i18n/index.ts'
 import type { Post, ProjectId } from '../../protocol.ts'
 import { boardOf, filterOf, nextFilter, sessionsOf, threadDoc, type BoardPop } from '../items/board.ts'
 import { type Item } from '../items/pop.ts'
+import { oneLine } from '../keys.ts'
 import { findProject, run } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
@@ -106,7 +107,7 @@ export function useBoard(m: BoardModel) {
   const boardPaste = (text: string) => {
     const b = boardOf(popRef.current)
     if (!b || popRef.current !== b) return false
-    edit((x) => ({ q: x.q + text.replace(/\s*[\r\n]+\s*/g, ' ').replace(/[\x00-\x1f\x7f]/g, '') }))
+    edit((x) => ({ q: x.q + oneLine(text) }))
     return true
   }
   return { posts, openBoard, view, boardKey, boardPaste }

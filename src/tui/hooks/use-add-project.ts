@@ -6,18 +6,20 @@ import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { dirName, ghShorthand, isKind, type Project, type Result } from '../../protocol.ts'
 import { ADD_MODES, type Pop } from '../items/pop.ts'
-import { pathParts } from '../keys.ts'
+import { oneLine, pathParts } from '../keys.ts'
 import { connectedHosts, run, wsId } from '../nav.ts'
 import { type Nav } from './use-nav.ts'
 
-type AddProjectModel = Pick<Nav, 'focusOn' | 'pop' | 'setPop' | 'setWsPick'> & { call: Client['call'] }
+type AddProjectModel = Pick<Nav, 'focusOn' | 'pop' | 'popRef' | 'setPop' | 'setWsPick'> & { call: Client['call'] }
 type Menu = Extract<Pop, { k: 'menu' }>
 const modeOf = (m: Menu) => m.mode ?? 'folder'
+// name in dir, one / between (a dir typed as ~ has none).
+export const inDir = (dir: string, name: string) => `${dir.replace(/\/*$/, '/')}${name}`
 // The menu's folder clone and new make theirs in, with its trailing /.
-export const rootOf = (m: Menu) => m.root ?? '~/'
+export const rootOf = (m: Menu) => inDir(m.root ?? '~/', '')
 // Add project: the folder tab's directory listing, the gh repos the clone and new tabs show, and what each tab makes.
 export function useAddProject(m: AddProjectModel) {
-  const { call, focusOn, pop, setPop, setWsPick } = m
+  const { call, focusOn, pop, popRef, setPop, setWsPick } = m
   const add = pop?.k === 'menu' && pop.kind === 'add' ? pop : null
   // The folder tab: fs.list of the typed path's directory on the popup's host.
   const dirsKey = add && modeOf(add) === 'folder' ? `${add.host}\0${pathParts(add.q).dir}` : ''
@@ -82,8 +84,8 @@ export function useAddProject(m: AddProjectModel) {
       save: async (v) => {
         const name = v.trim()
         if (!dirName(name)) throw new Error(t('tui.add.badName'))
-        await call(m.host!, 'fs.mkdir', { path: `${dir}${name}` })
-        setPop({ ...m, q: `${dir}${name}/`, idx: 0, sel: undefined })
+        await call(m.host!, 'fs.mkdir', { path: inDir(dir, name) })
+        setPop({ ...m, q: inDir(inDir(dir, name), ''), idx: 0, sel: undefined })
       },
     })
   }
@@ -103,6 +105,7 @@ export function useAddProject(m: AddProjectModel) {
         ),
       )
     ).flat()
+    if (popRef.current !== m) return // the menu moved on (a key, a host, a tab, esc) while it matched
     const here = found.find((x) => x.h === host)
     if (here) return (setPop(null), openProject(host, here.p))
     const other = found[0],
@@ -110,7 +113,7 @@ export function useAddProject(m: AddProjectModel) {
     setPop({
       k: 'rename',
       text: other ? t('tui.add.cloneFrom', { src, host: other.h }) : t('tui.add.cloneInto', { src }),
-      q: `${rootOf(m)}${repoDir(src)}`,
+      q: inDir(rootOf(m), repoDir(src)),
       up: m,
       save: async (path) => {
         setPop(null)
@@ -127,7 +130,7 @@ export function useAddProject(m: AddProjectModel) {
       text: t('tui.add.root'),
       q: rootOf(m),
       up: m,
-      save: async (v) => setPop({ ...m, root: v.trim().replace(/\/*$/, '/'), idx: 0, sel: undefined }),
+      save: async (v) => setPop({ ...m, root: inDir(v.trim(), ''), idx: 0, sel: undefined }),
     })
   }
   // The new tab's create: the project (and its GitHub repo), its first workspace, opened. A failed GitHub step keeps
@@ -151,6 +154,14 @@ export function useAddProject(m: AddProjectModel) {
     )
   }
 
-  return { dirs, listed, reposOf, addProject, cycle, nextOwner, newFolder, pick, editRoot, create }
+  // A paste into the clone tab's source or the new tab's name: one line, as the board's prompt takes it.
+  const addPaste = (text: string) => {
+    const p = popRef.current
+    if (p?.k !== 'menu' || p.kind !== 'add') return false
+    setPop({ ...p, q: p.q + oneLine(text), idx: 0, sel: undefined })
+    return true
+  }
+
+  return { dirs, listed, reposOf, addProject, addPaste, cycle, nextOwner, newFolder, pick, editRoot, create }
 }
 export type AddProject = ReturnType<typeof useAddProject>

@@ -236,9 +236,7 @@ export function popupView(m: PopupViewModel) {
           height={h - 4 - more}
           prompt={
             pop.kind === 'add'
-              ? pop.mode === 'new'
-                ? `${t('common.name')}:`
-                : `${pop.host}:`
+              ? `${pop.host}:`
               : pop.kind === 'newWs' && (pop.src ?? 'new') === 'new' && findProject(pop.host!, pop.project!)?.git
                 ? `${t('common.name')}: `
                 : '/'

@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { onPr42 } from './app-harness.tsx'
+import type { Client } from '../client/types.ts'
+import { appHarness, onPr42 } from './app-harness.tsx'
 
 // The add popup (a in the workspaces) in-process: shift+tab cycles its tabs, the folder tab makes a folder, the clone
 // tab clones owner/repo.
@@ -35,4 +36,40 @@ test('the clone tab clones a typed owner/repo into the root by its name', async 
   await h.keys('Enter')
   await h.settled()
   expect(called(h, 'project.clone').map(([, , p]) => p)).toEqual([{ url: 'acme/tools', path: '~/tools' }])
+})
+
+// A pick's project.match answers late: the menu moved on (esc here) drops it, no clone input comes back.
+test('a late project.match after esc opens nothing', async () => {
+  const { createMockClient } = await import('../client/mock.ts')
+  const base = createMockClient()
+  const answers: (() => void)[] = [] // one a connected host
+  const client: Client = {
+    ...base,
+    call: ((host, m, p) =>
+      m === 'project.match'
+        ? new Promise((ok) => answers.push(() => ok(base.call(host, m, p))))
+        : base.call(host, m, p)) as Client['call'],
+  }
+  const h = await appHarness({ client })
+  await h.until('the workspaces', (s) => s.includes('Request logging'))
+  await h.idle()
+  await h.keys('Tab', 'a')
+  await h.until('the folder tab', (s) => s.includes('[folder] clone new'))
+  await h.keys('BTab')
+  await h.type('acme/tools')
+  await h.until('the typed source', (s) => s.includes('clone acme/tools'))
+  await h.keys('Enter', 'Escape')
+  await h.until('closed', (s) => !s.includes('Add project'))
+  answers.forEach((x) => x())
+  const s = await h.settled()
+  expect(s).not.toContain('Clone acme/tools into')
+  expect(called(h, 'project.clone')).toEqual([])
+})
+
+test('a paste goes into the clone source', async () => {
+  const h = await onPr42('a')
+  await h.until('the folder tab', (s) => s.includes('[folder] clone new'))
+  await h.keys('BTab')
+  await h.paste('git@gitlab.com:x/y.git')
+  await h.until('the pasted source', (s) => s.includes('clone git@gitlab.com:x/y.git'))
 })

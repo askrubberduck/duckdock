@@ -18,6 +18,13 @@ const REPOS = {
   ],
 }
 const loaded = { for: '', r: REPOS }
+const demos = {
+  for: '',
+  r: {
+    owners: ['me'],
+    repos: ['me/demo2', 'me/demo'].map((name) => ({ name, private: false, updatedAt: '', description: '' })),
+  },
+}
 const noGh = { for: '', err: 'gh is not logged in', gh: true as const }
 
 test('folder: "+ new folder" sits under "+ add" and runs newFolder on the menu', () => {
@@ -92,4 +99,17 @@ test('new: create runs only on a folder name, with the owner when github is on; 
   without[0]!.run!()
   expect(made).toEqual([undefined, 'acme', undefined])
   expect(without[2]!.run).toBeUndefined()
+})
+
+test('clone: the repo named exactly comes first, enter picks it', () => {
+  const rows = cloneItems({ m: menu({ mode: 'clone', q: 'me/demo' }), repos: demos, projects: [] }, { pick() {} })
+  expect(rows.map((x) => x.left)).toEqual([`${t('tui.add.owner')} [me]`, 'me/demo', 'me/demo2'])
+})
+
+test('new: github on with gh.repos not in yet waits; a root of ~ joins with a /', () => {
+  const a = { create() {}, editRoot() {}, setPop() {} }
+  const m = menu({ mode: 'new', q: 'play', root: '~', github: true })
+  const wait = newProjectItems({ m, repos: null }, a)[0]!
+  expect([wait.left, wait.run]).toEqual([t('common.loading'), undefined])
+  expect(newProjectItems({ m, repos: loaded }, a)[0]!.left).toBe(t('tui.add.create', { path: '~/play' }))
 })

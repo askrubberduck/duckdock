@@ -270,7 +270,14 @@ export function App({ deps }: { deps: AppDeps }) {
     popRef: nav.popRef,
     setPop: nav.setPop,
   })
-  const addp = useAddProject({ call, focusOn: nav.focusOn, pop: nav.pop, setPop: nav.setPop, setWsPick: nav.setWsPick })
+  const addp = useAddProject({
+    call,
+    focusOn: nav.focusOn,
+    pop: nav.pop,
+    popRef: nav.popRef,
+    setPop: nav.setPop,
+    setWsPick: nav.setWsPick,
+  })
   const form = useForm({
     call,
     client,
@@ -909,6 +916,7 @@ export function App({ deps }: { deps: AppDeps }) {
     inputRef: comp.inputRef,
     pasteIn: comp.pasteIn,
     boardPaste: board.boardPaste,
+    addPaste: addp.addPaste,
   })
   const quoteSel = useQuoteSel(nav.mainRef)
   const keys = useKeys({

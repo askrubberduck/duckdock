@@ -34,7 +34,10 @@ export function cloneItems(
             ),
           ]
         : []
-  const list = (r?.repos ?? []).filter((x) => fuzzy(src.toLowerCase(), x.name.toLowerCase()))
+  // the repo named exactly first, then fuzzy's order
+  const list = (r?.repos ?? [])
+    .filter((x) => fuzzy(src.toLowerCase(), x.name.toLowerCase()))
+    .sort((a, b) => +(b.name === src) - +(a.name === src))
   return [
     ...head,
     ...list.map((x) => ({

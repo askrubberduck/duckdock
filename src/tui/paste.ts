@@ -5,6 +5,7 @@ import { bigPaste } from '../client/quotes.ts'
 import { notify, selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { clipText } from './clip.ts'
+import { type AddProject } from './hooks/use-add-project.ts'
 import { type Board } from './hooks/use-board.ts'
 import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
@@ -15,10 +16,12 @@ type PasteActsModel = Pick<Nav, 'cur' | 'filter' | 'focusRef' | 'mode' | 'popRef
   & Pick<Prompts, 'prompt' | 'qRef' | 'setQ'>
   & Pick<Composer, 'attach' | 'attachPath' | 'compose' | 'inputRef' | 'pasteIn'>
   & Pick<Board, 'boardPaste'>
+  & Pick<AddProject, 'addPaste'>
 // Pastes: ^v's clipboard image or text, and a bracketed paste: to the prompt (dropped), "Other…"'s field, the
-// composer (image paths attach), the board's prompt or, with no input focused, into the composer.
+// composer (image paths attach), the board's prompt, the add popup's query or, with no input focused, into the composer.
 export function pasteActs(m: PasteActsModel) {
   const {
+    addPaste,
     attach,
     attachPath,
     boardPaste,
@@ -67,7 +70,7 @@ export function pasteActs(m: PasteActsModel) {
     const text = stripAnsiSequences(decodePasteBytes(e.bytes))
     const free = !popRef.current && !filter?.typing // the composer's, focused or not
     if (free && attachPath(text)) return true // dragged files' paths, the composer focused or no input
-    if (boardPaste(text)) return true
+    if (boardPaste(text) || addPaste(text)) return true
     // a terminal pastes a Finder copy as its names, or nothing for a picture: the clipboard's files go instead
     if (
       free
