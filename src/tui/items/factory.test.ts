@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test'
 
 import { decision, factoryItem, unsureClass } from '../../client/lane-fixture.ts'
 import { state } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../../ids.ts'
 import { because, type FactoryDecision, type FactoryItem, type Result } from '../../protocol.ts'
 import { C } from '../views.tsx'
@@ -166,6 +167,25 @@ test("the screen's header: YOU counts a chat awaiting an approval", () => {
     { ...acts([], []), sessionsOf: () => [{ id: asSessionId('c1'), status: 'needs-approval' }] },
   )
   expect(txt(paint(l.rows[0]!))).toContain('YOU 1')
+})
+
+// The human's decisions O4 and O5 (2026-11-23): a project whose settings do not read, its line under the tabs in the
+// error colour, cut to the width, no key; YOU counts it once.
+test('a broken settings file: its line under the tabs, red, cut to the width; YOU counts it', () => {
+  const fac = { box: list([], { settingsError: { [p1]: 'line 2:\n  duplicate key probe in table' } }) }
+  const l = factoryLayout(
+    { fac, cols: 60, lines: 48, now: 0 },
+    { ...acts([], []), findProject: () => ({ name: 'site' }) as never },
+  )
+  const text = l.rows.map((r) => txt(paint(r)))
+  const at = text.findIndex((x) => x.startsWith('! '))
+  expect(text[at - 1]).toContain(`[${t('factory.tab.floor')}]`)
+  const full = `! site · ${t('factory.settingsBroken', { error: 'line 2: duplicate key probe in table' })}` // one line: its newline a space
+  expect(full).toStartWith(text[at]!.replace(/…$/, ''))
+  expect(text[at]!.length).toBeLessThanOrEqual(56)
+  expect(full.length).toBeGreaterThan(56)
+  expect(l.rows[at]![0]).toEqual([expect.any(String), C.err])
+  expect(text[0]).toContain('YOU 1')
 })
 
 // The card's acts, one per kind of what the human owes.

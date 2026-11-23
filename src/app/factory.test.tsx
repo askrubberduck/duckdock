@@ -319,6 +319,41 @@ test('no settings apply: the line names the projects whose items run without the
   none.done()
 })
 
+// The human's decisions O4 and O5 (2026-11-23): a row a project whose settings do not read, its button its settings
+// page; the picked project its row alone; Needs you counts it once.
+test('a broken settings file: its row under the bar opens the project settings; a project filter keeps its own row', async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const opened: string[] = [],
+    counts: FactoryCounts[] = []
+  const call = async (h: string, k: string, p: unknown) => {
+    const r = await mock.call(h as never, k as never, p as never)
+    return k === 'factory.list' && h === 'local' ? { ...(r as object), settingsError: { p1: 'line 2: dup key' } } : r
+  }
+  const plain = await mount({ tickets: mockTickets(), call: mock.call } as never, {
+    onCounts: (n) => counts.push(n),
+  })
+  const needs = counts.at(-1)!.needs
+  plain.done()
+  const m = await mount({ tickets: mockTickets(), call } as never, {
+    openProject: (h, id) => void opened.push(`${h}/${id}`),
+    onCounts: (n) => counts.push(n),
+  })
+  const rows = () => all(m.v.el).filter((e) => e.props['data-broken'])
+  expect(rows().map((e) => e.props['data-broken'])).toEqual(['p1'])
+  expect(html(rows()[0])).toContain(t('factory.settingsBroken', { error: 'line 2: dup key' }))
+  expect(counts.at(-1)!.needs).toBe(needs + 1)
+  await m.press(t('factory.settingsOpen'), rows()[0])
+  expect(opened).toEqual(['local/p1'])
+  await act(async () => m.find((e) => e.props['data-project'] === 'p2')!.props.onClick())
+  await m.settle()
+  expect(rows()).toEqual([])
+  await act(async () => m.find((e) => e.props['data-project'] === 'p1')!.props.onClick())
+  await m.settle()
+  expect(rows()).toHaveLength(1)
+  m.done()
+})
+
 test("merge and release by rule: the strip's Accept on a pr item's sha (M6), Settle an escaped one blocking the release, Sign off the candidate (R5)", async () => {
   const mock = createMockClient(),
     sent: [string, unknown][] = []

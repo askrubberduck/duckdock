@@ -100,6 +100,23 @@ test('a trusted project file that breaks under a working item parks it with the 
   expect(it.reason).not.toContain(l.src)
 })
 
+test('a trusted project file that is broken: factory.list and factory.counts carry its error, redacted; a fix drops it', async () => {
+  const l = await line('held')
+  await l.c.call('project.setTrust', { project: l.p.id, mode: 'trusted' })
+  await l.c.call('secret.set', { name: 'PROBE', value: 'probe_secret_o4' })
+  expect((await l.list()).settingsError).toEqual({})
+  mkdirSync(join(l.src, '.duckdock'), { recursive: true })
+  const toml = join(l.src, '.duckdock/settings.toml')
+  writeFileSync(toml, 'probe_secret_o4 = 1\nprobe_secret_o4 = 2\n')
+  const error = (await l.list()).settingsError?.[l.p.id]
+  expect(error).toStartWith('.duckdock/settings.toml:') // strict's "project settings: " left out: the row names it
+  expect(error).toContain('${secret:PROBE}')
+  expect(error).not.toContain('probe_secret_o4')
+  expect((await l.c.call<Result<'factory.counts'>>('factory.counts', {})).settingsError).toEqual({ [l.p.id]: error! })
+  writeFileSync(toml, '')
+  expect((await l.list()).settingsError).toEqual({})
+})
+
 // A builder's first turn ends with a background task running and no commits (WKS-80): not judged yet.
 async function bgTurn(key: string) {
   ghReset()

@@ -122,6 +122,15 @@ test('needsYou: one rule for what needs you', () => {
   })
 })
 
+// The human's decision O5 (2026-11-23): a project whose settings do not read counts once, beside its items.
+test('needsYou: a project whose settings do not read counts once', () => {
+  const p = asProjectId('p1'),
+    g = factoryItem(p, 'DD-1', 'proposed', now)
+  const r = { items: [g], decisions: [], lessons: [], admission: {} }
+  expect(needsYou({ ...r, settingsError: { [p]: 'x', [asProjectId('p2')]: 'y' } })).toBe(3)
+  expect(factoryCounts({ ...r, settingsError: { [p]: 'x' } })).toEqual({ needs: 2, gate: 1 })
+})
+
 // The human's decisions O1 and O2 (2026-11-23): Needs you counts a merge-PR sign, a release's sign-off once a project
 // and chats awaiting approval, everywhere; a busy item (its To PR under way) needs nothing.
 test('needsYou: a merge sign, one sign-off a project, none for a busy item; fmt says YOU for the same items', () => {

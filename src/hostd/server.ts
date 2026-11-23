@@ -1103,6 +1103,7 @@ export async function startServer(
           mine(l.decisions, id),
           mine(l.lessons, id),
           l.configured[id],
+          l.settingsError?.[id],
           l.admission[id],
           l.signoff?.[id],
           l.releases[id],

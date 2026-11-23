@@ -140,8 +140,8 @@ export const owesYou = (
     || (factOf(i.releaseWhy) === 'R5' && !!signoff))
 // What needs you on a host, one count for the app's badge, serve's push, the open Factory and the TUI's board (the
 // human's, 2026-11-22 and 2026-11-23): lost admissions, proposed lessons, pending decisions of no item, items the
-// human owes (owesYou), a release's sign-off once a project, and its chats waiting for an approval. A waiting item's
-// own chats are that item's one entry.
+// human owes (owesYou), a release's sign-off once a project, its chats waiting for an approval, and a project whose
+// settings do not read once (settingsError). A waiting item's own chats are that item's one entry.
 export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id' | 'status'>[] = []) {
   const ds = r.decisions ?? []
   const owed = r.items.filter((i) => owesYou(i, ds, r.signoff?.[i.project])),
@@ -159,6 +159,7 @@ export function needsYou(r: FactoryCounted, sessions: readonly Pick<Session, 'id
     - signing.length
     + new Set(signing.map((i) => i.project)).size
     + sessions.filter((s) => s.status === 'needs-approval' && !theirs.has(s.id)).length
+    + Object.keys(r.settingsError ?? {}).length
   )
 }
 // A host's Factory counts: Needs you (needsYou) and the Gate; the sidebar's while the Factory screen is closed.

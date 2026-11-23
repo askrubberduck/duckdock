@@ -39,6 +39,19 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
     Object.fromEntries(
       ps.flatMap((x) => ((a) => (a && config(x.id)?.release?.signoff ? [[x.id, a]] : []))(switches(x.id).awaiting)),
     )
+  // By project whose settings do not read (a broken trusted file), its error as it leaves hostd: the line runs
+  // without them, and the human sees why (O4). Without strict's "project settings: ": the row names the file already.
+  const settingsErrorOf = (ps: { id: ProjectId }[]): Record<ProjectId, string> =>
+    Object.fromEntries(
+      ps.flatMap((x) => {
+        try {
+          settings.effective(x.id)
+          return []
+        } catch (e) {
+          return [[x.id, settings.errorText(x.id, e).replace(/^project settings: /, '')]]
+        }
+      }),
+    )
   return {
     api: {
       // What a hub places by (protocol.ts FactoryRoom): the git projects with an origin, as the line holds them now.
@@ -109,6 +122,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           admission: admissionOf(ps),
           lessons,
           signoff: signoffOf(ps),
+          settingsError: settingsErrorOf(ps),
           releases: Object.fromEntries(
             ps.flatMap((x) =>
               ((r) =>
@@ -138,6 +152,7 @@ export function createMetrics(cx: Deps, mods: () => Ctx) {
           lessons: store.listLessons(undefined),
           admission: admissionOf(db.projects()),
           signoff: signoffOf(db.projects()),
+          settingsError: settingsErrorOf(db.projects()),
         }),
       // From the log, by each run's moves; a run's dollars from its row, or its snapshot once its key ran again.
       metrics(p: Params<'factory.metrics'>): FactoryMetrics[] {

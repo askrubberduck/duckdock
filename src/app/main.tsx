@@ -31,7 +31,15 @@ import { due } from '../client/update-offer.ts'
 import { lastLine } from '../client/views.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, PermissionMode, Project, ProjectLayout, SessionEvent, TrustMode } from '../protocol.ts'
+import type {
+  AgentKind,
+  PermissionMode,
+  Project,
+  ProjectId,
+  ProjectLayout,
+  SessionEvent,
+  TrustMode,
+} from '../protocol.ts'
 import { chatActs } from './acts/chat.ts'
 import { linkActs } from './acts/links.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
@@ -445,7 +453,8 @@ function App({ client }: { client: Client }) {
   const { asks, setAsks } = useLinkAsks({ client, view, overlay, input, composing, wsRow })
   const settings: OpenSettings = (tab = 'general', extra = {}) =>
     setOverlay({ k: 'settings', tab, host: extra.host ?? wsRow?.host.name, ...extra })
-  const projectSettings = (host: string, p: Project) => settings('project', { host, project: key(host, p.id) })
+  const facProject = (host: string, id: ProjectId) => settings('project', { host, project: key(host, id) })
+  const projectSettings = (host: string, p: Project) => facProject(host, p.id)
   const facSetUp = (host: string, id?: string) => settings('factory', { host, ...(id && { project: key(host, id) }) })
   // The Factory in a view; settings: the host's Factory page, on the first set-up project if one is.
   const openFactory: OpenFactory = (fv, pre) =>
@@ -1055,6 +1064,7 @@ function App({ client }: { client: Client }) {
     pickChat,
     archiveWs,
     facSetUp,
+    facProject,
     openFactory,
     menuOn,
     dots,

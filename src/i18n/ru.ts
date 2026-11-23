@@ -2658,6 +2658,8 @@ export const ru: Record<keyof typeof en, string> = {
   'factory.ready.kindNone': 'добавь в описание строку «Kind: <вид>»',
   'factory.ready.lineClosed': 'тикет в статусе {state}: на линию идёт только открытый',
   'factory.setUpLine': 'Настроить линию',
+  'factory.settingsBroken': 'Файл настроек сломан: {error}',
+  'factory.settingsOpen': 'Открыть настройки проекта',
   'factory.notSetUp': 'не настроена',
   'factory.notSetUpNote': '(не настроена)',
   'factory.settings': 'Настройки линии',
