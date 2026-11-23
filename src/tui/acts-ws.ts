@@ -123,7 +123,7 @@ export function wsActs(m: WsActsModel) {
       setPop({ k: 'menu', kind: 'devices', q: '', idx: 0 })
     },
     kits: () => setPop({ k: 'menu', kind: 'kits', q: '', idx: 0, title: t('settings.page.kits') }),
-    vault: () => setPop({ k: 'menu', kind: 'vault', q: '', idx: 0, title: t('settings.page.vault') }),
+    env: () => setPop({ k: 'menu', kind: 'env', q: '', idx: 0, title: t('settings.page.env') }),
     archive: () =>
       setPop({
         k: 'menu',

@@ -204,8 +204,8 @@ export function popupView(m: PopupViewModel) {
                             ? t('tui.kits.editKeys')
                             : pop.kind === 'kitPick'
                               ? t('tui.kits.pickKeys')
-                              : pop.kind === 'vault'
-                                ? t('tui.vault.keys')
+                              : pop.kind === 'env'
+                                ? t('tui.env.keys')
                                 : pop.kind === 'todos'
                                   ? t('tui.todosKeys')
                                   : t('tui.menuKeys')

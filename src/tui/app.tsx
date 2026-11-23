@@ -75,7 +75,7 @@ import { searchItems, messageRows } from './items/search.ts'
 import { ticketItems } from './items/tickets.ts'
 import { trustItems } from './items/trust.ts'
 import { usageItems } from './items/usage.ts'
-import { vaultItems } from './items/vault.ts'
+import { envItems } from './items/vault.ts'
 import { sideCols, footBorder, selAt } from './keys.ts'
 import { wsId, run, connectedHosts, findProject } from './nav.ts'
 import { pasteActs } from './paste.ts'
@@ -345,7 +345,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const vault = useVault({
     call,
     client,
-    open: nav.pop?.k === 'menu' && nav.pop.kind === 'vault',
+    open: nav.pop?.k === 'menu' && nav.pop.kind === 'env',
     hosts: state.hosts.filter((h) => h.connected).map((h) => h.name),
   })
   const checkpoints = useCheckpoints({
@@ -748,15 +748,17 @@ export function App({ deps }: { deps: AppDeps }) {
                                                         setPop,
                                                       },
                                                     )
-                                                  : m.kind === 'vault'
-                                                    ? vaultItems(
+                                                  : m.kind === 'env'
+                                                    ? envItems(
                                                         {
                                                           source: kitSource() ?? '…',
                                                           v: vault.v,
                                                           st: vault.st,
                                                           hosts: state.hosts,
+                                                          env: vault.env,
                                                         },
                                                         {
+                                                          setEnv: vault.setEnv,
                                                           addSecret: vault.addSecret,
                                                           addFile: vault.addFile,
                                                           assign: vault.assign,
