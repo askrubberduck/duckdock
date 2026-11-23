@@ -1,4 +1,4 @@
-import { vaultLook, vaultWord } from '../../client/kit-look.ts'
+import { vaultLook, vaultRole, vaultRow, vaultWord } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { Result, VaultEntry, VaultHostState } from '../../protocol.ts'
@@ -107,6 +107,10 @@ function vaultRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[
   const row = (e: VaultEntry): Item => {
     const per = hosts.map((h) => ({ h, l: vaultLook(e, h, st[h.name]) }))
     const own = per.filter((x) => x.l.k === 'conflict')
+    const status = vaultRow(
+      e,
+      per.map((x) => ({ host: x.h.name, l: x.l })),
+    )
     const lines: Cell[][] = [
       [
         [e.name, C.text],
@@ -114,7 +118,7 @@ function vaultRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[
           `  ${e.kind === 'secret' ? t('vault.secret') : t('vault.file', { mode: (e.mode ?? 0o600).toString(8).padStart(4, '0') })}`,
           C.dim,
         ],
-        [`  ${e.hosts === null ? t('kits.hostsNone') : t('kits.all')}`, C.dim],
+        [`  ${status.word}`, C[status.role]],
       ],
       ...(per.some((x) => x.l.k !== 'none')
         ? [
@@ -122,7 +126,7 @@ function vaultRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[
               .filter((x) => x.l.k !== 'none')
               .flatMap((x): Cell[] => [
                 [`  ${x.h.name} `, C.dim],
-                [vaultWord(x.l), x.l.k === 'ok' ? C.ok : x.l.k === 'conflict' || x.l.k === 'edited' ? C.warn : C.dim],
+                [vaultWord(x.l), C[vaultRole(x.l)]],
               ]),
           ]
         : []),

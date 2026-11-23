@@ -1,4 +1,4 @@
-import { kitHostLook, type KitHostLook, kitWord, reviewText } from '../../client/kit-look.ts'
+import { kitHostLook, kitRole, kitRow, kitWord, reviewText } from '../../client/kit-look.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import type { HostKit, KitConflict, KitReview, LibraryKit, Result } from '../../protocol.ts'
@@ -32,14 +32,6 @@ export type KitsActions = {
   setPop: SetPop
 }
 
-const fg = (l: KitHostLook) =>
-  l.k === 'ok'
-    ? C.ok
-    : ['conflicts', 'approve', 'password', 'unknown'].includes(l.k)
-      ? C.warn
-      : l.k === 'secrets' || l.k === 'failed'
-        ? C.err
-        : C.dim
 // /kits: a row per library kit, its hosts' states under it. space: all hosts or none; h: the chosen hosts (a list);
 // r: its conflicts, by number, then t (the kit's) or k (the host's); a: the folder's version's approval (y);
 // t: a tool's install that wants a password, in this terminal; x: run its tools and install.sh again on a host
@@ -64,12 +56,17 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
       const mine = have[h.name]?.find((x) => x.name === k.name)
       return { h, mine, l: kitHostLook(k, h, mine) }
     })
+    const status = kitRow(
+      k,
+      per.map((x) => ({ host: x.h.name, l: x.l })),
+    )
     const conflicts = per.flatMap((x) => (x.mine?.conflicts ?? []).map((c) => ({ host: x.h.name, c })))
     const lines: Cell[][] = [
       [
         [k.title ?? k.name, C.text],
         ...(k.title ? [[`  ${k.name}`, C.dim] as Cell] : []),
-        [`  ${k.missing ? t('kits.fileGone') : k.version.slice(0, 4)}`, k.missing ? C.err : C.dim],
+        [`  ${status.word}`, C[status.role]],
+        ...(k.missing ? [] : [[`  ${k.version.slice(0, 4)}`, C.dim] as Cell]), // gone: the status says it
         [`  ${k.hosts === null ? t('kits.hostsNone') : k.hosts === 'all' ? t('kits.all') : k.hosts.join(', ')}`, C.dim],
         ...(k.description ? [[`  ${k.description}`, C.dim] as Cell] : []),
       ],
@@ -79,7 +76,7 @@ export function kitsItems({ source, lib, have, hosts }: KitsModel, a: KitsAction
               .filter((x) => x.l.k !== 'none')
               .flatMap((x): Cell[] => [
                 [`  ${x.h.name} `, C.dim],
-                [kitWord(x.l), fg(x.l)],
+                [kitWord(x.l), C[kitRole(x.l)]],
               ]),
           ]
         : []),

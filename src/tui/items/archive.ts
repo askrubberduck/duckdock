@@ -1,6 +1,7 @@
 import { restoreTargets } from '../../client/archive-pick.ts'
-import { archiveEvery, archiveStale, archivedHost, archiveSize } from '../../client/archive-rule.ts'
-import { ago, hubOf } from '../../client/store.ts'
+import { archiveSize } from '../../client/archive-rule.ts'
+import { archiveLook } from '../../client/look.ts'
+import { hubOf } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { CHECKPOINT_EVERY, type ArchiveStatus, type HostSettings } from '../../protocol.ts'
@@ -30,7 +31,7 @@ export type ArchiveActions = {
   setPop: SetPop
 }
 
-// /archive: the archive's off line (enter turns it on), a row per host (enter runs it now, space its own on, p its
+// /archive: the archive's off line (enter turns it on), a row per host (enter runs it now, x its own on or off, p its
 // paths, r restores it to another host: picked by number, then y; c a connected host's checkpoints to origin), where it
 // lies (enter switches this machine and the hub) and the secrets note; o turns the archive on or off from any row, k sets
 // the days after which the hosts are cleaned. With
@@ -71,24 +72,15 @@ export function archiveItems(
   const host = ({ name, connected, trees }: ArchiveModel['hosts'][number]): Item => {
     const viaHub = toHub && !!hub && hubOf(name, hosts) === hub
     const st = viaHub ? onHub?.hosts[name] : status[name],
-      on = archivedHost(s, name),
       paths = s?.hosts?.[name]?.paths ?? [],
       cp = checkpoints[name]
-    const last =
-      restoring === name
-        ? t('archive.restoring')
-        : st?.running
-          ? t('archive.running')
-          : st?.at
-            ? ago(now - st.at)
-            : t('archive.never')
+    const look = archiveLook(s, name, st, { connected, read: !viaHub || !!onHub, restoring: restoring === name }, now)
     const targets = restoreTargets(hosts, name, st?.home),
       ok = targets.filter((x) => x.ok).slice(0, 9) // picked by 1-9
     const lines: Cell[][] = [
       [
         [name, C.text],
-        [`  ${t(on ? 'tui.on' : 'tui.off')}`, on ? C.ok : C.dim],
-        [`  ${t('archive.last')}: ${last}`, C.dim],
+        [`  ${look.word}`, trees && look.role !== 'err' ? C.warn : C[look.role]],
         ...(viaHub ? [[`  ${t('archive.onHub')}`, C.dim] as Cell] : []),
         ...(st?.size !== undefined ? [[`  ${archiveSize(st.size)}`, C.dim] as Cell] : []),
         ...(st?.cleaned?.bytes
@@ -96,9 +88,6 @@ export function archiveItems(
           : []),
       ],
       ...(st?.error ? [[[`  ${st.error}`, C.err] as Cell]] : []),
-      ...(connected && on && (!viaHub || !!onHub) && !st?.running && archiveStale(s, st, now)
-        ? [[[`  ${t('archive.stale', { n: 3 * archiveEvery(s) })}`, C.warn] as Cell]]
-        : []),
       ...(trees ? [[[`  ${t('archive.trees')}`, C.warn] as Cell]] : []),
       [[`  ${t('archive.paths')}: ${paths.join(', ') || '—'}`, C.dim]],
       // Shown once read from the host: unread is no "off".
@@ -151,7 +140,7 @@ export function archiveItems(
             ),
           })),
         c: () => connected && !!cp && run(setCheckpoints(name, !cp.on)),
-        space: () => run(dock({ archive: { hosts: { [name]: { on: !(s?.hosts?.[name]?.on ?? true) } } } })),
+        x: () => run(dock({ archive: { hosts: { [name]: { on: !(s?.hosts?.[name]?.on ?? true) } } } })),
         p: () =>
           setPop((m) => ({
             k: 'rename',
