@@ -89,8 +89,8 @@ export function useAppKeys(
         return
       }
       const c = mod && !e.altKey ? cmds.find((x) => x.key === k) : undefined
-      if (c && !(c.id === 'settings' && ov?.k === 'settings')) {
-        // open settings take ⌘, (to close)
+      // open settings take ⌘, (to close); Add project takes ⌘N (a new folder)
+      if (c && !(c.id === 'settings' && ov?.k === 'settings') && !(ov?.k === 'project' && k === 'n')) {
         e.preventDefault()
         e.stopPropagation()
         if (!ov && !c.off) c.run()
@@ -110,9 +110,9 @@ export function useAppKeys(
         && ov
         && ov.k !== 'settings'
         && !document.querySelector('.modal[aria-busy=true], .ff-drawer')
-        && !t.closest?.('.report-table input, .plan-card input, .q-card')
+        && !t.closest?.('.report-table input, .plan-card input, .q-card, .add-new')
       )
-        return setOverlay(null) // a question card's Esc declines it; the Factory's ticket card closes itself
+        return setOverlay(null) // a question card's Esc declines it; the Factory's ticket card closes itself; a new folder's name cancels it
       if (ov || inTerm) return
       if (e.key === 'F2' && !editable && !cmd('rename').off) return (e.preventDefault(), cmd('rename').run())
       if (e.key === 'Escape' && view !== 'chat' && !(view === 'changes' && editable)) return toChat() // a comment box's Esc is its own

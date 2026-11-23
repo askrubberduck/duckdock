@@ -120,9 +120,25 @@ test('gh missing or logged out: its text in a banner, and a URL still clones', a
   expect(text(v.find((e) => e.props.className === 'banner warn')?.props.children)).toContain(NO_GH)
   const url = 'git@gitlab.example.org:infra/deploy-tools.git'
   await v.fire(() => v.list().props.setQ(url))
-  await v.fire(() => v.primary().props.onClick())
+  await v.fire(() => v.list().props.onKey({ key: 'Enter', metaKey: true, ...nop }, undefined)) // ⌘Enter: the primary
   expect(v.calls.filter(([m]) => m === 'project.clone')).toEqual([
     ['project.clone', { url, path: '~/code/deploy-tools' }],
   ])
+  v.done()
+})
+
+test('Clone waits for the match: an added repo typed and clicked at once opens, never clones', async () => {
+  let answer = (_: Project[]) => {}
+  const v = await mount('clone', {
+    'gh.repos': () => ({ owners: ['me'], repos: [] }),
+    'project.match': () => new Promise<Project[]>((r) => (answer = r)),
+    'project.clone': () => duck,
+  })
+  await v.fire(() => v.list().props.setQ('me/duck'))
+  expect(v.primary().props.disabled).toBe(true) // the match is out
+  await v.fire(() => v.list().props.onKey({ key: 'Enter', metaKey: true, ...nop }, undefined))
+  expect(v.calls.some(([m]) => m === 'project.clone')).toBe(false)
+  await v.fire(() => answer([duck]))
+  expect(text(v.primary().props.children)).toBe(t('add.open'))
   v.done()
 })

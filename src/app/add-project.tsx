@@ -4,19 +4,19 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { addToHost, groups, repoDir } from '../client/sidebar.ts'
-import { ago, msg, notifyError, state } from '../client/store.ts'
+import { msg, notifyError, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { dirName, ghShorthand, isKind, originKey, type Project, type Result } from '../protocol.ts'
+import { dirName, ghShorthand, isKind, type Project, type Result } from '../protocol.ts'
+import { folderRows, NEW_DIR, sourceRows } from './items/add-project.ts'
 import { isMod, keyChar, MAC, MOD } from './keys.ts'
 import { FolderPick, parent, tilde, useFolders, type Client } from './modals.tsx'
 import { ok } from './notices.ts'
 import { prefs, setPrefs } from './prefs.ts'
-import { PickList, Seg, type PickItem } from './ui/menu.tsx'
+import { PickList, Seg } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
 
 export type AddMode = 'folder' | 'clone' | 'new'
 const MODES: AddMode[] = ['folder', 'clone', 'new']
-const NEW_DIR = '\0new' // the "+ New folder" row's id: no folder is named so
 
 // A clone source that is a URL (scheme://… or the scp form user@host:path), not a filter of the gh list.
 const isUrl = (s: string) => /^[a-z][\w+.-]*:\/\/|^[\w.-]+@[^\s:]+:/i.test(s)
@@ -39,7 +39,8 @@ function useGhRepos(call: Client['call'], host: string | null, owner: string | u
   return { owners: cur?.v?.owners ?? [], repos: r?.key === key ? r.v?.repos : undefined, err: cur?.e }
 }
 
-// The projects of every connected host with origin's repo (project.match), once origin stops changing.
+// The projects of every connected host with origin's repo (project.match), once origin stops changing; null while
+// that answer is out: no match is known yet.
 function useMatch(call: Client['call'], origin: string | null) {
   const [m, setM] = useState<{ origin: string; hits: { host: string; p: Project }[] } | null>(null)
   useEffect(() => {
@@ -61,7 +62,7 @@ function useMatch(call: Client['call'], origin: string | null) {
     )
     return () => (clearTimeout(timer), void (live = false))
   }, [origin])
-  return m?.origin === origin ? m.hits : []
+  return !origin ? [] : m?.origin === origin ? m.hits : null
 }
 
 export function AddProject({
@@ -94,6 +95,8 @@ export function AddProject({
   const [err, setErr] = useState<unknown>(null)
   const alive = useRef(true)
   useEffect(() => () => void (alive.current = false), [])
+  const at = useRef({ host, mode }) // where the dialog is now: a late answer for another host or tab is dropped
+  at.current = { host, mode }
 
   const recent = prefs().recentDirs[host]?.[0]
   const root = rootBy[host] ?? (recent ? `${tilde(host, recent)}/` : '~/code/')
@@ -102,8 +105,8 @@ export function AddProject({
   const url = isUrl(source)
   const gh = useGhRepos(call, mode === 'clone' ? host : null, ownerBy[host])
   const hits = useMatch(call, mode === 'clone' && (short || url) ? (short ?? source) : null)
-  const here = hits.find((x) => x.host === host)
-  const there = here ? undefined : hits[0]
+  const here = hits?.find((x) => x.host === host)
+  const there = here ? undefined : hits?.[0]
   const name = named ?? repoDir(source)
   const dest = join(root, name)
 
@@ -130,11 +133,17 @@ export function AddProject({
       there && groups(state.hosts).find((x) => x.on.some((o) => o.h.name === there.host && o.p.id === there.p.id))
     run((g && addToHost(call, g, host, dest)) || call(host, 'project.clone', { url: source, path: dest }))
   }
-  const mkdir = (n: string) =>
-    void call(host, 'fs.mkdir', { path: `${dir.replace(/\/?$/, '/')}${n}` }).then(
-      () => (setNaming(null), set(host, `${dir.replace(/\/?$/, '/')}${n}/`, 'folder')),
+  const mkdir = (n: string) => {
+    const path = `${dir.replace(/\/?$/, '/')}${n}`
+    void call(host, 'fs.mkdir', { path }).then(
+      () =>
+        alive.current
+        && at.current.host === host
+        && at.current.mode === 'folder'
+        && (setNaming(null), set(host, `${path}/`, 'folder')),
       (e) => notifyError(e),
     )
+  }
 
   const keepFocus = (e: React.MouseEvent) => e.preventDefault() // chips leave the caret in the path input
   const hostChips = (
@@ -199,10 +208,7 @@ export function AddProject({
     ].slice(0, 8)
     const taken = naming !== null && !!cur?.r?.dirs.some((d) => d.name === naming)
     const nameOk = naming !== null && dirName(naming) && !taken
-    const rows = [
-      ...(valid && !tail ? [{ id: NEW_DIR, label: t('add.newFolder'), glyph: '+', kbd: `${MOD}N`, git: false }] : []),
-      ...items,
-    ]
+    const rows = folderRows({ valid, tail, dirs: items })
     return (
       <>
         <div className="chips small">
@@ -282,35 +288,16 @@ export function AddProject({
   }
 
   const cloneTab = () => {
-    const known = new Map(groups(state.hosts).map((g) => [g.key, g]))
-    const repos: PickItem[] = url
-      ? [
-          {
-            id: source,
-            label: t('add.cloneUrl'),
-            glyph: '↓',
-            keywords: source,
-            sub: source,
-          },
-        ]
-      : (gh.repos ?? []).map((r) => {
-          const g = known.get(`o:${originKey(ghShorthand(r.name) ?? r.name)}`), // the sidebar's groups: by originKey
-            on = g?.on.find((x) => x.h.name === host) ?? g?.on[0]
-          return {
-            id: r.name,
-            label: r.name,
-            sub: [r.description, ago(Date.now() - Date.parse(r.updatedAt))].filter(Boolean).join(' · '),
-            hint: r.private ? t('add.private') : undefined,
-            badge: on && (on.h.name === host ? t('add.here') : t('add.onHost', { host: on.h.name })),
-          }
-        })
+    const repos = sourceRows({ host, source, url, repos: gh.repos ?? [], all: groups(state.hosts), now: Date.now() })
     const ghErr = gh.err && isKind(gh.err, 'gh')
     const cmd = there
       ? `git clone ${there.p.approvedOrigin}`
       : short
         ? `gh repo clone ${source}`
         : `git clone ${source}`
-    const ready = !!source && dirName(name) && !busy
+    // Clone or Open waits for the match of this source: before it, an added repo would be cloned again.
+    const ready = !!source && dirName(name) && !busy && hits !== null
+    const primary = () => (here ? !busy && run(Promise.resolve(here.p)) : ready && clone())
     return (
       <>
         {gh.owners.length > 0 && (
@@ -336,7 +323,7 @@ export function AddProject({
           placeholder={t('add.source')}
           empty={gh.err ? t('add.noList') : gh.repos ? t('pick.empty') : t('common.loading')}
           onPick={(x) => (setSrc(x.id), setNamed(null))}
-          onKey={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && e.preventDefault()}
+          onKey={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), primary())}
         />
         {gh.err !== undefined && (
           <div className={`banner ${ghErr ? 'warn' : 'err'}`}>
@@ -383,7 +370,7 @@ export function AddProject({
             type="button"
             className="primary"
             disabled={here ? busy : !ready}
-            onClick={() => (here ? run(Promise.resolve(here.p)) : clone())}
+            onClick={primary}
           >
             {busy ? t('add.cloning') : here ? t('add.open') : t('add.clone')}
           </button>
