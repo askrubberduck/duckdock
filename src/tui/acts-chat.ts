@@ -1,8 +1,10 @@
+import { copyHosts } from '../client/look.ts'
+import { copyChat } from '../client/move.ts'
 import { pagerCmd } from '../client/steps.ts'
-import { notify, hasOlder, canInterrupt, waitingAfter, state, pendingQuestion } from '../client/store.ts'
+import { notify, hasOlder, canInterrupt, waitingAfter, state, pendingQuestion, key } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { midTurn } from '../protocol.ts'
+import { midTurn, type ProjectId } from '../protocol.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Chat } from './hooks/use-chat.ts'
 import { type Composer } from './hooks/use-composer.ts'
@@ -53,7 +55,7 @@ export function chatActs(m: ChatActsModel) {
   } = m
   // Fork or reset: a picker of the open chat's finished turns (what is not rewound away), newest first. Only a reset
   // waits for the turn's end.
-  const turnsPick = (how: 'tab' | 'workspace' | 'reset' | 'review') =>
+  const turnsPick = (how: 'tab' | 'workspace' | 'host' | 'reset' | 'review') =>
     !cur
       ? false
       : midTurn(cur.session.status) && how === 'reset'
@@ -72,6 +74,44 @@ export function chatActs(m: ChatActsModel) {
       }).then(() => notify(t('review.running'))),
     ),
     true)
+  // The open chat up to seq copied to another host (move.ts copyChat, in this process), picked by number as a move's;
+  // a host that cannot take it is listed with why, and no number.
+  const copyTo = (seq: number) => {
+    if (!cur) return
+    const from = cur.host.name,
+      s = cur.session
+    const { why, hosts } = copyHosts(state.hosts, from, s.workspace)
+    if (why) return void notify(`✕ ${why}`)
+    const shown = hosts.slice(0, 9)
+    const go = (to: string, project: ProjectId) =>
+      run(
+        copyChat(call, from, to, { workspace: s.workspace.id, session: s.id, seq, project }, (l) => notify(l)).then(
+          (x) => {
+            notify(
+              [
+                t('fork.hostDone', { host: to }),
+                ...(x.missingSecrets.length
+                  ? [t('move.secretsShort', { host: to, names: x.missingSecrets.join(', ') })]
+                  : []),
+                ...(x.envDropped.length ? [t('move.envDropped', { names: x.envDropped.join(', ') })] : []),
+              ].join(' · '),
+            )
+            pickChat(key(to, x.session.id))
+          },
+        ),
+      )
+    setPop({
+      k: 'choose',
+      at: Date.now(),
+      text: t('fork.hostTo', {
+        hosts: shown.map((h, i) => (h.project ? `${i + 1} ${h.name}` : `${h.name} (${h.why})`)).join('  '),
+      }),
+      hint: t('tui.moveKeys'),
+      opts: Object.fromEntries(
+        shown.flatMap((h, i) => (h.project ? [[String(i + 1), () => go(h.name, h.project!)]] : [])),
+      ),
+    })
+  }
   // hostd takes the chat's oldest waiting message: it may be older than the loaded events.
   const resolveMsg = (deliver: boolean) => {
     if (!cur || (!unsent.length && !hasOlder(cur.key))) return notify(`✕ ${t('msg.noneWaiting')}`)
@@ -97,6 +137,7 @@ export function chatActs(m: ChatActsModel) {
     model: () => (cur ? setPop({ k: 'menu', kind: 'models', q: '', idx: 0 }) : false),
     forkTab: () => turnsPick('tab'),
     forkWs: () => turnsPick('workspace'),
+    forkHost: () => turnsPick('host'),
     rewind: () => turnsPick('reset'),
     review: () => review(),
     reviewTurn: () => turnsPick('review'),
@@ -154,6 +195,6 @@ export function chatActs(m: ChatActsModel) {
         : notify(t('tui.ap.none'))
     },
   }
-  return { review, lostHere, dump, ACT }
+  return { review, copyTo, lostHere, dump, ACT }
 }
 export type ChatActs = ReturnType<typeof chatActs>

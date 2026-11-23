@@ -122,7 +122,10 @@ export type Ctx = Deps & {
   checkedOut(dir: string): Promise<string | null>
   syncBranch(w: Workspace, branch: string | null): Workspace
   wtDir(repo: string, n: string): string
-  createWorkspace(p: Params<'workspace.create'>): Promise<Workspace>
+  createWorkspace(
+    p: Params<'workspace.create'>,
+    fork?: { at: string; baseBranch: string | null; avoid?: string },
+  ): Promise<Workspace>
   forkWorkspace(src: Workspace): Promise<Workspace>
   chatsIn(ws: WorkspaceId): Session[]
   busyWhy(ws: WorkspaceId): string | null

@@ -825,8 +825,16 @@ export const Omitted = ({ evs, open }: { evs: SessionEvent[]; open?: (seq: numbe
   )
 
 // The context a fork's first message took to its agent (its user event's context): folded, the source chat named.
-function CtxCard({ text, ctx, link }: { text: string; ctx?: { from?: string; turns: number }; link?: Link }) {
-  const title = ctx?.from && link?.(ctx.from).title
+function CtxCard({
+  text,
+  ctx,
+  link,
+}: {
+  text: string
+  ctx?: { from?: string; title?: string; turns: number }
+  link?: Link
+}) {
+  const title = ctx?.title || (ctx?.from && link?.(ctx.from).title)
   return (
     <details className="ctx-card">
       <summary>
@@ -983,12 +991,19 @@ function ItemBody({
         </div>
       )
     case 'handoff': {
-      const l = link?.(i.e.type === 'forked' ? i.e.from : i.e.to) ?? { title: '' }
+      // A copy from another host: its source is a chat there, named by the title it had then; no link.
+      const l = (i.e.type === 'forked' && i.e.fromHost
+        ? undefined
+        : link?.(i.e.type === 'forked' ? i.e.from : i.e.to)) ?? {
+        title: '',
+      }
       return (
         <LinkRow
           text={
             i.e.type === 'forked'
-              ? t('fork.from', { title: l.title })
+              ? i.e.fromHost
+                ? t('fork.fromHost', { title: i.e.title ?? '', host: i.e.fromHost })
+                : t('fork.from', { title: l.title })
               : t('handoff.to', { title: l.title, agent: i.e.agent })
           }
           open={l.open}

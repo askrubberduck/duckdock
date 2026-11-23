@@ -4,6 +4,7 @@ import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { uploaded } from '../../client/attach.ts'
+import { copyHosts } from '../../client/look.ts'
 import { withReply } from '../../client/quotes.ts'
 import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../client/store.ts'
 import { answerPlan, type PlanAct } from '../../client/tools.ts'
@@ -53,6 +54,7 @@ export type ChatDeps = Pick<WorkspaceState, 'wsRow' | 'cur' | 'project'>
   > & {
     setNoted: Dispatch<SetStateAction<Key | null>>
     call: Client['call']
+    copyChat: Client['copyChat']
     setOverlay: Dispatch<SetStateAction<Overlay | null>>
     pickChat: WorkspaceActs['pickChat']
     setSel: Dispatch<SetStateAction<Slot | null>>
@@ -175,9 +177,8 @@ export function chatActs(deps: ChatDeps) {
       deps.setRemoteBusy((s) => (s.delete(r.key), new Set(s))),
     )
   }
-  const forkAt =
-    (r: Row): ForkAt =>
-    (how, seq) =>
+  const forkAt = (r: Row): ForkAt => ({
+    at: (how, seq) =>
       how === 'review'
         ? review(r.host.name, r.session.workspace.id, r.session.id, seq)
         : how === 'reset'
@@ -195,7 +196,29 @@ export function chatActs(deps: ChatDeps) {
                   ...(how === 'workspace' && { newWorkspace: true }),
                 })
                 .then((s) => deps.pickChat(r.host.name, s)),
+            ),
+    hosts: () => copyHosts(state.hosts, r.host.name, r.session.workspace),
+    // Progress as a move's, in toasts; the copy opens once it lands.
+    copy: (seq, to, project) =>
+      void run(
+        deps
+          .copyChat(r.host.name, to, { workspace: r.session.workspace.id, session: r.session.id, seq, project }, (l) =>
+            notify(l),
+          )
+          .then((x) => {
+            ok(
+              [
+                t('fork.hostDone', { host: to }),
+                ...(x.missingSecrets.length
+                  ? [t('move.secretsShort', { host: to, names: x.missingSecrets.join(', ') })]
+                  : []),
+                ...(x.envDropped.length ? [t('move.envDropped', { names: x.envDropped.join(', ') })] : []),
+              ].join(' · '),
             )
+            deps.pickChat(to, x.session)
+          }),
+      ),
+  })
   // "Continue with…": a fork of the whole chat (at its newest live event) in a new tab; its composer picks the agent
   // before the first message. Events not loaded yet are read first.
   const continueWith = (r: Row) =>
@@ -204,7 +227,7 @@ export function chatActs(deps: ChatDeps) {
         state.events.get(r.key) ?? deps.call(r.host.name, 'session.events', { session: r.session.id, since: 0 }),
       ).then((evs) => {
         const seq = liveEvents(evs).at(-1)?.seq
-        if (seq !== undefined) forkAt(r)('tab', seq)
+        if (seq !== undefined) forkAt(r).at('tab', seq)
       }),
     )
   // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled

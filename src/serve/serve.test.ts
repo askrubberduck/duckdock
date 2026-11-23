@@ -906,7 +906,7 @@ test('workspace.move: runs in serve, progress as log frames, diverged as a resul
     branch: 'feat/mv',
   })
   const log: string[] = []
-  const r = await c.moveWorkspace('local', 'server-1', { workspace: w.id, project: asProjectId('p2') }, (l) =>
+  const r = await c.moveWorkspace('local', 'server-1', { workspace: w.id, project: asProjectId('p5') }, (l) =>
     log.push(l),
   )
   expect(r).toMatchObject({
@@ -927,16 +927,16 @@ test('workspace.move: runs in serve, progress as log frames, diverged as a resul
     mode: 'worktree',
     branch: 'feat/mv',
   })
-  expect(await c.moveWorkspace('local', 'server-1', { workspace: again.id, project: asProjectId('p2') })).toEqual({
+  expect(await c.moveWorkspace('local', 'server-1', { workspace: again.id, project: asProjectId('p5') })).toEqual({
     diverged: 'feat/mv',
   })
   const renamed = await c.moveWorkspace('local', 'server-1', {
     workspace: again.id,
-    project: asProjectId('p2'),
+    project: asProjectId('p5'),
     onDiverged: 'rename',
   })
   expect(renamed).toMatchObject({ workspace: { branch: 'feat/mv-moved-1' } })
-  await expect(c.moveWorkspace('local', 'nope', { workspace: again.id, project: asProjectId('p2') })).rejects.toThrow(
+  await expect(c.moveWorkspace('local', 'nope', { workspace: again.id, project: asProjectId('p5') })).rejects.toThrow(
     'unknown host nope',
   )
   c.disconnect()

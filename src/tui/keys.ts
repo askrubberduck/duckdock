@@ -115,6 +115,7 @@ export const KEYS: Binding[] = [
   // A picker of the chat's finished turns, then session.fork / session.rewind at the one picked.
   { id: 'forkTab', ctx: ['chats'], keys: [], label: 'fork.tab', desc: 'tui.d.forkTab' },
   { id: 'forkWs', ctx: ['chats'], keys: [], label: 'fork.workspace', desc: 'tui.d.forkWs' },
+  { id: 'forkHost', ctx: ['chats'], keys: [], label: 'fork.host', desc: 'tui.d.forkHost' },
   { id: 'rewind', ctx: ['chats'], keys: [], label: 'fork.resetBtn', desc: 'tui.d.rewind' },
   { id: 'review', ctx: ['chats'], keys: [], label: 'review.action', desc: 'review.tip' },
   { id: 'reviewTurn', ctx: ['chats'], keys: [], label: 'review.turn', desc: 'review.tip' },
@@ -192,6 +193,7 @@ export const SLASH: Record<string, string> = {
   push: 'gitPush',
   fork: 'forkTab',
   'fork-ws': 'forkWs',
+  'fork-host': 'forkHost',
   reset: 'rewind',
   review: 'review',
   'review-turn': 'reviewTurn',

@@ -149,7 +149,9 @@ export function popupView(m: PopupViewModel) {
                                                   ? 'fork.reset'
                                                   : p.how === 'workspace'
                                                     ? 'fork.workspace'
-                                                    : 'fork.tab',
+                                                    : p.how === 'host'
+                                                      ? 'fork.host'
+                                                      : 'fork.tab',
                                             )
                                           : t('tui.k.log')
   }

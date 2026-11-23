@@ -11,13 +11,14 @@ import {
   truncateSync,
   writeFileSync,
 } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
-import { fakeSends } from '../adapters/fake.ts'
+import { fakeForks, fakeSends } from '../adapters/fake.ts'
 import { uploaded } from '../client/attach.ts'
-import { type Call, moveLimits, moveWorkspace } from '../client/move.ts'
+import { type Call, copyChat, moveLimits, moveWorkspace } from '../client/move.ts'
 import { HostError, type Project, type Session, type SessionEvent, type Workspace } from '../protocol.ts'
 import { MAX_LIVE } from './blob.ts'
+import { openDb } from './db.ts'
 import { git } from './git.ts'
 import {
   cleanup,
@@ -44,14 +45,19 @@ import { shellLimits } from './sessions-turns.ts'
 afterEach(cleanup)
 
 test('move: chats carried, source archived with movedTo, full bundle when the target lacks the base', async () => {
-  const { a, b, pb } = await twoHosts()
-  const other = (await moveRig()).src
+  const { a, b } = await twoHosts()
+  const { src: other, origin } = await moveRig()
+  const dst = await temp()
+  await git(dst, ['clone', '-q', origin, '.']) // the same origin
+  const pb = await b.call<Project>('project.add', { path: dst })
   writeFileSync(join(other, 'other.txt'), 'x\n')
   await git(other, ['add', '.'])
   await commit(other, 'only in the other origin')
   await git(other, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
   await git(other, ['fetch', '-q', 'origin'])
   const sa = await chat(a, other, 'worktree')
+  // origin drops it again (a force-push): a still takes it for origin's, so its bundle leaves it out; b cannot fetch it
+  await git(origin, ['update-ref', 'refs/heads/main', 'refs/heads/main~1'])
   await a.call('session.send', { session: sa.id, text: 'hello' })
   await waitStatus(a, sa.id, 'idle')
   await dirtyTree(sa.workspace.dir)
@@ -71,6 +77,134 @@ test('move: chats carried, source archived with movedTo, full bundle when the ta
   expect(existsSync(sa.workspace.dir)).toBe(false)
   expect((await b.call<Session[]>('session.list')).map((s) => s.movedFrom)).toEqual([{ host: 'a', session: sa.id }])
   expect((await b.call<Workspace[]>('workspace.list')).find((w) => w.id === r.workspace.id)?.label).toBe('hello') // its first chat's, carried
+  a.close()
+  b.close()
+})
+
+// A copy is a move that keeps the source: a new workspace on its own branch there, the one chat up to seq, a forked
+// event naming the source host; its first send takes the transcript as text, never a native fork of a session that
+// lives on the source machine.
+// The copy is a new chat there: b's default permission, b's check of the model (refused: the agent's defaults), only
+// the env refs whose secrets b has (the rest reported).
+test('copy: one chat up to seq to a new workspace on another host; the source stays; a folder outside git and another origin are refused', async () => {
+  const { src, a, b, pb } = await twoHosts()
+  await a.call('secret.set', { name: 'ONLY_A', value: 'only-a-1234' })
+  // haiku has no effort "bogus": a has no cached listing to check it against, b has
+  const sa = await chat(a, src, 'worktree', { model: 'haiku', effort: 'bogus', env: { K: '${secret:ONLY_A}' } })
+  await b.call('agent.models', { agent: 'claude', project: pb.id })
+  await b.call('settings.setHost', { patch: { agents: { claude: { defaultPermission: 'ask' } } } })
+  for (const text of ['one', 'two']) {
+    await a.call('session.send', { session: sa.id, text })
+    await waitStatus(a, sa.id, 'idle')
+  }
+  await dirtyTree(sa.workspace.dir)
+  const evs = await a.call<SessionEvent[]>('session.events', { session: sa.id, since: 0 })
+  const cut = evs.find((e) => e.type === 'turn_end')!.seq // the first turn's end: a native fork would take it
+  const named = (await a.call<Session[]>('session.list')).find((s) => s.id === sa.id)!.title
+  const r = await copyChat(caller(a, b), 'a', 'b', {
+    workspace: sa.workspace.id,
+    session: sa.id,
+    seq: cut,
+    project: pb.id,
+  })
+
+  expect(await git(src, ['for-each-ref', 'refs/duckdock-checkpoints/'])).not.toContain(`move-${sa.workspace.id}`)
+  expect(r.envDropped).toEqual(['K'])
+  expect(r.missingSecrets).toContain('ONLY_A')
+  expect(r.session).toMatchObject({ agent: 'claude', permission: 'ask' })
+  expect(r.session.model).toBeUndefined()
+  expect(r.session.effort).toBeUndefined()
+  const there = await b.call<Workspace[]>('workspace.list')
+  expect(there.map((w) => w.id)).toEqual([r.session.workspace.id])
+  expect(there[0]!.branch).not.toBe(sa.workspace.branch)
+  expect(there[0]!.movedFrom).toBeUndefined()
+  expect(readFileSync(join(there[0]!.dir, 'local.txt'), 'utf8')).toBe('local\n')
+  expect(readFileSync(join(there[0]!.dir, 'new.txt'), 'utf8')).toBe('untracked\n')
+  expect((await b.call<Session[]>('session.list')).map((s) => s.id)).toEqual([r.session.id])
+  const copied = await b.call<SessionEvent[]>('session.events', { session: r.session.id, since: 0 })
+  const kept = evs.filter((e) => e.seq <= cut).map((e) => [e.seq, e.type])
+  expect(copied.slice(0, kept.length).map((e) => [e.seq, e.type])).toEqual(kept)
+  expect(copied.filter((e) => e.seq > cut).map((e) => e.type)).toEqual(['forked'])
+  expect(copied.at(-1)).toMatchObject({
+    type: 'forked',
+    from: sa.id,
+    at: cut,
+    agent: 'claude',
+    fromHost: 'a',
+    title: named,
+  })
+  expect(copied.some((e) => e.type === 'moved')).toBe(false)
+
+  const home = (await a.call<Workspace[]>('workspace.list')).find((w) => w.id === sa.workspace.id)!
+  expect(home.archivedAt).toBeUndefined()
+  expect(home.movedTo).toBeUndefined()
+  expect(await a.call<SessionEvent[]>('session.events', { session: sa.id, since: 0 })).toEqual(evs)
+
+  fakeForks.calls.length = 0
+  await b.call('session.send', { session: r.session.id, text: 'three' }) // stored with its context once it returns
+  const u = (await b.call<SessionEvent[]>('session.events', { session: r.session.id, since: 0 })).findLast(
+    (e): e is Extract<SessionEvent, { type: 'user' }> => e.type === 'user',
+  )!
+  expect(u.text).toBe('three')
+  expect(u.context).toStartWith('You continue a chat that claude')
+  expect(u.native).toBeUndefined()
+  expect(fakeForks.calls).toEqual([])
+
+  const elsewhere = await b.call<Project>('project.add', { path: (await moveRig()).src })
+  const from = (await a.call<Project[]>('project.list', {})).find((x) => x.id === sa.workspace.projectId)!.origin
+  await expect(
+    copyChat(caller(a, b), 'a', 'b', { workspace: sa.workspace.id, session: sa.id, seq: cut, project: elsewhere.id }),
+  ).rejects.toThrow(
+    `project ${elsewhere.name} here is ${elsewhere.approvedOrigin}, not ${from}; pick the project of that origin`,
+  )
+
+  const plain = await chat(a, await temp(), 'folder')
+  await expect(
+    copyChat(caller(a, b), 'a', 'b', { workspace: plain.workspace.id, session: plain.id, seq: 1, project: pb.id }),
+  ).rejects.toThrow(`workspace ${plain.workspace.name} is not in git; a copy to another host takes a git repository`)
+  a.close()
+  b.close()
+})
+
+// A copy taken mid-turn, a message waiting at the cut, the source's agent off on the target, a chat that cannot be made.
+test('copy: mid-turn up to seq, the source going on; a waiting message closed; another agent; a failed chat rolled back', async () => {
+  const { src, a: first, aHostd, b, pb } = await twoHosts()
+  const sa = await chat(first, src, 'worktree', { permission: 'ask' })
+  // A message waiting for its user, as session.start leaves one, written while a is down.
+  first.close()
+  await servers.splice(servers.indexOf(aHostd), 1)[0]!.stop()
+  const db = openDb(dirname(aHostd.path))
+  db.appendEvent(sa.id, { type: 'message', id: 'm1', from: sa.id, fromTitle: 't', workspace: 'w', text: 'later' })
+  db.close()
+  const a = await client((await start(dirname(aHostd.path))).path)
+  await a.call('session.send', { session: sa.id, text: '?pick' }) // a question: the turn stays open
+  const evs = await until(async () => {
+    const xs = await a.call<SessionEvent[]>('session.events', { session: sa.id, since: 0 })
+    return xs.some((e) => e.type === 'question') ? xs : null
+  })
+  const cut = evs.at(-1)!.seq
+  const was = (await a.call<Session[]>('session.list')).find((s) => s.id === sa.id)!
+  const o = { workspace: sa.workspace.id, session: sa.id, seq: cut, project: pb.id }
+
+  await b.call('settings.setHost', { patch: { env: { X: '${secret:NOPE}' } } })
+  await expect(copyChat(caller(a, b), 'a', 'b', o)).rejects.toThrow(/missing secret NOPE/)
+  expect(await b.call<Workspace[]>('workspace.list')).toEqual([])
+  await b.call('settings.setHost', { patch: { env: null, agents: { claude: { off: true } } } })
+
+  const r = await copyChat(caller(a, b), 'a', 'b', o)
+  expect(r.session.agent).toBe('codex')
+  expect(r.session.permission).toBe('bypass') // b's default, not the source's
+  const copied = await b.call<SessionEvent[]>('session.events', { session: r.session.id, since: 0 })
+  expect(copied.filter((e) => e.seq <= cut).map((e) => [e.seq, e.type])).toEqual(evs.map((e) => [e.seq, e.type]))
+  expect(copied.filter((e) => e.seq > cut).map(({ seq: _, ts: __, session: ___, ...e }) => e)).toEqual([
+    { type: 'message_resolved', id: 'm1', delivered: false },
+    { type: 'forked', from: sa.id, at: cut, agent: 'claude', fromHost: 'a', title: was.title },
+  ])
+  const now = (await a.call<Session[]>('session.list')).find((s) => s.id === sa.id)!
+  expect(now.status).toBe(was.status)
+  expect((await a.call<SessionEvent[]>('session.events', { session: sa.id, since: 0 })).slice(0, evs.length)).toEqual(
+    evs,
+  )
   a.close()
   b.close()
 })

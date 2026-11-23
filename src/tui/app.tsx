@@ -666,7 +666,7 @@ export function App({ deps }: { deps: AppDeps }) {
                             : m.kind === 'turns'
                               ? turnItems(
                                   { how: m.how!, cur, evs: chat.evs, now: Date.now() },
-                                  { review: actsChat.review, setPop, call, run, pickChat },
+                                  { review: actsChat.review, setPop, call, run, pickChat, copyTo: actsChat.copyTo },
                                 )
                               : m.kind === 'trust'
                                 ? trustItems(

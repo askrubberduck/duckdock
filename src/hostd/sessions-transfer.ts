@@ -3,13 +3,17 @@ import { join } from 'node:path'
 
 import {
   AGENTS,
+  type AgentEvent,
   type AgentKind,
   HostError,
+  originKey,
   type Params,
   type Result,
   type Session,
   type SessionEvent,
   type MovedChat,
+  type MoveMeta,
+  type SessionId,
   secretNames,
   type Workspace,
   type WorkspaceId,
@@ -22,20 +26,58 @@ import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { checkSessionOpts, usesSecret } from './settings.ts'
 
+// session.create's model check (server.ts checkModel).
+type Check = (
+  agent: AgentKind,
+  project: ProjectId,
+  model?: string,
+  effort?: string,
+  fast?: boolean,
+  options?: Record<string, string>,
+) => void | Promise<void>
+
 // A workspace's move to another host (export, import) and a chat's fork.
 export function createTransfer(cx: Deps, mods: () => Ctx) {
   const { db, home, settings, blobs, must, redact, broadcast } = cx
+  // A fork's model: the source's layer, else the model its last turn ran.
+  const modelOf = (src: Session, copied: SessionEvent[]) =>
+    src.model
+    ?? copied.findLast((e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model)
+      ?.model
+  const forkTitle = (title: string) => (title.endsWith(' · fork') ? title : `${title} · fork`)
+  // A fork's chat id gets the events up to its cut, then its forked event. A message unresolved at the cut stays the
+  // source's to resolve: the copy is closed, never a second chance.
+  function seed(id: SessionId, copied: SessionEvent[], forked: Extract<AgentEvent, { type: 'forked' }>) {
+    for (const e of copied) db.insertEvent(id, redact(e))
+    mods().syncTodos(id)
+    const closed = new Set(copied.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
+    for (const e of copied)
+      if (e.type === 'message' && !closed.has(e.id))
+        mods().append(id, { type: 'message_resolved', id: e.id, delivered: false })
+    mods().append(id, forked)
+  }
   // workspace.export, see protocol.ts.
   function exportWorkspace(p: Params<'workspace.export'>) {
     return mods().serial(p.id, async (): Promise<Result<'workspace.export'>> => {
-      const w = mods().opWs(p.id)
+      // A copy takes the files as they are, mid-turn too, as session.fork does: no chat stops.
+      const src = p.copy && mods().liveSession(p.copy.session)
+      const w = src ? mods().mustWs(p.id) : mods().opWs(p.id)
       if (w.archivedAt) throw new Error(`workspace ${w.name} is archived; restore it first`)
-      const why = mods().busyWhy(w.id)
-      if (why) throw new HostError('busy', why)
+      if (p.copy && src) {
+        if (src.workspace.id !== w.id) throw new Error(`chat ${src.title} is not in workspace ${w.name}`)
+        if (!mods().liveProject(w.projectId).git)
+          throw new Error(`workspace ${w.name} is not in git; a copy to another host takes a git repository`)
+        mods().holdsHome(w)
+        mods().notDelivering(src)
+        mods().eventAt(src, p.copy.seq, src.lastSeq)
+      } else {
+        const why = mods().busyWhy(w.id)
+        if (why) throw new HostError('busy', why)
+      }
       await mods().notBusy(mods().dirOf(w), w.dir)
       const branch = await mods().checkedOut(w.dir)
       if (!branch) throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`)
-      await mods().stopChats(w.id, 'workspace moving', 'moving')
+      if (!src) await mods().stopChats(w.id, 'workspace moving', 'moving')
       const checkpointSha = await checkpoint(w.dir, `move-${w.id}`, join(home, 'tmp'))
       if (!checkpointSha) throw new Error(`cannot save the tree of ${w.dir}`)
       const [headSha, tree, origin] = await Promise.all([
@@ -46,41 +88,45 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       // Only the checkpoint ref: a branch ref whose tip the remote has would be dropped from a thin bundle, and the
       // checkpoint is always a new commit, so the bundle is never empty. Its parent is the branch tip.
       const bundle = blobs.create()
-      await git(w.repoPath, [
-        'bundle',
-        'create',
-        '-q',
-        blobs.path(bundle),
-        `refs/duckdock-checkpoints/move-${w.id}`,
-        ...(p.full ? [] : ['--not', `--remotes=${settings.remote(w.projectId)}`]),
-      ])
+      try {
+        await git(w.repoPath, [
+          'bundle',
+          'create',
+          '-q',
+          blobs.path(bundle),
+          `refs/duckdock-checkpoints/move-${w.id}`,
+          ...(p.full ? [] : ['--not', `--remotes=${settings.remote(w.projectId)}`]),
+        ])
+      } finally {
+        // A copy's checkpoint is the bundle's alone (forkWorkspace's too); a move's stays for archive's checks.
+        if (src) await git(w.repoPath, ['update-ref', '-d', `refs/duckdock-checkpoints/move-${w.id}`]).catch(() => {})
+      }
       // A chat's env goes as ${secret:NAME} references only: a literal value may be a pasted key, and secrets stay here.
       const envDropped = new Set<string>()
+      const copied = p.copy && db.events(p.copy.session, 0, undefined, p.copy.seq + 1)
       const chats: MovedChat[] =
-        p.chats === false
+        p.chats === false && !src
           ? []
-          : mods()
-              .chatsIn(w.id)
-              .map((s) => {
-                const { env, ...opts } = db.sessionOpts(s.id)
-                const refs = Object.entries((env ?? {}) as Record<string, string>).filter(
-                  ([k, v]) => usesSecret(v) || (envDropped.add(k), false),
-                )
-                // Stored events (and the title) were redacted with the secrets of their time: again with today's.
-                return settings.redactStored(
-                  {
-                    id: s.id,
-                    agent: s.agent,
-                    permission: s.permission,
-                    title: s.title,
-                    createdAt: s.createdAt,
-                    opts: { ...opts, ...(refs.length && { env: Object.fromEntries(refs) }) },
-                    events: db.events(s.id, 0),
-                    ...(s.movedFrom && { movedFrom: s.movedFrom }),
-                  },
-                  mods().secretsOf(s.agent, w.projectId, db.sessionOpts(s.id)),
-                )
-              })
+          : (src ? [src] : mods().chatsIn(w.id)).map((s) => {
+              const { env, ...opts } = db.sessionOpts(s.id)
+              const refs = Object.entries((env ?? {}) as Record<string, string>).filter(
+                ([k, v]) => usesSecret(v) || (envDropped.add(k), false),
+              )
+              // Stored events (and the title) were redacted with the secrets of their time: again with today's.
+              return settings.redactStored(
+                {
+                  id: s.id,
+                  agent: s.agent,
+                  permission: s.permission,
+                  title: src ? forkTitle(s.title) : s.title,
+                  createdAt: s.createdAt,
+                  opts: { ...opts, ...(refs.length && { env: Object.fromEntries(refs) }) },
+                  events: copied ?? db.events(s.id, 0),
+                  ...(s.movedFrom && { movedFrom: s.movedFrom }),
+                },
+                mods().secretsOf(s.agent, w.projectId, db.sessionOpts(s.id)),
+              )
+            })
       const chatsBlob = blobs.create()
       writeFileSync(blobs.path(chatsBlob), JSON.stringify(chats))
       let secrets = chats.flatMap((c) => secretNames({ env: c.opts.env }))
@@ -103,12 +149,28 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           origin: origin && cleanOrigin(origin),
           secretNames: secrets,
           envDropped: [...envDropped].sort(),
-          lastSeqs: Object.fromEntries(
-            mods()
-              .chatsIn(w.id)
-              .map((s) => [s.id, s.lastSeq]),
-          ),
+          lastSeqs: src // a copy archives nothing
+            ? {}
+            : Object.fromEntries(
+                mods()
+                  .chatsIn(w.id)
+                  .map((s) => [s.id, s.lastSeq]),
+              ),
           ...(w.movedFrom && { movedFrom: w.movedFrom }),
+          ...(p.copy
+            && src
+            && copied && {
+              fork: {
+                session: src.id,
+                at: p.copy.seq,
+                agent: src.agent,
+                ...((m) => m && { model: m })(modelOf(src, copied)),
+                title: settings.redactStored(
+                  src.title,
+                  mods().secretsOf(src.agent, w.projectId, db.sessionOpts(src.id)),
+                ),
+              },
+            }),
         },
       }
     })
@@ -142,10 +204,17 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
   }
 
   // workspace.import, see protocol.ts.
-  async function importWorkspace(p: Params<'workspace.import'>): Promise<Result<'workspace.import'>> {
+  async function importWorkspace(
+    p: Params<'workspace.import'>,
+    check: Check = () => {},
+  ): Promise<Result<'workspace.import'>> {
     const proj = mods().liveProject(p.project)
     if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`)
     const { meta: m } = p
+    // Another repository's commits never land in this one. A copy with no origin either side: the human's pick.
+    const here = settings.approvedOrigin(proj)
+    if (m.origin && here && originKey(m.origin) !== originKey(here))
+      throw new Error(`project ${proj.name} here is ${here}, not ${m.origin}; pick the project of that origin`)
     const sha = (x: string) => /^[0-9a-f]{40,64}$/.test(x)
     if (!sha(m.headSha) || !sha(m.checkpoint) || !/^[0-9a-z-]{1,64}$/.test(m.workspace))
       throw new Error('invalid move meta')
@@ -183,6 +252,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         ) {
           throw new Error("the bundle does not hold the move's checkpoint")
         }
+        if (m.fork) return await copyIn(proj, m, chats, p.fromHost, check)
 
         const prev = m.movedFrom && db.workspace(m.movedFrom.workspace)
         const old =
@@ -327,19 +397,74 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
     })
   }
 
+  // workspace.import of a copy: a new workspace at the checkpoint (fetched to tmpRef), as session.fork's newWorkspace.
+  // A new chat here: this host's default permission; the source's agent where it is on here, with its settings where
+  // check takes them (else the agent's defaults); else the first agent on, with its own. An env ref whose secret is not
+  // here goes: envDropped.
+  async function copyIn(
+    proj: { id: ProjectId; path: string },
+    m: MoveMeta,
+    chats: MovedChat[],
+    fromHost: string,
+    check: Check,
+  ) {
+    const f = m.fork!,
+      c = chats[0]!
+    if (chats.length !== 1 || c.id !== f.session) throw new Error('a copy carries its one chat')
+    const agent = settings.agentOn(c.agent) ? c.agent : AGENTS.find((a) => settings.agentOn(a))
+    if (!agent) throw new HostError('refused', 'every agent is turned off on this host')
+    const { model, effort, fast, options, plan, env } = checkSessionOpts(c.opts)
+    const envDropped: string[] = []
+    const refs = Object.entries(env ?? {}).filter(([k, v]) => {
+      try {
+        return !!settings.secrets.resolve({ [k]: v })
+      } catch {
+        return !envDropped.push(k)
+      }
+    })
+    const same = agent === c.agent
+    const kept =
+      same
+      && (await Promise.resolve(check(agent, proj.id, model, effort, fast, options)).then(
+        () => true,
+        () => false,
+      ))
+    const baseBranch = m.baseBranch == null ? null : await checkBranch(proj.path, m.baseBranch).catch(() => null)
+    const w = await mods().createWorkspace(
+      { project: proj.id, mode: 'worktree' },
+      { at: m.checkpoint, baseBranch, avoid: m.branch },
+    )
+    try {
+      const s = await mods().api.create(
+        {
+          workspace: w.id,
+          agent,
+          ...(kept && { model, effort, fast, options }),
+          ...(same && { plan: !!plan, ...(refs.length && { env: Object.fromEntries(refs) }) }),
+        },
+        check,
+        { title: redact(c.title) },
+      )
+      seed(s.id, c.events, {
+        type: 'forked',
+        from: f.session,
+        at: f.at,
+        agent: f.agent,
+        ...(f.model && { model: f.model }),
+        fromHost,
+        title: redact(f.title),
+      })
+      mods().api.changed(s.id)
+      return { ...db.workspace(w.id)!, ...(envDropped.length && { envDropped: envDropped.sort() }) }
+    } catch (e) {
+      await mods().removeWorkspace(w.id, true, true) // undoImport: a rollback, nothing of the human's to checkpoint
+      throw e
+    }
+  }
+
   const api = {
     // session.fork, see protocol.ts. check: as create's.
-    async fork(
-      p: Params<'session.fork'>,
-      check?: (
-        agent: AgentKind,
-        project: ProjectId,
-        model?: string,
-        effort?: string,
-        fast?: boolean,
-        options?: Record<string, string>,
-      ) => void | Promise<void>,
-    ) {
+    async fork(p: Params<'session.fork'>, check?: Check) {
       const src = mods().liveSession(p.session) // mid-turn too: the copy takes the events up to seq, the files as they are
       mods().notDelivering(src)
       mods().eventAt(src, p.seq, src.lastSeq)
@@ -350,7 +475,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
           check,
           {
             handoffFrom: src.id,
-            title: src.title.endsWith(' · fork') ? src.title : `${src.title} · fork`,
+            title: forkTitle(src.title),
             factory: opts.factory,
           },
         )
@@ -366,18 +491,8 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         }
       }
       const copied = db.events(src.id, 0, undefined, p.seq + 1)
-      for (const e of copied) db.insertEvent(s.id, redact(e))
-      mods().syncTodos(s.id)
-      // A message unresolved at the fork point stays the source's to resolve: the copy is closed, never a second chance.
-      const closed = new Set(copied.flatMap((e) => (e.type === 'message_resolved' ? [e.id] : [])))
-      for (const e of copied)
-        if (e.type === 'message' && !closed.has(e.id))
-          mods().append(s.id, { type: 'message_resolved', id: e.id, delivered: false })
-      const model =
-        src.model
-        ?? copied.findLast((e): e is Extract<SessionEvent, { type: 'turn_end' }> => e.type === 'turn_end' && !!e.model)
-          ?.model
-      mods().append(s.id, { type: 'forked', from: src.id, at: p.seq, agent: src.agent, ...(model && { model }) })
+      const model = modelOf(src, copied)
+      seed(s.id, copied, { type: 'forked', from: src.id, at: p.seq, agent: src.agent, ...(model && { model }) })
       mods().append(src.id, { type: 'handoff', to: s.id, agent: s.agent })
       return mods().api.changed(s.id)
     },

@@ -403,7 +403,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // realpath (the dir, even wt itself, may not exist yet, and /var is /private/var once it does).
   const wtKey = (d: string) => `dir:${basename(d)}`
   const wtDir = (repo: string, n: string) => join(home, 'wt', `${basename(repo).replace(/^\.+/, '')}-${n}`)
-  async function duckName(proj: ProjectRow, prefix: string, held: string[]) {
+  async function duckName(proj: ProjectRow, prefix: string, held: string[], avoid?: string) {
     const rows = db.workspaces(proj.id)
     const used = new Set(rows.map((w) => w.name)),
       taken = new Set(rows.map((w) => w.branch)) // an archived one's too, its branch deleted
@@ -424,6 +424,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
           || refs.has(`refs/heads/${b}`)
           || refs.has(`refs/remotes/${o}/${b}`)
           || taken.has(b)
+          || b === avoid
           || existsSync(wtDir(proj.path, name))
         )
           continue
@@ -454,7 +455,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
 
   // fork (session.fork's newWorkspace): the new branch goes to the checkpoint at's parent, its tree put back unstaged
   // (as restore does), with the source's base branch.
-  type Fork = { at: string; baseBranch: string | null }
+  type Fork = { at: string; baseBranch: string | null; avoid?: string } // avoid: a copy's source branch, on another host
   async function createWorkspace(p: Params<'workspace.create'>, fork?: Fork) {
     const held: string[] = []
     try {
@@ -489,7 +490,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
     } else if (p.mode === 'worktree') {
       if (!proj.git) throw new Error(`not a git repo root: ${proj.path}`)
       const eff = settings.effective(proj.id)
-      const duck = !p.name && p.pr === undefined ? await duckName(proj, eff.branchPrefix ?? '', held) : undefined
+      const duck =
+        !p.name && p.pr === undefined ? await duckName(proj, eff.branchPrefix ?? '', held, fork?.avoid) : undefined
       const name = p.name || duck || `pr-${p.pr}`
       // An archived workspace whose branch archive deleted still owns the name: a new branch of it would be taken for
       // its work on restore.

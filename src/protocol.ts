@@ -381,8 +381,9 @@ export type AgentEvent =
   // leave them out; several compose, see handoff.ts liveEvents). Files stay as they are.
   | { type: 'rewound'; to: number }
   // session.fork: this chat began as chat `from`'s events up to seq `at` (their seq and ts kept); agent and model:
-  // the source's then, the agent that wrote those events.
-  | { type: 'forked'; from: SessionId; at: number; agent: AgentKind; model?: string }
+  // the source's then, the agent that wrote those events. fromHost: a copy from that host (workspace.import of a
+  // workspace.export with session): from is a chat there, title its title then; never a native fork.
+  | { type: 'forked'; from: SessionId; at: number; agent: AgentKind; model?: string; fromHost?: string; title?: string }
   // session.shell: start, then end. output: stdout+stderr interleaved, the last 64 KB (cut: more came), secrets
   // redacted; exitCode null: killed (session.interrupt, the 10 min cap, a hostd restart) or failed to start.
   | { type: 'shell'; id: string; command: string }
@@ -2392,6 +2393,9 @@ export interface Methods {
   // untracked, as archive does) to refs/duckdock-checkpoints/move-<id> (always a new commit on HEAD), and bundles
   // that ref into a blob: only what origin lacks, or everything with full. chats (default true): the chats with
   // their events, as a JSON MovedChat[] blob (empty array without).
+  // copy: a copy of that chat of the workspace, not a move: its events up to seq (as session.fork's) the one chat
+  // carried, meta.fork set, lastSeqs empty; a folder workspace in git goes too, a busy one too, no chat stops, and the
+  // checkpoint ref goes once bundled.
   'workspace.export': [ParamsOf['workspace.export'], { bundle: BlobInfo; chats: BlobInfo; meta: MoveMeta }]
   // A move's second step: an exported workspace (its blobs written here with blob.write) as a new worktree workspace
   // of project, the saved tree put back as restore does (files and setup too), its chats copied with their events
@@ -2404,7 +2408,12 @@ export interface Methods {
   // an error starting "bundle:"; a full export goes through. meta.movedFrom naming an archived worktree workspace of
   // project here revives it (same id, dir and chats, a new port): chats that came from it get only the events past
   // their own, then moved. fromHost: the client's name for the source. Anything failing undoes the branch change.
-  'workspace.import': [ParamsOf['workspace.import'], Workspace & { revived?: true }]
+  // meta.fork (a copy): a new worktree workspace on a new branch (as session.fork's newWorkspace), its one chat made as
+  // session.create would (this host's default permission), with the source's agent if it is on here (else the first
+  // agent on, its own settings; a model or option it refuses: the agent's defaults), the events and a forked event
+  // naming the source; no moved event, nothing revived. envDropped: the chat's env refs to secrets not here, left out.
+  // A meta.origin of another repository than the project's here is refused.
+  'workspace.import': [ParamsOf['workspace.import'], Workspace & { revived?: true; envDropped?: string[] }]
   // permission defaults to "ask" in an unsafe project, else the agent's defaultPermission setting, else "bypass". env/model/effort
   // are the last settings layer and stay with the chat; options as session.configure checks them. plan defaults to the plan setting (AGENT_TRAITS plan only). Fails naming any missing secret. prompt and images: the first
   // session.send (images checked as there, before the chat is made).

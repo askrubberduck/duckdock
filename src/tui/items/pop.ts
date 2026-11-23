@@ -82,7 +82,7 @@ export type Pop = { up?: Pop } & (
       back?: FormPop
       host?: string
       project?: ProjectId
-      how?: 'tab' | 'workspace' | 'reset' | 'review'
+      how?: 'tab' | 'workspace' | 'host' | 'reset' | 'review'
       rows?: Item[]
       title?: string
       pick?: ConfigPick

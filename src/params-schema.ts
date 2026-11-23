@@ -164,7 +164,8 @@ const moved = z.object({ host: str, workspace: workspaceId })
 // parent); checkpoint/tree: the saved state. origin: credentials stripped. secretNames: the ${secret:NAME}s the
 // source's settings for the project use (names only); empty when they can't be read. movedFrom: the source's own.
 // envDropped: chat env names not carried (literal values, maybe keys, stay on the source; ${secret:…} refs go).
-// lastSeqs: each chat's lastSeq at export, for workspace.archive's expectSeqs.
+// lastSeqs: each chat's lastSeq at export, for workspace.archive's expectSeqs. fork: a copy (workspace.export's
+// session), the forked event's source chat, cut, agent and model, and its title there.
 const moveMeta = z.object({
   workspace: workspaceId,
   name: str,
@@ -180,6 +181,7 @@ const moveMeta = z.object({
   envDropped: z.array(str),
   lastSeqs: z.record(z.string(), num),
   movedFrom: moved.optional(),
+  fork: z.object({ session: sessionId, at: num, agent, model: str.optional(), title: str }).optional(),
 })
 export type MoveMeta = z.infer<typeof moveMeta>
 const keys30 = rule<string[]>(
@@ -393,7 +395,12 @@ export const PARAMS = {
     ),
   }),
   'workspace.history': P({ ...ws, agent }),
-  'workspace.export': P({ ...ws, chats: bool.optional(), full: bool.optional() }),
+  'workspace.export': P({
+    ...ws,
+    chats: bool.optional(),
+    full: bool.optional(),
+    copy: z.object({ session: sessionId, seq: num }).optional(),
+  }),
   'workspace.import': P({
     ...project,
     bundle: blob,

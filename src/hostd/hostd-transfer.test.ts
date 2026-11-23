@@ -160,14 +160,19 @@ test('projects report their origin (credentials stripped); a repo without one an
 })
 
 test('workspace.import: tree with a tracked deletion, chats with their events, transcript on the first send', async () => {
-  const { a, b, dst, pb } = await twoHosts()
-  const other = (await moveRig()).src
+  const { a, b } = await twoHosts()
+  const { src: other, origin } = await moveRig()
+  const dst = await temp()
+  await git(dst, ['clone', '-q', origin, '.']) // the same origin
+  const pb = await b.call<Project>('project.add', { path: dst })
   writeFileSync(join(other, 'other.txt'), 'x\n')
   await git(other, ['add', '.'])
-  await commit(other, 'only in the other origin') // the rigs' first commits are identical
+  await commit(other, 'only on a')
   await git(other, ['push', '-q', 'origin', 'HEAD:refs/heads/main'])
   await git(other, ['fetch', '-q', 'origin'])
   const sa = await chat(a, other, 'worktree')
+  // origin drops it again (a force-push): a still takes it for origin's, so its bundle leaves it out; b cannot fetch it
+  await git(origin, ['update-ref', 'refs/heads/main', 'refs/heads/main~1'])
   await a.call('session.send', { session: sa.id, text: 'hello' })
   await waitStatus(a, sa.id, 'idle')
   const w = sa.workspace
@@ -223,9 +228,9 @@ test('workspace.import: tree with a tracked deletion, chats with their events, t
 })
 
 test("workspace.import: what comes in is new text, redacted with this host's secrets: events, title, label, name", async () => {
-  const { a, b, pb, bPath } = await twoHosts()
+  const { src, a, b, pb, bPath } = await twoHosts()
   const raw = '${secret:OTHER:1234567890}' // no secret on a; on b, TOKEN's value inside a placeholder of OTHER's name
-  const project = await a.call<Project>('project.add', { path: (await moveRig()).src })
+  const project = await a.call<Project>('project.add', { path: src })
   const w = await a.call<Workspace>('workspace.create', {
     project: project.id,
     mode: 'worktree',

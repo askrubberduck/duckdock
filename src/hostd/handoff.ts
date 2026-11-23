@@ -148,10 +148,11 @@ export function liveEvents<T extends AgentEvent & { seq?: number }>(events: T[])
 
 // Where a fork's agent can go on in its source's own session (AdapterFactory.fork): the fork's events up to its cut
 // end at a turn's end the adapter marked, and nothing after that end would show in the transcript. Else undefined:
-// rounding the cut down to that end would drop what follows it, so the fork takes the transcript.
+// rounding the cut down to that end would drop what follows it, so the fork takes the transcript. A copy from another
+// host (fromHost) never: the agent's session is on that machine.
 export function nativeCut(events: (AgentEvent & { seq?: number })[]): NativeAt | undefined {
   const forked = events.findLast((e) => e.type === 'forked')
-  if (forked?.type !== 'forked') return undefined
+  if (forked?.type !== 'forked' || forked.fromHost) return undefined
   const copied = liveEvents(events.filter((e) => e.seq !== undefined && e.seq <= forked.at))
   const i = copied.findLastIndex((e) => e.type === 'turn_end')
   const end = copied[i]
