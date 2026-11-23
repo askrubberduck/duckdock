@@ -55,6 +55,7 @@ import {
   agentOn,
   ONCE,
   RETENTION_DAYS,
+  settled,
   HostError,
   TYPESAFE_KEY,
   VERSION,
@@ -78,6 +79,7 @@ import { checkLog, gh, listPrs, viewPr } from './gh.ts'
 import { gitSigning } from './git.ts'
 import { createHubMember } from './hub-member.ts'
 import { createHub } from './hub.ts'
+import { createImages } from './images.ts'
 import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
@@ -519,8 +521,6 @@ export async function startServer(
     return d === 'off' ? Infinity : d * 86_400_000
   }
   const once = createOnce(db.raw, Date.now, keepMs)
-  const dropIdle = () => keepMs() < Infinity && db.dropIdle(Date.now() - keepMs())
-  dropIdle()
   // ponytail: script output goes to every client; subscribe per workspace if it gets chatty.
   const scripts = createScripts(db, settings, broadcast)
   const event = (e: SessionEvent) => {
@@ -1159,7 +1159,7 @@ export async function startServer(
     }
   }
   life.every(2000, () => factorySeen(), { unref: true })
-  life.every(PRUNE_MS, () => (once.prune(), dropIdle()), { unref: true }) // as at the start, on an idle host too
+  life.every(PRUNE_MS, prune, { unref: true }) // as at the start, on an idle host too
 
   // ALIVE: a ping to each connection; one silent for deadMs (its silence timer) is closed, its tracker and MCP offers
   // with it.
@@ -1660,6 +1660,25 @@ export async function startServer(
     conns.clear()
   })
 
+  // An idle chat's events past retentionDays, and its images: only a settled chat with no message waiting and none the
+  // factory line needs (named). One chat a step, yielding between, so a big DB never blocks the loop; one run at a time,
+  // chained, and stop waits for it to end before the DB closes. The first runs once hostd serves.
+  const images = createImages(home)
+  let pruning = Promise.resolve()
+  const pruneChats = async () => {
+    const k = keepMs()
+    if (k === Infinity) return
+    const before = Date.now() - k
+    for (const id of db.idleChats(before)) {
+      const s = db.get(id)
+      if (s && settled(s.status) && !s.pending && !line?.named(id) && db.dropEvents(id, before)) images.drop(id)
+      await Bun.sleep(0)
+    }
+  }
+  function prune() {
+    once.prune()
+    pruning = pruning.then(pruneChats).catch((e: Error) => console.error(`duckdock hostd: prune: ${e.message}`))
+  }
   let stopped: Promise<void> | undefined
   const server = {
     path,
@@ -1667,6 +1686,7 @@ export async function startServer(
     stop: () =>
       (stopped ??= (async () => {
         life.stop()
+        await pruning
         // An agent that will not stop must not keep this hostd (and its DB) alive beside a successor.
         const done = Promise.all([sessions.stopAll(), scripts.stopAll(), remote.stopAll()]).then(() => true)
         if (!(await Promise.race([done, Bun.sleep(limits.stopMs).then(() => false)])))
@@ -1686,5 +1706,6 @@ export async function startServer(
       .then((left) => void (left || (db.setSettings('trees', {}), broadcast('trees', { pending: false }))))
       .catch((e: Error) => say(`restore: ${e.message}`))
       .finally(() => (trees = undefined))
+  prune()
   return server
 }

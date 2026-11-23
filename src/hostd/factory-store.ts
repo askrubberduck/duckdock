@@ -908,6 +908,17 @@ export function createFactoryStore(conn: Database) {
           WHERE EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?)
         `)
         .all(id),
+    // A chat the line still needs: an item not off the line names it (builder, reviewer, role), or it is a product
+    // chat. A prune keeps its events (server.ts pruneChats).
+    namesChat: (id: string) =>
+      !!raw
+        .query(`
+          SELECT 1 FROM factory_items
+          WHERE state NOT IN (${sqlIn(OFF_LINE)})
+            AND (session = ?1 OR reviewer = ?1 OR EXISTS (SELECT 1 FROM json_each(roles) WHERE value = ?1))
+          UNION ALL SELECT 1 FROM factory_product WHERE session = ?1
+        `)
+        .get(id),
     inWorkspace: (workspace: string) =>
       raw.query<Pick<ItemRow, 'state'>, Bind>('SELECT state FROM factory_items WHERE workspace = ?').all(workspace),
     // One model in one form: the latest form a builder that asked for it so (agent and model) reported.

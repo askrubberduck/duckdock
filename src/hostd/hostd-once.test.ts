@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
-import { chmodSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import {
@@ -175,26 +175,46 @@ test('a done row past keep goes whole and its rid runs again; within it, past ON
   expect(() => once('script.run', 'cut', run)).toThrow(expect.objectContaining({ kind: 'unknown' }))
 })
 
-// The host's retentionDays at its start (and every PRUNE_MS): off keeps all; 30 drops a ONCE row and an idle chat's
-// events past it, its chat row and chat_search kept consistent, and keeps a recent chat whole.
-test("hostd's start prunes by retentionDays: an idle chat's events and an old ONCE row go, a recent chat stays", async () => {
+// The host's retentionDays at its start (and every PRUNE_MS): off keeps all; 30 drops a ONCE row past it, and the
+// events and images of an idle chat that is settled, has no message waiting and no item on the line or product names.
+test("hostd's start prunes by retentionDays: an idle chat's events and an old ONCE row go, the rest stay", async () => {
   const home = await temp(),
     day = 86_400_000,
     old = Date.now() - 40 * day
   const first = await start(home),
     c0 = await client(first.path)
-  const idle = await chat(c0, await temp(), 'folder'),
-    recent = await chat(c0, await temp(), 'folder')
+  const mk = async () => chat(c0, await temp(), 'folder')
+  const ss = { idle: await mk(), recent: await mk(), busy: await mk(), waiting: await mk() }
+  const line = { builder: await mk(), role: await mk(), offline: await mk() }
   c0.close()
   await first.stop()
+  const all = { ...ss, ...line }
   let last = 0 // the idle chat's last seq before a prune
   const seed = (retentionDays: number | 'off') => {
     const db = openDb(home)
     db.setSettings('host', { retentionDays })
-    last = db.appendEvent(idle.id, { type: 'user', text: 'kettle idle' }).seq
-    db.appendEvent(recent.id, { type: 'user', text: 'kettle recent' })
+    for (const s of Object.values(all)) db.appendEvent(s.id, { type: 'user', text: 'kettle' })
+    db.appendEvent(ss.idle.id, { type: 'turn_start', turn: 1 })
+    last = db.appendEvent(ss.idle.id, { type: 'turn_end', turn: 1, costUsd: 0.5 }).seq
+    const w = ss.waiting
+    db.appendEvent(w.id, { type: 'message', id: 'm1', from: ss.idle.id, fromTitle: 'x', workspace: 'w', text: 'hi' })
+    db.raw.query("UPDATE sessions SET status = 'working' WHERE id = ?").run(ss.busy.id)
     db.raw.query('UPDATE events SET ts = ?').run(old)
-    db.appendEvent(recent.id, { type: 'user', text: 'kettle today' })
+    db.appendEvent(ss.recent.id, { type: 'user', text: 'today' })
+    db.raw.run('DELETE FROM factory_items')
+    const item = (key: string, state: string, col: string, v: string) =>
+      db.raw
+        .query(
+          `INSERT INTO factory_items (project, key, state, prompt, created_at, updated_at, ${col}) VALUES (?, ?, ?, 'x', 0, 0, ?)`,
+        )
+        .run(line.builder.workspace.projectId, key, state, v)
+    item('K-1', 'deferred', 'session', line.builder.id)
+    item('K-2', 'deferred', 'roles', JSON.stringify({ qa: line.role.id }))
+    item('K-3', 'closed', 'session', line.offline.id)
+    for (const s of [ss.idle, ss.busy]) {
+      mkdirSync(join(home, 'images', s.id), { recursive: true })
+      writeFileSync(join(home, 'images', s.id, 'a.png'), 'x')
+    }
     db.raw.run('DELETE FROM once')
     db.raw
       .query("INSERT INTO once (rid, method, state, result, at) VALUES ('gone', 'script.run', 'done', NULL, ?)")
@@ -205,38 +225,44 @@ test("hostd's start prunes by retentionDays: an idle chat's events and an old ON
       .run(Date.now())
     db.close()
   }
+  // A start, then its stop: stop waits for the start's prune to end.
   const after = async () => {
     await (await start(home)).stop()
     const db = openDb(home)
     const r = {
       chats: db.raw.query('SELECT count(*) AS n FROM sessions').get(),
-      idle: db.events(idle.id, 0).length,
-      recent: db.events(recent.id, 0).length,
+      emptied: Object.entries(all)
+        .filter(([, s]) => !db.events(s.id, 0).length)
+        .map(([k]) => k),
       // chat_search rows without their event: none, the trigger dropped them with it
       orphans: db.raw
         .query('SELECT count(*) AS n FROM chat_search WHERE rowid NOT IN (SELECT rowid FROM events)')
         .get(),
+      images: [ss.idle, ss.busy].map((s) => existsSync(join(home, 'images', s.id))),
       once: db.raw.query('SELECT rid FROM once ORDER BY rid').all(),
     }
     db.close()
     return r
   }
   seed('off')
-  const all = await after()
-  expect(all.idle).toBeGreaterThan(0)
-  expect(all).toMatchObject({ chats: { n: 2 }, once: [{ rid: 'cut' }, { rid: 'gone' }, { rid: 'new' }] })
-  seed(30)
-  const kept = all.recent + 2 // the second seed's two new events
   expect(await after()).toEqual({
-    chats: { n: 2 },
-    idle: 0,
-    recent: kept,
+    chats: { n: 7 },
+    emptied: [],
     orphans: { n: 0 },
+    images: [true, true],
+    once: [{ rid: 'cut' }, { rid: 'gone' }, { rid: 'new' }],
+  })
+  seed(30)
+  expect(await after()).toEqual({
+    chats: { n: 7 },
+    emptied: ['idle', 'offline'],
+    orphans: { n: 0 },
+    images: [false, true],
     once: [{ rid: 'cut' }, { rid: 'new' }],
   })
-  // The pruned chat numbers on from its last seq: no client sees a seq go back.
+  // The pruned chat numbers on from its last seq, and keeps its turns' count and dollars (both seeds' turns).
   const db = openDb(home)
-  expect(db.get(idle.id)?.lastSeq).toBe(last)
-  expect(db.appendEvent(idle.id, { type: 'user', text: 'back' }).seq).toBe(last + 1)
+  expect([db.get(ss.idle.id)?.lastSeq, db.turns(ss.idle.id), db.cost(ss.idle.id)]).toEqual([last, 2, 1])
+  expect(db.appendEvent(ss.idle.id, { type: 'user', text: 'back' }).seq).toBe(last + 1)
   db.close()
 })

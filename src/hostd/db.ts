@@ -104,8 +104,12 @@ type SessionJoinRow = SessionRow
   }
 type EventRow = { session_id: SessionId; seq: number; ts: number; type: string; payload: string }
 
-// A chat whose newest event is older than the bound ts: dropIdle's.
+// A chat whose newest event is older than the bound ts: the prune's (idleChats, dropEvents).
 const IDLE = '(SELECT ts FROM events e WHERE e.session_id = s.id ORDER BY seq DESC LIMIT 1) < ?'
+// Chat s's turns' dollars and count in its events; its row keeps what a prune dropped (events_cost, events_turns).
+const COST =
+  "SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_end'"
+const TURNS = "SELECT count(*) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_start'"
 export function openDb(home: string) {
   ensureHome(home)
   const file = join(home, 'state.db')
@@ -176,7 +180,9 @@ export function openDb(home: string) {
       answers TEXT,
       board_muted INTEGER NOT NULL DEFAULT 0,
       chat_archived_at INTEGER,
-      events_floor INTEGER NOT NULL DEFAULT 0
+      events_floor INTEGER NOT NULL DEFAULT 0,
+      events_cost REAL NOT NULL DEFAULT 0,
+      events_turns INTEGER NOT NULL DEFAULT 0
     )
   `,
   )
@@ -420,17 +426,28 @@ export function openDb(home: string) {
         db.query('DELETE FROM sessions WHERE id = ?').run(id)
       })()
     },
-    // The events of each chat whose newest event is older than before: the chat row stays (factory items, usage and
-    // the board name it), its transcript goes; chat_search's trigger drops their rows. ponytail: one newest-event
-    // lookup a chat each run; a column of the chat's last ts if chats grow past what that takes.
-    // Their last seq goes to events_floor first, so the chat's next event numbers on from it.
-    dropIdle: db.transaction((before: number) => {
-      db.query(`
+    // The chats whose newest event is older than before: the prune's candidates (server.ts pruneChats).
+    idleChats: (before: number) =>
+      db
+        .query<{ id: SessionId }, Bind>(`SELECT id FROM sessions s WHERE ${IDLE}`)
+        .all(before)
+        .map((r) => r.id),
+    // A chat's events, while it is still idle: the row stays (factory items, usage and the board name it) and keeps
+    // what the events told: the last seq (events_floor: the next event numbers on from it), the turns' cost and count.
+    // chat_search's trigger drops their rows. false: an event came since, nothing dropped.
+    dropEvents: db.transaction((id: SessionId, before: number) => {
+      const { changes } = db
+        .query(`
         UPDATE sessions AS s
-        SET events_floor = (SELECT max(seq) FROM events e WHERE e.session_id = s.id)
-        WHERE ${IDLE}
-      `).run(before)
-      db.query(`DELETE FROM events WHERE session_id IN (SELECT id FROM sessions s WHERE ${IDLE})`).run(before)
+        SET
+          events_floor = (SELECT max(seq) FROM events e WHERE e.session_id = s.id),
+          events_cost = events_cost + (${COST}),
+          events_turns = events_turns + (${TURNS})
+        WHERE id = ? AND ${IDLE}
+      `)
+        .run(id, before)
+      if (changes) db.query('DELETE FROM events WHERE session_id = ?').run(id)
+      return changes > 0
     }),
     // The kinds removed chats of agent had, by agent session (absent: 'chat').
     kinds: (agent: AgentKind) =>
@@ -465,12 +482,8 @@ export function openDb(home: string) {
     setRemote: (id: SessionId, r: RemoteRow | null) =>
       db.query('UPDATE sessions SET remote = ? WHERE id = ?').run(r && JSON.stringify(r), id),
     cost: (session: SessionId) =>
-      db
-        .query<{ c: number }, Bind>(`
-          SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) AS c FROM events
-          WHERE session_id = ? AND type = 'turn_end'
-        `)
-        .get(session)!.c,
+      db.query<{ c: number }, Bind>(`SELECT events_cost + (${COST}) AS c FROM sessions s WHERE id = ?`).get(session)?.c
+      ?? 0,
 
     projects: () => db.query<ProjectDbRow, Bind>('SELECT * FROM projects ORDER BY created_at').all().map(toProject),
     project: (id: ProjectId) =>
@@ -662,9 +675,8 @@ export function openDb(home: string) {
         .map(toEvent) as Extract<SessionEvent, { type: 'shell' }>[],
     search: (p: Params<'session.search'>) => searchChats(db, p),
     turns: (session: SessionId) =>
-      db
-        .query<{ n: number }, Bind>("SELECT count(*) AS n FROM events WHERE session_id = ? AND type = 'turn_start'")
-        .get(session)!.n,
+      db.query<{ n: number }, Bind>(`SELECT events_turns + (${TURNS}) AS n FROM sessions s WHERE id = ?`).get(session)
+        ?.n ?? 0,
   }
 }
 
