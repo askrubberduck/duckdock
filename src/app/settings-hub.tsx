@@ -8,6 +8,7 @@ import { dockHub, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostInfo } from '../protocol.ts'
 import { Err, Mark, Row, Sec, useLoad, useSave, type WsClient } from './settings-kit.tsx'
+import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 
 const POLL_MS = 5000 // the members' connections, while the page is open
@@ -111,16 +112,28 @@ export function HubPage({
         >
           <Err e={checkErr} />
           {!check && !checkErr && <p className="dim small">{t('hub.checking')}</p>}
-          {check?.members.map((m) => (
-            <div
-              key={m.name}
-              className="secret-row"
+          {!!check?.members.length && (
+            <List
+              label={t('hub.members')}
+              cols="minmax(120px, 1fr) minmax(160px, 2fr)"
             >
-              <span className={`dot ${m.ok ? 'ok' : 'warn'}`} />
-              <span className="mono">{m.name}</span>
-              <span className={m.ok ? 'dim small' : 'small'}>{m.ok ? t('hub.ready') : m.why}</span>
-            </div>
-          ))}
+              {check.members.map((m) => (
+                <ListRow
+                  key={m.name}
+                  id={m.name}
+                  name={m.name}
+                  cells={[
+                    m.name,
+                    <ListStatus
+                      key="st"
+                      role={m.ok ? 'ok' : 'warn'}
+                      word={m.ok ? t('hub.ready') : (m.why ?? '')}
+                    />,
+                  ]}
+                />
+              ))}
+            </List>
+          )}
           {check && !check.members.length && <p className="dim small">{t('hub.noMembers')}</p>}
           <p className="dim small">{t('hub.key')}</p>
           <div>
@@ -140,26 +153,42 @@ export function HubPage({
           title={t('hub.members')}
         >
           <Err e={infoErr} />
-          {members.map((m) => (
-            <div
-              key={m.name}
-              className="secret-row"
+          {!!members.length && (
+            <List
+              label={t('hub.members')}
+              cols="minmax(120px, 1fr) minmax(160px, 2fr)"
+              act="96px"
             >
-              <span className={`dot ${m.connected ? 'ok' : m.error ? 'err' : 'hollow'}`} />
-              <span className="mono">{m.name}</span>
-              <span className={m.error ? 'err small mono grow' : 'dim small grow'}>
-                {m.connected ? t('hub.connected') : (m.error ?? t('hub.connecting'))}
-              </span>
-              {m.error && (
-                <button
-                  disabled={s.busy}
-                  onClick={() => go(hub)}
-                >
-                  {t('hub.again')}
-                </button>
-              )}
-            </div>
-          ))}
+              {members.map((m) => (
+                <ListRow
+                  key={m.name}
+                  id={m.name}
+                  name={m.name}
+                  cells={[
+                    m.name,
+                    <ListStatus
+                      key="st"
+                      role={m.connected ? 'ok' : m.error ? 'err' : 'warn'}
+                      word={m.connected ? t('hub.connected') : (m.error ?? t('hub.connecting'))}
+                      hollow={!m.connected && !m.error}
+                      pulse={!m.connected && !m.error}
+                    />,
+                  ]}
+                  action={
+                    m.error ? (
+                      <button
+                        className="sm"
+                        disabled={s.busy}
+                        onClick={() => go(hub)}
+                      >
+                        {t('hub.again')}
+                      </button>
+                    ) : undefined
+                  }
+                />
+              ))}
+            </List>
+          )}
           <p className="dim small">{t('hub.fallback')}</p>
         </Sec>
       )}
