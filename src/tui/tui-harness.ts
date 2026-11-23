@@ -92,9 +92,10 @@ export async function onOwnHostd(prefix: string) {
     await stopHostd(home)
     await rm(home, { recursive: true, force: true })
   })
+  // HOME too: not the mock, its prefs have no remote lab, and the TUI's followLabs would boot out the real LaunchAgent.
   const start = () =>
     h.launch(
-      `DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, 'main.tsx')}`,
+      `DUCKDOCK_BUILD=${process.env.DUCKDOCK_BUILD} HOME=${home} DUCKDOCK_HOME=${home} XDG_CONFIG_HOME=${cfg} DUCKDOCK_LANG=en ${process.execPath} ${join(import.meta.dir, 'main.tsx')}`,
     )
   return { ...h, home, cfg, client, start }
 }
