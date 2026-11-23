@@ -490,6 +490,7 @@ test("session.fork: a new chat with the events up to seq, linked both ways; to a
     to: f.id,
     agent: 'claude',
   })
+  await c.call('session.configure', { session: f.id, agent: 'codex' }) // another agent takes the transcript (hostd-fork.test.ts)
   const n = fakeSends.length
   await c.call('session.send', { session: f.id, text: 'three' })
   await waitStatus(c, f.id, 'idle')

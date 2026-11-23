@@ -1559,6 +1559,7 @@ export const en = {
   'handoff.ctxTurns': '{n} turn|{n} turns',
   'handoff.ctxSize': '{k}k characters',
   'fork.from': 'Forked from {title}',
+  'fork.native': 'Context: native {agent} fork',
   'msg.from': 'Message from chat {title} · {workspace}',
   'act.read': 'read',
   'act.search': 'searched tickets',

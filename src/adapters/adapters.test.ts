@@ -102,6 +102,7 @@ test('claude SDK messages -> events', async () => {
       costUsd: 0.25,
       model: 'claude-haiku',
       usage: [{ model: 'claude-haiku', tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 } }],
+      native: { resume: 's-1', at: 'u4' }, // the turn's last answer, not its result (u5)
     },
     { type: 'turn_started' }, // a result with no answer before it still makes a turn
     { type: 'error', message: 'claude: error_during_execution aborted' },
@@ -935,7 +936,13 @@ const recorded = async (name: string) => {
 }
 const T = 'turn_complete' as const
 test('opencode v2 events -> events: a turn, a mid-turn steer, a failing command, a rejection, an interrupt, a bad model', async () => {
-  const done = { type: T, costUsd: 0, model: 'opencode/big-pickle' }
+  // native: the turn's last assistant message, in its session
+  const done = {
+    type: T,
+    costUsd: 0,
+    model: 'opencode/big-pickle',
+    native: { resume: expect.stringMatching(/^ses_/), at: expect.stringMatching(/^msg_/) },
+  }
   expect(await recorded('bypass')).toEqual([
     // a second prompt sent mid-turn joined the same turn
     { type: 'title', title: 'Running shell command test' }, // opencode names the session itself
@@ -961,6 +968,7 @@ test('opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
       usage: [
         { model: 'opencode/big-pickle', costUsd: 0, tokens: { in: 2986, out: 67, cacheRead: 8832, cacheWrite: 0 } },
       ],
+      native: { resume: 'ses_eac68f568ffeXbm6ci7A1ZZ8c9', at: 'msg_1539729a7001psg05ubLo5rLX3' },
     },
   ])
   expect((await recorded('exit3')).filter((e) => e.type === 'tool_result')).toEqual([
@@ -994,7 +1002,7 @@ test('opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
     { type: 'error', message: 'opencode: Model unavailable: nope/nothing' },
     { type: T, costUsd: 0 },
   ])
-  expect(await recorded('compact')).toEqual([spent(575, 121, 5248)]) // a manual compaction is a turn of its own, its summary billed
+  expect(await recorded('compact')).toEqual([{ ...spent(575, 121, 5248), native: undefined }]) // a manual compaction is a turn of its own, its summary billed; no message to fork after
   expect(await recorded('command')).toEqual([
     { type: 'title', title: expect.any(String) },
     {
@@ -1907,8 +1915,13 @@ test('codex configure overrides the next turn/start; a default comes from the ca
       await a.stop()
       return e
     })
-  expect(await run({ model: 'gpt-6-luna', effort: 'low' })).toEqual({ type: 'turn_complete', model: 'gpt-6-luna' })
-  expect(await run({})).toEqual({ type: 'turn_complete', model: 'gpt-6.1-sol' })
+  const native = { resume: 'th-1', at: 'tu-1' } // the thread and its turn
+  expect(await run({ model: 'gpt-6-luna', effort: 'low' })).toEqual({
+    type: 'turn_complete',
+    model: 'gpt-6-luna',
+    native,
+  })
+  expect(await run({})).toEqual({ type: 'turn_complete', model: 'gpt-6.1-sol', native })
 })
 
 test("codex nextTurn: catalog defaults; fast off sends the model's default tier, not a leftover", async () => {
@@ -2542,7 +2555,7 @@ test('codex shows the interrupted plan as text without offering approval', async
     expect(log).toEqual([
       { type: 'turn_started' },
       { type: 'assistant_text', text: '1. Check the result.' },
-      { type: 'turn_complete' },
+      { type: 'turn_complete', native: { resume: 'th-1', at: 'tu-1' } },
     ])
   } finally {
     await a.stop()
@@ -2740,7 +2753,7 @@ test('codex: a spawned sub-agent is an Agent call with its steps under it, a bac
     { type: 'tool_call', id: 'call_f', name: 'sendInput', input: { agents: ['th-sub'] }, kind: 'agent' },
     { type: 'tool_result', id: 'call_f', output: 'running', isError: false },
     { type: 'assistant_text', text: 'tests pass', parent: 'call_s' }, // the follow-up, under the same call; its result came already
-    { type: 'turn_complete' }, // nothing from it once its thread closed
+    { type: 'turn_complete', native: { resume: 'th-1', at: 'tu-1' } }, // nothing from it once its thread closed
   ])
   expect(tasks).toMatchObject([
     { id: 'th-sub', kind: 'agent', description: 'Audit handlers', tool: 'call_s', status: 'running' },

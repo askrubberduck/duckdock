@@ -918,12 +918,18 @@ function ItemBody({
             link={link}
           />
         )
-      const card = i.e.context && (
-        <CtxCard
-          text={i.e.context}
-          ctx={i.ctx}
-          link={link}
-        />
+      const line = i.e.native && <div className="handoff-row dim small">{t('fork.native', { agent: i.e.native })}</div>
+      const card = (line || i.e.context) && (
+        <>
+          {line}
+          {i.e.context && (
+            <CtxCard
+              text={i.e.context}
+              ctx={i.ctx}
+              link={link}
+            />
+          )}
+        </>
       )
       if (card && !i.e.text && !i.e.images?.length && !i.e.files?.length) return card
       const msg = (

@@ -1,6 +1,8 @@
-import { isAbsolute, relative, resolve } from 'node:path'
+import os from 'node:os'
+import { isAbsolute, join, relative, resolve } from 'node:path'
 
 import {
+  forkSession,
   getSessionInfo,
   getSessionMessages,
   listSessions,
@@ -137,6 +139,7 @@ export function mapClaudeMessage(
     progress?: Map<string, string>
     acc?: ReturnType<typeof claudeAcc>
     stopped?: boolean // interrupt() asked: the turn's error_during_execution is that stop, no error
+    at?: string // the turn's last main-thread transcript entry: an answer, or a tool's result after it (an interrupted turn's)
   },
 ): AdapterEvent[] {
   const out: AdapterEvent[] = []
@@ -147,6 +150,13 @@ export function mapClaudeMessage(
   const runs = (cost.runs ??= new Map())
   const emit = (r?: Run) =>
     r?.bg && out.push({ type: 'task', task: { ...r.task }, ...(r.out && { outputFile: r.out }) })
+  // A fork cuts after the kept turn's last entry, a tool_result too (the SDK's resumeDropsTurn note).
+  if (
+    (m.type === 'assistant' || (m.type === 'user' && Array.isArray(m.message.content)))
+    && !m.parent_tool_use_id
+    && m.uuid
+  )
+    cost.at = m.uuid
   if (m.type === 'system' && m.subtype === 'compact_boundary')
     ((cost.used = m.compact_metadata.post_tokens), (cost.compacted = true))
   if (!cost.inTurn && ((m.type === 'assistant' && !m.parent_tool_use_id) || m.type === 'result')) {
@@ -320,7 +330,9 @@ export function mapClaudeMessage(
       costUsd: d >= 0 ? d : cost.total,
       ...(cost.model && { model: cost.model }),
       ...(usage.length && { usage }),
+      ...(cost.at && { native: { resume: m.session_id, at: cost.at } }),
     }) // a drop means the total was reset (/clear)
+    cost.at = undefined
     cost.inTurn = false
     // Sends queued meanwhile run next, without another prompt.
     if ((m.queued_turn_count ?? 0) > 0) ((cost.inTurn = true), out.push({ type: 'turn_started' }))
@@ -797,6 +809,17 @@ export function claudeOptions(
       ],
     },
   }
+}
+
+// A copy of the transcript up to at, beside its source's; no CLI runs. A resume from another cwd finds it (checked
+// live). The SDK reads hostd's config dir alone (CLAUDE_CONFIG_DIR, else HOME's .claude): a chat whose env moves it
+// throws, and takes the transcript. No signal: the SDK's fork takes none, and spawns nothing.
+const configDir = (env: Record<string, string | undefined>) =>
+  env.CLAUDE_CONFIG_DIR || join(env.HOME || os.homedir(), '.claude')
+export const fork: NonNullable<AdapterFactory['fork']> = async (src, o) => {
+  if (configDir({ ...process.env, ...o.env }) !== configDir(process.env))
+    throw new Error('claude: a fork under another config dir')
+  return { resume: (await forkSession(src.resume, { upToMessageId: src.at })).sessionId }
 }
 
 export const claude: AdapterFactory = async (opts) => {

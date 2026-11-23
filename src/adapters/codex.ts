@@ -34,6 +34,7 @@ import {
   type ListModels,
   type ListUsage,
   type ModelInfo,
+  type NativeAt,
   type Question,
   type SlashCommand,
   type TokenCounts,
@@ -772,7 +773,9 @@ export const codex: AdapterFactory = async (opts) => {
     }
     let usage: TurnUsage[] | undefined
     let ready: typeof proposal
+    let native: NativeAt | undefined
     if (method === 'turn/completed') {
+      if (params.turn.id) native = { resume: threadId, at: params.turn.id }
       if (proposal && params.turn.status === 'completed') ready = proposal
       else if (proposal) opts.emit({ type: 'assistant_text', text: proposal.text })
       proposal = undefined
@@ -788,7 +791,13 @@ export const codex: AdapterFactory = async (opts) => {
     for (const e of mapNote(n, started))
       opts.emit(
         e.type === 'turn_complete'
-          ? { ...e, ...(model && { model }), ...(usage && { usage }), ...(ready && { proposal: ready }) }
+          ? {
+              ...e,
+              ...(model && { model }),
+              ...(usage && { usage }),
+              ...(ready && { proposal: ready }),
+              ...(native && { native }),
+            }
           : e,
       )
   }
@@ -1001,6 +1010,17 @@ function codexSteps(t: CodexThread): Step[] {
   }
   return steps
 }
+
+// thread/fork through lastTurnId, through a short-lived app-server outside the project (as the importer's); the fork keeps
+// the turns' ids. o.signal (in o) kills that app-server.
+export const fork: NonNullable<AdapterFactory['fork']> = (src, o) =>
+  withAppServer({ ...o, cwd: os.homedir() }, async (call) => ({
+    resume: parse(
+      CX.thread,
+      await call('thread/fork', { threadId: src.resume, lastTurnId: src.at, cwd: o.cwd, excludeTurns: true }),
+      'codex thread/fork',
+    ).thread.id,
+  }))
 
 // codex's stored threads (import.ts): its interactive and app-server threads whose cwd is dir (not sub-agents'),
 // through a short-lived app-server, not in dir: its project config stays unread.

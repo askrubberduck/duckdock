@@ -1,10 +1,25 @@
-import type { AdapterFactory, AgentKind, ListCommands, ListModels, ListProviders, ListUsage } from '../protocol.ts'
+import type {
+  AdapterFactory,
+  AdapterStart,
+  AgentKind,
+  ListCommands,
+  ListModels,
+  ListProviders,
+  ListUsage,
+} from '../protocol.ts'
 
+type Fork = Parameters<NonNullable<AdapterFactory['fork']>>
 // Loaded lazily so hostd only pulls in the SDK of the agent it runs.
 export const adapters: Record<AgentKind, AdapterFactory> = {
-  claude: async (o) => (await import('./claude.ts')).claude(o),
-  codex: async (o) => (await import('./codex.ts')).codex(o),
-  opencode: async (o) => (await import('./opencode.ts')).opencode(o),
+  claude: Object.assign(async (o: AdapterStart) => (await import('./claude.ts')).claude(o), {
+    fork: async (...a: Fork) => (await import('./claude.ts')).fork(...a),
+  }),
+  codex: Object.assign(async (o: AdapterStart) => (await import('./codex.ts')).codex(o), {
+    fork: async (...a: Fork) => (await import('./codex.ts')).fork(...a),
+  }),
+  opencode: Object.assign(async (o: AdapterStart) => (await import('./opencode.ts')).opencode(o), {
+    fork: async (...a: Fork) => (await import('./opencode.ts')).fork(...a),
+  }),
   antigravity: async (o) => (await import('./antigravity.ts')).antigravity(o),
 }
 export const listers: Record<AgentKind, ListModels> = {

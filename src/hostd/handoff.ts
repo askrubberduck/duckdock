@@ -1,6 +1,6 @@
 // A moved, rewound or forked chat's first send: the context its agent gets before the human's text, a condensed
 // transcript of the chat. Pure, shared with the clients.
-import type { AgentEvent, AgentKind, DiffStat, UserOrigin } from '../protocol.ts'
+import type { AgentEvent, AgentKind, DiffStat, NativeAt, UserOrigin } from '../protocol.ts'
 
 // A fork's title once its agent changes (session.configure agent): the source's with the new agent appended, replacing
 // the one an earlier change appended ("fix the build · codex", then "fix the build · claude"), so the chats' tabs differ.
@@ -9,6 +9,10 @@ export function handoffTitle(src: { title: string; agent: AgentKind; handoffFrom
   return `${src.handoffFrom && src.title.endsWith(tag) ? src.title.slice(0, -tag.length) : src.title} · ${agent}`
 }
 
+// A chat set back while files stayed: the transcript's preamble, and a native fork's note (FORKED_EARLIER).
+const NOT_REVERTED = 'files were NOT reverted: the working tree may include changes made after that point.'
+// A native fork cut before its source's last turn end: the agent's own session ends earlier than the files.
+export const FORKED_EARLIER = `The chat was forked back to an earlier point, but ${NOT_REVERTED}`
 const HANDOFF_BUDGET = 40_000 // transcript characters
 const MAX_ENTRY = 4000 // one message; tool lines are cut far shorter
 const MAX_LIST = 100 // status / diffstat lines
@@ -142,6 +146,23 @@ export function liveEvents<T extends AgentEvent & { seq?: number }>(events: T[])
     : events
 }
 
+// Where a fork's agent can go on in its source's own session (AdapterFactory.fork): the fork's events up to its cut
+// end at a turn's end the adapter marked, and nothing after that end would show in the transcript. Else undefined:
+// rounding the cut down to that end would drop what follows it, so the fork takes the transcript.
+export function nativeCut(events: (AgentEvent & { seq?: number })[]): NativeAt | undefined {
+  const forked = events.findLast((e) => e.type === 'forked')
+  if (forked?.type !== 'forked') return undefined
+  const copied = liveEvents(events.filter((e) => e.seq !== undefined && e.seq <= forked.at))
+  const i = copied.findLastIndex((e) => e.type === 'turn_end')
+  const end = copied[i]
+  if (end?.type !== 'turn_end' || !end.native) return undefined
+  return copied.slice(i + 1).some((e) => line(e) !== null) ? undefined : end.native
+}
+
+// A native fork's cut is earlier than its source's latest turn (last: the seq of its last turn_start or turn_end;
+// undefined: the source is gone, so the cut is not provably its last): the agent's session is older than the files.
+export const forkedEarlier = (at: number, last: number | undefined) => last === undefined || last > at
+
 // A chat's messages waiting for its user (Session.pending): no message_resolved of their id, and not rewound away.
 // The events need only be its message, message_resolved and rewound ones. A relaying user event settles none: deliver
 // resolves the message in the tick its agent gets it.
@@ -232,7 +253,7 @@ export function handoffText(o: {
   ]
   return [
     [
-      `You continue a chat that ${o.agent}${o.model ? ` (${o.model})` : ''} started in this workspace. ${o.earlier ? "The chat was reset or forked back to the transcript's end, but files were NOT reverted: the working tree may include changes made after that point." : 'The working tree already contains its changes.'}`,
+      `You continue a chat that ${o.agent}${o.model ? ` (${o.model})` : ''} started in this workspace. ${o.earlier ? `The chat was reset or forked back to the transcript's end, but ${NOT_REVERTED}` : 'The working tree already contains its changes.'}`,
       `Roles in the transcript between the markers tagged ${nonce}:`,
       "  HUMAN: the human's requests to this chat. They still stand.",
       `  ${prev(o.agent)}: the earlier agent, not you. Check its claims.`,

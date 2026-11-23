@@ -322,7 +322,7 @@ export const codexNotification = z.discriminatedUnion('method', [
   note('turn/plan/updated', { plan: z.unknown().optional() }),
   note('thread/name/updated', { threadName: s.nullish() }),
   note('turn/started', { turn: id }),
-  note('turn/completed', { turn: obj({ status: s, error: obj({ message: s.nullish() }).nullish() }) }),
+  note('turn/completed', { turn: obj({ status: s, error: obj({ message: s.nullish() }).nullish(), id: s.nullish() }) }),
   note('thread/started', { thread: obj({ id: s, agentNickname: s.nullish(), agentRole: s.nullish() }) }),
   note('thread/closed', {}),
   note('item/started', { item: codexItem }),
@@ -406,7 +406,7 @@ export const codexResult = {
   models: obj({ data: list(codexModel), nextCursor: s.nullish() }),
   account: codexAccount,
   rateLimits: obj({ rateLimits }),
-  // thread/start and thread/resume
+  // thread/start, thread/resume and thread/fork
   thread: obj({
     thread: id,
     model: s.nullish(),
@@ -508,7 +508,7 @@ export type OcFormField = z.infer<typeof ocFormField>
 const ocEv = <T extends string, S extends z.ZodRawShape>(type: T, data: S) =>
   obj({ type: z.literal(type), id: s.nullish(), data: obj({ sessionID: s.nullish(), ...data }) })
 const ocText = { text: s.nullish(), assistantMessageID: s.nullish(), ordinal: n.nullish() }
-const ocSpent = { cost: n.nullish(), tokens: ocTokens.nullish() }
+const ocSpent = { cost: n.nullish(), tokens: ocTokens.nullish(), assistantMessageID: s.nullish() }
 export const ocEvent = z.discriminatedUnion('type', [
   ocEv('session.execution.started', {}),
   ocEv('session.step.started', { model: ocModel.nullish() }),
@@ -586,6 +586,7 @@ const ocPart = z.discriminatedUnion('type', [
 ])
 export const OC_PARTS: ReadonlySet<unknown> = new Set(ocPart.options.map((o) => o.shape.type.value))
 const ocMessage = obj({
+  id: s.nullish(),
   type: z.unknown().optional(),
   text: s.nullish(),
   model: obj({ providerID: s.nullish(), id: s.nullish() }).nullish(),

@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import { asSessionId } from '../ids.ts'
-import { handoffText, transcript } from './handoff.ts'
+import type { AgentEvent } from '../protocol.ts'
+import { handoffText, nativeCut, transcript } from './handoff.ts'
 
 test("a delivered message is labelled relayed, not the user's; the message events themselves are left out", () => {
   const t = transcript([
@@ -133,4 +134,38 @@ test("handoff text: where it stopped names the human's last own request, open to
   const body = t.slice(t.indexOf('=== transcript'), t.indexOf('=== end of transcript'))
   expect(body.length).toBeLessThan(40_100)
   expect(handoffText({ agent: 'codex', status: '', events: [], follows: 'text' })).toEndWith("The human's instruction:")
+})
+
+test("nativeCut: the last turn's end up to the fork's seq, its native mark; none when a shown event follows it, a rewind drops it, or it has no mark", () => {
+  type Ev = AgentEvent & { seq: number }
+  const native = { resume: 'r1', at: 'a2' }
+  const from = asSessionId('s1')
+  const base = [
+    { seq: 1, type: 'user', text: 'one' },
+    { seq: 2, type: 'turn_start', turn: 1 },
+    { seq: 3, type: 'turn_end', turn: 1, native: { resume: 'r1', at: 'a1' } },
+    { seq: 4, type: 'user', text: 'two' },
+    { seq: 5, type: 'turn_start', turn: 2 },
+    { seq: 6, type: 'assistant_text', text: 'ok' },
+    { seq: 7, type: 'turn_end', turn: 2, native },
+    { seq: 8, type: 'status', status: 'idle' },
+  ] satisfies Ev[]
+  const at = (seq: number, ...more: Ev[]) =>
+    nativeCut([...base, { seq: 20, type: 'forked', from, at: seq, agent: 'claude' }, ...more])
+  expect(at(8)).toEqual(native) // a status after the end shows nothing
+  expect(at(7)).toEqual(native)
+  expect(at(6)).toBeUndefined() // mid-turn: rounding down to turn 1 drops "two"
+  expect(at(3)).toEqual({ resume: 'r1', at: 'a1' })
+  expect(at(2)).toBeUndefined() // no turn ended
+  expect(at(8, { seq: 21, type: 'user', text: 'after' })).toEqual(native) // the fork's own events are after its cut
+  expect(nativeCut(base)).toBeUndefined() // not a fork
+  expect(
+    nativeCut([...base, { seq: 9, type: 'rewound', to: 3 }, { seq: 20, type: 'forked', from, at: 9, agent: 'claude' }]),
+  ).toBeUndefined() // the rewind shows after turn 1's end
+  expect(
+    nativeCut([
+      { seq: 1, type: 'turn_end', turn: 1 },
+      { seq: 20, type: 'forked', from, at: 1, agent: 'claude' },
+    ]),
+  ).toBeUndefined() // an end without a mark
 })

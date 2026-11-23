@@ -1567,6 +1567,7 @@ export const ru: Record<keyof typeof en, string> = {
   'handoff.ctxTurns': '{n} ход|{n} хода|{n} ходов',
   'handoff.ctxSize': '{k} тыс. символов',
   'fork.from': 'Создан из чата {title}',
+  'fork.native': 'Контекст: нативный fork {agent}',
   'msg.from': 'Сообщение из чата {title} · {workspace}',
   'act.read': 'прочитал',
   'act.search': 'искал тикеты',

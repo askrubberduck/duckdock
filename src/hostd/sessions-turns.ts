@@ -50,7 +50,7 @@ import { snippetOf } from './chat-search.ts'
 import { defaultNamed, newSessionId, titleOf } from './db.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { checkpoint, diffRefs, git, removeCheckpoints } from './git.ts'
-import { handoffText, handoffTitle, liveEvents } from './handoff.ts'
+import { FORKED_EARLIER, forkedEarlier, handoffText, handoffTitle, liveEvents, nativeCut } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
 import { exitOf, killGroup } from './proc.ts'
@@ -92,6 +92,7 @@ interface Live {
   started?: number // the current turn's start
   retrustSaid?: boolean // the transcript says its restart for a trust change waits for background tasks
   restart?: boolean // configure set options the running adapter can't take live: it restarts before the next turn
+  forking?: Promise<string | undefined> // nativeFork's one attempt, its agent session id: sends at once share it
   ctxSince?: number // context held back from an opencode command turn: the turn_start seq the next send checks from
   quietFailed?: boolean // a quiet start failed: the command list does not retry until a send starts the agent
   tasks?: Map<string, { task: BgTask; out?: string }> // Session.tasks, with the output file the agent named
@@ -120,6 +121,7 @@ interface Out {
 }
 // A running command's output notifications (Notifications.output) go at most this often.
 const OUTPUT_MS = 250
+const FORK_MS = 30_000 // a native fork that hangs (an app-server that never answers) takes the transcript
 // What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
 export function outputTail(text: string) {
   const s = text
@@ -653,7 +655,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   async function endTurn(id: SessionId, completed?: Extract<AdapterEvent, { type: 'turn_complete' }>) {
-    const { costUsd, model, usage: use, proposal } = completed ?? {}
+    const { costUsd, model, usage: use, proposal, native } = completed ?? {}
     const l = live(id)
     const accP = l.account,
       started = l.started // this turn's: a restart during the awaits below sets the next one's
@@ -732,6 +734,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       model,
       ...(use?.length && { usage: use }),
       ...(known && { account: known.id }),
+      ...(native && { native }),
     })
     setStatus(id, l.asks.size ? 'needs-approval' : 'idle')
     mods().queueDiff(must(id).workspace.id)
@@ -957,6 +960,37 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (n && db.has(id)) append(id, { type: 'agent_stopped', reason, tasks: n })
     if (n && db.has(id)) broadcast('session', must(id)) // its tasks stopped, Session.bg gone
     await (await p.catch(() => null))?.stop()
+  }
+
+  // The fork's agent session at its cut (handoff.ts nativeCut, AdapterFactory.fork), the chat's to resume; the agent
+  // its create started stops; returns its id. Undefined: no such cut, no fork, or it failed: the chat takes the
+  // transcript instead.
+  async function nativeFork(s: Session) {
+    const fork = factory(s.agent).fork
+    const at = fork && nativeCut(db.events(s.id, 0))
+    if (!at) return undefined
+    const was = db.get(s.id)?.agentSessionId
+    const stop = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      const { binary, env } = settings.spawn(s.agent, s.workspace.projectId, db.sessionOpts(s.id))
+      const { resume } = await Promise.race([
+        fork(at, { cwd: s.workspace.dir, binary, env, signal: stop.signal }),
+        new Promise<never>(
+          (_, no) => (timer = setTimeout(() => (stop.abort(), no(new Error('fork timed out'))), FORK_MS)),
+        ),
+      ])
+      // a configure or another start meanwhile: that agent stays, the transcript goes
+      if (liveSession(s.id).agent !== s.agent || db.get(s.id)?.agentSessionId !== was) return undefined
+      await stopAdapter(s.id, 'switched')
+      db.setAgentSessionId(s.id, resume)
+      broadcast('session', must(s.id))
+      return resume
+    } catch {
+      return undefined
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
   function newId() {
@@ -1535,9 +1569,21 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         : l.secrets
       // The agent gets the context as it is stored: a redelivery sends that text again.
       const reused = again?.type === 'user' ? again.context : undefined
+      // A fork's agent that stayed its source's goes on in a fork of that agent's own session: no transcript. Decided
+      // once: a user event since the fork (a command's, before a restart) keeps its outcome, and forks none again.
+      const since = () => by && db.events(s.id, by.seq).findLast((e) => e.type === 'user')
+      const tried =
+        !since()
+        && reused === undefined
+        && by?.agent === s.agent
+        && fresh.every((e) => e!.type === 'forked')
+        && ((await (l.forking ??= nativeFork(s))) ?? null) === (db.get(s.id)?.agentSessionId ?? false) // still the chat's
+      const prior = since() // after the await: a send at once may have stored the outcome
+      const forkNow = tried && !prior
+      const native = forkNow || (prior?.type === 'user' && !!prior.native)
       const context =
         reused
-        ?? (fresh.length
+        ?? (fresh.length && !native
           ? redact(
               handoffText({
                 agent: by?.agent ?? s.agent,
@@ -1550,7 +1596,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
               }),
               secrets,
             )
-          : undefined)
+          : native
+              && forkedEarlier(
+                by!.at,
+                db.has(by!.from)
+                  ? Math.max(
+                      db.lastEvent(by!.from, 'turn_start')?.seq ?? 0,
+                      db.lastEvent(by!.from, 'turn_end')?.seq ?? 0,
+                    )
+                  : undefined,
+              )
+            ? [FORKED_EARLIER, note, bash, told].filter(Boolean).join('\n\n') // the files are newer than its session
+            : undefined)
       const ctx = context ?? [note, bash, told].filter(Boolean).join('\n\n')
       const steers = AGENT_TRAITS[s.agent].steersCommand
       if (liveSession(s.id).agent !== s.agent) throw new Error(`chat ${s.title} changed its agent; send again`)
@@ -1568,6 +1625,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
             text: p.text,
             // what went to the agent before text; a command's waits for the next send but where the agent steers it in
             ...(context && (!cmd || steers) && { context }),
+            ...(forkNow && { native: s.agent }),
             ...(refs.length && { images: refs }),
             ...(stored.refs.length && { files: stored.refs }),
             ...(relay && { relay: relay.id }),
@@ -1581,7 +1639,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (title && !cmd && AGENT_TRAITS[s.agent].autoTitle && p.text.trim().split(/\s+/).length > titling.words)
         autoTitle(s.id, redact(p.text, l.secrets), title)
       if (!midTurn(must(s.id).status)) startTurn(s.id) // read again: dismissProposal set it after s was read
-      const a = await adapterFor(s)
+      const a = await adapterFor(native ? must(s.id) : s) // must: with the fork's agent session id
       l.ctxSince = undefined
       // a command's run holds the context for the next send; a reused context has none of these runs: they go with the next
       if (!(cmd && ctx && !steers) && !reused) l.ran = l.ran!.slice(took)
