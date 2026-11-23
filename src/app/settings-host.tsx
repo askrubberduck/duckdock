@@ -751,6 +751,7 @@ export function ConnectionPage({ client, host }: { client: WsClient; host: strin
               alias={host}
               term={ro ? `ssh ${host}` : cmdOf(raw)}
               identity={formOf(raw).key}
+              trust={(key) => client.trustSsh(dirty ? { raw } : { alias: host }, key).then(runCheck, notifyError)}
             />
           ) : (
             <small className="dim">{t('host.check.idle')}</small>

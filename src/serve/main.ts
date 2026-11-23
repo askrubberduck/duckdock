@@ -7,7 +7,7 @@ import { loadout } from '../client-schema.ts'
 import { archiveRunner } from '../client/archive-run.ts'
 import { clipAtts } from '../client/clip-files.ts'
 import { terminalArgv } from '../client/conn.ts'
-import { check, deploy, setSshHost, sshHost, sshHosts, sshKeys } from '../client/deploy.ts'
+import { check, deploy, setSshHost, sshHost, sshHosts, sshKeys, trustKey } from '../client/deploy.ts'
 import {
   endLogins,
   hostBrowse,
@@ -100,6 +100,7 @@ export async function main() {
         set: setSshHost,
         unset: restoreBlock,
         check,
+        trust: trustKey,
         keys: sshKeys,
         deploy: (a: string, log: (s: string) => void) => deploy(a, log).then(() => addAlias(a)),
       }
@@ -326,6 +327,10 @@ export async function main() {
           if (checks.get(m.check) === ac) checks.delete(m.check)
         }
       }
+      case 'ssh.host.trust':
+        if (m.raw === undefined) alias(m.alias ?? '')
+        await sshOps.trust({ alias: m.alias, raw: m.raw }, m.key)
+        return {}
       case 'ssh.keys':
         return sshOps.keys()
       case 'host.reconnect':

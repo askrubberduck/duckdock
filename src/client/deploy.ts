@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 
@@ -201,8 +201,15 @@ export const setSshHost = (alias: string, raw: string) =>
 
 export type Step = 'resolve' | 'connect' | 'platform' | 'hostd'
 // ok detail: resolve "user@host:port[ via jump]", platform `uname -sm`, hostd its version ("" = not there: deploy puts it).
-// fail: why is ssh's last stderr line, detail all of it.
-export type CheckStep = { step: Step; state: 'run' | 'ok' | 'fail'; ms?: number; detail?: string; why?: string }
+// fail: why is ssh's last stderr line, detail all of it; key: an unknown host key's fingerprint (scanKey), for trustKey.
+export type CheckStep = {
+  step: Step
+  state: 'run' | 'ok' | 'fail'
+  ms?: number
+  detail?: string
+  why?: string
+  key?: string
+}
 // Check connection: the alias (raw: a draft block for it) step by step, stopping at the first failure. Resolves to ok.
 // signal: its UI gone; the running step's ssh is killed and nothing more is emitted.
 export async function check(
@@ -222,7 +229,18 @@ export async function check(
           return `${r.user}@${r.hostname}:${r.port}${r.jump ? ` via ${r.jump}` : ''}`
         },
       ],
-      ['connect', () => sh([...ssh(config), alias, 'true'], 30_000, false, signal)],
+      [
+        'connect',
+        async () => {
+          try {
+            return await sh([...ssh(config), alias, 'true'], 30_000, false, signal)
+          } catch (e) {
+            const k =
+              UNKNOWN_KEY.test((e as { detail?: string }).detail ?? '') && (await scanKey(alias, config, signal))
+            throw k ? Object.assign(e as Error, { key: k.key }) : e
+          }
+        },
+      ],
       [
         'platform',
         async () => {
@@ -243,11 +261,72 @@ export async function check(
         emit({ step, state: 'ok', ms: ms(), detail })
       } catch (e) {
         if (signal?.aborted) return false
-        emit({ step, state: 'fail', ms: ms(), why: (e as Error).message, detail: (e as { detail?: string }).detail })
+        const { detail, key } = e as { detail?: string; key?: string }
+        emit({ step, state: 'fail', ms: ms(), why: (e as Error).message, detail, key })
         return false
       }
     }
     return true
+  }
+  return target.raw ? withDraft(alias, target.raw, go) : go()
+}
+// BatchMode's refusal of a host key it can't confirm: an unknown one or a changed one alike (scanKey tells them apart).
+const UNKNOWN_KEY = /Host key verification failed/
+// The known_hosts files ssh reads for the alias (`ssh -G`); ssh adds a key to the first.
+async function knownFiles(alias: string, config?: string) {
+  const g = await runFile([...ssh(config), '-G', alias], { timeoutMs: 10_000 })
+  return (g.code === 0 && /^userknownhostsfile (.+)$/m.exec(g.stdout)?.[1]?.trim().split(/\s+/)) || []
+}
+// The key the host offers, only if ssh knows none for it: a connect with accept-new against a copy of the known_hosts
+// files, trying no auth. ssh refuses a changed key and writes nothing; a new one it appends to the copy. key: "<TYPE>
+// SHA256:…" (ssh-keygen -l); lines: what ssh appended; file: where ssh adds keys. null: no new key.
+// ponytail: a known_hosts path with spaces splits wrong (ssh -G prints it unquoted); quote-aware split if one shows up.
+async function scanKey(alias: string, config?: string, signal?: AbortSignal) {
+  const files = await knownFiles(alias, config)
+  if (!files.length) return null
+  const dir = await mkdtemp(join(tmpdir(), 'dd-key-'))
+  const copy = join(dir, 'known_hosts'),
+    added = join(dir, 'added')
+  try {
+    const known = (await Promise.all(files.map((f) => readFile(f, 'utf8').catch(() => ''))))
+      .map((t) => (t && !t.endsWith('\n') ? t + '\n' : t))
+      .join('')
+    await writeFile(copy, known)
+    await runFile(
+      [
+        ...ssh(config),
+        '-o',
+        'StrictHostKeyChecking=accept-new',
+        '-o',
+        `UserKnownHostsFile="${copy}"`,
+        '-o',
+        'PreferredAuthentications=none',
+        alias,
+        'true',
+      ],
+      { timeoutMs: 30_000, signal },
+    )
+    const lines = (await readFile(copy, 'utf8')).slice(known.length)
+    if (!lines.trim()) return null
+    await writeFile(added, lines)
+    const m = /(SHA256:\S+).*\((\w+)\)\s*$/m.exec(
+      (await runFile(['ssh-keygen', '-lf', added], { timeoutMs: 5_000 })).stdout,
+    )
+    return m ? { key: `${m[2]} ${m[1]}`, lines, file: files[0]! } : null
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+// Trusts the key a check showed (CheckStep key): scanned again and added where ssh adds keys, only while the host still
+// offers that key and ssh knows none for it. The lines come from this side's scan, never from the caller.
+export async function trustKey(target: { alias?: string; raw?: string }, key: string) {
+  const alias = target.raw ? aliasOf(target.raw) : (target.alias ?? '')
+  const go = async (config?: string) => {
+    const k = await scanKey(alias, config)
+    if (k?.key !== key) throw new Error(k ? 'the host key changed since the check' : 'the host offered no new key')
+    await mkdir(dirname(k.file), { recursive: true, mode: 0o700 })
+    const was = existsSync(k.file) ? await readFile(k.file, 'utf8') : ''
+    await appendFile(k.file, (was && !was.endsWith('\n') ? '\n' : '') + k.lines, { mode: 0o600 })
   }
   return target.raw ? withDraft(alias, target.raw, go) : go()
 }

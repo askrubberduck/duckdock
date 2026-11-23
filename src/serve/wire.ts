@@ -77,6 +77,8 @@ export type ToServe =
   | { id: number; op: 'ssh.host.set'; alias: string; raw: string }
   // Check connection, as check frames; raw: an unsaved block, checked from a temporary config. Result {ok}.
   | { id: number; op: 'ssh.host.check'; check: number; alias?: string; raw?: string } // check: carried by its frames
+  // Adds the host key a failed check showed (its key) to known_hosts, while the host still offers it. Result {}.
+  | { id: number; op: 'ssh.host.trust'; key: string; alias?: string; raw?: string }
   | { id: number; op: 'ssh.keys' } // Result SshKey[]: ~/.ssh's private keys, agent: loaded in ssh-agent
   | { id: number; op: 'host.reconnect'; alias: string } // a known host that is down: connect now, not after the backoff
   // move.ts moveWorkspace from host `from` to `to`, progress as log frames. Result: MoveResult.

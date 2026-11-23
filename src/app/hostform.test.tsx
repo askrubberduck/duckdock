@@ -5,7 +5,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import type { CheckStep } from '../client/deploy.ts'
 import { kv } from '../client/sshconfig.ts'
-import { formErrors, formOf, HostForm, put, useCheck } from './hostform.tsx'
+import { CheckList, formErrors, formOf, HostForm, put, useCheck } from './hostform.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
   if (Array.isArray(n)) n.forEach((x) => all(x, out))
@@ -179,4 +179,31 @@ test("useCheck: a check started again (or reset) leaves the older one's late ste
   expect(state![0]).toEqual({})
   await act(async () => r.renderer.destroy()) // the form gone: its check too
   expect(signals[2]!.aborted).toBe(true)
+})
+
+test('an unknown host key: the failed step shows its fingerprint, and Trust passes that key on', async () => {
+  const key = 'ED25519 SHA256:yCdFP4PNojaoVS7fdKt4L9pfxm24+IQBrLJN/FOYVf8'
+  const trusted: string[] = []
+  let el: ReactNode
+  function C() {
+    const fix = all(
+      CheckList({
+        c: { resolve: { step: 'resolve', state: 'ok' }, connect: { step: 'connect', state: 'fail', why: 'x', key } },
+        alias: 'box',
+        term: 'ssh box',
+        trust: async (k) => void trusted.push(k),
+      }),
+    ).find((e) => e.props.x?.key)!
+    el = (fix.type as (p: unknown) => ReactNode)(fix.props) // Fix, rendered here for its hooks
+    return <text>c</text>
+  }
+  const r = await testRender(<C />, { width: 4, height: 1 })
+  expect(all(el).some((e) => e.type === 'code' && e.props.children === key)).toBe(true)
+  await act(async () =>
+    all(el)
+      .find((e) => e.type === 'button')!
+      .props.onClick(),
+  )
+  expect(trusted).toEqual([key])
+  await act(async () => r.renderer.destroy())
 })

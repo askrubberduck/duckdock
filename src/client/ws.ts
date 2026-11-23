@@ -240,6 +240,8 @@ export function createWsClient(
     sshHost: (alias: string): Promise<SshHost> => rpc({ op: 'ssh.host.get', alias }),
     setSshHost: (alias: string, raw: string): Promise<unknown> => rpc({ op: 'ssh.host.set', alias, raw }),
     sshKeys: (): Promise<SshKey[]> => rpc({ op: 'ssh.keys' }),
+    trustSsh: (target: { alias?: string; raw?: string }, key: string): Promise<unknown> =>
+      rpc({ op: 'ssh.host.trust', key, ...target }),
     // Check connection's steps go to onStep; resolves to whether every step passed. signal: its UI gone, serve kills its ssh.
     checkSsh(
       target: { alias?: string; raw?: string },

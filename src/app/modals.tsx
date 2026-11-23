@@ -1159,6 +1159,9 @@ export function AddHost({ client, close }: { client: Client; close: () => void }
             term={isNew ? cmdOf(raw) : `ssh ${sel}`}
             identity={isNew ? formOf(raw).key : picked?.identity}
             dialog
+            trust={(key) =>
+              client.trustSsh(isNew ? { raw } : { alias: sel }, key).then(runCheck, (e: unknown) => setErr(msg(e)))
+            }
           />
         )}
         {err && <div className="banner warn">{t('modal.addHostFailed', { host: name, why: sshReason(err) })}</div>}

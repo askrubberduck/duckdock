@@ -632,19 +632,22 @@ const glyph = {
 }
 
 // Check connection's four steps as they come in; a failure opens under its step with what to do and ssh's own words.
-// term: the command that reaches the host from a terminal; identity: the key a Permission denied asks to add.
+// term: the command that reaches the host from a terminal; identity: the key a Permission denied asks to add; trust:
+// adds an unknown host key the check showed to known_hosts and checks again.
 export function CheckList({
   c,
   alias,
   term,
   identity,
   dialog,
+  trust,
 }: {
   c: Checks
   alias: string
   term: string
   identity?: string
   dialog?: boolean
+  trust?: (key: string) => Promise<unknown>
 }) {
   const failed = STEPS.findIndex((s) => c[s]?.state === 'fail'),
     st = checkState(c)
@@ -704,6 +707,7 @@ export function CheckList({
                   x={x}
                   term={term}
                   identity={identity}
+                  trust={trust}
                 />
               )}
             </Fragment>
@@ -714,22 +718,48 @@ export function CheckList({
   )
 }
 
-function Fix({ x, term, identity }: { x: CheckStep; term: string; identity?: string }) {
+function Fix({
+  x,
+  term,
+  identity,
+  trust,
+}: {
+  x: CheckStep
+  term: string
+  identity?: string
+  trust?: (key: string) => Promise<unknown>
+}) {
+  const [trusting, setTrusting] = useState(false)
   const w = x.why ?? ''
-  const [hint, cmd] = /Permission denied/i.test(w)
-    ? [t('host.hint.auth'), `ssh-add ${identity || '~/.ssh/id_ed25519'}`]
-    : /Host key verification failed|host key/i.test(w)
-      ? [t('host.hint.hostkey'), term]
-      : /Could not resolve/i.test(w)
-        ? [t('host.hint.resolve')]
-        : /timed out|refused|No route|unreachable|no answer/i.test(w)
-          ? [t('host.hint.down')]
-          : /unsupported platform/.test(w)
-            ? [t('host.hint.platform')]
-            : []
+  const key = trust && x.key
+  const [hint, cmd] = key
+    ? [t('host.hint.newkey')]
+    : /Permission denied/i.test(w)
+      ? [t('host.hint.auth'), `ssh-add ${identity || '~/.ssh/id_ed25519'}`]
+      : /Host key verification failed|host key/i.test(w)
+        ? [t('host.hint.hostkey'), term]
+        : /Could not resolve/i.test(w)
+          ? [t('host.hint.resolve')]
+          : /timed out|refused|No route|unreachable|no answer/i.test(w)
+            ? [t('host.hint.down')]
+            : /unsupported platform/.test(w)
+              ? [t('host.hint.platform')]
+              : []
   return (
     <div className="fix">
       {hint && <span className="hint">{hint}</span>}
+      {key && trust && (
+        <div className="cmd">
+          <code title={key}>{key}</code>
+          <button
+            className="sm"
+            disabled={trusting}
+            onClick={() => (setTrusting(true), void trust(key).finally(() => setTrusting(false)))}
+          >
+            {t('host.trust')}
+          </button>
+        </div>
+      )}
       {cmd && (
         <div className="cmd">
           <span className="p">$</span>
