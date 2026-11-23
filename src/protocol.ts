@@ -3077,9 +3077,10 @@ export const AGENT_METHODS: readonly Method[] = [
   'factory.revise',
 ]
 // What a second run would do again (a chat, a send, a script, a pull, a factory move). Their params take rid, the
-// client's uuid for one call: hostd runs a rid once and keeps it for good (hostd/once.ts), and a client that lost the
-// answer sends it again with the same rid (client/conn.ts). A retry gets the first run's result for ONCE_MS, kind done
-// after; kind unknown if that run was cut before its end (a hostd restart). The agents' token methods (board.post,
+// client's uuid for one call: hostd runs a rid once and keeps it the host's retentionDays (hostd/once.ts), and a client
+// that lost the answer sends it again with the same rid (client/conn.ts). A retry gets the first run's result for
+// ONCE_MS, kind done after, and runs again once the row is gone; kind unknown if that run was cut before its end (a
+// hostd restart). The agents' token methods (board.post,
 // session.start, session.review, factory.decide, factory.revise) take it too, though the MCP server sends none: an
 // agent's repeat is a new call. An agent's ticket_create and ticket_comment carry their own rid (hostd/trackers.ts).
 export const ONCE: readonly Method[] = [
@@ -3117,6 +3118,8 @@ export const ONCE: readonly Method[] = [
 // A project's git remote unless project.setRemote names another (Project.remote).
 export const DEFAULT_REMOTE = 'origin'
 export const ONCE_MS = 30 * 86_400_000
+// The host settings' retentionDays when unset: a ONCE row and an untouched chat's events go after it (hostd/server.ts).
+export const RETENTION_DAYS = 90
 // All a paired device (`duckdock serve --remote`, a phone over the tailnet) may call; serve refuses the rest before
 // hostd sees it. Also refused there: workspace.git other than fetch/pull/push, session.create with env, options or any
 // key but the app's plain ones, and with permission "bypass" where the project's default is "ask" (a phone never
@@ -3280,7 +3283,8 @@ export type RpcResponse = {
 // unknown: a write was sent and no answer came (a silent or closed peer): it may have run or not, so it is not sent
 // to another; the same call asked again gets that one's late answer, if any. A ONCE call's retry gets it too when its
 // first run was cut before its end (hostd/once.ts).
-// done: a ONCE call's retry whose first run ended past ONCE_MS: it ran, its result is no longer kept; nothing runs.
+// done: a ONCE call's retry whose first run ended past ONCE_MS, its row still kept: it ran, its result is gone; nothing
+// runs.
 export type ErrorKind =
   | 'busy'
   | 'dirty'

@@ -9,7 +9,7 @@ import { systemRows } from '../../client/system.ts'
 import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
-import { VERSION, STYLES, type HostSettings } from '../../protocol.ts'
+import { RETENTION_DAYS, VERSION, STYLES, type HostSettings } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettings } from '../hooks/use-factory-settings.ts'
 import { type HostInfo } from '../hooks/use-host-info.ts'
@@ -18,6 +18,7 @@ import { run } from '../nav.ts'
 import { C } from '../views.tsx'
 import { type Item, type Run } from './pop.ts'
 
+const KEEP = [180, 365]
 // The help and host popups' first rows: this client's and the host's hostd's full versions.
 export function verItems({ host }: { host?: string }): Item[] {
   const v = host && state.hosts.find((h) => h.name === host)?.version
@@ -183,6 +184,7 @@ export function hostItems(
     host,
     sys,
     style,
+    keep,
     missing,
     lab,
     mcp,
@@ -190,7 +192,7 @@ export function hostItems(
     hubArm,
     update,
   }: { host: string; lab?: boolean } & Pick<Ver, 'update'>
-    & Pick<HostInfo, 'sys' | 'style' | 'missing' | 'mcp' | 'mcpOpen' | 'hubArm'>,
+    & Pick<HostInfo, 'sys' | 'style' | 'keep' | 'missing' | 'mcp' | 'mcpOpen' | 'hubArm'>,
   {
     call,
     run,
@@ -198,6 +200,7 @@ export function hostItems(
     logout,
     install,
     setStyle,
+    setKeep,
     openFacSettings,
     setHub,
     setHubArm,
@@ -208,6 +211,7 @@ export function hostItems(
     call: Client['call']
     run: Run
     setStyle: HostInfo['setStyle']
+    setKeep: HostInfo['setKeep']
     setHub: (hub: string | null) => Promise<unknown>
   } & Pick<Away, 'login' | 'logout' | 'install'>
     & VerActs
@@ -240,6 +244,31 @@ export function hostItems(
               void run(
                 call(host, 'settings.setHost', { patch: { style: own ?? null } }).then(() =>
                   setStyle({ host, ...(own && { own }), eff: own ?? style.eff }),
+                ),
+              )
+            },
+          },
+        ]
+      : []),
+    ...(keep?.host === host
+      ? [
+          {
+            left: `${t('settings.adv.keep')}: ${
+              keep.own === 'off'
+                ? t('tui.off')
+                : keep.own === undefined
+                  ? `${t('settings.adv.keepDays', { n: RETENTION_DAYS })} (${t('common.default')})`
+                  : t('settings.adv.keepDays', { n: keep.own })
+            }`,
+            right: '↻',
+            keep: true,
+            // the default, then each of KEEP longer than the host's own, then off, then back (the app sets any other)
+            run: () => {
+              const cur = keep.own ?? RETENTION_DAYS
+              const own = cur === 'off' ? undefined : (KEEP.find((d) => d > cur) ?? 'off')
+              void run(
+                call(host, 'settings.setHost', { patch: { retentionDays: own ?? null } }).then(() =>
+                  setKeep({ host, own }),
                 ),
               )
             },

@@ -59,3 +59,11 @@ test('[factory] proposals takes a count; a negative one is refused', () => {
   expect(lenient({ factory: { proposals: 0 } }).settings).toEqual({ factory: { proposals: 0 } })
   expect(strict({ factory: { proposals: -1 } })).toThrow('host.factory.proposals must be a whole number, 0 or more')
 })
+
+test('retentionDays: a whole number of days from 30, or off', () => {
+  for (const d of [30, 90, 'off'] as const) expect(strict({ retentionDays: d })()).toEqual({ retentionDays: d })
+  for (const d of [29, 45.5, 'on', -1])
+    expect(strict({ retentionDays: d })).toThrow(
+      'host.retentionDays must be a whole number of days, 30 or more, or "off"',
+    )
+})

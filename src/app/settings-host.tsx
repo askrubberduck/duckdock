@@ -8,7 +8,7 @@ import { loadUpdates, notify, msg, notifyError } from '../client/store.ts'
 import { systemRows } from '../client/system.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
-import { STYLES, type DockSettings, type HostSystem, type ToolStatus } from '../protocol.ts'
+import { RETENTION_DAYS, STYLES, type DockSettings, type HostSystem, type ToolStatus } from '../protocol.ts'
 import { InstallButton, toInstall, UpdateButton } from './agents.tsx'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -425,7 +425,8 @@ export function AdvancedPage({
   useEffect(() => void (h.connected && loadUpdates(client, host)), [host, h.connected])
   const s = useSave(),
     rs = useSave(),
-    bs = useSave()
+    bs = useSave(),
+    ks = useSave()
   return (
     <>
       <SystemSec
@@ -508,6 +509,31 @@ export function AdvancedPage({
             name="shell"
             hint={t('settings.adv.shellHint')}
             save={(v) => s.go(() => setHost({ shell: v || null }))}
+          />
+        )}
+      </Sec>
+      <Sec
+        id="retention"
+        title={t('settings.adv.keep')}
+        head={
+          <>
+            <span className="grow" />
+            <Mark s={ks} />
+          </>
+        }
+      >
+        <Err e={ks.err} />
+        {hs && (
+          <AutoField
+            label={t('settings.adv.keepLabel')}
+            value={hs.retentionDays === undefined ? '' : String(hs.retentionDays)}
+            placeholder={String(RETENTION_DAYS)}
+            className="mono"
+            name="retentionDays"
+            hint={t('settings.adv.keepHint')}
+            save={(v) =>
+              ks.go(() => setHost({ retentionDays: !v.trim() ? null : v.trim() === 'off' ? 'off' : Number(v) }))
+            }
           />
         )}
       </Sec>

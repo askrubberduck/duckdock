@@ -1,9 +1,11 @@
 // A ONCE method's run by its rid (protocol.ts): a call with a rid it has seen gets that run's answer, not a second
-// run. A run under way is joined. Its row is kept for good: running while its effect may be under way, done with its
-// result once it ended (written in the same transaction as a sync run's own writes), unknown when a hostd restart cut
-// it while running, or it ended with kind unknown (no answer came: it may have run). A retry of an unknown one gets kind
-// unknown and runs nothing, unless a late answer made it done (done()). A done row's result goes after ONCE_MS: its
-// retry gets kind done and runs nothing. A failed run's row goes: the same rid runs again.
+// run. A run under way is joined. Its row: running while its effect may be under way, done with its result once it
+// ended (written in the same transaction as a sync run's own writes), unknown when a hostd restart cut it while
+// running, or it ended with kind unknown (no answer came: it may have run). A retry of an unknown one gets kind unknown
+// and runs nothing, unless a late answer made it done (done()); an unknown row is kept for good. A done row's result
+// goes after ONCE_MS: its retry gets kind done and runs nothing. The done row goes whole keep() ms after its end (the
+// host's retentionDays, Infinity: kept for good): a retry after that runs again. A failed run's row goes: the same rid
+// runs again.
 import type { Database } from 'bun:sqlite'
 
 import { HostError, isKind, ONCE_MS } from '../protocol.ts'
@@ -11,7 +13,7 @@ import { table } from './schema.ts'
 
 export const PRUNE_MS = 3_600_000
 export type Once = ReturnType<typeof createOnce>
-export function createOnce(db: Database, now = Date.now) {
+export function createOnce(db: Database, now = Date.now, keep = () => Infinity) {
   table(
     db,
     `
@@ -26,13 +28,16 @@ export function createOnce(db: Database, now = Date.now) {
   )
   db.query("UPDATE once SET state = 'unknown' WHERE state = 'running'").run() // cut by the restart: it may have run
   const running = new Map<string, Promise<unknown>>()
-  // The results past ONCE_MS cleared: at the start, at each call before its rid is looked up, and every PRUNE_MS
+  // The results past ONCE_MS cleared and the done rows past keep() deleted: at the start, at each call before its rid is looked up, and every PRUNE_MS
   // (server.ts) on an idle host. ponytail: a scan of the table a call; an index on at if it grows past what one scan
   // takes.
-  const prune = () =>
-    db
-      .query("UPDATE once SET result = NULL WHERE state = 'done' AND result IS NOT NULL AND at < ?")
-      .run(now() - ONCE_MS)
+  const prune = () => {
+    db.query("UPDATE once SET result = NULL WHERE state = 'done' AND result IS NOT NULL AND at < ?").run(
+      now() - ONCE_MS,
+    )
+    const k = keep()
+    if (k < Infinity) db.query("DELETE FROM once WHERE state = 'done' AND at < ?").run(now() - k)
+  }
   prune()
   const put = (rid: string, method: string, state: 'running' | 'done', r?: unknown) =>
     db

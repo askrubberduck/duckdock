@@ -217,6 +217,8 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     'browser tunnel socks',
     t('settings.adv.shell'),
     'shell git tmux version tools',
+    t('settings.adv.keep'),
+    'retention history prune days',
     t('settings.hosts.missing'),
     t('settings.hosts.remove'),
     t('settings.plan'),
