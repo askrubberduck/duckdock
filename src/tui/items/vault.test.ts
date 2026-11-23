@@ -14,6 +14,7 @@ test("/env: a host's variables first (e edits, d removes, a adds), the vault aft
       st: {},
       hosts: [{ name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }],
       env: { vps: { B: '2', A: '1' } },
+      lab: true,
     },
     {
       setEnv: async (...x) => void set.push(x),
@@ -55,4 +56,13 @@ test("/env: a host's variables first (e edits, d removes, a adds), the vault aft
     ['vps', 'C', 'x=y'],
     ['vps', 'B', null],
   ])
+})
+
+test('/env: no vault rows without the vault lab', () => {
+  const h = { name: 'vps', connected: true, projects: [], workspaces: [], sessions: [] }
+  const rows = envItems(
+    { source: 'local', v: { entries: [] }, st: {}, hosts: [h], env: { vps: { A: '1' } }, lab: false },
+    {} as Parameters<typeof envItems>[1],
+  )
+  expect(rows.map((r) => r.left)).toEqual([t('tui.env.host', { host: 'vps', n: 1 }), '  A = 1'])
 })

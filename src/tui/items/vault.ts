@@ -11,6 +11,7 @@ export type VaultModel = {
   st: Record<string, VaultHostState>
   hosts: HostState[]
   env: Record<string, Record<string, string>> // each connected host's variables (its layer's env)
+  lab: boolean // the "vault" lab: off, no vault rows
 }
 export type VaultActions = {
   setEnv: (host: string, key: string, value: string | null) => Promise<unknown> // null: removed
@@ -29,7 +30,7 @@ export type VaultActions = {
 // edit, d: remove), then the vault, experimental: a row per entry, its hosts' states under it. space: all hosts or
 // none; r: a host's own in the way, by number, then t (the vault's) or k (the host's); d: delete (y); s and f on any
 // vault row: add a secret (NAME=value) or a file (~/path < /local/file).
-export function envItems({ source, v, st, hosts, env }: VaultModel, a: VaultActions): Item[] {
+export function envItems({ source, v, st, hosts, env, lab }: VaultModel, a: VaultActions): Item[] {
   const envRows = hosts
     .filter((h) => h.connected)
     .flatMap((h): Item[] => {
@@ -82,7 +83,7 @@ export function envItems({ source, v, st, hosts, env }: VaultModel, a: VaultActi
         })),
       ]
     })
-  return [...envRows, ...vaultRows({ source, v, st, hosts, env }, a)]
+  return lab ? [...envRows, ...vaultRows({ source, v, st, hosts, env, lab }, a)] : envRows
 }
 
 function vaultRows({ source, v, st, hosts }: VaultModel, a: VaultActions): Item[] {

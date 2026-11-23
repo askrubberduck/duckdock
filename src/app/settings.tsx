@@ -55,13 +55,14 @@ const HOST_ROWS: readonly Page['k'][] = ['env', 'mcp', 'git']
 const APP_ROWS: readonly Page['k'][] = ['mcp', 'git']
 // Devices only with the "remote" lab on, Factory with the "factory" one, MCP Relay with the "mcp" one. A paired phone keeps the pages of its own: serve
 // --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
+// Its Environment is the vault alone: only with the "vault" lab on.
 const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications', 'kits', 'env']
 // A page of a host's (per host, or its models): none while every host is off.
 const shown = (ks: readonly PageK[]) =>
   ks.filter(
     (k) =>
       (isRemote
-        ? REMOTE_PAGES.includes(k)
+        ? REMOTE_PAGES.includes(k) && (k !== 'env' || lab('vault'))
         : (k !== 'devices' || lab('remote')) && (k !== 'factory' || lab('factory')) && (k !== 'mcp' || lab('mcp')))
       && (!!state.hosts.length || (k !== 'models' && !PER_HOST.includes(k))),
   )
@@ -186,11 +187,10 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     'settings.json config.toml',
   ],
   env: () => [
-    'environment variables PATH secret token key password vault file files ssh netrc',
+    'environment variables PATH secret token key password ssh netrc',
     t('settings.tab.secrets'),
     t('settings.secrets.value'),
-    t('vault.add'),
-    t('vault.entries'),
+    ...(lab('vault') ? ['vault file files', t('vault.add'), t('vault.entries')] : []),
   ],
   git: () => [
     t('settings.project.branchPrefix'),
@@ -296,7 +296,7 @@ export function Settings({
     return state.hosts.some((h) => h.name === want) ? want! : (state.hosts[0]?.name ?? '') // '': none (all off)
   })
   const [page, setPage] = useState<Page>(() => {
-    if (isRemote && !REMOTE_PAGES.includes(init.tab as PageK)) return { k: 'general' }
+    if (isRemote && !shown(REMOTE_PAGES).includes(init.tab as PageK)) return { k: 'general' }
     if (init.tab !== 'project') return { k: init.tab }
     const g = repoRows().find((x) => x.on.some((o) => key(o.h.name, o.p.id) === pk))
     return g
@@ -990,7 +990,7 @@ export function Settings({
                 </fieldset>
               ))}
             {/* the vault: Environment's last part, all its hosts' (a phone: this part alone, read only) */}
-            {page.k === 'env' && (
+            {page.k === 'env' && lab('vault') && (
               <VaultPage
                 client={client}
                 readOnly={isRemote}
