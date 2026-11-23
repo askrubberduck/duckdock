@@ -372,6 +372,7 @@ export const ru: Record<keyof typeof en, string> = {
   'ap.planFrom': 'план из чата',
   'login.ok': '{agent} на {host}: вход выполнен',
   'login.fail': '{agent} на {host}: вход не удался (код {code})',
+  'list.more': 'Подробнее: {name}',
   'install.button': 'Установить',
   'install.upgradeTip': 'Обновить {tool} на {host} до v2',
   'install.tip': 'Установить {tool} на {host}',
