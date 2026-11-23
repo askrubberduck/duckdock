@@ -22,7 +22,7 @@ const text = (n: ReactNode): string =>
         : ''
 
 // The dialog on local with a fake call: answers by method, every call kept.
-async function mount(mode: AddMode, answer: Record<string, (p: any) => unknown>, more: Project[] = []) {
+async function mount(mode: AddMode, answer: Record<string, (p: any) => unknown>, more: Project[] = [], local = [duck]) {
   const host = (name: string, projects: Project[]) => ({
     name,
     connected: true,
@@ -30,7 +30,7 @@ async function mount(mode: AddMode, answer: Record<string, (p: any) => unknown>,
     sessions: [],
     workspaces: [],
   })
-  state.hosts = [host('local', [duck]), ...(more.length ? [host('mac', more)] : [])] as never
+  state.hosts = [host('local', local), ...(more.length ? [host('mac', more)] : [])] as never
   const calls: [string, any][] = [],
     opened: Project[] = [],
     wss: string[] = []
@@ -152,7 +152,7 @@ test('Clone waits for the match: an added repo typed and clicked at once opens, 
   v.done()
 })
 
-test('from another host: a batch of 3 clones one at a time, a failure stops none, the one here is off', async () => {
+test('from another host: a batch of 3 clones once, one at a time, a failure stops none, the one here is off', async () => {
   const git = (id: string, name: string) =>
     ({
       id: asProjectId(id),
@@ -170,15 +170,18 @@ test('from another host: a batch of 3 clones one at a time, a failure stops none
       'project.clone': (p) =>
         p.path === '~/code/b' ? Promise.reject(new Error('~/code/b exists already')) : { ...duck, path: p.path },
     },
-    [git('m1', 'a'), git('m2', 'b'), git('m3', 'c')],
+    [git('m1', 'a'), git('m2', 'b'), git('m3', 'c'), git('m4', 'duck')],
+    [{ ...duck, approvedOrigin: 'https://github.com/me/duck' }], // the same repo: here already
   )
   const chip = v.find((e) => e.type === 'button' && text(e.props.children) === t('add.fromHost', { host: 'mac' }))!
   await v.fire(() => chip.props.onClick())
   const every = v.list().props.items[0]
   expect(every.label).toBe(t('add.allBut', { n: 3 }))
+  const here = v.list().props.items.find((x: { label: string }) => x.label === 'duck')
+  expect([here.disabled, here.badge]).toEqual([true, t('add.here')])
   await v.fire(() => v.list().props.onPick(every))
   expect(text(v.primary().props.children)).toBe(t('add.cloneN', { n: 3 }))
-  await v.fire(() => v.primary().props.onClick())
+  await v.fire(() => (v.primary().props.onClick(), v.primary().props.onClick())) // a double click: one batch
   expect(v.calls.filter(([m]) => m === 'project.clone')).toEqual(
     ['a', 'b', 'c'].map((n) => ['project.clone', { url: `git@github.com:me/${n}.git`, path: `~/code/${n}` }]),
   )

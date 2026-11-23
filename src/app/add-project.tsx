@@ -108,6 +108,7 @@ export function AddProject({
   const [github, setGithub] = useState(false)
   const [newOwner, setNewOwner] = useState<string | null>(null)
   const alive = useRef(true)
+  const cloning = useRef(false)
   useEffect(() => () => void (alive.current = false), [])
   const at = useRef({ host, mode }) // where the dialog is now: a late answer for another host or tab is dropped
   at.current = { host, mode }
@@ -161,8 +162,11 @@ export function AddProject({
   }
 
   // One at a time; a failure does not stop the rest. Collapsed (the dialog closed), each result is a toast.
-  const cloneMany = async (rows: { id: string; name: string; g: Group; origin: string }[], src: string) => {
-    const jobs: Job[] = rows.map((x) => ({ ...x, path: join(root, repoDir(x.origin)), st: 'wait' }))
+  // One batch a dialog: the ref catches a second call in the same tick (a double click), before the batch renders.
+  const cloneMany = async (rows: { id: string; name: string; g: Group; dir: string }[], src: string) => {
+    if (cloning.current) return
+    cloning.current = true
+    const jobs: Job[] = rows.map((x) => ({ ...x, path: join(root, x.dir), st: 'wait' }))
     const upd = (i: number, j: Partial<Job>) =>
       setBatch((b) => b && { ...b, jobs: b.jobs.map((x, k) => (k === i ? { ...x, ...j } : x)) })
     setBatch({ from: src, root, jobs })
@@ -176,6 +180,13 @@ export function AddProject({
         ),
       )
     }
+  }
+  // Collapsed mid-batch, the failures seen so far become toasts, as the ones still to come will.
+  const collapse = () => {
+    const jobs = batch?.jobs ?? []
+    if (jobs.some((j) => j.st === 'wait' || j.st === 'run'))
+      for (const j of jobs) if (j.err) notify(t('add.failed', { name: j.name, error: j.err }), 'error')
+    close()
   }
   // project.create, then its first workspace, which opens. A GitHub failure leaves the project local: a toast says so.
   // Closed meanwhile, or moved to another host or tab, the dialog opens nothing: a toast tells the result.
@@ -207,7 +218,7 @@ export function AddProject({
           className={`chip${x.name === host ? ' on' : ''}`}
           disabled={!x.connected || busy}
           onMouseDown={keepFocus}
-          onClick={() => (setErr(null), set(x.name, '~/', mode))}
+          onClick={() => (setErr(null), setPicked([]), set(x.name, '~/', mode))}
         >
           {x.name}
           {x.connected ? '' : ` · ${t('common.disconnected')}`}
@@ -456,7 +467,7 @@ export function AddProject({
         x.id === ALL
           ? x.checked
             ? []
-            : rows.flatMap((y) => (y.clone && !y.disabled ? [y.id] : []))
+            : (x.ids ?? [])
           : x.checked
             ? picked.filter((k) => k !== x.id)
             : [...picked, x.id],
@@ -486,7 +497,7 @@ export function AddProject({
           onKey={(e) => e.key === 'Enter' && (e.metaKey || e.ctrlKey) && (e.preventDefault(), go())}
         />
         {rootField}
-        {sel.length > 0 && <p className="add-preview">{sel.map((x) => join(root, repoDir(x.origin))).join(', ')}</p>}
+        {sel.length > 0 && <p className="add-preview">{sel.map((x) => join(root, x.dir)).join(', ')}</p>}
         <div className="actions">
           <button
             type="button"
@@ -556,7 +567,7 @@ export function AddProject({
           <button
             type="button"
             disabled={done === jobs.length}
-            onClick={close}
+            onClick={collapse}
           >
             {t('add.collapse')}
           </button>
@@ -656,7 +667,7 @@ export function AddProject({
   return (
     <Dialog
       className={`picker add ${mode}`}
-      onClose={busy ? undefined : close}
+      onClose={busy ? undefined : collapse}
       onKeyDown={(e) => {
         if (batch || !isMod(e, MAC, false) || e.altKey || e.shiftKey) return
         const k = keyChar(e),

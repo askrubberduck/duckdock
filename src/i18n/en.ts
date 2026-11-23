@@ -1260,6 +1260,7 @@ export const en = {
   'add.cloneUrl': 'Clone this URL',
   'add.private': 'private',
   'add.here': 'here',
+  'add.dirTaken': '{dir}/ is picked already',
   'add.onHost': 'on {host}',
   'add.noList': 'no gh list',
   'add.ghBanner': '{error} ({host}). Clone by URL still works.',

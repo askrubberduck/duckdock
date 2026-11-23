@@ -1267,6 +1267,7 @@ export const ru: Record<keyof typeof en, string> = {
   'add.cloneUrl': 'Клонировать этот URL',
   'add.private': 'приватный',
   'add.here': 'здесь',
+  'add.dirTaken': 'папка {dir} уже выбрана',
   'add.onHost': 'на {host}',
   'add.noList': 'нет списка gh',
   'add.ghBanner': '{error} ({host}). Клон по URL работает.',
