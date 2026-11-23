@@ -62,9 +62,9 @@ export function createRestore(o: { home: string; roots: () => { claude: string[]
       if (p.offset === 0) {
         mkdirSync(dirname(part), { recursive: true })
         writeFileSync(part, '', { mode: 0o600 })
-        if (abs === db) rmSync(join(stage, OK), { force: true }) // written again: unchecked till its sha256 matches
       } else if (!existsSync(part) || statSync(part).size !== p.offset)
         throw new Error(`${p.path}: offset ${p.offset} is not its end`)
+      if (abs === db) rmSync(join(stage, OK), { force: true }) // any write: unchecked till its last chunk's sha256 matches
       appendFileSync(part, Buffer.from(p.data, 'base64'))
       if (p.sha256 !== undefined) {
         if (fileSha(part) !== p.sha256) {

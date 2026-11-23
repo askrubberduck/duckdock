@@ -1,15 +1,17 @@
 // A host's archive restored onto another (client/archive-restore.ts, hostd/restore.ts): A pulled, A gone, B takes it.
 import { afterEach, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { type HostCall, pullHost } from '../archive.ts'
 import { archiveRestore } from '../client/archive-restore.ts'
 import { HostError, type Project, type Session, type Workspace } from '../protocol.ts'
+import { openDb } from './db.ts'
 import { git, tryGit } from './git.ts'
 import { cleanup, client, moveRig, servers, start, temp, until, withClaudeDir } from './hostd-harness.ts'
 import { limits } from './limits.ts'
+import { restoreTrees } from './restore.ts'
 import { withVendorData } from './usage-fixtures.ts'
 
 afterEach(cleanup)
@@ -125,5 +127,38 @@ test('A pulled, then gone: B takes its archive held, its chats and transcripts b
   } finally {
     limits.checkpointTickMs = 60_000
     process.env.HOME = saved
+  }
+}, 60_000)
+
+test("a restore's trees come back on a later run once their origin answers; a half made tree is made again", async () => {
+  const { src, origin } = await moveRig()
+  const home = await temp()
+  const s = await start(home)
+  const a = await client(s.path)
+  const p = await a.call<Project>('project.add', { path: src })
+  const w = await a.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree' })
+  await git(w.dir, ['push', '-q', 'origin', `HEAD:refs/heads/${w.branch}`])
+  a.close()
+  await servers.splice(servers.indexOf(s), 1)[0]!.stop()
+  rmSync(src, { recursive: true, force: true })
+  rmSync(w.dir, { recursive: true, force: true })
+
+  const db = openDb(home)
+  try {
+    const logs: string[] = []
+    renameSync(origin, `${origin}.away`) // the origin does not answer: the clone fails, nothing of it stays
+    expect(await restoreTrees(db, (m) => logs.push(m), {})).toBe(1)
+    expect(existsSync(src) || existsSync(`${src}.restoring`)).toBe(false)
+    renameSync(`${origin}.away`, origin)
+    expect(await restoreTrees(db, (m) => logs.push(m), {})).toBe(0)
+    expect((await git(w.dir, ['branch', '--show-current'])).trim()).toBe(w.branch!)
+    // A stop between its worktree add and its files: the dir is there, marked half made; the next run makes it again.
+    writeFileSync(join(w.dir, 'half.txt'), 'x')
+    db.setSettings('trees', { on: true, half: [w.id] })
+    expect(await restoreTrees(db, (m) => logs.push(m), {})).toBe(0)
+    expect(existsSync(join(w.dir, 'half.txt'))).toBe(false)
+    expect(db.settings('trees').half).toEqual([])
+  } finally {
+    db.raw.close()
   }
 }, 60_000)

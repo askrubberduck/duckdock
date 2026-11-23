@@ -3253,8 +3253,7 @@ export const ru: Record<keyof typeof en, string> = {
   'archive.now': 'Сейчас',
   'archive.restore': 'Восстановить на…',
   'archive.stale': 'копии нет дольше {n} мин',
-  'archive.trees':
-    'при последнем подключении не все worktree восстановления вернулись; hostd повторит при следующем старте',
+  'archive.trees': 'не все worktree восстановления вернулись; hostd повторит при следующем старте',
   'archive.paths': 'Свои пути',
   'archive.pathsHint': 'абсолютный путь или ~/ от home хоста; файл .jsonl тянется хвостом, остальные целиком',
   'archive.addPath': 'Добавить путь',
