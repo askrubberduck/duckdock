@@ -159,7 +159,6 @@ export function useChat({
     bang,
     toChat,
     wsRef,
-    hostSettings,
     why,
     pickSel,
     optsKey,

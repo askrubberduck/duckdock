@@ -115,6 +115,8 @@ export const workState = (
       ? t('selfUpdate.chatTool')
       : tn('selfUpdate.chatBg', s.bg ?? 0)
 // What a factory item spent: "12 turns · $3.10"; short (a TUI row): "12t · $3.10".
+// A fork's context card (its user event's context): its size, in thousands of characters.
+export const ctxSize = (context: string) => t('handoff.ctxSize', { k: Math.max(1, Math.round(context.length / 1000)) })
 export const spent = (turns: number, cost: number, short = false) =>
   `${short ? t('count.turnsShort', { n: turns }) : tn('count.turns', turns)} · ${usd(cost)}`
 

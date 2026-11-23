@@ -101,6 +101,7 @@ type SessionJoinRow = SessionRow
     reply_seq: number | null
     active_at: number | null
     said: string | null
+    agent_open: number | null
   }
 type EventRow = { session_id: SessionId; seq: number; ts: number; type: string; payload: string }
 
@@ -257,7 +258,8 @@ export function openDb(home: string) {
       max(s.events_floor, (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id)) AS last_seq,
       (${lastOf(REPLY, 'seq')}) AS reply_seq,
       (${lastOf(ACTIVITY, 'ts')}) AS active_at,
-      (${lastOf(SAID, "json_extract(payload, '$.text')")}) AS said
+      (${lastOf(SAID, "json_extract(payload, '$.text')")}) AS said,
+      (${lastOf(new Set(['forked', 'user']), 'type')}) = 'forked' AS agent_open
     FROM sessions s
     JOIN workspaces w ON w.id = s.workspace_id
   `
@@ -295,6 +297,7 @@ export function openDb(home: string) {
       ...(o.options && { options: o.options }),
       ...(o.plan && { plan: true }),
       ...(o.handoffFrom && { handoffFrom: o.handoffFrom }),
+      ...(r.agent_open && { agentOpen: true }),
       ...(o.reviewOf && { reviewOf: o.reviewOf }),
       ...(o.itemReviewOf && { itemReviewOf: o.itemReviewOf }),
       ...(r.context && { context: JSON.parse(r.context) }),
@@ -373,6 +376,11 @@ export function openDb(home: string) {
     setStatus: (id: SessionId, status: SessionStatus) =>
       db.query('UPDATE sessions SET status = ? WHERE id = ?').run(status, id),
     setTitle: (id: SessionId, title: string) => db.query('UPDATE sessions SET title = ? WHERE id = ?').run(title, id),
+    // session.configure's agent: a fork's before its first message.
+    setAgent: (id: SessionId, agent: AgentKind, permission: PermissionMode, title: string) =>
+      db
+        .query('UPDATE sessions SET agent = ?, permission = ?, title = ? WHERE id = ?')
+        .run(agent, permission, title, id),
     setContext: (id: SessionId, c: ContextUsage) =>
       db.query('UPDATE sessions SET context = ? WHERE id = ?').run(JSON.stringify(c), id),
     setTodos: (id: SessionId, items: TodoItem[] | null) =>

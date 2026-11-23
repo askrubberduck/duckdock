@@ -41,7 +41,6 @@ export type ComposerPaneModel = {
   phone: boolean
   perm: '' | PermissionMode
   noted: Key | null
-  handoffReq: { k: Key; n: number } | null
   wsRow: WsRow | undefined
   project: Project | undefined
   cur: Row | undefined
@@ -192,7 +191,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
 // The chat's composer: it reads the chat's transcript (held, the cost, a running shell's Stop) and its row (the
 // suggestion, the context) itself, so a reply re-renders it, not App.
 function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActions; row: Row }) {
-  const { client, overlay, phone, noted, handoffReq, project, text, pending, att, bang, composer } = m
+  const { client, overlay, phone, noted, project, text, pending, att, bang, composer } = m
   const { setOverlay, setNoted, call, chatPlan, chatSel, switchModel, busy, interrupt, histKey, settings } = a
   const { events, lastHeld, cost, used } = useTranscript(row.key)
   const cur = { ...row, session: useRow(row.key) ?? row.session }
@@ -252,8 +251,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
               fixed={cur.session.agent}
               value={chatSel(cur)}
               set={(m) => switchModel(cur, m)}
-              busy={busy(cur) ? t('handoff.busy') : undefined}
-              handoff={handoffReq?.k === cur.key ? handoffReq.n : undefined}
+              locked={cur.session.agentOpen ? undefined : t('models.agentLocked')}
               editLoadout={() => settings('models')}
               openAgent={(a) => settings('agents', { host: cur.host.name, agent: a })}
               note={noted === cur.key ? t('models.nextTurn') : undefined}

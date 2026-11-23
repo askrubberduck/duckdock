@@ -7,8 +7,8 @@ import { type Loadout } from '../hooks/use-loadout.ts'
 import { listing, listingOptions, offOn } from '../listing.ts'
 import { type FormPop, type Cur, type Run, type Item } from './pop.ts'
 
-// The models menu: effort and fast of the current model, then the loadout (★), then every agent's listing
-// (a chat's own agent first; another agent's continues in a new chat).
+// The models menu: effort and fast of the current model, then the loadout (★), then the listings: a chat's own
+// agent's, every agent's for the new-chat form and a fork before its first message (Session.agentOpen).
 export function modelItems(
   { back, cur, slots }: { back?: FormPop; cur: Cur | undefined; slots: Loadout['slots'] },
   {
@@ -27,10 +27,10 @@ export function modelItems(
   const info = listing(call, host, slot.agent, project).find((m) => (slot.model ? m.id === slot.model : m.isDefault))
   const pick = (s: Slot, keep = false) => ({ run: () => setModel(s, back, keep), keep })
   const now = { ...slot, model: slot.model || info?.id || '' } // "default" resolved, so its row gets the ✓
-  const fixed = back ? undefined : slot.agent
+  const fixed = back || cur?.session.agentOpen ? undefined : slot.agent
   const row = (s: Slot, star: boolean): Item => ({
     left: `${star ? '★' : ' '} ${s.agent} · ${slotLabel(host, s, project)}`,
-    right: [same(s, now) && '✓', fixed && s.agent !== fixed && `→ ${t('tui.newChatRow')}`].filter(Boolean).join(' '),
+    right: same(s, now) ? '✓' : '',
     ...pick(s),
   })
   return [
@@ -81,13 +81,12 @@ export function modelItems(
           }
         })
       : []),
-    ...(slots ?? []).filter((s) => s.agent === fixed || !off.includes(s.agent)).map((s) => row(s, true)),
-    ...(fixed ? [fixed, ...AGENTS.filter((a) => a !== fixed)] : AGENTS)
-      .filter((a) => a === fixed || !off.includes(a)) // a running chat's own agent stays: its chat goes on
-      .flatMap((a) =>
-        listing(call, host, a, project).map((m) =>
-          row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false),
-        ),
+    ...(slots ?? []).filter((s) => (fixed ? s.agent === fixed : !off.includes(s.agent))).map((s) => row(s, true)),
+    // a running chat's own agent stays though off: its chat goes on
+    ...(fixed ? [fixed] : AGENTS.filter((a) => !off.includes(a))).flatMap((a) =>
+      listing(call, host, a, project).map((m) =>
+        row({ agent: a, model: m.id, ...(m.defaultEffort && { effort: m.defaultEffort }) }, false),
       ),
+    ),
   ]
 }

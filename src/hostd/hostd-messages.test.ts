@@ -381,6 +381,23 @@ test('a kill between send and resolve: the next start delivers the message, whic
   expect(from.findLast((e) => e.type === 'message_resolved')).toMatchObject({ id, delivered: true })
 })
 
+test("a redrive of a relay stored with a fork's context sends that context again, then the message", async () => {
+  const x = await rig()
+  const [id] = await x.pend('cut')
+  x.c.close()
+  for (const s of servers.splice(0)) await s.stop()
+  const db = openDb(x.home)
+  db.appendEvent(x.to.id, { type: 'user', text: 'relayed', relay: id, context: 'You continue a chat… CTX' })
+  db.close()
+  const c = await client((await start(x.home)).path)
+  await until(async () => (await pendingOf(c, x.to.id)) === undefined)
+  const sent = fakeSends.map((s) => s.text).filter((t) => t.includes('\ncut\n</duckdock-message>'))
+  expect(sent).toHaveLength(1)
+  expect(sent[0]).toStartWith('You continue a chat… CTX\n\nMessage from chat ')
+  const evs = await c.call<SessionEvent[]>('session.events', { session: x.to.id, since: 0 })
+  expect(evs.findLast((e) => e.type === 'user')).toMatchObject({ relay: id, context: 'You continue a chat… CTX' })
+})
+
 test('a redrive that fails still settles the message as sent, and the chat says why', async () => {
   const x = await rig()
   const [id] = await x.pend('lost')

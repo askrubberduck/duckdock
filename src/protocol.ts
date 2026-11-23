@@ -295,10 +295,12 @@ export type UserOrigin =
 // parent: the tool call (claude's Agent) whose subagent produced the event; absent on the main thread.
 export type AgentEvent =
   // relay: a delivered message event's id (its framed text), not the user's words. planFrom: a plan's hand-off, this
-  // chat's first message: the plan of chat planFrom (session.create from), shown as its mirror block.
+  // chat's first message: the plan of chat planFrom (session.create from), shown as its mirror block. context: the
+  // first send after a move, rewind or fork: the condensed transcript (handoff.ts handoffText) the agent got before text.
   | {
       type: 'user'
       text: string
+      context?: string
       images?: ImageRef[]
       files?: FileRef[]
       relay?: string
@@ -362,7 +364,7 @@ export type AgentEvent =
     } // model: as the agent reported it
   | { type: 'status'; status: SessionStatus }
   | { type: 'error'; message: string }
-  | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (session.handoff)
+  | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (a fork, a plan's hand-off)
   | { type: 'branch_switch'; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
   | { type: 'moved'; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
   // hostd stopped the agent while it had background work, which ended with it; tasks: how many ran.
@@ -374,8 +376,9 @@ export type AgentEvent =
   // session.rewind: the events after seq `to` and before this one are rewound away (kept; clients fold them, transcripts
   // leave them out; several compose, see handoff.ts liveEvents). Files stay as they are.
   | { type: 'rewound'; to: number }
-  // session.fork: this chat began as chat `from`'s events up to seq `at` (their seq and ts kept).
-  | { type: 'forked'; from: SessionId; at: number }
+  // session.fork: this chat began as chat `from`'s events up to seq `at` (their seq and ts kept); agent and model:
+  // the source's then, the agent that wrote those events.
+  | { type: 'forked'; from: SessionId; at: number; agent: AgentKind; model?: string }
   // session.shell: start, then end. output: stdout+stderr interleaved, the last 64 KB (cut: more came), secrets
   // redacted; exitCode null: killed (session.interrupt, the 10 min cap, a hostd restart) or failed to start.
   | { type: 'shell'; id: string; command: string }
@@ -527,7 +530,10 @@ export interface Session {
   archivedAt?: number // session.archive: its agent stopped, its transcript kept; session.restore undoes it
   // Plan mode (AGENT_TRAITS plan only). It ends by session.configure, or by claude itself once its plan is approved.
   plan?: boolean
-  handoffFrom?: SessionId // created by session.handoff from this session
+  handoffFrom?: SessionId // created from this session: a fork, a plan's hand-off
+  // A fork with no user event at all since its forked event: session.configure may still change its agent. Any user
+  // event closes it, a relayed or woken one too: that send already gave the context to the agent. Derived by hostd.
+  agentOpen?: true
   reviewOf?: SessionId // a reviewer chat (workspace.review) of this session
   itemReviewOf?: SessionId // a factory reviewer chat of this session (its item's builder)
   movedFrom?: { host: string; session: SessionId } // copied here by workspace.import; host: the client's name for it
@@ -2403,6 +2409,8 @@ export interface Methods {
   // picks it up from its next turn. fast on a model the cached listing says has no fast mode is refused, plan on an agent without one.
   // options: merged per id (null: back to the agent's default); an id or value the cached listing lacks is refused. An
   // agent that can't switch one live restarts (resuming its session) before the next turn, after its background tasks.
+  // agent: only while Session.agentOpen; the chat takes the new agent's settings (model, effort, fast, options and plan
+  // as given, permission as given or its default) and the title gets the agent (handoffTitle).
   'session.configure': [ParamsOf['session.configure'], Session]
   // title: whitespace collapsed, 1-100 characters. A chat still titled with its workspace's name (made without a
   // prompt) takes its first message's first line (60 characters, redacted) instead when that is sent; a message of
@@ -2412,11 +2420,6 @@ export interface Methods {
   // out there, created by workspace.create and has no upstream or origin copy (a workspace.switch, or a user's or
   // agent's checkout or rename, wins). Name and dir stay; a workspace event carries the new branch.
   'session.rename': [ParamsOf['session.rename'], Session]
-  // A new chat in the source's workspace (created as session.create would, with its checks and defaults)
-  // whose first message is the source's condensed transcript (secrets redacted), the workspace's git
-  // status and diff stat, then prompt (default "Continue from here."). The source gets a handoff event
-  // and stays as is; refused while it is working or awaiting approval.
-  'session.handoff': [ParamsOf['session.handoff'], Session]
   // Resets the chat to its event seq (below lastSeq, not rewound away): the agent stops and its session and context
   // are dropped, and a rewound event marks what came after seq as rewound away; the next send carries the condensed
   // transcript up to seq (as a moved chat's). Files are never reverted. Refused while working, awaiting approval or released.
@@ -3151,7 +3154,6 @@ export const AGENT_METHODS: readonly Method[] = [
 // agent's repeat is a new call. An agent's ticket_create and ticket_comment carry their own rid (hostd/trackers.ts).
 export const ONCE: readonly Method[] = [
   'session.create',
-  'session.handoff',
   'session.fork',
   'session.import',
   'session.send',

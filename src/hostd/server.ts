@@ -1301,7 +1301,6 @@ export async function startServer(
     'session.create': (p) => sessions.create(p, checkModel, p.from && { handoffFrom: p.from }),
     'session.configure': (p) => sessions.configure(p, checkModel),
     'session.rename': sessions.rename,
-    'session.handoff': (p) => sessions.handoff(p, checkModel),
     'session.rewind': sessions.rewind,
     'session.fork': (p) => sessions.fork(p, checkModel),
     'session.import': sessions.import,

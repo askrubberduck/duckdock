@@ -291,9 +291,8 @@ function ModelPicker({
 }
 
 // The one model menu: the loadout (greyed where this host can't run a slot), search over every listed model,
-// effort and fast for the current model, and the current agent's usage line. fixed: a running chat's agent;
-// set gets other agents' rows too (a handoff), disabled with busy as the reason. handoff (a request counter):
-// opens the menu with only other agents' models. options/setOption: a chat's agent options (absent: none shown).
+// effort and fast for the current model, and the current agent's usage line. fixed: a running chat's agent; other
+// agents' rows show disabled, with locked as the reason. options/setOption: a chat's agent options (absent: none shown).
 // A settings pick (the factory's): agents limits the models listed; head, choices that are no agent's model (a gate's
 // Off, TypeSafe) above them, one checked hides effort and fast; label: the chip's words for such a value.
 type HeadItem = { id: string; label: string; checked: boolean; pick: () => void }
@@ -304,8 +303,7 @@ export function ModelMenu({
   value,
   set,
   fixed,
-  busy,
-  handoff,
+  locked,
   editLoadout,
   openAgent,
   note,
@@ -321,8 +319,7 @@ export function ModelMenu({
   value: Slot
   set: (s: Slot) => void
   fixed?: AgentKind
-  busy?: string
-  handoff?: number
+  locked?: string
   editLoadout?: () => void
   openAgent?: (a: AgentKind) => void
   note?: string
@@ -334,9 +331,6 @@ export function ModelMenu({
 }) {
   useSlice(COLD)
   const [at, setAt] = useState<DOMRect | null>(null)
-  const [other, setOther] = useState(false)
-  const chip = useRef<HTMLButtonElement>(null)
-  useEffect(() => void (handoff && (setOther(true), setAt(chip.current!.getBoundingClientRect()))), [handoff])
   const [all, setAll] = useState(false)
   const why = useAvailability(call, host, true, project)
   useEffect(() => load(call, host, value.agent, project), [host, project, value.agent]) // the name, or what "default" resolves to
@@ -359,14 +353,13 @@ export function ModelMenu({
   return (
     <>
       <button
-        ref={chip}
         type="button"
         className="chip model-chip"
         title={note ?? t('models.model')}
         aria-haspopup="menu"
         aria-expanded={!!at}
         onMouseDown={(e) => e.preventDefault()}
-        onClick={(e) => (setOther(false), setAt(at ? null : e.currentTarget.getBoundingClientRect()))}
+        onClick={(e) => setAt(at ? null : e.currentTarget.getBoundingClientRect())}
       >
         {own === undefined && <AgentGlyph agent={value.agent} />}
         <span className="chip-val">{label}</span>
@@ -386,8 +379,7 @@ export function ModelMenu({
             value,
             set,
             fixed,
-            busy,
-            other,
+            locked,
             editLoadout,
             openAgent,
             agents,
@@ -405,7 +397,7 @@ export function ModelMenu({
         <ModelPicker
           host={host}
           project={project}
-          agents={other ? installed.filter((a) => a !== fixed) : installed}
+          agents={installed}
           agent={value.agent}
           value={value}
           pick={set}
@@ -425,8 +417,7 @@ function MenuPanel({
   value,
   set,
   fixed,
-  busy,
-  other,
+  locked,
   editLoadout,
   openAgent,
   agents,
@@ -446,8 +437,7 @@ function MenuPanel({
   value: Slot
   set: (s: Slot) => void
   fixed?: AgentKind
-  busy?: string
-  other: boolean
+  locked?: string
   editLoadout?: () => void
   openAgent?: (a: AgentKind) => void
   agents?: readonly AgentKind[]
@@ -474,12 +464,11 @@ function MenuPanel({
       ),
     [host, value.agent],
   )
-  const others = installed.filter((a) => a !== fixed)
-  useEffect(() => void ((q || other) && installed.forEach((a) => load(call, host, a, project))), [!!q])
+  useEffect(() => void (q && installed.forEach((a) => load(call, host, a, project))), [!!q])
   const pick = (s: Slot) => (close(), set(s))
   const slots = loadout().filter((s) => !agents || agents.includes(s.agent)),
     bare = !!head?.some((h) => h.checked) // a head choice: no model of an agent, so no effort or fast
-  const off = (s: Slot) => why(s, fixed) ?? (fixed && s.agent !== fixed && busy ? busy : null)
+  const off = (s: Slot) => why(s, fixed) ?? (fixed && s.agent !== fixed && locked ? locked : null)
   const row = (s: Slot, i?: number): PickItem & { slot: Slot } => {
     const reason = off(s)
     return {
@@ -519,10 +508,10 @@ function MenuPanel({
         />
       ),
     })),
-    ...slots.flatMap((s, i) => (other && s.agent === fixed ? [] : [row(s, i)])),
+    ...slots.map((s, i) => row(s, i)),
     // a running chat whose agent has no slot lists that agent's models, so it always has something to switch to
-    ...(q || other || (fixed && !slots.some((s) => s.agent === fixed))
-      ? (other ? others : q ? installed : [fixed!]).flatMap((a) =>
+    ...(q || (fixed && !slots.some((s) => s.agent === fixed))
+      ? (q ? installed : [fixed!]).flatMap((a) =>
           (peek(host, a, project)?.models ?? []).map((x) =>
             row({ agent: a, model: x.id, ...(x.defaultEffort && { effort: x.defaultEffort }) }),
           ),

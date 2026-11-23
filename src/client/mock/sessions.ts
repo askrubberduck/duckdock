@@ -45,7 +45,6 @@ import {
   h1stEvents,
   mockLimits,
   MODELS,
-  PATCH_BRANCH,
   PATCH_TURN,
   rid,
   session,
@@ -75,9 +74,11 @@ function derive(s: Session, evs: SessionEvent[]) {
         ? turn.flatMap((e) => (e.type === 'question' && !done.has(e.id) ? [e] : [])).at(-1)
         : undefined
   const pending = waiting(evs).length
-  for (const k of ['activeAt', 'said', 'approval', 'question', 'pending'] as const) delete s[k]
+  const agentOpen = evs.findLast((e) => e.type === 'forked' || e.type === 'user')?.type === 'forked' // hostd's
+  for (const k of ['activeAt', 'said', 'approval', 'question', 'pending', 'agentOpen'] as const) delete s[k]
   Object.assign(s, {
     ...(pending && { pending }),
+    ...(agentOpen && { agentOpen: true }),
     ...(active !== undefined && { activeAt: active }),
     ...(said?.type === 'assistant_text' && { said: saidOf(said.text) }),
     ...(approval && { approval }),
@@ -195,8 +196,29 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     })
     if (p.text.startsWith('suggest ')) guesses.set(p.session, p.text.slice(8))
     dismissProposal(host, s)
+    // hostd's: the first send after a fork, rewind or move (the newest of them after the last turn_start) has context
+    const evs = log.get(s.id) ?? []
+    const lastTurn = evs.findLast((e) => e.type === 'turn_start')?.seq ?? 0
+    const fresh = evs.findLast(
+      (e) => (e.type === 'forked' || e.type === 'rewound' || e.type === 'moved') && e.seq > lastTurn,
+    )
+    const context =
+      fresh
+      && handoffText({
+        agent: fresh.type === 'forked' ? fresh.agent : s.agent,
+        model: fresh.type === 'forked' ? fresh.model : modelNow(host, s.id),
+        events: evs,
+        status: ' M src/app.ts\n?? src/log.ts\n',
+        follows: p.text ? 'text' : undefined,
+        earlier: fresh.type !== 'moved',
+      })
     const steps = turn(host, p.session, p.text, true, refs, docs)
-    play(host, p.session, planFrom ? steps.map(([d, e]) => [d, e.type === 'user' ? { ...e, planFrom } : e]) : steps)
+    const mark = { ...(planFrom && { planFrom }), ...(context && { context }) }
+    play(
+      host,
+      p.session,
+      steps.map(([d, e]) => [d, e.type === 'user' ? { ...e, ...mark } : e]),
+    )
   }
   // "write <path>": the turn writes that file (workspace.diff then lists it) and runs on a while after.
   const turn = (
@@ -426,31 +448,6 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         )
       return s
     },
-    'session.handoff': (host, p) => {
-      const { s: src } = find(host, p.session)
-      if (midTurn(src.status)) throw new Error(`session ${src.id} is working; finish or interrupt the turn first`)
-      const text = handoffText({
-        agent: src.agent,
-        model: modelNow(host, src.id),
-        events: log.get(src.id) ?? [],
-        status: ' M src/app.ts\n?? src/log.ts\n',
-        diff: src.workspace.branch ? stat(PATCH_BRANCH) : null,
-        prompt: p.prompt,
-      })
-      const s = cx.call(host, 'session.create', {
-        workspace: src.workspace.id,
-        agent: p.agent,
-        permission: p.permission,
-        model: p.model,
-        effort: p.effort,
-        fast: p.fast,
-      })
-      s.title = handoffTitle(src, p.agent)
-      s.handoffFrom = src.id
-      push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
-      play(host, s.id, turn(host, s.id, text))
-      return s
-    },
     // Files are not modeled: a new workspace is workspace.create's.
     'session.rewind': (host, p) => {
       const { s } = find(host, p.session)
@@ -487,7 +484,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           .map((e) => ({ ...e, session: s.id })),
       )
       s.lastSeq = p.seq
-      push(host, s.id, { type: 'forked', from: src.id, at: p.seq })
+      push(host, s.id, { type: 'forked', from: src.id, at: p.seq, agent: src.agent, model: modelNow(host, src.id) })
       push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
       return s
     },
@@ -531,6 +528,21 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'session.configure': (host, p) => {
       const { s } = find(host, p.session)
+      if (p.permission && !p.agent) throw new Error('permission changes only with agent')
+      if (p.agent && !s.agentOpen)
+        throw new HostError('refused', "a chat's agent changes only before its first message after a fork")
+      if (p.agent && p.agent !== s.agent) {
+        if (!agentOn(mods().hostOf(host), p.agent)) throw new HostError('refused', agentOffText(p.agent))
+        for (const k of ['model', 'effort', 'fast', 'options', 'plan'] as const) delete s[k]
+        if (
+          AGENT_TRAITS[p.agent].plan
+          && (cx.call(host, 'settings.get', { project: s.workspace.projectId }).effective.plan ?? true)
+        )
+          s.plan = true
+        s.title = handoffTitle(s, p.agent)
+        s.permission = p.permission ?? mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'
+        s.agent = p.agent
+      } else if (p.agent && p.permission) s.permission = p.permission
       for (const k of ['model', 'effort'] as const) {
         if (p[k] === null) delete s[k]
         else if (p[k] !== undefined) s[k] = p[k]

@@ -22,6 +22,7 @@ import {
   isKind,
   originKey,
   type AdapterFactory,
+  type AgentKind,
   type AdapterStart,
   type DockSettings,
   type HostStatus,
@@ -1132,7 +1133,7 @@ test('trust modes: trusted auto-accepts edits, unsafe ignores the file and defau
   db.close()
 })
 
-test("session.handoff: secrets redacted with today's values; permission default and trust gate as session.create", async () => {
+test("a fork's agent switch: secrets redacted with today's values; permission default and trust gate as session.create", async () => {
   const sent: string[] = []
   const recording: AdapterFactory = async (o) => {
     const a = await fake(o)
@@ -1153,37 +1154,44 @@ test("session.handoff: secrets redacted with today's values; permission default 
   })
   const idle = (id: string) => waitStatus(h, id, 'idle')
   await idle(s.id)
-  // Set after the message was stored: the log still holds the value, the handoff must not.
+  // Set after the message was stored: the log still holds the value, the context must not.
   await h.call('secret.set', { name: 'TOK', value: 'sk-handoff-secret-1' })
   await h.call('settings.setHost', { patch: { agents: { codex: { env: { T: '${secret:TOK}' } } } } })
+  const fork = async (from: Session, agent: AgentKind) => {
+    const last = (await h.call<Session[]>('session.list')).find((x) => x.id === from.id)!.lastSeq
+    const f = await h.call<Session>('session.fork', { session: from.id, seq: last })
+    return h.call<Session>('session.configure', { session: f.id, agent })
+  }
 
-  const n = await h.call<Session>('session.handoff', {
-    session: s.id,
-    agent: 'codex',
-    prompt: 'and sk-handoff-secret-1 again',
-  })
+  const n = await fork(s, 'codex')
+  expect(n).toMatchObject({ agent: 'codex', permission: 'bypass', agentOpen: true })
+  await h.call('session.send', { session: n.id, text: 'and sk-handoff-secret-1 again' })
   await idle(n.id)
-  expect(n.permission).toBe('bypass')
   expect(h.starts.at(-1)).toMatchObject({ env: { T: 'sk-handoff-secret-1' }, permission: 'bypass' })
   expect(h.starts.at(-1)!.instructions).toBe(ins(WRITING)) // untrusted file: not applied
   expect(h.starts.at(-1)!.env!.FOO).toBeUndefined()
-  const first = (await h.call<SessionEvent[]>('session.events', { session: n.id, since: 0 }))[0] as any
-  for (const t of [first.text, sent.at(-1)!]) {
+  const first = (await h.call<SessionEvent[]>('session.events', { session: n.id, since: 0 })).findLast(
+    (e) => e.type === 'user',
+  ) as any
+  expect(first.text).toBe('and ${secret:TOK} again')
+  const [context] = sent.at(-1)!.split("The human's instruction:")
+  for (const t of [first.context, context!]) {
     expect(t).not.toContain('sk-handoff-secret-1')
     expect(t).toContain('HUMAN: use ${secret:TOK} please')
-    expect(t).toEndWith('and ${secret:TOK} again')
   }
 
-  // unsafe project: the new chat defaults to ask, whatever the agent's defaultPermission.
+  // unsafe project: the new agent defaults to ask, whatever its defaultPermission.
   await h.call('project.setTrust', { project: project.id, mode: 'unsafe' })
-  const u = await h.call<Session>('session.handoff', { session: n.id, agent: 'codex' })
-  expect(u.permission).toBe('ask')
+  const v = await fork(s, 'codex')
+  expect(v.permission).toBe('ask')
+  await h.call('session.send', { session: v.id, text: 'go' })
   expect(h.starts.at(-1)).toMatchObject({ permission: 'ask', env: { T: 'sk-handoff-secret-1' } })
   await h.call('project.setTrust', { project: project.id, mode: 'ask' })
   await h.trust(project.id)
-  await h.call('session.interrupt', { session: u.id })
-  await idle(u.id)
-  const t = await h.call<Session>('session.handoff', { session: s.id, agent: 'claude' })
+  await h.call('session.interrupt', { session: v.id })
+  await idle(v.id)
+  const t = await fork(s, 'claude')
+  await h.call('session.send', { session: t.id, text: 'go' })
   expect(h.starts.at(-1)).toMatchObject({ instructions: ins(`${WRITING}\n\nrepo prompt`), env: { FOO: 'repo' } })
   await idle(t.id)
 })

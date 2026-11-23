@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { ClientUpdate } from '../client/types.ts'
+import { asSessionId } from '../ids.ts'
 import type { HostStatus } from '../protocol.ts'
 import {
   loadout,
@@ -65,13 +66,23 @@ test('outside: a slot dragged off the slots row; an edge pixel counts as left', 
   expect(outside(r, 0, 0)).toBe(true)
 })
 
-test('switchBy: own agent in place even mid-turn; another agent hands off, refused mid-turn', () => {
+test("switchBy: own agent's model in place; another agent only in a fork before its first message", () => {
+  const c = { id: asSessionId('s1'), agent: 'claude' } as const
   const codex = { agent: 'codex', model: 'gpt' } as const
-  expect(switchBy('claude', 'working', { agent: 'claude', model: 'opus' })).toBe('configure')
-  expect(switchBy('claude', 'idle', codex)).toBe('handoff')
-  expect(switchBy('claude', 'error', codex)).toBe('handoff')
-  expect(switchBy('claude', 'working', codex)).toBe('busy')
-  expect(switchBy('claude', 'needs-approval', codex)).toBe('busy')
+  expect(switchBy(c, { agent: 'claude', model: 'opus' })).toEqual({
+    session: c.id,
+    model: 'opus',
+    effort: null,
+    fast: null,
+  })
+  expect(switchBy(c, codex)).toBeNull()
+  expect(switchBy({ ...c, agentOpen: true }, codex)).toEqual({
+    session: c.id,
+    agent: 'codex',
+    model: 'gpt',
+    effort: null,
+    fast: null,
+  })
 })
 
 test("syncLoadout: serve's file is the loadout; edits go to serve", () => {

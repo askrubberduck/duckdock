@@ -10,6 +10,7 @@ import { opencode } from '../adapters/opencode.ts'
 import type { AdapterFactory, Project, Session, SessionEvent, Workspace } from '../protocol.ts'
 import { VERSION } from '../protocol.ts'
 import { git } from './git.ts'
+import { handoffText } from './handoff.ts'
 import {
   cleanup,
   servers,
@@ -162,7 +163,7 @@ test('import: a claude session through the SDK: its chain (no rewound branch), i
   expect(JSON.stringify(events)).not.toContain(SECRET)
   const after = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!
   expect(after).toMatchObject({ status: 'idle', agentSessionId: CL1 })
-  // The next turn continues the numbering; the handoff transcript reads the imported turns as a native chat's.
+  // The next turn continues the numbering; a fork's context reads the imported turns as a native chat's.
   await c.call('session.send', { session: s.id, text: 'more' })
   await waitStatus(c, s.id, 'idle')
   expect(
@@ -170,15 +171,17 @@ test('import: a claude session through the SDK: its chain (no rewound branch), i
       (e) => e.type === 'turn_start' && e.turn === 3,
     ),
   ).toBeTruthy()
-  const h = await c.call<Session>('session.handoff', { session: s.id, agent: 'codex', permission: 'bypass' })
-  await waitStatus(c, h.id, 'idle')
-  const text = ((await c.call<SessionEvent[]>('session.events', { session: h.id, since: 0 }))[0] as any).text as string
+  const text = handoffText({
+    agent: 'claude',
+    events: await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 }),
+    status: null,
+  })
   const order = [
     'HUMAN: list files',
     '--- turn 1 ---',
     '[tool Bash] ls',
     '  -> ok: README.md',
-    'ASSISTANT: One file.',
+    'PREVIOUS AGENT (claude): One file.',
     '--- turn 1 end ---',
     'HUMAN: /rename Стенд 1',
     'HUMAN: more',

@@ -1803,6 +1803,40 @@ details.tool > .group-body {
   gap: var(--sp-1);
   align-items: center;
 }
+.ctx-card {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--sp-2) var(--sp-3);
+  margin-bottom: var(--sp-2);
+}
+.ctx-card > summary {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+  color: var(--fg-muted);
+}
+.ctx-card > summary::-webkit-details-marker {
+  display: none;
+}
+.ctx-card > summary::before {
+  content: "▸";
+}
+.ctx-card[open] > summary::before {
+  content: "▾";
+}
+.ctx-card .ctx-title {
+  color: var(--fg);
+}
+.ctx-card > pre {
+  margin: var(--sp-2) 0 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  font: var(--text-xs) / 1.5 var(--font-mono);
+  color: var(--fg-muted);
+}
 button.link.omitted {
   display: block;
   align-self: flex-start;
