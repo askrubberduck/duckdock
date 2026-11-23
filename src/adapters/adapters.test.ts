@@ -1826,6 +1826,7 @@ test('opencode auth list --format json', async () => {
     info: [
       ['credentials', '0'],
       ['envKeys', '1'],
+      ['provider', 'Anthropic'],
     ],
   })
   expect(opencodeAuthOf('[{"id":"x","name":"X","connections":[{"type":"credential"}]}]')).toMatchObject({
@@ -1833,6 +1834,7 @@ test('opencode auth list --format json', async () => {
     info: [
       ['credentials', '1'],
       ['envKeys', '0'],
+      ['provider', 'X'],
     ],
   })
   expect(opencodeAuthOf('error: boom')).toEqual({ auth: 'unknown', detail: 'error: boom' })

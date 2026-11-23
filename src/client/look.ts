@@ -1,8 +1,10 @@
 // How a state reads in both clients: which states exist, their words, and each one's colour role. The TUI draws text
 // glyphs in its palette (tui/views.tsx C), the app icons with its classes (.ok .warn .err .dim .accent). PR states and
 // checks are GitHub's own colours (the gh- roles, tokens.css --gh-*): words on their emphasis fill, glyphs in the plain one.
-import { locale, t, tn } from '../i18n/index.ts'
+import { locale, t, tn, type MsgKey } from '../i18n/index.ts'
 import type {
+  AgentAuth,
+  AgentKind,
   ArchiveStatus,
   ChatReviewFinding,
   FactoryReview,
@@ -164,6 +166,81 @@ export function hostLook(h: HostState) {
     word,
     down: h.downSince ? t('side.quietAt', { at: fmtTime(h.downSince) }) : word,
   }
+}
+
+type SignIn = { method?: string; who?: string }
+const SIGN_IN: Record<AgentKind | 'gh', (info: Map<string, string>) => SignIn> = {
+  claude(info) {
+    const login = info.get('login'),
+      provider = info.get('provider')?.toLowerCase()
+    if (login === 'ANTHROPIC_API_KEY') return { method: t('agents.api'), who: login }
+    if (login === 'api_key' || login === 'api_key_helper') return { method: t('agents.api') }
+    if (provider === 'bedrock' || provider === 'vertex')
+      return { method: provider === 'bedrock' ? 'Bedrock' : 'Vertex' }
+    const subscription = /^claude\.ai(?: \((.+)\))?$/.exec(login ?? '')
+    const plan = subscription?.[1]
+    const method = subscription
+      ? plan
+        ? plan[0]!.toUpperCase() + plan.slice(1)
+        : 'Claude.ai'
+      : login === 'console'
+        ? 'Console'
+        : login
+    return { method, who: info.get('email') ?? info.get('account') ?? info.get('org') }
+  },
+  codex(info) {
+    const login = info.get('login')
+    const method =
+      login && /^(?:API key configured|Logged in using an API key)/i.test(login)
+        ? t('agents.api')
+        : login?.replace(/^Logged in using /i, '')
+    return { method, who: info.get('email') ?? info.get('account') }
+  },
+  opencode: (info) => ({ method: t('agents.signIn.providers'), who: info.get('provider') }),
+  antigravity: (info) => ({ method: info.get('login'), who: info.get('email') ?? info.get('account') }),
+  gh: (info) => ({ who: info.get('email') ?? info.get('account') }),
+}
+
+export function signInLook(agent: keyof typeof SIGN_IN, auth: AgentAuth | undefined, now = Date.now()) {
+  const lost = auth?.auth === 'missing' ? auth.lostLogin : undefined
+  const rows = lost ? lost.info : auth?.auth === 'ok' ? auth.info : undefined
+  const tip = (auth?.auth === 'ok' ? auth.info : undefined)
+    ?.filter(([key]) => key !== 'version')
+    .map(([key, value]) => `${t(`agents.info.${key}` as MsgKey)}: ${value}`)
+    .join('\n')
+  const signIn = auth?.auth === 'ok' || lost ? SIGN_IN[agent](new Map(rows)) : {}
+  const observed = lost && t('agents.signIn.lost', { ago: ago(now - lost.at) })
+  return {
+    method: signIn.method,
+    who: observed || signIn.who,
+    tip: [observed, tip || auth?.detail].filter(Boolean).join('\n'),
+  }
+}
+
+export function agentHostLook(
+  h: HostState,
+  auth: AgentAuth | undefined,
+  installed: boolean,
+  error: string,
+  now = Date.now(),
+) {
+  const link = hostLook(h)
+  if (!h.connected)
+    return {
+      ...link,
+      hollow: true,
+      login: false,
+      word: h.downSince
+        ? t('agents.hostOfflineSince', { ago: ago(now - h.downSince) })
+        : h.error
+          ? t('agents.hostOffline')
+          : link.word,
+    }
+  if (error) return { role: 'err' as const, word: t('agents.checkFailed'), login: false }
+  if (auth?.off) return { role: 'dim' as const, word: t('agents.off'), hollow: true, login: false }
+  if (installed && auth?.auth === 'missing')
+    return { role: 'accent' as const, word: t('agents.needLogin'), login: true }
+  return { ...link, login: false }
 }
 // A host's archive by its last run, both frontends' row status: off, restoring, running, failed (since its last try),
 // no copy for long (stale: connected and its status read), never, else fresh (when). read: its status is known (a

@@ -85,6 +85,7 @@ import { createKitLibrary } from './kit-library.ts'
 import { createKitRun } from './kit-run.ts'
 import { createKits } from './kits.ts'
 import { eventBytes, fit, HEAVY, limits } from './limits.ts'
+import { watchLoginLoss } from './login-loss.ts'
 import { createMcpRelay } from './mcp-relay.ts'
 import { createMcpRunner } from './mcp-run.ts'
 import { createOnce, PRUNE_MS } from './once.ts'
@@ -177,12 +178,13 @@ async function claudeAuth(path: string | null, keySet: boolean, home: Record<str
   }
   // A key alone signs claude in: its chats get the key.
   if (!j.loggedIn && keySet) return { auth: 'ok', detail: 'API key', info: [['login', 'ANTHROPIC_API_KEY']] }
-  if (!j.loggedIn) return { auth: 'missing', detail: 'not logged in; run `claude auth login` on this host' }
+  if (j.loggedIn === false) return { auth: 'missing', detail: 'not logged in; run `claude auth login` on this host' }
+  if (j.loggedIn !== true) return { auth: 'unknown', detail: 'claude auth status did not report a login state' }
   const sub = j.authMethod === 'claude.ai'
   const login = `${j.authMethod}${j.subscriptionType ? ` (${j.subscriptionType})` : ''}`
   const rows: [string, unknown][] = [
     ['provider', j.apiProvider],
-    ['login', login],
+    ['login', keySet ? 'ANTHROPIC_API_KEY' : login],
     ['org', j.orgName],
     ['email', j.email],
   ]
@@ -202,7 +204,7 @@ async function codexAuth(path: string | null, home: Record<string, string>): Pro
   if (!r) return { auth: 'unknown', detail: 'codex login status failed' }
   const detail = r.out.split('\n').findLast(Boolean) ?? '' // skips warnings printed before the status
   if (r.code === 0) return { auth: 'ok', detail, info: [['login', detail]] }
-  return /not logged in/i.test(r.out)
+  return /^not logged in[.!]?$/i.test(detail.trim())
     ? { auth: 'missing', detail: `${detail}; run \`codex login\` on this host` }
     : { auth: 'unknown', detail }
 }
@@ -279,18 +281,26 @@ const UPDATES_TTL_MS = 6 * 3600_000
 // run at most OC_WAIT_MS, then shows the last answer, or "slow"; one run per key at a time. A refresh (a login's check,
 // the Refresh button) runs it again and waits for it whole; only the newest run's answer is kept (one started before a
 // login may end after the check's).
-const ocDone = ttlCache<AgentAuth>(60_000, 100)
-const ocRuns = new Map<string, Promise<AgentAuth>>()
+type AuthReading = { auth: AgentAuth; sample: number }
+const ocDone = ttlCache<AuthReading>(60_000, 100)
+const ocRuns = new Map<string, Promise<AuthReading>>()
+let ocSample = 0
 const OC_WAIT_MS = 3000
-const OC_SLOW: AgentAuth = { auth: 'unknown', detail: 'opencode auth list is slow; it answers on the next status' }
-function ocStatus(key: string, refresh: boolean, ask: () => Promise<AgentAuth>): Promise<AgentAuth> {
+const OC_SLOW: AuthReading = {
+  auth: { auth: 'unknown', detail: 'opencode auth list is slow; it answers on the next status' },
+  sample: 0,
+}
+function ocStatus(key: string, refresh: boolean, ask: () => Promise<AgentAuth>): Promise<AuthReading> {
   const hit = refresh ? undefined : ocDone.get(key)
   if (hit) return Promise.resolve(hit)
   let p = refresh ? undefined : ocRuns.get(key)
   if (!p) {
-    const q: Promise<AgentAuth> = ask().then(
-      (v) => (v.auth !== 'unknown' && ocRuns.get(key) === q && ocDone.set(key, v), v),
-    )
+    const sample = ++ocSample
+    const q: Promise<AuthReading> = ask().then((auth) => {
+      const reading = { auth, sample }
+      if (auth.auth !== 'unknown' && ocRuns.get(key) === q) ocDone.set(key, reading)
+      return reading
+    })
     void q.finally(() => ocRuns.get(key) === q && ocRuns.delete(key))
     ocRuns.set(key, (p = q))
   }
@@ -355,8 +365,7 @@ async function hostStatus(
   env: () => Record<string, string>,
   agentEnv: (a: AgentKind) => Record<string, string>,
   refresh = false,
-): Promise<HostStatus> {
-  const tools = await findTools(s, refresh)
+): Promise<HostStatus & { loginReads: Partial<Record<AgentKind, { scope: string; sample: number }>> }> {
   const keySet = 'ANTHROPIC_API_KEY' in { ...process.env, ...s.env, ...s.agents?.claude?.env }
   let ghEnv: Record<string, string> = {},
     ocEnv: Record<string, string> = {}
@@ -366,6 +375,7 @@ async function hostStatus(
   try {
     ocEnv = agentEnv('opencode') // a missing secret: opencode's own store alone
   } catch {}
+  const tools = await findTools(s, refresh)
   if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS)
     ghLast = { at: Date.now(), v: asked(() => ghAuth(tools.gh?.path ?? null, ghEnv)) }
   const ghP = ghLast.v
@@ -374,13 +384,17 @@ async function hostStatus(
   const ocKey = createHash('sha256')
     .update(JSON.stringify([oc?.path, oc?.version, ocHome]))
     .digest('hex')
-  const auths = await Promise.all([
+  const [claude, codex, opencode, antigravity] = await Promise.all([
     asked(() => claudeAuth(tools.claude?.path ?? null, keySet, homeEnv(s, 'claude'))),
     asked(() => codexAuth(tools.codex?.path ?? null, homeEnv(s, 'codex'))),
     ocStatus(ocKey, refresh, () => asked(() => opencodeAuth(oc?.path ?? null, oc?.version, ocHome))),
     asked(() => antigravityAuth(tools.antigravity?.path ?? null, homeEnv(s, 'antigravity'))),
   ])
   const gh = await ghP
+  // The other agents' checks can outlast a refresh of opencode's cached answer.
+  const cached = ocDone.peek(ocKey)
+  const current = cached && cached.sample > opencode.sample ? cached : opencode
+  const auths = [claude, codex, current.auth, antigravity]
   const agents = Object.fromEntries(
     AGENTS.map((a, i) => {
       const x = auths[i]!
@@ -398,6 +412,7 @@ async function hostStatus(
     }),
   ) as HostStatus['agents']
   return {
+    loginReads: { opencode: { scope: ocKey, sample: current.sample } },
     tools,
     agents,
     gh: {
@@ -1220,6 +1235,8 @@ export async function startServer(
     void hub.trackersChanged()?.catch((e: Error) => console.error(`duckdock hostd: hub: ${e.message}`))
     return r
   }
+  const observeLogin = watchLoginLoss()
+  let loginCheck = 0
   const handlers: { [M in Method]: (p: Params<M>, s: Sock) => Result<M> | Promise<Result<M>> } = {
     'host.info': async () => {
       const members = hub.members()
@@ -1337,15 +1354,21 @@ export async function startServer(
     'session.remote': remote.set,
     // refresh (after a login or an install): the login shell's PATH again too, so a tool just installed is found.
     'host.status': async (p) => {
+      const check = ++loginCheck
       if (p?.refresh) await reloadPath(console.error)
-      const st = await hostStatus(
-        settings.get({}).host,
+      const host = settings.get({}).host
+      const { loginReads, ...st } = await hostStatus(
+        host,
         () => settings.hostEnv().env,
         (a) => settings.listEnv(a).env,
         !!p?.refresh,
       )
       // opencode's auth list ran with the agent's resolved secrets: its output may echo one
       const agents = { ...st.agents, opencode: settings.redact(st.agents.opencode) }
+      for (const a of AGENTS) {
+        const read = loginReads[a]
+        agents[a] = observeLogin(a, read?.scope ?? homeOverride(host, a), check, agents[a], Date.now(), read?.sample)
+      }
       // secrets.json does not read: no agent starts (spawn's kind settings), each says why
       const bad = settings.secrets.error()
       if (bad)

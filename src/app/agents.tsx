@@ -3,12 +3,13 @@
 // API key kept as a hostd secret behind a ${secret:NAME} env reference, or opencode's providers), every host's install
 // and login, then the picked host's plan usage, defaults, proxy and paths, and the agent's own env. The loadout is
 // app-wide (models.tsx).
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { installed, toInstall } from '../client/installs.ts'
+import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
-import { loadUpdates, msg, notifyError, state } from '../client/store.ts'
+import { ago, loadUpdates, msg, state } from '../client/store.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { locale, t, type MsgKey } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
@@ -29,7 +30,7 @@ import {
 } from '../protocol.ts'
 import { providerRefs, Providers, ref } from './agent-providers.tsx'
 import { COLD, useSlice } from './hooks/use-slice.ts'
-import { load, loadStatus } from './models.tsx'
+import { cacheStatus, load, peekStatus } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import {
   AutoField,
@@ -49,6 +50,7 @@ import {
   type Rows,
 } from './settings-kit.tsx'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
+import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, IconButton, Switch, Tab, Tabs } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
@@ -499,51 +501,37 @@ export function AgentBody({
   )
 }
 
-type Known = { st: HostStatus | null; err: string }
+type Known = { st: HostStatus | null; err: string; at?: number }
 type HostRowProps = {
-  id: AgentKind | 'gh'
+  id: LoginKind
   h: HostState
-  st: HostStatus | null
-  err: string
+  known?: Known
   recheck: () => void
   login: (device?: boolean) => void
   logout: () => void
   install: (t: Installable, up?: { via?: ToolStatus['via'] }) => void
-  setOn?: (on: boolean) => void // an agent's: turn it on or off on this host (gh has none)
-  open?: boolean // its sections show under it
-  toggle?: () => void // a click on the row (not on one of its controls) opens or closes them; none: gh, offline
 }
-// One host in a tool's hosts table: its state, version, sign-in and account (the CLI's detail), and Run login,
-// Install or Update, Refresh (hostd asks each CLI's status command again: versions and sign-in, no model call, no
-// tokens). Offline: dimmed, no actions.
-function HostRow({ id, h, st, err, recheck, login, logout, install, setOn, open, toggle }: HostRowProps) {
-  const tool = st?.tools[id],
-    auth = id === 'gh' ? st?.gh : st?.agents[id]
-  const dot = !st ? '' : auth?.auth === 'ok' ? 'ok' : auth?.auth === 'missing' || !tool ? 'err' : ''
-  // No status (offline and never seen, failed or still loading): unknown, not "not installed".
-  const status = !st
-    ? err
-      ? err
-      : h.connected
-        ? t('common.loading')
-        : t('agents.offline', { host: h.name })
-    : !tool
-      ? t('agents.notInstalled', { agent: id })
-      : t(`agents.status.${auth?.auth ?? 'unknown'}` as MsgKey)
-  // One line: signed in, the account (all the CLI's rows in the tooltip); else the state, the CLI's hint in the tooltip.
-  const info = new Map(auth?.info)
-  // the CLI's own words stay in the tooltip: a status word here, in the human's language
-  const account = st && tool && auth?.auth === 'ok' ? (info.get('email') ?? info.get('account') ?? status) : status
-  const tip =
-    auth?.auth === 'ok'
-      ? auth.info
-          ?.filter(([k]) => k !== 'version')
-          .map(([k, v]) => `${t(`agents.info.${k}` as MsgKey)}: ${v}`)
-          .join('\n')
-      : auth?.detail
+type AgentHostProps = Omit<HostRowProps, 'id'> & {
+  id: AgentKind
+  detail?: ReactNode
+  setOn?: (on: boolean) => Promise<unknown>
+}
+
+function HostLogin({
+  id,
+  h,
+  tool,
+  auth,
+  login,
+  logout,
+}: Pick<HostRowProps, 'id' | 'h' | 'login' | 'logout'> & {
+  tool: ToolStatus | null | undefined
+  auth?: AgentAuth
+}) {
+  if (toInstall(id, tool)) return null
   const run = (
-    // the command in the tooltip
     <button
+      type="button"
       title={t('settings.hosts.loginTip', { host: h.name, command: loginCmd(id, tool?.path).join(' ') })}
       onClick={() => login()}
     >
@@ -551,100 +539,193 @@ function HostRow({ id, h, st, err, recheck, login, logout, install, setOn, open,
     </button>
   )
   const more = [
-    id !== 'gh' && AGENT_TRAITS[id].deviceLogin && h.name !== 'local' // a remote one can log in with a device code too
-      ? { label: t('menu.loginDevice'), hint: loginCmd(id, undefined, true).join(' '), act: () => login(true) }
+    id !== 'gh' && AGENT_TRAITS[id].deviceLogin && h.name !== 'local'
+      ? { label: t('menu.loginDevice'), hint: loginCmd(id, tool?.path, true).join(' '), act: () => login(true) }
       : null,
     auth?.auth === 'ok' && canLogout(id)
       ? { label: t('agents.logout'), hint: logoutCmd(id, tool?.path).join(' '), danger: true, act: logout }
       : null,
-  ].filter((x) => x !== null)
-  const off = id !== 'gh' && !!st?.agents[id].off
+  ].filter((item) => item !== null)
+  return more.length ? (
+    <span className="split">
+      {run}
+      <MenuButton
+        label={t('agents.loginMenu')}
+        items={() => more}
+      >
+        <Icon
+          name="chevronDown"
+          size={12}
+        />
+      </MenuButton>
+    </span>
+  ) : (
+    run
+  )
+}
+
+function HostVersion({ id, h, known, install }: Pick<HostRowProps, 'id' | 'h' | 'known' | 'install'>) {
+  const tool = known?.st?.tools[id]
+  if (h.connected && known?.st && !known.err)
+    return (
+      <Version
+        host={h.name}
+        tool={id}
+        x={tool}
+        install={install}
+        short={shortVersion}
+      />
+    )
   return (
-    <tr
-      className={[h.connected ? (off ? 'agent-off' : '') : 'off', open ? 'open' : '', toggle ? 'opens' : '']
-        .filter(Boolean)
-        .join(' ')}
-      data-host={h.name}
-      // a mouse shortcut for the host's button: not a click on a control, a portaled menu or a text selection
-      onClick={
-        toggle
-        && ((e) =>
-          e.currentTarget.contains(e.target as Node)
-          && !(e.target as Element).closest('button, input, a, select, label, textarea, [role=menuitem]')
-          && !getSelection()?.toString()
-          && toggle())
-      }
+    <span
+      className="mono"
+      title={tool?.version ?? undefined}
     >
-      {setOn && (
-        <td>
-          <Switch
-            name={`${id}-on-${h.name}`}
-            aria-label={t('agents.on')}
-            title={t('agents.onTip', { agent: id, host: h.name })}
-            checked={!off}
-            disabled={!h.connected}
-            onChange={(e) => setOn(e.target.checked)}
-          />
-        </td>
+      {tool?.version ? shortVersion(tool.version) : '—'}
+    </span>
+  )
+}
+
+function AgentHostBody({ id, h, known, recheck, login, logout, setOn, detail }: AgentHostProps) {
+  const save = useSave()
+  const auth = known?.st?.agents[id]
+  const off = !!auth?.off
+  const tool = known?.st?.tools[id]
+  return (
+    <>
+      {h.connected ? (
+        <>
+          <div className="ls-acts agent-host-controls">
+            {known?.st && !known.err && <HostLogin {...{ id, h, tool, auth, login, logout }} />}
+            <button
+              type="button"
+              className="ghost"
+              onClick={recheck}
+            >
+              <Icon
+                name="refresh"
+                size={14}
+              />{' '}
+              {t('host.check')}
+            </button>
+            {known?.at !== undefined && (
+              <span className="dim small">{t('agents.checkedAt', { ago: ago(Date.now() - known.at) })}</span>
+            )}
+            {auth && setOn && (
+              <div className="agent-host-switch">
+                <span>{t(off ? 'agents.off' : 'agents.on')}</span>
+                <button
+                  type="button"
+                  disabled={save.busy || !!known?.err}
+                  onClick={() => void save.go(() => setOn(off))}
+                >
+                  {t(off ? 'agents.enableOn' : 'agents.disableOn', { host: h.name })}
+                </button>
+              </div>
+            )}
+          </div>
+          {auth && setOn && (
+            <p className="dim small agent-host-effect">{t('agents.onTip', { agent: id, host: h.name })}</p>
+          )}
+          <Err e={save.err || known?.err || ''} />
+        </>
+      ) : (
+        <p
+          className="dim"
+          role="status"
+        >
+          {h.error || (h.downSince ? t('agents.offline', { host: h.name }) : hostLook(h).word)}
+        </p>
       )}
-      <td>
-        {toggle ? (
+      {/* Keep the environment draft and its leave guard through a disconnect. */}
+      <div hidden={!h.connected}>{detail}</div>
+    </>
+  )
+}
+
+function AgentHostRow(props: AgentHostProps) {
+  const { id, h, known, login } = props
+  const auth = known?.st?.agents[id]
+  const tool = known?.st?.tools[id]
+  const { login: needsLogin, ...look } = agentHostLook(h, auth, !toInstall(id, tool), known?.err ?? '')
+  const signIn = signInLook(id, auth)
+  return (
+    <ListRow
+      id={h.name}
+      name={h.name}
+      off={!!auth?.off && h.connected}
+      cells={[
+        h.name,
+        <span
+          key="status"
+          title={h.error || known?.err || (known?.st && !tool ? t('agents.notInstalled', { agent: id }) : undefined)}
+        >
+          <ListStatus {...look} />
+        </span>,
+        <HostVersion
+          key="version"
+          {...props}
+        />,
+        <span
+          key="login"
+          title={signIn.tip || undefined}
+        >
+          {signIn.method && <span className="agent-login-method">{signIn.method}</span>}
+          {signIn.who || (!signIn.method && '—')}
+        </span>,
+      ]}
+      action={
+        needsLogin && (
           <button
             type="button"
-            className="ghost row-open"
-            aria-expanded={!!open}
-            aria-controls={`agent-host-${id}-${h.name}`}
-            onClick={toggle}
+            aria-label={t('agents.loginOn', { host: h.name })}
+            className="sm primary"
+            onClick={() => login()}
           >
-            <span className={`row-chev${open ? ' open' : ''}`}>
-              <Chev />
-            </span>
-            <span className={`dot ${dot}`} /> <span className="mono">{h.name}</span>
+            {t('agents.login')}
           </button>
-        ) : (
-          <>
-            <span className={`dot ${dot}`} /> <span className="mono">{h.name}</span>
-          </>
-        )}
+        )
+      }
+      body={<AgentHostBody {...props} />}
+    />
+  )
+}
+
+function GitHubHostRow({ h, known, recheck, login, logout, install }: Omit<HostRowProps, 'id'>) {
+  const st = known?.st
+  const auth = st?.gh
+  const tool = st?.tools.gh
+  const dot = !st ? '' : auth?.auth === 'ok' ? 'ok' : auth?.auth === 'missing' || !tool ? 'err' : ''
+  const status = !st
+    ? known?.err || (h.connected ? t('common.loading') : t('agents.offline', { host: h.name }))
+    : !tool
+      ? t('agents.notInstalled', { agent: 'gh' })
+      : t(`agents.status.${auth?.auth ?? 'unknown'}`)
+  const signIn = signInLook('gh', auth)
+  return (
+    <tr
+      className={h.connected ? '' : 'off'}
+      data-host={h.name}
+    >
+      <td>
+        <span className={`dot ${dot}`} /> <span className="mono">{h.name}</span>
       </td>
-      <td
-        className="mono"
-        title={tool?.version ?? undefined}
-      >
-        {st && h.connected ? (
-          <Version
-            host={h.name}
-            tool={id}
-            x={tool}
-            install={install}
-            short={shortVersion}
-          />
-        ) : (
-          tool?.version && shortVersion(tool.version)
-        )}
+      <td>
+        <HostVersion
+          id="gh"
+          {...{ h, known, install }}
+        />
       </td>
-      <td title={tip || undefined}>{account}</td>
+      <td title={signIn.tip || undefined}>{signIn.who || status}</td>
       <td>
         {h.connected && (
           <div className="row-actions">
-            {st
-              && !toInstall(id, tool)
-              && (more.length ? (
-                <span className="split">
-                  {run}
-                  <MenuButton
-                    label={t('agents.loginMenu')}
-                    items={() => more}
-                  >
-                    <Icon
-                      name="chevronDown"
-                      size={12}
-                    />
-                  </MenuButton>
-                </span>
-              ) : (
-                run
-              ))}
+            {st && (
+              <HostLogin
+                id="gh"
+                {...{ h, tool, auth, login, logout }}
+              />
+            )}
             <IconButton
               icon="refresh"
               label={t('common.refresh')}
@@ -656,7 +737,7 @@ function HostRow({ id, h, st, err, recheck, login, logout, install, setOn, open,
     </tr>
   )
 }
-// A tool on every host, connected or not: one row each, from the page's statuses.
+
 export function HostsTable({
   id,
   hosts,
@@ -667,68 +748,77 @@ export function HostsTable({
   install,
   setOn,
   open,
-  toggle,
+  setOpen,
   detail,
 }: {
-  id: AgentKind | 'gh'
+  id: LoginKind
   hosts: HostState[]
   sts: Record<string, Known>
   recheck: (host: string) => void
   login: (host: string, device?: boolean) => void
   logout: (host: string) => void
   install: (host: string, t: Installable, up?: { via?: ToolStatus['via'] }) => void
-  setOn?: (host: string, on: boolean) => void
-  open?: string | null // the host whose row is open
-  toggle?: (host: string) => void
-  detail?: (h: HostState) => ReactNode // an open row's sections
+  setOn?: (host: string, on: boolean) => Promise<unknown>
+  open?: string | null
+  setOpen?: (host: string | undefined) => void
+  detail?: (h: HostState) => ReactNode
 }) {
+  const row = (h: HostState): Omit<HostRowProps, 'id'> => ({
+    h,
+    known: sts[h.name],
+    recheck: () => recheck(h.name),
+    login: (device) => login(h.name, device),
+    logout: () => logout(h.name),
+    install: (x, up) => install(h.name, x, up),
+  })
   return (
     <Sec
       id="hosts"
       title={t('agents.hosts')}
     >
-      <table className="table agent-hosts">
-        <thead>
-          <tr>
-            {setOn && <th>{t('agents.on')}</th>}
-            <th>{t('agents.col.host')}</th>
-            <th>{t('agents.info.version')}</th>
-            <th>{t('agents.info.account')}</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {hosts.map((o) => {
-            const shown = detail && open === o.name // an open host gone offline stays open, disabled
-            return (
-              <Fragment key={o.name}>
-                <HostRow
-                  id={id}
-                  h={o}
-                  st={sts[o.name]?.st ?? null}
-                  err={sts[o.name]?.err ?? ''}
-                  recheck={() => recheck(o.name)}
-                  login={(device) => login(o.name, device)}
-                  logout={() => logout(o.name)}
-                  install={(x, up) => install(o.name, x, up)}
-                  setOn={setOn && ((on) => setOn(o.name, on))}
-                  open={!!shown}
-                  toggle={detail && toggle && (o.connected || shown) ? () => toggle(o.name) : undefined}
+      {id === 'gh' ? (
+        <>
+          <table className="table agent-hosts">
+            <thead>
+              <tr>
+                <th>{t('agents.col.host')}</th>
+                <th>{t('agents.info.version')}</th>
+                <th>{t('agents.info.account')}</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {hosts.map((h) => (
+                <GitHubHostRow
+                  key={h.name}
+                  {...row(h)}
                 />
-                {shown && (
-                  <tr
-                    id={`agent-host-${id}-${o.name}`}
-                    className="detail"
-                  >
-                    <td colSpan={setOn ? 5 : 4}>{detail(o)}</td>
-                  </tr>
-                )}
-              </Fragment>
-            )
-          })}
-        </tbody>
-      </table>
-      {id === 'gh' && <small className="dim">{t('agents.ghNote')}</small>}
+              ))}
+            </tbody>
+          </table>
+          <small className="dim">{t('agents.ghNote')}</small>
+        </>
+      ) : (
+        <List
+          className="agent-host-list"
+          label={t('agents.hosts')}
+          cols="minmax(0, 1fr) minmax(0, 1.3fr) minmax(88px, 1fr) minmax(0, 2fr)"
+          act="var(--agent-login-width)"
+          head={[t('agents.col.host'), t('agents.col.status'), t('agents.info.version'), t('agents.signin')]}
+          open={open ?? undefined}
+          setOpen={setOpen}
+        >
+          {hosts.map((h) => (
+            <AgentHostRow
+              key={h.name}
+              id={id}
+              {...row(h)}
+              setOn={setOn && ((on) => setOn(h.name, on))}
+              detail={detail?.(h)}
+            />
+          ))}
+        </List>
+      )}
     </Sec>
   )
 }
@@ -884,22 +974,40 @@ export function AgentsPage({
   const planS = useSave(),
     styleS = useSave()
   const [open, setOpen] = useState<string | null>(host)
-  // Every host's status, for every tab: asked when the page opens and when the host (re)connects, the cached answer
-  // (useStatus's); Refresh asks it fresh. Its tools' updates once a page, when it is first connected.
-  const [sts, setSts] = useState<Record<string, Known>>({})
+  const [sts, setSts] = useState<Record<string, Known>>(() => {
+    const known: Record<string, Known> = {}
+    for (const { name } of state.hosts) {
+      const st = peekStatus(name)
+      if (st) known[name] = { st, err: '' }
+    }
+    return known
+  })
   const asked = useRef(new Map<string, string>()),
+    checks = useRef(new Map<string, symbol>()),
     updated = useRef(new Set<string>())
-  const ask = (n: string, refresh = false) =>
-    remember(`${n}/status`, client.call(n, 'host.status', refresh ? { refresh } : {})).then(
-      (x) => setSts((o) => ({ ...o, [n]: { st: x, err: '' } })),
-      (e) => setSts((o) => ({ ...o, [n]: { st: null, err: msg(e) } })),
-    )
+  const ask = async (n: string, refresh = false) => {
+    const check = Symbol()
+    checks.current.set(n, check)
+    try {
+      const st = await client.call(n, 'host.status', refresh ? { refresh } : {})
+      if (checks.current.get(n) !== check) return
+      cacheStatus(n, st)
+      setSts((o) => ({ ...o, [n]: { st, err: '', at: Date.now() } }))
+    } catch (e) {
+      if (checks.current.get(n) === check)
+        setSts((o) => ({ ...o, [n]: { st: o[n]?.st ?? null, at: o[n]?.at, err: msg(e) } }))
+    }
+  }
   // An install done there (client/installs.ts) asks again too.
   const linkOf = (o: HostState) => `${o.connected}:${installed(o.name)}`
   const links = state.hosts.map((o) => `${o.name}:${linkOf(o)}`).join()
   useEffect(() => {
     for (const o of state.hosts) {
-      if (asked.current.get(o.name) !== linkOf(o)) (asked.current.set(o.name, linkOf(o)), void ask(o.name))
+      if (asked.current.get(o.name) !== linkOf(o)) {
+        asked.current.set(o.name, linkOf(o))
+        if (o.connected) void ask(o.name)
+        else checks.current.delete(o.name)
+      }
       if (o.connected && !updated.current.has(o.name)) (updated.current.add(o.name), void loadUpdates(client, o.name))
     }
   }, [links])
@@ -922,7 +1030,7 @@ export function AgentsPage({
       logout={(on) => logout(on, id)}
       install={install}
       open={open}
-      toggle={(n) => guard(() => setOpen((o) => (o === n ? null : n)))}
+      setOpen={(n) => guard(() => setOpen(n ?? null))}
       detail={
         id === 'gh'
           ? undefined
@@ -946,7 +1054,7 @@ export function AgentsPage({
           : (n, on) =>
               client
                 .call(n, 'settings.setHost', { patch: { agents: { [id]: { off: on ? null : true } } } })
-                .then(() => (ask(n, true), loadStatus((...x) => client.call(...x), n, true)), notifyError)
+                .then(() => ask(n, true))
       }
     />
   )
