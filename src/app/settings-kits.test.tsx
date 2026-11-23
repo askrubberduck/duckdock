@@ -86,14 +86,20 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
 // with a conflict says Resolve and opens on it, its body ends with Remove.
 test('Kits: a host row has one action; a placed one is removed from its open body', async () => {
   const had = state.hosts
-  state.hosts = ['local', 'vps'].map((name) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }))
-  const some = { ...kit, hosts: ['vps'] }
+  state.hosts = ['local', 'vps', 'box', 'far'].map((name) => ({
+    name,
+    connected: name === 'local' || name === 'vps',
+    projects: [],
+    workspaces: [],
+    sessions: [],
+  }))
+  const some = { ...kit, hosts: ['vps', 'box'] }
   const client = {
     call: async (host: string, m: string) =>
       m === 'kit.list'
         ? { dir: '/k', kits: [some] }
         : m === 'kit.status'
-          ? { kits: host === 'vps' ? [{ ...onVps, hosts: ['vps'] }] : [] }
+          ? { kits: host === 'vps' || host === 'box' ? [{ ...onVps, hosts: some.hosts }] : [] }
           : {},
     on: () => () => {},
   } as never
@@ -116,6 +122,10 @@ test('Kits: a host row has one action; a placed one is removed from its open bod
     .map((e) => label(e))
   expect(inVps.at(-1)).toBe(t('kits.unplace', { host: 'vps' }))
   expect(all(el).find((e) => e.type === List && e.props.className === 'kit-host-list')!.props.open).toBe('vps')
+  // Off line, the kit there or not: its row says so.
+  const st = (id: string) => all(row(id).cells[2]).find((e) => e.props.word)?.props.word ?? row(id).cells[2].props.word
+  expect(st('far')).toBe(t('kits.state.off'))
+  expect(st('box')).toBe(t('kits.state.off'))
   r.renderer.destroy()
   state.hosts = had
 })

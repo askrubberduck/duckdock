@@ -14,7 +14,7 @@ import { host, noDock, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { ConnectionPage } from './settings-host.tsx'
-import { Ctx } from './settings-kit.tsx'
+import { Ctx, HostRows } from './settings-kit.tsx'
 import { LocalForm, ProjectPage, type Sub } from './settings-project.tsx'
 import { Settings } from './settings.tsx'
 import { Switch, Tab } from './ui/ui.tsx'
@@ -765,6 +765,39 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
     }
   } finally {
     setLinks({ labs: [] })
+    state.hosts = was
+  }
+})
+
+// A host-rows page opens with no row open (the human, 2026-11-24); only a link to a host's row opens it.
+test('env and git pages open with no host row open', async () => {
+  const mock = createMockClient()
+  const was = state.hosts
+  state.hosts = mock.hosts()
+  try {
+    // mcp shows its rows once dock.json reads
+    for (const tab of ['env', 'git'] as const) {
+      const r = await host(() =>
+        Settings({
+          client: { call: mock.call, ...noDock } as never,
+          tickets: mockTickets() as never,
+          init: { tab, host: 'local' },
+          close() {},
+          login() {},
+          logout() {},
+          install() {},
+          addHost() {},
+          reconnect() {},
+          openFile() {},
+          fileItems: () => [],
+        }),
+      )
+      const rows = r.find((e) => e.type === HostRows)
+      expect(rows.length).toBeGreaterThan(0)
+      expect(rows.map((e) => e.props.open)).toEqual(rows.map(() => null))
+      r.done()
+    }
+  } finally {
     state.hosts = was
   }
 })

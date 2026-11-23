@@ -911,7 +911,7 @@ export function AgentsPage({
   const { hs: got, setHost } = useHostSettings(client, h) // TypeSafe's, the head's host
   const planS = useSave(),
     styleS = useSave()
-  const [open, setOpen] = useState<string | null>(host)
+  const [open, setOpen] = useState<string | null>(null) // the open host row: none till the human opens one
   const [sts, setSts] = useState<Record<string, Known>>(() => {
     const known: Record<string, Known> = {}
     for (const { name } of state.hosts) {
