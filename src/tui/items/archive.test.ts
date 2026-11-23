@@ -48,7 +48,8 @@ test('off: its line turns it on, o too; the secrets note always', () => {
   expect(patches).toEqual([{ archive: { on: true } }, { archive: { on: true } }])
 })
 
-test('a host: enter runs it, space its own on, p its paths; error and stale shown', async () => {
+// Behaviour change (the human, 2026-11-23): the row's status is the app's (look.ts archiveLook), x turns a host off.
+test('a host: enter runs it, x its own on or off, p its paths; its status as the app shows it', async () => {
   const { items, ran, patches, pops } = rows({
     s: { on: true, every: 10, hosts: { a: { paths: ['~/x'] } } },
     hosts: [
@@ -59,18 +60,16 @@ test('a host: enter runs it, space its own on, p its paths; error and stale show
   })
   expect(items.map((x) => x.left)).toEqual(['a', 'local', t('archive.to'), t('archive.secrets')])
   const [a, local] = [text(items[0]!), text(items[1]!)]
-  expect(a[0]).toContain(`a  ${t('tui.on')}`)
+  expect(a[0]).toContain(`a  ${t('archive.failed', { ago: '31m' }).split(' · ')[0]}`)
   expect(a[0]).toContain('2.0 MB')
   expect(a).toContain('  boom')
-  expect(a).toContain(`  ${t('archive.stale', { n: 30 })}`)
   expect(a).toContain(`  ${t('archive.paths')}: ~/x`)
-  expect(local[0]).toContain(`local  ${t('tui.on')}`) // local as any other host
-  expect(local[0]).toContain(t('archive.never'))
-  expect(local.some((l) => l.includes(t('archive.stale', { n: 30 })))).toBe(true)
+  // local as any other host: never run, so no copy for long
+  expect(local[0]).toContain(`local  ${t('archive.never')} · ${t('archive.stale', { n: 30 })}`)
   items[0]!.run!()
   expect(ran).toEqual(['a'])
-  items[0]!.keys!.space!()
-  items[1]!.keys!.space!()
+  items[0]!.keys!.x!()
+  items[1]!.keys!.x!()
   items[0]!.keys!.p!()
   const p = pops[0]!
   expect(p).toMatchObject({ k: 'rename', text: t('tui.archive.pathPrompt'), q: '~/x' })

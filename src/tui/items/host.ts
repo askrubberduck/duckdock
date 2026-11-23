@@ -1,6 +1,6 @@
 import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
 import { membersOf } from '../../client/hub.ts'
-import { installKey, installOf } from '../../client/installs.ts'
+import { versionLook } from '../../client/installs.ts'
 import { fmtTime } from '../../client/look.ts'
 import { canLogout, loginAuth, LOGINS, loginName } from '../../client/native.ts'
 import { cpuText, memText, procRows, procTotals } from '../../client/procs.ts'
@@ -211,20 +211,70 @@ function authItems(
   const warned = new Set(LOGINS.flatMap((k) => loginAuth(st, k)?.warning ?? []))
   return [...rows, ...[...warned].map((w) => ({ left: `  ${w}`, right: '', fg: C.warn, keep: true }))]
 }
-// An install or update row, run hidden (client/installs.ts): while it waits or runs, a spinner (the popup stays);
-// failed, the failure, whose ⏎ opens its log.
-function installRow(host: string, tool: Installable, left: string, go: () => unknown): Item {
-  const x = installOf(installKey(host, tool))
-  if (!x) return { left, right: '', keep: true, run: go }
-  if (x.code === undefined)
+function installRow(
+  host: string,
+  tool: Installable,
+  x: { version?: string | null } | null | undefined,
+  go: () => unknown,
+): Item {
+  // The app's Version (client/installs.ts versionLook): ↑ a newer one, ↓ missing, a spinner and the target while it
+  // runs, a red ! with the error once it failed (enter: its log).
+  const v = versionLook(host, tool, x)
+  const cur = v.current ?? '—'
+  if (v.state === 'run')
     return {
-      left,
+      left: tool,
       right: '',
       keep: true,
-      lines: [['spin', [` ${t(x.queued ? 'tui.queued' : x.up ? 'tui.updating' : 'tui.installing', { tool })}`, C.dim]]],
+      lines: [
+        [
+          [`${tool}  `, C.text],
+          'spin',
+          v.run!.queued
+            ? [` ${t('tui.queued', { tool })}`, C.dim]
+            : [` ${v.run!.up ? (v.next ?? '') : t('tui.installing', { tool })}`, C.ok],
+        ],
+      ],
     }
-  const fail = t(x.up ? 'update.fail' : 'install.fail', { tool, host, code: x.code })
-  return { left: `✕ ${fail}`, right: t('install.showLog'), fg: C.err, run: x.show }
+  if (v.state === 'fail')
+    return {
+      left: tool,
+      right: t('install.showLog'),
+      run: v.run!.show,
+      lines: [
+        [
+          [`${tool}  ${cur} `, C.text],
+          ['!', C.err],
+          [`  ${v.error ?? ''}`, C.err],
+        ],
+      ],
+    }
+  if (v.state === 'done')
+    return {
+      left: tool,
+      right: '',
+      keep: true,
+      lines: [
+        [
+          [`${tool}  ${cur} `, C.text],
+          ['✓', C.ok],
+        ],
+      ],
+    }
+  const arrow = v.state === 'missing' ? '↓' : '↑'
+  return {
+    left: tool,
+    right: '',
+    keep: true,
+    run: go,
+    lines: [
+      [
+        [`${tool}  ${cur} `, C.text],
+        [arrow, C.ok],
+        [` ${v.state === 'v2' ? 'v2' : (v.next ?? '')}`, C.dim],
+      ],
+    ],
+  }
 }
 // The host popup's rows: a browser through a remote host, its sign-in rows, install what is missing, update what is old,
 // its hub and MCP servers, its factory settings (the factory's lab on), then the machine's facts.
@@ -332,15 +382,15 @@ export function hostItems(
     ...(procs && setProcs ? procItems({ host, procs }, { setProcs }) : []),
     ...(lab ? [{ left: t('factorySettings.open'), right: '', run: () => openFacSettings(host) }] : []),
     ...(missing?.host === host ? (missing.tools as Installable[]) : []).map((tool) =>
-      installRow(host, tool, t('tui.installRow', { tool }), () => run(install(host, tool))),
+      installRow(host, tool, missing!.st.tools[tool], () => run(install(host, tool))),
     ),
     ...(missing?.host === host
       ? (Object.entries(state.updates.get(host)?.latest ?? {}) as [Installable, string][])
       : []
     )
-      .filter(([tool]) => missing!.st.tools[tool])
-      .map(([tool, version]) =>
-        installRow(host, tool, t('tui.updateRow', { tool, version }), () =>
+      .filter(([tool]) => missing!.st.tools[tool] && !missing!.tools.includes(tool)) // a v1 one: its install row above
+      .map(([tool]) =>
+        installRow(host, tool, missing!.st.tools[tool], () =>
           run(install(host, tool, { via: missing!.st.tools[tool]!.via })),
         ),
       ),

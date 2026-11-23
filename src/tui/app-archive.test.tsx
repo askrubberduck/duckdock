@@ -13,7 +13,7 @@ test('/archive: o turns it on, enter runs the host now', async () => {
   await h.keys('o')
   await h.until(
     'on',
-    (s) => !s.includes('Archive off') && /› local {2}on .*\n(.*\n)*.* server-1 {2}on {2}Last run/.test(s),
+    (s) => !s.includes('Archive off') && /› local {2}\S.*\n(.*\n)*.* server-1 {2}\S/.test(s), // each host's status (archiveLook)
   )
   await h.keys('Down', 'Enter')
   expect(h.archived).toEqual(['server-1'])
@@ -36,10 +36,7 @@ test('/archive: to the hub, a member runs on the hub', async () => {
   )
   if (s.includes('Archive off')) (await h.keys('o'), await h.until('on', (s) => !s.includes('Archive off')))
   await h.keys('Down', 'Down', 'Enter')
-  await h.until(
-    'to the hub',
-    (s) => s.includes('Where: The hub (local)') && s.includes('server-1  on  Last run: never  on the hub'),
-  )
+  await h.until('to the hub', (s) => s.includes('Where: The hub (local)') && /server-1 {2}\S.* {2}on the hub/.test(s))
   await h.keys('Up', 'Enter')
   await h.until('asked', () => h.calls.some(([host, m]) => host === 'local' && m === 'archive.now'))
   expect(h.calls).toContainEqual(['local', 'archive.now', { host: 'server-1' }])
