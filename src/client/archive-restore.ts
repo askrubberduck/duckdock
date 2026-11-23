@@ -7,21 +7,18 @@ import { createHash } from 'node:crypto'
 import { closeSync, openSync, readdirSync, readFileSync, readSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
-import type { HostCall } from '../archive.ts'
+import { archiveOwn, type HostCall } from '../archive.ts'
 import { withLock } from '../hostd/flock.ts'
 import { type ArchiveMeta, isKind } from '../protocol.ts'
 
 const CHUNK = 1 << 20
 const CONFIRM_MS = 180_000 // the target's restart: its hostd stops, the client's connect starts it again
-const OWN = /(\.\d{4}-\d\d-\d\d|\.part)$/
 
 function files(dir: string, root = dir): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const f = join(dir, e.name)
     if (e.isDirectory()) return files(f, root)
-    if (!e.isFile() || OWN.test(e.name) || (dir === root && (e.name === 'archive.json' || e.name === '.lock')))
-      return []
-    return [relative(root, f)]
+    return e.isFile() && !archiveOwn(relative(root, f)) ? [relative(root, f)] : []
   })
 }
 

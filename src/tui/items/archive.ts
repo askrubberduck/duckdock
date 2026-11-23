@@ -10,7 +10,7 @@ import type { Cell, Item, Run, SetPop } from './pop.ts'
 
 export type ArchiveModel = {
   s: ArchiveSettings | undefined
-  hosts: Pick<HostState, 'name' | 'connected' | 'hub' | 'home' | 'sessions' | 'projects'>[]
+  hosts: Pick<HostState, 'name' | 'connected' | 'hub' | 'home' | 'sessions' | 'projects' | 'trees'>[]
   status: Record<string, ArchiveStatus>
   hub: string | undefined // the dock's hub (dockHub)
   onHub: { hosts: Record<string, ArchiveStatus>; root: string } | undefined // its archive.status, with to "hub"
@@ -57,7 +57,7 @@ export function archiveItems(
     run: () => (toHub || hub) && run(dock({ archive: { to: toHub ? 'mac' : 'hub' } })),
     keys,
   }
-  const host = ({ name, connected }: ArchiveModel['hosts'][number]): Item => {
+  const host = ({ name, connected, trees }: ArchiveModel['hosts'][number]): Item => {
     const viaHub = toHub && !!hub && hubOf(name, hosts) === hub
     const st = viaHub ? onHub?.hosts[name] : status[name],
       on = archivedHost(s, name),
@@ -85,6 +85,7 @@ export function archiveItems(
       ...(connected && on && (!viaHub || !!onHub) && !st?.running && archiveStale(s, st, now)
         ? [[[`  ${t('archive.stale', { n: 3 * archiveEvery(s) })}`, C.warn] as Cell]]
         : []),
+      ...(trees ? [[[`  ${t('archive.trees')}`, C.warn] as Cell]] : []),
       [[`  ${t('archive.paths')}: ${paths.join(', ') || '—'}`, C.dim]],
       // Shown once read from the host: unread is no "off".
       ...(connected && cp

@@ -64,13 +64,18 @@ export function createArchive(o: {
   const rel = (abs: string) => (abs.startsWith(user() + '/') ? abs.slice(user().length + 1) : abs)
   const kindOf = (f: string): ArchiveFile['kind'] => (f.endsWith('.jsonl') ? 'tail' : 'whole')
   // top: a root, followed if it is a symlink (a dotfiles setup's ~/.claude/projects); below it, a symlink is left out.
+  // cut: what the last walk could not take (the cap, a dir it could not read); the list says so, its pull fails.
+  let cut: string | undefined
+  const uncut = () => void (cut = undefined) // a call, not an assignment: TS keeps cut's type after it
+  const gone = (e: unknown) => (e as { code?: string })?.code === 'ENOENT'
   function walk(p: string, out: Map<string, ArchiveFile & { src: string }>, skip: Set<string>, top = false) {
     if (skip.has(p)) return
     let st
     try {
       st = top ? statSync(p) : lstatSync(p) // a symlink below a root may loop, or lead off the set
-    } catch {
-      return // gone, or never there
+    } catch (e) {
+      if (!gone(e)) cut ??= `cannot read ${p}` // gone, or never there: nothing to take
+      return
     }
     if (hidden(st)) return // a folder: all in it too
     if (st.isFile()) {
@@ -82,10 +87,13 @@ export function createArchive(o: {
     let names: string[]
     try {
       names = readdirSync(p)
-    } catch {
+    } catch (e) {
+      if (!gone(e)) cut ??= `cannot read ${p}`
       return
     }
-    for (const n of names) if (out.size < MAX_FILES) walk(join(p, n), out, skip)
+    for (const n of names)
+      if (out.size < MAX_FILES) walk(join(p, n), out, skip)
+      else cut ??= `more than ${MAX_FILES} files`
   }
   // A SQLite DB as one consistent file, its pages where the live one keeps them (VACUUM INTO moves them): an unchanged
   // page is an unchanged block.
@@ -115,6 +123,7 @@ export function createArchive(o: {
       const keep = new Set(lists)
       for (const n of readdirSync(tmp)) if (!keep.has(n.split('-')[0]!)) rmSync(join(tmp, n), { force: true })
       const out = new Map<string, ArchiveFile & { src: string }>()
+      uncut()
       snapshot(id, rel(join(o.home, 'state.db')), o.db.serialize(), out)
       const oc = vendorData.opencode()
       if (existsSync(oc)) {
@@ -135,7 +144,7 @@ export function createArchive(o: {
       // Kept from earlier lists too: two clients' pulls (another's paths, the hub's) do not cut each other's reads. A
       // snapshot is read by its list's id instead.
       for (const [k, f] of out) f.kind === 'blocks' ? snaps.add(k) : named.set(k, f.src)
-      return { files: [...out.values()].map(({ src: _, ...f }) => f), list: id, roots: dirs }
+      return { files: [...out.values()].map(({ src: _, ...f }) => f), list: id, roots: dirs, ...(cut ? { cut } : {}) }
     },
     read(p: Params<'archive.read'>): Result<'archive.read'> {
       const src = snaps.has(p.path)

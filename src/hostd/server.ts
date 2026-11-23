@@ -1170,6 +1170,7 @@ export async function startServer(
         ...(members.length && { hub: members, hubSince: hub.since() }),
         ...(joined && { member: joined }),
         ...(restored && { restored }),
+        ...(db.settings('trees').on && { trees: true as const }),
       }
     },
     'host.shutdown': (p) => {

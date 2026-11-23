@@ -199,6 +199,7 @@ export function ArchivePage({
                       {h.connected && on && (!viaHub || !!onHub) && !st?.running && archiveStale(a, st) && (
                         <span className="warn small">{` · ${t('archive.stale', { n: 3 * every })}`}</span>
                       )}
+                      {h.trees && <span className="warn small">{` · ${t('archive.trees')}`}</span>}
                     </td>
                     <td className="mono small">{st?.size !== undefined && archiveSize(st.size)}</td>
                     <td>

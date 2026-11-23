@@ -5,6 +5,7 @@
 // rewrote, keeps DAILY dated copies beside it.
 import { createHash } from 'node:crypto'
 import {
+  chmodSync,
   closeSync,
   copyFileSync,
   existsSync,
@@ -20,7 +21,7 @@ import {
   writeFileSync,
   writeSync,
 } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, relative, resolve } from 'node:path'
 
 import { ARCHIVE_BLOCK, type ArchiveFile, type ArchiveMeta, type Method, type Params, type Result } from './protocol.ts'
 
@@ -34,15 +35,21 @@ const DATED = /\.\d{4}-\d\d-\d\d$/ // a dated copy's suffix (daily)
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex')
 
+// The archive's own files, by their path in a host's dir: archive.json and .lock at its top, a dated copy, a .part.
+// No host file is one: a pull refuses it, a restore sends none.
+export const archiveOwn = (rel: string) =>
+  DATED.test(rel) || rel.endsWith('.part') || ['archive.json', '.lock'].includes(rel)
+
 export async function pullHost(call: HostCall, dest: string, paths?: string[]): Promise<ArchiveMeta> {
   const info = await call('host.info', {})
-  const { files, list, roots } = await call('archive.list', { ...(paths?.length && { paths }) })
+  const { files, list, roots, cut } = await call('archive.list', { ...(paths?.length && { paths }) })
   const root = resolve(dest)
-  mkdirSync(root, { recursive: true })
-  // The archive's own names (archive.json, .lock, a dated copy, a .part) are no host file's.
+  // Its owner's alone: transcripts may hold keys.
+  mkdirSync(root, { recursive: true, mode: 0o700 })
+  chmodSync(root, 0o700)
   const local = (p: string) => {
     const f = resolve(root, p.startsWith('/') ? `_root${p}` : p)
-    if (!f.startsWith(root + '/') || f.endsWith('.part') || DATED.test(f) || ['archive.json', '.lock'].includes(p))
+    if (!f.startsWith(root + '/') || archiveOwn(relative(root, f)))
       throw new Error(`refused archive path ${JSON.stringify(p)}`)
     return f
   }
@@ -77,7 +84,9 @@ export async function pullHost(call: HostCall, dest: string, paths?: string[]): 
     files: files.length,
     size: files.reduce((n, f) => n + f.size, 0),
     roots,
-    ...(failed.length && { error: `${failed.length} not pulled; ${failed[0]}` }),
+    ...(failed.length
+      ? { error: `${failed.length} not pulled; ${failed[0]}` }
+      : cut && { error: `not all taken: ${cut}` }),
   }
   writeFileSync(join(root, 'archive.json'), JSON.stringify(meta, null, 2) + '\n')
   return meta

@@ -1,6 +1,15 @@
 import { afterEach, expect, test } from 'bun:test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -55,6 +64,7 @@ test('a second pull reads only the tail and the changed block; a file gone from 
   const dest = tmp()
   const meta = await pullHost(h.call, dest)
   expect(meta).toMatchObject({ home: '/home/u', files: 3 })
+  expect(statSync(dest).mode & 0o777).toBe(0o700) // transcripts may hold keys
   expect(JSON.parse(readFileSync(join(dest, 'archive.json'), 'utf8')).home).toBe('/home/u')
   expect(readFileSync(join(dest, '.duckdock/state.db')).equals(db)).toBe(true)
 
@@ -123,8 +133,10 @@ test('a DB keeps 7 daily copies; a path off the archive dir is refused', async (
   const bad = host({
     '../escape': { data: Buffer.from('x'), kind: 'whole' },
     'archive.json': { data: Buffer.from('x'), kind: 'whole' },
+    './archive.json': { data: Buffer.from('x'), kind: 'whole' },
+    'a/../.lock': { data: Buffer.from('x'), kind: 'whole' },
   })
-  expect((await pullHost(bad.call, dest)).error).toStartWith('2 not pulled; ../escape: refused archive path')
+  expect((await pullHost(bad.call, dest)).error).toStartWith('4 not pulled; ../escape: refused archive path')
   expect(existsSync(join(dest, '..', 'escape'))).toBe(false)
   writeFileSync(join(dest, 'x'), '') // dest still usable
 })
