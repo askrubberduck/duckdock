@@ -213,6 +213,7 @@ export function createClient(
     let waiting = false // timer is armed: no connect under way
     let skip = false // a bad line closed this connection: ignore the rest of its data
     let info: HostInfo | null = null
+    let treesNoted = false // a trees notification came during this connect: it wins over host.info's
     let replaced = false // replaced since the last connect at VERSION: don't again (stale dist on a remote)
     let deployed = false // this build uploaded since then: a retried replace (busy at shutdown) doesn't upload again
     let said = '' // the failure last noticed: one notice per distinct reason, not per retry
@@ -328,6 +329,10 @@ export function createClient(
           })()
         } else if (m.method === 'hub.ask') {
           if (via?.ask) void rpc('hub.answer', via.ask(name, m.params)).catch(() => {})
+        } else if (m.method === 'trees') {
+          treesNoted = true // newer than a host.info read before it
+          state.trees = m.params.pending || undefined
+          emit({ type: 'hosts', host: name })
         } else if (m.method === 'hub') {
           state.hub = m.params.members.length ? m.params.members : undefined
           emit({ type: 'hosts', host: name })
@@ -553,6 +558,7 @@ export function createClient(
           log?.(`${name}: ${why}; reconnecting`)
           t?.close()
         }, ALIVE.deadMs)
+        treesNoted = false
         info = await rpc('host.info', {})
         // Each list lands as its reply is read: a notification read after it is newer and must not be overwritten.
         await Promise.all([
@@ -563,7 +569,7 @@ export function createClient(
         const v = verdict(info!.version)
         state.version = info!.version
         state.home = info!.home
-        state.trees = info!.trees
+        if (!treesNoted) state.trees = info!.trees
         state.hub = info!.hub?.map((m) => m.name)
         state.member = info!.member
         state.outdated = v === 'ok' ? undefined : v === 'newer' ? 'client' : 'hostd'

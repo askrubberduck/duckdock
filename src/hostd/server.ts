@@ -1673,7 +1673,7 @@ export async function startServer(
   if (db.settings('trees').on)
     trees = Promise.resolve()
       .then(() => restoreTrees(db, say, netEnv().env))
-      .then((left) => void (left || db.setSettings('trees', {})))
+      .then((left) => void (left || (db.setSettings('trees', {}), broadcast('trees', { pending: false }))))
       .catch((e: Error) => say(`restore: ${e.message}`))
       .finally(() => (trees = undefined))
   return server

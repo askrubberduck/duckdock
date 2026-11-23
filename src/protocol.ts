@@ -3237,6 +3237,7 @@ export interface Notifications {
   // (its chat's id and tracker.call's rid), the same on its retry.
   'tracker.ask': { id: string; op: TrackerOp; args: TrackerArgs; trusted: boolean; rid?: string }
   hub: { members: string[] } // hub.set changed this host's members (none: no longer a hub)
+  trees: { pending: boolean } // a restore's worktrees: not all back (host.info trees), or all back now
   'hub.lines': HubLines // the hub's view changed (a tick, hub.enqueue, hub.move)
   // To the hub's connection (the one whose hub.join this host took): its claim on key of origin, in epoch, before a
   // put; answer with hub.answer, the same answer for the same id. rid: the hub's factory.enqueue's whose put it is.

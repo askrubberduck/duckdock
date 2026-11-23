@@ -190,9 +190,12 @@ export function createArchive(o: {
         if (!st.isFile() || hidden(st) || st.size !== f.size || Math.floor(st.mtimeMs) !== f.mtime) continue
         // Its content as the archive's copy: size and mtime cannot show a start rewritten under the same tail.
         if ((await fileShaAsync(abs).catch(() => '')) !== f.sha256) continue
-        // Asked again after the hash's awaits, with no await before the delete: a chat restored meanwhile keeps its own.
+        // Asked again after the hash's awaits, with no await before the delete: a chat restored meanwhile keeps its own,
+        // and a file an agent wrote or replaced meanwhile (another inode, size or mtime) stays.
         if (ofKept(abs, keptNow())) continue
         try {
+          const now = lstatSync(abs)
+          if (now.ino !== st.ino || now.dev !== st.dev || now.size !== st.size || now.mtimeMs !== st.mtimeMs) continue
           rmSync(abs)
           files++
           bytes += f.size
