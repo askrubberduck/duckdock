@@ -451,7 +451,11 @@ export function Settings({
   ]
   const ql = q.trim().toLowerCase()
   const found = ql ? all.filter((x) => (x.only ? x.terms : `${x.path} ${x.terms}`).toLowerCase().includes(ql)) : []
-  const pick = (x: (typeof all)[number]) => (go(x.page, x.host, x.agent), setQ(''))
+  // A found host's entry on a host-rows page opens that host's row.
+  const pick = (x: (typeof all)[number]) => (
+    go(x.page, x.host, x.agent, HOST_ROWS.includes(x.page.k) ? x.host : undefined),
+    setQ('')
+  )
   const navBtn = (
     key: string,
     on: boolean,
