@@ -4,22 +4,21 @@
 // (secret.set or vault.put with replace) or keep the host's (vault.keep, by the sha256 shown). kit-sync puts the rest.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
-import { kitSource, vaultLook, type VaultLook, vaultWord } from '../client/kit-look.ts'
+import { kitSource, vaultLook, vaultRole, vaultRow, vaultWord } from '../client/kit-look.ts'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type KitHosts, type Result, VAULT_FILE, type VaultEntry, type VaultHostState } from '../protocol.ts'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
+import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty } from './ui/ui.tsx'
-
-const cls = (l: VaultLook) =>
-  l.k === 'ok' ? 'ok' : l.k === 'conflict' || l.k === 'edited' ? 'warn' : l.k === 'pending' ? '' : 'dim'
 
 export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' | 'on'>; readOnly?: boolean }) {
   const src = kitSource() ?? ''
   const [v, setV] = useState<Result<'vault.list'> | null>(null)
   const [err, setErr] = useState('')
   const [st, setSt] = useState<Record<string, VaultHostState>>({})
+  const [open, setOpen] = useState<string | null>(null)
   const [kind, setKind] = useState<'secret' | 'file'>('secret')
   const [name, setName] = useState('')
   const [value, setValue] = useState('')
@@ -120,32 +119,55 @@ export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' 
         <Err e={s.err} />
         {v && !v.entries.length && <Empty>{t('vault.none')}</Empty>}
         {!!v?.entries.length && (
-          <table className="table kit-hosts">
-            <thead>
-              <tr>
-                <th>{t('vault.col.entry')}</th>
-                <th>{t('kits.col.hosts')}</th>
-                <th>{t('kits.col.state')}</th>
-                <th>
-                  <span className="sr-only">{t('kits.col.actions')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {v.entries.map((e) => {
-                const looks = state.hosts.map((h) => ({ h, l: vaultLook(e, h, st[h.name]) }))
-                return (
-                  <Fragment key={e.id}>
-                    <tr data-entry={e.name}>
-                      <td>
-                        <span className="mono">{e.name}</span>{' '}
-                        <span className="badge">
-                          {e.kind === 'secret'
-                            ? t('vault.secret')
-                            : t('vault.file', { mode: (e.mode ?? 0o600).toString(8).padStart(4, '0') })}
-                        </span>
-                      </td>
-                      <td>
+          <List
+            label={t('vault.entries')}
+            className="kit-hosts"
+            cols="minmax(160px, 1.4fr) minmax(150px, 1.2fr) 100px"
+            act="110px"
+            head={[t('vault.col.entry'), t('kits.col.state'), t('kits.col.hosts')]}
+            open={open ?? undefined}
+            setOpen={(x) => setOpen(x ?? null)}
+          >
+            {v.entries.map((e) => {
+              const looks = state.hosts.map((h) => ({ h, host: h.name, l: vaultLook(e, h, st[h.name]) }))
+              const row = vaultRow(e, looks)
+              return (
+                <ListRow
+                  key={e.id}
+                  id={e.id}
+                  name={e.name}
+                  off={e.hosts === null}
+                  cells={[
+                    <span key="name">
+                      <span className="mono">{e.name}</span>{' '}
+                      <span className="badge">
+                        {e.kind === 'secret'
+                          ? t('vault.secret')
+                          : t('vault.file', { mode: (e.mode ?? 0o600).toString(8).padStart(4, '0') })}
+                      </span>
+                    </span>,
+                    <ListStatus
+                      key="st"
+                      role={row.role}
+                      word={row.word}
+                      hollow={row.state === 'nowhere'}
+                    />,
+                    <span key="hosts">{e.hosts === null ? '—' : t('kits.all')}</span>,
+                  ]}
+                  action={
+                    !readOnly && row.state === 'conflict' ? (
+                      <button
+                        className="sm"
+                        onClick={() => setOpen(e.id)}
+                      >
+                        {t('kits.resolveRow')}
+                      </button>
+                    ) : undefined
+                  }
+                  body={
+                    <>
+                      <div className="ls-acts">
+                        <b>{t('kits.col.hosts')}</b>
                         <Seg
                           name={`vault-hosts-${e.id}`}
                           value={e.hosts === null ? 'none' : 'all'}
@@ -155,73 +177,54 @@ export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' 
                             { value: 'none', label: t('kits.nowhere'), disabled: readOnly },
                           ]}
                         />
-                      </td>
-                      <td>
+                      </div>
+                      <dl className="ls-facts">
                         {looks
                           .filter((x) => x.l.k !== 'none')
-                          .map((x) => (
-                            <span
-                              key={x.h.name}
-                              className={`badge ${cls(x.l)}`}
-                            >
-                              {`${x.h.name}: ${vaultWord(x.l)}`}
-                            </span>
+                          .map(({ h, l }) => (
+                            <Fragment key={h.name}>
+                              <dt className="mono">{h.name}</dt>
+                              <dd data-host={h.name}>
+                                <span className={`badge ${vaultRole(l)}`}>{vaultWord(l)}</span>
+                                {!readOnly && l.k === 'conflict' && (
+                                  <span data-conflict={`${e.name}@${h.name}`}>
+                                    {' '}
+                                    <span className="small">{t('vault.own', { host: h.name, name: e.name })}</span>{' '}
+                                    <button
+                                      className="sm"
+                                      onClick={() => void keep(e, h.name)}
+                                    >
+                                      {t('vault.keep', { host: h.name })}
+                                    </button>{' '}
+                                    <button
+                                      className="sm primary"
+                                      onClick={() => void take(e, h.name)}
+                                    >
+                                      {t('vault.take', { host: h.name })}
+                                    </button>
+                                  </span>
+                                )}
+                              </dd>
+                            </Fragment>
                           ))}
-                      </td>
-                      <td>
-                        {!readOnly && (
-                          <div className="row-actions">
-                            <button
-                              type="button"
-                              className="x"
-                              title={t('vault.delete')}
-                              aria-label={`${t('vault.delete')} ${e.name}`}
-                              onClick={() => setDrop(e)}
-                            >
-                              ✕
-                            </button>
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                    {!readOnly
-                      && looks
-                        .filter((x) => x.l.k === 'conflict')
-                        .map(({ h }) => (
-                          <tr
-                            key={h.name}
-                            data-conflict={`${e.name}@${h.name}`}
+                      </dl>
+                      {!readOnly && (
+                        <div className="ls-acts">
+                          <span className="grow" />
+                          <button
+                            className="danger"
+                            onClick={() => setDrop(e)}
                           >
-                            <td />
-                            <td
-                              colSpan={2}
-                              className="small"
-                            >
-                              {t('vault.own', { host: h.name, name: e.name })}
-                            </td>
-                            <td>
-                              <div className="row-actions">
-                                <button
-                                  className="sm"
-                                  onClick={() => void keep(e, h.name)}
-                                >
-                                  {t('vault.keep', { host: h.name })}
-                                </button>
-                                <button
-                                  className="sm primary"
-                                  onClick={() => void take(e, h.name)}
-                                >
-                                  {t('vault.take', { host: h.name })}
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                  </Fragment>
-                )
-              })}
-            </tbody>
-          </table>
+                            {t('vault.deleteGo')}
+                          </button>
+                        </div>
+                      )}
+                    </>
+                  }
+                />
+              )
+            })}
+          </List>
         )}
       </Sec>
       {!readOnly && (

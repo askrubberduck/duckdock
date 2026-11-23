@@ -3262,7 +3262,6 @@ fieldset.host-page {
   transform: rotate(90deg);
 }
 .agent-hosts .row-actions,
-.archive-hosts .row-actions,
 .kit-hosts .row-actions {
   justify-content: flex-end;
 }
@@ -9210,18 +9209,6 @@ details.more[open] summary::after {
 .kit-hosts td .badge {
   margin-right: var(--sp-1);
 }
-.kit-hosts tr.open > td {
-  background: var(--selected);
-}
-.kit-hosts tr.detail > td {
-  padding: 0 var(--sp-4) var(--sp-3) var(--sp-6);
-  background: color-mix(in srgb, var(--selected) 50%, transparent);
-}
-.kit-hosts .row-chev {
-  display: inline-flex;
-  color: var(--fg-muted);
-  margin-right: var(--sp-1);
-}
 .kit-parts {
   display: flex;
   flex-wrap: wrap;
@@ -9232,6 +9219,10 @@ details.more[open] summary::after {
 }
 .kit-host-grid {
   width: 100%;
+  margin: var(--sp-2) 0;
+}
+.kit-host-grid td.end {
+  text-align: right;
 }
 /* the new kit's parts, a check each, the names under it (kit-new.tsx) */
 .kit-tree {

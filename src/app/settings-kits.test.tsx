@@ -10,6 +10,7 @@ import type { HostKit, LibraryKit } from '../protocol.ts'
 import { all, label } from './factory-harness.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { Seg } from './ui/menu.tsx'
+import { ConfirmDialog } from './ui/ui.tsx'
 
 const kit: LibraryKit = {
   name: 'vk-base',
@@ -63,7 +64,8 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
     })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
   await settle()
-  await act(async () => find((e) => e.type === 'button' && e.props['aria-expanded'] === false).props.onClick())
+  // The row's one action: a host's conflict opens the kit to resolve it.
+  await act(async () => find((e) => e.type === 'button' && label(e) === t('kits.resolveRow')).props.onClick())
   await settle()
   await act(async () => find((e) => e.type === 'button' && label(e) === t('kits.keep')).props.onClick())
   expect(sent).toEqual([
@@ -146,4 +148,46 @@ test('Edit: a part removed and a name typed go in one kit.edit from the version 
   expect(sent).toEqual([
     ['local', 'kit.edit', { name: 'vk-base', base: kit.version, title: 'База', drop: ['agents/r.md'] }],
   ])
+})
+
+// Behaviour change (the human, 2026-11-23): a chosen host's switch became Place on and Remove from…; the removal asks
+// first, then assigns the list without it.
+test('Kits: Place on adds a host; Remove from… asks, then drops it', async () => {
+  const had = state.hosts
+  state.hosts = ['local', 'vps'].map((name) => ({ name, connected: true, projects: [], workspaces: [], sessions: [] }))
+  const sent: unknown[][] = []
+  const some = { ...kit, hosts: ['local'] }
+  const client = {
+    call: async (host: string, m: string, p: unknown) => {
+      if (m === 'kit.list') return { dir: '/k', kits: [some] }
+      if (m === 'kit.status') return { kits: [] }
+      sent.push([host, m, p])
+      return {}
+    },
+    on: () => () => {},
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = KitsPage({ client, toHub: () => {} })
+    return <text>page</text>
+  }
+  const r = await testRender(<Host />, { width: 20, height: 2 })
+  const settle = () =>
+    act(async () => {
+      await Bun.sleep(20)
+      await r.renderOnce()
+    })
+  const btn = (text: string) => all(el).find((e) => e.type === 'button' && label(e) === text)
+  await settle()
+  await act(async () => btn(t('kits.place', { host: 'vps' }))!.props.onClick())
+  expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: ['local', 'vps'] }]])
+  sent.length = 0
+  await act(async () => btn(t('kits.unplace', { host: 'local' }))!.props.onClick())
+  await settle()
+  expect(sent).toEqual([])
+  const dialog = all(el).find((e) => e.type === ConfirmDialog)!
+  expect(dialog.props.text).toBe(t('kits.unplaceAsk', { name: 'vk-base', host: 'local' }))
+  await act(async () => dialog.props.act())
+  expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: [] }]])
+  state.hosts = had
 })

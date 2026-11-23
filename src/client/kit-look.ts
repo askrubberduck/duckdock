@@ -10,6 +10,7 @@ import {
   type VaultEntry,
   type VaultHostState,
 } from '../protocol.ts'
+import type { Role } from './look.ts'
 import { dockHub, state } from './store.ts'
 import type { HostState } from './types.ts'
 
@@ -75,6 +76,59 @@ export const kitWord = (l: KitHostLook) =>
     : l.k === 'password'
       ? t('kits.state.password', { tool: l.tool })
       : t(`kits.state.${l.k}`)
+// Its colour role: placed ok; waiting on the human warn; broken err; the rest dim.
+export const kitRole = (l: KitHostLook): Role =>
+  l.k === 'ok'
+    ? 'ok'
+    : ['conflicts', 'approve', 'password', 'unknown'].includes(l.k)
+      ? 'warn'
+      : l.k === 'secrets' || l.k === 'failed'
+        ? 'err'
+        : 'dim'
+// A library kit's row, by what needs the human first: its file gone, a version to approve, a host's conflict, a
+// host's other trouble, then where it is (on n of its hosts, or nowhere). host: the host the word names.
+export function kitRow(k: LibraryKit, looks: { host: string; l: KitHostLook }[]) {
+  const on = looks.filter((x) => x.l.k !== 'none')
+  const bad = (f: (l: KitHostLook) => boolean) => on.find((x) => f(x.l))
+  const conflict = bad((l) => l.k === 'conflicts'),
+    other = bad((l) => kitNeeds(l))
+  const state: 'missing' | 'approve' | 'conflict' | 'trouble' | 'nowhere' | 'placed' = k.missing
+    ? 'missing'
+    : k.approve
+      ? 'approve'
+      : conflict
+        ? 'conflict'
+        : other
+          ? 'trouble'
+          : k.hosts === null
+            ? 'nowhere'
+            : 'placed'
+  const x = conflict ?? other
+  const word =
+    state === 'missing'
+      ? t('kits.fileGone')
+      : state === 'approve'
+        ? t('kits.state.approve')
+        : x && (state === 'conflict' || state === 'trouble')
+          ? `${kitWord(x.l)} · ${x.host}`
+          : state === 'nowhere'
+            ? t('kits.hostsNone')
+            : t('kits.onOf', { n: on.filter((y) => y.l.k === 'ok').length, of: on.length })
+  // Placed is green only once every host it is for has it, as a vault entry's.
+  const role: Role =
+    state === 'missing'
+      ? 'err'
+      : state === 'approve' || state === 'conflict'
+        ? 'warn'
+        : x
+          ? kitRole(x.l)
+          : state === 'nowhere'
+            ? 'dim'
+            : on.every((y) => y.l.k === 'ok')
+              ? 'ok'
+              : 'text'
+  return { state, word, role, host: x?.host }
+}
 export const kitNeeds = (l: KitHostLook) =>
   ['conflicts', 'secrets', 'approve', 'password', 'failed', 'unknown'].includes(l.k)
 
@@ -146,3 +200,19 @@ export function vaultLook(e: VaultEntry, h: HostState, st: VaultHostState | unde
   return { k: x.sha256 === e.sha256 && modeOk ? 'ok' : 'pending' }
 }
 export const vaultWord = (l: VaultLook) => t(`vault.state.${l.k}`)
+export const vaultRole = (l: VaultLook): Role =>
+  l.k === 'ok' ? 'ok' : l.k === 'conflict' || l.k === 'edited' ? 'warn' : l.k === 'pending' ? 'text' : 'dim'
+// A vault entry's row: a host's conflict first (host: its name), then where it is.
+export function vaultRow(e: VaultEntry, looks: { host: string; l: VaultLook }[]) {
+  const on = looks.filter((x) => x.l.k !== 'none')
+  const c = on.find((x) => x.l.k === 'conflict')
+  if (c)
+    return { state: 'conflict' as const, word: `${vaultWord(c.l)} · ${c.host}`, role: 'warn' as Role, host: c.host }
+  if (e.hosts === null) return { state: 'nowhere' as const, word: t('kits.hostsNone'), role: 'dim' as Role }
+  const ok = on.filter((x) => x.l.k === 'ok').length
+  return {
+    state: 'placed' as const,
+    word: t('kits.onOf', { n: ok, of: on.length }),
+    role: (ok === on.length ? 'ok' : 'text') as Role,
+  }
+}
