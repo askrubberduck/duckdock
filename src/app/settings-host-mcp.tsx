@@ -236,12 +236,12 @@ export function McpPage({
           />
         )}
         {!app
-          && [...new Set(Object.values(v?.kitMcp ?? {}).map((x) => x.kit))].map((kit) => (
+          && [...new Map(Object.values(v?.kitMcp ?? {}).map((x) => [x.kit.name, x.kit])).values()].map((kit) => (
             <List
-              key={kit}
-              mcp={Object.fromEntries(Object.entries(v!.kitMcp!).filter(([, x]) => x.kit === kit))}
+              key={kit.name}
+              mcp={Object.fromEntries(Object.entries(v!.kitMcp!).filter(([, x]) => x.kit.name === kit.name))}
               missing={missing}
-              mark={<span className="badge accent">{t('mcp.fromKit', { kit })}</span>}
+              mark={<span className="badge accent">{t('mcp.fromKit', { kit: kit.title ?? kit.name })}</span>}
               hide
             />
           ))}

@@ -300,7 +300,7 @@ test("a kit's MCP server is under the host's: the host's of its name wins", asyn
   const missing = async () => (await c.call<any>('settings.get', {})).mcpMissing
   expect(await missing()).toEqual({ gh: ['KIT_T'] })
   const kitMcp = async () => (await c.call<any>('settings.get', {})).kitMcp
-  expect(await kitMcp()).toEqual({ gh: expect.objectContaining({ command: 'x', kit: 'vk-base' }) })
+  expect(await kitMcp()).toEqual({ gh: expect.objectContaining({ command: 'x', kit: { name: 'vk-base' } }) })
   await c.call('settings.setHost', { patch: { mcp: { gh: { command: 'y', repos: [] } } } })
   expect(await missing()).toBeUndefined()
   expect(await kitMcp()).toBeUndefined() // the host's of its name runs

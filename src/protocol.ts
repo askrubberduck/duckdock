@@ -2136,7 +2136,7 @@ export interface SettingsView {
   mcpMissing?: Record<string, string[]>
   // Without project: the MCP servers this host's kits bring (hostd/kits.ts), kit: whose; one the app or the host names
   // too is not here (theirs runs).
-  kitMcp?: Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: string }>
+  kitMcp?: Record<string, NonNullable<HostSettings['mcp']>[string] & { kit: KitRef }>
   warning?: string // e.g. an untrusted file's invalid branchPrefix, ignored
 }
 export interface ToolStatus {
@@ -2944,6 +2944,8 @@ export type KitReview = {
   to: KitExec
   files: { added: string[]; removed: string[]; changed: string[] }
 }
+// A kit as a host's page names it: its file's name, and the name the human gave it.
+export type KitRef = { name: string; title?: string }
 // A library kit's files (its kit.toml among them) and its MCP servers, for its editor. tools, install: what it runs,
 // shown, changed in a shell only (duckdock kit open).
 export type KitShow = {
