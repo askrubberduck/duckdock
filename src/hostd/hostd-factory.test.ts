@@ -109,7 +109,7 @@ test('a trusted project file that is broken: factory.list and factory.counts car
   const toml = join(l.src, '.duckdock/settings.toml')
   writeFileSync(toml, 'probe_secret_o4 = 1\nprobe_secret_o4 = 2\n')
   const error = (await l.list()).settingsError?.[l.p.id]
-  expect(error).toStartWith('project settings: .duckdock/settings.toml:')
+  expect(error).toStartWith('.duckdock/settings.toml:') // strict's "project settings: " left out: the row names it
   expect(error).toContain('${secret:PROBE}')
   expect(error).not.toContain('probe_secret_o4')
   expect((await l.c.call<Result<'factory.counts'>>('factory.counts', {})).settingsError).toEqual({ [l.p.id]: error! })
