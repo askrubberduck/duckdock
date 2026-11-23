@@ -557,6 +557,95 @@ button.x.trust:hover:not(:disabled) {
   background: var(--hover);
 }
 
+/* List (list.tsx): rows on one grid (--cols), the open one's body under it */
+.ls {
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  font-variant-numeric: tabular-nums;
+}
+.ls-head,
+.ls-row {
+  display: grid;
+  grid-template-columns: var(--cols);
+  column-gap: var(--sp-3);
+  align-items: center;
+  padding: 0 var(--sp-3);
+}
+.ls-head {
+  min-height: var(--h-sm);
+  font: 500 var(--text-2xs) / 1 var(--font-mono);
+  text-transform: lowercase;
+  color: var(--fg-muted);
+  background: var(--surface-1);
+  border-bottom: 1px solid var(--border);
+  border-radius: var(--r-md) var(--r-md) 0 0;
+}
+.ls-item {
+  border-bottom: 1px solid var(--border);
+}
+.ls-item:last-child {
+  border-bottom: none;
+}
+/* The rows' backgrounds keep the list's round corners (no overflow: a body's menus must not clip). */
+.ls > .ls-item:first-child > .ls-row {
+  border-radius: var(--r-md) var(--r-md) 0 0;
+}
+.ls > .ls-item:last-child:not(.open) > .ls-row,
+.ls > .ls-item:last-child > .ls-body {
+  border-radius: 0 0 var(--r-md) var(--r-md);
+}
+.ls > .ls-item:only-child:not(.open) > .ls-row {
+  border-radius: var(--r-md);
+}
+.ls-row {
+  min-height: var(--h-lg);
+}
+.ls-row:hover {
+  background: var(--hover);
+}
+.ls-item:has(.ls-open) > .ls-row {
+  cursor: pointer;
+}
+.ls-item.open > .ls-row {
+  background: var(--selected);
+}
+.ls-open {
+  all: unset;
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+}
+.ls-open:focus-visible,
+.ls-row:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.ls-cell {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg-muted);
+}
+.ls-name {
+  font-family: var(--font-mono);
+  color: var(--fg);
+}
+.ls-act {
+  display: flex;
+  justify-content: flex-end;
+}
+.ls-item.off > .ls-row .ls-cell {
+  opacity: 0.5;
+}
+.ls-body {
+  padding: var(--sp-2) var(--sp-3) var(--sp-3) calc(var(--sp-3) * 2 + 16px);
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
+}
+
 /* code and output surfaces */
 .log {
   font: var(--text-xs)/var(--lh-xs) var(--font-mono);

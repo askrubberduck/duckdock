@@ -369,6 +369,7 @@ export const en = {
   'ap.planFrom': 'plan from chat',
   'login.ok': '{agent} on {host}: logged in',
   'login.fail': '{agent} on {host}: login failed (exit {code})',
+  'list.more': 'More: {name}',
   'install.button': 'Install',
   'install.upgradeTip': 'Update {tool} on {host} to v2',
   'install.tip': 'Install {tool} on {host}',
