@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { afterAll, expect, setSystemTime, test } from 'bun:test'
 
 import { testRender } from '@opentui/react/test-utils'
 import { act, isValidElement, type ReactElement, type ReactNode } from 'react'
@@ -11,6 +11,10 @@ import { RunningStrip } from './running.tsx'
 // The strip's hooks run in OpenTUI's test renderer (as dock.test's); its tree is read, and its lines pressed, without
 // a DOM. document: the popover's outside-press listener only.
 fakeDocument()
+// The strip's ages read Date.now at render: a stopped clock, else a second's lag after this file loads (a busy worker,
+// another file first) shows the task as 1m 1s. Given back for the worker's next file.
+setSystemTime(new Date('2026-11-23T00:00:00Z'))
+afterAll(() => void setSystemTime())
 const calls: string[] = []
 const client = {
   call: async (_h: string, m: string) => (
