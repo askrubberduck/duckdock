@@ -1,5 +1,15 @@
 import { createHash } from 'node:crypto'
-import { closeSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -120,9 +130,31 @@ async function run(
 }
 const firstLine = (s: string) => s.split('\n')[0] ?? ''
 
-async function toolVersion(tool: string, path = isAgent(tool) ? AGENT_TRAITS[tool].exe : tool): Promise<string | null> {
-  const r = await run([path, tool === 'tmux' ? '-V' : '--version'])
-  return r?.code === 0 ? firstLine(r.out) || null : null
+// A tool's version, kept by its binary's path, mtime and size: an update moves the key, so no age is needed. A probe that
+// fails or passes VERSION_MS is not kept: the next status asks again. refresh asks again whole.
+const VERSION_MS = 3000
+const versions = ttlCache<Promise<string | null>>(Infinity, 100)
+async function toolVersion(
+  tool: string,
+  path = isAgent(tool) ? AGENT_TRAITS[tool].exe : tool,
+  refresh = false,
+): Promise<string | null> {
+  // The binary the key names is the one run: a bare name resolves on the current login PATH (which), as findTools does.
+  const bin = path.includes('/') ? path : (which(path) ?? path)
+  const probe = () =>
+    run([bin, tool === 'tmux' ? '-V' : '--version'], undefined, VERSION_MS).then((r) =>
+      r?.code === 0 ? firstLine(r.out) || null : null,
+    )
+  let key: string
+  try {
+    const st = statSync(bin)
+    key = `${tool}\0${bin}\0${st.mtimeMs}\0${st.size}`
+  } catch {
+    return probe()
+  }
+  const v = await versions.once(key, refresh, probe)
+  if (v === null) versions.delete(key)
+  return v
 }
 
 // Login state comes from the CLIs' own status commands; credential files are never opened. info: the
@@ -298,7 +330,7 @@ export function configFiles(env: Record<string, string | undefined>): Record<Age
   }
 }
 
-async function findTools(s: HostSettings): Promise<HostStatus['tools']> {
+async function findTools(s: HostSettings, refresh = false): Promise<HostStatus['tools']> {
   const found = await Promise.all(
     TOOLS.map(async (name) => {
       if (name === 'floorplan') return claudePlugin('floorplan@floorplan', s)
@@ -306,7 +338,7 @@ async function findTools(s: HostSettings): Promise<HostStatus['tools']> {
         (isAgent(name) ? s.agents?.[name]?.binary : undefined) ?? which(isAgent(name) ? AGENT_TRAITS[name].exe : name)
       if (!path) return null
       const via = viaOf(path)
-      return { path, version: await toolVersion(name, path), ...(via && { via }) }
+      return { path, version: await toolVersion(name, path, refresh), ...(via && { via }) }
     }),
   )
   return Object.fromEntries(TOOLS.map((t, i) => [t, found[i]!])) as HostStatus['tools']
@@ -319,7 +351,7 @@ async function hostStatus(
   agentEnv: (a: AgentKind) => Record<string, string>,
   refresh = false,
 ): Promise<HostStatus> {
-  const tools = await findTools(s)
+  const tools = await findTools(s, refresh)
   const keySet = 'ANTHROPIC_API_KEY' in { ...process.env, ...s.env, ...s.agents?.claude?.env }
   let ghEnv: Record<string, string> = {},
     ocEnv: Record<string, string> = {}

@@ -353,7 +353,8 @@ export function createClient(
         console.warn(redact(`duckdock: ${name}: trackers not synced: ${(e as Error)?.message ?? e}`, trackerSecrets(c)))
       if (via) {
         await rpc('tracker.offer', { on: !!(c.linear || c.jira) }).catch(warn)
-        if (via.mcp) await rpc('mcp.offer', { servers: via.mcp.servers() }).catch(warn)
+        // removed: the hub stopped meanwhile, and its hostd may have closed the DB servers() reads.
+        if (via.mcp && !removed) await rpc('mcp.offer', { servers: via.mcp.servers() }).catch(warn)
         return
       }
       if (!info?.member?.name)
