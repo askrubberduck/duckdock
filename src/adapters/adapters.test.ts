@@ -16,6 +16,7 @@ import {
   isV1,
   NEEDS_V2,
 } from '../protocol.ts'
+import { decide } from '../rules.ts'
 import { parse } from '../settings-schema.ts'
 import { until } from '../test-hostd.ts'
 import { antigravity, flushAgy, listModels as listAgyModels, mapAgyUpdate, newAgyState } from './antigravity.ts'
@@ -3100,6 +3101,30 @@ test("codex approvals carry what they approve: a file change's diff, a write roo
     { permissions: {}, scope: 'turn' },
   ])
   expect(neverKey(p)).toBe(neverKey({ ...p, input: {} }))
+})
+
+test('codex stdin ask: a "never" holds for its terminal alone; a command-less ask has no never key', () => {
+  const stdin = (itemId: string) =>
+    approvalOf('item/commandExecution/requestApproval', {
+      itemId,
+      kind: 'writeStdin',
+      command: 'python3',
+      cwd: '/x',
+      reason: 'answer the prompt',
+    })!
+  const a = stdin('c1')
+  expect(a).toEqual({
+    id: 'c1',
+    tool: 'Bash',
+    input: { stdin: true, itemId: 'c1', terminal: 'python3', cwd: '/x', reason: 'answer the prompt' },
+    always: "input to this terminal for the rest of this chat's agent session",
+  })
+  const cmd = approvalOf('item/commandExecution/requestApproval', { itemId: 'c3', command: 'ls' })!
+  expect(neverKey(a)).toBe(neverKey(stdin('c1')))
+  expect(neverKey(a)).not.toBe(neverKey(stdin('c2')))
+  expect(neverKey(a)).not.toBe(neverKey(cmd))
+  expect(neverKey(approvalOf('item/commandExecution/requestApproval', { itemId: 'c4' })!)).toBeUndefined()
+  expect(decide([{ prefix: [['python3']], decision: 'allow' }], a.tool, a.input)).toBeUndefined()
 })
 
 test('antigravity ACP updates -> events: streamed text whole, an MCP call under its claude name, title, context, todos', async () => {
