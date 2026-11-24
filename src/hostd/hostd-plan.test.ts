@@ -153,3 +153,20 @@ test("session.approve with a message: the agent gets it and the chat shows it as
   expect(evs.find((e) => e.type === 'tool_result')).toMatchObject({ output: 'denied: use sqlite' })
   c.close()
 })
+
+test('a Codex plan as it is written goes live, and its approval ends it', async () => {
+  const m = manual(),
+    c = await client((await start(await temp(), m.factory)).path)
+  const s = await chat(c, await temp(), 'folder', { agent: 'codex' })
+  await c.call('session.events', { session: s.id, since: 0 }) // subscribes
+  await c.call('session.send', { session: s.id, text: 'plan it' })
+  const lives = () => c.notes.filter((n) => n.method === 'live' && n.params.session === s.id)
+  m.emit({ type: 'delta', kind: 'text', id: 'p', chunk: '1. Check the result.\n' })
+  await until(() => lives().length > 0, 2000)
+  m.emit({ type: 'delta', kind: 'text', id: 'p', chunk: '2. Late.\n' })
+  m.emit({ type: 'turn_complete', proposal: { id: 'p', text: '1. Check the result.' } })
+  await waitStatus(c, s.id, 'needs-approval')
+  await Bun.sleep(300) // its timer went with the turn: what it gained last never goes out
+  expect(JSON.stringify(lives())).not.toContain('Late.')
+  c.close()
+})

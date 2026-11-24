@@ -320,6 +320,7 @@ export const codexNotification = z.discriminatedUnion('method', [
   }),
   note('item/commandExecution/outputDelta', { itemId: s, delta: s.nullish() }),
   note('item/agentMessage/delta', { itemId: s, delta: s }),
+  note('item/plan/delta', { itemId: s, delta: s }), // plan mode's proposed plan as it is written
   note('item/reasoning/summaryTextDelta', { itemId: s, delta: s, summaryIndex: n }),
   note('item/reasoning/textDelta', { itemId: s, delta: s, contentIndex: n }),
   note('turn/plan/updated', { plan: z.unknown().optional() }),

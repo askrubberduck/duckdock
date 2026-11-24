@@ -961,12 +961,15 @@ test('codex: a retry, a warning and a moved turn are notices; a final error wait
   ).toEqual([{ type: 'notice', kind: 'reroute', model: 'gpt-6-luna', text: 'highRiskCyberActivity' }])
 })
 
-test("codex: the agent's text and reasoning as they come are deltas; a reasoning summary's next part starts a paragraph; a summarised item's raw text stays out", () => {
+test("codex: the agent's text, plan and reasoning as they come are deltas; a reasoning summary's next part starts a paragraph; a summarised item's raw text stays out", () => {
   const started = new Set<string>()
   const d = (method: string, params: object) =>
     mapCodexNotification(method, { threadId: 'th-1', turnId: 'tu-1', ...params }, started)
   expect(d('item/agentMessage/delta', { itemId: 'm1', delta: 'Hel' })).toEqual([
     { type: 'delta', kind: 'text', id: 'm1', chunk: 'Hel' },
+  ])
+  expect(d('item/plan/delta', { itemId: 'p1', delta: '1. Read' })).toEqual([
+    { type: 'delta', kind: 'text', id: 'p1', chunk: '1. Read' },
   ])
   expect(d('item/reasoning/summaryTextDelta', { itemId: 'r1', delta: 'Look', summaryIndex: 0 })).toEqual([
     { type: 'delta', kind: 'thinking', id: 'r1:s', chunk: 'Look' },
