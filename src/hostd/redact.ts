@@ -1,4 +1,4 @@
-import type { Question } from '../protocol.ts'
+import { secretRef, type Question } from '../protocol.ts'
 
 // Secret values become ${secret:NAME} in everything hostd stores or sends. One pass over the raw text: every
 // occurrence of every secret line found first, overlapping or adjacent ones merged into one run, each run replaced
@@ -29,7 +29,6 @@ export function secretLines(...sets: SecretSet[]): [string, string][] {
 }
 
 const PLACEHOLDER = /\$\{secret:([A-Z_][A-Z0-9_]*)(?::\d+)?\}/g
-const label = (n: string) => `\${secret:${n}}`
 
 // v's smallest period (KMP's failure function).
 function period(v: string) {
@@ -82,7 +81,8 @@ function emit(text: string, rs: ReturnType<typeof runs>, from: number, to: numbe
     at = from
   for (const [s, e, hs] of rs) {
     if (e <= at || s >= to) continue
-    out += text.slice(at, Math.max(s, at)) + hs.flatMap(([h, n]) => (h >= from && h < to ? [label(n)] : [])).join('')
+    out +=
+      text.slice(at, Math.max(s, at)) + hs.flatMap(([h, n]) => (h >= from && h < to ? [secretRef(n)] : [])).join('')
     at = Math.min(e, to)
   }
   return out + text.slice(at, to)

@@ -112,7 +112,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       {
         env: { GITHUB_TOKEN: '${secret:GITHUB_TOKEN}' },
         agents: {
-          codex: { env: { OPENAI_API_KEY: '${secret:OPENAI_API_KEY}' } },
+          codex: { env: { CODEX_API_KEY: '${secret:CODEX_API_KEY}' } },
         },
       },
     ],

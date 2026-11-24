@@ -6,6 +6,7 @@ import { hubOf, msg, loadUpdates, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import {
   AGENTS,
+  type AgentKind,
   type AgentUsage,
   type HostInfo as Info,
   type HostSettings,
@@ -71,6 +72,23 @@ export function useHostInfo(m: HostInfoModel) {
     members?: NonNullable<Info['hub']>
     since?: number // the hub's hubSince
   } | null>(null)
+  // The host popup's sign-in choice (an agent's CLI login or its API key): the agents' env, the host's secrets' names.
+  const [signin, setSignin] = useState<{
+    host: string
+    env: Partial<Record<AgentKind, Record<string, string>>>
+    secrets: string[]
+  } | null>(null)
+  const loadSignin = (h: string, alive = () => true) =>
+    Promise.all([call(h, 'settings.get', {}), call(h, 'secret.list', {})]).then(
+      ([v, s]) =>
+        alive()
+        && setSignin({
+          host: h,
+          env: Object.fromEntries(AGENTS.map((a) => [a, v.host.agents?.[a]?.env ?? {}])),
+          secrets: s.map((x) => x.name),
+        }),
+      () => {},
+    )
   const [mcpOpen, setMcpOpen] = useState(false)
   const [hubArm, setHubArm] = useState(false)
   // The host popup's resources rows (⏎ lists them): host.procs every 2 s while listed; the view, the folded rows.
@@ -114,6 +132,7 @@ export function useHostInfo(m: HostInfoModel) {
       () => {},
     )
     void loadUpdates(client, sysHost)
+    void loadSignin(sysHost, () => on)
     void call(sysHost, 'settings.get', {}).then(
       (v) =>
         on
@@ -151,6 +170,8 @@ export function useHostInfo(m: HostInfoModel) {
     setStyle,
     keep,
     setKeep,
+    signin,
+    loadSignin,
     mcp,
     mcpOpen,
     setMcpOpen,

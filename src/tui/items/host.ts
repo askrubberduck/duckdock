@@ -1,3 +1,4 @@
+import { AGENT_TRAITS } from '../../agents.ts'
 import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
 import { membersOf } from '../../client/hub.ts'
 import { versionLook } from '../../client/installs.ts'
@@ -10,14 +11,14 @@ import { type Client, type SelfUpdate } from '../../client/types.ts'
 import { byHand, offer, unwait, wait } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import { type Installable } from '../../install-cmd.ts'
-import { RETENTION_DAYS, VERSION, STYLES, type HostSettings } from '../../protocol.ts'
+import { AGENTS, RETENTION_DAYS, VERSION, STYLES, secretRef, type HostSettings } from '../../protocol.ts'
 import { type Away } from '../hooks/use-away.ts'
 import { type FactorySettings } from '../hooks/use-factory-settings.ts'
 import { type HostInfo, type Procs } from '../hooks/use-host-info.ts'
 import { width } from '../keys.ts'
 import { run } from '../nav.ts'
 import { C } from '../views.tsx'
-import { type Item, type Run } from './pop.ts'
+import { type Item, type Run, type SetPop } from './pop.ts'
 
 const KEEP = [90, 180, 365]
 // The help and host popups' first rows: this client's and the host's hostd's full versions.
@@ -211,6 +212,55 @@ function authItems(
   const warned = new Set(LOGINS.flatMap((k) => loginAuth(st, k)?.warning ?? []))
   return [...rows, ...[...warned].map((w) => ({ left: `  ${w}`, right: '', fg: C.warn, keep: true }))]
 }
+// The host popup's sign-in choice, per agent that takes an API key (AGENT_TRAITS key): its CLI login or the key; ⏎
+// switches. The key's first use asks for it (a host secret, the agent env's ${secret:…} its chats read); back to the
+// login keeps it saved. Then a row to replace a saved key.
+function signinItems(
+  { host, signin, missing }: { host: string } & Pick<HostInfo, 'signin' | 'missing'>,
+  { call, run, setPop, loadSignin }: { call: Client['call']; run: Run; setPop: SetPop } & Pick<HostInfo, 'loadSignin'>,
+): Item[] {
+  if (signin?.host !== host) return []
+  const st = missing?.host === host ? missing.st : null
+  const ask = (text: string, save: (v: string) => Promise<unknown>) =>
+    setPop((m) => ({ k: 'rename', text, q: '', up: m ?? undefined, save }))
+  return AGENTS.flatMap((a): Item[] => {
+    const key = AGENT_TRAITS[a].key
+    if (!key || (st && !st.tools[a])) return []
+    const use = (on: boolean) =>
+      call(host, 'settings.setHost', {
+        patch: { agents: { [a]: { env: { [key.env]: on ? secretRef(key.secret) : null } } } },
+      })
+    const setKey = (v: string) =>
+      !v.trim()
+        ? Promise.reject(new Error(t('tui.keyEmpty')))
+        : call(host, 'secret.set', { name: key.secret, value: v.trim() })
+            .then(() => use(true))
+            .then(() => loadSignin(host))
+    const used = signin.env[a]?.[key.env] === secretRef(key.secret),
+      saved = signin.secrets.includes(key.secret)
+    return [
+      {
+        left: t('tui.signinRow', { agent: a }),
+        right: t(used ? 'agents.api' : 'agents.cli'),
+        keep: true,
+        run: () =>
+          used || saved
+            ? run(use(!used).then(() => loadSignin(host)))
+            : ask(t('tui.keyPrompt', { agent: a, env: key.env }), setKey),
+      },
+      ...(saved
+        ? [
+            {
+              left: `  ${t('tui.keyReplace', { env: key.env })}`,
+              right: used ? '' : t('tui.keyUnused'),
+              fg: C.dim,
+              run: () => ask(t('tui.keyPrompt', { agent: a, env: key.env }), setKey),
+            },
+          ]
+        : []),
+    ]
+  })
+}
 function installRow(
   host: string,
   tool: Installable,
@@ -285,6 +335,7 @@ export function hostItems(
     style,
     keep,
     missing,
+    signin,
     lab,
     mcp,
     mcpOpen,
@@ -292,10 +343,12 @@ export function hostItems(
     update,
     procs,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
-    & Pick<HostInfo, 'sys' | 'style' | 'keep' | 'missing' | 'mcp' | 'mcpOpen' | 'hubArm'>,
+    & Pick<HostInfo, 'sys' | 'style' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>,
   {
     call,
     run,
+    setPop,
+    loadSignin,
     login,
     logout,
     install,
@@ -310,6 +363,8 @@ export function hostItems(
     setProcs,
   }: {
     call: Client['call']
+    setPop: SetPop
+    loadSignin: HostInfo['loadSignin']
     setProcs?: HostInfo['setProcs']
     run: Run
     setStyle: HostInfo['setStyle']
@@ -329,6 +384,7 @@ export function hostItems(
       ? [{ left: t('tui.browserRow'), right: '', run: () => run(hostBrowse(host, undefined, undefined, loginLog)) }]
       : []),
     ...authItems({ host, missing }, { run, login, logout }),
+    ...signinItems({ host, signin, missing }, { call, run, setPop, loadSignin }),
     ...(style?.host === host
       ? [
           {

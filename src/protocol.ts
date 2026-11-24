@@ -814,6 +814,8 @@ export interface MovedChat {
   movedFrom?: { host: string; session: SessionId }
   events: SessionEvent[]
 }
+// An env value that names host secret NAME: hostd puts the secret's value in its place.
+export const secretRef = (name: string) => `\${secret:${name}}`
 // The ${secret:NAME} names env values of these settings use: host, every agent's, project and local layers.
 export const secretNames = (s: HostSettings & ProjectSettings): string[] =>
   [

@@ -6,17 +6,16 @@ import { useState } from 'react'
 
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import type { AgentKind, AgentProvider } from '../protocol.ts'
+import { secretRef, type AgentKind, type AgentProvider } from '../protocol.ts'
 import { Err, useLoad } from './settings-kit.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
 
-export const ref = (name: string) => `\${secret:${name}}`
 const providerSecret = (a: AgentKind, v: string) => `${a.toUpperCase()}_${v}`
 // The env names of the agent's env that reference their provider secret: the keys duckdock gives it.
 export const providerRefs = (a: AgentKind, env: Record<string, string> | undefined) =>
-  Object.keys(env ?? {}).filter((v) => env![v] === ref(providerSecret(a, v)))
+  Object.keys(env ?? {}).filter((v) => env![v] === secretRef(providerSecret(a, v)))
 
 // Shown first when the picker opens with no search: the ones most people add.
 const FREQUENT = ['openrouter', 'anthropic', 'openai', 'deepseek', 'moonshotai', 'zai', 'alibaba', 'github-copilot']
@@ -84,7 +83,7 @@ export function Providers({ client, host, a, env, save, login, logout }: Props) 
   )
   const [edit, setEdit] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
-  const ours = (p: AgentProvider) => p.env.find((v) => env?.[v] === ref(providerSecret(a, v)))
+  const ours = (p: AgentProvider) => p.env.find((v) => env?.[v] === secretRef(providerSecret(a, v)))
   const keep = (envVar: string) => (v: string | null | undefined, use: boolean) =>
     save(envVar, providerSecret(a, envVar))(v, use).then((ok) => (ok && void reload(), ok))
   const shown = (list ?? []).filter((p) => ours(p) || p.via || p.saved)

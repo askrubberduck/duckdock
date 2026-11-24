@@ -2288,6 +2288,16 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
   expect(codexConfig({ effort: 'low', mcp })).toEqual({ model_reasoning_effort: 'low', 'mcp_servers.duckdock': mcp })
   expect(codexConfig({ effort: 'low' })).toEqual({ model_reasoning_effort: 'low' })
   expect(codexConfig({})).toBeNull()
+  // the human's key: duckdock's provider reads it from env; auth.json's ChatGPT login stays
+  expect(codexConfig({ env: { CODEX_API_KEY: 'sk-x' } })).toEqual({
+    model_provider: 'duckdock',
+    'model_providers.duckdock': {
+      name: 'OpenAI (API key)',
+      base_url: 'https://api.openai.com/v1',
+      env_key: 'CODEX_API_KEY',
+      wire_api: 'responses',
+    },
+  })
   expect(codexConfig({ mcp }, ['user_writer'])).toEqual({
     'mcp_servers.duckdock': mcp,
     'mcp_servers.user_writer.enabled': false,

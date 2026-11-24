@@ -36,6 +36,9 @@ export interface AgentTraits {
   deviceLogin: boolean
   // Only its v2 works: a v1 is reinstalled.
   needsV2: boolean
+  // Its API key, the other sign-in beside its CLI login: the env var its chats read it from and the host secret behind
+  // it (${secret:…}); null: no such key (providers': a key per provider).
+  key: { env: string; secret: string } | null
   // Where a kit's parts go (hostd/kits.ts): its dir (env: the variable naming it, from the host env; else dir under
   // $HOME) and each part's folder in it; null: a kit puts no file there (its instructions still reach the chats).
   kit: { env: string | null; dir: string; skills: string; agents?: string; commands?: string } | null
@@ -58,6 +61,7 @@ export const AGENT_TRAITS = {
     console: 'console.anthropic.com',
     deviceLogin: false,
     needsV2: false,
+    key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' },
     kit: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude', skills: 'skills', agents: 'agents', commands: 'commands' },
   },
   codex: {
@@ -76,6 +80,7 @@ export const AGENT_TRAITS = {
     console: 'platform.openai.com',
     deviceLogin: true,
     needsV2: false,
+    key: { env: 'CODEX_API_KEY', secret: 'CODEX_API_KEY' }, // codex's own: a host's OPENAI_API_KEY for other tools moves no chat
     // Its user skills are $HOME/.agents/skills, whatever CODEX_HOME says (learn.chatgpt.com/docs/build-skills).
     kit: { env: null, dir: '.agents', skills: 'skills' },
   },
@@ -96,6 +101,7 @@ export const AGENT_TRAITS = {
     console: 'console.anthropic.com',
     deviceLogin: false,
     needsV2: true,
+    key: null,
     // opencode.ai/docs: skills, agents and commands under its config dir (the singular names are legacy).
     kit: {
       env: 'OPENCODE_CONFIG_DIR',
@@ -124,6 +130,7 @@ export const AGENT_TRAITS = {
     console: 'console.anthropic.com',
     deviceLogin: false,
     needsV2: false,
+    key: null,
     kit: null,
   },
 } satisfies Record<AgentKind, AgentTraits>

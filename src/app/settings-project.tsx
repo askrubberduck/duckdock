@@ -27,6 +27,7 @@ import {
   STYLES,
   type Style,
   DEFAULT_REMOTE,
+  secretRef,
 } from '../protocol.ts'
 import { links } from './markdown.tsx'
 import { lab } from './models.tsx'
@@ -765,7 +766,7 @@ export function ProjectPage({
   // The repo env's variables whose secret this host lacks: left out here.
   const lack = v?.repoMissing
   const lackVars = Object.entries(v?.repo?.env ?? {})
-    .filter(([, x]) => lack?.some((n) => x.includes(`\${secret:${n}}`)))
+    .filter(([, x]) => lack?.some((n) => x.includes(secretRef(n))))
     .map(([k]) => k)
   const openView = (name: string) =>
     buildIn
