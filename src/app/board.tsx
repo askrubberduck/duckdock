@@ -317,8 +317,8 @@ export function Board({
       const o = ask?.options?.[+n - 1]
       if (o) (e.preventDefault(), d.answer(ask, o.label))
     }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
   })
 
   // The view's head: a label's ticket as the factory has it, a chat's state, All's factory switch.
