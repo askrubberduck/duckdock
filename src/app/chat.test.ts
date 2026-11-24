@@ -834,7 +834,7 @@ test("a background task's end: its kind icon and done, or circleX and failed; ne
         ),
       }),
     )
-  const row = (h: string) => h.match(/<details class="tool done[^"]*"><summary>(.*?)<\/summary>/)![1]!
+  const row = (h: string) => h.match(/<details class="tool done[^"]*"[^>]*><summary>(.*?)<\/summary>/)![1]!
   expect(row(html(false))).toMatch(/^<svg[^>]*><path d="M12 19h8".*<span class="dim">done<\/span>/) // terminal
   expect(row(html(true))).toMatch(
     /^<svg[^>]*><circle cx="12" cy="12" r="10"><\/circle><path d="m15 9-6 6".*<span class="err">failed<\/span>/,

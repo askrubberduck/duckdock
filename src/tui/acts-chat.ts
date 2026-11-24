@@ -1,7 +1,9 @@
 import { copyHosts } from '../client/look.ts'
 import { copyChat } from '../client/move.ts'
+import { withReply } from '../client/quotes.ts'
 import { pagerCmd } from '../client/steps.ts'
 import {
+  subagentBrief,
   returnable,
   notify,
   hasOlder,
@@ -12,8 +14,9 @@ import {
   key,
 } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
+import { liveEvents } from '../hostd/handoff.ts'
 import { t } from '../i18n/index.ts'
-import { canSubchat, midTurn, type ProjectId } from '../protocol.ts'
+import { canSubchat, midTurn, type BgTask, type ProjectId } from '../protocol.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Chat } from './hooks/use-chat.ts'
@@ -155,6 +158,20 @@ export function chatActs(m: ChatActsModel) {
       opts: { y: () => setReadOnly(false) },
     })
   }
+  // A subchat of the whole chat that continues a subagent: its task and report quoted in its draft.
+  const subFromAgent = (a: BgTask) => {
+    if (!cur) return
+    const host = cur.host.name,
+      evs = state.events.get(cur.key) ?? [],
+      seq = liveEvents(evs).at(-1)?.seq
+    if (seq === undefined) return notify(`✕ ${t('sub.notLoaded')}`)
+    void run(
+      call(host, 'session.fork', { session: cur.session.id, seq, sub: true }).then((n) => {
+        setDraft(key(host, n.id), withReply(subagentBrief(evs, a), ''))
+        pickChat(key(host, n.id))
+      }),
+    )
+  }
   const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : []
   // An event's part not shown (session.dump) in the host's pager, the TUI suspended.
   const dump = (seq: number) => {
@@ -197,7 +214,7 @@ export function chatActs(m: ChatActsModel) {
             q: '',
             idx: 0,
             title: t('sub.list'),
-            rows: subsItems({ cur }, { pickChat }),
+            rows: subsItems({ cur }, { pickChat, cont: subFromAgent }),
           })
         : false,
     subReturn,

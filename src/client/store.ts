@@ -450,6 +450,14 @@ export function returnable(evs: SessionEvent[]) {
       e.type === 'assistant_text' && !e.parent && e.seq > from && e.seq < end.seq,
   )
 }
+// A subagent's task and, once it ended, its report (its call's latest result: a background one's first result is
+// claude's launch note, its report comes as a second): the quote a subchat that continues it starts with.
+export function subagentBrief(evs: SessionEvent[], a: BgTask) {
+  const r =
+      a.tool && a.status !== 'running' ? evs.findLast((e) => e.type === 'tool_result' && e.id === a.tool) : undefined,
+    out = r?.type === 'tool_result' ? report(r.output).trim() : ''
+  return [a.description.trim() && t('sub.agentTask', { task: a.description }), out].filter(Boolean).join('\n\n')
+}
 // A chat's live subchats, oldest first (hostd lists by creation).
 export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
   h.sessions.filter((s) => s.parent === id && !s.archivedAt)

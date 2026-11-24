@@ -18,6 +18,7 @@ import type { TicketList } from '../tickets.ts'
 import {
   ago,
   returnable,
+  subagentBrief,
   changed,
   chatMark,
   waitingAfter,
@@ -958,4 +959,15 @@ test('returnable: the subchat answer that /return and Return to chat send', () =
   expect(returnable(evs(...copied))).toBeUndefined()
   expect(returnable(evs(...copied, ...own))).toBeUndefined() // mid-turn
   expect(returnable(evs(...copied, ...own, { type: 'turn_end', turn: 2 }))?.text).toBe('own')
+})
+
+// DD-229: a subchat that continues a subagent quotes its report, never claude's launch note of a background one.
+test('subagentBrief: the report once the task ended, its latest result', () => {
+  const evs = [
+    { type: 'tool_result', id: 'ag', output: 'Async agent launched successfully.', isError: false },
+    { type: 'tool_result', id: 'ag', output: 'all 48 pass', isError: false },
+  ].map((e, i) => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: i }) as SessionEvent)
+  const task = { id: 't', kind: 'agent', description: 'run tests', tool: 'ag', startedAt: 0 } as const
+  expect(subagentBrief(evs.slice(0, 1), { ...task, status: 'running' })).toBe('Subagent task: run tests')
+  expect(subagentBrief(evs, { ...task, status: 'completed' })).toBe('Subagent task: run tests\n\nall 48 pass')
 })
