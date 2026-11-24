@@ -3,6 +3,7 @@
 // (chatsView) no chat tabs: the crumb names the project and the chat, its workspace's branch and git summary beside it.
 import type { Dispatch, SetStateAction } from 'react'
 
+import { renameChat, renameValue } from '../../client/ducks.ts'
 import { ago, chatMark, checkOf, checkTitle, isUnread, lastActive, rows, wsLabel } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { Project, PullRequest, Session } from '../../protocol.ts'
@@ -223,10 +224,10 @@ export const mainBar = (
               return (
                 <Rename
                   key={c.key}
-                  value={c.session.title}
+                  value={renameValue(c.session)}
                   label={t('rename.chat')}
                   done={() => setRenaming(null)}
-                  save={(v) => call(c.host.name, 'session.rename', { session: c.session.id, title: v })}
+                  save={(v) => renameChat(call, c.host.name, c.session, v)}
                 />
               )
             const on = view === 'chat' && !composing && c === cur,

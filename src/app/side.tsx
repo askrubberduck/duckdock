@@ -3,6 +3,7 @@
 // marks and rows it draws, which main.tsx's tabs, palette and crumb share.
 import { useState } from 'react'
 
+import { renameChat, renameValue } from '../client/ducks.ts'
 import { hostLook } from '../client/look.ts'
 import {
   type ArchivedRow,
@@ -598,10 +599,10 @@ export function Sidebar({
         />
         {renaming === rk ? (
           <Rename
-            value={s.title}
+            value={renameValue(s)}
             label={t('rename.chat')}
             done={() => setRenaming(null)}
-            save={(v) => call(h.name, 'session.rename', { session: s.id, title: v })}
+            save={(v) => renameChat(call, h.name, s, v)}
           />
         ) : (
           <span
