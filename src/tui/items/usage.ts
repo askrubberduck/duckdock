@@ -1,9 +1,9 @@
-import { creditsText, resetText, usageNote, windowLabel } from '../../client/models.ts'
+import { creditsText, CTX_GRID, paceText, resetText, usageNote, windowGrid, windowLabel } from '../../client/models.ts'
 import { ctxLevel, ctxPct, notify, span, tokens, windowLevel } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { locale, t } from '../../i18n/index.ts'
-import { midTurn, type AgentUsage } from '../../protocol.ts'
-import { bar } from '../keys.ts'
+import { midTurn, type AgentUsage, type UsageWindow } from '../../protocol.ts'
+import { gaugeText } from '../keys.ts'
 import { C } from '../views.tsx'
 import type { Cur, Item, Run, SetPop } from './pop.ts'
 
@@ -16,13 +16,15 @@ export const line = (left: string, fg: string = C.text, indent = ''): Item => ({
   fg,
   keep: true,
 })
-// A reading's plan windows as bars, its credits, else why there are none.
+// A reading's plan windows as gauges (by hour or day), each with its pace and reset; its credits, else why none.
 export function limitRows(u: AgentUsage, now: number, indent = ''): Item[] {
   const w = Math.max(...u.windows.map((y) => windowLabel(y.label).length))
+  const g = (x: UsageWindow) => gaugeText(x.usedPercent, windowGrid(x.label))
+  const gw = Math.max(...u.windows.map((y) => g(y).length))
   return [
     ...u.windows.map((x) =>
       line(
-        `${windowLabel(x.label).padEnd(w)} ${bar(x.usedPercent ?? 0, 10)} ${x.usedPercent === null ? '?' : `${x.usedPercent}%`}  ${x.resetsAt ? resetText(x.resetsAt, now) : ''}`,
+        `${windowLabel(x.label).padEnd(w)} ${g(x).padEnd(gw)} ${(x.usedPercent === null ? '?' : `${Math.round(x.usedPercent)}%`).padStart(4)}  ${[paceText(x, now), x.resetsAt && resetText(x.resetsAt, now)].filter(Boolean).join(' · ')}`,
         lvl(windowLevel(x)),
         indent,
       ),
@@ -54,7 +56,7 @@ export function usageItems(
     status = cur.session.status
   return [
     L(
-      `${t('ctx.title')}  ${c ? `${bar(pct, 10)} ${tokens(c.used)} / ${tokens(c.window)} (${pct}%)` : '—'}`,
+      `${t('ctx.title')}  ${c ? `${gaugeText(pct, CTX_GRID)} ${tokens(c.used)} / ${tokens(c.window)} (${pct}%)` : '—'}`,
       c ? lvl(ctxLevel(pct)) : C.text,
     ),
     L(

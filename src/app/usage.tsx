@@ -5,7 +5,16 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AGENT_TRAITS } from '../agents.ts'
 import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
 import { usd } from '../client/look.ts'
-import { creditsText, paceText, resetText, usageNote, windowLabel, windowPace, windowSpan } from '../client/models.ts'
+import {
+  CTX_GRID,
+  creditsText,
+  paceText,
+  resetText,
+  usageNote,
+  windowGrid,
+  windowLabel,
+  windowPace,
+} from '../client/models.ts'
 import { ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
@@ -57,16 +66,13 @@ const updatedText = (u: AgentUsage) =>
   }) + (u.live ? ` · ${t('usage.live')}` : '')
 
 // A window's gauge: grouped by its hours (3 segments each) or days (2 each), its time passed under them.
-const PER = { h: 3, d: 2 }
 function WindowGauge({ w }: { w: UsageWindow }) {
-  const s = windowSpan(w.label)
   return (
     <Gauge
       pct={w.usedPercent}
       label={windowLabel(w.label)}
-      groups={s?.n}
-      per={s ? PER[s.unit] : undefined}
-      pace={s && windowPace(w)}
+      {...windowGrid(w.label)}
+      pace={windowPace(w)}
     />
   )
 }
@@ -241,8 +247,7 @@ export function ContextChip({
                 <Gauge
                   pct={pct}
                   label={`${t('ctx.title')} · ${ctxHint}`}
-                  groups={4}
-                  per={4}
+                  {...CTX_GRID}
                   mark={c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : undefined}
                   markTip={c.compactAt ? t('ctx.compactAt', { n: tokens(c.compactAt) }) : undefined}
                   className={`level ${ctxLevel(pct!)}`}

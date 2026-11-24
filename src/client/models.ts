@@ -92,7 +92,27 @@ const SPANS: Record<string, { n: number; ms: number; unit: 'h' | 'd' }> = {
   '5h': { n: 5, ms: 5 * 3_600_000, unit: 'h' },
   week: { n: 7, ms: 7 * 86_400_000, unit: 'd' },
 }
-export const windowSpan = (l: string) => SPANS[l.startsWith('week') ? 'week' : l] ?? null
+const windowSpan = (l: string) => SPANS[l.startsWith('week') ? 'week' : l] ?? null
+// A gauge's grid (the app's Gauge, the TUI's gaugeText): a window's hours, 3 segments each, or days, 2 each; the
+// context's 4 groups of 4; else 20 segments in one group.
+const PER = { h: 3, d: 2 }
+export const CTX_GRID = { groups: 4, per: 4 }
+export const BAR_GRID = { groups: 1, per: 20 }
+export function windowGrid(l: string) {
+  const s = windowSpan(l)
+  return s ? { groups: s.n, per: PER[s.unit] } : BAR_GRID
+}
+// A gauge's segments at pct, by group: lit up to pct, the one pct falls inside half lit. A pct not finite: none lit.
+export type Cell = 'on' | 'half' | ''
+export function gaugeCells(pct: number | null, { groups, per }: { groups: number; per: number }): Cell[][] {
+  const lit = ((pct !== null && Number.isFinite(pct) ? Math.min(100, Math.max(0, pct)) : 0) / 100) * groups * per,
+    full = Math.floor(lit)
+  const cell = (k: number): Cell => (k < full ? 'on' : k === full && lit > full ? 'half' : '')
+  return Array.from({ length: groups }, (_, g) => Array.from({ length: per }, (_, j) => cell(g * per + j)))
+}
+// A time line's units at pace (0..1 of the window passed): passed, the current one half.
+export const paceCells = (pace: number, groups: number): Cell[] =>
+  Array.from({ length: groups }, (_, g) => (pace * groups >= g + 1 ? 'on' : pace * groups > g ? 'half' : ''))
 // The share of the window passed, 0..1; null without its reset or its length.
 export function windowPace(w: UsageWindow, now = Date.now()) {
   const s = windowSpan(w.label)
