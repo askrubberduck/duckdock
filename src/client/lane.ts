@@ -1009,7 +1009,7 @@ export function factsOf(
   return ids.map((id, n) => ({ id, mark: at < 0 || n < at ? 'd' : n === at ? 'c' : '' }))
 }
 // The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
-export const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
+const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
 // A fact on its scale: met ✓, the current ✋ when it waits for the human, else ✗; ahead ·. Its role: met ok, the
 // current the human's accent or err, ahead dim.
 export const factGlyph = (f: ReturnType<typeof factsOf>[number]) =>

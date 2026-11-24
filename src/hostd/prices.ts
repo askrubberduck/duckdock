@@ -14,7 +14,7 @@ const dbl = (p: Tier): Tier => ({
   cacheWrite: p.cacheWrite * 2,
 })
 const openai = (p: Tier): Price => ({ ...p, long: { over: 272_000, ...dbl(p) } })
-export const PRICES: Record<string, Price> = {
+const PRICES: Record<string, Price> = {
   // https://platform.claude.com/docs/en/about-claude/pricing (checked 2026-11-13). The 1M context window costs the
   // same throughout, except Haiku 5.5's prompts over 100K tokens.
   'claude-fable-5-2': { in: 8, out: 40, cacheRead: 0.2, cacheWrite: 10 },

@@ -3,7 +3,7 @@ import { expect, test } from 'bun:test'
 import { asProjectId } from '../ids.ts'
 import { because, type FactoryDecision, type FactoryItem, type ProviderOut, type Result } from '../protocol.ts'
 import { factoryItem } from './lane-fixture.ts'
-import { ageOf, FLASH_MS, litOf, noteMotion } from './motion.ts'
+import { ageOf, litOf, noteMotion } from './motion.ts'
 
 const p = asProjectId('p1')
 type L = Parameters<typeof noteMotion>[2]
@@ -29,7 +29,6 @@ test('a change of state moves its row, a still one or the first read nothing (DD
   expect(ageOf('step', 'h/p1/M-1', at + 100)).toBe(100)
   expect(ageOf('flash', 'h/p1/M-1', at + 100)).toBe(100)
   for (const m of ['step', 'flash', 'doing', 'beam'] as const) expect(ageOf(m, 'h/p1/M-2', at)).toBe(Infinity)
-  expect(ageOf('flash', 'h/p1/M-1', at + FLASH_MS)).toBeGreaterThanOrEqual(FLASH_MS)
 })
 
 test('a row flashes on a question, an acceptance or a stop; a project as its line stops', () => {

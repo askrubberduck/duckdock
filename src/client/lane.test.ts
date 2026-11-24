@@ -15,8 +15,7 @@ import {
   type FactoryWhy,
   needsHuman,
 } from '../protocol.ts'
-import { fmtText } from './fmt.ts'
-import { decision, factoryItem, item as pageItem, log, logRow, tk, unsureClass, view } from './lane-fixture.ts'
+import { decision, factoryItem, fmtText, item as pageItem, log, logRow, tk, unsureClass, view } from './lane-fixture.ts'
 import {
   acceptable,
   roundLine,
@@ -34,7 +33,6 @@ import {
   factoryCounts,
   needsYou,
   factsOf,
-  HUMAN_FACTS,
   MERGE_FACTS,
   needKind,
   needOf,
@@ -622,7 +620,7 @@ test("a fact's glyph: met ✓, the current ✋ when it is the human's, else ✗,
   const g = (w: FactoryWhy) => factsOf(w, MERGE_FACTS).map(factGlyph).join('')
   expect(g(because('M6', { sha: 'x' }))).toBe('✓✓✓✓✓✋···')
   expect(g(because('M3none', { sha: 'x' }))).toBe('✓✓✗······')
-  expect(HUMAN_FACTS).toEqual(['M5', 'M6', 'R5'])
+  expect(g(because('M5', { paths: 'x', sha: 'x' }))).toBe('✓✓✓✓✋····')
 })
 
 test("a queue row's path: an item that waits for you stands at w; the path keeps it current (DD-117)", () => {

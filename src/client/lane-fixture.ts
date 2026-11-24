@@ -11,6 +11,7 @@ import {
   type Session,
 } from '../protocol.ts'
 import type { Category, Ticket, TicketView } from '../tickets.ts'
+import { fmt, type Cell, type FmtCtx } from './fmt.ts'
 
 const T0 = Date.UTC(2026, 10, 3, 11, 0)
 export const tk = (key: string, title: string, state: string, category: Category): Ticket => ({
@@ -228,3 +229,11 @@ export function kindChats(base: Session) {
     item: item({ state: 'reviewing', session: b1, review: { round: 2, seat: 1, seats: 3 }, asking: null }),
   }
 }
+
+// A card's cells as one line of monospace text, for the tests to read: "BUILD     WAIT claude  probe 14:40".
+export const fmtText = (i: FactoryItem, x?: FmtCtx) => {
+  const f = fmt(i, x)
+  return [f.phase.padEnd(8), f.cond && [f.cond, f.obj].filter(Boolean).join(' '), f.detail].filter(Boolean).join('  ')
+}
+// The board's cells as one line.
+export const boardText = (cells: readonly Cell[]) => cells.map((c) => c.text).join(' · ')

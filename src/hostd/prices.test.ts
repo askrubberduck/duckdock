@@ -3,16 +3,12 @@ import { expect, test } from 'bun:test'
 import codexModels from '../adapters/fixtures/codex-models.json'
 import { addRequest } from '../adapters/turn-usage.ts'
 import type { TurnUsage } from '../protocol.ts'
-import { PRICES, priceOf } from './prices.ts'
+import { priceOf } from './prices.ts'
 
 const t = (i: number, o: number, r = 0, w = 0) => ({ in: i, out: o, cacheRead: r, cacheWrite: w })
 
-test('prices per million tokens, cache read and write apart', () => {
-  expect(priceOf('claude-sonnet-5-5', t(1_000_000, 0))).toBeCloseTo(PRICES['claude-sonnet-5-5']!.in)
-  expect(priceOf('claude-sonnet-5-5', t(0, 0, 1_000_000, 0))).toBeCloseTo(PRICES['claude-sonnet-5-5']!.cacheRead)
-})
-
 test('a cache read and a cache write turn cost their own rates', () => {
+  expect(priceOf('claude-sonnet-5-5', t(1_000_000, 0))).toBeCloseTo(2) // input, per million
   // Sonnet 5.5: cache reads 0.05× input ($0.10), 5-minute writes $2.50.
   expect(priceOf('claude-sonnet-5-5', t(0, 0, 2_000_000, 0))).toBeCloseTo(0.2)
   expect(priceOf('claude-sonnet-5-5', t(0, 0, 0, 2_000_000))).toBeCloseTo(5)

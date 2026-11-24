@@ -9,8 +9,8 @@ import {
   type FactoryWhy,
   type FactoryWhyCode,
 } from '../protocol.ts'
-import { board, boardText, CONDS, fmt, fmtText, oneSignoff, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
-import { factoryItem } from './lane-fixture.ts'
+import { board, CONDS, fmt, oneSignoff, PHASES, type Fmt, type FmtCtx } from './fmt.ts'
+import { boardText, factoryItem, fmtText } from './lane-fixture.ts'
 import { whyLine } from './lane.ts'
 
 const P = asProjectId('p1'),
