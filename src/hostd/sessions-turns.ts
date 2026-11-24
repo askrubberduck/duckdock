@@ -366,9 +366,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     o.take(e.chunk)
   }
   // all, or those of a kind and a parent (undefined: the main thread's)
-  const textsEnd = (l: Live, end?: { kind?: LiveKind; parent: string | undefined }) => {
+  const textsEnd = (l: Live, end?: { kind?: LiveKind; parent?: string; id?: string }) => {
     for (const [k, x] of l.texts ?? [])
-      if (!end || ((!end.kind || x.kind === end.kind) && x.parent === end.parent))
+      if (!end || (end.id ? k === end.id : (!end.kind || x.kind === end.kind) && x.parent === end.parent))
         (clearTimeout(x.timer), l.texts!.delete(k), (l.textsDone ??= new Set()).add(k))
   }
   // The agent's calls end with its turn or its process (one interrupted gets no result); shells run on.
@@ -765,6 +765,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (e.type === 'assistant_text' || e.type === 'thinking')
       textsEnd(l, { kind: e.type === 'assistant_text' ? 'text' : 'thinking', parent: e.parent })
     if (e.type === 'tool_result') textsEnd(l, { parent: e.id }) // a sub-agent's end
+    if (e.type === 'tool_call') textsEnd(l, { id: e.id }) // a call whose input streamed as text (claude's plan file)
     // it starts over: its next delta starts the block again, whole, and clients drop what they have
     if (e.type === 'notice' && e.kind === 'retry')
       for (const [k, x] of l.texts ?? []) (clearTimeout(x.timer), l.texts!.delete(k))

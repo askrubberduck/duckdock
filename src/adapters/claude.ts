@@ -118,6 +118,23 @@ const STATUS = {
   failed: 'failed',
   killed: 'stopped',
 } as const
+// A plan file Write's content so far, from its input's partial JSON: undefined until its content has begun; null once
+// its path is known and is no plan file's (under .claude/plans/, the CLI's default plansDirectory). A trailing escape
+// cut in half waits. ponytail: decodes the whole string each delta, a plan's few KB; and a content before its
+// file_path (the model writes the path first) streams nothing.
+export function planSoFar(json: string): string | null | undefined {
+  const path = /"file_path"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(json)?.[1]
+  if (path === undefined) return
+  if (!path.includes('/.claude/plans/')) return null
+  const at = /"content"\s*:\s*"/.exec(json)
+  if (!at) return
+  const raw = /^(?:[^"\\]|\\(?:u[0-9a-fA-F]{4}|[^u]))*/.exec(json.slice(at.index + at[0].length))![0]
+  try {
+    return JSON.parse(`"${raw}"`) as string
+  } catch {
+    return // not JSON the model would send (a raw control character): its tool_call shows it whole
+  }
+}
 export function mapClaudeMessage(
   m: SDKMessage,
   cost: {
@@ -139,6 +156,7 @@ export function mapClaudeMessage(
     progress?: Map<string, string>
     acc?: ReturnType<typeof claudeAcc>
     msg?: string // the main thread's model message being streamed (includePartialMessages): its blocks' ids
+    plans?: Map<number, { id: string; json: string; sent: number }> // plan files' Writes being streamed, by block index
     stopped?: boolean // interrupt() asked: the turn's error_during_execution is that stop, no error
     at?: string // the turn's last main-thread transcript entry: an answer, or a tool's result after it (an interrupted turn's)
   },
@@ -149,7 +167,19 @@ export function mapClaudeMessage(
   if (m.type === 'stream_event') {
     const ev = m.event
     if (m.parent_tool_use_id) return out
-    if (ev.type === 'message_start') cost.msg = ev.message.id
+    if (ev.type === 'message_start') ((cost.msg = ev.message.id), cost.plans?.clear())
+    // plan mode's plan: the CLI has the model Write it to its plans folder (ExitPlanMode's own input comes empty and
+    // the CLI fills it from that file), so the Write's content grows as text; its tool_call ends the block
+    if (ev.type === 'content_block_start' && ev.content_block.type === 'tool_use' && ev.content_block.name === 'Write')
+      (cost.plans ??= new Map()).set(ev.index, { id: ev.content_block.id, json: '', sent: 0 })
+    const w = ev.type === 'content_block_delta' && ev.delta.type === 'input_json_delta' && cost.plans?.get(ev.index)
+    if (w && ev.delta.type === 'input_json_delta') {
+      w.json += ev.delta.partial_json
+      const text = planSoFar(w.json)
+      if (text === null) cost.plans!.delete(ev.index) // another file: not kept
+      else if (text && text.length > w.sent)
+        (out.push({ type: 'delta', kind: 'text', id: w.id, chunk: text.slice(w.sent) }), (w.sent = text.length))
+    }
     if (ev.type === 'content_block_delta' && (ev.delta.type === 'text_delta' || ev.delta.type === 'thinking_delta')) {
       const chunk = ev.delta.type === 'text_delta' ? ev.delta.text : ev.delta.thinking
       const kind = ev.delta.type === 'text_delta' ? 'text' : 'thinking'
