@@ -24,6 +24,7 @@ import {
   NEEDS_V2,
   type Adapter,
   type AdapterEvent,
+  type BgTask,
   type AdapterFactory,
   type AdapterImage,
   type AdapterStart,
@@ -173,6 +174,9 @@ interface OpencodeState {
   model?: string // provider/model of the last step
   limits: Record<string, number> // provider/model -> context window, from /api/model
   at?: string // this turn's last assistant message
+  agentIn?: Map<string, Record<string, unknown> | null | undefined> // subagent call id -> its input (description, agent)
+  // sub-agents by their session: a subagent call's (a background one: it runs past the call's result and the turn)
+  subs?: Map<string, { call: string; st: OpencodeState; task: BgTask }>
 }
 // A prompt near the model's input limit (often MCP tool definitions) compacts, continues and compacts again forever.
 export const COMPACTION_LOOP = 'opencode: compaction loop (prompt too large for the model; check MCP servers)'
@@ -245,14 +249,73 @@ function diffOf(
 // SSE event ({type, data}) -> adapter events. Permissions are handled by the adapter.
 // sid's event parsed (a bad one throws "opencode event.<path> must be <what>"); null: another session's, a type
 // duckdock does not read, or no event at all, never parsed.
-function eventOf(ev: unknown, sid: string): OcEvent | null {
+function eventOf(ev: unknown, st: OpencodeState): OcEvent | null {
   const p = ocPeek.safeParse(ev).data,
-    own = p?.type === 'form.created' ? p.data?.form?.sessionID : p?.data?.sessionID
-  return p && OC_EVENTS.has(p.type) && own !== undefined && own === sid ? parse(ocEvent, ev, 'opencode event') : null
+    own = sessionOf(p)
+  return p && OC_EVENTS.has(p.type) && typeof own === 'string' && ours(st, own)
+    ? parse(ocEvent, ev, 'opencode event')
+    : null
 }
+const sessionOf = (p?: {
+  type?: unknown
+  data?: { sessionID?: unknown; form?: { sessionID?: unknown } | null } | null
+}) => (p?.type === 'form.created' ? p.data?.form?.sessionID : p?.data?.sessionID)
+// the chat's session, or one of its sub-agents'
+const ours = (st: OpencodeState, sid: string) => sid === st.sid || !!st.subs?.has(sid)
 export function mapOpencodeEvent(ev: unknown, st: OpencodeState): AdapterEvent[] {
-  const e = eventOf(ev, st.sid)
-  return e ? mapEvent(e, st) : []
+  const e = eventOf(ev, st)
+  return e ? mapped(e, st) : []
+}
+// A sub-agent's events go under its call (parent): its steps, text and reasoning; its runs are its task's.
+const SUB: ReadonlySet<AdapterEvent['type']> = new Set([
+  'tool_call',
+  'tool_result',
+  'assistant_text',
+  'thinking',
+  'delta',
+])
+function mapped(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
+  const sub = st.subs?.get(sessionOf(ev) as string)
+  if (!sub || sessionOf(ev) === st.sid) return mapEvent(ev, st)
+  const run = (status: BgTask['status']) => {
+    const { endedAt: _, ...t } = sub.task
+    sub.task = status === 'running' ? { ...t, status } : { ...t, status, endedAt: Date.now() }
+    return { type: 'task' as const, task: { ...sub.task } }
+  }
+  const end =
+    ev.type === 'session.execution.started' && sub.task.status !== 'running'
+      ? [run('running')] // another round of its work
+      : ev.type === 'session.execution.succeeded'
+        ? [run('completed')]
+        : ev.type === 'session.execution.failed'
+          ? [run('failed')]
+          : ev.type === 'session.execution.interrupted'
+            ? [run('stopped')]
+            : []
+  return [
+    ...mapEvent(ev, sub.st)
+      .filter((e) => SUB.has(e.type))
+      .map((e) => ({ ...e, parent: sub.call }) as AdapterEvent),
+    ...end,
+  ]
+}
+// A subagent call's sub-agent, once its metadata names its session: a background task of the chat, under the call.
+function subOf(st: OpencodeState, call: string, metadata?: Record<string, unknown> | null): AdapterEvent[] {
+  const sid = metadata?.sessionID
+  if (typeof sid !== 'string' || !st.agentIn?.has(call) || st.subs?.has(sid)) return []
+  const input = st.agentIn.get(call),
+    agent = typeof input?.agent === 'string' ? input.agent : undefined
+  const task: BgTask = {
+    id: sid,
+    kind: 'agent',
+    description: typeof input?.description === 'string' ? input.description : '',
+    ...(agent && { agentType: agent }),
+    tool: call,
+    status: 'running',
+    startedAt: Date.now(),
+  }
+  ;(st.subs ??= new Map()).set(sid, { call, st: newState(sid, st.limits), task })
+  return [{ type: 'task', task: { ...task } }]
 }
 function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
   const { type, data: d } = ev
@@ -271,6 +334,7 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       st.compactions = 0
       const name = st.tools.get(d.id) ?? 'tool'
       if (name === 'todowrite') (st.todos ??= new Map()).set(d.id, d.input?.todos)
+      if (kindOf(name) === 'agent') (st.agentIn ??= new Map()).set(d.id, d.input)
       const kind = kindOf(name),
         path = d.input?.filePath ?? d.input?.path // filePath before 2.2
       if (kind === 'edit' || name === 'duckdock_ticket_edit') (st.inputs ??= new Map()).set(d.id, d.input)
@@ -285,15 +349,19 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
         },
       ]
     }
+    case 'session.tool.progress':
+      return subOf(st, d.id, d.metadata)
     // once per call: a re-sent end must not read as a second result
     case 'session.tool.success': {
-      if (!once(st, `${d.id}:end`)) return []
+      const sub = subOf(st, d.id, d.metadata)
+      if (!once(st, `${d.id}:end`)) return sub
       const isError = toolFailed(d.metadata),
         todos = st.todos?.get(d.id),
         input = st.inputs?.get(d.id)
       ;(st.todos?.delete(d.id), st.inputs?.delete(d.id))
       const diff = input && !isError ? capDiff(diffOf(st.tools.get(d.id) ?? '', input, d.metadata)) : {}
       return [
+        ...sub,
         { type: 'tool_result', id: d.id, output: toolText(d.content), isError, ...diff },
         ...(todos && !isError ? todosOf(todos) : []),
       ]
@@ -676,23 +744,26 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   const defaultAgent = async () =>
     opencodeAgentOptions(parse(OC.agents, await api('GET', `/api/agent?${srv.loc}`), 'opencode agents').data ?? [])[0]
       ?.default ?? 'build'
-  const reply = (q: { id: string }, decision: 'once' | 'reject') =>
-    api('POST', `/api/session/${st.sid}/permission/${q.id}/reply`, { decision }).catch(fail)
-  const forms = new Map<string, { fields: OcFormField[] }>() // asked forms by id
-  const cancelForm = (id: string) => api('DELETE', `/api/session/${st.sid}/form/${id}`).catch(fail)
+  // an ask or a form goes back to its session: the chat's, or a sub-agent's
+  const reply = (q: { id: string; sessionID?: string | null }, decision: 'once' | 'reject') =>
+    api('POST', `/api/session/${q.sessionID ?? st.sid}/permission/${q.id}/reply`, { decision }).catch(fail)
+  type Form = { fields: OcFormField[]; sessionID?: string | null }
+  const forms = new Map<string, Form>() // asked forms by id
+  const formAt = (id: string, f?: Form) => `/api/session/${f?.sessionID ?? st.sid}/form/${id}`
+  const cancelForm = (id: string, f?: Form) => api('DELETE', formAt(id, f)).catch(fail)
 
   function onEvent(ev: OcEvent) {
     // Asked in bypass too: no permission prompt. A field duckdock cannot show (external: a url to open) cancels it.
     if (ev.type === 'form.created') {
       const f = ev.data.form
-      if (f.sessionID !== st.sid) return
-      if (f.fields.some((x) => x.type === 'external')) return void cancelForm(f.id)
+      if (!f.sessionID || !ours(st, f.sessionID)) return
+      if (f.fields.some((x) => x.type === 'external')) return void cancelForm(f.id, f)
       forms.set(f.id, f)
       return opts.emit({ type: 'question', id: f.id, questions: formQuestions(f) })
     }
     if (ev.type === 'permission.asked') {
       const q = ev.data
-      if (q.sessionID !== st.sid) return
+      if (!q.sessionID || !ours(st, q.sessionID)) return
       if (granted(grants, q, true)) return void reply(q, 'reject')
       if (opts.permission === 'bypass' || granted(grants, q)) return void reply(q, 'once')
       // Its own id: one tool call can ask more than once (shell checks external_directory, then shell).
@@ -714,7 +785,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
         ...(always && { always }),
       }) // whole: hostd fits it (fitAsk)
     }
-    for (const e of mapEvent(ev, st)) {
+    for (const e of mapped(ev, st)) {
       opts.emit(e)
       if (e.type === 'error' && e.message === COMPACTION_LOOP)
         api('POST', `/api/session/${st.sid}/interrupt`).catch(fail)
@@ -755,15 +826,16 @@ async function start(opts: AdapterStart): Promise<Adapter> {
           let raw: unknown
           try {
             raw = JSON.parse(data)
-            const ev = eventOf(raw, st.sid)
+            const ev = eventOf(raw, st)
             if (ev) onEvent(ev)
           } catch (e) {
             fail(e as Error) // one bad event must not end the stream
             // An ask not of its shape is still answered, refused, so opencode never waits on it.
             const p = ocPeek.safeParse(raw).data
             if (p?.type === 'permission.asked' && typeof p.data?.id === 'string')
-              void reply({ id: p.data.id }, 'reject')
-            if (p?.type === 'form.created' && typeof p.data?.form?.id === 'string') void cancelForm(p.data.form.id)
+              void reply({ id: p.data.id, sessionID: sessionOf(p) as string | undefined }, 'reject')
+            if (p?.type === 'form.created' && typeof p.data?.form?.id === 'string')
+              void cancelForm(p.data.form.id, { fields: [], sessionID: sessionOf(p) as string | undefined })
           }
         }
       }
@@ -874,19 +946,27 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       chain = p.catch(closeOnError)
       return took(p)
     },
+    // The chat's turn; a sub-agent runs on in the background, as claude's do (stopTask stops one).
     async interrupt() {
       cancel.abort()
       cancel = new AbortController()
-      await Promise.all([...forms.keys()].map((id) => (forms.delete(id), cancelForm(id))))
+      const own = [...forms].filter(([, f]) => (f.sessionID ?? st.sid) === st.sid)
+      await Promise.all(own.map(([id, f]) => (forms.delete(id), cancelForm(id, f))))
       if (st.busy) await api('POST', `/api/session/${st.sid}/interrupt`)
+    },
+    // A sub-agent's background task (its session): its interrupted run ends the task as stopped.
+    async stopTask(id) {
+      const sub = st.subs?.get(id)
+      if (!sub) throw new Error(`opencode: no sub-agent ${id}`)
+      if (sub.task.status === 'running') await api('POST', `/api/session/${id}/interrupt`)
     },
     answer(id, answers) {
       const f = forms.get(id)
       forms.delete(id)
       if (f)
         void (answers
-          ? api('POST', `/api/session/${st.sid}/form/${id}/reply`, { answer: formAnswer(f, answers) }).catch(fail)
-          : cancelForm(id))
+          ? api('POST', `${formAt(id, f)}/reply`, { answer: formAnswer(f, answers) }).catch(fail)
+          : cancelForm(id, f))
     },
     approve(id, decision) {
       const q = pending.get(id)

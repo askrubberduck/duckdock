@@ -525,6 +525,8 @@ export const ocEvent = z.discriminatedUnion('type', [
     metadata: z.record(z.string(), z.unknown()).nullish(),
   }),
   ocEv('session.tool.failed', { id: s, error: ocFailure }),
+  // a running call's metadata: a subagent call's names its sub-agent's session (sessionID)
+  ocEv('session.tool.progress', { id: s, metadata: z.record(z.string(), z.unknown()).nullish() }),
   ocEv('session.text.ended', ocText),
   ocEv('session.text.delta', { ...ocText, delta: s.nullish() }),
   ocEv('session.reasoning.delta', { ...ocText, delta: s.nullish() }),

@@ -173,6 +173,46 @@ test("claude: a subagent's text, forwarded, is an assistant_text under its Agent
   ])
 })
 
+// Recorded (opencode 2.3.2): a subagent call starts a background sub-agent session (session.tool.progress names it);
+// the call's result comes at once, the chat's turn ends, then the sub-agent works and ends.
+test("opencode: a subagent call's session goes under the call, its runs a background task of the chat", async () => {
+  const st = newState('ses_2')
+  const evs = (await lines('opencode-v2-subagent.jsonl')).flatMap((e) => mapOpencodeEvent(e, st))
+  const call = evs.find((e) => e.type === 'tool_call')
+  if (call?.type !== 'tool_call') throw new Error('no call')
+  expect([call.name, call.kind]).toEqual(['subagent', 'agent'])
+  const shown = evs
+    .filter((e) => e.type !== 'delta' && e.type !== 'pending' && e.type !== 'context' && e.type !== 'thinking')
+    .map((e) =>
+      e.type === 'task'
+        ? `task ${e.task.status} ${e.task.tool === call.id}`
+        : `${e.type}${'parent' in e && e.parent === call.id ? ' sub' : ''}`,
+    )
+  expect(shown).toEqual([
+    'title',
+    'tool_call',
+    'task running true', // its session named
+    'tool_result',
+    'assistant_text',
+    'turn_complete',
+    'tool_call sub',
+    'assistant_text sub', // its text ends after its call starts
+    'tool_result sub',
+    'assistant_text sub',
+    'task completed true',
+  ])
+  expect(evs.filter((e) => e.type === 'delta' && e.parent === call.id).length).toBeGreaterThan(0)
+  const task = evs.find((e) => e.type === 'task')
+  expect(task).toMatchObject({ task: { kind: 'agent', agentType: 'general' } })
+  // another round of its work, stopped (stopTask interrupts its session)
+  const run = (type: string) =>
+    mapOpencodeEvent({ type, data: { sessionID: task?.type === 'task' && task.task.id } }, st)
+  expect(run('session.execution.started')).toMatchObject([{ task: { status: 'running' } }])
+  expect(run('session.execution.interrupted')).toMatchObject([
+    { task: { status: 'stopped', endedAt: expect.any(Number) } },
+  ])
+})
+
 test('claude SDK messages -> events', async () => {
   const cost = { total: 0 }
   expect((await lines('claude-turn.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))).toEqual([
