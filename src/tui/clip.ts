@@ -7,6 +7,7 @@ import { isAbsolute } from 'node:path'
 import type { LocalAtt } from '../client/clip-files.ts'
 import { runFile } from '../hostd/proc.ts'
 import { urlArgv } from '../serve/main.ts'
+import { words } from '../shell-words.ts'
 
 // Linux: Wayland's wl-paste, else X11's xclip.
 const LINUX_TEXT = `if [ -n "$WAYLAND_DISPLAY" ] && command -v wl-paste >/dev/null; then wl-paste --no-newline; else xclip -selection clipboard -o; fi`
@@ -41,28 +42,6 @@ export async function openUrl(url: string) {
   } catch {
     return false
   }
-}
-
-// Shell-like words: whitespace splits outside quotes; a backslash escapes the next character (not inside '').
-function words(s: string): string[] | null {
-  const out: string[] = []
-  let w: string | null = null,
-    q = ''
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i]!
-    if (q) {
-      if (c === q) q = ''
-      else if (c === '\\' && q === '"' && i + 1 < s.length) w = (w ?? '') + s[++i]
-      else w = (w ?? '') + c
-    } else if (/\s/.test(c)) {
-      if (w !== null) (out.push(w), (w = null))
-    } else if (c === "'" || c === '"') ((q = c), (w ??= ''))
-    else if (c === '\\' && i + 1 < s.length) w = (w ?? '') + s[++i]
-    else w = (w ?? '') + c
-  }
-  if (q) return null // unclosed quote
-  if (w !== null) out.push(w)
-  return out
 }
 
 // Text that is nothing but file paths, as terminals paste dragged files: each quoted, spaces backslash-escaped, or

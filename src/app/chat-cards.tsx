@@ -7,6 +7,7 @@ import { CRITERION_LOOK, DISPUTE_GLYPH, FACTORY_LOOK, type Role, spent } from '.
 import { type Change, changeAt } from '../client/tools.ts'
 import { t } from '../i18n/index.ts'
 import type { AskOption, FactoryState } from '../protocol.ts'
+import type { PermissionRule } from '../settings-schema.ts'
 import { imeKey } from './keys.ts'
 import { Markdown } from './markdown.tsx'
 
@@ -352,3 +353,5 @@ export function LineQuestion({
 
 // The chat's host is disconnected: an answer could not reach it (main.tsx says so above the chat).
 export const HostDown = createContext(false)
+// "Always…" on an approval: saves r to the chat's host's rules (panes/chat.tsx provides it); none: no button.
+export const SaveRule = createContext<((r: PermissionRule) => Promise<unknown>) | undefined>(undefined)

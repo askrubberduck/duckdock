@@ -285,9 +285,12 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
           </span>
           {x.decision && (
             <span className={x.decision === 'deny' || x.decision === 'never' ? 'err' : 'dim'}>
-              {t(`decision.${x.decision}`)}
+              {x.ans?.by === 'rule'
+                ? `${t(x.decision === 'deny' ? 'perm.denied' : 'perm.allowed')} «${x.ans.rule}»`
+                : t(`decision.${x.decision}`)}
             </span>
           )}
+          {x.ans?.by === 'rule' && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
           {live.age
             ?? (!ch && !(s.act && !s.error) && (
               <span className="hint">

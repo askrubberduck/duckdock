@@ -1254,9 +1254,11 @@ export const Entry = memo(
       }
       case 'approval_resolved':
         return (
-          <text fg={C.dim}>
+          <text fg={e.by === 'rule' && e.decision === 'deny' ? C.err : C.dim}>
             {'  ⎿  '}
-            {t(`decision.${e.decision}`)}
+            {e.by === 'rule'
+              ? `${t(e.decision === 'deny' ? 'perm.denied' : 'perm.allowed')} «${e.rule}»${e.message ? ` · ${e.message}` : ''}`
+              : t(`decision.${e.decision}`)}
           </text>
         )
       case 'question': {

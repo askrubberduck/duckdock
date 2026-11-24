@@ -1,0 +1,56 @@
+import { expect, test } from 'bun:test'
+
+import type { PermissionRule } from '../../settings-schema.ts'
+import { permissionItems, type PermissionsActions } from './permissions.ts'
+import type { Pop } from './pop.ts'
+
+const deny: PermissionRule = { decision: 'deny', prefix: [['git'], ['push']], why: 'Пушит человек' }
+function rows() {
+  const saved: [string, PermissionRule | null][] = [],
+    said: string[] = [],
+    pops: Pop[] = []
+  const a: PermissionsActions = {
+    save: async (_h, k, r) => void saved.push([k, r]),
+    say: (s) => void said.push(s),
+    clock: () => 0,
+    run: (p) => p,
+    setPop: (p) => void pops.push(typeof p === 'function' ? p(null)! : p!),
+  }
+  const items = permissionItems(
+    {
+      hosts: [
+        { name: 'local', connected: true },
+        { name: 'gpu', connected: false },
+      ],
+      rules: { local: { rules: { push: deny }, repos: [{ name: 'duckdock', rules: [], ignored: 1 }] } },
+    },
+    a,
+  )
+  return { items, saved, said, pops }
+}
+const text = (lines?: unknown[][]) => (lines ?? []).map((l) => l.map((c) => (c as [string])[0]).join('')).join('\n')
+
+test("/permissions: a host's rules, its repo's ignored allow, an off-line host; t tests a command", async () => {
+  const { items, said, pops } = rows()
+  expect(items.map((x) => text(x.lines))).toEqual([
+    expect.stringContaining('local'),
+    expect.stringMatching(/git push … {2}Пушит человек$/),
+    expect.stringContaining('duckdock'),
+    expect.stringContaining('1'),
+    expect.stringContaining('gpu'),
+  ])
+  items[0]!.keys!.t!()
+  await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('git push origin main')
+  expect(said.at(-1)).toContain('git push')
+})
+
+test('/permissions: a adds a rule through its answer, command and why; d deletes one after y', async () => {
+  const { items, saved, pops } = rows()
+  items[0]!.keys!.a!()
+  ;(pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts['1']!() // allow
+  await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('bun run test|check')
+  expect(saved.at(-1)![1]).toEqual({ decision: 'allow', prefix: [['bun'], ['run'], ['test', 'check']] })
+  items[1]!.keys!.d!()
+  await (pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts.y!()
+  expect(saved.at(-1)).toEqual(['push', null])
+})

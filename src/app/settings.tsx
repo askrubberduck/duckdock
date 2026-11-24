@@ -32,6 +32,7 @@ import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostDefaults, HostWarni
 import { HubPage } from './settings-hub.tsx'
 import { Ctx, HostRows, Sec, type WsClient } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
+import { PermFlow, PermissionsPage } from './settings-permissions.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { VaultPage } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
@@ -41,18 +42,18 @@ import type { MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Empty, IconButton, Tab, Tabs } from './ui/ui.tsx'
 
 const PERSONAL = ['general', 'account', 'appearance', 'notifications', 'editor'] as const
-const DOCK = ['agents', 'models', 'env', 'factory', 'git'] as const
+const DOCK = ['agents', 'models', 'env', 'permissions', 'factory', 'git'] as const
 const MORE = ['hub', 'board', 'mcp', 'kits', 'archive', 'devices'] as const
 // Pages in testing: a tag on their nav item (the human's, 2026-11-22); MCP Relay experimental (a lab), the rest beta.
 const BETA: readonly string[] = ['board', 'kits', 'archive']
 const EXPERIMENTAL: readonly string[] = ['mcp']
 type PageK = (typeof PERSONAL)[number] | (typeof DOCK)[number] | (typeof MORE)[number]
 // Pages of one host's data till their app layer lands: a host picker in the head.
-const PER_HOST: readonly PageK[] = ['agents', 'env', 'mcp', 'factory', 'git']
+const PER_HOST: readonly PageK[] = ['agents', 'env', 'permissions', 'mcp', 'factory', 'git']
 // Factory: the app layer too, its picker's All hosts (the default) edits it, a host its own layer.
 const APP_LAYER: readonly Page['k'][] = ['factory']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
-const HOST_ROWS: readonly Page['k'][] = ['env', 'mcp', 'git']
+const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'mcp', 'git']
 const APP_ROWS: readonly Page['k'][] = ['mcp', 'git']
 // Devices only with the "remote" lab on, Factory with the "factory" one, MCP Relay with the "mcp" one. A paired phone keeps the pages of its own: serve
 // --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
@@ -90,6 +91,7 @@ const ICON = {
   devices: 'phone',
   agents: 'terminal',
   env: 'key',
+  permissions: 'shieldCheck',
   mcp: 'plug',
   git: 'file',
   factory: 'layers',
@@ -193,6 +195,7 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('settings.secrets.value'),
     ...(lab('vault') ? ['vault file files', t('vault.add'), t('vault.entries')] : []),
   ],
+  permissions: () => [t('perm.rules'), t('perm.probe'), 'permissions rules allow deny ask approval права правила'],
   git: () => [
     t('settings.project.branchPrefix'),
     'branch prefix',
@@ -927,6 +930,7 @@ export function Settings({
                       </Sec>
                     </fieldset>
                   )}
+                  {page.k === 'permissions' && <PermFlow />}
                   <HostRows
                     hosts={state.hosts}
                     open={openHost}
@@ -938,7 +942,13 @@ export function Settings({
                           client={client}
                           h={o}
                         />
-                        {page.k === 'env' ? (
+                        {page.k === 'permissions' ? (
+                          <PermissionsPage
+                            key={o.name}
+                            client={client}
+                            h={o}
+                          />
+                        ) : page.k === 'env' ? (
                           <EnvPage
                             key={o.name}
                             client={client}

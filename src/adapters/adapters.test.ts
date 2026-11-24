@@ -1307,7 +1307,7 @@ test("opencode ask: the approval, under the permission's own id, is answered onc
     type: 'approval_request',
     id: 'per_15394c1e5001LFXL2A8QTumqfw',
     tool: 'shell',
-    input: { patterns: ['echo duckdock-probe'], metadata: undefined },
+    input: { command: 'echo duckdock-probe', patterns: ['echo duckdock-probe'], metadata: undefined },
     always: "shell matching echo * until this chat's agent stops",
   })
   expect(reqs.filter((r) => r.path.includes('/permission/')).map((r) => r.body)).toEqual([{ decision: 'once' }])

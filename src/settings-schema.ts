@@ -19,6 +19,7 @@ import {
   type AgentKind,
   type Style,
 } from './protocol.ts'
+import { selfTest } from './rules.ts'
 import { AGENTS_MODES } from './tickets-shared.ts'
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/
@@ -102,6 +103,44 @@ export const upTo = (hi: number) =>
   rule<string>(`a string of at most ${hi} characters`, (v) => isStr(v) && v.length <= hi)
 const filled = (hi: number, unset?: string) =>
   rule<string>(`a string of 1 to ${hi} characters`, (v) => isStr(v) && !!v.trim() && v.length <= hi, unset)
+
+// A permission rule (rules.ts): a command's prefix (each word's alternatives) or a tool's name, and its answer. why: what
+// the agent reads in a deny. match, notMatch: examples it is checked against as it parses. A repo's file may not allow
+// (hostd/settings.ts checkProject): that file is a trust boundary.
+const wordList = z.array(str, { error: 'a list of words' })
+export const permissionRule = z
+  .strictObject(
+    {
+      tool: filled(200).optional(),
+      prefix: z.array(z.array(str).min(1, 'a list of words'), { error: 'a list of word lists' }).min(1).optional(),
+      decision: oneOf(['allow', 'ask', 'deny'], 'set'),
+      why: upTo(500).optional(),
+      match: z.array(wordList, { error: 'a list of word lists' }).optional(),
+      notMatch: z.array(wordList, { error: 'a list of word lists' }).optional(),
+    },
+    TABLE,
+  )
+  .superRefine((r, ctx) => {
+    if ((r.tool === undefined) === (r.prefix === undefined))
+      return void ctx.addIssue({ code: 'custom', message: ': a rule names a tool or a prefix, one of them' })
+    const f = selfTest(r)
+    if (f)
+      ctx.addIssue({
+        code: 'custom',
+        path: [f.at, f.i],
+        message: f.at === 'match' ? ' must match the rule' : ' must not match the rule',
+      })
+  })
+export type PermissionRule = z.infer<typeof permissionRule>
+// Rules by name: a write adds, edits or drops one (a merge patch), never the list another writer changed meanwhile.
+export const RULE_KEY = /^[\w-]{1,40}$/
+const permissions = table({
+  rules: z.record(
+    rule<string>(': a rule is named in letters, digits, _ and -, 1 to 40 of them', (k) => RULE_KEY.test(k as string)),
+    permissionRule,
+    TABLE,
+  ),
+})
 
 const agentSettings = table({
   binary: str, // executable path; default: PATH lookup
@@ -415,6 +454,8 @@ export const hostSettings = table({
     'a whole number of days, 30 or more, or "off"',
     (v) => v === 'off' || (whole(v) && v >= 30),
   ),
+  // How this host answers its agents' approval requests (rules.ts); a project's own rules add to them.
+  permissions,
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
     url: rule<string>('an http(s) URL', (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)),
@@ -552,6 +593,7 @@ export const projectSettings = table({
   // is only instructions to the model, and its sandbox and approvals would let a role write, commit and push in the
   // builder's worktree. brief: who the role is and what it answers for. Gated as factory is.
   roles,
+  permissions, // rules over the host's: a repo's file may only ask or deny
   // Views (view.run, view.open), by name (VIEW_NAME). Gated as factory is.
   views: z.record(
     rule<string>(': a view is named in lower case letters, digits and -, 1 to 31 of them', (k) =>

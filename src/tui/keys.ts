@@ -130,6 +130,7 @@ export const KEYS: Binding[] = [
   { id: 'devices', ctx: G, keys: [], label: 'settings.page.devices', desc: 'devices.cmd' }, // serve --remote's paired devices
   { id: 'kits', ctx: G, keys: [], label: 'settings.page.kits', desc: 'tui.d.kits' }, // the kit library and the hosts' kits
   { id: 'env', ctx: G, keys: [], label: 'settings.page.env', desc: 'tui.d.env' }, // the hosts' variables and the vault
+  { id: 'permissions', ctx: G, keys: [], label: 'settings.page.permissions', desc: 'tui.d.permissions' }, // the hosts' rules
   { id: 'archive', ctx: G, keys: [], label: 'settings.page.archive', desc: 'tui.d.archive' }, // the hosts' archive on this machine
   { id: 'fold', ctx: ['changes'], keys: ['return', 'space'], label: 'tui.k.fold', footer: true },
   { id: 'tree', ctx: ['changes'], keys: ['t'], label: 'tui.k.tree', footer: true },
@@ -209,6 +210,7 @@ export const SLASH: Record<string, string> = {
   archive: 'archive',
   kits: 'kits',
   env: 'env',
+  permissions: 'permissions',
   views: 'views',
   top: 'top',
   search: 'search',

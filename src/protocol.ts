@@ -350,7 +350,16 @@ export type AgentEvent =
     }
   // A plan's answer (session.approve of an ExitPlanMode ask): to, the chat it was handed off to, which runs it; message,
   // the human's words with it (a deny's reason, an approval's note), shown on the plan and not as a user message of their own.
-  | { type: 'approval_resolved'; id: string; decision: ApprovalDecision; to?: SessionId; message?: string }
+  // by: who answered when not the human: 'rule', the rule named by rule (rules.ts ruleText), message its why.
+  | {
+      type: 'approval_resolved'
+      id: string
+      decision: ApprovalDecision
+      to?: SessionId
+      message?: string
+      by?: 'rule'
+      rule?: string
+    }
   // The agent asks the user (claude's AskUserQuestion and MCP elicitations, codex's requestUserInput, opencode's
   // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
   // (custom); a secret question's answer is stored as "•••". null: declined.
@@ -2157,7 +2166,7 @@ export interface SettingsView {
   trust?: Trust // with project
   fileText?: string // the raw project file, for review before settings.trust
   error?: string // unreadable or invalid project file
-  file?: Pick<ProjectSettings, 'factory' | 'roles'> // the project file's [factory] and [roles], applied or not (trust)
+  file?: Pick<ProjectSettings, 'factory' | 'roles' | 'permissions'> // the project file's [factory], [roles] and [permissions], applied or not (trust)
   // The layer each effective factory.*, roles.*, env.*, scripts.*, branchPrefix, autoArchiveOnMerge, files, prompt, plan,
   // style and layout value comes from, by dotted path; an object's path names the last layer that touches it, an array is one
   // value. A path absent here is the default's.

@@ -9504,3 +9504,132 @@ details.more[open] summary::after {
   width: 100%;
   margin-top: var(--sp-2);
 }
+/* Settings › Permissions & runtime (settings-permissions.tsx): the flow, the rules list, a rule's form in place */
+.perm-flow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.perm-flow > span {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+}
+.perm-flow .st {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  padding: var(--sp-1) var(--sp-3);
+}
+.perm-chip {
+  font: 500 var(--text-2xs) var(--font-mono);
+  padding: 1px 7px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  white-space: nowrap;
+  justify-self: start;
+}
+.perm-chip.allow {
+  color: var(--ok);
+}
+.perm-chip.ask {
+  color: var(--warn);
+}
+.perm-chip.deny {
+  color: var(--err);
+}
+.perm-probe input {
+  width: 420px;
+  max-width: 100%;
+}
+.perm-rules {
+  display: flex;
+  flex-direction: column;
+}
+.perm-rule {
+  display: grid;
+  grid-template-columns: 96px 1fr auto;
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-1) var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+.perm-rule .acts {
+  visibility: hidden;
+}
+.perm-rule:hover .acts,
+.perm-rule:focus-within .acts {
+  visibility: visible;
+}
+.perm-rule.hl {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.perm-grp {
+  padding: var(--sp-2) var(--sp-2) var(--sp-1);
+}
+.perm-word {
+  font: var(--text-xs) var(--font-mono);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  margin-left: var(--sp-1);
+}
+.perm-word.any {
+  color: var(--fg-muted);
+  background: none;
+  border: 1px dashed var(--border);
+}
+.perm-word.ok {
+  color: var(--ok);
+}
+.perm-word.bad {
+  color: var(--err);
+}
+.perm-edit {
+  border: 1px solid var(--accent);
+  border-radius: var(--r-md);
+  padding: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin: var(--sp-1) 0;
+}
+.perm-f {
+  display: grid;
+  grid-template-columns: 120px 1fr;
+  gap: var(--sp-3);
+  align-items: start;
+}
+.perm-f > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+.perm-f input,
+.perm-f textarea {
+  width: 420px;
+  max-width: 100%;
+}
+.perm-live {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+.perm-live .perm-word {
+  margin-left: 0;
+}
+button.perm-word {
+  cursor: pointer;
+  border: 0;
+}
+button.perm-word.cut {
+  text-decoration: line-through;
+  color: var(--fg-muted);
+}
+.always {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}

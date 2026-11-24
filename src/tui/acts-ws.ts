@@ -124,6 +124,7 @@ export function wsActs(m: WsActsModel) {
     },
     kits: () => setPop({ k: 'menu', kind: 'kits', q: '', idx: 0, title: t('settings.page.kits') }),
     env: () => setPop({ k: 'menu', kind: 'env', q: '', idx: 0, title: t('settings.page.env') }),
+    permissions: () => setPop({ k: 'menu', kind: 'permissions', q: '', idx: 0, title: t('settings.page.permissions') }),
     archive: () =>
       setPop({
         k: 'menu',
