@@ -493,7 +493,7 @@ test('two pages of one device both get state and calls; revoking the device clos
   expect([a.closed(), b.closed()]).toEqual([REVOKED.code, REVOKED.code])
 })
 
-test('remote enable/disable write and remove the LaunchAgent (mock: beside the prefs, loading nothing)', () => {
+test('remote enable/disable write and remove the service file, a LaunchAgent or a systemd unit (mock: beside the prefs, loading nothing)', () => {
   const run = (sub: string) => Bun.spawnSync(['bun', MAIN, 'remote', sub], { env, stdout: 'pipe', stderr: 'pipe' })
   const linux = process.platform === 'linux' // a systemd user unit there
   const f = join(conf, linux ? 'duckdock-remote.service' : 'dev.askrubberduck.duckdock.remote.plist')
