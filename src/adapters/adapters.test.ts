@@ -107,6 +107,35 @@ test("claude: the main thread's text and thinking as they are written are deltas
   )
 })
 
+// Recorded (claude-agent-sdk, includePartialMessages): a turn, /compact, a turn, then a later turn's prompt_suggestion.
+// The compaction's summary and the suggestion are side calls: neither streams, so no delta goes out beside a turn's.
+test('claude: a compaction and a prompt suggestion stream nothing; only the turns their text', async () => {
+  const cost = { total: 0 }
+  const ms = await lines('claude-compact-suggestion.jsonl')
+  // the recording itself: a stream's start for each of the three turns alone
+  expect(ms.filter((m) => m.type === 'stream_event' && m.event.type === 'message_start').length).toBe(3)
+  const evs = ms.flatMap((m) => mapClaudeMessage(m, cost))
+  const turns = evs
+    .map((e) => (e.type === 'delta' ? 'delta' : e.type))
+    .filter((t, i, a) => t !== a[i - 1] && t !== 'context')
+    .join(' ')
+    .split(' turn_complete')
+  expect(turns).toEqual([
+    'turn_started delta assistant_text',
+    ' turn_started', // /compact
+    ' turn_started delta assistant_text',
+    ' delta turn_started assistant_text', // its first deltas come before its first message
+    ' suggestion',
+  ])
+  const text = (t: 'delta' | 'assistant_text') =>
+    evs
+      .flatMap((e) =>
+        e.type === 'delta' ? (t === e.type && e.kind === 'text' ? [e.chunk] : []) : e.type === t ? [e.text] : [],
+      )
+      .join('')
+  expect(text('delta')).toBe(text('assistant_text'))
+})
+
 test('claude SDK messages -> events', async () => {
   const cost = { total: 0 }
   expect((await lines('claude-turn.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))).toEqual([
