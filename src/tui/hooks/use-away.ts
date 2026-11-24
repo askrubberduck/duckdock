@@ -2,7 +2,7 @@ import { type useRenderer } from '@opentui/react'
 import { useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { loginHow, signIn } from '../../client/agent-login.ts'
+import { accountLine, loginHow, signIn } from '../../client/agent-login.ts'
 import { findBrowser, type Ask as LoginAsk } from '../../client/hostlogin.ts'
 import { loginDone, logoutDone, installArgv, installDone, upgradeCmd } from '../../client/install.ts'
 import { install as hidden, selfUpgrade } from '../../client/installs.ts'
@@ -79,28 +79,58 @@ export function useAway(m: AwayModel) {
   // (unless the prefs say); through the host only for a remote one.
   // host.status then says whether it took (retried: the CLI may write its credentials late).
   // A sign-in hostd runs (client/agent-login.ts): a popup of its page and code, shown again as it goes; o opens the
-  // page, c copies the code; esc (or any other key) cancels it, as closing the app's dialog does.
+  // page, c copies the code, x cancels it. esc (or any other key) only hides it: the sign-in runs on to its end or its
+  // 15 minutes, and its host's row (signing, by host and agent) shows it again. Its end: the account it signed in to.
+  const [signing, setSigning] = useState<ReadonlyMap<string, { code?: string; show: () => void }>>(new Map())
   function hostSignIn(host: string, agent: AgentKind, device: boolean) {
-    const how = loginHow(host, device, !process.env.SSH_CONNECTION)
-    let mine: Pop | null = null,
-      opened = false
+    const how = loginHow(host, device, !process.env.SSH_CONNECTION),
+      k = `${host}/${agent}`
+    let last: Pop | null = null, // its latest popup, on screen unless hidden
+      hidden = false,
+      opened = false,
+      code: string | undefined
     const ended = Promise.withResolvers<void>() // a pick (o, c) keeps the popup till then
-    const show = (p: Pop | null) => setPop((m) => (m === mine ? (mine = p) : m))
+    const keep = (on: boolean) =>
+      setSigning((m) => {
+        const n = new Map(m)
+        on ? n.set(k, { ...(code && { code }), show: again }) : n.delete(k)
+        return n
+      })
+    const title = t('signin.title', { agent, host })
+    // its popup by its title (setPop may have nested it under the menu it came from: a copy)
+    const isMine = (m: Pop | null) => m?.k === 'choose' && m.title === title
+    // a later state where its popup is, its up kept; false: not on screen (hidden, or another popup over it)
+    const show = (p: Pop | null) => {
+      last = p
+      if (hidden) return false
+      let landed = false
+      setPop((m) => (isMine(m) ? ((landed = true), p && { ...p, up: m!.up }) : m))
+      return landed
+    }
+    const again = () => ((hidden = false), keep(false), setPop(last))
+    const hide = () => ((hidden = true), keep(true)) // esc
+    const stop = () => (cancel(), ended.resolve(), keep(false)) // x
     const cancel = signIn(client, host, agent, how, (s) => {
-      const title = t('signin.title', { agent, host })
       if (s.state === 'done' || s.state === 'failed') {
         ended.resolve()
+        keep(false)
+        const ok = s.state === 'done',
+          who = ok && s.account ? accountLine(s.account) : ''
+        const text = [t('signin.ok'), who].filter(Boolean).join('\n')
+        if (ok && show({ k: 'choose', title, text, opts: {}, hint: t('tui.signinDone'), at: Date.now() })) return
         show(null)
         return notify(
-          s.state === 'done' ? t('signin.ok') : `${t('signin.failed')}${s.error ? `: ${s.error}` : ''}`,
-          s.state === 'done' ? 'ok' : 'error',
+          ok
+            ? [t('signin.ok'), who].filter(Boolean).join(' ')
+            : `${t('signin.failed')}${s.error ? `: ${s.error}` : ''}`,
+          ok ? 'ok' : 'error',
         )
       }
-      const drop = () => (cancel(), ended.resolve()) // esc
       if (s.state === 'asking')
         return void setPop(
-          (mine = { k: 'choose', title, text: t('signin.start'), opts: {}, at: Date.now(), onClose: drop }),
+          (last = { k: 'choose', title, text: t('signin.start'), opts: { x: stop }, at: Date.now(), onClose: hide }),
         )
+      code = s.code
       if (how === 'browser' && !opened) ((opened = true), void openUrl(s.url))
       const open = () => (
         void openUrl(s.url).then((ok) => ok || notify(t('tui.openFailed', { url: s.url }))),
@@ -117,11 +147,12 @@ export function useAway(m: AwayModel) {
           '',
           t('signin.wait'),
         ].join('\n'),
-        opts: { o: open, ...(s.code && { c: () => (void copyText(s.code!), ended.promise) }) },
-        onClose: drop,
+        opts: { o: open, ...(s.code && { c: () => (void copyText(s.code!), ended.promise) }), x: stop },
+        onClose: hide,
         hint: t(s.code ? 'tui.signinKeysCode' : 'tui.signinKeys'),
         at: Date.now(),
       })
+      if (hidden) keep(true) // its row's code
     })
   }
   async function login(host: string, kind: LoginKind, device = false) {
@@ -231,6 +262,6 @@ export function useAway(m: AwayModel) {
     r.destroy() // the destroy listener exits
   }
 
-  return { away, suspended, native, login, logout, install, selfUpdate }
+  return { away, suspended, native, login, logout, install, selfUpdate, signing }
 }
 export type Away = ReturnType<typeof useAway>

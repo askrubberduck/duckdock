@@ -2,7 +2,7 @@ import { expect, jest, test } from 'bun:test'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import { AGENTS } from '../protocol.ts'
-import { deviceRow, loginHow, SIGN_IN_MS, signIn, type SignIn } from './agent-login.ts'
+import { deviceRow, loginHow, SIGN_IN_MS, signIn, signInWait, type SignIn } from './agent-login.ts'
 import type { ClientUpdate } from './types.ts'
 
 // A client whose agent.login answers at once; its notifications sent by hand.
@@ -47,6 +47,9 @@ test('an end that comes before the reply is kept; a host gone mid-way gives up a
   }) as never
   signIn(f.client, 'local', 'codex', 'browser', (s) => seen.push(s))
   await Bun.sleep(0)
+  f.send({ type: 'usage', host: 'local', agent: 'codex', usage: { windows: [] } as never }) // no account: waits on
+  expect(seen.at(-1)?.state).toBe('asking') // its end came before its page
+  f.send({ type: 'usage', host: 'local', agent: 'codex', usage: { account: { kind: 'subscription' } } as never })
   expect(seen.at(-1)).toEqual({ state: 'done' })
   const g = fake(),
     late: SignIn[] = []
@@ -58,6 +61,46 @@ test('an end that comes before the reply is kept; a host gone mid-way gives up a
     expect(late.at(-1)).toEqual({ state: 'failed', error: '' })
   } finally {
     jest.useRealTimers()
+  }
+})
+
+test("done waits for its host's account of that agent: its plan and email, or none after accountMs", async () => {
+  const f = fake(),
+    seen: SignIn[] = []
+  signIn(f.client, 'vps1', 'codex', 'device', (s) => seen.push(s))
+  await Bun.sleep(0)
+  const usage = (host: string, agent: 'codex' | 'claude') =>
+    f.send({
+      type: 'usage',
+      host,
+      agent,
+      usage: { account: { kind: 'subscription', plan: 'plus', email: 'a@b.c' } } as never,
+    })
+  usage('vps1', 'codex') // before its end: an earlier reading
+  f.send({ type: 'login', host: 'vps1', id: 'l1', ok: true })
+  usage('local', 'codex')
+  usage('vps1', 'claude')
+  expect(seen.at(-1)?.state).toBe('waiting')
+  usage('vps1', 'codex')
+  expect(seen.at(-1)).toEqual({ state: 'done', account: { plan: 'plus', email: 'a@b.c' } })
+  const g = fake(),
+    bare: SignIn[] = []
+  const was = signInWait.accountMs
+  signInWait.accountMs = 10
+  try {
+    const cancel = signIn(g.client, 'vps1', 'codex', 'device', (s) => bare.push(s))
+    await Bun.sleep(0)
+    g.send({ type: 'login', host: 'vps1', id: 'l1', ok: true })
+    cancel() // the dialog closed while it waits: its sign-in has ended, nothing to cancel
+    expect(g.calls.map(([m]) => m)).toEqual(['agent.login'])
+    const h = fake()
+    signIn(h.client, 'vps1', 'codex', 'device', (s) => bare.push(s))
+    await Bun.sleep(0)
+    h.send({ type: 'login', host: 'vps1', id: 'l1', ok: true })
+    await Bun.sleep(30)
+    expect(bare.at(-1)).toEqual({ state: 'done' })
+  } finally {
+    signInWait.accountMs = was
   }
 })
 
