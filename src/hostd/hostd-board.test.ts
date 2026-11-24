@@ -38,8 +38,8 @@ async function rig(perm: { a?: string; b?: string } = {}) {
   const q = await c.call<Project>('project.add', { path: await repo() })
   const evs = (id: string) => c.call<SessionEvent[]>('session.events', { session: id, since: 0 })
   // An ask chat's turn waits on its write's approval: the first one is allowed here.
-  const chat = async (project: Project, permission = 'bypass') => {
-    const ws = await c.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree' })
+  const chat = async (project: Project, permission = 'bypass', name?: string) => {
+    const ws = await c.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree', name })
     const s = await c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission })
     await c.call('session.send', { session: s.id, text: 'hi' })
     if (permission === 'ask') {
@@ -63,7 +63,7 @@ async function rig(perm: { a?: string; b?: string } = {}) {
   const allow = (session: string, id: string) => c.call('session.approve', { session, id, decision: 'allow' })
   const post = (token: string, text: string, parent?: string) =>
     c.call<Post>('board.post', { token, text, ...(parent && { parent }) })
-  return { c, p, q, a, b, x, evs, post, busy, allow, home, agent, factory, starts }
+  return { c, p, q, a, b, x, evs, post, busy, allow, home, agent, factory, starts, chat }
 }
 
 test("every chat's instructions carry the board's rules", async () => {
@@ -106,6 +106,28 @@ test("a post is stored with its tags; board.read gives others' posts since the c
   expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token, since: 0, ticket: 'DD-8' })).posts).toEqual(
     [],
   )
+})
+
+// A choice the poster offers: the human's pick is a reply with its label (board.say), no method of its own.
+test("a post's options are stored and read back; a chat's post tags its branch's ticket, once", async () => {
+  const { c, p, a, b, chat } = await rig()
+  const options = [{ label: 'merge' }, { label: 'wait', description: 'till CI' }]
+  const r = await c.call<Post>('board.post', { token: a.token, text: 'ready?', options })
+  expect(r.options).toEqual(options)
+  expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts[0]!.options).toEqual(options)
+  expect((await c.call<Post[]>('board.list', { project: p.id }))[0]!.options).toEqual(options)
+  expect((await c.call<Post>('board.say', { project: p.id, text: 'wait', parent: r.id })).options).toBeUndefined()
+  await expect(
+    c.call('board.post', { token: a.token, text: 'x', options: Array(7).fill({ label: 'y' }) }),
+  ).rejects.toThrow('options must be')
+  const d = await chat(p, 'bypass', 'dd-7-split')
+  expect((await c.call<Post>('board.post', { token: d.token, text: 'on it' })).tags).toEqual([
+    { kind: 'ticket', ref: 'DD-7' },
+  ])
+  expect((await c.call<Post>('board.post', { token: d.token, text: 'on #dd-7 and #DD-8' })).tags).toEqual([
+    { kind: 'ticket', ref: 'DD-7' },
+    { kind: 'ticket', ref: 'DD-8' },
+  ])
 })
 
 test('refused: a post over MAX_MESSAGE, a parent of another project', async () => {

@@ -1066,6 +1066,7 @@ export interface Post {
   // A line chat's factory_* call (BOARD_TOOLS): its method and arguments, string leaves redacted; text keeps toolPost's.
   call?: { method: string; args: Record<string, unknown> }
   note?: FactoryNote // a factory post's: what the message to its chat is
+  options?: AskOption[] // a chat's choices for the reply; the human's pick is a board.say reply with its label
 }
 // task: a builder's task; review: a reviewer's brief; ask: a matter put to a role or the product; remind: no answer
 // yet; answer: an answer or a dispute's outcome; rework: back to work (not done, review failed, not accepted);

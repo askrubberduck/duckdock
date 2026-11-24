@@ -41,6 +41,7 @@ const askText = (q: { question: string; options?: AskOption[] }) =>
 // (productSide). sent, turns: read anew each time.
 export type Side = {
   project: ProjectId
+  title: string // its chat's: what it answers for
   workspace: WorkspaceId
   chat: () => Session | null
   made: (id: SessionId) => void
@@ -163,6 +164,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
   }
   const itemSide = (r: ItemRow, name: string): Side => ({
     project: r.project,
+    title: `${r.key} ${name}`,
     workspace: r.workspace!,
     chat: () => roleOf(r, name),
     made: (id) =>
@@ -210,7 +212,7 @@ export function createRoles(cx: Deps, mods: () => Ctx) {
           ...(role.fast && { fast: true }),
         },
         undefined,
-        { factory: true, role: name, ...(o.product && { product: true }) },
+        { factory: true, title: o.title, role: name, ...(o.product && { product: true }) },
       )
       o.made(s.id)
       if (!open()) return

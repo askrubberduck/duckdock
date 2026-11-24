@@ -37,10 +37,22 @@ test("the builder's task is a factory post tagging its chat and ticket, woke it;
   // the call itself, for a client to draw: no token, no rid
   expect(ask.call).toEqual({ method: 'factory.ask', args: { to: 'architect', question: 'Is the router split right?' } })
   expect(ask.woke).toEqual([])
+  // the builder keeps hostd's title past its first turn, and its posts carry it
+  l.a.emits[0]!({ type: 'turn_complete' })
+  await waitStatus(l.c, builder, 'idle')
+  const mine0 = await l.c.call<Post>('board.post', { token, text: 'split done' })
+  expect(mine0.author).toMatchObject({ title: 'ENG-1 split the router' })
+  expect(mine0.tags).toEqual([{ kind: 'ticket', ref: 'ENG-1' }])
   // the role's chat got the question as a factory post; till it answers, it reads no board (its look its own)
   const role = await until(() => (l.a.roles[0]?.sends.length ? l.a.roles[0] : null), 10_000, "the role's chat")
   expect((await posts()).find((p) => p.text === role.sends[0])?.note).toBe('ask')
   await expect(l.c.call('board.read', { token: role.token })).rejects.toThrow('only after its verdict or answer')
+  // a role's chat is named by its item and role; the agent's own name for it (its brief's first line) is not taken
+  role.emits.at(-1)!({ type: 'title', title: 'duckdock factory: answer the question' })
+  const roleChat = (await l.c.call<{ chats: BoardChat[] }>('board.read', { token })).chats.find(
+    (x) => x.kind === 'role',
+  )
+  expect(roleChat?.title).toBe('ENG-1 architect')
   // once it answered: its ticket's posts alone, and the live chats
   await l.c.call<Post>('board.say', { project: l.p.id, text: 'another thing #ENG-9' })
   await l.c.call('factory.role_answer', { token: role.token, text: 'Yes.' })
@@ -52,7 +64,10 @@ test("the builder's task is a factory post tagging its chat and ticket, woke it;
   expect(r.chats).toContainEqual(expect.objectContaining({ id: builder, kind: 'builder' }))
   // a line chat's tag names any chat of the project: the builder too
   const mine = await l.c.call<Post>('board.post', { token: role.token, text: `looking @${builder} @human` })
-  expect([mine.author.kind, mine.tags]).toEqual(['chat', [{ kind: 'chat', ref: builder }, { kind: 'human' }]])
+  expect([mine.author.kind, mine.tags]).toEqual([
+    'chat',
+    [{ kind: 'ticket', ref: 'ENG-1' }, { kind: 'chat', ref: builder }, { kind: 'human' }],
+  ]) // its item's ticket first
   expect(mine.author).toMatchObject({ line: true }) // a factory chat's post: the board's Factory filter shows it
 }, 40_000)
 
