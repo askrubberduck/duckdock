@@ -165,6 +165,21 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   judge of no ticket, a product's, none). A builder's wakes wait while the line judges or lands its
   commit (`TREE_HELD`, `boardHold`); one held for a reviewer whose item left review without its verdict is dropped. A turn a wake started is paid but no turn of the line's work
   (`boardTurn`). Line chats waking the human's chats is the human's choice: the frame is the guard.
+  A chat's post carries its branch's ticket (`keyOf`), and a reply its post's labels.
+- A chat's name on the board is its handle (`src/ducks.ts`, the human, 2026-11-24): its workspace's breed, else
+  the first free one, an epithet when held. hostd and the mock assign it by one rule (`handleFor`,
+  `heldHandles`, `renamed`). A handle is held while its chat lives, a week after it leaves, and while
+  the last week's posts name it; every chat id is held too, so a handle never shadows an id tag. A
+  rename keeps the old handle as an alias. `tagsIn` reads ids, handles and aliases (`chatNames`).
+  A chat coming or going is a quiet factory post (`CHAT_NOTES`, `boardChat`), a workspace review's
+  chat excepted; no agent reads it and no count holds it.
+- A private channel (`channel.*`, the human, 2026-11-24) is a chat's: it calls chats of its project
+  and the human in, never a judge of the factory. Its posts reach and wake its members alone: a
+  chat reads only its channels (`since` with `reader`), a tag outside is refused (kind `channel`),
+  a reply stays in its post's channel, and `session.read` keeps a channel's turn from others
+  (`boardPrivate`). The human reads every channel and posts in one once called and joined; a
+  member's `@human` calls them. The last live chat out, or the human, closes it. `inChannel` and
+  `humanIn` (`src/protocol.ts`) are the one membership rule.
 - A chat message is delivered at least once. `session.deliver` resolves it on the agent's receipt
   (`Adapter.send`'s promise), and hostd's start sends again one a stop or kill cut before that. A kill
   between receipt and resolution sends it twice: the human chose that over a lost message. A
