@@ -368,21 +368,12 @@ export const codexRequest = z.discriminatedUnion('method', [
     networkApprovalContext: obj({ host: s }).nullish(),
   }),
   ask('item/fileChange/requestApproval', { itemId: s, reason: z.unknown().optional(), grantRoot: s.nullish() }),
-  ask('execCommandApproval', {
-    callId: s,
-    approvalId: s.nullish(),
-    command: list(s),
+  // Extra file or network access for the rest of the turn; the grant echoes it whole (codex intersects).
+  ask('item/permissions/requestApproval', {
+    itemId: s,
     cwd: z.unknown().optional(),
     reason: z.unknown().optional(),
-  }),
-  ask('applyPatchApproval', {
-    callId: s,
-    reason: z.unknown().optional(),
-    grantRoot: s.nullish(),
-    fileChanges: z.record(
-      z.string(),
-      obj({ type: s, unified_diff: z.unknown().optional(), content: z.unknown().optional() }),
-    ),
+    permissions: z.record(z.string(), z.unknown(), { error: 'an object' }),
   }),
 ])
 export type CodexRequest = z.infer<typeof codexRequest>
