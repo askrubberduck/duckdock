@@ -2,6 +2,7 @@ import type {
   AdapterFactory,
   AdapterStart,
   AgentKind,
+  AgentLogin,
   ListCommands,
   ListModels,
   ListProviders,
@@ -46,4 +47,8 @@ export const providerLists: Record<AgentKind, ListProviders> = {
   codex: async () => [],
   opencode: async (o) => (await import('./opencode.ts')).listProviders(o),
   antigravity: async () => [],
+}
+// The agents whose sign-in hostd runs itself (agent.login); the others sign in through their CLI in a terminal.
+export const logins: Partial<Record<AgentKind, AgentLogin>> = {
+  codex: async (o, how) => (await import('./codex.ts')).login(o, how),
 }

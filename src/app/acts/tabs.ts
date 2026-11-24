@@ -2,7 +2,7 @@
 // update (hidden first, a tab when asked); and a view's page.
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
-import { isAgent } from '../../agents.ts'
+import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { installArgv, installDone, loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
 import { install as hidden, selfUpgrade } from '../../client/installs.ts'
 import { loginArgv, loginName, logoutArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
@@ -104,6 +104,8 @@ export function tabActs(deps: TabDeps) {
   // relay: its URLs come back as asks (openLink), a remote one's through the host's network; device: codex's device
   // code; target: one of the agent's providers (opencode auth login <id>).
   async function login(host: string, kind: LoginKind, device = false, target?: string) {
+    if (isAgent(kind) && AGENT_TRAITS[kind].hostLogin)
+      return deps.setOverlay({ k: 'signin', host, agent: kind, device })
     deps.setOverlay(null)
     const [st, hs] = await Promise.all([
       deps.call(host, 'host.status', {}).catch(() => null),

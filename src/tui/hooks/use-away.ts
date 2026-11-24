@@ -1,6 +1,8 @@
 import { type useRenderer } from '@opentui/react'
 import { useState } from 'react'
 
+import { AGENT_TRAITS, isAgent } from '../../agents.ts'
+import { loginHow, signIn } from '../../client/agent-login.ts'
 import { findBrowser, type Ask as LoginAsk } from '../../client/hostlogin.ts'
 import { loginDone, logoutDone, installArgv, installDone, upgradeCmd } from '../../client/install.ts'
 import { install as hidden, selfUpgrade } from '../../client/installs.ts'
@@ -11,7 +13,9 @@ import { type Client } from '../../client/types.ts'
 import { hide } from '../../client/update-offer.ts'
 import { t } from '../../i18n/index.ts'
 import type { Installable } from '../../install-cmd.ts'
-import { type ToolStatus } from '../../protocol.ts'
+import { type AgentKind, type ToolStatus } from '../../protocol.ts'
+import { copyText, openUrl } from '../clip.ts'
+import { type Pop } from '../items/pop.ts'
 import { run } from '../nav.ts'
 import { watchdogAway } from '../watchdog.ts'
 import { type Links } from './use-links.ts'
@@ -74,7 +78,54 @@ export function useAway(m: AwayModel) {
   // terminal, relayed (hostlogin.ts). The terminal is the login's while it runs, so it asks how its page opens first
   // (unless the prefs say); through the host only for a remote one.
   // host.status then says whether it took (retried: the CLI may write its credentials late).
+  // A sign-in hostd runs (client/agent-login.ts): a popup of its page and code, shown again as it goes; o opens the
+  // page, c copies the code; esc (or any other key) cancels it, as closing the app's dialog does.
+  function hostSignIn(host: string, agent: AgentKind, device: boolean) {
+    const how = loginHow(host, device, !process.env.SSH_CONNECTION)
+    let mine: Pop | null = null,
+      opened = false
+    const ended = Promise.withResolvers<void>() // a pick (o, c) keeps the popup till then
+    const show = (p: Pop | null) => setPop((m) => (m === mine ? (mine = p) : m))
+    const cancel = signIn(client, host, agent, how, (s) => {
+      const title = t('signin.title', { agent, host })
+      if (s.state === 'done' || s.state === 'failed') {
+        ended.resolve()
+        show(null)
+        return notify(
+          s.state === 'done' ? t('signin.ok') : `${t('signin.failed')}${s.error ? `: ${s.error}` : ''}`,
+          s.state === 'done' ? 'ok' : 'error',
+        )
+      }
+      const drop = () => (cancel(), ended.resolve()) // esc
+      if (s.state === 'asking')
+        return void setPop(
+          (mine = { k: 'choose', title, text: t('signin.start'), opts: {}, at: Date.now(), onClose: drop }),
+        )
+      if (how === 'browser' && !opened) ((opened = true), void openUrl(s.url))
+      const open = () => (
+        void openUrl(s.url).then((ok) => ok || notify(t('tui.openFailed', { url: s.url }))),
+        ended.promise
+      )
+      show({
+        k: 'choose',
+        title,
+        text: [
+          t(s.code ? 'signin.device' : 'signin.browser'),
+          '',
+          s.url,
+          ...(s.code ? ['', `    ${s.code}`] : []),
+          '',
+          t('signin.wait'),
+        ].join('\n'),
+        opts: { o: open, ...(s.code && { c: () => (void copyText(s.code!), ended.promise) }) },
+        onClose: drop,
+        hint: t(s.code ? 'tui.signinKeysCode' : 'tui.signinKeys'),
+        at: Date.now(),
+      })
+    })
+  }
   async function login(host: string, kind: LoginKind, device = false) {
+    if (isAgent(kind) && AGENT_TRAITS[kind].hostLogin) return hostSignIn(host, kind, device)
     const l = later() // the ask under the host popup
     const [st, hs] = await Promise.all([
       call(host, 'host.status', {}).catch(() => null),

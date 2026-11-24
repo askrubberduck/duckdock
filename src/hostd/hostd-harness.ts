@@ -14,6 +14,7 @@ import type {
   ApprovalDecision,
   FactoryItem,
   ListUsage,
+  AgentLogin,
   Notifications,
   Project,
   ProjectId,
@@ -67,9 +68,18 @@ export async function repo(files: Record<string, string> = {}, d?: string) {
   return d
 }
 
-// usage: every agent's agent.usage (the factory's provider probe), else the real one's.
-export async function start(home: string, factory: AdapterFactory = fake, usage?: ListUsage) {
-  const s = (await startServer(home, () => factory, undefined, undefined, usage && (() => usage)))!
+// usage: every agent's agent.usage (the factory's provider probe), else the real one's. login: codex's sign-in.
+export async function start(home: string, factory: AdapterFactory = fake, usage?: ListUsage, login?: AgentLogin) {
+  const s = (await startServer(
+    home,
+    () => factory,
+    undefined,
+    undefined,
+    usage && (() => usage),
+    undefined,
+    undefined,
+    login && ((a) => (a === 'codex' ? login : undefined)),
+  ))!
   const db = openDb(home)
   db.setSettings('labs', { board: true }) // the Labs' board: on in tests
   db.raw.close()

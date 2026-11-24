@@ -496,6 +496,8 @@ export const PARAMS = {
   'agent.models': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
   'agent.commands': P({ agent: listedAgent, project: projectId.optional(), ...refresh }),
   'agent.usage': P({ agent: listedAgent, ...refresh }),
+  'agent.login': P({ agent: listedAgent, how: oneOf(['browser', 'device']) }),
+  'agent.loginCancel': P({ id: chars(1, 100) }),
   'agent.providers': P({ agent: listedAgent, ...refresh }),
   'typesafe.models': P({}),
   'usage.report': P({ from: num, to: num, by: oneOf(['day', 'week']), tz: str }),

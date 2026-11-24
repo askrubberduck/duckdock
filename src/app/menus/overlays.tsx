@@ -42,6 +42,7 @@ import { Report } from '../report.tsx'
 import { Settings } from '../settings.tsx'
 import { shelfOp } from '../shared.ts'
 import { WsPeek } from '../side.tsx'
+import { SignInDialog } from '../sign-in.tsx'
 import { copy, tauri } from '../tauri.ts'
 import { Menu, type Anchor, type MenuItems } from '../ui/menu.tsx'
 import { Boundary, ConfirmDialog, Dialog } from '../ui/ui.tsx'
@@ -384,6 +385,16 @@ export const dialogs = (
         close={() => setOverlay(null)}
         done={(s) => pickChat(overlay.host, s)}
         settings={settings}
+      />
+    )}
+    {overlay?.k === 'signin' && (
+      <SignInDialog
+        client={client}
+        host={overlay.host}
+        agent={overlay.agent}
+        device={overlay.device}
+        open={(url) => sysOpen(client, url)}
+        close={() => setOverlay(null)}
       />
     )}
     {overlay?.k === 'move' && (

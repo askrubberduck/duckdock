@@ -64,6 +64,7 @@ export type Overlay =
   | { k: 'accounts' } // every host's agent accounts: plans, limits, billing (accounts.tsx)
   | { k: 'board'; host: string; project: ProjectId; at?: PostId } // a project's board (board.tsx); at: scrolled to
   | { k: 'move'; host: string; ws: Workspace; to?: string }
+  | { k: 'signin'; host: string; agent: AgentKind; device?: boolean } // a sign-in hostd runs (sign-in.tsx)
   | { k: 'settings'; tab: SettingsTab; host?: string; project?: string; agent?: AgentKind; sec?: string }
 
 // Esc in a dialog the Work board opened itself (its confirm): that dialog's to close, not the board.

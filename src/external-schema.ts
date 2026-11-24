@@ -403,6 +403,9 @@ export const codexResult = {
   models: obj({ data: list(codexModel), nextCursor: s.nullish() }),
   account: codexAccount,
   rateLimits: obj({ rateLimits }),
+  // account/login/start: a browser login's page, or a device code's page and code
+  login: obj({ loginId: s, authUrl: s.nullish(), verificationUrl: s.nullish(), userCode: s.nullish() }),
+  loginDone: obj({ loginId: s.nullish(), success: b, error: s.nullish() }), // account/login/completed
   // thread/start, thread/resume and thread/fork
   thread: obj({
     thread: id,

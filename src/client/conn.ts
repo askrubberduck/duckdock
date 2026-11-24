@@ -301,6 +301,7 @@ export function createClient(
           || m.method === 'output'
           || m.method === 'pending'
           || m.method === 'usage'
+          || m.method === 'login'
           || m.method === 'notice'
           || m.method === 'factory'
           || m.method === 'post'

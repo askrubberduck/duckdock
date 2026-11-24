@@ -32,6 +32,7 @@ import {
   type FileDiff,
   type ListCommands,
   type ListModels,
+  type AgentLogin,
   type ListUsage,
   type ModelInfo,
   type NativeAt,
@@ -555,6 +556,40 @@ async function allModels(call: (method: string, params: unknown) => Promise<unkn
     cursor = r.nextCursor
   } while (cursor)
   return out
+}
+
+// codex's own ChatGPT sign-in through an app-server kept till it ends: it writes the login to CODEX_HOME, as
+// `codex login` does. A browser login's callback listens on this host's localhost.
+export const login: AgentLogin = async (o, how) => {
+  let id = ''
+  const ended = Promise.withResolvers<{ ok: boolean; error?: string }>()
+  const { p, call } = await appServer(o, {
+    notification: (method, params) => {
+      if (method !== 'account/login/completed') return
+      const r = parse(CX.loginDone, params, 'codex account/login/completed')
+      if (!r.loginId || r.loginId === id) ended.resolve({ ok: r.success, ...(r.error && { error: r.error }) })
+    },
+    exit: () => ended.resolve({ ok: false, error: 'codex app-server exited' }),
+  })
+  try {
+    const r = parse(
+      CX.login,
+      await call('account/login/start', { type: how === 'device' ? 'chatgptDeviceCode' : 'chatgpt' }),
+      'codex account/login/start',
+    )
+    id = r.loginId
+    const url = r.verificationUrl ?? r.authUrl
+    if (!url) throw new Error('codex account/login/start gave no page to open')
+    const done = ended.promise.finally(() => p.kill())
+    const cancel = () =>
+      void call('account/login/cancel', { loginId: id })
+        .catch(() => {})
+        .finally(() => ended.resolve({ ok: false, error: 'cancelled' }))
+    return { url, ...(r.userCode && { code: r.userCode }), done, cancel }
+  } catch (e) {
+    p.kill()
+    throw e
+  }
 }
 
 // f with a short-lived app-server, killed once f settles.

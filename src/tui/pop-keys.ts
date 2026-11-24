@@ -75,6 +75,7 @@ export function popKeys(m: PopKeysModel) {
     const pick = pop.opts[latin(c)]
     if (pick && Date.now() - pop.at < CONFIRM_DELAY) return
     if (!pick) {
+      pop.onClose?.()
       setPop(pop.up ?? null) // no: back
       if (pop.by && latin(c) !== 'n' && /^[\p{L}\p{N}]/u.test(c)) compose(pop.by + c)
       return
@@ -199,7 +200,7 @@ export function popKeys(m: PopKeysModel) {
       true)
     // A choice: one letter; enter never confirms.
     if (pop.k === 'choose') {
-      if (id === 'escape') popBack(pop)
+      if (id === 'escape') (pop.onClose?.(), popBack(pop))
       else if (scrolls(pop) && scroll(id)) return true
       else if (c) letter(pop, c)
       return true

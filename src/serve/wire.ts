@@ -195,6 +195,7 @@ export type FromServe =
           | 'output'
           | 'pending'
           | 'usage'
+          | 'login'
           | 'notice'
           | 'factory'
           | 'post'

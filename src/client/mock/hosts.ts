@@ -106,6 +106,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   // Each demo copy's remotes' URLs, its origin's as seeded: what project.setRemote reads back.
   const remoteUrls: Record<string, Record<string, string | null>> = {}
 
+  let logins = 0
+  const signins = new Map<string, () => void>() // agent.login's open ones: their cancel
   const hostSettings = new Map<string, HostSettings>([
     [
       'local',
@@ -240,6 +242,20 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const charge = a?.id && hostSettings.get(host)?.accounts?.[`${p.agent}:${a.id}`]?.charge
       return a && charge ? { ...u, account: { ...a, billing: withCharge(a.billing, charge, Date.now()) } } : u
     },
+    // codex's sign-in, as hostd's (AGENT_LOGIN): the page and a device code; signed in 4 s later unless cancelled.
+    'agent.login': (host, p) => {
+      if (!AGENT_TRAITS[p.agent].hostLogin) throw new HostError('refused', `${p.agent} signs in through its CLI`)
+      const id = `login-${++logins}`
+      const t = setTimeout(() => (signins.delete(id), emit({ type: 'login', host, id, ok: true })), 4000)
+      signins.set(
+        id,
+        () => (clearTimeout(t), signins.delete(id), emit({ type: 'login', host, id, ok: false, error: 'cancelled' })),
+      )
+      return p.how === 'device'
+        ? { id, url: 'https://auth.openai.com/codex/device', code: 'K7QF-29LM' }
+        : { id, url: 'https://auth.openai.com/oauth/authorize?client_id=mock' }
+    },
+    'agent.loginCancel': (_host, p) => (signins.get(p.id)?.(), {}),
     'usage.report': (host, p) => usageReportOf(host, p, hostSettings.get(host)?.accounts),
     // the Work board's $: ENG-142 over two branches, API-91 on server-1, one branch naming no ticket
     'usage.byBranch': (host) =>

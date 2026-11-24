@@ -6,6 +6,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
+import { deviceRow } from '../client/agent-login.ts'
 import { installed, toInstall } from '../client/installs.ts'
 import { agentHostLook, hostLook, signInLook } from '../client/look.ts'
 import { canLogout, loginCmd, logoutCmd, type LoginKind } from '../client/native.ts'
@@ -539,7 +540,7 @@ function HostLogin({
     </button>
   )
   const more = [
-    id !== 'gh' && AGENT_TRAITS[id].deviceLogin && h.name !== 'local'
+    id !== 'gh' && deviceRow(h.name, id)
       ? { label: t('menu.loginDevice'), hint: loginCmd(id, tool?.path, true).join(' '), act: () => login(true) }
       : null,
     auth?.auth === 'ok' && canLogout(id)

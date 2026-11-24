@@ -1,4 +1,5 @@
 import { AGENT_TRAITS } from '../../agents.ts'
+import { deviceRow } from '../../client/agent-login.ts'
 import { hostBrowse, loginLog } from '../../client/hostlogin.ts'
 import { membersOf } from '../../client/hub.ts'
 import { versionLook } from '../../client/installs.ts'
@@ -202,8 +203,8 @@ function authItems(
     if (a?.auth === 'ok') return []
     return [
       { left: t('tui.loginRow', { agent: loginName(kind) }), right: '', run: () => run(login(host, kind)) },
-      ...(kind === 'codex' && host !== 'local'
-        ? [{ left: t('tui.deviceRow'), right: '', run: () => run(login(host, 'codex', true)) }]
+      ...(kind !== 'gh' && deviceRow(host, kind)
+        ? [{ left: t('tui.deviceRow'), right: '', run: () => run(login(host, kind, true)) }]
         : []),
     ]
   })
