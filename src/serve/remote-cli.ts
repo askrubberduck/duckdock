@@ -104,8 +104,17 @@ export function nodeWhy(state: string | undefined, out: string, name: string): s
   if (state === 'NeedsMachineAuth') return `a tailnet admin has to approve the device ${name} (device approval is on)`
   return state ? `its tailnet node is ${state}` : out || 'its tailnet node does not answer'
 }
+// The service file is this config's when it names this config's log (plist, unit): a client with another config (a
+// test's XDG_CONFIG_HOME) sees it off, and so never stops it.
+const ours = () => {
+  try {
+    return readFileSync(servicePath(), 'utf8').includes(LINUX ? LOG().replace(/%/g, '%%') : xml(LOG()))
+  } catch {
+    return false
+  }
+}
 export function remoteStatus(): RemoteStatus {
-  const on = existsSync(servicePath()),
+  const on = ours(),
     { port, name } = readRemote(),
     { origin } = node()
   if (process.env.DUCKDOCK_MOCK) return { on, running: on, port, origin }

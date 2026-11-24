@@ -51,7 +51,7 @@ async function tests() {
   })
   writeFileSync(join(conf, 'trackers.json'), '{"jira":{"token":"t"}}')
   const { openDevices } = await import('./devices.ts')
-  const { plistPath, unitPath, setRemote, take, untake, kept } = await import('./remote-cli.ts')
+  const { plist, plistPath, unit, unitPath, setRemote, take, untake, kept } = await import('./remote-cli.ts')
   const { keepVapid, vapidSecret } = await import('./push.ts')
   const { panel, PANEL } = await import('./panel.ts')
   const { runFile } = await import('../hostd/proc.ts')
@@ -429,6 +429,25 @@ async function tests() {
     }
   })
 
+  // A test's serve read its temp prefs, saw the lab off, and booted out the human's own LaunchAgent.
+  test("the remote lab off in another config leaves the service of this machine's own config", async () => {
+    const text = (process.platform === 'linux' ? unit : plist)(
+      ['duckdock', 'serve', '--remote'],
+      '/elsewhere/remote.log',
+    )
+    writeFileSync(service(), text)
+    writePrefs({ remoteAt: undefined, labs: [] })
+    const stop = p.followLabs(() => {})
+    try {
+      await Bun.sleep(800) // the start's switch-off and the watch's settle look
+      expect([readFileSync(service(), 'utf8'), (await p.status()).on]).toEqual([text, false])
+    } finally {
+      stop()
+      rmSync(service(), { force: true })
+      writePrefs({ labs: ['remote'] })
+    }
+  })
+
   test('the node as remote status shows it: not signed in, its link; off stops its daemon', async () => {
     // Not the mock: real remote-cli with launchctl, systemctl and a tailscaled stand-in (its CLI under TS_BE_CLI).
     const m = join(home, 'machine'),
@@ -450,7 +469,7 @@ async function tests() {
         ? join(m, 'systemd/user/duckdock-remote.service')
         : join(m, 'Library/LaunchAgents/dev.askrubberduck.duckdock.remote.plist')
     mkdirSync(join(svc, '..'), { recursive: true })
-    writeFileSync(svc, 'x')
+    writeFileSync(svc, join(m, 'duckdock', 'remote.log')) // names its config's log: this config's service
     const node = join(m, 'duckdock', 'tsnode')
     mkdirSync(node, { recursive: true })
     writeFileSync(join(node, 'ts.sock'), '') // as the daemon's socket
