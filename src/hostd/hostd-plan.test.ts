@@ -157,6 +157,7 @@ test("session.approve with a message: the agent gets it and the chat shows it as
 test('a Codex plan as it is written goes live, and its approval ends it', async () => {
   const m = manual(),
     c = await client((await start(await temp(), m.factory)).path)
+  await c.call('settings.setHost', { patch: { stream: true } })
   const s = await chat(c, await temp(), 'folder', { agent: 'codex' })
   await c.call('session.events', { session: s.id, since: 0 }) // subscribes
   await c.call('session.send', { session: s.id, text: 'plan it' })

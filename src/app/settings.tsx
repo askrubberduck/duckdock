@@ -178,6 +178,7 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     'github gh git',
     t('settings.plan'),
     'plan mode',
+    t('settings.stream'),
     t('agents.signin'),
     t('agents.cli'),
     t('agents.api'),
@@ -231,6 +232,7 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('settings.hosts.missing'),
     t('settings.hosts.remove'),
     t('settings.plan'),
+    t('settings.stream'),
     t('settings.style'),
   ],
 }

@@ -354,6 +354,7 @@ function SystemSec({ client, h }: { client: Client; h: HostState }) {
 export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
   const { hs, err, setHost } = useHostSettings(client, h)
   const planS = useSave(),
+    streamS = useSave(),
     styleS = useSave()
   const all = t('settings.asAllHosts')
   return (
@@ -381,6 +382,25 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
         />
       </Row>
       <Err e={planS.err} />
+      <Row
+        id="host-stream"
+        title={t('settings.stream')}
+        desc={t('settings.hostOver')}
+        mark={<Mark s={streamS} />}
+      >
+        <Seg
+          name="host-stream"
+          label={t('settings.stream')}
+          value={hs?.stream === undefined ? '' : hs.stream ? 'on' : 'off'}
+          onChange={(v) => streamS.go(() => setHost({ stream: v === '' ? null : v === 'on' }))}
+          options={[
+            { value: '', label: all },
+            { value: 'on', label: t('tui.on') },
+            { value: 'off', label: t('tui.off') },
+          ]}
+        />
+      </Row>
+      <Err e={streamS.err} />
       <Row
         id="host-style"
         title={t('settings.style')}

@@ -1255,6 +1255,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
 
     // Gated by trust: what workspace setup and (later) scripts may use.
     effective: gatedOf,
+    // Live text (Notifications.live): the host's own, else every host's; off by default.
+    stream: () => host().stream ?? app().stream ?? false,
     // The shell a project's commands run in (scripts, views, the factory's check and release recipe).
     shell: (projectId: ProjectId) => gatedOf(projectId).shell || process.env.SHELL || '/bin/sh',
     defaultPermission: (a: AgentKind, projectId: string) =>

@@ -436,6 +436,7 @@ export const hostSettings = table({
     TABLE,
   ),
   plan: bool, // new chats start in plan mode (AGENT_TRAITS plan); default true
+  stream: bool, // chats show the agent's text as it writes it (Notifications.live); default false
   style, // the writing style before the prompt (STYLES); default "askrubberduck"
   // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
   // Its wip is no project's: the places all projects' items share on this host (none: no host limit, each project's own).
@@ -632,6 +633,7 @@ export type ArchiveSettings = z.infer<typeof archiveSettings>
 // apart from HostSettings, as SyncedTrackers.
 export const dockSettings = table({
   plan: bool, // new chats start in plan mode, on every host (under each host's own plan); default true
+  stream: bool, // live text on every host (under each host's own stream); default false
   style, // the writing style on every host (under each host's own); default "askrubberduck"
   factory: factorySettings.omit({ on: true, wip: true }),
   roles,
