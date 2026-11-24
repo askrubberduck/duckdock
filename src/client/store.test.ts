@@ -207,7 +207,8 @@ function fake(host: string, logs: Record<string, AgentEvent[]>) {
     sessions.push(row(id)),
     fns.forEach((fn) => fn({ type: 'hosts' }))
   )
-  return { client, emit, add, reads, sessions }
+  const push = (u: ClientUpdate) => fns.forEach((fn) => fn(u))
+  return { client, emit, add, push, reads, sessions }
 }
 const store = (saved?: Record<string, number>) => {
   const saves: Record<string, number>[] = []
@@ -520,6 +521,35 @@ test('live events: appended in seq order without duplicates, a new array per cha
   expect(out).toStartWith('aaa')
   expect(out).toEndWith('END')
   expect(out).toContain('36003 characters cut')
+})
+
+test('a live block grows by what it gained at its end; one past a gap waits for the next whole one', async () => {
+  const { client, push } = fake('lv', { l: [] })
+  connect(client)
+  await Bun.sleep(10)
+  const live = (at: number, chunk: string, full?: true) =>
+    push({
+      type: 'live',
+      host: 'lv',
+      session: asSessionId('l'),
+      id: 'b',
+      kind: 'text',
+      at,
+      chunk,
+      ...(full && { full }),
+    })
+  const text = () => state.live.get('lv/l')?.get('b')?.text
+  live(5, 'late') // joined mid-block: nothing till a whole one
+  expect(text()).toBeUndefined()
+  live(0, 'hello', true)
+  live(5, ' world')
+  expect(text()).toBe('hello world')
+  live(16, ' lost') // one at 11 was lost: kept as it was
+  live(21, '!')
+  expect(text()).toBe('hello world')
+  live(4, 'ing on and on', true) // a whole tail: it ends at 4 plus its length
+  live(17, '.')
+  expect(text()).toBe('ing on and on.')
 })
 
 test('changes coalesce: a burst notifies subscribers once', async () => {

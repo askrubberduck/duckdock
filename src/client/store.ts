@@ -2,6 +2,7 @@
 import { t, tn } from '../i18n/index.ts'
 import {
   isKind,
+  LIVE_CAP,
   midTurn,
   settled,
   type AgentKind,
@@ -42,7 +43,7 @@ export const state = {
   tickets: new Map<string, TicketList>(), // by Project.approvedOrigin (its tracker scope); see loadTickets
   trackerRepos: {} as Record<string, RepoMap>, // Trackers.repos (by originKey); see ticket-links.ts setTicketRepos
   updates: new Map<string, Result<'tool.updates'>>(), // by host; see loadUpdates
-  live: new Map<Key, Map<string, { kind: LiveKind; text: string }>>(), // by chat, then block id: Notifications.live
+  live: new Map<Key, Map<string, { kind: LiveKind; text: string; end: number }>>(), // by chat, then block id: Notifications.live; end: its at plus its text's length
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
   target: null as Target | null, // a search hit being opened (reach)
@@ -1000,11 +1001,13 @@ export function connect(client: Client, seen?: SeenStore) {
     }
     if (u.type === 'live') {
       const k = key(u.host, u.session)
-      return void ((state.live.get(k) ?? state.live.set(k, new Map()).get(k)!).set(u.id, {
-        kind: u.kind,
-        text: u.text,
-      }),
-      bump(`live:${k}`))
+      const blocks = state.live.get(k) ?? state.live.set(k, new Map()).get(k)!
+      const x = blocks.get(u.id)
+      const end = u.at + u.chunk.length
+      if (u.full) blocks.set(u.id, { kind: u.kind, text: u.chunk, end })
+      else if (x?.end === u.at) blocks.set(u.id, { ...x, text: (x.text + u.chunk).slice(-LIVE_CAP), end })
+      else return // a gap (joined mid-block, or lost one): the next whole one fills it
+      return void bump(`live:${k}`)
     }
     if (u.type === 'pending')
       return void (state.pending.set(key(u.host, u.session), { id: u.id, name: u.name, at: Date.now() }),

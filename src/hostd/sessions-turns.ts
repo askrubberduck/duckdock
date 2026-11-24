@@ -19,6 +19,7 @@ import {
   midTurn,
   atWork,
   fitAsk,
+  LIVE_CAP,
   OUTPUT_LINES,
   OUTPUT_TAIL,
   TASK_CMD,
@@ -109,7 +110,7 @@ interface Live {
   shells?: Map<string, () => void> // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[] // ended since the last send, for its text
   outs?: Map<string, Out> // running shells' and tool calls' live output (liveOut), by their id
-  texts?: Map<string, Out & { kind: LiveKind }> // blocks the agent is still writing (liveText), by their id
+  texts?: Map<string, LiveBlock> // blocks the agent is still writing (liveText), by their id
   textsDone?: Set<string> // the turn's blocks ended: a late delta of one starts none
   calls?: Set<string> // the turn's tool calls without a result yet, by their id (Session.restartCuts)
   titling?: object // the pending auto-title call; a rename clears it, so its answer is dropped
@@ -134,10 +135,12 @@ interface Out {
 }
 // A running command's output notifications (Notifications.output) go at most this often.
 const OUTPUT_MS = 250
-// A block the agent is still writing goes at most this often (Notifications.live), its last LIVE_CAP characters.
-// ponytail: the whole block each time, so its bytes grow with its square; send appends if long answers lag.
+// A block the agent is still writing goes at most every LIVE_MS (Notifications.live): what it gained, and whole (its
+// last LIVE_CAP characters) at its first and then every LIVE_FULL_MS.
 const LIVE_MS = 100,
-  LIVE_CAP = 32_000
+  LIVE_FULL_MS = 2000
+// end: the characters the block has had, redacted; sent: those gone out, at fullAt last whole.
+type LiveBlock = Out & { kind: LiveKind; end: number; sent: number; fullAt: number }
 const FORK_MS = 30_000 // a native fork that hangs (an app-server that never answers) takes the transcript
 // What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
 export function outputTail(text: string) {
@@ -321,26 +324,37 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     clearTimeout(l?.outs?.get(run)?.timer)
     l?.outs?.delete(run)
   }
-  // A block the agent is still writing (AdapterEvent delta), redacted as it streams, to the chat's subscribers as its
-  // text so far at most every LIVE_MS. Its completed text or thinking drops it (textsEnd), and so does the turn's end.
+  // A block the agent is still writing (AdapterEvent delta), redacted as it streams, to the chat's subscribers as what
+  // it gained at most every LIVE_MS, whole every LIVE_FULL_MS. Its completed text or thinking drops it (textsEnd), and
+  // so does the turn's end.
   function liveText(id: SessionId, l: Live, e: Extract<AdapterEvent, { type: 'delta' }>) {
     const texts = (l.texts ??= new Map())
     let o = texts.get(e.id)
     if (!o && l.textsDone?.has(e.id)) return
     if (!o) {
-      const x: Out & { kind: LiveKind } = { kind: e.kind, buf: '', take: () => {} }
+      const x: LiveBlock = { kind: e.kind, buf: '', take: () => {}, end: 0, sent: 0, fullAt: 0 }
+      const send = () => {
+        x.timer = undefined
+        if (lives.get(id) !== l || texts.get(e.id) !== x) return
+        const now = Date.now()
+        // whole when a client may lack it, or its gain is no longer kept; again with today's secrets on the way out:
+        // one set mid-block hides in what went out before it
+        if (now - x.fullAt >= LIVE_FULL_MS || x.end - x.sent > x.buf.length) {
+          const chunk = capRedacted(x.buf, (s) => settings.redactStored(s, l.secrets), LIVE_CAP, 'tail', '')
+          broadcast('live', { session: id, id: e.id, kind: x.kind, at: x.end - chunk.length, chunk, full: true })
+          x.fullAt = now
+        } else {
+          const chunk = x.buf.slice(x.buf.length - (x.end - x.sent))
+          broadcast('live', { session: id, id: e.id, kind: x.kind, at: x.sent, chunk })
+        }
+        x.sent = x.end
+      }
       x.take = redactStream(
         () => settings.secretLines(l.secrets),
         (d) => {
           x.buf = (x.buf + d).slice(-2 * LIVE_CAP)
-          // again with today's secrets on the way out: one set mid-block hides in what went out before it
-          x.timer ??= setTimeout(() => {
-            x.timer = undefined
-            if (lives.get(id) === l && texts.get(e.id) === x) {
-              const text = capRedacted(x.buf, (s) => settings.redactStored(s, l.secrets), LIVE_CAP, 'tail', '')
-              broadcast('live', { session: id, id: e.id, kind: x.kind, text })
-            }
-          }, LIVE_MS)
+          x.end += d.length
+          x.timer ??= setTimeout(send, LIVE_MS)
         },
         1, // the line still being written goes too
       )
