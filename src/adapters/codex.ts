@@ -299,6 +299,20 @@ function approvalOfRequest(
     }
     case 'item/commandExecution/requestApproval': {
       const net = params.networkApprovalContext
+      // Input to a running terminal: its command goes as terminal, so no rule's prefix reads it as this ask's command.
+      if (params.kind === 'writeStdin')
+        return {
+          id: id(params.itemId, params.approvalId),
+          tool: 'Bash',
+          input: {
+            stdin: true,
+            itemId: params.itemId,
+            ...(params.command && { terminal: params.command }),
+            cwd: params.cwd,
+            reason: params.reason,
+          },
+          always: "input to this terminal for the rest of this chat's agent session",
+        }
       return {
         id: id(params.itemId, params.approvalId),
         tool: 'Bash',
@@ -339,11 +353,16 @@ function approvalOfRequest(
 }
 
 // What "never" refuses for the rest of the agent session (codex has no decline-for-session): the same MCP tool, the
-// same command (or network host), the same files (or write root), the same access. undefined: nothing to match again.
+// same command (or network host, or terminal's input), the same files (or write root), the same access. undefined:
+// nothing to match again.
 export function neverKey(a: { tool: string; input: any; mcp?: true; grant?: object }): string | undefined {
   if (a.mcp) return a.tool
   if (a.grant) return `Permissions\0${JSON.stringify(a.grant)}`
-  if (a.tool === 'Bash') return `Bash\0${a.input.network?.host ?? a.input.command}`
+  if (a.tool === 'Bash') {
+    if (a.input.stdin) return `Bash\0stdin\0${a.input.itemId}`
+    const what = a.input.network?.host ?? a.input.command
+    return what ? `Bash\0${what}` : undefined
+  }
   const paths =
     a.input.grantRoot
     ?? (a.input.changes as { path: string }[] | undefined)

@@ -2,7 +2,7 @@
 // one read with ?. or ?? is nullish here; objects are not strict, so a vendor's extra fields pass.
 import { z } from 'zod'
 
-import { bool as b, isNum, rule, str as s } from './settings-schema.ts'
+import { bool as b, isNum, oneOf, rule, str as s } from './settings-schema.ts'
 
 const n = rule<number>('a number', isNum)
 const obj = <S extends z.ZodRawShape>(shape: S) => z.object(shape, { error: 'an object' })
@@ -372,7 +372,9 @@ export const codexRequest = z.discriminatedUnion('method', [
   ask('item/commandExecution/requestApproval', {
     itemId: s,
     approvalId: s.nullish(),
-    command: z.unknown().optional(),
+    // writeStdin: input to a running terminal; humanCommand needs a capability duckdock does not declare.
+    kind: oneOf(['command', 'writeStdin', 'humanCommand']).nullish(),
+    command: s.nullish(),
     cwd: z.unknown().optional(),
     reason: z.unknown().optional(),
     networkApprovalContext: obj({ host: s }).nullish(),
