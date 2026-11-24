@@ -53,6 +53,11 @@ test("the builder's task is a factory post tagging its chat and ticket, woke it;
     (x) => x.kind === 'role',
   )
   expect(roleChat?.title).toBe('ENG-1 architect')
+  // a judge is called into no channel: it judges on its own (DD-224)
+  const no = await l.c
+    .call('channel.create', { token, name: 'arch', purpose: 'x', members: [roleChat!.id] })
+    .catch((e: { kind?: string; message: string }) => e)
+  expect(no).toMatchObject({ kind: 'channel', message: expect.stringContaining('judges for the factory') })
   // once it answered: its ticket's posts alone, and the live chats
   await l.c.call<Post>('board.say', { project: l.p.id, text: 'another thing #ENG-9' })
   await l.c.call('factory.role_answer', { token: role.token, text: 'Yes.' })

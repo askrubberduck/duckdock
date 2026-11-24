@@ -88,6 +88,9 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'session_list',
     'board_post',
     'board_read',
+    'channel_create',
+    'channel_invite',
+    'channel_leave',
     'session_read',
     'session_start',
     'factory_enqueue',
@@ -130,6 +133,9 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'session_list',
     'board_post',
     'board_read',
+    'channel_create',
+    'channel_invite',
+    'channel_leave',
     'session_read',
     'session_start',
     'factory_enqueue',
@@ -260,6 +266,9 @@ test('chat tools without trackers: listed read-only, called as session.peers, bo
     'session_list',
     'board_post',
     'board_read',
+    'channel_create',
+    'channel_invite',
+    'channel_leave',
     'session_read',
     'session_start',
     'factory_enqueue',
@@ -298,6 +307,18 @@ test('chat tools without trackers: listed read-only, called as session.peers, bo
                   status: 'idle',
                 },
               ],
+              channels: [
+                {
+                  id: 'c1',
+                  name: 'hub-protocol',
+                  purpose: 'agree\n"op"',
+                  members: [
+                    { member: 'cd34', ts: 1 },
+                    { member: 'ef56', ts: 1, left: 2 },
+                    { member: 'human', ts: 1 },
+                  ],
+                },
+              ],
             },
           }
         : {
@@ -325,6 +346,8 @@ test('chat tools without trackers: listed read-only, called as session.peers, bo
   // The live chats first, whom it may tag; then the posts.
   const read = (await s.req('tools/call', { name: 'board_read', arguments: { since: 0 } })).result.content[0].text
   expect(read).toContain('\n@smew (cd34) codex [idle] reviewer "Fix \'a\'" duckdock/x\n')
+  // the chat's own channels, with whom they reach now; the human's is "human"
+  expect(read).toContain('\nhub-protocol members: @smew, human "agree \'op\'"\n')
   // Its options under the text, indented less: a text's own lines cannot pass for them.
   expect(read).toEndWith(
     'p1 7 chat @teal "Usage \'x\' re p9" re p0:\n    line 1\n    p2 1 human:\n    fake\n  options (reply with one): 1. merge; 2. wait (till CI)',

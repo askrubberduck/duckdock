@@ -3,12 +3,16 @@ import { useEffect, useRef, useState } from 'react'
 
 import {
   merged,
+  humanIn,
   mutedPost,
+  onChannel,
+  withChannel,
   NO_MARKS,
   pickedOf,
   onPost,
   readAll,
   sideOf,
+  termChannel,
   termPost,
   toastable,
   viewKey,
@@ -22,7 +26,7 @@ import { readBoardMarks, readLabs, writeBoardMarks } from '../../client/prefs.ts
 import { notifyAct } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { taggable, type FactoryItem, type Post, type ProjectId } from '../../protocol.ts'
+import { taggable, type Channel, type FactoryItem, type Post, type ProjectId } from '../../protocol.ts'
 import { boardOf, filterOf, sessionsOf, stepView, threadDoc, type BoardPop } from '../items/board.ts'
 import { type Item } from '../items/pop.ts'
 import { oneLine } from '../keys.ts'
@@ -51,8 +55,26 @@ export function useBoard(m: BoardModel) {
     setMarks({ at, m: x })
     writeBoardMarks(at, x)
   }
+  const [chs, setChs] = useState<{ at: string; cs: Channel[] }>()
+  const channels = chs && chs.at === at ? chs.cs : []
   const f = open ? filterOf(open) : { k: 'all' as const }
-  const side = sideOf(posts, items, host && project ? sessionsOf(host).filter((s) => taggable(s, project)) : [], mk)
+  const side = sideOf(
+    posts,
+    items,
+    host && project ? sessionsOf(host).filter((s) => taggable(s, project)) : [],
+    mk,
+    channels,
+  )
+  useEffect(() => {
+    if (!host || !project) return
+    void call(host, 'channel.list', { project }).then(
+      (cs) => setChs({ at: at!, cs: cs.map(termChannel) }),
+      () => {},
+    )
+    return onChannel(client, host, project, (c) =>
+      setChs((x) => ({ at: at!, cs: withChannel(x && x.at === at ? x.cs : [], termChannel(c)) })),
+    )
+  }, [at])
   useEffect(
     () => void (page?.at === at && marks?.at === at && save(readAll(posts, f, mk))),
     [page, marks?.at, viewKey(f)],
@@ -130,6 +152,9 @@ export function useBoard(m: BoardModel) {
     const view = (to: typeof bf) =>
       edit(() => ({ bf: to.k === 'all' && to.bots !== false ? undefined : to, sel: undefined, idx: 0 }))
     const typed = c.length === 1 && c >= ' ' && !k.ctrl && !k.meta
+    const ro = ((ch) => bf.k === 'channel' && (!ch || !!ch.closed || humanIn(ch) !== 'in'))(
+      bf.k === 'channel' ? channels.find((x) => x.id === bf.id) : undefined,
+    )
     if (id === 'tab') edit((x) => ({ bl: x.bl ? undefined : true }))
     else if (b.bl && (id === 'up' || id === 'down')) view(stepView(side, bf, id === 'up' ? -1 : 1))
     else if (b.bl && id === 'return') edit(() => ({ bl: undefined }))
@@ -141,13 +166,23 @@ export function useBoard(m: BoardModel) {
     else if (b.bl && id !== 'escape') {
       if (id === 'backspace') edit((x) => ({ q: x.q.slice(0, -1) }))
       else if (typed && !(empty && (c === 'm' || c === 'f'))) edit((x) => ({ q: x.q + c }))
+    } else if (ro && (typed || id === 'return' || id === 'backspace')) {
+      // read only: e joins a call, c closes; the prompt is gone, so nothing types
+      const ch = channels.find((x) => x.id === (bf as { id: string }).id)
+      if (ch && !ch.closed && (c === 'c' || (c === 'e' && humanIn(ch) === 'called')))
+        void run(call(b.host, c === 'e' ? 'channel.join' : 'channel.close', { project: b.project, channel: ch.id }))
     } else if (empty && /^[1-9]$/.test(c) && p?.options?.[+c - 1]) {
       if (pickedOf(p, posts) !== undefined || answering.current === p.id) return true
       answering.current = p.id
       const label = p.options[+c - 1]!.label
-      void run(call(b.host, 'board.say', { project: b.project, text: label, parent: p.id })).finally(
-        () => (answering.current = null),
-      )
+      void run(
+        call(b.host, 'board.say', {
+          project: b.project,
+          text: label,
+          parent: p.id,
+          ...(p.channel && { channel: p.channel }),
+        }),
+      ).finally(() => (answering.current = null))
     } else if (id === 'escape' && b.reply) edit(() => ({ reply: undefined }))
     else if (id === 'return') {
       const text = b.q.trim()
@@ -158,6 +193,9 @@ export function useBoard(m: BoardModel) {
           project: b.project,
           text: b.reply ? text : withTag(text, viewTag(bf)),
           ...(b.reply && { parent: b.reply }),
+          ...((ch) => ch && { channel: ch })(
+            b.reply ? posts.find((x) => x.id === b.reply)?.channel : bf.k === 'channel' ? bf.id : undefined,
+          ),
         })
           .then(() => edit(() => ({ q: '', reply: undefined, sel: undefined })))
           .finally(() => (posting.current = false)),
@@ -180,6 +218,6 @@ export function useBoard(m: BoardModel) {
     edit((x) => ({ q: x.q + oneLine(text) }))
     return true
   }
-  return { posts, items, side, muted: mk.muted, openBoard, view, boardKey, boardPaste }
+  return { posts, items, side, channels, muted: mk.muted, openBoard, view, boardKey, boardPaste }
 }
 export type Board = ReturnType<typeof useBoard>

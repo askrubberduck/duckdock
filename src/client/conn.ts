@@ -306,6 +306,7 @@ export function createClient(
           || m.method === 'notice'
           || m.method === 'factory'
           || m.method === 'post'
+          || m.method === 'channel'
           || m.method === 'kits'
           || m.method === 'hostOps'
         ) {

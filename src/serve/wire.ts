@@ -200,6 +200,7 @@ export type FromServe =
           | 'notice'
           | 'factory'
           | 'post'
+          | 'channel'
           | 'kits'
           | 'hostOps'
       }

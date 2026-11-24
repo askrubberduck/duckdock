@@ -11,6 +11,9 @@ const token = 'bogus'
 const bad: Partial<Record<Method, [object, string]>> = {
   'board.post': [{ token, text: ' ' }, 'text must be a non-empty string'],
   'board.read': [{ token, since: -1 }, 'since must be a non-negative integer'],
+  'channel.create': [{ token, name: 'a b', purpose: '', members: [] }, 'name must be letters, digits and -'],
+  'channel.invite': [{ token, channel: 'hub', who: '' }, 'who must be 1 to 60 characters'],
+  'channel.leave': [{ token, channel: '' }, 'channel must be 1 to 40 characters'],
   'session.start': [
     { token, ticket: 'ENG-1', agent: 'nope', prompt: 'p' },
     'agent must be one of claude, codex, opencode, antigravity',

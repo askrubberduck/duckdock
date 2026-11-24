@@ -8,6 +8,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import {
   merged,
   NO_MARKS,
+  humanIn,
+  onChannel,
   onPost,
   pickedOf,
   readAll,
@@ -20,6 +22,7 @@ import {
   viewKey,
   viewTag,
   who,
+  withChannel,
   withPost,
   withTag,
   type BoardFilter,
@@ -33,6 +36,7 @@ import { t } from '../i18n/index.ts'
 import {
   MAX_MESSAGE,
   taggable,
+  type Channel,
   type FactoryItem,
   type Post,
   type PostId,
@@ -107,6 +111,8 @@ export function Board({
   const [ctx, setCtx] = useState<{ at: { x: number; y: number }; items: MenuItems } | null>(null)
   const [busy, setBusy] = useState(false)
   const [doneOpen, setDoneOpen] = useState(false) // the list's Done, unfolded
+  const [archOpen, setArchOpen] = useState(false) // the list's channel archive, unfolded
+  const [channels, setChannels] = useState<Channel[]>([])
   const feed = useRef<HTMLDivElement>(null),
     box = useRef<HTMLTextAreaElement>(null),
     answering = useRef<PostId | null>(null), // the post an option's pick is on its way to
@@ -143,7 +149,12 @@ export function Board({
       (p, fresh) => (setPosts((ps) => withPost(ps, p)), toastable(p, fresh) && seen()),
     )
     const offF = client.on((u) => void (u.type === 'factory' && u.host === host && u.project === project && read()))
-    return () => void ((live = false), off(), offF())
+    void client.call(host, 'channel.list', { project }).then(
+      (r) => live && setChannels(r),
+      () => {},
+    )
+    const offC = onChannel(client, host, project, (c) => setChannels((cs) => withChannel(cs, c)))
+    return () => void ((live = false), off(), offF(), offC())
   }, [host, project])
   // The view shown is read up to its newest post.
   useEffect(() => void (loaded && save((m) => readAll(posts, f, m))), [loaded, posts, viewKey(f)])
@@ -156,7 +167,13 @@ export function Board({
   const feedThreads = threads(posts, f, marks.muted)
   const thread = open ? threadOf(posts, open) : undefined
   const tickets = ticketsOf(posts)
-  const side = sideOf(posts, items, chats, marks)
+  const side = sideOf(posts, items, chats, marks, channels)
+  const chan = f.k === 'channel' ? channels.find((c) => c.id === f.id) : undefined
+  const chanIn = chan && !chan.closed ? humanIn(chan) : undefined
+  const chMethod = (m: 'channel.join' | 'channel.close', c: Channel) =>
+    void run(client.call(host, m, { project, channel: c.id }).then((n) => setChannels((cs) => withChannel(cs, n))))
+  const joinCh = (c: Channel) => chMethod('channel.join', c)
+  const [closing, setClosing] = useState(false) // Close channel asked once: the second click closes
   const comp = complete(text, caret, chats, tickets)
 
   useLayoutEffect(() => {
@@ -179,7 +196,14 @@ export function Board({
   }
   const post = (v: string, parent?: Post | null) =>
     client
-      .call(host, 'board.say', { project, text: v, ...(parent && { parent: parent.id }) })
+      .call(host, 'board.say', {
+        project,
+        text: v,
+        ...(parent && { parent: parent.id }),
+        ...((parent?.channel ?? (f.k === 'channel' ? f.id : undefined)) && {
+          channel: parent?.channel ?? (f.k === 'channel' ? f.id : ''),
+        }),
+      })
       .then((p) => (setPosts((ps) => withPost(ps, p)), (stick.current = true)))
   const say = () => {
     const v = text.trim()
@@ -226,6 +250,12 @@ export function Board({
     thread: openThread,
     hide: (p) => void run(client.call(host, 'board.hide', { id: p.id, hidden: !p.hidden })),
     mute: (s) => void run(client.call(host, 'board.mute', { session: s.id, muted: !s.muted })),
+    join: (p) => {
+      const c = p.channel ? channels.find((x) => x.id === p.channel) : undefined
+      return c && !c.closed && humanIn(c) === 'called' && p.tags.some((x) => x.kind === 'human')
+        ? () => joinCh(c)
+        : undefined
+    },
     answer: (p, label) => {
       if (answering.current) return
       answering.current = p.id
@@ -280,6 +310,26 @@ export function Board({
         {ticket(f.key)}
         <b>{item ? titleOf(item) : f.key}</b>
       </>
+    ) : f.k === 'channel' ? (
+      <>
+        <Icon
+          name="lock"
+          size={13}
+        />
+        <b>{chan?.name ?? f.id}</b>
+        {chan?.members
+          .filter((m) => m.left === undefined)
+          .map((m) => (
+            <span
+              key={m.member}
+              className="bd-mem"
+            >
+              {m.member === 'human'
+                ? t('board.me')
+                : ((s) => (s ? who({ kind: 'chat', id: s.id, title: s.title }, chats) : m.member))(chat(m.member))}
+            </span>
+          ))}
+      </>
     ) : f.k === 'chat' ? (
       <>
         <b>{viewed?.title || f.id}</b>
@@ -326,7 +376,7 @@ export function Board({
         />
       </div>
       <div className="bd-body">
-        {boardSide({ side, f, doneOpen }, { pick: view, menu: menuOf, setDoneOpen })}
+        {boardSide({ side, f, doneOpen, archOpen }, { pick: view, menu: menuOf, setDoneOpen, setArchOpen })}
         <div className="bd-main">
           <div className="bd-head">
             {head}
@@ -361,6 +411,15 @@ export function Board({
                 }
               />
             )}
+            {chan && !chan.closed && (
+              <button
+                className={`sm${closing ? ' danger' : ' ghost'}`}
+                onClick={() => (closing ? (setClosing(false), chMethod('channel.close', chan)) : setClosing(true))}
+                onBlur={() => setClosing(false)}
+              >
+                {t(closing ? 'board.closeSure' : 'board.closeChannel')}
+              </button>
+            )}
             {viewed && openChat && (
               <button
                 className="ghost sm"
@@ -370,6 +429,28 @@ export function Board({
               </button>
             )}
           </div>
+          {chan && (
+            <div className="bd-sum">
+              {chan.purpose && (
+                <div>
+                  <span>{t('board.purpose')}</span>
+                  {chan.purpose}
+                </div>
+              )}
+              <div>
+                <span>{t('board.you')}</span>
+                {t(
+                  chan.closed
+                    ? 'board.chArchived'
+                    : chanIn === 'in'
+                      ? 'board.chIn'
+                      : chanIn === 'called'
+                        ? 'board.chCalled'
+                        : 'board.chReads',
+                )}
+              </div>
+            </div>
+          )}
           {item && (
             <div className="bd-sum">
               {fact('board.state', t(`factory.state.${item.state}`))}
@@ -425,82 +506,102 @@ export function Board({
               )}
             </TicketRefs.Provider>
           </div>
-          <div className="bd-compose">
-            {reply && (
-              <div className="bd-re">
-                <Icon
-                  name="reply"
-                  size={12}
-                />
-                {t('board.replying', { who: who(reply.author, chats), at: clock(reply.ts) })}
+          {f.k === 'channel' && chanIn !== 'in' ? (
+            <div className="bd-ro">
+              <Icon
+                name="eye"
+                size={13}
+              />
+              {t(chan?.closed ? 'board.chArchived' : chanIn === 'called' ? 'board.chCalled' : 'board.readOnly')}
+              <span className="grow" />
+              {chan && chanIn === 'called' && (
                 <button
-                  className="link"
-                  onClick={() => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))}
+                  className="sm primary"
+                  onClick={() => joinCh(chan)}
                 >
-                  {t('common.cancel')}
-                </button>
-              </div>
-            )}
-            {comp && (
-              <div
-                className="bd-complete"
-                role="listbox"
-              >
-                {comp.items.map((c, i) => (
-                  <button
-                    key={c.insert}
-                    role="option"
-                    aria-selected={i === 0}
-                    className="ghost sm"
-                    onMouseDown={(e) => e.preventDefault()} // the textarea keeps its focus and caret
-                    onClick={() => pick(c)}
-                  >
-                    {c.label}
-                  </button>
-                ))}
-              </div>
-            )}
-            <div className="bd-in">
-              {tag && (
-                <button
-                  className="bd-tagx"
-                  aria-label={t('board.untag', { tag })}
-                  onClick={() => setTag(null)}
-                >
-                  {tag}
-                  <Icon
-                    name="x"
-                    size={10}
-                  />
+                  {t('board.join')}
                 </button>
               )}
-              <textarea
-                ref={box}
-                rows={3}
-                value={text}
-                maxLength={MAX_MESSAGE}
-                aria-label={t('board.post')}
-                placeholder={t('board.placeholder')}
-                onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
-                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
-                  if (comp && (e.key === 'Tab' || e.key === 'Enter')) return (e.preventDefault(), pick(comp.items[0]!))
-                }}
-              />
             </div>
-            <div className="bd-row">
-              <span>{t('board.hint')}</span>
-              <span className="grow" />
-              <button
-                className="sm primary"
-                disabled={busy || !text.trim()}
-                onClick={say}
-              >
-                {t('board.post')} <kbd>{kbd('↵')}</kbd>
-              </button>
+          ) : (
+            <div className="bd-compose">
+              {reply && (
+                <div className="bd-re">
+                  <Icon
+                    name="reply"
+                    size={12}
+                  />
+                  {t('board.replying', { who: who(reply.author, chats), at: clock(reply.ts) })}
+                  <button
+                    className="link"
+                    onClick={() => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))}
+                  >
+                    {t('common.cancel')}
+                  </button>
+                </div>
+              )}
+              {comp && (
+                <div
+                  className="bd-complete"
+                  role="listbox"
+                >
+                  {comp.items.map((c, i) => (
+                    <button
+                      key={c.insert}
+                      role="option"
+                      aria-selected={i === 0}
+                      className="ghost sm"
+                      onMouseDown={(e) => e.preventDefault()} // the textarea keeps its focus and caret
+                      onClick={() => pick(c)}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="bd-in">
+                {tag && (
+                  <button
+                    className="bd-tagx"
+                    aria-label={t('board.untag', { tag })}
+                    onClick={() => setTag(null)}
+                  >
+                    {tag}
+                    <Icon
+                      name="x"
+                      size={10}
+                    />
+                  </button>
+                )}
+                <textarea
+                  ref={box}
+                  rows={3}
+                  value={text}
+                  maxLength={MAX_MESSAGE}
+                  aria-label={t('board.post')}
+                  placeholder={t('board.placeholder')}
+                  onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
+                  onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
+                    if (comp && (e.key === 'Tab' || e.key === 'Enter'))
+                      return (e.preventDefault(), pick(comp.items[0]!))
+                  }}
+                />
+              </div>
+              <div className="bd-row">
+                <span>{t('board.hint')}</span>
+                <span className="grow" />
+                <button
+                  className="sm primary"
+                  disabled={busy || !text.trim()}
+                  onClick={say}
+                >
+                  {t('board.post')} <kbd>{kbd('↵')}</kbd>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
       {ctx && (

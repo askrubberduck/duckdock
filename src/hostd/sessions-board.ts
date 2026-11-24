@@ -20,6 +20,11 @@ import {
   settled,
   THREAD_NOTES,
   chatNames,
+  type Channel,
+  type ChannelId,
+  HostError,
+  humanIn,
+  inChannel,
   tagsIn,
   taggable,
   shelved,
@@ -124,7 +129,8 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       ...(parent?.author.kind === 'chat' ? [parent.author.id] : []),
     ])
     if (p.author.kind === 'chat') ids.delete(p.author.id)
-    return [...ids].filter((id) => live.has(id))
+    const ch = p.channel ? store.channel(p.channel) : null // a channel's post wakes its members alone
+    return [...ids].filter((id) => live.has(id) && (!ch || inChannel(ch, id)))
   }
   function wakeFor(p: Post) {
     if (p.hidden || p.depth > BOARD_DEPTH) return
@@ -137,6 +143,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     store.since(s.workspace.projectId, store.seen(s.id), {
       ...((t) => t !== undefined && { ticket: t })(judgeTicket(s)),
       notBy: s.id,
+      reader: s.id,
       limit: BOARD_PAGE,
     }).length
   // The next post the chat gets: not hidden; one by a muted chat, or an agent's past the window's cap, is dropped for
@@ -150,6 +157,11 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       else queued.delete(id)
       const p = store.get(first)
       if (!p || p.hidden) continue
+      const ch = p.channel ? store.channel(p.channel) : null
+      if (ch && (ch.closed || !inChannel(ch, id))) {
+        store.drop(p.id, id) // it left, or the channel closed, since the post was queued
+        continue
+      }
       if (judgeTicket(db.get(id)!) === '') {
         store.drop(p.id, id) // a judge of no ticket (a product's) gets no board
         continue
@@ -238,6 +250,64 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     for (const id of queued.keys()) void drain(id)
   }
 
+  // A project's open channel, refused when there is none.
+  const openChannel = (project: ProjectId, id: ChannelId) => {
+    const c = store.channel(id)
+    if (!c || c.project !== project || c.closed) throw new HostError('channel', `no open channel ${id} in this project`)
+    return c
+  }
+  const named = (project: ProjectId, name: string) => {
+    const c = store.channelNamed(project, name)
+    if (!c) throw new HostError('channel', `no open channel ${name}: channel_create makes one`)
+    return c
+  }
+  // A channel of the chat's, by name.
+  const mine = (me: Session, name: string) => {
+    const c = named(me.workspace.projectId, name)
+    if (!inChannel(c, me.id)) throw new HostError('channel', `this chat is not in channel ${name}`)
+    return c
+  }
+  const nameOf = (id: SessionId) => ((s) => `@${s?.handle ?? id}`)(db.get(id))
+  // Whom a call names: "human", or a live chat of the project by @name or id; never a judge of the factory.
+  const memberOf = (project: ProjectId, who: string): SessionId | 'human' => {
+    const n = who.replace(/^@/, '')
+    if (n === 'human') return 'human'
+    const id = chatNames(chatsOf(project)).get(n)
+    if (!id) throw new Error(`no live chat @${n} in this project`)
+    if (judge(id)) throw new HostError('channel', `@${n} judges for the factory: it is called into no channel`)
+    return id
+  }
+  // The call: the caller's post in the channel tagging whom it called (the human by @human), a wake each.
+  const callText = (name: string, purpose: string, ids: (SessionId | 'human')[]) =>
+    `Channel ${name}${purpose ? `: ${purpose}` : ''}\n${ids.map((id) => (id === 'human' ? '@human' : nameOf(id))).join(' ')}`
+  const callIn = (me: Session, c: Channel, ids: (SessionId | 'human')[]) =>
+    ids.length && write(c.project, me, callText(c.name, c.purpose, ids), undefined, undefined, c.id)
+  // A call's post would tag only members (its purpose may name others): refused before anything is stored.
+  const callable = (project: ProjectId, text: string, members: (SessionId | 'human')[]) => {
+    const outside = tagsIn(text, chatNames(chatsOf(project))).flatMap((t) =>
+      t.kind === 'chat' && !members.includes(t.ref) ? [t.ref] : [],
+    )
+    if (outside.length)
+      throw new HostError(
+        'channel',
+        `not called in: ${outside.map((id) => nameOf(id)).join(', ')}; call them or untag them`,
+      )
+  }
+  // A member out; a channel with no live chat left goes to the archive.
+  function out(channel: ChannelId, member: SessionId) {
+    store.leave(channel, member)
+    const c = store.channel(channel)!
+    const live = c.members.some((m) => {
+      if (m.member === 'human' || m.left !== undefined) return false
+      const s = db.get(m.member)
+      return !!s && taggable(s, c.project)
+    })
+    if (!live) store.close(channel)
+    const n = store.channel(channel)!
+    broadcast('channel', n)
+    return n
+  }
+
   const chatAuthor = (me: Session): PostAuthor => ({
     kind: 'chat',
     id: me.id,
@@ -251,10 +321,25 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     text: string,
     parentId?: string,
     options?: Params<'board.post'>['options'],
+    channel?: ChannelId,
   ): Post {
     if (text.length > MAX_MESSAGE) throw new Error(`post too long (${text.length} characters, at most ${MAX_MESSAGE})`)
     const parent = parentId === undefined ? null : store.get(parentId)
     if (parentId !== undefined && parent?.project !== project) throw new Error(`no post ${parentId} in this project`)
+    // a reply goes in its post's channel (a woken agent names none); a channel named apart from it is refused below
+    const ch = ((id) => (id === undefined ? null : openChannel(project, id)))(channel ?? parent?.channel)
+    if (ch && !(me ? inChannel(ch, me.id) : humanIn(ch) === 'in'))
+      throw new HostError(
+        'channel',
+        me
+          ? `this chat is not in channel ${ch.name}`
+          : `you are not in channel ${ch.name}: join it when a chat calls you`,
+      )
+    if (parent && (parent.channel ?? null) !== (ch?.id ?? null))
+      throw new HostError(
+        'channel',
+        `post ${parent.id} is ${parent.channel ? 'in another channel' : 'not in this channel'}`,
+      )
     const author: PostAuthor = me ? chatAuthor(me) : { kind: 'human' }
     const secrets = me ? mods().liveSecrets(me.id) : undefined
     const red = redact(text, secrets)
@@ -271,6 +356,12 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
         ),
       ],
       depth = me ? store.chain(me.id) : 0
+    const outside = ch ? tags.flatMap((t) => (t.kind === 'chat' && !inChannel(ch, t.ref) ? [t.ref] : [])) : []
+    if (ch && outside.length)
+      throw new HostError(
+        'channel',
+        `not in channel ${ch.name}: ${outside.map((id) => nameOf(id)).join(', ')}; invite first`,
+      )
     const post = store.insert({
       project,
       author,
@@ -279,6 +370,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       tags,
       depth,
       ...(options?.length && { options: redact(options, secrets) }),
+      ...(ch && { channel: ch.id }),
     })
     const stopped = depth > BOARD_DEPTH && targets(post).length > 0
     const sent = stopped ? store.stop(post.id)! : post
@@ -414,15 +506,16 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     boardPost(p: Params<'board.post'>): Post {
       off()
       const me = must(mods().caller(p.token)) // a line's chat too
-      return write(me.workspace.projectId, me, p.text, p.parent, p.options)
+      const ch = p.channel === undefined ? undefined : named(me.workspace.projectId, p.channel).id
+      return write(me.workspace.projectId, me, p.text, p.parent, p.options, ch)
     },
     boardSay(p: Params<'board.say'>): Post {
       if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
-      return write(p.project, null, p.text, p.parent)
+      return write(p.project, null, p.text, p.parent, undefined, p.channel)
     },
     // The human sent to the chat itself: its chain starts again.
     boardHuman: (id: SessionId) => store.setChain(id, 0),
-    boardRead(p: Params<'board.read'>): { posts: Post[]; chats: BoardChat[] } {
+    boardRead(p: Params<'board.read'>): { posts: Post[]; chats: BoardChat[]; channels: Channel[] } {
       const me = must(reader(p.token)),
         own = judgeTicket(me) // a judge's: its ticket's posts alone, whatever it asks
       const ticket = own ?? p.ticket?.toUpperCase()
@@ -430,6 +523,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
         ...(ticket !== undefined && { ticket }),
         ...(p.mentions && { mention: me.id }),
         notBy: me.id,
+        reader: me.id,
         limit: BOARD_PAGE,
       })
       const last = ps.at(-1) // a filtered read (the caller's filter), or one from a ts, leaves the cursor
@@ -445,7 +539,64 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
           ...(s.workspace.branch && { branch: s.workspace.branch }),
           status: s.status,
         }))
-      return { posts: ps, chats }
+      return { posts: ps, chats, channels: store.channelsOf(me.id) }
+    },
+    // A chat's private channel: made with the chats (and the human) it calls in, who get its opening post (a tag each,
+    // the board's limits). A judge of the factory makes none and is called into none: it judges on its own.
+    channelCreate(p: Params<'channel.create'>): Channel {
+      off()
+      const me = must(mods().caller(p.token)),
+        project = me.workspace.projectId
+      if (judge(me.id)) throw new HostError('channel', 'a judge of the factory makes no channel: it judges on its own')
+      if (store.channelNamed(project, p.name)) throw new HostError('channel', `channel ${p.name} is open already`)
+      const ids = [...new Set(p.members.map((m) => memberOf(project, m)))].filter((id) => id !== me.id)
+      callable(project, callText(p.name, p.purpose, ids), [me.id, ...ids]) // nothing stored if its call would be refused
+      const c = store.addChannel(
+        { project, name: p.name, purpose: redact(p.purpose, mods().liveSecrets(me.id)), by: me.id },
+        ids,
+      )
+      broadcast('channel', c)
+      callIn(me, c, ids)
+      return store.channel(c.id)!
+    },
+    channelInvite(p: Params<'channel.invite'>): Channel {
+      off()
+      const me = must(mods().caller(p.token)),
+        c = mine(me, p.channel),
+        id = memberOf(me.workspace.projectId, p.who)
+      if (inChannel(c, id)) return c
+      const members = [...c.members.filter((m) => m.left === undefined).map((m) => m.member), id]
+      callable(c.project, callText(c.name, c.purpose, [id]), members)
+      store.addMember(c.id, id)
+      broadcast('channel', store.channel(c.id)!)
+      callIn(me, store.channel(c.id)!, [id])
+      return store.channel(c.id)!
+    },
+    // Out of a channel; the last live chat out archives it.
+    channelLeave(p: Params<'channel.leave'>): Channel {
+      off()
+      const me = must(mods().caller(p.token))
+      return out(mine(me, p.channel).id, me.id)
+    },
+    channelList(p: Params<'channel.list'>): Channel[] {
+      if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
+      return store.channels(p.project)
+    },
+    // The human takes a chat's call into a channel: they post there from now on.
+    channelJoin(p: Params<'channel.join'>): Channel {
+      const c = openChannel(p.project, p.channel)
+      if (!inChannel(c, 'human')) throw new HostError('channel', `no chat called you into channel ${c.name}`)
+      store.join(c.id)
+      const n = store.channel(c.id)!
+      broadcast('channel', n)
+      return n
+    },
+    channelClose(p: Params<'channel.close'>): Channel {
+      const c = openChannel(p.project, p.channel)
+      store.close(c.id)
+      const n = store.channel(c.id)!
+      broadcast('channel', n)
+      return n
     },
     // A line chat's turn just ended: did a board wake start it (the line counts it as no turn of its work)? Asked once.
     boardTurn: (id: SessionId) => woken.delete(id),
@@ -487,7 +638,8 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   // A chat of a project came or left: a quiet factory post naming it (its tag wakes nobody), while the board is on.
   // Best effort, as boardTool's.
   const boardChat = (s: Session, note: 'hatch' | 'gone') => {
-    if (!settings.boardOn()) return
+    if (note === 'gone') for (const c of store.channelsOf(s.id)) out(c.id, s.id) // its channels without it
+    if (!settings.boardOn() || s.kind !== 'chat') return
     try {
       const post = store.insert({
         project: s.workspace.projectId,

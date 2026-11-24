@@ -6,7 +6,7 @@ import { project, session, workspace } from '../../client/mock/seed.ts'
 import { t } from '../../i18n/index.ts'
 import { asSessionId } from '../../ids.ts'
 import type { Post } from '../../protocol.ts'
-import { boardItems, boardList, boardTabs, stepView, threadDoc, viewsOf } from './board.ts'
+import { boardItems, boardList, boardTabs, channelHead, stepView, threadDoc, viewsOf } from './board.ts'
 import type { Cell } from './pop.ts'
 
 // The board popup's rows (B): threads oldest first, a post's head (author → the chats it tags, ✓ woke, tickets, @you,
@@ -96,4 +96,38 @@ test("board views: the list walks @you, All, No label, labels, chats, Hidden; ta
   expect(
     boardItems({ posts: [], filter: { k: 'all' }, sessions: [], w: 40 }, { view() {} }).map((x) => x.left),
   ).toEqual(['No posts yet. Agents post here what they are doing; @ a chat to wake it.'])
+})
+
+test("a channel: in the list after No label (dim while the human only reads), its head names members and the human's place", () => {
+  const ch = {
+    id: 'c1',
+    project: posts[0]!.project,
+    name: 'hub-protocol',
+    purpose: 'agree on drop',
+    by: s1,
+    ts: 0,
+    members: [
+      { member: s1, ts: 0 },
+      { member: s2, ts: 0, left: 1 },
+      { member: 'human' as const, ts: 0 },
+    ],
+  }
+  const side = sideOf(posts, [], [router, clean], { read: {}, muted: [] }, [
+    ch,
+    { ...ch, id: 'c2', name: 'old', closed: 5 },
+  ])
+  expect(viewsOf(side).map((v) => v.name)).toEqual([
+    '@you',
+    'All',
+    'No label',
+    'hub-protocol',
+    'DD-148',
+    's1 router split',
+    's2 clean build dir',
+    'old',
+    'Hidden',
+  ])
+  expect(text(channelHead(ch, [router, clean]))).toBe(
+    `◈ hub-protocol · router split, You · agree on drop · ${t('board.chCalled')}`,
+  )
 })

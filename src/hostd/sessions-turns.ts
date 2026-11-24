@@ -1287,7 +1287,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     )
     const s = must(id)
     broadcast('session', s)
-    if (!s.parent && s.kind === 'chat') mods().boardChat(s, 'hatch')
+    if (!s.parent) mods().boardChat(s, 'hatch')
     return s
   }
   const chatsIn = (project: ProjectId) => db.list().filter((x) => x.workspace.projectId === project)
@@ -2183,7 +2183,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
         await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
         db.remove(s.id)
-        if (!s.parent && s.kind === 'chat') mods().boardChat(s, 'gone')
+        if (!s.parent) mods().boardChat(s, 'gone')
         lives.delete(s.id)
         images.drop(s.id)
         attachments.drop(s.workspace.dir, s.id) // a gone dir: nothing to drop
@@ -2197,7 +2197,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (removingSessions.has(s.id)) throw new Error(`session ${s.id} is being removed`)
       if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
       db.setChatArchived(s.id, Date.now())
-      if (!s.parent && s.kind === 'chat') mods().boardChat(s, 'gone')
+      if (!s.parent) mods().boardChat(s, 'gone')
       stopShells(s.id)
       await stopAdapter(s.id, 'archived')
       cutShort(must(s.id), 'stopped: chat archived')

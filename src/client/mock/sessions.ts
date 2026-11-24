@@ -17,6 +17,7 @@ import {
 } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asSessionId } from '../../ids.ts'
+import { humanIn } from '../../protocol.ts'
 import {
   ACTIVITY,
   BOARD_PAGE,
@@ -41,6 +42,7 @@ import {
   stopOf,
 } from '../../protocol.ts'
 import type {
+  Channel,
   AgentEvent,
   AskReview,
   FileRef,
@@ -117,6 +119,12 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   }
 
   const board = new Map<string, Post[]>() // by host
+  const channels = new Map<string, Channel[]>() // by host
+  const openChannel = (host: string, project: string, id: string) => {
+    const c = channels.get(host)?.find((x) => x.id === id)
+    if (!c || c.project !== project || c.closed) throw new HostError('channel', `no open channel ${id} in this project`)
+    return c
+  }
   // hostd's handles (sessions-turns.ts heldIn, handleIn): what a project's other chats hold, ids too; a new chat's.
   const heldIn = (host: string, project: string, but?: string) => {
     const others = H(host).sessions.filter((x) => x.id !== but && x.workspace.projectId === project)
@@ -166,6 +174,31 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           text: 'Option 2 breaks the hub-claims test.',
           tags: [{ kind: 'ticket', ref: 'DD-153' }],
           ts: at(15),
+        },
+        {
+          ...base,
+          id: 'bd-ch',
+          author: chat(b ?? a),
+          parent: null,
+          text: 'Channel hub-protocol: agree on op drop in hub.ask before the rebase\n@human',
+          tags: [{ kind: 'human' }],
+          ts: at(10),
+          channel: 'ch-hub',
+        },
+      ])
+      channels.set(h.name, [
+        {
+          id: 'ch-hub',
+          project: a.workspace.projectId,
+          name: 'hub-protocol',
+          purpose: 'agree on op drop in hub.ask before the rebase',
+          by: (b ?? a).id,
+          ts: at(11),
+          members: [
+            { member: (b ?? a).id, ts: at(11) },
+            { member: a.id, ts: at(11) },
+            { member: 'human', ts: at(10) },
+          ],
         },
       ])
     }
@@ -809,8 +842,17 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (p.text.length > MAX_MESSAGE)
         throw new Error(`post too long (${p.text.length} characters, at most ${MAX_MESSAGE})`)
       const list = board.get(host) ?? []
-      if (p.parent !== undefined && !list.some((x) => x.id === p.parent && x.project === p.project))
-        throw new Error(`no post ${p.parent} in this project`)
+      const parent = p.parent === undefined ? undefined : list.find((x) => x.id === p.parent && x.project === p.project)
+      if (p.parent !== undefined && !parent) throw new Error(`no post ${p.parent} in this project`)
+      // hostd's: a channel's post needs the human in it, joined; a reply stays in its post's channel
+      const ch = p.channel === undefined ? undefined : openChannel(host, p.project, p.channel)
+      if (ch && humanIn(ch) !== 'in')
+        throw new HostError('channel', `you are not in channel ${ch.name}: join it when a chat calls you`)
+      if (parent && (parent.channel ?? null) !== (ch?.id ?? null))
+        throw new HostError(
+          'channel',
+          `post ${parent.id} is ${parent.channel ? 'in another channel' : 'not in this channel'}`,
+        )
       const post: Post = {
         id: crypto.randomUUID(),
         project: p.project,
@@ -823,10 +865,39 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         hidden: false,
         woke: [],
         stopped: false,
+        ...(ch && { channel: ch.id }),
       }
       board.set(host, [...list, post])
       emit({ type: 'post', host, ...post })
       return post
+    },
+    // Channels: chats make them (none here: no agents); the human lists, joins one called to, closes any, as in hostd.
+    'channel.create': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'channel.invite': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'channel.leave': () => {
+      throw new Error('no agents in mock mode')
+    },
+    'channel.list': (host, p) => (
+      known(host, p.project),
+      (channels.get(host) ?? []).filter((c) => c.project === p.project)
+    ),
+    'channel.join': (host, p) => {
+      const c = openChannel(host, p.project, p.channel)
+      const m = c.members.find((x) => x.member === 'human' && x.left === undefined)
+      if (!m) throw new HostError('channel', `no chat called you into channel ${c.name}`)
+      m.joined = true
+      emit({ type: 'channel', host, ...c })
+      return c
+    },
+    'channel.close': (host, p) => {
+      const c = openChannel(host, p.project, p.channel)
+      c.closed = Date.now()
+      emit({ type: 'channel', host, ...c })
+      return c
     },
     'board.read': () => {
       throw new Error('no agents in mock mode')

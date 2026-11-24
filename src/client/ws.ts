@@ -137,6 +137,7 @@ export function createWsClient(
       || m.type === 'notice'
       || m.type === 'factory'
       || m.type === 'post'
+      || m.type === 'channel'
       || m.type === 'kits'
       || m.type === 'hostOps'
       || m.type === 'loadout'

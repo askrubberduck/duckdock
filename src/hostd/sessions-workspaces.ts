@@ -648,6 +648,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
         throw new Error(`a chat in workspace ${w.name} went on since it was exported; not archived`)
       }
       await stopChats(w.id, 'workspace archived', 'archived')
+      for (const s of db.list()) if (s.workspace.id === w.id && !s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // out of its channels
       // Before teardown: the work as the user left it.
       if (there && (await dirty(w.dir))) await checkpoint(w.dir, `archive-${w.id}`, join(home, 'tmp'))
       await scripts.teardown(w)
