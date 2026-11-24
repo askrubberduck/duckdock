@@ -13,6 +13,7 @@ import {
   AGENTS,
   type AgentKind,
   type HostSettings,
+  PERMISSIONS,
   type PermissionMode,
   type Project,
   type Result,
@@ -152,24 +153,32 @@ export function PermChip({
   set,
   def,
   prefix,
+  reviewer,
 }: {
   value: '' | PermissionMode
   set: (v: '' | PermissionMode) => void
   def: PermissionMode | null
   prefix?: string
+  reviewer: boolean | null // the host has an approvals' reviewer (auto); null: not known yet
 }) {
-  const bypass = (value || def) === 'bypass'
+  const bypass = (value || def) === 'bypass',
+    blind = (value || def) === 'auto' && reviewer === false
   return (
     <Chip
       prefix={prefix}
       value={value}
       onChange={set}
-      warn={bypass}
-      title={bypass ? t('chat.bypassTip') : undefined}
+      warn={bypass || blind}
+      title={
+        bypass
+          ? t('chat.bypassTip')
+          : (value || def) === 'auto'
+            ? t(blind ? 'chat.autoNoReviewer' : 'chat.autoTip')
+            : undefined
+      }
       options={[
         { value: '', label: def ? t('chat.permDefault', { mode: t(`perm.${def}`) }) : t('common.default') },
-        { value: 'bypass', label: t('perm.bypass') },
-        { value: 'ask', label: t('perm.ask') },
+        ...PERMISSIONS.map((p) => ({ value: p, label: t(`perm.${p}`) })),
       ]}
     />
   )
@@ -240,7 +249,8 @@ export function ImportModal({
   const [host, setHost] = useState(init)
   const [agent, setAgent] = useState<AgentKind>('claude')
   const [perm, setPerm] = useState<'' | PermissionMode>('')
-  const def = defaultPerm(useHostSettings(call, host, null), agent, false)
+  const hs = useHostSettings(call, host, null),
+    def = defaultPerm(hs, agent, false)
   return (
     <FormModal
       title={t('modal.import')}
@@ -290,6 +300,7 @@ export function ImportModal({
             value={perm}
             set={setPerm}
             def={def}
+            reviewer={hs ? !!hs.permissions?.review?.model : null}
           />
         </span>
       </div>

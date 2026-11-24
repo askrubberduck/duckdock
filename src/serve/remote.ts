@@ -266,10 +266,11 @@ export async function main() {
     { unref: true },
   )
 
-  // A chat's rights are the project's: bypass only where its default is bypass, as the host resolves it (sessions.ts).
+  // A chat's rights are the project's: none above its default, as the host resolves it (sessions.ts); ask < auto < bypass.
   async function raises(host: string, p: { workspace?: unknown; agent?: unknown; permission?: unknown }) {
     if (p.permission === undefined || p.permission === 'ask') return false
-    if (p.permission !== 'bypass') return true
+    const rank = (x: unknown) => ['ask', 'auto', 'bypass'].indexOf(x as string)
+    if (rank(p.permission) < 0) return true
     const w = (await client.call(host, 'workspace.list', {})).find((x) => x.id === p.workspace)
     if (!w) return true
     const proj = (await client.call(host, 'project.list', {})).find((x) => x.id === w.projectId)
@@ -278,7 +279,7 @@ export async function main() {
         ? 'ask'
         : ((await client.call(host, 'settings.get', {})).host.agents?.[p.agent as AgentKind]?.defaultPermission
           ?? 'bypass')
-    return def !== 'bypass'
+    return rank(p.permission) > rank(def)
   }
 
   async function handle(m: Extract<ToServe, { id: number }>, ws: Sock): Promise<unknown> {

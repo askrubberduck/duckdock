@@ -42,14 +42,20 @@ import {
   type StopReason,
   ROLE_DENIED_TOOLS,
   bareToolName,
+  REVIEW_MS,
+  REVIEW_STOP,
+  reviewVerdict,
+  type GateConfig,
   type SessionId,
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
 import { decide, ruleText } from '../rules.ts'
 import { resolveAccount } from './accounts.ts'
+import { human, review, reviewState, stopOf } from './approval-review.ts'
 import { snippetOf } from './chat-search.ts'
 import { defaultNamed, newSessionId, titleOf } from './db.ts'
+import { askerOf, gateEnv } from './decide.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
 import { checkpoint, diffRefs, git, removeCheckpoints } from './git.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, handoffTitle, liveEvents, nativeCut } from './handoff.ts'
@@ -108,6 +114,9 @@ interface Live {
   calls?: Set<string> // the turn's tool calls without a result yet, by their id (Session.restartCuts)
   titling?: object // the pending auto-title call; a rename clears it, so its answer is dropped
   naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
+  reviewing?: Set<string> // the asks the reviewer reads now, by id: a turn's end drops them
+  reviews?: boolean[] // an auto chat's reviewer answers since the human last reset it, newest last; true: a deny
+  autoStop?: 'row' | 'window' // Session.autoStop
 }
 // Mutable for tests. A codex chat's first message of more than `words` words gets a short title from claude's Haiku
 // within timeoutMs; until then, and when that fails, the chat keeps its first line. claude and opencode name their
@@ -203,6 +212,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       ...(restartCuts(l) && { restartCuts: true as const }),
       ...(l?.stale && l.adapter && (midTurn(s.status) || bg) && { newSettings: true as const }),
       ...(l?.suggestion && { suggestion: l.suggestion }),
+      ...(l?.autoStop && s.permission === 'auto' && { autoStop: l.autoStop }),
       ...itemOf(s.id),
       ...(approval && { approval: settings.redactStored(approval, l?.secrets) }),
       ...(question && { question: settings.redactStored(question, l?.secrets) }),
@@ -573,6 +583,57 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     l.ending = q
   }
 
+  // The host's reviewer model for an auto chat's asks; none while it is stopped there (Session.autoStop).
+  const reviewerOf = (id: SessionId, l: Live) =>
+    must(id).permission === 'auto' && !l.autoStop
+      ? settings.get({}).host.permissions?.review?.model || undefined
+      : undefined
+  async function reviewAsk(
+    id: SessionId,
+    l: Live,
+    e: Extract<AdapterEvent, { type: 'approval_request' }>,
+    gate: GateConfig,
+  ) {
+    const gen = l.gen,
+      s = must(id),
+      env = gateEnv(settings, db, db.raw, s.workspace.projectId, 'approvals: review', REVIEW_MS)
+    ;(l.reviewing ??= new Set()).add(e.id)
+    const r = await review(
+      () => reviewState(liveEvents(db.events(id, 0)), s.workspace.dir, e.tool, redact(e.input, l.secrets)),
+      (stopped) => askerOf(gate, env, 1, { stopped }),
+      settings.redact,
+    )
+    // its adapter stopped or its turn ended meanwhile: the ask went with them
+    if (lives.get(id) !== l || l.gen !== gen || !l.reviewing.delete(e.id)) return
+    // stopped meanwhile, the reviewer or auto turned off: the human's, as any ask now
+    if (!reviewerOf(id, l)) return handle(id, l, e)
+    if ('failed' in r) return handle(id, l, { ...e, review: r })
+    const d = reviewVerdict(r.risk, r.asked)
+    if (d === 'ask') return handle(id, l, { ...e, review: { risk: r.risk, why: r.why } })
+    l.reviews = [...(l.reviews ?? []), d === 'deny'].slice(-REVIEW_STOP.last) // its own answers: an ask counts neither way
+    append(id, e)
+    append(id, {
+      type: 'approval_resolved',
+      id: e.id,
+      decision: d,
+      by: 'reviewer',
+      risk: r.risk,
+      ...(r.why && { message: r.why }),
+    })
+    if ((l.autoStop = stopOf(l.reviews))) broadcast('session', must(id))
+    // its risk alone: its why, in the human's log, would tell the agent what to word otherwise
+    void l.adapter?.then((a) =>
+      a.approve(e.id, d, d === 'deny' ? `denied by the human's reviewer: risk ${r.risk}` : undefined),
+    )
+  }
+  // The human's own message or allow starts the reviewer again where it stopped.
+  const reviewAgain = (id: SessionId, l: Live | undefined) => {
+    if (!l?.reviews) return
+    const stopped = !!l.autoStop
+    l.reviews = l.autoStop = undefined
+    if (stopped) broadcast('session', must(id))
+  }
+
   function handle(id: SessionId, l: Live, e: AdapterEvent): Promise<void> | void {
     if (l.instance) syncAgentId(id, l, l.instance)
     if (e.type === 'turn_started') {
@@ -634,14 +695,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
       // The project's permission rules answer it before the human (a plan and a ticket_edit are always the human's):
       // the call and the rule's answer stay in the log; ask goes on to the human.
-      const v =
-        planOf(e) === undefined && bareToolName(e.tool) !== 'ticket_edit'
-          ? decide(
-              Object.values(settings.effective(must(id).workspace.projectId).permissions?.rules ?? {}),
-              e.tool,
-              e.input,
-            )
-          : undefined
+      const ours = planOf(e) === undefined && bareToolName(e.tool) !== 'ticket_edit'
+      const v = ours
+        ? decide(
+            Object.values(settings.effective(must(id).workspace.projectId).permissions?.rules ?? {}),
+            e.tool,
+            e.input,
+          )
+        : undefined
       if (v && v.decision !== 'ask') {
         const rule = ruleText(v.rule),
           d = v.decision
@@ -657,6 +718,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         const why = `denied by the human's rule "${rule}"${v.rule.why ? `: ${v.rule.why}` : ''}`
         return void l.adapter?.then((a) => a.approve(e.id, d, d === 'deny' ? why : undefined))
       }
+      // An auto chat's reviewer answers what the rules left (approval-review.ts); the ask stays out of the log till it
+      // does, then its allow or deny goes there with the call, its ask (or none in time) on to the human.
+      const gate = ours && !e.review ? reviewerOf(id, l) : undefined
+      if (gate) return void reviewAsk(id, l, e, gate).catch(() => {}) // hostd stopping: the db gone
     }
     if (e.type === 'question') {
       // One no client could answer (an all-hidden form, no options and no typed answer) is declined, not shown.
@@ -737,6 +802,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const accP = l.account,
       started = l.started // this turn's: a restart during the awaits below sets the next one's
     l.asks.clear()
+    l.reviewing?.clear() // a review under way: its answer goes nowhere, the turn's asks went with it
     callsEnd(l)
     const {
       agent,
@@ -879,7 +945,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...((db.sessionOpts(s.id).role || db.sessionOpts(s.id).reviewOf) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer: read-only
         ...(db.sessionOpts(s.id).reviewOf && { readOnly: true }),
         cwd: s.workspace.dir,
-        permission: s.permission,
+        permission: s.permission === 'auto' ? 'ask' : s.permission, // hostd answers an auto chat's asks first
         resume: resumed ?? undefined,
         ...(resumed && { costUsd: db.cost(s.id) }),
         ...start,
@@ -1695,22 +1761,23 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const stored = attachments.store(mods().dirOf(s.workspace), s.id, docs)
       // Its rid done with its user event: a retry gets {} and sends nothing, the agent's receipt or not (at least once
       // is hostd's own resend, sessions-peers.ts redrive). Only told, no text: no user event.
+      const said: AgentEvent = {
+        type: 'user',
+        text: p.text,
+        // what went to the agent before text; a command's waits for the next send but where the agent steers it in
+        ...(context && (!cmd || steers) && { context }),
+        ...(forkNow && { native: s.agent }),
+        ...(refs.length && { images: refs }),
+        ...(stored.refs.length && { files: stored.refs }),
+        ...(relay && { relay: relay.id }),
+        ...(origin && { origin }),
+        ...(planFrom && { planFrom }),
+      }
       db.raw.transaction(() => {
-        if (p.text || !told)
-          append(s.id, {
-            type: 'user',
-            text: p.text,
-            // what went to the agent before text; a command's waits for the next send but where the agent steers it in
-            ...(context && (!cmd || steers) && { context }),
-            ...(forkNow && { native: s.agent }),
-            ...(refs.length && { images: refs }),
-            ...(stored.refs.length && { files: stored.refs }),
-            ...(relay && { relay: relay.id }),
-            ...(origin && { origin }),
-            ...(planFrom && { planFrom }),
-          })
+        if (p.text || !told) append(s.id, said)
         if (p.rid) cx.done(p.rid, {})
       })()
+      if (!told && human(said)) reviewAgain(s.id, l) // the human's own words start the reviewer again
       const title = !relay && !origin && s.title === s.workspace.name && titleOf(redact(p.text, l.secrets))
       if (title) retitle(s.id, title)
       if (title && !cmd && AGENT_TRAITS[s.agent].autoTitle && p.text.trim().split(/\s+/).length > titling.words)
@@ -1875,6 +1942,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(reason && { message: said }),
       })
       mcp?.decided?.(p.session, p.id, decision === 'allow')
+      if (decision === 'allow' || decision === 'always') reviewAgain(p.session, l)
       if (said && !reason) append(p.session, { type: 'user', text: said })
       setStatus(p.session, turnStatus(l)) // others still wait
       const a = await l.adapter

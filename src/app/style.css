@@ -9667,3 +9667,21 @@ button.perm-word.cut {
   flex-direction: column;
   gap: var(--sp-2);
 }
+.perm-matrix {
+  border-collapse: collapse;
+  margin: var(--sp-2) 0;
+}
+.perm-matrix th,
+.perm-matrix td {
+  padding: 4px var(--sp-3);
+  border: 1px solid var(--border);
+  text-align: center;
+  font-size: var(--text-xs);
+}
+.perm-matrix th {
+  color: var(--fg-muted);
+  font-weight: 500;
+}
+.perm-matrix td:first-child {
+  text-align: left;
+}

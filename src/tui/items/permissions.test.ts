@@ -8,9 +8,11 @@ const deny: PermissionRule = { decision: 'deny', prefix: [['git'], ['push']], wh
 function rows() {
   const saved: [string, PermissionRule | null][] = [],
     said: string[] = [],
-    pops: Pop[] = []
+    pops: Pop[] = [],
+    reviewed: unknown[] = []
   const a: PermissionsActions = {
     save: async (_h, k, r) => void saved.push([k, r]),
+    review: async (_h, c) => void reviewed.push(c),
     say: (s) => void said.push(s),
     clock: () => 0,
     run: (p) => p,
@@ -26,7 +28,7 @@ function rows() {
     },
     a,
   )
-  return { items, saved, said, pops }
+  return { items, saved, said, pops, reviewed }
 }
 const text = (lines?: unknown[][]) => (lines ?? []).map((l) => l.map((c) => (c as [string])[0]).join('')).join('\n')
 
@@ -37,6 +39,7 @@ test("/permissions: a host's rules, its repo's ignored allow, an off-line host; 
     expect.stringMatching(/git push … {2}Пушит человек$/),
     expect.stringContaining('duckdock'),
     expect.stringContaining('1'),
+    expect.stringContaining('(m)'),
     expect.stringContaining('gpu'),
   ])
   items[0]!.keys!.t!()
@@ -53,4 +56,14 @@ test('/permissions: a adds a rule through its answer, command and why; d deletes
   items[1]!.keys!.d!()
   await (pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts.y!()
   expect(saved.at(-1)).toEqual(['push', null])
+})
+
+test("/permissions: m picks the host's reviewer as a factory gate's model, Off writing null", async () => {
+  const { items, pops, reviewed } = rows()
+  items.find((x) => text(x.lines).includes('(m)'))!.keys!.m!()
+  const pick = (pops.at(-1) as Extract<Pop, { k: 'menu' }>).pick!
+  expect(pick.agents).toEqual(['claude'])
+  await pick.set({ agent: 'claude', model: 'sonnet' })
+  await pick.head![0]!.pick()
+  expect(reviewed).toEqual([{ agent: 'claude', model: 'sonnet' }, null])
 })

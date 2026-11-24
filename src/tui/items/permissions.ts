@@ -1,3 +1,4 @@
+import { configLabel } from '../../client/models.ts'
 import {
   DECISIONS,
   draftOf,
@@ -9,10 +10,11 @@ import {
   type RuleDraft,
 } from '../../client/rules-edit.ts'
 import { t, tn } from '../../i18n/index.ts'
+import type { GateConfig } from '../../protocol.ts'
 import { ruleText, type RuleDecision } from '../../rules.ts'
 import type { PermissionRule } from '../../settings-schema.ts'
 import { C } from '../views.tsx'
-import type { Cell, Item, Run, SetPop } from './pop.ts'
+import { gatePick, type Cell, type Item, type Run, type SetPop } from './pop.ts'
 
 export type PermissionsModel = {
   hosts: { name: string; connected: boolean }[]
@@ -20,6 +22,7 @@ export type PermissionsModel = {
 }
 export type PermissionsActions = {
   save: (host: string, k: string, r: PermissionRule | null) => Promise<unknown> // one rule of the host layer, by name
+  review: (host: string, c: GateConfig | null) => Promise<unknown> // the host's reviewer (null: off)
   say: (s: string) => void
   clock: () => number
   run: Run
@@ -62,10 +65,11 @@ export function editRule(
 }
 
 // /permissions: a host a row (its rule count), its rules under it (e edits one, d deletes it), its repos' file rules
-// (read only), from any row a adds a rule to that host, t tests a command on its rules.
+// (read only), from any row a adds a rule to that host, t tests a command on its rules; its reviewer's row last, m
+// picking its model as a factory gate's (gatePick).
 export function permissionItems(
   { hosts, rules }: PermissionsModel,
-  { save, say, clock, run, setPop }: PermissionsActions,
+  { save, review, say, clock, run, setPop }: PermissionsActions,
 ): Item[] {
   return hosts.flatMap((h): Item[] => {
     const hr = rules[h.name]
@@ -156,6 +160,31 @@ export function permissionItems(
           ? [{ left: '', right: '', keys, lines: [[[`  ${tn('perm.ignored', p.ignored)}`, C.warn] as Cell]] }]
           : []),
       ]),
+      {
+        left: `${h.name} ${t('perm.reviewer')}`,
+        right: '',
+        keep: true,
+        keys: {
+          ...keys,
+          m: () =>
+            setPop({
+              k: 'menu',
+              kind: 'modelPick',
+              q: '',
+              idx: 0,
+              host: h.name,
+              title: `${t('perm.reviewer')} · ${h.name}`,
+              pick: gatePick(hr.review, hr.typesafe, (c) => review(h.name, c)),
+            }),
+        },
+        lines: [
+          [
+            [`  ${t('perm.reviewer')}: `, C.dim],
+            hr.review ? [configLabel(hr.review, hr.typesafe), C.text] : [t('perm.reviewerOff'), C.dim],
+            ['  (m)', C.dim],
+          ],
+        ],
+      },
     ]
   })
 }

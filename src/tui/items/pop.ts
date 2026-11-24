@@ -23,8 +23,13 @@ export type ConfigPick = {
 export const gatePick = (
   cur: GateConfig | false | null | undefined,
   typesafe: string | undefined,
-  set: (c: AgentConfig | GateConfig | null) => Promise<unknown>,
-): Omit<ConfigPick, 'slots'> => ({ agents: ['claude'], cur: gateClaude(cur), head: gateHead(cur, typesafe, set), set })
+  set: (c: GateConfig | null) => Promise<unknown>,
+): Omit<ConfigPick, 'slots'> => ({
+  agents: ['claude'],
+  cur: gateClaude(cur),
+  head: gateHead(cur, typesafe, set),
+  set: (c) => set({ ...c, agent: 'claude' }), // agents: claude's models alone
+})
 export const NEW_WS_SRC = ['new', 'branch', 'pr', 'ticket'] as const
 export type NewWsSrc = (typeof NEW_WS_SRC)[number]
 export const ADD_MODES = ['folder', 'clone', 'new'] as const

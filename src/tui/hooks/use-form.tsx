@@ -2,7 +2,7 @@ import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { newChat, select, key, startChat } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { AGENTS, type AgentKind } from '../../protocol.ts'
+import { AGENTS, PERMISSIONS, type AgentKind } from '../../protocol.ts'
 import { type Pop, type FormPop, type ChatAt } from '../items/pop.ts'
 import { wsChoices, NEW, connectedHosts, COMPOSER_KEYS, run, textRows, wsId, rowOf } from '../nav.ts'
 import { type Field } from '../popup.tsx'
@@ -51,7 +51,7 @@ export function useForm(m: FormModel) {
     const permission = {
       key: 'permission',
       label: t('common.permission'),
-      choices: [t('common.default'), t('perm.bypass'), t('perm.ask')],
+      choices: [t('common.default'), ...PERMISSIONS.map((x) => t(`perm.${x}`))],
     } // default: omitted, hostd decides
     const picked = m.values.agent
     const plan =
@@ -166,7 +166,7 @@ export function useForm(m: FormModel) {
   async function submitForm(m: FormPop, values: Record<string, string>) {
     const v = (k: string) => values[k]?.trim() ?? ''
     const agent = v('agent') as AgentKind
-    const perm = (['bypass', 'ask'] as const).find((x) => t(`perm.${x}`) === v('permission')),
+    const perm = PERMISSIONS.find((x) => t(`perm.${x}`) === v('permission')),
       permission = perm ? { permission: perm } : {}
     // The first message as typed (its spaces and blank lines are the user's); only an empty one is left out.
     // the agent options picked in the models menu, kept as opt:<id> values

@@ -115,6 +115,7 @@ export function useChat({
   )
   const agent = pickSel.agent
   const defPerm = defaultPerm(hostSettings, agent, project?.trustMode === 'unsafe')
+  const reviewer = hostSettings ? !!hostSettings.permissions?.review?.model : null // an auto chat's (null: loading)
   const defPlan = usePlanDefault(call, wsRow?.host.name, project?.id, overlay?.k === 'settings')
   const newPlan = plan ? plan === 'on' : !!defPlan // what a new chat gets: the pick, else the project's setting
   const chatPlan = (on: boolean) =>
@@ -167,6 +168,7 @@ export function useChat({
     slash,
     agent,
     defPerm,
+    reviewer,
     newPlan,
     chatPlan,
     sendAgent,

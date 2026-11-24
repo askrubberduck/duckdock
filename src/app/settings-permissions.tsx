@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // Settings › Permissions & runtime: how a host answers its agents' approval requests. A host's row holds its rules
-// (the host layer, edited in place), its repos' rules (their files', read only) and a command to test them on.
+// (the host layer, edited in place), its repos' rules (their files', read only), a command to test them on, and the
+// reviewer that answers auto chats' asks next.
 import { useState } from 'react'
 
 import {
@@ -12,14 +13,17 @@ import {
   ruleOf,
   savable,
   setHostRule,
+  setReviewer,
   testLine,
   newRuleKey,
   type RuleDraft,
 } from '../client/rules-edit.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
+import { REVIEW_MS, REVIEW_STOP, RISKS, reviewVerdict } from '../protocol.ts'
 import { ruleText } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
+import { gateMenu } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
 import { Err, Loading, Mark, Sec, useLoad, useSave } from './settings-kit.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -28,7 +32,7 @@ import { Seg } from './ui/menu.tsx'
 export function PermFlow() {
   return (
     <div className="perm-flow">
-      {(['agent', 'rules', 'you'] as const).map((k, i) => (
+      {(['agent', 'rules', 'reviewer', 'you'] as const).map((k, i) => (
         <span key={k}>
           {i > 0 && <span className="dim">→</span>}
           <span className="st">
@@ -175,6 +179,55 @@ export function PermissionsPage({ client, h }: { client: Client; h: HostState })
           </>
         )}
       </Sec>
+      {hs && (
+        <Sec
+          id="reviewer"
+          title={t('perm.reviewer')}
+          note={t('perm.reviewerNote')}
+        >
+          <div className="row">
+            <span className="dim">{t('perm.reviewerModel')}</span>
+            {gateMenu({
+              call: client.call,
+              host: h.name,
+              typesafe: hs.typesafe?.model,
+              cur: hs.permissions?.review?.model,
+              set: (c) => void s.go(() => setReviewer(client.call, h.name, c).then(reload)),
+              note: t('perm.reviewerModel'),
+            })}
+            {!hs.permissions?.review?.model && <span className="dim small">{t('perm.reviewerOff')}</span>}
+          </div>
+          <table className="perm-matrix">
+            <thead>
+              <tr>
+                <th>{t('perm.risk')}</th>
+                <th>{t('perm.asked')}</th>
+                <th>{t('perm.notAsked')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {RISKS.map((r) => (
+                <tr key={r}>
+                  <td>{t(`perm.risk.${r}`)}</td>
+                  {[true, false].map((asked) => (
+                    <td key={String(asked)}>
+                      <DecisionChip d={reviewVerdict(r, asked)} />
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="dim small">
+            {t('perm.reviewerStop', {
+              row: REVIEW_STOP.row,
+              of: REVIEW_STOP.of,
+              last: REVIEW_STOP.last,
+              s: REVIEW_MS / 1000,
+            })}
+          </p>
+        </Sec>
+      )}
     </>
   )
 }

@@ -195,7 +195,12 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('settings.secrets.value'),
     ...(lab('vault') ? ['vault file files', t('vault.add'), t('vault.entries')] : []),
   ],
-  permissions: () => [t('perm.rules'), t('perm.probe'), 'permissions rules allow deny ask approval права правила'],
+  permissions: () => [
+    t('perm.rules'),
+    t('perm.probe'),
+    t('perm.reviewer'),
+    'permissions rules allow deny ask auto approval reviewer guardian права правила ревьюер',
+  ],
   git: () => [
     t('settings.project.branchPrefix'),
     'branch prefix',

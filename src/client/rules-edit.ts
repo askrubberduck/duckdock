@@ -1,4 +1,5 @@
-import type { ProjectId } from '../protocol.ts'
+import { t } from '../i18n/index.ts'
+import type { AskReview, GateConfig, ProjectId, SessionEvent } from '../protocol.ts'
 // A permission rule as the app's and the TUI's editors hold it (settings › Permissions & runtime, an approval's
 // "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
 import { REPO_ALLOW, commandOf, decide, lineOf, prefixOf, ruleMatches, ruleText, type RuleDecision } from '../rules.ts'
@@ -104,6 +105,8 @@ export const addHostRule = (call: Client['call'], host: string, r: PermissionRul
 export type HostRules = {
   rules: Record<string, PermissionRule>
   repos: { name: string; rules: PermissionRule[]; ignored: number }[]
+  review?: GateConfig | false // the approvals' reviewer, HostSettings.permissions.review.model
+  typesafe?: string // the host's TypeSafe model, its label's
 }
 export async function readHostRules(call: Client['call'], host: string, projects: { id: ProjectId; name: string }[]) {
   const [v, repos] = await Promise.all([
@@ -118,7 +121,36 @@ export async function readHostRules(call: Client['call'], host: string, projects
       ),
     ),
   ])
-  return { rules: v.host.permissions?.rules ?? {}, repos: repos.filter((r) => r.rules.length || r.ignored) }
+  return {
+    rules: v.host.permissions?.rules ?? {},
+    repos: repos.filter((r) => r.rules.length || r.ignored),
+    review: v.host.permissions?.review?.model,
+    typesafe: v.host.typesafe?.model,
+  }
 }
 export const setHostRule = (call: Client['call'], host: string, k: string, r: PermissionRule | null) =>
   call(host, 'settings.setHost', { patch: rulePatch(k, r) })
+// The host's reviewer; null (Off) writes false, over an app layer's model too.
+export const setReviewer = (call: Client['call'], host: string, c: GateConfig | null) =>
+  call(host, 'settings.setHost', { patch: { permissions: { review: { model: c ?? false } } } })
+
+// Who answered an ask when the human did not, in words: a rule ("denied by the rule «git push»") or an auto chat's
+// reviewer ("allowed by the reviewer · risk low"); null: the human did. The app's and the TUI's transcripts.
+export function answeredBy(e: Extract<SessionEvent, { type: 'approval_resolved' }>): string | null {
+  const no = e.decision === 'deny' || e.decision === 'never'
+  if (e.by === 'rule') return `${t(no ? 'perm.denied' : 'perm.allowed')} «${e.rule}»`
+  if (e.by === 'reviewer')
+    return `${t(no ? 'perm.reviewerDenied' : 'perm.reviewerAllowed')}${e.risk ? ` · ${t('perm.riskOf', { risk: t(`perm.risk.${e.risk}`) })}` : ''}`
+  return null
+}
+// What an auto chat's reviewer said of an ask it left to the human.
+export const reviewText = (r: AskReview) =>
+  'failed' in r
+    ? t(
+        r.failed === 'timeout'
+          ? 'perm.reviewerLate'
+          : r.failed === 'large'
+            ? 'perm.reviewerLarge'
+            : 'perm.reviewerFailed',
+      )
+    : `${t('perm.reviewerAsks')} · ${t('perm.riskOf', { risk: t(`perm.risk.${r.risk}`) })}${r.why ? ` · ${r.why}` : ''}`

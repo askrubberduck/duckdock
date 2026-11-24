@@ -3,13 +3,13 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import type { AdapterEvent, AdapterFactory, PermissionMode } from '../protocol.ts'
+import type { AdapterEvent, AdapterFactory, AgentPermission } from '../protocol.ts'
 import { antigravity } from './antigravity.ts'
 import { claude } from './claude.ts'
 import { codex } from './codex.ts'
 import { opencode } from './opencode.ts'
 
-const permission = (process.argv[3] ?? 'bypass') as PermissionMode
+const permission = (process.argv[3] ?? 'bypass') as AgentPermission
 const agents: Record<string, AdapterFactory> = { claude, codex, opencode, antigravity }
 process.env.ANTHROPIC_MODEL ??= 'haiku' // claude adapter has no model option; the CLI reads this
 // The model a smoke turn runs on where the agent's default needs a login.

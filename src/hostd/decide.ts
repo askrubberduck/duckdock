@@ -3,6 +3,10 @@
 // unclear, always an option. The probability: the share of votes runs. No backend gives the model a tool: claude one
 // SDK turn with tools [], typesafe a decisions API call. No codex: codex exec is an agent, its shell and file tools there
 // whatever the sandbox.
+import type { Database } from 'bun:sqlite'
+import { randomUUID } from 'node:crypto'
+import { tmpdir } from 'node:os'
+
 import { systemone, systemoneAnswer, systemoneModels, type Systemone } from '../external-schema.ts'
 import {
   TYPESAFE_CREDIT_USD,
@@ -12,8 +16,12 @@ import {
   gateSpec,
   type GateConfig,
   type HostSettings,
+  type ProjectId,
 } from '../protocol.ts'
 import { parse as check } from '../settings-schema.ts'
+import type { Db } from './db.ts'
+import type { Settings } from './settings.ts'
+import { recordUsage } from './usage.ts'
 
 export const UNCLEAR = 'unclear'
 export type Reply = { text: string; usd: number }
@@ -97,13 +105,48 @@ export async function word(
 
 // env: the host layers' env and binary of an agent (never a repo's); secret: a host secret;
 // typesafe: the host's (HostSettings.typesafe); used: each typesafe call's model, tokens and dollars (its usage row).
-type BackendEnv = {
+export type BackendEnv = {
   env: (a: 'claude') => { env: Record<string, string>; binary?: string }
   secret: (name: string) => string | undefined
   cwd: string
   typesafe?: HostSettings['typesafe']
   used?: (model: string, tokens: { in: number; out: number }, usd: number | undefined) => void
+  timeoutMs?: number // a call's deadline, default 120 s
 }
+// A gate model's env on this host (askerOf): the host layers' claude env and secrets; each typesafe call a usage row
+// of the project, title what asked, its dollars the asker's (TypeSafe's credits). The factory's watch and decide, the
+// approvals' reviewer.
+export const gateEnv = (
+  settings: Settings,
+  db: Db,
+  raw: Database,
+  project: ProjectId,
+  title: string,
+  timeoutMs?: number,
+): BackendEnv => ({
+  env: (a: 'claude') => settings.listEnv(a),
+  secret: settings.secretValue,
+  cwd: tmpdir(),
+  typesafe: settings.get({}).host.typesafe,
+  ...(timeoutMs && { timeoutMs }),
+  used: (model: string, tokens: { in: number; out: number }, usd: number | undefined) => {
+    const p = db.project(project)
+    model = settings.redact(model) // the reply's, untrusted
+    recordUsage(raw, {
+      agent: 'typesafe',
+      agentSession: `typesafe:${randomUUID()}`,
+      turn: 0,
+      ts: Date.now(),
+      sessionId: null,
+      project: { id: project, name: p?.name ?? project, path: p?.path ?? null },
+      title,
+      account: { id: 'apiKey', agent: 'typesafe', kind: 'apiKey', label: 'TypeSafe' },
+      assumed: false,
+      source: 'live',
+      usage: [{ model, tokens: { ...tokens, cacheRead: 0, cacheWrite: 0 }, costUsd: usd }],
+    })
+  },
+})
 // claude only: free text (word) is not typesafe's.
 export function backendOf(c: GateConfig, o: BackendEnv): Backend {
   if (c.agent !== 'claude') throw new Error(`model ${gateSpec(c)}: not claude`)
@@ -120,7 +163,7 @@ export function backendOf(c: GateConfig, o: BackendEnv): Backend {
         ...(c.effort && { effort: c.effort }),
         ...(c.fast && { fast: true }),
         cwd: o.cwd,
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.timeout(o.timeoutMs ?? 120_000),
       })
     },
   }
@@ -247,7 +290,7 @@ export function askerOf(c: GateConfig, o: BackendEnv, votes: number, opt: Parame
         method: 'POST',
         headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
         body: JSON.stringify(systemoneBody(model, state, qs)),
-        signal: AbortSignal.timeout(120_000),
+        signal: AbortSignal.timeout(o.timeoutMs ?? 120_000),
       })
       if (!r.ok) throw new Error(`decide: HTTP ${r.status}`)
       // TypeSafe bills credits per request (header X-System-One-Credits; system-one.dev/en/pricing), not tokens: no header, or

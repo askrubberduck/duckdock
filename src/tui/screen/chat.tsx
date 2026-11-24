@@ -5,6 +5,7 @@ import { kindLine } from '../../client/kind-line.ts'
 import { shortModel } from '../../client/look.ts'
 import { prOf } from '../../client/prs.ts'
 import { quoteTag } from '../../client/quotes.ts'
+import { reviewText } from '../../client/rules-edit.ts'
 import { strip } from '../../client/running.ts'
 import { nowStep, openTodos } from '../../client/steps.ts'
 import { state, outputOf, received, imgExt, kb, asksHuman, key, liveBlocks } from '../../client/store.ts'
@@ -458,6 +459,19 @@ export function composerView(m: ComposerViewModel) {
               mainW - 4,
             )}
           </text>
+          {(cur.session.autoStop || pending.review) && (
+            <text
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={cur.session.autoStop ? C.warn : C.dim}
+            >
+              {cut(
+                cur.session.autoStop ? t(`perm.stopped.${cur.session.autoStop}`) : reviewText(pending.review!),
+                mainW - 4,
+              )}
+            </text>
+          )}
           <text
             height={1}
             flexShrink={0}
