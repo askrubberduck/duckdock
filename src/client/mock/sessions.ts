@@ -116,6 +116,51 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   }
 
   const board = new Map<string, Post[]>() // by host
+  // A board to look at: a label's task, a chat's question to the human with options, a reply that inherits its label.
+  {
+    const h = hosts[0]!,
+      [a, b = a] = h.sessions.filter((x) => x.workspace.projectId === h.sessions[0]?.workspace.projectId)
+    if (a) {
+      const at = (min: number) => Date.now() - min * 60_000,
+        base = { project: a.workspace.projectId, depth: 0, hidden: false, woke: [], stopped: false }
+      const chat = (x: Session) => ({ kind: 'chat' as const, id: x.id, title: x.title })
+      board.set(h.name, [
+        {
+          ...base,
+          id: 'bd-task',
+          author: { kind: 'factory' },
+          parent: null,
+          text: 'duckdock factory: do the task below in this worktree.\n\n---\nDD-153: Hub claims and a member leaving',
+          tags: [
+            { kind: 'chat', ref: a.id },
+            { kind: 'ticket', ref: 'DD-153' },
+          ],
+          ts: at(90),
+          note: 'task',
+          woke: [a.id],
+        },
+        {
+          ...base,
+          id: 'bd-ask',
+          author: chat(a),
+          parent: null,
+          text: '@human Release the hub claim when a member leaves? Now it waits 30 minutes for the timeout.',
+          tags: [{ kind: 'ticket', ref: 'DD-153' }, { kind: 'human' }],
+          ts: at(20),
+          options: [{ label: 'Release at once' }, { label: 'Wait 10 minutes', description: 'a member may come back' }],
+        },
+        {
+          ...base,
+          id: 'bd-re',
+          author: chat(b ?? a),
+          parent: 'bd-ask',
+          text: 'Option 2 breaks the hub-claims test.',
+          tags: [{ kind: 'ticket', ref: 'DD-153' }],
+          ts: at(15),
+        },
+      ])
+    }
+  }
   // A board's project, refused unknown as hostd refuses it.
   const known = (host: string, project: string) => {
     if (!hosts.find((x) => x.name === host)?.projects.some((x) => x.id === project))

@@ -4550,26 +4550,6 @@ button.model-chip.inh .chip-val {
   font-size: var(--text-xs);
 }
 /* a project's board (board.tsx): the feed over the human's composer */
-.bd-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--sp-1-5);
-  margin-left: var(--sp-3);
-}
-.bd-chips .chip {
-  border-radius: 999px;
-  box-shadow: inset 0 0 0 1px var(--border);
-  font-size: var(--text-xs);
-}
-.bd-chips .chip[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 1px var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent-text);
-}
-.bd-chips .chip .n {
-  margin-left: var(--sp-1);
-  font: 500 var(--text-2xs)/1 var(--font-mono);
-}
 .bd-cols {
   flex: 1;
   min-height: 0;
@@ -4737,6 +4717,173 @@ button.model-chip.inh .chip-val {
 }
 .bd-complete button[aria-selected="true"] {
   background: var(--selected);
+}
+/* the board's views beside the feed (board-side.tsx), the view's head, its label's summary, a post's options */
+.bd-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.bd-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.bd-list {
+  width: 240px;
+  flex: none;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  padding: var(--sp-1-5) 0;
+  border-right: 1px solid var(--border);
+  background: color-mix(in srgb, var(--fg) 3%, var(--bg));
+  font-size: var(--text-sm);
+}
+.bd-it {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: 26px;
+  margin: 0 var(--sp-2);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg-muted);
+  font-weight: 400;
+  white-space: nowrap;
+  justify-content: flex-start;
+}
+.bd-it.un {
+  color: var(--fg);
+  font-weight: 700;
+}
+.bd-it.mute {
+  opacity: 0.45;
+}
+.bd-it.sel {
+  background: var(--accent);
+  color: #fff;
+}
+.bd-it .ic {
+  width: 16px;
+  flex: none;
+  text-align: center;
+  color: inherit;
+  opacity: 0.7;
+}
+.bd-it .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bd-it .b,
+.bd-it .n {
+  margin-left: auto;
+  font: 500 var(--text-2xs)/1 var(--font-mono);
+}
+.bd-it .b {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--err);
+  color: #fff;
+  line-height: 18px;
+  text-align: center;
+}
+.bd-it .st {
+  font-style: normal;
+  font-size: 10px;
+}
+.bd-it .pdot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--fg-faint);
+}
+.bd-it .pdot.on {
+  background: var(--ok);
+  box-shadow: none;
+}
+.bd-it .pdot.wait {
+  background: var(--warn);
+  box-shadow: none;
+}
+.bd-sec {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: var(--sp-3) var(--sp-4) var(--sp-1);
+  color: var(--fg-faint);
+  font-size: var(--text-xs);
+  justify-content: flex-start;
+}
+.bd-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 40px;
+  padding: 0 var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+.bd-sum {
+  display: flex;
+  gap: var(--sp-6);
+  padding: var(--sp-1-5) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+  background: color-mix(in srgb, var(--fg) 2%, var(--bg));
+}
+.bd-sum span {
+  display: block;
+  color: var(--fg-faint);
+  font-size: var(--text-2xs);
+}
+.bd-inh .tk-chip {
+  background: none;
+  box-shadow: none;
+  border: 1px dashed var(--border-strong);
+  color: var(--fg-muted);
+}
+.bd-inh .tk-chip::before {
+  content: "↳";
+  color: var(--fg-faint);
+}
+.bd-opts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2);
+  margin-top: var(--sp-1-5);
+}
+.bd-opts .q-opt {
+  width: auto;
+  grid-template-columns: auto auto;
+}
+.bd-in {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-1-5);
+}
+.bd-tagx {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 20px;
+  margin-top: var(--sp-1);
+  padding: 0 var(--sp-1-5);
+  border-radius: var(--r-sm);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font: 500 var(--text-2xs)/1 var(--font-mono);
+}
+@media (max-width: 720px) {
+  .bd-list {
+    display: none;
+  }
 }
 /* the board (WK-70..76): the grid's columns set in work.tsx (an empty one folds to a 36px strip) */
 .work .board {

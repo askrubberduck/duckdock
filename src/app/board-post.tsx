@@ -1,0 +1,214 @@
+/** @jsxImportSource react */
+// One board post as the feed and the thread draw it: its mark and head (unless it goes on from the one above), what it
+// is (postView), the options it offers the human, its acts on hover.
+import type { ReactNode } from 'react'
+
+import { groupHead, labelsOf, postView, tagsYou, who } from '../client/board.ts'
+import { fullTime } from '../client/look.ts'
+import { locale, t } from '../i18n/index.ts'
+import type { Post, Session, SessionId } from '../protocol.ts'
+import { Dispute, Verdict } from './chat-cards.tsx'
+import { AgentMark } from './chat.tsx'
+import { Markdown } from './markdown.tsx'
+import { Icon } from './ui/icons.tsx'
+import { Fold, IconButton, Message } from './ui/ui.tsx'
+
+export const clock = (ts: number) => new Date(ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+
+export type PostDeps = {
+  chats: readonly Session[] // the project's, for titles
+  chat: (id: SessionId) => Session | undefined
+  ticket: (key: string) => ReactNode
+  picked: (p: Post) => string | undefined // the option the human answered the post with; '': a pick on its way
+  reply: (p: Post) => void
+  thread: (p: Post) => void
+  hide: (p: Post) => void
+  mute: (s: Session) => void
+  answer: (p: Post, label: string) => void
+}
+
+export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDeps) {
+  const v = postView(p),
+    s = p.author.kind === 'chat' ? d.chat(p.author.id) : undefined
+  const clockOf = (
+    <span
+      className="t"
+      title={fullTime(p.ts)}
+    >
+      {clock(p.ts)}
+    </span>
+  )
+  const to = p.tags.flatMap((x) =>
+    x.kind === 'chat'
+      ? [
+          <span
+            key={`c:${x.ref}`}
+            className="bd-to"
+            title={d.chat(x.ref)?.title || x.ref}
+          >
+            <span>{d.chat(x.ref)?.title || x.ref}</span>
+            {p.woke.includes(x.ref) && (
+              <Icon
+                name="check"
+                size={10}
+              />
+            )}
+          </span>,
+        ]
+      : x.kind === 'human'
+        ? [
+            <span
+              key="h"
+              className="bd-to me"
+            >
+              {t('board.you')}
+            </span>,
+          ]
+        : [],
+  )
+  const cls = `bd-post${p.author.kind === 'human' ? ' me' : ''}${tagsYou(p) ? ' you' : ''}${p.hidden ? ' hid' : ''}`
+  if (v.kind === 'note' && v.quiet)
+    return (
+      <div
+        key={p.id}
+        data-post={p.id}
+        className={`bd-sys ${cls}`}
+      >
+        <Icon
+          name="bell"
+          size={11}
+        />
+        {t('board.factory')}
+        {to}
+        <span>{v.summary}</span>
+        {clockOf}
+      </div>
+    )
+  const head = groupHead(prev, p) && (
+    <>
+      <b>{who(p.author, d.chats)}</b>
+      {s?.muted && <span className="dim">{t('board.muted')}</span>}
+      {to.length > 0 && <span className="dim">→</span>}
+      {to}
+      {labelsOf(p).map((l) =>
+        l.inherited ? (
+          <span
+            key={`t:${l.key}`}
+            className="bd-inh"
+            title={t('board.inherited')}
+          >
+            {d.ticket(l.key)}
+          </span>
+        ) : (
+          <span key={`t:${l.key}`}>{d.ticket(l.key)}</span>
+        ),
+      )}
+      {p.stopped && <span className="err">{t('board.stopped')}</span>}
+      {clockOf}
+    </>
+  )
+  const picked = p.options?.length ? d.picked(p) : undefined
+  return (
+    <Message
+      key={p.id}
+      data-post={p.id}
+      className={cls}
+      mark={
+        s ? (
+          <AgentMark agent={s.agent} />
+        ) : p.author.kind === 'factory' ? (
+          <Icon
+            name="zap"
+            size={13}
+          />
+        ) : (
+          <span className="bd-me">{t('board.me').slice(0, 1)}</span>
+        )
+      }
+      head={head}
+      acts={
+        <>
+          <IconButton
+            icon="reply"
+            label={t('board.reply')}
+            onClick={() => d.reply(p)}
+          />
+          {top && (
+            <IconButton
+              icon="panelRight"
+              label={t('board.openThread')}
+              onClick={() => d.thread(p)}
+            />
+          )}
+          <IconButton
+            icon="eye"
+            label={t(p.hidden ? 'board.show' : 'board.hide')}
+            onClick={() => d.hide(p)}
+          />
+          {s && (
+            <IconButton
+              icon="volumeX"
+              label={t(s.muted ? 'board.unmute' : 'board.mute')}
+              onClick={() => d.mute(s)}
+            />
+          )}
+        </>
+      }
+    >
+      {v.kind === 'call' ? (
+        v.verdict ? (
+          <Verdict
+            criteria={v.verdict.criteria}
+            notes={v.verdict.notes}
+          />
+        ) : v.dispute ? (
+          <Dispute
+            criterion={v.dispute.criterion}
+            why={v.dispute.why}
+          />
+        ) : (
+          <dl className="bd-call">
+            <dt>{v.method}</dt>
+            {v.fields.map(([k, x]) => (
+              <dd key={k}>
+                <b>{k}</b> {x}
+              </dd>
+            ))}
+          </dl>
+        )
+      ) : v.kind === 'note' ? (
+        <details className="bd-note">
+          <summary>{v.summary}</summary>
+          <Markdown text={v.body} />
+        </details>
+      ) : (
+        <Fold>
+          <Markdown text={v.text} />
+        </Fold>
+      )}
+      {!!p.options?.length && (
+        <div
+          className="q-opts bd-opts"
+          role="radiogroup"
+          aria-label={t('board.options')}
+        >
+          {p.options.map((o, i) => (
+            <button
+              key={o.label}
+              role="radio"
+              className="q-opt"
+              aria-checked={picked === o.label}
+              disabled={picked !== undefined}
+              title={o.description}
+              onClick={() => d.answer(p, o.label)}
+            >
+              <kbd>{i + 1}</kbd>
+              <span>{o.label}</span>
+            </button>
+          ))}
+          {picked === undefined && <span className="dim small">{t('board.orText')}</span>}
+        </div>
+      )}
+    </Message>
+  )
+}

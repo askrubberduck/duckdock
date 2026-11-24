@@ -1,16 +1,30 @@
-import { postView, REPLIES_SHOWN, tagsYou, threads, who, type BoardFilter } from '../../client/board.ts'
+import {
+  labelsOf,
+  pickedOf,
+  postView,
+  REPLIES_SHOWN,
+  threads,
+  viewKey,
+  who,
+  type BoardFilter,
+  type sideOf,
+} from '../../client/board.ts'
+import { prOfItem } from '../../client/lane.ts'
+import { FACTORY_LOOK } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { Post, Session } from '../../protocol.ts'
+import type { FactoryItem, Post, Session } from '../../protocol.ts'
 import { cut } from '../keys.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Pop } from './pop.ts'
 
-// tab: all → @you → factory → hidden → all (the ticket filter is the app's).
-export const FILTERS = ['all', 'you', 'factory', 'hidden'] as const satisfies BoardFilter['k'][]
-export type BoardKind = (typeof FILTERS)[number]
-export const filterOf = (p: Pop) => (p.k === 'menu' && p.bf) || 'all'
-export const nextFilter = (f: BoardKind) => FILTERS[(FILTERS.indexOf(f) + 1) % FILTERS.length]!
+export const filterOf = (p: Pop): BoardFilter => (p.k === 'menu' && p.bf) || { k: 'all' }
+// The board's list is beside its feed from this many columns; under it, a line of tabs over the feed.
+export const BOARD_WIDE = 100
+export const LIST_W = 30
+// The feed's width in a board popup cols wide: less its border and padding, and the list beside it.
+export const boardFeedW = (cols: number) => cols - 6 - (cols >= BOARD_WIDE ? LIST_W + 1 : 0)
+type Side = ReturnType<typeof sideOf>
 export type BoardPop = Extract<Pop, { k: 'menu' }> & { host: string; project: Post['project'] }
 
 // The board open in the popup chain (a post's view over it keeps it open).
@@ -20,17 +34,92 @@ export function boardOf(p: Pop | null | undefined): BoardPop | undefined {
 export const sessionsOf = (host: string) => state.hosts.find((h) => h.name === host)?.sessions ?? []
 export const hhmm = (ts: number) => new Date(ts).toTimeString().slice(0, 5)
 
-// The filter line over the posts: the one on bright, @you with its count.
-export function boardHead(posts: readonly Post[], f: BoardKind): Cell[] {
-  const you = posts.filter((p) => !p.hidden && tagsYou(p)).length
-  return FILTERS.flatMap((k, i): Cell[] => [
-    ...(i ? [[' · ', C.dim] satisfies Cell] : []),
-    [
-      `${t(k === 'factory' ? 'board.factoryFilter' : `board.${k}`)}${k === 'you' && you ? ` ${you}` : ''}`,
-      k === f ? C.bright : C.dim,
-      ...(k === f ? (['b'] as const) : []),
-    ] as Cell,
-  ])
+// A post's options: [n] label each, the human's pick bright and the rest dim once they answered.
+const optionsLine = (p: Post, picked: string | undefined, pad: string): Cell[] => [
+  [pad, C.dim],
+  ...p.options!.flatMap((o, i): Cell[] => [
+    [`${i ? '   ' : ''}[${i + 1}] ${o.label}`, picked === undefined ? C.accent : picked === o.label ? C.bright : C.dim],
+  ]),
+]
+// The board's views in its list's order (↑↓ walks them): @you, All, No label, the labels in work, done, the chats,
+// Hidden; each with its glyph, name, colour and count.
+type View = { f: BoardFilter; glyph: string; name: string; fg: string; n: number }
+export function viewsOf(side: Side): View[] {
+  const label = (l: Side['labels'][number], done: boolean): View => ({
+    f: { k: 'ticket', key: l.key },
+    glyph: l.state ? FACTORY_LOOK[l.state].glyph : '#',
+    name: l.title ? `${l.key} ${l.title}` : l.key,
+    fg: l.muted || done ? C.dim : C.text,
+    n: l.muted ? 0 : l.unread,
+  })
+  return [
+    { f: { k: 'you' }, glyph: '⚑', name: t('board.you'), fg: C.warn, n: side.you },
+    { f: { k: 'all' }, glyph: '≡', name: t('board.all'), fg: C.text, n: 0 },
+    { f: { k: 'none' }, glyph: '∅', name: t('board.none'), fg: C.text, n: 0 },
+    ...side.labels.map((l) => label(l, false)),
+    ...side.done.map((l) => label(l, true)),
+    ...side.chats.map((c) => ({
+      f: { k: 'chat' as const, id: c.id },
+      glyph: c.status === 'working' ? '●' : c.status === 'needs-approval' ? '!' : '○',
+      name: `${c.id} ${c.title}`,
+      fg: C.text,
+      n: c.unread,
+    })),
+    { f: { k: 'hidden' }, glyph: '–', name: t('board.hidden'), fg: C.dim, n: 0 },
+  ]
+}
+// The view ↑ or ↓ of f in the list.
+export function stepView(side: Side, f: BoardFilter, d: number): BoardFilter {
+  const vs = viewsOf(side),
+    i = vs.findIndex((v) => viewKey(v.f) === viewKey(f))
+  return vs[Math.max(0, Math.min(vs.length - 1, i + d))]!.f
+}
+// The list beside the feed, w wide: the view shown reversed (bright while the list has the keys), each count at the end.
+export function boardList(side: Side, f: BoardFilter, focus: boolean, w: number): Cell[][] {
+  return viewsOf(side).map((v) => {
+    const on = viewKey(v.f) === viewKey(f),
+      n = v.n ? ` ${v.n}` : ''
+    return [
+      [
+        `${cut(`${v.glyph} ${v.name}`, w - n.length).padEnd(w - n.length)}`,
+        on ? C.bright : v.fg,
+        ...(on && focus ? (['rev'] as const) : on ? (['b'] as const) : []),
+      ] as Cell,
+      [n, C.warn],
+    ]
+  })
+}
+// The list as one line of tabs (a narrow board): from the view shown on, cut to w.
+export function boardTabs(side: Side, f: BoardFilter, focus: boolean, w: number): Cell[] {
+  const vs = viewsOf(side),
+    i = Math.max(
+      0,
+      vs.findIndex((v) => viewKey(v.f) === viewKey(f)),
+    )
+  let left = w
+  const out: Cell[] = []
+  for (const v of [...vs.slice(i), ...vs.slice(0, i)]) {
+    const s = ` ${v.f.k === 'ticket' ? v.f.key : v.name}${v.n ? ` ${v.n}` : ''} `
+    if (s.length > left) break
+    left -= s.length
+    const on = v === vs[i]
+    out.push([s, on ? C.bright : v.fg, ...(on ? ([focus ? 'rev' : 'b'] as const) : [])] as Cell)
+  }
+  return out
+}
+// A label's head: its item as the factory has it (state, builder, review round, PR); null: no item.
+export function labelHead(item: FactoryItem | undefined, sessions: readonly Session[]): Cell[] | null {
+  if (!item) return null
+  const pr = prOfItem(item),
+    b = item.session && sessions.find((s) => s.id === item.session)
+  return [
+    [`${FACTORY_LOOK[item.state].glyph} ${t(`factory.state.${item.state}`)}`, C.text],
+    ...(b ? [[` · ${t('board.builder')} ${b.title || b.id}`, C.dim] satisfies Cell] : []),
+    ...(item.review
+      ? [[` · ${t('board.review')} ${t('board.round', { n: item.review.round })}`, C.dim] satisfies Cell]
+      : []),
+    ...(pr ? [[` · PR #${pr.n}`, C.accent] satisfies Cell] : []),
+  ]
 }
 
 // A post's second line: what it is (postView), in a word or its text's first line.
@@ -75,12 +164,19 @@ export function boardItems(
   {
     posts,
     filter,
+    muted = [],
     sessions,
     w,
-  }: { posts: readonly Post[]; filter: BoardKind; sessions: readonly Session[]; w: number },
+  }: {
+    posts: readonly Post[]
+    filter: BoardFilter
+    muted?: readonly string[]
+    sessions: readonly Session[]
+    w: number
+  },
   { view }: { view: (ps: Post[]) => unknown },
 ): Item[] {
-  const ths = threads(posts, { k: filter })
+  const ths = threads(posts, filter, muted)
   if (!ths.length) return [{ left: t('board.empty'), right: '', fg: C.dim }]
   const title = (id: string) => sessions.find((s) => s.id === id)?.title || id
   const item = (p: Post, pad: string, open: () => unknown): Item => {
@@ -93,9 +189,8 @@ export function boardItems(
       [who(a, sessions), a.kind === 'human' ? C.accentText : C.text, 'b'],
       ...(muted ? [[` ${t('board.muted')}`, C.dim] satisfies Cell] : []),
       ...(to.length ? [[` → ${to.join(', ')}`, C.dim] satisfies Cell] : []),
-      ...p.tags.flatMap((x): Cell[] =>
-        x.kind === 'ticket' ? [[` ${x.ref}`, C.accent]] : x.kind === 'human' ? [[` ${t('board.you')}`, C.warn]] : [],
-      ),
+      ...labelsOf(p).map((l): Cell => (l.inherited ? [` ↳${l.key}`, C.dim] : [` ${l.key}`, C.accent])),
+      ...(p.tags.some((x) => x.kind === 'human') ? [[` ${t('board.you')}`, C.warn] satisfies Cell] : []),
       ...(p.stopped ? [[`  ${t('board.stopped')}`, C.err] satisfies Cell] : []),
     ]
     const [g, fg] = gist(p),
@@ -107,7 +202,11 @@ export function boardItems(
       lines:
         v.kind === 'note' && v.quiet
           ? [[[cut(`${hhmm(p.ts)} ${pad}${who(a, sessions)} → ${to.join(', ')} · ${v.summary}`, w), C.dim]]]
-          : [head, [[cut(`${' '.repeat(6)}${pad}${g}`, w), fg]]],
+          : [
+              head,
+              [[cut(`${' '.repeat(6)}${pad}${g}`, w), fg]],
+              ...(p.options?.length ? [optionsLine(p, pickedOf(p, posts), `${' '.repeat(6)}${pad}`)] : []),
+            ],
       view: open,
     }
   }

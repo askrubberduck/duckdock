@@ -66,10 +66,17 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
       call: { method: 'factory.verdict', args: { criteria, notes: '' } },
     }),
     boardPost('r', 9, { author: { kind: 'factory' }, tags: [{ kind: 'chat', ref: s1 }], note: 'remind' }),
+    boardPost('o', 9.5, {
+      ...chat(s1, 'router split'),
+      tags: [{ kind: 'human' }],
+      text: 'merge now?',
+      options: [{ label: 'merge' }, { label: 'wait', description: 'till CI' }],
+    }),
     ...['x', 'y', 'z'].map((id, i) => boardPost(id, 10 + i, { parent: 'v' })),
   ]
   const calls: [string, unknown][] = []
-  let push: (u: ClientUpdate) => void = () => {}
+  const subs: ((u: ClientUpdate) => void)[] = []
+  const push = (u: ClientUpdate) => subs.forEach((f) => f(u))
   const client = {
     call: async (_h: string, m: string, p: any) => {
       calls.push([m, p])
@@ -78,7 +85,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
       if (m === 'factory.list') return { items: [{ key: 'DD-148', state: 'working', prompt: 'DD-148: split' }] }
       return {}
     },
-    on: (fn: (u: ClientUpdate) => void) => ((push = fn), () => {}),
+    on: (fn: (u: ClientUpdate) => void) => (subs.push(fn), () => {}),
   } as never
 
   let el: ReactNode
@@ -114,16 +121,30 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
 
   expect(calls.map((c) => c[0])).toEqual(['board.list', 'factory.list', 'board.seen'])
   // a thread: c under a; v's last two replies under it, the third behind "1 more"
-  expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r'])
+  expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
   const under = (id: string) =>
     shown(els().find((e) => e.props.className === 'bd-thread' && e.key === id)!.props.children[1])
   expect(under('a')).toEqual(['c'])
   expect(under('v')).toEqual(['y', 'z'])
-  // filters: All, @you with its count, a ticket picker, Factory, Hidden
-  const chips = els().filter((e) => e.type === 'button' && 'aria-pressed' in e.props)
-  expect(chips.map(text)).toEqual(['All', '@you 1', 'Factory', 'Hidden'])
-  const pick = els().find((e) => e.type === 'select')!
-  expect(all(pick).map(text).slice(1)).toEqual([t('board.ticket'), '# DD-148', '# DD-150'])
+  // the views beside the feed: @you with its open count, All, No label, the labels by freshness, the chats
+  const views = () => els().filter((e) => e.type === 'button' && String(e.props.className).startsWith('bd-it'))
+  expect(views().map(text)).toEqual([
+    '⚑ @you 2',
+    '≡ All',
+    '∅ No label 9',
+    '# DD-150 1', // unread: All being read reads no label
+    '● DD-148 split 2',
+    's1 · router split 8',
+    's2 · clean build 1',
+  ])
+  const view = async (name: string) => (
+    await act(async () =>
+      views()
+        .find((e) => text(e).includes(name))!
+        .props.onClick(),
+    ),
+    await settle()
+  )
   expect(post('e').props.className).toContain(' you')
   expect(post('f').props.className).toContain(' me')
   // heads: author → recipients (woke: a check), tickets with their state, muted, stopped
@@ -143,17 +164,21 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(all(post('d')).find((e) => e.type === 'details')).toBeDefined()
   expect(post('r').props.className).toContain('bd-sys')
 
-  await act(async () => pick.props.onChange({ target: { value: 'DD-148' } }))
-  await settle()
+  await view('DD-148')
   expect(shown()).toEqual(['a', 'c'])
-  await press('@you')
-  expect(shown()).toEqual(['e'])
+  expect(text(els().find((e) => e.props.className === 'bd-sum')!)).toContain(t('factory.state.working'))
+  expect(text(els().find((e) => e.props.className === 'bd-tagx')!)).toContain('#DD-148')
+  await view('@you')
+  expect(shown()).toEqual(['e', 'o'])
+  // a post's options: a pick is the human's reply with its label, and the post leaves @you
+  await press('merge', post('o'))
+  expect(calls.at(-1)).toEqual(['board.say', { project: p1, text: 'merge', parent: 'o' }])
   await press('Hidden')
   expect(shown()).toEqual(['g'])
   expect(post('g').props.className).toContain(' hid')
   await press(t('board.show'), post('g'))
   expect(calls.at(-1)).toEqual(['board.hide', { id: 'g', hidden: false }])
-  await press('All')
+  await view('All')
 
   // "1 more" opens the thread aside, whole; the composer replies into it
   await press(t('board.replies', { n: 1 }))
@@ -171,11 +196,17 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   await act(async () => box().props.onChange({ target: { value: 'keep it @s1', selectionStart: 11 } }))
   await settle()
   await press(t('board.post'))
-  expect(calls.find((c) => c[0] === 'board.say')).toEqual([
+  expect(calls.filter((c) => c[0] === 'board.say').at(-1)).toEqual([
     'board.say',
     { project: p1, text: 'keep it @s1', parent: 'b' },
   ])
   expect(under('b')).toEqual(['n'])
+  // in a label's view the composer puts its tag in front, till the human takes it off
+  await view('DD-148')
+  await act(async () => box().props.onChange({ target: { value: 'next', selectionStart: 4 } }))
+  await press(t('board.post'))
+  expect(calls.filter((c) => c[0] === 'board.say').at(-1)).toEqual(['board.say', { project: p1, text: '#DD-148 next' }])
+  await view('All')
   expect(box().props.value).toBe('')
   expect(els().some((e) => e.props.className === 'bd-re')).toBe(false)
 

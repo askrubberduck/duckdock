@@ -1,0 +1,83 @@
+/** @jsxImportSource react */
+// The board's list beside its feed (sideOf): @you, All, No label, the labels in work by freshness (muted ones pale, last),
+// Done folded, the project's chats. Each is a view of the one feed; its unread count is per view.
+import type { MouseEvent, ReactNode } from 'react'
+
+import { viewKey, type BoardFilter, type BoardLabel, type sideOf } from '../client/board.ts'
+import { FACTORY_LOOK } from '../client/look.ts'
+import { t } from '../i18n/index.ts'
+import { Icon } from './ui/icons.tsx'
+
+export type SideModel = { side: ReturnType<typeof sideOf>; f: BoardFilter; doneOpen: boolean }
+export type SideActions = {
+  pick: (f: BoardFilter) => void
+  menu: (l: BoardLabel, e: MouseEvent) => void
+  setDoneOpen: (on: boolean) => void
+}
+
+export function boardSide({ side, f, doneOpen }: SideModel, { pick, menu, setDoneOpen }: SideActions) {
+  const on = viewKey(f)
+  const row = (x: BoardFilter, glyph: ReactNode, name: string, n?: number, cls = '', badge = true) => (
+    <button
+      key={viewKey(x)}
+      type="button"
+      className={`bd-it${viewKey(x) === on ? ' sel' : ''}${n && badge ? ' un' : ''}${cls}`}
+      aria-current={viewKey(x) === on}
+      onClick={() => pick(x)}
+      onContextMenu={(e) => {
+        if (x.k !== 'ticket') return
+        e.preventDefault()
+        const l = [...side.labels, ...side.done].find((y) => y.key === x.key)
+        if (l) menu(l, e)
+      }}
+    >
+      <span className="ic">{glyph}</span>
+      <span className="nm">{name}</span>
+      {!!n && <span className={badge ? 'b' : 'n'}>{n}</span>}
+    </button>
+  )
+  const label = (l: BoardLabel) =>
+    row(
+      { k: 'ticket', key: l.key },
+      l.state ? <i className={`st ${FACTORY_LOOK[l.state].role}`}>{FACTORY_LOOK[l.state].glyph}</i> : '#',
+      l.title ? `${l.key} ${l.title}` : l.key,
+      l.muted ? undefined : l.unread,
+      l.muted ? ' mute' : '',
+    )
+  return (
+    <nav
+      className="bd-list"
+      aria-label={t('board.views')}
+    >
+      {row({ k: 'you' }, '⚑', t('board.you'), side.you)}
+      {row({ k: 'all' }, '≡', t('board.all'))}
+      {row({ k: 'none' }, '∅', t('board.none'), side.none, '', false)}
+      {side.labels.length > 0 && <div className="bd-sec">{t('board.labels')}</div>}
+      {side.labels.map(label)}
+      {side.done.length > 0 && (
+        <button
+          type="button"
+          className="bd-sec link"
+          aria-expanded={doneOpen}
+          onClick={() => setDoneOpen(!doneOpen)}
+        >
+          <Icon
+            name={doneOpen ? 'chevronDown' : 'chevronRight'}
+            size={11}
+          />
+          {t('board.done', { n: side.done.length })}
+        </button>
+      )}
+      {doneOpen && side.done.map(label)}
+      {side.chats.length > 0 && <div className="bd-sec">{t('board.chats')}</div>}
+      {side.chats.map((c) =>
+        row(
+          { k: 'chat', id: c.id },
+          <i className={`pdot ${c.status === 'needs-approval' ? 'wait' : c.status === 'working' ? 'on' : 'off'}`} />,
+          `${c.id} · ${c.title}`,
+          c.unread,
+        ),
+      )}
+    </nav>
+  )
+}

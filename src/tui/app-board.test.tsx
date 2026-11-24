@@ -3,8 +3,8 @@ import { expect, test } from 'bun:test'
 import { onPr42 } from './app-harness.tsx'
 
 // B on a workspaces row opens its project's board (seen on open); typing goes to its prompt, enter posts with
-// board.say; r on the selected post (nothing typed) replies to it; h hides it, tab to the hidden filter shows it.
-test('the board: B opens it, enter posts, r replies, h hides, tab filters', async () => {
+// board.say; r on the selected post (nothing typed) replies to it; h hides it, the list's Hidden view (tab, ↓) shows it.
+test('the board: B opens it, enter posts, r replies, h hides, the list shows Hidden', async () => {
   const h = await onPr42('B', { labs: ['board'] })
   await h.until('the board', (s) => /Board · \S+/.test(s) && s.includes('No posts yet.') && s.includes('post: '))
   const says = () => h.calls.filter(([, m]) => m === 'board.say').map(([, , p]) => p)
@@ -23,8 +23,8 @@ test('the board: B opens it, enter posts, r replies, h hides, tab filters', asyn
   expect(first[1]).toMatchObject({ text: 'a reply', parent: expect.any(String) })
   await h.keys('h') // the newest, the reply, selected
   await h.until('hidden', (s) => !s.includes('a reply') && s.includes('hello board'))
-  await h.keys('Tab', 'Tab', 'Tab') // @you, Factory, Hidden
-  await h.until('the hidden filter', (s) => s.includes('a reply') && !s.includes('hello board'))
+  await h.keys('Tab', ...Array(12).fill('Down')) // the list of views, down to Hidden, its last
+  await h.until('the hidden view', (s) => s.includes('a reply') && !s.includes('hello board'))
 })
 
 test('a paste goes to the board prompt, its lines as one line, and posts with enter', async () => {

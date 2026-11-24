@@ -1,4 +1,5 @@
 // The app's preferences (localStorage), read once and cached; the language and theme follow them. And last.ts's store.
+import type { BoardMarks } from '../client/board.ts'
 import type { LastStore } from '../client/last.ts'
 import { changed } from '../client/store.ts'
 import { langOf, setLang } from '../i18n/index.ts'
@@ -32,6 +33,7 @@ export interface Prefs {
   archOpen?: boolean // the sidebar's Archived section, unfolded
   diffStyle?: 'unified' | 'split' // All changes (diff.tsx); absent: unified
   hostExpert?: boolean // the host form's Expert switch (hostform.tsx), Add host's and Settings › Connection's
+  board?: Record<string, BoardMarks> // "host/projectId" -> what the human read of its board and the labels muted
 }
 
 // last.ts's store for the app: a key of its own, so another window's prefs write never puts back an old one.

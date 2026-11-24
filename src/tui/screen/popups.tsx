@@ -1,7 +1,7 @@
 import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
-import { who } from '../../client/board.ts'
+import { viewTag, who, withTag } from '../../client/board.ts'
 import { installOf, logText } from '../../client/installs.ts'
 import { todoCount } from '../../client/steps.ts'
 import { lastLines, taskAge } from '../../client/store.ts'
@@ -17,7 +17,18 @@ import { type Prompts } from '../hooks/use-prompts.ts'
 import { type Running } from '../hooks/use-running.ts'
 import { type Slash } from '../hooks/use-slash.ts'
 import { type WsOps } from '../hooks/use-ws-ops.ts'
-import { boardHead, boardOf, filterOf, hhmm, sessionsOf } from '../items/board.ts'
+import {
+  BOARD_WIDE,
+  boardFeedW,
+  boardList,
+  boardOf,
+  boardTabs,
+  filterOf,
+  hhmm,
+  labelHead,
+  LIST_W,
+  sessionsOf,
+} from '../items/board.ts'
 import { legendLines } from '../items/factory.ts'
 import { newWsSrcs } from '../items/new-ws.ts'
 import { ADD_MODES, type Pop, type Item, type Cell } from '../items/pop.ts'
@@ -37,7 +48,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
   & Pick<ChatForm, 'formFields' | 'formPrompt' | 'submitForm'>
   & Pick<Slash, 'slashList'>
   & Pick<Composer, 'slashErr'>
-  & Pick<Board, 'posts'> & {
+  & Pick<Board, 'posts' | 'items' | 'side'> & {
     cols: number
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
@@ -164,16 +175,18 @@ export function popupView(m: PopupViewModel) {
     const fac = pop.kind === 'factory'
     const board = boardOf(pop) === pop,
       to = board ? posts.find((x) => x.id === pop.reply) : undefined,
-      more = board ? 1 + +!!to : 0 // the board's filter line and its reply's, over and under the posts
-    const h = Math.min(
-      lines - 2,
-      Math.max(
-        items.reduce((n, x) => n + (x.lines?.length ?? 1), 0),
-        1,
-      )
-        + 4
-        + more,
-    )
+      more = board ? +!!to : 0 // the board's reply line under the posts
+    const h = board
+      ? lines - 2
+      : Math.min(
+          lines - 2,
+          Math.max(
+            items.reduce((n, x) => n + (x.lines?.length ?? 1), 0),
+            1,
+          )
+            + 4
+            + more,
+        )
     const title = popTitle(pop)
     keysHint =
       pop.kind === 'views'
@@ -214,6 +227,75 @@ export function popupView(m: PopupViewModel) {
                                     ? t('tui.todosKeys')
                                     : t('tui.menuKeys')
     const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected
+    // The board (B): its list of views beside the feed on a wide terminal, a line of tabs over it on a narrow one; the
+    // view's head; the posts; the reply's line and the prompt.
+    const boardBody = (b: typeof pop) => {
+      const f = filterOf(b),
+        wide = cols >= BOARD_WIDE,
+        feedW = boardFeedW(cols)
+      const head =
+        f.k === 'ticket'
+          ? (labelHead(
+              m.items.find((x) => x.key === f.key),
+              sessionsOf(b.host!),
+            ) ?? [[f.key, C.text]])
+          : null
+      const feed = (
+        <box
+          flexDirection="column"
+          flexGrow={1}
+        >
+          {!wide && segsText(boardTabs(m.side, f, !!b.bl, feedW))}
+          {head && segsText(head)}
+          <MenuList
+            q={b.q}
+            items={items}
+            idx={selAt(b, items)}
+            height={h - 4 - more - +!wide - +!!head}
+            noFilter
+            pick={pick}
+          />
+          <box flexGrow={1} />
+          {to && (
+            <text
+              fg={C.dim}
+              flexShrink={0}
+              wrapMode="none"
+            >
+              {t('board.replying', { who: who(to.author, sessionsOf(b.host!)), at: hhmm(to.ts) })}
+            </text>
+          )}
+          <text
+            flexShrink={0}
+            wrapMode="none"
+          >
+            <span fg={C.accent}>{'❯ '}</span>
+            <span fg={C.dim}>{t('tui.boardPrompt')}</span>
+            {!to && withTag(b.q, viewTag(f)) !== b.q && <span fg={C.accent}>{`${viewTag(f)} `}</span>}
+            <span fg={C.text}>{b.q}</span>
+            <span fg={C.accent}>{'_'}</span>
+          </text>
+        </box>
+      )
+      return wide ? (
+        <box
+          flexDirection="row"
+          flexGrow={1}
+        >
+          <box
+            flexDirection="column"
+            width={LIST_W}
+            flexShrink={0}
+            marginRight={1}
+          >
+            {boardList(m.side, f, !!b.bl, LIST_W).map((l, i) => segsText(l, '', i))}
+          </box>
+          {feed}
+        </box>
+      ) : (
+        feed
+      )
+    }
     popup = fac ? (
       factoryScreen({
         cols,
@@ -229,44 +311,25 @@ export function popupView(m: PopupViewModel) {
         cols={cols}
         rows={lines}
         height={h}
-        width={pop.kind === 'log' || pop.kind === 'facSettings' ? 100 : 72}
+        width={board ? cols : pop.kind === 'log' || pop.kind === 'facSettings' ? 100 : 72}
         hint={keysHint}
       >
-        {board && segsText(boardHead(posts, filterOf(pop)))}
-        <MenuList
-          q={pop.q}
-          items={items}
-          idx={selAt(pop, items)}
-          height={h - 4 - more}
-          prompt={
-            pop.kind === 'add'
-              ? `${pop.host}:`
-              : pop.kind === 'newWs' && (pop.src ?? 'new') === 'new' && findProject(pop.host!, pop.project!)?.git
-                ? `${t('common.name')}: `
-                : '/'
-          }
-          noFilter={board}
-          pick={pick}
-        />
-        {to && (
-          <text
-            fg={C.dim}
-            flexShrink={0}
-            wrapMode="none"
-          >
-            {t('board.replying', { who: who(to.author, sessionsOf(pop.host!)), at: hhmm(to.ts) })}
-          </text>
-        )}
-        {board && (
-          <text
-            flexShrink={0}
-            wrapMode="none"
-          >
-            <span fg={C.accent}>{'❯ '}</span>
-            <span fg={C.dim}>{t('tui.boardPrompt')}</span>
-            <span fg={C.text}>{pop.q}</span>
-            <span fg={C.accent}>{'_'}</span>
-          </text>
+        {board ? boardBody(pop) : null}
+        {!board && (
+          <MenuList
+            q={pop.q}
+            items={items}
+            idx={selAt(pop, items)}
+            height={h - 4 - more}
+            prompt={
+              pop.kind === 'add'
+                ? `${pop.host}:`
+                : pop.kind === 'newWs' && (pop.src ?? 'new') === 'new' && findProject(pop.host!, pop.project!)?.git
+                  ? `${t('common.name')}: `
+                  : '/'
+            }
+            pick={pick}
+          />
         )}
       </Popup>
     )

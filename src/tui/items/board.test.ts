@@ -1,16 +1,17 @@
 import { expect, test } from 'bun:test'
 
 import { boardPost } from '../../client/board-fixture.ts'
+import { sideOf } from '../../client/board.ts'
 import { project, session, workspace } from '../../client/mock/seed.ts'
 import { t } from '../../i18n/index.ts'
 import { asSessionId } from '../../ids.ts'
 import type { Post } from '../../protocol.ts'
-import { boardHead, boardItems, FILTERS, nextFilter, threadDoc } from './board.ts'
+import { boardItems, boardList, boardTabs, stepView, threadDoc, viewsOf } from './board.ts'
 import type { Cell } from './pop.ts'
 
 // The board popup's rows (B): threads oldest first, a post's head (author → the chats it tags, ✓ woke, tickets, @you,
 // stopped, muted) and what it is; its last two replies under it (│), the rest one line; → views the thread;
-// tab cycles all → @you → factory → hidden.
+// the list walks @you, All, No label, the labels, the chats, Hidden.
 const ws = workspace('w1', project('p1', '/src/dd'), 'main')
 const router = { ...session('s1', 'claude', 'idle', 'router split', ws), muted: true },
   clean = session('s2', 'claude', 'idle', 'clean build dir', ws)
@@ -42,8 +43,8 @@ const posts: Post[] = [
   boardPost('f', 10_000, { author: { kind: 'factory' }, tags: [{ kind: 'chat', ref: s2 }], note: 'remind' }),
 ]
 const text = (l: Cell[]) => l.map((c) => (typeof c === 'string' ? '' : c[0])).join('')
-const rows = (filter: 'all' | 'you' | 'hidden', viewed: Post[][] = []) =>
-  boardItems({ posts, filter, sessions: [router, clean], w: 60 }, { view: (ps) => viewed.push(ps) })
+const rows = (k: 'all' | 'you' | 'hidden', viewed: Post[][] = []) =>
+  boardItems({ posts, filter: { k }, sessions: [router, clean], w: 60 }, { view: (ps) => viewed.push(ps) })
 
 test('board rows: threads, heads with recipients, what a post is, two replies and the rest in one line', () => {
   const xs = rows('all')
@@ -65,18 +66,34 @@ test('board rows: threads, heads with recipients, what a post is, two replies an
   expect(threadDoc([posts[5]!], [clean])).toContain('- ✗ c2: ')
   expect(
     boardItems(
-      { posts: [boardPost('x', 1, { text: 'y'.repeat(80) })], filter: 'all', sessions: [], w: 40 },
+      { posts: [boardPost('x', 1, { text: 'y'.repeat(80) })], filter: { k: 'all' }, sessions: [], w: 40 },
       { view() {} },
     )[0]!.lines!.map(text)[1],
   ).toHaveLength(40)
 })
 
-test('board filter: tab cycles all → @you → factory → hidden → all; each shows its posts, @you its count', () => {
-  expect(FILTERS.map(nextFilter)).toEqual(['you', 'factory', 'hidden', 'all'])
+test("board views: the list walks @you, All, No label, labels, chats, Hidden; tabs from the one shown; a post's options", () => {
+  const side = sideOf(posts, [], [router, clean], { read: {}, muted: [] })
+  expect(viewsOf(side).map((v) => [v.name, v.n])).toEqual([
+    ['@you', 1],
+    ['All', 0],
+    ['No label', 0],
+    ['DD-148', 2],
+    ['s1 router split', 3],
+    ['s2 clean build dir', 3],
+    ['Hidden', 0],
+  ])
+  expect(stepView(side, { k: 'all' }, 1)).toEqual({ k: 'none' })
+  expect(stepView(side, { k: 'you' }, -1)).toEqual({ k: 'you' })
+  expect(text(boardList(side, { k: 'ticket', key: 'DD-148' }, true, 20)[3]!)).toBe('# DD-148           2')
+  expect(text(boardTabs(side, { k: 'ticket', key: 'DD-148' }, false, 40))).toBe(' DD-148 2  s1 router split 3 ')
   expect(rows('you').map((x) => x.id)).toEqual(['d'])
   expect(rows('hidden').map((x) => x.id)).toEqual(['h'])
-  expect(text(boardHead(posts, 'you'))).toBe('All · @you 1 · Factory · Hidden')
-  expect(boardItems({ posts: [], filter: 'all', sessions: [], w: 40 }, { view() {} }).map((x) => x.left)).toEqual([
-    'No posts yet. Agents post here what they are doing; @ a chat to wake it.',
-  ])
+  const ask = boardPost('o', 1, { options: [{ label: 'merge' }, { label: 'wait' }] })
+  expect(
+    boardItems({ posts: [ask], filter: { k: 'all' }, sessions: [], w: 60 }, { view() {} })[0]!.lines!.map(text)[2],
+  ).toBe('      [1] merge   [2] wait')
+  expect(
+    boardItems({ posts: [], filter: { k: 'all' }, sessions: [], w: 40 }, { view() {} }).map((x) => x.left),
+  ).toEqual(['No posts yet. Agents post here what they are doing; @ a chat to wake it.'])
 })
