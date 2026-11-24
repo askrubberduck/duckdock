@@ -45,6 +45,7 @@ import {
   bareToolName,
   REVIEW_MS,
   REVIEW_STOP,
+  stopOf,
   reviewVerdict,
   type GateConfig,
   type SessionId,
@@ -53,7 +54,7 @@ import {
 } from '../protocol.ts'
 import { decide, ruleText } from '../rules.ts'
 import { resolveAccount } from './accounts.ts'
-import { human, review, reviewState, stopOf } from './approval-review.ts'
+import { human, review, reviewState } from './approval-review.ts'
 import { snippetOf } from './chat-search.ts'
 import { defaultNamed, newSessionId, titleOf } from './db.ts'
 import { askerOf, gateEnv } from './decide.ts'

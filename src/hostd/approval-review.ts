@@ -4,15 +4,7 @@
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync } from 'node:fs'
 import { join } from 'node:path'
 
-import {
-  REVIEW_MS,
-  REVIEW_STOP,
-  RISKS,
-  type AgentEvent,
-  type AskReview,
-  type Risk,
-  type SessionEvent,
-} from '../protocol.ts'
+import { REVIEW_MS, RISKS, type AgentEvent, type AskReview, type Risk, type SessionEvent } from '../protocol.ts'
 import { ask, UNCLEAR, type Question } from './decide.ts'
 
 type Asker = Parameters<typeof ask>[2]
@@ -135,11 +127,3 @@ export async function review(
   if (!r || !risk) return { failed: 'error' }
   return { risk, why: [r.reason, a?.reason].filter(Boolean).join(' ').slice(0, 500), asked: a?.answer === 'yes' }
 }
-// The reviewer stops in a chat (Session.autoStop): REVIEW_STOP.row denies in a row, or .of of its .last answers.
-// denies: its answers there, newest last, true a deny.
-export const stopOf = (denies: boolean[]): 'row' | 'window' | undefined =>
-  denies.length >= REVIEW_STOP.row && denies.slice(-REVIEW_STOP.row).every(Boolean)
-    ? 'row'
-    : denies.slice(-REVIEW_STOP.last).filter(Boolean).length >= REVIEW_STOP.of
-      ? 'window'
-      : undefined

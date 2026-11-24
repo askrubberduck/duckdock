@@ -544,3 +544,54 @@ test("the mock's new folders stay on their host and in their mock", async () => 
   const names = (x: { dirs: { name: string }[] }) => x.dirs.map((d) => d.name)
   expect(names(await createMockClient().call('local', 'fs.list', { path: '/srv' }))).not.toContain('dd206')
 })
+
+test("the mock answers a chat's run asks as hostd: the rules first, then an auto chat's reviewer, stopped on 3 denies", async () => {
+  const speed = mockLimits.speed
+  mockLimits.speed = 20
+  const c = createMockClient(),
+    h = 'local'
+  try {
+    const project = (await c.call(h, 'project.add', { path: '/Users/me/code/web' })).id
+    const ws = await c.call(h, 'workspace.create', { project, mode: 'worktree' })
+    await c.call(h, 'settings.setHost', {
+      patch: {
+        permissions: {
+          rules: { push: { prefix: [['git'], ['push']], decision: 'deny', why: 'not from here' } },
+          review: { model: { agent: 'claude', model: 'haiku' } },
+        },
+      },
+    })
+    const s = await c.call(h, 'session.create', { workspace: ws.id, agent: 'claude', permission: 'auto' })
+    const chat = () =>
+      c
+        .hosts()
+        .find((x) => x.name === h)!
+        .sessions.find((x) => x.id === s.id)!
+    const resolved = async () =>
+      (await c.call(h, 'session.events', { session: s.id, since: 0 })).flatMap((e) =>
+        e.type === 'approval_resolved' ? [[e.by, e.decision]] : [],
+      )
+    const run = async (command: string, status: 'idle' | 'needs-approval') => {
+      const was = chat().lastSeq
+      await c.call(h, 'session.send', { session: s.id, text: `run ${command}` })
+      await until(() => chat().lastSeq > was + 3 && chat().status === status)
+    }
+    await run('git push', 'idle')
+    await run('ls', 'idle')
+    expect(await resolved()).toEqual([
+      ['rule', 'deny'],
+      ['reviewer', 'allow'],
+    ])
+    await run('rm -rf x', 'needs-approval')
+    expect((await resolved()).slice(2)).toEqual([
+      ['reviewer', 'deny'],
+      ['reviewer', 'deny'],
+      ['reviewer', 'deny'],
+    ])
+    expect([chat().autoStop, chat().approval?.tool]).toEqual(['row', 'Bash'])
+    await c.call(h, 'session.approve', { session: s.id, id: chat().approval!.id, decision: 'allow' })
+    expect(chat().autoStop).toBeUndefined()
+  } finally {
+    mockLimits.speed = speed
+  }
+})

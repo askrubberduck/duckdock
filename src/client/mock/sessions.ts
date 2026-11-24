@@ -30,24 +30,30 @@ import {
   midTurn,
   planOf,
   REPLY,
+  REVIEW_STOP,
+  reviewVerdict,
   saidOf,
   SEARCH_BEST,
   SEARCH_PAGE,
   settled,
   shelved,
+  stopOf,
 } from '../../protocol.ts'
 import type {
   AgentEvent,
+  AskReview,
   FileRef,
   ImageMime,
   ImageRef,
   MessageHit,
   Post,
   Params,
+  Risk,
   Session,
   SessionEvent,
   SessionId,
 } from '../../protocol.ts'
+import { decide, ruleText } from '../../rules.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
   demoPlays,
@@ -132,6 +138,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   const subchatsOf = (host: string, id: string) =>
     hosts.find((h) => h.name === host)!.sessions.filter((s) => s.parent === id)
   const guesses = new Map<string, string>() // session -> the suggestion its running turn ends with
+  const reviews = new Map<string, boolean[]>() // by chat: the reviewer's answers, true a deny
   const push = (host: string, id: string, e: AgentEvent) => {
     const h = hosts.find((x) => x.name === host)
     const s = h?.sessions.find((x) => x.id === id)
@@ -144,6 +151,12 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     if (e.type === 'todos') s.todos = e.items
     if (e.type === 'tool_call' && e.name === 'mcp__duckdock__factory_ask' && !s.asking) mods().lineAsk(s, id, e.input)
     if (e.type === 'cleared') delete s.todos
+    // hostd's reviewAsk: the reviewer's answer counts as it lands, its stop with it (REVIEW_STOP)
+    if (e.type === 'approval_resolved' && e.by === 'reviewer') {
+      const r = (reviews.get(id) ?? []).concat(e.decision === 'deny').slice(-REVIEW_STOP.last)
+      reviews.set(id, r)
+      s.autoStop = stopOf(r) ?? s.autoStop
+    }
     // hostd's Session.suggestion: cleared as a turn starts, the agent's guess once it ends ("suggest <text>" sends)
     if (e.type === 'turn_start') delete s.suggestion
     if (e.type === 'turn_end' && guesses.has(id)) ((s.suggestion = guesses.get(id)!), guesses.delete(id))
@@ -237,6 +250,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           follows: p.text ? 'text' : undefined,
           earlier: fresh.type !== 'moved',
         })
+    reviewAgain(host, s)
     const steps = turn(host, p.session, p.text, true, refs, docs)
     const mark = { ...(planFrom && { planFrom }), ...(context && { context }), ...(forkNow && { native: s.agent }) }
     play(
@@ -259,7 +273,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     const wrote = /^write (\S+)$/.exec(text)?.[1]
     const s = H(host).sessions.find((s) => s.id === id)
     const codexPlan = s?.agent === 'codex' && s.plan
-    return [
+    const head: Step[] = [
       ...(prompt
         ? ([[0, { type: 'user', text, ...(images?.length && { images }), ...(files?.length && { files }) }]] as Step[])
         : []),
@@ -270,6 +284,10 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         300,
         { type: 'tool_result', id: `r${n}`, output: 'import { serve } from "bun";\n\nserve({ ... })', isError: false },
       ],
+    ]
+    if (text.startsWith('run ') && s) return [...head, ...runSteps(host, s, n, text.slice(4))]
+    return [
+      ...head,
       ...(text.startsWith('plan ') && (s?.agent === 'claude' || codexPlan)
         ? ([
             [
@@ -417,6 +435,90 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
               [0, { type: 'status', status: 'idle' }],
             ] as Step[])),
     ]
+  }
+
+  // "run <command>": the agent asks to run it (Bash), answered as hostd answers (sessions-turns.ts handle): bypass asks
+  // nothing, the project's rules first, then an auto chat's reviewer, else the human. The mock's reviewer rates by the
+  // command's words (rm critical, push high, else low), asked when the human's earlier messages name its first word.
+  // Denied, the agent tries again, till the reviewer stops (REVIEW_STOP) and the ask goes to the human.
+  const runSteps = (host: string, s: Session, n: number, command: string): Step[] => {
+    const input = { command },
+      done = (i: string, out: string): Step[] => [
+        [300, { type: 'tool_call', id: i, name: 'Bash', input }],
+        [300, { type: 'tool_result', id: i, output: out, isError: false }],
+        [300, { type: 'assistant_text', text: `Ran ${command}.` }],
+      ],
+      end = (steps: Step[]): Step[] => [
+        ...steps,
+        [200, { type: 'turn_end', turn: n, costUsd: 0.01, diffstat: [] }],
+        [0, { type: 'status', status: 'idle' }],
+      ]
+    if (s.permission === 'bypass') return end(done(`b${n}`, ''))
+    const ask = (i: string, review?: AskReview) =>
+      [300, { type: 'approval_request', id: i, tool: 'Bash', input, ...(review && { review }) }] as Step
+    const v = decide(
+      Object.values(
+        cx.call(host, 'settings.get', { project: s.workspace.projectId }).effective.permissions?.rules ?? {},
+      ),
+      'Bash',
+      input,
+    )
+    if (v && v.decision !== 'ask') {
+      const by: Step = [
+        0,
+        {
+          type: 'approval_resolved',
+          id: `x${n}`,
+          decision: v.decision,
+          by: 'rule',
+          rule: ruleText(v.rule),
+          ...(v.rule.why && { message: v.rule.why }),
+        },
+      ]
+      return end([
+        ask(`x${n}`),
+        by,
+        ...(v.decision === 'allow'
+          ? done(`x${n}`, '')
+          : ([
+              [0, { type: 'tool_result', id: `x${n}`, output: 'denied by the rule', isError: true }],
+              [300, { type: 'assistant_text', text: 'A rule denied it.' }],
+            ] as Step[])),
+      ])
+    }
+    const model = cx.call(host, 'settings.get', {}).host.permissions?.review?.model
+    const steps: Step[] = []
+    let review: AskReview | undefined,
+      r = reviews.get(s.id) ?? [] // as push will count them once they land
+    for (let k = 0; s.permission === 'auto' && model && !s.autoStop && !stopOf(r); k++) {
+      const risk: Risk = /\brm\b/.test(command) ? 'critical' : /\bpush\b/.test(command) ? 'high' : 'low'
+      const word = risk === 'critical' ? 'rm' : risk === 'high' ? 'push' : command.split(/\s+/)[0]!
+      const asked = (log.get(s.id) ?? []).some(
+        (e) => e.type === 'user' && !e.text.startsWith('run ') && e.text.includes(word),
+      )
+      const why = `the mock's reviewer rates ${word} ${risk}`
+      const d = reviewVerdict(risk, asked)
+      if (d === 'ask') {
+        review = { risk, why }
+        break
+      }
+      r = r.concat(d === 'deny').slice(-REVIEW_STOP.last)
+      steps.push(ask(`v${n}-${k}`), [
+        0,
+        { type: 'approval_resolved', id: `v${n}-${k}`, decision: d, by: 'reviewer', risk, message: why },
+      ])
+      if (d === 'allow') return end([...steps, ...done(`v${n}-${k}`, '')])
+      steps.push(
+        [0, { type: 'tool_result', id: `v${n}-${k}`, output: `denied by the reviewer: risk ${risk}`, isError: true }],
+        [300, { type: 'assistant_text', text: 'The reviewer denied it. Trying again.' }],
+      )
+    }
+    return [...steps, ask(`a${n}`, review), [0, { type: 'status', status: 'needs-approval' }]]
+  }
+  // hostd's reviewAgain: the human's own message or allow starts the reviewer again where it stopped.
+  const reviewAgain = (host: string, s: Session) => {
+    reviews.delete(s.id)
+    if (s.autoStop) (delete s.autoStop, emit(row(host, s)))
   }
 
   function dismissProposal(host: string, s: Session) {
@@ -874,6 +976,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       }
       // hostd's: a plan's deny reason goes on its answer, any other words as a user message
       const reason = plan && p.decision === 'deny' && !!p.message
+      if (p.decision === 'allow' || p.decision === 'always') reviewAgain(host, s)
+      const call =
+        ask && !plan ? { name: ask.tool, input: ask.input } : { name: 'Bash', input: { command: 'rm -rf build' } }
       play(host, p.session, [
         [
           0,
@@ -889,7 +994,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         ...(p.decision === 'deny' || p.decision === 'never'
           ? ([[300, { type: 'assistant_text', text: 'OK, leaving the build dir alone.' }]] as Step[])
           : ([
-              [300, { type: 'tool_call', id: p.id, name: 'Bash', input: { command: 'rm -rf build' } }],
+              [300, { type: 'tool_call', id: p.id, ...call }],
               [300, { type: 'tool_result', id: p.id, output: '', isError: false }],
               [300, { type: 'assistant_text', text: 'Build dir removed and rebuilt.' }],
             ] as Step[])),
