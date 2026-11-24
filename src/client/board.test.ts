@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 
-import { asProjectId, asSessionId } from '../ids.ts'
+import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import type { AgentEvent, FactoryState, SessionEvent } from '../protocol.ts'
 import { boardPost as p } from './board-fixture.ts'
 import {
@@ -222,12 +222,12 @@ test('a channel: its posts in its view and @you alone; the list keeps it open or
   const tk = { tags: [{ kind: 'ticket' as const, ref: 'DD-1' }] }
   const posts = [
     p('a', 1, tk),
-    p('b', 2, { ...tk, channel: 'c1' }),
-    p('c', 3, { channel: 'c1', tags: [{ kind: 'human' }] }),
+    p('b', 2, { ...tk, channel: asChannelId('c1') }),
+    p('c', 3, { channel: asChannelId('c1'), tags: [{ kind: 'human' }] }),
   ]
   expect(ids(boardRows(posts, { k: 'all' }))).toEqual(['a'])
   expect(ids(boardRows(posts, { k: 'ticket', key: 'DD-1' }))).toEqual(['a'])
-  expect(ids(boardRows(posts, { k: 'channel', id: 'c1' }))).toEqual(['b', 'c'])
+  expect(ids(boardRows(posts, { k: 'channel', id: asChannelId('c1') }))).toEqual(['b', 'c'])
   expect(ids(boardRows(posts, { k: 'you' }))).toEqual(['c'])
   const ch = (id: string, o: object = {}) =>
     ({
@@ -241,11 +241,11 @@ test('a channel: its posts in its view and @you alone; the list keeps it open or
       ...o,
     }) as never
   const side = sideOf(posts, [], [], { read: {}, muted: [] }, [
-    ch('c1', { members: [{ member: 'human', ts: 0 }] }),
-    ch('c2', { closed: 5 }),
+    ch(asChannelId('c1'), { members: [{ member: 'human', ts: 0 }] }),
+    ch(asChannelId('c2'), { closed: 5 }),
   ])
-  expect(side.channels.map((c) => [c.id, c.unread, c.human])).toEqual([['c1', 0, 'called']])
-  expect(side.archived.map((c) => c.id)).toEqual(['c2'])
+  expect(side.channels.map((c) => [c.id, c.unread, c.human])).toEqual([[asChannelId('c1'), 0, 'called']])
+  expect(side.archived.map((c) => c.id)).toEqual([asChannelId('c2')])
   expect(side.labels.map((l) => l.key)).toEqual(['DD-1'])
   expect([humanIn({ members: [] }), humanIn({ members: [{ member: 'human', ts: 0, joined: true }] })]).toEqual([
     'reads',

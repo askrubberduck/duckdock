@@ -50,7 +50,9 @@ export const MAX_SEND = 1 << 20 // characters of one session.send text
 // is type-only (zod returns the schema itself): the parse and its output are str's.
 const sessionId = str.brand<'SessionId'>(),
   workspaceId = str.brand<'WorkspaceId'>(),
-  projectId = str.brand<'ProjectId'>()
+  projectId = str.brand<'ProjectId'>(),
+  channelId = str.brand<'ChannelId'>()
+export type ChannelId = z.infer<typeof channelId>
 export type SessionId = z.infer<typeof sessionId>
 export type WorkspaceId = z.infer<typeof workspaceId>
 export type ProjectId = z.infer<typeof projectId>
@@ -599,7 +601,7 @@ export const PARAMS = {
       .optional(),
     channel: chars(1, 40).describe('A channel of yours, by name: the post reaches its members alone').optional(),
   }),
-  'board.say': P({ ...rid, ...project, text: filled, parent: str.optional(), channel: str.optional() }),
+  'board.say': P({ ...rid, ...project, text: filled, parent: str.optional(), channel: channelId.optional() }),
   'channel.create': P({
     ...rid,
     ...token,
@@ -617,8 +619,8 @@ export const PARAMS = {
   }),
   'channel.leave': P({ ...token, channel: chars(1, 40).describe("The channel's name") }),
   'channel.list': P(project),
-  'channel.join': P({ ...project, channel: str }),
-  'channel.close': P({ ...project, channel: str }),
+  'channel.join': P({ ...project, channel: channelId }),
+  'channel.close': P({ ...project, channel: channelId }),
   'board.read': P({
     ...token,
     since: typed(z.int, 'a non-negative integer', (v) => v >= 0).optional(),

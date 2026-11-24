@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'node:crypto'
 
-import { asProjectId, asSessionId } from '../ids.ts'
+import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import {
   CHAT_NOTES,
   type Channel,
@@ -147,7 +147,7 @@ export function createBoardStore(raw: Database) {
     ...(r.call && { call: JSON.parse(r.call) as NonNullable<Post['call']> }),
     ...(r.note && { note: r.note as FactoryNote }),
     ...(r.options && { options: JSON.parse(r.options) as NonNullable<Post['options']> }),
-    ...(r.channel && { channel: r.channel }),
+    ...(r.channel && { channel: asChannelId(r.channel) }),
   })
   const membersOf = (channel: string) =>
     raw
@@ -162,7 +162,7 @@ export function createBoardStore(raw: Database) {
         ...(m.left_at !== null && { left: m.left_at }),
       }))
   const channelOf = (r: ChannelRow): Channel => ({
-    id: r.id,
+    id: asChannelId(r.id),
     project: asProjectId(r.project),
     name: r.name,
     purpose: r.purpose,

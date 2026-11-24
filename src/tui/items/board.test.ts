@@ -4,7 +4,7 @@ import { boardPost } from '../../client/board-fixture.ts'
 import { sideOf } from '../../client/board.ts'
 import { project, session, workspace } from '../../client/mock/seed.ts'
 import { t } from '../../i18n/index.ts'
-import { asSessionId } from '../../ids.ts'
+import { asChannelId, asSessionId } from '../../ids.ts'
 import type { Post } from '../../protocol.ts'
 import { boardItems, boardList, boardTabs, channelHead, stepView, threadDoc, viewsOf } from './board.ts'
 import type { Cell } from './pop.ts'
@@ -100,7 +100,7 @@ test("board views: the list walks @you, All, No label, labels, chats, Hidden; ta
 
 test("a channel: in the list after No label (dim while the human only reads), its head names members and the human's place", () => {
   const ch = {
-    id: 'c1',
+    id: asChannelId('c1'),
     project: posts[0]!.project,
     name: 'hub-protocol',
     purpose: 'agree on drop',
@@ -114,7 +114,7 @@ test("a channel: in the list after No label (dim while the human only reads), it
   }
   const side = sideOf(posts, [], [router, clean], { read: {}, muted: [] }, [
     ch,
-    { ...ch, id: 'c2', name: 'old', closed: 5 },
+    { ...ch, id: asChannelId('c2'), name: 'old', closed: 5 },
   ])
   expect(viewsOf(side).map((v) => v.name)).toEqual([
     '@you',

@@ -206,7 +206,7 @@ test('a channel: called in by name, members alone read and wake, a tag outside r
     .call('channel.create', { token: a.token, name: 'half', purpose: `ask @${o.handle}`, members: ['human'] })
     .catch((e) => e)
   expect(half).toSatisfy(isKind('channel'))
-  expect((await c.call<Channel[]>('channel.list', { project: p.id })).map((x) => x.name)).toEqual(['hub-protocol'])
+  expect((await c.call<Channel[]>('channel.list', { project: p.id })).map((x) => x.name)).toEqual(['hub-protocol']) // no 'half'
   // a tag of a chat outside is refused; the chat outside cannot post there
   const post = (token: string, text: string) => c.call<Post>('board.post', { token, text, channel: 'hub-protocol' })
   expect(await post(a.token, `@${o.handle} look`).catch((e) => e)).toSatisfy(isKind('channel'))
@@ -220,6 +220,20 @@ test('a channel: called in by name, members alone read and wake, a tag outside r
   })
   expect((await say()).channel).toBe(ch.id)
   expect((await c.call<Post[]>('board.list', { project: p.id })).some((x) => x.channel === ch.id)).toBe(true)
+  // session_read: the turn the channel's call woke in b (the fake agent echoes it) is its members' alone
+  await waitStatus(c, b.id, 'idle')
+  const read = (token: string) => c.call<{ result: string | null }>('session.read', { token, session: b.id })
+  expect((await read(a.token)).result).toContain('Channel hub-protocol')
+  expect((await read(o.token)).result).toContain('private channel')
+  // a message the human sends mid-turn comes after the turn's start: the turn stays the channel's (its anchor)
+  const evs2 = await c.call<SessionEvent[]>('session.events', { session: b.id, since: 0 })
+  const start = evs2.findLast((e) => e.type === 'turn_start')!
+  expect(evs2.findLast((e) => e.type === 'user' && e.seq < start.seq)).toMatchObject({ origin: { kind: 'board' } })
+  // a member's @human in a channel the human was not called to calls them in
+  await c.call('channel.create', { token: a.token, name: 'solo', purpose: '', members: [] })
+  await c.call('board.post', { token: a.token, text: '@human a look?', channel: 'solo' })
+  const solo = (await c.call<Channel[]>('channel.list', { project: p.id })).find((x) => x.name === 'solo')!
+  expect(solo.members.map((m) => m.member)).toEqual([a.id, 'human'])
   // the last live chat out archives it
   await c.call('channel.leave', { token: b.token, channel: 'hub-protocol' })
   expect((await c.call<Channel>('channel.leave', { token: a.token, channel: 'hub-protocol' })).closed).toBeNumber()

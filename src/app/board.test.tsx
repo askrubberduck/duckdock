@@ -8,7 +8,7 @@ import { boardPost } from '../client/board-fixture.ts'
 import { state } from '../client/store.ts'
 import type { ClientUpdate } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { asProjectId, asSessionId } from '../ids.ts'
+import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import type { Post } from '../protocol.ts'
 import { Board, complete } from './board.tsx'
 import { all } from './factory-harness.tsx'
@@ -240,7 +240,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
     },
   ] as never
   const ch = {
-    id: 'c1',
+    id: asChannelId('c1'),
     project: p1,
     name: 'hub-protocol',
     purpose: 'agree on op drop',
@@ -253,7 +253,12 @@ test('a channel: listed, read only till the human joins, then the composer posts
   }
   const posts = [
     boardPost('a', 1, { ...chat(s1, 'router split') }),
-    boardPost('k', 2, { ...chat(s1, 'router split'), channel: 'c1', tags: [{ kind: 'human' }], text: 'Channel hub' }),
+    boardPost('k', 2, {
+      ...chat(s1, 'router split'),
+      channel: asChannelId('c1'),
+      tags: [{ kind: 'human' }],
+      text: 'Channel hub',
+    }),
   ]
   const calls: [string, any][] = []
   const subs: ((u: ClientUpdate) => void)[] = []
@@ -295,7 +300,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
   expect(els().some((e) => e.type === 'textarea')).toBe(false) // read only: called, not joined
   expect(text(els().find((e) => e.props.className === 'bd-ro')!)).toContain(t('board.chCalled'))
   await press(t('board.join'))
-  expect(calls.at(-1)).toEqual(['channel.join', { project: p1, channel: 'c1' }])
+  expect(calls.at(-1)).toEqual(['channel.join', { project: p1, channel: asChannelId('c1') }])
   // its answer puts the human in: the composer comes
   const box = els().find((e) => e.type === 'textarea')!
   await act(async () => box.props.onChange({ target: { value: 'release at once', selectionStart: 15 } }))
@@ -303,7 +308,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
   await press(t('board.post'))
   expect(calls.filter((c) => c[0] === 'board.say').at(-1)).toEqual([
     'board.say',
-    { project: p1, text: 'release at once', channel: 'c1' },
+    { project: p1, text: 'release at once', channel: asChannelId('c1') },
   ])
   act(() => s.renderer.destroy())
 })
