@@ -16,6 +16,8 @@ const p: HostProcs = {
     { pid: 5, ppid: 4, name: 'bun', cpu: 5, rss: 90 * MB },
     { pid: 6, ppid: 1, name: 'git', cpu: 2, rss: 10 * MB },
   ],
+  cores: 8,
+  mem: 16 * 2 ** 30,
 }
 const names = { chat: () => 'Fix login', workspace: () => 'cozy' }
 const show = (r: ReturnType<typeof procRows>) =>

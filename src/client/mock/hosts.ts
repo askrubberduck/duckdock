@@ -212,6 +212,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
             : []),
           ...(ws ? [{ pid: 6001, ppid: 6000, name: 'bun', cpu: 6.1, rss: 86 * mb }] : []),
         ],
+        cores: 8,
+        mem: 16 * 2 ** 30,
       }
     },
     'git.signing': () => ({ on: true, format: 'ssh', key: '~/.ssh/id_ed25519.pub' }),
