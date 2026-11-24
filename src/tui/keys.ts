@@ -1,5 +1,5 @@
 import { MARK_LOOK, usd } from '../client/look.ts'
-import { windowLabel } from '../client/models.ts'
+import { gaugeCells, windowLabel } from '../client/models.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 // Keymap and layout rules for the TUI shell. One table drives key dispatch, the footer and the ? menu.
 import { ctxLevel, ctxPct, MARKS, span, summary, windowLevel, type Mark } from '../client/store.ts'
@@ -478,6 +478,11 @@ export interface Seg {
   level: string
 } // level: "", "warn", "err", "plan", "accent" (or main.tsx's "shell")
 export const SEP = ' · '
+// A usage gauge as text (client gaugeCells): its groups apart, █ lit, ▌ the one pct falls inside, ░ the rest.
+export const gaugeText = (pct: number | null, grid: { groups: number; per: number }) =>
+  gaugeCells(pct, grid)
+    .map((g) => g.map((c) => (c === 'on' ? '█' : c === 'half' ? '▌' : '░')).join(''))
+    .join(' ')
 export const bar = (pct: number, n = 5) =>
   `▕${'█'.repeat(Math.round((Math.max(0, Math.min(100, pct)) / 100) * n)).padEnd(n, '░')}▏`
 export function statusSegs(

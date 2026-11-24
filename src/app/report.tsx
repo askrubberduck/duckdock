@@ -80,7 +80,7 @@ const SERIES = 8 // the dataviz palette's categorical slots; the rest fold into 
 const ROWS = 15 // the table's rows shown before "more"
 const STATE_ICON = { removed: 'circleX', external: 'arrowUpRight' } as const // a project's state, before its name
 // The axis top: v rounded up to 1, 2 or 5 of its power of ten, so the ticks read $0, $250, $500.
-export const nice = (v: number) => {
+const nice = (v: number) => {
   if (!(v > 0)) return 0
   const p = 10 ** Math.floor(Math.log10(v))
   return [1, 2, 5, 10].map((k) => k * p).find((x) => x >= v * (1 - 1e-9))!

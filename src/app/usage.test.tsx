@@ -55,20 +55,15 @@ async function strip(host: string, u: AgentUsage, chat?: Session) {
 }
 const cells = (html: string) => [...html.matchAll(/class="ctx-cell ctx-(\w+)/g)].map((m) => m[1])
 
-test('the ring opens a strip of Context, Usage and Limits: the figure first, the rest in hints', async () => {
+test('the ring opens a strip of Context, Usage and Limits: their gauges, the rest in hints', async () => {
   const html = await strip('a', usage('subscription'), session)
   expect(cells(html)).toEqual(['context', 'usage', 'limits'])
-  expect(html).toContain('>31</span>')
-  expect(html).toContain('62k')
   expect(html).toContain('98k until auto-compact') // the context's hint
-  expect(html).toContain('$0.61')
-  expect(html).toContain('744k')
   expect(html).toContain('aria-valuenow="31"') // the context's gauge
   expect(html).toContain('aria-valuenow="62"') // the 5-hour window's
   // the account and the credits went into the limits' hint
   expect(html).toContain('vk@example.com')
   expect(html).toContain(creditsText(usage('subscription').credits!))
-  expect(html).toContain('>Max</span>')
 })
 
 test('a new chat has no Usage and no context yet; an API key has no plan limits', async () => {

@@ -1,4 +1,6 @@
 /** @jsxImportSource react */
+import { BAR_GRID, gaugeCells, paceCells, type Cell } from '../../client/models.ts'
+
 // The usage figures: a percent on the seven-segment face (DSEG7, its unlit "8"s under it), and the segmented gauge.
 
 const known = (x: number | null) => (x !== null && Number.isFinite(x) ? x : null)
@@ -47,8 +49,8 @@ export function LcdText({
 export function Gauge({
   pct,
   label,
-  groups = 1,
-  per = 20,
+  groups = BAR_GRID.groups,
+  per = BAR_GRID.per,
   pace,
   mark,
   markTip,
@@ -63,12 +65,8 @@ export function Gauge({
   markTip?: string
   className?: string
 }) {
-  const n = groups * per,
-    p = known(pct)
-  const lit = (Math.min(100, Math.max(0, p ?? 0)) / 100) * n,
-    full = Math.floor(lit)
-  const seg = (k: number) => (k < full ? 'on' : k === full && lit > full ? 'on half' : undefined)
-  const at = pace == null ? null : pace * groups
+  const p = known(pct)
+  const on = (c: Cell) => (c === 'on' ? 'on' : c === 'half' ? 'on half' : undefined)
   return (
     <span
       className={className ? `gauge ${className}` : 'gauge'}
@@ -79,12 +77,12 @@ export function Gauge({
       aria-valuenow={p ?? undefined}
     >
       <span className="gauge-segs">
-        {Array.from({ length: groups }, (_, g) => (
-          <span key={g}>
-            {Array.from({ length: per }, (_, j) => (
+        {gaugeCells(p, { groups, per }).map((g, i) => (
+          <span key={i}>
+            {g.map((c, j) => (
               <i
                 key={j}
-                className={seg(g * per + j)}
+                className={on(c)}
               />
             ))}
           </span>
@@ -97,12 +95,12 @@ export function Gauge({
           />
         )}
       </span>
-      {at !== null && (
+      {pace != null && (
         <span className="gauge-time">
-          {Array.from({ length: groups }, (_, g) => (
+          {paceCells(pace, groups).map((c, g) => (
             <i
               key={g}
-              className={at >= g + 1 ? 'on' : at > g ? 'on half' : undefined}
+              className={on(c)}
             />
           ))}
         </span>
