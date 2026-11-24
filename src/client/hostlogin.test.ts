@@ -1120,8 +1120,8 @@ test(
       await Bun.sleep(200) // one's browser is dying (a second)
       await endLogins()
       expect(String(await two)).toContain(t('login.ending'))
-      await Bun.sleep(1500)
-      expect(launches().filter((l) => l[0] === 'start' && alive(Number(l[1])))).toEqual([])
+      await until(() => !launches().some((l) => l[0] === 'start' && alive(Number(l[1]))), 5000)
+      await Bun.sleep(700) // nothing starts after
       expect(started('http://127.0.0.1:1/two')).toBeUndefined()
     }),
   20000,

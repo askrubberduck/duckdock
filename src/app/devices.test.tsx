@@ -5,6 +5,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import { t } from '../i18n/index.ts'
 import type { Device } from '../serve/devices.ts'
+import { until } from '../test-hostd.ts'
 import { DevicesPage, pairUrl, Qr } from './devices.tsx'
 import { Pair, remoteBoot, stillPairs, TOKEN, type Who } from './pair.tsx'
 import { qr } from './qr.ts'
@@ -115,8 +116,7 @@ test('Settings › Devices: a code with its address, countdown and QR; the paire
   await act(async () => p.find(button(t('devices.newCode')))[0]!.props.onClick())
   await p.settle()
   devs = [...devs, { id: 'd3', name: 'iPhone', login: 'me@x', created: Date.now(), seen: null, push: false }]
-  await act(() => Bun.sleep(2200))
-  expect(lists()).toBeGreaterThan(0)
+  await act(() => until(() => lists() > 0, 5000))
   await p.settle()
   expect(rows().length).toBe(3)
   expect(p.find(by('mono pair-code'))).toEqual([])
@@ -172,9 +172,7 @@ test('Settings › Devices: remote access off hides pairing; on shows it; on but
   expect(banner()).toEqual([t('devices.access.why', { why: 'not running: see remote.log' })])
   // Asked again while it is not serving: once it does, the reason goes.
   st = { ...st, why: undefined }
-  await act(() => Bun.sleep(3200))
-  await p.settle()
-  expect(banner()).toEqual([])
+  await until(async () => (await p.settle(), banner().length === 0), 5000)
   expect(p.find((e) => text(e.props.children) === t('devices.access.on', { origin: ORIGIN })).length).toBeGreaterThan(0)
 
   await act(async () => sw().props.onChange({ target: { checked: false } }))
