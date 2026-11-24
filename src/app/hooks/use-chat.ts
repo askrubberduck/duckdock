@@ -3,10 +3,8 @@ import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } 
 import { canInterrupt, pendingApproval, pendingQuestion, state, type Slice } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
 import type { PermissionMode, Project } from '../../protocol.ts'
-import { useAttachments } from '../attach.tsx'
 import { retryOf, retrySend } from '../chat-turns.ts'
 import type { TextBox } from '../chip-text.tsx'
-import { putDraft, useDrafts } from '../drafts.ts'
 import {
   type Client,
   defaultPerm,
@@ -18,9 +16,8 @@ import {
   usePlanDefault,
 } from '../modals.tsx'
 import { loadout, peekStatus, type Slot, useAvailability } from '../models.tsx'
-import { useQuotes } from '../quote.tsx'
 import { useSlash } from '../slash.tsx'
-import { isRemote } from '../tauri.ts'
+import { useComposer } from './use-composer.ts'
 import { heldOf, useSelect } from './use-slice.ts'
 // The open chat as App shows it: the composer's draft, model, plan and permission, what waits for an answer (an
 // approval, a question, a held message), the turn's retry, and whether Send can go.
@@ -64,14 +61,13 @@ export function useChat({
   input: RefObject<TextBox | null>
 }) {
   const composing = !!wsRow && (compose || !cur)
-  // Each chat keeps its own draft, as does each workspace's new-chat composer ("new:" + the workspace). They outlive a
-  // quit and a reload (a restarted serve, desktop/src-tauri main.rs, whose error page shows the open one's text).
   const draftFor = !wsRow ? undefined : composing ? `new:${wsKey}` : cur?.key
-  const [drafts, setDrafts] = useDrafts(draftFor)
-  const text = (draftFor && drafts.get(draftFor)) || ''
-  const setDraft = (k: string | undefined, v: string | ((was: string) => string)) =>
-    k && setDrafts((m) => putDraft(m, k, typeof v === 'function' ? v(m.get(k) ?? '') : v))
-  const setText = (v: string | ((was: string) => string)) => setDraft(draftFor, v)
+  const { text, setDraft, setText, att, quotes, bang } = useComposer({
+    client,
+    draftFor,
+    attachTo: view === 'chat' || view === 'changes' ? draftFor : undefined, // the composer is under All changes too
+    input,
+  })
   const pending = cur && pendingApproval(cur.key)
   const quest = cur && !pending ? pendingQuestion(cur.key) : undefined
   // App's own reads of the transcript, each a value of chat:k that re-renders App only when it changes (useSelect):
@@ -85,15 +81,6 @@ export function useChat({
   const failedMsg = useSelect(ck, () => (cur?.session.status === 'error' ? retryOf(evs()) : undefined))
   const stoppable = useSelect(ck, () => !!cur && canInterrupt(cur.key, cur.session.status))
   const retry = cur && failedMsg && (() => void run(retrySend(call, cur.host.name, failedMsg)))
-  const att = useAttachments(
-    view === 'chat' || view === 'changes' ? draftFor : undefined, // the composer is under All changes too
-    text,
-    input,
-    (k, s) => setDraft(k, (was) => was + s),
-    isRemote ? undefined : () => client.clipFiles(),
-  )
-  const quotes = useQuotes(draftFor, text, input, (k, s) => setDraft(k, (was) => was + s))
-  const bang = !isRemote && /^!\S/.test(text) // runs as session.shell (never from a paired device)
   const toChat = () => setView('chat')
   const wsRef = useRef(wsKey)
   wsRef.current = wsKey
