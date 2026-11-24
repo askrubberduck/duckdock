@@ -85,8 +85,7 @@ export function useAway(m: AwayModel) {
   function hostSignIn(host: string, agent: AgentKind, device: boolean) {
     const how = loginHow(host, device, !process.env.SSH_CONNECTION),
       k = `${host}/${agent}`
-    let mine: Pop | null = null, // the popup on screen; null while hidden
-      last: Pop | null = null,
+    let last: Pop | null = null, // its latest popup, on screen unless hidden
       hidden = false,
       opened = false,
       code: string | undefined
@@ -97,26 +96,28 @@ export function useAway(m: AwayModel) {
         on ? n.set(k, { ...(code && { code }), show: again }) : n.delete(k)
         return n
       })
-    const show = (p: Pop | null) => ((last = p), hidden || setPop((m) => (m === mine ? (mine = p) : m)))
-    const again = () => ((hidden = false), keep(false), setPop((mine = last)))
-    const hide = () => ((hidden = true), (mine = null), keep(true)) // esc
-    const stop = () => (cancel(), ended.resolve(), keep(false)) // x
     const title = t('signin.title', { agent, host })
+    // its popup by its title (setPop may have nested it under the menu it came from: a copy)
+    const isMine = (m: Pop | null) => m?.k === 'choose' && m.title === title
+    // a later state where its popup is, its up kept; false: not on screen (hidden, or another popup over it)
+    const show = (p: Pop | null) => {
+      last = p
+      if (hidden) return false
+      let landed = false
+      setPop((m) => (isMine(m) ? ((landed = true), p && { ...p, up: m!.up }) : m))
+      return landed
+    }
+    const again = () => ((hidden = false), keep(false), setPop(last))
+    const hide = () => ((hidden = true), keep(true)) // esc
+    const stop = () => (cancel(), ended.resolve(), keep(false)) // x
     const cancel = signIn(client, host, agent, how, (s) => {
       if (s.state === 'done' || s.state === 'failed') {
         ended.resolve()
         keep(false)
         const ok = s.state === 'done',
           who = ok && s.account ? accountLine(s.account) : ''
-        if (!hidden && ok)
-          return show({
-            k: 'choose',
-            title,
-            text: [t('signin.ok'), who].filter(Boolean).join('\n'),
-            opts: {},
-            hint: t('tui.signinDone'),
-            at: Date.now(),
-          })
+        const text = [t('signin.ok'), who].filter(Boolean).join('\n')
+        if (ok && show({ k: 'choose', title, text, opts: {}, hint: t('tui.signinDone'), at: Date.now() })) return
         show(null)
         return notify(
           ok
@@ -127,8 +128,7 @@ export function useAway(m: AwayModel) {
       }
       if (s.state === 'asking')
         return void setPop(
-          (mine = last =
-            { k: 'choose', title, text: t('signin.start'), opts: { x: stop }, at: Date.now(), onClose: hide }),
+          (last = { k: 'choose', title, text: t('signin.start'), opts: { x: stop }, at: Date.now(), onClose: hide }),
         )
       code = s.code
       if (how === 'browser' && !opened) ((opened = true), void openUrl(s.url))
@@ -152,6 +152,7 @@ export function useAway(m: AwayModel) {
         hint: t(s.code ? 'tui.signinKeysCode' : 'tui.signinKeys'),
         at: Date.now(),
       })
+      if (hidden) keep(true) // its row's code
     })
   }
   async function login(host: string, kind: LoginKind, device = false) {

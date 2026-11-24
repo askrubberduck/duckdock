@@ -47,7 +47,9 @@ test('an end that comes before the reply is kept; a host gone mid-way gives up a
   }) as never
   signIn(f.client, 'local', 'codex', 'browser', (s) => seen.push(s))
   await Bun.sleep(0)
-  f.send({ type: 'usage', host: 'local', agent: 'codex', usage: { windows: [] } as never })
+  f.send({ type: 'usage', host: 'local', agent: 'codex', usage: { windows: [] } as never }) // no account: waits on
+  expect(seen.at(-1)?.state).toBe('asking') // its end came before its page
+  f.send({ type: 'usage', host: 'local', agent: 'codex', usage: { account: { kind: 'subscription' } } as never })
   expect(seen.at(-1)).toEqual({ state: 'done' })
   const g = fake(),
     late: SignIn[] = []

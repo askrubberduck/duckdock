@@ -939,7 +939,7 @@ export const ru: Record<keyof typeof en, string> = {
   'tui.keyUnused': 'сохранён, не используется',
   'tui.signinKeys': 'o открыть снова · x отменить вход · esc скрыть',
   'tui.signinKeysCode': 'o открыть ссылку · c копировать код · x отменить вход · esc скрыть',
-  'tui.signinDone': '⏎ готово',
+  'tui.signinDone': 'esc закрыть',
   'tui.signinGoing': 'вход в {agent} идёт — показать',
   'tui.keyEmpty': 'Введите ключ.',
   'tui.browserRow': 'открыть браузер через хост',

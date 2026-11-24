@@ -51,8 +51,8 @@ export function signIn(
       : end(s)
   const off = client.on((u) => {
     if ((u.type !== 'usage' && u.type !== 'login') || u.host !== host || over) return
-    if (u.type === 'usage' && took && u.agent === agent) {
-      const { plan, email } = u.usage.account ?? {}
+    if (u.type === 'usage' && took && u.agent === agent && u.usage.account) {
+      const { plan, email } = u.usage.account
       return end({
         state: 'done',
         ...((plan || email) && { account: { ...(plan && { plan }), ...(email && { email }) } }),
