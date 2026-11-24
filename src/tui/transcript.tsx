@@ -1025,7 +1025,7 @@ export const Entry = memo(
         }
         const out = r ? report(r.output).trimEnd() : ''
         const said = n.kids.findLast((k) => k.e.type === 'assistant_text')?.e,
-          dup = agent && open && saidBySub(said?.type === 'assistant_text' ? said.text : undefined, out)
+          dup = agent && open && !r?.isError && saidBySub(said?.type === 'assistant_text' ? said.text : undefined, out)
         const ch = r && !agent ? stepOf(e, r).change : null
         const read = e.name === 'Read' && r && !r.isError
         const duck = !ch && !agent ? stepOf(e, r) : undefined

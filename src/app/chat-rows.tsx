@@ -212,7 +212,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
   const now = agentNow(x.step, last),
     uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
   const out = r ? report(r.output).trim() : '',
-    dup = saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out)
+    dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
   return (
     <details className={`tool${r?.isError ? ' bad' : ''}`}>
       <summary>
