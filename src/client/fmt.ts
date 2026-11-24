@@ -290,12 +290,6 @@ export function fmt(i: FactoryItem, x: FmtCtx = {}): Fmt {
   }
 }
 
-// The same as plain monospace text (the TUI's): "BUILD     WAIT claude  probe 14:40".
-export const fmtText = (i: FactoryItem, x?: FmtCtx) => {
-  const f = fmt(i, x)
-  return [f.phase.padEnd(8), f.cond && [f.cond, f.obj].filter(Boolean).join(' '), f.detail].filter(Boolean).join('  ')
-}
-
 // A release's sign-off is its project's (factory.release_signoff) though every held ticket asks it: of a YOU list
 // (k: host/project/key) the first of a project keeps it, the rest go. A card that owes its own need (its YOU no
 // sign-off) stays.
@@ -337,4 +331,3 @@ export function board(
     })),
   ]
 }
-export const boardText = (cells: readonly Cell[]) => cells.map((c) => c.text).join(' · ')
