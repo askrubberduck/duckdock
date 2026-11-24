@@ -1,5 +1,5 @@
 // A board label's menu (right click or ⋯ on it in the board's list): read it, mute it (out of All, no toast), open its
-// ticket or the factory, copy its ticket's link.
+// ticket or its card in the factory, copy its ticket's link.
 import { t } from '../../i18n/index.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 
@@ -9,13 +9,13 @@ export type LabelMenuActions = {
   read: (key: string) => void
   mute: (key: string, on: boolean) => void
   openTicket?: (key: string) => void
-  openFactory?: () => void
+  openFactory?: (key: string) => void
   copy: (text: string) => void
 }
 export function labelMenu(m: LabelMenuModel, a: LabelMenuActions): MenuItems {
   const go = [
     ...(a.openTicket ? [{ label: t('board.openTicket'), act: () => a.openTicket!(m.key) }] : []),
-    ...(a.openFactory && m.onLine ? [{ label: t('board.openFactory'), act: a.openFactory }] : []),
+    ...(a.openFactory && m.onLine ? [{ label: t('board.openFactory'), act: () => a.openFactory!(m.key) }] : []),
     ...(m.url ? [{ label: t('board.copyLink'), act: () => a.copy(m.url!) }] : []),
   ]
   return [

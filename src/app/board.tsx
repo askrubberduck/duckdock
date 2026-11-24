@@ -9,6 +9,7 @@ import {
   merged,
   NO_MARKS,
   humanIn,
+  lastAsk,
   onChannel,
   onPost,
   pickedOf,
@@ -46,7 +47,7 @@ import {
 import { clock, postRow, type PostDeps } from './board-post.tsx'
 import { boardSide } from './board-side.tsx'
 import { labelMenu } from './items/board.ts'
-import { isMod, kbd, MAC } from './keys.ts'
+import { isMod, kbd, keyChar, MAC } from './keys.ts'
 import { TicketRefs } from './markdown.tsx'
 import { run, type Client } from './modals.tsx'
 import { prefs, setPrefs } from './prefs.ts'
@@ -97,7 +98,7 @@ export function Board({
   at?: PostId // scrolled to on open; absent: the newest
   close: () => void
   openTicket?: (key: string) => void
-  openFactory?: () => void
+  openFactory?: (key: string) => void // the factory on the ticket's card
   openChat?: (host: string, s: Session) => void
 }) {
   const [posts, setPosts] = useState<Post[]>([])
@@ -298,6 +299,26 @@ export function Board({
         )}
       </div>
     )
+  })
+  // 1–9 with no field focused: an option of the newest open ask shown (the thread's, when one is open). A focused
+  // option group picks its own post first (board-post.tsx); macOS's webview seldom puts the focus there.
+  const ask = lastAsk(
+    thread
+      ? [thread.post, ...thread.replies]
+      : feedThreads.flatMap(({ post: p, replies }) => [p, ...replies.slice(-REPLIES_SHOWN)]),
+    posts,
+  )
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement,
+        n = keyChar(e)
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || !/^[1-9]$/.test(n)) return
+      if (el.isContentEditable || el.matches?.('input, textarea, select') || el.closest?.('.menu, .modal')) return
+      const o = ask?.options?.[+n - 1]
+      if (o) (e.preventDefault(), d.answer(ask, o.label))
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
   })
 
   // The view's head: a label's ticket as the factory has it, a chat's state, All's factory switch.

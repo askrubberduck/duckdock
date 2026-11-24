@@ -11,7 +11,7 @@ import type { Ev } from '../chat-turns.ts'
 // Esc, ⌥↑/↓ and the approval keys.
 import type { TextBox } from '../chip-text.tsx'
 import type { Cmd } from '../items/palette.tsx'
-import { approvalKey, imeKey, isMod, keyOf, MAC } from '../keys.ts'
+import { approvalKey, imeKey, isMod, keyChar, keyOf, MAC } from '../keys.ts'
 import { boardDialogEsc, run, type Overlay, type Row, type Client } from '../modals.tsx'
 import { focusComposer } from '../phone.tsx'
 export type KeysModel = {
@@ -114,6 +114,12 @@ export function useAppKeys(
       )
         return setOverlay(null) // a question card's Esc declines it; the Factory's ticket card closes itself; a new folder's name cancels it
       if (ov || inTerm) return
+      // 1–9 with no field focused: the open question card's option; a focused card takes its own keys (chat-composer.tsx)
+      const n = keyChar(e)
+      if (view === 'chat' && !editable && !e.metaKey && !e.ctrlKey && !e.altKey && /^[1-9]$/.test(n)) {
+        const o = t.closest?.('.q-card') ? null : document.querySelectorAll<HTMLElement>('.q-card button.q-opt')[+n - 1]
+        if (o) return (e.preventDefault(), o.click())
+      }
       if (e.key === 'F2' && !editable && !cmd('rename').off) return (e.preventDefault(), cmd('rename').run())
       if (e.key === 'Escape' && view !== 'chat' && !(view === 'changes' && editable)) return toChat() // a comment box's Esc is its own
       if (e.key === 'Escape' && compose && cur) return setCompose(false)

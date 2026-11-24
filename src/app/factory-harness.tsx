@@ -27,6 +27,7 @@ export async function mount(
   o: {
     fv?: FactoryView
     pre?: Enqueue
+    item?: string
     setUp?: (h: string, p?: string) => void
     openProject?: (h: string, id: ProjectId) => void
     openTicket?: (key: string) => void
@@ -46,6 +47,7 @@ export async function mount(
       fv,
       go: setFv,
       pre: o.pre,
+      item: o.item,
       close() {},
       openChat() {},
       openTicket: o.openTicket,
