@@ -23,6 +23,7 @@ export type PermissionsModel = {
 export type PermissionsActions = {
   save: (host: string, k: string, r: PermissionRule | null) => Promise<unknown> // one rule of the host layer, by name
   review: (host: string, c: GateConfig | null) => Promise<unknown> // the host's reviewer (null: off)
+  codexServer: (host: string, on: boolean) => Promise<unknown> // one codex app-server for the host's chats
   say: (s: string) => void
   clock: () => number
   run: Run
@@ -66,10 +67,10 @@ export function editRule(
 
 // /permissions: a host a row (its rule count), its rules under it (e edits one, d deletes it), its repos' file rules
 // (read only), from any row a adds a rule to that host, t tests a command on its rules; its reviewer's row last, m
-// picking its model as a factory gate's (gatePick).
+// picking its model as a factory gate's (gatePick); then codex's shared app-server, o turning it on or off.
 export function permissionItems(
   { hosts, rules }: PermissionsModel,
-  { save, review, say, clock, run, setPop }: PermissionsActions,
+  { save, review, codexServer, say, clock, run, setPop }: PermissionsActions,
 ): Item[] {
   return hosts.flatMap((h): Item[] => {
     const hr = rules[h.name]
@@ -182,6 +183,19 @@ export function permissionItems(
             [`  ${t('perm.reviewer')}: `, C.dim],
             hr.review ? [configLabel(hr.review, hr.typesafe), C.text] : [t('perm.reviewerOff'), C.dim],
             ['  (m)', C.dim],
+          ],
+        ],
+      },
+      {
+        left: `${h.name} codex`,
+        right: '',
+        keep: true,
+        keys: { ...keys, o: () => run(codexServer(h.name, !hr.codexServer)) },
+        lines: [
+          [
+            [`  ${t('perm.codexServer')}: `, C.dim],
+            [t(hr.codexServer ? 'tui.on' : 'tui.off'), hr.codexServer ? C.text : C.dim],
+            ['  (o)', C.dim],
           ],
         ],
       },

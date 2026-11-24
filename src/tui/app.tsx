@@ -773,6 +773,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                       {
                                                         save: perms.save,
                                                         review: perms.review,
+                                                        codexServer: perms.codexServer,
                                                         say: notify,
                                                         clock: Date.now,
                                                         run,

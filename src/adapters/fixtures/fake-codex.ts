@@ -3,7 +3,8 @@
 // FAKE_CODEX_MODEL: the model thread/start reports. FAKE_CODEX_TURN: another fixture to replay (its lines verbatim, a broken one too); FAKE_CODEX_LOG: a file each
 // request is appended to. FAKE_CODEX_THREADS: a json file of threads by id, which thread/read answers (turns only when
 // asked for); any other id is not found. thread/name/set echoes thread/name/updated. skills/list lists a user, a repo and
-// a disabled skill; review/start replays the turn as turn/start does.
+// a disabled skill; review/start replays the turn as turn/start does. Each thread/start makes th-<n>, th-1 first;
+// turn/interrupt ends the turn (turn/completed, interrupted).
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -24,6 +25,7 @@ const results: Record<string, unknown> = {
   "account/rateLimits/read": await Bun.file(join(import.meta.dir, "codex-rate-limits.json")).json(),
 };
 const threads: Record<string, { turns: unknown[] }> = process.env.FAKE_CODEX_THREADS ? await Bun.file(process.env.FAKE_CODEX_THREADS).json() : {};
+let starts = 0;
 for await (const line of console) {
   const m = line.trim() ? JSON.parse(line) : {};
   if (m.id === undefined) continue;
@@ -34,7 +36,9 @@ for await (const line of console) {
     continue;
   }
   const page = m.method === "model/list" && pages[m.params.cursor ? pages.findIndex((p) => p.nextCursor === m.params.cursor) + 1 : 0];
-  console.log(JSON.stringify({ id: m.id, result: page || (results[m.method] ?? {}) }));
+  const started = m.method === "thread/start" && { ...(results[m.method] as object), thread: { id: `th-${++starts}` } };
+  console.log(JSON.stringify({ id: m.id, result: page || started || (results[m.method] ?? {}) }));
   if (m.method === "turn/start" || m.method === "review/start") for (const l of turn) console.log(l);
+  if (m.method === "turn/interrupt") console.log(JSON.stringify({ method: "turn/completed", params: { threadId: m.params.threadId, turn: { id: m.params.turnId, items: [], status: "interrupted", error: null } } }));
   if (m.method === "thread/name/set") console.log(JSON.stringify({ method: "thread/name/updated", params: { threadId: m.params.threadId, threadName: m.params.name } }));
 }

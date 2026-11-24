@@ -1,0 +1,5 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
+{"method":"thread/started","params":{"thread":{"id":"th-9","parentThreadId":"th-1","agentNickname":"Kid"}}}
+{"method":"turn/started","params":{"threadId":"th-9","turn":{"id":"tu-9","items":[],"status":"inProgress","error":null}}}
+{"method":"configWarning","params":{"summary":"a project's warning"}}
+{"id":"k1","method":"item/commandExecution/requestApproval","params":{"kind":"command","threadId":"th-9","turnId":"tu-9","itemId":"call_k","startedAtMs":1,"command":"ls","cwd":"/tmp/x"}}

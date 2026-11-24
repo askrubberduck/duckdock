@@ -638,11 +638,107 @@ export const listUsage: ListUsage = (o) =>
         )
       })
 
+// One app-server shared by chats of one binary and env (AdapterStart.shared): each chat a client of its threads. A
+// message naming a thread goes to the client that owns it (its own, a sub-agent's, a sub-agent's own: a thread/started
+// naming an owned parent adopts the child). One naming none: an account's to every client, any other (a thread start's
+// configWarning) to the clients starting a thread, none else. A request no client owns is refused. The process ends
+// when it exits (every client told) or its last client leaves.
+type Handlers = NonNullable<Parameters<typeof appServer>[1]>
+type Client = Required<Handlers> & {
+  owns: (thread: string) => boolean
+  adopt: (thread: string) => void
+  starting: () => boolean // its thread not known yet: thread/start or thread/resume under way
+}
+type Server = Awaited<ReturnType<typeof appServer>>
+const shared = new Map<string, { server: Promise<Server>; clients: Set<Client> }>()
+const threadOf = (params: unknown): string | undefined => {
+  const o = (params ?? {}) as { threadId?: unknown; thread?: { id?: unknown } }
+  const t = o.threadId ?? o.thread?.id
+  return typeof t === 'string' ? t : undefined
+}
+async function connect(
+  o: Parameters<typeof appServer>[0] & { shared?: boolean; agentPid?: (pid: number) => void },
+  c: Client,
+) {
+  if (!o.shared) {
+    const s = await appServer(o, c)
+    return { ...s, leave: () => kill(s.p), exited: () => exitOf(s.p) }
+  }
+  const key = JSON.stringify([o.binary ?? 'codex', Object.entries(o.env ?? {}).sort()])
+  let e = shared.get(key)
+  const first = !e
+  if (!e) {
+    const clients = new Set<Client>()
+    const to = (method: string, params: unknown) => {
+      const t = threadOf(params)
+      if (t !== undefined) return [...clients].filter((x) => x.owns(t))
+      return [...clients].filter((x) => method.startsWith('account/') || x.starting())
+    }
+    const entry = {
+      clients,
+      server: appServer(
+        { ...o, cwd: os.homedir() }, // no chat's worktree: it outlives each
+        {
+          request: (id, method, params) => {
+            const t = threadOf(params),
+              x = t === undefined ? undefined : [...clients].find((y) => y.owns(t))
+            if (x) return x.request(id, method, params)
+            void entry.server.then((s) =>
+              s.write({ id, error: { code: -32601, message: `duckdock: no chat holds this request's thread` } }),
+            )
+          },
+          notification: (method, params) => {
+            const th = (params as { thread?: { id?: unknown; parentThreadId?: unknown } } | undefined)?.thread,
+              parent = typeof th?.parentThreadId === 'string' ? th.parentThreadId : undefined
+            if (parent && typeof th?.id === 'string') [...clients].find((x) => x.owns(parent))?.adopt(th.id)
+            for (const x of to(method, params))
+              try {
+                x.notification(method, params)
+              } catch (err) {
+                x.bad(err as Error) // its own: the others still get it
+              }
+          },
+          exit: () => {
+            if (shared.get(key) === entry) shared.delete(key)
+            clients.forEach((x) => x.exit())
+          },
+          bad: (err) => clients.forEach((x) => x.bad(err)),
+        },
+      ),
+    }
+    e = entry
+    shared.set(key, e)
+    e.server.catch(() => shared.get(key) === entry && shared.delete(key))
+  }
+  const entry = e
+  entry.clients.add(c)
+  const s = await entry.server.catch((err) => {
+    entry.clients.delete(c)
+    throw err
+  })
+  if (!first) o.agentPid?.(s.p.pid) // the first client's spawned tracks the process
+  let killed = false
+  return {
+    ...s,
+    // its threads unloaded; the last client's leave ends the process
+    leave: () => {
+      if (!entry.clients.delete(c)) return
+      if (entry.clients.size) return
+      if (shared.get(key) === entry) shared.delete(key)
+      kill(s.p)
+      killed = true
+    },
+    exited: () => (killed ? exitOf(s.p) : Promise.resolve()),
+  }
+}
+
 export const codex: AdapterFactory = async (opts) => {
   let stopped = false
   let threadId = ''
   let turn: Promise<string> | null = null // resolves to the active turn id
   const pending = new Map<string, (d: ApprovalDecision) => void>()
+  const kids = new Set<string>() // a shared server's threads this chat's sub-agents started (connect's adopt)
+  const others = new Map<string, string>() // the sub-agents' running turns: thread -> turn id
   const never = new Set<string>() // neverKey of each "never" answer, refused unasked until this adapter stops
   const asked = new Map<string, (a: string[][] | null) => void>() // question resolvers by id (null: declined)
   const ask = (id: string, questions: Question[]) => {
@@ -654,6 +750,8 @@ export const codex: AdapterFactory = async (opts) => {
   // Questions are asked in bypass too: they are no permission prompts. An empty answers map is codex's decline.
   async function onRequest(id: number | string, method: string, raw: unknown) {
     const { write } = await server
+    // stopping: nobody will answer it, so codex is told no at once
+    if (stopped) return write({ id, error: { code: -32601, message: 'duckdock: the chat stopped' } })
     let r: CodexRequest | null
     try {
       r = requestOf(method, raw)
@@ -779,6 +877,10 @@ export const codex: AdapterFactory = async (opts) => {
   }
   function onNotification(n: CodexNotification) {
     const { method, params } = n
+    // another thread's running turn (a sub-agent's, at any depth): a shared stop interrupts each
+    const other = typeof params.threadId === 'string' && params.threadId !== threadId ? params.threadId : undefined
+    if (other && method === 'turn/started') others.set(other, params.turn.id)
+    if (other && (method === 'turn/completed' || method === 'thread/closed')) others.delete(other)
     if (threadId && typeof params.threadId === 'string' && params.threadId !== threadId)
       return onSub(params.threadId, n)
     const it = method === 'item/completed' || method === 'item/started' ? params.item : undefined
@@ -871,7 +973,10 @@ export const codex: AdapterFactory = async (opts) => {
     }
   }
 
-  const server = appServer(opts, {
+  const server = connect(opts, {
+    owns: (t) => t === threadId || subs.has(t) || kids.has(t),
+    adopt: (t) => void kids.add(t),
+    starting: () => !threadId,
     request: (id, method, params) =>
       void onRequest(id, method, params).catch((e) => opts.emit({ type: 'error', message: `codex: ${e.message}` })),
     notification: (method, params) => {
@@ -881,7 +986,7 @@ export const codex: AdapterFactory = async (opts) => {
     exit: () => !stopped && opts.emit({ type: 'exit', message: 'codex app-server exited' }),
     bad: (e) => opts.emit({ type: 'error', message: `codex: ${e.message}` }),
   })
-  const { p, call } = await server.catch((e) => {
+  const { call, leave, exited } = await server.catch((e) => {
     stopped = true
     throw e
   })
@@ -918,7 +1023,7 @@ export const codex: AdapterFactory = async (opts) => {
     planned = r.collaborationMode?.mode === 'plan' // a resumed thread's
   } catch (e) {
     stopped = true
-    kill(p)
+    leave()
     throw e
   }
 
@@ -1048,8 +1153,33 @@ export const codex: AdapterFactory = async (opts) => {
     },
     async stop() {
       stopped = true
-      kill(p)
-      await exitOf(p)
+      if (opts.shared) {
+        // A shared process outlives the chat: its asks answered, its turn interrupted and waited for (a bounded wait),
+        // then its threads unsubscribed, so codex unloads them; the agent runs nothing once the chat stopped.
+        for (const r of pending.values()) r('deny')
+        for (const r of asked.values()) r(null)
+        pending.clear()
+        asked.clear()
+        // the chat's turn and each sub-agent's (codex interrupts one thread at a time), all within one deadline
+        const end = Date.now() + 5000,
+          left = () => Bun.sleep(Math.max(0, end - Date.now()))
+        const t = turn
+        await Promise.race([
+          Promise.all([
+            t?.then((turnId) => call('turn/interrupt', { threadId, turnId })),
+            ...[...others].map(([x, turnId]) => call('turn/interrupt', { threadId: x, turnId })),
+          ]).catch(() => {}),
+          left(),
+        ])
+        while ((turn || others.size) && Date.now() < end) await Bun.sleep(50)
+        const threads = [threadId, ...subs.keys(), ...kids].filter(Boolean)
+        await Promise.race([
+          Promise.all(threads.map((x) => call('thread/unsubscribe', { threadId: x }).catch(() => {}))),
+          Bun.sleep(2000),
+        ])
+      }
+      leave()
+      await exited()
     },
   }
   return adapter
