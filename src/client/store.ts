@@ -567,12 +567,14 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
     if (e.type === 'tool_result' || e.type === 'shell_end') state.outputs.delete(`${k}#${e.id}`)
     if ((e.type === 'tool_call' && e.id === state.pending.get(k)?.id) || e.type === 'turn_end') state.pending.delete(k)
     if (e.type === 'turn_end' || e.type === 'turn_start') state.live.delete(k) // a start: what a gone process left
-    else if (e.type === 'assistant_text' || e.type === 'thinking' || e.type === 'tool_result')
+    else if (e.type === 'assistant_text' || e.type === 'thinking' || e.type === 'tool_result' || e.type === 'tool_call')
       for (const [id, x] of state.live.get(k) ?? [])
         if (
-          e.type === 'tool_result'
-            ? x.parent === e.id // a sub-agent's end
-            : x.parent === e.parent && x.kind === (e.type === 'thinking' ? 'thinking' : 'text')
+          e.type === 'tool_call'
+            ? id === e.id // a call whose input streamed as text (claude's plan file)
+            : e.type === 'tool_result'
+              ? x.parent === e.id // a sub-agent's end
+              : x.parent === e.parent && x.kind === (e.type === 'thinking' ? 'thinking' : 'text')
         )
           state.live.get(k)!.delete(id)
     if (live && e.type === 'turn_start') (forget(k), received.set(`${k}#${e.seq}`, Date.now()))

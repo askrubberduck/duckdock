@@ -581,6 +581,9 @@ test("a sub-agent's live block keeps its parent; its own text or its call's resu
   live('s2', 'call_s')
   emit('l', { type: 'tool_result', id: 'call_s', output: 'sub', isError: false }, 3)
   expect(ids()).toEqual([])
+  live('toolu_w') // a call's input as text (claude's plan file): its tool_call ends it
+  emit('l', { type: 'tool_call', id: 'toolu_w', name: 'Write', input: {} }, 4)
+  expect(ids()).toEqual([])
 })
 
 test('changes coalesce: a burst notifies subscribers once', async () => {

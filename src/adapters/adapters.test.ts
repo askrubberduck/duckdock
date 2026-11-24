@@ -30,6 +30,7 @@ import {
   claudeOptions,
   claudeUsage,
   mapClaudeMessage,
+  planSoFar,
   rateLimitWindow,
 } from './claude.ts'
 import {
@@ -134,6 +135,24 @@ test('claude: a compaction and a prompt suggestion stream nothing; only the turn
       )
       .join('')
   expect(text('delta')).toBe(text('assistant_text'))
+})
+
+// Recorded (claude-agent-sdk, includePartialMessages, plan mode): the model Writes its plan file, then calls
+// ExitPlanMode with an empty input the CLI fills from that file.
+test("claude: plan mode's plan file Write grows as text by its call's id, its tool_call follows; another file's does not", async () => {
+  const cost = { total: 0 }
+  const evs = (await lines('claude-plan-stream.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))
+  const write = evs.find((e) => e.type === 'tool_call' && e.name === 'Write')
+  if (write?.type !== 'tool_call') throw new Error('no Write')
+  const plan = evs.filter((e) => e.type === 'delta' && e.id === write.id).map((e) => e.type === 'delta' && e.chunk)
+  expect(plan.length).toBeGreaterThan(3)
+  expect(plan.join('')).toBe((write.input as { content: string }).content)
+  expect(evs.findIndex((e) => e === write)).toBeGreaterThan(
+    evs.findLastIndex((e) => e.type === 'delta' && e.id === write.id),
+  )
+  expect(planSoFar('{"file_path": "/repo/README.md", "content": "# hi')).toBeUndefined()
+  expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "a\\nb\\u00')).toBe('a\nb') // a cut escape waits
+  expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "done"}')).toBe('done')
 })
 
 test('claude SDK messages -> events', async () => {

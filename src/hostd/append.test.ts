@@ -273,6 +273,27 @@ test("a sub-agent's block goes out with its parent; its own text ends it, the ma
   }
 })
 
+test("a block streamed from a call's input (claude's plan file) ends at that call", async () => {
+  const c = await chat({})
+  try {
+    const lives = () => c.sent.filter(([m]) => m === 'live')
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'toolu_w', chunk: '# Plan\n' })
+    await until(() => lives().length > 0, 2000)
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'toolu_w', chunk: '1. Read\n' })
+    c.opts.emit({
+      type: 'tool_call',
+      id: 'toolu_w',
+      name: 'Write',
+      input: { file_path: 'p.md', content: '# Plan\n1. Read\n' },
+    })
+    const n = lives().length
+    await Bun.sleep(300)
+    expect(lives().length).toBe(n)
+  } finally {
+    await c.close()
+  }
+})
+
 test("an agent's warning shows once a chat, redacted; a retry each time it comes", async () => {
   const c = await chat({ TOKEN: 'warn-word-warn-word' })
   try {
