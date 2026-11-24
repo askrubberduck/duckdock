@@ -2,6 +2,7 @@ import { configLabel } from '../../client/models.ts'
 import {
   DECISIONS,
   draftOf,
+  examples,
   newDraft,
   ruleOf,
   testLine,
@@ -32,8 +33,9 @@ export type PermissionsActions = {
 const LOOK: Record<RuleDecision, string> = { allow: C.ok, ask: C.warn, deny: C.err }
 const TOOL = 'tool:' // "tool:Edit" in the command's prompt: a tool rule
 
-// A rule's prompts, one after another: its answer (1 2 3), its command (or tool:<name>), and for a deny its why; done
-// gets the rule. d: what they start from (a rule edited, "always" on a request's command).
+// A rule's prompts, one after another: its answer (1 2 3), its command (or tool:<name>), for a deny its why, then the
+// commands it must catch and must not, ; between them; done gets the rule once every example holds (a failed one is
+// said and its prompt opens again). d: what they start from (a rule edited, "always" on a request's command).
 export function editRule(
   d: RuleDraft,
   done: (r: PermissionRule) => Promise<unknown>,
@@ -43,8 +45,37 @@ export function editRule(
     const r = ruleOf(x)
     return r ? done(r) : Promise.resolve(a.say(`✕ ${t('tui.perm.noCommand')}`))
   }
+  // the examples typed, split at a ; outside quotes (a quoted one stays in its word)
+  const split = (v: string) => {
+    const out = ['']
+    let q = ''
+    for (const c of v) {
+      if (q) q = c === q ? '' : q
+      else if (c === "'" || c === '"') q = c
+      else if (c === ';') {
+        out.push('')
+        continue
+      }
+      out[out.length - 1] += c
+    }
+    return out.map((x) => x.trim()).filter(Boolean)
+  }
+  const example = (x: RuleDraft, at: 'match' | 'notMatch', next: (y: RuleDraft) => unknown) =>
+    a.setPop({
+      k: 'rename',
+      text: t(`tui.perm.${at}`),
+      q: x[at].join('; '),
+      save: async (v) => {
+        const y = { ...x, [at]: split(v) }
+        const bad = examples(y)[at].find((e) => !e.ok)
+        if (!bad) return next(y)
+        a.say(`✕ ${t(`perm.${at}`)}: ${bad.s}`)
+        example(y, at, next)
+      },
+    })
+  const tests = (x: RuleDraft) => example(x, 'match', (y) => example(y, 'notMatch', finish))
   const why = (x: RuleDraft) =>
-    a.setPop({ k: 'rename', text: t('tui.perm.why'), q: x.why, save: (v) => finish({ ...x, why: v }) })
+    a.setPop({ k: 'rename', text: t('tui.perm.why'), q: x.why, save: async (v) => tests({ ...x, why: v }) })
   const line = (x: RuleDraft) =>
     a.setPop({
       k: 'rename',
@@ -53,7 +84,7 @@ export function editRule(
       save: async (v) => {
         const tool = v.trim().startsWith(TOOL)
         const y: RuleDraft = { ...x, kind: tool ? 'tool' : 'command', line: tool ? v.trim().slice(TOOL.length) : v }
-        return y.decision === 'deny' ? why(y) : finish(y)
+        return y.decision === 'deny' ? why(y) : tests(y)
       },
     })
   a.setPop({
