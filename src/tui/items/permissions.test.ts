@@ -38,7 +38,7 @@ const text = (lines?: unknown[][]) => (lines ?? []).map((l) => l.map((c) => (c a
 test("/permissions: a host's rules, its repo's ignored allow, an off-line host; t tests a command", async () => {
   const { items, said, pops } = rows()
   expect(items.map((x) => text(x.lines))).toEqual([
-    expect.stringContaining('local'),
+    'local  1 rule · no reviewer · codex: a process a chat',
     expect.stringMatching(/git push … {2}Пушит человек$/),
     expect.stringContaining('duckdock'),
     expect.stringContaining('1'),

@@ -32,7 +32,7 @@ import { ConnectionPage, EnvPage, GitPage, AdvancedPage, HostDefaults, HostWarni
 import { HubPage } from './settings-hub.tsx'
 import { Ctx, HostRows, Sec, type WsClient } from './settings-kit.tsx'
 import { KitsPage } from './settings-kits.tsx'
-import { PermFlow, PermissionsPage } from './settings-permissions.tsx'
+import { PermFlow, PermissionsPage, usePermSummaries } from './settings-permissions.tsx'
 import { ProjectPage, SUBS, subOf, type Sub } from './settings-project.tsx'
 import { VaultPage } from './settings-vault.tsx'
 import { isRemote } from './tauri.ts'
@@ -319,6 +319,7 @@ export function Settings({
   const [dock, setDock] = useState(!facPick) // APP_LAYER pages: All hosts picked; a project's factory opens on its host
   // HOST_ROWS pages: the host whose row is open. A page opens with none; only a link to a host's row opens one.
   const [openHost, setOpenHost] = useState<string | null>(null)
+  const sums = usePermSummaries(client, state.hosts, page.k === 'permissions')
   const [agent, setAgent] = useState<AgentKind | 'gh' | 'typesafe'>(init.agent ?? 'claude') // the open tab on Agents
   const dockFile = useDock(client),
     file = dockFile.file
@@ -941,6 +942,7 @@ export function Settings({
                     open={openHost}
                     setOpen={setOpenHost}
                     guard={guard}
+                    summary={page.k === 'permissions' ? sums.of : undefined}
                     render={(o) => (
                       <>
                         <HostWarning
@@ -952,6 +954,7 @@ export function Settings({
                             key={o.name}
                             client={client}
                             h={o}
+                            saved={() => sums.saved(o.name)}
                           />
                         ) : page.k === 'env' ? (
                           <EnvPage

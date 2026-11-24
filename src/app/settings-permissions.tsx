@@ -2,7 +2,7 @@
 // Settings › Permissions & runtime: how a host answers its agents' approval requests. A host's row holds its rules
 // (the host layer, edited in place), its repos' rules (their files', read only), a command to test them on, and the
 // reviewer that answers auto chats' asks next.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import {
   DECISIONS,
@@ -17,6 +17,8 @@ import {
   setCodexServer,
   testLine,
   newRuleKey,
+  hostRulesOf,
+  permSummary,
   type RuleDraft,
 } from '../client/rules-edit.ts'
 import type { Client, HostState } from '../client/types.ts'
@@ -47,12 +49,31 @@ export function PermFlow() {
   )
 }
 
+// Each connected host's row line (permSummary), read once as the page opens (on) and again after its page saves (saved).
+export function usePermSummaries(client: Pick<Client, 'call'>, hosts: HostState[], on: boolean) {
+  const [sums, setSums] = useState<Record<string, string>>({})
+  const read = (host: string) =>
+    client.call(host, 'settings.get', {}).then(
+      (v) => setSums((x) => ({ ...x, [host]: permSummary(hostRulesOf(v.host)) })),
+      () => {},
+    )
+  const up = hosts
+    .filter((h) => h.connected)
+    .map((h) => h.name)
+    .join(' ')
+  useEffect(() => {
+    if (on) for (const h of up.split(' ').filter(Boolean)) void read(h)
+  }, [on, up])
+  return { of: (h: HostState) => sums[h.name] ?? null, saved: (host: string) => void read(host) }
+}
+
 export const DecisionChip = ({ d, off }: { d: PermissionRule['decision']; off?: boolean }) => (
   <span className={`perm-chip ${d}${off ? ' off' : ''}`}>{t(`perm.d.${d}`)}</span>
 )
 
-export function PermissionsPage({ client, h }: { client: Client; h: HostState }) {
-  const { hs, err, reload, loading } = useHostSettings(client, h)
+export function PermissionsPage({ client, h, saved }: { client: Client; h: HostState; saved?: () => void }) {
+  const { hs, err, reload: load, loading } = useHostSettings(client, h)
+  const reload = () => load().then(saved)
   const s = useSave()
   const rules = hs?.permissions?.rules ?? {}
   const [edit, setEdit] = useState<{ k?: string; d: RuleDraft } | null>(null)
