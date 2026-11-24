@@ -80,6 +80,14 @@ export const reviewVerdict = (risk: Risk, asked: boolean): 'allow' | 'ask' | 'de
   risk === 'critical' ? 'deny' : risk === 'high' && !asked ? 'ask' : 'allow'
 export const REVIEW_MS = 60_000
 export const REVIEW_STOP = { row: 3, of: 10, last: 50 } as const
+// The reviewer stops in a chat (Session.autoStop): REVIEW_STOP.row denies in a row, or .of of its .last answers.
+// denies: its answers there, newest last, true a deny.
+export const stopOf = (denies: boolean[]): 'row' | 'window' | undefined =>
+  denies.length >= REVIEW_STOP.row && denies.slice(-REVIEW_STOP.row).every(Boolean)
+    ? 'row'
+    : denies.slice(-REVIEW_STOP.last).filter(Boolean).length >= REVIEW_STOP.of
+      ? 'window'
+      : undefined
 // What the reviewer said of an ask it left to the human: its risk and why, or that it gave no answer: in time, at all,
 // or for a call too long to show it whole.
 export type AskReview = { risk: Risk; why: string } | { failed: 'timeout' | 'error' | 'large' }

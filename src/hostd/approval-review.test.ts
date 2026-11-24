@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 
 import type { SessionEvent } from '../protocol.ts'
-import { review, reviewState, stopOf } from './approval-review.ts'
+import { stopOf } from '../protocol.ts'
+import { review, reviewState } from './approval-review.ts'
 
 const ev = (e: object) => ({ seq: 1, ts: 1, session: 's', ...e }) as unknown as SessionEvent
 
