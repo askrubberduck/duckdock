@@ -3,6 +3,7 @@ import { join } from 'node:path'
 
 import {
   AGENTS,
+  PERMISSIONS,
   type AgentEvent,
   type AgentKind,
   HostError,
@@ -185,7 +186,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
         (c) =>
           typeof c?.id === 'string'
           && AGENTS.includes(c.agent)
-          && (c.permission === 'ask' || c.permission === 'bypass')
+          && PERMISSIONS.includes(c.permission)
           && typeof c.title === 'string'
           && Number.isSafeInteger(c.createdAt)
           && typeof c.opts === 'object'

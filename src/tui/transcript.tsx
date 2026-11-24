@@ -23,6 +23,7 @@ import {
 import { ctxSize, FROM_LOOK, fmtTime, MARK_LOOK, msgState, prevModels, turnFoot } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import { msgSegs } from '../client/quotes.ts'
+import { answeredBy } from '../client/rules-edit.ts'
 import {
   agentNow,
   agentUses,
@@ -1254,11 +1255,10 @@ export const Entry = memo(
       }
       case 'approval_resolved':
         return (
-          <text fg={e.by === 'rule' && e.decision === 'deny' ? C.err : C.dim}>
+          <text fg={e.by && e.decision === 'deny' ? C.err : C.dim}>
             {'  ⎿  '}
-            {e.by === 'rule'
-              ? `${t(e.decision === 'deny' ? 'perm.denied' : 'perm.allowed')} «${e.rule}»${e.message ? ` · ${e.message}` : ''}`
-              : t(`decision.${e.decision}`)}
+            {answeredBy(e) ?? t(`decision.${e.decision}`)}
+            {e.by && e.message ? ` · ${e.message}` : ''}
           </text>
         )
       case 'question': {

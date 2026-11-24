@@ -126,6 +126,23 @@ export function creditsText(c: NonNullable<AgentUsage['credits']>) {
 // HostSettings.typesafe, else TYPESAFE_MODEL), off when none or false.
 export const configLabel = (c: AgentConfig | GateConfig | false | null | undefined, typesafe = TYPESAFE_MODEL) =>
   !c ? t('factory.modelOff') : c.agent === 'typesafe' ? `TypeSafe (${c.model ?? typesafe})` : configText(c)
+// A gate's pick (protocol.ts GateConfig): Off and TypeSafe above claude's models, never an agent with tools; claude:
+// cur as claude's model menus take it, null when it is off or TypeSafe. The app's GateMenu and the TUI's gatePick.
+export const gateHead = <R>(
+  cur: GateConfig | false | null | undefined,
+  typesafe: string | undefined,
+  set: (c: GateConfig | null) => R,
+) => [
+  { id: 'off', label: configLabel(null), checked: !cur, pick: () => set(null) },
+  {
+    id: 'typesafe',
+    label: configLabel({ agent: 'typesafe' }, typesafe),
+    checked: !!cur && cur.agent === 'typesafe',
+    pick: () => set(cur && cur.agent === 'typesafe' ? cur : { agent: 'typesafe' }),
+  },
+]
+export const gateClaude = (cur: GateConfig | false | null | undefined): AgentConfig | null =>
+  cur && cur.agent === 'claude' ? { ...cur, agent: 'claude' } : null
 // The factory line menu's watch and decide choices: off (null), typesafe, the loadout's claude models (none there: the
 // aliases), and cur when it is none of those.
 export function gateChoices(slots: Slot[], cur?: GateConfig | false, typesafe?: string) {

@@ -4,7 +4,18 @@
 // per host (and agent) and kept (host.status until a refresh); a slot a host cannot run is shown greyed with the reason.
 import { Fragment, useEffect, useRef, useState } from 'react'
 
-import { MAX_SLOTS, modelLabel, same, windowLabel, type Slot } from '../client/models.ts'
+import {
+  configLabel,
+  configOf,
+  gateClaude,
+  gateHead,
+  MAX_SLOTS,
+  modelLabel,
+  same,
+  slotOf,
+  windowLabel,
+  type Slot,
+} from '../client/models.ts'
 import type { BrowserProfile, Lab, Links, OpenLinks } from '../client/prefs.ts'
 import { changed, notify, msg, notifyError } from '../client/store.ts'
 import type { Client, SelfUpdate } from '../client/types.ts'
@@ -13,6 +24,7 @@ import {
   AGENTS,
   type AgentKind,
   type AgentOption,
+  type GateConfig,
   type HostStatus,
   type ModelInfo,
   type Result,
@@ -879,5 +891,40 @@ export function Loadout({ call, host, setup }: { call: Call; host: string; setup
         />
       )}
     </>
+  )
+}
+
+// A gate's model (gateHead): Off and TypeSafe above claude's models. The factory's gates and the approvals' reviewer.
+// A function, not a component: its ModelMenu stays in the caller's tree.
+export function gateMenu({
+  call,
+  host,
+  project,
+  cur,
+  set,
+  note,
+  typesafe,
+}: {
+  call: Call
+  host: string
+  project?: ProjectId
+  cur: GateConfig | false | undefined
+  set: (c: GateConfig | null) => void
+  note: string
+  typesafe: string | undefined
+}) {
+  const c = gateClaude(cur)
+  return (
+    <ModelMenu
+      call={call}
+      host={host}
+      project={project}
+      value={c ? slotOf(c) : { agent: 'claude', model: '' }}
+      set={(x) => set(configOf(x) as GateConfig)}
+      agents={['claude']}
+      head={gateHead(cur, typesafe, set)}
+      label={c ? undefined : configLabel(cur, typesafe)}
+      note={note}
+    />
   )
 }

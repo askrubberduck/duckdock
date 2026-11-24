@@ -3,7 +3,7 @@
 // the todo strip.
 import { Fragment, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react'
 
-import { alwaysDraft, alwaysWords, ruleOf, type RuleDraft } from '../client/rules-edit.ts'
+import { alwaysDraft, alwaysWords, reviewText, ruleOf, type RuleDraft } from '../client/rules-edit.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import {
   approvalQuestion,
@@ -257,6 +257,7 @@ export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
         />
       }
     >
+      {x.ask!.review && <small className="dim">{reviewText(x.ask!.review)}</small>}
       <AskPreview ask={x.ask!} />
     </AskCard>
   )
@@ -269,11 +270,13 @@ export function ApprovalStrip({
   approve,
   plan,
   waiting,
+  stopped,
 }: {
   ask: Ask
   approve: Approve
   plan?: (a: PlanAct) => void
   waiting?: { n: number; jump: () => void }
+  stopped?: 'row' | 'window' // Session.autoStop
 }) {
   const isPlan = plan && planOf(ask) !== undefined
   return (
@@ -304,6 +307,8 @@ export function ApprovalStrip({
       }
       hint={t(isPlan ? 'ap.planHint' : 'ap.keysHint')}
     >
+      {stopped && <small className="warn">{t(`perm.stopped.${stopped}`)}</small>}
+      {ask.review && <small className="dim">{reviewText(ask.review)}</small>}
       {!isPlan && <AskPreview ask={ask} />}
     </AskCard>
   )

@@ -770,7 +770,14 @@ export function App({ deps }: { deps: AppDeps }) {
                                                 : m.kind === 'permissions'
                                                   ? permissionItems(
                                                       { hosts: state.hosts, rules: perms.rules },
-                                                      { save: perms.save, say: notify, clock: Date.now, run, setPop },
+                                                      {
+                                                        save: perms.save,
+                                                        review: perms.review,
+                                                        say: notify,
+                                                        clock: Date.now,
+                                                        run,
+                                                        setPop,
+                                                      },
                                                     )
                                                   : m.kind === 'archive'
                                                     ? archiveItems(

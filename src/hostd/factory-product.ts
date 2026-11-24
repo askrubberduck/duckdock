@@ -1,6 +1,5 @@
 import type { SQLQueryBindings } from 'bun:sqlite'
-import { createHash, randomUUID } from 'node:crypto'
-import { tmpdir } from 'node:os'
+import { createHash } from 'node:crypto'
 
 import { AGENT_TRAITS } from '../agents.ts'
 import {
@@ -30,7 +29,7 @@ import {
   type ProjectId,
 } from '../protocol.ts'
 import { titleOf } from './db.ts'
-import { ask, askerOf, UNCLEAR, type Question } from './decide.ts'
+import { ask, askerOf, gateEnv, UNCLEAR, type Question } from './decide.ts'
 import { FP } from './factory-gate.ts'
 import { costOf, data, fixedCriterion, paid } from './factory-line.ts'
 import { admissionFrom, gist, overOf, zoneOf } from './factory-policy.ts'
@@ -46,7 +45,6 @@ import {
   type ItemRow,
 } from './factory-store.ts'
 import type { Ctx, Deps } from './factory.ts'
-import { recordUsage } from './usage.ts'
 
 const MAKES = new Set(['go', 'research']) // gate verdicts that put work on the line: a product's are under the week cap
 const REMIND_PRODUCT = 'duckdock factory: no decision yet. Decide with the factory_decide tool now, then stop.'
@@ -310,31 +308,8 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     !config(project)?.watch?.model || paused(project)
       ? handBack(d, 'confirm', `suggests ${d.verdict}${paused(project) ? ' (autopass paused)' : ''}`)
       : void watchStep(d.id)
-  // The watch's and decide model's env (decide.ts askerOf); each typesafe call a usage row of the project, title what asked,
-  // its dollars the asker's (decide.ts: TypeSafe's credits).
-  const modelEnv = (project: ProjectId, title: string) => ({
-    env: (a: 'claude') => settings.listEnv(a),
-    secret: settings.secretValue,
-    cwd: tmpdir(),
-    typesafe: settings.get({}).host.typesafe,
-    used: (model: string, tokens: { in: number; out: number }, usd: number | undefined) => {
-      const p = db.project(project)
-      model = settings.redact(model) // the reply's, untrusted
-      recordUsage(raw, {
-        agent: 'typesafe',
-        agentSession: `typesafe:${randomUUID()}`,
-        turn: 0,
-        ts: Date.now(),
-        sessionId: null,
-        project: { id: project, name: p?.name ?? project, path: p?.path ?? null },
-        title,
-        account: { id: 'apiKey', agent: 'typesafe', kind: 'apiKey', label: 'TypeSafe' },
-        assumed: false,
-        source: 'live',
-        usage: [{ model, tokens: { ...tokens, cacheRead: 0, cacheWrite: 0 }, costUsd: usd }],
-      })
-    },
-  })
+  // The watch's and decide model's env (decide.ts gateEnv).
+  const modelEnv = (project: ProjectId, title: string) => gateEnv(settings, db, raw, project, title)
   // The watch on one decision: each point asked in turn (one choice question: ok, no) till one is not "ok" with
   // p ≥ pass; pay: each answer's dollars as it comes. ok: every point sure-ok; last: the answer it stopped on (or the last); null: hostd stopping.
   async function watchRun(

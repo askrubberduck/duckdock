@@ -15,6 +15,7 @@ import {
   reviewMeta as meta,
   reviewVerdict as verdictOf,
 } from '../client/look.ts'
+import { answeredBy } from '../client/rules-edit.ts'
 import {
   agentNow,
   agentUses,
@@ -295,12 +296,10 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
           </span>
           {x.decision && (
             <span className={x.decision === 'deny' || x.decision === 'never' ? 'err' : 'dim'}>
-              {x.ans?.by === 'rule'
-                ? `${t(x.decision === 'deny' ? 'perm.denied' : 'perm.allowed')} «${x.ans.rule}»`
-                : t(`decision.${x.decision}`)}
+              {(x.ans && answeredBy(x.ans)) ?? t(`decision.${x.decision}`)}
             </span>
           )}
-          {x.ans?.by === 'rule' && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
+          {x.ans?.by && x.ans.message && <span className="dim small">· {x.ans.message}</span>}
           {live.age
             ?? (!ch && !(s.act && !s.error) && (
               <span className="hint">

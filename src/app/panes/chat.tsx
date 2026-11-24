@@ -366,6 +366,7 @@ export const chatBody = (
                   approve={answer}
                   plan={planAct}
                   waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
+                  stopped={cur?.session.autoStop}
                 />
               )}
               {quest && (

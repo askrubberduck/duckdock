@@ -36,7 +36,7 @@ import {
   valueText,
 } from '../client/factory-keys.ts'
 import { fmtTime, providerOut } from '../client/look.ts'
-import { configLabel, configOf, slotOf } from '../client/models.ts'
+import { configOf, slotOf } from '../client/models.ts'
 import { hostProjects } from '../client/sidebar.ts'
 import type { Client, HostState } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
@@ -51,7 +51,7 @@ import {
   FACTORY_AUTO_FROM,
 } from '../protocol.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
-import { load, ModelMenu, peek } from './models.tsx'
+import { gateMenu as gateMenuOf, load, ModelMenu, peek } from './models.tsx'
 import { Err, Mark, Sec, remember, useLoad, useSave } from './settings-kit.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
 
@@ -146,28 +146,16 @@ export function FactoryPage({
       {...{ note, agents }}
     />
   )
-  // A gate's pick: Off and TypeSafe above claude's models (never an agent with tools: protocol.ts GateConfig).
-  const gateMenu = (cur: GateConfig | false | undefined, set: (c: GateConfig | null) => void, note: string) => (
-    <ModelMenu
-      call={client.call}
-      host={host}
-      project={pid || undefined}
-      value={cur && cur.agent === 'claude' ? slotOf({ ...cur, agent: 'claude' }) : { agent: 'claude', model: '' }}
-      set={(x) => set(configOf(x) as GateConfig)}
-      agents={['claude']}
-      head={[
-        { id: 'off', label: configLabel(null), checked: !cur, pick: () => set(null) },
-        {
-          id: 'typesafe',
-          label: configLabel({ agent: 'typesafe' }, v!.host.typesafe?.model),
-          checked: !!cur && cur.agent === 'typesafe',
-          pick: () => set(cur && cur.agent === 'typesafe' ? cur : { agent: 'typesafe' }),
-        },
-      ]}
-      label={cur && cur.agent === 'claude' ? undefined : configLabel(cur, v!.host.typesafe?.model)}
-      note={note}
-    />
-  )
+  const gateMenu = (cur: GateConfig | false | undefined, set: (c: GateConfig | null) => void, note: string) =>
+    gateMenuOf({
+      call: client.call,
+      host,
+      project: pid || undefined,
+      typesafe: v!.host.typesafe?.model,
+      cur,
+      set,
+      note,
+    })
   const listed = (agent: AgentKind) => (
     load(client.call, host, agent, pid || undefined),
     peek(host, agent, pid || undefined)?.models ?? []

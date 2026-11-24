@@ -17,6 +17,7 @@ import {
   MAX_ASK_OPTIONS,
   MAX_FACTORY_RESULT,
   MAX_FILE_NAME,
+  PERMISSIONS,
   TRACKER_OPS,
   type AgentKind,
   type ImageMime,
@@ -74,7 +75,7 @@ const overZero = rule<number>('a number over 0', (v) => isNum(v) && v > 0)
 const agent = z.enum(AGENTS, { error: `one of ${AGENTS.join(', ')}` })
 // agent.models, agent.commands, agent.usage say it as they always did.
 const listedAgent = z.enum(AGENTS, { error: (i) => `: unknown agent ${String(i.input)}` })
-const permission = oneOf(['bypass', 'ask'])
+const permission = oneOf(PERMISSIONS)
 const ticketKey = typed(
   (e) => z.string(e),
   'a ticket key, like ENG-123',

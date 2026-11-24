@@ -407,6 +407,7 @@ export function AgentBody({
               options={[
                 { value: '', label: t('chat.permDefault', { mode: t('perm.bypass') }) },
                 { value: 'ask', label: t('perm.ask') },
+                { value: 'auto', label: t('perm.auto') },
               ]}
             />
           </Row>

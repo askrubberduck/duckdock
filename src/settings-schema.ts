@@ -14,6 +14,7 @@ import {
   MAX_KIND_CRITERION,
   MAX_KIND_INSTRUCTION,
   MAX_ROLE_BRIEF,
+  PERMISSIONS,
   STYLES,
   VIEW_NAME,
   type AgentKind,
@@ -134,18 +135,17 @@ export const permissionRule = z
 export type PermissionRule = z.infer<typeof permissionRule>
 // Rules by name: a write adds, edits or drops one (a merge patch), never the list another writer changed meanwhile.
 export const RULE_KEY = /^[\w-]{1,40}$/
-const permissions = table({
-  rules: z.record(
-    rule<string>(': a rule is named in letters, digits, _ and -, 1 to 40 of them', (k) => RULE_KEY.test(k as string)),
-    permissionRule,
-    TABLE,
-  ),
-})
+const rules = z.record(
+  rule<string>(': a rule is named in letters, digits, _ and -, 1 to 40 of them', (k) => RULE_KEY.test(k as string)),
+  permissionRule,
+  TABLE,
+)
+const permissions = table({ rules })
 
 const agentSettings = table({
   binary: str, // executable path; default: PATH lookup
   off: bool, // turned off on this host: no new chat, no factory seat (agentOn); its running chats go on
-  defaultPermission: oneOf(['bypass', 'ask']), // when session.create omits permission
+  defaultPermission: oneOf(PERMISSIONS), // when session.create omits permission
   env,
 })
 export type AgentSettings = z.infer<typeof agentSettings>
@@ -166,6 +166,9 @@ export const gateConfig = agentConfig.extend({
 })
 export type GateConfig = z.infer<typeof gateConfig>
 const gateModel = z.union([z.literal(false), gateConfig])
+// The host's: its rules, and review.model, the gate model that answers an auto chat's asks (protocol.ts reviewVerdict);
+// none or false: auto chats ask the human. Never a repo's: its file would pick who allows its own agent's calls.
+const hostPermissions = table({ rules, review: table({ model: gateModel }) })
 
 const factoryAuto = z.strictObject(
   { from: oneOf(FACTORY_AUTO_FROM), maxUsd: limitUsd.optional(), maxTurns: turns.optional() },
@@ -455,7 +458,7 @@ export const hostSettings = table({
     (v) => v === 'off' || (whole(v) && v >= 30),
   ),
   // How this host answers its agents' approval requests (rules.ts); a project's own rules add to them.
-  permissions,
+  permissions: hostPermissions,
   typesafe: table({
     model: rule<string>('a model name', (v) => isStr(v) && !!v.trim()),
     url: rule<string>('an http(s) URL', (v) => isStr(v) && /^https?:\/\/\S+$/.test(v) && URL.canParse(v)),

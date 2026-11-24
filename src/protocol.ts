@@ -18,7 +18,11 @@ export type WorkspaceMode = 'worktree' | 'folder'
 export const LAYOUTS = ['chats', 'workspaces'] as const
 export type ProjectLayout = (typeof LAYOUTS)[number]
 export const layoutOf = (git: boolean, set?: ProjectLayout): ProjectLayout => set ?? (git ? 'workspaces' : 'chats')
-export type PermissionMode = 'bypass' | 'ask'
+// A chat's permission. auto: it asks as ask does, and hostd answers first: the rules, then the host's reviewer
+// (reviewVerdict), then the human. An adapter runs an auto chat as ask (AgentPermission).
+export const PERMISSIONS = ['bypass', 'ask', 'auto'] as const
+export type PermissionMode = (typeof PERMISSIONS)[number]
+export type AgentPermission = Exclude<PermissionMode, 'auto'>
 export type NoticeKind = 'retry' | 'warning' | 'reroute'
 export type LiveKind = 'text' | 'thinking'
 export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'released'
@@ -66,6 +70,19 @@ export const cleanName = (v: unknown, k: string) => {
 }
 // never: deny, and deny what "always" would have granted for the rest of the agent session (offered where always is).
 export type ApprovalDecision = 'allow' | 'deny' | 'always' | 'never'
+// The approvals' reviewer (auto chats, HostSettings.permissions.review): a gate model rates an ask's risk and whether
+// the human asked for it; reviewVerdict turns the two into its answer, ask leaving it to the human. REVIEW_MS: its
+// deadline, past it the human's. REVIEW_STOP: its denies in a row, or of its last answers, that stop it in that chat
+// (Session.autoStop) till the human writes to the chat or allows an ask.
+export const RISKS = ['low', 'medium', 'high', 'critical'] as const
+export type Risk = (typeof RISKS)[number]
+export const reviewVerdict = (risk: Risk, asked: boolean): 'allow' | 'ask' | 'deny' =>
+  risk === 'critical' ? 'deny' : risk === 'high' && !asked ? 'ask' : 'allow'
+export const REVIEW_MS = 60_000
+export const REVIEW_STOP = { row: 3, of: 10, last: 50 } as const
+// What the reviewer said of an ask it left to the human: its risk and why, or that it gave no answer: in time, at all,
+// or for a call too long to show it whole.
+export type AskReview = { risk: Risk; why: string } | { failed: 'timeout' | 'error' | 'large' }
 
 export interface DiffStat {
   path: string
@@ -348,18 +365,21 @@ export type AgentEvent =
       always?: string
       hidden?: number
       before?: TicketBefore
+      review?: AskReview // hostd's: the reviewer of an auto chat left it to the human
     }
   // A plan's answer (session.approve of an ExitPlanMode ask): to, the chat it was handed off to, which runs it; message,
   // the human's words with it (a deny's reason, an approval's note), shown on the plan and not as a user message of their own.
-  // by: who answered when not the human: 'rule', the rule named by rule (rules.ts ruleText), message its why.
+  // by: who answered when not the human: 'rule', the rule named by rule (rules.ts ruleText), message its why;
+  // 'reviewer', an auto chat's reviewer, risk its rating and message its why.
   | {
       type: 'approval_resolved'
       id: string
       decision: ApprovalDecision
       to?: SessionId
       message?: string
-      by?: 'rule'
+      by?: 'rule' | 'reviewer'
       rule?: string
+      risk?: Risk
     }
   // The agent asks the user (claude's AskUserQuestion and MCP elicitations, codex's requestUserInput, opencode's
   // question); the chat is needs-approval until answered. answers: per question, the chosen labels or the typed text
@@ -571,6 +591,9 @@ export interface Session {
   // The settings its agent's env comes from moved since the agent started, and a turn or background tasks hold its
   // restart: the agent restarts with them at the chat's next send once they end. Absent: none waits.
   newSettings?: true
+  // An auto chat's reviewer stopped (REVIEW_STOP): denies in a row, or too many of its last answers. Its asks go to the
+  // human till the human writes to the chat or allows one. Held in hostd's memory.
+  autoStop?: 'row' | 'window'
   // The agent's guess at the next message (AdapterEvent suggestion), held in hostd's memory till the next turn
   // starts. The composer offers it while empty.
   suggestion?: string
@@ -3508,7 +3531,7 @@ export interface SlashCommand {
 }
 export interface AdapterStart {
   cwd: string
-  permission: PermissionMode
+  permission: AgentPermission
   env?: Record<string, string> // merged and secret-resolved; added on top of hostd's own env
   binary?: string
   model?: string

@@ -30,7 +30,7 @@ import {
   type From,
 } from '../../client/factory-keys.ts'
 import { fmtTime } from '../../client/look.ts'
-import { configLabel, configOf, nextEffort, slotOf, type Slot } from '../../client/models.ts'
+import { configOf, nextEffort, slotOf, type Slot } from '../../client/models.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
@@ -50,7 +50,7 @@ import {
 import { cut, width } from '../keys.ts'
 import { listing } from '../listing.ts'
 import { C } from '../views.tsx'
-import type { ConfigPick, Item, Pop, Run, SetPop } from './pop.ts'
+import { gatePick, type ConfigPick, type Item, type Pop, type Run, type SetPop } from './pop.ts'
 
 // view: settings.get of the host (and project), undefined while it loads; providers: factory.list's out ones; slots:
 // the loadout, listed first in each agent pick. app: All hosts, the host column edits the app layer (dock.json) instead.
@@ -230,20 +230,7 @@ export function factorySettingsItems(
       put(configPatch(k, !!app && onHost, c), onHost)
     const gate = (onHost: boolean) => {
       const cur = asConfig(under(onHost)) as GateConfig | null
-      return pickModel(`${name} · ${layerName(onHost)}`, {
-        agents: ['claude'],
-        cur: cur?.agent === 'claude' ? { ...cur, agent: 'claude' } : null,
-        // a gate is never an agent with tools: claude's models, TypeSafe or off (protocol.ts GateConfig)
-        head: [
-          { label: configLabel(null), checked: !cur, pick: () => write(onHost)(null) },
-          {
-            label: configLabel({ agent: 'typesafe' }, typesafe),
-            checked: cur?.agent === 'typesafe',
-            pick: () => write(onHost)(cur?.agent === 'typesafe' ? cur : { agent: 'typesafe' }),
-          },
-        ],
-        set: write(onHost),
-      })
+      return pickModel(`${name} · ${layerName(onHost)}`, gatePick(cur, typesafe, write(onHost)))
     }
     // the project column's own value, else what it inherits (the repo layer's: the host's, the app's, the default)
     const under = (onHost: boolean) => (onHost ? hs : repo ? (r.repo ?? shownIn(r, k, false)) : r.eff)

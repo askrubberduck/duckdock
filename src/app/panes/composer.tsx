@@ -54,6 +54,7 @@ export type ComposerPaneModel = {
   pickOpts: Record<string, string>
   agent: AgentKind
   defPerm: PermissionMode | null
+  reviewer: boolean | null
   newPlan: boolean
   composer: Pick<
     Parameters<typeof Composer>[0],
@@ -117,7 +118,7 @@ export const agentMissing = (
 // The composer: a new chat's or the chat's, under the chat or All changes.
 export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
   const { client, overlay, phone, perm, wsRow, project, cur, composing } = m,
-    { pickSel, optsKey, pickOpts, agent, defPerm, newPlan, composer } = m
+    { pickSel, optsKey, pickOpts, agent, defPerm, reviewer, newPlan, composer } = m
   const { setOverlay, setPerm, setPlan, setSel, call, setNewOpts, settings } = a
   return composing ? (
     <Composer
@@ -132,8 +133,12 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
       }
       onKey={(e) => AGENT_TRAITS[agent].plan && planKey(e, () => setPlan(newPlan ? (isRemote ? '' : 'off') : 'on'))}
       note={
-        !prefs().bypassNoted
-        && (perm || defPerm) === 'bypass' && <div className="small bypass-note">{t('chat.bypassFirst')}</div>
+        (perm || defPerm) === 'auto' && reviewer === false ? (
+          <div className="small bypass-note">{t('chat.autoNoReviewer')}</div>
+        ) : (
+          !prefs().bypassNoted
+          && (perm || defPerm) === 'bypass' && <div className="small bypass-note">{t('chat.bypassFirst')}</div>
+        )
       }
       chips={
         <>
@@ -142,6 +147,7 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
               value={perm}
               set={setPerm}
               def={defPerm}
+              reviewer={reviewer}
               prefix={t('common.permission')}
             />
           )}
