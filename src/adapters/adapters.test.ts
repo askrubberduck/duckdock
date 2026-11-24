@@ -154,6 +154,7 @@ test("claude: plan mode's plan file Write grows as text by its call's id, its to
   expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "a\nb')).toBeUndefined() // a raw newline: no throw
   expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "a\\nb\\u00')).toBe('a\nb') // a cut escape waits
   expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "done"}')).toBe('done')
+})
 
 // Recorded (claude-agent-sdk, forwardSubagentText): a subagent's reply comes as its own assistant message under the
 // Agent call, before the call's result.
