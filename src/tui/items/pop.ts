@@ -1,3 +1,4 @@
+import type { BoardFilter } from '../../client/board.ts'
 import { gateClaude, gateHead, type Slot } from '../../client/models.ts'
 import type { ChatPlace, Key, selectedRow } from '../../client/store.ts'
 import type { AgentConfig, AgentKind, FactoryItem, GateConfig, PostId, ProjectId, Result } from '../../protocol.ts'
@@ -101,7 +102,8 @@ export type Pop = { up?: Pop } & (
       fv?: 'floor' | 'board' // /factory's view (tab or v)
       legend?: true // /factory's ?: the vocabulary over the screen
       metrics?: true // /factory's m: the numbers over the screen
-      bf?: 'you' | 'factory' | 'hidden' // the board's filter (none: all); q is its post typed, reply the post it answers
+      bf?: BoardFilter // the board's view (none: all); q is its post typed, reply the post it answers
+      bl?: true // the board's list of views has the keys (tab), not its feed
       reply?: PostId
       src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is a new branch's name or the filter
       chat?: true // newWs: a new chat's workspace (startChat makes it); newChat: its list of the project's workspaces

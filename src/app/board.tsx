@@ -1,28 +1,34 @@
 /** @jsxImportSource react */
-// A project's board (board.list), live while open, as a messenger's channel: filters, the feed oldest first (a post
-// with its last replies under it, the rest in the thread beside the feed), and the human's composer with @ chat and
-// # ticket completion.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+// A project's board (board.list), live while open, as a messenger: its views in a list beside the feed (board-side.tsx),
+// the view's head (a label's ticket as the factory has it, a chat's state), the feed oldest first (a post with its last
+// replies under it, the rest in the thread beside the feed), and the human's composer with @ chat and # ticket
+// completion, the view's tag put in front.
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 
 import {
-  groupHead,
   merged,
+  NO_MARKS,
   onPost,
-  postView,
+  pickedOf,
+  readAll,
   REPLIES_SHOWN,
-  tagsYou,
+  sideOf,
   threadOf,
   threads,
   ticketsOf,
   toastable,
+  viewKey,
+  viewTag,
   who,
   withPost,
+  withTag,
   type BoardFilter,
+  type BoardLabel,
+  type BoardMarks,
 } from '../client/board.ts'
-import { titleOf } from '../client/lane.ts'
-import { fullTime } from '../client/look.ts'
+import { prOfItem, titleOf } from '../client/lane.ts'
 import { notifyError, state } from '../client/store.ts'
-import { locale, t } from '../i18n/index.ts'
+import { t } from '../i18n/index.ts'
 import {
   MAX_MESSAGE,
   taggable,
@@ -32,15 +38,16 @@ import {
   type ProjectId,
   type Session,
 } from '../protocol.ts'
-import { Dispute, Verdict } from './chat-cards.tsx'
-import { AgentMark } from './chat.tsx'
+import { clock, postRow, type PostDeps } from './board-post.tsx'
+import { boardSide } from './board-side.tsx'
+import { labelMenu } from './items/board.ts'
 import { isMod, kbd, MAC } from './keys.ts'
-import { Markdown, TicketRefs } from './markdown.tsx'
+import { TicketRefs } from './markdown.tsx'
 import { run, type Client } from './modals.tsx'
+import { prefs, setPrefs } from './prefs.ts'
 import { Icon } from './ui/icons.tsx'
-import { Empty, Fold, IconButton, Message, TicketChip } from './ui/ui.tsx'
-
-const clock = (ts: number) => new Date(ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
+import { Menu, type MenuItems } from './ui/menu.tsx'
+import { Empty, IconButton, TicketChip } from './ui/ui.tsx'
 
 export type Completion = { label: string; insert: string }
 // The @ or # word the caret ends: this project's chats (hostd tags by id) or the loaded posts' tickets; null: none.
@@ -70,6 +77,7 @@ export function Board({
   at,
   close,
   openTicket,
+  openChat,
 }: {
   client: Client
   host: string
@@ -77,22 +85,36 @@ export function Board({
   at?: PostId // scrolled to on open; absent: the newest
   close: () => void
   openTicket?: (key: string) => void
+  openChat?: (host: string, s: Session) => void
 }) {
   const [posts, setPosts] = useState<Post[]>([])
   const [loaded, setLoaded] = useState(false)
   const [items, setItems] = useState<FactoryItem[]>([]) // the project's factory items: its tickets' states
   const [f, setF] = useState<BoardFilter>({ k: 'all' })
+  const marksAt = `${host}/${project}`
+  const [marks, setMarks] = useState<BoardMarks>(() => prefs().board?.[marksAt] ?? NO_MARKS)
   const [text, setText] = useState('')
+  const [tag, setTag] = useState<string | null>(null)
   const [caret, setCaret] = useState(0)
   const [reply, setReply] = useState<Post | null>(null)
   const [open, setOpen] = useState<PostId | null>(null) // the thread beside the feed: its top post's id
+  const [ctx, setCtx] = useState<{ at: { x: number; y: number }; items: MenuItems } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [doneOpen, setDoneOpen] = useState(false) // the list's Done, unfolded
   const feed = useRef<HTMLDivElement>(null),
     box = useRef<HTMLTextAreaElement>(null),
+    answering = useRef<PostId | null>(null), // the post an option's pick is on its way to
     stick = useRef(true), // the feed sits at its bottom: a new post keeps it there
     placed = useRef(false)
 
   const seen = () => void client.call(host, 'board.seen', { project }).catch(() => {})
+  // The marks changed from the latest ones (a menu's act may run after a read saved newer ones).
+  const save = (f: (m: BoardMarks) => BoardMarks) =>
+    setMarks((cur) => {
+      const m = f(cur)
+      if (m !== cur) setPrefs({ board: { ...prefs().board, [marksAt]: m } })
+      return m
+    })
   // ponytail: the newest BOARD_PAGE posts only; page back with board.list's before once a board outgrows it
   useEffect(() => {
     let live = true
@@ -101,11 +123,12 @@ export function Board({
       (r) => live && (setPosts((ps) => merged(r, ps)), setLoaded(true)),
       (e) => live && (setLoaded(true), notifyError(e)),
     )
-    // ponytail: read once on open; a ticket's state changing while the board is open shows on the next open
-    void client.call(host, 'factory.list', { project }).then(
-      (r) => live && setItems(r.items),
-      () => {},
-    )
+    const read = () =>
+      void client.call(host, 'factory.list', { project }).then(
+        (r) => live && setItems(r.items),
+        () => {},
+      )
+    read()
     seen()
     const off = onPost(
       client,
@@ -113,17 +136,21 @@ export function Board({
       project,
       (p, fresh) => (setPosts((ps) => withPost(ps, p)), toastable(p, fresh) && seen()),
     )
-    return () => void ((live = false), off())
+    const offF = client.on((u) => void (u.type === 'factory' && u.host === host && u.project === project && read()))
+    return () => void ((live = false), off(), offF())
   }, [host, project])
+  // The view shown is read up to its newest post.
+  useEffect(() => void (loaded && save((m) => readAll(posts, f, m))), [loaded, posts, viewKey(f)])
+  useEffect(() => setTag(viewTag(f)), [viewKey(f)])
 
   const h = state.hosts.find((x) => x.name === host)
   const chats = h?.sessions.filter((s) => taggable(s, project)) ?? [] // the chats hostd tags
   const chat = (id: string) => h?.sessions.find((s) => s.id === id)
   const projName = h?.projects.find((p) => p.id === project)?.name ?? project
-  const feedThreads = threads(posts, f)
+  const feedThreads = threads(posts, f, marks.muted)
   const thread = open ? threadOf(posts, open) : undefined
   const tickets = ticketsOf(posts)
-  const youN = posts.filter((p) => !p.hidden && tagsYou(p)).length
+  const side = sideOf(posts, items, chats, marks)
   const comp = complete(text, caret, chats, tickets)
 
   useLayoutEffect(() => {
@@ -135,7 +162,7 @@ export function Board({
       if (to) return to.scrollIntoView({ block: 'center' })
     } else if (!stick.current) return
     el.scrollTop = el.scrollHeight
-  }, [posts.length, loaded])
+  }, [posts.length, loaded, viewKey(f)])
 
   const pick = (c: Completion) => {
     if (!comp) return
@@ -144,27 +171,25 @@ export function Board({
     ;(setText(v), setCaret(to))
     requestAnimationFrame(() => (box.current?.focus(), box.current?.setSelectionRange(to, to)))
   }
+  const post = (v: string, parent?: Post | null) =>
+    client
+      .call(host, 'board.say', { project, text: v, ...(parent && { parent: parent.id }) })
+      .then((p) => (setPosts((ps) => withPost(ps, p)), (stick.current = true)))
   const say = () => {
     const v = text.trim()
     if (!v || busy) return
     setBusy(true)
     void run(
-      client
-        .call(host, 'board.say', { project, text: v, ...(reply && { parent: reply.id }) })
-        .then(
-          (p) => (
-            setPosts((ps) => withPost(ps, p)),
-            setText(''),
-            setReply(open ? (thread?.post ?? null) : null),
-            (stick.current = true)
-          ),
-        ),
+      post(reply ? v : withTag(v, tag), reply).then(
+        () => (setText(''), setReply(open ? (thread?.post ?? null) : null)),
+      ),
     ).finally(() => setBusy(false))
   }
   const openThread = (p: Post | null) => {
     const th = p && threadOf(posts, p.id)
     ;(setOpen(th?.post.id ?? null), setReply(th?.post ?? null))
   }
+  const view = (x: BoardFilter) => (setF(x), openThread(null))
   const ticket = (key: string) => {
     const i = items.find((x) => x.key === key)
     return (
@@ -177,186 +202,92 @@ export function Board({
       />
     )
   }
-  const clockOf = (p: Post) => (
-    <span
-      className="t"
-      title={fullTime(p.ts)}
-    >
-      {clock(p.ts)}
-    </span>
-  )
-
-  // One post: its mark and head (unless it goes on from prev), what it is (postView), its acts on hover.
-  const row = (p: Post, prev: Post | undefined, top: boolean) => {
-    const v = postView(p),
-      s = p.author.kind === 'chat' ? chat(p.author.id) : undefined
-    const to = p.tags.flatMap((x) =>
-      x.kind === 'chat'
-        ? [
-            <span
-              key={`c:${x.ref}`}
-              className="bd-to"
-              title={chat(x.ref)?.title || x.ref}
-            >
-              <span>{chat(x.ref)?.title || x.ref}</span>
-              {p.woke.includes(x.ref) && (
-                <Icon
-                  name="check"
-                  size={10}
-                />
-              )}
-            </span>,
-          ]
-        : x.kind === 'human'
-          ? [
-              <span
-                key="h"
-                className="bd-to me"
-              >
-                {t('board.you')}
-              </span>,
-            ]
-          : [],
-    )
-    const cls = `bd-post${p.author.kind === 'human' ? ' me' : ''}${tagsYou(p) ? ' you' : ''}${p.hidden ? ' hid' : ''}`
-    if (v.kind === 'note' && v.quiet)
-      return (
-        <div
-          key={p.id}
-          data-post={p.id}
-          className={`bd-sys ${cls}`}
-        >
-          <Icon
-            name="bell"
-            size={11}
-          />
-          {t('board.factory')}
-          {to}
-          <span>{v.summary}</span>
-          {clockOf(p)}
-        </div>
-      )
-    const head = groupHead(prev, p) && (
-      <>
-        <b>{who(p.author, chats)}</b>
-        {s?.muted && <span className="dim">{t('board.muted')}</span>}
-        {to.length > 0 && <span className="dim">→</span>}
-        {to}
-        {p.tags.flatMap((x) => (x.kind === 'ticket' ? [ticket(x.ref)] : []))}
-        {p.stopped && <span className="err">{t('board.stopped')}</span>}
-        {clockOf(p)}
-      </>
-    )
-    return (
-      <Message
-        key={p.id}
-        data-post={p.id}
-        className={cls}
-        mark={
-          s ? (
-            <AgentMark agent={s.agent} />
-          ) : p.author.kind === 'factory' ? (
-            <Icon
-              name="zap"
-              size={13}
-            />
-          ) : (
-            <span className="bd-me">{t('board.me').slice(0, 1)}</span>
-          )
-        }
-        head={head}
-        acts={
-          <>
-            <IconButton
-              icon="reply"
-              label={t('board.reply')}
-              onClick={() => (setReply(p), box.current?.focus())}
-            />
-            {top && (
-              <IconButton
-                icon="panelRight"
-                label={t('board.openThread')}
-                onClick={() => openThread(p)}
-              />
-            )}
-            <IconButton
-              icon="eye"
-              label={t(p.hidden ? 'board.show' : 'board.hide')}
-              onClick={() => void run(client.call(host, 'board.hide', { id: p.id, hidden: !p.hidden }))}
-            />
-            {s && (
-              <IconButton
-                icon="volumeX"
-                label={t(s.muted ? 'board.unmute' : 'board.mute')}
-                onClick={() => void run(client.call(host, 'board.mute', { session: s.id, muted: !s.muted }))}
-              />
-            )}
-          </>
-        }
-      >
-        {v.kind === 'call' ? (
-          v.verdict ? (
-            <Verdict
-              criteria={v.verdict.criteria}
-              notes={v.verdict.notes}
-            />
-          ) : v.dispute ? (
-            <Dispute
-              criterion={v.dispute.criterion}
-              why={v.dispute.why}
-            />
-          ) : (
-            <dl className="bd-call">
-              <dt>{v.method}</dt>
-              {v.fields.map(([k, x]) => (
-                <dd key={k}>
-                  <b>{k}</b> {x}
-                </dd>
-              ))}
-            </dl>
-          )
-        ) : v.kind === 'note' ? (
-          <details className="bd-note">
-            <summary>{v.summary}</summary>
-            <Markdown text={v.body} />
-          </details>
-        ) : (
-          <Fold>
-            <Markdown text={v.text} />
-          </Fold>
-        )}
-      </Message>
-    )
+  const menuOf = (l: Pick<BoardLabel, 'key' | 'unread' | 'muted'>, e: MouseEvent) =>
+    setCtx({
+      at: { x: e.clientX, y: e.clientY },
+      items: labelMenu(l, {
+        read: (key) => save((m) => readAll(posts, { k: 'ticket', key }, m)),
+        mute: (key, on) => save((m) => ({ ...m, muted: on ? [...m.muted, key] : m.muted.filter((k) => k !== key) })),
+        ...(openTicket && { openTicket }),
+      }),
+    })
+  const d: PostDeps = {
+    chats,
+    chat,
+    ticket,
+    picked: (p) => pickedOf(p, posts) ?? (answering.current === p.id ? '' : undefined),
+    reply: (p) => (setReply(p), box.current?.focus()),
+    thread: openThread,
+    hide: (p) => void run(client.call(host, 'board.hide', { id: p.id, hidden: !p.hidden })),
+    mute: (s) => void run(client.call(host, 'board.mute', { session: s.id, muted: !s.muted })),
+    answer: (p, label) => {
+      if (answering.current) return
+      answering.current = p.id
+      void run(post(label, p)).finally(() => (answering.current = null))
+    },
   }
+
   // The feed: each thread's post, then its last replies (the rest: a link to the thread). A post goes on from the
   // thread above only when that one has no replies.
-  const rows = feedThreads.map(({ post, replies }, i) => {
+  const rows = feedThreads.map(({ post: p, replies }, i) => {
     const above = feedThreads[i - 1],
       prev = above && !above.replies.length ? above.post : undefined,
       more = replies.length - REPLIES_SHOWN
     return (
       <div
-        key={post.id}
+        key={p.id}
         className="bd-thread"
       >
-        {row(post, prev, true)}
+        {postRow(p, prev, true, d)}
         {replies.length > 0 && (
           <div className="bd-replies">
             {more > 0 && (
               <button
                 className="link small"
-                onClick={() => openThread(post)}
+                onClick={() => openThread(p)}
               >
                 {t('board.replies', { n: more })}
               </button>
             )}
-            {replies.slice(-REPLIES_SHOWN).map((r, k, a) => row(r, a[k - 1], false))}
+            {replies.slice(-REPLIES_SHOWN).map((r, k, a) => postRow(r, a[k - 1], false, d))}
           </div>
         )}
       </div>
     )
   })
-  const on = (x: BoardFilter) => x.k === f.k
+
+  // The view's head: a label's ticket as the factory has it, a chat's state, All's factory switch.
+  const item = f.k === 'ticket' ? items.find((x) => x.key === f.key) : undefined
+  const pr = item && prOfItem(item)
+  const builder = item?.session ? chat(item.session) : undefined
+  const viewed = f.k === 'chat' ? chat(f.id) : undefined
+  const fact = (k: 'board.state' | 'board.builder' | 'board.review' | 'board.pr', v: ReactNode) =>
+    v && (
+      <div key={k}>
+        <span>{t(k)}</span>
+        {v}
+      </div>
+    )
+  const head =
+    f.k === 'ticket' ? (
+      <>
+        {ticket(f.key)}
+        <b>{item ? titleOf(item) : f.key}</b>
+      </>
+    ) : f.k === 'chat' ? (
+      <>
+        <b>{viewed?.title || f.id}</b>
+        {viewed && (
+          <span className="dim">
+            {f.id} · {viewed.agent} · {t(`status.${viewed.status}`)}
+          </span>
+        )}
+      </>
+    ) : (
+      <b>
+        {t(f.k === 'all' ? 'board.all' : f.k === 'you' ? 'board.you' : f.k === 'none' ? 'board.none' : 'board.hidden')}
+      </b>
+    )
 
   return (
     <section
@@ -374,163 +305,205 @@ export function Board({
           />
           <b>{t('board.title')}</b> <span className="dim">{projName}</span>
         </span>
-        <span
-          className="bd-chips"
-          role="group"
-        >
-          {(
-            [
-              [{ k: 'all' }, t('board.all')],
-              [{ k: 'you' }, t('board.you'), youN],
-            ] as const
-          ).map(([x, label, n]) => (
-            <button
-              key={x.k}
-              className="chip sm"
-              aria-pressed={on(x)}
-              onClick={() => setF(x)}
-            >
-              {label}
-              {!!n && <span className="n">{n}</span>}
-            </button>
-          ))}
-          {tickets.length > 0 && (
-            <select
-              className="chip sm"
-              aria-label={t('board.ticket')}
-              value={f.k === 'ticket' ? f.key : ''}
-              onChange={(e) => setF(e.target.value ? { k: 'ticket', key: e.target.value } : { k: 'all' })}
-            >
-              <option value="">{t('board.ticket')}</option>
-              {tickets.map((k) => (
-                <option
-                  key={k}
-                  value={k}
-                >
-                  #{k}
-                </option>
-              ))}
-            </select>
-          )}
-          <button
-            className="chip sm"
-            aria-pressed={on({ k: 'factory' })}
-            onClick={() => setF({ k: 'factory' })}
-          >
-            {t('board.factoryFilter')}
-          </button>
-          <button
-            className="chip sm"
-            aria-pressed={on({ k: 'hidden' })}
-            onClick={() => setF({ k: 'hidden' })}
-          >
-            {t('board.hidden')}
-          </button>
-        </span>
         <span className="grow" />
+        <button
+          className="chip sm"
+          aria-pressed={f.k === 'hidden'}
+          onClick={() => view(f.k === 'hidden' ? { k: 'all' } : { k: 'hidden' })}
+        >
+          {t('board.hidden')}
+        </button>
         <IconButton
           icon="x"
           label={`${t('settings.close')} (esc)`}
           onClick={close}
         />
       </div>
-      <div className="bd-cols">
-        <TicketRefs.Provider value={(k) => (tickets.includes(k) || items.some((x) => x.key === k)) && ticket(k)}>
-          <div
-            className="bd-feed"
-            ref={feed}
-            onScroll={(e) => {
-              const el = e.currentTarget
-              stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-            }}
-          >
-            {loaded && !rows.length && <Empty>{t('board.empty')}</Empty>}
-            {rows}
-          </div>
-          {thread && (
-            <aside
-              className="bd-side"
-              aria-label={t('board.thread')}
-            >
-              <div className="bar">
-                <b>{t('board.thread')}</b>
-                <span className="dim">{who(thread.post.author, chats)}</span>
-                <span className="grow" />
-                <IconButton
-                  icon="x"
-                  label={t('settings.close')}
-                  onClick={() => openThread(null)}
-                />
-              </div>
-              <div className="bd-feed">
-                {row(thread.post, undefined, false)}
-                {thread.replies.map((r, k, a) => row(r, a[k - 1] ?? thread.post, false))}
-              </div>
-            </aside>
-          )}
-        </TicketRefs.Provider>
-      </div>
-      <div className="bd-compose">
-        {reply && (
-          <div className="bd-re">
-            <Icon
-              name="reply"
-              size={12}
-            />
-            {t('board.replying', { who: who(reply.author, chats), at: clock(reply.ts) })}
-            <button
-              className="link"
-              onClick={() => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))}
-            >
-              {t('common.cancel')}
-            </button>
-          </div>
-        )}
-        {comp && (
-          <div
-            className="bd-complete"
-            role="listbox"
-          >
-            {comp.items.map((c, i) => (
+      <div className="bd-body">
+        {boardSide({ side, f, doneOpen }, { pick: view, menu: menuOf, setDoneOpen })}
+        <div className="bd-main">
+          <div className="bd-head">
+            {head}
+            <span className="grow" />
+            {f.k === 'all' && (
               <button
-                key={c.insert}
-                role="option"
-                aria-selected={i === 0}
-                className="ghost sm"
-                onMouseDown={(e) => e.preventDefault()} // the textarea keeps its focus and caret
-                onClick={() => pick(c)}
+                className="chip sm"
+                aria-pressed={f.bots === false}
+                onClick={() => setF(f.bots === false ? { k: 'all' } : { k: 'all', bots: false })}
               >
-                {c.label}
+                {t('board.bots')}
               </button>
-            ))}
+            )}
+            {f.k === 'ticket' && openTicket && (
+              <button
+                className="ghost sm"
+                onClick={() => openTicket(f.key)}
+              >
+                {t('board.openTicket')}
+              </button>
+            )}
+            {f.k === 'ticket' && (
+              <IconButton
+                icon="more"
+                label={t('board.labelMenu')}
+                onClick={(e) =>
+                  menuOf(
+                    side.labels.find((l) => l.key === f.key)
+                      ?? side.done.find((l) => l.key === f.key) ?? { key: f.key, unread: 0, muted: false },
+                    e,
+                  )
+                }
+              />
+            )}
+            {viewed && openChat && (
+              <button
+                className="ghost sm"
+                onClick={() => openChat(host, viewed)}
+              >
+                {t('board.openChat')}
+              </button>
+            )}
           </div>
-        )}
-        <textarea
-          ref={box}
-          rows={3}
-          value={text}
-          maxLength={MAX_MESSAGE}
-          aria-label={t('board.post')}
-          placeholder={t('board.placeholder')}
-          onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
-          onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
-            if (comp && (e.key === 'Tab' || e.key === 'Enter')) return (e.preventDefault(), pick(comp.items[0]!))
-          }}
-        />
-        <div className="bd-row">
-          <span>{t('board.hint')}</span>
-          <span className="grow" />
-          <button
-            className="sm primary"
-            disabled={busy || !text.trim()}
-            onClick={say}
-          >
-            {t('board.post')} <kbd>{kbd('↵')}</kbd>
-          </button>
+          {item && (
+            <div className="bd-sum">
+              {fact('board.state', t(`factory.state.${item.state}`))}
+              {fact('board.builder', builder && (builder.title || builder.id))}
+              {fact('board.review', item.review && t('board.round', { n: item.review.round }))}
+              {fact(
+                'board.pr',
+                pr && (
+                  <a
+                    href={pr.url}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    #{pr.n}
+                  </a>
+                ),
+              )}
+            </div>
+          )}
+          <div className="bd-cols">
+            <TicketRefs.Provider value={(k) => (tickets.includes(k) || items.some((x) => x.key === k)) && ticket(k)}>
+              <div
+                className="bd-feed"
+                ref={feed}
+                onScroll={(e) => {
+                  const el = e.currentTarget
+                  stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+                }}
+              >
+                {loaded && !rows.length && <Empty>{t('board.empty')}</Empty>}
+                {rows}
+              </div>
+              {thread && (
+                <aside
+                  className="bd-side"
+                  aria-label={t('board.thread')}
+                >
+                  <div className="bar">
+                    <b>{t('board.thread')}</b>
+                    <span className="dim">{who(thread.post.author, chats)}</span>
+                    <span className="grow" />
+                    <IconButton
+                      icon="x"
+                      label={t('settings.close')}
+                      onClick={() => openThread(null)}
+                    />
+                  </div>
+                  <div className="bd-feed">
+                    {postRow(thread.post, undefined, false, d)}
+                    {thread.replies.map((r, k, a) => postRow(r, a[k - 1] ?? thread.post, false, d))}
+                  </div>
+                </aside>
+              )}
+            </TicketRefs.Provider>
+          </div>
+          <div className="bd-compose">
+            {reply && (
+              <div className="bd-re">
+                <Icon
+                  name="reply"
+                  size={12}
+                />
+                {t('board.replying', { who: who(reply.author, chats), at: clock(reply.ts) })}
+                <button
+                  className="link"
+                  onClick={() => (thread && reply?.id !== thread.post.id ? setReply(thread.post) : openThread(null))}
+                >
+                  {t('common.cancel')}
+                </button>
+              </div>
+            )}
+            {comp && (
+              <div
+                className="bd-complete"
+                role="listbox"
+              >
+                {comp.items.map((c, i) => (
+                  <button
+                    key={c.insert}
+                    role="option"
+                    aria-selected={i === 0}
+                    className="ghost sm"
+                    onMouseDown={(e) => e.preventDefault()} // the textarea keeps its focus and caret
+                    onClick={() => pick(c)}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="bd-in">
+              {tag && (
+                <button
+                  className="bd-tagx"
+                  aria-label={t('board.untag', { tag })}
+                  onClick={() => setTag(null)}
+                >
+                  {tag}
+                  <Icon
+                    name="x"
+                    size={10}
+                  />
+                </button>
+              )}
+              <textarea
+                ref={box}
+                rows={3}
+                value={text}
+                maxLength={MAX_MESSAGE}
+                aria-label={t('board.post')}
+                placeholder={t('board.placeholder')}
+                onChange={(e) => (setText(e.target.value), setCaret(e.target.selectionStart))}
+                onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && isMod(e, MAC, false)) return (e.preventDefault(), say())
+                  if (comp && (e.key === 'Tab' || e.key === 'Enter')) return (e.preventDefault(), pick(comp.items[0]!))
+                }}
+              />
+            </div>
+            <div className="bd-row">
+              <span>{t('board.hint')}</span>
+              <span className="grow" />
+              <button
+                className="sm primary"
+                disabled={busy || !text.trim()}
+                onClick={say}
+              >
+                {t('board.post')} <kbd>{kbd('↵')}</kbd>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
+      {ctx && (
+        <Menu
+          anchor={ctx.at}
+          items={ctx.items}
+          close={() => setCtx(null)}
+        />
+      )}
     </section>
   )
 }

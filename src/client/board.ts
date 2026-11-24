@@ -4,6 +4,8 @@ import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import {
   factoryBody,
+  OFF_LINE,
+  type FactoryItem,
   type FactoryNote,
   type Post,
   type PostAuthor,
@@ -17,17 +19,21 @@ import {
   tagsIn,
   bareToolName,
 } from '../protocol.ts'
+import { titleOf } from './lane.ts'
 import { FROM_LOOK } from './look.ts'
 import { ANSI, rows } from './store.ts'
 import { disputeCallOf, firstLine, verdictCallOf } from './tools.ts'
 import type { Client } from './types.ts'
 
-// factory: the posts of the factory and its chats (PostAuthor line).
+// The board's views, filters of its one feed. all: bots false leaves out the factory and its chats (PostAuthor line),
+// and a muted label's posts; you: the posts that wait for the human (youOpen); none: the posts without a label; ticket,
+// chat: a thread whole when one of its posts carries the label or is the chat's, by it or tagging it.
 export type BoardFilter =
-  | { k: 'all' }
+  | { k: 'all'; bots?: false }
   | { k: 'you' }
-  | { k: 'factory' }
+  | { k: 'none' }
   | { k: 'ticket'; key: string }
+  | { k: 'chat'; id: SessionId }
   | { k: 'hidden' }
 export type BoardRow = { post: Post; reply: boolean }
 
@@ -47,16 +53,43 @@ const termIn = (o: object): Record<string, unknown> =>
   Object.fromEntries(Object.entries(o).map(([k, x]) => [k, termDeep(x)]))
 const termDeep = (v: unknown): unknown =>
   typeof v === 'string' ? termText(v) : Array.isArray(v) ? v.map(termDeep) : v && typeof v === 'object' ? termIn(v) : v
-const passes = (p: Post, f: BoardFilter) =>
-  f.k === 'hidden'
-    ? p.hidden
-    : !p.hidden
-      && (f.k === 'all'
-        || (f.k === 'you'
-          ? tagsYou(p)
-          : f.k === 'factory'
-            ? p.author.kind === 'factory' || (p.author.kind === 'chat' && !!p.author.line)
-            : p.tags.some((t) => t.kind === 'ticket' && t.ref === f.key)))
+const keysOf = (p: Post) => p.tags.flatMap((t) => (t.kind === 'ticket' ? [t.ref] : []))
+const bot = (p: Post) => p.author.kind === 'factory' || (p.author.kind === 'chat' && !!p.author.line)
+function passes(p: Post, f: BoardFilter, muted: readonly string[], posts: readonly Post[]) {
+  if (f.k === 'hidden') return p.hidden
+  if (p.hidden) return false
+  const keys = keysOf(p)
+  switch (f.k) {
+    case 'all':
+      return !(f.bots === false && bot(p)) && !mutedPost(p, muted)
+    case 'you':
+      return youOpen(p, posts)
+    case 'none':
+      return !keys.length
+    case 'ticket':
+      return keys.includes(f.key)
+    case 'chat':
+      return (
+        (p.author.kind === 'chat' && p.author.id === f.id) || p.tags.some((t) => t.kind === 'chat' && t.ref === f.id)
+      )
+  }
+}
+// A post all of whose labels the human muted: out of All, and no toast.
+export const mutedPost = (p: Post, muted: readonly string[]) => {
+  const keys = keysOf(p)
+  return !!keys.length && keys.every((k) => muted.includes(k))
+}
+// A post's labels: its ticket tags; inherited, a reply's that its text does not name (hostd gave it its post's).
+export const labelsOf = (p: Post) =>
+  keysOf(p).map((key) => ({ key, inherited: !!p.parent && !new RegExp(`\\b${key}\\b`, 'i').test(p.text) }))
+// A post tagging the human that still waits for them: not hidden, and no post of theirs in its thread after it.
+// ponytail: a scan of the page per post; index the threads once a board page outgrows a few hundred posts
+export function youOpen(p: Post, posts: readonly Post[]) {
+  if (p.hidden || !tagsYou(p)) return false
+  const topOf = topIn(new Map(posts.map((x) => [x.id, x]))),
+    top = topOf(p)
+  return !posts.some((x) => x.author.kind === 'human' && x.ts > p.ts && topOf(x) === top)
+}
 
 // Oldest first, as a chat; a reply right under its post (one level: a reply to a reply sits under the same top post),
 // in its own time order. A reply whose post is filtered out or not loaded stands alone, as a top post.
@@ -68,9 +101,11 @@ const topIn =
     for (let i = 0; x.parent && byId.has(x.parent) && i < 50; i++) x = byId.get(x.parent)!
     return x.id
   }
-export function boardRows(posts: readonly Post[], f: BoardFilter): BoardRow[] {
-  const shown = posts.filter((p) => passes(p, f)).toSorted((a, b) => a.ts - b.ts)
+export function boardRows(posts: readonly Post[], f: BoardFilter, muted: readonly string[] = []): BoardRow[] {
   const topOf = topIn(new Map(posts.map((p) => [p.id, p])))
+  const hit = posts.filter((p) => passes(p, f, muted, posts))
+  const whole = f.k === 'ticket' || f.k === 'chat' ? new Set(hit.map(topOf)) : undefined
+  const shown = (whole ? posts.filter((p) => !p.hidden && whole.has(topOf(p))) : hit).toSorted((a, b) => a.ts - b.ts)
   const tops = new Set(shown.map((p) => p.id))
   const under = new Map<PostId, Post[]>()
   const rows: BoardRow[] = []
@@ -89,9 +124,9 @@ export function boardRows(posts: readonly Post[], f: BoardFilter): BoardRow[] {
 
 // A post with its replies (boardRows' reply rows), oldest first.
 export type Thread = { post: Post; replies: Post[] }
-export function threads(posts: readonly Post[], f: BoardFilter): Thread[] {
+export function threads(posts: readonly Post[], f: BoardFilter, muted: readonly string[] = []): Thread[] {
   const out: Thread[] = []
-  for (const r of boardRows(posts, f))
+  for (const r of boardRows(posts, f, muted))
     if (r.reply && out.length) out.at(-1)!.replies.push(r.post)
     else out.push({ post: r.post, replies: [] })
   return out
@@ -228,6 +263,81 @@ export function ticketsOf(posts: readonly Post[]): string[] {
   const n = new Map<string, number>()
   for (const p of posts) for (const t of p.tags) if (t.kind === 'ticket') n.set(t.ref, (n.get(t.ref) ?? 0) + 1)
   return [...n].toSorted((a, b) => b[1] - a[1]).map(([k]) => k)
+}
+
+// The tag a view puts in front of the human's post (its label's, its chat's), unless the text names it already.
+export const viewTag = (f: BoardFilter) => (f.k === 'ticket' ? `#${f.key}` : f.k === 'chat' ? `@${f.id}` : null)
+// Named as tagsIn reads a tag: whole, a ticket's key in any case, a chat's id as it is.
+export const withTag = (text: string, tag: string | null) =>
+  tag
+  && !new RegExp(
+    `(?<![\\w@#])${tag.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w-])`,
+    tag.startsWith('#') ? 'i' : '',
+  ).test(text)
+    ? `${tag} ${text}`
+    : text
+// The option the human answered a post with: their reply to it whose text is one of its labels.
+export const pickedOf = (p: Post, posts: readonly Post[]) =>
+  p.options?.length
+    ? posts
+        .find(
+          (x) => x.author.kind === 'human' && x.parent === p.id && p.options!.some((o) => o.label === x.text.trim()),
+        )
+        ?.text.trim()
+    : undefined
+
+// What the human read of a board, and the labels they muted; the client keeps it (app localStorage, TUI prefs). read:
+// a view's key (viewKey) -> the newest post's ts it showed.
+export type BoardMarks = { read: Record<string, number>; muted: string[] }
+export const NO_MARKS: BoardMarks = { read: {}, muted: [] }
+export const viewKey = (f: BoardFilter) => (f.k === 'ticket' ? `t:${f.key}` : f.k === 'chat' ? `c:${f.id}` : f.k)
+// The view opened: read up to its newest post.
+export const readAll = (posts: readonly Post[], f: BoardFilter, m: BoardMarks): BoardMarks => {
+  const last = Math.max(0, ...boardRows(posts, f, m.muted).map((r) => r.post.ts))
+  return last > (m.read[viewKey(f)] ?? 0) ? { ...m, read: { ...m.read, [viewKey(f)]: last } } : m
+}
+const unreadIn = (posts: readonly Post[], f: BoardFilter, m: BoardMarks) => {
+  const since = m.read[viewKey(f)] ?? 0
+  return boardRows(posts, f, m.muted).filter((r) => r.post.ts > since && r.post.author.kind !== 'human').length
+}
+
+// The board's list beside its feed: @you's open count, the posts without a label, the labels in work (the newest post
+// first, muted ones last) and done (off the line: landed or ended), each with its item's state and title, and the
+// project's chats; each with its unread.
+export type BoardLabel = {
+  key: string
+  title?: string
+  state?: FactoryItem['state']
+  unread: number
+  muted: boolean
+}
+export function sideOf(
+  posts: readonly Post[],
+  items: readonly FactoryItem[],
+  chats: readonly Pick<Session, 'id' | 'title' | 'status'>[],
+  m: BoardMarks,
+) {
+  const last = new Map<string, number>()
+  for (const p of posts) if (!p.hidden) for (const k of keysOf(p)) last.set(k, Math.max(last.get(k) ?? 0, p.ts))
+  const labels = [...last]
+    .toSorted((a, b) => b[1] - a[1])
+    .map(([key]): BoardLabel => {
+      const i = items.find((x) => x.key === key)
+      return {
+        key,
+        ...(i && { title: titleOf(i), state: i.state }),
+        unread: unreadIn(posts, { k: 'ticket', key }, m),
+        muted: m.muted.includes(key),
+      }
+    })
+  const done = (l: BoardLabel) => !!l.state && OFF_LINE.includes(l.state)
+  return {
+    you: posts.filter((p) => youOpen(p, posts)).length,
+    none: boardRows(posts, { k: 'none' }).length,
+    labels: labels.filter((l) => !done(l)).toSorted((a, b) => +a.muted - +b.muted),
+    done: labels.filter(done),
+    chats: chats.map((c) => ({ ...c, unread: unreadIn(posts, { k: 'chat', id: c.id }, m) })),
+  }
 }
 
 // A loaded page with a live update in: a post replaces its earlier copy (woke, hidden) or joins the page.

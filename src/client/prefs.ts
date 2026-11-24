@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path'
 import { loadout } from '../client-schema.ts'
 import { merge } from '../hostd/settings.ts'
 import { dockSettings, type DockSettings, isObj, parse, trackersFile, type Trackers } from '../settings-schema.ts'
+import type { BoardMarks } from './board.ts'
 import { CONFIG, readHosts } from './hosts.ts'
 import { LABS, type Lab } from './labs.ts'
 import type { LastStore } from './last.ts'
@@ -158,6 +159,17 @@ export async function setHostOn(
     })
   await (on ? client?.addHost(name) : client?.removeHost(name))
 }
+
+// What the human read of a board and the labels muted (client/board.ts), the TUI's, by "host/projectId".
+export function readBoardMarks(at: string, file = PREFS): BoardMarks {
+  const b = prefs(file).board as Record<string, Partial<BoardMarks>> | undefined,
+    m = b?.[at]
+  return m && typeof m.read === 'object' && m.read !== null && Array.isArray(m.muted)
+    ? (m as BoardMarks)
+    : { read: {}, muted: [] }
+}
+export const writeBoardMarks = (at: string, m: BoardMarks, file = PREFS) =>
+  writePrefs({ board: { ...(prefs(file).board as object | undefined), [at]: m } }, file)
 
 // The TUI's last open chat (last.ts), beside the prefs.
 export const lastFile = (file = join(dirname(PREFS), 'last.json')): LastStore => ({

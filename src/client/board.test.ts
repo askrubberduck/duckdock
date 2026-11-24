@@ -1,11 +1,17 @@
 import { expect, test } from 'bun:test'
 
-import { asSessionId } from '../ids.ts'
-import type { AgentEvent, SessionEvent } from '../protocol.ts'
+import { asProjectId, asSessionId } from '../ids.ts'
+import type { AgentEvent, FactoryState, SessionEvent } from '../protocol.ts'
 import { boardPost as p } from './board-fixture.ts'
 import {
   boardRows,
   boardRuns,
+  labelsOf,
+  pickedOf,
+  readAll,
+  sideOf,
+  withTag,
+  youOpen,
   groupHead,
   merged,
   postView,
@@ -17,6 +23,7 @@ import {
   toastable,
   withPost,
 } from './board.ts'
+import { factoryItem } from './lane-fixture.ts'
 
 const ids = (rows: ReturnType<typeof boardRows>) => rows.map((r) => `${r.reply ? '↳' : ''}${r.post.id}`)
 
@@ -35,12 +42,69 @@ test('filters: @you, a ticket, hidden; a reply whose post is filtered out stands
   expect(ids(boardRows(posts, { k: 'all' }))).toEqual(['a', '↳b', 'c'])
 })
 
-test("filter factory: the factory's posts and its chats' (author line), not the human's or a plain chat's", () => {
+test("all without the factory: not the factory's posts or its chats' (author line); a muted label's posts gone", () => {
   const chat = (line?: true) => ({
     author: { kind: 'chat' as const, id: asSessionId('s'), title: 'x', ...(line && { line }) },
   })
   const posts = [p('a', 1, chat(true)), p('b', 2, chat()), p('c', 3, { author: { kind: 'factory' } }), p('d', 4)]
-  expect(ids(boardRows(posts, { k: 'factory' }))).toEqual(['a', 'c'])
+  expect(ids(boardRows(posts, { k: 'all', bots: false }))).toEqual(['b', 'd'])
+  const tk = (...refs: string[]) => ({ tags: refs.map((ref) => ({ kind: 'ticket' as const, ref })) })
+  const ps = [p('a', 1, tk('DD-1')), p('b', 2, tk('DD-1', 'DD-2')), p('c', 3)]
+  expect(ids(boardRows(ps, { k: 'all' }, ['DD-1']))).toEqual(['b', 'c']) // b has a label not muted
+  expect(ids(boardRows(ps, { k: 'ticket', key: 'DD-1' }, ['DD-1']))).toEqual(['a', 'b']) // its own list keeps them
+})
+
+test('a ticket or a chat takes a thread whole when one of its posts matches; none: posts without a label', () => {
+  const s = asSessionId('s1')
+  const posts = [
+    p('a', 1),
+    p('b', 2, { parent: 'a', tags: [{ kind: 'ticket', ref: 'DD-1' }] }),
+    p('c', 3, { parent: 'b' }),
+    p('d', 4, { author: { kind: 'chat', id: s, title: 'x' } }),
+    p('e', 5, { tags: [{ kind: 'chat', ref: s }] }),
+    p('f', 6, { tags: [{ kind: 'ticket', ref: 'DD-2' }] }),
+  ]
+  expect(ids(boardRows(posts, { k: 'ticket', key: 'DD-1' }))).toEqual(['a', '↳b', '↳c'])
+  expect(ids(boardRows(posts, { k: 'chat', id: s }))).toEqual(['d', 'e'])
+  expect(ids(boardRows(posts, { k: 'none' }))).toEqual(['a', '↳c', 'd', 'e'])
+})
+
+test("labelsOf: a reply's label not named in its text is inherited; youOpen: till the human answers or hides it", () => {
+  const tk = (ref: string) => ({ kind: 'ticket' as const, ref })
+  expect(labelsOf(p('a', 1, { text: 'see #dd-1', tags: [tk('DD-1')] }))).toEqual([{ key: 'DD-1', inherited: false }])
+  expect(labelsOf(p('b', 2, { parent: 'a', text: 'ok', tags: [tk('DD-1')] }))).toEqual([
+    { key: 'DD-1', inherited: true },
+  ])
+  expect(labelsOf(p('c', 3, { text: 'mine', tags: [tk('DD-2')] }))).toEqual([{ key: 'DD-2', inherited: false }]) // a branch's
+  const chat = { author: { kind: 'chat' as const, id: asSessionId('s'), title: 'x' } }
+  const ask = p('q', 1, { ...chat, tags: [{ kind: 'human' }] })
+  expect(youOpen(ask, [ask])).toBe(true)
+  expect(youOpen(ask, [ask, p('r', 2, { ...chat, parent: 'q' })])).toBe(true) // an agent's reply
+  expect(youOpen(ask, [ask, p('r', 2, { parent: 'q' })])).toBe(false) // the human's
+  expect(youOpen({ ...ask, hidden: true }, [ask])).toBe(false)
+  expect(ids(boardRows([ask, p('r', 2, { parent: 'q' })], { k: 'you' }))).toEqual([])
+})
+
+test('sideOf: labels in work by freshness, muted last, landed ones done; unread per view since its read', () => {
+  const tk = (...refs: string[]) => ({
+    tags: refs.map((ref) => ({ kind: 'ticket' as const, ref })),
+    author: { kind: 'chat' as const, id: asSessionId('s1'), title: 'x' },
+  })
+  const posts = [p('a', 1, tk('DD-1')), p('b', 2, tk('DD-2')), p('c', 3, tk('DD-3')), p('d', 4, tk('DD-1')), p('e', 5)]
+  const item = (key: string, state: FactoryState) => factoryItem(asProjectId('p1'), key, state, 0)
+  const chats = [{ id: asSessionId('s1'), title: 'Chat', status: 'idle' as const }]
+  const side = sideOf(posts, [item('DD-3', 'merged'), item('DD-2', 'working')], chats, {
+    read: { 't:DD-1': 1 },
+    muted: ['DD-2'],
+  })
+  expect(side.labels.map((l) => [l.key, l.unread, l.muted, l.state])).toEqual([
+    ['DD-1', 1, false, undefined],
+    ['DD-2', 1, true, 'working'],
+  ])
+  expect(side.done.map((l) => l.key)).toEqual(['DD-3'])
+  expect(side.none).toBe(1)
+  expect(side.chats.map((c) => [c.id, c.unread])).toEqual([[asSessionId('s1'), 4]])
+  expect(readAll(posts, { k: 'ticket', key: 'DD-1' }, { read: {}, muted: [] }).read).toEqual({ 't:DD-1': 4 })
 })
 
 test('ticketsOf: most tagged first; withPost replaces a copy or appends', () => {
@@ -132,4 +196,15 @@ test('boardRuns: a failed post neither counts nor breaks a run; a received messa
   const run = boardRuns(evs(wake('p1'), ...post('a', 'p1'), ...post('b', 'p1', true), wake('p2')))
   expect([...new Set(run.values())].map((r) => [r.chat.title, r.seqs, r.last])).toEqual([['Other', [1, 2, 6], 'p2']])
   expect(boardRuns(evs(wake('p1'), ...post('a', 'p1'), msg, wake('p2'))).size).toBe(0)
+})
+
+test("withTag: the view's tag in front unless the text names it whole; pickedOf: the human's reply with a label", () => {
+  expect(withTag('see #dd-1', '#DD-1')).toBe('see #dd-1')
+  expect(withTag('see #DD-12', '#DD-1')).toBe('#DD-1 see #DD-12')
+  expect(withTag('ask @s12', '@s1')).toBe('@s1 ask @s12')
+  expect(withTag('ask @S1', '@s1')).toBe('@s1 ask @S1') // hostd reads a chat's id as it is
+  expect(withTag('x', null)).toBe('x')
+  const ask = p('q', 1, { options: [{ label: 'merge' }, { label: 'wait' }] })
+  expect(pickedOf(ask, [ask, p('r', 2, { parent: 'q', text: 'later' })])).toBeUndefined()
+  expect(pickedOf(ask, [ask, p('r', 2, { parent: 'q', text: 'wait ' })])).toBe('wait')
 })

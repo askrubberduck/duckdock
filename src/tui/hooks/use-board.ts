@@ -1,13 +1,29 @@
 import { type KeyEvent } from '@opentui/core'
 import { useEffect, useRef, useState } from 'react'
 
-import { merged, onPost, termPost, toastable, who, withPost } from '../../client/board.ts'
-import { readLabs } from '../../client/prefs.ts'
+import {
+  merged,
+  mutedPost,
+  NO_MARKS,
+  pickedOf,
+  onPost,
+  readAll,
+  sideOf,
+  termPost,
+  toastable,
+  viewKey,
+  viewTag,
+  who,
+  withPost,
+  withTag,
+  type BoardMarks,
+} from '../../client/board.ts'
+import { readBoardMarks, readLabs, writeBoardMarks } from '../../client/prefs.ts'
 import { notifyAct } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import type { Post, ProjectId } from '../../protocol.ts'
-import { boardOf, filterOf, nextFilter, sessionsOf, threadDoc, type BoardPop } from '../items/board.ts'
+import { taggable, type FactoryItem, type Post, type ProjectId } from '../../protocol.ts'
+import { boardOf, filterOf, sessionsOf, stepView, threadDoc, type BoardPop } from '../items/board.ts'
 import { type Item } from '../items/pop.ts'
 import { oneLine } from '../keys.ts'
 import { findProject, run } from '../nav.ts'
@@ -25,6 +41,32 @@ export function useBoard(m: BoardModel) {
     at = open && `${host}/${project}`
   const [page, setPage] = useState<{ at: string; posts: Post[] }>()
   const posts = page && page.at === at ? page.posts : []
+  const [fac, setFac] = useState<{ at: string; items: FactoryItem[] }>()
+  const items = fac && fac.at === at ? fac.items : []
+  const [marks, setMarks] = useState<{ at: string; m: BoardMarks }>()
+  useEffect(() => void (at && setMarks({ at, m: readBoardMarks(at) })), [at])
+  const mk = (at && marks?.at === at && marks.m) || NO_MARKS
+  const save = (x: BoardMarks) => {
+    if (!at || x === mk) return
+    setMarks({ at, m: x })
+    writeBoardMarks(at, x)
+  }
+  const f = open ? filterOf(open) : { k: 'all' as const }
+  const side = sideOf(posts, items, host && project ? sessionsOf(host).filter((s) => taggable(s, project)) : [], mk)
+  useEffect(
+    () => void (page?.at === at && marks?.at === at && save(readAll(posts, f, mk))),
+    [page, marks?.at, viewKey(f)],
+  )
+  useEffect(() => {
+    if (!host || !project) return
+    const read = () =>
+      void call(host, 'factory.list', { project }).then(
+        (r) => setFac({ at: at!, items: r.items }),
+        () => {},
+      )
+    read()
+    return client.on((u) => void (u.type === 'factory' && u.host === host && u.project === project && read()))
+  }, [at])
   useEffect(() => {
     if (!host || !project) return
     const mine = (x?: { at: string; posts: Post[] }) => (x && x.at === at ? x.posts : [])
@@ -48,6 +90,7 @@ export function useBoard(m: BoardModel) {
         const p = termPost(raw),
           b = boardOf(popRef.current)
         if (!toastable(p, !!fresh) || (b?.host === h && b.project === p.project)) return
+        if (mutedPost(p, readBoardMarks(`${h}/${p.project}`).muted)) return
         const name = findProject(h, p.project)?.name ?? p.project
         notifyAct(
           t('board.toast', { who: who(p.author, sessionsOf(h)), project: name, text: p.text.split('\n')[0]! }),
@@ -73,33 +116,60 @@ export function useBoard(m: BoardModel) {
       ...(m && { up: m }),
     }))
   const posting = useRef(false) // a board.say under way: a second enter waits for it
+  const answering = useRef<string | null>(null) // the post an option's pick is on its way to
   const edit = (f: (b: BoardPop) => Partial<BoardPop>) =>
     setPop((m) => ((b) => (b && m === b ? { ...b, ...f(b) } : m))(boardOf(m)))
-  // The board's own keys; false: the menu's (↑↓, esc). r, h and m act only while nothing is typed: else they type.
+  // The board's own keys; false: the menu's (↑↓, esc). tab: the list of views has the keys (↑↓ walks it, m mutes its
+  // label, f switches All's factory, enter goes back to the feed; the feed's keys wait) or the feed. r, h, m and 1–9
+  // (the post's option, once) act only while nothing is typed: else they type.
   function boardKey(b: BoardPop, id: string, k: KeyEvent, it: Item | undefined): boolean {
     const p = posts.find((x) => x.id === it?.id),
       empty = !b.q,
-      c = k.sequence
-    if (id === 'escape' && b.reply) edit(() => ({ reply: undefined }))
+      c = k.sequence,
+      bf = filterOf(b)
+    const view = (to: typeof bf) =>
+      edit(() => ({ bf: to.k === 'all' && to.bots !== false ? undefined : to, sel: undefined, idx: 0 }))
+    const typed = c.length === 1 && c >= ' ' && !k.ctrl && !k.meta
+    if (id === 'tab') edit((x) => ({ bl: x.bl ? undefined : true }))
+    else if (b.bl && (id === 'up' || id === 'down')) view(stepView(side, bf, id === 'up' ? -1 : 1))
+    else if (b.bl && id === 'return') edit(() => ({ bl: undefined }))
+    else if (b.bl && empty && c === 'm' && bf.k === 'ticket') {
+      const on = !mk.muted.includes(bf.key)
+      save({ ...mk, muted: on ? [...mk.muted, bf.key] : mk.muted.filter((x) => x !== bf.key) })
+    } else if (b.bl && empty && c === 'f' && bf.k === 'all')
+      view(bf.bots === false ? { k: 'all' } : { k: 'all', bots: false })
+    else if (b.bl && id !== 'escape') {
+      if (id === 'backspace') edit((x) => ({ q: x.q.slice(0, -1) }))
+      else if (typed && !(empty && (c === 'm' || c === 'f'))) edit((x) => ({ q: x.q + c }))
+    } else if (empty && /^[1-9]$/.test(c) && p?.options?.[+c - 1]) {
+      if (pickedOf(p, posts) !== undefined || answering.current === p.id) return true
+      answering.current = p.id
+      const label = p.options[+c - 1]!.label
+      void run(call(b.host, 'board.say', { project: b.project, text: label, parent: p.id })).finally(
+        () => (answering.current = null),
+      )
+    } else if (id === 'escape' && b.reply) edit(() => ({ reply: undefined }))
     else if (id === 'return') {
       const text = b.q.trim()
       if (!text || posting.current) return true
       posting.current = true
       void run(
-        call(b.host, 'board.say', { project: b.project, text, ...(b.reply && { parent: b.reply }) })
+        call(b.host, 'board.say', {
+          project: b.project,
+          text: b.reply ? text : withTag(text, viewTag(bf)),
+          ...(b.reply && { parent: b.reply }),
+        })
           .then(() => edit(() => ({ q: '', reply: undefined, sel: undefined })))
           .finally(() => (posting.current = false)),
       )
-    } else if (id === 'tab')
-      edit((x) => ({ bf: ((f) => (f === 'all' ? undefined : f))(nextFilter(filterOf(x))), sel: undefined }))
-    else if (id === 'right') it?.view?.()
+    } else if (id === 'right') it?.view?.()
     else if (id === 'backspace') edit((x) => ({ q: x.q.slice(0, -1) }))
     else if (empty && c === 'r' && p) edit(() => ({ reply: p.id }))
     else if (empty && c === 'h' && p) void run(call(b.host, 'board.hide', { id: p.id, hidden: !p.hidden }))
     else if (empty && c === 'm' && p?.author.kind === 'chat') {
       const session = p.author.id
       void run(call(b.host, 'board.mute', { session, muted: !sessionsOf(b.host).find((s) => s.id === session)?.muted }))
-    } else if (c.length === 1 && c >= ' ' && !k.ctrl && !k.meta) edit((x) => ({ q: x.q + c }))
+    } else if (typed) edit((x) => ({ q: x.q + c }))
     else return false
     return true
   }
@@ -110,6 +180,6 @@ export function useBoard(m: BoardModel) {
     edit((x) => ({ q: x.q + oneLine(text) }))
     return true
   }
-  return { posts, openBoard, view, boardKey, boardPaste }
+  return { posts, items, side, muted: mk.muted, openBoard, view, boardKey, boardPaste }
 }
 export type Board = ReturnType<typeof useBoard>

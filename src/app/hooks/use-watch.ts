@@ -2,7 +2,7 @@
 // changes; a board post tagging the human while its board is closed; a push tapped on a paired device opens Needs you.
 import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 
-import { toastable, who as whoOf } from '../../client/board.ts'
+import { mutedPost, toastable, who as whoOf } from '../../client/board.ts'
 import { factoryCounts } from '../../client/lane.ts'
 import { notifyAct, state } from '../../client/store.ts'
 import { FACTORY_FALLBACK_MS, onFactory } from '../../client/ticket-lane.ts'
@@ -76,6 +76,7 @@ export function useWatch({
       if (u.type !== 'post' || !lab('board') || !toastable(u, !!u.new)) return
       const o = ov.current
       if (o?.k === 'board' && o.host === u.host && o.project === u.project) return
+      if (mutedPost(u, prefs().board?.[`${u.host}/${u.project}`]?.muted ?? [])) return // its labels muted
       const who = whoOf(u.author),
         project =
           state.hosts.find((h) => h.name === u.host)?.projects.find((p) => p.id === u.project)?.name ?? u.project

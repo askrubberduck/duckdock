@@ -162,6 +162,7 @@ export const boards = (
           at={overlay.at}
           close={() => setOverlay(null)}
           openTicket={(item) => setOverlay({ k: 'work', item })}
+          openChat={(h, s) => (setOverlay(null), pickChat(h, s))}
         />
       </Boundary>
     )}

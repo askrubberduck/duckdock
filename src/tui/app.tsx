@@ -57,7 +57,7 @@ import { useVault } from './hooks/use-vault.ts'
 import { useWsOps } from './hooks/use-ws-ops.ts'
 import { accountsItems } from './items/accounts.ts'
 import { archiveItems } from './items/archive.ts'
-import { boardItems, filterOf, sessionsOf } from './items/board.ts'
+import { boardFeedW, boardItems, filterOf, sessionsOf } from './items/board.ts'
 import { todoItems, findingItems, turnItems } from './items/chat.ts'
 import { checkItems } from './items/checks.ts'
 import { cloneItems } from './items/clone.ts'
@@ -596,7 +596,13 @@ export function App({ deps }: { deps: AppDeps }) {
           : dirItems({ m, dirs: addp.dirs }, { setPop, addProject: addp.addProject, newFolder: addp.newFolder })
       : m.kind === 'board'
         ? boardItems(
-            { posts: board.posts, filter: filterOf(m), sessions: sessionsOf(m.host!), w: Math.min(cols - 4, 72) - 4 },
+            {
+              posts: board.posts,
+              filter: filterOf(m),
+              muted: board.muted,
+              sessions: sessionsOf(m.host!),
+              w: boardFeedW(cols),
+            },
             { view: board.view },
           )
         : m.kind === 'palette'
@@ -1185,6 +1191,8 @@ export function App({ deps }: { deps: AppDeps }) {
     pendList: prompts.pendList,
     scopeOf: prompts.scopeOf,
     posts: board.posts,
+    items: board.items,
+    side: board.side,
     formFields: form.formFields,
     formPrompt: form.formPrompt,
     submitForm: form.submitForm,
