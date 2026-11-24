@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The usage report (cmd.report): sessions, messages, tokens and cost of every connected host, per period, project,
 // account and model; filters, a stacked bar chart and a sortable table. Account names are saved in host settings.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { ymd } from '../client/accounts.ts'
 import { usd } from '../client/look.ts'
@@ -77,6 +77,14 @@ export const days = (ts: number, n: number) => {
 }
 const midnight = (s: string) => new Date(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8)).getTime() // local
 const SERIES = 8 // the dataviz palette's categorical slots; the rest fold into "other"
+const ROWS = 15 // the table's rows shown before "more"
+const STATE_ICON = { removed: 'circleX', external: 'arrowUpRight' } as const // a project's state, before its name
+// The axis top: v rounded up to 1, 2 or 5 of its power of ten, so the ticks read $0, $250, $500.
+export const nice = (v: number) => {
+  if (!(v > 0)) return 0
+  const p = 10 ** Math.floor(Math.log10(v))
+  return [1, 2, 5, 10].map((k) => k * p).find((x) => x >= v * (1 - 1e-9))!
+}
 
 type Col = 'key' | 'sessions' | 'messages' | 'in' | 'out' | 'cache' | 'cost'
 const COLS: Col[] = ['key', 'sessions', 'messages', 'in', 'out', 'cache', 'cost']
@@ -114,6 +122,14 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
   const [iso, setIso] = useState<string | null>(null) // the legend key isolated in the chart; "": other
   const [sel, setSel] = useState<string | null>(null) // a table row's key
   const [tip, setTip] = useState<{ i: number; at: DOMRect } | null>(null)
+  const [width, setWidth] = useState(800) // the chart's own width: a viewBox unit is a pixel, its text keeps its size
+  const [more, setMore] = useState('') // the view (range, filters, grouping) whose table shows all its rows
+  const chart = useRef<ResizeObserver | null>(null)
+  const sized = useCallback((el: SVGSVGElement | null) => {
+    chart.current?.disconnect()
+    chart.current = el ? new ResizeObserver(([e]) => setWidth(Math.round(e!.contentRect.width) || 800)) : null
+    if (el) chart.current!.observe(el)
+  }, [])
 
   const from = range === 'custom' ? midnight(custom.from) : days(today, 1 - +range)
   const to = days(range === 'custom' ? midnight(custom.to) : today, 1) // the last day included
@@ -185,8 +201,8 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
     }
     return { period, parts: [...folded].sort(([a], [b]) => (a || 99) - (b || 99)).map(([s, x]) => ({ ...x, s })) }
   })
-  const max = Math.max(0, ...bars.map((b) => b.parts.reduce((a, p) => a + p.value, 0)))
-  const W = 800,
+  const max = nice(Math.max(0, ...bars.map((b) => b.parts.reduce((a, p) => a + p.value, 0))))
+  const W = width,
     H = 200,
     L = 56,
     B = 20,
@@ -194,6 +210,11 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
   const y = (v: number) => (max ? ((H - B - 12) * v) / max : 0) // 12: room for the top label
   const every = Math.ceil(ps.length / 10) // at most ~10 period labels
 
+  // A project's own state across hosts: live on any, else removed on any, else outside duckdock.
+  const projectState = (rs: HostRow[]) =>
+    (['live', 'removed', 'external'] as const).find((x) => rs.some((r) => r.projectState === x))!
+  const view = JSON.stringify([asked, f, group])
+  const full = more === view // "more" holds for the view it was asked in
   const groups = pivot(rows, group, m?.accounts)
     .map((g) => ({
       ...g,
@@ -299,6 +320,7 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
               { value: 'week', label: t('report.byWeek') },
             ]}
           />
+          <span className="grow" />
           <select
             aria-label={t('report.project')}
             value={f.project}
@@ -427,22 +449,22 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
           <>
             <div className="report-tiles">
               <div className="tile">
-                <span className="dim small">{t('report.cost')}</span>
-                <b>{usd(sum.costUsd)}</b>
+                <span className="tile-k">{t('report.cost')}</span>
+                <b className="mono">{usd(sum.costUsd)}</b>
                 {rows.some((r) => r.estimated) && <span className="dim small">{t('report.estimated')}</span>}
                 {sum.unpriced && <span className="dim small">{t('report.unpriced')}</span>}
               </div>
               <div className="tile">
-                <span className="dim small">{t('report.sessions')}</span>
-                <b>{sum.sessions}</b>
+                <span className="tile-k">{t('report.sessions')}</span>
+                <b className="mono">{sum.sessions}</b>
               </div>
               <div className="tile">
-                <span className="dim small">{t('report.messages')}</span>
-                <b>{sum.messages}</b>
+                <span className="tile-k">{t('report.messages')}</span>
+                <b className="mono">{sum.messages}</b>
               </div>
               <div className="tile">
-                <span className="dim small">{t('report.tokens')}</span>
-                <b>{short(allTokens(sum.tokens))}</b>
+                <span className="tile-k">{t('report.tokens')}</span>
+                <b className="mono">{short(allTokens(sum.tokens))}</b>
                 <span className="dim small">
                   {t('report.tokenSplit', {
                     in: short(sum.tokens.in),
@@ -484,6 +506,7 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
                   />
                 </div>
                 <svg
+                  ref={sized}
                   className="report-chart"
                   viewBox={`0 0 ${W} ${H}`}
                   role="img"
@@ -510,7 +533,7 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
                         y={H - B - y(max * q) + 4}
                         textAnchor="end"
                       >
-                        {fmt(max * q)}
+                        {metric === 'cost' && max >= 10 ? `$${Math.round(max * q)}` : fmt(max * q)}
                       </text>
                     </g>
                   ))}
@@ -610,6 +633,9 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
                 </div>
 
                 <div className="report-chart-bar">
+                  <b>{t('report.breakdown')}</b>
+                  <span className="grow" />
+                  <span className="dim small">{t('report.groupByShort')}</span>
                   <Seg
                     label={t('report.groupBy')}
                     value={group}
@@ -635,6 +661,14 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
                             onClick={() => setSort({ c, desc: sort.c === c ? !sort.desc : c !== 'key' })}
                           >
                             {c === 'key' ? t(`report.${group}`) : t(`report.col.${c}`)}
+                            {c === 'cost' && rows.some((r) => r.estimated) && (
+                              <span
+                                className="dim"
+                                title={t('report.estimated')}
+                              >
+                                {' ≈'}
+                              </span>
+                            )}
                             {sort.c === c ? (sort.desc ? ' ↓' : ' ↑') : ''}
                           </button>
                         </th>
@@ -642,10 +676,10 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
                     </tr>
                   </thead>
                   <tbody>
-                    {groups.map((g) => {
+                    {(full ? groups : groups.slice(0, ROWS)).map((g) => {
                       const r0 = g.rows[0]!,
                         a = group === 'account' ? acct(r0.agent, r0.account) : undefined
-                      const states = uniq(g.rows.map((r) => r.state).filter((s) => s === 'removed' || s === 'external'))
+                      const ps = group === 'project' ? projectState(g.rows) : 'live'
                       const pick = () => setSel(sel === g.key ? null : g.key)
                       // a row selects on click or enter/space; its rename keeps its own
                       return (
@@ -653,7 +687,10 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
                           key={g.key}
                           tabIndex={0}
                           aria-selected={sel === g.key}
-                          className={sel === g.key ? 'sel' : undefined}
+                          className={
+                            [sel === g.key && 'sel', ps !== 'live' && 'off'].filter(Boolean).join(' ') || undefined
+                          }
+                          title={ps !== 'live' ? t(`report.project.${ps}`) : undefined}
                           onClick={(e) => (e.target as Element).closest('input, button') || pick()}
                           onKeyDown={(e) =>
                             e.target === e.currentTarget
@@ -662,6 +699,20 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
                           }
                         >
                           <td>
+                            {group === 'project' && (
+                              <span
+                                className="report-st"
+                                role={ps !== 'live' ? 'img' : undefined}
+                                aria-label={ps !== 'live' ? t(`report.project.${ps}`) : undefined}
+                              >
+                                {ps !== 'live' && (
+                                  <Icon
+                                    name={STATE_ICON[ps]}
+                                    size={14}
+                                  />
+                                )}
+                              </span>
+                            )}
                             {naming?.key === g.key ? (
                               <input
                                 autoFocus
@@ -677,24 +728,16 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
                             ) : (
                               <span className={group === 'account' ? 'mono' : undefined}>{g.name}</span>
                             )}
-                            {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
-                            {group === 'project'
-                              && states.map((s) => (
-                                <span
-                                  key={s}
-                                  className="badge"
-                                >
-                                  {t(`report.state.${s as 'removed' | 'external'}`)}
-                                </span>
-                              ))}
-                            {g.rows.some((r) => r.assumed) && (
+                            {group === 'account' && g.rows.some((r) => r.assumed) && (
                               <span
-                                className="badge warn"
+                                className="dim"
                                 title={t('report.assumedHint')}
+                                aria-label={t('report.assumedHint')}
                               >
-                                {t('report.assumed')}
+                                *
                               </span>
                             )}
+                            {a && <span className="badge">{t(`report.kind.${a.kind}`)}</span>}
                             {a && naming?.key !== g.key && (
                               <IconButton
                                 icon="pencil"
@@ -711,10 +754,28 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
                               {c === 'sessions' || c === 'messages' ? g.v[c] : short(g.v[c]!)}
                             </td>
                           ))}
-                          <td className="num">{cost(g.rows)}</td>
+                          <td className="num">{cost(g.rows, false)}</td>
                         </tr>
                       )
                     })}
+                    {!full && groups.length > ROWS && (
+                      <tr className="report-more">
+                        <td colSpan={COLS.length}>
+                          <button
+                            type="button"
+                            className="link dim"
+                            onClick={() => setMore(view)}
+                          >
+                            {tn('report.more', groups.length - ROWS, {
+                              cost: cost(
+                                groups.slice(ROWS).flatMap((g) => g.rows),
+                                false,
+                              ),
+                            })}
+                          </button>
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                   <tfoot>
                     <tr>
@@ -729,10 +790,26 @@ export function Report({ client, close, accounts }: { client: Client; close: () 
                             : short(cell(rows, c as Exclude<Col, 'key'>))}
                         </td>
                       ))}
-                      <td className="num">{cost(rows)}</td>
+                      <td className="num">{cost(rows, false)}</td>
                     </tr>
                   </tfoot>
                 </table>
+                {group === 'project' && groups.some((g) => projectState(g.rows) !== 'live') && (
+                  <div className="report-keys dim small">
+                    {(['removed', 'external'] as const).map((x) => (
+                      <span key={x}>
+                        <Icon
+                          name={STATE_ICON[x]}
+                          size={14}
+                        />
+                        {t(`report.project.${x}`)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {group !== 'account' && rows.some((r) => r.assumed) && (
+                  <div className="dim small">{t('report.assumedNote')}</div>
+                )}
               </>
             )}
           </>

@@ -1,6 +1,13 @@
 /* Design tokens: the only file with color literals. Light is the base; dark comes from the OS unless
    <html data-theme="light|dark"> (the theme pref) forces one. Two dark blocks instead of light-dark():
    the Linux build runs on WebKitGTK, which may predate light-dark(). Keep the two dark blocks identical. */
+/* DSEG7 Classic (OFL, assets/fonts): the digits, "-" and "." only; the rest falls back to the mono. */
+@font-face {
+  font-family: "DSEG7";
+  src: url("../../../assets/fonts/dseg7-classic.woff2") format("woff2");
+  unicode-range: U+0030-0039, U+002D, U+002E;
+  font-display: block;
+}
 :root {
   color-scheme: light;
   /* bg = chat/content, 1 = chrome (sidebar, panel, code), 2 = raised (cards, popovers, inputs), 3 = user bubble, active tab */
@@ -82,6 +89,7 @@
 
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --font-seg: "DSEG7", var(--font-mono); /* seven-segment digits, @font-face above */
   --text-2xs: 10.5px;
   --lh-2xs: 14px;
   --text-xs: 11.5px;

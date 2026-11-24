@@ -3551,8 +3551,11 @@ fieldset.host-page {
   gap: var(--sp-1-5);
   align-items: center;
 }
-.mini-meter .meter {
-  width: 72px;
+.mini-meter .gauge {
+  width: 96px;
+}
+.mini-meter .lcd {
+  font-size: 13px;
 }
 .auth-cards {
   display: grid;
@@ -3686,31 +3689,118 @@ button.auth-card b {
   padding: var(--sp-2) var(--sp-2) var(--sp-3) calc(var(--sp-2) + 48px);
   border-bottom: 1px solid var(--border);
 }
+/* a limit window: its name, gauge and percent; its pace and reset under the gauge */
 .meter-row {
   display: grid;
-  grid-template-columns: var(--label-w) minmax(80px, 1fr) 44px 150px;
-  gap: var(--sp-2);
+  grid-template-columns: var(--label-w) minmax(80px, 1fr) 64px;
+  gap: 2px var(--sp-3);
   align-items: center;
 }
-.meter {
-  height: 6px;
-  border-radius: var(--r-full);
-  background: var(--surface-3);
-  overflow: hidden;
-}
-.meter > span {
-  display: block;
-  height: 100%;
-  background: var(--c);
-  border-radius: inherit;
-}
-.meter-pct {
-  text-align: right;
-  font-size: var(--text-xs);
+.meter-row:is(.warn, .err) .meter-label {
   color: var(--c);
 }
-.meter-row:not(.warn):not(.err) .meter-pct {
-  color: var(--fg);
+.meter-row .lcd {
+  justify-self: end;
+  font-size: 20px;
+}
+.meter-under {
+  grid-column: 2 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+.meter-credits {
+  padding-top: var(--sp-2);
+  border-top: 1px dashed var(--border);
+}
+.gauge.thin .gauge-segs {
+  height: 6px;
+}
+/* The usage figures (ui/gauge.tsx). A percent on the seven-segment face (--font-seg), "%" in the sans. The unlit
+   "888" is a zero-height block above the figure: it holds the width, so a figure never moves; it shows at .07. */
+.lcd {
+  display: inline-flex;
+  align-items: baseline;
+  font-family: var(--font-seg);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.level:is(.warn, .err) .lcd {
+  color: var(--c);
+}
+.lcd-d {
+  display: inline-block;
+  text-align: right;
+}
+.lcd-d::before {
+  content: attr(data-ghost);
+  display: block;
+  height: 0;
+  opacity: 0.07;
+  pointer-events: none;
+}
+.lcd-u {
+  font: 500 0.5em var(--font-sans);
+  letter-spacing: 0;
+  margin-left: 0.25em;
+  color: var(--fg-muted);
+}
+/* The gauge: slanted segments grouped by the window's hours or days, the time line under them in the same groups. */
+.gauge {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.gauge-segs,
+.gauge-time {
+  position: relative;
+  display: flex;
+  gap: 5px;
+  padding: 0 2px;
+}
+.gauge-segs {
+  height: 10px;
+}
+.gauge-segs > span {
+  flex: 1;
+  display: flex;
+  gap: 2px;
+}
+.gauge-segs i,
+.gauge-time i {
+  flex: 1;
+  transform: skewX(-8deg);
+  border-radius: 1px;
+  background: var(--fg);
+  opacity: 0.08;
+}
+.gauge-segs i.on {
+  background: var(--fg);
+  opacity: 1;
+}
+.level:is(.warn, .err) .gauge-segs i.on,
+.gauge.level:is(.warn, .err) .gauge-segs i.on {
+  background: var(--c);
+}
+.gauge-time {
+  height: 2px;
+}
+.gauge-time i.on {
+  background: var(--fg-muted);
+  opacity: 1;
+}
+.gauge i.half {
+  opacity: 0.5;
+}
+.gauge-mark {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  margin-left: -1px;
+  border-radius: 1px;
+  background: var(--fg-muted);
 }
 /* the composer's context ring and its popover above it (usage.tsx ContextChip) */
 .usage-chip-wrap {
@@ -3799,27 +3889,6 @@ html.phone .ctx-cell:nth-child(odd)::before {
   min-height: 16px;
   color: var(--fg-muted);
 }
-.ctx-head .key {
-  margin-left: auto;
-}
-.ctx-head b.key {
-  font-weight: 600;
-  color: var(--fg);
-}
-.ctx-head b.key.warn,
-.ctx-head b.key.err {
-  color: var(--c);
-}
-.ctx-chev {
-  display: none;
-  margin-left: auto;
-}
-.ctx-head .key + .ctx-chev {
-  margin-left: 0;
-}
-.ctx-cell.go:is(:hover, :focus-visible) .ctx-chev {
-  display: inline-flex;
-}
 .ctx-val {
   display: flex;
   gap: var(--sp-1-5);
@@ -3827,62 +3896,37 @@ html.phone .ctx-cell:nth-child(odd)::before {
   min-width: 0;
   font: 500 var(--text-md) / 1.3 var(--font-mono);
 }
-.ctx-val.sans {
-  font-family: var(--font-sans);
-  font-size: var(--text-sm);
+.ctx-head .x {
+  margin: -4px -6px -4px auto;
 }
-.ctx-val small {
-  font: var(--text-xs) / 1 var(--font-sans);
-  white-space: nowrap;
-}
-.ctx-val > button,
-.ctx-val > .confirm {
-  flex: none;
+.ctx-head .badge {
   margin-left: auto;
-  font-family: var(--font-sans);
 }
-.ctx-val button {
-  min-height: var(--h-xs);
-  padding: 0 var(--sp-2);
-  font: var(--text-xs) / 1 var(--font-sans); /* button.sm's size */
+.ctx-val .lcd {
+  font-size: 20px;
 }
-.ctx-foot {
-  align-self: end;
-  min-width: 0;
+.ctx-tok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: var(--text-sm) var(--font-mono);
+  color: var(--fg);
+}
+.ctx-tok > svg {
   color: var(--fg-muted);
 }
-.ctx-strip .meter-row {
-  grid-template-columns: auto minmax(24px, 1fr) 4ch;
-  gap: var(--sp-1-5);
+.ctx-lim {
+  display: grid;
+  grid-template-columns: 5em minmax(48px, 1fr) 40px;
+  gap: var(--sp-2);
+  align-items: center;
 }
-.ctx-strip .meter-reset {
-  display: none; /* the row's title */
+.ctx-lim:is(.warn, .err) > span:first-child {
+  color: var(--c);
 }
-.ctx-strip .meter-row > :nth-child(2):last-child {
-  grid-column: 2 / -1; /* the credits' balance */
-}
-.ctx-trunc,
-.ctx-foot {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ctx-meter {
-  display: block;
-}
-.ctx-meter .meter {
-  display: block;
-  position: relative;
-  overflow: visible;
-}
-.ctx-mark {
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 2px;
-  margin-left: -1px;
-  border-radius: var(--r-xs);
-  background: var(--fg-muted);
+.ctx-lim .lcd {
+  justify-self: end;
+  font-size: 13px;
 }
 /* the running strip above the composer and its tasks popover (running.tsx RunningStrip) */
 .run-strip {
@@ -4194,10 +4238,7 @@ button.model-chip.inh .chip-val {
     grid-template-columns: 1fr;
   }
   .meter-row {
-    grid-template-columns: 100px 1fr 40px;
-  }
-  .meter-row > :last-child {
-    grid-column: 2 / -1;
+    grid-template-columns: 100px 1fr 56px;
   }
 }
 .card > .seg {
@@ -4378,15 +4419,23 @@ button.model-chip.inh .chip-val {
   border-radius: var(--r-md);
 }
 .report-tiles .tile b {
-  font-size: var(--text-lg);
-  line-height: var(--lh-lg);
-  font-weight: 600;
+  font-size: 22px;
+  line-height: 1.25;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 .report-tiles .tile:first-child b {
-  font-size: var(--text-xl);
-  line-height: var(--lh-xl);
+  font-size: 28px;
 } /* cost leads */
+.report-tiles .tile-k {
+  font-size: var(--text-2xs);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--fg-muted);
+}
+.report-filters select {
+  max-width: 190px;
+}
 .report-plan-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
@@ -4445,6 +4494,9 @@ button.model-chip.inh .chip-val {
   white-space: nowrap;
 }
 /* the billing fact and its date edit, under a rule */
+.plan-card-foot .mono {
+  white-space: nowrap;
+}
 .plan-card-foot {
   margin-top: auto;
   padding-top: var(--sp-2);
@@ -4455,12 +4507,25 @@ button.model-chip.inh .chip-val {
   gap: var(--sp-0-5);
   margin-top: var(--sp-4);
 }
+.accounts-sum {
+  display: inline-flex;
+  gap: var(--sp-3);
+  align-items: baseline;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.accounts-sum > span {
+  color: var(--fg-muted);
+}
+.accounts-sum .lcd {
+  font-size: 13px;
+}
 .plan-card .meter-row {
-  grid-template-columns: 90px minmax(60px, 1fr) 40px 120px;
+  grid-template-columns: 96px minmax(60px, 1fr) 64px;
 }
 .report-chart {
   width: 100%;
-  height: auto;
+  height: 200px;
   flex-shrink: 0;
 }
 .report-chart text {
@@ -4494,7 +4559,9 @@ button.model-chip.inh .chip-val {
   display: flex;
   justify-content: space-between;
   gap: var(--sp-4);
-  font-variant-numeric: tabular-nums;
+}
+.report-tip div > span:last-child {
+  font-family: var(--font-mono);
 }
 .report-tip span {
   display: inline-flex;
@@ -4525,6 +4592,10 @@ button.model-chip.inh .chip-val {
   font-size: inherit;
   font-weight: 400;
   color: inherit;
+}
+.report-legend button[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--fg);
 }
 .report-legend i {
   width: 10px;
@@ -4561,6 +4632,34 @@ button.model-chip.inh .chip-val {
 .report-table th:not(:first-child) {
   text-align: right;
   font-variant-numeric: tabular-nums;
+}
+.report-table .num {
+  font-family: var(--font-mono);
+}
+/* a project's state: an icon before its name (none: live), the name dimmed */
+.report-st {
+  display: inline-flex;
+  flex: none;
+  width: 14px;
+  color: var(--fg-muted);
+}
+.report-table tr.off td:first-child {
+  color: var(--fg-muted);
+}
+.report-table tr.report-more td {
+  padding-left: calc(14px + var(--sp-1-5) + var(--sp-2));
+  cursor: default;
+  color: var(--fg-muted);
+}
+.report-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-4);
+}
+.report-keys > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1-5);
 }
 
 /* The Work board and item page (work.tsx): in place of the main column and the right one, which stay mounted. */

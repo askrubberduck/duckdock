@@ -56,6 +56,7 @@ import { runFile } from './proc.ts'
 import { capRedacted } from './redact.ts'
 import type { Ctx, Deps } from './sessions.ts'
 import { copyIgnored, inside } from './settings.ts'
+import { repoDir } from './views.ts'
 
 const MAX_FILES = 20000
 const MAX_READ = 1 << 20
@@ -403,7 +404,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
   // A picking key for a dir in <home>/wt (where every worktree made here and every orphan is): its name, which needs no
   // realpath (the dir, even wt itself, may not exist yet, and /var is /private/var once it does).
   const wtKey = (d: string) => `dir:${basename(d)}`
-  const wtDir = (repo: string, n: string) => join(home, 'wt', `${basename(repo).replace(/^\.+/, '')}-${n}`)
+  const wtDir = (repo: string, n: string) => join(home, 'wt', `${repoDir(repo)}-${n}`)
   async function duckName(proj: ProjectRow, prefix: string, held: string[], avoid?: string) {
     const rows = db.workspaces(proj.id)
     const used = new Set(rows.map((w) => w.name)),

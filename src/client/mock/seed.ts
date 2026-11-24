@@ -403,6 +403,7 @@ export function usageReportOf(
           account: a.id,
           model,
           state,
+          projectState: name === 'legacy' ? 'removed' : state === 'external' ? 'external' : 'live',
           sessions: 0,
           sessionIds: [],
           messages: 0,

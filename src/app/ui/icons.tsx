@@ -271,6 +271,36 @@ const P = {
       <path d="M19 12H5" />
     </>
   ),
+  binary: (
+    <>
+      <rect
+        x="14"
+        y="14"
+        width="4"
+        height="6"
+        rx="2"
+      />
+      <rect
+        x="6"
+        y="4"
+        width="4"
+        height="6"
+        rx="2"
+      />
+      <path d="M6 20h4" />
+      <path d="M14 10h4" />
+      <path d="M6 14h2v6" />
+      <path d="M14 4h2v6" />
+    </>
+  ),
+  shrink: (
+    <>
+      <path d="m15 15 6 6m-6-6v4.8m0-4.8h4.8" />
+      <path d="M9 19.8V15m0 0H4.2M9 15l-6 6" />
+      <path d="M15 4.2V9m0 0h4.8M15 9l6-6" />
+      <path d="M9 4.2V9m0 0H4.2M9 9 3 3" />
+    </>
+  ),
   chart: (
     <>
       <path d="M3 3v16a2 2 0 0 0 2 2h16" />
