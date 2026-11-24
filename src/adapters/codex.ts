@@ -631,6 +631,8 @@ export const codex: AdapterFactory = async (opts) => {
   let total: CodexUsage | undefined, before: CodexUsage | undefined // thread's cumulative tokens; the total before this turn
   let long: TokenCounts | undefined // this turn's requests over the long-context threshold
   let sent: string | undefined // the model override of the running turn; it sticks once the turn ran
+  let routed: string | undefined // the model codex moved the running turn to (model/rerouted); it does not stick
+  let ran: TurnUsage[] = [] // the running turn's usage on the models it ran before a reroute
   let effort: string | null = null // what the thread runs, as model
   // Plan mode is codex's "plan" collaboration mode: sent with each turn/start while it is or was just on (a mode
   // takes precedence over the turn's model and effort, so it carries them).
@@ -736,6 +738,15 @@ export const codex: AdapterFactory = async (opts) => {
       proposal = { id: it.id, text: it.text }
       return
     }
+    if (method === 'model/rerouted') {
+      const m = routed ?? sent ?? model
+      if (before && total && total !== before && m) {
+        ran.push({ model: m, tokens: codexTurnTokens(before, total), ...(long && { long }) })
+        before = total
+        long = undefined
+      }
+      routed = params.toModel
+    }
     if (method === 'thread/tokenUsage/updated') {
       const u = params.tokenUsage
       // First update of a turn: the total before it. Unknown after a restart or resume, so derive it from the update.
@@ -745,7 +756,7 @@ export const codex: AdapterFactory = async (opts) => {
           Object.entries(u.total).map(([k, v]) => [k, v - u.last[k as keyof CodexUsage]]),
         ) as CodexUsage)
       const req = codexTurnTokens(total ?? before, u.total),
-        m = sent ?? model // this update's request
+        m = routed ?? sent ?? model // this update's request
       if (m && longContext(m, req)) long = addTokens(long ?? zeroTokens(), req)
       total = u.total
     }
@@ -757,12 +768,14 @@ export const codex: AdapterFactory = async (opts) => {
       if (proposal && params.turn.status === 'completed') ready = proposal
       else if (proposal) opts.emit({ type: 'assistant_text', text: proposal.text })
       proposal = undefined
-      const m = sent ?? model // the model this turn ran (the override sticks from here)
-      if (before && total && m) usage = [{ model: m, tokens: codexTurnTokens(before, total), ...(long && { long }) }]
+      const m = routed ?? sent ?? model // the model this turn ran (the override sticks from here)
+      if (before && total && m)
+        usage = [...ran, { model: m, tokens: codexTurnTokens(before, total), ...(long && { long }) }]
       before = long = undefined
+      ran = []
       turn = null
       model = sent ?? model
-      sent = undefined
+      sent = routed = undefined
       items.clear()
       started.clear()
     }

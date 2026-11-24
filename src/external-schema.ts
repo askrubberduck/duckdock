@@ -321,6 +321,7 @@ export const codexNotification = z.discriminatedUnion('method', [
   note('item/commandExecution/outputDelta', { itemId: s, delta: s.nullish() }),
   note('turn/plan/updated', { plan: z.unknown().optional() }),
   note('thread/name/updated', { threadName: s.nullish() }),
+  note('model/rerouted', { toModel: s }),
   note('turn/started', { turn: id }),
   note('turn/completed', { turn: obj({ status: s, error: obj({ message: s.nullish() }).nullish(), id: s.nullish() }) }),
   note('thread/started', { thread: obj({ id: s, agentNickname: s.nullish(), agentRole: s.nullish() }) }),
