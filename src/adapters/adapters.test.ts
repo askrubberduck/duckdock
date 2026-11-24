@@ -202,7 +202,15 @@ test("opencode: a subagent call's session goes under the call, its runs a backgr
     'task completed true',
   ])
   expect(evs.filter((e) => e.type === 'delta' && e.parent === call.id).length).toBeGreaterThan(0)
-  expect(evs.find((e) => e.type === 'task')).toMatchObject({ task: { kind: 'agent', agentType: 'general' } })
+  const task = evs.find((e) => e.type === 'task')
+  expect(task).toMatchObject({ task: { kind: 'agent', agentType: 'general' } })
+  // another round of its work, stopped (stopTask interrupts its session)
+  const run = (type: string) =>
+    mapOpencodeEvent({ type, data: { sessionID: task?.type === 'task' && task.task.id } }, st)
+  expect(run('session.execution.started')).toMatchObject([{ task: { status: 'running' } }])
+  expect(run('session.execution.interrupted')).toMatchObject([
+    { task: { status: 'stopped', endedAt: expect.any(Number) } },
+  ])
 })
 
 test('claude SDK messages -> events', async () => {

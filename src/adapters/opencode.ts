@@ -946,11 +946,19 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       chain = p.catch(closeOnError)
       return took(p)
     },
+    // The chat's turn; a sub-agent runs on in the background, as claude's do (stopTask stops one).
     async interrupt() {
       cancel.abort()
       cancel = new AbortController()
-      await Promise.all([...forms].map(([id, f]) => (forms.delete(id), cancelForm(id, f))))
+      const own = [...forms].filter(([, f]) => (f.sessionID ?? st.sid) === st.sid)
+      await Promise.all(own.map(([id, f]) => (forms.delete(id), cancelForm(id, f))))
       if (st.busy) await api('POST', `/api/session/${st.sid}/interrupt`)
+    },
+    // A sub-agent's background task (its session): its interrupted run ends the task as stopped.
+    async stopTask(id) {
+      const sub = st.subs?.get(id)
+      if (!sub) throw new Error(`opencode: no sub-agent ${id}`)
+      if (sub.task.status === 'running') await api('POST', `/api/session/${id}/interrupt`)
     },
     answer(id, answers) {
       const f = forms.get(id)
