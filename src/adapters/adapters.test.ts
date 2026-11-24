@@ -2513,6 +2513,26 @@ async function fakeCodex(o: Partial<AdapterStart>, env: Record<string, string> =
   }
 }
 
+test("codex: a rerouted turn bills each model its own requests; the thread's model stays", async () => {
+  const { a, log, done } = await fakeCodex(
+    {},
+    { FAKE_CODEX_TURN: 'codex-reroute.jsonl', FAKE_CODEX_MODEL: 'gpt-6.1-sol' },
+  )
+  try {
+    void a.send('hi')
+    await done
+    expect(log.find((e) => e.type === 'turn_complete')).toMatchObject({
+      model: 'gpt-6.1-sol',
+      usage: [
+        { model: 'gpt-6.1-sol', tokens: { in: 20, out: 10, cacheRead: 0, cacheWrite: 0 } },
+        { model: 'gpt-6-luna', tokens: { in: 5, out: 5, cacheRead: 0, cacheWrite: 0 } },
+      ],
+    })
+  } finally {
+    await a.stop()
+  }
+})
+
 test('codex slash commands: /review, then the enabled skills; an untrusted project lists none of its own', async () => {
   const names = async (untrusted?: boolean) =>
     (await withFake('fake-codex.ts', () => listCodexCommands({ cwd: tmpdir(), untrusted }))).map((c) => c.name)
