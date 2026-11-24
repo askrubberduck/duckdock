@@ -84,7 +84,14 @@ export type Ctx = Deps & {
     create(
       p: Params<'session.create'>,
       check?: Check,
-      link?: { handoffFrom?: SessionId; title?: string; factory?: boolean; startedBy?: SessionId },
+      link?: {
+        handoffFrom?: SessionId
+        title?: string
+        factory?: boolean
+        startedBy?: SessionId
+        parent?: SessionId
+        readOnly?: boolean
+      },
     ): Promise<Session>
     send(p: Params<'session.send'>, via?: Via): Promise<{}>
     changed(id: SessionId): Session

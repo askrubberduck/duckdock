@@ -1174,6 +1174,12 @@ test('opencode rules and replies', () => {
     'duckdock_review_read:allow',
     'subagent:deny',
   ])
+  // read-only (a subchat): what ask would ask is denied, bypass too
+  for (const p of ['ask', 'bypass'] as const) {
+    const ro = opencodeRules(p, true)
+    expect(ro[0]).toEqual({ action: '*', resource: '*', effect: 'deny' })
+    expect(ro.slice(1)).toEqual(opencodeRules('ask').slice(1))
+  }
   // "always" is never sent: opencode would keep it for the project; duckdock grants it to the session itself
   expect((['allow', 'always', 'deny'] as const).map(replyOf)).toEqual(['once', 'once', 'reject'])
 })

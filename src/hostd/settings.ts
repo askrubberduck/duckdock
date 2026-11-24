@@ -910,7 +910,8 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       gated = trustMode !== 'unsafe' && state === 'trusted' ? file.settings : null,
       local = s.layers.local
     const views = Object.keys({ ...repo?.views, ...gated?.views, ...local.views })
-    const layout = layoutOf(p.git, effective(s.layers.host, gated, local, s.layers.app, repo).layout)
+    const eff = effective(s.layers.host, gated, local, s.layers.app, repo)
+    const layout = layoutOf(p.git, eff.layout)
     const you = board.you(p.id)
     return {
       ...p,
@@ -920,6 +921,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       approvedOrigin: f.approved,
       ...(f.remote !== DEFAULT_REMOTE && { remote: f.remote }),
       layout,
+      ...(eff.subchats && { subchats: true as const }),
       ...(views.length && { views }),
       ...(you && { boardYou: you }),
     }
@@ -930,7 +932,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const observe = (p: ProjectRow, s = snap(p.id)): Project => {
     s.observed = true
     const v = viewOf(p, s)
-    const seen = `${v.trustColor} ${v.views ?? ''} ${v.boardYou ?? 0} ${v.origin} ${v.approvedOrigin} ${v.layout}`
+    const seen = `${v.trustColor} ${v.views ?? ''} ${v.boardYou ?? 0} ${v.origin} ${v.approvedOrigin} ${v.layout} ${!!v.subchats}`
     if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast('project', v)
     colors.set(p.id, seen)
     return v

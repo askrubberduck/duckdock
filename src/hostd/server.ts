@@ -601,7 +601,7 @@ export async function startServer(
         p = s && db.project(s.workspace.projectId)
       return p && settings.approvedOrigin(p)
     },
-    allowed: (id) => !db.sessionOpts(id).role && !db.sessionOpts(id).reviewOf, // read-only chats: none
+    allowed: (id) => !db.sessionOpts(id).role && !db.sessionOpts(id).reviewOf && !db.sessionOpts(id).readOnly, // read-only chats: none
     skipped: () => {
       const { all, missing } = settings.mcp()
       return Object.entries(missing).map(([name, m]) => ({ name, repos: all[name]!.repos, missing: m }))
@@ -1337,6 +1337,7 @@ export async function startServer(
     'session.rename': sessions.rename,
     'session.rewind': sessions.rewind,
     'session.fork': (p) => sessions.fork(p, checkModel),
+    'session.return': sessions.return,
     'session.import': sessions.import,
     'session.list': sessions.list,
     'session.send': (p) => (sessions.boardHuman(p.session), sessions.send(p)), // never a relay; the human's own send
@@ -1380,7 +1381,8 @@ export async function startServer(
     async 'session.archive'(p) {
       const s = db.get(p.session)
       if (s && line?.onLine(s.id)) throw new Error(`chat ${s.title} works for a factory item; resolve the item first`)
-      await sessions.archive(p)
+      await sessions.archive(p) // its subchats too
+      for (const c of db.list()) if (c.parent === p.session) await remote.set({ session: c.id, on: false })
       return remote.set({ session: p.session, on: false }) // Remote Control goes off with the agent
     },
     'session.restore': sessions.restore,

@@ -34,6 +34,7 @@ import {
   SEARCH_BEST,
   SEARCH_PAGE,
   settled,
+  shelved,
 } from '../../protocol.ts'
 import type {
   AgentEvent,
@@ -128,6 +129,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     emit(named ? { type: 'hosts', host } : row(host, s)) // a new label: the workspace and its other chats too
   }
   const row = (host: string, s: Session) => ({ type: 'hosts' as const, host, change: { session: s } })
+  const subchatsOf = (host: string, id: string) =>
+    hosts.find((h) => h.name === host)!.sessions.filter((s) => s.parent === id)
   const guesses = new Map<string, string>() // session -> the suggestion its running turn ends with
   const push = (host: string, id: string, e: AgentEvent) => {
     const h = hosts.find((x) => x.name === host)
@@ -486,6 +489,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     'session.fork': (host, p) => {
       const { s: src } = find(host, p.session)
       if (!log.get(src.id)?.some((e) => e.seq === p.seq)) throw new Error(`seq must be an event of session ${src.id}`)
+      if (p.sub && p.newWorkspace) throw new Error("a subchat stays in its parent's workspace")
+      if (p.sub && (src.kind !== 'chat' || src.parent)) throw new Error('a factory chat or a subchat has no subchats')
       const w = p.newWorkspace
         ? cx.call(host, 'workspace.create', { project: src.workspace.projectId, mode: 'worktree' })
         : src.workspace
@@ -496,8 +501,10 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         model: src.model,
         effort: src.effort,
         fast: src.fast,
+        ...(p.sub && { plan: false }),
       })
-      s.title = src.title.endsWith(' · fork') ? src.title : `${src.title} · fork`
+      if (p.sub) Object.assign(s, { parent: src.id, readOnly: true })
+      else s.title = src.title.endsWith(' · fork') ? src.title : `${src.title} · fork`
       s.handoffFrom = src.id
       log.set(
         s.id,
@@ -508,7 +515,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       )
       s.lastSeq = p.seq
       push(host, s.id, { type: 'forked', from: src.id, at: p.seq, agent: src.agent, model: modelNow(host, src.id) })
-      push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
+      if (!p.sub) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
       return s
     },
     'workspace.history': (host, p) => {
@@ -574,6 +581,10 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       else if (p.fast !== undefined) delete s.fast
       if (p.plan) s.plan = true
       else if (p.plan !== undefined) delete s.plan
+      if (p.readOnly) {
+        if (!s.parent) throw new Error('only a subchat is made read-only')
+        s.readOnly = true
+      } else if (p.readOnly === false) delete s.readOnly
       if (p.options) {
         const o = { ...s.options }
         for (const [k, v] of Object.entries(p.options)) v === null ? delete o[k] : (o[k] = v)
@@ -582,6 +593,28 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       }
       emit(row(host, s))
       return s
+    },
+    'session.return': (host, p) => {
+      const { s } = find(host, p.session)
+      const parent = s.parent && hosts.find((h) => h.name === host)!.sessions.find((x) => x.id === s.parent)
+      if (!parent || shelved(parent)) throw new Error(`chat ${s.title} is no subchat`)
+      const e = log.get(s.id)?.find((x) => x.seq === p.seq)
+      if (e?.type !== 'assistant_text') throw new Error(`no answer ${p.seq} in session ${s.id}`)
+      if (e.text.length > MAX_MESSAGE)
+        throw new Error(`answer too long (${e.text.length} characters, at most ${MAX_MESSAGE})`)
+      const id = crypto.randomUUID()
+      const workspace = s.workspace.label ?? s.workspace.name
+      push(host, parent.id, {
+        type: 'message',
+        id,
+        from: s.id,
+        fromTitle: s.title,
+        workspace,
+        text: e.text,
+        returned: true,
+      })
+      push(host, s.id, { type: 'message_sent', id, to: parent.id, toTitle: parent.title, text: e.text })
+      return {}
     },
     'session.deliver': (host, p) => {
       // the relayed text is logged, no agent runs
@@ -596,7 +629,14 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           type: 'user',
           text: m.text,
           relay: m.id,
-          origin: { kind: 'chat', from: m.from, title: m.fromTitle, workspace: m.workspace, body: m.text },
+          origin: {
+            kind: 'chat',
+            from: m.from,
+            title: m.fromTitle,
+            workspace: m.workspace,
+            ...(m.returned && { returned: true as const }),
+            body: m.text,
+          },
         })
       push(host, p.session, { type: 'message_resolved', id: m.id, delivered: p.deliver })
       return {}
@@ -930,17 +970,22 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       }
       s.archivedAt = Date.now()
       emit(row(host, s))
+      for (const c of subchatsOf(host, s.id)) if (!c.archivedAt) cx.call(host, 'session.archive', { session: c.id })
       return s
     },
     'session.restore': (host, p) => {
       const { s } = find(host, p.session)
       if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
+      const was = s.archivedAt
       delete s.archivedAt
       emit(row(host, s))
+      for (const c of subchatsOf(host, s.id))
+        if (c.archivedAt && c.archivedAt >= was) cx.call(host, 'session.restore', { session: c.id }) // as hostd
       return s
     },
     'session.remove': (host, p) => {
+      for (const c of subchatsOf(host, p.session)) cx.call(host, 'session.remove', { session: c.id }) // as hostd
       const { h, s } = find(host, p.session)
       gone.push(s) // workspace.history lists it again
       h.sessions = h.sessions.filter((s) => s.id !== p.session)
