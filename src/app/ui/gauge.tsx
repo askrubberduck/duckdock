@@ -7,14 +7,36 @@ const known = (x: number | null) => (x !== null && Number.isFinite(x) ? x : null
 export function Lcd({ pct, className }: { pct: number | null; className?: string }) {
   const p = known(pct)
   return (
+    <LcdText
+      text={p === null ? '--' : String(Math.round(p))}
+      unit="%"
+      ghost="888"
+      className={className}
+    />
+  )
+}
+
+// Any figure on the LCD, its unit in the sans. ghost: the unlit segments; by default an "8" for each digit.
+export function LcdText({
+  text,
+  unit,
+  ghost = text.replace(/\d/g, '8'),
+  className,
+}: {
+  text: string
+  unit: string
+  ghost?: string
+  className?: string
+}) {
+  return (
     <span className={className ? `lcd ${className}` : 'lcd'}>
       <span
         className="lcd-d"
-        data-ghost="888"
+        data-ghost={ghost}
       >
-        {p === null ? '--' : Math.round(p)}
+        {text}
       </span>
-      <span className="lcd-u">%</span>
+      <span className="lcd-u">{unit}</span>
     </span>
   )
 }

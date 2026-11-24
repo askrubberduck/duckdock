@@ -1,4 +1,5 @@
 import { readdir, readFile } from 'node:fs/promises'
+import { availableParallelism, totalmem } from 'node:os'
 import { basename } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
@@ -87,5 +88,7 @@ export async function hostProcs(
         script = scripts.get(r.pid)
       return { ...r, cpu: Math.round(r.cpu * 10) / 10, ...(session && { session }), ...(script && { script }) }
     }),
+    cores: availableParallelism(),
+    mem: totalmem(),
   }
 }
