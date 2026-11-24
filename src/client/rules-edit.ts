@@ -29,8 +29,8 @@ export const draftOf = (r: PermissionRule): RuleDraft => ({
   kind: r.tool !== undefined ? 'tool' : 'command',
   line: ruleText(r),
   why: r.why ?? '',
-  match: (r.match ?? []).map((ws) => ws.join(' ')),
-  notMatch: (r.notMatch ?? []).map((ws) => ws.join(' ')),
+  match: (r.match ?? []).map((ws) => ws.map(quoted).join(' ')),
+  notMatch: (r.notMatch ?? []).map((ws) => ws.map(quoted).join(' ')),
 })
 // An example line as the words a rule reads: a command's, or a tool's name whole.
 const exampleWords = (d: RuleDraft, s: string) => (d.kind === 'tool' ? [s.trim()] : (words(s) ?? []))

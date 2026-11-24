@@ -1,7 +1,9 @@
 import { expect, test } from 'bun:test'
 
+import { draftOf } from '../../client/rules-edit.ts'
+import { t } from '../../i18n/index.ts'
 import type { PermissionRule } from '../../settings-schema.ts'
-import { permissionItems, type PermissionsActions } from './permissions.ts'
+import { editRule, permissionItems, type PermissionsActions } from './permissions.ts'
 import type { Pop } from './pop.ts'
 
 const deny: PermissionRule = { decision: 'deny', prefix: [['git'], ['push']], why: 'Пушит человек' }
@@ -54,10 +56,41 @@ test('/permissions: a adds a rule through its answer, command and why; d deletes
   items[0]!.keys!.a!()
   ;(pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts['1']!() // allow
   await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('bun run test|check')
+  await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('') // no examples it must catch
+  await (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save('') // nor that it must not
   expect(saved.at(-1)![1]).toEqual({ decision: 'allow', prefix: [['bun'], ['run'], ['test', 'check']] })
   items[1]!.keys!.d!()
   await (pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts.y!()
   expect(saved.at(-1)).toEqual(['push', null])
+})
+
+test("/permissions: e edits a rule's examples; a failed one is said and its prompt opens again", async () => {
+  const { items, saved, said, pops } = rows()
+  const save = (v: string) => (pops.at(-1) as Extract<Pop, { k: 'rename' }>).save(v)
+  items[1]!.keys!.e!()
+  ;(pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts['3']!() // deny
+  await save('git push')
+  await save('Пушит человек')
+  await save('git push origin; git status')
+  expect([said.at(-1), saved.length]).toEqual([`✕ ${t('perm.match')}: git status`, 0])
+  expect((pops.at(-1) as Extract<Pop, { k: 'rename' }>).q).toBe('git push origin; git status')
+  await save("git push origin 'a;b'")
+  await save('git pull')
+  const r = { ...deny, match: [['git', 'push', 'origin', 'a;b']], notMatch: [['git', 'pull']] }
+  expect(saved.at(-1)).toEqual(['push', r])
+  // edited again: the example comes back quoted, and saves as it was
+  editRule(draftOf(r), async (x) => void saved.push(['again', x]), {
+    clock: () => 0,
+    setPop: (p) => void pops.push(p as Pop),
+    say: () => {},
+  })
+  ;(pops.at(-1) as Extract<Pop, { k: 'choose' }>).opts['3']!()
+  await save('git push')
+  await save('Пушит человек')
+  expect((pops.at(-1) as Extract<Pop, { k: 'rename' }>).q).toBe("git push origin 'a;b'")
+  await save("git push origin 'a;b'")
+  await save('git pull')
+  expect(saved.at(-1)).toEqual(['again', r])
 })
 
 test("/permissions: m picks the host's reviewer as a factory gate's model, Off writing null", async () => {

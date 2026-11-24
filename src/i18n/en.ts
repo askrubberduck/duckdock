@@ -1420,6 +1420,8 @@ export const en = {
   'tui.perm.down': 'off line',
   'tui.perm.count': '{n} rule|{n} rules',
   'tui.perm.delete': 'Delete the rule "{rule}"?',
+  'tui.perm.match': 'Commands it must catch, ; between them (optional): ',
+  'tui.perm.notMatch': 'Commands it must not catch, ; between them (optional): ',
   'tui.perm.why': 'Why (the agent reads it; optional): ',
   'tui.perm.line': "Command, {bar} between a word's variants (tool:<name> for a tool): ",
   'tui.perm.answer': "The rule's answer (now: {now})",
