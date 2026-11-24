@@ -20,7 +20,7 @@ import {
   quoteOf,
   who,
 } from '../client/board.ts'
-import { ctxSize, FROM_LOOK, fmtTime, MARK_LOOK, msgState, prevModels, turnFoot } from '../client/look.ts'
+import { ctxSize, FROM_LOOK, fmtTime, MARK_LOOK, msgHead, msgState, prevModels, turnFoot } from '../client/look.ts'
 import { readTips } from '../client/prefs.ts'
 import { msgSegs } from '../client/quotes.ts'
 import { answeredBy } from '../client/rules-edit.ts'
@@ -1536,7 +1536,7 @@ export const Entry = memo(
               fg={C.dim}
               marginTop={1}
             >
-              ✉ {t('msg.from', { title: e.fromTitle, workspace: e.workspace })}
+              ✉ {msgHead(e)}
             </text>
           )
         return (
@@ -1545,7 +1545,7 @@ export const Entry = memo(
             marginTop={1}
             flexShrink={0}
           >
-            <text fg={C.accentText}>✉ {t('msg.from', { title: e.fromTitle, workspace: e.workspace })}</text>
+            <text fg={C.accentText}>✉ {msgHead(e)}</text>
             <Gutter
               g="  ⎿  "
               fg={C.dim}

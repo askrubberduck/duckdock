@@ -11,6 +11,7 @@ import {
   findingNote,
   fmtTime,
   fullTime,
+  msgHead,
   msgState,
   reviewMeta as meta,
   reviewVerdict as verdictOf,
@@ -700,9 +701,7 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
     )
   }
   if (i.end?.delivered) return null // its relay, the user event the agent got, shows it (SysMsg)
-  const head = e.returned
-    ? t('msg.returned', { title: e.fromTitle })
-    : t('msg.from', { title: e.fromTitle, workspace: e.workspace })
+  const head = msgHead(e)
   if (i.end)
     return (
       <LinkRow

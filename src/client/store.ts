@@ -1,3 +1,4 @@
+import { liveEvents } from '../hostd/handoff.ts'
 // UI state (TUI and web app): host/session rows from the client, events per session, what each chat has seen.
 import { t, tn } from '../i18n/index.ts'
 import {
@@ -434,6 +435,21 @@ export function withChecks<T>(
 // its own.
 // A subchat (Session.parent) has no tab either: it opens in its parent's panel.
 export const tabbed = (s: Session, open: boolean) => (!checkOf(s) && !s.parent && !s.archivedAt) || open
+// A subchat's fork point: its forked event's seq, from the raw events (a rewind into the copied history keeps it);
+// 0: none.
+export const forkSeqOf = (evs: readonly SessionEvent[]) => evs.findLast((e) => e.type === 'forked')?.seq ?? 0
+// The answer a subchat may return (session.return): its newest main-thread text after its fork, in a finished turn,
+// not rewound away.
+export function returnable(evs: SessionEvent[]) {
+  const from = forkSeqOf(evs),
+    live = liveEvents(evs),
+    end = live.findLast((e) => e.type === 'turn_end')
+  if (!end || end.seq <= from) return
+  return live.findLast(
+    (e): e is Extract<SessionEvent, { type: 'assistant_text' }> =>
+      e.type === 'assistant_text' && !e.parent && e.seq > from && e.seq < end.seq,
+  )
+}
 // A chat's live subchats, oldest first (hostd lists by creation).
 export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
   h.sessions.filter((s) => s.parent === id && !s.archivedAt)

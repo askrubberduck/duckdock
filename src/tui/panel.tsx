@@ -250,7 +250,7 @@ const gear = (ss: Session[]) =>
       {' ⚙'}
     </text>
   ) : null
-const chatTitle = (s: Session) => s.title.replace(/\s+/g, ' ').trim() || s.id
+const chatTitle = (s: Session) => `${s.parent ? '↳ ' : ''}${s.title.replace(/\s+/g, ' ').trim() || s.id}` // a subchat under its parent
 // A chat's row (the chats layout): its mark, title (bold while unread), and at its end, dim, its workspace's branch
 // when that is not the project's folder, the PR, its age.
 function chatRow({ h, p, w, s, key: k, folder }: ChatRow): Row {

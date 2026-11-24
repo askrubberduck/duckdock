@@ -16,6 +16,7 @@ import {
   pinned,
   received,
   release,
+  forkSeqOf,
   see,
   seeBeside,
   state,
@@ -261,7 +262,7 @@ export function Chat({
     return ts.map((turn, n) => ({ turn, shown: shown[n]!, prev: turn.end && prev.get(turn.end.seq) }))
   }, [cleared.events, cleared.events.length, cutKey])
   const busy = midTurn(status)
-  const forkSeq = fork?.back ? (events.findLast((e) => e.type === 'forked')?.seq ?? 0) : 0
+  const forkSeq = fork?.back ? forkSeqOf(events) : 0
   // One spinner at a time: while a tool of the live turn runs, its row spins and the working line only counts.
   const toolRuns = busy && runningTool(turns.at(-1)?.turn)
   const older = useRef<{ h: number; first: number } | null>(null) // scrollHeight and first seq while older events load
