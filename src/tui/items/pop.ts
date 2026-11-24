@@ -1,6 +1,6 @@
-import type { Slot } from '../../client/models.ts'
+import { gateClaude, gateHead, type Slot } from '../../client/models.ts'
 import type { ChatPlace, Key, selectedRow } from '../../client/store.ts'
-import type { AgentConfig, AgentKind, FactoryItem, PostId, ProjectId, Result } from '../../protocol.ts'
+import type { AgentConfig, AgentKind, FactoryItem, GateConfig, PostId, ProjectId, Result } from '../../protocol.ts'
 import type { LaneData } from '../lane.ts'
 
 // What the menus' builders (items/*.ts) take from App: the open chat, and App's popup setter and RPC runner.
@@ -19,6 +19,12 @@ export type ConfigPick = {
   head?: { label: string; checked: boolean; pick: () => Promise<unknown> }[]
   set: (c: AgentConfig) => Promise<unknown>
 }
+// A gate's pick (gateHead): Off, TypeSafe, claude's models.
+export const gatePick = (
+  cur: GateConfig | false | null | undefined,
+  typesafe: string | undefined,
+  set: (c: AgentConfig | GateConfig | null) => Promise<unknown>,
+): Omit<ConfigPick, 'slots'> => ({ agents: ['claude'], cur: gateClaude(cur), head: gateHead(cur, typesafe, set), set })
 export const NEW_WS_SRC = ['new', 'branch', 'pr', 'ticket'] as const
 export type NewWsSrc = (typeof NEW_WS_SRC)[number]
 export const ADD_MODES = ['folder', 'clone', 'new'] as const
