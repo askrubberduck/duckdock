@@ -117,6 +117,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
               return settings.redactStored(
                 {
                   id: s.id,
+                  ...(s.handle && { handle: s.handle }),
                   agent: s.agent,
                   permission: s.permission,
                   title: src ? forkTitle(s.title) : s.title,
@@ -370,6 +371,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
                 title: redact(c.title),
                 createdAt: c.createdAt,
                 movedFrom: { host: p.fromHost, session: c.id },
+                handle: mods().handleIn(w.projectId, w.name, c.handle),
               },
               w.id,
               {

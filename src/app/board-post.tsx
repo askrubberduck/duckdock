@@ -4,6 +4,7 @@
 import type { ReactNode } from 'react'
 
 import { groupHead, labelsOf, postView, tagsYou, who } from '../client/board.ts'
+import { DUCK_GRID, DUCK_PALETTE, duckOf } from '../client/ducks.ts'
 import { fullTime } from '../client/look.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { Post, Session, SessionId } from '../protocol.ts'
@@ -12,6 +13,40 @@ import { AgentMark } from './chat.tsx'
 import { Markdown } from './markdown.tsx'
 import { Icon } from './ui/icons.tsx'
 import { Fold, IconButton, Message } from './ui/ui.tsx'
+
+// A chat's duck: its breed's 8×8 picture (client/ducks.ts) in its agent's frame; no handle, the agent's mark.
+export function DuckMark({ s, small }: { s: Pick<Session, 'agent' | 'handle'>; small?: boolean }) {
+  const b = duckOf(s.handle)
+  if (!b) return <AgentMark agent={s.agent} />
+  const [H, B, W, K] = DUCK_PALETTE[b],
+    c: Record<string, string> = { H, B, W, K, E: '#111' }
+  return (
+    <span className={`bd-duck a-${s.agent}${small ? ' s' : ''}`}>
+      <svg
+        viewBox="0 0 8 8"
+        shapeRendering="crispEdges"
+        aria-hidden
+      >
+        {DUCK_GRID.flatMap((row, y) =>
+          [...row].flatMap((ch, x) =>
+            c[ch]
+              ? [
+                  <rect
+                    key={`${x}.${y}`}
+                    x={x}
+                    y={y}
+                    width={1}
+                    height={1}
+                    fill={c[ch]}
+                  />,
+                ]
+              : [],
+          ),
+        )}
+      </svg>
+    </span>
+  )
+}
 
 export const clock = (ts: number) => new Date(ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })
 
@@ -87,6 +122,9 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
   const head = groupHead(prev, p) && (
     <>
       <b>{who(p.author, d.chats)}</b>
+      {(s?.handle ?? (p.author.kind === 'chat' ? p.author.handle : undefined)) && (
+        <span className="hdl">@{s?.handle ?? (p.author.kind === 'chat' && p.author.handle)}</span>
+      )}
       {s?.muted && <span className="dim">{t('board.muted')}</span>}
       {to.length > 0 && <span className="dim">→</span>}
       {to}
@@ -115,7 +153,7 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
       className={cls}
       mark={
         s ? (
-          <AgentMark agent={s.agent} />
+          <DuckMark s={s} />
         ) : p.author.kind === 'factory' ? (
           <Icon
             name="zap"

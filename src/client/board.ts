@@ -3,6 +3,7 @@
 import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import {
+  CHAT_NOTES,
   factoryBody,
   OFF_LINE,
   type FactoryItem,
@@ -17,8 +18,10 @@ import {
   type SessionId,
   type UserOrigin,
   tagsIn,
+  chatNames,
   bareToolName,
 } from '../protocol.ts'
+import { duckLabel } from './ducks.ts'
 import { titleOf } from './lane.ts'
 import { FROM_LOOK } from './look.ts'
 import { ANSI, rows } from './store.ts'
@@ -146,13 +149,14 @@ export function threadOf(posts: readonly Post[], id: PostId): Thread | undefined
 // A thread's replies shown under its post; the rest behind "N more".
 export const REPLIES_SHOWN = 2
 
-// Who wrote a post: the human, the factory, or the chat by its title now (as it was, once the chat is gone).
-export const who = (a: PostAuthor, sessions: readonly Pick<Session, 'id' | 'title'>[] = []) =>
-  a.kind === 'human'
-    ? t('board.me')
-    : a.kind === 'factory'
-      ? t('board.factory')
-      : sessions.find((s) => s.id === a.id)?.title || a.title || a.id
+// Who wrote a post: the human, the factory, or the chat by its duck (duckLabel of its handle now, as it was once the
+// chat is gone), else its title.
+export const who = (a: PostAuthor, sessions: readonly Pick<Session, 'id' | 'title' | 'handle'>[] = []) => {
+  if (a.kind !== 'chat') return t(a.kind === 'human' ? 'board.me' : 'board.factory')
+  const s = sessions.find((x) => x.id === a.id),
+    h = s?.handle ?? a.handle
+  return h ? duckLabel(h) : s?.title || a.title || a.id
+}
 
 // Within this of the one before, by the same author, a post goes on without its head.
 const GROUP_MS = 5 * 60_000
@@ -199,7 +203,7 @@ export function postView(p: Post): PostView {
   return { kind: 'text', text: p.text }
 }
 // A factory message that only reminds or informs: a quiet post, a one-line received message.
-const quiet = (n: FactoryNote) => n === 'remind' || n === 'notice'
+const quiet = (n: FactoryNote) => n === 'remind' || n === 'notice' || CHAT_NOTES.includes(n)
 
 // A message hostd sent the chat, not the human's (UserOrigin), as both frontends draw it. strip (V1): it asks for work
 // (a task, a rework, a board post that woke the chat, another chat's message or task, a review brief), its text
@@ -298,7 +302,9 @@ export const readAll = (posts: readonly Post[], f: BoardFilter, m: BoardMarks): 
 }
 const unreadIn = (posts: readonly Post[], f: BoardFilter, m: BoardMarks) => {
   const since = m.read[viewKey(f)] ?? 0
-  return boardRows(posts, f, m.muted).filter((r) => r.post.ts > since && r.post.author.kind !== 'human').length
+  return boardRows(posts, f, m.muted).filter(
+    (r) => r.post.ts > since && r.post.author.kind !== 'human' && !(r.post.note && CHAT_NOTES.includes(r.post.note)),
+  ).length
 }
 
 // The board's list beside its feed: @you's open count, the posts without a label, the labels in work (the newest post
@@ -314,7 +320,7 @@ export type BoardLabel = {
 export function sideOf(
   posts: readonly Post[],
   items: readonly FactoryItem[],
-  chats: readonly Pick<Session, 'id' | 'title' | 'status'>[],
+  chats: readonly Pick<Session, 'id' | 'title' | 'status' | 'handle' | 'agent'>[],
   m: BoardMarks,
 ) {
   const last = new Map<string, number>()
@@ -386,8 +392,7 @@ export function boardSayOf(
   const parent = typeof o.parent === 'string' && o.parent ? o.parent : undefined,
     p = parent ? held.get(parent) : undefined,
     to = (parent && seen.get(parent)) || (p && { author: p.author, body: p.text })
-  const chats = new Set(projectChats(c.session).map((s) => s.id))
-  return { text: o.text, tags: tagsIn(o.text, chats), reply: !!parent, ...(to && { to }) }
+  return { text: o.text, tags: tagsIn(o.text, chatNames(projectChats(c.session))), reply: !!parent, ...(to && { to }) }
 }
 // The chats of the chat's project, as this client knows them.
 const projectChats = (id: SessionId) => {

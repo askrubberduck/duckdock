@@ -16,6 +16,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 
 import { ttlCache } from '../cache.ts'
+import { DUCK_NAMES } from '../ducks.ts'
 import {
   cleanName,
   dirName,
@@ -33,7 +34,7 @@ import {
   DEFAULT_REMOTE,
 } from '../protocol.ts'
 import { dropAuto } from './checkpoints.ts'
-import { defaultNamed, DUCK_NAMES, newProjectId, newWorkspaceId, type ProjectRow } from './db.ts'
+import { defaultNamed, newProjectId, newWorkspaceId, type ProjectRow } from './db.ts'
 import { repoClone, repoCreate, repoList, repoMissing, repoOwners, resolveTarget } from './gh.ts'
 import {
   checkBranch,
@@ -730,6 +731,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       db.setPort(w.id, scripts.allocPort()) // same tick, see allocPort
       db.setArchived(w.id, null)
       db.setMovedTo(w.id, null)
+      for (const s of db.list()) if (s.workspace.id === w.id && !s.archivedAt) mods().rehome(s.id) // another took its handle
       scripts.setup(wsChanged(w.id))
       mods().queueDiff(w.id)
       return db.workspace(w.id)!

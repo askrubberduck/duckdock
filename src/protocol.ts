@@ -586,6 +586,10 @@ export interface Session {
   fast?: boolean // fast mode, where the model has one (ModelInfo.fast)
   options?: Record<string, string> // AgentOption id -> value id; an absent one: the agent's default
   muted?: boolean // board.mute: its board posts wake nobody
+  // Its name on the board (ducks.ts handleFor), tagged @handle; aliases: its former handles, tagged still. Absent: a chat
+  // a build before handles made, tagged by its id alone.
+  handle?: string
+  aliases?: string[]
   archivedAt?: number // session.archive: its agent stopped, its transcript kept; session.restore undoes it
   // Plan mode (AGENT_TRAITS plan only). It ends by session.configure, or by claude itself once its plan is approved.
   plan?: boolean
@@ -849,6 +853,7 @@ export interface WorkspaceStatus {
 // One carried chat in the chats blob: its row and every event as stored (seq and ts kept).
 export interface MovedChat {
   id: SessionId
+  handle?: string // kept on the target unless one of its chats holds it
   agent: AgentKind
   permission: PermissionMode
   title: string
@@ -1027,17 +1032,23 @@ export interface Peer {
 }
 // Characters of a board post or session.start's prompt.
 export const MAX_MESSAGE = 16 << 10
-// A project's board (sessions-board.ts): every chat of the project and the human post there. A tag (@<chat id>, @human,
+// A project's board (sessions-board.ts): every chat of the project and the human post there. A tag (@<chat name or id>, @human,
 // #KEY) is parsed by hostd as the post is written; a chat's tag, or a reply to its post, wakes that chat once settled.
 export type PostId = string
 export type PostTag = { kind: 'chat'; ref: SessionId } | { kind: 'ticket'; ref: string } | { kind: 'human' }
 // line: a factory chat's post (Session.kind not 'chat'), as hostd wrote it.
 export type PostAuthor =
-  | { kind: 'chat'; id: SessionId; title: string; line?: true }
+  | { kind: 'chat'; id: SessionId; title: string; handle?: string; line?: true }
   | { kind: 'human' }
   | { kind: 'factory' }
-// A post's tags as hostd reads them (sessions-board.ts), and the clients of a chat's board_post (tools.ts): @<chat id> of one of chats, @human, #KEY (upper-cased); each once, in text order.
-export function tagsIn(text: string, chats: ReadonlySet<SessionId>): PostTag[] {
+// The names a project's chats are tagged by: each one's id, handle and former handles.
+export const chatNames = (chats: readonly Pick<Session, 'id' | 'handle' | 'aliases'>[]) =>
+  new Map<string, SessionId>(
+    chats.flatMap((s) => [s.id, ...(s.handle ? [s.handle] : []), ...(s.aliases ?? [])].map((n) => [n, s.id] as const)),
+  )
+// A post's tags as hostd reads them (sessions-board.ts), and the clients of a chat's board_post (tools.ts): @<name> of
+// one of chats (chatNames: an id, a handle, a former one), @human, #KEY (upper-cased); each once, in text order.
+export function tagsIn(text: string, chats: ReadonlyMap<string, SessionId>): PostTag[] {
   const out: PostTag[] = [],
     seen = new Set<string>()
   for (const m of text.matchAll(/(?<![\w@#])(?:@([\w-]+)|#([A-Za-z][A-Za-z0-9]*-\d+))(?![\w-])/g)) {
@@ -1045,7 +1056,7 @@ export function tagsIn(text: string, chats: ReadonlySet<SessionId>): PostTag[] {
       ? { kind: 'ticket', ref: m[2].toUpperCase() }
       : m[1] === 'human'
         ? { kind: 'human' }
-        : ((id) => (id ? { kind: 'chat', ref: id } : null))([...chats].find((x) => x === m[1]))
+        : ((id) => (id ? { kind: 'chat', ref: id } : null))(chats.get(m[1]!))
     const k = t && `${t.kind}:${'ref' in t ? t.ref : ''}`
     if (t && !seen.has(k!)) (seen.add(k!), out.push(t))
   }
@@ -1074,12 +1085,26 @@ export interface Post {
 // A live chat of the board's project, as board.read lists it to an agent: whom it may tag.
 export type BoardChat = {
   id: SessionId
+  handle?: string
+  agent: AgentKind
   title: string
   kind: 'chat' | 'builder' | 'reviewer' | 'role' | 'product'
   branch?: string
   status: SessionStatus
 }
-export type FactoryNote = 'task' | 'review' | 'ask' | 'remind' | 'answer' | 'rework' | 'check' | 'notice'
+export type FactoryNote =
+  | 'task'
+  | 'review'
+  | 'ask'
+  | 'remind'
+  | 'answer'
+  | 'rework'
+  | 'check'
+  | 'notice'
+  | 'hatch' // a chat of the project came: its handle and title, quiet
+  | 'gone' // a chat left (archived or removed), quiet
+// A chat's coming and going: the human's feed shows them; an agent's board_read leaves them out (its list of chats has it).
+export const CHAT_NOTES: readonly FactoryNote[] = ['hatch', 'gone']
 // What a client shows of a factory message (a factory post's body, UserOrigin's): its text without the prefix all have.
 export const factoryBody = (text: string) => text.replace(/^duckdock factory: /, '')
 // The factory's posts to a builder that start a review's thread on the board: its task, a rework after a failed round.

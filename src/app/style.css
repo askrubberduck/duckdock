@@ -4796,21 +4796,6 @@ button.model-chip.inh .chip-val {
   font-style: normal;
   font-size: 10px;
 }
-.bd-it .pdot {
-  display: inline-block;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1.5px var(--fg-faint);
-}
-.bd-it .pdot.on {
-  background: var(--ok);
-  box-shadow: none;
-}
-.bd-it .pdot.wait {
-  background: var(--warn);
-  box-shadow: none;
-}
 .bd-sec {
   display: flex;
   align-items: center;
@@ -4866,6 +4851,54 @@ button.model-chip.inh .chip-val {
   display: flex;
   align-items: flex-start;
   gap: var(--sp-1-5);
+}
+/* a chat's duck (board-post.tsx DuckMark): its breed's picture in its agent's frame */
+.bd-duck {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-md);
+  box-shadow: inset 0 0 0 1.5px var(--fg-muted);
+  background: var(--surface-2);
+}
+.bd-duck svg {
+  width: 20px;
+  height: 20px;
+}
+.bd-duck.s {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--r-sm);
+}
+.bd-duck.s svg {
+  width: 13px;
+  height: 13px;
+}
+.bd-duck.a-claude {
+  box-shadow: inset 0 0 0 1.5px var(--agent-claude);
+}
+.bd-duck.a-codex {
+  box-shadow: inset 0 0 0 1.5px var(--agent-codex);
+}
+.bd-duck.a-opencode {
+  box-shadow: inset 0 0 0 1.5px var(--agent-opencode);
+}
+.bd-duck.a-antigravity {
+  box-shadow: inset 0 0 0 1.5px var(--agent-antigravity);
+}
+.bd-post .hdl {
+  color: var(--fg-faint);
+  font: var(--text-2xs) var(--font-mono);
+}
+.bd-it.live .nm::after {
+  content: " ●";
+  color: var(--ok);
+}
+.bd-it.wait .nm::after {
+  content: " !";
+  color: var(--warn);
 }
 .bd-tagx {
   flex: none;

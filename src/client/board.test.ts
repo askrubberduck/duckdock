@@ -21,6 +21,7 @@ import {
   threads,
   ticketsOf,
   toastable,
+  who,
   withPost,
 } from './board.ts'
 import { factoryItem } from './lane-fixture.ts'
@@ -92,7 +93,7 @@ test('sideOf: labels in work by freshness, muted last, landed ones done; unread 
   })
   const posts = [p('a', 1, tk('DD-1')), p('b', 2, tk('DD-2')), p('c', 3, tk('DD-3')), p('d', 4, tk('DD-1')), p('e', 5)]
   const item = (key: string, state: FactoryState) => factoryItem(asProjectId('p1'), key, state, 0)
-  const chats = [{ id: asSessionId('s1'), title: 'Chat', status: 'idle' as const }]
+  const chats = [{ id: asSessionId('s1'), title: 'Chat', status: 'idle' as const, agent: 'claude' as const }]
   const side = sideOf(posts, [item('DD-3', 'merged'), item('DD-2', 'working')], chats, {
     read: { 't:DD-1': 1 },
     muted: ['DD-2'],
@@ -207,4 +208,11 @@ test("withTag: the view's tag in front unless the text names it whole; pickedOf:
   const ask = p('q', 1, { options: [{ label: 'merge' }, { label: 'wait' }] })
   expect(pickedOf(ask, [ask, p('r', 2, { parent: 'q', text: 'later' })])).toBeUndefined()
   expect(pickedOf(ask, [ask, p('r', 2, { parent: 'q', text: 'wait ' })])).toBe('wait')
+})
+
+test("who: a chat by its duck's name (its handle's breed, or the handle itself), else by its title", () => {
+  const a = { kind: 'chat' as const, id: asSessionId('s1'), title: 'Fix it' }
+  expect(who(a)).toBe('Fix it')
+  expect(who({ ...a, handle: 'sly-teal' })).toBe('Teal')
+  expect(who(a, [{ id: asSessionId('s1'), title: 'Now', handle: 'zloy' }])).toBe('zloy')
 })

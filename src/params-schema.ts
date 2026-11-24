@@ -4,6 +4,7 @@ import { z } from 'zod'
 
 import { KIT_AGENTS } from './agents.ts'
 import { blockError } from './client/sshconfig.ts'
+import { HANDLE } from './ducks.ts'
 import { INSTALLABLE } from './install-cmd.ts'
 import { kitName } from './kit-schema.ts'
 import {
@@ -435,7 +436,14 @@ export const PARAMS = {
       .refine((o) => Object.keys(o).every(nonEmpty200), { error: 'a table keyed by 1 to 200 characters' })
       .optional(),
   }),
-  'session.rename': P({ ...session, title: name100 }),
+  'session.rename': P({
+    ...session,
+    title: name100.optional(),
+    handle: rule<string>(
+      'lower case letters, digits and -, a letter first, 2 to 40',
+      (v) => isStr(v) && HANDLE.test(v),
+    ).optional(),
+  }).refine((p) => p.title !== undefined || p.handle !== undefined, { error: 'title or handle is needed' }),
   'session.rewind': P({ ...session, seq: num }), // the handler's eventAt says which seq
   'session.fork': P({ ...rid, ...session, seq: num, newWorkspace: bool.optional(), sub: bool.optional() }),
   'session.return': P({ ...rid, ...session, seq: num }),

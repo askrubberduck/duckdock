@@ -5,6 +5,7 @@ import { basename, join } from 'node:path'
 
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import { AGENT_TRAITS } from '../agents.ts'
+import { HANDLE_HELD_MS, handleFor, heldHandles, renamed } from '../ducks.ts'
 import type { Lifetime } from '../lifetime.ts'
 import { MAX_SEND } from '../params-schema.ts'
 import {
@@ -1160,9 +1161,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   function newId() {
-    let id
+    let id: SessionId
     do id = newSessionId()
-    while (db.has(id) || lives.has(id))
+    while (db.has(id) || lives.has(id) || db.list().some((s) => s.handle === id || s.aliases?.includes(id)))
     live(id) // reserve while create awaits git
     return id
   }
@@ -1277,10 +1278,45 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     agentSessionId: string | null,
     opts?: object,
   ) {
-    db.insert({ id, agent, agentSessionId, status: 'idle', permission, title, createdAt: Date.now() }, workspace, opts)
+    const w = db.workspace(workspace)!
+    const handle = handleIn(w.projectId, w.name)
+    db.insert(
+      { id, agent, agentSessionId, status: 'idle', permission, title, createdAt: Date.now(), handle },
+      workspace,
+      opts,
+    )
     const s = must(id)
     broadcast('session', s)
+    if (!s.parent && s.kind === 'chat') mods().boardChat(s, 'hatch')
     return s
+  }
+  const chatsIn = (project: ProjectId) => db.list().filter((x) => x.workspace.projectId === project)
+  // What a project's chats but one hold (ducks.ts heldHandles): their handles and aliases, their ids (a handle never
+  // shadows an id), and the names the board's posts of the last week carry (a removed chat's too).
+  const heldIn = (project: ProjectId, but?: SessionId) => {
+    const now = Date.now(),
+      cs = chatsIn(project).filter((x) => x.id !== but),
+      held = heldHandles(cs, now)
+    for (const c of cs) held.add(c.id)
+    for (const h of mods().boardHandles(project, now - HANDLE_HELD_MS, but)) held.add(h)
+    return held
+  }
+  // A handle for a chat coming to a project: want (a moved chat's) if free, else its workspace's breed or the next.
+  const handleIn = (project: ProjectId, ws: string, want?: string) => {
+    const held = heldIn(project)
+    return want && !held.has(want) ? want : handleFor(ws, held)
+  }
+  // A chat back from its archive whose handle another took meanwhile: a new one, less the aliases others hold now.
+  function rehome(id: SessionId) {
+    const s = must(id)
+    const held = heldIn(s.workspace.projectId, id)
+    if (!s.handle || !held.has(s.handle)) return
+    db.setHandle(
+      id,
+      handleFor(s.workspace.name, held),
+      (s.aliases ?? []).filter((a) => !held.has(a)),
+    )
+    broadcast('session', must(id))
   }
 
   // session.shell, see protocol.ts.
@@ -2038,13 +2074,20 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     },
     // check: refuses a model/effort pair (resolved: undefined is the agent's default). A running adapter
     // takes it before it is persisted, so a refusal there changes nothing.
+    // A new title, a new handle (its old one kept as an alias, still tagged), or both.
     rename(p: Params<'session.rename'>) {
       const s = liveSession(p.session)
-      const l = live(s.id)
-      l.titling = undefined
-      retitle(s.id, cleanName(redact(p.title, l.secrets), 'title')) // redacted first: cleanName joins whitespace
-      db.setRenamed(s.id, true)
-      nameAgent(s.id)
+      if (p.handle !== undefined && p.handle !== s.handle) {
+        const r = renamed(s, heldIn(s.workspace.projectId, s.id), p.handle)
+        db.setHandle(s.id, r.handle, r.aliases)
+      }
+      if (p.title !== undefined) {
+        const l = live(s.id)
+        l.titling = undefined
+        retitle(s.id, cleanName(redact(p.title, l.secrets), 'title')) // redacted first: cleanName joins whitespace
+        db.setRenamed(s.id, true)
+        nameAgent(s.id)
+      } else broadcast('session', must(s.id))
       return must(s.id)
     },
 
@@ -2140,6 +2183,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
         await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
         db.remove(s.id)
+        if (!s.parent && s.kind === 'chat') mods().boardChat(s, 'gone')
         lives.delete(s.id)
         images.drop(s.id)
         attachments.drop(s.workspace.dir, s.id) // a gone dir: nothing to drop
@@ -2153,6 +2197,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (removingSessions.has(s.id)) throw new Error(`session ${s.id} is being removed`)
       if (s.archivedAt) throw new Error(`chat ${s.title} is archived already`)
       db.setChatArchived(s.id, Date.now())
+      if (!s.parent && s.kind === 'chat') mods().boardChat(s, 'gone')
       stopShells(s.id)
       await stopAdapter(s.id, 'archived')
       cutShort(must(s.id), 'stopped: chat archived')
@@ -2165,6 +2210,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
       db.setChatArchived(s.id, null)
+      rehome(s.id)
       // those archived with it, or after: one the human archived before stays
       for (const c of subchatsOf(s.id)) if (c.archivedAt && c.archivedAt >= s.archivedAt) api.restore({ session: c.id })
       return api.changed(s.id)
@@ -2180,6 +2226,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     agentPids: () => new Map([...lives].flatMap(([id, l]) => (l.adapter && l.pid ? [[l.pid, id] as const] : []))),
   }
   return {
+    rehome,
+    handleIn,
     withTasks,
     liveSession,
     append,

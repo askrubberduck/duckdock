@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 
 import { asProjectId, asSessionId } from '../ids.ts'
 import {
+  CHAT_NOTES,
   THREAD_NOTES,
   type FactoryNote,
   type Post,
@@ -158,9 +159,17 @@ export function createBoardStore(raw: Database) {
     lastPut: (chat: SessionId) =>
       raw
         .query<{ ts: number | null }, [string]>(
-          "SELECT MAX(p.ts) AS ts FROM posts p JOIN post_tags t ON t.post = p.id WHERE t.kind = 'chat' AND t.ref = ? AND json_extract(p.author, '$.kind') = 'factory'",
+          `SELECT MAX(p.ts) AS ts FROM posts p JOIN post_tags t ON t.post = p.id WHERE t.kind = 'chat' AND t.ref = ? AND json_extract(p.author, '$.kind') = 'factory' AND p.note NOT IN (${sqlIn(CHAT_NOTES)})`,
         )
         .get(chat)?.ts ?? 0,
+    // The handles the project's chat posts since ts carry, but notBy's.
+    handles: (project: ProjectId, since: number, notBy = '') =>
+      raw
+        .query<{ h: string }, [string, number, string]>(
+          "SELECT DISTINCT json_extract(author, '$.handle') AS h FROM posts WHERE project = ? AND ts > ? AND by_chat != ? AND h IS NOT NULL",
+        )
+        .all(project, since, notBy)
+        .map((r) => r.h),
     lastCall: (chat: SessionId) =>
       raw
         .query<{ ts: number | null }, [string]>('SELECT MAX(ts) AS ts FROM posts WHERE by_chat = ? AND tool = 1')
@@ -187,7 +196,7 @@ export function createBoardStore(raw: Database) {
       const tag = f.ticket !== undefined ? ['ticket', f.ticket] : f.mention ? ['chat', f.mention] : null
       const sql = `
         SELECT ${POST_COLS} FROM posts p
-        WHERE p.project = ? AND p.ts > ? AND p.hidden = 0 AND p.by_chat != ?
+        WHERE p.project = ? AND p.ts > ? AND p.hidden = 0 AND p.by_chat != ? AND p.note NOT IN (${sqlIn(CHAT_NOTES)})
         ${tag ? 'AND EXISTS (SELECT 1 FROM post_tags t WHERE t.post = p.id AND t.kind = ? AND t.ref = ?)' : ''}
         ORDER BY p.ts
         LIMIT ?
