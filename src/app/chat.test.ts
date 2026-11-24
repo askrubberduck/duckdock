@@ -209,7 +209,8 @@ test('fmtTime: today, this week, older, another year', () => {
   expect(at).toEqual(['14:32', 'Mon 09:05', 'Oct 1, 14:32', 'Oct 14, 2025, 14:32'])
   setLang('ru')
   const ru = [new Date(2026, 9, 12, 9, 5), new Date(2026, 9, 1, 14, 32)].map((d) => fmtTime(d.getTime(), now))
-  expect(ru).toEqual(['Пн 09:05', '1 окт., 14:32'])
+  // The weekday's case is the ICU's: Пн on macOS, пн on Linux.
+  expect(ru).toEqual([process.platform === 'linux' ? 'пн 09:05' : 'Пн 09:05', '1 окт., 14:32'])
 })
 
 test('ids are per turn: codex reuses approval id 0 in the next turn', () => {

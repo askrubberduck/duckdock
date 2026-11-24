@@ -148,36 +148,40 @@ test("claude and codex: the vendors' installers, downloaded then run (codex non-
   expect([nobash.code, nobash.out.trim(), nobash.calls]).toEqual([1, "duckdock: Anthropic's installer needs bash", []])
 })
 
-test("gh: the release archive, checked against the release's checksums, into ~/.local/bin; a bad checksum installs nothing", () => {
-  const files = join(dir, 'release')
-  mkdirSync(join(files, 'gh_9.9.9_linux_amd64/bin'), { recursive: true })
-  writeFileSync(join(files, 'gh_9.9.9_linux_amd64/bin/gh'), '#!/bin/sh\necho "gh version 9.9.9"\n', { mode: 0o755 })
-  Bun.spawnSync(['tar', 'czf', 'gh_9.9.9_linux_amd64.tar.gz', 'gh_9.9.9_linux_amd64'], { cwd: files })
-  const sum = new Bun.CryptoHasher('sha256')
-    .update(readFileSync(join(files, 'gh_9.9.9_linux_amd64.tar.gz')))
-    .digest('hex')
-  // curl stand-in: the latest-release redirect, and -O downloads from the fixture dir.
-  const curl = (sums: string) =>
-    `case "$*" in *-w*) printf %s https://github.com/cli/cli/releases/tag/v9.9.9 ;; *-fsSLO*) for u; do :; done; f=\${u##*/}; `
-    + `if [ "$f" = gh_9.9.9_checksums.txt ]; then printf '%s\\n' '${sums}' > "$f"; else cp "${files}/$f" .; fi ;; esac`
-  const good = host('gh-good', { curl: curl(`${sum}  gh_9.9.9_linux_amd64.tar.gz`) }).run('gh')
-  expect(good.code).toBe(0)
-  expect(good.out).toContain('gh version 9.9.9')
-  expect(existsSync(join(good.home, '.local/bin/gh'))).toBe(true)
+// The command looks for brew in /home/linuxbrew first: a machine with it (GitHub's Ubuntu runners) would run it.
+test.skipIf(existsSync('/home/linuxbrew/.linuxbrew/bin/brew'))(
+  "gh: the release archive, checked against the release's checksums, into ~/.local/bin; a bad checksum installs nothing",
+  () => {
+    const files = join(dir, 'release')
+    mkdirSync(join(files, 'gh_9.9.9_linux_amd64/bin'), { recursive: true })
+    writeFileSync(join(files, 'gh_9.9.9_linux_amd64/bin/gh'), '#!/bin/sh\necho "gh version 9.9.9"\n', { mode: 0o755 })
+    Bun.spawnSync(['tar', 'czf', 'gh_9.9.9_linux_amd64.tar.gz', 'gh_9.9.9_linux_amd64'], { cwd: files })
+    const sum = new Bun.CryptoHasher('sha256')
+      .update(readFileSync(join(files, 'gh_9.9.9_linux_amd64.tar.gz')))
+      .digest('hex')
+    // curl stand-in: the latest-release redirect, and -O downloads from the fixture dir.
+    const curl = (sums: string) =>
+      `case "$*" in *-w*) printf %s https://github.com/cli/cli/releases/tag/v9.9.9 ;; *-fsSLO*) for u; do :; done; f=\${u##*/}; `
+      + `if [ "$f" = gh_9.9.9_checksums.txt ]; then printf '%s\\n' '${sums}' > "$f"; else cp "${files}/$f" .; fi ;; esac`
+    const good = host('gh-good', { curl: curl(`${sum}  gh_9.9.9_linux_amd64.tar.gz`) }).run('gh')
+    expect(good.code).toBe(0)
+    expect(good.out).toContain('gh version 9.9.9')
+    expect(existsSync(join(good.home, '.local/bin/gh'))).toBe(true)
 
-  const bad = host('gh-bad', { curl: curl(`${'0'.repeat(64)}  gh_9.9.9_linux_amd64.tar.gz`) }).run('gh')
-  expect(bad.code).not.toBe(0)
-  expect(existsSync(join(bad.home, '.local/bin/gh'))).toBe(false)
+    const bad = host('gh-bad', { curl: curl(`${'0'.repeat(64)}  gh_9.9.9_linux_amd64.tar.gz`) }).run('gh')
+    expect(bad.code).not.toBe(0)
+    expect(existsSync(join(bad.home, '.local/bin/gh'))).toBe(false)
 
-  // The latest-release redirect didn't land on a tag (a changed page, a captive portal): no version, no guessing.
-  const tagless = host('gh-notag', {
-    curl: 'case "$*" in *-w*) printf %s https://github.com/cli/cli/releases ;; *) exit 22 ;; esac',
-  }).run('gh')
-  expect([tagless.code, tagless.out.trim()]).toEqual([
-    1,
-    "duckdock: could not find gh's latest release (got https://github.com/cli/cli/releases)",
-  ])
-})
+    // The latest-release redirect didn't land on a tag (a changed page, a captive portal): no version, no guessing.
+    const tagless = host('gh-notag', {
+      curl: 'case "$*" in *-w*) printf %s https://github.com/cli/cli/releases ;; *) exit 22 ;; esac',
+    }).run('gh')
+    expect([tagless.code, tagless.out.trim()]).toEqual([
+      1,
+      "duckdock: could not find gh's latest release (got https://github.com/cli/cli/releases)",
+    ])
+  },
+)
 
 test('after the install tab: hostd re-reads its PATH (refresh), then whether the tool is there', async () => {
   const asked: unknown[] = []

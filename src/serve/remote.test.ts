@@ -493,17 +493,21 @@ test('two pages of one device both get state and calls; revoking the device clos
   expect([a.closed(), b.closed()]).toEqual([REVOKED.code, REVOKED.code])
 })
 
-test('remote enable/disable write and remove the LaunchAgent (mock: beside the prefs, loading nothing)', () => {
+test('remote enable/disable write and remove the service file, a LaunchAgent or a systemd unit (mock: beside the prefs, loading nothing)', () => {
   const run = (sub: string) => Bun.spawnSync(['bun', MAIN, 'remote', sub], { env, stdout: 'pipe', stderr: 'pipe' })
-  const f = join(conf, 'dev.askrubberduck.duckdock.remote.plist')
+  const linux = process.platform === 'linux' // a systemd user unit there
+  const f = join(conf, linux ? 'duckdock-remote.service' : 'dev.askrubberduck.duckdock.remote.plist')
   const on = run('enable')
   expect(on.exitCode).toBe(0)
   expect(on.stdout.toString()).toContain('remote access on, port 0, https://mac.example.ts.net')
   expect(run('status').stdout.toString()).toContain('remote access on')
   const text = readFileSync(f, 'utf8')
-  expect(text).toContain('<string>serve</string>\n    <string>--remote</string>')
-  expect(text).toContain('<key>KeepAlive</key><true/>')
-  if (process.platform === 'darwin') expect(Bun.spawnSync(['plutil', '-lint', f]).exitCode).toBe(0)
+  if (linux) expect(text).toMatch(/^ExecStart=.* "serve" "--remote"\nRestart=always$/m)
+  else {
+    expect(text).toContain('<string>serve</string>\n    <string>--remote</string>')
+    expect(text).toContain('<key>KeepAlive</key><true/>')
+    expect(Bun.spawnSync(['plutil', '-lint', f]).exitCode).toBe(0)
+  }
   expect(run('disable').stdout.toString()).toContain('remote access off')
   expect(existsSync(f)).toBe(false)
 })

@@ -71,7 +71,8 @@ test('bridge: a hostd that fails to start is reported with its hostd.log error',
   const broken = join(home, 'broken-home')
   mkdirSync(join(broken, 'state.db'), { recursive: true }) // the db can't open: hostd throws at start
   const p = Bun.spawn(['bun', MAIN, 'hostd', '--bridge'], {
-    env: { ...process.env, DUCKDOCK_HOME: broken },
+    // GITHUB_ACTIONS: Bun writes hostd's error into hostd.log as a CI annotation (::error …) instead.
+    env: { ...process.env, DUCKDOCK_HOME: broken, GITHUB_ACTIONS: undefined },
     stdin: 'ignore',
     stderr: 'pipe',
   })
