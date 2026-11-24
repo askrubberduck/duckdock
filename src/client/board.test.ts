@@ -6,6 +6,7 @@ import { boardPost as p } from './board-fixture.ts'
 import {
   boardRows,
   boardRuns,
+  humanIn,
   labelsOf,
   pickedOf,
   readAll,
@@ -215,4 +216,39 @@ test("who: a chat by its duck's name (its handle's breed, or the handle itself),
   expect(who(a)).toBe('Fix it')
   expect(who({ ...a, handle: 'sly-teal' })).toBe('Teal')
   expect(who(a, [{ id: asSessionId('s1'), title: 'Now', handle: 'zloy' }])).toBe('zloy')
+})
+
+test('a channel: its posts in its view and @you alone; the list keeps it open or archived, and the human in it', () => {
+  const tk = { tags: [{ kind: 'ticket' as const, ref: 'DD-1' }] }
+  const posts = [
+    p('a', 1, tk),
+    p('b', 2, { ...tk, channel: 'c1' }),
+    p('c', 3, { channel: 'c1', tags: [{ kind: 'human' }] }),
+  ]
+  expect(ids(boardRows(posts, { k: 'all' }))).toEqual(['a'])
+  expect(ids(boardRows(posts, { k: 'ticket', key: 'DD-1' }))).toEqual(['a'])
+  expect(ids(boardRows(posts, { k: 'channel', id: 'c1' }))).toEqual(['b', 'c'])
+  expect(ids(boardRows(posts, { k: 'you' }))).toEqual(['c'])
+  const ch = (id: string, o: object = {}) =>
+    ({
+      id,
+      project: asProjectId('p1'),
+      name: id,
+      purpose: '',
+      by: asSessionId('s1'),
+      ts: 0,
+      members: [],
+      ...o,
+    }) as never
+  const side = sideOf(posts, [], [], { read: {}, muted: [] }, [
+    ch('c1', { members: [{ member: 'human', ts: 0 }] }),
+    ch('c2', { closed: 5 }),
+  ])
+  expect(side.channels.map((c) => [c.id, c.unread, c.human])).toEqual([['c1', 0, 'called']])
+  expect(side.archived.map((c) => c.id)).toEqual(['c2'])
+  expect(side.labels.map((l) => l.key)).toEqual(['DD-1'])
+  expect([humanIn({ members: [] }), humanIn({ members: [{ member: 'human', ts: 0, joined: true }] })]).toEqual([
+    'reads',
+    'in',
+  ])
 })

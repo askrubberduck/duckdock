@@ -4,6 +4,9 @@ import { ttlCache } from '../cache.ts'
 import { t } from '../i18n/index.ts'
 import {
   CHAT_NOTES,
+  humanIn,
+  type Channel,
+  type ChannelId,
   factoryBody,
   OFF_LINE,
   type FactoryItem,
@@ -30,13 +33,15 @@ import type { Client } from './types.ts'
 
 // The board's views, filters of its one feed. all: bots false leaves out the factory and its chats (PostAuthor line),
 // and a muted label's posts; you: the posts that wait for the human (youOpen); none: the posts without a label; ticket,
-// chat: a thread whole when one of its posts carries the label or is the chat's, by it or tagging it.
+// chat: a thread whole when one of its posts carries the label or is the chat's, by it or tagging it; channel: a private
+// channel's posts, which no other view but @you shows.
 export type BoardFilter =
   | { k: 'all'; bots?: false }
   | { k: 'you' }
   | { k: 'none' }
   | { k: 'ticket'; key: string }
   | { k: 'chat'; id: SessionId }
+  | { k: 'channel'; id: ChannelId }
   | { k: 'hidden' }
 export type BoardRow = { post: Post; reply: boolean }
 
@@ -45,6 +50,8 @@ export const tagsYou = (p: Post) => p.tags.some((t) => t.kind === 'human')
 export const toastable = (p: Post, fresh: boolean) => fresh && !p.hidden && tagsYou(p)
 // An agent's text as a terminal shows it: no escape sequences, control characters as spaces, line breaks kept.
 export const termText = (s: string) => s.replace(ANSI, '').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, ' ')
+// A channel as a terminal may show it: its name and purpose (a chat's) cleaned.
+export const termChannel = (c: Channel): Channel => ({ ...c, name: termText(c.name), purpose: termText(c.purpose) })
 // A post as a terminal may show it: termText on its text, its author's title and every string of its call.
 export const termPost = (p: Post): Post => ({
   ...p,
@@ -61,6 +68,8 @@ const bot = (p: Post) => p.author.kind === 'factory' || (p.author.kind === 'chat
 function passes(p: Post, f: BoardFilter, muted: readonly string[], posts: readonly Post[]) {
   if (f.k === 'hidden') return p.hidden
   if (p.hidden) return false
+  if (f.k === 'channel') return p.channel === f.id
+  if (p.channel && f.k !== 'you') return false // a channel keeps out of the feed's other views
   const keys = keysOf(p)
   switch (f.k) {
     case 'all':
@@ -294,7 +303,8 @@ export const pickedOf = (p: Post, posts: readonly Post[]) =>
 // a view's key (viewKey) -> the newest post's ts it showed.
 export type BoardMarks = { read: Record<string, number>; muted: string[] }
 export const NO_MARKS: BoardMarks = { read: {}, muted: [] }
-export const viewKey = (f: BoardFilter) => (f.k === 'ticket' ? `t:${f.key}` : f.k === 'chat' ? `c:${f.id}` : f.k)
+export const viewKey = (f: BoardFilter) =>
+  f.k === 'ticket' ? `t:${f.key}` : f.k === 'chat' ? `c:${f.id}` : f.k === 'channel' ? `ch:${f.id}` : f.k
 // The view opened: read up to its newest post.
 export const readAll = (posts: readonly Post[], f: BoardFilter, m: BoardMarks): BoardMarks => {
   const last = Math.max(0, ...boardRows(posts, f, m.muted).map((r) => r.post.ts))
@@ -322,9 +332,11 @@ export function sideOf(
   items: readonly FactoryItem[],
   chats: readonly Pick<Session, 'id' | 'title' | 'status' | 'handle' | 'agent'>[],
   m: BoardMarks,
+  channels: readonly Channel[] = [],
 ) {
   const last = new Map<string, number>()
-  for (const p of posts) if (!p.hidden) for (const k of keysOf(p)) last.set(k, Math.max(last.get(k) ?? 0, p.ts))
+  for (const p of posts)
+    if (!p.hidden && !p.channel) for (const k of keysOf(p)) last.set(k, Math.max(last.get(k) ?? 0, p.ts))
   const labels = [...last]
     .toSorted((a, b) => b[1] - a[1])
     .map(([key]): BoardLabel => {
@@ -343,7 +355,23 @@ export function sideOf(
     labels: labels.filter((l) => !done(l)).toSorted((a, b) => +a.muted - +b.muted),
     done: labels.filter(done),
     chats: chats.map((c) => ({ ...c, unread: unreadIn(posts, { k: 'chat', id: c.id }, m) })),
+    channels: channels
+      .filter((c) => !c.closed)
+      .map((c) => ({ ...c, unread: unreadIn(posts, { k: 'channel', id: c.id }, m), human: humanIn(c) })),
+    archived: channels.filter((c) => c.closed),
   }
+}
+// A list of channels with one changed (a live update) in.
+export const withChannel = (cs: readonly Channel[], c: Channel) =>
+  cs.some((x) => x.id === c.id) ? cs.map((x) => (x.id === c.id ? c : x)) : [...cs, c]
+export { humanIn }
+// Live channel updates of one project of one host.
+export function onChannel(c: Pick<Client, 'on'>, host: string, project: ProjectId, fn: (ch: Channel) => void) {
+  return c.on((u) => {
+    if (u.type !== 'channel' || u.host !== host || u.project !== project) return
+    const { type: _, host: __, ...ch } = u
+    fn(ch)
+  })
 }
 
 // A loaded page with a live update in: a post replaces its earlier copy (woke, hidden) or joins the page.

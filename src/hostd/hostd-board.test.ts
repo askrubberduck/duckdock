@@ -9,6 +9,7 @@ import {
   MAX_MESSAGE,
   type AdapterStart,
   type BoardChat,
+  type Channel,
   type Post,
   type Project,
   type Session,
@@ -155,7 +156,10 @@ test('handles: the breed of the workspace, an epithet when held, an alias kept, 
   await expect(c.call('session.rename', { session: t2.id, handle: 'teal' })).rejects.toThrow('@teal is taken')
   await expect(c.call('session.rename', { session: t2.id, handle: 'human' })).rejects.toThrow('taken')
   await expect(c.call('session.rename', { session: t2.id, handle: 'Bad Name' })).rejects.toThrow('handle must be')
-  await expect(c.call('session.rename', { session: t2.id, handle: a.id })).rejects.toThrow('taken') // an id's tag
+  // an id's tag: a chat's id (4 hex digits) that reads as a handle is held, one with a digit first is no handle at all
+  await expect(c.call('session.rename', { session: t2.id, handle: a.id })).rejects.toThrow(
+    /^[a-z]/.test(a.id) ? 'taken' : 'handle must be',
+  )
   await c.call('session.archive', { session: t1.id })
   await expect(c.call('session.rename', { session: t2.id, handle: 'teal' })).rejects.toThrow('taken') // a week after
   const notes = (await c.call<Post[]>('board.list', { project: p.id }))
@@ -170,6 +174,56 @@ test('handles: the breed of the workspace, an epithet when held, an alias kept, 
   await c.call('board.post', { token: a.token, text: 'bye' })
   await c.call('session.remove', { session: a.id })
   await expect(c.call('session.rename', { session: t2.id, handle: a.handle })).rejects.toThrow('taken')
+})
+
+// Private channels (DD-224): a chat makes one and calls in chats of its project and the human. Its posts reach and wake
+// its members alone; a chat outside reads none of them; the human reads all, posts once joined; the last live chat out
+// archives it.
+test('a channel: called in by name, members alone read and wake, a tag outside refused, the human joins to post', async () => {
+  const { c, p, a, b, chat } = await rig()
+  const o = await chat(p) // a chat of the project left out
+  const isKind = (k: string) => (e: unknown) => (e as { kind?: string }).kind === k
+  const ch = await c.call<Channel>('channel.create', {
+    token: a.token,
+    name: 'hub-protocol',
+    purpose: 'agree on op drop',
+    members: [`@${b.handle}`, 'human'],
+  })
+  expect(ch.members.map((m) => m.member)).toEqual([a.id, b.id, 'human'])
+  // the call: a's post in the channel tagging whom it called; it wakes b
+  await until(async () => wakes().some((w) => w.includes('Channel hub-protocol')) || null)
+  const mine = await c.call<{ posts: Post[]; channels: Channel[] }>('board.read', { token: b.token, since: 0 })
+  expect(mine.channels.map((x) => x.name)).toEqual(['hub-protocol'])
+  expect(mine.posts.find((x) => x.channel === ch.id)?.tags).toContainEqual({ kind: 'human' })
+  // outside: no channel, none of its posts
+  const theirs = await c.call<{ posts: Post[]; channels: Channel[] }>('board.read', { token: o.token, since: 0 })
+  expect([theirs.channels, theirs.posts.filter((x) => x.channel)]).toEqual([[], []])
+  // a woken agent's reply names no channel: it goes in its post's
+  const call = mine.posts.find((x) => x.channel === ch.id)!
+  expect((await c.call<Post>('board.post', { token: b.token, text: 'on it', parent: call.id })).channel).toBe(ch.id)
+  // a call whose purpose tags a chat left out is refused, and nothing is stored
+  const half = await c
+    .call('channel.create', { token: a.token, name: 'half', purpose: `ask @${o.handle}`, members: ['human'] })
+    .catch((e) => e)
+  expect(half).toSatisfy(isKind('channel'))
+  expect((await c.call<Channel[]>('channel.list', { project: p.id })).map((x) => x.name)).toEqual(['hub-protocol'])
+  // a tag of a chat outside is refused; the chat outside cannot post there
+  const post = (token: string, text: string) => c.call<Post>('board.post', { token, text, channel: 'hub-protocol' })
+  expect(await post(a.token, `@${o.handle} look`).catch((e) => e)).toSatisfy(isKind('channel'))
+  expect(await post(o.token, 'let me in').catch((e) => e)).toSatisfy(isKind('channel'))
+  // the human reads it all, posts once joined
+  const say = () => c.call<Post>('board.say', { project: p.id, text: 'release at once', channel: ch.id })
+  expect(await say().catch((e) => e)).toSatisfy(isKind('channel'))
+  expect((await c.call<Channel>('channel.join', { project: p.id, channel: ch.id })).members.at(-1)).toMatchObject({
+    member: 'human',
+    joined: true,
+  })
+  expect((await say()).channel).toBe(ch.id)
+  expect((await c.call<Post[]>('board.list', { project: p.id })).some((x) => x.channel === ch.id)).toBe(true)
+  // the last live chat out archives it
+  await c.call('channel.leave', { token: b.token, channel: 'hub-protocol' })
+  expect((await c.call<Channel>('channel.leave', { token: a.token, channel: 'hub-protocol' })).closed).toBeNumber()
+  expect(await post(a.token, 'still here?').catch((e) => e)).toSatisfy(isKind('channel'))
 })
 
 test('refused: a post over MAX_MESSAGE, a parent of another project', async () => {

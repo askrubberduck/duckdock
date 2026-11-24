@@ -10,14 +10,18 @@ import { t } from '../i18n/index.ts'
 import { DuckMark } from './board-post.tsx'
 import { Icon } from './ui/icons.tsx'
 
-export type SideModel = { side: ReturnType<typeof sideOf>; f: BoardFilter; doneOpen: boolean }
+export type SideModel = { side: ReturnType<typeof sideOf>; f: BoardFilter; doneOpen: boolean; archOpen: boolean }
 export type SideActions = {
   pick: (f: BoardFilter) => void
   menu: (l: BoardLabel, e: MouseEvent) => void
   setDoneOpen: (on: boolean) => void
+  setArchOpen: (on: boolean) => void
 }
 
-export function boardSide({ side, f, doneOpen }: SideModel, { pick, menu, setDoneOpen }: SideActions) {
+export function boardSide(
+  { side, f, doneOpen, archOpen }: SideModel,
+  { pick, menu, setDoneOpen, setArchOpen }: SideActions,
+) {
   const on = viewKey(f)
   const row = (x: BoardFilter, glyph: ReactNode, name: string, n?: number, cls = '', badge = true) => (
     <button
@@ -54,6 +58,46 @@ export function boardSide({ side, f, doneOpen }: SideModel, { pick, menu, setDon
       {row({ k: 'you' }, '⚑', t('board.you'), side.you)}
       {row({ k: 'all' }, '≡', t('board.all'))}
       {row({ k: 'none' }, '∅', t('board.none'), side.none, '', false)}
+      {side.channels.length > 0 && <div className="bd-sec">{t('board.channels')}</div>}
+      {side.channels.map((c) =>
+        row(
+          { k: 'channel', id: c.id },
+          <Icon
+            name="lock"
+            size={12}
+          />,
+          c.name,
+          c.unread,
+          c.human === 'in' ? '' : ' reads',
+        ),
+      )}
+      {side.archived.length > 0 && (
+        <button
+          type="button"
+          className="bd-sec link"
+          aria-expanded={archOpen}
+          onClick={() => setArchOpen(!archOpen)}
+        >
+          <Icon
+            name={archOpen ? 'chevronDown' : 'chevronRight'}
+            size={11}
+          />
+          {t('board.channelArchive', { n: side.archived.length })}
+        </button>
+      )}
+      {archOpen
+        && side.archived.map((c) =>
+          row(
+            { k: 'channel', id: c.id },
+            <Icon
+              name="archive"
+              size={12}
+            />,
+            c.name,
+            undefined,
+            ' mute',
+          ),
+        )}
       {side.labels.length > 0 && <div className="bd-sec">{t('board.labels')}</div>}
       {side.labels.map(label)}
       {side.done.length > 0 && (

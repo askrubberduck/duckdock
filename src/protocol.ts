@@ -1019,6 +1019,9 @@ export const MCP_READ_TOOLS = [
   'session_list',
   'board_post',
   'board_read',
+  'channel_create',
+  'channel_invite',
+  'channel_leave',
   'session_read',
   'review_read',
 ] as const
@@ -1078,6 +1081,32 @@ export interface Post {
   call?: { method: string; args: Record<string, unknown> }
   note?: FactoryNote // a factory post's: what the message to its chat is
   options?: AskOption[] // a chat's choices for the reply; the human's pick is a board.say reply with its label
+  channel?: ChannelId // a private channel's post: its members' alone (and the human's to read)
+}
+// A private channel of a project's board (DD-224): a chat made it and called chats of the project and the human in.
+// Its posts reach and wake its members alone; other chats never see it. The human reads every channel, posts in one
+// once called and joined. closed: archived, when no live chat is left in it or the human closed it.
+export type ChannelId = string
+export type ChannelMember = { member: SessionId | 'human'; ts: number; joined?: true; left?: number } // joined: the human's
+export interface Channel {
+  id: ChannelId
+  project: ProjectId
+  name: string
+  purpose: string
+  by: SessionId
+  ts: number
+  closed?: number
+  members: ChannelMember[]
+}
+// A channel's name: letters (any script), digits and -, 1 to 40, a letter or digit first; one open channel a name.
+export const CHANNEL_NAME = /^[\p{L}\p{N}][\p{L}\p{N}-]{0,39}$/u
+// The chats of a channel that count: its members not gone from it.
+export const inChannel = (c: Pick<Channel, 'members'>, m: SessionId | 'human') =>
+  c.members.some((x) => x.member === m && x.left === undefined)
+// The human in a channel: in (joined: they post there), called (a chat called them, not taken yet), or reading only.
+export const humanIn = (c: Pick<Channel, 'members'>): 'in' | 'called' | 'reads' => {
+  const m = c.members.find((x) => x.member === 'human' && x.left === undefined)
+  return !m ? 'reads' : m.joined ? 'in' : 'called'
 }
 // task: a builder's task; review: a reviewer's brief; ask: a matter put to a role or the product; remind: no answer
 // yet; answer: an answer or a dispute's outcome; rework: back to work (not done, review failed, not accepted);
@@ -2747,7 +2776,14 @@ export interface Methods {
   // ts. hide, mute: the human's; a hidden post, or one by a muted chat, wakes nobody.
   'board.post': [ParamsOf['board.post'], Post]
   'board.say': [ParamsOf['board.say'], Post]
-  'board.read': [ParamsOf['board.read'], { posts: Post[]; chats: BoardChat[] }]
+  // Private channels: a chat makes one, calls others in, leaves; the human lists them, joins one called to, closes any.
+  'channel.create': [ParamsOf['channel.create'], Channel]
+  'channel.invite': [ParamsOf['channel.invite'], Channel]
+  'channel.leave': [ParamsOf['channel.leave'], Channel]
+  'channel.list': [ParamsOf['channel.list'], Channel[]]
+  'channel.join': [ParamsOf['channel.join'], Channel]
+  'channel.close': [ParamsOf['channel.close'], Channel]
+  'board.read': [ParamsOf['board.read'], { posts: Post[]; chats: BoardChat[]; channels: Channel[] }]
   'board.list': [ParamsOf['board.list'], Post[]]
   'board.hide': [ParamsOf['board.hide'], {}]
   'board.mute': [ParamsOf['board.mute'], {}]
@@ -3243,6 +3279,9 @@ export const AGENT_METHODS: readonly Method[] = [
   'session.peers',
   'board.post',
   'board.read',
+  'channel.create',
+  'channel.invite',
+  'channel.leave',
   'session.start',
   'session.read',
   'factory.submit',
@@ -3276,6 +3315,7 @@ export const ONCE: readonly Method[] = [
   'session.compact',
   'board.post',
   'board.say',
+  'channel.create',
   'session.start',
   'session.review',
   'workspace.create',
@@ -3447,6 +3487,7 @@ export interface Notifications {
   kits: { library: boolean }
   hostOps: { ops: HostOp[] } // the host's queue (host.ops) after any op's change
   post: Post & { new?: true } // a board post: new on its first broadcast (written); again when it wakes, hides, shows
+  channel: Channel // a private channel made, its members changed, closed
 }
 
 // Liveness of a connection to hostd (and serve's UI socket): hostd pings every pingMs; a side that hears no line from
@@ -3500,6 +3541,8 @@ export type ErrorKind =
   | 'absent'
   // the host's gh is missing or not logged in
   | 'gh'
+  // a private channel refused it: a judge called in, a tag of a chat not in it, the human posting uncalled
+  | 'channel'
 // host: kind claimed's holder (the wire carries it).
 export class HostError extends Error {
   kind: ErrorKind

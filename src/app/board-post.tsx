@@ -60,6 +60,7 @@ export type PostDeps = {
   hide: (p: Post) => void
   mute: (s: Session) => void
   answer: (p: Post, label: string) => void
+  join: (p: Post) => (() => void) | undefined // a channel's call to the human, not taken yet: its Join
 }
 
 export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDeps) {
@@ -247,6 +248,17 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
           {picked === undefined && <span className="dim small">{t('board.orText')}</span>}
         </div>
       )}
+      {((j) =>
+        j && (
+          <div className="bd-opts">
+            <button
+              className="sm primary"
+              onClick={j}
+            >
+              {t('board.join')}
+            </button>
+          </div>
+        ))(d.join(p))}
     </Message>
   )
 }

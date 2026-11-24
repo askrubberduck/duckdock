@@ -16,6 +16,7 @@ import {
   IMAGE_MIMES,
   MAX_ASK,
   MAX_ASK_OPTIONS,
+  CHANNEL_NAME,
   MAX_FACTORY_RESULT,
   MAX_FILE_NAME,
   PERMISSIONS,
@@ -96,6 +97,11 @@ const diffAt = z.object(
   { error: ": the diff's own (workspace.diff) is needed" },
 )
 export type DiffAt = z.infer<typeof diffAt>
+const channelName = typed(
+  (e) => z.string(e),
+  'letters, digits and -, 1 to 40, a letter or digit first',
+  (v) => CHANNEL_NAME.test(v),
+)
 const askOption = z.object({ label: chars(1, 80), description: upTo(300).optional() })
 export type AskOption = z.infer<typeof askOption>
 // Its items' own types fail with its message too, at their path.
@@ -591,8 +597,28 @@ export const PARAMS = {
     options: askOptions
       .describe('Choices for the reply, if it is one of a few; a pick replies with its label')
       .optional(),
+    channel: chars(1, 40).describe('A channel of yours, by name: the post reaches its members alone').optional(),
   }),
-  'board.say': P({ ...rid, ...project, text: filled, parent: str.optional() }),
+  'board.say': P({ ...rid, ...project, text: filled, parent: str.optional(), channel: str.optional() }),
+  'channel.create': P({
+    ...rid,
+    ...token,
+    name: channelName.describe('Letters, digits and -, up to 40: its name for board_post channel'),
+    purpose: chars(0, 300).describe('What the channel is for, one line, up to 300 characters'),
+    members: z
+      .array(chars(1, 60), { error: 'a list of chat names or ids, or "human"' })
+      .max(20)
+      .describe('The chats to call in, by @name or id without the @, and "human" to call the human'),
+  }),
+  'channel.invite': P({
+    ...token,
+    channel: chars(1, 40).describe("The channel's name"),
+    who: chars(1, 60).describe('A chat by name or id, or "human"'),
+  }),
+  'channel.leave': P({ ...token, channel: chars(1, 40).describe("The channel's name") }),
+  'channel.list': P(project),
+  'channel.join': P({ ...project, channel: str }),
+  'channel.close': P({ ...project, channel: str }),
   'board.read': P({
     ...token,
     since: typed(z.int, 'a non-negative integer', (v) => v >= 0).optional(),

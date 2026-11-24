@@ -1,4 +1,5 @@
 import {
+  humanIn,
   labelsOf,
   pickedOf,
   postView,
@@ -14,7 +15,7 @@ import { prOfItem } from '../../client/lane.ts'
 import { FACTORY_LOOK } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
 import { t } from '../../i18n/index.ts'
-import type { FactoryItem, Post, Session } from '../../protocol.ts'
+import type { Channel, FactoryItem, Post, Session } from '../../protocol.ts'
 import { cut } from '../keys.ts'
 import { C } from '../views.tsx'
 import type { Cell, Item, Pop } from './pop.ts'
@@ -57,6 +58,13 @@ export function viewsOf(side: Side): View[] {
     { f: { k: 'you' }, glyph: '⚑', name: t('board.you'), fg: C.warn, n: side.you },
     { f: { k: 'all' }, glyph: '≡', name: t('board.all'), fg: C.text, n: 0 },
     { f: { k: 'none' }, glyph: '∅', name: t('board.none'), fg: C.text, n: 0 },
+    ...side.channels.map((c) => ({
+      f: { k: 'channel' as const, id: c.id },
+      glyph: '◈',
+      name: c.name,
+      fg: c.human === 'in' ? C.text : C.dim,
+      n: c.unread,
+    })),
     ...side.labels.map((l) => label(l, false)),
     ...side.done.map((l) => label(l, true)),
     ...side.chats.map((c) => ({
@@ -65,6 +73,13 @@ export function viewsOf(side: Side): View[] {
       name: c.handle ? `${duckLabel(c.handle)} · ${c.title}` : `${c.id} ${c.title}`,
       fg: C[`agent-${c.agent}`] ?? C.text,
       n: c.unread,
+    })),
+    ...side.archived.map((c) => ({
+      f: { k: 'channel' as const, id: c.id },
+      glyph: '◇',
+      name: c.name,
+      fg: C.dim,
+      n: 0,
     })),
     { f: { k: 'hidden' }, glyph: '–', name: t('board.hidden'), fg: C.dim, n: 0 },
   ]
@@ -107,6 +122,21 @@ export function boardTabs(side: Side, f: BoardFilter, focus: boolean, w: number)
     out.push([s, on ? C.bright : v.fg, ...(on ? ([focus ? 'rev' : 'b'] as const) : [])] as Cell)
   }
   return out
+}
+// A channel's head: its name, its members now, its purpose, and where the human is (in, called: e joins, reading).
+export function channelHead(c: Channel, sessions: readonly Session[]): Cell[] {
+  const ms = c.members
+    .filter((m) => m.left === undefined)
+    .map((m) => (m.member === 'human' ? t('board.me') : who({ kind: 'chat', id: m.member, title: m.member }, sessions)))
+  const h = c.closed
+    ? 'board.chArchived'
+    : ((x) => (x === 'in' ? 'board.chIn' : x === 'called' ? 'board.chCalled' : 'board.chReads'))(humanIn(c))
+  return [
+    [`◈ ${c.name}`, C.text, 'b'],
+    [` · ${ms.join(', ')}`, C.dim],
+    ...(c.purpose ? [[` · ${c.purpose}`, C.dim] satisfies Cell] : []),
+    [` · ${t(h)}`, c.closed || humanIn(c) !== 'in' ? C.warn : C.ok],
+  ]
 }
 // A label's head: its item as the factory has it (state, builder, review round, PR); null: no item.
 export function labelHead(item: FactoryItem | undefined, sessions: readonly Session[]): Cell[] | null {

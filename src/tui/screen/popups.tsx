@@ -1,7 +1,7 @@
 import { type SyntaxStyle } from '@opentui/core'
 import { type ReactNode } from 'react'
 
-import { viewTag, who, withTag } from '../../client/board.ts'
+import { humanIn, viewTag, who, withTag } from '../../client/board.ts'
 import { installOf, logText } from '../../client/installs.ts'
 import { todoCount } from '../../client/steps.ts'
 import { lastLines, taskAge } from '../../client/store.ts'
@@ -23,6 +23,7 @@ import {
   boardList,
   boardOf,
   boardTabs,
+  channelHead,
   filterOf,
   hhmm,
   labelHead,
@@ -48,7 +49,7 @@ type PopupViewModel = Pick<Loadout, 'modelTarget' | 'slotLabel'>
   & Pick<ChatForm, 'formFields' | 'formPrompt' | 'submitForm'>
   & Pick<Slash, 'slashList'>
   & Pick<Composer, 'slashErr'>
-  & Pick<Board, 'posts' | 'items' | 'side'> & {
+  & Pick<Board, 'posts' | 'items' | 'side' | 'channels'> & {
     cols: number
     lines: number
     menuItems: (m: Extract<Pop, { k: 'menu' }>) => Item[]
@@ -233,13 +234,17 @@ export function popupView(m: PopupViewModel) {
       const f = filterOf(b),
         wide = cols >= BOARD_WIDE,
         feedW = boardFeedW(cols)
+      const ch = f.k === 'channel' ? m.channels.find((x) => x.id === f.id) : undefined
       const head =
         f.k === 'ticket'
           ? (labelHead(
               m.items.find((x) => x.key === f.key),
               sessionsOf(b.host!),
             ) ?? [[f.key, C.text]])
-          : null
+          : ch
+            ? channelHead(ch, sessionsOf(b.host!))
+            : null
+      const ro = ch && (ch.closed || humanIn(ch) !== 'in')
       const feed = (
         <box
           flexDirection="column"
@@ -265,16 +270,26 @@ export function popupView(m: PopupViewModel) {
               {t('board.replying', { who: who(to.author, sessionsOf(b.host!)), at: hhmm(to.ts) })}
             </text>
           )}
-          <text
-            flexShrink={0}
-            wrapMode="none"
-          >
-            <span fg={C.accent}>{'❯ '}</span>
-            <span fg={C.dim}>{t('tui.boardPrompt')}</span>
-            {!to && withTag(b.q, viewTag(f)) !== b.q && <span fg={C.accent}>{`${viewTag(f)} `}</span>}
-            <span fg={C.text}>{b.q}</span>
-            <span fg={C.accent}>{'_'}</span>
-          </text>
+          {ro ? (
+            <text
+              flexShrink={0}
+              wrapMode="none"
+              fg={C.dim}
+            >
+              {t(ch.closed ? 'board.chArchived' : humanIn(ch) === 'called' ? 'tui.chCalled' : 'tui.chReads')}
+            </text>
+          ) : (
+            <text
+              flexShrink={0}
+              wrapMode="none"
+            >
+              <span fg={C.accent}>{'❯ '}</span>
+              <span fg={C.dim}>{t('tui.boardPrompt')}</span>
+              {!to && withTag(b.q, viewTag(f)) !== b.q && <span fg={C.accent}>{`${viewTag(f)} `}</span>}
+              <span fg={C.text}>{b.q}</span>
+              <span fg={C.accent}>{'_'}</span>
+            </text>
+          )}
         </box>
       )
       return wide ? (

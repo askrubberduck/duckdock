@@ -1193,6 +1193,7 @@ export function App({ deps }: { deps: AppDeps }) {
     posts: board.posts,
     items: board.items,
     side: board.side,
+    channels: board.channels,
     formFields: form.formFields,
     formPrompt: form.formPrompt,
     submitForm: form.submitForm,

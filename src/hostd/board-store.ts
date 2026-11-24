@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import { asProjectId, asSessionId } from '../ids.ts'
 import {
   CHAT_NOTES,
+  type Channel,
+  type ChannelMember,
   THREAD_NOTES,
   type FactoryNote,
   type Post,
@@ -29,11 +31,22 @@ type PostRow = {
   call: string
   note: string
   options: string
+  channel: string
 }
+type ChannelRow = {
+  id: string
+  project: string
+  name: string
+  purpose: string
+  by_chat: string
+  ts: number
+  closed: number | null
+}
+type MemberRow = { member: string; ts: number; joined: number | null; left_at: number | null }
 type TagRow = { post: string; kind: PostTag['kind']; ref: string }
 
 const POST_COLS =
-  'p.id, p.project, p.author, p.parent, p.text, p.depth, p.hidden, p.woke, p.stopped, p.ts, p.call, p.note, p.options'
+  'p.id, p.project, p.author, p.parent, p.text, p.depth, p.hidden, p.woke, p.stopped, p.ts, p.call, p.note, p.options, p.channel'
 // The human's read cursor of a project's board, in board_seen beside the chats'.
 const humanKey = (project: string) => `human:${project}`
 
@@ -59,7 +72,8 @@ export function createBoardStore(raw: Database) {
       call TEXT NOT NULL DEFAULT '',
       note TEXT NOT NULL DEFAULT '',
       tool INTEGER NOT NULL DEFAULT 0,
-      options TEXT NOT NULL DEFAULT ''
+      options TEXT NOT NULL DEFAULT '',
+      channel TEXT NOT NULL DEFAULT ''
     )
   `,
   )
@@ -74,6 +88,33 @@ export function createBoardStore(raw: Database) {
   `,
   )
   table(raw, 'CREATE TABLE IF NOT EXISTS board_seen (session TEXT PRIMARY KEY, ts INTEGER NOT NULL)')
+  // A project's private channels (DD-224) and who is in each: a chat, or the human (joined once it took the call).
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS channels (
+      id TEXT PRIMARY KEY,
+      project TEXT NOT NULL,
+      name TEXT NOT NULL,
+      purpose TEXT NOT NULL DEFAULT '',
+      by_chat TEXT NOT NULL,
+      ts INTEGER NOT NULL,
+      closed INTEGER
+    )
+  `,
+  )
+  table(
+    raw,
+    `
+    CREATE TABLE IF NOT EXISTS channel_members (
+      channel TEXT NOT NULL,
+      member TEXT NOT NULL,
+      ts INTEGER NOT NULL,
+      joined INTEGER,
+      left_at INTEGER
+    )
+  `,
+  )
   // A chat's wakes since the human last sent to it: its posts carry it as their depth.
   table(raw, 'CREATE TABLE IF NOT EXISTS board_chain (session TEXT PRIMARY KEY, depth INTEGER NOT NULL)')
   raw.run('CREATE INDEX IF NOT EXISTS posts_project_ts ON posts (project, ts)')
@@ -106,7 +147,40 @@ export function createBoardStore(raw: Database) {
     ...(r.call && { call: JSON.parse(r.call) as NonNullable<Post['call']> }),
     ...(r.note && { note: r.note as FactoryNote }),
     ...(r.options && { options: JSON.parse(r.options) as NonNullable<Post['options']> }),
+    ...(r.channel && { channel: r.channel }),
   })
+  const membersOf = (channel: string) =>
+    raw
+      .query<MemberRow, [string]>(
+        'SELECT member, ts, joined, left_at FROM channel_members WHERE channel = ? ORDER BY rowid',
+      )
+      .all(channel)
+      .map((m): ChannelMember => ({
+        member: m.member === 'human' ? 'human' : asSessionId(m.member),
+        ts: m.ts,
+        ...(m.joined !== null && { joined: true }),
+        ...(m.left_at !== null && { left: m.left_at }),
+      }))
+  const channelOf = (r: ChannelRow): Channel => ({
+    id: r.id,
+    project: asProjectId(r.project),
+    name: r.name,
+    purpose: r.purpose,
+    by: asSessionId(r.by_chat),
+    ts: r.ts,
+    ...(r.closed !== null && { closed: r.closed }),
+    members: membersOf(r.id),
+  })
+  const CHANNEL_COLS = 'id, project, name, purpose, by_chat, ts, closed'
+  const MEMBER_OF = 'SELECT channel FROM channel_members WHERE member = ? AND left_at IS NULL'
+  // Called in once: a member who left comes back as a new row.
+  const addMember = (channel: string, member: string, ts: number) =>
+    raw
+      .query<{ n: number }, [string, string]>(
+        'SELECT COUNT(*) AS n FROM channel_members WHERE channel = ? AND member = ? AND left_at IS NULL',
+      )
+      .get(channel, member)!.n
+    || void raw.query('INSERT INTO channel_members (channel, member, ts) VALUES (?, ?, ?)').run(channel, member, ts)
   // A post's ts is unique in its project and grows: a cursor at one ts never skips a post written in the same ms.
   const nextTs = (project: string) =>
     Math.max(
@@ -121,7 +195,7 @@ export function createBoardStore(raw: Database) {
       raw.transaction(() => {
         raw
           .query(
-            'INSERT INTO posts (id, project, author, by_chat, parent, text, depth, ts, call, note, tool, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO posts (id, project, author, by_chat, parent, text, depth, ts, call, note, tool, options, channel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           )
           .run(
             id,
@@ -136,6 +210,7 @@ export function createBoardStore(raw: Database) {
             p.note ?? '',
             p.tool ? 1 : 0,
             p.options?.length ? JSON.stringify(p.options) : '',
+            p.channel ?? '',
           )
         for (const t of p.tags)
           raw.query('INSERT INTO post_tags (post, kind, ref) VALUES (?, ?, ?)').run(id, t.kind, 'ref' in t ? t.ref : '')
@@ -191,21 +266,71 @@ export function createBoardStore(raw: Database) {
     since(
       project: ProjectId,
       after: number,
-      f: { ticket?: string; mention?: SessionId; notBy?: SessionId; limit: number },
+      // reader: a chat's read, the channels it is in alone (none: the human's, or a redrive's, every channel)
+      f: { ticket?: string; mention?: SessionId; notBy?: SessionId; reader?: SessionId; limit: number },
     ): Post[] {
       const tag = f.ticket !== undefined ? ['ticket', f.ticket] : f.mention ? ['chat', f.mention] : null
       const sql = `
         SELECT ${POST_COLS} FROM posts p
         WHERE p.project = ? AND p.ts > ? AND p.hidden = 0 AND p.by_chat != ? AND p.note NOT IN (${sqlIn(CHAT_NOTES)})
         ${tag ? 'AND EXISTS (SELECT 1 FROM post_tags t WHERE t.post = p.id AND t.kind = ? AND t.ref = ?)' : ''}
+        ${f.reader ? `AND (p.channel = '' OR p.channel IN (${MEMBER_OF}))` : ''}
         ORDER BY p.ts
         LIMIT ?
       `
       return raw
         .query<PostRow, (string | number)[]>(sql)
-        .all(project, after, f.notBy ?? '\u0000', ...(tag ?? []), f.limit)
+        .all(project, after, f.notBy ?? '\u0000', ...(tag ?? []), ...(f.reader ? [f.reader] : []), f.limit)
         .map(postOf)
     },
+    channel: (id: string) =>
+      ((r) => (r ? channelOf(r) : null))(
+        raw.query<ChannelRow, [string]>(`SELECT ${CHANNEL_COLS} FROM channels WHERE id = ?`).get(id),
+      ),
+    // A project's open channel of that name.
+    channelNamed: (project: ProjectId, name: string) =>
+      ((r) => (r ? channelOf(r) : null))(
+        raw
+          .query<ChannelRow, [string, string]>(
+            `SELECT ${CHANNEL_COLS} FROM channels WHERE project = ? AND name = ? AND closed IS NULL`,
+          )
+          .get(project, name),
+      ),
+    channels: (project: ProjectId) =>
+      raw
+        .query<ChannelRow, [string]>(`SELECT ${CHANNEL_COLS} FROM channels WHERE project = ? ORDER BY ts`)
+        .all(project)
+        .map(channelOf),
+    // The open channels a chat is in.
+    channelsOf: (chat: SessionId) =>
+      raw
+        .query<ChannelRow, [string]>(
+          `SELECT ${CHANNEL_COLS} FROM channels WHERE closed IS NULL AND id IN (${MEMBER_OF}) ORDER BY ts`,
+        )
+        .all(chat)
+        .map(channelOf),
+    addChannel(c: { project: ProjectId; name: string; purpose: string; by: SessionId }, members: string[]) {
+      const id = randomUUID(),
+        ts = Date.now()
+      raw.transaction(() => {
+        raw
+          .query('INSERT INTO channels (id, project, name, purpose, by_chat, ts) VALUES (?, ?, ?, ?, ?, ?)')
+          .run(id, c.project, c.name, c.purpose, c.by, ts)
+        for (const m of [c.by, ...members]) addMember(id, m, ts)
+      })()
+      return this.channel(id)!
+    },
+    addMember: (channel: string, member: string) => addMember(channel, member, Date.now()),
+    leave: (channel: string, member: string) =>
+      void raw
+        .query('UPDATE channel_members SET left_at = ? WHERE channel = ? AND member = ? AND left_at IS NULL')
+        .run(Date.now(), channel, member),
+    join: (channel: string) =>
+      void raw
+        .query("UPDATE channel_members SET joined = ? WHERE channel = ? AND member = 'human' AND left_at IS NULL")
+        .run(Date.now(), channel),
+    close: (channel: string) =>
+      void raw.query('UPDATE channels SET closed = ? WHERE id = ? AND closed IS NULL').run(Date.now(), channel),
     seen: (session: SessionId | string) =>
       raw.query<{ ts: number }, [string]>('SELECT ts FROM board_seen WHERE session = ?').get(session)?.ts ?? 0,
     setSeen: (session: SessionId | string, ts: number) =>

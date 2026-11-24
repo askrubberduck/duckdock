@@ -88,6 +88,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
       if (m === 'board.list') return posts.toReversed()
       if (m === 'board.say') return boardPost('n', 20, { text: p.text, parent: p.parent ?? null })
       if (m === 'factory.list') return { items: [{ key: 'DD-148', state: 'working', prompt: 'DD-148: split' }] }
+      if (m === 'channel.list') return []
       return {}
     },
     on: (fn: (u: ClientUpdate) => void) => (subs.push(fn), () => {}),
@@ -124,7 +125,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
     await settle()
   )
 
-  expect(calls.map((c) => c[0])).toEqual(['board.list', 'factory.list', 'board.seen'])
+  expect(calls.map((c) => c[0])).toEqual(['board.list', 'factory.list', 'board.seen', 'channel.list'])
   // a thread: c under a; v's last two replies under it, the third behind "1 more"
   expect(shown()).toEqual(['a', 'c', 'b', 'd', 'e', 'f', 'v', 'y', 'z', 'r', 'o'])
   const under = (id: string) =>
@@ -225,5 +226,84 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   await act(async () => push({ type: 'post', host: 'local', ...l, woke: [asSessionId('s1')] }))
   await settle()
   expect(calls.length).toBe(n)
+  act(() => s.renderer.destroy())
+})
+
+// A private channel (DD-224): in the list, its posts in its view alone; the human reads it, joins a chat's call from
+// the read-only strip or the call's post, then posts there; a live update moves it.
+test('a channel: listed, read only till the human joins, then the composer posts into it', async () => {
+  state.hosts = [
+    {
+      name: 'local',
+      projects: [{ id: p1, name: 'duck' }],
+      sessions: [{ id: s1, title: 'router split', agent: 'claude', handle: 'teal', workspace: { projectId: p1 } }],
+    },
+  ] as never
+  const ch = {
+    id: 'c1',
+    project: p1,
+    name: 'hub-protocol',
+    purpose: 'agree on op drop',
+    by: s1,
+    ts: 1,
+    members: [
+      { member: s1, ts: 1 },
+      { member: 'human', ts: 1 },
+    ],
+  }
+  const posts = [
+    boardPost('a', 1, { ...chat(s1, 'router split') }),
+    boardPost('k', 2, { ...chat(s1, 'router split'), channel: 'c1', tags: [{ kind: 'human' }], text: 'Channel hub' }),
+  ]
+  const calls: [string, any][] = []
+  const subs: ((u: ClientUpdate) => void)[] = []
+  const client = {
+    call: async (_h: string, m: string, p: any) => {
+      calls.push([m, p])
+      if (m === 'board.list') return posts.toReversed()
+      if (m === 'channel.list') return [ch]
+      if (m === 'factory.list') return { items: [] }
+      if (m === 'board.say') return boardPost('n', 20, { text: p.text, channel: p.channel })
+      if (m === 'channel.join') return { ...ch, members: [ch.members[0]!, { member: 'human', ts: 1, joined: true }] }
+      return {}
+    },
+    on: (fn: (u: ClientUpdate) => void) => (subs.push(fn), () => {}),
+  } as never
+  let el: ReactNode
+  function Host() {
+    el = Board({ client, host: 'local', project: p1, close() {} })
+    return <text>board</text>
+  }
+  const s = await act(() => testRender(<Host />, { width: 20, height: 2 }))
+  const settle = () => act(async () => (await Bun.sleep(10), await s.renderOnce()))
+  await settle()
+  const els = () => all(el)
+  const text = (e: ReactElement<any>) =>
+    all(e)
+      .flatMap((x) => [x.props.children].flat())
+      .filter((x) => typeof x === 'string')
+      .join(' ')
+  const feed = () =>
+    all(els().find((e) => e.props.className === 'bd-feed')!)
+      .map((e) => e.props['data-post'])
+      .filter(Boolean)
+  const btn = (label: string) => els().find((e) => e.type === 'button' && text(e).includes(label))!
+  const press = async (label: string) => (await act(async () => btn(label).props.onClick()), await settle())
+  expect(feed()).toEqual(['a']) // All keeps the channel out
+  await press('hub-protocol')
+  expect(feed()).toEqual(['k'])
+  expect(els().some((e) => e.type === 'textarea')).toBe(false) // read only: called, not joined
+  expect(text(els().find((e) => e.props.className === 'bd-ro')!)).toContain(t('board.chCalled'))
+  await press(t('board.join'))
+  expect(calls.at(-1)).toEqual(['channel.join', { project: p1, channel: 'c1' }])
+  // its answer puts the human in: the composer comes
+  const box = els().find((e) => e.type === 'textarea')!
+  await act(async () => box.props.onChange({ target: { value: 'release at once', selectionStart: 15 } }))
+  await settle()
+  await press(t('board.post'))
+  expect(calls.filter((c) => c[0] === 'board.say').at(-1)).toEqual([
+    'board.say',
+    { project: p1, text: 'release at once', channel: 'c1' },
+  ])
   act(() => s.renderer.destroy())
 })
