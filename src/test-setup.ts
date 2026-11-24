@@ -19,9 +19,20 @@ process.env.CLAUDE_CONFIG_DIR = `${(await import('node:os')).tmpdir()}/dd-test-n
 process.env.CODEX_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-codex-home`
 // Nor the user's client config: its prefs' "off" would keep every test's local client from starting hostd (conn.ts open).
 process.env.XDG_CONFIG_HOME = `${(await import('node:os')).tmpdir()}/dd-test-no-config`
+const tmp = (await import('node:os')).tmpdir()
+// Nor the user's git config (pull.rebase, filters, signing): every git a test or its hostd runs reads this file alone.
+// It skips the auto gc and maintenance a commit may start. A test that wants its own points GIT_CONFIG_GLOBAL elsewhere.
+const gitconfig = `${tmp}/dd-test-gitconfig`
+// Written aside and renamed: a parallel file's git never reads it half written.
+await Bun.write(
+  `${gitconfig}.${process.pid}`,
+  '[user]\n\tname = t\n\temail = t@t\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n',
+)
+;(await import('node:fs')).renameSync(`${gitconfig}.${process.pid}`, gitconfig)
+process.env.GIT_CONFIG_GLOBAL = gitconfig
+process.env.GIT_CONFIG_NOSYSTEM = '1'
 // Nor opencode's DB or agy's conversations; a test points them at its own (usage-fixtures.ts).
 const { vendorData } = await import('./hostd/usage-scan.ts')
-const tmp = (await import('node:os')).tmpdir()
 vendorData.opencode = () => `${tmp}/dd-test-no-opencode/opencode.db`
 vendorData.antigravity = () => `${tmp}/dd-test-no-agy/conversations`
 
