@@ -166,6 +166,9 @@ type Progress = Extract<SessionEvent, { type: 'progress' }>
 export const agentNow = (step?: Progress, last?: Call) =>
   step && !(last && last.seq > step.seq) ? step.text : last ? stepLine(last) : ''
 export const agentUses = (calls: number, step?: Progress) => Math.max(calls, step?.tools ?? 0)
+// An Agent call's report that its sub-agent's last text already shows in its card (codex's, claude's forwarded text):
+// an open card shows it once.
+export const saidBySub = (last: string | undefined, out: string) => !!out && last?.trim() === out.trim()
 // An event too large to send left part of it out (`omitted`): session.dump writes that part on the host, for its pager.
 export const omittedOf = (...es: (SessionEvent | undefined)[]) => es.filter((e): e is SessionEvent => !!e?.omitted)
 // The dump goes once read: hostd only wipes its tmp at start.

@@ -6,7 +6,7 @@ import { mapCodexNotification } from '../adapters/codex.ts'
 import { mapOpencodeEvent, newState } from '../adapters/opencode.ts'
 import { groupTurns, type Item } from '../app/chat-turns.ts'
 import type { AdapterEvent, SessionEvent } from '../protocol.ts'
-import { exitCode, liveLines, nowStep, runEnd, type Step, stepOf, thinkStep } from './steps.ts'
+import { exitCode, liveLines, nowStep, runEnd, saidBySub, type Step, stepOf, thinkStep } from './steps.ts'
 
 // A log's steps as the app's rows make them: its turns' items (subagent steps after their Agent call), each tool
 // call with its result, and thinking.
@@ -293,4 +293,11 @@ test("a command's end, exit code, live lines; the working line's step is the lat
   const ts = ev({ type: 'tool_call', id: 't', name: 'ToolSearch', input: { query: 'select:x' } }, 5)
   expect(nowStep([...evs, b, ts])?.text).toBe('npm test')
   expect(nowStep([...evs, b], { name: 'ToolSearch', at: 6000 })?.text).toBe('npm test')
+})
+
+test("an Agent call's report its sub-agent's last text already says shows once", () => {
+  expect(saidBySub('Ducks swim.\n', 'Ducks swim.')).toBe(true)
+  expect(saidBySub('Ducks swim.', 'Geese fly.')).toBe(false)
+  expect(saidBySub(undefined, 'Ducks swim.')).toBe(false)
+  expect(saidBySub('', '')).toBe(false) // no report: nothing to hide
 })
