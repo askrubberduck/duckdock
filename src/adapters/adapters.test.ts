@@ -2985,10 +2985,21 @@ test("codex approvals carry what they approve: a file change's diff, a write roo
 
 test('antigravity ACP updates -> events: streamed text whole, an MCP call under its claude name, title, context, todos', async () => {
   const st = newAgyState(['duckdock'])
-  const es = (await lines('antigravity-mcp.jsonl'))
+  const all = (await lines('antigravity-mcp.jsonl'))
     .filter((m) => m.method === 'session/update')
     .flatMap((m) => mapAgyUpdate(m.params, st))
-  expect([...es, ...flushAgy(st)]).toEqual([
+  const es = [...all.filter((e) => e.type !== 'delta'), ...flushAgy(st)]
+  // each chunk as it came too: the last block's deltas make the answer's whole text
+  const last = all.findLast((e) => e.type === 'delta' && e.kind === 'text'),
+    text = es.findLast((e) => e.type === 'assistant_text')
+  const deltas = all.filter((e) => e.type === 'delta' && last?.type === 'delta' && e.id === last.id)
+  expect(
+    deltas
+      .map((e) => (e.type === 'delta' ? e.chunk : ''))
+      .join('')
+      .trimEnd(),
+  ).toBe(text?.type === 'assistant_text' ? text.text : '')
+  expect(es).toEqual([
     { type: 'context', used: 0, window: 1048576 },
     { type: 'title', title: 'Duckduck MCP Secret Word Tool' },
     { type: 'context', used: 9680, window: 1048576 },
@@ -3006,10 +3017,21 @@ test('antigravity ACP updates -> events: streamed text whole, an MCP call under 
       text: 'The secret word returned by the `duckdock` MCP server is **`pelican-42`**. QUACK',
     },
   ])
-  const up = (update: object) => mapAgyUpdate({ sessionId: 's', update }, st)
-  expect(up({ sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hmm' } })).toEqual([])
-  expect(up({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'so' } })).toEqual([
+  const up = (update: object) => mapAgyUpdate({ sessionId: 's', update }, st).filter((e) => e.type !== 'delta')
+  expect(
+    mapAgyUpdate(
+      { sessionId: 's', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'hmm' } } },
+      st,
+    ),
+  ).toEqual([{ type: 'delta', kind: 'thinking', id: '1:h', chunk: 'hmm' }]) // as it comes, the block's whole at its flush
+  expect(
+    mapAgyUpdate(
+      { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'so' } } },
+      st,
+    ),
+  ).toEqual([
     { type: 'thinking', text: 'hmm' },
+    { type: 'delta', kind: 'text', id: '2:t', chunk: 'so' }, // the next block
   ])
   expect(up({ sessionUpdate: 'plan', entries: [{ content: 'a', priority: 'high', status: 'in_progress' }] })).toEqual([
     { type: 'assistant_text', text: 'so' },
@@ -3023,6 +3045,14 @@ test('antigravity ACP updates -> events: streamed text whole, an MCP call under 
     { type: 'tool_result', id: 'x', isError: true },
   ])
   expect(up({ sessionUpdate: 'available_commands_update', availableCommands: [] })).toEqual([])
+  // a block of blanks so far sends nothing; its first word brings what it held
+  const chunk = (text: string) =>
+    mapAgyUpdate(
+      { sessionId: 's', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text } } },
+      st,
+    )
+  expect(chunk('\n')).toEqual([])
+  expect(chunk('ok')).toMatchObject([{ type: 'delta', kind: 'text', chunk: '\nok' }])
 })
 
 test("antigravity MCP names: the longest server that fits is the tool's", () => {
@@ -3078,7 +3108,7 @@ const agyChat = (o: Partial<AdapterStart>) => {
     got.length = 0
     await a.send(text)
     await ended.promise
-    return [...got]
+    return got.filter((e) => e.type !== 'delta') // the chunks as they come: their own test
   }
   return { start, got, turn }
 }

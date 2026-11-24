@@ -23,6 +23,7 @@ import { todosOf } from './todos.ts'
 export const newAgyState = (servers: string[] = []) => ({
   text: '',
   thought: '',
+  block: 0, // the streamed blocks' number: a flush ends them, the next chunk starts the next
   tools: new Set<string>(),
   servers,
 })
@@ -54,6 +55,7 @@ export function flushAgy(st: AgyState): AdapterEvent[] {
   const out: AdapterEvent[] = []
   if (st.thought.trim()) out.push({ type: 'thinking', text: st.thought.trim() })
   if (st.text.trim()) out.push({ type: 'assistant_text', text: st.text.trimEnd() })
+  if (st.text || st.thought) st.block++
   st.text = st.thought = ''
   return out
 }
@@ -78,15 +80,23 @@ export function mapAgyUpdate(params: unknown, st: AgyState): AdapterEvent[] {
   if (!AGY_UPDATES.has(agyPeek.safeParse(params).data?.update?.sessionUpdate)) return []
   const u = parse(agyUpdateParams, params, 'agy session/update').update
   switch (u.sessionUpdate) {
+    // each chunk also as it comes (a delta of the block), the block whole at its flush; a block of blanks so far sends
+    // nothing (its flush shows nothing to replace it), then all it held with its first word
     case 'agent_message_chunk': {
-      const out = st.thought.trim() ? flushAgy(st) : []
+      const out = st.thought.trim() ? flushAgy(st) : [],
+        was = st.text
       st.text += u.content.text ?? ''
-      return out
+      const chunk = was.trim() ? st.text.slice(was.length) : st.text
+      return chunk.trim() || was.trim() ? [...out, { type: 'delta', kind: 'text', id: `${st.block}:t`, chunk }] : out
     }
     case 'agent_thought_chunk': {
-      const out = st.text.trim() ? flushAgy(st) : []
+      const out = st.text.trim() ? flushAgy(st) : [],
+        was = st.thought
       st.thought += u.content.text ?? ''
-      return out
+      const chunk = was.trim() ? st.thought.slice(was.length) : st.thought
+      return chunk.trim() || was.trim()
+        ? [...out, { type: 'delta', kind: 'thinking', id: `${st.block}:h`, chunk }]
+        : out
     }
     case 'user_message_chunk':
       return []
