@@ -44,7 +44,7 @@ export const EPITHETS = [
   'daring',
   'eager',
   'sly',
-]
+] as const
 export const DUCKS = [
   'mallard',
   'teal',

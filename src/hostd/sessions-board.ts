@@ -644,7 +644,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   // Best effort, as boardTool's.
   const boardChat = (s: Session, note: 'hatch' | 'gone') => {
     if (note === 'gone') for (const c of store.channelsOf(s.id)) out(c.id, s.id) // its channels without it
-    if (!settings.boardOn() || s.kind !== 'chat') return
+    if (!settings.boardOn() || s.reviewOf) return // a workspace review's chat reads no board (boardRules)
     try {
       const post = store.insert({
         project: s.workspace.projectId,

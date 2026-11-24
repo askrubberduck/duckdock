@@ -2184,7 +2184,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
         await stopAdapter(s.id, 'released') // belt: liveSession should have kept any new one from starting
         db.remove(s.id)
-        if (!s.parent) mods().boardChat(s, 'gone')
+        if (!s.parent && !s.archivedAt) mods().boardChat(s, 'gone') // an archived one said its gone already
         lives.delete(s.id)
         images.drop(s.id)
         attachments.drop(s.workspace.dir, s.id) // a gone dir: nothing to drop

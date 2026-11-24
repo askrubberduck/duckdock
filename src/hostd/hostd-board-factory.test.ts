@@ -26,6 +26,10 @@ test("the builder's task is a factory post tagging its chat and ticket, woke it;
     { kind: 'ticket', ref: 'ENG-1' },
   ])
   expect(task.woke).toEqual([builder])
+  // the builder came: a quiet line for the human's feed (a factory chat too, the human's decision 2026-11-24)
+  expect(
+    (await posts()).some((p) => p.note === 'hatch' && p.tags.some((x) => x.kind === 'chat' && x.ref === builder)),
+  ).toBe(true)
   expect(task.text).toBe(l.a.sends[0]!) // the text the builder got, as the factory wrote it
   expect(task.note).toBe('task')
   // the builder reads the board and posts; its factory_ask is on the board as its post
