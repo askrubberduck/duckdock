@@ -150,7 +150,8 @@ test("claude: plan mode's plan file Write grows as text by its call's id, its to
   expect(evs.findIndex((e) => e === write)).toBeGreaterThan(
     evs.findLastIndex((e) => e.type === 'delta' && e.id === write.id),
   )
-  expect(planSoFar('{"file_path": "/repo/README.md", "content": "# hi')).toBeUndefined()
+  expect(planSoFar('{"file_path": "/repo/README.md", "content": "# hi')).toBeNull() // not kept
+  expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "a\nb')).toBeUndefined() // a raw newline: no throw
   expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "a\\nb\\u00')).toBe('a\nb') // a cut escape waits
   expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "done"}')).toBe('done')
 })

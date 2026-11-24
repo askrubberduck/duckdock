@@ -118,16 +118,22 @@ const STATUS = {
   failed: 'failed',
   killed: 'stopped',
 } as const
-// A plan file Write's content so far, from its input's partial JSON: undefined until its path is a plan file's (under
-// .claude/plans/, the CLI's default plansDirectory) and its content has begun. A trailing escape cut in half waits.
-// ponytail: decodes the whole string each delta, a plan's few KB; keep the decoded offset if plans grow large.
-export function planSoFar(json: string): string | undefined {
+// A plan file Write's content so far, from its input's partial JSON: undefined until its content has begun; null once
+// its path is known and is no plan file's (under .claude/plans/, the CLI's default plansDirectory). A trailing escape
+// cut in half waits. ponytail: decodes the whole string each delta, a plan's few KB; and a content before its
+// file_path (the model writes the path first) streams nothing.
+export function planSoFar(json: string): string | null | undefined {
   const path = /"file_path"\s*:\s*"((?:[^"\\]|\\.)*)"/.exec(json)?.[1]
-  if (!path?.includes('/.claude/plans/')) return
+  if (path === undefined) return
+  if (!path.includes('/.claude/plans/')) return null
   const at = /"content"\s*:\s*"/.exec(json)
   if (!at) return
   const raw = /^(?:[^"\\]|\\(?:u[0-9a-fA-F]{4}|[^u]))*/.exec(json.slice(at.index + at[0].length))![0]
-  return JSON.parse(`"${raw}"`) as string
+  try {
+    return JSON.parse(`"${raw}"`) as string
+  } catch {
+    return // not JSON the model would send (a raw control character): its tool_call shows it whole
+  }
 }
 export function mapClaudeMessage(
   m: SDKMessage,
@@ -170,7 +176,8 @@ export function mapClaudeMessage(
     if (w && ev.delta.type === 'input_json_delta') {
       w.json += ev.delta.partial_json
       const text = planSoFar(w.json)
-      if (text && text.length > w.sent)
+      if (text === null) cost.plans!.delete(ev.index) // another file: not kept
+      else if (text && text.length > w.sent)
         (out.push({ type: 'delta', kind: 'text', id: w.id, chunk: text.slice(w.sent) }), (w.sent = text.length))
     }
     if (ev.type === 'content_block_delta' && (ev.delta.type === 'text_delta' || ev.delta.type === 'thinking_delta')) {
