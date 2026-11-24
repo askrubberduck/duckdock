@@ -112,7 +112,10 @@ export type BackendEnv = {
   typesafe?: HostSettings['typesafe']
   used?: (model: string, tokens: { in: number; out: number }, usd: number | undefined) => void
   timeoutMs?: number // a call's deadline, default 120 s
+  signal?: AbortSignal // the caller's stop: it ends a call before its deadline
 }
+const deadline = (o: BackendEnv) =>
+  AbortSignal.any([AbortSignal.timeout(o.timeoutMs ?? 120_000), ...(o.signal ? [o.signal] : [])])
 // A gate model's env on this host (askerOf): the host layers' claude env and secrets; each typesafe call a usage row
 // of the project, title what asked, its dollars the asker's (TypeSafe's credits). The factory's watch and decide, the
 // approvals' reviewer.
@@ -163,7 +166,7 @@ export function backendOf(c: GateConfig, o: BackendEnv): Backend {
         ...(c.effort && { effort: c.effort }),
         ...(c.fast && { fast: true }),
         cwd: o.cwd,
-        signal: AbortSignal.timeout(o.timeoutMs ?? 120_000),
+        signal: deadline(o),
       })
     },
   }
@@ -290,7 +293,7 @@ export function askerOf(c: GateConfig, o: BackendEnv, votes: number, opt: Parame
         method: 'POST',
         headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
         body: JSON.stringify(systemoneBody(model, state, qs)),
-        signal: AbortSignal.timeout(o.timeoutMs ?? 120_000),
+        signal: deadline(o),
       })
       if (!r.ok) throw new Error(`decide: HTTP ${r.status}`)
       // TypeSafe bills credits per request (header X-System-One-Credits; system-one.dev/en/pricing), not tokens: no header, or

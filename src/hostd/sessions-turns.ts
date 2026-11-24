@@ -617,7 +617,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     ;(l.reviewing ??= new Set()).add(e.id)
     const r = await review(
       () => reviewState(liveEvents(db.events(id, 0)), s.workspace.dir, e.tool, redact(e.input, l.secrets)),
-      (stopped) => askerOf(gate, env, 1, { stopped }),
+      (stopped, signal) => askerOf(gate, { ...env, signal }, 1, { stopped }),
       settings.redact,
     )
     // its adapter stopped or its turn ended meanwhile: the ask went with them
