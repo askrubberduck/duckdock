@@ -102,17 +102,19 @@ export function reviewState(events: SessionEvent[], dir: string, tool: string, i
 }
 
 // The reviewer's answer, or why it gave none: a call too long, an unclear answer, a failed call, or none within ms.
-// asker: given stopped, true once the deadline passed, so a question not yet asked is not.
+// asker: given stopped, true once the deadline passed, so a question not yet asked is not, and signal, aborted then, so
+// a call under way stops and pays no more.
 export type Reviewed = Extract<AskReview, { risk: Risk }> & { asked: boolean }
 export async function review(
   state: () => string | null,
-  asker: (stopped: () => boolean) => Asker,
+  asker: (stopped: () => boolean, signal: AbortSignal) => Asker,
   redact: (s: string) => string,
   ms = REVIEW_MS,
 ): Promise<Reviewed | Extract<AskReview, { failed: string }>> {
   let timer: ReturnType<typeof setTimeout> | undefined,
     late = false
-  const deadline = new Promise<'late'>((r) => (timer = setTimeout(() => ((late = true), r('late')), ms)))
+  const stop = new AbortController()
+  const deadline = new Promise<'late'>((r) => (timer = setTimeout(() => ((late = true), stop.abort(), r('late')), ms)))
   const run = async () => {
     const st = state()
     return st === null
@@ -120,7 +122,7 @@ export async function review(
       : ask(
           redact(st),
           QS,
-          asker(() => late),
+          asker(() => late, stop.signal),
         )
   }
   const out = await Promise.race([run(), deadline])

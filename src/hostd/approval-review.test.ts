@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import type { SessionEvent } from '../protocol.ts'
-import { reviewState, stopOf } from './approval-review.ts'
+import { review, reviewState, stopOf } from './approval-review.ts'
 
 const ev = (e: object) => ({ seq: 1, ts: 1, session: 's', ...e }) as unknown as SessionEvent
 
@@ -35,4 +35,22 @@ test('the reviewer stops on 3 denies in a row or 10 of its last 50 answers', () 
   const ten = Array.from({ length: 50 }, (_, i) => i % 5 === 0)
   expect(stopOf(ten)).toBe('window')
   expect(stopOf([...ten, false].slice(-50))).toBeUndefined()
+})
+
+test("the reviewer's deadline aborts its model call under way", async () => {
+  let seen: AbortSignal | undefined
+  const r = await review(
+    () => 'state',
+    (_stopped, signal) => (
+      (seen = signal),
+      {
+        model: 'm',
+        ask: () => new Promise((_, no) => signal.addEventListener('abort', () => no(new Error('aborted')))),
+      }
+    ),
+    (s) => s,
+    50,
+  )
+  expect(r).toEqual({ failed: 'timeout' })
+  expect(seen?.aborted).toBe(true)
 })
