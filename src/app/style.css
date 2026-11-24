@@ -4829,12 +4829,17 @@ button.model-chip.inh .chip-val {
   height: 26px;
   margin: 0 var(--sp-2);
   padding: 0 var(--sp-2);
+  border: none;
   border-radius: var(--r-sm);
+  box-shadow: none;
   background: none;
   color: var(--fg-muted);
   font-weight: 400;
   white-space: nowrap;
   justify-content: flex-start;
+}
+.bd-it:hover:not(.sel) {
+  background: var(--hover);
 }
 .bd-it.un {
   color: var(--fg);
