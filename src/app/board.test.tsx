@@ -11,7 +11,7 @@ import { t } from '../i18n/index.ts'
 import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import type { Post } from '../protocol.ts'
 import { Board, complete } from './board.tsx'
-import { all } from './factory-harness.tsx'
+import { all, settle } from './factory-harness.tsx'
 
 const s1 = asSessionId('s1'),
   s2 = asSessionId('s2'),
@@ -100,12 +100,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
     return <text>board</text>
   }
   const s = await act(() => testRender(<Host />, { width: 20, height: 2 }))
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(10)
-      await s.renderOnce()
-    })
-  await settle()
+  await settle(s, 10)
   const els = () => all(el)
   const shown = (scope?: ReactElement<any>) =>
     all(scope ?? els().find((e) => e.props.className === 'bd-feed')!)
@@ -122,7 +117,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
     all(scope ?? el).find((e) => e.props.label === label || (e.type === 'button' && text(e).includes(label)))!
   const press = async (label: string, scope?: ReactElement<any>) => (
     await act(async () => button(label, scope).props.onClick()),
-    await settle()
+    await settle(s, 10)
   )
 
   expect(calls.map((c) => c[0])).toEqual(['board.list', 'factory.list', 'board.seen', 'channel.list'])
@@ -149,7 +144,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
         .find((e) => text(e).includes(name))!
         .props.onClick(),
     ),
-    await settle()
+    await settle(s, 10)
   )
   expect(post('e').props.className).toContain(' you')
   expect(post('f').props.className).toContain(' me')
@@ -180,7 +175,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   const group = all(post('o')).find((e) => e.props.role === 'radiogroup')!
   await act(async () => group.props.onKeyDown({ key: '2', preventDefault() {} }))
   expect(calls.at(-1)).toEqual(['board.say', { project: p1, text: 'wait', parent: 'o' }])
-  await settle()
+  await settle(s, 10)
   expect(shown()).toEqual(['e']) // answered: out of @you
   await press('Hidden')
   expect(shown()).toEqual(['g'])
@@ -203,7 +198,7 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   )
   const box = () => els().find((e) => e.type === 'textarea')!
   await act(async () => box().props.onChange({ target: { value: 'keep it @s1', selectionStart: 11 } }))
-  await settle()
+  await settle(s, 10)
   await press(t('board.post'))
   expect(calls.filter((c) => c[0] === 'board.say').at(-1)).toEqual([
     'board.say',
@@ -222,12 +217,12 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   // a new live post tagging the human: in the feed, and the board seen again; its rebroadcast (woke) is not new
   const l = boardPost('l', 30, { tags: [{ kind: 'human' }] })
   await act(async () => push({ type: 'post', host: 'local', ...l, new: true }))
-  await settle()
+  await settle(s, 10)
   expect(shown().at(-1)).toBe('l')
   expect(calls.at(-1)?.[0]).toBe('board.seen')
   const n = calls.length
   await act(async () => push({ type: 'post', host: 'local', ...l, woke: [asSessionId('s1')] }))
-  await settle()
+  await settle(s, 10)
   expect(calls.length).toBe(n)
   act(() => s.renderer.destroy())
 })
@@ -283,8 +278,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
     return <text>board</text>
   }
   const s = await act(() => testRender(<Host />, { width: 20, height: 2 }))
-  const settle = () => act(async () => (await Bun.sleep(10), await s.renderOnce()))
-  await settle()
+  await settle(s, 10)
   const els = () => all(el)
   const text = (e: ReactElement<any>) =>
     all(e)
@@ -296,7 +290,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
       .map((e) => e.props['data-post'])
       .filter(Boolean)
   const btn = (label: string) => els().find((e) => e.type === 'button' && text(e).includes(label))!
-  const press = async (label: string) => (await act(async () => btn(label).props.onClick()), await settle())
+  const press = async (label: string) => (await act(async () => btn(label).props.onClick()), await settle(s, 10))
   expect(feed()).toEqual(['a']) // All keeps the channel out
   await press('hub-protocol')
   expect(feed()).toEqual(['k'])
@@ -307,7 +301,7 @@ test('a channel: listed, read only till the human joins, then the composer posts
   // its answer puts the human in: the composer comes
   const box = els().find((e) => e.type === 'textarea')!
   await act(async () => box.props.onChange({ target: { value: 'release at once', selectionStart: 15 } }))
-  await settle()
+  await settle(s, 10)
   await press(t('board.post'))
   expect(calls.filter((c) => c[0] === 'board.say').at(-1)).toEqual([
     'board.say',

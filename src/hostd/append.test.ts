@@ -206,11 +206,8 @@ test("a ticket_edit's approval waits for its ticket's read and carries it (befor
       always: "duckdock's ticket_edit for the rest of this chat",
     })
     c.opts.emit({ type: 'assistant_text', text: 'after' })
-    const until = async (n: number) => {
-      for (let i = 0; i < 200 && c.events().stored.filter((e) => e.type === 'approval_request').length < n; i++)
-        await Bun.sleep(5)
-    }
-    await until(1)
+    const asks = (n: number) => until(() => c.events().stored.filter((e) => e.type === 'approval_request').length >= n)
+    await asks(1)
     await Bun.sleep(20)
     const es = c.events().stored.filter((e) => e.type === 'approval_request' || e.type === 'assistant_text')
     expect(es.map((e) => e.type)).toEqual(['approval_request', 'assistant_text'])
@@ -229,10 +226,10 @@ test("a ticket_edit's approval waits for its ticket's read and carries it (befor
     })
     fail = true
     c.opts.emit({ type: 'approval_request', id: 'b', tool: 'duckdock.ticket_edit', input: { body: 'x' } })
-    await until(2)
+    await asks(2)
     expect(c.events().stored.findLast((e) => e.type === 'approval_request')).not.toHaveProperty('before')
     c.opts.emit({ type: 'approval_request', id: 'c', tool: 'write', input: {} }) // any other ask: no read
-    await until(3)
+    await asks(3)
     expect(reads).toHaveLength(2)
     fail = false
     c.opts.emit({ type: 'approval_request', id: 'd', tool: 'mcp__duckdock__ticket_edit', input: { body: 'busy' } }) // another open on that ticket

@@ -9,7 +9,7 @@ import { ago } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { TYPESAFE_KEY } from '../protocol.ts'
 import { AgentBody, HostsTable, TypeSafe } from './agents.tsx'
-import { all, html } from './factory-harness.tsx'
+import { all, html, settle } from './factory-harness.tsx'
 import { Chip } from './ui/menu.tsx'
 
 // The TypeSafe tab: its chip no key, then key set once the key is saved as the host secret; model and URL saved to HostSettings.typesafe.
@@ -24,17 +24,12 @@ test('TypeSafe tab: key set by secret.set, model and base URL by setHost typesaf
     return <text>typesafe</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(30)
-      await r.renderOnce()
-    })
   const find = (f: (e: any) => boolean) => all(el).find(f)!
-  await settle()
+  await settle(r, 30)
   const chip = () => find((e) => String(e.props.className).startsWith('badge')).props.children
   expect([chip(), all(el).some((e) => e.props.children === 'jev-latest')]).toEqual([t('agents.chip.noKey'), true])
   await act(async () => void (await find((e) => e.props.name === TYPESAFE_KEY).props.save('sk-1', true)))
-  await settle()
+  await settle(r, 30)
   expect(chip()).toBe(t('agents.chip.keySet'))
   expect((await mock.call('local', 'secret.list', {})).map((x) => x.name)).toContain(TYPESAFE_KEY)
   // the model: a pick of what typesafe.models lists (the mock's), blank the default

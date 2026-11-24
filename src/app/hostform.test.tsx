@@ -5,6 +5,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 
 import type { CheckStep } from '../client/deploy.ts'
 import { kv } from '../client/sshconfig.ts'
+import { settle } from './factory-harness.tsx'
 import { CheckList, formErrors, formOf, HostForm, put, useCheck } from './hostform.tsx'
 
 function all(n: ReactNode, out: ReactElement<any>[] = []): ReactElement<any>[] {
@@ -77,14 +78,15 @@ async function render(start: string, alias?: string) {
     return <text>form</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
-  await settle()
+  await settle(r)
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  return { settle, find, byId: (id: string) => find((e) => e.props.id === id), raw: () => raw, all: () => all(el) }
+  return {
+    settle: () => settle(r),
+    find,
+    byId: (id: string) => find((e) => e.props.id === id),
+    raw: () => raw,
+    all: () => all(el),
+  }
 }
 
 // As settings-form.test: the form's hooks in OpenTUI's test renderer, its tree read without a DOM.
@@ -152,11 +154,6 @@ test("useCheck: a check started again (or reset) leaves the older one's late ste
     return <text>c</text>
   }
   const r = await testRender(<C />, { width: 4, height: 1 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(10)
-      await r.renderOnce()
-    })
   const emitters: ((s: CheckStep) => void)[] = [],
     signals: AbortSignal[] = []
   const go = (step: (s: CheckStep) => void, signal: AbortSignal) => (
@@ -168,14 +165,14 @@ test("useCheck: a check started again (or reset) leaves the older one's late ste
   await act(async () => state![1](go, () => {})) // the new one
   await act(async () => emitters[1]!({ step: 'resolve', state: 'ok' }))
   await act(async () => emitters[0]!({ step: 'connect', state: 'fail', why: 'stale' })) // the old one's, after
-  await settle()
+  await settle(r, 10)
   expect(state![0]).toEqual({ resolve: { step: 'resolve', state: 'ok' } })
   expect(signals.map((s) => s.aborted)).toEqual([true, false]) // the old one's ssh cancelled
   await act(async () => state![2]()) // an edit: the new one is moot too
   expect(signals[1]!.aborted).toBe(true)
   await act(async () => state![1](go, () => {}))
   await act(async () => emitters[1]!({ step: 'platform', state: 'ok' }))
-  await settle()
+  await settle(r, 10)
   expect(state![0]).toEqual({})
   await act(async () => r.renderer.destroy()) // the form gone: its check too
   expect(signals[2]!.aborted).toBe(true)

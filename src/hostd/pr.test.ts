@@ -23,6 +23,7 @@ import {
   repo as baseRepo,
   start,
   temp as baseTemp,
+  template,
   until,
   waitStatus,
 } from './hostd-harness.ts'
@@ -207,9 +208,12 @@ const addCommit = async (d: string, file: string) => {
 }
 // A bare origin with main, feat-a, feat-b (on feat-a), feat-r, and PR refs pull/7/head (feat-b) and
 // pull/8/head (a fork's commit); src is a clone of it with only main local.
-async function withOrigin() {
-  const seed = await repo()
-  const origin = await temp()
+// Built once (~23 git calls), then copied; the copies' remotes point at the copied origin.
+const originRig = template(async (dir) => {
+  const seed = dir()
+  await baseRepo({}, seed)
+  await git(seed, ['branch', '-M', 'main'])
+  const origin = dir()
   await git(origin, ['init', '-q', '--bare', '-b', 'main'])
   await git(seed, ['remote', 'add', 'origin', origin])
   await git(seed, ['push', '-q', 'origin', 'main'])
@@ -231,8 +235,15 @@ async function withOrigin() {
     'feat-b:refs/pull/7/head',
     'fork:refs/pull/8/head',
   ])
-  const src = join(await temp(), 'src')
-  await git(origin, ['clone', '-q', origin, src])
+  const src = dir()
+  await git(origin, ['clone', '-q', origin, join(src, 'src')])
+  return { origin, src, seed }
+})
+async function withOrigin() {
+  const t = await originRig()
+  const [origin, seed, src] = [realpathSync(t.origin), realpathSync(t.seed), join(realpathSync(t.src), 'src')]
+  await git(seed, ['remote', 'set-url', 'origin', origin])
+  await git(src, ['remote', 'set-url', 'origin', origin])
   return { origin, src, seed }
 }
 // workspace.revert with the at of a diff taken just before (the UI's order).

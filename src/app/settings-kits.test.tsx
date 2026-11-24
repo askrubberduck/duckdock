@@ -7,7 +7,7 @@ import { act, type ReactElement, type ReactNode } from 'react'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { HostKit, LibraryKit } from '../protocol.ts'
-import { all, label } from './factory-harness.tsx'
+import { all, label, settle } from './factory-harness.tsx'
 import { KitsPage } from './settings-kits.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -58,16 +58,11 @@ test('Kits: a conflict resolves with the sha256s shown; Nowhere takes the kit of
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  await settle()
+  await settle(r)
   // The row's one action: a host's conflict opens the kit to resolve it.
   await act(async () => find((e) => e.type === 'button' && label(e) === t('kits.resolveRow')).props.onClick())
-  await settle()
+  await settle(r)
   await act(async () => find((e) => e.type === 'button' && label(e) === t('kits.keep')).props.onClick())
   expect(sent).toEqual([
     [
@@ -178,22 +173,17 @@ test('Edit: a part removed and a name typed go in one kit.edit from the version 
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  await settle()
+  await settle(r)
   await act(async () => find((e) => e.props?.['aria-label'] === `${t('kits.removePart')} r`).props.onClick())
   await act(async () =>
     find((e) => e.type === 'input' && e.props['aria-label'] === t('kits.newName')).props.onChange({
       target: { value: 'База' },
     }),
   )
-  await settle()
+  await settle(r)
   await act(async () => find((e) => e.type === 'button' && label(e) === t('kits.save')).props.onClick())
-  await settle()
+  await settle(r)
   expect(sent).toEqual([
     ['local', 'kit.edit', { name: 'vk-base', base: kit.version, title: 'База', drop: ['agents/r.md'] }],
   ])
@@ -221,18 +211,13 @@ test('Kits: Place on adds a host; Remove from… asks, then drops it', async () 
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const btn = (text: string) => all(el).find((e) => e.type === 'button' && label(e) === text)
-  await settle()
+  await settle(r)
   await act(async () => btn(t('kits.place', { host: 'vps' }))!.props.onClick())
   expect(sent).toEqual([['local', 'kit.assign', { name: 'vk-base', hosts: ['local', 'vps'] }]])
   sent.length = 0
   await act(async () => btn(t('kits.unplace', { host: 'local' }))!.props.onClick())
-  await settle()
+  await settle(r)
   expect(sent).toEqual([])
   const dialog = all(el).find((e) => e.type === ConfirmDialog)!
   expect(dialog.props.text).toBe(t('kits.unplaceAsk', { name: 'vk-base', host: 'local' }))

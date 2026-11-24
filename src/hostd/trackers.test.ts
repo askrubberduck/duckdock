@@ -341,13 +341,13 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
   const ws: Workspace = await app.call('workspace.create', { project: p.id, mode: 'worktree', branch: 'eng-42-login' })
   const s1: Session = await app.call('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
   await app.call('session.send', { session: s1.id, text: 'hi' })
-  for (let i = 0; i < 300 && !starts.length; i++) await Bun.sleep(10)
+  await until(() => starts.length > 0)
   expect(starts[0]!.mcp!.env.DUCKDOCK_MCP_TICKETS).toBeUndefined() // nothing could serve it
 
   await app.call('tracker.offer', { on: true })
   const s2: Session = await app.call('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
   await app.call('session.send', { session: s2.id, text: 'hi' })
-  for (let i = 0; i < 300 && starts.length < 2; i++) await Bun.sleep(10)
+  await until(() => starts.length >= 2)
   const mcp = starts[1]!.mcp!
   expect(mcp.env.DUCKDOCK_MCP_WRITE).toBeUndefined() // the project file is not trusted
 
@@ -366,7 +366,7 @@ test("hostd: a chat's agent gets the duckdock server; its calls reach the offeri
     }) + '\n',
   )
   void sh.stdin.flush()
-  for (let i = 0; i < 500 && !app.notes.some((n) => n.method === 'tracker.ask'); i++) await Bun.sleep(10)
+  await until(() => app.notes.some((n) => n.method === 'tracker.ask'))
   const ask = app.notes.find((n) => n.method === 'tracker.ask')!.params
   expect(ask).toEqual({
     id: expect.any(String),

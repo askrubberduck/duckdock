@@ -7,7 +7,7 @@ import { createMockClient, mockTickets } from '../client/mock.ts'
 import { state } from '../client/store.ts'
 import { asProjectId } from '../ids.ts'
 import { EnqueueForm } from './factory-enqueue.tsx'
-import { all, html } from './factory-harness.tsx'
+import { all, html, settle } from './factory-harness.tsx'
 
 // The readiness card (EnqueueForm, factory.ready): an epic's tickets, an unreadable ticket, a project switched mid-read.
 
@@ -33,12 +33,7 @@ test('an epic lists its open tickets, each with its facts; one button puts the r
     return <text>form</text>
   }
   const s = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(80)
-      await s.renderOnce()
-    })
-  await settle()
+  await settle(s, 80)
   const rows = () =>
     all(form)
       .filter((e) => e.props['data-row'])
@@ -52,7 +47,7 @@ test('an epic lists its open tickets, each with its facts; one button puts the r
     (e) => e.type === 'button' && String([e.props.children].flat().join('')) === 'Put 2 ready on the line',
   )!
   await act(async () => btn.props.onClick())
-  await settle()
+  await settle(s, 80)
   expect(sent).toEqual([
     { project: 'p1', key: 'ENG-142' },
     { project: 'p1', key: 'ENG-151' },
@@ -153,12 +148,7 @@ test('the project switched while a card loads: the late card for the old one nev
     return <text>form</text>
   }
   const s = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(80)
-      await s.renderOnce()
-    })
-  await settle()
+  await settle(s, 80)
   // the old answer lands before React renders the switch
   await act(async () =>
     all(form)
@@ -166,7 +156,7 @@ test('the project switched while a card loads: the late card for the old one nev
       .props.onChange({ target: { value: 'server-1/p2' } }),
   )
   release()
-  await settle()
+  await settle(s, 80)
   expect(all(form).some((e) => e.props['data-ready'])).toBe(false)
   expect(sent).toEqual([])
   s.renderer.destroy()

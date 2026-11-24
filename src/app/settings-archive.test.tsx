@@ -6,7 +6,7 @@ import { act, useState, type ReactElement, type ReactNode } from 'react'
 
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
-import { all, label } from './factory-harness.tsx'
+import { all, label, settle } from './factory-harness.tsx'
 import { ArchivePage } from './settings-archive.tsx'
 import { ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -33,14 +33,9 @@ test('Archive: its switch patches dock archive.on; Now runs that host', async ()
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
   const btn = (text: string) => find((e) => e.type === 'button' && label(e) === text)
-  await settle()
+  await settle(r)
 
   await act(async () =>
     find((e) => e.type === Switch && e.props.name === 'archive').props.onChange({ target: { checked: true } }),
@@ -51,7 +46,7 @@ test('Archive: its switch patches dock archive.on; Now runs that host', async ()
 
   dock = { archive: { on: true } }
   await act(async () => redraw())
-  await settle()
+  await settle(r)
   sent.length = 0
   expect(btn(t('archive.now')).props.disabled).toBe(false)
   await act(async () => btn(t('archive.now')).props.onClick())
@@ -88,28 +83,23 @@ test('Restore to…: another home is disabled; nothing goes without the confirm,
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
   const row = find((e) => e.type === ListRow && e.props.id === 'a')!
   const restore = all(row).find((e) => e.type === 'button' && label(e) === t('archive.restore'))!
-  await settle()
+  await settle(r)
   await act(async () => restore.props.onClick())
-  await settle()
+  await settle(r)
   const target = (n: string) => find((e) => e.type === 'button' && e.props.className === 'mono' && label(e) === n)!
   expect(find((e) => e.type === 'button' && label(e) === 'a' && e.props.className === 'mono')).toBeUndefined()
   expect(target('c').props.disabled).toBe(true)
   expect(target('c').props.title).toBe(t('archive.restoreHome', { host: 'c', home: '/root' }))
   expect(target('b').props.disabled).toBe(false)
   await act(async () => target('b').props.onClick())
-  await settle()
+  await settle(r)
   const dialog = () => find((e) => e.type === ConfirmDialog)
   expect(dialog()!.props.text).toContain(t('archive.restoreLoses', { to: 'b', chats: 2, projects: 0 }))
   await act(async () => dialog()!.props.close())
-  await settle()
+  await settle(r)
   expect(dialog()).toBeUndefined()
   expect(sent).toEqual([])
 
@@ -118,11 +108,11 @@ test('Restore to…: another home is disabled; nothing goes without the confirm,
       .find((e) => e.type === 'button' && label(e) === t('archive.restore'))!
       .props.onClick(),
   )
-  await settle()
+  await settle(r)
   await act(async () => target('b').props.onClick())
-  await settle()
+  await settle(r)
   await act(async () => dialog()!.props.act())
-  await settle()
+  await settle(r)
   expect(sent).toEqual([
     ['restore', 'a', 'b'],
     ['list', 'b'], // the target's workspaces as the restore left them: their pins move to it
@@ -161,13 +151,8 @@ test('Archive to the hub: a member reads and runs on the hub; the hub itself her
   }
   let r!: Awaited<ReturnType<typeof testRender>>
   await act(async () => void (r = await testRender(<Host />, { width: 20, height: 2 })))
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  await settle()
+  await settle(r)
   expect(sent).toEqual([['call', 'h', 'archive.status', {}]])
   const seg = find((e) => e.type === Seg && e.props.name === 'archive-to')
   expect(seg.props.value).toBe('hub')
@@ -180,7 +165,7 @@ test('Archive to the hub: a member reads and runs on the hub; the hub itself her
   const now = (name: string) => all(row(name)).find((e) => e.type === 'button' && label(e) === t('archive.now'))!
   sent.length = 0
   await act(async () => now('m').props.onClick())
-  await settle()
+  await settle(r)
   expect(sent).toContainEqual(['call', 'h', 'archive.now', { host: 'm' }])
   expect(sent).not.toContainEqual(['now', 'm'])
   sent.length = 0
@@ -216,12 +201,7 @@ test('Checkpoints: each connected host’s own from settings.get; its switch pat
   }
   let r!: Awaited<ReturnType<typeof testRender>>
   await act(async () => void (r = await testRender(<Host />, { width: 20, height: 2 })))
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
-  await settle()
+  await settle(r)
   expect(sent).toEqual([['a', 'settings.get', {}]])
   // Behaviour change (the human, 2026-11-23): a checkbox in the row's body, no switch in the row.
   const sw = (name: string) =>
@@ -236,7 +216,7 @@ test('Checkpoints: each connected host’s own from settings.get; its switch pat
   expect(tip('b')).toBe(t('archive.checkpointsHint', { n: 15 }))
   sent.length = 0
   await act(async () => sw('a').props.onChange({ target: { checked: true } }))
-  await settle()
+  await settle(r)
   expect(sent).toEqual([
     ['a', 'settings.setHost', { patch: { checkpoints: { on: true } } }],
     ['a', 'settings.get', {}],

@@ -7,7 +7,7 @@ import { act, type ReactElement, type ReactNode } from 'react'
 import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import type { VaultEntry } from '../protocol.ts'
-import { all, label } from './factory-harness.tsx'
+import { all, label, settle } from './factory-harness.tsx'
 import { VaultPage } from './settings-vault.tsx'
 
 const e: VaultEntry = { id: 'v1', kind: 'secret', name: 'TOK', sha256: 'a'.repeat(64), hosts: 'all', at: 1 }
@@ -37,13 +37,8 @@ test("Vault: a host's own secret in the way is replaced from the vault only on R
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const find = (f: (x: ReactElement<any>) => boolean) => all(el).find(f)!
-  await settle()
+  await settle(r)
   await act(async () =>
     find((x) => x.type === 'button' && label(x) === t('vault.take', { host: 'vps' })).props.onClick(),
   )
