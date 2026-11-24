@@ -303,6 +303,13 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       return once(st, `${d.id}:end`)
         ? [{ type: 'tool_result', id: d.id, output: d.error?.message ?? '', isError: true }]
         : []
+    // the answer and its reasoning as the model writes them, a block by its message and ordinal (as their ends key them)
+    case 'session.text.delta':
+    case 'session.reasoning.delta': {
+      const thinking = ev.type === 'session.reasoning.delta'
+      const id = `${thinking ? 'r:' : ''}${d.assistantMessageID}:${d.ordinal}`
+      return d.delta ? [{ type: 'delta', kind: thinking ? 'thinking' : 'text', id, chunk: d.delta }] : []
+    }
     case 'session.text.ended':
       if (d.assistantMessageID) st.at = d.assistantMessageID
       return d.text && once(st, `${d.assistantMessageID}:${d.ordinal}`)
