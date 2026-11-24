@@ -5,6 +5,7 @@
 {"method":"turn/started","params":{"threadId":"th-sub","turn":{"id":"tu-sub","items":[],"status":"inProgress","error":null}}}
 {"method":"item/started","params":{"threadId":"th-sub","turnId":"tu-sub","item":{"type":"commandExecution","id":"call_g","command":"rg fetch","cwd":"/tmp/x","status":"inProgress","aggregatedOutput":null,"exitCode":null}}}
 {"method":"item/completed","params":{"threadId":"th-sub","turnId":"tu-sub","item":{"type":"commandExecution","id":"call_g","command":"rg fetch","cwd":"/tmp/x","status":"completed","aggregatedOutput":"src/server.ts:2","exitCode":0,"durationMs":5}}}
+{"method":"item/agentMessage/delta","params":{"threadId":"th-sub","turnId":"tu-sub","itemId":"s1","delta":"two handlers"}}
 {"method":"item/completed","params":{"threadId":"th-sub","turnId":"tu-sub","item":{"type":"agentMessage","id":"s1","text":"two handlers fetch","phase":"final_answer","memoryCitation":null,"delivery":null,"questions":null}}}
 {"method":"turn/completed","params":{"threadId":"th-sub","turn":{"id":"tu-sub","items":[],"status":"completed","error":null}}}
 {"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"collabAgentToolCall","id":"call_w","tool":"wait","status":"completed","senderThreadId":"th-1","receiverThreadIds":["th-sub"],"prompt":null,"model":null,"reasoningEffort":null,"agentsStates":{"th-sub":{"status":"completed","message":"two handlers fetch"}}}}}

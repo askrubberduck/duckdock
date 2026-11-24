@@ -552,6 +552,37 @@ test('a live block grows by what it gained at its end; one past a gap waits for 
   expect(text()).toBe('ing on and on.')
 })
 
+test("a sub-agent's live block keeps its parent; its own text or its call's result drops it, the main thread's text does not", async () => {
+  const { client, push, emit } = fake('lp', { l: [] })
+  connect(client)
+  await Bun.sleep(10)
+  const live = (id: string, parent?: string) =>
+    push({
+      type: 'live',
+      host: 'lp',
+      session: asSessionId('l'),
+      id,
+      kind: 'text',
+      at: 0,
+      chunk: id,
+      full: true,
+      ...(parent && { parent }),
+    })
+  const ids = () => [...(state.live.get('lp/l')?.values() ?? [])].map((x) => [x.text, x.parent])
+  ;(live('m'), live('s', 'call_s'))
+  expect(ids()).toEqual([
+    ['m', undefined],
+    ['s', 'call_s'],
+  ])
+  emit('l', { type: 'assistant_text', text: 'main' }, 1)
+  expect(ids()).toEqual([['s', 'call_s']])
+  emit('l', { type: 'assistant_text', text: 'sub', parent: 'call_s' }, 2)
+  expect(ids()).toEqual([])
+  live('s2', 'call_s')
+  emit('l', { type: 'tool_result', id: 'call_s', output: 'sub', isError: false }, 3)
+  expect(ids()).toEqual([])
+})
+
 test('changes coalesce: a burst notifies subscribers once', async () => {
   let n = 0
   const off = subscribe(() => n++)

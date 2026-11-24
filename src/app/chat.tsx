@@ -463,12 +463,7 @@ export function Chat({
                         </Fragment>
                       ))}
                       {cardsAt(-1)}
-                      {live && (
-                        <LiveRows
-                          k={k}
-                          status={status}
-                        />
-                      )}
+                      {live && <LiveRows k={k} />}
                       <TurnFooter
                         turn={turn}
                         prev={prev}

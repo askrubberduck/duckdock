@@ -43,7 +43,7 @@ export const state = {
   tickets: new Map<string, TicketList>(), // by Project.approvedOrigin (its tracker scope); see loadTickets
   trackerRepos: {} as Record<string, RepoMap>, // Trackers.repos (by originKey); see ticket-links.ts setTicketRepos
   updates: new Map<string, Result<'tool.updates'>>(), // by host; see loadUpdates
-  live: new Map<Key, Map<string, { kind: LiveKind; text: string; end: number }>>(), // by chat, then block id: Notifications.live; end: its at plus its text's length
+  live: new Map<Key, Map<string, { kind: LiveKind; text: string; end: number; parent?: string }>>(), // by chat, then block id: Notifications.live; end: its at plus its text's length
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
   target: null as Target | null, // a search hit being opened (reach)
@@ -51,10 +51,13 @@ export const state = {
 // A running ! shell's or tool call's output so far, until its end came.
 export const outputOf = (k: Key, id: string) => state.outputs.get(`${k}#${id}`)
 // The blocks a chat's agent is still writing (Notifications.live), oldest first, while its turn runs: its text, and its
-// thinking as its latest line. Their own slice (live:k): a tick redraws them alone.
-export const liveBlocks = (k: Key, status: SessionStatus | undefined) =>
+// thinking as its latest line; the main thread's, or with parent a sub-agent's (its call's id). Their own slice
+// (live:k): a tick redraws them alone.
+export const liveBlocks = (k: Key, status: SessionStatus | undefined, parent?: string) =>
   status && midTurn(status)
-    ? [...(state.live.get(k)?.values() ?? [])].map((x) => ({ ...x, line: x.text.trimEnd().split('\n').at(-1) ?? '' }))
+    ? [...(state.live.get(k)?.values() ?? [])]
+        .filter((x) => x.parent === parent)
+        .map((x) => ({ ...x, line: x.text.trimEnd().split('\n').at(-1) ?? '' }))
     : []
 const dropOutputs = (k: Key) => {
   state.live.delete(k)
@@ -566,9 +569,14 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
     if (e.type === 'tool_result' || e.type === 'shell_end') state.outputs.delete(`${k}#${e.id}`)
     if ((e.type === 'tool_call' && e.id === state.pending.get(k)?.id) || e.type === 'turn_end') state.pending.delete(k)
     if (e.type === 'turn_end' || e.type === 'turn_start') state.live.delete(k) // a start: what a gone process left
-    else if ((e.type === 'assistant_text' || e.type === 'thinking') && !e.parent)
+    else if (e.type === 'assistant_text' || e.type === 'thinking' || e.type === 'tool_result')
       for (const [id, x] of state.live.get(k) ?? [])
-        if (x.kind === (e.type === 'thinking' ? 'thinking' : 'text')) state.live.get(k)!.delete(id)
+        if (
+          e.type === 'tool_result'
+            ? x.parent === e.id // a sub-agent's end
+            : x.parent === e.parent && x.kind === (e.type === 'thinking' ? 'thinking' : 'text')
+        )
+          state.live.get(k)!.delete(id)
     if (live && e.type === 'turn_start') (forget(k), received.set(`${k}#${e.seq}`, Date.now()))
   }
   state.events.set(k, arr)
@@ -1004,7 +1012,7 @@ export function connect(client: Client, seen?: SeenStore) {
       const blocks = state.live.get(k) ?? state.live.set(k, new Map()).get(k)!
       const x = blocks.get(u.id)
       const end = u.at + u.chunk.length
-      if (u.full) blocks.set(u.id, { kind: u.kind, text: u.chunk, end })
+      if (u.full) blocks.set(u.id, { kind: u.kind, text: u.chunk, end, ...(u.parent && { parent: u.parent }) })
       else if (x?.end === u.at) blocks.set(u.id, { ...x, text: (x.text + u.chunk).slice(-LIVE_CAP), end })
       else return // a gap (joined mid-block, or lost one): the next whole one fills it
       return void bump(`live:${k}`)
