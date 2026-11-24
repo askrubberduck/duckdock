@@ -14,6 +14,7 @@ import { t } from '../../i18n/index.ts'
 import { encodeKit, filesOf, kitOf, readKit } from '../../kit.ts'
 import type { HostKit, KitConflict, LibraryKit, Result } from '../../protocol.ts'
 import { type KitEditDeps, openKitEdit } from '../items/kit-edit.ts'
+import { type Away } from './use-away.ts'
 
 // The kits' source; '' while it is not known: its calls fail, saying so.
 const src = () => kitSource() ?? ''
@@ -31,7 +32,7 @@ export function useKits({
   client: Client
   open: boolean
   hosts: string[]
-  suspended: (fn: () => Promise<unknown>) => Promise<void>
+  suspended: Away['suspended']
 }) {
   const [lib, setLib] = useState<Result<'kit.list'>>()
   const [have, setHave] = useState<Record<string, HostKit[]>>({})

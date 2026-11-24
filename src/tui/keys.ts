@@ -89,7 +89,8 @@ export const KEYS: Binding[] = [
   { id: 'tabNext', ctx: LISTS, keys: ['right'], label: 'tui.k.tabNext' },
   // The composer: it always types; these keys are its own (the textarea's, or route's), in its hint.
   { id: 'send', ctx: ['chats'], keys: ['return'], label: 'tui.k.send', footer: true },
-  { id: 'newline', ctx: ['chats'], keys: ['ctrl+j'], label: 'tui.k.newline' }, // in ? only: the 80-column footer keeps ^k and tab mid-turn
+  { id: 'newline', ctx: ['chats'], keys: ['ctrl+j'], label: 'tui.k.newline' },
+  { id: 'editDraft', ctx: ['chats'], keys: ['ctrl+g'], label: 'tui.k.editDraft' }, // $VISUAL on this machine // in ? only: the 80-column footer keeps ^k and tab mid-turn
   { id: 'commands', ctx: ['chats'], keys: ['/'], label: 'tui.k.commands', footer: true },
   { id: 'shellMode', ctx: ['chats'], keys: ['!'], label: 'tui.k.shellMode' },
   { id: 'clearDraft', ctx: ['chats'], keys: [], label: 'tui.k.clearDraft', show: 'esc esc' },
@@ -322,7 +323,7 @@ export interface Mode {
   quitAt: number
 }
 export type Route = 'quit' | 'quitArm' | 'clear' | 'clearArm' | 'paste' | 'input' | 'interrupt' | 'compose' | 'verb'
-const COMPOSER_VERBS = ['tab', 'shift+tab', 'ctrl+k', 'ctrl+f', 'ctrl+s', 'pageup', 'pagedown']
+const COMPOSER_VERBS = ['tab', 'shift+tab', 'ctrl+k', 'ctrl+f', 'ctrl+g', 'ctrl+s', 'pageup', 'pagedown']
 export const keyOf = (c: string) => (c === ' ' ? 'space' : latin(c))
 // ch: what the key types ("" for none); text: the composer on screen holds some; working: the chat is mid-turn.
 // also: the list the main view shows (matches).
@@ -554,15 +555,15 @@ export function attention(
   ]
     .filter(Boolean)
     .join(' · ')
-  const ring =
-    (board?.was !== undefined && board.now > board.was)
-    || (!!before
-      && [...after].some(
-        ([k, m]) =>
-          k !== shown
-          && ((m === 'input' && before.get(k) !== 'input') || (before.get(k) === 'working' && m !== 'working')),
-      ))
-  return { title, ring, working }
+  const tagged = board?.was !== undefined && board.now > board.was
+  const who =
+    before
+    && [...after].find(
+      ([k, m]) =>
+        k !== shown
+        && ((m === 'input' && before.get(k) !== 'input') || (before.get(k) === 'working' && m !== 'working')),
+    )?.[0] // the chat that calls, else the board's tag
+  return { title, ring: tagged || !!who, working, ...(who && { who }) }
 }
 
 // The chat tab bar: ` n m title │` per tab (n: the digit opening it, m: its mark, one column each), then ` + `.

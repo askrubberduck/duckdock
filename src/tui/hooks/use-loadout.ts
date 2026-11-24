@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 
 import { type Slot, modelLabel, switchBy } from '../../client/models.ts'
-import { readLoadout, PREFS, watchLoadout, readBell, readLabs } from '../../client/prefs.ts'
+import { readLoadout, PREFS, watchLoadout, readNotify, readLabs } from '../../client/prefs.ts'
 import { notify } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -26,7 +26,7 @@ export function useLoadout(m: LoadoutModel) {
     () =>
       watchLoadout(() => {
         setSlots(readLoadout(PREFS, logActivity))
-        bell.current = readBell()
+        bell.current = readNotify()
         if (!readLabs().includes('factory') && inFactory(popRef.current)) setPop(null)
       }),
     [],

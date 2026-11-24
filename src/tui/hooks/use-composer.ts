@@ -134,6 +134,17 @@ export function useComposer(m: ComposerModel) {
     setBang(isShell(text)) // setText of the same text fires no change
     focusOn('composer')
   }
+  // k's draft replaced by text (the editor's, acts-chat editDraft): shown if k is open, a recall there given up.
+  function setDraft(k: Key, text: string) {
+    drafts.current.set(k, text)
+    if (hist.current.k === k) hist.current.i = -1
+    const ta = selectedRow()?.key === k ? inputRef.current : null
+    if (!ta) return
+    ta.setText(unbang(text))
+    ta.gotoBufferEnd()
+    setBang(isShell(text)) // setText of the same text fires no change
+    setSlash(isShell(text) ? null : slashAt(text, text.length))
+  }
   // Text the composer would take whole that is only file paths (dragged files) attaches them instead. true: it did.
   // None readable (too big): said, and the text stays text. first: runs before the first attach (submit's clear).
   function attachPath(s: string, first?: () => void) {
@@ -342,6 +353,7 @@ export function useComposer(m: ComposerModel) {
     slashShut,
     setSlashShut,
     compose,
+    setDraft,
     attachPath,
     histKey,
     onText,
