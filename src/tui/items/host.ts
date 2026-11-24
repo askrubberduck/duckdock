@@ -183,11 +183,22 @@ function procItems(
 // log in (codex by device code too, remote). Before the status: log in each; a missing tool has its install row.
 function authItems(
   { host, missing }: { host: string } & Pick<HostInfo, 'missing'>,
-  { run, login, logout }: { run: Run } & Pick<Away, 'login' | 'logout'>,
+  { run, login, logout, signing }: { run: Run } & Pick<Away, 'login' | 'logout' | 'signing'>,
 ): Item[] {
   const st = missing?.host === host ? missing.st : null
   const rows = LOGINS.flatMap((kind): Item[] => {
     if (st && !st.tools[kind]) return []
+    // a sign-in hostd runs, its popup hidden: ⏎ shows it again
+    const on = signing.get(`${host}/${kind}`)
+    if (on)
+      return [
+        {
+          left: t('tui.signinGoing', { agent: loginName(kind) }),
+          right: on.code ?? '',
+          fg: C.accentText,
+          run: on.show,
+        },
+      ]
     const a = loginAuth(st, kind)
     if (a?.auth === 'ok' && canLogout(kind)) {
       const info = new Map(a.info)
@@ -353,6 +364,7 @@ export function hostItems(
     login,
     logout,
     install,
+    signing,
     setStyle,
     setKeep,
     openFacSettings,
@@ -371,7 +383,7 @@ export function hostItems(
     setStyle: HostInfo['setStyle']
     setKeep: HostInfo['setKeep']
     setHub: (hub: string | null) => Promise<unknown>
-  } & Pick<Away, 'login' | 'logout' | 'install'>
+  } & Pick<Away, 'login' | 'logout' | 'install' | 'signing'>
     & VerActs
     & Pick<FactorySettings, 'openFacSettings'>
     & Pick<HostInfo, 'setHubArm' | 'setMcpOpen'>,
@@ -384,7 +396,7 @@ export function hostItems(
     ...(host !== 'local'
       ? [{ left: t('tui.browserRow'), right: '', run: () => run(hostBrowse(host, undefined, undefined, loginLog)) }]
       : []),
-    ...authItems({ host, missing }, { run, login, logout }),
+    ...authItems({ host, missing }, { run, login, logout, signing }),
     ...signinItems({ host, signin, missing }, { call, run, setPop, loadSignin }),
     ...(style?.host === host
       ? [

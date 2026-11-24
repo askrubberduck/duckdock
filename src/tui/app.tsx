@@ -529,6 +529,7 @@ export function App({ deps }: { deps: AppDeps }) {
     login: away.login,
     logout: away.logout,
     selfUpdate: away.selfUpdate,
+    signing: away.signing,
     update: selfUp.update,
     check: selfUp.check,
     openFacSettings: facSettings.openFacSettings,

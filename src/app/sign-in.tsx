@@ -2,7 +2,7 @@
 // it ended. A browser one opens its page here once; closing the dialog cancels a sign-in still open.
 import { useEffect, useRef, useState } from 'react'
 
-import { loginHow, signIn, type SignIn } from '../client/agent-login.ts'
+import { accountLine, loginHow, signIn, type SignIn } from '../client/agent-login.ts'
 import { t } from '../i18n/index.ts'
 import type { AgentKind } from '../protocol.ts'
 import type { Client } from './modals.tsx'
@@ -81,6 +81,7 @@ export function SignInDialog({
         </>
       )}
       {s.state === 'done' && <p className="ok">{t('signin.ok')}</p>}
+      {s.state === 'done' && s.account && <p className="small">{accountLine(s.account)}</p>}
       {s.state === 'failed' && (
         <p className="warn">
           {t('signin.failed')}

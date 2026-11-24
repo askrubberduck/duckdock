@@ -43,7 +43,7 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'procs'
     | 'setProcs'
   >
-  & Pick<Away, 'install' | 'login' | 'logout' | 'selfUpdate'>
+  & Pick<Away, 'install' | 'login' | 'logout' | 'selfUpdate' | 'signing'>
   & Pick<FactorySettings, 'openFacSettings'>
   & Pick<Ver, 'update'>
   & Pick<VerActs, 'check'> & {
@@ -65,6 +65,7 @@ export function acts(m: ActsModel) {
     cur,
     details,
     install,
+    signing,
     selfUpdate,
     update,
     check,
@@ -201,6 +202,7 @@ export function acts(m: ActsModel) {
         login,
         logout,
         install,
+        signing,
         setStyle,
         setKeep,
         openFacSettings,

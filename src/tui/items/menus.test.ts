@@ -5,6 +5,7 @@ import { createMockClient, mockLimits } from '../../client/mock.ts'
 import { key, state } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
+import type { Away } from '../hooks/use-away.ts'
 import type { HostInfo } from '../hooks/use-host-info.ts'
 import { listing } from '../listing.ts'
 import { checkItems } from './checks.ts'
@@ -47,6 +48,7 @@ test("the host popup's writing style: as on every host by default, enter pins as
     s: NonNullable<HostInfo['style']>,
     setStyle: HostInfo['setStyle'] = none,
     missing: HostInfo['missing'] = null,
+    signing: Away['signing'] = new Map(),
   ) =>
     hostItems(
       {
@@ -68,6 +70,7 @@ test("the host popup's writing style: as on every host by default, enter pins as
         login: async () => {},
         logout: async () => {},
         install: async () => {},
+        signing,
         selfUpdate: async () => {},
         check: async () => {},
         setStyle,
@@ -101,6 +104,13 @@ test("the host popup's writing style: as on every host by default, enter pins as
     ['log in opencode', ''],
     ['log out GitHub', 'octocat'],
   ])
+  // a sign-in hostd runs, its popup hidden (esc): its row shows it again, its code beside it
+  let shown = 0
+  const going = new Map([['local/codex', { code: 'K7QF-29LM', show: () => void shown++ }]])
+  const row = rows(await style(), none, { host: 'local', tools: [], st }, going).find((x) => x.left.includes('codex'))!
+  expect([row.left, row.right]).toEqual(['sign-in to codex runs — show', 'K7QF-29LM'])
+  row.run!()
+  expect(shown).toBe(1)
   // hostd's warnings on the agents show after the sign-in rows, each once, as the app's banners
   const bad = 'secrets.json is not valid JSON'
   const warned = {
@@ -218,6 +228,7 @@ test("the host popup's history row: the default, then 180 and 365 days, then off
           login: async () => {},
           logout: async () => {},
           install: async () => {},
+          signing: new Map(),
           selfUpdate: async () => {},
           check: async () => {},
           setStyle: none,
@@ -270,6 +281,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       login: async () => {},
       logout: async () => {},
       install: async () => {},
+      signing: new Map(),
       selfUpdate: async () => {},
       check: async () => {},
       setStyle: none,
@@ -424,6 +436,7 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
         login: async () => {},
         logout: async () => {},
         install: async () => {},
+        signing: new Map(),
         selfUpdate: async () => {},
         check: async () => {},
         setStyle: none,
@@ -506,6 +519,7 @@ test("the host popup's sign-in: a key asked for on first use, then on and off by
         login: async () => {},
         logout: async () => {},
         install: async () => {},
+        signing: new Map(),
         selfUpdate: async () => {},
         check: async () => {},
         setStyle: none,
