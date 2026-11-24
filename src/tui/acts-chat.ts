@@ -5,6 +5,7 @@ import { notify, hasOlder, canInterrupt, waitingAfter, state, pendingQuestion, k
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
 import { midTurn, type ProjectId } from '../protocol.ts'
+import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Chat } from './hooks/use-chat.ts'
 import { type Composer } from './hooks/use-composer.ts'
@@ -22,7 +23,7 @@ type ChatActsModel = Pick<Nav, 'chats' | 'cur' | 'focusOn' | 'focusRef' | 'pickC
   & Pick<Running, 'openRun'>
   & Pick<ViewsLab, 'wsViews'>
   & Pick<Prompts, 'approveAt' | 'pendList'>
-  & Pick<Composer, 'compose' | 'inputRef'> & {
+  & Pick<Composer, 'compose' | 'drafts' | 'inputRef' | 'onText' | 'setDraft'> & {
     call: Client['call']
     client: Client
     copyOut: (s: string) => void
@@ -43,10 +44,12 @@ export function chatActs(m: ChatActsModel) {
     focusRef,
     inputRef,
     native,
+    onText,
     openRun,
     pendList,
     pickChat,
     setOpen,
+    setDraft,
     setPop,
     shared,
     suspended,
@@ -128,6 +131,17 @@ export function chatActs(m: ChatActsModel) {
       ),
     )
   }
+  // ^g: the open chat's draft in $VISUAL on this machine, the TUI suspended; what it saved is the draft.
+  const editDraft = async () => {
+    if (!cur) return
+    const k = cur.key
+    onText() // keys typed in this burst are not in the draft yet
+    const out = await suspended(() =>
+      editText(m.drafts.current.get(k) ?? '', (argv) => client.interactive('local', argv)),
+    )
+    if (typeof out === 'string') setDraft(k, out)
+    else notify(`✕ ${t('tui.editor.failed', { code: out.code })}`)
+  }
   const ACT: Record<string, (id?: string) => unknown> = {
     lostCopy: () => {
       const s = lostHere[0] && shared.lostText(lostHere[0].id)
@@ -148,6 +162,7 @@ export function chatActs(m: ChatActsModel) {
     todos: () => (cur ? setPop({ k: 'menu', kind: 'todos', q: '', idx: 0 }) : false),
     tasks: () => (cur ? openRun() : false),
     expand: () => (cur ? setOpen((o) => !o) : false),
+    editDraft: () => (cur ? void run(editDraft()) : false),
     remote: () =>
       cur && void run(call(cur.host.name, 'session.remote', { session: cur.session.id, on: !cur.session.remote })),
     removeChat: () => {

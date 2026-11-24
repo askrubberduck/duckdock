@@ -1,4 +1,4 @@
-// Client prefs shared by the TUI and serve (for the web app): the loadout (and the TUI's bell), in CONFIG/prefs.json on the
+// Client prefs shared by the TUI and serve (for the web app): the loadout (and how the TUI notifies), in CONFIG/prefs.json on the
 // machine running the client. Mock mode keeps it under the temp dir, never in the user's config.
 import { renameSync, mkdirSync, readFileSync, rmSync, unwatchFile, watchFile, writeFileSync } from 'node:fs'
 import { tmpdir, userInfo } from 'node:os'
@@ -57,8 +57,12 @@ const prefs = (file: string) => {
 }
 export const writeLoadout = (loadout: Slot[], file = PREFS) =>
   write(file, JSON.stringify({ ...prefs(file), loadout: normalize(loadout) }, null, 2) + '\n')
-// The TUI rings the terminal bell unless "bell": false.
-export const readBell = (file = PREFS) => prefs(file).bell !== false
+// How the TUI calls the human to a chat off screen (tui/notify.ts): "notify": "off" | "bell"; else a desktop
+// notification where the terminal shows one, the bell where not.
+export type Notify = 'off' | 'bell' | 'notify'
+const NOTIFY: Notify[] = ['off', 'bell', 'notify']
+export const readNotify = (file = PREFS): Notify =>
+  NOTIFY.includes(prefs(file).notify) ? prefs(file).notify : 'notify'
 // The TUI's working line shows a tip unless "tips": false (look.ts tipsOn).
 export const readTips = (file = PREFS) => tipsOn(prefs(file).tips)
 // How a link opens (a chat's, a login's page), in the app and the TUI: asked each time, the system browser, or through

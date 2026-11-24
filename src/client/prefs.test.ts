@@ -4,7 +4,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { readBell, readLabs, readLoadout, writeLinks, writeLoadout } from './prefs.ts'
+import { readLabs, readLoadout, readNotify, writeLinks, writeLoadout } from './prefs.ts'
 
 const dir = await mkdtemp(join(tmpdir(), 'dd-prefs-'))
 afterAll(() => rm(dir, { recursive: true, force: true }))
@@ -30,12 +30,14 @@ test('loadout file: absent, round trip, atomic write, corrupt or invalid falls b
   expect(logs.length).toBe(3)
 })
 
-test('bell: on unless false; a loadout write keeps it', () => {
-  const f = join(dir, 'bell.json')
-  expect(readBell(f)).toBe(true)
-  writeFileSync(f, '{"bell":false}')
+test('notify: a notification unless off or bell; an unknown value drops; a loadout write keeps it', () => {
+  const f = join(dir, 'notify.json')
+  expect(readNotify(f)).toBe('notify')
+  writeFileSync(f, '{"notify":"loud"}')
+  expect(readNotify(f)).toBe('notify')
+  writeFileSync(f, '{"notify":"off"}')
   writeLoadout([{ agent: 'claude', model: 'opus' }], f)
-  expect([readBell(f), readLoadout(f)]).toEqual([false, [{ agent: 'claude', model: 'opus' }]])
+  expect([readNotify(f), readLoadout(f)]).toEqual(['off', [{ agent: 'claude', model: 'opus' }]])
 })
 
 test('labs: off unless listed; unknown ids and a non-array dropped; written beside the rest', () => {
@@ -46,9 +48,9 @@ test('labs: off unless listed; unknown ids and a non-array dropped; written besi
     ['factory', []],
     [{ factory: true }, []],
   ] as const) {
-    writeFileSync(f, JSON.stringify({ labs, bell: false }))
+    writeFileSync(f, JSON.stringify({ labs, notify: 'bell' }))
     expect(readLabs(f)).toEqual(want as never)
   }
   writeLinks({ labs: ['factory'] }, f)
-  expect([readLabs(f), readBell(f)]).toEqual([['factory'], false])
+  expect([readLabs(f), readNotify(f)]).toEqual([['factory'], 'bell'])
 })

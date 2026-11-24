@@ -452,7 +452,10 @@ export function App({ deps }: { deps: AppDeps }) {
     approveAt: prompts.approveAt,
     pendList: prompts.pendList,
     compose: comp.compose,
+    drafts: comp.drafts,
     inputRef: comp.inputRef,
+    onText: comp.onText,
+    setDraft: comp.setDraft,
   })
   const actsWs = wsActs({
     call,

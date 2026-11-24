@@ -431,6 +431,7 @@ test("attention: title counts waiting and unread chats; the bell rings on an off
   expect(attention(undefined, m({ a: undefined }))).toEqual({ title: VER, ring: false, working: 0 })
   expect(shortVer('0.2.45+abc')).toBe('0.2.45')
   expect(attention(m({ a: 'working' }), m({ a: 'input' })).ring).toBe(true) // approval
+  expect(attention(m({ a: 'input', b: 'working' }), m({ a: 'input', b: 'unread' })).who).toBe('b') // the notification names it
   expect(attention(m({ a: 'working' }), m({ a: 'unread' })).ring).toBe(true) // turn ended
   expect(attention(m({ a: 'working' }), m({ a: 'error' })).ring).toBe(true)
   expect(attention(m({ a: 'working' }), m({ a: 'input' }), 'a').ring).toBe(false) // on screen

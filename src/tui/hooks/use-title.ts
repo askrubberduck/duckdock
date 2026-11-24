@@ -1,25 +1,27 @@
 import { type useRenderer } from '@opentui/react'
 import { useRef, useEffect } from 'react'
 
-import { readBell } from '../../client/prefs.ts'
+import { readNotify } from '../../client/prefs.ts'
 import { type Mark, rows, chatMark, state } from '../../client/store.ts'
+import { t } from '../../i18n/index.ts'
 import { boardOf } from '../items/board.ts'
 import { attention } from '../keys.ts'
+import { notifySeq } from '../notify.ts'
 import { onTick } from '../views.tsx'
 import { type Away } from './use-away.ts'
 import { type Nav } from './use-nav.ts'
 
 type TitleModel = Pick<Away, 'away'> & Pick<Nav, 'cur' | 'pop' | 'view'> & { r: ReturnType<typeof useRenderer> }
-// The terminal tab's title and bell.
+// The terminal tab's title, and the call to the human (a desktop notification or the bell).
 export function useTitle(m: TitleModel) {
   const { away, cur, pop, r, view } = m
-  // The terminal tab: its title counts waiting and unread chats, and the bell (at most every 3 s) calls the user
-  // to a chat off screen. Nothing while away: the child owns the terminal. While a chat works its spinner steps
+  // The terminal tab: its title counts waiting and unread chats, and a notification or the bell (at most every 3 s,
+  // prefs' notify) calls the human to a chat off screen: its title says which. The title is hostd's, redacted there. Nothing while away: the child owns the terminal. While a chat works its spinner steps
   // in the title alone, from the shared tick (no render per frame).
   const marks = useRef<Map<string, Mark | undefined>>(undefined)
   const titled = useRef(''),
     rang = useRef(0),
-    bell = useRef(readBell()),
+    bell = useRef(readNotify()),
     spin = useRef<() => void>(undefined), // leaves the tick
     you = useRef<number>(undefined) // the boards' posts tagging the human, the open board's left out
   const frame = () => Math.floor(Date.now() / 120)
@@ -41,8 +43,11 @@ export function useTitle(m: TitleModel) {
     marks.current = next
     you.current = now
     retitle(a.title)
-    if (a.ring && bell.current && Date.now() - rang.current >= 3000)
-      ((rang.current = Date.now()), process.stdout.write('\x07'))
+    if (a.ring && bell.current !== 'off' && Date.now() - rang.current >= 3000) {
+      const who = a.who && rows().find((x) => x.key === a.who)?.session.title
+      rang.current = Date.now()
+      process.stdout.write(notifySeq(who ? t('tui.notify.waits', { chat: who }) : t('tui.notify.board'), bell.current))
+    }
     if (a.working && !spin.current)
       spin.current = onTick(() =>
         retitle(attention(undefined, marks.current!, undefined, frame(), { now: you.current ?? 0 }).title),

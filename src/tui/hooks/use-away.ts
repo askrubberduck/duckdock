@@ -32,14 +32,14 @@ export function useAway(m: AwayModel) {
   const { call, client, cur, linkWays, r, later, setPop } = m
   const { leaveTick } = m.late
   const [away, setAway] = useState(false) // suspended for a native session, shell or editor
-  async function suspended(fn: () => Promise<unknown>) {
+  async function suspended<T>(fn: () => Promise<T>): Promise<T> {
     setAway(true)
     leaveTick() // before the effect sees away: no frame into the child's terminal
     watchdogAway(true)
     await r.suspend() // its teardown clears the title: then the one from before the TUI, kept for the next exit
     process.stdout.write(`${POP_TITLE}${PUSH_TITLE}`)
     try {
-      await fn()
+      return await fn()
     } finally {
       await r.resume()
       watchdogAway(false)
