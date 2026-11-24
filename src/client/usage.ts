@@ -125,9 +125,10 @@ export function pivot(
 
 export const n = (x: number) =>
   x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${(x / 1e3).toFixed(1)}k` : String(x)
-export function cost(rs: UsageRow[]) {
+// approx: mark an estimate with "≈"; the report's table marks its column once instead.
+export function cost(rs: UsageRow[], approx = true) {
   const t = totals(rs)
-  return `${rs.some((r) => r.estimated) ? '≈' : ''}${t.unpriced && !t.costUsd ? '—' : usd(t.costUsd)}${t.unpriced && t.costUsd ? '+' : ''}`
+  return `${approx && rs.some((r) => r.estimated) ? '≈' : ''}${t.unpriced && !t.costUsd ? '—' : usd(t.costUsd)}${t.unpriced && t.costUsd ? '+' : ''}`
 }
 
 export function table(m: Merged, o: { by: By }): string {

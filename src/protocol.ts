@@ -718,7 +718,8 @@ export interface UsageRow {
   agent: UsageAgent
   account: string
   model: string
-  state: UsageState
+  state: UsageState // the session's
+  projectState: 'live' | 'removed' | 'external' // the project's own: external, no duckdock project; removed, one gone
   // sessionIds: the group's distinct agent sessions (sessions is their count), so totals over groups count each once.
   // messages: turns whose primary model (most output tokens) is this row's, so a turn is one message in one row.
   sessions: number

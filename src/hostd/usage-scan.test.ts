@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { afterAll, afterEach, beforeAll, expect, spyOn, test } from 'bun:test'
 import * as fs from 'node:fs'
 import { appendFileSync, mkdirSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import type { ProjectId, SessionId, UsageReport } from '../protocol.ts'
 import { keyId } from './accounts.ts'
@@ -428,7 +428,7 @@ test("a transcript outside duckdock is reported as external, under its folder's 
     const c = await client((await start(home)).path)
     const r = await report(c)
     expect(r.rows.map((x) => [x.state, x.project.name, x.messages, x.tokens.in, x.estimated, x.assumed])).toEqual([
-      ['external', 'elsewhere', 2, 30, true, true],
+      ['external', 'elsewhere', 2, 30, true, false], // assumed only with two real accounts to choose from
     ])
     appendFileSync(
       join(home, '.claude/projects/-x/e0000000-0000-4000-8000-000000000001.jsonl'),
@@ -864,6 +864,19 @@ test("an outside folder beside a project or in a claude scratchpad of its sessio
       [said1, replied('b', 20, 2)],
     )
     expect((await report(c)).rows.map((x) => [x.state, x.project.id, x.messages])).toEqual([['external', p.id, 2]])
+    // A factory gate's dir (views.gateDir) is its project's, and removed: no session row is ever its.
+    claudeTranscript(
+      home,
+      'e0000000-0000-4000-8000-000000000005',
+      join(home, 'views', `gate-${basename(src)}-aB3dE9`),
+      [said1, replied('c', 30, 3)],
+    )
+    expect(
+      (await report(c)).rows.map((x) => [x.state, x.project.id, x.projectState, x.messages, x.tokens.in]).sort(),
+    ).toEqual([
+      ['external', p.id, 'live', 2, 30],
+      ['removed', p.id, 'live', 1, 30],
+    ])
     c.close()
   })
 })

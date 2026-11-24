@@ -4,11 +4,14 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync } from 'node:fs'
 import { cp, lstat } from 'node:fs/promises'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 
 import type { AdapterFactory, AgentKind, ProjectId, ViewSettings, ViewState } from '../protocol.ts'
 import { killGroup } from './proc.ts'
 import type { Settings } from './settings.ts'
+
+// A repo's directory name, as its worktree and gate dirs start: the leading dots gone (.dotfiles -> dotfiles).
+export const repoDir = (path: string) => basename(path).replace(/^\.+/, '')
 
 const viewLimits = { buildMs: 30 * 60_000, listenMs: 20_000, logChars: 2000 }
 type Vars = { ticket: string; range: string; stage: ViewState['stage'] }
@@ -131,8 +134,12 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
       builds.has(k(dir, name))
         ? { name, state: 'building' as const, stage: 'manual' as const }
         : last.get(k(dir, name)),
-    // A gate's worktree's directory, made empty under DUCKDOCK_HOME ($TMPDIR is cleaned under a long-lived one).
-    gateDir: () => (mkdirSync(join(home, 'views'), { recursive: true }), mkdtempSync(join(home, 'views', 'gate-'))),
+    // A gate's worktree's directory, made empty under DUCKDOCK_HOME ($TMPDIR is cleaned under a long-lived one). Named
+    // gate-<project dir>-XXXXXX, the project's worktree dir name (sessions.ts), so the usage scanner can map it.
+    gateDir: (project: string) => (
+      mkdirSync(join(home, 'views'), { recursive: true }),
+      mkdtempSync(join(home, 'views', `gate-${repoDir(project)}-`))
+    ),
     // A build under way in dir is joined. onStart: it started (not joined).
     run(
       project: ProjectId,

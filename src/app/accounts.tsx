@@ -3,20 +3,21 @@
 import { useRef, useState } from 'react'
 
 import { accountsOf, setCharge, type AccountEntry, type Reading } from '../client/accounts.ts'
+import { windowLevel as level } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { AGENTS } from '../protocol.ts'
+import { AGENTS, type UsageWindow } from '../protocol.ts'
+import { Lcd } from './ui/gauge.tsx'
 import { IconButton } from './ui/ui.tsx'
 import { AccountCard, UsageReader } from './usage.tsx'
 
-// The head's line: each account's fullest window ("claude 11% · codex 42%").
-export function planSummary(es: Pick<AccountEntry, 'agent' | 'u'>[]) {
-  return es
-    .flatMap((e) => {
-      const ps = (e.u?.windows ?? []).flatMap((w) => (w.usedPercent === null ? [] : [w.usedPercent]))
-      return ps.length ? [`${e.agent} ${Math.max(...ps)}%`] : []
-    })
-    .join(' · ')
+// The head's line: each account's fullest window read (claude 11%, codex 42%).
+export function planSummary(es: Pick<AccountEntry, 'key' | 'agent' | 'u'>[]) {
+  return es.flatMap((e) => {
+    const ws = (e.u?.windows ?? []).filter((w) => w.usedPercent !== null)
+    const w = ws.reduce<UsageWindow | null>((x, y) => (!x || y.usedPercent! > x.usedPercent! ? y : x), null)
+    return w ? [{ key: e.key, agent: e.agent, w }] : []
+  })
 }
 
 // A reading worth a card: a known account, or limits read without one.
@@ -42,9 +43,18 @@ export function Accounts({ client, close }: { client: Client; close: () => void 
         data-tauri-drag-region
       >
         <span className="crumb">
-          <b>{t('accounts.title')}</b> <span className="dim">{t('work.allHosts')}</span>
+          <b>{t('accounts.title')}</b> <span className="dim">{t('accounts.scope')}</span>
         </span>
-        <span className="dim small">{planSummary(entries)}</span>
+        <span className="accounts-sum">
+          {planSummary(entries).map(({ key, agent, w }) => (
+            <span
+              key={key}
+              className={`level ${level(w)}`}
+            >
+              {agent} <Lcd pct={w.usedPercent} />
+            </span>
+          ))}
+        </span>
         <span className="grow" />
         <IconButton
           icon="refresh"

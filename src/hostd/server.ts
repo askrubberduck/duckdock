@@ -1431,7 +1431,7 @@ export async function startServer(
     'usage.report': async (p) => {
       await Promise.race([scanner.run(), Bun.sleep(2000)])
       return {
-        ...usageReport(db.raw, p, settings.get({}).host.accounts),
+        ...usageReport(db.raw, p, home, settings.get({}).host.accounts),
         missing: scanner.missing(),
         scanning: scanner.running(),
       }

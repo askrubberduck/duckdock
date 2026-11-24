@@ -7,7 +7,8 @@ import { periodOf, recordUsage, settlePending, usageReport, usageTables } from '
 const db = () => {
   const d = new Database(':memory:')
   d.run('CREATE TABLE sessions (id TEXT PRIMARY KEY, workspace_id TEXT, chat_archived_at INTEGER)')
-  d.run('CREATE TABLE workspaces (id TEXT PRIMARY KEY, archived_at INTEGER)')
+  d.run('CREATE TABLE workspaces (id TEXT PRIMARY KEY, dir TEXT, archived_at INTEGER)')
+  d.run('CREATE TABLE projects (id TEXT PRIMARY KEY)')
   usageTables(d)
   return d
 }
@@ -15,6 +16,7 @@ const acc = { id: 'a@x', agent: 'claude' as const, kind: 'subscription' as const
 const proj = { id: 'p1', name: 'duck', path: '/r/duck' }
 const T = (i: number, o: number) => ({ in: i, out: o, cacheRead: 0, cacheWrite: 0 })
 const at = (iso: string) => Date.parse(iso)
+const H = '/h' // hostd's home
 
 test('periods: local day, Monday weeks, DST week', () => {
   expect(periodOf(at('2026-10-28T22:30:00Z'), 'day', 'Europe/Moscow')).toBe('2026-10-29') // 01:30 MSK
@@ -25,7 +27,7 @@ test('periods: local day, Monday weeks, DST week', () => {
 
 test('rows group by period, project, account and model; a turn is a message of its primary model only', () => {
   const d = db()
-  d.run("INSERT INTO workspaces VALUES ('w1', NULL)")
+  d.run("INSERT INTO workspaces (id, archived_at) VALUES ('w1', NULL)")
   d.run("INSERT INTO sessions (id, workspace_id) VALUES ('s1', 'w1')")
   const base = {
     agent: 'claude' as const,
@@ -47,7 +49,7 @@ test('rows group by period, project, account and model; a turn is a message of i
   })
   recordUsage(d, { ...base, turn: 2, usage: [{ model: 'claude-opus-5-5', tokens: T(20, 2) }] })
   recordUsage(d, { ...base, turn: 2, usage: [{ model: 'claude-opus-5-5', tokens: T(999, 9) }] }) // repeat: ignored
-  const r = usageReport(d, { from: 0, to: at('2027-01-01T00:00:00Z'), by: 'week', tz: 'UTC' })
+  const r = usageReport(d, { from: 0, to: at('2027-01-01T00:00:00Z'), by: 'week', tz: 'UTC' }, H)
   const opus = r.rows.find((x) => x.model === 'claude-opus-5-5')!
   expect([opus.period, opus.sessions, opus.sessionIds, opus.messages, opus.tokens.in, opus.state]).toEqual([
     '2026-10-26',
@@ -64,17 +66,15 @@ test('rows group by period, project, account and model; a turn is a message of i
   })
   expect(r.accounts).toEqual([acc])
   // A name from host settings sits beside the plan, never over it.
-  const named = usageReport(
-    d,
-    { from: 0, to: at('2027-01-01T00:00:00Z'), by: 'week', tz: 'UTC' },
-    { [`claude:${acc.id}`]: { name: 'Work' } },
-  ).accounts[0]
+  const named = usageReport(d, { from: 0, to: at('2027-01-01T00:00:00Z'), by: 'week', tz: 'UTC' }, H, {
+    [`claude:${acc.id}`]: { name: 'Work' },
+  }).accounts[0]
   expect(named).toEqual({ ...acc, name: 'Work' })
 })
 
 test('removed, archived and external rows stay and are told apart; model without a price is unpriced', () => {
   const d = db()
-  d.run("INSERT INTO workspaces VALUES ('w2', 123)")
+  d.run("INSERT INTO workspaces (id, archived_at) VALUES ('w2', 123)")
   d.run("INSERT INTO sessions (id, workspace_id) VALUES ('s2', 'w2')")
   const base = {
     agent: 'claude' as const,
@@ -88,14 +88,61 @@ test('removed, archived and external rows stay and are told apart; model without
   recordUsage(d, { ...base, agentSession: 'R', sessionId: 'gone', source: 'live' })
   recordUsage(d, { ...base, agentSession: 'S', sessionId: 's2', source: 'live' })
   recordUsage(d, { ...base, agentSession: 'X', sessionId: null, source: 'transcript' })
-  const states = usageReport(d, { from: 0, to: 2000, by: 'day', tz: 'UTC' })
+  const states = usageReport(d, { from: 0, to: 2000, by: 'day', tz: 'UTC' }, H)
     .rows.map((x) => x.state)
     .sort()
   expect(states).toEqual(['archived', 'external', 'removed'])
-  expect(usageReport(d, { from: 0, to: 2000, by: 'day', tz: 'UTC' }).rows[0]).toMatchObject({
+  expect(usageReport(d, { from: 0, to: 2000, by: 'day', tz: 'UTC' }, H).rows[0]).toMatchObject({
     costUsd: 0,
     unpriced: true,
   })
+})
+
+test("a project's state is its own; a row with no session in hostd's wt or views dir is removed", () => {
+  const d = db()
+  d.run("INSERT INTO projects VALUES ('p1')")
+  d.run("INSERT INTO workspaces VALUES ('w1', '/h/wt/duck-live', NULL)") // a hand-run agent in it is outside duckdock
+  const base = {
+    agent: 'claude' as const,
+    turn: 1,
+    ts: 1000,
+    sessionId: null,
+    account: acc,
+    assumed: false,
+    source: 'transcript' as const,
+    usage: [{ model: 'm', tokens: T(1, 1) }],
+  }
+  recordUsage(d, { ...base, agentSession: 'L', project: proj, cwd: '/h/wt/duck-x' })
+  recordUsage(d, { ...base, agentSession: 'G', project: { ...proj, id: 'p2' }, cwd: '/h/views/gate-duck-abc' })
+  recordUsage(d, { ...base, agentSession: 'E', project: { id: null, name: 'e', path: '/e' }, cwd: '/h/wtx' })
+  recordUsage(d, { ...base, agentSession: 'W', project: proj, cwd: '/h/wt/duck-live/src' })
+  const rows = usageReport(d, { from: 0, to: 2000, by: 'day', tz: 'UTC' }, H).rows
+  expect(rows.map((x) => [x.sessionIds[0], x.state, x.projectState]).sort()).toEqual([
+    ['E', 'external', 'external'],
+    ['G', 'removed', 'removed'],
+    ['L', 'removed', 'live'],
+    ['W', 'external', 'live'],
+  ])
+})
+
+test('a row is assumed only when its agent has more than one real account', () => {
+  const d = db()
+  const base = {
+    agent: 'claude' as const,
+    turn: 1,
+    ts: 1000,
+    sessionId: null,
+    project: proj,
+    assumed: true,
+    source: 'transcript' as const,
+    usage: [{ model: 'm', tokens: T(1, 1) }],
+  }
+  recordUsage(d, { ...base, agentSession: 'A', account: acc })
+  recordUsage(d, { ...base, agentSession: 'U', account: { id: 'unknown', agent: 'claude', kind: 'other' } })
+  const assumed = () => usageReport(d, { from: 0, to: 2000, by: 'day', tz: 'UTC' }, H).rows.map((x) => x.assumed)
+  expect(assumed()).toEqual([false, false])
+  recordUsage(d, { ...base, agentSession: 'B', account: { ...acc, id: 'b@x', kind: 'apiKey' } })
+  expect(assumed()).toEqual([true, true, true])
 })
 
 test('a group mixing priced and unpriced rows keeps the priced sum; days and weeks of a range add up the same', () => {
@@ -123,8 +170,8 @@ test('a group mixing priced and unpriced rows keeps the priced sum; days and wee
     usage: [{ model: 'm', tokens: T(1, 1), costUsd: 0.5 }],
   })
   const q = { from: at('2026-10-26T00:00:00Z'), to: at('2026-11-02T00:00:00Z'), tz: 'UTC' }
-  const week = usageReport(d, { ...q, by: 'week' }).rows,
-    days = usageReport(d, { ...q, by: 'day' }).rows
+  const week = usageReport(d, { ...q, by: 'week' }, H).rows,
+    days = usageReport(d, { ...q, by: 'day' }, H).rows
   expect(week).toEqual([expect.objectContaining({ costUsd: 2.5, unpriced: true })])
   const sum = (rs: typeof days) => rs.reduce((a, r) => a + r.costUsd, 0)
   expect(sum(days)).toBe(sum(week))
@@ -179,7 +226,7 @@ test('one session, a two-model turn and a turn the next day: 1 session and 2 mes
     usage: [{ model: 'claude-opus-5-5', tokens: T(20, 2) }],
   })
   for (const by of ['day', 'week'] as const) {
-    const rows = usageReport(d, { from: 0, to: at('2027-01-01T00:00:00Z'), by, tz: 'UTC' }).rows
+    const rows = usageReport(d, { from: 0, to: at('2027-01-01T00:00:00Z'), by, tz: 'UTC' }, H).rows
     expect([by, totals(rows).sessions, totals(rows).messages]).toEqual([by, 1, 2])
     const per = (m: string) => rows.filter((x) => x.model === m).reduce((n, x) => n + x.messages, 0)
     expect([per('claude-haiku-5-5'), per('claude-opus-5-5')]).toEqual([1, 1]) // the tie goes to the first name

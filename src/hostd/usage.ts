@@ -259,31 +259,57 @@ type UsageDbRow = {
   account_assumed: number
   started: number | null
   state: UsageState
+  project_state: UsageRow['projectState']
 }
 type AccountRow = { id: string; agent: UsageAgent; kind: Account['kind']; label: string | null; email: string | null }
+// A row's cwd under hostd's own worktree or gate dirs (?3, ?4), and under a live workspace's dir: a hand-run agent there
+// is outside duckdock, not a chat gone.
+const OWN_DIR = '(substr(u.cwd, 1, length(?3)) = ?3 OR substr(u.cwd, 1, length(?4)) = ?4)'
+const LIVE_DIR = `EXISTS (
+  SELECT 1 FROM workspaces lw
+  WHERE lw.archived_at IS NULL AND (u.cwd = lw.dir OR substr(u.cwd, 1, length(lw.dir) + 1) = lw.dir || '/')
+)`
 export function usageReport(
   db: Database,
   p: { from: number; to: number; by: 'day' | 'week'; tz: string },
+  home: string,
   names?: Record<string, { name?: string }>,
 ): Omit<UsageReport, 'missing' | 'scanning'> {
-  // State is read now: session gone → removed, it or its workspace archived → archived.
+  // State is read now: session gone → removed, it or its workspace archived → archived. No session in hostd's own
+  // worktree or gate dirs, outside a live workspace: a chat or factory run whose session row is gone → removed.
+  // Project state: the project's own.
   const rows = db
     .query<UsageDbRow, Bind>(`
       SELECT
         u.*,
         CASE
+          WHEN u.session_id IS NULL AND ${OWN_DIR} AND NOT ${LIVE_DIR} THEN 'removed'
           WHEN u.session_id IS NULL THEN 'external'
           WHEN s.id IS NULL THEN 'removed'
           WHEN w.archived_at IS NOT NULL OR s.chat_archived_at IS NOT NULL THEN 'archived'
           ELSE 'live'
-        END AS state
+        END AS state,
+        CASE WHEN u.project_id IS NULL THEN 'external' WHEN p.id IS NULL THEN 'removed' ELSE 'live' END AS project_state
       FROM usage u
       LEFT JOIN sessions s ON s.id = u.session_id
       LEFT JOIN workspaces w ON w.id = s.workspace_id
-      WHERE u.ts >= ? AND u.ts < ?
+      LEFT JOIN projects p ON p.id = u.project_id
+      WHERE u.ts >= ?1 AND u.ts < ?2
       ORDER BY u.ts
     `)
-    .all(p.from, p.to)
+    .all(p.from, p.to, `${home}/wt/`, `${home}/views/`) // no node:path: the app bundles this module
+  // An account is assumed only where the agent has more than one real account to choose from.
+  const choice = new Set(
+    db
+      .query<{ agent: UsageAgent }, Bind>(`
+        SELECT agent FROM accounts
+        WHERE kind <> 'other' AND id <> 'unknown'
+        GROUP BY agent
+        HAVING count(*) > 1
+      `)
+      .all()
+      .map((a) => a.agent),
+  )
   // A turn's message goes to its primary model's row: most output tokens, a tie to the first name.
   const primary = new Map<string, UsageDbRow>()
   for (const r of rows) {
@@ -306,6 +332,7 @@ export function usageReport(
           account: r.account,
           model: r.model,
           state: r.state,
+          projectState: r.project_state,
           sessions: 0,
           sessionIds: [],
           messages: 0,
@@ -328,7 +355,7 @@ export function usageReport(
     if (r.cost_usd === null) g.row.unpriced = true
     else g.row.costUsd += r.cost_usd
     g.row.estimated ||= !!r.cost_estimated
-    g.row.assumed ||= !!r.account_assumed
+    g.row.assumed ||= !!r.account_assumed && choice.has(r.agent)
     g.sessions.add(r.agent_session)
     if (primary.get(`${r.agent} ${r.agent_session}:${r.turn}`) === r) g.messages.add(`${r.agent_session}:${r.turn}`)
   }

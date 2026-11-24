@@ -55,26 +55,25 @@ async function strip(host: string, u: AgentUsage, chat?: Session) {
 }
 const cells = (html: string) => [...html.matchAll(/class="ctx-cell ctx-(\w+)/g)].map((m) => m[1])
 
-test('the ring opens a strip of Context, Usage, Limits and Auth: the chat, its spend, the plan and the sign-in', async () => {
+test('the ring opens a strip of Context, Usage and Limits: the figure first, the rest in hints', async () => {
   const html = await strip('a', usage('subscription'), session)
-  expect(cells(html)).toEqual(['context', 'usage', 'limits', 'auth'])
-  expect(html).toContain('31%')
-  expect(html).toContain('62k<small class="dim">/ 200k</small>')
-  expect(html).toContain('98k until auto-compact')
+  expect(cells(html)).toEqual(['context', 'usage', 'limits'])
+  expect(html).toContain('>31</span>')
+  expect(html).toContain('62k')
+  expect(html).toContain('98k until auto-compact') // the context's hint
   expect(html).toContain('$0.61')
-  expect(html).toContain('744k tokens')
-  expect(html).toContain('aria-valuenow="62"')
-  // the strip hides only the reset column (meter-reset), never the credits' balance
-  expect(html).toContain(`<span>${creditsText(usage('subscription').credits!)}</span>`)
-  expect(html).toContain('meter-reset')
-  expect(html).toContain('Max plan')
+  expect(html).toContain('744k')
+  expect(html).toContain('aria-valuenow="31"') // the context's gauge
+  expect(html).toContain('aria-valuenow="62"') // the 5-hour window's
+  // the account and the credits went into the limits' hint
   expect(html).toContain('vk@example.com')
+  expect(html).toContain(creditsText(usage('subscription').credits!))
+  expect(html).toContain('>Max</span>')
 })
 
 test('a new chat has no Usage and no context yet; an API key has no plan limits', async () => {
   const html = await strip('b', usage('apiKey'))
-  expect(cells(html)).toEqual(['context', 'limits', 'auth'])
+  expect(cells(html)).toEqual(['context', 'limits'])
   expect(html).toContain('No context reported yet')
   expect(html).toContain('Per token')
-  expect(html).toContain('API key')
 })

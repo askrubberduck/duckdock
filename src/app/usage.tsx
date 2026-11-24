@@ -5,13 +5,14 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { AGENT_TRAITS } from '../agents.ts'
 import { billingParts, tierText, ymd, type AccountEntry } from '../client/accounts.ts'
 import { usd } from '../client/look.ts'
-import { creditsText, resetText, usageNote, windowLabel } from '../client/models.ts'
+import { creditsText, paceText, resetText, usageNote, windowLabel, windowPace, windowSpan } from '../client/models.ts'
 import { ctxLevel, ctxPct, span, tokens, windowLevel as level, msg } from '../client/store.ts'
 import type { Client } from '../client/types.ts'
 import { locale, t } from '../i18n/index.ts'
 import type { AgentKind, AgentUsage, Session, UsageWindow } from '../protocol.ts'
 import { Row } from './settings-kit.tsx'
-import { AgentGlyph, Icon } from './ui/icons.tsx'
+import { Gauge, Lcd } from './ui/gauge.tsx'
+import { Icon } from './ui/icons.tsx'
 import { Popover } from './ui/menu.tsx'
 import { Confirm, IconButton } from './ui/ui.tsx'
 
@@ -54,36 +55,57 @@ const updatedText = (u: AgentUsage) =>
   t('usage.updated', {
     time: new Date(u.fetchedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }),
   }) + (u.live ? ` · ${t('usage.live')}` : '')
-const Updated = ({ u }: { u: AgentUsage }) => <span className="dim small">{updatedText(u)}</span>
 
+// A window's gauge: grouped by its hours (3 segments each) or days (2 each), its time passed under them.
+const PER = { h: 3, d: 2 }
+function WindowGauge({ w }: { w: UsageWindow }) {
+  const s = windowSpan(w.label)
+  return (
+    <Gauge
+      pct={w.usedPercent}
+      label={windowLabel(w.label)}
+      groups={s?.n}
+      per={s ? PER[s.unit] : undefined}
+      pace={s && windowPace(w)}
+    />
+  )
+}
+
+// The accounts card's limits: a row a window, its pace and reset under the gauge; then the credits.
 function Meters({ u }: { u: AgentUsage }) {
+  const c = u.credits
+  const pct = c && c.used !== undefined && c.limit ? (c.used / c.limit) * 100 : null
   return (
     <>
       {u.windows.map((w) => (
         <div
           key={w.label}
           className={`meter-row level ${level(w)}`}
-          title={w.resetsAt ? resetText(w.resetsAt) : undefined} // the context strip hides the reset column
         >
           <span className="meter-label">{windowLabel(w.label)}</span>
-          <span
-            className="meter"
-            role="meter"
-            aria-label={windowLabel(w.label)}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={w.usedPercent ?? undefined}
-          >
-            <span style={{ width: `${Math.min(100, w.usedPercent ?? 0)}%` }} />
+          <WindowGauge w={w} />
+          <Lcd pct={w.usedPercent} />
+          <span className="meter-under dim small">
+            <span>{paceText(w)}</span>
+            <span>{w.resetsAt ? resetText(w.resetsAt) : ''}</span>
           </span>
-          <span className="meter-pct mono">{w.usedPercent === null ? '?' : `${w.usedPercent}%`}</span>
-          <span className="dim small meter-reset">{w.resetsAt ? resetText(w.resetsAt) : ''}</span>
         </div>
       ))}
-      {u.credits && (
-        <div className="meter-row">
+      {c && (
+        <div
+          className={`meter-row meter-credits level ${pct === null ? '' : level({ label: '', usedPercent: pct, resetsAt: null })}`}
+        >
           <span className="meter-label">{t('usage.credits')}</span>
-          <span>{creditsText(u.credits)}</span>
+          {pct !== null ? (
+            <Gauge
+              pct={pct}
+              label={t('usage.credits')}
+              className="thin"
+            />
+          ) : (
+            <span />
+          )}
+          <span className="meter-under dim small">{creditsText(c)}</span>
         </div>
       )}
     </>
@@ -91,10 +113,11 @@ function Meters({ u }: { u: AgentUsage }) {
 }
 
 // The composer's context ring: how full the chat's context window is (hollow before the agent reported it, and
-// in a new chat). It opens (also ⌘U) a strip over the composer, as Conductor's: Context (the bar, Compact), Usage (the
-// chat's tokens and cost; none in a new chat), Limits (the plan's windows) and Auth (how the agent signs in; opens its
-// settings). compact: absent while the chat is busy; refused by hostd then anyway. cost: the chat's total, where shown
-// (showCost). used: the chat's tokens, cache included.
+// in a new chat). It opens (also ⌘U) a strip over the composer: Context (its percent, tokens, gauge and Compact),
+// Usage (the chat's cost or tokens; none in a new chat; opens the report) and Limits (the plan's 5-hour and week
+// windows; opens the agent's settings). Each cell's figure shows; the rest is its hint. compact: absent while the chat
+// is busy; refused by hostd then anyway. cost: the chat's total, where shown (showCost). used: the chat's tokens,
+// cache included.
 export function ContextChip({
   client,
   host,
@@ -130,6 +153,11 @@ export function ContextChip({
     L = 2 * Math.PI * R
   const toAgent = () => (setOpen(false), details())
   const age = session && span(Date.now() - session.createdAt)
+  const ctxHint = c
+    ? c.compactAt
+      ? t('ctx.untilCompact', { n: tokens(Math.max(0, c.compactAt - c.used)) })
+      : t('ctx.left', { n: tokens(Math.max(0, c.window - c.used)) })
+    : t('ctx.none')
   return (
     <span className="usage-chip-wrap">
       <button
@@ -176,173 +204,110 @@ export function ContextChip({
           aria-label={t('ctx.strip')}
           anchor={(el) => (el.parentElement!.closest('.composer .box') ?? el.parentElement!).getBoundingClientRect()}
         >
-          <div className="ctx-cell ctx-context">
-            <Head
-              label={t('ctx.title')}
-              figure={pct === null ? undefined : `${pct}%`}
-              level={pct === null ? '' : ctxLevel(pct)}
-            />
+          <div
+            className="ctx-cell ctx-context"
+            title={ctxHint}
+          >
+            <div className="ctx-head">
+              <span>{t('ctx.title')}</span>
+              {c
+                && (compact ? (
+                  <Confirm
+                    icon="shrink"
+                    label={t('ctx.compact')}
+                    act={compact}
+                  />
+                ) : (
+                  <IconButton
+                    icon="shrink"
+                    label={t('ctx.busy')}
+                    disabled
+                  />
+                ))}
+            </div>
             {c ? (
               <>
-                <div className="ctx-val">
-                  {tokens(c.used)}
-                  <small className="dim">/ {tokens(c.window)}</small>
-                  {compact ? (
-                    <Confirm
-                      label={t('ctx.compact')}
-                      act={compact}
+                <div className={`ctx-val level ${ctxLevel(pct!)}`}>
+                  <Lcd pct={pct} />
+                  <span className="ctx-tok">
+                    <Icon
+                      name="binary"
+                      size={12}
                     />
-                  ) : (
-                    <button
-                      disabled
-                      title={t('ctx.busy')}
-                    >
-                      {t('ctx.compact')}
-                    </button>
-                  )}
-                </div>
-                <span className={`ctx-meter level ${ctxLevel(pct!)}`}>
-                  <span
-                    className="meter"
-                    role="meter"
-                    aria-label={t('ctx.title')}
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={pct!}
-                  >
-                    <span style={{ width: `${pct}%` }} />
-                    {c.compactAt && c.compactAt < c.window && (
-                      <i
-                        className="ctx-mark"
-                        style={{ left: `${(c.compactAt / c.window) * 100}%` }}
-                        title={t('ctx.compactAt', { n: tokens(c.compactAt) })}
-                      />
-                    )}
+                    {tokens(c.used)}
+                    <span className="dim"> / {tokens(c.window)}</span>
                   </span>
-                </span>
-                <div className="ctx-foot">
-                  {c.compactAt
-                    ? t('ctx.untilCompact', { n: tokens(Math.max(0, c.compactAt - c.used)) })
-                    : t('ctx.left', { n: tokens(Math.max(0, c.window - c.used)) })}
                 </div>
+                <Gauge
+                  pct={pct}
+                  label={`${t('ctx.title')} · ${ctxHint}`}
+                  groups={4}
+                  per={4}
+                  mark={c.compactAt && c.compactAt < c.window ? c.compactAt / c.window : undefined}
+                  markTip={c.compactAt ? t('ctx.compactAt', { n: tokens(c.compactAt) }) : undefined}
+                  className={`level ${ctxLevel(pct!)}`}
+                />
               </>
             ) : (
-              <>
-                <div className="ctx-val dim">—</div>
-                <div className="ctx-foot">{t('ctx.none')}</div>
-              </>
+              <div className="ctx-val dim">—</div>
             )}
           </div>
           {session && age !== undefined && (
             <Cell
               k="usage"
-              title={t('ctx.reportTip')}
+              title={`${t('ctx.age', { d: age })} · ${t('ctx.reportTip')}`}
               go={report && (() => (setOpen(false), report()))}
             >
-              <Head
-                label={t('ctx.usage')}
-                note={age}
-                noteTip={t('ctx.age', { d: age })}
-                go={!!report}
-              />
-              <div
-                className="ctx-val"
-                title={cost === undefined ? t('ctx.tokensTip') : t('chat.costTip')}
-              >
-                {cost !== undefined ? usd(cost) : used === undefined ? '—' : tokens(used)}
+              <div className="ctx-head">
+                <span>{t('ctx.usage')}</span>
               </div>
-              <div
-                className="ctx-foot"
-                title={t('ctx.tokensTip')}
-              >
-                {cost !== undefined && used !== undefined && t('ctx.tokens', { n: tokens(used) })}
-              </div>
+              <div className="ctx-val">{cost !== undefined ? usd(cost) : used === undefined ? '—' : tokens(used)}</div>
+              {cost !== undefined && used !== undefined && (
+                <span
+                  className="ctx-tok dim"
+                  title={t('ctx.tokensTip')}
+                >
+                  <Icon
+                    name="binary"
+                    size={12}
+                  />
+                  {tokens(used)}
+                </span>
+              )}
             </Cell>
           )}
           <Cell
             k="limits"
-            title={t('ctx.authTip')}
+            title={limitsTip(u)}
             go={toAgent}
           >
-            <Head
-              label={t('ctx.limitsShort')}
-              figure={u?.account?.kind === 'apiKey' ? undefined : u?.account?.plan}
-              go
-            />
+            <div className="ctx-head">
+              <span>{t('ctx.limitsShort')}</span>
+              {u?.account?.kind !== 'apiKey' && u?.account?.plan && <span className="badge">{u.account.plan}</span>}
+            </div>
             {!u ? (
-              <div className="ctx-foot">{t('common.loading')}</div>
+              <div className="dim small">{t('common.loading')}</div>
             ) : u.account?.kind === 'apiKey' ? (
-              <>
-                <div className="ctx-val sans">{t('ctx.perToken')}</div>
-                <div className="ctx-foot">{t('ctx.noLimits')}</div>
-              </>
+              <div className="dim small">{t('ctx.perToken')}</div>
             ) : (
               <>
-                {/* credits are a real balance, not a cost estimate: shown whatever showCost says */}
-                <Meters u={u} />
-                {!good(u) && <div className="ctx-foot">{usageNote(u)}</div>}
+                {stripWindows(u).map((w) => (
+                  <div
+                    key={w.label}
+                    className={`ctx-lim level ${level(w)}`}
+                  >
+                    <span>{windowLabel(w.label)}</span>
+                    <WindowGauge w={w} />
+                    <Lcd pct={w.usedPercent} />
+                  </div>
+                ))}
+                {!good(u) && <div className="dim small">{usageNote(u)}</div>}
               </>
             )}
-          </Cell>
-          <Cell
-            k="auth"
-            title={t('ctx.authTip')}
-            go={toAgent}
-          >
-            <Head
-              label={t('ctx.auth')}
-              go
-            />
-            <div className="ctx-val sans">
-              <AgentGlyph agent={agent} />
-              <span className="ctx-trunc">{authText(u)}</span>
-            </div>
-            <div className="ctx-foot ctx-trunc">{u?.account?.email ?? u?.account?.name}</div>
           </Cell>
         </Popover>
       )}
     </span>
-  )
-}
-
-// A strip cell's head: its label, its key figure on the right (level: its colour), the chevron of a cell that opens
-// something (shown on hover).
-function Head({
-  label,
-  figure,
-  level = '',
-  note,
-  noteTip,
-  go,
-}: {
-  label: string
-  figure?: string
-  level?: string
-  note?: string
-  noteTip?: string
-  go?: boolean
-}) {
-  return (
-    <div className="ctx-head">
-      <span>{label}</span>
-      {figure && <b className={`key mono level ${level}`}>{figure}</b>}
-      {note && (
-        <span
-          className="key"
-          title={noteTip}
-        >
-          {note}
-        </span>
-      )}
-      {go && (
-        <span className="ctx-chev">
-          <Icon
-            name="chevronRight"
-            size={12}
-          />
-        </span>
-      )}
-    </div>
   )
 }
 
@@ -360,15 +325,34 @@ function Cell({ k, title, go, children }: { k: string; title: string; go?: () =>
       {children}
     </div>
   ) : (
-    <div className={`ctx-cell ctx-${k}`}>{children}</div>
+    <div
+      className={`ctx-cell ctx-${k}`}
+      title={title}
+    >
+      {children}
+    </div>
   )
 }
 
-// The Auth cell's line: a subscription by its plan, else the account's kind.
-const authText = (u: AgentUsage | null) => {
-  const a = u?.account
-  return !a ? '—' : a.kind === 'subscription' && a.plan ? t('ctx.plan', { plan: a.plan }) : t(`ctx.kind.${a.kind}`)
+// The limits cell's windows: the 5-hour and the week; a plan with neither, its first window.
+function stripWindows(u: AgentUsage) {
+  const ws = u.windows.filter((w) => w.label === '5h' || w.label === 'week')
+  return ws.length ? ws : u.windows.slice(0, 1)
 }
+// The limits cell's hint: the account, each shown window's reset, and the windows the cell leaves out (a model's week).
+const limitsTip = (u: AgentUsage | null) =>
+  [
+    [u?.account?.plan, u?.account?.email ?? u?.account?.name].filter(Boolean).join(' · '),
+    ...(u?.windows ?? []).map((w) =>
+      stripWindows(u!).includes(w)
+        ? w.resetsAt && `${windowLabel(w.label)}: ${resetText(w.resetsAt)}`
+        : `${windowLabel(w.label)}: ${w.usedPercent ?? '?'}%`,
+    ),
+    u?.credits && creditsText(u.credits),
+    t('ctx.authTip'),
+  ]
+    .filter(Boolean)
+    .join('\n')
 
 const consoleOf = (a: AgentKind) => {
   const host = AGENT_TRAITS[a].console
@@ -487,7 +471,13 @@ export function AccountCard({
   const [edit, setEdit] = useState(false)
   const u = e.u,
     a = u?.account
-  const meta = [a?.tier && tierText(a.tier), a?.org, a?.role, t('accounts.hosts', { hosts: e.hosts.join(', ') })]
+  const meta = [
+    a?.tier && tierText(a.tier),
+    a?.org,
+    a?.role,
+    t('accounts.hosts', { hosts: e.hosts.join(', ') }),
+    u && updatedText(u),
+  ]
   const bill = a?.billing && billingParts(a.billing, Date.now())
   const charge = onCharge && a?.kind === 'subscription' && a.id ? onCharge : undefined
   const set = a?.billing?.next !== undefined && !a.billing.estimated // the human's own date
@@ -498,7 +488,6 @@ export function AccountCard({
         {a?.plan && <span className="badge">{a.plan}</span>}
         <span className="dim">{a?.name ?? a?.email ?? ''}</span>
         <span className="grow" />
-        {u && <Updated u={u} />}
         {refresh && (
           <IconButton
             icon="refresh"
@@ -530,7 +519,7 @@ export function AccountCard({
             />
           ) : (
             <>
-              <span>{bill?.date ?? '—'}</span>
+              <span className="mono">{bill?.date ?? '—'}</span>
               {a?.billing?.estimated && (
                 <span
                   className="badge"
@@ -598,23 +587,13 @@ export function MiniUsage({ u }: { u: AgentUsage | null }) {
     null,
   )
   if (!w) return null
-  const p = w.usedPercent
   return (
     <span
       className={`mini-meter level ${level(w)}`}
-      title={`${windowLabel(w.label)} ${p ?? '?'}%`}
+      title={`${windowLabel(w.label)} ${w.usedPercent ?? '?'}%`}
     >
-      <span
-        className="meter"
-        role="meter"
-        aria-label={windowLabel(w.label)}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={p ?? undefined}
-      >
-        <span style={{ width: `${Math.min(100, p ?? 0)}%` }} />
-      </span>
-      <span className="meter-pct mono">{p == null ? '?' : `${p}%`}</span>
+      <WindowGauge w={w} />
+      <Lcd pct={w.usedPercent} />
     </span>
   )
 }

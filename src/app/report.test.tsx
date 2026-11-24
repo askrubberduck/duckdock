@@ -6,7 +6,7 @@ import { act, isValidElement, useState, type ReactElement, type ReactNode } from
 import type { UsageReport } from '../protocol.ts'
 import { planSummary } from './accounts.tsx'
 import type { Client } from './modals.tsx'
-import { days, periods, Report, series } from './report.tsx'
+import { days, nice, periods, Report, series } from './report.tsx'
 
 test('periods cover the range, empty ones included', () => {
   expect(periods(Date.parse('2026-10-26T00:00:00Z'), Date.parse('2026-11-03T00:00:00Z'), 'week', 'UTC')).toEqual([
@@ -86,12 +86,16 @@ test("plan summary: each account's fullest window, by its agent", () => {
   })
   expect(
     planSummary([
-      { agent: 'claude', u: u(['5h', 78], ['week', 40]) },
-      { agent: 'opencode', u: null },
-      { agent: 'codex', u: u(['week', 92], ['5h', null]) },
-    ]),
-  ).toBe('claude 78% · codex 92%')
-  expect(planSummary([{ agent: 'codex', u: u(['5h', null]) }])).toBe('')
+      { key: 'c', agent: 'claude', u: u(['5h', 78], ['week', 40]) },
+      { key: 'o', agent: 'opencode', u: null },
+      { key: 'x', agent: 'codex', u: u(['week', 92], ['5h', null]) },
+    ]).map(({ agent, w }) => `${agent} ${w.usedPercent}%`),
+  ).toEqual(['claude 78%', 'codex 92%'])
+  expect(planSummary([{ key: 'x', agent: 'codex', u: u(['5h', null]) }])).toEqual([])
+})
+
+test('the axis top rounds up to 1, 2 or 5 of its power of ten', () => {
+  expect([0, 0.3, 234.01, 468.02, 1000, 7318].map(nice)).toEqual([0, 0.5, 500, 500, 1000, 10000])
 })
 
 test("a range's days are calendar days across DST", () => {
@@ -125,6 +129,7 @@ test('a refetch shows a loading cue over the old numbers; a filter keeps each ke
     account: 'a',
     model: 'm',
     state: 'live' as const,
+    projectState: 'live' as const,
     sessions: 1,
     sessionIds: [name],
     messages: 1,

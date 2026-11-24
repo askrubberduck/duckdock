@@ -238,7 +238,18 @@ export function ConfirmDialog({
 }
 
 // A button that asks once more in place: label → Cancel (focused) + "label?" (Esc cancels).
-export function Confirm({ label, act, danger }: { label: string; act: () => unknown; danger?: boolean }) {
+// A button that asks once more before act; icon: an IconButton until armed.
+export function Confirm({
+  label,
+  act,
+  danger,
+  icon,
+}: {
+  label: string
+  act: () => unknown
+  danger?: boolean
+  icon?: IconName
+}) {
   const [armed, setArmed] = useState(false)
   return armed ? (
     <span
@@ -258,6 +269,12 @@ export function Confirm({ label, act, danger }: { label: string; act: () => unkn
         {label}?
       </button>
     </span>
+  ) : icon ? (
+    <IconButton
+      icon={icon}
+      label={label}
+      onClick={() => setArmed(true)}
+    />
   ) : (
     <button
       className={danger ? 'danger' : undefined}

@@ -13,6 +13,7 @@ const row = (o: Partial<UsageRow> = {}): UsageRow => ({
   account: 'a@x',
   model: 'claude-opus-5-5',
   state: 'live',
+  projectState: 'live',
   sessions: 1,
   sessionIds: ['s1'],
   messages: 2,

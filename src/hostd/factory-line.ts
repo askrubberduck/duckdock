@@ -299,7 +299,7 @@ export function createLine(cx: Deps, mods: () => Ctx) {
           tryGit(main, ['fetch', '-q', settings.remote(r.project)], env, 60_000).finally(() => fetches.delete(main)),
         )
         .get(main)!)
-    const wt = views.gateDir()
+    const wt = views.gateDir(main)
     const o = settings.remote(r.project)
     for (const ref of [`${o}/${await mods().headOf(main, o, new Map(), env)}`, 'HEAD']) {
       if (!(await worktreeDetach(main, wt, ref, env))) continue

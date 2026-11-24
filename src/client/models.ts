@@ -1,7 +1,7 @@
 import { AGENT_TRAITS } from '../agents.ts'
 import type { Slot } from '../client-schema.ts'
 // Loadout and usage display shared by the web app (app/models.tsx, app/agents.tsx) and the TUI.
-import { locale, t } from '../i18n/index.ts'
+import { locale, t, tn } from '../i18n/index.ts'
 import {
   configText,
   TYPESAFE_MODEL,
@@ -10,6 +10,7 @@ import {
   type GateConfig,
   type Params,
   type Session,
+  type UsageWindow,
 } from '../protocol.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
@@ -85,6 +86,26 @@ export function windowLabel(l: string, short = false) {
       : l.startsWith('week:')
         ? `${week} · ${l.slice(5)}`
         : l
+}
+// A window's length by its label, in its units: the hours of "5h", the days of a week; null: not known.
+const SPANS: Record<string, { n: number; ms: number; unit: 'h' | 'd' }> = {
+  '5h': { n: 5, ms: 5 * 3_600_000, unit: 'h' },
+  week: { n: 7, ms: 7 * 86_400_000, unit: 'd' },
+}
+export const windowSpan = (l: string) => SPANS[l.startsWith('week') ? 'week' : l] ?? null
+// The share of the window passed, 0..1; null without its reset or its length.
+export function windowPace(w: UsageWindow, now = Date.now()) {
+  const s = windowSpan(w.label)
+  return s && w.resetsAt ? Math.min(1, Math.max(0, 1 - (w.resetsAt - now) / s.ms)) : null
+}
+// The line under a window's meter: the limit hit, use ahead of the time passed, or the time passed.
+export function paceText(w: UsageWindow, now = Date.now()) {
+  const s = windowSpan(w.label),
+    p = windowPace(w, now)
+  if (w.status === 'rejected' || (w.usedPercent ?? 0) >= 100) return t('usage.exhausted')
+  if (!s || p === null) return ''
+  if ((w.usedPercent ?? 0) > p * 100) return t('usage.ahead')
+  return tn(s.unit === 'h' ? 'usage.passedH' : 'usage.passedD', Math.floor(p * s.n), { of: s.n })
 }
 // The line for usage without windows: its error, but "after a reply" for none or the plan limits not read yet
 // (adapters/claude.ts says "plan limits unavailable" until a turn brings them).
