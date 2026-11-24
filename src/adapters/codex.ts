@@ -119,7 +119,8 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
       ? [{ type: 'context', used: u.last.totalTokens - u.last.reasoningOutputTokens, window: u.modelContextWindow }]
       : []
   }
-  if (method === 'item/agentMessage/delta')
+  // plan mode's plan grows as text too: its completed item, or the approval it becomes at the turn's end, replaces it
+  if (method === 'item/agentMessage/delta' || method === 'item/plan/delta')
     return params.delta ? [{ type: 'delta', kind: 'text', id: params.itemId, chunk: params.delta }] : []
   // a reasoning item's summary and its raw text grow apart (its thinking shows the summary, else the text); a part
   // after the first starts a paragraph
