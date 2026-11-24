@@ -6,7 +6,7 @@ import { join } from 'node:path'
 
 import { openDb } from './db.ts'
 import { git } from './git.ts'
-import { cleanup, commit, fakeGh, line, until } from './hostd-harness.ts'
+import { aTick, cleanup, commit, fakeGh, line, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -205,7 +205,8 @@ test('serial: a code item starts only once its project has no PR open', async ()
   const { c, p, db, reach, item } = await atPr({ serial: true })
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
   await reach('ENG-2', 'queued')
-  await Bun.sleep(1500) // several ticks
+  await aTick() // several ticks
+  await aTick()
   expect((await item('ENG-2')).state).toBe('queued')
   db.run("UPDATE factory_items SET state = 'closed' WHERE key = 'ENG-1'")
   await reach('ENG-2', 'pr')

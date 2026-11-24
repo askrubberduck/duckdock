@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } fro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { until } from '../test-hostd.ts'
 import { synced } from '../tui/synced.ts'
 import { applyShelf, journal, validOp, type Batch, type Op } from './journal.ts'
 import { openState, type State } from './state.ts'
@@ -115,7 +116,8 @@ test('check 2: a watcher blocked by an exclusive lock reads again once it is gon
   expect(snaps).toEqual([{}])
   h.p.kill('SIGKILL')
   await h.p.exited
-  await Bun.sleep(700)
+  await until(() => snaps.length > 1, 5000)
+  await Bun.sleep(700) // and no further change
   expect(snaps).toEqual([{}, { x: 1 }])
   stop()
 })
@@ -379,7 +381,7 @@ test('check 4: start and remote refreshes make no ops, an app deletion in the fi
   app.apply(b('app', 3, draft('k', '', 1)))
   tui.remote(s.snapshot())
   expect([...tui.drafts]).toEqual([['m', 'other']])
-  await Bun.sleep(500)
+  await until(() => !tui.journal.j.ops.length, 5000)
   expect(tui.journal.j).toMatchObject({ next: 1, ops: [] })
 
   tui.drafts.set('m', 'mine')
@@ -390,7 +392,7 @@ test('check 4: start and remote refreshes make no ops, an app deletion in the fi
   tui.remote(s.snapshot())
   expect(tui.drafts.get('m')).toBe('mine')
   unlock()
-  await Bun.sleep(400) // the retry
+  await until(() => !tui.journal.j.ops.length, 5000) // the retry
   expect(tui.journal.j.ops).toEqual([])
   tui.remote(s.snapshot())
   expect([tui.drafts.get('m'), s.snapshot().lost.length, s.lostText(1)]).toEqual(['mine', 1, 'theirs'])
@@ -406,7 +408,8 @@ test('check 8: an app change reaches the TUI within 1 s: seen max, a clean draft
   const stop = s.watch(tui.remote)
   state.seen.set('h/c', 4)
   app.apply(b('app', 1, seen('h/c', 9), seen('h/d', 2), draft('h/c', 'from the app')))
-  await Bun.sleep(1000)
+  await until(() => state.seen.get('h/d') === 2 && tui.drafts.get('h/c') === 'from the app', 1000)
+  await Bun.sleep(300) // no second onDraft
   expect([state.seen.get('h/c'), state.seen.get('h/d')]).toEqual([9, 2])
   expect([tui.drafts.get('h/c'), shown]).toEqual(['from the app', [['h/c', 'from the app']]])
   app.apply(b('app', 4, seen('h/c', 3)))
