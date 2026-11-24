@@ -1455,6 +1455,10 @@ export const en = {
   'perm.reviewerDenied': 'denied by the reviewer',
   'perm.reviewerAsks': 'the reviewer asks you',
   'perm.reviewerLate': 'the reviewer gave no answer in time: it waits for you',
+  'perm.codex': 'Codex',
+  'perm.codexNote':
+    'Off: each codex chat runs its own process. On: chats with the same environment share one process and use less memory. If the shared process fails, all its chats stop; each goes on at its next message.',
+  'perm.codexServer': 'One server for the host',
   'perm.reviewerLarge': 'the call is too long for the reviewer to read whole: it waits for you',
   'perm.reviewerFailed': 'the reviewer gave no answer: it waits for you',
   'perm.stopped.row':

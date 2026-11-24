@@ -944,6 +944,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(servers && { servers }),
         ...((db.sessionOpts(s.id).role || db.sessionOpts(s.id).reviewOf) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer: read-only
         ...(db.sessionOpts(s.id).reviewOf && { readOnly: true }),
+        ...(settings.get({}).host.permissions?.codexServer && { shared: true }),
         cwd: s.workspace.dir,
         permission: s.permission === 'auto' ? 'ask' : s.permission, // hostd answers an auto chat's asks first
         resume: resumed ?? undefined,

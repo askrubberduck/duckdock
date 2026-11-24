@@ -3541,6 +3541,7 @@ export interface AdapterStart {
   plan?: boolean
   disallowedTools?: string[] // tools the agent never gets (claude): a factory role chat's writes
   readOnly?: boolean // a reviewer chat's: codex in a read-only sandbox; both with duckdock's MCP server alone
+  shared?: boolean // codex: one app-server for the host's chats of the same binary and env (permissions.codexServer)
   instructions?: string // project prompt
   trusted?: boolean // the project file is trusted: the agent may load the project's own settings and hooks
   costUsd?: number // the chat's stored cost, for an agent whose cost total resumes from its transcript

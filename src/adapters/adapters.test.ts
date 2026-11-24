@@ -3320,3 +3320,67 @@ test("antigravity models: agy models' id\\tname lines", async () => {
     { id: 'gemini-3.8-flash-low', name: 'Gemini 3.8 Flash (Low)', efforts: [] },
   ])
 })
+
+test("codex shared: chats of one env share one app-server, each its own thread's events; the last stop ends it", async () => {
+  const dir = await temp('dd-codex-')
+  const out = join(dir, 'log'),
+    env = { FAKE_CODEX_LOG: out }
+  let pid = 0
+  const a = await fakeCodex({ shared: true, spawned: (p) => ((pid = p), () => {}) }, env)
+  const b = await fakeCodex({ shared: true }, env)
+  try {
+    expect(b.a.agentSessionId).toBe('th-2')
+    void a.a.send('hi')
+    await a.done
+    expect(b.log).toEqual([]) // th-1's turn is a's alone
+    await a.a.stop()
+    await b.a.rename!('still here') // the process outlives a
+    const sent = (await Bun.file(out).text())
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l).method)
+    expect(sent.filter((m) => m === 'initialize')).toHaveLength(1)
+    expect(sent).toContain('thread/unsubscribe')
+  } finally {
+    await b.a.stop()
+  }
+  await until(
+    () => {
+      try {
+        process.kill(pid, 0)
+        return null
+      } catch {
+        return true
+      }
+    },
+    5000,
+    'the shared app-server to end',
+  )
+})
+
+test("codex shared: a sub-agent's thread is its parent chat's, its ask too; a stop answers the ask and interrupts the sub-agent's turn", async () => {
+  const out = join(await temp('dd-codex-'), 'log'),
+    env = { FAKE_CODEX_TURN: 'codex-shared.jsonl', FAKE_CODEX_LOG: out }
+  const a = await fakeCodex({ shared: true, permission: 'ask' }, env)
+  const b = await fakeCodex({ shared: true, permission: 'ask' }, env)
+  try {
+    void a.a.send('hi')
+    await until(() => a.log.some((e) => e.type === 'approval_request') || null, 5000, "the sub-agent's ask").catch(
+      (e) => {
+        throw new Error(`${e.message}: ${JSON.stringify(a.log)}`)
+      },
+    )
+    expect(a.log.find((e) => e.type === 'approval_request')).toMatchObject({ type: 'approval_request' })
+    expect(b.log).toEqual([])
+    await a.a.stop()
+    const sent = (await Bun.file(out).text())
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l))
+    expect(sent.find((m) => m.id === 'k1')).toMatchObject({ result: { decision: 'decline' } })
+    expect(sent.filter((m) => m.method === 'turn/interrupt').map((m) => m.params.threadId)).toContain('th-9')
+  } finally {
+    await a.a.stop()
+    await b.a.stop()
+  }
+})

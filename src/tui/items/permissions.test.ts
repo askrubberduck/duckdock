@@ -13,6 +13,7 @@ function rows() {
   const a: PermissionsActions = {
     save: async (_h, k, r) => void saved.push([k, r]),
     review: async (_h, c) => void reviewed.push(c),
+    codexServer: async (_h, on) => void reviewed.push(on),
     say: (s) => void said.push(s),
     clock: () => 0,
     run: (p) => p,
@@ -40,6 +41,7 @@ test("/permissions: a host's rules, its repo's ignored allow, an off-line host; 
     expect.stringContaining('duckdock'),
     expect.stringContaining('1'),
     expect.stringContaining('(m)'),
+    expect.stringContaining('(o)'),
     expect.stringContaining('gpu'),
   ])
   items[0]!.keys!.t!()

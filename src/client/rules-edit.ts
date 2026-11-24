@@ -107,6 +107,7 @@ export type HostRules = {
   repos: { name: string; rules: PermissionRule[]; ignored: number }[]
   review?: GateConfig | false // the approvals' reviewer, HostSettings.permissions.review.model
   typesafe?: string // the host's TypeSafe model, its label's
+  codexServer?: boolean // one codex app-server for the host's chats
 }
 export async function readHostRules(call: Client['call'], host: string, projects: { id: ProjectId; name: string }[]) {
   const [v, repos] = await Promise.all([
@@ -126,10 +127,13 @@ export async function readHostRules(call: Client['call'], host: string, projects
     repos: repos.filter((r) => r.rules.length || r.ignored),
     review: v.host.permissions?.review?.model,
     typesafe: v.host.typesafe?.model,
+    codexServer: !!v.host.permissions?.codexServer,
   }
 }
 export const setHostRule = (call: Client['call'], host: string, k: string, r: PermissionRule | null) =>
   call(host, 'settings.setHost', { patch: rulePatch(k, r) })
+export const setCodexServer = (call: Client['call'], host: string, on: boolean) =>
+  call(host, 'settings.setHost', { patch: { permissions: { codexServer: on } } })
 // The host's reviewer; null (Off) writes false, over an app layer's model too.
 export const setReviewer = (call: Client['call'], host: string, c: GateConfig | null) =>
   call(host, 'settings.setHost', { patch: { permissions: { review: { model: c ?? false } } } })
