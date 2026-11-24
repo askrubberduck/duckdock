@@ -62,6 +62,8 @@ import {
   tokens,
   type SeenStore,
   dockHub,
+  noticeLine,
+  shownEvents,
 } from './store.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
@@ -848,4 +850,28 @@ test('dockHub: of two hosts that say they are the hub, the one whose members too
     ]),
   ).toBe('new')
   expect(dockHub([h('one', { hub: ['a'] }), h('a')])).toBe('one')
+})
+
+test("a turn's retries show as one line, its latest; a warning and a moved turn as their own", () => {
+  const ev = (seq: number, e: object) => ({ seq, ts: seq, ...e }) as SessionEvent
+  const retry = (seq: number, n: number) => ev(seq, { type: 'notice', kind: 'retry', text: 'stream closed', n, of: 5 })
+  const es = [
+    ev(1, { type: 'turn_start', turn: 1 }),
+    retry(2, 1),
+    retry(3, 2),
+    ev(4, { type: 'turn_start', turn: 2 }),
+    retry(5, 1),
+  ]
+  expect(shownEvents(es).map((e) => e.seq)).toEqual([1, 3, 4, 5])
+  expect(noticeLine({ type: 'notice', kind: 'retry', text: 'stream closed', n: 2, of: 5 })).toEqual({
+    glyph: '↻',
+    text: 'Retrying the request 2/5 · stream closed',
+  })
+  expect(noticeLine({ type: 'notice', kind: 'reroute', text: 'highRiskCyberActivity', model: 'gpt-6-luna' }).text).toBe(
+    'The turn moved to gpt-6-luna · highRiskCyberActivity',
+  )
+  expect(noticeLine({ type: 'notice', kind: 'warning', text: 'config.toml: old key' })).toEqual({
+    glyph: '!',
+    text: 'config.toml: old key',
+  })
 })

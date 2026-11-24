@@ -41,7 +41,18 @@ import {
   withWho,
   type StepKind,
 } from '../client/steps.ts'
-import { deliveredOf, fmtDuration, imgExt, isAgentTool, kb, report, state, summary } from '../client/store.ts'
+import {
+  deliveredOf,
+  fmtDuration,
+  imgExt,
+  isAgentTool,
+  kb,
+  noticeLine,
+  report,
+  shownEvents,
+  state,
+  summary,
+} from '../client/store.ts'
 import { ticketSpans, useTicketsSeen } from '../client/ticket-links.ts'
 import {
   changeAt,
@@ -121,7 +132,7 @@ export function tree(es: SessionEvent[]): Node[] {
     seen = boardSeen(es),
     models = prevModels(es)
   let start: number | undefined, line: Node | undefined // line: the latest factory_ask, till its answer came
-  for (const e of es) {
+  for (const e of shownEvents(es)) {
     if (e.type === 'review' && e !== card) continue
     if (e.type === 'handoff' && handed.has(e.to)) continue // a plan's hand-off: its plan's block shows it
     // a message from another chat: its pending row till its agent took it, then its relay's From alone
@@ -1333,6 +1344,15 @@ export const Entry = memo(
       }
       case 'status':
         return null
+      case 'notice': {
+        const l = noticeLine(e)
+        return (
+          <text fg={e.kind === 'warning' ? C.warn : C.dim}>
+            {'  '}
+            {l.glyph} {l.text}
+          </text>
+        )
+      }
       case 'error':
         return (
           <text

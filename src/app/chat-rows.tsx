@@ -30,7 +30,7 @@ import {
   todoCount,
   withWho,
 } from '../client/steps.ts'
-import { fmtDuration, isAgentTool, outputOf, report, summary, type Key } from '../client/store.ts'
+import { fmtDuration, isAgentTool, noticeLine, outputOf, report, summary, type Key } from '../client/store.ts'
 import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
@@ -990,6 +990,15 @@ function ItemBody({
           <CopyBtn text={i.e.message} />
         </div>
       )
+    case 'notice': {
+      const l = noticeLine(i.e)
+      return (
+        <div className={`ev-notice${i.e.kind === 'warning' ? ' warn' : ''}`}>
+          <span className="g">{l.glyph}</span>
+          <span>{l.text}</span>
+        </div>
+      )
+    }
     case 'handoff': {
       // A copy from another host: its source is a chat there, named by the title it had then; no link.
       const l = (i.e.type === 'forked' && i.e.fromHost

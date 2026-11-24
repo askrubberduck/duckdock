@@ -126,6 +126,7 @@ function line(e: AgentEvent, agent?: string): string | null {
     case 'shell_end':
       return `  -> exit ${e.exitCode ?? 'killed'}${firstLine(e.output) ? `: ${cut(firstLine(e.output), 200)}` : ''}`
     case 'cleared': // handoffText starts after the last one
+    case 'notice': // the agent's side remarks: nothing the next agent acts on
     case 'status':
     case 'progress':
     case 'thinking': // the old agent's reasoning, not context the new one needs

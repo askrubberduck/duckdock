@@ -321,7 +321,12 @@ export const codexNotification = z.discriminatedUnion('method', [
   note('item/commandExecution/outputDelta', { itemId: s, delta: s.nullish() }),
   note('turn/plan/updated', { plan: z.unknown().optional() }),
   note('thread/name/updated', { threadName: s.nullish() }),
-  note('model/rerouted', { toModel: s }),
+  note('model/rerouted', { toModel: s, reason: s.nullish() }),
+  // A request codex sends again (willRetry; a failed turn's own error comes with turn/completed), and its warnings.
+  note('error', { error: obj({ message: s, additionalDetails: s.nullish() }), willRetry: b.nullish() }),
+  note('warning', { message: s }),
+  note('configWarning', { summary: s, details: s.nullish(), path: s.nullish() }),
+  note('deprecationNotice', { summary: s, details: s.nullish() }),
   note('turn/started', { turn: id }),
   note('turn/completed', { turn: obj({ status: s, error: obj({ message: s.nullish() }).nullish(), id: s.nullish() }) }),
   note('thread/started', { thread: obj({ id: s, agentNickname: s.nullish(), agentRole: s.nullish() }) }),
