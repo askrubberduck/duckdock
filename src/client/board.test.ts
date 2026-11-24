@@ -160,6 +160,7 @@ test('postView: a verdict call is its card, another call its fields; a factory n
   const criteria = [{ id: 'c1', pass: true, evidence: 'ran it' }]
   const v = postView(p('a', 1, { call: { method: 'factory.verdict', args: { criteria, notes: 'ok' } } }))
   expect(v.kind === 'call' && v.verdict).toEqual({ criteria, notes: 'ok' })
+  expect(v.kind === 'call' && v.score).toEqual({ k: 1, n: 1 })
   const d = postView(p('b', 1, { call: { method: 'factory.dispute_open', args: { criterion: 'c2', why: 'no' } } }))
   expect(d.kind === 'call' && d.dispute).toEqual({ criterion: 'c2', why: 'no' })
   const ask = postView(p('c', 1, { call: { method: 'factory.ask', args: { to: 'architect', n: 2 } } }))

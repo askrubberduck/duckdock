@@ -104,6 +104,7 @@ export type Pop = { up?: Pop } & (
       metrics?: true // /factory's m: the numbers over the screen
       bf?: BoardFilter // the board's view (none: all); q is its post typed, reply the post it answers
       bl?: true // the board's list of views has the keys (tab), not its feed
+      untag?: true // the board's prompt without its view's tag (x took it off)
       reply?: PostId
       src?: NewWsSrc // newWs (n): where the workspace comes from, tab cycles; q is a new branch's name or the filter
       chat?: true // newWs: a new chat's workspace (startChat makes it); newChat: its list of the project's workspaces

@@ -163,6 +163,7 @@ export const boards = (
           close={() => setOverlay(null)}
           openTicket={(item) => setOverlay({ k: 'work', item })}
           openChat={(h, s) => (setOverlay(null), pickChat(h, s))}
+          openFactory={lab('factory') ? () => openFactory() : undefined}
         />
       </Boundary>
     )}

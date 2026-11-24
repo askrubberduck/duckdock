@@ -150,7 +150,12 @@ export function useBoard(m: BoardModel) {
       c = k.sequence,
       bf = filterOf(b)
     const view = (to: typeof bf) =>
-      edit(() => ({ bf: to.k === 'all' && to.bots !== false ? undefined : to, sel: undefined, idx: 0 }))
+      edit(() => ({
+        bf: to.k === 'all' && to.bots !== false ? undefined : to,
+        sel: undefined,
+        idx: 0,
+        untag: undefined,
+      }))
     const typed = c.length === 1 && c >= ' ' && !k.ctrl && !k.meta
     const ro = ((ch) => bf.k === 'channel' && (!ch || !!ch.closed || humanIn(ch) !== 'in'))(
       bf.k === 'channel' ? channels.find((x) => x.id === bf.id) : undefined,
@@ -191,7 +196,7 @@ export function useBoard(m: BoardModel) {
       void run(
         call(b.host, 'board.say', {
           project: b.project,
-          text: b.reply ? text : withTag(text, viewTag(bf)),
+          text: b.reply || b.untag ? text : withTag(text, viewTag(bf)),
           ...(b.reply && { parent: b.reply }),
           ...((ch) => ch && { channel: ch })(
             b.reply ? posts.find((x) => x.id === b.reply)?.channel : bf.k === 'channel' ? bf.id : undefined,
@@ -202,6 +207,7 @@ export function useBoard(m: BoardModel) {
       )
     } else if (id === 'right') it?.view?.()
     else if (id === 'backspace') edit((x) => ({ q: x.q.slice(0, -1) }))
+    else if (empty && c === 'x' && viewTag(bf) && !b.untag && !b.reply) edit(() => ({ untag: true })) // the view's tag off the prompt
     else if (empty && c === 'r' && p) edit(() => ({ reply: p.id }))
     else if (empty && c === 'h' && p) void run(call(b.host, 'board.hide', { id: p.id, hidden: !p.hidden }))
     else if (empty && c === 'm' && p?.author.kind === 'chat') {

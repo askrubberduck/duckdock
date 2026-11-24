@@ -50,6 +50,7 @@ import { isMod, kbd, MAC } from './keys.ts'
 import { TicketRefs } from './markdown.tsx'
 import { run, type Client } from './modals.tsx'
 import { prefs, setPrefs } from './prefs.ts'
+import { copy } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { Menu, type MenuItems } from './ui/menu.tsx'
 import { Empty, IconButton, TicketChip } from './ui/ui.tsx'
@@ -87,6 +88,7 @@ export function Board({
   at,
   close,
   openTicket,
+  openFactory,
   openChat,
 }: {
   client: Client
@@ -95,6 +97,7 @@ export function Board({
   at?: PostId // scrolled to on open; absent: the newest
   close: () => void
   openTicket?: (key: string) => void
+  openFactory?: () => void
   openChat?: (host: string, s: Session) => void
 }) {
   const [posts, setPosts] = useState<Post[]>([])
@@ -233,11 +236,18 @@ export function Board({
   const menuOf = (l: Pick<BoardLabel, 'key' | 'unread' | 'muted'>, e: MouseEvent) =>
     setCtx({
       at: { x: e.clientX, y: e.clientY },
-      items: labelMenu(l, {
-        read: (key) => save((m) => readAll(posts, { k: 'ticket', key }, m)),
-        mute: (key, on) => save((m) => ({ ...m, muted: on ? [...m.muted, key] : m.muted.filter((k) => k !== key) })),
-        ...(openTicket && { openTicket }),
-      }),
+      items: labelMenu(
+        ((i) => ({ ...l, ...(i?.url && { url: i.url }), ...(i && { onLine: true }) }))(
+          items.find((x) => x.key === l.key),
+        ),
+        {
+          read: (key) => save((m) => readAll(posts, { k: 'ticket', key }, m)),
+          mute: (key, on) => save((m) => ({ ...m, muted: on ? [...m.muted, key] : m.muted.filter((k) => k !== key) })),
+          ...(openTicket && { openTicket }),
+          ...(openFactory && { openFactory }),
+          copy,
+        },
+      ),
     })
   const d: PostDeps = {
     chats,

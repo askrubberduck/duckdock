@@ -217,7 +217,10 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
         )
       ) : v.kind === 'note' ? (
         <details className="bd-note">
-          <summary>{v.summary}</summary>
+          <summary>
+            {v.summary}
+            {(v.note === 'task' || v.note === 'review') && <span className="bd-brief"> · {t('board.openBrief')}</span>}
+          </summary>
           <Markdown text={v.body} />
         </details>
       ) : (
@@ -230,6 +233,15 @@ export function postRow(p: Post, prev: Post | undefined, top: boolean, d: PostDe
           className="q-opts bd-opts"
           role="radiogroup"
           aria-label={t('board.options')}
+          onKeyDown={(e) =>
+            picked === undefined
+            && !e.metaKey
+            && !e.ctrlKey
+            && !e.altKey
+            && /^[1-9]$/.test(e.key)
+            && p.options![+e.key - 1]
+            && (e.preventDefault(), d.answer(p, p.options![+e.key - 1]!.label))
+          }
         >
           {p.options.map((o, i) => (
             <button
