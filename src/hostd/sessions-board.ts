@@ -240,19 +240,30 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     title: me.title,
     ...(me.kind !== 'chat' && { line: true }),
   })
-  function write(project: ProjectId, me: Session | null, text: string, parentId?: string): Post {
+  function write(
+    project: ProjectId,
+    me: Session | null,
+    text: string,
+    parentId?: string,
+    options?: Params<'board.post'>['options'],
+  ): Post {
     if (text.length > MAX_MESSAGE) throw new Error(`post too long (${text.length} characters, at most ${MAX_MESSAGE})`)
     const parent = parentId === undefined ? null : store.get(parentId)
     if (parentId !== undefined && parent?.project !== project) throw new Error(`no post ${parentId} in this project`)
     const author: PostAuthor = me ? chatAuthor(me) : { kind: 'human' }
-    const red = me ? redact(text, mods().liveSecrets(me.id)) : redact(text)
+    const secrets = me ? mods().liveSecrets(me.id) : undefined
+    const red = redact(text, secrets)
     const chats = new Set(chatsOf(project).map((s) => s.id))
     if (me) chats.delete(me.id)
-    // A reply is about its post's tickets too: a judge reading its ticket's posts sees the replies to its own.
+    // A reply is about its post's tickets too: a judge reading its ticket's posts sees the replies to its own. A chat's
+    // post is about its branch's ticket (a line chat's item, a dd-N branch's), first.
+    const own = me ? keyOf(me.workspace.branch) : undefined
+    const said = tagsIn(red, chats)
     const tags = [
-        ...tagsIn(red, chats),
+        ...(own ? [{ kind: 'ticket' as const, ref: own }] : []),
+        ...said.filter((t) => t.kind !== 'ticket' || t.ref !== own),
         ...(parent?.tags ?? []).filter(
-          (t) => t.kind === 'ticket' && !tagsIn(red, chats).some((x) => x.kind === 'ticket' && x.ref === t.ref),
+          (t) => t.kind === 'ticket' && t.ref !== own && !said.some((x) => x.kind === 'ticket' && x.ref === t.ref),
         ),
       ],
       depth = me ? store.chain(me.id) : 0
@@ -263,6 +274,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       text: red,
       tags,
       depth,
+      ...(options?.length && { options: redact(options, secrets) }),
     })
     const stopped = depth > BOARD_DEPTH && targets(post).length > 0
     const sent = stopped ? store.stop(post.id)! : post
@@ -398,7 +410,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     boardPost(p: Params<'board.post'>): Post {
       off()
       const me = must(mods().caller(p.token)) // a line's chat too
-      return write(me.workspace.projectId, me, p.text, p.parent)
+      return write(me.workspace.projectId, me, p.text, p.parent, p.options)
     },
     boardSay(p: Params<'board.say'>): Post {
       if (!db.project(p.project)) throw new Error(`no project ${p.project}`)

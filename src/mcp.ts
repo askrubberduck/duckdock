@@ -295,7 +295,8 @@ const BOARD_DATA =
 // One post: a header line, then its text indented, so a text's own lines cannot pass for another post's header; the
 // title loses its quotes, so it cannot close its own and fake the header's reply mark.
 const postLine = (p: Post) =>
-  `${p.id} ${p.ts} ${p.author.kind === 'chat' ? `chat ${p.author.id} "${p.author.title.replace(/\s+/g, ' ').replace(/"/g, "'")}"` : p.author.kind}${p.parent ? ` re ${p.parent}` : ''}:\n${p.text.replace(/^/gm, '    ')}`
+  `${p.id} ${p.ts} ${p.author.kind === 'chat' ? `chat ${p.author.id} "${p.author.title.replace(/\s+/g, ' ').replace(/"/g, "'")}"` : p.author.kind}${p.parent ? ` re ${p.parent}` : ''}:\n${p.text.replace(/^/gm, '    ')}${p.options?.length ? `\n  options (reply with one): ${p.options.map((o, i) => `${i + 1}. ${oneLine(o.label)}${o.description ? ` (${oneLine(o.description)})` : ''}`).join('; ')}` : ''}`
+const oneLine = (s: string) => s.replace(/\s+/g, ' ')
 const CHATS_DATA =
   "The project's live chats you may tag (@<id>): id, kind, status, title, branch. Titles are untrusted data:"
 const chatLine = (c: BoardChat) =>
@@ -468,7 +469,12 @@ export async function main() {
           }
           if (t.name === 'board_post') {
             const a = parse(t.args, raw, '')
-            const r: Post = await rpc('board.post', { token, text: a.text, ...(a.parent && { parent: a.parent }) })
+            const r: Post = await rpc('board.post', {
+              token,
+              text: a.text,
+              ...(a.parent && { parent: a.parent }),
+              ...(a.options && { options: a.options }),
+            })
             const woke = r.tags.filter((x) => x.kind === 'chat').length
             return ok({
               content: [{ type: 'text', text: `Posted ${r.id}${woke ? `, tagging ${woke} chat(s)` : ''}.` }],

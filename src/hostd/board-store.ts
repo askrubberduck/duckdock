@@ -27,11 +27,12 @@ type PostRow = {
   ts: number
   call: string
   note: string
+  options: string
 }
 type TagRow = { post: string; kind: PostTag['kind']; ref: string }
 
 const POST_COLS =
-  'p.id, p.project, p.author, p.parent, p.text, p.depth, p.hidden, p.woke, p.stopped, p.ts, p.call, p.note'
+  'p.id, p.project, p.author, p.parent, p.text, p.depth, p.hidden, p.woke, p.stopped, p.ts, p.call, p.note, p.options'
 // The human's read cursor of a project's board, in board_seen beside the chats'.
 const humanKey = (project: string) => `human:${project}`
 
@@ -56,7 +57,8 @@ export function createBoardStore(raw: Database) {
       ts INTEGER NOT NULL,
       call TEXT NOT NULL DEFAULT '',
       note TEXT NOT NULL DEFAULT '',
-      tool INTEGER NOT NULL DEFAULT 0
+      tool INTEGER NOT NULL DEFAULT 0,
+      options TEXT NOT NULL DEFAULT ''
     )
   `,
   )
@@ -102,6 +104,7 @@ export function createBoardStore(raw: Database) {
     stopped: !!r.stopped,
     ...(r.call && { call: JSON.parse(r.call) as NonNullable<Post['call']> }),
     ...(r.note && { note: r.note as FactoryNote }),
+    ...(r.options && { options: JSON.parse(r.options) as NonNullable<Post['options']> }),
   })
   // A post's ts is unique in its project and grows: a cursor at one ts never skips a post written in the same ms.
   const nextTs = (project: string) =>
@@ -117,7 +120,7 @@ export function createBoardStore(raw: Database) {
       raw.transaction(() => {
         raw
           .query(
-            'INSERT INTO posts (id, project, author, by_chat, parent, text, depth, ts, call, note, tool) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO posts (id, project, author, by_chat, parent, text, depth, ts, call, note, tool, options) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           )
           .run(
             id,
@@ -131,6 +134,7 @@ export function createBoardStore(raw: Database) {
             p.call ? JSON.stringify(p.call) : '',
             p.note ?? '',
             p.tool ? 1 : 0,
+            p.options?.length ? JSON.stringify(p.options) : '',
           )
         for (const t of p.tags)
           raw.query('INSERT INTO post_tags (post, kind, ref) VALUES (?, ?, ?)').run(id, t.kind, 'ref' in t ? t.ref : '')

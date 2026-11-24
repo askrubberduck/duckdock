@@ -575,7 +575,15 @@ export const PARAMS = {
     args: trackerArgs.optional(),
   }),
   'session.peers': P(token),
-  'board.post': P({ ...rid, ...token, text: filled, parent: str.optional() }),
+  'board.post': P({
+    ...rid,
+    ...token,
+    text: filled,
+    parent: str.optional(),
+    options: askOptions
+      .describe('Choices for the reply, if it is one of a few; a pick replies with its label')
+      .optional(),
+  }),
   'board.say': P({ ...rid, ...project, text: filled, parent: str.optional() }),
   'board.read': P({
     ...token,

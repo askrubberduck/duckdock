@@ -187,6 +187,7 @@ export function createProduct(cx: Deps, mods: () => Ctx) {
     return {
       project,
       workspace: ws,
+      title: 'product',
       product: true,
       chat: () => ownedChat(store.product(project)?.session, ws, (o) => o.product),
       made: (id) => void store.setProductChat(project, id),
