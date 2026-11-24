@@ -21,6 +21,7 @@ import {
   patchTrackers,
   runOp,
   slugOf,
+  STATUS_HEAD,
   ticketAct,
   trackersView,
   type Trackers,
@@ -221,6 +222,25 @@ test("Linear: list normalized, filtered by the repo's team, cached 60 s; view wi
   expect(draftOf(v)).toBe(
     `ENG-1: Fix login\n\n${LIN_NODE.url}\n\nBody **md**\n\nComments:\n\nA (2026-10-01):\nfirst\n\nB (2026-10-03):\nlater`,
   )
+})
+
+// The factory's status comment is edited in place and the brief already carries the run: it takes no comment slot.
+test("draftOf drops the factory's own status comment before it keeps the last five", () => {
+  const c = (body: string, i: number) => ({ author: 'A', createdAt: `2026-10-0${i}`, body })
+  const status = `${STATUS_HEAD('ENG-1')}\n\nState: building`
+  const comments = [1, 2, 3, 4, 5].map((i) => c(`n${i}`, i)).concat(c(status, 6))
+  const ticket = {
+    key: 'ENG-1',
+    title: 'T',
+    url: 'u',
+    tracker: 'jira' as const,
+    state: 'Todo',
+    category: 'todo' as const,
+    updatedAt: '',
+  }
+  const d = draftOf({ ticket, body: '', comments })
+  expect(d).not.toContain('edited as it goes')
+  expect(d).toContain('n1')
 })
 
 // The listing says which tracker owns a key: views, however many, never evict it, so a key keeps going to its owner.

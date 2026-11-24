@@ -43,6 +43,7 @@ import {
   acceptanceOf,
   ticketOpen,
   draftOf,
+  STATUS_HEAD,
   kindOfBody,
   type Ticket,
   type TicketView,
@@ -725,7 +726,7 @@ export const statusText = (f: {
     day = (ms: number) => new Date(ms).toISOString().slice(0, 10)
   const why = r.reason && (r.state === 'waiting-human' || DEAD.has(r.state)) ? ` (${gist(r.reason)})` : ''
   return [
-    `duckdock factory: ${r.key}'s status (this comment is edited as it goes)`,
+    STATUS_HEAD(r.key),
     '',
     `State: ${r.state}${why}`,
     `Run ${r.run}: ${r.turns} turns, $${(r.spent ?? 0).toFixed(2)}, ${r.round} review round${r.round === 1 ? '' : 's'}`,

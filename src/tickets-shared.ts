@@ -192,10 +192,17 @@ export function readyRowOf(
   }
 }
 
+// The first line of the factory's status comment on a ticket (statusText): the brief leaves that comment out.
+export const STATUS_HEAD = (key: string) => `duckdock factory: ${key}'s status (this comment is edited as it goes)`
+
 export function draftOf(
   v: Pick<TicketView, 'ticket' | 'body' | 'comments' | 'blockedBy' | 'blocks' | 'related'>,
 ): string {
-  const cs = v.comments.slice(-5).map((c) => `${c.author} (${c.createdAt.slice(0, 10)}):\n${c.body.trim()}`)
+  const head = STATUS_HEAD(v.ticket.key)
+  const cs = v.comments
+    .filter((c) => !c.body.trimStart().startsWith(head))
+    .slice(-5)
+    .map((c) => `${c.author} (${c.createdAt.slice(0, 10)}):\n${c.body.trim()}`)
   const rel = (what: string, ts?: Ticket[]) =>
     ts?.length ? `${what}:\n${ts.map((x) => `- ${x.key} [${x.state}] ${x.title}`).join('\n')}` : ''
   return [
