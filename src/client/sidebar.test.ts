@@ -25,6 +25,7 @@ import {
   type Shelf,
   urgentChat,
 } from './sidebar.ts'
+import { subchatsOf, tabbed } from './store.ts'
 import type { HostState } from './types.ts'
 
 const proj = (id: string, path: string, o: Partial<Project> = {}): Project => ({
@@ -354,6 +355,24 @@ test("an archived chat leaves the chat rows and Needs you for Archived: after it
   ])
   // the chats layout: its archived chats go to its history, its archived workspaces stay
   expect(archivedRows([g], () => true).map((r) => [r.w.id, r.s?.id])).toEqual([[old.id, undefined]])
+})
+
+// DD-227: a subchat has no tab and no row of its own; a project with subchats on lists each live one under its parent.
+test('subchats: no tab, a row under the parent only with the project setting on', () => {
+  const main = (p: Project) => ({ ...ws('m', p), mode: 'folder' as const })
+  const rowsOf = (o: Partial<Project>) => {
+    const p = proj('1', '/a/web', { layout: 'chats', ...o }),
+      w = main(p)
+    const a = { ...chat(w, 'idle'), id: asSessionId('a'), activeAt: 1 },
+      b = { ...chat(w, 'idle'), id: asSessionId('b'), activeAt: 3 },
+      sub = { ...chat(w, 'working'), id: asSessionId('c'), parent: a.id, activeAt: 9 },
+      gone = { ...chat(w, 'idle'), id: asSessionId('d'), parent: a.id, archivedAt: 5 }
+    expect(tabbed(sub, false)).toBe(false)
+    expect(subchatsOf({ sessions: [a, b, sub, gone] }, a.id).map((x) => x.id)).toEqual([sub.id])
+    return chatRows(groups([host('local', [p], [w], [a, b, sub, gone])])[0]!).map((r) => String(r.s.id))
+  }
+  expect(rowsOf({})).toEqual(['b', 'a'])
+  expect(rowsOf({ subchats: true })).toEqual(['b', 'a', 'c'])
 })
 
 test("a group's layout where its copies differ: the current host's copy's, else the first copy's", () => {

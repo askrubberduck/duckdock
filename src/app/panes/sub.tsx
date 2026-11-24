@@ -1,0 +1,173 @@
+/** @jsxImportSource react */
+// The subchat panel beside the open chat (a narrow window: over it, with a way back), and the ⑂ button over the chat
+// that lists its subchats.
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from 'react'
+
+import { t, tn } from '../../i18n/index.ts'
+import type { Session } from '../../protocol.ts'
+import type { ChatActs } from '../acts/chat.ts'
+import type { TabActs } from '../acts/tabs.ts'
+import type { TextBox } from '../chip-text.tsx'
+import type { ChatState } from '../hooks/use-chat.ts'
+import type { OpenSettings } from '../main.tsx'
+import { run, type Client, type Overlay, type Row } from '../modals.tsx'
+import { prefs, setPrefs } from '../prefs.ts'
+import { MenuButton, type MenuItems } from '../ui/menu.tsx'
+import { IconButton, Resizer } from '../ui/ui.tsx'
+import { type ChatBodyActions, type ChatBodyModel, chatBody } from './chat.tsx'
+import { agentMissing, type ComposerPaneActions, type ComposerPaneModel, composerOf } from './composer.tsx'
+
+export type SubChatModel = Pick<ComposerPaneModel, 'client' | 'overlay' | 'phone' | 'noted' | 'wsRow' | 'project'> & {
+  row: Row
+  input: RefObject<TextBox | null>
+  state: ChatState // the subchat's useChat
+  body: ChatBodyModel // the open chat's, the subchat's in its place
+}
+export type SubChatActions = Pick<ComposerPaneActions, 'setOverlay' | 'setNoted' | 'call'> & {
+  acts: ChatActs // the subchat's chatActs
+  body: ChatBodyActions
+  openEvent: TabActs['openEvent']
+  settings: OpenSettings
+  install: TabActs['install']
+}
+
+// The subchat's chat in the panel: the open chat's body and composer, of the subchat. No selection asks a subchat of
+// it: a subchat has none.
+export function subChat(m: SubChatModel, a: SubChatActions) {
+  const { row, state: s, input } = m,
+    { acts, settings, install } = a
+  const none = () => {}
+  const composerEl = composerOf(
+    {
+      ...m,
+      ...s,
+      perm: '',
+      cur: row,
+      composing: false,
+      composer: {
+        warn: agentMissing({ ...s, wsRow: m.wsRow }, { settings, install }),
+        slash: s.slash,
+        att: s.att,
+        quotes: s.quotes,
+        input,
+        text: s.text,
+        setText: s.setText,
+        send: acts.send,
+        sendOff: s.noSend,
+        sendTip: s.sendTip,
+        why: s.offline ? s.sendTip : undefined,
+      },
+    },
+    { ...a, ...s, ...acts, setPerm: none, setPlan: none, setSel: none, settings },
+  )
+  return chatBody(
+    {
+      ...m.body,
+      view: 'chat',
+      cur: row,
+      composing: false,
+      pending: s.pending,
+      quest: s.quest,
+      lane: null,
+      waiting: [],
+      composerEl,
+      beside: true,
+    },
+    {
+      ...a.body,
+      retry: s.retry,
+      chatLink: acts.chatLink,
+      answer: acts.answer,
+      planAct: acts.planAct,
+      forkAt: acts.forkAt,
+      openEvent: a.openEvent,
+      quote: { add: s.quotes.add, reply: acts.replyQuote },
+      setText: s.setText,
+    },
+  )
+}
+
+export type SubPaneModel = { sub: Row; parent: Session; body: ReactNode; behind: boolean }
+export type SubPaneActions = {
+  close: () => void
+  focus: (on: boolean) => void
+  call: Client['call']
+  setOverlay: Dispatch<SetStateAction<Overlay | null>>
+}
+
+// Writes are the human's to allow, once (the subchat shares its parent's files); read-only again at once.
+function readOnlyChip(sub: Row, parent: Session, { call, setOverlay }: SubPaneActions) {
+  const ro = !!sub.session.readOnly,
+    set = (readOnly: boolean) => call(sub.host.name, 'session.configure', { session: sub.session.id, readOnly })
+  return (
+    <button
+      className={`chip${ro ? '' : ' warn'}`}
+      disabled={!sub.host.connected}
+      title={t(ro ? 'sub.writeTip' : 'sub.readTip')}
+      onClick={() =>
+        ro
+          ? setOverlay({
+              k: 'confirm',
+              text: t('sub.writeAsk', { title: parent.title.trim() || parent.id }),
+              label: t('sub.writeOk'),
+              danger: false,
+              act: () => set(false),
+            })
+          : void run(set(true))
+      }
+    >
+      {t(ro ? 'sub.readOnly' : 'sub.write')}
+    </button>
+  )
+}
+
+export const subPane = ({ sub, parent, body, behind }: SubPaneModel, a: SubPaneActions) => (
+  <aside
+    className="subpane"
+    inert={behind}
+    onPointerDownCapture={() => a.focus(true)}
+    style={{ width: prefs().subWidth }}
+    onFocusCapture={() => a.focus(true)}
+  >
+    <Resizer
+      edge="left"
+      set={(w) => setPrefs({ subWidth: w })}
+      min={320}
+      max={() => innerWidth * 0.6}
+      label={t('sub.resize')}
+    />
+    <div className="subhead">
+      <button
+        className="link sub-back"
+        onClick={a.close}
+      >
+        ← {parent.title.trim() || parent.id}
+      </button>
+      <span className="sub-name">
+        ↳ <b>{t('sub.title')}</b> · {sub.session.title.trim() || sub.session.id}
+      </span>
+      <span className="grow" />
+      {readOnlyChip(sub, parent, a)}
+      <IconButton
+        icon="x"
+        label={t('sub.close')}
+        onClick={a.close}
+      />
+    </div>
+    {body}
+  </aside>
+)
+
+// The ⑂ button: how many subchats the chat has, its list on a click; none: no button.
+export const subButton = (subs: Session[], items: () => MenuItems) =>
+  subs.length > 0 && (
+    <div className="subfloat">
+      <MenuButton
+        className="chip"
+        label={t('sub.list')}
+        items={items}
+      >
+        ⑂ {tn('sub.n', subs.length)} ▾
+      </MenuButton>
+    </div>
+  )

@@ -7,7 +7,7 @@ import { placeOf } from '../../client/sidebar.ts'
 import { wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type AgentKind, type ScriptState, type Project } from '../../protocol.ts'
+import { canSubchat, type AgentKind, type ScriptState, type Project } from '../../protocol.ts'
 import type { ChatActs } from '../acts/chat.ts'
 import type { LinkActs } from '../acts/links.ts'
 import type { TabActs } from '../acts/tabs.ts'
@@ -63,6 +63,7 @@ export type CommandItemsActions = {
   remote: ChatActs['remote']
   review: ChatActs['review']
   forkAt: ChatActs['forkAt']
+  subAt: ChatActs['subAt']
   openEditor: LinkActs['openEditor']
   settings: OpenSettings
   openFactory: OpenFactory
@@ -118,6 +119,7 @@ export const commandItems = (
     remote,
     review,
     forkAt,
+    subAt,
     openEditor,
     settings,
     openFactory,
@@ -331,6 +333,14 @@ export const commandItems = (
       run: () => cur && continueWith(cur),
       off: !cur || composing || busy(cur),
       keywords: 'handoff agent claude codex opencode',
+    },
+    {
+      id: 'sub',
+      key: 'K',
+      label: t('cmd.sub'),
+      run: () => cur && subAt(cur),
+      off: !cur || composing || !canSubchat(cur.session),
+      keywords: 'subchat side question fork подчат',
     },
     {
       id: 'fork',

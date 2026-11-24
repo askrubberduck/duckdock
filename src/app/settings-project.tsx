@@ -94,7 +94,7 @@ export const SUBS = {
   actions: ['prompt'],
   factory: ['factory-line', 'factory-classes', 'factory-queue', 'factory-decide', 'factory-pool', 'factory-roles'],
   hosts: ['trust', 'workspaces', 'danger'],
-  misc: ['layout', 'files', 'plan', 'style', 'views'],
+  misc: ['layout', 'subchats', 'files', 'plan', 'style', 'views'],
 } as const
 export type Sub = keyof typeof SUBS
 // Factory only with its lab on.
@@ -111,7 +111,7 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   scripts: ['scripts'],
   actions: ['prompt'],
   factory: [...FACTORY_SETTINGS],
-  misc: ['layout', 'files', 'plan', 'style', 'views'],
+  misc: ['layout', 'subchats', 'files', 'plan', 'style', 'views'],
 }
 
 const TRUST = { none: '', trusted: 'ok', changed: 'err', untrusted: 'warn' } as const
@@ -181,6 +181,8 @@ export function LocalForm({
   const [plan, setPlan] = useState(cur.plan === undefined ? '' : cur.plan ? 'on' : 'off')
   const [style, setStyle] = useState<'' | Style>(cur.style ?? '')
   const [layout, setLayout] = useState<'' | ProjectLayout>(cur.layout ?? '')
+  const [subchats, setSubchats] = useState(cur.subchats === undefined ? '' : cur.subchats ? 'on' : 'off')
+  const chatsLayout = (layout || eff.layout || layoutOf(git)) === 'chats' // subchats nest only in the chats layout
   const [run, setRun] = useState(
     Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({
       name,
@@ -222,6 +224,7 @@ export function LocalForm({
     ...(plan && { plan: plan === 'on' }),
     ...(style && { style }),
     ...(layout && { layout }),
+    ...(subchats && { subchats: subchats === 'on' }),
     views: viewsNext(views),
     // the host's Factory page writes these: kept as they are
     factory: cur.factory,
@@ -492,6 +495,23 @@ export function LocalForm({
                   label: t('settings.project.layoutDefault', { layout: t(`layout.${layoutOf(git)}`) }),
                 },
                 ...LAYOUTS.map((v) => ({ value: v, label: t(`layout.${v}`) })),
+              ]}
+            />
+          </Row>
+          <Row
+            id="subchats"
+            title={t('settings.project.subchats')}
+            desc={t(chatsLayout ? 'settings.project.subchatsHint' : 'settings.project.subchatsOff')}
+            mark={src('subchats')}
+          >
+            <Seg
+              name="subchats"
+              value={subchats}
+              onChange={setSubchats}
+              options={[
+                { value: '', label: t('settings.project.inherit') },
+                { value: 'on', label: t('tui.on'), disabled: !chatsLayout },
+                { value: 'off', label: t('tui.off'), disabled: !chatsLayout },
               ]}
             />
           </Row>

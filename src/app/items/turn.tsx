@@ -28,6 +28,7 @@ function hostItem(seq: number, fork: ForkAt) {
 }
 
 export const turnMenu = ({ seq, busy, end }: TurnMenuModel, fork: ForkAt): MenuItems => [
+  ...(!fork.canSub ? [] : [{ label: t('sub.here'), glyph: '⑂', act: () => fork.at('sub', seq) }, null]),
   { label: t('fork.tab'), glyph: <Icon name="plus" />, act: () => fork.at('tab', seq) },
   { label: t('fork.workspace'), glyph: <Icon name="gitBranch" />, act: () => fork.at('workspace', seq) },
   hostItem(seq, fork),

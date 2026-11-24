@@ -574,3 +574,45 @@ test('a long paste in a sent message is a chip, its text folded; a short fenced 
   expect(h).not.toContain('paste-body') // folded till a click
   expect(chat({ type: 'user', text: '```\nshort\n```' })).toContain('short')
 })
+
+// DD-227: a subchat's answer returned to its parent waits as a card named so, with Deliver, Edit and Discard; a subchat's
+// finished turn offers Return to chat in its footer.
+test("a returned subchat answer: its card with Edit; a subchat's turn: Return to chat", () => {
+  const h = chat({
+    type: 'message',
+    id: 'm1',
+    from: other,
+    fromTitle: 'why step 2',
+    workspace: 'app',
+    text: 'batches of 10k',
+    returned: true,
+  })
+  expect(h).toContain('Subchat answer · why step 2')
+  expect(h).toContain('>Deliver')
+  expect(h).toContain('>Edit<')
+  expect(h).toContain('>Discard')
+  const turn: AgentEvent[] = [
+    { type: 'user', text: 'why?' },
+    { type: 'turn_start', turn: 1 },
+    { type: 'assistant_text', text: 'locks' },
+    { type: 'turn_end', turn: 1 },
+  ]
+  const fork = (back?: (seq: number) => void) =>
+    renderToString(
+      createElement(Chat, {
+        k: 'h/s',
+        agent: 'claude',
+        status: 'idle',
+        ws: 'w',
+        dir: '/w',
+        approve: () => {},
+        changes: () => {},
+        link: () => ({ title: '' }),
+        image: () => new Promise<never>(() => {}),
+        events: evs(...turn),
+        fork: { at: () => {}, hosts: () => ({ hosts: [] }), copy: () => {}, ...(back && { back }) },
+      }),
+    )
+  expect(fork(() => {})).toContain('Return to chat')
+  expect(fork()).not.toContain('Return to chat')
+})

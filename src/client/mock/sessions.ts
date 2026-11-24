@@ -17,7 +17,7 @@ import {
 } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asChannelId, asSessionId } from '../../ids.ts'
-import { humanIn } from '../../protocol.ts'
+import { canSubchat, humanIn } from '../../protocol.ts'
 import {
   ACTIVITY,
   BOARD_PAGE,
@@ -682,7 +682,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       const { s: src } = find(host, p.session)
       if (!log.get(src.id)?.some((e) => e.seq === p.seq)) throw new Error(`seq must be an event of session ${src.id}`)
       if (p.sub && p.newWorkspace) throw new Error("a subchat stays in its parent's workspace")
-      if (p.sub && (src.kind !== 'chat' || src.parent)) throw new Error('a factory chat or a subchat has no subchats')
+      if (p.sub && !canSubchat(src)) throw new Error('a factory chat or a subchat has no subchats')
       const w = p.newWorkspace
         ? cx.call(host, 'workspace.create', { project: src.workspace.projectId, mode: 'worktree' })
         : src.workspace
@@ -831,7 +831,9 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
             body: m.text,
           },
         })
-      push(host, p.session, { type: 'message_resolved', id: m.id, delivered: p.deliver })
+      const r = { type: 'message_resolved', id: m.id, delivered: p.deliver } as const
+      push(host, p.session, r)
+      if (log.has(m.from)) push(host, m.from, r) // the sender's message_sent follows it, as hostd's
       return {}
     },
     'session.peers': () => [],

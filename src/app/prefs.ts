@@ -24,6 +24,8 @@ export interface Prefs {
   addMode?: AddMode // Add project's tab last picked (add-project.tsx); absent: Folder
   sideWidth?: number // px, dragged; absent: the stylesheet's default
   panelWidth?: number
+  subWidth?: number // px, the subchat panel's (main.tsx), dragged
+  subagents?: boolean // the ⑂ list's Subagents group (Settings › Appearance); absent: shown
   sideOpen: boolean // the right column: the panel over the dock (dock.tsx Side)
   leftOpen: boolean // the sidebar (main.tsx, ⌘B)
   bypassNoted?: boolean // the first chat's "runs in bypass" line was shown (main.tsx)

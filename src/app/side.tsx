@@ -586,7 +586,7 @@ export function Sidebar({
     return (
       <div
         key={k}
-        className={`row ws side-chat${h.connected ? '' : ' off'}${m ? ` mk-${m}` : released ? ' st-released' : ''}${unread ? ' unread' : ''}${k === chatKey ? ' sel' : ''}`}
+        className={`row ws side-chat${s.parent ? ' sub' : ''}${h.connected ? '' : ' off'}${m ? ` mk-${m}` : released ? ' st-released' : ''}${unread ? ' unread' : ''}${k === chatKey ? ' sel' : ''}`}
         onClick={open}
         {...pressKeys(open)}
         {...menuOn(() => chatRowMenu(r))}

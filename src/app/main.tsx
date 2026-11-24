@@ -21,6 +21,7 @@ import {
   rows,
   select,
   state,
+  subchatsOf,
   wsLabel,
   type Key,
   msg,
@@ -32,14 +33,15 @@ import { due } from '../client/update-offer.ts'
 import { lastLine } from '../client/views.ts'
 import { createWsClient } from '../client/ws.ts'
 import { t, tn } from '../i18n/index.ts'
-import type {
-  AgentKind,
-  PermissionMode,
-  Project,
-  ProjectId,
-  ProjectLayout,
-  SessionEvent,
-  TrustMode,
+import {
+  canSubchat,
+  type AgentKind,
+  type PermissionMode,
+  type Project,
+  type ProjectId,
+  type ProjectLayout,
+  type SessionEvent,
+  type TrustMode,
 } from '../protocol.ts'
 import { chatActs } from './acts/chat.ts'
 import { linkActs } from './acts/links.ts'
@@ -57,6 +59,7 @@ import { useLinkAsks } from './hooks/use-link-asks.ts'
 import { usePoll } from './hooks/use-poll.ts'
 import { useSidebar } from './hooks/use-sidebar.ts'
 import { COLD, useSlice } from './hooks/use-slice.ts'
+import { useSub } from './hooks/use-sub.ts'
 import { useWatch } from './hooks/use-watch.ts'
 import { useWorkspaceGit } from './hooks/use-workspace-git.ts'
 import { useWorkspace } from './hooks/use-workspace.ts'
@@ -66,6 +69,7 @@ import { fileMenus } from './items/files.tsx'
 import { summaryItems, switcherItems } from './items/host.tsx'
 import { canAddWs } from './items/palette.tsx'
 import { addable, sidebarMenus } from './items/sidebar.tsx'
+import { subchatMenu } from './items/subchats.tsx'
 import { imeKey } from './keys.ts'
 import { links } from './markdown.tsx'
 import {
@@ -96,6 +100,7 @@ import {
 import { agentMissing, composerOf } from './panes/composer.tsx'
 import { type FooterActions, type FooterModel, statusBar, toasts, updateToast } from './panes/footer.tsx'
 import { type SidePaneActions, type SidePaneModel, sidePane } from './panes/side.tsx'
+import { subButton, subChat, subPane } from './panes/sub.tsx'
 import { focusComposer, type PhoneTab, phoneDoc, useDevice } from './phone.tsx'
 import { lastPref, prefs, setPrefs, type Prefs } from './prefs.ts'
 import { pushLang } from './settings-app.tsx'
@@ -260,6 +265,7 @@ function App({ client }: { client: Client }) {
     dropChat,
     cur,
   } = workspace
+  const sub = useSub(cur)
   const chatState = useChat({
     input,
     client,
@@ -278,6 +284,29 @@ function App({ client }: { client: Client }) {
     wsRow,
     project,
     cur,
+    attach: !sub.focus,
+  })
+  const none = () => {}
+  // The subchat panel's chat, as the open chat's: its composer, what waits in it, its send.
+  const subState = useChat({
+    input: sub.input,
+    client,
+    view: 'chat',
+    setView,
+    overlay,
+    compose: false,
+    setCompose: none,
+    setPerm: none,
+    plan: '',
+    setPlan: none,
+    sel: null,
+    setSel: none,
+    call,
+    wsKey,
+    wsRow: sub.row && wsRow,
+    project,
+    cur: sub.row,
+    attach: sub.focus,
   })
   const {
     composing,
@@ -594,6 +623,7 @@ function App({ client }: { client: Client }) {
     restoreChat,
     remote,
     forkAt,
+    subAt,
     histKey,
     send,
     replyQuote,
@@ -619,6 +649,26 @@ function App({ client }: { client: Client }) {
     hist,
     perm,
     plan,
+  })
+  // The subchat's own acts: its send, approvals, history and forks (Return to chat).
+  const subActs = chatActs({
+    ...workspace,
+    ...subState,
+    cur: sub.row,
+    wsRow: sub.row && wsRow,
+    setNoted,
+    call,
+    copyChat: (...a) => client.copyChat(...a),
+    setOverlay,
+    pickChat,
+    setSel: none,
+    sending: sub.sending,
+    thePlan: planOf(subState.pending),
+    remoteBusy,
+    setRemoteBusy,
+    hist: sub.hist,
+    perm: '',
+    plan: '',
   })
   const sidebar = useSidebar({ overlay, card, setCard, peekTimer, bare, wsRow, project, curH, curHost })
   const {
@@ -908,6 +958,7 @@ function App({ client }: { client: Client }) {
       remote,
       review,
       forkAt,
+      subAt,
       openEditor,
       settings,
       openFactory,
@@ -1000,8 +1051,47 @@ function App({ client }: { client: Client }) {
     addProject,
     newWsIn,
     addHost,
-    quote: { add: quotes.add, reply: replyQuote },
+    quote: {
+      add: quotes.add,
+      reply: replyQuote,
+      ...(cur && canSubchat(cur.session) && { sub: (q: string) => subAt(cur, undefined, q) }),
+    },
+    setText,
   }
+  const subBody =
+    sub.row
+    && subChat(
+      {
+        row: sub.row,
+        input: sub.input,
+        state: subState,
+        body: chatBodyModel,
+        client,
+        overlay,
+        phone,
+        noted,
+        wsRow,
+        project,
+      },
+      {
+        acts: subActs,
+        body: chatBodyActs,
+        openEvent: (seq) => openEvent(seq, sub.row),
+        setOverlay,
+        setNoted,
+        call,
+        settings,
+        install,
+      },
+    )
+  const subsHere = cur ? subchatsOf(cur.host, cur.session.id) : []
+  const subMenu = () =>
+    cur
+      ? subchatMenu(
+          { host: cur.host, chat: cur.session, subagents: prefs().subagents !== false },
+          { open: (x) => sub.open(cur.key, key(cur.host.name, x.id)), create: () => subAt(cur) },
+        )
+      : []
   const changesAndTermsModel: ChangesAndTermsModel = {
     client,
     view,
@@ -1141,7 +1231,31 @@ function App({ client }: { client: Client }) {
     planAct,
     cmd,
   }
-  useAppKeys(keysModel, keysActs)
+  // The panel focused: y, n and a answer what waits in the subchat.
+  const subKeys = sub.focus && sub.row
+  useAppKeys(
+    subKeys
+      ? {
+          ...keysModel,
+          input: sub.input,
+          cur: sub.row,
+          text: subState.text,
+          pending: subState.pending,
+          held: subState.held,
+          hostDown: subState.hostDown,
+          thePlan: planOf(subState.pending),
+        }
+      : keysModel,
+    subKeys
+      ? {
+          ...keysActs,
+          retry: subState.retry,
+          approve: subActs.approve,
+          askAlways: subActs.askAlways,
+          planAct: subActs.planAct,
+        }
+      : keysActs,
+  )
   const page =
     working
     || overlay?.k === 'report'
@@ -1184,12 +1298,24 @@ function App({ client }: { client: Client }) {
       <main
         className="main"
         inert={behind}
+        onFocusCapture={() => sub.setFocus(false)}
+        onPointerDownCapture={() => sub.setFocus(false)}
       >
         {mainBar(barModel, barActs)}
         {chatBanners(chatBannersModel, chatBannersActs)}
+        {view === 'chat' && !composing && subButton(subsHere, subMenu)}
         {chatBody(chatBodyModel, chatBodyActs)}
         {changesAndTerms(changesAndTermsModel, changesAndTermsActs)}
       </main>
+
+      {view === 'chat'
+        && !composing
+        && sub.row
+        && cur
+        && subPane(
+          { sub: sub.row, parent: cur.session, body: subBody, behind },
+          { close: sub.close, focus: sub.setFocus, call, setOverlay },
+        )}
 
       {sidePane(sidePaneModel, sidePaneActs)}
 

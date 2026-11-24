@@ -5,8 +5,13 @@ import { t } from '../i18n/index.ts'
 import { imeKey, MAC, MOD } from './keys.ts'
 import { Icon } from './ui/icons.tsx'
 
-// reply: sends the quote and the text typed under it; true once hostd took it.
-export type QuoteActs = { add: (s: string) => void; reply: (quote: string, text: string) => Promise<boolean> }
+// reply: sends the quote and the text typed under it; true once hostd took it. sub: a subchat of the chat, the quote in
+// its draft (absent: none here, a subchat's own transcript).
+export type QuoteActs = {
+  add: (s: string) => void
+  reply: (quote: string, text: string) => Promise<boolean>
+  sub?: (s: string) => void
+}
 
 // The text selected inside root, and where it stands; null: none there.
 function picked(root: HTMLElement | null) {
@@ -71,7 +76,7 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
   if (!sel) return null
   const up = sel.at.top > 48
   const style = {
-    left: Math.max(8, Math.min(sel.at.left, window.innerWidth - (reply === null ? 260 : 370))),
+    left: Math.max(8, Math.min(sel.at.left, window.innerWidth - (reply !== null ? 370 : acts.sub ? 420 : 260))),
     ...(up ? { bottom: window.innerHeight - sel.at.top + 6 } : { top: sel.at.bottom + 6 }),
   }
   if (reply !== null)
@@ -136,6 +141,12 @@ export function SelPop({ root, acts }: { root: RefObject<HTMLElement | null>; ac
         />
         {t('chat.reply')}
       </button>
+      {acts.sub && (
+        <button onClick={() => (acts.sub!(sel.text), globalThis.getSelection?.()?.removeAllRanges(), setSel(null))}>
+          <span aria-hidden>⑂</span>
+          {t('sub.ask')}
+        </button>
+      )}
     </div>
   )
 }
