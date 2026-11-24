@@ -525,6 +525,8 @@ export const ocEvent = z.discriminatedUnion('type', [
   }),
   ocEv('session.tool.failed', { id: s, error: ocFailure }),
   ocEv('session.text.ended', ocText),
+  ocEv('session.text.delta', { ...ocText, delta: s.nullish() }),
+  ocEv('session.reasoning.delta', { ...ocText, delta: s.nullish() }),
   ocEv('session.reasoning.ended', ocText),
   ocEv('session.step.ended', ocSpent),
   ocEv('session.step.failed', ocSpent),

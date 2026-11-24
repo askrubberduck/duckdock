@@ -1739,6 +1739,24 @@ test("opencode's wildcard, as its own util/wildcard.ts", () => {
   expect(granted([{ action: 'shell', pattern: '*' }], { action: 'shell', resources: [] })).toBe(false)
 })
 
+test("opencode: the answer and its reasoning as they are written are deltas, a block by message and ordinal; another session's stay out", () => {
+  const st = newState('s1')
+  const ev = (type: string, data: object) => mapOpencodeEvent({ type, data: { sessionID: 's1', ...data } }, st)
+  expect(ev('session.text.delta', { assistantMessageID: 'msg_1', ordinal: 0, delta: 'Blue' })).toEqual([
+    { type: 'delta', kind: 'text', id: 'msg_1:0', chunk: 'Blue' },
+  ])
+  expect(ev('session.reasoning.delta', { assistantMessageID: 'msg_1', ordinal: 0, delta: 'User wants' })).toEqual([
+    { type: 'delta', kind: 'thinking', id: 'r:msg_1:0', chunk: 'User wants' },
+  ])
+  expect(ev('session.text.delta', { assistantMessageID: 'msg_1', ordinal: 0, delta: '' })).toEqual([])
+  expect(
+    mapOpencodeEvent(
+      { type: 'session.text.delta', data: { sessionID: 's2', assistantMessageID: 'm', ordinal: 0, delta: 'x' } },
+      st,
+    ),
+  ).toEqual([])
+})
+
 test('opencode deny: rejected, and the declined call ends the turn', async () => {
   const { log, reqs } = await fakeOpencode('ask', 'hi', { decide: 'deny' })
   expect(log.map((e) => e.type)).toEqual([
