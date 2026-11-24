@@ -2,7 +2,7 @@
 // Settings › Permissions & runtime: how a host answers its agents' approval requests. A host's row holds its rules
 // (the host layer, edited in place), its repos' rules (their files', read only), a command to test them on, and the
 // reviewer that answers auto chats' asks next.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   DECISIONS,
@@ -49,20 +49,34 @@ export function PermFlow() {
   )
 }
 
-// Each connected host's row line (permSummary), read once as the page opens (on) and again after its page saves (saved).
+// Each connected host's row line (permSummary), read as the page opens (on), after its page saves (saved), and as the
+// window comes back into focus (another client may have changed it: hostd sends no settings change). A reply older
+// than the host's latest read is dropped.
 export function usePermSummaries(client: Pick<Client, 'call'>, hosts: HostState[], on: boolean) {
   const [sums, setSums] = useState<Record<string, string>>({})
-  const read = (host: string) =>
-    client.call(host, 'settings.get', {}).then(
-      (v) => setSums((x) => ({ ...x, [host]: permSummary(hostRulesOf(v.host)) })),
+  const reads = useRef(new Map<string, number>())
+  const read = (host: string) => {
+    const n = (reads.current.get(host) ?? 0) + 1
+    reads.current.set(host, n)
+    return client.call(host, 'settings.get', {}).then(
+      (v) => reads.current.get(host) === n && setSums((x) => ({ ...x, [host]: permSummary(hostRulesOf(v.host)) })),
       () => {},
     )
+  }
   const up = hosts
     .filter((h) => h.connected)
     .map((h) => h.name)
     .join(' ')
   useEffect(() => {
-    if (on) for (const h of up.split(' ').filter(Boolean)) void read(h)
+    if (!on) return
+    const all = () =>
+      up
+        .split(' ')
+        .filter(Boolean)
+        .forEach((h) => void read(h))
+    all()
+    addEventListener('focus', all)
+    return () => removeEventListener('focus', all)
   }, [on, up])
   return { of: (h: HostState) => sums[h.name] ?? null, saved: (host: string) => void read(host) }
 }
