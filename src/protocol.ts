@@ -189,6 +189,8 @@ export const TASK_CMD = 500
 // A running command's live output (Notifications.output) at most: its last OUTPUT_LINES lines, OUTPUT_TAIL characters.
 export const OUTPUT_LINES = 10,
   OUTPUT_TAIL = 4096
+// A block the agent is still writing (Notifications.live) at most: its last LIVE_CAP characters.
+export const LIVE_CAP = 32_000
 
 // Which repo a remote URL names, for comparing (hostd's project.match, the app's sidebar): scp (git@host:o/r),
 // ssh:// and https:// forms all become host/o/r, without .git, user or port; a local path stays a path. null when
@@ -3356,10 +3358,11 @@ export interface Notifications {
   // A tool call the agent is still writing (opencode streams its input; others send calls whole), to the session's
   // subscribers. Not logged: its tool_call follows; clients drop it then or at the turn's end.
   pending: { session: SessionId; id: string; name: string }
-  // A block the agent is still writing (AdapterEvent delta), to the chat's subscribers: its text so far, redacted, at
-  // most every ~100 ms. Not logged: its assistant_text or thinking follows, and clients drop the block then or at the
-  // turn's end.
-  live: { session: SessionId; id: string; kind: LiveKind; text: string }
+  // A block the agent is still writing (AdapterEvent delta), to the chat's subscribers, redacted, at most every ~100 ms:
+  // chunk is its text from offset at on. A client appends a chunk only at its copy's end (at equals it); full, its
+  // first, after a retry and then every ~2 s, is the block's whole text (its tail when long, redacted again, so at may
+  // be below 0): a client replaces its copy and ends it at at plus the chunk's length. Not logged: its assistant_text or thinking follows, and clients drop the block then or at the turn's end.
+  live: { session: SessionId; id: string; kind: LiveKind; at: number; chunk: string; full?: true }
   scriptExit: { workspace: WorkspaceId; name: string; code: number | null; startedAt?: number; endedAt?: number } // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage } // the cached agent.usage after a live update
   login: { id: string; ok: boolean; error?: string } // an agent.login's end, to every client

@@ -276,7 +276,21 @@ test('a block the agent is still writing goes out redacted, as its text so far, 
     c.opts.emit({ type: 'delta', kind: 'text', id: 'm1', chunk: 'The key is live-word-' })
     c.opts.emit({ type: 'delta', kind: 'text', id: 'm1', chunk: 'live-word and more\n' })
     await until(() => lives().length > 0, 2000)
-    expect(lives().at(-1)).toMatchObject({ id: 'm1', kind: 'text', text: 'The key is ${secret:TOKEN} and more\n' })
+    expect(lives().at(-1)).toMatchObject({
+      id: 'm1',
+      kind: 'text',
+      at: 0,
+      chunk: 'The key is ${secret:TOKEN} and more\n',
+      full: true,
+    })
+    // within 2 s: what it gained alone, past the longest secret's length held back
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'm1', chunk: 'next, and more past the hold' })
+    await until(() => lives().length > 1, 2000)
+    expect(lives().at(-1)).toEqual({ session: expect.any(String), id: 'm1', kind: 'text', at: 36, chunk: 'next, and ' })
+    c.opts.emit({ type: 'notice', kind: 'retry', text: '', n: 1, of: 5 }) // it starts over: whole again
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'm1', chunk: 'again\n' })
+    await until(() => lives().length > 2, 2000)
+    expect(lives().at(-1)).toMatchObject({ at: 0, chunk: 'again\n', full: true })
     c.opts.emit({ type: 'delta', kind: 'text', id: 'm1', chunk: 'late' })
     c.opts.emit({ type: 'assistant_text', text: 'The key is hidden.' })
     const n = lives().length

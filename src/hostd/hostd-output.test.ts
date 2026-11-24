@@ -60,17 +60,20 @@ test("output, pending: a running shell's and tool call's tail (a call's pending 
   c.close()
 })
 
-test("live: the answer as it is written goes to the chat's subscribers alone, redacted, a line without its newline too; never logged", async () => {
+test("live: the answer as it is written goes to the chat's subscribers alone, whole and then what it gained, redacted, a line without its newline too; never logged", async () => {
   const { path } = await start(await temp())
   const c = await client(path)
   await c.call('secret.set', { name: 'TOK', value: 'tok-value-123' })
   const s = await chat(c, await temp(), 'folder', { env: { TOK: '${secret:TOK}' } } as any)
   const other = await client(path)
   await c.call('session.events', { session: s.id, since: 0 }) // subscribes
-  await c.call('session.send', { session: s.id, text: '!stream the key is tok-value-123' })
+  await c.call('session.send', { session: s.id, text: '!stream the key is tok-value-123 and then some more' })
   await waitStatus(c, s.id, 'idle')
   const lives = c.notes.filter((n) => n.method === 'live' && n.params.session === s.id).map((n) => n.params)
-  expect(lives.at(-1)).toMatchObject({ kind: 'text', text: 'the key is ${secret:TOK}' })
+  expect(lives[0]).toMatchObject({ kind: 'text', at: 0, full: true }) // whole first, then what it gained
+  expect(lives.slice(1).some((p) => !p.full && p.at > 0)).toBe(true)
+  const text = lives.reduce((t: string, p) => (p.full ? p.chunk : (expect(p.at).toBe(t.length), t + p.chunk)), '')
+  expect(text).toBe('the key is ${secret:TOK} and th') // its last 12 wait: a secret may begin there
   expect(types(await c.call('session.events', { session: s.id, since: 0 }))).not.toContain('delta')
   expect(other.notes.some((n) => n.method === 'live')).toBe(false) // not subscribed
   other.close()
