@@ -35,6 +35,7 @@ import type { LoadFile, LoadImage } from './attach.tsx'
 import { HostDown } from './chat-cards.tsx'
 import type { Approve } from './chat-composer.tsx'
 import {
+  LiveRows,
   OpenEvent,
   CopyBtn,
   Omitted,
@@ -462,6 +463,12 @@ export function Chat({
                         </Fragment>
                       ))}
                       {cardsAt(-1)}
+                      {live && (
+                        <LiveRows
+                          k={k}
+                          status={status}
+                        />
+                      )}
                       <TurnFooter
                         turn={turn}
                         prev={prev}

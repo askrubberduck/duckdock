@@ -119,6 +119,19 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
       ? [{ type: 'context', used: u.last.totalTokens - u.last.reasoningOutputTokens, window: u.modelContextWindow }]
       : []
   }
+  if (method === 'item/agentMessage/delta')
+    return params.delta ? [{ type: 'delta', kind: 'text', id: params.itemId, chunk: params.delta }] : []
+  // a reasoning item's summary and its raw text grow apart (its thinking shows the summary, else the text); a part
+  // after the first starts a paragraph
+  if (method === 'item/reasoning/summaryTextDelta' || method === 'item/reasoning/textDelta') {
+    const [part, at] =
+      method === 'item/reasoning/summaryTextDelta' ? ['s', params.summaryIndex] : ['c', params.contentIndex]
+    const id = `${params.itemId}:${part}`
+    if (!params.delta || (part === 'c' && started.has(`${params.itemId}:s#0`))) return [] // a summary's item: one row
+    const gap = at > 0 && !started.has(`${id}#${at}`) ? '\n\n' : ''
+    started.add(`${id}#${at}`)
+    return [{ type: 'delta', kind: 'thinking', id, chunk: gap + params.delta }]
+  }
   if (method === 'item/commandExecution/outputDelta')
     return params.delta ? [{ type: 'output', id: params.itemId, chunk: params.delta }] : []
   if (method === 'turn/plan/updated') return todosOf(params.plan)

@@ -300,6 +300,7 @@ export function createClient(
           || m.method === 'scriptExit'
           || m.method === 'output'
           || m.method === 'pending'
+          || m.method === 'live'
           || m.method === 'usage'
           || m.method === 'login'
           || m.method === 'notice'

@@ -59,3 +59,20 @@ test("output, pending: a running shell's and tool call's tail (a call's pending 
   other.close()
   c.close()
 })
+
+test("live: the answer as it is written goes to the chat's subscribers alone, redacted, a line without its newline too; never logged", async () => {
+  const { path } = await start(await temp())
+  const c = await client(path)
+  await c.call('secret.set', { name: 'TOK', value: 'tok-value-123' })
+  const s = await chat(c, await temp(), 'folder', { env: { TOK: '${secret:TOK}' } } as any)
+  const other = await client(path)
+  await c.call('session.events', { session: s.id, since: 0 }) // subscribes
+  await c.call('session.send', { session: s.id, text: '!stream the key is tok-value-123' })
+  await waitStatus(c, s.id, 'idle')
+  const lives = c.notes.filter((n) => n.method === 'live' && n.params.session === s.id).map((n) => n.params)
+  expect(lives.at(-1)).toMatchObject({ kind: 'text', text: 'the key is ${secret:TOK}' })
+  expect(types(await c.call('session.events', { session: s.id, since: 0 }))).not.toContain('delta')
+  expect(other.notes.some((n) => n.method === 'live')).toBe(false) // not subscribed
+  other.close()
+  c.close()
+})

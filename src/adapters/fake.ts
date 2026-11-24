@@ -133,6 +133,14 @@ export const fake: AdapterFactory = async ({
       await new Promise((r) => setTimeout(r, 400))
       emit({ type: 'tool_result', id: `${id}o`, output: `one\n${t}\n`, isError: false })
     }
+    // "!stream <text>": the answer as it is written (text split, no newline), then its text 400 ms later
+    if (text.startsWith('!stream ')) {
+      const t = text.slice(8),
+        half = t.length >> 1
+      for (const chunk of [t.slice(0, half), t.slice(half)]) emit({ type: 'delta', kind: 'text', id: `${id}t`, chunk })
+      await new Promise((r) => setTimeout(r, 400))
+      emit({ type: 'assistant_text', text: t })
+    }
     // "!wide": a tool call of 80 strings of 5000 characters, too large for a reply even with each string cut (a test's small cap)
     if (text === '!wide')
       emit({

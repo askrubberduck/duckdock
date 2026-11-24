@@ -5,6 +5,7 @@ import { join } from 'node:path'
 
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import { ASK_CAP, askNote, type AdapterStart, type SessionEvent } from '../protocol.ts'
+import { until } from '../test-hostd.ts'
 import { openDb } from './db.ts'
 import { createSessions } from './sessions.ts'
 import { createSettings } from './settings.ts'
@@ -20,6 +21,7 @@ async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof cre
   dirs.push(home, dir)
   const db = openDb(home),
     live: SessionEvent[] = [],
+    sent: [string, unknown][] = [], // broadcasts
     approved: unknown[] = []
   const settings = createSettings(db, home, () => {})
   for (const [name, value] of Object.entries(secrets)) settings.secretSet({ name, value })
@@ -44,7 +46,7 @@ async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof cre
     () => async (o) =>
       ((opts = o), { send() {}, approve: (...a: unknown[]) => void approved.push(a), stop: async () => {} }) as any,
     (e) => live.push(e),
-    () => {},
+    (m: string, p: unknown) => void sent.push([m, p]),
     settings,
     { withRuns: (w: unknown) => w } as any,
     {} as any,
@@ -62,6 +64,7 @@ async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof cre
     opts,
     settings,
     events,
+    sent,
     approved,
     approve: (id: string, decision: 'allow' | 'deny' | 'always') => sessions.approve({ session: s.id, id, decision }),
     close: async () => (await sessions.stopAll(), db.close()),
@@ -261,6 +264,25 @@ test("an agent's warning shows once a chat, redacted; a retry each time it comes
       ['retry', ''],
       ['retry', ''],
     ])
+  } finally {
+    await c.close()
+  }
+})
+
+test('a block the agent is still writing goes out redacted, as its text so far, and is never stored; its text ends it', async () => {
+  const c = await chat({ TOKEN: 'live-word-live-word' })
+  try {
+    const lives = () => c.sent.filter(([m]) => m === 'live').map(([, p]) => p)
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'm1', chunk: 'The key is live-word-' })
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'm1', chunk: 'live-word and more\n' })
+    await until(() => lives().length > 0, 2000)
+    expect(lives().at(-1)).toMatchObject({ id: 'm1', kind: 'text', text: 'The key is ${secret:TOKEN} and more\n' })
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'm1', chunk: 'late' })
+    c.opts.emit({ type: 'assistant_text', text: 'The key is hidden.' })
+    const n = lives().length
+    await Bun.sleep(300) // its timer went with it: nothing more goes out
+    expect(lives().length).toBe(n)
+    expect(c.events().stored.some((e) => (e as { type: string }).type === 'delta')).toBe(false)
   } finally {
     await c.close()
   }

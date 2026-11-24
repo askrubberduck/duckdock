@@ -13,6 +13,7 @@ import {
   type Result,
   type Session,
   type AgentEvent,
+  type LiveKind,
   type SessionEvent,
   type SessionStatus,
   type SetupState,
@@ -41,20 +42,28 @@ export const state = {
   tickets: new Map<string, TicketList>(), // by Project.approvedOrigin (its tracker scope); see loadTickets
   trackerRepos: {} as Record<string, RepoMap>, // Trackers.repos (by originKey); see ticket-links.ts setTicketRepos
   updates: new Map<string, Result<'tool.updates'>>(), // by host; see loadUpdates
+  live: new Map<Key, Map<string, { kind: LiveKind; text: string }>>(), // by chat, then block id: Notifications.live
   outputs: new Map<string, string>(), // "host/session#id": a running command's output so far (Notifications.output), escapes dropped
   pending: new Map<Key, { id: string; name: string; at: number }>(), // a tool call the agent is still writing (Notifications.pending); at: our clock
   target: null as Target | null, // a search hit being opened (reach)
 }
 // A running ! shell's or tool call's output so far, until its end came.
 export const outputOf = (k: Key, id: string) => state.outputs.get(`${k}#${id}`)
+// The blocks a chat's agent is still writing (Notifications.live), oldest first, while its turn runs: its text, and its
+// thinking as its latest line. Their own slice (live:k): a tick redraws them alone.
+export const liveBlocks = (k: Key, status: SessionStatus | undefined) =>
+  status && midTurn(status)
+    ? [...(state.live.get(k)?.values() ?? [])].map((x) => ({ ...x, line: x.text.trimEnd().split('\n').at(-1) ?? '' }))
+    : []
 const dropOutputs = (k: Key) => {
+  state.live.delete(k)
   for (const o of state.outputs.keys()) if (o.startsWith(`${k}#`)) state.outputs.delete(o)
 }
 
 // What a change touched: tree (hosts, projects, workspaces, session membership and marks, selected, seen), notices,
 // lists (prs, tickets, updates), one chat's transcript (chat:k: events, outputs, pending, target), one session row's
 // own fields (row:k), drafts (the app's composer drafts, app/shared.ts), app (anything else: changed()).
-export type Slice = 'tree' | 'notices' | 'lists' | 'drafts' | 'app' | `chat:${Key}` | `row:${Key}`
+export type Slice = 'tree' | 'notices' | 'lists' | 'drafts' | 'app' | `chat:${Key}` | `row:${Key}` | `live:${Key}`
 let version = 0
 // ponytail: an entry per chat:k and row:k ever bumped, kept for the process's life (one number each): dropping one
 // would take versionOf back down, no longer a valid snapshot. Fold dropped ones into a base sum if it ever counts.
@@ -555,6 +564,10 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
     if (!insert(arr, e)) continue
     if (e.type === 'tool_result' || e.type === 'shell_end') state.outputs.delete(`${k}#${e.id}`)
     if ((e.type === 'tool_call' && e.id === state.pending.get(k)?.id) || e.type === 'turn_end') state.pending.delete(k)
+    if (e.type === 'turn_end' || e.type === 'turn_start') state.live.delete(k) // a start: what a gone process left
+    else if ((e.type === 'assistant_text' || e.type === 'thinking') && !e.parent)
+      for (const [id, x] of state.live.get(k) ?? [])
+        if (x.kind === (e.type === 'thinking' ? 'thinking' : 'text')) state.live.get(k)!.delete(id)
     if (live && e.type === 'turn_start') (forget(k), received.set(`${k}#${e.seq}`, Date.now()))
   }
   state.events.set(k, arr)
@@ -985,6 +998,14 @@ export function connect(client: Client, seen?: SeenStore) {
       if (last?.type === 'tool_result' || last?.type === 'shell_end') return
       return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, '')), bump(`chat:${k}`))
     }
+    if (u.type === 'live') {
+      const k = key(u.host, u.session)
+      return void ((state.live.get(k) ?? state.live.set(k, new Map()).get(k)!).set(u.id, {
+        kind: u.kind,
+        text: u.text,
+      }),
+      bump(`live:${k}`))
+    }
     if (u.type === 'pending')
       return void (state.pending.set(key(u.host, u.session), { id: u.id, name: u.name, at: Date.now() }),
       bump(`chat:${key(u.host, u.session)}`))
@@ -1005,7 +1026,16 @@ export function resetStore() {
   state.hosts = []
   state.selected = null
   state.notices = []
-  for (const m of [state.events, state.seen, state.prs, state.tickets, state.updates, state.outputs, state.pending])
+  for (const m of [
+    state.events,
+    state.seen,
+    state.prs,
+    state.tickets,
+    state.updates,
+    state.outputs,
+    state.pending,
+    state.live,
+  ])
     m.clear()
   for (const timer of expiry.values()) clearTimeout(timer)
   clearTimeout(flushing)

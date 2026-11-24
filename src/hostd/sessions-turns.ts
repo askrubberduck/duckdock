@@ -28,6 +28,7 @@ import {
   type Account,
   type Adapter,
   type AdapterEvent,
+  type LiveKind,
   type AgentEvent,
   type AgentKind,
   type BgTask,
@@ -102,6 +103,8 @@ interface Live {
   shells?: Map<string, () => void> // running session.shell runs: what stops each
   ran?: { command: string; output: string; exitCode: number | null }[] // ended since the last send, for its text
   outs?: Map<string, Out> // running shells' and tool calls' live output (liveOut), by their id
+  texts?: Map<string, Out & { kind: LiveKind }> // blocks the agent is still writing (liveText), by their id
+  textsDone?: Set<string> // the turn's blocks ended: a late delta of one starts none
   calls?: Set<string> // the turn's tool calls without a result yet, by their id (Session.restartCuts)
   titling?: object // the pending auto-title call; a rename clears it, so its answer is dropped
   naming?: Promise<void> // the agent-side renames, one at a time (nameAgent)
@@ -122,6 +125,10 @@ interface Out {
 }
 // A running command's output notifications (Notifications.output) go at most this often.
 const OUTPUT_MS = 250
+// A block the agent is still writing goes at most this often (Notifications.live), its last LIVE_CAP characters.
+// ponytail: the whole block each time, so its bytes grow with its square; send appends if long answers lag.
+const LIVE_MS = 100,
+  LIVE_CAP = 32_000
 const FORK_MS = 30_000 // a native fork that hangs (an app-server that never answers) takes the transcript
 // What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
 export function outputTail(text: string) {
@@ -304,9 +311,42 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     clearTimeout(l?.outs?.get(run)?.timer)
     l?.outs?.delete(run)
   }
+  // A block the agent is still writing (AdapterEvent delta), redacted as it streams, to the chat's subscribers as its
+  // text so far at most every LIVE_MS. Its completed text or thinking drops it (textsEnd), and so does the turn's end.
+  function liveText(id: SessionId, l: Live, e: Extract<AdapterEvent, { type: 'delta' }>) {
+    const texts = (l.texts ??= new Map())
+    let o = texts.get(e.id)
+    if (!o && l.textsDone?.has(e.id)) return
+    if (!o) {
+      const x: Out & { kind: LiveKind } = { kind: e.kind, buf: '', take: () => {} }
+      x.take = redactStream(
+        () => settings.secretLines(l.secrets),
+        (d) => {
+          x.buf = (x.buf + d).slice(-2 * LIVE_CAP)
+          // again with today's secrets on the way out: one set mid-block hides in what went out before it
+          x.timer ??= setTimeout(() => {
+            x.timer = undefined
+            if (lives.get(id) === l && texts.get(e.id) === x) {
+              const text = capRedacted(x.buf, (s) => settings.redactStored(s, l.secrets), LIVE_CAP, 'tail', '')
+              broadcast('live', { session: id, id: e.id, kind: x.kind, text })
+            }
+          }, LIVE_MS)
+        },
+        1, // the line still being written goes too
+      )
+      texts.set(e.id, (o = x))
+    }
+    o.take(e.chunk)
+  }
+  const textsEnd = (l: Live, kind?: LiveKind) => {
+    for (const [k, x] of l.texts ?? [])
+      if (!kind || x.kind === kind) (clearTimeout(x.timer), l.texts!.delete(k), (l.textsDone ??= new Set()).add(k))
+  }
   // The agent's calls end with its turn or its process (one interrupted gets no result); shells run on.
   const callsEnd = (l: Live) => {
     for (const run of l.outs?.keys() ?? []) if (!l.shells?.has(run)) outEnd(l, run)
+    textsEnd(l)
+    l.textsDone = undefined
   }
   const setStatus = (id: SessionId, status: SessionStatus) => {
     db.setStatus(id, status)
@@ -637,6 +677,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
     }
     if (e.type === 'output') return liveOut(id, e.id, e.chunk, l.secrets)
+    if (e.type === 'delta') return liveText(id, l, e)
+    if ((e.type === 'assistant_text' || e.type === 'thinking') && !e.parent)
+      textsEnd(l, e.type === 'assistant_text' ? 'text' : 'thinking')
+    if (e.type === 'notice' && e.kind === 'retry') for (const x of l.texts?.values() ?? []) x.buf = '' // it starts over
     if (e.type === 'pending') return broadcast('pending', { session: id, id: e.id, name: e.name })
     if (e.type === 'tool_result') outEnd(l, e.id)
     const cuts = restartCuts(l)
