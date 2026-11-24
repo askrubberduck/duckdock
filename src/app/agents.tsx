@@ -19,6 +19,7 @@ import {
   TYPESAFE_MODEL,
   TYPESAFE_URL,
   STYLES,
+  secretRef,
   type AgentAuth,
   type AgentKind,
   type AgentSettings,
@@ -28,7 +29,7 @@ import {
   type Result,
   type ToolStatus,
 } from '../protocol.ts'
-import { providerRefs, Providers, ref } from './agent-providers.tsx'
+import { providerRefs, Providers } from './agent-providers.tsx'
 import { COLD, useSlice } from './hooks/use-slice.ts'
 import { cacheStatus, load, peekStatus } from './models.tsx'
 import { useHostSettings } from './settings-host.tsx'
@@ -59,13 +60,12 @@ import { Usage, useUsage, MiniUsage } from './usage.tsx'
 // An agent's sign-in (one table, no agent branch): two cards, its CLI login first, then an API key (the env the agent
 // reads and the hostd secret behind it) or none, and why; or, with no cards, providers from the agent's catalog
 // (agent-providers.tsx: a key, each a secret <AGENT>_<VAR> opencode reads from env, or the provider's own sign-in,
-// which is what its CLI login is). codex: app-server
-// reads neither CODEX_API_KEY nor OPENAI_API_KEY, and a key login would replace the host's ChatGPT login in
-// ~/.codex/auth.json. agy takes no key.
+// which is what its CLI login is). codex's key goes through a provider of duckdock's own (adapters/codex.ts
+// codexConfig): its ChatGPT login in ~/.codex/auth.json stays. agy takes no key.
 type Second = { key: { env: string; secret: string } } | { providers: true } | { none: MsgKey }
 const SIGNIN: Record<AgentKind, Second> = {
-  claude: { key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' } },
-  codex: { none: 'agents.noKey.codex' },
+  claude: { key: AGENT_TRAITS.claude.key },
+  codex: { key: AGENT_TRAITS.codex.key },
   opencode: { providers: true },
   antigravity: { none: 'agents.noKey.antigravity' },
 }
@@ -73,7 +73,7 @@ const SIGNIN: Record<AgentKind, Second> = {
 function secondOn(a: AgentKind, hs: HostSettings | null | undefined) {
   const x = SIGNIN[a],
     env = hs?.agents?.[a]?.env
-  if ('key' in x) return env?.[x.key.env] === ref(x.key.secret)
+  if ('key' in x) return env?.[x.key.env] === secretRef(x.key.secret)
   if ('providers' in x) return providerRefs(a, env).length > 0
   return false
 }
@@ -247,8 +247,8 @@ export function AgentBody({
   const key = (envVar: string, name: string) => (value: string | null | undefined, use: boolean) =>
     sign.go(async () => {
       if (value) await client.call(host, 'secret.set', { name, value })
-      await setHost({ agents: { [a]: { env: { [envVar]: use ? ref(name) : null } } } })
-      inDraft(envVar, use ? ref(name) : null)
+      await setHost({ agents: { [a]: { env: { [envVar]: use ? secretRef(name) : null } } } })
+      inDraft(envVar, use ? secretRef(name) : null)
       if (value === null) await client.call(host, 'secret.delete', { name })
       setWant(null)
       void reloadSecrets()
@@ -461,7 +461,7 @@ export function AgentBody({
                   name={name}
                   envVar={v}
                   secrets={secrets}
-                  used={cur.env?.[v] === ref(name)}
+                  used={cur.env?.[v] === secretRef(name)}
                   save={key(v, name)}
                 />
               )

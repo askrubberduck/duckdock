@@ -112,7 +112,7 @@ const RESOLVE: Record<
   codex: {
     cached: false,
     async resolve(agent, env, o, unknown) {
-      if (env.OPENAI_API_KEY) return apiKey(agent, env.OPENAI_API_KEY, 'openai')
+      if (env.CODEX_API_KEY) return apiKey(agent, env.CODEX_API_KEY, 'openai') // the human's key (codexConfig)
       const text = (o.readFile ?? readText)(join(env.CODEX_HOME ?? join(homedir(), '.codex'), 'auth.json'))
       let j
       try {

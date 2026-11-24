@@ -49,10 +49,22 @@ test("the host popup's writing style: as on every host by default, enter pins as
     missing: HostInfo['missing'] = null,
   ) =>
     hostItems(
-      { host: 'local', sys: null, style: s, keep: null, missing, mcp: null, mcpOpen: false, hubArm: false },
+      {
+        host: 'local',
+        sys: null,
+        style: s,
+        keep: null,
+        missing,
+        signin: null,
+        mcp: null,
+        mcpOpen: false,
+        hubArm: false,
+      },
       {
         call: d.call,
         run: d.run,
+        setPop: () => {},
+        loadSignin: async () => {},
         login: async () => {},
         logout: async () => {},
         install: async () => {},
@@ -187,10 +199,22 @@ test("the host popup's history row: the default, then 180 and 365 days, then off
   const row = () =>
     by(
       hostItems(
-        { host: 'local', sys: null, style: null, keep, missing: null, mcp: null, mcpOpen: false, hubArm: false },
+        {
+          host: 'local',
+          sys: null,
+          style: null,
+          keep,
+          missing: null,
+          signin: null,
+          mcp: null,
+          mcpOpen: false,
+          hubArm: false,
+        },
         {
           call: d.call,
           run: d.run,
+          setPop: () => {},
+          loadSignin: async () => {},
           login: async () => {},
           logout: async () => {},
           install: async () => {},
@@ -232,6 +256,7 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
       sys: { host: 'local', s: await d.mock.call('local', 'host.system', {}) },
       style: null,
       keep: null,
+      signin: null,
       missing: null,
       mcp: null,
       mcpOpen: false,
@@ -240,6 +265,8 @@ test('the host, usage and trust popups: their rows, and what a row runs', async 
     {
       call: d.call,
       run: d.run,
+      setPop: () => {},
+      loadSignin: async () => {},
       login: async () => {},
       logout: async () => {},
       install: async () => {},
@@ -383,6 +410,7 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
         sys: null,
         style: null,
         keep: null,
+        signin: null,
         missing: null,
         mcp: { ...mcp, host },
         mcpOpen: !!o.mcpOpen,
@@ -391,6 +419,8 @@ test("the host popup's hub row: a hub's members and stop, a member's hub, else m
       {
         call: d.call,
         run: (p) => p,
+        setPop: () => {},
+        loadSignin: async () => {},
         login: async () => {},
         logout: async () => {},
         install: async () => {},
@@ -450,4 +480,70 @@ test("duckdock's row checks now, or updates by the way brew installed it", async
   await updateItems({ update: null }, acts)[0]!.run!()
   await updateItems({ update: { latest: '0.3.0', brew: 'cask' } }, acts)[0]!.run!()
   expect(did).toEqual(['check', '0.3.0 cask'])
+})
+
+test("the host popup's sign-in: a key asked for on first use, then on and off by its secret's reference; the key stays saved", async () => {
+  const d = demo()
+  let pop: Pop | null = null
+  const rows = (signin: HostInfo['signin']) =>
+    hostItems(
+      {
+        host: 'local',
+        sys: null,
+        style: null,
+        keep: null,
+        missing: null,
+        signin,
+        mcp: null,
+        mcpOpen: false,
+        hubArm: false,
+      },
+      {
+        call: d.call,
+        run: d.run,
+        setPop: (f) => void (pop = typeof f === 'function' ? f(pop) : f),
+        loadSignin: async () => {},
+        login: async () => {},
+        logout: async () => {},
+        install: async () => {},
+        selfUpdate: async () => {},
+        check: async () => {},
+        setStyle: none,
+        setKeep: none,
+        openFacSettings: none,
+        setHub: async () => {},
+        setHubArm: none,
+        setMcpOpen: none,
+      },
+    )
+  const fresh = rows({ host: 'local', env: { codex: {} }, secrets: [] })
+  expect(by(fresh, 'codex: sign in with').right).toBe('CLI login')
+  expect(fresh.some((r) => r.left.includes('replace the CODEX_API_KEY'))).toBe(false)
+  by(fresh, 'codex: sign in with').run!()
+  expect(pop).toMatchObject({ k: 'rename', text: 'codex API key (CODEX_API_KEY), kept as a host secret:' })
+  const save = (pop as unknown as { save: (v: string) => Promise<unknown> }).save
+  expect(save('  ')).rejects.toThrow('Type the key.')
+  await save(' sk-new ')
+  expect(d.calls).toEqual([
+    ['local', 'secret.set', { name: 'CODEX_API_KEY', value: 'sk-new' }],
+    [
+      'local',
+      'settings.setHost',
+      { patch: { agents: { codex: { env: { CODEX_API_KEY: '${secret:CODEX_API_KEY}' } } } } },
+    ],
+  ])
+  d.calls.length = 0
+  const on = rows({
+    host: 'local',
+    env: { codex: { CODEX_API_KEY: '${secret:CODEX_API_KEY}' } },
+    secrets: ['CODEX_API_KEY'],
+  })
+  expect(by(on, 'codex: sign in with').right).toBe('API key')
+  by(on, 'codex: sign in with').run!()
+  await d.ran()
+  expect(d.calls).toEqual([
+    ['local', 'settings.setHost', { patch: { agents: { codex: { env: { CODEX_API_KEY: null } } } } }],
+  ])
+  const off = rows({ host: 'local', env: { codex: {} }, secrets: ['CODEX_API_KEY'] })
+  expect(by(off, '  replace the CODEX_API_KEY').right).toBe('saved, not used')
 })

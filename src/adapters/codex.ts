@@ -202,16 +202,28 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
   return started.delete(it.id) ? [result!] : [call, result!]
 }
 
+const KEY_PROVIDER = {
+  model_provider: 'duckdock',
+  'model_providers.duckdock': {
+    name: 'OpenAI (API key)',
+    base_url: 'https://api.openai.com/v1',
+    env_key: 'CODEX_API_KEY',
+    wire_api: 'responses',
+  },
+}
 // thread/start and thread/resume's config: config.toml keys, a dotted one setting that path alone (codex merges them
 // into the user's config, its other MCP servers staying). off: the user's servers a read-only chat turns off, as their
-// tools could write (codex's config/read names them).
+// tools could write (codex's config/read names them). A CODEX_API_KEY in the chat's env (the key the human chose for
+// codex: AGENT_TRAITS key) goes through a provider of duckdock's own: app-server reads no key from env for its built-in
+// one, and ~/.codex/auth.json keeps its ChatGPT login.
 export const codexConfig = (
-  opts: Pick<AdapterStart, 'effort' | 'mcp' | 'servers'>,
+  opts: Pick<AdapterStart, 'effort' | 'mcp' | 'servers' | 'env'>,
   off: string[] = [],
 ): Record<string, unknown> | null =>
-  opts.effort || opts.mcp || off.length
+  opts.effort || opts.mcp || off.length || opts.env?.CODEX_API_KEY
     ? {
         ...(opts.effort && { model_reasoning_effort: opts.effort }),
+        ...(opts.env?.CODEX_API_KEY && KEY_PROVIDER),
         ...(opts.mcp && {
           ...Object.fromEntries(Object.entries(opts.servers ?? {}).map(([n, x]) => [`mcp_servers.${n}`, x])),
           'mcp_servers.duckdock': { command: opts.mcp.command, args: opts.mcp.args, env: opts.mcp.env },
@@ -564,16 +576,19 @@ export const listCommands: ListCommands = (o) =>
   withAppServer(o, async (call) => codexCommands(await skillsOf(call, o.cwd, o.untrusted)))
 
 // account/read only reads the stored login; it never logs in (account/login/start would replace it).
+// A chat on the human's key has no plan limits: its account is the key.
 export const listUsage: ListUsage = (o) =>
-  withAppServer(o, async (call) => {
-    const a = parse(CX.account, await call('account/read', {}), 'codex account/read')
-    return codexUsage(
-      a,
-      a.account?.type === 'chatgpt'
-        ? parse(CX.rateLimits, await call('account/rateLimits/read', undefined), 'codex account/rateLimits/read')
-        : null,
-    )
-  })
+  o.env?.CODEX_API_KEY
+    ? Promise.resolve({ account: { kind: 'apiKey' }, windows: [] })
+    : withAppServer(o, async (call) => {
+        const a = parse(CX.account, await call('account/read', {}), 'codex account/read')
+        return codexUsage(
+          a,
+          a.account?.type === 'chatgpt'
+            ? parse(CX.rateLimits, await call('account/rateLimits/read', undefined), 'codex account/rateLimits/read')
+            : null,
+        )
+      })
 
 export const codex: AdapterFactory = async (opts) => {
   let stopped = false

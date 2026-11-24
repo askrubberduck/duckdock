@@ -198,8 +198,10 @@ async function claudeAuth(path: string | null, keySet: boolean, home: Record<str
   }
 }
 
-async function codexAuth(path: string | null, home: Record<string, string>): Promise<AgentAuth> {
+// keySet: the human chose an API key for codex here; its chats use it whatever the ChatGPT login says.
+async function codexAuth(path: string | null, keySet: boolean, home: Record<string, string>): Promise<AgentAuth> {
   if (!path) return { auth: 'unknown', detail: 'codex not found' }
+  if (keySet) return { auth: 'ok', detail: 'API key', info: [['login', AGENT_TRAITS.codex.key.env]] }
   const r = await run([path, 'login', 'status'], home)
   if (!r) return { auth: 'unknown', detail: 'codex login status failed' }
   const detail = r.out.split('\n').findLast(Boolean) ?? '' // skips warnings printed before the status
@@ -375,6 +377,10 @@ async function hostStatus(
   try {
     ocEnv = agentEnv('opencode') // a missing secret: opencode's own store alone
   } catch {}
+  let cxKey = false // the key codex's chats read, there (a missing secret: none, and its chats fail to start)
+  try {
+    cxKey = !!agentEnv('codex')[AGENT_TRAITS.codex.key.env]
+  } catch {}
   const tools = await findTools(s, refresh)
   if (refresh || !ghLast || Date.now() - ghLast.at > GH_TTL_MS)
     ghLast = { at: Date.now(), v: asked(() => ghAuth(tools.gh?.path ?? null, ghEnv)) }
@@ -386,7 +392,7 @@ async function hostStatus(
     .digest('hex')
   const [claude, codex, opencode, antigravity] = await Promise.all([
     asked(() => claudeAuth(tools.claude?.path ?? null, keySet, homeEnv(s, 'claude'))),
-    asked(() => codexAuth(tools.codex?.path ?? null, homeEnv(s, 'codex'))),
+    asked(() => codexAuth(tools.codex?.path ?? null, cxKey, homeEnv(s, 'codex'))),
     ocStatus(ocKey, refresh, () => asked(() => opencodeAuth(oc?.path ?? null, oc?.version, ocHome))),
     asked(() => antigravityAuth(tools.antigravity?.path ?? null, homeEnv(s, 'antigravity'))),
   ])

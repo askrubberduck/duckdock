@@ -911,7 +911,7 @@ test('workspace.move: runs in serve, progress as log frames, diverged as a resul
   )
   expect(r).toMatchObject({
     workspace: { branch: 'feat/mv', movedFrom: { host: 'local', workspace: w.id } },
-    missingSecrets: ['GITHUB_TOKEN', 'OPENAI_API_KEY'],
+    missingSecrets: ['CODEX_API_KEY', 'GITHUB_TOKEN'],
   })
   expect(log).toContain('archiving on local…')
   await until(

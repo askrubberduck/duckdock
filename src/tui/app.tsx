@@ -504,6 +504,8 @@ export function App({ deps }: { deps: AppDeps }) {
     details: running.details,
     lostHere: actsChat.lostHere,
     missing: host.missing,
+    signin: host.signin,
+    loadSignin: host.loadSignin,
     setStyle: host.setStyle,
     style: host.style,
     setKeep: host.setKeep,
