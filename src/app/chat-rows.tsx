@@ -204,6 +204,7 @@ function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof lineAs
 
 // An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
 function AgentRow({ x, running }: { x: Tool; running: boolean }) {
+  const k = useContext(ChatKey)
   const r = x.result,
     sub = x.sub ?? [],
     last = sub.findLast((i): i is Tool => i.k === 'tool' && !!i.call)?.call
@@ -240,6 +241,12 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
             running={running}
           />
         ))}
+        {!r && running && k && x.call && (
+          <LiveRows
+            k={k}
+            parent={x.call.id}
+          />
+        )}
         {out && (r!.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />)}
       </div>
     </details>
@@ -357,10 +364,11 @@ const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
 
 // The blocks the agent is still writing (client/store.ts liveBlocks), at its turn's end: its thinking as the row it
 // becomes, on its latest line; its text as it grows, a caret after it. Its completed event replaces each. It reads its
-// own slice: a tick redraws it alone, not the transcript.
-export function LiveRows({ k, status }: { k: Key; status: SessionStatus }) {
+// own slice: a tick redraws it alone, not the transcript. Shown while the turn runs; parent: a sub-agent's, in its
+// card (AgentRow).
+export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
   useSlice(`live:${k}`)
-  return liveBlocks(k, status).map((x, i) =>
+  return liveBlocks(k, parent).map((x, i) =>
     x.kind === 'thinking' ? (
       <div
         key={i}

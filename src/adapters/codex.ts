@@ -871,7 +871,13 @@ export const codex: AdapterFactory = async (opts) => {
     }
     for (const e of mapNote(n, sub.started)) {
       if (e.type === 'assistant_text') sub.text = e.text
-      if (e.type === 'assistant_text' || e.type === 'thinking' || e.type === 'tool_call' || e.type === 'tool_result')
+      if (
+        e.type === 'assistant_text'
+        || e.type === 'thinking'
+        || e.type === 'tool_call'
+        || e.type === 'tool_result'
+        || e.type === 'delta'
+      )
         opts.emit({ ...e, parent: sub.call })
       if (e.type === 'output') opts.emit(e)
     }

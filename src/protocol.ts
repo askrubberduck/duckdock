@@ -3383,8 +3383,10 @@ export interface Notifications {
   // A block the agent is still writing (AdapterEvent delta), to the chat's subscribers, redacted, at most every ~100 ms:
   // chunk is its text from offset at on. A client appends a chunk only at its copy's end (at equals it); full, its
   // first, after a retry and then every ~2 s, is the block's whole text (its tail when long, redacted again, so at may
-  // be below 0): a client replaces its copy and ends it at at plus the chunk's length. Not logged: its assistant_text or thinking follows, and clients drop the block then or at the turn's end.
-  live: { session: SessionId; id: string; kind: LiveKind; at: number; chunk: string; full?: true }
+  // be below 0): a client replaces its copy and ends it at at plus the chunk's length. parent: a sub-agent's block (its
+  // call's id). Not logged: its assistant_text or thinking (of the same parent) follows, and clients drop the block
+  // then or at the turn's end.
+  live: { session: SessionId; id: string; kind: LiveKind; at: number; chunk: string; full?: true; parent?: string }
   scriptExit: { workspace: WorkspaceId; name: string; code: number | null; startedAt?: number; endedAt?: number } // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage } // the cached agent.usage after a live update
   login: { id: string; ok: boolean; error?: string } // an agent.login's end, to every client
@@ -3521,8 +3523,9 @@ export type AdapterEvent =
   // A running tool call's output as it comes, raw (codex's commandExecution); hostd sends it on as Notifications.output.
   | { type: 'output'; id: string; chunk: string }
   // The agent's text or thinking as it writes it, raw: id names the block it grows (its completed assistant_text or
-  // thinking replaces it); hostd sends the block so far on as Notifications.live and stores none of it.
-  | { type: 'delta'; kind: LiveKind; id: string; chunk: string }
+  // thinking replaces it); hostd sends the block so far on as Notifications.live and stores none of it. parent: a
+  // sub-agent's, as assistant_text's (its call's id); its own completed text or thinking replaces it.
+  | { type: 'delta'; kind: LiveKind; id: string; chunk: string; parent?: string }
   // A tool call whose input is still coming; hostd sends it on as Notifications.pending.
   | { type: 'pending'; id: string; name: string }
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.

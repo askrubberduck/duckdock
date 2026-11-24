@@ -14,7 +14,7 @@ import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { bareToolName } from '../../protocol.ts'
+import { bareToolName, midTurn } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -37,6 +37,8 @@ import {
   cardsBefore,
   ctxKey,
   Entry,
+  type Node,
+  LiveBlocks,
   Omitted,
   openKey,
   Working,
@@ -109,6 +111,12 @@ export function transcriptView(m: TranscriptViewModel) {
   const line = cur && kindLine(cur.session, cur.host.sessions, lane)
   const effort = [cur?.session.effort, cur?.session.fast && t('models.fast')].filter(Boolean).join(' · ')
   const lineCall = cur?.session.asking && evs && lineCallOf(evs) // its open factory_ask
+  const turnRuns = !!cur && midTurn(cur.session.status)
+  // an Agent call's sub-agent blocks still being written; none: undefined, so its memo'd row stays as it is
+  const subLive = (n: Node) => {
+    const b = cur && turnRuns && n.e.type === 'tool_call' && !n.res ? liveBlocks(cur.key, n.e.id) : []
+    return b.length ? b : undefined
+  }
   // no chat title: the open tab shows it; model, limits, cost and age are on the status line
   const rv = ws?.review,
     verdict = rv ? `${t('review.chip', { mark: rv.pass === null ? '…' : rv.pass ? '✓' : '✗', n: rv.round })} · ` : '' // first: the title is cut at its end
@@ -213,6 +221,7 @@ export function transcriptView(m: TranscriptViewModel) {
                           ? outputOf(cur.key, n.e.id)
                           : undefined
                       }
+                      sub={subLive(n)}
                       ask={n.e === lineCall ? cur?.session.asking : undefined}
                       go={(id) => cur && tabTo(key(cur.host.name, id))}
                     />
@@ -248,28 +257,12 @@ export function transcriptView(m: TranscriptViewModel) {
             </span>
           </text>
         )}
-        {/* the blocks the agent is still writing: its thinking's latest line, its text with a cursor */}
-        {cur
-          && liveBlocks(cur.key, cur.session.status).map((x, i) =>
-            x.kind === 'thinking' ? (
-              <text
-                key={i}
-                fg={C.dim}
-                wrapMode="none"
-                marginTop={1}
-              >
-                {cut(`  ${t('step.thinkingLive')} ${x.line}`, mainW - 4)}
-              </text>
-            ) : (
-              <text
-                key={i}
-                marginTop={1}
-              >
-                {x.text.trimEnd()}
-                <span fg={C.dim}>▍</span>
-              </text>
-            ),
-          )}
+        {cur && (
+          <LiveBlocks
+            blocks={turnRuns ? liveBlocks(cur.key) : []}
+            width={mainW - 4}
+          />
+        )}
         {cur?.session.status === 'working' && started && (
           <Working
             from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)}

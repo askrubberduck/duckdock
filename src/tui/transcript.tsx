@@ -48,6 +48,7 @@ import {
   imgExt,
   isAgentTool,
   kb,
+  type liveBlocks,
   noticeLine,
   report,
   shownEvents,
@@ -477,6 +478,43 @@ const Live = ({ tail }: { tail?: string }) =>
       <text fg={C.dim}>{liveLines(tail, LIVE).join('\n')}</text>
     </Gutter>
   ) : null
+// The blocks the agent is still writing (store.ts liveBlocks): its thinking's latest line, its text with a cursor. sub:
+// a sub-agent's, under its open call's steps, each behind ⎿.
+export type LiveBlock = ReturnType<typeof liveBlocks>[number]
+export function LiveBlocks({ blocks, width, sub }: { blocks: LiveBlock[]; width: number; sub?: boolean }) {
+  return blocks.map((x, i) => {
+    const row =
+      x.kind === 'thinking' ? (
+        <text
+          fg={C.dim}
+          wrapMode="none"
+        >
+          {cut(`${sub ? '' : '  '}${t('step.thinkingLive')} ${x.line}`, width - (sub ? 5 : 0))}
+        </text>
+      ) : (
+        <text>
+          {x.text.trimEnd()}
+          <span fg={C.dim}>▍</span>
+        </text>
+      )
+    return sub ? (
+      <Gutter
+        key={i}
+        g="  ⎿  "
+        fg={C.dim}
+      >
+        {row}
+      </Gutter>
+    ) : (
+      <box
+        key={i}
+        marginTop={1}
+      >
+        {row}
+      </box>
+    )
+  })
+}
 // A collapsed output in one row: its first line, clipped by the row, then how many lines follow.
 function FirstLine({ out, fg }: { out: string; fg: string }) {
   const ls = out.split('\n')
@@ -535,6 +573,7 @@ export const Entry = memo(
     width,
     toggle,
     live,
+    sub,
     ask,
     go,
     opens,
@@ -547,6 +586,7 @@ export const Entry = memo(
     width: number
     toggle?: (seq: number) => void
     live?: string
+    sub?: LiveBlock[] // an Agent call's: its sub-agent's blocks still being written
     ask?: Session['asking']
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
     opens?: ReadonlySet<number> // a thread's: its members opened one by one
@@ -1055,6 +1095,19 @@ export const Entry = memo(
                   )}
                 </text>
               ))}
+            {agent && open && !r && sub && (
+              <box
+                flexDirection="column"
+                paddingLeft={2}
+                flexShrink={0}
+              >
+                <LiveBlocks
+                  blocks={sub}
+                  width={width - 2}
+                  sub
+                />
+              </box>
+            )}
             {r && (
               <Gutter
                 g="  ⎿  "

@@ -140,7 +140,7 @@ const OUTPUT_MS = 250
 const LIVE_MS = 100,
   LIVE_FULL_MS = 2000
 // end: the characters the block has had, redacted; sent: those gone out, at fullAt last whole.
-type LiveBlock = Out & { kind: LiveKind; end: number; sent: number; fullAt: number }
+type LiveBlock = Out & { kind: LiveKind; parent?: string; end: number; sent: number; fullAt: number }
 const FORK_MS = 30_000 // a native fork that hangs (an app-server that never answers) takes the transcript
 // What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
 export function outputTail(text: string) {
@@ -325,14 +325,15 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     l?.outs?.delete(run)
   }
   // A block the agent is still writing (AdapterEvent delta), redacted as it streams, to the chat's subscribers as what
-  // it gained at most every LIVE_MS, whole every LIVE_FULL_MS. Its completed text or thinking drops it (textsEnd), and
-  // so does the turn's end.
+  // it gained at most every LIVE_MS, whole every LIVE_FULL_MS. Its completed text or thinking (of its parent: the main
+  // thread's or a sub-agent's) drops it (textsEnd), and so do its sub-agent's result and the turn's end.
   function liveText(id: SessionId, l: Live, e: Extract<AdapterEvent, { type: 'delta' }>) {
     const texts = (l.texts ??= new Map())
     let o = texts.get(e.id)
     if (!o && l.textsDone?.has(e.id)) return
     if (!o) {
-      const x: LiveBlock = { kind: e.kind, buf: '', take: () => {}, end: 0, sent: 0, fullAt: 0 }
+      const x: LiveBlock = { kind: e.kind, parent: e.parent, buf: '', take: () => {}, end: 0, sent: 0, fullAt: 0 }
+      const p = x.parent && { parent: x.parent }
       const send = () => {
         x.timer = undefined
         if (lives.get(id) !== l || texts.get(e.id) !== x) return
@@ -341,11 +342,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         // one set mid-block hides in what went out before it
         if (now - x.fullAt >= LIVE_FULL_MS || x.end - x.sent > x.buf.length) {
           const chunk = capRedacted(x.buf, (s) => settings.redactStored(s, l.secrets), LIVE_CAP, 'tail', '')
-          broadcast('live', { session: id, id: e.id, kind: x.kind, at: x.end - chunk.length, chunk, full: true })
+          broadcast('live', { session: id, id: e.id, kind: x.kind, at: x.end - chunk.length, chunk, full: true, ...p })
           x.fullAt = now
         } else {
           const chunk = x.buf.slice(x.buf.length - (x.end - x.sent))
-          broadcast('live', { session: id, id: e.id, kind: x.kind, at: x.sent, chunk })
+          broadcast('live', { session: id, id: e.id, kind: x.kind, at: x.sent, chunk, ...p })
         }
         x.sent = x.end
       }
@@ -362,9 +363,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     o.take(e.chunk)
   }
-  const textsEnd = (l: Live, kind?: LiveKind) => {
+  // all, or those of a kind and a parent (undefined: the main thread's)
+  const textsEnd = (l: Live, end?: { kind?: LiveKind; parent: string | undefined }) => {
     for (const [k, x] of l.texts ?? [])
-      if (!kind || x.kind === kind) (clearTimeout(x.timer), l.texts!.delete(k), (l.textsDone ??= new Set()).add(k))
+      if (!end || ((!end.kind || x.kind === end.kind) && x.parent === end.parent))
+        (clearTimeout(x.timer), l.texts!.delete(k), (l.textsDone ??= new Set()).add(k))
   }
   // The agent's calls end with its turn or its process (one interrupted gets no result); shells run on.
   const callsEnd = (l: Live) => {
@@ -757,8 +760,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     }
     if (e.type === 'output') return liveOut(id, e.id, e.chunk, l.secrets)
     if (e.type === 'delta') return liveText(id, l, e)
-    if ((e.type === 'assistant_text' || e.type === 'thinking') && !e.parent)
-      textsEnd(l, e.type === 'assistant_text' ? 'text' : 'thinking')
+    if (e.type === 'assistant_text' || e.type === 'thinking')
+      textsEnd(l, { kind: e.type === 'assistant_text' ? 'text' : 'thinking', parent: e.parent })
+    if (e.type === 'tool_result') textsEnd(l, { parent: e.id }) // a sub-agent's end
     // it starts over: its next delta starts the block again, whole, and clients drop what they have
     if (e.type === 'notice' && e.kind === 'retry')
       for (const [k, x] of l.texts ?? []) (clearTimeout(x.timer), l.texts!.delete(k))

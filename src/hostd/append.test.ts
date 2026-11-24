@@ -250,6 +250,29 @@ test("a ticket_edit's approval waits for its ticket's read and carries it (befor
   }
 })
 
+test("a sub-agent's block goes out with its parent; its own text ends it, the main thread's does not, and so does its call's result", async () => {
+  const c = await chat({})
+  try {
+    const lives = () => c.sent.filter(([m]) => m === 'live').map(([, p]) => p as { id: string; parent?: string })
+    c.opts.emit({ type: 'delta', kind: 'text', id: 's1', chunk: 'sub says\n', parent: 'call_s' })
+    await until(() => lives().length > 0, 2000)
+    expect(lives().at(-1)).toMatchObject({ id: 's1', parent: 'call_s', full: true })
+    c.opts.emit({ type: 'assistant_text', text: 'main says' }) // the main thread's: the sub-agent's block stays
+    c.opts.emit({ type: 'delta', kind: 'text', id: 's1', chunk: 'more of it\n', parent: 'call_s' })
+    await until(() => lives().length > 1, 2000)
+    expect(lives().at(-1)).toMatchObject({ id: 's1', parent: 'call_s', chunk: 'more of it\n' })
+    c.opts.emit({ type: 'assistant_text', text: 'sub says', parent: 'call_s' })
+    c.opts.emit({ type: 'delta', kind: 'text', id: 's1', chunk: 'late\n', parent: 'call_s' }) // ended: starts none
+    c.opts.emit({ type: 'delta', kind: 'thinking', id: 's2', chunk: 'hm\n', parent: 'call_s' })
+    c.opts.emit({ type: 'tool_result', id: 'call_s', output: 'sub says', isError: false }) // its call's end ends it
+    const n = lives().length
+    await Bun.sleep(300)
+    expect(lives().length).toBe(n)
+  } finally {
+    await c.close()
+  }
+})
+
 test("an agent's warning shows once a chat, redacted; a retry each time it comes", async () => {
   const c = await chat({ TOKEN: 'warn-word-warn-word' })
   try {
