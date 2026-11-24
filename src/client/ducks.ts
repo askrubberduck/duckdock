@@ -1,7 +1,7 @@
 // A chat's duck as both frontends draw it (zod- and node-free): its breed's name in the app's language and its 8×8
 // picture, one shape for all, coloured by breed (head, body, wing, beak). The frame's colour is the agent's: theirs.
-import { breedOf, DUCKS } from '../ducks.ts'
-import { t } from '../i18n/index.ts'
+import { breedOf, DUCKS, EPITHETS } from '../ducks.ts'
+import { locale, t } from '../i18n/index.ts'
 
 type Breed = (typeof DUCKS)[number]
 // H head, B body, W wing, K beak, E eye.
@@ -60,8 +60,21 @@ export const DUCK_PALETTE: Record<Breed, readonly [string, string, string, strin
 // The breed of a handle (sly-teal is a teal), if it is a duck's.
 export const duckOf = (handle: string | undefined): Breed | undefined =>
   handle ? (breedOf(handle) as Breed | undefined) : undefined
-// A chat's name for the human: its breed's in the app's language, else its own handle (one the human gave).
+const PLACE_NAMES: ReadonlySet<Breed> = new Set(['pekin', 'muscovy', 'baikal', 'hottentot'])
+// A chat's name for the human: its breed's in the app's language, its epithet before it agreeing with the breed's
+// gender (sly-teal: "Sly teal", «Хитрый чирок»), a number after it (teal-2: "Teal 2"); else its own handle.
 export const duckLabel = (handle: string) => {
   const b = duckOf(handle)
-  return b ? t(`duck.${b}`) : handle
+  if (!b) return handle
+  const m = new RegExp(`^(?:([a-z]+)-)?${b}(?:-(\\d+))?$`).exec(handle),
+    e = EPITHETS.find((x) => x === m?.[1])
+  if (!m || (m[1] && !e)) return handle // a prefix of the human's own: the handle as they wrote it
+  const name = t(`duck.${b}`),
+    n = m[2] ? ` ${m[2]}` : ''
+  if (!e) return name + n
+  const ep = t(`${t(`duckG.${b}`) === 'f' ? 'epithetF' : 'epithet'}.${e}`)
+  // after the epithet the breed goes on in lower case ("Sly teal", «Хитрый чирок»), but an English name from a place
+  // keeps its capital ("Sly Pekin")
+  const lower = locale() === 'ru' || !PLACE_NAMES.has(b)
+  return `${ep} ${lower ? name.charAt(0).toLowerCase() + name.slice(1) : name}${n}`
 }

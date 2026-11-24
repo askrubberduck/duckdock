@@ -133,6 +133,31 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     return held
   }
   const handleOf = (host: string, w: Session['workspace']) => handleFor(w.name, heldIn(host, w.projectId))
+  for (const h of hosts) for (const s of h.sessions) s.handle ??= handleOf(h.name, s.workspace) // the seed's chats too
+  // hostd's boardChat: a quiet factory post when a chat comes or leaves (not a subchat)
+  const boardChat = (host: string, s: Session, note: 'hatch' | 'gone') => {
+    if (s.parent || s.reviewOf) return
+    if (note === 'gone')
+      for (const c of channels.get(host) ?? [])
+        for (const m of c.members) if (m.member === s.id && m.left === undefined) m.left = Date.now() // out of its channels
+    const list = board.get(host) ?? []
+    const post: Post = {
+      id: crypto.randomUUID(),
+      project: s.workspace.projectId,
+      author: { kind: 'factory' },
+      parent: null,
+      text: s.title,
+      tags: [{ kind: 'chat', ref: s.id }],
+      ts: Math.max(Date.now(), (list.at(-1)?.ts ?? 0) + 1),
+      depth: 0,
+      hidden: false,
+      woke: [],
+      stopped: false,
+      note,
+    }
+    board.set(host, [...list, post])
+    emit({ type: 'post', host, ...post, new: true })
+  }
   // A board to look at: a label's task, a chat's question to the human with options, a reply that inherits its label.
   {
     const h = hosts[0]!,
@@ -652,6 +677,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (src) s.handoffFrom = src.id
       H(host).sessions.push(s)
       emit(row(host, s))
+      boardChat(host, s, 'hatch')
       if (src) push(host, src.id, { type: 'handoff', to: s.id, agent: s.agent })
       if (p.prompt || p.images?.length || p.files?.length)
         send(
@@ -743,6 +769,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       s.permission = p.permission ?? mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'
       hosts.find((h) => h.name === host)!.sessions.push(s)
       emit(row(host, s))
+      boardChat(host, s, 'hatch')
       setTimeout(
         () => push(host, s.id, { type: 'assistant_text', text: '(imported transcript tail) Done refactoring.' }),
         100,
@@ -1211,6 +1238,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         push(host, s.id, { type: 'status', status: 'idle' })
       }
       s.archivedAt = Date.now()
+      boardChat(host, s, 'gone')
       emit(row(host, s))
       for (const c of subchatsOf(host, s.id)) if (!c.archivedAt) cx.call(host, 'session.archive', { session: c.id })
       return s
@@ -1230,6 +1258,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       for (const c of subchatsOf(host, p.session)) cx.call(host, 'session.remove', { session: c.id }) // as hostd
       const { h, s } = find(host, p.session)
       gone.push(s) // workspace.history lists it again
+      if (!s.archivedAt) boardChat(host, s, 'gone')
       h.sessions = h.sessions.filter((s) => s.id !== p.session)
       log.delete(p.session)
       reviews.delete(p.session)
@@ -1252,5 +1281,6 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     forget: (id: string) => void log.delete(id),
     halt: (id: string) => timers.get(id)?.forEach(clearTimeout),
+    boardChat,
   }
 }

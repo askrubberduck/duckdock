@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { locale, setLang } from '../i18n/index.ts'
 import { asChannelId, asProjectId, asSessionId } from '../ids.ts'
 import type { AgentEvent, FactoryState, SessionEvent } from '../protocol.ts'
 import { boardPost as p } from './board-fixture.ts'
@@ -25,6 +26,7 @@ import {
   who,
   withPost,
 } from './board.ts'
+import { duckLabel } from './ducks.ts'
 import { factoryItem } from './lane-fixture.ts'
 
 const ids = (rows: ReturnType<typeof boardRows>) => rows.map((r) => `${r.reply ? '↳' : ''}${r.post.id}`)
@@ -214,7 +216,10 @@ test("withTag: the view's tag in front unless the text names it whole; pickedOf:
 test("who: a chat by its duck's name (its handle's breed, or the handle itself), else by its title", () => {
   const a = { kind: 'chat' as const, id: asSessionId('s1'), title: 'Fix it' }
   expect(who(a)).toBe('Fix it')
-  expect(who({ ...a, handle: 'sly-teal' })).toBe('Teal')
+  expect(who({ ...a, handle: 'sly-teal' })).toBe('Sly teal')
+  expect(who({ ...a, handle: 'teal-2' })).toBe('Teal 2')
+  expect(who({ ...a, handle: 'sly-pekin' })).toBe('Sly Pekin')
+  expect(who({ ...a, handle: 'zloy-teal' })).toBe('zloy-teal')
   expect(who(a, [{ id: asSessionId('s1'), title: 'Now', handle: 'zloy' }])).toBe('zloy')
 })
 
@@ -251,4 +256,18 @@ test('a channel: its posts in its view and @you alone; the list keeps it open or
     'reads',
     'in',
   ])
+})
+
+test("duckLabel in Russian: the epithet agrees with the breed's gender", () => {
+  const was = locale()
+  setLang('ru')
+  try {
+    expect([duckLabel('sly-teal'), duckLabel('sly-eider'), duckLabel('brave-gadwall')]).toEqual([
+      'Хитрый чирок',
+      'Хитрая гага',
+      'Храбрая серая утка',
+    ])
+  } finally {
+    setLang(was)
+  }
 })

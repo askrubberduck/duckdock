@@ -351,7 +351,7 @@ export function sideOf(
   const done = (l: BoardLabel) => !!l.state && OFF_LINE.includes(l.state)
   return {
     you: posts.filter((p) => youOpen(p, posts)).length,
-    none: boardRows(posts, { k: 'none' }).length,
+    none: boardRows(posts, { k: 'none' }).filter((r) => !(r.post.note && CHAT_NOTES.includes(r.post.note))).length,
     labels: labels.filter((l) => !done(l)).toSorted((a, b) => +a.muted - +b.muted),
     done: labels.filter(done),
     chats: chats.map((c) => ({ ...c, unread: unreadIn(posts, { k: 'chat', id: c.id }, m) })),

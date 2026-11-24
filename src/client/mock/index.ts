@@ -46,6 +46,7 @@ export type Ctx = Deps & {
   setEvents(id: string, evs: SessionEvent[]): void
   forget(id: string): void
   halt(id: string): void
+  boardChat(host: string, s: Session, note: 'hatch' | 'gone'): void // hostd's quiet line when a chat comes or leaves
   // factory.ts: the line's items.
   lineAsk(s: Session, id: string, input: unknown): void
   answered(session: string, ask: string): void

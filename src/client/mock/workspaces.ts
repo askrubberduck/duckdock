@@ -288,6 +288,7 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx, { demo }: Seed) {
       if (busy && !p.force)
         throw new HostError('busy', `workspace busy: ${busy} chat(s) working; pass force to archive anyway`)
       for (const s of chats) {
+        if (!s.archivedAt) mods().boardChat(host, s, 'gone') // as hostd's archive: out of its channels too
         mods().halt(s.id)
         if (midTurn(s.status)) {
           mods().push(host, s.id, { type: 'error', message: 'stopped: workspace archived' })
