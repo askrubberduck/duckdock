@@ -146,7 +146,7 @@ const KINDS: [RegExp, StepKind][] = [
   [/^(grep|glob|ls|list|codesearch|grep_search|find_by_name|list_dir)$/, 'search'],
   [/^(webfetch|websearch|web_search|search_web|read_url_content)$/, 'web'],
   [/^skill$/, 'skill'],
-  [/^(task|agent|invoke_subagent)$/, 'agent'],
+  [/^(task|agent|subagent|invoke_subagent)$/, 'agent'],
   [/^(todowrite|todoread|update_plan)$/, 'todo'],
   [/^mcp__|^[\w-]+\.[\w-]+$|^call_mcp_tool$/, 'mcp'],
 ]

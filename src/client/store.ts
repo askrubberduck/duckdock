@@ -240,8 +240,8 @@ export const taskList = (s: Session) =>
 export const taskAge = (x: BgTask, now: number) => fmtDuration((x.endedAt ?? now) - x.startedAt)
 // The last n lines of a task's output tail, as plain text.
 export const lastLines = (s: string, n = 20) => s.replace(ANSI, '').trimEnd().split('\n').slice(-n).join('\n')
-// A subagent launcher (claude's Agent, formerly Task; opencode's task): its result may be a placeholder.
-export const isAgentTool = (name: string) => /^(agent|task)$/i.test(name)
+// A subagent launcher (claude's Agent, formerly Task; opencode's task, subagent since 2.3): its result may be a placeholder.
+export const isAgentTool = (name: string) => /^(agent|task|subagent)$/i.test(name)
 // claude frames an Agent result as "[Subagent hand-back] …The report follows:" and the report indented two spaces.
 const FOLLOWS = 'The report follows:'
 export function report(s: string) {
