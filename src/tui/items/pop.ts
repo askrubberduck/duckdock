@@ -69,6 +69,7 @@ export type Pop = { up?: Pop } & (
         | 'todos'
         | 'trust'
         | 'turns'
+        | 'subs'
         | 'tickets'
         | 'factory'
         | 'facSettings'
@@ -95,7 +96,7 @@ export type Pop = { up?: Pop } & (
       back?: FormPop
       host?: string
       project?: ProjectId
-      how?: 'tab' | 'workspace' | 'host' | 'reset' | 'review'
+      how?: TurnsHow
       rows?: Item[]
       title?: string
       pick?: ConfigPick
@@ -163,6 +164,8 @@ export type Cell =
   | [string, string, 'b' | 'rev']
   | [string, string, 'type' | 'log' | 'fill' | 'till' | 'lit', number]
   | 'spin'
+// The turns picker's act on the turn picked.
+export type TurnsHow = 'tab' | 'workspace' | 'host' | 'sub' | 'reset' | 'review'
 export type Item = {
   lines?: Cell[][]
   left: string

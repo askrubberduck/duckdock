@@ -3,7 +3,7 @@ import { readLabs } from '../client/prefs.ts'
 import { canInterrupt, dockHub, notify, state } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { midTurn } from '../protocol.ts'
+import { canSubchat, midTurn } from '../protocol.ts'
 import { type ChatActs } from './acts-chat.ts'
 import { type NavActs } from './acts-nav.ts'
 import { type WsActs } from './acts-ws.ts'
@@ -156,27 +156,35 @@ export function acts(m: ActsModel) {
           ? !!cur && canInterrupt(cur.key, cur.session.status)
           : b.id === 'forkTab' || b.id === 'forkWs' || b.id === 'forkHost' || b.id === 'rewind'
             ? !!cur && !midTurn(cur.session.status)
-            : b.id === 'restoreWs'
-              ? !!w?.archivedAt || !!at?.s?.archivedAt
-              : b.id === 'removeWs'
-                ? (b.label === 'tui.k.archiveChat') === (!!at?.s && !at.s.archivedAt)
-                : b.id === 'newWs'
-                  ? (b.label === 'tui.k.newChat') === (at?.p.layout === 'chats')
-                  : b.id === 'restartHostd'
-                    ? !!at?.h.connected
-                    : b.id === 'tasks'
-                      ? details.length > 0
-                      : b.id === 'lostCopy' || b.id === 'lostDismiss'
-                        ? lostHere.length > 0
-                        : b.id === 'moveWs'
-                          ? w?.mode === 'worktree' && !w.archivedAt
-                          : b.id === 'gitFetch' || b.id === 'gitPull' || b.id === 'gitPush'
-                            ? !!st?.branch && !!st.origin && !w?.archivedAt
-                            : b.id === 'checks'
-                              ? !!stack?.pr
-                              : b.id === 'stackDown' || b.id === 'stackUp'
-                                ? !!stack?.stack
-                                : true)
+            : b.id === 'sub'
+              ? !!cur && canSubchat(cur.session)
+              : b.id === 'subs'
+                ? !!cur && canSubchat(cur.session)
+                : b.id === 'subReturn' || b.id === 'subParent'
+                  ? !!cur?.session.parent
+                  : b.id === 'subWrite' || b.id === 'subRead'
+                    ? !!cur?.session.parent && !!cur.session.readOnly === (b.id === 'subWrite')
+                    : b.id === 'restoreWs'
+                      ? !!w?.archivedAt || !!at?.s?.archivedAt
+                      : b.id === 'removeWs'
+                        ? (b.label === 'tui.k.archiveChat') === (!!at?.s && !at.s.archivedAt)
+                        : b.id === 'newWs'
+                          ? (b.label === 'tui.k.newChat') === (at?.p.layout === 'chats')
+                          : b.id === 'restartHostd'
+                            ? !!at?.h.connected
+                            : b.id === 'tasks'
+                              ? details.length > 0
+                              : b.id === 'lostCopy' || b.id === 'lostDismiss'
+                                ? lostHere.length > 0
+                                : b.id === 'moveWs'
+                                  ? w?.mode === 'worktree' && !w.archivedAt
+                                  : b.id === 'gitFetch' || b.id === 'gitPull' || b.id === 'gitPush'
+                                    ? !!st?.branch && !!st.origin && !w?.archivedAt
+                                    : b.id === 'checks'
+                                      ? !!stack?.pr
+                                      : b.id === 'stackDown' || b.id === 'stackUp'
+                                        ? !!stack?.stack
+                                        : true)
   // the host and help popups' rows (their first selectable one is where they open)
   const hostRows = (h: string) =>
     hostItems(

@@ -1,10 +1,19 @@
 import { copyHosts } from '../client/look.ts'
 import { copyChat } from '../client/move.ts'
 import { pagerCmd } from '../client/steps.ts'
-import { notify, hasOlder, canInterrupt, waitingAfter, state, pendingQuestion, key } from '../client/store.ts'
+import {
+  returnable,
+  notify,
+  hasOlder,
+  canInterrupt,
+  waitingAfter,
+  state,
+  pendingQuestion,
+  key,
+} from '../client/store.ts'
 import { type Client } from '../client/types.ts'
 import { t } from '../i18n/index.ts'
-import { midTurn, type ProjectId } from '../protocol.ts'
+import { canSubchat, midTurn, type ProjectId } from '../protocol.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Chat } from './hooks/use-chat.ts'
@@ -12,6 +21,8 @@ import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
 import { type Running } from './hooks/use-running.ts'
+import { type TurnsHow } from './items/pop.ts'
+import { subsItems } from './items/subs.ts'
 import { neighbour } from './keys.ts'
 import { run } from './nav.ts'
 import { type synced } from './synced.ts'
@@ -58,7 +69,7 @@ export function chatActs(m: ChatActsModel) {
   } = m
   // Fork or reset: a picker of the open chat's finished turns (what is not rewound away), newest first. Only a reset
   // waits for the turn's end.
-  const turnsPick = (how: 'tab' | 'workspace' | 'host' | 'reset' | 'review') =>
+  const turnsPick = (how: TurnsHow) =>
     !cur
       ? false
       : midTurn(cur.session.status) && how === 'reset'
@@ -120,6 +131,30 @@ export function chatActs(m: ChatActsModel) {
     if (!cur || (!unsent.length && !hasOlder(cur.key))) return notify(`✕ ${t('msg.noneWaiting')}`)
     void run(call(cur.host.name, 'session.deliver', { session: cur.session.id, deliver }))
   }
+  // A subchat's newest answer of its own (after its fork) to its parent, as a card that waits for Deliver.
+  const subReturn = () => {
+    if (!cur?.session.parent) return false
+    const e = returnable(state.events.get(cur.key) ?? [])
+    if (!e) return notify(`✕ ${t('sub.noAnswer')}`)
+    void run(
+      call(cur.host.name, 'session.return', { session: cur.session.id, seq: e.seq }).then(() =>
+        notify(t('sub.returned')),
+      ),
+    )
+  }
+  // Writes are the human's to allow, once: the subchat shares its parent's files. Read-only again at once.
+  const setReadOnly = (readOnly: boolean) =>
+    cur ? call(cur.host.name, 'session.configure', { session: cur.session.id, readOnly }) : Promise.resolve({})
+  const subWrite = () => {
+    if (!cur?.session.parent || !cur.session.readOnly) return false
+    const parent = cur.host.sessions.find((s) => s.id === cur.session.parent)
+    setPop({
+      k: 'choose',
+      at: Date.now(),
+      text: t('sub.writeAsk', { title: parent?.title.trim() || cur.session.parent }),
+      opts: { y: () => setReadOnly(false) },
+    })
+  }
   const lostHere = cur ? shared.lost.filter((x) => x.key === cur.key) : []
   // An event's part not shown (session.dump) in the host's pager, the TUI suspended.
   const dump = (seq: number) => {
@@ -153,6 +188,22 @@ export function chatActs(m: ChatActsModel) {
     forkWs: () => turnsPick('workspace'),
     forkHost: () => turnsPick('host'),
     rewind: () => turnsPick('reset'),
+    sub: () => (cur && canSubchat(cur.session) ? turnsPick('sub') : false),
+    subs: () =>
+      cur && canSubchat(cur.session)
+        ? setPop({
+            k: 'menu',
+            kind: 'subs',
+            q: '',
+            idx: 0,
+            title: t('sub.list'),
+            rows: subsItems({ cur }, { pickChat }),
+          })
+        : false,
+    subReturn,
+    subWrite,
+    subRead: () => (cur?.session.parent && !cur.session.readOnly ? void run(setReadOnly(true)) : false),
+    subParent: () => (cur?.session.parent ? pickChat(key(cur.host.name, cur.session.parent)) : false),
     review: () => review(),
     reviewTurn: () => turnsPick('review'),
     findings: () => (cur ? setPop({ k: 'menu', kind: 'findings', q: '', idx: 0 }) : false),

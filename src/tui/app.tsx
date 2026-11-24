@@ -872,6 +872,7 @@ export function App({ deps }: { deps: AppDeps }) {
                                                         : m.kind === 'statuses'
                                                             || m.kind === 'views'
                                                             || m.kind === 'decisions'
+                                                            || m.kind === 'subs'
                                                             || m.kind === 'kitEdit'
                                                             || m.kind === 'kitPick'
                                                           ? (m.rows ?? [])

@@ -1,6 +1,7 @@
 /** @jsxImportSource react */
 // The ⑂ list over a chat: its subchats with their states, its agent's subagents (Session.tasks) unless the human hid
 // them (Settings › Appearance), and a new subchat.
+import { subagentRow, subchatRow } from '../../client/look.ts'
 import { subchatsOf } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
@@ -16,20 +17,12 @@ export function subchatMenu({ host, chat, subagents }: SubMenuModel, { open, cre
   const subs = subchatsOf(host, chat.id)
   const agents = subagents ? (chat.tasks ?? []).filter((x) => x.kind === 'agent') : []
   return [
-    ...subs.map((s) => ({
-      label: `↳ ${s.title.trim() || s.id}`,
-      note: `${s.agent} · ${t(`status.${s.status}`)}`,
-      act: () => open(s),
-    })),
+    ...subs.map((s) => ({ ...subchatRow(s), act: () => open(s) })),
     ...(agents.length
       ? [
           null,
           { label: t('sub.agents'), disabled: true },
-          ...agents.map((a) => ({
-            label: `⚙ ${a.agentType ?? a.name ?? t('tasks.agent')} · «${a.description}»`,
-            note: t(`tasks.${a.status}`),
-            disabled: true,
-          })),
+          ...agents.map((a) => ({ ...subagentRow(a), disabled: true })),
         ]
       : []),
     ...(subs.length || agents.length ? [null] : []),

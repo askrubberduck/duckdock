@@ -6,6 +6,7 @@ import type {
   AgentAuth,
   AgentKind,
   ArchiveStatus,
+  BgTask,
   ChatReviewFinding,
   FactoryReview,
   FactoryState,
@@ -434,3 +435,16 @@ export function copyHosts(
     }),
   }
 }
+
+// A message from another chat, as its card heads it: a subchat's returned answer (session.return), else its sender.
+export const msgHead = (e: { fromTitle: string; workspace: string; returned?: true }) =>
+  e.returned ? t('msg.returned', { title: e.fromTitle }) : t('msg.from', { title: e.fromTitle, workspace: e.workspace })
+// The ⑂ list's rows, the app's and the TUI's: a subchat (its title, agent and status) and a subagent (its type and task).
+export const subchatRow = (s: Session) => ({
+  label: `↳ ${s.title.trim() || s.id}`,
+  note: `${s.agent} · ${t(`status.${s.status}`)}`,
+})
+export const subagentRow = (a: BgTask) => ({
+  label: `⚙ ${a.agentType ?? a.name ?? t('tasks.agent')} · «${a.description}»`,
+  note: t(`tasks.${a.status}`),
+})

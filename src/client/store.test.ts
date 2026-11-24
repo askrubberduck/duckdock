@@ -17,6 +17,7 @@ import { until } from '../test-hostd.ts'
 import type { TicketList } from '../tickets.ts'
 import {
   ago,
+  returnable,
   changed,
   chatMark,
   waitingAfter,
@@ -938,4 +939,23 @@ test("a turn's retries show as one line, its latest; a warning and a moved turn 
     glyph: '!',
     text: 'config.toml: old key',
   })
+})
+
+// DD-228: a subchat returns its own finished answer: not a copied one, a subagent's, one rewound away or one mid-turn.
+test('returnable: the subchat answer that /return and Return to chat send', () => {
+  const evs = (...es: AgentEvent[]) =>
+    es.map((e, i) => ({ ...e, session: asSessionId('s'), seq: i + 1, ts: i }) as SessionEvent)
+  const copied: AgentEvent[] = [
+    { type: 'assistant_text', text: 'parent' },
+    { type: 'turn_end', turn: 1 },
+    { type: 'forked', from: asSessionId('p'), at: 2, agent: 'claude' },
+  ]
+  const own: AgentEvent[] = [
+    { type: 'user', text: 'why?' },
+    { type: 'assistant_text', text: 'own' },
+    { type: 'assistant_text', text: 'sub', parent: 'tool1' },
+  ]
+  expect(returnable(evs(...copied))).toBeUndefined()
+  expect(returnable(evs(...copied, ...own))).toBeUndefined() // mid-turn
+  expect(returnable(evs(...copied, ...own, { type: 'turn_end', turn: 2 }))?.text).toBe('own')
 })

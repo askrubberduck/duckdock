@@ -303,6 +303,13 @@ export function transcriptView(m: TranscriptViewModel) {
   return { title, body, tabbed, model, effort }
 }
 
+// A subchat's line over its composer: its parent, whether it writes, and its commands.
+const subLine = (cur: NonNullable<Nav['cur']>) =>
+  t('tui.subLine', {
+    title: cur.host.sessions.find((s) => s.id === cur.session.parent)?.title.trim() || cur.session.parent!,
+    mode: t(cur.session.readOnly ? 'sub.readOnly' : 'sub.write'),
+  })
+
 type ComposerViewModel = Pick<Nav, 'cur' | 'focus' | 'pop'>
   & Pick<Prompts, 'asking' | 'otherAnswer' | 'pick' | 'qRef' | 'questing' | 'scopeOf' | 'setQ'>
   & Pick<Chat, 'pending' | 'quest' | 'thePlan'>
@@ -411,6 +418,7 @@ export function composerView(m: ComposerViewModel) {
         + (quoted?.added.length ? 1 : 0)
         + (pics.length ? 1 : 0)
         + (lostHere.length ? 1 : 0)
+        + (cur.session.parent && !(asking || questing) ? 1 : 0)
         + (todos ? 1 : 0)
         + run.lines.length
         + (run.more ? 1 : 0) // and the running strip's, the lost and plan lines
@@ -574,6 +582,16 @@ export function composerView(m: ComposerViewModel) {
                 {t('run.more', { n: run.more })}
               </text>
             </Click>
+          )}
+          {cur.session.parent && (
+            <text
+              height={1}
+              flexShrink={0}
+              wrapMode="none"
+              fg={C.dim}
+            >
+              {cut(subLine(cur), aw)}
+            </text>
           )}
           {lostHere.length > 0 && (
             <text
