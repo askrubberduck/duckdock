@@ -23,8 +23,9 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   - More than one zone: `bun run test`. `src/protocol.ts`, `src/test-setup.ts`, a harness or
     `package.json`: `bun run test:all`.
   - A PR runs its zones' tests. One `bun run test:all` runs only before a release.
+  - CI (`check.yml`) runs `test:ui` and `test:core` on Ubuntu. hostd and TUI tests run only locally.
   - Put a new test in its zone's directory. A `src/app` test that spawns a process (hostd, serve,
-    tmux, git) moves from `test:ui` to `test:core`: add it to the `--path-ignore-patterns` of
+    tmux, git, Chrome) moves from `test:ui` to `test:core`: add it to the `--path-ignore-patterns` of
     `test:ui` and to the paths of `test:core`. `test:ui` stays pure.
   - Commit only tests that pin a contract or a regression. Keep TDD steps and tests of
     implementation details in a `__scratch__/` directory beside the code: git ignores it, bun
