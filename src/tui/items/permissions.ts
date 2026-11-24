@@ -4,6 +4,7 @@ import {
   draftOf,
   examples,
   newDraft,
+  permSummary,
   ruleOf,
   testLine,
   newRuleKey,
@@ -154,7 +155,7 @@ export function permissionItems(
         lines: [
           [
             [h.name, C.text],
-            [`  ${tn('tui.perm.count', Object.keys(own).length)}`, C.dim],
+            [`  ${permSummary(hr)}`, C.dim],
           ],
         ],
       },

@@ -1,7 +1,7 @@
 /** @jsxImportSource react */
 // The settings form's parts: loading and saving (merge patches, the saved mark, the dirty footer), fields, key-value
 // tables and sections.
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 
 import { installed } from '../client/installs.ts'
@@ -471,12 +471,14 @@ export function HostRows({
   setOpen,
   guard,
   render,
+  summary,
 }: {
   hosts: HostState[]
   open: string | null
   setOpen: (host: string | null) => void
   guard: (go: () => void) => void
   render: (h: HostState) => ReactNode
+  summary?: (h: HostState) => string | null // after the status, a connected host's page in one line
 }) {
   return (
     <Sec
@@ -491,7 +493,8 @@ export function HostRows({
         setOpen={(x) => guard(() => setOpen(x ?? null))}
       >
         {hosts.map((h) => {
-          const look = hostLook(h)
+          const look = hostLook(h),
+            sum = h.connected && summary?.(h)
           return (
             <ListRow
               key={h.name}
@@ -499,13 +502,15 @@ export function HostRows({
               name={h.name}
               cells={[
                 h.name,
-                <ListStatus
-                  key="st"
-                  role={look.role}
-                  word={h.connected ? look.word : look.down}
-                  hollow={!h.connected}
-                  pulse={look.pulse}
-                />,
+                <Fragment key="st">
+                  <ListStatus
+                    role={look.role}
+                    word={h.connected ? look.word : look.down}
+                    hollow={!h.connected}
+                    pulse={look.pulse}
+                  />
+                  {sum && <span className="dim">{` · ${sum}`}</span>}
+                </Fragment>,
               ]}
               body={
                 <fieldset

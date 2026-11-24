@@ -1,6 +1,7 @@
 import { expect, test } from 'bun:test'
 
-import { alwaysDraft, alwaysWords, draftOf, examples, rulePatch, ruleOf, savable } from './rules-edit.ts'
+import { setLang } from '../i18n/index.ts'
+import { alwaysDraft, alwaysWords, draftOf, examples, permSummary, rulePatch, ruleOf, savable } from './rules-edit.ts'
 
 test('"Always…" takes the request\'s first command, cut to the words kept; a tool without a command: its name', () => {
   const w = alwaysWords('Bash', { command: 'bun run test src/tui && echo ok' })
@@ -33,4 +34,21 @@ test("a draft's examples are checked as typed; save waits for every one; a rule'
   const r = ruleOf({ ...d, match: [...d.match], notMatch: ['git pull'] })!
   expect(ruleOf(draftOf(r))).toEqual(r)
   expect(rulePatch('k', null)).toEqual({ permissions: { rules: { k: null } } }) // one rule a write
+})
+
+test("a host's permissions in one line: its rules' count, its reviewer, codex's server", () => {
+  setLang('ru')
+  try {
+    const deny = { decision: 'deny' as const, prefix: [['git'], ['push']] }
+    expect(
+      permSummary({
+        rules: { a: deny, b: deny, c: deny, d: deny },
+        review: { agent: 'claude', model: 'sonnet' },
+        codexServer: true,
+      }),
+    ).toBe('4 правила · ревьюер: claude sonnet · codex: один сервер')
+    expect(permSummary({ rules: {}, review: false })).toBe('нет правил · ревьюер не выбран · codex: процесс на чат')
+  } finally {
+    setLang('en')
+  }
 })

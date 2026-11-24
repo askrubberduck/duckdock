@@ -1,10 +1,11 @@
-import { t } from '../i18n/index.ts'
-import type { AskReview, GateConfig, ProjectId, SessionEvent } from '../protocol.ts'
+import { t, tn } from '../i18n/index.ts'
+import type { AskReview, GateConfig, HostSettings, ProjectId, SessionEvent } from '../protocol.ts'
 // A permission rule as the app's and the TUI's editors hold it (settings › Permissions & runtime, an approval's
 // "Always…"): one line a field, examples a line each. Both editors render this; hostd parses what it saves.
 import { REPO_ALLOW, commandOf, decide, lineOf, prefixOf, ruleMatches, ruleText, type RuleDecision } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { words } from '../shell-words.ts'
+import { configLabel } from './models.ts'
 import type { Client } from './types.ts'
 
 export const DECISIONS: RuleDecision[] = ['allow', 'ask', 'deny']
@@ -122,13 +123,23 @@ export async function readHostRules(call: Client['call'], host: string, projects
       ),
     ),
   ])
-  return {
-    rules: v.host.permissions?.rules ?? {},
-    repos: repos.filter((r) => r.rules.length || r.ignored),
-    review: v.host.permissions?.review?.model,
-    typesafe: v.host.typesafe?.model,
-    codexServer: !!v.host.permissions?.codexServer,
-  }
+  return { ...hostRulesOf(v.host), repos: repos.filter((r) => r.rules.length || r.ignored) }
+}
+// A host layer's own rules, reviewer and codex server, as HostRules holds them.
+export const hostRulesOf = (h: HostSettings): Omit<HostRules, 'repos'> => ({
+  rules: h.permissions?.rules ?? {},
+  review: h.permissions?.review?.model,
+  typesafe: h.typesafe?.model,
+  codexServer: !!h.permissions?.codexServer,
+})
+// A host's permissions in one line, its row's in both editors: its own rules' count, its reviewer, codex's server.
+export function permSummary(hr: Omit<HostRules, 'repos'>) {
+  const n = Object.keys(hr.rules).length
+  return [
+    n ? tn('perm.count', n) : t('perm.noRules'),
+    hr.review ? `${t('perm.sumReviewer')}: ${configLabel(hr.review, hr.typesafe)}` : t('perm.noReviewer'),
+    `codex: ${t(hr.codexServer ? 'perm.sumShared' : 'perm.sumOwn')}`,
+  ].join(' · ')
 }
 export const setHostRule = (call: Client['call'], host: string, k: string, r: PermissionRule | null) =>
   call(host, 'settings.setHost', { patch: rulePatch(k, r) })
