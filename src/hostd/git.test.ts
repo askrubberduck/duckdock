@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { diffWorking, gitSigning, head } from './git.ts'
+import { checkpoint, diffRefs, diffWorking, gitSigning, head } from './git.ts'
 import { limits } from './limits.ts'
 
 const temps: string[] = []
@@ -97,4 +97,28 @@ test("git.signing: commit.gpgsign, gpg.format and user.signingkey from the host'
   expect(await gitSigning(env)).toEqual({ on: false, format: 'openpgp', key: null })
   writeFileSync(cfg, '[commit]\n\tgpgsign = yes\n[gpg]\n\tformat = ssh\n[user]\n\tsigningkey = ~/.ssh/id_ed25519.pub\n')
   expect(await gitSigning(env)).toEqual({ on: true, format: 'ssh', key: '~/.ssh/id_ed25519.pub' })
+})
+
+test("turn diff: a rebase onto a moved base counts the turn's own edits only", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'dd-git-'))
+  temps.push(dir)
+  const g = gitIn(dir)
+  g('init', '-q', '-b', 'main')
+  writeFileSync(join(dir, 'a.txt'), 'a\n')
+  g('add', '.')
+  g('commit', '-qm', 'init')
+  g('checkout', '-qb', 'work')
+  await checkpoint(dir, 's-1-start', tmpdir())
+  g('checkout', '-q', 'main')
+  writeFileSync(join(dir, 'base.txt'), 'from main\n')
+  g('add', '.')
+  g('commit', '-qm', 'main moved')
+  g('checkout', '-q', 'work')
+  g('rebase', '-q', 'main')
+  writeFileSync(join(dir, 'own.txt'), 'mine\n')
+  await checkpoint(dir, 's-1-end', tmpdir())
+  const paths = async (base?: string[]) =>
+    (await diffRefs(dir, 's-1-start', 's-1-end', async () => base ?? [])).stat.map((d) => d.path)
+  expect(await paths(['refs/heads/main'])).toEqual(['own.txt'])
+  expect(await paths()).toEqual(['base.txt', 'own.txt']) // no base known: the plain diff
 })

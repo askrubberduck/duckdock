@@ -2,7 +2,15 @@ import { lstatSync, rmSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 
 import type { Lifetime } from '../lifetime.ts'
-import { HostError, type Params, type Result, type Workspace, type DiffAt, type WorkspaceId } from '../protocol.ts'
+import {
+  HostError,
+  type Params,
+  type Result,
+  type Workspace,
+  type DiffAt,
+  type SessionId,
+  type WorkspaceId,
+} from '../protocol.ts'
 import { mergedPr } from './gh.ts'
 import {
   checkBranch,
@@ -216,6 +224,12 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
     }
   }
 
+  // A chat's turn n: its own edits, without what a rebase or merge onto its moved base brought in (git.ts diffRefs).
+  function turnDiff(w: Workspace, id: SessionId, n: number) {
+    const base = () => baseOf(w).then((b) => (b ? [b.local, b.origin].filter((r) => r !== null) : []))
+    return diffRefs(w.dir, ref(id, n, 'start'), ref(id, n, 'end'), base)
+  }
+
   async function workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>> {
     const w = mods().mustWs(p.id)
     mods().holdsHome(w)
@@ -255,7 +269,7 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
       return { ...(await branchDiff(dir, await diffBase(w, p.base, own))), commits: await commitsP }
     if (!p.sessionId) throw new Error(`a turn diff needs a session of workspace ${w.id}`)
     return {
-      ...(await diffRefs(dir, ref(p.sessionId, p.turn, 'start'), ref(p.sessionId, p.turn, 'end'))),
+      ...(await turnDiff(w, p.sessionId, p.turn)),
       commits: await commitsP,
     }
   }
@@ -343,5 +357,5 @@ export function createDiff(cx: Deps, mods: () => Ctx) {
       })
     },
   }
-  return { queueDiff, ownBase, baseOf, workspaceDiff, diffSweep, diffsDone: () => diffs, api }
+  return { queueDiff, ownBase, baseOf, turnDiff, workspaceDiff, diffSweep, diffsDone: () => diffs, api }
 }

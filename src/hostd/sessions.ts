@@ -6,6 +6,7 @@ import type {
   AdapterStart,
   AgentEvent,
   AgentKind,
+  DiffStat,
   Params,
   PostId,
   Project,
@@ -149,6 +150,7 @@ export type Ctx = Deps & {
   queueDiff(id: WorkspaceId): void
   baseOf(w: Workspace): Promise<Base | null>
   ownBase(w: Workspace, b?: string | null, base?: Base | null): Promise<string | null>
+  turnDiff(w: Workspace, id: SessionId, n: number): Promise<{ patch: string; stat: DiffStat[] }>
   workspaceDiff(p: Params<'workspace.diff'>): Promise<Result<'workspace.diff'>>
   // sessions-peers.ts: chats reading chats (session.peers, read, start and its task's deliver).
   notDelivering(s: Session): void

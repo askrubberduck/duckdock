@@ -60,7 +60,7 @@ import { snippetOf } from './chat-search.ts'
 import { defaultNamed, newSessionId, titleOf } from './db.ts'
 import { askerOf, gateEnv } from './decide.ts'
 import { checkFiles, createFiles, filesText } from './files.ts'
-import { checkpoint, diffRefs, git, removeCheckpoints } from './git.ts'
+import { checkpoint, git, removeCheckpoints } from './git.ts'
 import { FORKED_EARLIER, forkedEarlier, handoffText, handoffTitle, liveEvents, nativeCut } from './handoff.ts'
 import { checkImages, createImages } from './images.ts'
 import { eventBytes } from './limits.ts'
@@ -831,10 +831,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     l.asks.clear()
     l.reviewing?.clear() // a review under way: its answer goes nowhere, the turn's asks went with it
     callsEnd(l)
-    const {
-      agent,
-      workspace: { dir },
-    } = must(id)
+    const { agent } = must(id)
     // Written first, before any await: a chat removed during the end checkpoint must keep its usage.
     // Every turn gets a row, so its session and message count; one without usage has no tokens.
     const s = db.get(id)!
@@ -873,10 +870,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const end = await safeCheckpoint(id, ref(id, l.turn, 'end'))
     let diffstat
     if (end && l.startTaken) {
-      diffstat = await diffRefs(dir, ref(id, l.turn, 'start'), ref(id, l.turn, 'end')).then(
-        (d) => d.stat,
-        () => undefined,
-      )
+      diffstat = await mods()
+        .turnDiff(ws, id, l.turn)
+        .then(
+          (d) => d.stat,
+          () => undefined,
+        )
     }
     if (!db.get(id)) return
     if (proposal) {

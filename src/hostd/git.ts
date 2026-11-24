@@ -240,11 +240,26 @@ export async function commitsOf(dir: string, base: string | null, n: number): Pr
   })
 }
 
-export async function diffRefs(dir: string, from: string, to: string) {
-  const ok = async (name: string) =>
-    (await tryGit(dir, ['rev-parse', '-q', '--verify', `refs/duckdock-checkpoints/${name}`])) !== null
-  if (!(await ok(from)) || !(await ok(to))) return empty
-  return diffRange(dir, `refs/duckdock-checkpoints/${from}`, `refs/duckdock-checkpoints/${to}`)
+// Checkpoint from to checkpoint to, less what the base brought in between (a rebase or merge onto a moved base): the
+// base's move is applied to from's tree first. A checkpoint's parent is HEAD when it was taken. base: the base branch's
+// refs here, asked only once HEAD moved; none, a base that did not move, or a conflict: the plain diff.
+// ponytail: a conflict counts the base's commits too; resolve it by hand only if it shows up.
+export async function diffRefs(dir: string, from: string, to: string, base = async (): Promise<string[]> => []) {
+  const a = `refs/duckdock-checkpoints/${from}`,
+    b = `refs/duckdock-checkpoints/${to}`
+  const sha = (r: string) => tryGit(dir, ['rev-parse', '-q', '--verify', r])
+  const [x, y] = await Promise.all([sha(a), sha(b)])
+  if (!x || !y) return empty
+  const [hx, hy] = await Promise.all([sha(`${a}^`), sha(`${b}^`)])
+  const refs = hx && hy && hx !== hy ? await base() : []
+  if (refs.length) {
+    const [was, now] = await Promise.all([hx!, hy!].map((h) => tryGit(dir, ['merge-base', h, ...refs])))
+    if (was && now && was !== now) {
+      const tree = await tryGit(dir, ['merge-tree', '--write-tree', `--merge-base=${was}`, a, now])
+      if (tree) return diffRange(dir, tree, b)
+    }
+  }
+  return diffRange(dir, a, b)
 }
 
 const isUrl = (u: string) => /^[a-z][a-z0-9+.-]*:\/\//i.test(u)

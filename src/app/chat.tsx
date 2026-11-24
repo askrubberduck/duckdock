@@ -86,7 +86,7 @@ function TurnFooter({
   turn: Turn
   prev?: string
   live: boolean
-  changes: () => void
+  changes: (turn: number) => void
   fork?: ForkAt
   busy: boolean
   last: number
@@ -137,7 +137,7 @@ function TurnFooter({
           <button
             className="link"
             title={f.paths.join('\n')}
-            onClick={changes}
+            onClick={() => changes(end.turn)}
           >
             {tn('count.files', f.files)}{' '}
             <Stat
@@ -224,7 +224,7 @@ export function Chat({
   strip?: string // the approval shown in the strip above the composer: no card of its own here
   hidden?: boolean // under a modal dialog: not on screen, so nothing is marked seen
   beside?: boolean // in the subchat panel, beside the open chat: seen as that (seeBeside)
-  changes: () => void // open the Changes panel
+  changes: (turn: number) => void // open the Changes panel on that turn
   from?: SessionId // the chat this one continues (Session.handoffFrom)
   link: Link
   image: LoadImage // a user message's image by id (session.image)
