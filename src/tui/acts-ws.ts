@@ -1,3 +1,4 @@
+import { renameChat, renameValue } from '../client/ducks.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
 import { dockHub, loadTickets, notify, wsLabel } from '../client/store.ts'
 import { type Client } from '../client/types.ts'
@@ -186,12 +187,12 @@ export function wsActs(m: WsActsModel) {
       } else {
         if (!cur) return false
         const host = cur.host.name,
-          session = cur.session.id
+          s = cur.session
         setPop({
           k: 'rename',
-          text: t('tui.renameChat', { id: session }),
-          q: cur.session.title,
-          save: (title) => call(host, 'session.rename', { session, title }),
+          text: t('tui.renameChat', { id: s.id }),
+          q: renameValue(s),
+          save: (v) => renameChat(call, host, s, v),
         })
       }
     },

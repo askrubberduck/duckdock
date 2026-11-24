@@ -2,6 +2,8 @@
 // picture, one shape for all, coloured by breed (head, body, wing, beak). The frame's colour is the agent's: theirs.
 import { breedOf, DUCKS, EPITHETS } from '../ducks.ts'
 import { locale, t } from '../i18n/index.ts'
+import type { Session } from '../protocol.ts'
+import type { Client } from './types.ts'
 
 type Breed = (typeof DUCKS)[number]
 // H head, B body, W wing, K beak, E eye.
@@ -78,3 +80,27 @@ export const duckLabel = (handle: string) => {
   const lower = locale() === 'ru' || !PLACE_NAMES.has(b)
   return `${ep} ${lower ? name.charAt(0).toLowerCase() + name.slice(1) : name}${n}`
 }
+
+// A chat's rename as one line, both frontends': its title, then its @handle; an @word at the end asks for that handle
+// (hostd keeps the old one as an alias, and refuses a malformed or held one, saying why). null: nothing changed.
+const TAIL = /(?:^|\s)@(\S+)$/
+export const renameValue = (s: Pick<Session, 'title' | 'handle'>) => (s.handle ? `${s.title} @${s.handle}` : s.title)
+export function renameParams(s: Pick<Session, 'id' | 'title' | 'handle'>, text: string) {
+  const v = text.trim(),
+    m = TAIL.exec(v)
+  const title = (m ? v.slice(0, m.index) : v).trim(),
+    handle = m?.[1]
+  if ((!title || title === s.title) && (!handle || handle === s.handle)) return null
+  return {
+    session: s.id,
+    ...(title && title !== s.title && { title }),
+    ...(handle && handle !== s.handle && { handle }),
+  }
+}
+// The rename sent, or nothing when nothing changed: the app's inline field and the TUI's popup.
+export const renameChat = (
+  call: Client['call'],
+  host: string,
+  s: Pick<Session, 'id' | 'title' | 'handle'>,
+  v: string,
+) => ((p) => (p ? call(host, 'session.rename', p) : Promise.resolve(null)))(renameParams(s, v))
