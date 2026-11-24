@@ -759,7 +759,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (e.type === 'delta') return liveText(id, l, e)
     if ((e.type === 'assistant_text' || e.type === 'thinking') && !e.parent)
       textsEnd(l, e.type === 'assistant_text' ? 'text' : 'thinking')
-    if (e.type === 'notice' && e.kind === 'retry') for (const x of l.texts?.values() ?? []) x.buf = '' // it starts over
+    // it starts over: its next delta starts the block again, whole, and clients drop what they have
+    if (e.type === 'notice' && e.kind === 'retry')
+      for (const [k, x] of l.texts ?? []) (clearTimeout(x.timer), l.texts!.delete(k))
     if (e.type === 'pending') return broadcast('pending', { session: id, id: e.id, name: e.name })
     if (e.type === 'tool_result') outEnd(l, e.id)
     const cuts = restartCuts(l)

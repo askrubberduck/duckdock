@@ -3360,8 +3360,8 @@ export interface Notifications {
   pending: { session: SessionId; id: string; name: string }
   // A block the agent is still writing (AdapterEvent delta), to the chat's subscribers, redacted, at most every ~100 ms:
   // chunk is its text from offset at on. A client appends a chunk only at its copy's end (at equals it); full, its
-  // first and then every ~2 s, is the block's whole text (its tail when long): a client takes it and ends at at plus its
-  // length. Not logged: its assistant_text or thinking follows, and clients drop the block then or at the turn's end.
+  // first, after a retry and then every ~2 s, is the block's whole text (its tail when long, redacted again, so at may
+  // be below 0): a client replaces its copy and ends it at at plus the chunk's length. Not logged: its assistant_text or thinking follows, and clients drop the block then or at the turn's end.
   live: { session: SessionId; id: string; kind: LiveKind; at: number; chunk: string; full?: true }
   scriptExit: { workspace: WorkspaceId; name: string; code: number | null; startedAt?: number; endedAt?: number } // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage } // the cached agent.usage after a live update
