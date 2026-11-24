@@ -174,7 +174,8 @@ export type MenuOn = (items: () => MenuItems) => {
   onMouseDown: (e: React.MouseEvent) => false | void
   onContextMenu: (e: React.MouseEvent) => void
 }
-export type OpenFactory = (fv?: FactoryView | 'settings', pre?: Enqueue) => void
+// item: the card to open, an item's host/project/key
+export type OpenFactory = (fv?: FactoryView | 'settings', pre?: Enqueue, item?: string) => void
 
 function App({ client }: { client: Client }) {
   useSlice(COLD)
@@ -484,12 +485,12 @@ function App({ client }: { client: Client }) {
   const projectSettings = (host: string, p: Project) => facProject(host, p.id)
   const facSetUp = (host: string, id?: string) => settings('factory', { host, ...(id && { project: key(host, id) }) })
   // The Factory in a view; settings: the host's Factory page, on the first set-up project if one is.
-  const openFactory: OpenFactory = (fv, pre) =>
+  const openFactory: OpenFactory = (fv, pre, item) =>
     fv === 'settings'
       ? facN.first
         ? facSetUp(facN.first.host, facN.first.id)
         : settings('factory')
-      : setOverlay({ k: 'factory', fv, pre })
+      : setOverlay({ k: 'factory', fv, pre, ...(item && { item }) })
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab('factory')
   // Views (the "views" lab): a workspace's from its menu and the palette; their builds' ends as toasts. Not on a

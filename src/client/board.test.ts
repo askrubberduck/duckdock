@@ -9,6 +9,7 @@ import {
   boardRuns,
   humanIn,
   labelsOf,
+  lastAsk,
   pickedOf,
   readAll,
   sideOf,
@@ -212,6 +213,12 @@ test("withTag: the view's tag in front unless the text names it whole; pickedOf:
   const ask = p('q', 1, { options: [{ label: 'merge' }, { label: 'wait' }] })
   expect(pickedOf(ask, [ask, p('r', 2, { parent: 'q', text: 'later' })])).toBeUndefined()
   expect(pickedOf(ask, [ask, p('r', 2, { parent: 'q', text: 'wait ' })])).toBe('wait')
+  // lastAsk: the newest shown ask still open; an answered one, or one not shown, is not it
+  const older = p('o', 0, { options: [{ label: 'go' }] }),
+    answered = [older, ask, p('r', 2, { parent: 'q', text: 'wait' })]
+  expect(lastAsk([older, ask], [older, ask])?.id).toBe('q')
+  expect(lastAsk([older, ask], answered)?.id).toBe('o')
+  expect(lastAsk([p('x', 3)], answered)).toBeUndefined()
 })
 
 test("who: a chat by its duck's name (its handle's breed, or the handle itself), else by its title", () => {

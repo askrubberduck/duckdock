@@ -103,6 +103,7 @@ const YOU_N = 3 // the strip's entries shown before its +N (a phone's: 1, CSS)
 export function Factory({
   client,
   pre,
+  item,
   fv = 'floor',
   go,
   close,
@@ -114,6 +115,7 @@ export function Factory({
 }: {
   client: Client
   pre?: Enqueue
+  item?: string // the card to open once its item is on the line: host/project/key
   fv?: FactoryView
   go: (fv: FactoryView) => void
   close: () => void
@@ -624,6 +626,11 @@ export function Factory({
   const cur = toks.find((x) => x.k === open),
     entry = !cur ? inbox.find((e) => e.k === open) : undefined
   useEffect(() => void (open && !cur && !entry && setOpen('')), [open, !!cur, !!entry])
+  const [want, setWant] = useState(item)
+  useEffect(
+    () => void (want && toks.some((x) => x.k === want) && (setOpen(want), setWant(undefined))),
+    [want, toks.length],
+  )
   const relP = every.find((p) => `${p.host}/${p.id}` === rel)
   const metrics = useMetrics(client, [...new Set(projects.map((p) => p.host))], met)
   return (

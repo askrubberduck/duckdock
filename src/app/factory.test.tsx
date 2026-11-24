@@ -407,6 +407,14 @@ test("a card's details: read only once opened (its facts, limits, prompt)", asyn
   m.done()
 })
 
+test("item: the card of the ticket asked for opens once the line is read (the board's Open in factory)", async () => {
+  const mock = createMockClient()
+  state.hosts = mock.hosts()
+  const m = await mount({ tickets: mockTickets(), call: mock.call } as never, { item: 'local/p1/ENG-162' })
+  expect(html(m.drawer())).toContain('ENG-162')
+  m.done()
+})
+
 test("a card's limits, and Log and Diff with a workspace (M17)", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()

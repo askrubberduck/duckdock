@@ -55,7 +55,7 @@ export type Overlay =
   | { k: 'workspace'; host: string; project: Project; ticket?: Ticket } // ticket: Start work's, picked in the Ticket source
   | { k: 'chat'; host: string; project: Project } // New chat in a git project of the chats layout (new-chat.tsx)
   | { k: 'work'; item?: string } // the Work board (work.tsx), or the item with that key
-  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView } // the Factory (factory.tsx) in its view (default floor); pre: its enqueue form filled in
+  | { k: 'factory'; pre?: Enqueue; fv?: FactoryView; item?: string } // the Factory (factory.tsx) in its view (default floor); pre: its enqueue form filled in; item: the card open
   | { k: 'import' }
   | { k: 'labs' } // features in testing (prefs.ts LABS), reached only from the palette
   | { k: 'viewLog'; title: string; log: string } // a view's failed build: its log's tail

@@ -302,6 +302,9 @@ export const pickedOf = (p: Post, posts: readonly Post[]) =>
         )
         ?.text.trim()
     : undefined
+// The newest shown post whose options the human has not answered: the app's 1–9 pick it with no focus on it.
+export const lastAsk = (shown: readonly Post[], posts: readonly Post[]) =>
+  shown.findLast((p) => !!p.options?.length && pickedOf(p, posts) === undefined)
 
 // What the human read of a board, and the labels they muted; the client keeps it (app localStorage, TUI prefs). read:
 // a view's key (viewKey) -> the newest post's ts it showed.

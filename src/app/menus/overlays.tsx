@@ -137,6 +137,7 @@ export const boards = (
         <Factory
           client={client}
           pre={overlay.pre}
+          item={overlay.item}
           fv={overlay.fv}
           go={(fv) => openFactory(fv)}
           close={() => setOverlay(null)}
@@ -163,7 +164,11 @@ export const boards = (
           close={() => setOverlay(null)}
           openTicket={(item) => setOverlay({ k: 'work', item })}
           openChat={(h, s) => (setOverlay(null), pickChat(h, s))}
-          openFactory={lab('factory') ? () => openFactory() : undefined}
+          openFactory={
+            lab('factory')
+              ? (key) => openFactory(undefined, undefined, `${overlay.host}/${overlay.project}/${key}`)
+              : undefined
+          }
         />
       </Boundary>
     )}
