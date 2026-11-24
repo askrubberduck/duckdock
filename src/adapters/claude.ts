@@ -138,11 +138,25 @@ export function mapClaudeMessage(
     nested?: Set<string>
     progress?: Map<string, string>
     acc?: ReturnType<typeof claudeAcc>
+    msg?: string // the main thread's model message being streamed (includePartialMessages): its blocks' ids
     stopped?: boolean // interrupt() asked: the turn's error_during_execution is that stop, no error
     at?: string // the turn's last main-thread transcript entry: an answer, or a tool's result after it (an interrupted turn's)
   },
 ): AdapterEvent[] {
   const out: AdapterEvent[] = []
+  // The main thread's text and thinking as the model writes them (includePartialMessages), a block by its message
+  // and index; the assistant message that follows brings each whole. A subagent's stay out.
+  if (m.type === 'stream_event') {
+    const ev = m.event
+    if (m.parent_tool_use_id) return out
+    if (ev.type === 'message_start') cost.msg = ev.message.id
+    if (ev.type === 'content_block_delta' && (ev.delta.type === 'text_delta' || ev.delta.type === 'thinking_delta')) {
+      const chunk = ev.delta.type === 'text_delta' ? ev.delta.text : ev.delta.thinking
+      const kind = ev.delta.type === 'text_delta' ? 'text' : 'thinking'
+      if (chunk) out.push({ type: 'delta', kind, id: `${cost.msg ?? m.session_id}:${ev.index}`, chunk })
+    }
+    return out
+  }
   if (m.type === 'assistant') (cost.acc ??= claudeAcc()).add(m) // main and subagent alike
   const parent = m.type === 'assistant' || m.type === 'user' ? (m.parent_tool_use_id ?? undefined) : undefined
   const p = parent && { parent }
@@ -680,6 +694,7 @@ export function claudeOptions(
       },
     }),
     promptSuggestions: true, // a prompt_suggestion after each turn's result: Session.suggestion
+    includePartialMessages: true, // stream_event: the answer as it is written (AdapterEvent delta)
     perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
     systemPrompt: { type: 'preset', preset: 'claude_code', append: opts.instructions },
     // A plan chat starts in its work mode and enters plan before its first message (claude()): plan mode then
