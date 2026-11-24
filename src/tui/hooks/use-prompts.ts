@@ -1,6 +1,7 @@
 import { type KeyEvent } from '@opentui/core'
 import { useRef, useState, useEffect } from 'react'
 
+import { addHostRule, alwaysDraft, alwaysWords } from '../../client/rules-edit.ts'
 import {
   rows,
   pendingApproval,
@@ -10,11 +11,13 @@ import {
   waitingAfter,
   state,
   type Key,
+  notify,
 } from '../../client/store.ts'
 import { toolLabel, planOf, type PlanAct, answerPlan } from '../../client/tools.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { type ApprovalDecision, type Question } from '../../protocol.ts'
+import { bareToolName, type ApprovalDecision, type Question } from '../../protocol.ts'
+import { editRule } from '../items/permissions.ts'
 import { type Pop } from '../items/pop.ts'
 import { askDetail, CONFIRM_DELAY, latin } from '../keys.ts'
 import { run } from '../nav.ts'
@@ -115,6 +118,25 @@ export function usePrompts(m: PromptsModel) {
     const now = Date.now(),
       quiet = now - p.at >= CONFIRM_DELAY
     p.at = now // every key it takes restarts the wait, so slow typing ("data") never answers
+    // A: "always…", a rule from this request for its host (items/permissions.ts editRule); saved, it answers the request
+    if (plain && !repeat && latin(c) === 'A') {
+      const r = selectedRow(),
+        ask = r && pendingApproval(r.key)
+      if (!quiet || p.done || !r || ask?.id !== p.id || focusRef.current !== 'composer' || popRef.current) return true
+      if (bareToolName(ask.tool) === 'ticket_edit') return true // every edit is the human's
+      const w = alwaysWords(ask.tool, ask.input)
+      editRule(
+        alwaysDraft(w, w.words.length, 'allow'),
+        (rule) =>
+          addHostRule(call, r.host.name, rule).then(
+            () =>
+              rule.decision !== 'ask'
+              && call(r.host.name, 'session.approve', { session: r.session.id, id: p.id, decision: rule.decision }),
+          ),
+        { clock: Date.now, setPop, say: notify },
+      )
+      return true
+    }
     const i = repeat
       ? -1
       : c

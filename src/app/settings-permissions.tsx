@@ -1,0 +1,321 @@
+/** @jsxImportSource react */
+// Settings › Permissions & runtime: how a host answers its agents' approval requests. A host's row holds its rules
+// (the host layer, edited in place), its repos' rules (their files', read only) and a command to test them on.
+import { useState } from 'react'
+
+import {
+  DECISIONS,
+  draftOf,
+  examples,
+  newDraft,
+  readHostRules,
+  ruleOf,
+  savable,
+  setHostRule,
+  testLine,
+  newRuleKey,
+  type RuleDraft,
+} from '../client/rules-edit.ts'
+import type { Client, HostState } from '../client/types.ts'
+import { t, tn } from '../i18n/index.ts'
+import { ruleText } from '../rules.ts'
+import type { PermissionRule } from '../settings-schema.ts'
+import { useHostSettings } from './settings-host.tsx'
+import { Err, Loading, Mark, Sec, useLoad, useSave } from './settings-kit.tsx'
+import { Seg } from './ui/menu.tsx'
+
+// The flow over the hosts: what a request passes through, each step a section of a host's row.
+export function PermFlow() {
+  return (
+    <div className="perm-flow">
+      {(['agent', 'rules', 'you'] as const).map((k, i) => (
+        <span key={k}>
+          {i > 0 && <span className="dim">→</span>}
+          <span className="st">
+            <b>{t(`perm.flow.${k}`)}</b>
+            <small className="dim">{t(`perm.flow.${k}Note`)}</small>
+          </span>
+        </span>
+      ))}
+    </div>
+  )
+}
+
+export const DecisionChip = ({ d, off }: { d: PermissionRule['decision']; off?: boolean }) => (
+  <span className={`perm-chip ${d}${off ? ' off' : ''}`}>{t(`perm.d.${d}`)}</span>
+)
+
+export function PermissionsPage({ client, h }: { client: Client; h: HostState }) {
+  const { hs, err, reload, loading } = useHostSettings(client, h)
+  const s = useSave()
+  const rules = hs?.permissions?.rules ?? {}
+  const [edit, setEdit] = useState<{ k?: string; d: RuleDraft } | null>(null)
+  const [probe, setProbe] = useState('')
+  const hit = testLine(rules, probe)
+  // one rule a write, by its name (k): another writer's rules stay
+  const save = (k: string, r: PermissionRule | null) =>
+    s.go(() => setHostRule(client.call, h.name, k, r).then(reload)).then((ok) => ok && setEdit(null))
+  // Each repo's file rules here, read only; its allow shows as ignored.
+  const [read] = useLoad(() => readHostRules(client.call, h.name, h.projects), [h.name, h.connected, h.projects.length])
+  const repos = read?.repos
+  const row = (r: PermissionRule, k?: string) =>
+    edit && k !== undefined && edit.k === k ? (
+      <RuleEditor
+        key={k}
+        d={edit.d}
+        set={(d) => setEdit({ k, d })}
+        save={() => void save(k, ruleOf(edit.d))}
+        cancel={() => setEdit(null)}
+        busy={s.busy}
+      />
+    ) : (
+      <div
+        key={k ?? ruleText(r)}
+        className={`perm-rule${hit?.rule === r ? ' hl' : ''}`}
+      >
+        <DecisionChip d={r.decision} />
+        <span>
+          {r.tool !== undefined && <span className="dim">{t('perm.tool')} </span>}
+          <span className="mono">{ruleText(r)}</span>
+          {r.prefix && <span className="perm-word any">…</span>}
+          {r.why && <span className="dim small"> · {r.why}</span>}
+        </span>
+        {k !== undefined && (
+          <span className="acts">
+            <button
+              type="button"
+              className="ghost sm"
+              onClick={() => setEdit({ k, d: draftOf(r) })}
+            >
+              {t('perm.edit')}
+            </button>
+            <button
+              type="button"
+              className="ghost sm"
+              onClick={() => void save(k, null)}
+            >
+              {t('perm.delete')}
+            </button>
+          </span>
+        )}
+      </div>
+    )
+  return (
+    <>
+      <Sec
+        id="rules"
+        title={t('perm.rules')}
+        note={t('perm.rulesNote')}
+        head={
+          <>
+            <span className="grow" />
+            <Mark s={s} />
+          </>
+        }
+      >
+        <Err
+          e={err || s.err}
+          retry={err ? reload : undefined}
+        />
+        <Loading on={loading} />
+        {hs && (
+          <>
+            <div className="row perm-probe">
+              <input
+                className="input mono"
+                name="probe"
+                value={probe}
+                placeholder={t('perm.probe')}
+                aria-label={t('perm.probe')}
+                onChange={(e) => setProbe(e.target.value)}
+              />
+              {probe.trim()
+                && (hit ? (
+                  <>
+                    <DecisionChip d={hit.decision} />
+                    <span className="dim small">{t('perm.probeBy', { rule: ruleText(hit.rule) })}</span>
+                  </>
+                ) : (
+                  <span className="dim small">{t('perm.probeNone')}</span>
+                ))}
+            </div>
+            <div className="perm-rules">
+              {Object.entries(rules).map(([k, r]) => row(r, k))}
+              {edit && edit.k === undefined && (
+                <RuleEditor
+                  d={edit.d}
+                  set={(d) => setEdit({ d })}
+                  save={() => void save(newRuleKey(), ruleOf(edit.d))}
+                  cancel={() => setEdit(null)}
+                  busy={s.busy}
+                />
+              )}
+              {repos?.map(
+                (p) =>
+                  (p.rules.length > 0 || p.ignored > 0) && (
+                    <div key={p.name}>
+                      <div className="perm-grp dim small">{t('perm.fromRepo', { repo: p.name })}</div>
+                      {p.rules.map((r) => row(r))}
+                      {p.ignored > 0 && <div className="warn small perm-grp">{tn('perm.ignored', p.ignored)}</div>}
+                    </div>
+                  ),
+              )}
+            </div>
+            {!edit && (
+              <div className="row">
+                <button
+                  type="button"
+                  className="ghost sm"
+                  onClick={() => setEdit({ d: newDraft() })}
+                >
+                  + {t('perm.add')}
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </Sec>
+    </>
+  )
+}
+
+// A rule's form, in place in the list (and under an approval's "Always…" without examples). The command is one line,
+// as typed in a terminal; | joins a word's alternatives. Save waits till every example passes.
+export function RuleEditor({
+  d,
+  set,
+  save,
+  cancel,
+  busy,
+  saveLabel,
+  bare,
+}: {
+  d: RuleDraft
+  set: (d: RuleDraft) => void
+  save: () => void
+  cancel: () => void
+  busy?: boolean
+  saveLabel?: string
+  bare?: boolean // no kind switch and no examples: "Always…"
+}) {
+  const ex = examples(d),
+    r = ruleOf(d)
+  const lines = (k: 'match' | 'notMatch') => (
+    <label className="perm-f">
+      <span className="dim">{t(`perm.${k}`)}</span>
+      <span>
+        <textarea
+          className="input mono"
+          rows={2}
+          name={k}
+          value={d[k].join('\n')}
+          placeholder={t(`perm.${k}Hint`)}
+          onChange={(e) => set({ ...d, [k]: e.target.value.split('\n') })}
+        />
+        <span className="perm-live">
+          {ex[k].map((x) => (
+            <span
+              key={x.s}
+              className={`perm-word ${x.ok ? 'ok' : 'bad'}`}
+            >
+              {x.s} {x.ok ? '✓' : `✕ ${t(k === 'match' ? 'perm.misses' : 'perm.catches')}`}
+            </span>
+          ))}
+        </span>
+      </span>
+    </label>
+  )
+  return (
+    <div className="perm-edit">
+      <div className="perm-f">
+        <span className="dim">{t('perm.answer')}</span>
+        <Seg
+          value={d.decision}
+          name="decision"
+          label={t('perm.answer')}
+          options={DECISIONS.map((x) => ({ value: x, label: t(`perm.do.${x}`) }))}
+          onChange={(decision) => set({ ...d, decision })}
+        />
+      </div>
+      {!bare && (
+        <div className="perm-f">
+          <span className="dim">{t('perm.what')}</span>
+          <Seg
+            value={d.kind}
+            name="kind"
+            label={t('perm.what')}
+            options={[
+              { value: 'command', label: t('perm.command') },
+              { value: 'tool', label: t('perm.tool') },
+            ]}
+            onChange={(kind) => set({ ...d, kind })}
+          />
+        </div>
+      )}
+      <label className="perm-f">
+        <span className="dim">{t(d.kind === 'tool' ? 'perm.tool' : 'perm.command')}</span>
+        <span>
+          <input
+            className="input mono"
+            name="line"
+            value={d.line}
+            placeholder={d.kind === 'tool' ? 'Edit, duckdock.ticket_create' : 'git push|push-all'}
+            onChange={(e) => set({ ...d, line: e.target.value })}
+          />
+          {r?.prefix && (
+            <span className="perm-live">
+              {r.prefix.map((alts, i) => (
+                <span
+                  key={i}
+                  className="perm-word"
+                >
+                  {alts.join(` ${t('perm.or')} `)}
+                </span>
+              ))}
+              <span className="perm-word any">… {t('perm.anyAfter')}</span>
+            </span>
+          )}
+        </span>
+      </label>
+      {d.decision === 'deny' && (
+        <label className="perm-f">
+          <span className="dim">{t('perm.why')}</span>
+          <span>
+            <input
+              className="input"
+              name="why"
+              value={d.why}
+              onChange={(e) => set({ ...d, why: e.target.value })}
+            />
+            <small className="dim">{t('perm.whyHint')}</small>
+          </span>
+        </label>
+      )}
+      {!bare && (
+        <details open={d.match.length + d.notMatch.length > 0}>
+          <summary className="dim small">{t('perm.examples')}</summary>
+          {lines('match')}
+          {lines('notMatch')}
+        </details>
+      )}
+      <div className="row">
+        <span className="grow" />
+        <button
+          type="button"
+          className="ghost"
+          onClick={cancel}
+        >
+          {t('common.cancel')}
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || !savable(d)}
+          onClick={save}
+        >
+          {saveLabel ?? t('perm.save')}
+        </button>
+      </div>
+    </div>
+  )
+}

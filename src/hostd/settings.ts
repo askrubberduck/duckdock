@@ -53,6 +53,7 @@ import {
   type ProjectId,
   DEFAULT_REMOTE,
 } from '../protocol.ts'
+import { REPO_ALLOW } from '../rules.ts'
 import {
   BRANCH_PREFIX,
   BRANCH_PREFIX_RULE,
@@ -91,13 +92,22 @@ const ATOMIC = new Set(['builder', 'model']),
 export function merge<T extends object>(a: T, b: object): T
 export function merge(a: unknown, b: unknown): unknown
 export function merge(a: unknown, b: unknown): unknown {
+  return mergeAt(a, b, '')
+}
+// at: b's path from the patch's root ("permissions.rules", "repos.<origin>.permissions.rules")
+function mergeAt(a: unknown, b: unknown, at: string): unknown {
   if (!isObj(b)) return b
   const out: Obj = isObj(a) ? { ...a } : {}
   if ('agent' in b && PICK.some((k) => k in b)) for (const k of PICK) delete out[k]
   for (const [k, v] of Object.entries(b)) {
     if (k === '__proto__') continue
     if (v === null) delete out[k]
-    else out[k] = ATOMIC.has(k) ? v : merge(out[k], v)
+    // a permission rule is one value too: an edit replaces it, never keeps the old one's tool, why or examples
+    else
+      out[k] =
+        ATOMIC.has(k) || at === 'permissions.rules' || at.endsWith('.permissions.rules')
+          ? v
+          : mergeAt(out[k], v, at ? `${at}.${k}` : k)
   }
   return out
 }
@@ -127,6 +137,15 @@ export const checkProject = (v: unknown, at: 'project' | 'local' = 'project', dr
   }
   if (at === 'project' && usesSecret(JSON.stringify(p)))
     throw new Error('project file may not reference secrets; set it in local settings')
+  const rules = p.permissions?.rules ?? {}
+  const allows = Object.keys(rules).filter((k) => rules[k]!.decision === 'allow')
+  if (at === 'project' && allows.length) {
+    // the repo's file is a trust boundary: its allow is dropped and shown as ignored, its ask and deny stay
+    const said = allows.map((k) => `project.permissions.rules.${k}: ${REPO_ALLOW}`)
+    if (!dropped) throw new Error(said[0])
+    dropped.push(...said)
+    for (const k of allows) delete rules[k]
+  }
   return p
 }
 export const checkSessionOpts = (p: unknown) => {
@@ -371,12 +390,30 @@ export const effective = (
     merge<EffectiveSettings>({ branchPrefix: 'duckdock/', pushUpstream: true, ...a }, h),
   )
   const f = merge(merge<FactorySettings>(appFactory ?? {}, hostFactory(host)), own ?? {})
+  // every layer's rules hold together (deny wins, rules.ts): keyed by layer, so no layer's rule of a name replaces another's
+  const rules = Object.fromEntries(
+    (
+      [
+        ['host', host],
+        ['repo', repo],
+        ['file', project],
+        ['local', local],
+      ] as const
+    ).flatMap(([at, l]) => Object.entries(l?.permissions?.rules ?? {}).map(([k, r]) => [`${at}/${k}`, r])),
+  )
+  if (Object.keys(rules).length) e.permissions = { ...e.permissions, rules }
   return (f.on ?? !!(project?.factory || local?.factory)) ? { ...e, factory: f } : e
 }
 
-// SettingsView.file: the file's factory and roles, none when it has neither.
+// SettingsView.file: the file's factory, roles and permissions, none when it has none of them.
 export const fileLayer = (s: ProjectSettings | null | undefined) =>
-  s?.factory || s?.roles ? { ...(s.factory && { factory: s.factory }), ...(s.roles && { roles: s.roles }) } : undefined
+  s?.factory || s?.roles || s?.permissions
+    ? {
+        ...(s.factory && { factory: s.factory }),
+        ...(s.roles && { roles: s.roles }),
+        ...(s.permissions && { permissions: s.permissions }),
+      }
+    : undefined
 
 // SettingsView.from: the layers in effective's order, each path's last setter wins.
 const SOURCED = [

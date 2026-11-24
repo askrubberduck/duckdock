@@ -3,6 +3,7 @@
 // the todo strip.
 import { Fragment, type KeyboardEvent, useContext, useEffect, useRef, useState } from 'react'
 
+import { alwaysDraft, alwaysWords, ruleOf, type RuleDraft } from '../client/rules-edit.ts'
 import { TODO_GLYPH, todoCount } from '../client/steps.ts'
 import {
   approvalQuestion,
@@ -14,11 +15,15 @@ import {
   ticketEditOf,
 } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { ApprovalDecision, TodoItem } from '../protocol.ts'
-import { DiffLines, AskCard, HostDown } from './chat-cards.tsx'
+import { bareToolName, type ApprovalDecision, type TodoItem } from '../protocol.ts'
+import type { RuleDecision } from '../rules.ts'
+import type { PermissionRule } from '../settings-schema.ts'
+import { DiffLines, AskCard, HostDown, SaveRule } from './chat-cards.tsx'
 import type { Ev, Tool } from './chat-turns.ts'
 import { imeKey } from './keys.ts'
 import { touch } from './phone.tsx'
+import { useSave } from './settings-kit.tsx'
+import { RuleEditor } from './settings-permissions.tsx'
 import { Icon } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
@@ -74,7 +79,18 @@ function AskPreview({ ask }: { ask: Ask }) {
 }
 
 function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?: boolean }) {
-  const off = useContext(HostDown)
+  const off = useContext(HostDown),
+    saveRule = useContext(SaveRule)
+  const [always, setAlways] = useState(false)
+  if (always && saveRule)
+    return (
+      <AlwaysForm
+        ask={ask}
+        save={saveRule}
+        answer={(d) => approve(d, ask.id)}
+        close={() => setAlways(false)}
+      />
+    )
   return (
     <div className="actions">
       <button
@@ -115,6 +131,79 @@ function AskButtons({ ask, approve, keys }: { ask: Ask; approve: Approve; keys?:
           {keys && <kbd>⇧N</kbd>}
         </button>
       )}
+      {saveRule && planOf(ask) === undefined && bareToolName(ask.tool) !== 'ticket_edit' && (
+        <button
+          className="ghost sm"
+          disabled={off}
+          onClick={() => setAlways(true)}
+        >
+          {t('perm.always')}
+        </button>
+      )}
+    </div>
+  )
+}
+
+// "Always…": a rule from this request, for its host. Its command's words, a click cutting one and those after it (the
+// rule then holds any arguments there); saved, the request gets the rule's answer (ask leaves it to the human).
+function AlwaysForm({
+  ask,
+  save,
+  answer,
+  close,
+}: {
+  ask: Ask
+  save: (r: PermissionRule) => Promise<unknown>
+  answer: (d: 'allow' | 'deny') => void
+  close: () => void
+}) {
+  const w = alwaysWords(ask.tool, ask.input)
+  const [keep, setKeep] = useState(w.words.length)
+  const [decision, setDecision] = useState<RuleDecision>('allow')
+  const [why, setWhy] = useState('')
+  const [d, setD] = useState<RuleDraft | null>(null) // its command edited by hand: the words no longer cut it
+  const draft = d ?? { ...alwaysDraft(w, keep, decision), why }
+  const s = useSave()
+  const go = () => {
+    const r = ruleOf(draft)
+    if (r)
+      void s
+        .go(() => save(r))
+        .then((ok) => {
+          if (!ok) return
+          if (r.decision !== 'ask') answer(r.decision)
+          close()
+        })
+  }
+  return (
+    <div className="always">
+      {w.kind === 'command' && !d && (
+        <div className="perm-live">
+          {w.words.map((x, i) => (
+            <button
+              key={i}
+              type="button"
+              className={`perm-word${i >= keep ? ' cut' : ''}`}
+              onClick={() => setKeep(i >= keep ? i + 1 : Math.max(1, i))}
+            >
+              {x}
+            </button>
+          ))}
+          <span className="perm-word any">… {t('perm.anyAfter')}</span>
+          <small className="dim">{t('perm.alwaysCut')}</small>
+        </div>
+      )}
+      {w.parts > 1 && <small className="warn">{t('perm.alwaysFirst')}</small>}
+      <RuleEditor
+        d={draft}
+        set={(x) => (d || x.line !== draft.line ? setD(x) : (setDecision(x.decision), setWhy(x.why)))}
+        save={go}
+        cancel={close}
+        busy={s.busy}
+        saveLabel={t('perm.alwaysSave')}
+        bare
+      />
+      {s.err && <div className="err small">{s.err}</div>}
     </div>
   )
 }
@@ -162,6 +251,7 @@ export function Approval({ x, approve }: { x: Tool; approve: Approve }) {
       head={approvalQuestion(x.ask!)}
       foot={
         <AskButtons
+          key={x.ask!.id}
           ask={x.ask!}
           approve={approve}
         />
@@ -205,6 +295,7 @@ export function ApprovalStrip({
           <PlanButtons plan={plan} />
         ) : (
           <AskButtons
+            key={ask.id}
             ask={ask}
             approve={approve}
             keys

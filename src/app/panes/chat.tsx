@@ -4,6 +4,7 @@ import { type JSX, Suspense, lazy, type Dispatch, type SetStateAction, type Reac
 
 import { download } from '../../client/attach.ts'
 import { kindLine, type KindLine } from '../../client/kind-line.ts'
+import { addHostRule } from '../../client/rules-edit.ts'
 import { openTodos } from '../../client/steps.ts'
 import { wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
@@ -13,7 +14,7 @@ import type { ChatActs } from '../acts/chat.ts'
 import type { TermTab, TabActs } from '../acts/tabs.ts'
 import type { WorkspaceActs } from '../acts/workspace.ts'
 import { loadDiff, type useChanges, type LineRange } from '../changes.tsx'
-import { HostDown } from '../chat-cards.tsx'
+import { HostDown, SaveRule } from '../chat-cards.tsx'
 import { ApprovalStrip, QuestionCard, TodoStrip } from '../chat-composer.tsx'
 import { Deliver, LineItem, OpenEvent, ReviewAct } from '../chat-rows.tsx'
 import type { Ev } from '../chat-turns.ts'
@@ -279,103 +280,105 @@ export const chatBody = (
       ) : cur ? (
         <Boundary key={cur.key}>
           <HostDown.Provider value={hostDown}>
-            <LinkHost.Provider value={cur.host.name}>
-              <TicketScope items={lane?.items}>
-                <LineItem.Provider value={lane?.item}>
-                  <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
-                    <ReviewAct.Provider
-                      value={{
-                        open: (path) => showChanges(path),
-                        dismiss: (finding, reason) =>
-                          run(
-                            call(cur.host.name, 'workspace.review_dismiss', {
-                              session: cur.session.id,
-                              finding,
-                              reason,
-                            }),
-                          ),
-                      }}
-                    >
-                      <ChatLive
-                        row={cur}
-                        pending={!!pending}
+            <SaveRule.Provider value={(r) => addHostRule(call, cur.host.name, r)}>
+              <LinkHost.Provider value={cur.host.name}>
+                <TicketScope items={lane?.items}>
+                  <LineItem.Provider value={lane?.item}>
+                    <OpenEvent.Provider value={isRemote ? undefined : (seq) => void run(openEvent(seq))}>
+                      <ReviewAct.Provider
+                        value={{
+                          open: (path) => showChanges(path),
+                          dismiss: (finding, reason) =>
+                            run(
+                              call(cur.host.name, 'workspace.review_dismiss', {
+                                session: cur.session.id,
+                                finding,
+                                reason,
+                              }),
+                            ),
+                        }}
                       >
-                        {({ events, held, session }) => (
-                          <Deliver.Provider
-                            value={{
-                              keyed: held?.id,
-                              act: (id, deliver) =>
-                                void run(
-                                  call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver }),
-                                ),
-                            }}
-                          >
-                            <Chat
-                              key={cur.key}
-                              k={cur.key}
-                              lane={lane ? laneFeed(lane, events) : undefined}
-                              events={events}
-                              loading={!events.length && session.lastSeq > 0}
-                              agent={cur.session.agent}
-                              status={cur.session.status}
-                              ws={wsLabel(wsRow!.ws)}
-                              dir={tilde(cur.host.name, cur.session.workspace.dir)}
-                              approve={answer}
-                              changes={() => showChanges()}
-                              link={chatLink}
-                              from={cur.session.handoffFrom}
-                              fork={isRemote ? undefined : forkAt(cur)}
-                              retry={retry || undefined}
-                              image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
-                              file={(id) =>
-                                call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
-                                  download(call, cur.host.name, r.token),
-                                )
-                              }
-                              strip={pending?.id}
-                              quote={quote}
-                              hidden={!!overlay && overlay.k !== 'usage'}
-                              asking={cur.session.asking}
-                              answerAsk={(text) => {
-                                // the card's the call itself (refused: its text stays), the error shown aside
-                                const a = cur.session.asking
-                                  ? call(cur.host.name, 'factory.answer', {
-                                      project: cur.session.asking.project,
-                                      key: cur.session.asking.key,
-                                      text,
-                                    })
-                                  : Promise.reject(new Error(t('factory.answerGone')))
-                                void run(a)
-                                return a
+                        <ChatLive
+                          row={cur}
+                          pending={!!pending}
+                        >
+                          {({ events, held, session }) => (
+                            <Deliver.Provider
+                              value={{
+                                keyed: held?.id,
+                                act: (id, deliver) =>
+                                  void run(
+                                    call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver }),
+                                  ),
                               }}
-                            />
-                          </Deliver.Provider>
-                        )}
-                      </ChatLive>
-                    </ReviewAct.Provider>
-                  </OpenEvent.Provider>
-                </LineItem.Provider>
-              </TicketScope>
-            </LinkHost.Provider>
-            {pending && (
-              <ApprovalStrip
-                key={pending.id}
-                ask={pending}
-                approve={answer}
-                plan={planAct}
-                waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
-              />
-            )}
-            {quest && (
-              <QuestionCard
-                key={`${cur.key}/${quest.id}`}
-                q={quest}
-                answer={(answers) =>
-                  cur.host.connected
-                  && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
-                }
-              />
-            )}
+                            >
+                              <Chat
+                                key={cur.key}
+                                k={cur.key}
+                                lane={lane ? laneFeed(lane, events) : undefined}
+                                events={events}
+                                loading={!events.length && session.lastSeq > 0}
+                                agent={cur.session.agent}
+                                status={cur.session.status}
+                                ws={wsLabel(wsRow!.ws)}
+                                dir={tilde(cur.host.name, cur.session.workspace.dir)}
+                                approve={answer}
+                                changes={() => showChanges()}
+                                link={chatLink}
+                                from={cur.session.handoffFrom}
+                                fork={isRemote ? undefined : forkAt(cur)}
+                                retry={retry || undefined}
+                                image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
+                                file={(id) =>
+                                  call(cur.host.name, 'session.file', { session: cur.session.id, id }).then((r) =>
+                                    download(call, cur.host.name, r.token),
+                                  )
+                                }
+                                strip={pending?.id}
+                                quote={quote}
+                                hidden={!!overlay && overlay.k !== 'usage'}
+                                asking={cur.session.asking}
+                                answerAsk={(text) => {
+                                  // the card's the call itself (refused: its text stays), the error shown aside
+                                  const a = cur.session.asking
+                                    ? call(cur.host.name, 'factory.answer', {
+                                        project: cur.session.asking.project,
+                                        key: cur.session.asking.key,
+                                        text,
+                                      })
+                                    : Promise.reject(new Error(t('factory.answerGone')))
+                                  void run(a)
+                                  return a
+                                }}
+                              />
+                            </Deliver.Provider>
+                          )}
+                        </ChatLive>
+                      </ReviewAct.Provider>
+                    </OpenEvent.Provider>
+                  </LineItem.Provider>
+                </TicketScope>
+              </LinkHost.Provider>
+              {pending && (
+                <ApprovalStrip
+                  key={pending.id}
+                  ask={pending}
+                  approve={answer}
+                  plan={planAct}
+                  waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
+                />
+              )}
+              {quest && (
+                <QuestionCard
+                  key={`${cur.key}/${quest.id}`}
+                  q={quest}
+                  answer={(answers) =>
+                    cur.host.connected
+                    && run(call(cur.host.name, 'session.answer', { session: cur.session.id, id: quest.id, answers }))
+                  }
+                />
+              )}
+            </SaveRule.Provider>
           </HostDown.Provider>
           <TodosLive row={cur} />
           {composerEl}

@@ -200,17 +200,19 @@ export function popupView(m: PopupViewModel) {
                       ? t('factorySettings.tui.keys')
                       : pop.kind === 'archive'
                         ? t('tui.archive.keys')
-                        : pop.kind === 'kits'
-                          ? t('tui.kits.keys')
-                          : pop.kind === 'kitEdit'
-                            ? t('tui.kits.editKeys')
-                            : pop.kind === 'kitPick'
-                              ? t('tui.kits.pickKeys')
-                              : pop.kind === 'env'
-                                ? t('tui.env.keys')
-                                : pop.kind === 'todos'
-                                  ? t('tui.todosKeys')
-                                  : t('tui.menuKeys')
+                        : pop.kind === 'permissions'
+                          ? t('tui.perm.keys')
+                          : pop.kind === 'kits'
+                            ? t('tui.kits.keys')
+                            : pop.kind === 'kitEdit'
+                              ? t('tui.kits.editKeys')
+                              : pop.kind === 'kitPick'
+                                ? t('tui.kits.pickKeys')
+                                : pop.kind === 'env'
+                                  ? t('tui.env.keys')
+                                  : pop.kind === 'todos'
+                                    ? t('tui.todosKeys')
+                                    : t('tui.menuKeys')
     const pick = (idx: number) => (setPop({ ...pop, idx, sel: items[idx]?.id }), board || press('return')) // a post: selected
     popup = fac ? (
       factoryScreen({

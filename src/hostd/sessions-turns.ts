@@ -45,6 +45,7 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
+import { decide, ruleText } from '../rules.ts'
 import { resolveAccount } from './accounts.ts'
 import { snippetOf } from './chat-search.ts'
 import { defaultNamed, newSessionId, titleOf } from './db.ts'
@@ -590,6 +591,31 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           type: 'error',
           message: `${e.tool} asked for approval with a scope too large to show (${(n / (1 << 20)).toFixed(1)} MB): denied`,
         })
+      }
+      // The project's permission rules answer it before the human (a plan and a ticket_edit are always the human's):
+      // the call and the rule's answer stay in the log; ask goes on to the human.
+      const v =
+        planOf(e) === undefined && bareToolName(e.tool) !== 'ticket_edit'
+          ? decide(
+              Object.values(settings.effective(must(id).workspace.projectId).permissions?.rules ?? {}),
+              e.tool,
+              e.input,
+            )
+          : undefined
+      if (v && v.decision !== 'ask') {
+        const rule = ruleText(v.rule),
+          d = v.decision
+        append(id, e)
+        append(id, {
+          type: 'approval_resolved',
+          id: e.id,
+          decision: d,
+          by: 'rule',
+          rule,
+          ...(v.rule.why && { message: v.rule.why }),
+        })
+        const why = `denied by the human's rule "${rule}"${v.rule.why ? `: ${v.rule.why}` : ''}`
+        return void l.adapter?.then((a) => a.approve(e.id, d, d === 'deny' ? why : undefined))
       }
     }
     if (e.type === 'question') {

@@ -698,7 +698,12 @@ async function start(opts: AdapterStart): Promise<Adapter> {
         type: 'approval_request',
         id: q.id,
         tool: q.action,
-        input: args ?? { patterns: q.resources, metadata: q.metadata },
+        // a shell ask's resources are its commands: as command, what the permission rules and the clients read
+        input: args ?? {
+          ...(q.action === 'shell' && q.resources?.length && { command: q.resources.join('\n') }),
+          patterns: q.resources,
+          metadata: q.metadata,
+        },
         ...(always && { always }),
       }) // whole: hostd fits it (fitAsk)
     }

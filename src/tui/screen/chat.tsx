@@ -13,6 +13,7 @@ import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import { t, tn } from '../../i18n/index.ts'
+import { bareToolName } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -456,6 +457,9 @@ export function composerView(m: ComposerViewModel) {
                 bg={i === pick ? C.selBg : undefined}
               >{` ${i + 1} ${x} `}</span>
             ))}
+            {thePlan === undefined && bareToolName(pending.tool) !== 'ticket_edit' && (
+              <span fg={C.dim}>{` ${t('tui.perm.alwaysKey')}`}</span>
+            )}
           </text>
         </>
       ) : qq && q.other ? (
