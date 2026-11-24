@@ -14,7 +14,7 @@ import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
 import { lineCall as lineCallOf, planMirror } from '../../client/tools.ts'
 import { t, tn } from '../../i18n/index.ts'
-import { bareToolName } from '../../protocol.ts'
+import { bareToolName, midTurn } from '../../protocol.ts'
 import { type ChatActs } from '../acts-chat.ts'
 import { QChip } from '../cards.tsx'
 import { type Chat } from '../hooks/use-chat.ts'
@@ -111,9 +111,10 @@ export function transcriptView(m: TranscriptViewModel) {
   const line = cur && kindLine(cur.session, cur.host.sessions, lane)
   const effort = [cur?.session.effort, cur?.session.fast && t('models.fast')].filter(Boolean).join(' · ')
   const lineCall = cur?.session.asking && evs && lineCallOf(evs) // its open factory_ask
+  const turnRuns = !!cur && midTurn(cur.session.status)
   // an Agent call's sub-agent blocks still being written; none: undefined, so its memo'd row stays as it is
   const subLive = (n: Node) => {
-    const b = cur && n.e.type === 'tool_call' && !n.res ? liveBlocks(cur.key, cur.session.status, n.e.id) : []
+    const b = cur && turnRuns && n.e.type === 'tool_call' && !n.res ? liveBlocks(cur.key, n.e.id) : []
     return b.length ? b : undefined
   }
   // no chat title: the open tab shows it; model, limits, cost and age are on the status line
@@ -258,7 +259,7 @@ export function transcriptView(m: TranscriptViewModel) {
         )}
         {cur && (
           <LiveBlocks
-            blocks={liveBlocks(cur.key, cur.session.status)}
+            blocks={turnRuns ? liveBlocks(cur.key) : []}
             width={mainW - 4}
           />
         )}

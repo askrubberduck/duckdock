@@ -50,15 +50,13 @@ export const state = {
 }
 // A running ! shell's or tool call's output so far, until its end came.
 export const outputOf = (k: Key, id: string) => state.outputs.get(`${k}#${id}`)
-// The blocks a chat's agent is still writing (Notifications.live), oldest first, while its turn runs: its text, and its
-// thinking as its latest line; the main thread's, or with parent a sub-agent's (its call's id). Their own slice
-// (live:k): a tick redraws them alone.
-export const liveBlocks = (k: Key, status: SessionStatus | undefined, parent?: string) =>
-  status && midTurn(status)
-    ? [...(state.live.get(k)?.values() ?? [])]
-        .filter((x) => x.parent === parent)
-        .map((x) => ({ ...x, line: x.text.trimEnd().split('\n').at(-1) ?? '' }))
-    : []
+// The blocks a chat's agent is still writing (Notifications.live), oldest first: its text, and its thinking as its
+// latest line; the main thread's, or with parent a sub-agent's (its call's id). Callers show them while its turn runs
+// (midTurn). Their own slice (live:k): a tick redraws them alone.
+export const liveBlocks = (k: Key, parent?: string) =>
+  [...(state.live.get(k)?.values() ?? [])]
+    .filter((x) => x.parent === parent)
+    .map((x) => ({ ...x, line: x.text.trimEnd().split('\n').at(-1) ?? '' }))
 const dropOutputs = (k: Key) => {
   state.live.delete(k)
   for (const o of state.outputs.keys()) if (o.startsWith(`${k}#`)) state.outputs.delete(o)

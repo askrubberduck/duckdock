@@ -479,7 +479,7 @@ const Live = ({ tail }: { tail?: string }) =>
     </Gutter>
   ) : null
 // The blocks the agent is still writing (store.ts liveBlocks): its thinking's latest line, its text with a cursor. sub:
-// a sub-agent's, under its call's row, each behind ⎿.
+// a sub-agent's, under its open call's steps, each behind ⎿.
 export type LiveBlock = ReturnType<typeof liveBlocks>[number]
 export function LiveBlocks({ blocks, width, sub }: { blocks: LiveBlock[]; width: number; sub?: boolean }) {
   return blocks.map((x, i) => {
@@ -509,7 +509,6 @@ export function LiveBlocks({ blocks, width, sub }: { blocks: LiveBlock[]; width:
       <box
         key={i}
         marginTop={1}
-        flexShrink={0}
       >
         {row}
       </box>
@@ -1096,15 +1095,15 @@ export const Entry = memo(
                   )}
                 </text>
               ))}
-            {agent && !r && sub && (
+            {agent && open && !r && sub && (
               <box
                 flexDirection="column"
-                paddingLeft={open ? 2 : 0}
+                paddingLeft={2}
                 flexShrink={0}
               >
                 <LiveBlocks
                   blocks={sub}
-                  width={width - (open ? 2 : 0)}
+                  width={width - 2}
                   sub
                 />
               </box>

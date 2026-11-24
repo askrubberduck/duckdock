@@ -61,7 +61,7 @@ import {
   type Group,
 } from './chat-turns.ts'
 import type { ForkAt } from './chat.tsx'
-import { useRow, useSlice } from './hooks/use-slice.ts'
+import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
 import { copy, isRemote } from './tauri.ts'
@@ -364,10 +364,11 @@ const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
 
 // The blocks the agent is still writing (client/store.ts liveBlocks), at its turn's end: its thinking as the row it
 // becomes, on its latest line; its text as it grows, a caret after it. Its completed event replaces each. It reads its
-// own slice: a tick redraws it alone, not the transcript. parent: a sub-agent's, in its card (AgentRow).
+// own slice: a tick redraws it alone, not the transcript. Shown while the turn runs; parent: a sub-agent's, in its
+// card (AgentRow).
 export function LiveRows({ k, parent }: { k: Key; parent?: string }) {
   useSlice(`live:${k}`)
-  return liveBlocks(k, useRow(k)?.status, parent).map((x, i) =>
+  return liveBlocks(k, parent).map((x, i) =>
     x.kind === 'thinking' ? (
       <div
         key={i}
