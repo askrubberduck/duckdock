@@ -114,6 +114,9 @@ const IDLE = '(SELECT ts FROM events e WHERE e.session_id = s.id ORDER BY seq DE
 const COST =
   "SELECT coalesce(sum(json_extract(payload, '$.costUsd')), 0) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_end'"
 const TURNS = "SELECT count(*) FROM events e WHERE e.session_id = s.id AND e.type = 'turn_start'"
+// An event of the chat's own agent, not of a sub-agent under one of its calls (AgentEvent parent).
+const OWN = "json_extract(payload, '$.parent') IS NULL"
+
 export function openDb(home: string) {
   ensureHome(home)
   const file = join(home, 'state.db')
@@ -250,10 +253,11 @@ export function openDb(home: string) {
   `)
 
   // A chat's newest event of these types, its col: Session's derived fields. The (session_id, seq) key walks back from
-  // the newest, so it reads as far as the last such event.
-  const lastOf = (types: ReadonlySet<string>, col: string) => {
-    const of = [...types].map((x) => `'${x}'`).join(', ')
-    return `SELECT ${col} FROM events e WHERE e.session_id = s.id AND e.type IN (${of}) ORDER BY seq DESC LIMIT 1`
+  // the newest, so it reads as far as the last such event. own: the chat's own, not a sub-agent's (parent).
+  const lastOf = (types: ReadonlySet<string>, col: string, own = false) => {
+    const of = [...types].map((x) => `'${x}'`).join(', '),
+      mine = own ? ` AND ${OWN}` : ''
+    return `SELECT ${col} FROM events e WHERE e.session_id = s.id AND e.type IN (${of})${mine} ORDER BY seq DESC LIMIT 1`
   }
   const sessionSql = `
     SELECT
@@ -261,9 +265,9 @@ export function openDb(home: string) {
       w.name AS workspace_name, w.label, w.archived_at, w.moved_from AS ws_moved_from, w.moved_to,
       w.created_at AS ws_created_at, w.review,
       max(s.events_floor, (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id)) AS last_seq,
-      (${lastOf(REPLY, 'seq')}) AS reply_seq,
+      (${lastOf(REPLY, 'seq', true)}) AS reply_seq,
       (${lastOf(ACTIVITY, 'ts')}) AS active_at,
-      (${lastOf(SAID, "json_extract(payload, '$.text')")}) AS said,
+      (${lastOf(SAID, "json_extract(payload, '$.text')", true)}) AS said,
       (${lastOf(new Set(['forked', 'user']), 'type')}) = 'forked' AS agent_open
     FROM sessions s
     JOIN workspaces w ON w.id = s.workspace_id
@@ -673,7 +677,9 @@ export function openDb(home: string) {
     lastEvent: <T extends AgentEvent['type']>(session: SessionId, type: T) =>
       one(
         db
-          .query<EventRow, Bind>('SELECT * FROM events WHERE session_id = ? AND type = ? ORDER BY seq DESC LIMIT 1')
+          .query<EventRow, Bind>(
+            `SELECT * FROM events WHERE session_id = ? AND type = ? AND ${OWN} ORDER BY seq DESC LIMIT 1`,
+          )
           .get(session, type),
         toEvent,
       ) as Extract<SessionEvent, { type: T }> | null,
