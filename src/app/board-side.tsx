@@ -4,8 +4,10 @@
 import type { MouseEvent, ReactNode } from 'react'
 
 import { viewKey, type BoardFilter, type BoardLabel, type sideOf } from '../client/board.ts'
+import { duckLabel } from '../client/ducks.ts'
 import { FACTORY_LOOK } from '../client/look.ts'
 import { t } from '../i18n/index.ts'
+import { DuckMark } from './board-post.tsx'
 import { Icon } from './ui/icons.tsx'
 
 export type SideModel = { side: ReturnType<typeof sideOf>; f: BoardFilter; doneOpen: boolean }
@@ -73,9 +75,13 @@ export function boardSide({ side, f, doneOpen }: SideModel, { pick, menu, setDon
       {side.chats.map((c) =>
         row(
           { k: 'chat', id: c.id },
-          <i className={`pdot ${c.status === 'needs-approval' ? 'wait' : c.status === 'working' ? 'on' : 'off'}`} />,
-          `${c.id} · ${c.title}`,
+          <DuckMark
+            s={c}
+            small
+          />,
+          `${c.handle ? duckLabel(c.handle) : c.id} · ${c.title}`,
           c.unread,
+          c.status === 'working' ? ' live' : c.status === 'needs-approval' ? ' wait' : '',
         ),
       )}
     </nav>

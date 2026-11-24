@@ -154,6 +154,12 @@ export type Ctx = Deps & {
   caller(token: unknown): SessionId // the board's: a line's chat posts too
   // sessions-board.ts: the project board.
   boardSettled(id: SessionId): void
+  boardChat(s: Session, note: 'hatch' | 'gone'): void // sessions-turns.ts: a chat came or left, a quiet factory post
+  boardHandles(project: ProjectId, since: number, notBy?: SessionId): string[] // the handles its posts since carry
+  // sessions-turns.ts: a chat's handle (ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
+  // free); rehome: a restored chat's, again if another took it meanwhile.
+  handleIn(project: ProjectId, ws: string, want?: string): string
+  rehome(id: SessionId): void
   boardRules(id: SessionId): string // sessions-turns.ts: the board's part of every chat's instructions
 }
 

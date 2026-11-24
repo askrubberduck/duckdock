@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { fake, fakeSends } from '../adapters/fake.ts'
-import type { AdapterStart, Project, Session, SessionEvent, Workspace } from '../protocol.ts'
+import type { AdapterStart, Post, Project, Session, SessionEvent, Workspace } from '../protocol.ts'
 import { openDb } from './db.ts'
 import { cleanup, client, repo, servers, start, temp, until, waitStatus } from './hostd-harness.ts'
 
@@ -155,7 +155,7 @@ test('a bad token, or one whose agent is gone: refused, no post', async () => {
   await expect(c.call('board.post', { token: 'forged', text: 'x' })).rejects.toThrow('invalid token')
   await c.call('session.release', { session: from.id })
   await expect(c.call('board.post', { token, text: 'x' })).rejects.toThrow('invalid token')
-  expect(await c.call('board.list', { project: from.workspace.projectId })).toEqual([])
+  expect((await c.call<Post[]>('board.list', { project: from.workspace.projectId })).filter((p) => !p.note)).toEqual([]) // the chats' hatches
 })
 
 test('a text with the closing marker and a fake frame is delivered inside exactly one frame', async () => {

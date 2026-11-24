@@ -31,6 +31,11 @@ test('complete: @ offers the project chats by id or title and inserts the id; # 
   })
   expect(complete('a@b', 3, chats, [])).toBeNull() // an address, not a tag
   expect(complete('@zz', 3, chats, [])).toBeNull()
+  // a chat with a handle: found by it and by its duck's name, inserted as @handle
+  const ducks = [{ id: s1, title: 'router split', handle: 'pintail' }]
+  expect(complete('@pin', 4, ducks, [])?.items).toEqual([
+    { label: 'Pintail @pintail · router split', insert: '@pintail' },
+  ])
 })
 
 test('the board: threads, heads, filters, hidden only under Hidden, what a post is, the thread aside, the composer', async () => {

@@ -4,6 +4,7 @@ import { chmodSync, existsSync, mkdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+import { DUCKS, EPITHETS } from '../ducks.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
 import { ACTIVITY, chatKind, DEFAULT_REMOTE, REPLY, saidOf } from '../protocol.ts'
 import type {
@@ -90,6 +91,8 @@ type SessionRow = {
   answers: string | null
   board_muted: number
   chat_archived_at: number | null
+  handle: string
+  aliases: string
 }
 type SessionJoinRow = SessionRow
   & Omit<WorkspaceCols, 'id' | 'name' | 'base_branch' | 'moved_from' | 'created_at'> & {
@@ -183,7 +186,9 @@ export function openDb(home: string) {
       chat_archived_at INTEGER,
       events_floor INTEGER NOT NULL DEFAULT 0,
       events_cost REAL NOT NULL DEFAULT 0,
-      events_turns INTEGER NOT NULL DEFAULT 0
+      events_turns INTEGER NOT NULL DEFAULT 0,
+      handle TEXT NOT NULL DEFAULT '',
+      aliases TEXT NOT NULL DEFAULT '[]'
     )
   `,
   )
@@ -282,6 +287,8 @@ export function openDb(home: string) {
       ...(r.said != null && { said: saidOf(r.said) }),
       ...(pending > 0 && { pending }),
       ...(r.board_muted && { muted: true }),
+      ...(r.handle && { handle: r.handle }),
+      ...(r.aliases !== '[]' && { aliases: JSON.parse(r.aliases) as string[] }),
       ...(r.chat_archived_at != null && { archivedAt: r.chat_archived_at }),
       workspace: toWorkspace({
         ...r,
@@ -355,9 +362,9 @@ export function openDb(home: string) {
     ) {
       db.query(`
         INSERT INTO sessions (
-          id, workspace_id, agent, agent_session_id, status, permission, title, created_at, opts, moved_from
+          id, workspace_id, agent, agent_session_id, status, permission, title, created_at, opts, moved_from, handle
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `).run(
         s.id,
         workspaceId,
@@ -369,8 +376,12 @@ export function openDb(home: string) {
         s.createdAt,
         JSON.stringify(opts),
         s.movedFrom ? JSON.stringify(s.movedFrom) : null,
+        s.handle ?? '',
       )
     },
+    // A new handle; the one before it joins the aliases, so a tag of it still finds the chat.
+    setHandle: (id: SessionId, handle: string, aliases: string[]) =>
+      db.query('UPDATE sessions SET handle = ?, aliases = ? WHERE id = ?').run(handle, JSON.stringify(aliases), id),
     // Set only for chats a pre-project build merged into another folder workspace: their diff base.
     sessionBase: (id: SessionId) =>
       db.query<Pick<SessionRow, 'base_sha'>, Bind>('SELECT base_sha FROM sessions WHERE id = ?').get(id)?.base_sha
@@ -756,92 +767,6 @@ export const newSessionId = () => asSessionId(hex(2)) // short: sessions-turns.t
 const one = <R, T>(r: R | null, f: (r: R) => T) => (r ? f(r) : null)
 // Project without the trust fields, which settings computes from the project file.
 export type ProjectRow = Omit<Project, 'trustMode' | 'trustColor' | 'origin' | 'approvedOrigin' | 'layout'>
-// Default worktree names (sessions.ts duckName): an epithet and a duck, brave-mallard.
-const EPITHETS = [
-  'brave',
-  'calm',
-  'bold',
-  'swift',
-  'quiet',
-  'merry',
-  'lucky',
-  'sunny',
-  'plucky',
-  'nimble',
-  'jolly',
-  'keen',
-  'proud',
-  'witty',
-  'cozy',
-  'dapper',
-  'fuzzy',
-  'gentle',
-  'happy',
-  'humble',
-  'jaunty',
-  'kind',
-  'lively',
-  'mellow',
-  'noble',
-  'peppy',
-  'perky',
-  'quick',
-  'sleek',
-  'snappy',
-  'spry',
-  'steady',
-  'sturdy',
-  'tidy',
-  'zesty',
-  'breezy',
-  'chipper',
-  'daring',
-  'eager',
-  'sly',
-]
-export const DUCKS = [
-  'mallard',
-  'teal',
-  'eider',
-  'pintail',
-  'wigeon',
-  'gadwall',
-  'scaup',
-  'merganser',
-  'bufflehead',
-  'canvasback',
-  'shoveler',
-  'garganey',
-  'smew',
-  'goldeneye',
-  'harlequin',
-  'redhead',
-  'ruddy',
-  'muscovy',
-  'pekin',
-  'mandarin',
-  'wood-duck',
-  'black-duck',
-  'mottled',
-  'baikal',
-  'falcated',
-  'steamer',
-  'scoter',
-  'longtail',
-  'ringneck',
-  'whistler',
-  'shelduck',
-  'torrent',
-  'comb',
-  'musk',
-  'spotbill',
-  'hottentot',
-  'marbled',
-  'pochard',
-  'blue-wing',
-  'cinnamon',
-]
-export const DUCK_NAMES = EPITHETS.flatMap((e) => DUCKS.map((d) => `${e}-${d}`))
 const DUCKY = new RegExp(`^((${EPITHETS.join('|')})-)?(${DUCKS.join('|')})(-\\d+)?$`) // a bare duck: older workspaces
 // Named by hostd (a duck, or the id before ducks), not by the user: its first titled chat labels it.
 export const defaultNamed = (w: Pick<Workspace, 'id' | 'name'>) => w.name === w.id || DUCKY.test(w.name)

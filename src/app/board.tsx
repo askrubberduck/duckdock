@@ -26,6 +26,7 @@ import {
   type BoardLabel,
   type BoardMarks,
 } from '../client/board.ts'
+import { duckLabel } from '../client/ducks.ts'
 import { prOfItem, titleOf } from '../client/lane.ts'
 import { notifyError, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
@@ -54,7 +55,7 @@ export type Completion = { label: string; insert: string }
 export function complete(
   text: string,
   caret: number,
-  chats: readonly Pick<Session, 'id' | 'title'>[],
+  chats: readonly Pick<Session, 'id' | 'title' | 'handle'>[],
   tickets: readonly string[],
 ): { from: number; items: Completion[] } | null {
   const m = /(?:^|[\s(])([@#])([\w-]*)$/.exec(text.slice(0, caret))
@@ -64,8 +65,13 @@ export function complete(
   const items =
     m[1] === '@'
       ? chats
-          .filter((s) => s.id.toLowerCase().includes(q) || s.title.toLowerCase().includes(q))
-          .map((s) => ({ label: `${s.title || s.id} · ${s.id}`, insert: `@${s.id}` }))
+          .filter((s) =>
+            [s.id, s.title, s.handle, s.handle && duckLabel(s.handle)].some((x) => x?.toLowerCase().includes(q)),
+          )
+          .map((s) => ({
+            label: s.handle ? `${duckLabel(s.handle)} @${s.handle} · ${s.title}` : `${s.title || s.id} · ${s.id}`,
+            insert: `@${s.handle ?? s.id}`,
+          }))
       : tickets.filter((k) => k.toLowerCase().startsWith(q)).map((k) => ({ label: `#${k}`, insert: `#${k}` }))
   return items.length ? { from, items: items.slice(0, 8) } : null
 }

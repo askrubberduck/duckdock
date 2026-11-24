@@ -8,6 +8,7 @@ import {
   BOARD_WAKES,
   MAX_MESSAGE,
   type AdapterStart,
+  type BoardChat,
   type Post,
   type Project,
   type Session,
@@ -84,18 +85,22 @@ test("a reply is about its post's tickets: it gets their tags, a longer key it n
 test('tagsIn: @<chat id> of the project, @human, #KEY upper-cased; each once; mail and unknown ids are no tags', () => {
   const s1 = asSessionId('s1'),
     s2 = asSessionId('s2')
-  expect(tagsIn('see #dd-7 and @s1, @s9 @human @s1 a@s2 #DD-7', new Set([s1, s2]))).toEqual([
-    { kind: 'ticket', ref: 'DD-7' },
-    { kind: 'chat', ref: s1 },
-    { kind: 'human' },
-  ])
+  expect(
+    tagsIn(
+      'see #dd-7 and @s1, @s9 @human @s1 a@s2 #DD-7',
+      new Map([
+        [s1, s1],
+        [s2, s2],
+      ]),
+    ),
+  ).toEqual([{ kind: 'ticket', ref: 'DD-7' }, { kind: 'chat', ref: s1 }, { kind: 'human' }])
 })
 
 test("a post is stored with its tags; board.read gives others' posts since the cursor, then none", async () => {
   const { c, a, b, x, post } = await rig()
   const r = await post(a.token, `on #dd-7: @${b.id} look; @${x.id} @${a.id} @human`)
   expect(r.tags).toEqual([{ kind: 'ticket', ref: 'DD-7' }, { kind: 'chat', ref: b.id }, { kind: 'human' }])
-  expect(r.author).toEqual({ kind: 'chat', id: a.id, title: a.title })
+  expect(r.author).toEqual({ kind: 'chat', id: a.id, title: a.title, handle: a.handle })
   expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts.map((p) => p.id)).toEqual([r.id])
   expect((await c.call<{ posts: Post[] }>('board.read', { token: b.token })).posts).toEqual([])
   expect((await c.call<{ posts: Post[] }>('board.read', { token: a.token })).posts).toEqual([]) // its own
@@ -130,6 +135,43 @@ test("a post's options are stored and read back; a chat's post tags its branch's
   ])
 })
 
+// A chat's handle (ducks.ts): its workspace's breed, an epithet when it is held; a rename keeps the old one as an
+// alias, still tagged; a held one is refused. A chat that comes or leaves is a quiet factory post.
+test('handles: the breed of the workspace, an epithet when held, an alias kept, a hatch and a gone post', async () => {
+  const { c, p, a } = await rig()
+  const ws = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', name: 'calm-teal' })
+  const mk = () => c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission: 'bypass' })
+  const t1 = await mk(),
+    t2 = await mk()
+  expect([t1.handle, t2.handle]).toEqual(['teal', 'brave-teal'])
+  const say = (text: string) => c.call<Post>('board.say', { project: p.id, text })
+  expect((await say('@teal @brave-teal')).tags).toEqual([
+    { kind: 'chat', ref: t1.id },
+    { kind: 'chat', ref: t2.id },
+  ])
+  const r = await c.call<Session>('session.rename', { session: t2.id, handle: 'zloy' })
+  expect([r.handle, r.aliases, r.title]).toEqual(['zloy', ['brave-teal'], t2.title])
+  expect((await say('@zloy and @brave-teal')).tags).toEqual([{ kind: 'chat', ref: t2.id }])
+  await expect(c.call('session.rename', { session: t2.id, handle: 'teal' })).rejects.toThrow('@teal is taken')
+  await expect(c.call('session.rename', { session: t2.id, handle: 'human' })).rejects.toThrow('taken')
+  await expect(c.call('session.rename', { session: t2.id, handle: 'Bad Name' })).rejects.toThrow('handle must be')
+  await expect(c.call('session.rename', { session: t2.id, handle: a.id })).rejects.toThrow('taken') // an id's tag
+  await c.call('session.archive', { session: t1.id })
+  await expect(c.call('session.rename', { session: t2.id, handle: 'teal' })).rejects.toThrow('taken') // a week after
+  const notes = (await c.call<Post[]>('board.list', { project: p.id }))
+    .filter((x) => x.note === 'hatch' || x.note === 'gone')
+    .map((x) => [x.note, x.tags])
+  expect(notes).toContainEqual(['hatch', [{ kind: 'chat', ref: t1.id }]])
+  expect(notes).toContainEqual(['gone', [{ kind: 'chat', ref: t1.id }]])
+  expect((await c.call<{ chats: BoardChat[] }>('board.read', { token: a.token })).chats).toContainEqual(
+    expect.objectContaining({ id: t2.id, handle: 'zloy', agent: 'claude' }),
+  )
+  // a removed chat's handle stays held a week by its posts: an agent replying to it must not wake another
+  await c.call('board.post', { token: a.token, text: 'bye' })
+  await c.call('session.remove', { session: a.id })
+  await expect(c.call('session.rename', { session: t2.id, handle: a.handle })).rejects.toThrow('taken')
+})
+
 test('refused: a post over MAX_MESSAGE, a parent of another project', async () => {
   const { a, x, post } = await rig()
   await expect(post(a.token, 'x'.repeat(MAX_MESSAGE + 1))).rejects.toThrow('post too long')
@@ -143,7 +185,8 @@ test('the human posts by project; board.list pages newest first, hidden ones too
   const m = await post(a.token, 'on it')
   expect(h.author).toEqual({ kind: 'human' })
   await c.call('board.hide', { id: m.id, hidden: true })
-  expect((await c.call<Post[]>('board.list', { project: p.id })).map((x) => [x.id, x.hidden])).toEqual([
+  const listed = (await c.call<Post[]>('board.list', { project: p.id })).filter((x) => !x.note) // the chats' hatches
+  expect(listed.map((x) => [x.id, x.hidden])).toEqual([
     [m.id, true],
     [h.id, false],
   ])
@@ -158,7 +201,7 @@ test('a tag wakes an idle chat with the framed post; an untagged post and a tag 
   await until(async () => wakes().length > 0 || null)
   await waitStatus(c, b.id, 'idle')
   expect(wakes()).toHaveLength(1)
-  expect(wakes()[0]).toStartWith(`Post on the project board by chat "${a.title}", relayed by duckdock.`)
+  expect(wakes()[0]).toStartWith(`Post on the project board by chat @${a.handle} "${a.title}", relayed by duckdock.`)
   expect(wakes()[0]).toContain(`(parent: ${r.id})`)
   expect(wakes()[0]).toEndWith(`post="${r.id}">\n@${b.id} please review\n</duckdock-message>`)
   // its user event: the board's, the post and its author named, the post's text alone to show (DD-167)
@@ -166,7 +209,7 @@ test('a tag wakes an idle chat with the framed post; an untagged post and a tag 
     kind: 'board',
     post: r.id,
     why: 'tag',
-    author: { kind: 'chat', id: a.id, title: a.title },
+    author: { kind: 'chat', id: a.id, title: a.title, handle: a.handle },
     body: `@${b.id} please review`,
   })
 })

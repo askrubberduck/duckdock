@@ -9,6 +9,7 @@ import {
   type BoardFilter,
   type sideOf,
 } from '../../client/board.ts'
+import { duckLabel } from '../../client/ducks.ts'
 import { prOfItem } from '../../client/lane.ts'
 import { FACTORY_LOOK } from '../../client/look.ts'
 import { state } from '../../client/store.ts'
@@ -60,9 +61,9 @@ export function viewsOf(side: Side): View[] {
     ...side.done.map((l) => label(l, true)),
     ...side.chats.map((c) => ({
       f: { k: 'chat' as const, id: c.id },
-      glyph: c.status === 'working' ? '●' : c.status === 'needs-approval' ? '!' : '○',
-      name: `${c.id} ${c.title}`,
-      fg: C.text,
+      glyph: c.handle ? '▟' : c.status === 'working' ? '●' : c.status === 'needs-approval' ? '!' : '○',
+      name: c.handle ? `${duckLabel(c.handle)} · ${c.title}` : `${c.id} ${c.title}`,
+      fg: C[`agent-${c.agent}`] ?? C.text,
       n: c.unread,
     })),
     { f: { k: 'hidden' }, glyph: '–', name: t('board.hidden'), fg: C.dim, n: 0 },
@@ -187,6 +188,9 @@ export function boardItems(
       [`${hhmm(p.ts)} `, C.dim],
       [pad, C.dim],
       [who(a, sessions), a.kind === 'human' ? C.accentText : C.text, 'b'],
+      ...((h) => (h ? [[` @${h}`, C.dim] satisfies Cell] : []))(
+        a.kind === 'chat' ? (sessions.find((s) => s.id === a.id)?.handle ?? a.handle) : undefined,
+      ),
       ...(muted ? [[` ${t('board.muted')}`, C.dim] satisfies Cell] : []),
       ...(to.length ? [[` → ${to.join(', ')}`, C.dim] satisfies Cell] : []),
       ...labelsOf(p).map((l): Cell => (l.inherited ? [` ↳${l.key}`, C.dim] : [` ${l.key}`, C.accent])),

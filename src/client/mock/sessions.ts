@@ -1,7 +1,8 @@
-// The demo's chats: their events, scripted turns and timers, and the session.* calls.
 import { createHash } from 'node:crypto'
 
 import { AGENT_TRAITS } from '../../agents.ts'
+// The demo's chats: their events, scripted turns and timers, and the session.* calls.
+import { handleFor, heldHandles, renamed } from '../../ducks.ts'
 import { snippetOf } from '../../hostd/chat-search.ts'
 import { defaultNamed } from '../../hostd/db.ts'
 import { checkFiles } from '../../hostd/files.ts'
@@ -116,6 +117,14 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   }
 
   const board = new Map<string, Post[]>() // by host
+  // hostd's handles (sessions-turns.ts heldIn, handleIn): what a project's other chats hold, ids too; a new chat's.
+  const heldIn = (host: string, project: string, but?: string) => {
+    const others = H(host).sessions.filter((x) => x.id !== but && x.workspace.projectId === project)
+    const held = heldHandles(others, Date.now())
+    for (const x of others) held.add(x.id)
+    return held
+  }
+  const handleOf = (host: string, w: Session['workspace']) => handleFor(w.name, heldIn(host, w.projectId))
   // A board to look at: a label's task, a chat's question to the human with options, a reply that inherits its label.
   {
     const h = hosts[0]!,
@@ -590,6 +599,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         throw new HostError('stale', `chat ${src.title} has no plan waiting to hand off`)
       const s = session(id, p.agent, 'idle', w.name, w)
       s.agentSessionId = null
+      s.handle = handleOf(host, w)
       if (p.model) s.model = p.model
       if (p.effort) s.effort = p.effort
       if (p.fast) s.fast = true
@@ -693,6 +703,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         p.workspace ? ws(host, p.workspace) : wb,
       )
       if (was >= 0) gone.splice(was, 1)
+      s.handle = handleOf(host, s.workspace)
       s.agentSessionId = p.agentSessionId
       s.permission = p.permission ?? mods().hostOf(host)?.agents?.[p.agent]?.defaultPermission ?? 'bypass'
       hosts.find((h) => h.name === host)!.sessions.push(s)
@@ -902,7 +913,11 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     },
     'session.rename': (host, p) => {
       const { s } = find(host, p.session)
-      retitle(host, s, cleanName(p.title, 'title'))
+      if (p.handle !== undefined && p.handle !== s.handle) {
+        Object.assign(s, renamed(s, heldIn(host, s.workspace.projectId, s.id), p.handle))
+      }
+      if (p.title !== undefined) retitle(host, s, cleanName(p.title, 'title'))
+      else emit(row(host, s))
       return s
     },
     'session.remote': (host, p) => {
