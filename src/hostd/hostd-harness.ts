@@ -398,6 +398,8 @@ export function bridge(dir: string, env: Record<string, string | undefined>) {
       PATH: '/usr/bin:/bin',
       CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
       CODEX_HOME: process.env.CODEX_HOME,
+      GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL,
+      GIT_CONFIG_NOSYSTEM: process.env.GIT_CONFIG_NOSYSTEM,
       DUCKDOCK_TEST_PID: process.env.DUCKDOCK_TEST_PID,
       ...env,
     },
