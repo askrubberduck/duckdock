@@ -5,15 +5,24 @@ import { subagentRow, subchatRow } from '../../client/look.ts'
 import { subchatsOf } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { canSubchat, type Session } from '../../protocol.ts'
+import { canSubchat, type BgTask, type Session } from '../../protocol.ts'
 import { kbd } from '../keys.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 
 export type SubMenuModel = { host: Pick<HostState, 'sessions'>; chat: Session; subagents: boolean }
-export type SubMenuActions = { open: (s: Session) => void; create: () => void }
+// show: a subagent's card in the chat, opened (its steps and report, live); cont: a subchat that continues it.
+export type SubMenuActions = {
+  open: (s: Session) => void
+  create: () => void
+  show: (a: BgTask) => void
+  cont: (a: BgTask) => void
+}
 
-// ponytail: a subagent's row opens nothing yet; its panel comes with DD-229
-export function subchatMenu({ host, chat, subagents }: SubMenuModel, { open, create }: SubMenuActions): MenuItems {
+// A subagent's steps and report are its card's in the transcript: its row's Show opens that card, no panel of its own.
+export function subchatMenu(
+  { host, chat, subagents }: SubMenuModel,
+  { open, create, show, cont }: SubMenuActions,
+): MenuItems {
   const subs = subchatsOf(host, chat.id)
   const agents = subagents ? (chat.tasks ?? []).filter((x) => x.kind === 'agent') : []
   return [
@@ -22,7 +31,13 @@ export function subchatMenu({ host, chat, subagents }: SubMenuModel, { open, cre
       ? [
           null,
           { label: t('sub.agents'), disabled: true },
-          ...agents.map((a) => ({ ...subagentRow(a), disabled: true })),
+          ...agents.map((a) => ({
+            ...subagentRow(a),
+            sub: [
+              { label: t('sub.show'), disabled: !a.tool, act: () => show(a) },
+              { label: t('sub.continue'), disabled: !canSubchat(chat), act: () => cont(a) },
+            ],
+          })),
         ]
       : []),
     ...(subs.length || agents.length ? [null] : []),

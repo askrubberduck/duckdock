@@ -45,7 +45,7 @@ import {
 } from '../client/store.ts'
 import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
-import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
+import type { AgentKind, BgTask, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
 import { type LoadFile, type LoadImage, MsgText, remember } from './attach.tsx'
 import { LineQuestion, FileDiffs, Verdict, HostDown } from './chat-cards.tsx'
 import { str, type Approve, TodoList, Approval } from './chat-composer.tsx'
@@ -204,6 +204,21 @@ function LineAskRow({ x, q }: { x: Tool; q: NonNullable<ReturnType<typeof lineAs
   )
 }
 
+// A subagent's card (its task: its Agent call's id, else its own) opened and scrolled to: the ⑂ list's Show in chat.
+// The latest of them: a background one's report card, else its call's; a folded group that holds it opens first.
+// false: no card (a task with no call: opencode's), or not in the loaded chat.
+export function openTool(a: BgTask, again = true): boolean {
+  if (!a.tool) return false
+  const id = CSS.escape(a.tool),
+    el = [...document.querySelectorAll<HTMLDetailsElement>(`details[data-tool="${id}"]`)].at(-1)
+  if (el) return ((el.open = true), el.scrollIntoView({ block: 'start', behavior: 'smooth' }), true)
+  const head = document.querySelector<HTMLButtonElement>(`.group[data-tools~="${id}"] > .group-head`)
+  if (!head || !again) return false
+  head.click()
+  requestAnimationFrame(() => openTool(a, false))
+  return true
+}
+
 // An Agent call: one line with its step count and state; open, its steps and the report (hand-back frame dropped).
 function AgentRow({ x, running }: { x: Tool; running: boolean }) {
   const k = useContext(ChatKey)
@@ -215,7 +230,10 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
   const out = r ? report(r.output).trim() : '',
     dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
   return (
-    <details className={`tool${r?.isError ? ' bad' : ''}`}>
+    <details
+      className={`tool${r?.isError ? ' bad' : ''}`}
+      data-tool={x.id}
+    >
       <summary>
         {!r && running ? (
           <span
@@ -1102,7 +1120,10 @@ function ItemBody({
     case 'done': {
       const out = report(i.e.output).trim()
       return (
-        <details className={`tool done${i.e.isError ? ' bad' : ''}`}>
+        <details
+          className={`tool done${i.e.isError ? ' bad' : ''}`}
+          data-tool={i.e.id}
+        >
           <summary>
             <Icon name={i.e.isError ? 'circleX' : isAgentTool(i.call?.name ?? '') ? 'sparkles' : 'terminal'} />
             {i.call && (
@@ -1255,7 +1276,10 @@ export function GroupRow({
 }) {
   const caption = foldCaption(g.steps)
   return (
-    <div className="group">
+    <div
+      className="group"
+      data-tools={g.items.flatMap((i) => (i.k === 'tool' ? [i.id] : [])).join(' ')} // openTool unfolds it
+    >
       <button
         className="group-head ghost"
         aria-expanded={open}

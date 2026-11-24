@@ -17,10 +17,12 @@ import {
   loadPrs,
   loadTickets,
   marksOf,
+  notify,
   notifyAct,
   rows,
   select,
   state,
+  subagentBrief,
   subchatsOf,
   wsLabel,
   type Key,
@@ -48,6 +50,7 @@ import { linkActs } from './acts/links.ts'
 import { tabActs, type TermTab } from './acts/tabs.ts'
 import { workspaceActs } from './acts/workspace.ts'
 import { commentBlock, type LineRange } from './changes.tsx'
+import { openTool } from './chat-rows.tsx'
 import type { TextBox } from './chip-text.tsx'
 import { scriptDone, useDock, useScripts } from './dock.tsx'
 import type { Enqueue, FactoryCounts, FactoryView } from './factory.tsx'
@@ -1091,7 +1094,12 @@ function App({ client }: { client: Client }) {
     cur
       ? subchatMenu(
           { host: cur.host, chat: cur.session, subagents: prefs().subagents !== false },
-          { open: (x) => sub.open(cur.key, key(cur.host.name, x.id)), create: () => subAt(cur) },
+          {
+            open: (x) => sub.open(cur.key, key(cur.host.name, x.id)),
+            create: () => subAt(cur),
+            show: (a) => openTool(a) || notify(t('sub.notLoaded')),
+            cont: (a) => subAt(cur, undefined, subagentBrief(state.events.get(cur.key) ?? [], a)),
+          },
         )
       : []
   const changesAndTermsModel: ChangesAndTermsModel = {

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 
 import { asSessionId, asWorkspaceId, asProjectId } from '../../ids.ts'
-import type { Session } from '../../protocol.ts'
+import type { BgTask, Session } from '../../protocol.ts'
 import { subchatMenu } from './subchats.tsx'
 
 const w = {
@@ -40,19 +40,24 @@ test('the subchat list: subchats, subagents unless hidden, and a new one', () =>
   const sub = chat('s', { parent: parent.id, title: 'why step 2', status: 'working' }),
     done = chat('x', { parent: parent.id, archivedAt: 1 })
   const calls: string[] = []
-  const acts = { open: (s: Session) => void calls.push(`open ${s.id}`), create: () => void calls.push('new') }
+  const acts = {
+    open: (s: Session) => void calls.push(`open ${s.id}`),
+    create: () => void calls.push('new'),
+    show: (a: BgTask) => void calls.push(`show ${a.id}`),
+    cont: (a: BgTask) => void calls.push(`cont ${a.id}`),
+  }
   const host = { sessions: [parent, sub, done] }
   const items = subchatMenu({ host, chat: parent, subagents: true }, acts)
   expect(items.map((x) => x && [x.label, x.note ?? null, !!x.disabled])).toEqual([
     ['↳ why step 2', 'claude · working', false],
     null,
     ['Subagents', null, true],
-    ['⚙ Explore · «find tests»', 'running', true],
+    ['⚙ Explore · «find tests»', 'running', false],
     null,
     ['+ New subchat', null, false],
   ])
-  for (const x of items) if (x && !x.disabled) x.act?.()
-  expect(calls).toEqual(['open s', 'new'])
+  for (const x of items) if (x && !x.disabled) (x.act?.(), x.sub?.forEach((y) => y?.act?.()))
+  expect(calls).toEqual(['open s', 'show t1', 'cont t1', 'new'])
   expect(subchatMenu({ host, chat: parent, subagents: false }, acts).map((x) => x?.label ?? null)).toEqual([
     '↳ why step 2',
     null,
