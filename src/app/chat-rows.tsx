@@ -19,6 +19,7 @@ import { answeredBy } from '../client/rules-edit.ts'
 import {
   agentNow,
   agentUses,
+  saidBySub,
   agentWho,
   exitCode,
   foldCaption,
@@ -210,7 +211,8 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
     last = sub.findLast((i): i is Tool => i.k === 'tool' && !!i.call)?.call
   const now = agentNow(x.step, last),
     uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
-  const out = r ? report(r.output).trim() : ''
+  const out = r ? report(r.output).trim() : '',
+    dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
   return (
     <details className={`tool${r?.isError ? ' bad' : ''}`}>
       <summary>
@@ -247,7 +249,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
             parent={x.call.id}
           />
         )}
-        {out && (r!.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />)}
+        {out && !dup && (r!.isError ? <pre className="log">{out}</pre> : <Markdown text={out} />)}
       </div>
     </details>
   )

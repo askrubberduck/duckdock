@@ -156,6 +156,23 @@ test("claude: plan mode's plan file Write grows as text by its call's id, its to
   expect(planSoFar('{"file_path": "/h/.claude/plans/p.md", "content": "done"}')).toBe('done')
 })
 
+// Recorded (claude-agent-sdk, forwardSubagentText): a subagent's reply comes as its own assistant message under the
+// Agent call, before the call's result.
+test("claude: a subagent's text, forwarded, is an assistant_text under its Agent call, before that call's result", async () => {
+  const cost = { total: 0 }
+  const evs = (await lines('claude-subagent-text.jsonl'))
+    .flatMap((m) => mapClaudeMessage(m, cost))
+    .filter((e) => e.type === 'tool_call' || e.type === 'tool_result' || e.type === 'assistant_text')
+  const call = evs.find((e) => e.type === 'tool_call' && e.name === 'Agent')
+  if (call?.type !== 'tool_call') throw new Error('no Agent call')
+  expect(evs.map((e) => [e.type, e.parent === call.id])).toEqual([
+    ['tool_call', false],
+    ['assistant_text', true],
+    ['tool_result', false],
+    ['assistant_text', false],
+  ])
+})
+
 test('claude SDK messages -> events', async () => {
   const cost = { total: 0 }
   expect((await lines('claude-turn.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))).toEqual([

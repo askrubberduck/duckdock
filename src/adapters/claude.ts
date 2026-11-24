@@ -725,6 +725,8 @@ export function claudeOptions(
     }),
     promptSuggestions: true, // a prompt_suggestion after each turn's result: Session.suggestion
     includePartialMessages: true, // stream_event: the answer as it is written (AdapterEvent delta)
+    // a subagent's text and thinking as it finishes each (it sends no stream_event), under its call (parent_tool_use_id)
+    forwardSubagentText: true,
     perTaskStopAffordance: true, // session.stopTask: an interrupt ends the turn, background tasks keep running
     systemPrompt: { type: 'preset', preset: 'claude_code', append: opts.instructions },
     // A plan chat starts in its work mode and enters plan before its first message (claude()): plan mode then

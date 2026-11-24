@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'bun:test'
 
 import type { Session, SessionEvent } from '../protocol.ts'
-import { chat, cleanup, client, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
+import { chat, cleanup, client, manual, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -48,4 +48,22 @@ test("a connection that never read a chat's events gets its replySeq, activeAt a
   expect(row().said).toBe('declined')
 
   expect(b.events(s.id)).toEqual([]) // its rows only
+})
+
+test("a sub-agent's text (parent) is not the chat's reply: said and replySeq stay the chat's own", async () => {
+  const m = manual(),
+    c = await client((await start(await temp(), m.factory)).path)
+  const s = await chat(c, await temp(), 'folder')
+  const row = () => c.notes.findLast((n) => n.method === 'session' && n.params.id === s.id)?.params as Session
+  await c.call('session.send', { session: s.id, text: 'go' })
+  m.emit({ type: 'assistant_text', text: 'main says' })
+  m.emit({ type: 'tool_call', id: 'call_s', name: 'Agent', input: {} })
+  m.emit({ type: 'assistant_text', text: 'sub says', parent: 'call_s' })
+  const own = (await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })).findLast(
+    (e) => e.type === 'assistant_text' && !e.parent,
+  )!
+  await until(() => row()?.said === 'main says' && row()?.replySeq === own.seq)
+  m.emit({ type: 'turn_complete' })
+  await waitStatus(c, s.id, 'idle')
+  expect(row().said).toBe('main says')
 })

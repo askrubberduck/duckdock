@@ -71,7 +71,7 @@ export function createViews(settings: Settings, adapters: (a: AgentKind) => Adap
           trusted: s.trusted,
           beforeTool: async () => {},
           emit: (e) => {
-            if (e.type === 'assistant_text') out += `${e.text}\n`
+            if (e.type === 'assistant_text' && !e.parent) out += `${e.text}\n` // a sub-agent's is not the view's
             else if (e.type === 'error') ((out += `${e.message}\n`), (failed = true))
             else if (e.type === 'exit') ((out += `${e.message}\n`), end(false))
             else if (e.type === 'turn_complete') end(!failed)

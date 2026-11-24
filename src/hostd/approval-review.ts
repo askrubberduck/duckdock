@@ -42,7 +42,7 @@ const data = (label: string, s: string) => `<data label="${label}">\n${bare(s)}\
 export const human = (e: AgentEvent) => e.type === 'user' && !e.relay && !e.origin
 const shown = (e: SessionEvent) =>
   e.type === 'assistant_text'
-    ? `agent: ${e.text}`
+    ? `${e.parent ? 'subagent' : 'agent'}: ${e.text}`
     : e.type === 'tool_call'
       ? `call ${e.name}: ${JSON.stringify(e.input)}`
       : e.type === 'tool_result'
