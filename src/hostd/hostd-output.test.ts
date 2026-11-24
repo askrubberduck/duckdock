@@ -64,6 +64,7 @@ test("live: the answer as it is written goes to the chat's subscribers alone, wh
   const { path } = await start(await temp())
   const c = await client(path)
   await c.call('secret.set', { name: 'TOK', value: 'tok-value-123' })
+  await c.call('settings.setHost', { patch: { stream: true } }) // live text, off by default
   const s = await chat(c, await temp(), 'folder', { env: { TOK: '${secret:TOK}' } } as any)
   const other = await client(path)
   await c.call('session.events', { session: s.id, since: 0 }) // subscribes

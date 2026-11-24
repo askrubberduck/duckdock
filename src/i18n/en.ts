@@ -2078,6 +2078,9 @@ export const en = {
     'On every host. Claude and Codex read and plan, and change nothing until the plan is approved. A host or a project can override it.',
   'settings.styleAll':
     "On every host. The writing rule duckdock puts before every agent's instructions. A host or a project can override it.",
+  'settings.stream': 'Show the text while the agent writes it',
+  'settings.streamAll':
+    "On every host. Off: an answer, a plan and a sub-agent's text come whole. A host can override it.",
   'settings.asAllHosts': 'As on every host',
   'settings.hostOver': 'This host only, over the value for every host in Agents.',
   'settings.style': 'Writing style',

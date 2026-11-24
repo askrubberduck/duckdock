@@ -24,6 +24,7 @@ async function chat(secrets: Record<string, string>, mcp?: Parameters<typeof cre
     sent: [string, unknown][] = [], // broadcasts
     approved: unknown[] = []
   const settings = createSettings(db, home, () => {})
+  settings.setHost({ patch: { stream: true } }) // live text, off by default
   for (const [name, value] of Object.entries(secrets)) settings.secretSet({ name, value })
   db.insertProject({ id: asProjectId('p'), path: dir, name: 'p', git: false, createdAt: Date.now() })
   db.insertWorkspace(
@@ -308,6 +309,32 @@ test("an agent's warning shows once a chat, redacted; a retry each time it comes
       ['retry', ''],
       ['retry', ''],
     ])
+  } finally {
+    await c.close()
+  }
+})
+
+test("live text: the host's own setting, else every host's, else off; off, a delta goes nowhere", async () => {
+  const c = await chat({})
+  try {
+    const lives = () => c.sent.filter(([m]) => m === 'live').map(([, p]) => (p as { id: string }).id)
+    c.settings.setDock({ dock: { stream: true } })
+    c.settings.setHost({ patch: { stream: false } })
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'off', chunk: 'not shown' })
+    c.settings.setHost({ patch: { stream: null } })
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'off', chunk: 'its middle' }) // stays off: never from its middle
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'on', chunk: 'shown' })
+    await until(() => lives().length > 0, 2000)
+    c.settings.setHost({ patch: { stream: false } }) // off mid-block: it ends
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'on', chunk: ' and more' })
+    c.settings.setHost({ patch: { stream: null } })
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'on', chunk: ' later' })
+    c.opts.emit({ type: 'delta', kind: 'text', id: 'next', chunk: 'next' })
+    await until(() => lives().includes('next'), 2000)
+    await Bun.sleep(150) // past a flush: nothing more of 'on'
+    expect(lives()).toEqual(['on', 'next'])
+    c.settings.setDock({ dock: {} })
+    expect(c.settings.stream()).toBe(false)
   } finally {
     await c.close()
   }

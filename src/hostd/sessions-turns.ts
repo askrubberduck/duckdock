@@ -761,7 +761,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       }
     }
     if (e.type === 'output') return liveOut(id, e.id, e.chunk, l.secrets)
-    if (e.type === 'delta') return liveText(id, l, e)
+    if (e.type === 'delta') {
+      if (settings.stream()) return liveText(id, l, e)
+      // off: its block ends and stays ended, so a later on never shows it from its middle
+      return void (textsEnd(l, { id: e.id }), (l.textsDone ??= new Set()).add(e.id))
+    }
     if (e.type === 'assistant_text' || e.type === 'thinking')
       textsEnd(l, { kind: e.type === 'assistant_text' ? 'text' : 'thinking', parent: e.parent })
     if (e.type === 'tool_result') textsEnd(l, { parent: e.id }) // a sub-agent's end
