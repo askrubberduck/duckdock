@@ -428,6 +428,7 @@ export const PARAMS = {
     effort: orNull('a non-empty string', nonEmpty200).optional(),
     fast: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),
     plan: rule<boolean | null>('true, false or null', (v) => v === null || typeof v === 'boolean').optional(),
+    readOnly: bool.optional(), // a subchat's (Session.readOnly): its agent restarts with it
     // A bad key is the table's: its path would end in it, empty or 200+ characters.
     options: z
       .record(z.string(), orNull('a non-empty string', nonEmpty200), { error: 'a table of strings or nulls' })
@@ -436,7 +437,8 @@ export const PARAMS = {
   }),
   'session.rename': P({ ...session, title: name100 }),
   'session.rewind': P({ ...session, seq: num }), // the handler's eventAt says which seq
-  'session.fork': P({ ...rid, ...session, seq: num, newWorkspace: bool.optional() }),
+  'session.fork': P({ ...rid, ...session, seq: num, newWorkspace: bool.optional(), sub: bool.optional() }),
+  'session.return': P({ ...rid, ...session, seq: num }),
   'session.import': P({
     ...rid,
     agent,

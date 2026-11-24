@@ -201,7 +201,7 @@ export const antigravity: AdapterFactory = async (opts) => {
   let sessionId = opts.resume ?? ''
   let model = opts.model,
     effort = opts.effort,
-    plan = !!opts.plan
+    plan = !!opts.plan || !!opts.readOnly // read-only: plan mode, its writes refused
   let queue = Promise.resolve(),
     turn = Promise.resolve(), // the written prompt's: settles with its response, never rejects
     prompting = false, // a prompt is written and its response has not come
@@ -225,6 +225,13 @@ export const antigravity: AdapterFactory = async (opts) => {
       return opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
     }
     for (const e of es) {
+      if (e.type === 'plan' && !e.on && opts.readOnly) {
+        // read-only: plan mode stays, whatever the agent switched
+        void call('session/set_mode', { sessionId, modeId: 'plan' }).catch((x: Error) =>
+          opts.emit({ type: 'error', message: `antigravity: ${x.message}` }),
+        )
+        continue
+      }
       if (e.type === 'plan') plan = e.on
       opts.emit(e)
     }
@@ -244,9 +251,10 @@ export const antigravity: AdapterFactory = async (opts) => {
       write({ id, result: { outcome: o ? { outcome: 'selected', optionId: o.optionId } : { outcome: 'cancelled' } } })
     }
     if (cancelling) return reply(null) // the interrupted prompt's last asks
-    // bypass allows all; an ask chat asks for all but duckdock's ticket and chat reads
-    if (opts.permission === 'bypass' || (opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)))
-      return reply('allow')
+    // bypass allows all; an ask chat asks for all but duckdock's ticket and chat reads; a read-only one refuses those
+    const read = !!opts.mcp && MCP_READ_TOOLS.some((t) => tool === `mcp__duckdock__${t}`)
+    if (read || (opts.permission === 'bypass' && !opts.readOnly)) return reply('allow')
+    if (opts.readOnly) return reply('deny')
     asks.set(aid, reply)
     opts.emit({ type: 'approval_request', id: aid, tool, input: r.toolCall.rawInput ?? {} })
   }
@@ -423,8 +431,9 @@ export const antigravity: AdapterFactory = async (opts) => {
       if (c.effort && c.effort !== effort)
         await call('session/set_config_option', { sessionId, configId: 'thought_level', value: c.effort })
       effort = c.effort
-      if (!!c.plan !== plan) await call('session/set_mode', { sessionId, modeId: c.plan ? 'plan' : 'default' })
-      plan = !!c.plan
+      const on = !!c.plan || !!opts.readOnly
+      if (on !== plan) await call('session/set_mode', { sessionId, modeId: on ? 'plan' : 'default' })
+      plan = on
     },
     async stop() {
       stopped = true

@@ -300,7 +300,7 @@ export interface Question {
 // chat's factory_ask. remind: the review's reminder of a verdict not given. workspace: the sending chat's. why: what woke
 // this chat, a tag of it, else a reply to its post.
 export type UserOrigin =
-  | { kind: 'chat'; from: SessionId; title: string; workspace: string; task?: true; body: string }
+  | { kind: 'chat'; from: SessionId; title: string; workspace: string; task?: true; returned?: true; body: string }
   | { kind: 'board'; post: PostId; author: PostAuthor; why: 'tag' | 'reply'; body: string }
   | {
       kind: 'factory'
@@ -427,8 +427,17 @@ export type AgentEvent =
   | { type: 'shell_end'; id: string; output: string; exitCode: number | null; cut?: boolean }
   // session.start's first task: the chat that started this one (from, its title and workspace name then) wrote it; it
   // waits for the user here (session.deliver) until a message_resolved of its id. The sender's chat logs message_sent,
-  // and message_resolved of the same id once resolved.
-  | { type: 'message'; id: string; from: SessionId; fromTitle: string; workspace: string; text: string }
+  // and message_resolved of the same id once resolved. returned: a subchat's answer the human returned to this chat
+  // (session.return), from that subchat.
+  | {
+      type: 'message'
+      id: string
+      from: SessionId
+      fromTitle: string
+      workspace: string
+      text: string
+      returned?: true
+    }
   | { type: 'message_sent'; id: string; to: SessionId; toTitle: string; text: string } // text: as the receiver got it (redacted)
   | { type: 'message_resolved'; id: string; delivered: boolean }
   // The chat's review card (workspace.review), whole as of now: each round and each finding's state change appends it
@@ -578,6 +587,10 @@ export interface Session {
   agentOpen?: true
   reviewOf?: SessionId // a reviewer chat (workspace.review) of this session
   itemReviewOf?: SessionId // a factory reviewer chat of this session (its item's builder)
+  parent?: SessionId // a subchat of this chat (session.fork sub): its side question, returned by session.return
+  // Its agent may not write (session.fork sub sets it; session.configure readOnly false lifts it): what its agent can
+  // refuse, as a reviewer's (claude's write tools, codex's sandbox, opencode's rules, antigravity's plan mode).
+  readOnly?: true
   movedFrom?: { host: string; session: SessionId } // copied here by workspace.import; host: the client's name for it
   context?: ContextUsage // as the agent last reported it; absent until it did
   todos?: TodoItem[] // the agent's latest task list; absent before one and after a clear
@@ -750,6 +763,7 @@ export interface Project {
   remote?: string
   layout: ProjectLayout // hostd's layoutOf of the gated layers' layout, as views; a change is sent as a project notification
   views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
+  subchats?: true // ProjectSettings.subchats as the gated layers give it: a chats layout nests subchats under their parent
   boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
   rank?: number // its place among the host's projects as the human dragged them (project.order); absent: after those, by creation
 }
@@ -845,7 +859,9 @@ export interface MovedChat {
     product?: boolean
     reviewOf?: SessionId
     itemReviewOf?: SessionId
-  } // itemReviewOf: a factory reviewer of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; reviewer: as its reviewer; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
+    parent?: SessionId
+    readOnly?: boolean
+  } // parent, readOnly: a subchat's (Session.parent), kept when its parent moves with it; itemReviewOf: a factory reviewer of that session; reviewOf: a reviewer chat (workspace.review) of that session; factory: started by a factory line; reviewer: as its reviewer; role: as its role of that name; product: as the project's product (a role's chat of the project, not of an item)
   movedFrom?: { host: string; session: SessionId }
   events: SessionEvent[]
 }
@@ -2486,7 +2502,11 @@ export interface Methods {
   // newWorkspace: in a new worktree workspace of the source's project (named, set up and given `files` as
   // workspace.create does) at the source's HEAD with its uncommitted and untracked work put back unstaged, based
   // where the source's branch is; anything failing removes it. Taken mid-turn too: the copy holds the events up to seq, the files as they are.
+  // sub: a subchat of the source (Session.parent), in its workspace, read-only (Session.readOnly); not with newWorkspace.
   'session.fork': [ParamsOf['session.fork'], Session]
+  // A subchat's answer, its assistant_text at seq, waits in its parent as a message event (returned) for the human's
+  // session.deliver; the subchat logs message_sent. Refused for a chat with no parent, or a parent archived or gone.
+  'session.return': [ParamsOf['session.return'], {}]
   // Lands in the folder workspace of the session's cwd, adding project/workspace as needed; workspace: in that one.
   'session.import': [ParamsOf['session.import'], Session]
   'session.list': [ParamsOf['session.list'], Session[]]
@@ -3214,6 +3234,7 @@ export const AGENT_METHODS: readonly Method[] = [
 export const ONCE: readonly Method[] = [
   'session.create',
   'session.fork',
+  'session.return',
   'session.import',
   'session.send',
   'session.shell',
@@ -3304,6 +3325,7 @@ export const REMOTE_METHODS: readonly Method[] = [
   'session.approve',
   'session.answer',
   'session.deliver',
+  'session.return',
   'session.rename',
   'session.compact',
   'session.configure',
@@ -3543,7 +3565,7 @@ export interface AdapterStart {
   options?: Record<string, string>
   plan?: boolean
   disallowedTools?: string[] // tools the agent never gets (claude): a factory role chat's writes
-  readOnly?: boolean // a reviewer chat's: codex in a read-only sandbox; both with duckdock's MCP server alone
+  readOnly?: boolean // a reviewer chat's, a read-only subchat's: codex in a read-only sandbox, opencode's writes denied, antigravity in plan mode; with duckdock's MCP server alone
   shared?: boolean // codex: one app-server for the host's chats of the same binary and env (permissions.codexServer)
   instructions?: string // project prompt
   trusted?: boolean // the project file is trusted: the agent may load the project's own settings and hooks

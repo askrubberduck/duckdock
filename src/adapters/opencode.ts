@@ -50,19 +50,19 @@ import { todosOf } from './todos.ts'
 import { addTokens, ocTokens, zeroTokens } from './turn-usage.ts'
 
 // Session rules come after the agent's own (build's) and the last match wins, so each set starts with `*`.
-// Subagents run under their own agent's rules, so ask denies them.
+// Subagents run under their own agent's rules, so ask denies them. readOnly: what ask would ask is denied.
 interface OpencodeRule {
   action: string
   resource: string
   effect: 'allow' | 'ask' | 'deny'
 }
-export function opencodeRules(p: PermissionMode): OpencodeRule[] {
+export function opencodeRules(p: PermissionMode, readOnly = false): OpencodeRule[] {
   const r = (action: string, effect: OpencodeRule['effect']): OpencodeRule => ({ action, resource: '*', effect })
-  if (p === 'bypass') return [r('*', 'allow')]
+  if (p === 'bypass' && !readOnly) return [r('*', 'allow')]
   // duckdock_<tool>: how opencode names the duckdock MCP server's tools as permission actions (every MCP call asks).
   // question: the question tool's own form is the ask.
   return [
-    r('*', 'ask'),
+    r('*', readOnly ? 'deny' : 'ask'),
     ...['read', 'glob', 'grep', 'skill', 'question', ...MCP_READ_TOOLS.map((t) => `duckdock_${t}`)].map((x) =>
       r(x, 'allow'),
     ),
@@ -658,7 +658,7 @@ async function start(opts: AdapterStart): Promise<Adapter> {
   let stopped = false
   const st = newState()
   const pending = new Map<string, Extract<OcEvent, { type: 'permission.asked' }>['data']>() // permission id -> the permission request
-  const rules = opencodeRules(opts.permission)
+  const rules = opencodeRules(opts.permission, opts.readOnly)
   // "always" and "never" answers, never sent to opencode (it would store them in the session's rules, kept past a stop
   // and seen by a native resume): this adapter answers matching asks "once" or "reject" itself, until it stops.
   const grants: Grant[] = []

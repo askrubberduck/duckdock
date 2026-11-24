@@ -89,8 +89,12 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   }
   // Project.layout as hostd's view derives it, again after a layer changed: the gated layers' layout, else by git.
   const relayout = (host: string) => {
-    for (const x of cx.H(host).projects)
-      x.layout = layoutOf(x.git, cx.call(host, 'settings.get', { project: x.id }).effective.layout)
+    for (const x of cx.H(host).projects) {
+      const eff = cx.call(host, 'settings.get', { project: x.id }).effective
+      x.layout = layoutOf(x.git, eff.layout)
+      if (eff.subchats) x.subchats = true
+      else delete x.subchats
+    }
     emit({ type: 'hosts', host }) // every project of the host
   }
   const recolor = (host: string, p: Project) => {

@@ -953,13 +953,14 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         () => {},
       )
       const agentPid = (pid: number) => void (l.gen === gen && (l.pid ??= pid)) // the first: a later child is not the agent
+      const o = db.sessionOpts(s.id)
       const server = mcp?.spec(s.id, start.trusted)
       const servers = server && mcp?.servers?.(s.id, server)
       return factory(s.agent)({
         ...(server && { mcp: server }),
         ...(servers && { servers }),
-        ...((db.sessionOpts(s.id).role || db.sessionOpts(s.id).reviewOf) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer: read-only
-        ...(db.sessionOpts(s.id).reviewOf && { readOnly: true }),
+        ...((o.role || o.reviewOf || o.readOnly) && { disallowedTools: ROLE_DENIED_TOOLS }), // a factory role, a reviewer, a read-only subchat
+        ...((o.reviewOf || o.readOnly) && { readOnly: true }),
         ...(settings.get({}).host.permissions?.codexServer && { shared: true }),
         cwd: s.workspace.dir,
         permission: s.permission === 'auto' ? 'ask' : s.permission, // hostd answers an auto chat's asks first
@@ -1424,6 +1425,13 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         if (!AGENT_TRAITS[agent].plan) throw new Error(`${agent} has no plan mode`)
         opts.plan = true
       }
+      if (p.readOnly === false) {
+        delete opts.readOnly
+        if (!p.plan) delete opts.plan // the plan mode read-only put on (antigravity's)
+      } else if (p.readOnly) {
+        if (!s.parent) throw new Error('only a subchat is made read-only')
+        opts.readOnly = true
+      }
       if (p.options !== undefined) {
         const o: Record<string, string> = { ...opts.options }
         for (const [k, v] of Object.entries(p.options)) {
@@ -1483,14 +1491,17 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         throw new Error(redact(e.message, l?.secrets))
       })
     const after = lives.get(s.id)
-    // An adapter started meanwhile took the opts stored before this: it restarts with these before the next turn.
-    if (after?.adapter && (r === 'restart' || after.adapter !== started)) after.restart = true
+    // An adapter started meanwhile took the opts stored before this: it restarts with these before the next turn. Its
+    // read-only switch is the agent's start: it restarts too.
+    const flipped = p.readOnly !== undefined && !!p.readOnly !== !!s.readOnly
+    if (after?.adapter && (r === 'restart' || after.adapter !== started || flipped)) after.restart = true
     change((now = db.sessionOpts(s.id)))
     db.setSessionOpts(s.id, now)
     broadcast('session', must(s.id))
     return must(s.id)
   }
 
+  const subchatsOf = (id: SessionId) => db.list().filter((c) => c.parent === id)
   const liveSecrets = (id: SessionId) => lives.get(id)?.secrets
   const bgOf = (id: SessionId) => bgCount(lives.get(id))
   const shellsOf = (id: SessionId) => lives.get(id)?.shells?.size ?? 0
@@ -1541,6 +1552,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         startedBy?: SessionId
         reviewOf?: SessionId
         itemReviewOf?: SessionId
+        parent?: SessionId
+        readOnly?: boolean
       },
     ) {
       if (!settings.agentOn(p.agent)) throw new HostError('refused', agentOffText(p.agent))
@@ -1569,6 +1582,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         ...(link?.startedBy && { startedBy: link.startedBy }),
         ...(link?.reviewOf && { reviewOf: link.reviewOf }),
         ...(link?.itemReviewOf && { itemReviewOf: link.itemReviewOf }),
+        ...(link?.parent && { parent: link.parent }),
+        ...(link?.readOnly && { readOnly: true }),
       }) // send titles it
       // A fork's or handoff's chat comes titled, so send's retitle skips it: it labels the workspace as retitle would,
       // unless its source was untitled (still named as its workspace).
@@ -2110,9 +2125,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return {}
     },
 
+    // A chat's subchats go with it, archive and restore too.
     remove(p: Params<'session.remove'>) {
       return once(removingSessions, p.session, async () => {
         const s = must(p.session)
+        for (const c of subchatsOf(s.id)) await api.remove({ session: c.id })
         stopShells(s.id)
         await stopAdapter(s.id, 'released') // the chat goes, and its line with it
         await removeCheckpoints(s.workspace.repoPath, s.id).catch(() => {}) // outside git: nothing to drop
@@ -2134,6 +2151,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       stopShells(s.id)
       await stopAdapter(s.id, 'archived')
       cutShort(must(s.id), 'stopped: chat archived')
+      for (const c of subchatsOf(s.id)) if (!c.archivedAt) await api.archive({ session: c.id })
       return api.changed(s.id)
     },
     // Its next send resumes the agent session it had.
@@ -2142,6 +2160,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (!s.archivedAt) throw new Error(`chat ${s.title} is not archived`)
       if (s.workspace.archivedAt) throw new Error(`workspace ${s.workspace.name} is archived; restore it first`)
       db.setChatArchived(s.id, null)
+      // those archived with it, or after: one the human archived before stays
+      for (const c of subchatsOf(s.id)) if (c.archivedAt && c.archivedAt >= s.archivedAt) api.restore({ session: c.id })
       return api.changed(s.id)
     },
     // A project's trust was set: its idle chats' agents stop, to start again with it on their next send (a working

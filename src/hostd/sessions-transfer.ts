@@ -376,6 +376,8 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
                 ...checkSessionOpts(c.opts),
                 ...(from && ids.has(from) && { handoffFrom: ids.get(from) }),
                 ...(c.opts.factory === true && { factory: true }),
+                ...(c.opts.parent && ids.has(c.opts.parent) && { parent: ids.get(c.opts.parent) }),
+                ...(c.opts.readOnly === true && { readOnly: true }), // a subchat stays read-only, its parent gone too
               },
             )
             for (const e of c.events) db.insertEvent(id, remap(e))
@@ -469,16 +471,17 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       const src = mods().liveSession(p.session) // mid-turn too: the copy takes the events up to seq, the files as they are
       mods().notDelivering(src)
       mods().eventAt(src, p.seq, src.lastSeq)
+      if (p.sub && p.newWorkspace) throw new Error("a subchat stays in its parent's workspace")
+      if (p.sub && (src.kind !== 'chat' || src.parent)) throw new Error('a factory chat or a subchat has no subchats')
       const { handoffFrom: _, ...opts } = db.sessionOpts(src.id)
+      // A subchat: untitled, so its first message names it; read-only, out of plan mode (read-only covers it).
       const make = (workspace: WorkspaceId) =>
         mods().api.create(
-          { workspace, agent: src.agent, permission: src.permission, ...opts, plan: !!opts.plan },
+          { workspace, agent: src.agent, permission: src.permission, ...opts, plan: !p.sub && !!opts.plan },
           check,
-          {
-            handoffFrom: src.id,
-            title: forkTitle(src.title),
-            factory: opts.factory,
-          },
+          p.sub
+            ? { handoffFrom: src.id, parent: src.id, readOnly: true }
+            : { handoffFrom: src.id, title: forkTitle(src.title), factory: opts.factory },
         )
       let s: Session
       if (!p.newWorkspace) s = await make(src.workspace.id)
@@ -494,7 +497,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       const copied = db.events(src.id, 0, undefined, p.seq + 1)
       const model = modelOf(src, copied)
       seed(s.id, copied, { type: 'forked', from: src.id, at: p.seq, agent: src.agent, ...(model && { model }) })
-      mods().append(src.id, { type: 'handoff', to: s.id, agent: s.agent })
+      if (!p.sub) mods().append(src.id, { type: 'handoff', to: s.id, agent: s.agent }) // a subchat leaves its parent's log alone
       return mods().api.changed(s.id)
     },
     workspaceExport: exportWorkspace,

@@ -587,6 +587,7 @@ export const projectSettings = table({
   plan: bool, // over the host's plan
   style, // over the host's style
   layout: oneOf(LAYOUTS), // Project.layout: the sidebar lists its chats or its workspaces; unset, by git (layoutOf)
+  subchats: bool, // Project.subchats: a chats layout lists a chat's subchats under it; unset, off
   // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
   // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, reviewing or waiting for the human at once in this project, its ceiling under the host's shared wip (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
   // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,
