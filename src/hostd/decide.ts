@@ -294,6 +294,11 @@ export function askerOf(c: GateConfig, o: BackendEnv, votes: number, opt: Parame
         headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
         body: JSON.stringify(systemoneBody(model, state, qs)),
         signal: deadline(o),
+      }).catch((e: unknown) => {
+        // Cut at its deadline or by its caller once sent: it may be billed, so it counts, its price unknown.
+        if (e instanceof Error && (e.name === 'AbortError' || e.name === 'TimeoutError'))
+          (o.used?.(model, { in: 0, out: 0 }, undefined), opt.pay?.(0))
+        throw e
       })
       if (!r.ok) throw new Error(`decide: HTTP ${r.status}`)
       // TypeSafe bills credits per request (header X-System-One-Credits; system-one.dev/en/pricing), not tokens: no header, or

@@ -205,3 +205,21 @@ test("claude: ask loops decide() a question at a time; a score's levels are its 
   expect(seen[1]!.user).toContain('Levels:\n0: low\n1: high')
   expect(seen[0]!.user.startsWith('STATE')).toBe(true)
 })
+
+test('typesafe: a call cut at its deadline or by its caller counts once, its price unknown; a failed send does not', async () => {
+  const used: unknown[][] = []
+  globalThis.fetch = ((_u: string, init: RequestInit) =>
+    new Promise((_, no) => init.signal!.addEventListener('abort', () => no(init.signal!.reason)))) as typeof fetch
+  const stop = new AbortController()
+  const a = askerOf({ agent: 'typesafe' }, { ...env, signal: stop.signal, used: (...x) => void used.push(x) }, 1)
+  const q: Question[] = [{ id: 'q', type: 'yesno', text: 'q?' }]
+  const out = ask('s', q, a)
+  stop.abort()
+  expect((await out).answers[0]).toMatchObject({ answer: UNCLEAR, p: 0 })
+  expect(used).toEqual([['jev-latest', { in: 0, out: 0 }, undefined]])
+  globalThis.fetch = (async () => {
+    throw new TypeError('fetch failed')
+  }) as unknown as typeof fetch
+  await ask('s', q, a)
+  expect(used.length).toBe(1)
+})
