@@ -525,7 +525,7 @@ export async function startServer(
   let viewsAt: ReturnType<typeof createViews> | undefined // views, as remote
   let review: ReturnType<typeof createReview> | undefined // as remote
   const broadcast: Broadcast = (method, params, clients) => {
-    if (method === 'output' || method === 'pending')
+    if (method === 'output' || method === 'pending' || method === 'live')
       return conns.forEach(
         (s) => s.data.subs.has((params as Notifications['output']).session) && send(s, { method, params }),
       )

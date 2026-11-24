@@ -53,6 +53,7 @@ export type ClientUpdate =
   | ({ type: 'script'; host: string } & Notifications['script']) // script output chunk
   | ({ type: 'scriptExit'; host: string } & Notifications['scriptExit'])
   | ({ type: 'output'; host: string } & Notifications['output']) // a running command's output so far
+  | ({ type: 'live'; host: string } & Notifications['live']) // a block the agent is still writing, so far
   | ({ type: 'pending'; host: string } & Notifications['pending']) // a tool call whose input is still coming
   | ({ type: 'usage'; host: string } & Notifications['usage']) // agent.usage after a live update
   | ({ type: 'login'; host: string } & Notifications['login']) // an agent.login's end

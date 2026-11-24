@@ -63,6 +63,7 @@ export const en = {
   'notify.error': 'error: {message}',
 
   'step.thinking': 'Thinking',
+  'step.thinkingLive': 'Thinking…',
   'ev.omitted': '⋯ {what} not shown — open',
   'ev.notShown': '⋯ {what} not shown',
   'ev.approval': 'approval',

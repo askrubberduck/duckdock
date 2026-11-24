@@ -20,6 +20,7 @@ export type ProjectLayout = (typeof LAYOUTS)[number]
 export const layoutOf = (git: boolean, set?: ProjectLayout): ProjectLayout => set ?? (git ? 'workspaces' : 'chats')
 export type PermissionMode = 'bypass' | 'ask'
 export type NoticeKind = 'retry' | 'warning' | 'reroute'
+export type LiveKind = 'text' | 'thinking'
 export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'released'
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
 export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
@@ -3332,6 +3333,10 @@ export interface Notifications {
   // A tool call the agent is still writing (opencode streams its input; others send calls whole), to the session's
   // subscribers. Not logged: its tool_call follows; clients drop it then or at the turn's end.
   pending: { session: SessionId; id: string; name: string }
+  // A block the agent is still writing (AdapterEvent delta), to the chat's subscribers: its text so far, redacted, at
+  // most every ~100 ms. Not logged: its assistant_text or thinking follows, and clients drop the block then or at the
+  // turn's end.
+  live: { session: SessionId; id: string; kind: LiveKind; text: string }
   scriptExit: { workspace: WorkspaceId; name: string; code: number | null; startedAt?: number; endedAt?: number } // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage } // the cached agent.usage after a live update
   login: { id: string; ok: boolean; error?: string } // an agent.login's end, to every client
@@ -3467,6 +3472,9 @@ export type AdapterEvent =
     }
   // A running tool call's output as it comes, raw (codex's commandExecution); hostd sends it on as Notifications.output.
   | { type: 'output'; id: string; chunk: string }
+  // The agent's text or thinking as it writes it, raw: id names the block it grows (its completed assistant_text or
+  // thinking replaces it); hostd sends the block so far on as Notifications.live and stores none of it.
+  | { type: 'delta'; kind: LiveKind; id: string; chunk: string }
   // A tool call whose input is still coming; hostd sends it on as Notifications.pending.
   | { type: 'pending'; id: string; name: string }
   // A turn began that hostd may not have prompted (a queued send, a task notification); hostd opens one if none is.

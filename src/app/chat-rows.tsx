@@ -30,7 +30,16 @@ import {
   todoCount,
   withWho,
 } from '../client/steps.ts'
-import { fmtDuration, isAgentTool, noticeLine, outputOf, report, summary, type Key } from '../client/store.ts'
+import {
+  fmtDuration,
+  isAgentTool,
+  liveBlocks,
+  noticeLine,
+  outputOf,
+  report,
+  summary,
+  type Key,
+} from '../client/store.ts'
 import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
 import { t, tn } from '../i18n/index.ts'
 import type { AgentKind, FactoryItem, Review, Session, SessionEvent, SessionStatus } from '../protocol.ts'
@@ -51,6 +60,7 @@ import {
   type Group,
 } from './chat-turns.ts'
 import type { ForkAt } from './chat.tsx'
+import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
 import { copy, isRemote } from './tauri.ts'
@@ -345,6 +355,33 @@ const ThinkRow = ({ e }: { e: Ev<'thinking'> }) => (
     </div>
   </details>
 )
+
+// The blocks the agent is still writing (client/store.ts liveBlocks), at its turn's end: its thinking as the row it
+// becomes, on its latest line; its text as it grows, a caret after it. Its completed event replaces each. It reads its
+// own slice: a tick redraws it alone, not the transcript.
+export function LiveRows({ k, status }: { k: Key; status: SessionStatus }) {
+  useSlice(`live:${k}`)
+  return liveBlocks(k, status).map((x, i) =>
+    x.kind === 'thinking' ? (
+      <div
+        key={i}
+        className="tool think live"
+      >
+        <Icon name="brain" />
+        <b>{t('step.thinkingLive')}</b>
+        <span className="sum">{x.line}</span>
+      </div>
+    ) : (
+      <div
+        key={i}
+        className="live-text"
+      >
+        <Markdown text={x.text} />
+        <span className="caret" />
+      </div>
+    ),
+  )
+}
 
 // A session.shell run, as a Bash row: ! command, the exit code when not 0, the output inside.
 function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {

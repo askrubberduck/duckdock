@@ -7,7 +7,7 @@ import { prOf } from '../../client/prs.ts'
 import { quoteTag } from '../../client/quotes.ts'
 import { strip } from '../../client/running.ts'
 import { nowStep, openTodos } from '../../client/steps.ts'
-import { state, outputOf, received, imgExt, kb, asksHuman, key } from '../../client/store.ts'
+import { state, outputOf, received, imgExt, kb, asksHuman, key, liveBlocks } from '../../client/store.ts'
 import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
@@ -247,6 +247,28 @@ export function transcriptView(m: TranscriptViewModel) {
             </span>
           </text>
         )}
+        {/* the blocks the agent is still writing: its thinking's latest line, its text with a cursor */}
+        {cur
+          && liveBlocks(cur.key, cur.session.status).map((x, i) =>
+            x.kind === 'thinking' ? (
+              <text
+                key={i}
+                fg={C.dim}
+                wrapMode="none"
+                marginTop={1}
+              >
+                {cut(`  ${t('step.thinkingLive')} ${x.line}`, mainW - 4)}
+              </text>
+            ) : (
+              <text
+                key={i}
+                marginTop={1}
+              >
+                {x.text.trimEnd()}
+                <span fg={C.dim}>▍</span>
+              </text>
+            ),
+          )}
         {cur?.session.status === 'working' && started && (
           <Working
             from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)}

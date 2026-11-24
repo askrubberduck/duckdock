@@ -1790,6 +1790,40 @@ details.tool > .group-body {
   border-radius: var(--r-md);
   user-select: all;
 }
+/* a block the agent is still writing (chat-rows.tsx LiveRows) */
+.live-text > .prose {
+  display: inline;
+}
+.live-text > .caret {
+  display: inline-block;
+  width: 7px;
+  height: 1em;
+  margin-left: 2px;
+  vertical-align: -2px;
+  background: var(--fg-muted);
+  animation: live-caret 1s steps(2) infinite;
+}
+@keyframes live-caret {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-text > .caret {
+    animation: none;
+  }
+}
+.tool.think.live {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: center;
+  color: var(--fg-muted);
+}
+.tool.think.live > .sum {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 /* the agent's side remark (a retry, a warning, a moved turn): a quiet line */
 .ev-notice {
   display: flex;

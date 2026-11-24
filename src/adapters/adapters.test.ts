@@ -941,6 +941,29 @@ test('codex: a retry, a warning and a moved turn are notices; a final error wait
   ).toEqual([{ type: 'notice', kind: 'reroute', model: 'gpt-6-luna', text: 'highRiskCyberActivity' }])
 })
 
+test("codex: the agent's text and reasoning as they come are deltas; a reasoning summary's next part starts a paragraph; a summarised item's raw text stays out", () => {
+  const started = new Set<string>()
+  const d = (method: string, params: object) =>
+    mapCodexNotification(method, { threadId: 'th-1', turnId: 'tu-1', ...params }, started)
+  expect(d('item/agentMessage/delta', { itemId: 'm1', delta: 'Hel' })).toEqual([
+    { type: 'delta', kind: 'text', id: 'm1', chunk: 'Hel' },
+  ])
+  expect(d('item/reasoning/summaryTextDelta', { itemId: 'r1', delta: 'Look', summaryIndex: 0 })).toEqual([
+    { type: 'delta', kind: 'thinking', id: 'r1:s', chunk: 'Look' },
+  ])
+  expect(
+    [1, 1].map((i) => d('item/reasoning/summaryTextDelta', { itemId: 'r1', delta: 'Then', summaryIndex: i })[0]),
+  ).toMatchObject([{ chunk: '\n\nThen' }, { chunk: 'Then' }])
+  expect(d('item/reasoning/textDelta', { itemId: 'r1', delta: 'raw', contentIndex: 0 })).toEqual([]) // r1 has a summary
+  expect(d('item/reasoning/textDelta', { itemId: 'r2', delta: 'raw', contentIndex: 0 })).toEqual([
+    { type: 'delta', kind: 'thinking', id: 'r2:c', chunk: 'raw' },
+  ])
+  expect(d('item/reasoning/summaryTextDelta', { itemId: 'r3', delta: '', summaryIndex: 1 })).toEqual([]) // empty: nothing
+  expect(d('item/reasoning/summaryTextDelta', { itemId: 'r3', delta: 'x', summaryIndex: 1 })[0]).toMatchObject({
+    chunk: '\n\nx',
+  })
+})
+
 test("codex: a thread name (thread/name/set by a client) is the session's title", () => {
   expect(mapCodexNotification('thread/name/updated', { threadId: 'th-1', threadName: 'Fix the tests' })).toEqual([
     { type: 'title', title: 'Fix the tests' },

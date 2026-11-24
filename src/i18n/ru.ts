@@ -63,6 +63,7 @@ export const ru: Record<keyof typeof en, string> = {
   'notify.error': 'ошибка: {message}',
 
   'step.thinking': 'Размышление',
+  'step.thinkingLive': 'Думает…',
   'ev.omitted': '⋯ {what} не показан — открыть',
   'ev.notShown': '⋯ {what} не показан',
   'ev.approval': 'подтверждение',

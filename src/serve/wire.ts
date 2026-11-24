@@ -194,6 +194,7 @@ export type FromServe =
           | 'scriptExit'
           | 'output'
           | 'pending'
+          | 'live'
           | 'usage'
           | 'login'
           | 'notice'
