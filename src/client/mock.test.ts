@@ -591,6 +591,12 @@ test("the mock answers a chat's run asks as hostd: the rules first, then an auto
     expect([chat().autoStop, chat().approval?.tool]).toEqual(['row', 'Bash'])
     await c.call(h, 'session.approve', { session: s.id, id: chat().approval!.id, decision: 'allow' })
     expect(chat().autoStop).toBeUndefined()
+    // allowed by hand: the agent says what it ran
+    await until(() => chat().status === 'idle')
+    const said = (await c.call(h, 'session.events', { session: s.id, since: 0 })).flatMap((e) =>
+      e.type === 'assistant_text' ? [e.text] : [],
+    )
+    expect(said.at(-1)).toBe('Ran rm -rf x.')
   } finally {
     mockLimits.speed = speed
   }

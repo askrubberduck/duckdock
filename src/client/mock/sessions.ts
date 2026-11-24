@@ -56,7 +56,7 @@ import type {
   SessionEvent,
   SessionId,
 } from '../../protocol.ts'
-import { decide, ruleText } from '../../rules.ts'
+import { commandOf, decide, ruleText } from '../../rules.ts'
 import type { Ctx, Deps, Handlers, Seed } from './index.ts'
 import {
   demoPlays,
@@ -226,6 +226,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     hosts.find((h) => h.name === host)!.sessions.filter((s) => s.parent === id)
   const guesses = new Map<string, string>() // session -> the suggestion its running turn ends with
   const reviews = new Map<string, boolean[]>() // by chat: the reviewer's answers, true a deny
+  const runAsks = new Set<string>() // "chat/ask id": the asks of "run <command>", left to the human
   const push = (host: string, id: string, e: AgentEvent) => {
     const h = hosts.find((x) => x.name === host)
     const s = h?.sessions.find((x) => x.id === id)
@@ -600,6 +601,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         [300, { type: 'assistant_text', text: 'The reviewer denied it. Trying again.' }],
       )
     }
+    runAsks.add(`${s.id}/a${n}`)
     return [...steps, ask(`a${n}`, review), [0, { type: 'status', status: 'needs-approval' }]]
   }
   // hostd's reviewAgain: the human's own message or allow starts the reviewer again where it stopped.
@@ -1110,6 +1112,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (p.decision === 'allow' || p.decision === 'always') reviewAgain(host, s)
       const call =
         ask && !plan ? { name: ask.tool, input: ask.input } : { name: 'Bash', input: { command: 'rm -rf build' } }
+      // a "run <command>" ask says what it ran; the scripted ones keep their build dir lines
+      const run = runAsks.delete(`${s.id}/${p.id}`) ? commandOf(call.input) : undefined
       play(host, p.session, [
         [
           0,
@@ -1123,11 +1127,13 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         ...(p.message && !reason ? ([[0, { type: 'user', text: p.message }]] as Step[]) : []),
         [0, { type: 'status', status: 'working' }],
         ...(p.decision === 'deny' || p.decision === 'never'
-          ? ([[300, { type: 'assistant_text', text: 'OK, leaving the build dir alone.' }]] as Step[])
+          ? ([
+              [300, { type: 'assistant_text', text: run ? 'OK, not running it.' : 'OK, leaving the build dir alone.' }],
+            ] as Step[])
           : ([
               [300, { type: 'tool_call', id: p.id, ...call }],
               [300, { type: 'tool_result', id: p.id, output: '', isError: false }],
-              [300, { type: 'assistant_text', text: 'Build dir removed and rebuilt.' }],
+              [300, { type: 'assistant_text', text: run ? `Ran ${run}.` : 'Build dir removed and rebuilt.' }],
             ] as Step[])),
         [200, { type: 'turn_end', turn: 1, costUsd: 0.02, diffstat: [] }],
         [0, { type: 'status', status: 'idle' }],
@@ -1226,6 +1232,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       gone.push(s) // workspace.history lists it again
       h.sessions = h.sessions.filter((s) => s.id !== p.session)
       log.delete(p.session)
+      reviews.delete(p.session)
+      for (const k of runAsks) if (k.startsWith(`${p.session}/`)) runAsks.delete(k)
       emit({ type: 'hosts', host, change: { removed: p.session } })
       return {}
     },
