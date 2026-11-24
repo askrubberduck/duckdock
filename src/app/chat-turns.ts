@@ -3,7 +3,7 @@ import { boardSayOf, boardSeen, type BoardRun, type BoardSay, placeRuns } from '
 // The transcript's model: a session's events as turns, a tool's call, result and approval as one item, steps
 // collapsed into groups, and a turn's duration.
 import { hiddenIds, lastTodos, stepOf, type Step } from '../client/steps.ts'
-import { deliveredOf, isAgentTool } from '../client/store.ts'
+import { deliveredOf, isAgentTool, shownEvents } from '../client/store.ts'
 import {
   duckActOf,
   factorySayOf,
@@ -45,6 +45,7 @@ export type Item =
   | { k: 'text'; seq: number; e: Ev<'assistant_text'> }
   | { k: 'think'; seq: number; e: Ev<'thinking'> }
   | { k: 'error'; seq: number; e: Ev<'error'> }
+  | { k: 'notice'; seq: number; e: Ev<'notice'> }
   | { k: 'handoff'; seq: number; e: Ev<'handoff'> | Ev<'forked'> }
   | {
       k: 'switch'
@@ -137,7 +138,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
     ;(tools.set(k, y), list.push(y))
     return y
   }
-  for (const e of events) {
+  for (const e of shownEvents(events)) {
     if (e.type === 'status') continue
     if ((e.type === 'tool_call' || e.type === 'tool_result') && hidden.has(e.id)) continue
     const row =
@@ -232,6 +233,7 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
       else if (e.type === 'assistant_text') list.push({ k: 'text', seq: e.seq, e })
       else if (e.type === 'thinking') list.push({ k: 'think', seq: e.seq, e })
       else if (e.type === 'error') c.items.push({ k: 'error', seq: e.seq, e })
+      else if (e.type === 'notice') c.items.push({ k: 'notice', seq: e.seq, e })
       else if (e.type === 'handoff' || e.type === 'forked') c.items.push({ k: 'handoff', seq: e.seq, e })
       else if (
         e.type === 'branch_switch'

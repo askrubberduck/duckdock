@@ -12,6 +12,7 @@ import {
   type Project,
   type Result,
   type Session,
+  type AgentEvent,
   type SessionEvent,
   type SessionStatus,
   type SetupState,
@@ -124,6 +125,26 @@ export const fuzzy = (q: string, s: string) => {
   let i = 0
   for (const ch of s.toLowerCase()) if (ch === q[i]) i++
   return i === q.length
+}
+
+// A notice as its line: the glyph, then what happened and why.
+export function noticeLine(e: Extract<AgentEvent, { type: 'notice' }>): { glyph: string; text: string } {
+  const why = e.text ? ` · ${e.text}` : ''
+  if (e.kind === 'retry')
+    return { glyph: '↻', text: `${e.n ? t('ev.retryOf', { n: e.n, of: e.of ?? '?' }) : t('ev.retry')}${why}` }
+  if (e.kind === 'reroute') return { glyph: '⇄', text: `${t('ev.reroute', { model: e.model ?? '?' })}${why}` }
+  return { glyph: '!', text: e.text }
+}
+// The events a transcript shows: a turn's retries as one line, its latest.
+export const shownEvents = <E extends SessionEvent>(es: readonly E[]): readonly E[] => {
+  const later = new Set<E>()
+  let retry = false
+  for (let i = es.length - 1; i >= 0; i--) {
+    const e = es[i]!
+    if (e.type === 'turn_start') retry = false
+    else if (e.type === 'notice' && e.kind === 'retry') (retry && later.add(e), (retry = true))
+  }
+  return later.size ? es.filter((e) => !later.has(e)) : es
 }
 
 // Folder pickers hide dot-dirs until the typed tail starts with "." — except git repos (~/code/x/.github).

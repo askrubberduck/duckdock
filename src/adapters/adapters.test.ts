@@ -903,6 +903,44 @@ test("codex: a running command's output delta is its call's output", () => {
   ).toEqual([])
 })
 
+test('codex: a retry, a warning and a moved turn are notices; a final error waits for its turn', () => {
+  const err = (willRetry: boolean, message: string) =>
+    mapCodexNotification('error', {
+      threadId: 'th-1',
+      turnId: 'tu-1',
+      willRetry,
+      error: { message, additionalDetails: 'stream disconnected before completion' },
+    })
+  expect(err(true, 'Reconnecting... 3/5')).toEqual([
+    { type: 'notice', kind: 'retry', text: 'stream disconnected before completion', n: 3, of: 5 },
+  ])
+  expect(err(true, 'Reconnecting... waiting for network')).toEqual([
+    { type: 'notice', kind: 'retry', text: 'stream disconnected before completion' },
+  ])
+  expect(err(false, 'boom')).toEqual([]) // turn/completed brings it
+  expect(mapCodexNotification('error', { willRetry: true, error: { message: 'Reconnecting... 2/5' } })).toEqual([
+    { type: 'notice', kind: 'retry', text: '', n: 2, of: 5 },
+  ]) // the count alone: not said twice
+  expect(mapCodexNotification('configWarning', { summary: 'old key', details: 'use x', path: 'config.toml' })).toEqual([
+    { type: 'notice', kind: 'warning', text: 'config.toml: old key (use x)' },
+  ])
+  expect(mapCodexNotification('deprecationNotice', { summary: 'old flag' })).toEqual([
+    { type: 'notice', kind: 'warning', text: 'old flag' },
+  ])
+  expect(mapCodexNotification('warning', { message: 'slow' })).toEqual([
+    { type: 'notice', kind: 'warning', text: 'slow' },
+  ])
+  expect(
+    mapCodexNotification('model/rerouted', {
+      threadId: 'th-1',
+      turnId: 'tu-1',
+      fromModel: 'gpt-6.1-sol',
+      toModel: 'gpt-6-luna',
+      reason: 'highRiskCyberActivity',
+    }),
+  ).toEqual([{ type: 'notice', kind: 'reroute', model: 'gpt-6-luna', text: 'highRiskCyberActivity' }])
+})
+
 test("codex: a thread name (thread/name/set by a client) is the session's title", () => {
   expect(mapCodexNotification('thread/name/updated', { threadId: 'th-1', threadName: 'Fix the tests' })).toEqual([
     { type: 'title', title: 'Fix the tests' },

@@ -256,9 +256,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
           ? { ...redact({ ...e, text: '' }, secrets), text: cap(e.text) }
           : e.type === 'error'
             ? { ...redact({ ...e, message: '' }, secrets), message: cap(e.message) }
-            : e.type === 'approval_request'
-              ? ask(redact(e, secrets))
-              : redact(e, secrets),
+            : e.type === 'notice'
+              ? { ...redact({ ...e, text: '' }, secrets), text: cap(e.text) }
+              : e.type === 'approval_request'
+                ? ask(redact(e, secrets))
+                : redact(e, secrets),
     )
     event(ev)
     if (REPLY.has(ev.type) || ACTIVITY.has(ev.type)) broadcast('session', must(id), true)
@@ -538,6 +540,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return
     }
     if (e.type === 'turn_complete') return endTurn(id, e)
+    // A warning once a chat: each agent start says its config's again.
+    if (e.type === 'notice' && e.kind === 'warning') {
+      const text = capHead(e.text, settings.secretLines(l.secrets), TEXT_CAP)
+      if (db.events(id, 0).some((x) => x.type === 'notice' && x.kind === 'warning' && x.text === text)) return
+    }
     if (e.type === 'usage') return usage(must(id).agent, e)
     if (e.type === 'context') {
       const { type: _, ...c } = e

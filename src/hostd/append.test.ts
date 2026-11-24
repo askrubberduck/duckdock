@@ -246,3 +246,22 @@ test("a ticket_edit's approval waits for its ticket's read and carries it (befor
     await c.close()
   }
 })
+
+test("an agent's warning shows once a chat, redacted; a retry each time it comes", async () => {
+  const c = await chat({ TOKEN: 'warn-word-warn-word' })
+  try {
+    const warn = { type: 'notice', kind: 'warning', text: 'config.toml: key warn-word-warn-word is old' } as const
+    c.opts.emit(warn)
+    c.opts.emit(warn) // a later agent start says it again
+    c.opts.emit({ type: 'notice', kind: 'retry', text: '', n: 1, of: 5 })
+    c.opts.emit({ type: 'notice', kind: 'retry', text: '', n: 2, of: 5 })
+    const notices = c.events().stored.filter((e) => e.type === 'notice')
+    expect(notices.map((e) => (e.type === 'notice' ? [e.kind, e.text] : []))).toEqual([
+      ['warning', 'config.toml: key ${secret:TOKEN} is old'],
+      ['retry', ''],
+      ['retry', ''],
+    ])
+  } finally {
+    await c.close()
+  }
+})

@@ -19,6 +19,7 @@ export const LAYOUTS = ['chats', 'workspaces'] as const
 export type ProjectLayout = (typeof LAYOUTS)[number]
 export const layoutOf = (git: boolean, set?: ProjectLayout): ProjectLayout => set ?? (git ? 'workspaces' : 'chats')
 export type PermissionMode = 'bypass' | 'ask'
+export type NoticeKind = 'retry' | 'warning' | 'reroute'
 export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'released'
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
 export const midTurn = (status: SessionStatus) => status === 'working' || status === 'needs-approval'
@@ -368,6 +369,10 @@ export type AgentEvent =
     } // model: as the agent reported it; native: the adapter's
   | { type: 'status'; status: SessionStatus }
   | { type: 'error'; message: string }
+  // What the agent says on the side, the chat going on: a request it sends again (n of `of`; text: why), a warning (its
+  // config's, a deprecation), a turn it moved to another model (model; text: why). Clients show the latest retry of a
+  // turn only (client/store.ts shownEvents).
+  | { type: 'notice'; kind: NoticeKind; text: string; n?: number; of?: number; model?: string }
   | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (a fork, a plan's hand-off)
   | { type: 'branch_switch'; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
   | { type: 'moved'; fromHost: string } // workspace.import brought this chat here (fromHost: the client's name for the source)
@@ -3431,6 +3436,7 @@ export type AdapterEvent =
           | 'approval_request'
           | 'question'
           | 'error'
+          | 'notice'
           | 'cleared'
           | 'todos'
       }

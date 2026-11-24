@@ -1760,6 +1760,20 @@ details.tool > .group-body {
 .turn > .banner.err {
   align-items: flex-start;
 }
+/* the agent's side remark (a retry, a warning, a moved turn): a quiet line */
+.ev-notice {
+  display: flex;
+  gap: var(--sp-2);
+  align-items: baseline;
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+.ev-notice > .g {
+  font-family: var(--font-mono);
+}
+.ev-notice.warn {
+  color: var(--warn);
+}
 .foot {
   display: flex;
   flex-wrap: wrap;

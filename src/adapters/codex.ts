@@ -91,6 +91,20 @@ export function mapCodexNotification(method: string, params: unknown, started = 
 }
 function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
   const { method, params } = n
+  if (method === 'error') {
+    if (!params.willRetry) return []
+    const [, at, of] = /(\d+)\/(\d+)/.exec(params.error.message) ?? [] // "Reconnecting... 3/5"
+    const text = params.error.additionalDetails || (at ? '' : params.error.message)
+    return [{ type: 'notice', kind: 'retry', text, ...(at && { n: +at, of: +of! }) }]
+  }
+  if (method === 'warning') return [{ type: 'notice', kind: 'warning', text: params.message }]
+  if (method === 'configWarning' || method === 'deprecationNotice') {
+    const where = method === 'configWarning' && params.path ? `${params.path}: ` : ''
+    const text = `${where}${params.summary}${params.details ? ` (${params.details})` : ''}`
+    return [{ type: 'notice', kind: 'warning', text }]
+  }
+  if (method === 'model/rerouted')
+    return [{ type: 'notice', kind: 'reroute', model: params.toModel, text: params.reason ?? '' }]
   if (method === 'account/rateLimits/updated') {
     const { windows, credits } = rateLimitsOf(params.rateLimits)
     return windows.length || credits ? [{ type: 'usage', windows, ...(credits && { credits }) }] : []
@@ -779,7 +793,7 @@ export const codex: AdapterFactory = async (opts) => {
       items.clear()
       started.clear()
     }
-    for (const e of mapNote(n, started))
+    for (const e of mapNote(n, started)) {
       opts.emit(
         e.type === 'turn_complete'
           ? {
@@ -791,6 +805,7 @@ export const codex: AdapterFactory = async (opts) => {
             }
           : e,
       )
+    }
   }
 
   const server = appServer(opts, {
