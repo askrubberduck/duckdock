@@ -2610,6 +2610,81 @@ button.link.omitted {
   border-left: 1px solid var(--border);
   background: var(--surface-1);
 }
+/* a subchat's sidebar row, under its parent's (client/sidebar.ts chatRows) */
+.row.side-chat.sub {
+  padding-left: calc(var(--sp-2) * 3);
+}
+.row.side-chat.sub .name::before {
+  content: "↳ ";
+  color: var(--fg-muted);
+}
+/* the subchat panel beside the chat (panes/sub.tsx); a narrow window: over the chat, with its way back */
+.subpane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 420px;
+  min-width: 320px;
+  max-width: 60vw;
+  flex-shrink: 1;
+  min-height: 0;
+  border-left: 1px solid var(--border);
+  background: var(--surface-1);
+}
+.subhead {
+  display: flex;
+  gap: var(--sp-1-5);
+  align-items: center;
+  padding: var(--sp-1-5) var(--sp-2);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+  color: var(--fg-muted);
+}
+.subhead .sub-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.subhead b {
+  color: var(--fg);
+  font-weight: 500;
+}
+.subhead .sub-back {
+  display: none;
+}
+.subfloat {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  height: 0;
+  overflow: visible;
+  padding-right: var(--sp-2);
+}
+.subfloat .chip {
+  margin-top: var(--sp-1);
+  font-size: var(--text-xs);
+}
+@media (max-width: 900px) {
+  .subpane {
+    position: absolute;
+    inset: 0 0 var(--h-md) 0;
+    width: auto !important;
+    max-width: none;
+    z-index: 5;
+    border-left: 0;
+  }
+  .subpane > .resizer {
+    display: none;
+  }
+  .subhead .sub-back {
+    display: inline;
+  }
+  .subhead .sub-name {
+    display: none;
+  }
+}
 .panel {
   flex: 1;
   display: flex;

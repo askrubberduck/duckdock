@@ -15,6 +15,7 @@ import {
   type MovedChat,
   type MoveMeta,
   type SessionId,
+  canSubchat,
   secretNames,
   type Workspace,
   type WorkspaceId,
@@ -474,7 +475,7 @@ export function createTransfer(cx: Deps, mods: () => Ctx) {
       mods().notDelivering(src)
       mods().eventAt(src, p.seq, src.lastSeq)
       if (p.sub && p.newWorkspace) throw new Error("a subchat stays in its parent's workspace")
-      if (p.sub && (src.kind !== 'chat' || src.parent)) throw new Error('a factory chat or a subchat has no subchats')
+      if (p.sub && !canSubchat(src)) throw new Error('a factory chat or a subchat has no subchats')
       const { handoffFrom: _, ...opts } = db.sessionOpts(src.id)
       // A subchat: untitled, so its first message names it; read-only, out of plan mode (read-only covers it).
       const make = (workspace: WorkspaceId) =>

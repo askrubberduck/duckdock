@@ -41,6 +41,7 @@ export function useChat({
   project,
   cur,
   input,
+  attach = true,
 }: {
   client: Client
   view: string
@@ -59,13 +60,14 @@ export function useChat({
   project: Project | undefined
   cur: Row | undefined
   input: RefObject<TextBox | null>
+  attach?: boolean // dropped and pasted files come here (false: another composer has the focus)
 }) {
   const composing = !!wsRow && (compose || !cur)
   const draftFor = !wsRow ? undefined : composing ? `new:${wsKey}` : cur?.key
   const { text, setDraft, setText, att, quotes, bang } = useComposer({
     client,
     draftFor,
-    attachTo: view === 'chat' || view === 'changes' ? draftFor : undefined, // the composer is under All changes too
+    attachTo: attach && (view === 'chat' || view === 'changes') ? draftFor : undefined, // the composer is under All changes too
     input,
   })
   const pending = cur && pendingApproval(cur.key)

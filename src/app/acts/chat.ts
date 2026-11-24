@@ -15,6 +15,7 @@ import {
   type ApprovalDecision,
   type PermissionMode,
   type Session,
+  canSubchat,
   midTurn,
   type SessionId,
   type WorkspaceId,
@@ -188,15 +189,21 @@ export function chatActs(deps: ChatDeps) {
               label: t('fork.resetBtn'),
               act: () => deps.call(r.host.name, 'session.rewind', { session: r.session.id, seq }),
             })
-          : void run(
-              deps
-                .call(r.host.name, 'session.fork', {
-                  session: r.session.id,
-                  seq,
-                  ...(how === 'workspace' && { newWorkspace: true }),
-                })
-                .then((s) => deps.pickChat(r.host.name, s)),
-            ),
+          : how === 'sub'
+            ? subAt(r, seq)
+            : void run(
+                deps
+                  .call(r.host.name, 'session.fork', {
+                    session: r.session.id,
+                    seq,
+                    ...(how === 'workspace' && { newWorkspace: true }),
+                  })
+                  .then((s) => deps.pickChat(r.host.name, s)),
+              ),
+    canSub: canSubchat(r.session),
+    ...(r.session.parent && {
+      back: (seq: number) => void run(deps.call(r.host.name, 'session.return', { session: r.session.id, seq })),
+    }),
     hosts: () => copyHosts(state.hosts, r.host.name, r.session.workspace),
     // Progress as a move's, in toasts; the copy opens once it lands.
     copy: (seq, to, project) =>
@@ -219,17 +226,31 @@ export function chatActs(deps: ChatDeps) {
           }),
       ),
   })
+  // The chat's newest live event; events not loaded yet are read first.
+  const lastLive = (r: Row) =>
+    Promise.resolve(
+      state.events.get(r.key) ?? deps.call(r.host.name, 'session.events', { session: r.session.id, since: 0 }),
+    ).then((evs) => liveEvents(evs).at(-1)?.seq)
   // "Continue with…": a fork of the whole chat (at its newest live event) in a new tab; its composer picks the agent
-  // before the first message. Events not loaded yet are read first.
-  const continueWith = (r: Row) =>
+  // before the first message.
+  const continueWith = (r: Row) => void run(lastLive(r).then((seq) => seq !== undefined && forkAt(r).at('tab', seq)))
+  // A subchat of r at seq (none: the whole chat), opened in r's panel (App opens a picked subchat there); quote: a
+  // selection, quoted in its draft.
+  function subAt(r: Row, seq?: number, quote?: string) {
+    const host = r.host.name
     void run(
-      Promise.resolve(
-        state.events.get(r.key) ?? deps.call(r.host.name, 'session.events', { session: r.session.id, since: 0 }),
-      ).then((evs) => {
-        const seq = liveEvents(evs).at(-1)?.seq
-        if (seq !== undefined) forkAt(r).at('tab', seq)
-      }),
+      (seq === undefined ? lastLive(r) : Promise.resolve(seq)).then(
+        (at) =>
+          void (
+            at !== undefined
+            && deps.call(host, 'session.fork', { session: r.session.id, seq: at, sub: true }).then((s) => {
+              if (quote) deps.setDraft(key(host, s.id), withReply(quote, ''))
+              deps.pickChat(host, s)
+            })
+          ),
+      ),
     )
+  }
   // ↑/↓ on the first/last line recall this chat's sent messages, back to the draft; an edit makes the recalled
   // text the draft.
   function histKey(e: React.KeyboardEvent<TextBox>) {
@@ -372,6 +393,7 @@ export function chatActs(deps: ChatDeps) {
   return {
     switchModel,
     continueWith,
+    subAt,
     pickSlot,
     cycleEffort,
     chatLink,

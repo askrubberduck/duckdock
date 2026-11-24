@@ -9,27 +9,30 @@ import { turnMenu } from './turn.tsx'
 
 const fake = (hosts: ReturnType<ForkAt['hosts']>, calls: unknown[]): ForkAt => ({
   at: (how, at) => void calls.push([how, at]),
+  canSub: true,
   hosts: () => hosts,
   copy: (seq, host, project) => void calls.push(['host', seq, host, project]),
 })
 
-// Mid-turn a new tab, workspace or host from here still works; only the rewind waits. A waiting plan has no rewind or
-// review.
-test('turn menu: mid-turn only the rewind is off; a plan gets the three forks', () => {
+// Mid-turn a subchat, a new tab, workspace or host from here still works; only the rewind waits. A waiting plan has no
+// rewind or review. A subchat's menu has no subchat.
+test('turn menu: mid-turn only the rewind is off; a plan gets the forks', () => {
   const calls: unknown[] = []
   const fork = fake({ hosts: [{ name: 'b', project: asProjectId('p') }] }, calls)
   const items = turnMenu({ seq: 7, busy: true, end: { turn: 2, last: false } }, fork).filter((x) => x !== null)
-  expect(items.map((x) => !!x.disabled)).toEqual([false, false, false, true, false])
+  expect(items.map((x) => !!x.disabled)).toEqual([false, false, false, false, true, false])
   for (const x of items) x.act?.()
-  items[2]!.sub![0]!.act!()
+  items[3]!.sub![0]!.act!()
   expect(calls).toEqual([
+    ['sub', 7],
     ['tab', 7],
     ['workspace', 7],
     ['reset', 7],
     ['review', 2],
     ['host', 7, 'b', 'p'],
   ])
-  expect(turnMenu({ seq: 9, busy: true }, fork)).toHaveLength(3)
+  expect(turnMenu({ seq: 9, busy: true }, fork)).toHaveLength(5)
+  expect(turnMenu({ seq: 9, busy: true }, { ...fork, canSub: false })).toHaveLength(3)
 })
 
 const project = (id: string, o: Partial<Project> = {}): Project => ({
@@ -72,14 +75,14 @@ test('turn menu: the host submenu says why a host cannot take the copy', () => {
     host('c', [project('c1', { approvedOrigin: 'git@github.com:o/other.git' })]),
     host('d', [project('d1')], false),
   ]
-  const item = turnMenu({ seq: 1, busy: false }, fake(copyHosts(hosts, 'a', ws), []))[2]!
+  const item = turnMenu({ seq: 1, busy: false }, fake(copyHosts(hosts, 'a', ws), []))[4]!
   expect(item.disabled).toBe(false)
   expect(item.sub!.map((x) => [x!.label, !!x!.disabled, x!.note])).toEqual([
     ['b', false, undefined],
     ['c', true, 'No project of git@github.com:o/r.git'],
     ['d', true, 'Not connected'],
   ])
-  const off = (hs: HostState[]) => turnMenu({ seq: 1, busy: false }, fake(copyHosts(hs, 'a', ws), []))[2]!
+  const off = (hs: HostState[]) => turnMenu({ seq: 1, busy: false }, fake(copyHosts(hs, 'a', ws), []))[4]!
   expect(off([host('a', [project('a1', { git: false })]), hosts[1]!])).toMatchObject({
     disabled: true,
     hint: 'A folder without git: a tab or a workspace only',

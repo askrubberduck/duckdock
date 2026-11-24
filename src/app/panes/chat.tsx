@@ -73,6 +73,7 @@ export type ChatBodyModel = {
   connecting: boolean
   localSt: HostStatus | null | undefined
   composerEl: ReactNode
+  beside?: boolean // the subchat panel's: its chat is on screen beside the open one
 }
 export type ChatBodyActions = {
   call: Client['call']
@@ -88,7 +89,8 @@ export type ChatBodyActions = {
   addProject: AddProject
   newWsIn: WorkspaceActs['newWsIn']
   addHost: () => void
-  quote: QuoteActs // a selection in the transcript: Add to chat, Reply
+  quote: QuoteActs // a selection in the transcript: Add to chat, Reply, Ask in a subchat
+  setText: (v: string | ((was: string) => string)) => void // the composer's draft: a returned answer's Edit
 }
 export type ChangesAndTermsModel = {
   client: Client
@@ -245,6 +247,7 @@ export const chatBody = (
     connecting,
     localSt,
     composerEl,
+    beside,
   }: ChatBodyModel,
   {
     call,
@@ -261,6 +264,7 @@ export const chatBody = (
     newWsIn,
     addHost,
     quote,
+    setText,
   }: ChatBodyActions,
 ) => (
   <>
@@ -310,6 +314,16 @@ export const chatBody = (
                                   void run(
                                     call(cur.host.name, 'session.deliver', { session: cur.session.id, id, deliver }),
                                   ),
+                                edit: (id, text) =>
+                                  void run(
+                                    call(cur.host.name, 'session.deliver', {
+                                      session: cur.session.id,
+                                      id,
+                                      deliver: false,
+                                    }).then(() =>
+                                      setText((was) => (was.trim() ? `${was.trimEnd()}\n\n${text}` : text)),
+                                    ),
+                                  ),
                               }}
                             >
                               <Chat
@@ -337,6 +351,7 @@ export const chatBody = (
                                 strip={pending?.id}
                                 quote={quote}
                                 hidden={!!overlay && overlay.k !== 'usage'}
+                                beside={beside}
                                 asking={cur.session.asking}
                                 answerAsk={(text) => {
                                   // the card's the call itself (refused: its text stays), the error shown aside

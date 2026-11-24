@@ -127,6 +127,15 @@ export function select(k: Key | undefined) {
   opened?.(k)
   bump('tree')
 }
+// A chat on screen beside the selected one (the app's subchat panel), as see() for that one: it reads its events once,
+// counts as seen, and keeps its loaded pages (evict).
+let beside: Key | null = null
+export function seeBeside(k: Key | null) {
+  beside = k
+  if (!k) return
+  opened?.(k)
+  if (markSeen(k)) bump('tree')
+}
 export function see(k: Key | null) {
   shown = k
   if (k && markSeen(k)) bump('tree')
@@ -423,7 +432,11 @@ export function withChecks<T>(
 // A chat with a tab: the human's own, not archived; a checker or an archived chat only while it is the open one (a
 // passing tab, closed back to the chat it checks). Its verdict shows in that chat's lane (lane.tsx), not as a tab of
 // its own.
-export const tabbed = (s: Session, open: boolean) => (!checkOf(s) && !s.archivedAt) || open
+// A subchat (Session.parent) has no tab either: it opens in its parent's panel.
+export const tabbed = (s: Session, open: boolean) => (!checkOf(s) && !s.parent && !s.archivedAt) || open
+// A chat's live subchats, oldest first (hostd lists by creation).
+export const subchatsOf = (h: Pick<HostState, 'sessions'>, id: string) =>
+  h.sessions.filter((s) => s.parent === id && !s.archivedAt)
 // A checker's name beside the chat it checks: its title less that chat's (hostd titles it "review r2: <title>").
 export const checkTitle = (s: Session, of?: Session) =>
   (of && s.title.endsWith(`: ${of.title}`) ? s.title.slice(0, -of.title.length - 2) : s.title) || s.id
@@ -664,7 +677,14 @@ function evict() {
   const now = Date.now()
   const cut: Slice[] = []
   for (const [k, arr] of state.events) {
-    if (k === state.selected || reaching.has(k) || arr.length <= TAIL || now - (viewed.get(k) ?? 0) < EVICT_MS) continue
+    if (
+      k === state.selected
+      || k === beside
+      || reaching.has(k)
+      || arr.length <= TAIL
+      || now - (viewed.get(k) ?? 0) < EVICT_MS
+    )
+      continue
     state.events.set(k, arr.slice(-TAIL))
     cut.push(`chat:${k}`)
   }
@@ -944,6 +964,7 @@ export function connect(client: Client, seen?: SeenStore) {
           for (const s of h.sessions) markSeen(key(h.name, s.id))
         }
     if (shown) markSeen(shown)
+    if (beside) markSeen(beside)
     // the open chat read first
     for (const { host, session, key: k } of rows().sort(
       (a, b) => Number(b.key === state.selected) - Number(a.key === state.selected),
@@ -1055,7 +1076,7 @@ export function resetStore() {
   for (const m of [expiry, noticeActs, received, loading, lanes, viewed, prAsk, ticketAsk]) m.clear()
   flushing = saving = evicting = undefined
   seenStore = current = opened = undefined
-  shown = bottom = state.target = null
+  shown = beside = bottom = state.target = null
   reaching.clear()
   offline = 0 // noticeId runs on: tui/notices.ts's logged keeps the ids it took
 }

@@ -17,6 +17,7 @@ import {
   received,
   release,
   see,
+  seeBeside,
   state,
   type Key,
 } from '../client/store.ts'
@@ -58,9 +59,13 @@ import { MenuButton } from './ui/menu.tsx'
 import { Stat } from './ui/ui.tsx'
 
 // How a turn's ⋯ acts (session.fork, session.rewind) at its end's seq; review (workspace.review) at its turn number.
-// hosts: where a copy can go (copyHosts); copy: the chat up to seq to host's project (copyChat).
+// hosts: where a copy can go (copyHosts); copy: the chat up to seq to host's project (copyChat). sub: a subchat from
+// there (session.fork sub), offered where canSub (the human's chat, not a subchat). back: a subchat's, its answer at seq
+// returned to its parent (session.return).
 export type ForkAt = {
-  at: (how: 'tab' | 'workspace' | 'reset' | 'review', seq: number) => void
+  at: (how: 'tab' | 'workspace' | 'sub' | 'reset' | 'review', seq: number) => void
+  canSub?: boolean
+  back?: (seq: number) => void
   hosts: () => ReturnType<typeof copyHosts>
   copy: (seq: number, host: string, project: ProjectId) => void
 }
@@ -75,6 +80,7 @@ function TurnFooter({
   fork,
   busy,
   last,
+  since = 0,
   retry,
 }: {
   turn: Turn
@@ -84,6 +90,7 @@ function TurnFooter({
   fork?: ForkAt
   busy: boolean
   last: number
+  since?: number // a subchat's fork point: an answer before it is its parent's, not its own to return
   retry?: () => void
 }) {
   const end = turn.end,
@@ -140,6 +147,19 @@ function TurnFooter({
           </button>
         </>
       )}
+      {final?.k === 'text' && fork?.back && final.seq > since && (
+        <>
+          {' '}
+          ·{' '}
+          <button
+            className="link"
+            disabled={off}
+            onClick={() => fork.back!(final.seq)}
+          >
+            {t('sub.back')}
+          </button>
+        </>
+      )}
       {final?.k === 'text' && <CopyBtn text={final.e.text} />}
       {fork && (
         <MenuButton
@@ -177,6 +197,7 @@ export function Chat({
   approve,
   strip,
   hidden,
+  beside,
   changes,
   from,
   link,
@@ -202,6 +223,7 @@ export function Chat({
   approve: Approve
   strip?: string // the approval shown in the strip above the composer: no card of its own here
   hidden?: boolean // under a modal dialog: not on screen, so nothing is marked seen
+  beside?: boolean // in the subchat panel, beside the open chat: seen as that (seeBeside)
   changes: () => void // open the Changes panel
   from?: SessionId // the chat this one continues (Session.handoffFrom)
   link: Link
@@ -239,6 +261,7 @@ export function Chat({
     return ts.map((turn, n) => ({ turn, shown: shown[n]!, prev: turn.end && prev.get(turn.end.seq) }))
   }, [cleared.events, cleared.events.length, cutKey])
   const busy = midTurn(status)
+  const forkSeq = fork?.back ? (events.findLast((e) => e.type === 'forked')?.seq ?? 0) : 0
   // One spinner at a time: while a tool of the live turn runs, its row spins and the working line only counts.
   const toolRuns = busy && runningTool(turns.at(-1)?.turn)
   const older = useRef<{ h: number; first: number } | null>(null) // scrollHeight and first seq while older events load
@@ -285,11 +308,12 @@ export function Chat({
   }, [stuck])
   // Read while it is on screen: this chat is only mounted in view, not under a dialog, and the window visible.
   useEffect(() => {
-    const look = () => see(document.visibilityState === 'visible' && !hidden ? k : null)
+    const mark = beside ? seeBeside : see
+    const look = () => mark(document.visibilityState === 'visible' && !hidden ? k : null)
     look()
     document.addEventListener('visibilitychange', look)
-    return () => (document.removeEventListener('visibilitychange', look), see(null))
-  }, [k, hidden])
+    return () => (document.removeEventListener('visibilitychange', look), mark(null))
+  }, [k, hidden, beside])
   useEffect(() => (pinned(k, stuck), () => pinned(k, false)), [k, stuck])
   const hasOlder = olderOf(k)
   const loadOlder = () => {
@@ -472,6 +496,7 @@ export function Chat({
                         fork={fork}
                         busy={busy}
                         last={events.at(-1)?.seq ?? 0}
+                        since={forkSeq}
                         retry={n === turns.length - 1 ? retry : undefined}
                       />
                     </section>

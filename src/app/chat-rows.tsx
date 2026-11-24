@@ -655,9 +655,10 @@ function From({ e, link }: { e: Ev<'user'>; link?: Link }) {
 }
 
 // How the open chat resolves a pending message (session.deliver); absent: its buttons are off. keyed: the one y / n answer.
-export const Deliver = createContext<{ keyed?: string; act: (id: string, deliver: boolean) => void } | undefined>(
-  undefined,
-)
+// edit: a returned answer's Edit, its text into this chat's composer, the card discarded.
+export const Deliver = createContext<
+  { keyed?: string; act: (id: string, deliver: boolean) => void; edit?: (id: string, text: string) => void } | undefined
+>(undefined)
 
 // A message from another chat, held for the user: its text and Deliver / Discard; once resolved, one line. Sent from
 // here: one line that follows its resolution.
@@ -699,7 +700,9 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
     )
   }
   if (i.end?.delivered) return null // its relay, the user event the agent got, shows it (SysMsg)
-  const head = t('msg.from', { title: e.fromTitle, workspace: e.workspace })
+  const head = e.returned
+    ? t('msg.returned', { title: e.fromTitle })
+    : t('msg.from', { title: e.fromTitle, workspace: e.workspace })
   if (i.end)
     return (
       <LinkRow
@@ -720,6 +723,15 @@ function MsgRow({ i, link }: { i: Extract<Item, { k: 'msg' }>; link?: Link }) {
           {t('msg.deliver')}
           {keys && <kbd>y</kbd>}
         </button>
+        {e.returned && (
+          <button
+            className="sm"
+            disabled={off || !deliver?.edit}
+            onClick={() => deliver?.edit?.(e.id, e.text)}
+          >
+            {t('msg.edit')}
+          </button>
+        )}
         <button
           className="sm"
           disabled={off || !deliver}

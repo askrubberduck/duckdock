@@ -541,6 +541,8 @@ export const REPLY: ReadonlySet<SessionEvent['type']> = new Set([
 // still mid-turn.
 export const ACTIVITY: ReadonlySet<SessionEvent['type']> = new Set(['user', 'turn_end'])
 // Session.said of an assistant text: its last line, at most 300 characters.
+// A chat that may have a subchat (session.fork sub): the human's own, not itself a subchat.
+export const canSubchat = (s: Pick<Session, 'kind' | 'parent'>) => s.kind === 'chat' && !s.parent
 export const saidOf = (text: string) => text.trim().split('\n').at(-1)!.slice(0, 300)
 
 // Who a chat worked for: the human's own, or the factory's builder, reviewer (a review's too), role or product chat.

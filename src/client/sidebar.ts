@@ -69,13 +69,17 @@ export const groupLayout = (g: Group, host: string | undefined) =>
 
 // A group's rows in the chats layout: every live chat of its live workspaces on every host, the pinned (pins:
 // Shelf.chatPins) first, then the latest active; a checker only while it is the open chat (open: its key), right after the chat it
-// checks, as in the tab bar. folder: the chat runs in its project's folder workspace (no branch label).
+// checks, as in the tab bar. folder: the chat runs in its project's folder workspace (no branch label). A project with
+// subchats on (Project.subchats) lists each live subchat right after its parent, as a checker is.
 export function chatRows(g: Group, pins: string[] = [], open?: string | null, at = lastActive) {
   const rows = g.on.flatMap(({ h, p }) =>
     h.sessions.flatMap((s) => {
       const w = h.workspaces.find((x) => x.id === s.workspace.id) ?? s.workspace,
         k = key(h.name, s.id)
-      return w.projectId === p.id && !w.archivedAt && !s.archivedAt && tabbed(s, k === open)
+      return w.projectId === p.id
+        && !w.archivedAt
+        && !s.archivedAt
+        && (tabbed(s, k === open) || (!!p.subchats && !!s.parent))
         ? [{ h, p, w, s, key: k, folder: w.mode === 'folder' }]
         : []
     }),
@@ -86,7 +90,7 @@ export function chatRows(g: Group, pins: string[] = [], open?: string | null, at
     (r) => r.s,
     (r) => r.key,
     (r) => {
-      const of = checkOf(r.s)
+      const of = checkOf(r.s) ?? r.s.parent
       return of && key(r.h.name, of)
     },
   )
