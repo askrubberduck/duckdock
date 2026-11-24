@@ -1,11 +1,12 @@
 /** @jsxImportSource react */
+import { deviceRow } from '../../client/agent-login.ts'
 import { hostLook, restartText } from '../../client/look.ts'
 import { LOGINS } from '../../client/native.ts'
 import { urgentChat, waitingOf } from '../../client/sidebar.ts'
 import { byActivity, chatMark, MARKS, state, wsLabel } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t, tn } from '../../i18n/index.ts'
-import type { Session } from '../../protocol.ts'
+import { AGENTS, type Session } from '../../protocol.ts'
 import { run, sshReason, type Client, type Overlay } from '../modals.tsx'
 import type { SettingsTab } from '../settings.tsx'
 import { hostSt, MarkGlyph } from '../side.tsx'
@@ -31,7 +32,7 @@ export type SummaryActions = {
 // A host's logins: each LOGINS kind, and on a remote host codex's device code.
 export const loginsOf = (h: HostState) => [
   ...LOGINS.map((a) => ({ a, device: false })),
-  ...(h.name === 'local' ? [] : [{ a: 'codex' as const, device: true }]),
+  ...AGENTS.filter((a) => deviceRow(h.name, a)).map((a) => ({ a, device: true })),
 ]
 export const hostMenu = (h: HostState, { client, setOverlay, addProject, settings }: HostActions): MenuItems => [
   ...(!h.connected && h.error ? [{ label: h.error, glyph: <Icon name="alert" />, disabled: true }, null] : []),

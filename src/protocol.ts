@@ -2559,6 +2559,10 @@ export interface Methods {
   // model call). Cached 60 s per agent (refresh skips it); running chats' rate-limit events update the cache
   // and go out as usage notifications. A failure returns error (secrets redacted) and no windows.
   'agent.usage': [ParamsOf['agent.usage'], AgentUsage]
+  // A sign-in hostd runs (AgentLogin): the page to open, the code to type there (device); its end comes as a login
+  // notification of this id.
+  'agent.login': [ParamsOf['agent.login'], { id: string; url: string; code?: string }]
+  'agent.loginCancel': [ParamsOf['agent.loginCancel'], {}]
   'agent.providers': [ParamsOf['agent.providers'], AgentProvider[]]
   'usage.report': [ParamsOf['usage.report'], UsageReport]
   // Recorded cost (unpriced as 0) and turns per workspace branch, most costly first; rows without a branch left out.
@@ -3321,6 +3325,7 @@ export interface Notifications {
   pending: { session: SessionId; id: string; name: string }
   scriptExit: { workspace: WorkspaceId; name: string; code: number | null; startedAt?: number; endedAt?: number } // hostd's clock
   usage: { agent: AgentKind; usage: AgentUsage } // the cached agent.usage after a live update
+  login: { id: string; ok: boolean; error?: string } // an agent.login's end, to every client
   notice: { workspace: WorkspaceId; text: string } // what hostd did not do on its own, and why (autoArchiveOnMerge)
   // The project's part of factory.list changed (hostd compares after every factory.* call and every 2 s): read it again.
   factory: { project: ProjectId }
@@ -3590,6 +3595,14 @@ export interface AgentProvider {
 // Each adapter module of such an agent exports one as listProviders, under the same rules as ListUsage.
 export type ListProviders = (o: Parameters<ListUsage>[0]) => Promise<AgentProvider[]>
 // Each adapter module exports one as listUsage, under the same rules as ListModels (always untrusted).
+// A sign-in hostd runs on its host for the human (codex's app-server login): browser, a page whose callback listens on
+// the host's localhost (so only a client on that machine opens it); device, a page anywhere and the code to type
+// there. done: how it ended; cancel ends it. Each adapter module with one exports it as login.
+export type AgentLoginHow = 'browser' | 'device'
+export type AgentLogin = (
+  o: Parameters<ListUsage>[0],
+  how: AgentLoginHow,
+) => Promise<{ url: string; code?: string; done: Promise<{ ok: boolean; error?: string }>; cancel: () => void }>
 export type ListUsage = (o: {
   binary?: string
   env?: Record<string, string>

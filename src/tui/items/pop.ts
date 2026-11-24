@@ -126,6 +126,7 @@ export type Pop = { up?: Pop } & (
       fmt?: Cell[] // a factory card's PHASE COND DETAIL, under its text
       story?: Cell[][] // a factory card's history (and its details), under the rest
       relist?: (ls: { h: string; r: Result<'factory.list'> }[]) => Promise<Pop>
+      onClose?: () => void // esc, or a key that picks nothing, closed it (not a pick, not a popup put in its place)
     }
   | FormPop
   | { k: 'tasks'; idx: number } // /tasks: the chat's background tasks

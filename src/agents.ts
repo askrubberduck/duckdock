@@ -34,6 +34,9 @@ export interface AgentTraits {
   console: string
   // Its CLI can log in with a device code (a remote host has no browser).
   deviceLogin: boolean
+  // hostd runs its sign-in (agent.login, adapters' logins): the clients show its page and code; else its CLI's login
+  // runs in a terminal.
+  hostLogin: boolean
   // Only its v2 works: a v1 is reinstalled.
   needsV2: boolean
   // Its API key, the other sign-in beside its CLI login: the env var its chats read it from and the host secret behind
@@ -60,6 +63,7 @@ export const AGENT_TRAITS = {
     usage: 'plan',
     console: 'console.anthropic.com',
     deviceLogin: false,
+    hostLogin: false,
     needsV2: false,
     key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' },
     kit: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude', skills: 'skills', agents: 'agents', commands: 'commands' },
@@ -79,6 +83,7 @@ export const AGENT_TRAITS = {
     usage: 'plan',
     console: 'platform.openai.com',
     deviceLogin: true,
+    hostLogin: true,
     needsV2: false,
     key: { env: 'CODEX_API_KEY', secret: 'CODEX_API_KEY' }, // codex's own: a host's OPENAI_API_KEY for other tools moves no chat
     // Its user skills are $HOME/.agents/skills, whatever CODEX_HOME says (learn.chatgpt.com/docs/build-skills).
@@ -100,6 +105,7 @@ export const AGENT_TRAITS = {
     usage: 'key',
     console: 'console.anthropic.com',
     deviceLogin: false,
+    hostLogin: false,
     needsV2: true,
     key: null,
     // opencode.ai/docs: skills, agents and commands under its config dir (the singular names are legacy).
@@ -129,6 +135,7 @@ export const AGENT_TRAITS = {
     usage: null,
     console: 'console.anthropic.com',
     deviceLogin: false,
+    hostLogin: false,
     needsV2: false,
     key: null,
     kit: null,

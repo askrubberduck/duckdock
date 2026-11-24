@@ -16,7 +16,7 @@ import { join } from 'node:path'
 
 import type { Socket } from 'bun'
 
-import { adapters, commanders, listers, providerLists, usages } from '../adapters/index.ts'
+import { adapters, commanders, listers, logins, providerLists, usages } from '../adapters/index.ts'
 import { opencodeAuthOf } from '../adapters/opencode.ts'
 import { AGENT_TRAITS, isAgent } from '../agents.ts'
 import { ttlCache } from '../cache.ts'
@@ -30,6 +30,7 @@ import {
   ALIVE,
   type AdapterEvent,
   type AdapterFactory,
+  type AgentLogin,
   type AgentAuth,
   type AgentKind,
   type Account,
@@ -139,6 +140,7 @@ const firstLine = (s: string) => s.split('\n')[0] ?? ''
 // A tool's version, kept by its binary's path, mtime and size: an update moves the key, so no age is needed. A probe that
 // fails or passes VERSION_MS is not kept: the next status asks again. refresh asks again whole.
 const VERSION_MS = 3000
+const LOGIN_MS = 15 * 60_000 // a device code's life
 const versions = ttlCache<Promise<string | null>>(Infinity, 100)
 async function toolVersion(
   tool: string,
@@ -455,6 +457,7 @@ export async function startServer(
   usager: (a: AgentKind) => ListUsage = (a) => usages[a],
   commander: (a: AgentKind) => ListCommands = (a) => commanders[a],
   ours: (fd: number) => boolean = startedByUs, // a test whose own process is hostd spawns its clients as children
+  loginer: (a: AgentKind) => AgentLogin | undefined = (a) => logins[a],
 ) {
   ensureHome(home)
   // First, before any side effect: two hostds started at once (two bridges) would each clean tmp and reap scripts.
@@ -938,6 +941,30 @@ export async function startServer(
     }
     return run
   }
+  // agent.login: a sign-in this host runs, with the host layers' env (the home its chats use). Its end goes to every
+  // client; a good one reads the agent's usage again. Given up after LOGIN_MS; a stop ends those still open.
+  const signins = new Map<string, () => void>()
+  async function agentLogin(p: Params<'agent.login'>) {
+    const f = loginer(p.agent)
+    if (!f) throw new HostError('refused', `${p.agent} signs in through its CLI`)
+    const { env, binary, secrets } = settings.listEnv(p.agent)
+    const l = await f({ binary, env, cwd: home }, p.how).catch((e) => {
+      throw new Error(failure(e, secrets))
+    })
+    const id = crypto.randomUUID()
+    const late = setTimeout(l.cancel, LOGIN_MS)
+    signins.set(id, () => (clearTimeout(late), l.cancel()))
+    void l.done.then((r) => {
+      clearTimeout(late)
+      signins.delete(id)
+      broadcast('login', { id, ...redact(r, secrets) })
+      if (r.ok)
+        void Promise.resolve(agentUsage({ agent: p.agent, refresh: true })).then((usage) =>
+          broadcast('usage', { agent: p.agent, usage }),
+        )
+    })
+    return { id, url: l.url, ...(l.code && { code: l.code }) }
+  }
   // The login's id, name and plan facts onto the adapter's reading: the login's plan name wins over the adapter's
   // (claude's SDK says "max" for Ultra). Only a subscription's label is a plan; a key's is its provider.
   function withAccount(u: Omit<AgentUsage, 'fetchedAt'>, a: Account | null): Omit<AgentUsage, 'fetchedAt'> {
@@ -1093,6 +1120,7 @@ export async function startServer(
     (m, p) => Promise.resolve(handlers[m](p, null as never)),
   )
   life.add(hub.stop)
+  life.add(() => signins.forEach((cancel) => cancel()))
   // The host env layer for git's network calls; a missing secret leaves hostd's own env, as gh's callers do.
   const netEnv = () => {
     try {
@@ -1388,6 +1416,8 @@ export async function startServer(
     'agent.models': agentModels,
     'agent.commands': agentCommands,
     'agent.usage': agentUsage,
+    'agent.login': agentLogin,
+    'agent.loginCancel': (p) => (signins.get(p.id)?.(), {}),
     'agent.providers': agentProviders,
     // its error redacted as the listings' (the key, a URL's user:pass)
     'typesafe.models': () =>
