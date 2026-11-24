@@ -7,6 +7,7 @@ import type {
   AgentEvent,
   AgentKind,
   Params,
+  PostId,
   Project,
   ProjectId,
   Result,
@@ -156,6 +157,7 @@ export type Ctx = Deps & {
   boardSettled(id: SessionId): void
   boardChat(s: Session, note: 'hatch' | 'gone'): void // sessions-turns.ts: a chat came or left, a quiet factory post
   boardHandles(project: ProjectId, since: number, notBy?: SessionId): string[] // the handles its posts since carry
+  boardPrivate(post: PostId, reader: SessionId): boolean // sessions-peers.ts: a channel's post the reader is not in
   // sessions-turns.ts: a chat's handle (ducks.ts). handleIn: one for a chat coming to a project (a moved one's kept if
   // free); rehome: a restored chat's, again if another took it meanwhile.
   handleIn(project: ProjectId, ws: string, want?: string): string

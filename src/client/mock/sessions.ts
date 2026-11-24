@@ -16,7 +16,7 @@ import {
   waiting,
 } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
-import { asSessionId } from '../../ids.ts'
+import { asChannelId, asSessionId } from '../../ids.ts'
 import { humanIn } from '../../protocol.ts'
 import {
   ACTIVITY,
@@ -183,12 +183,12 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           text: 'Channel hub-protocol: agree on op drop in hub.ask before the rebase\n@human',
           tags: [{ kind: 'human' }],
           ts: at(10),
-          channel: 'ch-hub',
+          channel: asChannelId('ch-hub'),
         },
       ])
       channels.set(h.name, [
         {
-          id: 'ch-hub',
+          id: asChannelId('ch-hub'),
           project: a.workspace.projectId,
           name: 'hub-protocol',
           purpose: 'agree on op drop in hub.ask before the rebase',

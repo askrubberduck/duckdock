@@ -200,9 +200,7 @@ export function Board({
         project,
         text: v,
         ...(parent && { parent: parent.id }),
-        ...((parent?.channel ?? (f.k === 'channel' ? f.id : undefined)) && {
-          channel: parent?.channel ?? (f.k === 'channel' ? f.id : ''),
-        }),
+        ...((ch) => ch && { channel: ch })(parent?.channel ?? (f.k === 'channel' ? f.id : undefined)),
       })
       .then((p) => (setPosts((ps) => withPost(ps, p)), (stick.current = true)))
   const say = () => {

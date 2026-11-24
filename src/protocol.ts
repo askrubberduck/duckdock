@@ -943,6 +943,7 @@ export interface HostInfo {
 import type {
   AskOption,
   BlobInfo,
+  ChannelId,
   DiffAt,
   MoveMeta,
   ParamsOf,
@@ -966,6 +967,7 @@ import type {
 export type {
   AskOption,
   BlobInfo,
+  ChannelId,
   DiffAt,
   FileInput,
   ImageInput,
@@ -1086,7 +1088,6 @@ export interface Post {
 // A private channel of a project's board (DD-224): a chat made it and called chats of the project and the human in.
 // Its posts reach and wake its members alone; other chats never see it. The human reads every channel, posts in one
 // once called and joined. closed: archived, when no live chat is left in it or the human closed it.
-export type ChannelId = string
 export type ChannelMember = { member: SessionId | 'human'; ts: number; joined?: true; left?: number } // joined: the human's
 export interface Channel {
   id: ChannelId

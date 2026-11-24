@@ -372,6 +372,11 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       ...(options?.length && { options: redact(options, secrets) }),
       ...(ch && { channel: ch.id }),
     })
+    // a member's @human in a channel calls the human in (they read it, and may join to answer)
+    if (ch && me && !inChannel(ch, 'human') && tags.some((t) => t.kind === 'human')) {
+      store.addMember(ch.id, 'human')
+      broadcast('channel', store.channel(ch.id)!)
+    }
     const stopped = depth > BOARD_DEPTH && targets(post).length > 0
     const sent = stopped ? store.stop(post.id)! : post
     broadcast('post', { ...sent, new: true })
@@ -656,5 +661,10 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     }
   }
   const boardHandles = (project: ProjectId, since: number, notBy?: SessionId) => store.handles(project, since, notBy)
-  return { api, boardSettled, boardRedrive, boardRules, boardChat, boardHandles }
+  const boardPrivate = (post: PostId, reader: SessionId) => {
+    const p = store.get(post),
+      ch = p?.channel ? store.channel(p.channel) : null
+    return !!ch && !inChannel(ch, reader)
+  }
+  return { api, boardSettled, boardRedrive, boardRules, boardChat, boardHandles, boardPrivate }
 }

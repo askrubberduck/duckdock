@@ -674,13 +674,14 @@ export function openDb(home: string) {
       }
       return out.reverse()
     },
-    lastEvent: <T extends AgentEvent['type']>(session: SessionId, type: T) =>
+    // before: the newest one under that seq
+    lastEvent: <T extends AgentEvent['type']>(session: SessionId, type: T, before = Number.MAX_SAFE_INTEGER) =>
       one(
         db
           .query<EventRow, Bind>(
-            `SELECT * FROM events WHERE session_id = ? AND type = ? AND ${OWN} ORDER BY seq DESC LIMIT 1`,
+            `SELECT * FROM events WHERE session_id = ? AND type = ? AND seq < ? AND ${OWN} ORDER BY seq DESC LIMIT 1`,
           )
-          .get(session, type),
+          .get(session, type, before),
         toEvent,
       ) as Extract<SessionEvent, { type: T }> | null,
     // shell events of the session with no shell_end of the same id.
