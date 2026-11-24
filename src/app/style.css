@@ -4730,6 +4730,12 @@ button.model-chip.inh .chip-val {
 .bd-sys .t {
   font-variant-numeric: tabular-nums;
 }
+.bd-note summary .bd-brief {
+  color: var(--accent-text);
+}
+.bd-note[open] summary .bd-brief {
+  display: none;
+}
 .bd-note summary {
   cursor: pointer;
   color: var(--fg-muted);

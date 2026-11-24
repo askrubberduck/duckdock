@@ -158,11 +158,7 @@ function gist(p: Post): [string, string] {
   const v = postView(p)
   if (v.kind === 'note') return [v.summary, C.dim]
   if (v.kind === 'text') return [p.text.split('\n')[0]!, p.hidden ? C.dim : C.text]
-  if (v.verdict) {
-    const k = v.verdict.criteria.filter((c) => c.pass).length,
-      n = v.verdict.criteria.length
-    return [t('factory.verdict', { k, n }), k === n ? C.ok : C.err]
-  }
+  if (v.score) return [t('factory.verdict', v.score), v.score.k === v.score.n ? C.ok : C.err]
   if (v.dispute) return [`${t('factory.disputes', { id: v.dispute.criterion })}: ${v.dispute.why}`, C.warn]
   return [`${v.method}  ${v.fields.map(([k, x]) => `${k}: ${x}`).join(' · ')}`, C.dim]
 }

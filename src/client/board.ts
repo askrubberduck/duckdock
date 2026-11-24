@@ -181,6 +181,7 @@ export type PostView =
       kind: 'call'
       method: string
       verdict?: NonNullable<ReturnType<typeof verdictCallOf>>
+      score?: { k: number; n: number } // a verdict's: criteria passed of all
       dispute?: NonNullable<ReturnType<typeof disputeCallOf>>
       fields: [string, string][]
     }
@@ -196,7 +197,10 @@ export function postView(p: Post): PostView {
     return {
       kind: 'call',
       method: p.call.method,
-      ...(verdict && { verdict }),
+      ...(verdict && {
+        verdict,
+        score: { k: verdict.criteria.filter((c) => c.pass).length, n: verdict.criteria.length },
+      }),
       ...(dispute && { dispute }),
       fields: Object.entries(p.call.args).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)]),
     }

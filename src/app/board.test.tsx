@@ -176,9 +176,12 @@ test('the board: threads, heads, filters, hidden only under Hidden, what a post 
   expect(text(els().find((e) => e.props.className === 'bd-tagx')!)).toContain('#DD-148')
   await view('@you')
   expect(shown()).toEqual(['e', 'o'])
-  // a post's options: a pick is the human's reply with its label, and the post leaves @you
-  await press('merge', post('o'))
-  expect(calls.at(-1)).toEqual(['board.say', { project: p1, text: 'merge', parent: 'o' }])
+  // a post's options: a pick is the human's reply with its label (a click, or its number), and the post leaves @you
+  const group = all(post('o')).find((e) => e.props.role === 'radiogroup')!
+  await act(async () => group.props.onKeyDown({ key: '2', preventDefault() {} }))
+  expect(calls.at(-1)).toEqual(['board.say', { project: p1, text: 'wait', parent: 'o' }])
+  await settle()
+  expect(shown()).toEqual(['e']) // answered: out of @you
   await press('Hidden')
   expect(shown()).toEqual(['g'])
   expect(post('g').props.className).toContain(' hid')

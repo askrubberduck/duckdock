@@ -285,7 +285,8 @@ export function popupView(m: PopupViewModel) {
             >
               <span fg={C.accent}>{'❯ '}</span>
               <span fg={C.dim}>{t('tui.boardPrompt')}</span>
-              {!to && withTag(b.q, viewTag(f)) !== b.q && <span fg={C.accent}>{`${viewTag(f)} `}</span>}
+              {!to && !b.untag && withTag(b.q, viewTag(f)) !== b.q && <span fg={C.accent}>{`${viewTag(f)} `}</span>}
+              {!to && b.untag && <span fg={C.dim}>{`${t('tui.boardNoTag')} `}</span>}
               <span fg={C.text}>{b.q}</span>
               <span fg={C.accent}>{'_'}</span>
             </text>

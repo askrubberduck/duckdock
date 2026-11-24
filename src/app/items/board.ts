@@ -1,16 +1,26 @@
 // A board label's menu (right click or ⋯ on it in the board's list): read it, mute it (out of All, no toast), open its
-// ticket.
+// ticket or the factory, copy its ticket's link.
 import { t } from '../../i18n/index.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 
-export type LabelMenuModel = { key: string; unread: number; muted: boolean }
+// url: its ticket's in the tracker; onLine: the factory has an item of it.
+export type LabelMenuModel = { key: string; unread: number; muted: boolean; url?: string; onLine?: boolean }
 export type LabelMenuActions = {
   read: (key: string) => void
   mute: (key: string, on: boolean) => void
   openTicket?: (key: string) => void
+  openFactory?: () => void
+  copy: (text: string) => void
 }
-export const labelMenu = (m: LabelMenuModel, a: LabelMenuActions): MenuItems => [
-  { label: t('board.markRead'), disabled: !m.unread, act: () => a.read(m.key) },
-  { label: t(m.muted ? 'board.unmuteLabel' : 'board.muteLabel'), act: () => a.mute(m.key, !m.muted) },
-  ...(a.openTicket ? [null, { label: t('board.openTicket'), act: () => a.openTicket!(m.key) }] : []),
-]
+export function labelMenu(m: LabelMenuModel, a: LabelMenuActions): MenuItems {
+  const go = [
+    ...(a.openTicket ? [{ label: t('board.openTicket'), act: () => a.openTicket!(m.key) }] : []),
+    ...(a.openFactory && m.onLine ? [{ label: t('board.openFactory'), act: a.openFactory }] : []),
+    ...(m.url ? [{ label: t('board.copyLink'), act: () => a.copy(m.url!) }] : []),
+  ]
+  return [
+    { label: t('board.markRead'), disabled: !m.unread, act: () => a.read(m.key) },
+    { label: t(m.muted ? 'board.unmuteLabel' : 'board.muteLabel'), act: () => a.mute(m.key, !m.muted) },
+    ...(go.length ? [null, ...go] : []),
+  ]
+}
