@@ -399,15 +399,14 @@ test("a chat takes its agent's own name for it, the label and a fresh duck workt
     const src = await repo()
     const c = await client((await start(await temp(), naming)).path)
     const get = async (id: string) => (await c.call<Session[]>('session.list')).find((x) => x.id === id)!
-    const until = async (f: (s: Session) => boolean, id: string) => {
-      for (let i = 0; !f(await get(id)); i++) {
-        if (i > 300) throw new Error(`timed out: ${JSON.stringify(await get(id))}`)
-        await Bun.sleep(10)
-      }
-    }
+    let last: Session | undefined
+    const untilSession = (f: (s: Session) => boolean, id: string) =>
+      until(async () => f((last = await get(id))), 10_000, `session ${id}`).catch((e: Error) => {
+        throw new Error(`${e.message}: ${JSON.stringify(last)}`)
+      })
     const s = await chat(c, src, 'worktree')
     await c.call('session.send', { session: s.id, text: '!title Fix the Safari login loop that never ends' })
-    await until(
+    await untilSession(
       (x) =>
         x.title === 'Fix the Safari login loop that never ends'
         && x.workspace.branch === 'duckdock/fix-the-safari-login-loop',
@@ -422,7 +421,7 @@ test("a chat takes its agent's own name for it, the label and a fresh duck workt
 
     // A later name from the agent (a rename in it) follows, with the label; the branch stays.
     await c.call('session.send', { session: s.id, text: '!title Login loop, part 2' })
-    await until((x) => x.title === 'Login loop, part 2', s.id)
+    await untilSession((x) => x.title === 'Login loop, part 2', s.id)
     expect((await get(s.id)).workspace).toMatchObject({
       label: 'Login loop, part 2',
       branch: 'duckdock/fix-the-safari-login-loop',
@@ -438,7 +437,7 @@ test("a chat takes its agent's own name for it, the label and a fresh duck workt
     // A name without an ascii letter makes no slug: the branch stays.
     const r = await chat(c, src, 'worktree')
     await c.call('session.send', { session: r.id, text: '!title Стенд 1' })
-    await until((x) => x.title === 'Стенд 1', r.id)
+    await untilSession((x) => x.title === 'Стенд 1', r.id)
     await waitStatus(c, r.id, 'idle')
     await Bun.sleep(200)
     expect((await get(r.id)).workspace.branch).toBe(`duckdock/${r.workspace.name}`)

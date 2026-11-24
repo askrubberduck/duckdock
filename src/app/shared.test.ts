@@ -13,7 +13,7 @@ import { dismiss, state, versionOf } from '../client/store.ts'
 import { createWsClient, offline } from '../client/ws.ts'
 import { startServer } from '../hostd/server.ts'
 import { t } from '../i18n/index.ts'
-import { more, stopHostd, testHome } from '../test-hostd.ts'
+import { more, stopHostd, testHome, until as baseUntil } from '../test-hostd.ts'
 import { synced } from '../tui/synced.ts'
 import type { Serve } from './shared.ts'
 
@@ -59,9 +59,7 @@ async function serve(env: Record<string, string | undefined>) {
   const { port, token } = JSON.parse(line) as { port: number; token: string }
   return { p, url: `ws://127.0.0.1:${port}/?token=${token}`, stop: async () => (p.kill('SIGKILL'), await p.exited) }
 }
-async function until(cond: () => unknown, ms = 5000) {
-  for (const end = Date.now() + ms; !cond(); await Bun.sleep(20)) if (Date.now() > end) throw new Error('timeout')
-}
+const until = (cond: () => unknown, ms = 5000) => baseUntil(cond, ms)
 // A page load on url: a fresh shared.ts and ws client. apply: stands in for the client's stateApply (to lose a reply).
 let pages = 0
 type Apply = Serve['stateApply']

@@ -12,7 +12,7 @@ import { asProjectId } from '../ids.ts'
 import { type AgentEvent, needsHuman, type Session, type SessionEvent } from '../protocol.ts'
 import { LineQuestion } from './chat-cards.tsx'
 import { Chat } from './chat.tsx'
-import { all } from './factory-harness.tsx'
+import { all, settle } from './factory-harness.tsx'
 
 const evs = (...es: AgentEvent[]) =>
   es.map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent)
@@ -112,12 +112,7 @@ test('the answer field sends its text, trimmed; empty, it sends nothing', async 
     return <text>q</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(30)
-      await r.renderOnce()
-    })
-  await settle()
+  await settle(r, 30)
   const button = () => all(el).find((e) => e.type === 'button')!
   expect(button().props.disabled).toBe(true)
   await act(async () =>
@@ -125,7 +120,7 @@ test('the answer field sends its text, trimmed; empty, it sends nothing', async 
       .find((e) => e.type === 'input')!
       .props.onChange({ target: { value: ' Keep them. ' } }),
   )
-  await settle()
+  await settle(r, 30)
   await act(async () => button().props.onClick())
   expect(sent).toEqual(['Keep them.'])
   r.renderer.destroy()
@@ -199,22 +194,17 @@ test('one send at a time: the field is shut while it is under way, empty after',
     return <text>q</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(30)
-      await r.renderOnce()
-    })
-  await settle()
+  await settle(r, 30)
   const find = (t: string) => all(el).find((e) => e.type === t)!
   await act(async () => find('input').props.onChange({ target: { value: 'Keep them.' } }))
-  await settle()
+  await settle(r, 30)
   await act(async () => find('button').props.onClick())
-  await settle()
+  await settle(r, 30)
   expect(find('input').props.disabled).toBe(true)
   await act(async () => find('button').props.onClick()) // shut: a second click sends nothing
   expect(sent).toEqual(['Keep them.'])
   await act(async () => done())
-  await settle()
+  await settle(r, 30)
   expect(find('input').props).toMatchObject({ disabled: false, value: '' })
   r.renderer.destroy()
 })
@@ -231,17 +221,12 @@ test('a refused answer keeps its text in the field, the field open again', async
     return <text>q</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(30)
-      await r.renderOnce()
-    })
-  await settle()
+  await settle(r, 30)
   const find = (t: string) => all(el).find((e) => e.type === t)!
   await act(async () => find('input').props.onChange({ target: { value: 'Keep them.' } }))
-  await settle()
+  await settle(r, 30)
   await act(async () => find('button').props.onClick())
-  await settle()
+  await settle(r, 30)
   expect(find('input').props).toMatchObject({ disabled: false, value: 'Keep them.' })
   r.renderer.destroy()
 })
@@ -300,30 +285,25 @@ test('options: a click sends the label; typing clears the pick; 1–9 pick off t
     return <text>q</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(30)
-      await r.renderOnce()
-    })
-  await settle()
+  await settle(r, 30)
   const opts = () => all(el).filter((e) => e.props?.className === 'q-opt'),
     send = () => all(el).find((e) => e.props?.className === 'primary sm')!
   await act(async () => opts()[1]!.props.onClick())
-  await settle()
+  await settle(r, 30)
   expect(opts().map((o) => o.props['aria-checked'])).toEqual([false, true])
   await act(async () =>
     all(el)
       .find((e) => e.type === 'input')!
       .props.onChange({ target: { value: 'Neither' } }),
   )
-  await settle()
+  await settle(r, 30)
   expect(opts().map((o) => o.props['aria-checked'])).toEqual([false, false])
   await act(async () =>
     all(el)
       .find((e) => e.props?.className === 'q-opts')!
       .props.onKeyDown({ key: '1', target: { tagName: 'BUTTON' }, preventDefault: () => {} }),
   )
-  await settle()
+  await settle(r, 30)
   expect(all(el).find((e) => e.type === 'input')!.props.value).toBe('')
   await act(async () => send().props.onClick())
   expect(sent).toEqual(['Keep them'])

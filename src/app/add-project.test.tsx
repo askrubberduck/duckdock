@@ -9,7 +9,7 @@ import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import { HostError, type Project } from '../protocol.ts'
 import { AddProject, type AddMode } from './add-project.tsx'
-import { all } from './factory-harness.tsx'
+import { all, settle } from './factory-harness.tsx'
 
 const duck = { id: asProjectId('p1'), name: 'duck', path: '/home/me/code/duck', git: true } as Project
 const text = (n: ReactNode): string =>
@@ -54,16 +54,11 @@ async function mount(mode: AddMode, answer: Record<string, (p: any) => unknown>,
     return <text>x</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(300) // past the match's 250 ms
-      await r.renderOnce()
-    })
-  await settle()
+  await settle(r, 300) // past the match's 250 ms
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)
   const list = () => find((e) => typeof e.props.onPick === 'function' && Array.isArray(e.props.items))!
   const primary = () => find((e) => e.type === 'button' && e.props.className === 'primary')!
-  const fire = async (f: () => void) => (await act(async () => f()), await settle())
+  const fire = async (f: () => void) => (await act(async () => f()), await settle(r, 300))
   return { calls, opened, wss, find, list, primary, fire, q: () => q, done: () => r.renderer.destroy() }
 }
 const ls = () => ({

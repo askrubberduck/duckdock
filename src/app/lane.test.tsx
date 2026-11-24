@@ -13,7 +13,7 @@ import { t } from '../i18n/index.ts'
 import { asProjectId } from '../ids.ts'
 import { because, type FactoryItem, type FactoryReview, type Session } from '../protocol.ts'
 import { LineQuestion, Verdict } from './chat-cards.tsx'
-import { all, html } from './factory-harness.tsx'
+import { all, html, settle } from './factory-harness.tsx'
 import { EventCard, Findings, KindPin, laneFeed, LanePin, NeedCard, TaskCard, useLane, type Lane } from './lane.tsx'
 
 // useLane in OpenTUI's test renderer (as factory-harness), the lane read without a DOM.
@@ -26,13 +26,8 @@ async function mount(client: never, s: Session) {
     return <text>lane</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(80)
-      await r.renderOnce()
-    })
-  await settle()
-  return { v, settle, done: () => r.renderer.destroy() }
+  await settle(r, 80)
+  return { v, settle: () => settle(r, 80), done: () => r.renderer.destroy() }
 }
 
 test("a ticket's chat shows the pin and the task card first; a chat without a ticket shows none", async () => {

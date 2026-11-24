@@ -56,7 +56,40 @@ export async function temp() {
   return d
 }
 
-export async function repo(files: Record<string, string> = {}, d?: string) {
+// Dirs built once per test file, then copied into fresh temps for each call: git's objects never name their directory,
+// only a remote's URL does (the caller points it at the copy). Removed after the file.
+const templates: string[] = [],
+  resets: (() => void)[] = []
+afterAll(() => {
+  for (const d of templates.splice(0)) rmSync(d, { recursive: true, force: true })
+  for (const r of resets) r() // a later file in this process builds its own
+})
+export function template<K extends string>(build: (dir: () => string) => Promise<Record<K, string>>) {
+  let built: Promise<Record<K, string>> | undefined
+  resets.push(() => (built = undefined))
+  const dir = () => {
+    const d = mkdtempSync(join(tmpdir(), 'dd-tpl-'))
+    templates.push(d)
+    return d
+  }
+  return async (): Promise<Record<K, string>> => {
+    const t = await (built ??= build(dir).catch((e) => {
+      built = undefined // a failed build fails its own test only
+      throw e
+    }))
+    const copies = {} as Record<K, string>
+    for (const k of Object.keys(t) as K[]) {
+      copies[k] = await temp()
+      cpSync(t[k], copies[k], { recursive: true })
+    }
+    return copies
+  }
+}
+
+const plainRepo = template(async (dir) => ({ d: await repo({}, dir()) }))
+// A repo with README.md committed; with no files and no dir, a copy of one built once per file.
+export async function repo(files: Record<string, string> = {}, d?: string): Promise<string> {
+  if (!d && !Object.keys(files).length) return (await plainRepo()).d
   d ??= await temp()
   await git(d, ['init', '-q'])
   for (const [f, text] of Object.entries({ 'README.md': 'hi\n', ...files })) {

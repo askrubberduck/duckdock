@@ -5,7 +5,7 @@ import { testRender } from '@opentui/react/test-utils'
 import { act, type ReactElement, type ReactNode } from 'react'
 
 import { t } from '../i18n/index.ts'
-import { all, html, label } from './factory-harness.tsx'
+import { all, html, label, settle } from './factory-harness.tsx'
 import { ModelMenu } from './models.tsx'
 import { FactoryPage } from './settings-host-factory.tsx'
 import { IconButton, Switch } from './ui/ui.tsx'
@@ -55,11 +55,6 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const find = (f: (e: ReactElement<any>) => boolean, scope: ReactNode = el) => all(scope).find(f)!
   const row = (k: string) => find((e) => e.props['data-row'] === k)
   const btn = (scope: ReactNode, text: string) =>
@@ -67,10 +62,10 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
   const sent = async (f: () => void) => {
     calls.length = 0
     await act(async () => f())
-    await settle()
+    await settle(r)
     return calls.filter(([m]) => m.startsWith('settings.set') || m === 'factory.providerResume')
   }
-  await settle()
+  await settle(r)
   expect(calls[0]).toEqual(['settings.get', { project: 'p1' }])
 
   expect(['maxUsd', 'maxTurns', 'stallTurns', 'retries'].map((k) => row(k).props['data-from'])).toEqual([
@@ -122,7 +117,7 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
     ],
   ])
   await act(async () => menu(t('factorySettings.pool.model')).props.set({ agent: 'codex', model: 'gpt-5', fast: true }))
-  await settle()
+  await settle(r)
   expect(await sent(() => btn(el, t('factorySettings.pool.add')).props.onClick())).toEqual([
     [
       'settings.setLocal',
@@ -177,9 +172,9 @@ test('host Factory page: chips per layer; edits, ↺, the pool, roles and Resume
 
   const input = (name: string) => find((e) => e.type === 'input' && e.props['aria-label'] === name)
   await act(async () => input(t('factorySettings.role.name')).props.onChange({ target: { value: 'sec' } }))
-  await settle()
+  await settle(r)
   await act(async () => input(t('factorySettings.role.brief')).props.onChange({ target: { value: 'auth' } }))
-  await settle()
+  await settle(r)
   expect(await sent(() => btn(el, t('factorySettings.role.add')).props.onClick())).toEqual([
     ['settings.setLocal', { project: 'p1', patch: { roles: { sec: { agent: 'claude', brief: 'auth' } } } }],
   ])

@@ -40,8 +40,9 @@ async function rig(perm: { a?: string; b?: string } = {}) {
   const q = await c.call<Project>('project.add', { path: await repo() })
   const evs = (id: string) => c.call<SessionEvent[]>('session.events', { session: id, since: 0 })
   // An ask chat's turn waits on its write's approval: the first one is allowed here.
-  const chat = async (project: Project, permission = 'bypass', name?: string) => {
-    const ws = await c.call<Workspace>('workspace.create', { project: project.id, mode: 'worktree', name })
+  // mode: x's own project needs no worktree (a folder costs no git worktree add).
+  const chat = async (project: Project, permission = 'bypass', name?: string, mode = 'worktree') => {
+    const ws = await c.call<Workspace>('workspace.create', { project: project.id, mode, name })
     const s = await c.call<Session>('session.create', { workspace: ws.id, agent: 'claude', permission })
     await c.call('session.send', { session: s.id, text: 'hi' })
     if (permission === 'ask') {
@@ -53,7 +54,7 @@ async function rig(perm: { a?: string; b?: string } = {}) {
   }
   const a = await chat(p, perm.a),
     b = await chat(p, perm.b),
-    x = await chat(q)
+    x = await chat(q, 'bypass', undefined, 'folder')
   fakeSends.length = 0
   // Its turn after now waits on an approval: send text, return that ask's id.
   const busy = async (id: string, text = 'busy') => {

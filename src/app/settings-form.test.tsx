@@ -9,6 +9,7 @@ import type { ClientUpdate } from '../client/types.ts'
 import { merge } from '../hostd/settings.ts'
 import { t } from '../i18n/index.ts'
 import type { DockSettings } from '../protocol.ts'
+import { settle } from './factory-harness.tsx'
 import { setLinks } from './models.tsx'
 import { host, noDock, text } from './phone-harness.tsx'
 import { VIEW_PRESETS } from './settings-factory.tsx'
@@ -49,21 +50,16 @@ test("a save on the project page leaves the local [factory] and [roles] alone: t
     return <text>form</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  await settle()
+  await settle(r)
   await act(async () => ((sub = 'scripts'), redraw())) // another sub-page of the same draft
-  await settle()
+  await settle(r)
   await act(async () =>
     find((e) => e.props.title === t('settings.project.setup')).props.children.props.onChange({
       target: { value: 'make dev' },
     }),
   )
-  await settle()
+  await settle(r)
   find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
   expect(saved).toEqual({ scripts: { setup: 'make dev' } })
   setLinks({ labs: [] })
@@ -86,21 +82,16 @@ test('Connection: an edit made while a save is out stays a draft once that save 
     return <text>page</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const form = () => all(el).find((e) => e.props.raw !== undefined && e.props.set)!.props
   const dirty = () => all(el).find((e) => e.props.label === t('host.saveReconnect'))!.props
-  await settle()
+  await settle(r)
   await act(async () => form().set('Host b\n  HostName h2'))
-  await settle()
+  await settle(r)
   await act(async () => dirty().save())
   await act(async () => form().set(B)) // typed while the save is out
-  await settle()
+  await settle(r)
   await act(async () => land())
-  await settle()
+  await settle(r)
   expect(form().raw).toBe(B)
   expect(dirty().on).toBe(true)
 })
@@ -128,22 +119,17 @@ test("Views: the section only with its lab on; the file's read only, a preset ad
     return <text>form</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const sec = () => all(el).find((e) => e.props.file !== undefined && e.props.views)?.props
   const dirty = () => all(el).find((e) => e.props.discard && 'blocked' in e.props)!.props
   setLinks({ labs: [] })
-  await settle()
+  await settle(r)
   expect(sec()).toBeUndefined()
   await act(async () => (setLinks({ labs: ['views'] }), redraw()))
-  await settle()
+  await settle(r)
   expect(sec()!.file.map(([n]: [string]) => n)).toEqual(['floorplan'])
   expect(sec()!.views.map((v: { name: string }) => v.name)).toEqual(['mine'])
   await act(async () => sec()!.set([...sec()!.views, { name: 'graphify', ...VIEW_PRESETS.graphify }]))
-  await settle()
+  await settle(r)
   expect(dirty().blocked).toBeUndefined()
   dirty().save()
   expect(saved).toEqual({
@@ -158,7 +144,7 @@ test("Views: the section only with its lab on; the file's read only, a preset ad
     },
   })
   await act(async () => sec()!.set([{ ...sec()!.views[0], serve: 'python3 -m http.server 8000' }]))
-  await settle()
+  await settle(r)
   expect(dirty().blocked).toBe(t('settings.views.serveBad'))
   setLinks({ labs: [] })
 })
@@ -182,24 +168,19 @@ test("the project's writing style: the host's by default; a pick saves it, the h
     return <text>form</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
   const seg = () => find((e) => e.props.name === 'style').props
   const dirty = () => find((e) => e.props.discard !== undefined && e.props.save !== undefined).props
-  await settle()
+  await settle(r)
   expect(seg().value).toBe('')
   expect(seg().options.map((o: { value: string }) => o.value)).toEqual(['', 'askrubberduck', 'none'])
   await act(async () => seg().onChange('none'))
-  await settle()
+  await settle(r)
   expect(dirty().on).toBe(true)
   dirty().save()
   expect(saved).toMatchObject({ style: 'none' })
   await act(async () => seg().onChange(''))
-  await settle()
+  await settle(r)
   expect(dirty().on).toBe(false)
 })
 
@@ -222,16 +203,11 @@ test("the project's writing style: a saved one, set back to the host's, saves it
     return <text>form</text>
   }
   const r = await testRender(<Host />, { width: 20, height: 2 })
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(20)
-      await r.renderOnce()
-    })
   const find = (f: (e: ReactElement<any>) => boolean) => all(el).find(f)!
-  await settle()
+  await settle(r)
   expect(find((e) => e.props.name === 'style').props.value).toBe('none')
   await act(async () => find((e) => e.props.name === 'style').props.onChange(''))
-  await settle()
+  await settle(r)
   find((e) => e.props.discard !== undefined && e.props.save !== undefined).props.save()
   expect(saved).toMatchObject({ style: null })
 })
@@ -394,13 +370,13 @@ test("a repo's sub-page saves to its repository's layer (dock.set's repos); \"on
       </Ctx.Provider>,
       { width: 20, height: 2 },
     )
-    const settle = () =>
-      act(async () => {
-        await Bun.sleep(40)
-        await r.renderOnce()
-      })
-    await settle()
-    return { r, settle, el: () => all(el), form: () => all(el).find((e) => e.type === LocalForm)!.props }
+    await settle(r, 40)
+    return {
+      r,
+      settle: () => settle(r, 40),
+      el: () => all(el),
+      form: () => all(el).find((e) => e.type === LocalForm)!.props,
+    }
   }
   const a = await mount()
   try {
@@ -494,18 +470,13 @@ test("a repo's Factory sub-page writes its repository's layer: on, off and a gat
     </Ctx.Provider>,
     { width: 20, height: 2 },
   )
-  const settle = () =>
-    act(async () => {
-      await Bun.sleep(40)
-      await r.renderOnce()
-    })
   const on = (col: string) => all(fac).find((e) => e.type === Switch && e.props['aria-label'] === `on · ${col}`)!
   const flip = async (col: string, checked: boolean) => {
     await act(async () => on(col).props.onChange({ target: { checked } }))
-    await settle()
+    await settle(r, 40)
   }
   try {
-    await settle()
+    await settle(r, 40)
     // The copy's local layer sets [factory]: "On <host> only" first, its local layer.
     expect(all(page).find((e) => e.props.name === 'layer')!.props.value).toBe('here')
     await flip(t('factorySettings.project'), true)
@@ -515,7 +486,7 @@ test("a repo's Factory sub-page writes its repository's layer: on, off and a gat
         .find((e) => e.props.name === 'layer')!
         .props.onChange(''),
     )
-    await settle()
+    await settle(r, 40)
     const repo = t('factorySettings.from.repo')
     await flip(repo, true)
     await flip(repo, false)
@@ -524,7 +495,7 @@ test("a repo's Factory sub-page writes its repository's layer: on, off and a gat
         .find((e) => e.props['aria-label'] === t('factorySettings.clearRepo'))!
         .props.onClick(),
     )
-    await settle()
+    await settle(r, 40)
     expect(sent).toEqual([
       { repos: { 'github.com/me/demo': { factory: { on: true } } } },
       { repos: { 'github.com/me/demo': { factory: { on: false } } } },
@@ -538,9 +509,9 @@ test("a repo's Factory sub-page writes its repository's layer: on, off and a gat
       .map((e) => e.props['data-entry'])
     sent.length = 0
     await act(async () => btn(t('factorySettings.pool.add')).props.onClick())
-    await settle()
+    await settle(r, 40)
     await act(async () => btn(t('factorySettings.pool.add')).props.onClick())
-    await settle()
+    await settle(r, 40)
     const pools = sent.map((x: any) => x.repos['github.com/me/demo'].factory.reviewers.pool.length)
     expect(pools).toEqual([base.length + 1, base.length + 2])
     const poolHead = all(fac).find((e) => e.props.id === 'factory-pool')!.props.head
@@ -552,16 +523,16 @@ test("a repo's Factory sub-page writes its repository's layer: on, off and a gat
         .find((e) => e.props['aria-label'] === t('factorySettings.role.name'))!
         .props.onChange({ target: { value: 'qa' } }),
     )
-    await settle()
+    await settle(r, 40)
     await act(async () => btn(t('factorySettings.role.add')).props.onClick())
-    await settle()
+    await settle(r, 40)
     await act(async () =>
       all(fac)
         .find((e) => e.props.note === `decide.model · ${repo}`)!
         .props.head.find((x: { id: string }) => x.id === 'off')
         .pick(),
     )
-    await settle()
+    await settle(r, 40)
     expect(sent).toEqual([
       { repos: { 'github.com/me/demo': { roles: { qa: { agent: 'claude', brief: '' } } } } },
       { repos: { 'github.com/me/demo': { factory: { decide: { model: false } } } } },
@@ -717,12 +688,7 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
         </Ctx.Provider>,
         { width: 20, height: 2 },
       )
-      const settle = () =>
-        act(async () => {
-          await Bun.sleep(40)
-          await m.renderOnce()
-        })
-      await settle()
+      await settle(m, 40)
       const all = () => off(el)
       const layer = async (v: '' | 'here') => {
         await act(async () =>
@@ -730,7 +696,7 @@ test("a repo's page while dock.json does not parse: its error said; the reposito
             .find(([e]) => e.props.name === 'layer')![0]
             .props.onChange(v),
         )
-        await settle()
+        await settle(m, 40)
       }
       return { all, layer, done: () => m.renderer.destroy() }
     }
