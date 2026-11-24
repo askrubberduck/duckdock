@@ -226,7 +226,14 @@ export function approvalOf(method: string, params: unknown, items: Map<string, C
 function approvalOfRequest(
   r: CodexRequest,
   items: Map<string, CodexItem>,
-): { id: string; tool: string; input: unknown; always: string; legacy: boolean; mcp?: true } | null {
+): {
+  id: string
+  tool: string
+  input: unknown
+  always: string
+  mcp?: true
+  grant?: Record<string, unknown> // a permissions request's profile: what accept grants
+} | null {
   const id = (item: string, sub?: string | null) => (sub ? `${item}:${sub}` : item)
   const { method, params } = r
   switch (method) {
@@ -246,7 +253,6 @@ function approvalOfRequest(
         tool: `${params.serverName}.${tool}`,
         input: params._meta.tool_params ?? {},
         always: `${params.serverName}'s ${tool} for the rest of this chat's agent session`,
-        legacy: false,
         mcp: true,
       }
     }
@@ -259,7 +265,6 @@ function approvalOfRequest(
         always: net
           ? `network access to ${net.host} for the rest of this chat's agent session`
           : "this exact command for the rest of this chat's agent session",
-        legacy: false,
       }
     }
     case 'item/fileChange/requestApproval': {
@@ -278,41 +283,25 @@ function approvalOfRequest(
         always: params.grantRoot
           ? `writes under ${params.grantRoot} for the rest of this chat's agent session`
           : "these files' changes for the rest of this chat's agent session",
-        legacy: false,
       }
     }
-    case 'execCommandApproval':
+    case 'item/permissions/requestApproval':
       return {
-        id: id(params.callId, params.approvalId),
-        tool: 'Bash',
-        input: { command: params.command.join(' '), cwd: params.cwd, reason: params.reason },
-        always: "this exact command for the rest of this chat's agent session",
-        legacy: true,
+        id: id(params.itemId),
+        tool: 'Permissions',
+        input: { permissions: params.permissions, cwd: params.cwd, reason: params.reason },
+        always: "this access for the rest of this chat's agent session",
+        grant: params.permissions,
       }
-    case 'applyPatchApproval': {
-      const changes = Object.entries(params.fileChanges).map(([path, c]) => ({
-        path,
-        kind: { type: c.type },
-        diff: String(c.type === 'update' ? c.unified_diff : c.content),
-      }))
-      return {
-        id: id(params.callId),
-        tool: 'Edit',
-        input: { changes, reason: params.reason, ...(params.grantRoot && { grantRoot: params.grantRoot }) },
-        always: params.grantRoot
-          ? `writes under ${params.grantRoot} for the rest of this chat's agent session`
-          : "these files' changes for the rest of this chat's agent session",
-        legacy: true,
-      }
-    }
   }
   return null
 }
 
 // What "never" refuses for the rest of the agent session (codex has no decline-for-session): the same MCP tool, the
-// same command (or network host), the same files (or write root). undefined: nothing to match again.
-export function neverKey(a: { tool: string; input: any; mcp?: true }): string | undefined {
+// same command (or network host), the same files (or write root), the same access. undefined: nothing to match again.
+export function neverKey(a: { tool: string; input: any; mcp?: true; grant?: object }): string | undefined {
   if (a.mcp) return a.tool
+  if (a.grant) return `Permissions\0${JSON.stringify(a.grant)}`
   if (a.tool === 'Bash') return `Bash\0${a.input.network?.host ?? a.input.command}`
   const paths =
     a.input.grantRoot
@@ -323,22 +312,11 @@ export function neverKey(a: { tool: string; input: any; mcp?: true }): string | 
   return paths ? `Edit\0${paths}` : undefined
 }
 
-export function decisionReply(d: ApprovalDecision, legacy: boolean, mcp?: boolean): unknown {
-  if (mcp)
-    return {
-      action: d === 'deny' || d === 'never' ? 'decline' : 'accept',
-      content: null,
-      _meta: d === 'always' ? { persist: 'session' } : null,
-    }
-  if (legacy)
-    return {
-      decision:
-        d === 'allow'
-          ? 'approved'
-          : d === 'always'
-            ? 'approved_for_session'
-            : { denied: { rejection: 'Denied by the human' } },
-    }
+export function decisionReply(d: ApprovalDecision, a: { mcp?: true; grant?: object } = {}): unknown {
+  const yes = d === 'allow' || d === 'always'
+  if (a.mcp)
+    return { action: yes ? 'accept' : 'decline', content: null, _meta: d === 'always' ? { persist: 'session' } : null }
+  if (a.grant) return { permissions: yes ? a.grant : {}, scope: d === 'always' ? 'session' : 'turn' }
   return { decision: d === 'allow' ? 'accept' : d === 'always' ? 'acceptForSession' : 'decline' }
 }
 
@@ -645,7 +623,7 @@ export const codex: AdapterFactory = async (opts) => {
       d = await decision
       if (d === 'never' && key) never.add(key)
     }
-    write({ id, result: decisionReply(d, a.legacy, a.mcp) })
+    write({ id, result: decisionReply(d, a) })
   }
 
   let model: string | undefined // what the thread runs; turn/start overrides stick for later turns

@@ -776,8 +776,8 @@ test('an agent event not of its shape throws naming the field; one duckdock does
   expect(
     mapCodexNotification('item/completed', { item: { type: 'exitedReviewMode', id: 'r', review: 'LGTM' } }),
   ).toEqual([{ type: 'assistant_text', text: 'LGTM' }]) // review/start's findings
-  expect(() => approvalOf('execCommandApproval', { callId: 'c', command: 'ls' })).toThrow(
-    'execCommandApproval.params.command must be a list',
+  expect(() => approvalOf('item/permissions/requestApproval', { itemId: 'p', permissions: 'all' })).toThrow(
+    'item/permissions/requestApproval.params.permissions must be an object',
   )
   expect(() =>
     mapOpencodeEvent({ type: 'session.tool.input.started', data: { sessionID: 's', id: 't' } }, newState('s')),
@@ -917,12 +917,10 @@ test('codex approvals', async () => {
     tool: 'Bash',
     input: { command: "/bin/zsh -lc 'touch a.txt'", cwd: '/tmp/x', reason: undefined },
     always: "this exact command for the rest of this chat's agent session",
-    legacy: false,
   })
   expect(approvalOf('item/tool/call', {})).toBeNull()
-  expect(decisionReply('always', false)).toEqual({ decision: 'acceptForSession' })
-  expect(decisionReply('deny', false)).toEqual({ decision: 'decline' })
-  expect(decisionReply('allow', true)).toEqual({ decision: 'approved' })
+  expect(decisionReply('always')).toEqual({ decision: 'acceptForSession' })
+  expect(decisionReply('deny')).toEqual({ decision: 'decline' })
 })
 
 // Streams recorded from a real opencode 2.0.32 serve (free model, no credentials) through the mapper.
@@ -2289,7 +2287,7 @@ test("duckdock's MCP server: beside the user's own in each agent's start; its wr
       elicitationId: 'x1',
     }),
   ).toBeNull()
-  expect((['allow', 'always', 'deny'] as const).map((d) => decisionReply(d, false, true))).toEqual([
+  expect((['allow', 'always', 'deny'] as const).map((d) => decisionReply(d, { mcp: true }))).toEqual([
     { action: 'accept', content: null, _meta: null },
     { action: 'accept', content: null, _meta: { persist: 'session' } },
     { action: 'decline', content: null, _meta: null },
@@ -2665,9 +2663,8 @@ test('codex never: declined, and the same command asked again later is declined 
   expect(neverKey({ tool: 'Edit', input: { changes: [{ path: 'b' }, { path: 'a' }] } })).toBe(
     neverKey({ tool: 'Edit', input: { changes: [{ path: 'a' }, { path: 'b' }] } }),
   )
-  expect([decisionReply('never', false), decisionReply('never', true), decisionReply('never', false, true)]).toEqual([
+  expect([decisionReply('never'), decisionReply('never', { mcp: true })]).toEqual([
     { decision: 'decline' },
-    { decision: { denied: { rejection: 'Denied by the human' } } },
     { action: 'decline', content: null, _meta: null },
   ])
 })
@@ -2833,7 +2830,6 @@ test("codex approvals carry what they approve: a file change's diff, a write roo
       changes: [{ path: '/x/b.txt', kind: { type: 'add' }, diff: '+hello\n' }],
     },
     always: "writes under /x for the rest of this chat's agent session",
-    legacy: false,
   })
   expect(
     approvalOf('item/commandExecution/requestApproval', {
@@ -2847,17 +2843,15 @@ test("codex approvals carry what they approve: a file change's diff, a write roo
     input: { network: { host: 'example.com', protocol: 'https' } },
     always: "network access to example.com for the rest of this chat's agent session",
   })
-  expect(
-    approvalOf('applyPatchApproval', {
-      callId: 'p1',
-      fileChanges: { '/x/a': { type: 'update', unified_diff: '-a\n+b\n', move_path: null } },
-      reason: null,
-      grantRoot: null,
-    }),
-  ).toMatchObject({
-    id: 'p1',
-    input: { changes: [{ path: '/x/a', kind: { type: 'update' }, diff: '-a\n+b\n' }] },
-  })
+  const permissions = { fileSystem: { write: ['/x/out'] }, network: { enabled: true } }
+  const p = approvalOf('item/permissions/requestApproval', { itemId: 'p1', cwd: '/x', reason: 'save', permissions })!
+  expect(p).toMatchObject({ id: 'p1', tool: 'Permissions', input: { permissions, cwd: '/x', reason: 'save' } })
+  expect((['allow', 'always', 'deny'] as const).map((d) => decisionReply(d, p))).toEqual([
+    { permissions, scope: 'turn' },
+    { permissions, scope: 'session' },
+    { permissions: {}, scope: 'turn' },
+  ])
+  expect(neverKey(p)).toBe(neverKey({ ...p, input: {} }))
 })
 
 test('antigravity ACP updates -> events: streamed text whole, an MCP call under its claude name, title, context, todos', async () => {
