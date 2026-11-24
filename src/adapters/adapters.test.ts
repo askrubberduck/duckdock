@@ -87,6 +87,26 @@ const lines = async (name: string) =>
     .split('\n')
     .map((l) => JSON.parse(l))
 
+test("claude: the main thread's text and thinking as they are written are deltas, a block by message and index; a subagent's stay out", () => {
+  const cost = { total: 0 }
+  const se = (event: object, parent: string | null = null) =>
+    mapClaudeMessage(
+      { type: 'stream_event', event, parent_tool_use_id: parent, uuid: 'u', session_id: 's' } as never,
+      cost,
+    )
+  expect(se({ type: 'message_start', message: { id: 'msg_1' } })).toEqual([])
+  expect(se({ type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'Hmm' } })).toEqual([
+    { type: 'delta', kind: 'thinking', id: 'msg_1:0', chunk: 'Hmm' },
+  ])
+  expect(se({ type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'Hi' } })).toEqual([
+    { type: 'delta', kind: 'text', id: 'msg_1:1', chunk: 'Hi' },
+  ])
+  expect(se({ type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'x' } })).toEqual([])
+  expect(se({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'sub' } }, 'toolu_a')).toEqual(
+    [],
+  )
+})
+
 test('claude SDK messages -> events', async () => {
   const cost = { total: 0 }
   expect((await lines('claude-turn.jsonl')).flatMap((m) => mapClaudeMessage(m, cost))).toEqual([
