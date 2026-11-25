@@ -115,10 +115,12 @@ export const awaitsGo = (
   i: Pick<FactoryItem, 'state' | 'notReady' | 'project' | 'key' | 'run'>,
   ds: readonly FactoryDecision[],
 ) => i.state === 'proposed' && !i.notReady && !decidingOf(stagesOf(ds, i))
-// Its PR waits for the human's merge sign: the rule's M5 or M6 on its sha, not signed yet.
+// The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
+const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
+// Its PR waits for the human's merge sign: the rule's M5 or M6 on its sha (a merge wait is never R5), not signed yet.
 export const signsMerge = (i: Pick<FactoryItem, 'state' | 'mergeWhy' | 'sha' | 'signed'>) => {
   const m = factOf(i.mergeWhy)
-  return i.state === 'pr' && (m === 'M5' || m === 'M6') && !!i.sha && i.signed !== i.sha
+  return i.state === 'pr' && !!m && HUMAN_FACTS.includes(m) && !!i.sha && i.signed !== i.sha
 }
 // What the human owes an item (fmt.ts youOf says it): its need (needsHuman), its product decision pending the human,
 // the gate's go (awaitsGo), its merge sign, or its project's release sign-off (R5; signoff: the project's candidate).
@@ -1008,8 +1010,6 @@ export function factsOf(
   const at = ids.indexOf(factOf(wait) ?? '')
   return ids.map((id, n) => ({ id, mark: at < 0 || n < at ? 'd' : n === at ? 'c' : '' }))
 }
-// The facts waiting on the human: M5, M6 (their accept), R5 (their sign-off).
-const HUMAN_FACTS: readonly string[] = ['M5', 'M6', 'R5']
 // A fact on its scale: met ✓, the current ✋ when it waits for the human, else ✗; ahead ·. Its role: met ok, the
 // current the human's accent or err, ahead dim.
 export const factGlyph = (f: ReturnType<typeof factsOf>[number]) =>
