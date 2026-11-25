@@ -1,4 +1,13 @@
-import { creditsText, CTX_GRID, paceText, resetText, usageNote, windowGrid, windowLabel } from '../../client/models.ts'
+import {
+  creditsText,
+  CTX_GRID,
+  paceText,
+  resetText,
+  spentText,
+  usageNote,
+  windowGrid,
+  windowLabel,
+} from '../../client/models.ts'
 import { ctxLevel, ctxPct, notify, span, tokens, windowLevel } from '../../client/store.ts'
 import type { Client } from '../../client/types.ts'
 import { locale, t } from '../../i18n/index.ts'
@@ -67,7 +76,9 @@ export function usageItems(
     ...(!u
       ? [L(t('common.loading'), C.dim)]
       : u.account?.kind === 'apiKey'
-        ? [L(t('usage.perToken'), C.dim)]
+        ? u.spent
+          ? [L(`${spentText(u.spent).month}  ${spentText(u.spent).foot}`), L(t('usage.perToken'), C.dim)]
+          : [L(t('usage.perToken'), C.dim)]
         : [
             ...limitRows(u, now),
             L(

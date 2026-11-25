@@ -72,3 +72,23 @@ test('a new chat has no Usage and no context yet; an API key has no plan limits'
   expect(html).toContain('No context reported yet')
   expect(html).toContain('Per token')
 })
+
+test("an API key's limits cell shows its 30 days' spend, the 24 hours' under it", async () => {
+  const html = await strip('c', { ...usage('apiKey'), spent: { day: 1.2, month: 34.1, unpriced: false } })
+  expect(html).toContain('$34.10')
+  expect(html).toContain('$1.20 in 24 h')
+})
+
+test("a host's login switched from a subscription to a key: the key's reading replaces the kept one", async () => {
+  const sub = usage('subscription'),
+    key = usage('apiKey')
+  await strip('d', { ...sub, account: { ...sub.account!, id: 'me@x' } })
+  const html = await strip('d', {
+    ...key,
+    windows: [],
+    credits: undefined,
+    account: { ...key.account!, id: 'k1' },
+    spent: { day: 1.2, month: 34.1, unpriced: false },
+  })
+  expect(html).toContain('$34.10')
+})

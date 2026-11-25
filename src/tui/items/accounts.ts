@@ -1,4 +1,5 @@
 import { accountsOf, billingParts, billingText, setCharge, tierText, ymd } from '../../client/accounts.ts'
+import { spentText } from '../../client/models.ts'
 import type { Client, HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { AGENTS, type AgentUsage } from '../../protocol.ts'
@@ -60,7 +61,9 @@ export function accountsItems(
       ...(bill ? [line(billingText(bill), C.dim, '  ')] : []),
       ...(a?.billing?.estimated ? [line(t('accounts.estimate'), C.warn, '  ')] : []),
       line(t('accounts.hosts', { hosts: hs.join(', ') }), C.dim, '  '),
-      ...(a?.kind === 'apiKey' ? [line(t('usage.perToken'), C.dim, '  ')] : limitRows(u!, now, '  ')),
+      ...(a?.kind === 'apiKey'
+        ? [...(u?.spent ? [line(spentText(u.spent).line, C.text, '  ')] : []), line(t('usage.perToken'), C.dim, '  ')]
+        : limitRows(u!, now, '  ')),
       ...charge,
     ]
   })

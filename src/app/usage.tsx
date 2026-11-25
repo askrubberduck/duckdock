@@ -9,6 +9,7 @@ import {
   CTX_GRID,
   creditsText,
   paceText,
+  spentText,
   resetText,
   usageNote,
   windowGrid,
@@ -27,11 +28,12 @@ import { Confirm, IconButton } from './ui/ui.tsx'
 
 // Usage display.
 // The agent's usage, fetched on open (hostd caches 60 s) and kept live by usage notifications. The last
-// reading with windows or credits seen per host/agent shows at once while the fetch runs (switching chats),
-// and stays when a later fetch fails or comes back empty.
+// reading with windows, credits or spend seen per host/agent shows at once while the fetch runs (switching chats),
+// and stays when a later fetch of the same account (or of none: an error) fails or comes back empty.
 const seen = new Map<string, AgentUsage>()
 
-const good = (u: AgentUsage) => u.windows.length > 0 || !!u.credits
+const good = (u: AgentUsage) => u.windows.length > 0 || !!u.credits || !!u.spent
+const sameAccount = (a: AgentUsage, b: AgentUsage) => !b.account?.id || a.account?.id === b.account.id
 
 export function useUsage(
   client: Client,
@@ -42,7 +44,8 @@ export function useUsage(
   const [u, set] = useState<{ k: string; u: AgentUsage } | null>(null)
   const setU = (x: { k: string; u: AgentUsage }) => {
     if (good(x.u)) seen.set(x.k, x.u)
-    set(good(x.u) || !seen.has(x.k) ? x : { k: x.k, u: seen.get(x.k)! })
+    const old = seen.get(x.k)
+    set(good(x.u) || !old || !sameAccount(old, x.u) ? x : { k: x.k, u: old })
   }
   const k = `${host}/${agent}`
   const get = (refresh = false) =>
@@ -151,7 +154,8 @@ export function ContextChip({
   details: () => void
   cost?: number
 }) {
-  const [u] = useUsage(client, host, agent, true)
+  const [u, get] = useUsage(client, host, agent, true)
+  useEffect(() => void (open && get()), [open]) // a key's spend, current when the strip opens
   const c = session?.context
   const pct = c ? ctxPct(c) : null
   const tip = pct === null ? t('ctx.tipNone', { agent, host }) : t('ctx.tip', { pct })
@@ -288,12 +292,26 @@ export function ContextChip({
           >
             <div className="ctx-head">
               <span>{t('ctx.limitsShort')}</span>
-              {u?.account?.kind !== 'apiKey' && u?.account?.plan && <span className="badge">{u.account.plan}</span>}
+              {u?.account?.kind === 'apiKey'
+                ? u.spent && <span className="dim">{t('ctx.perToken')}</span>
+                : u?.account?.plan && <span className="badge">{u.account.plan}</span>}
             </div>
             {!u ? (
               <div className="dim small">{t('common.loading')}</div>
             ) : u.account?.kind === 'apiKey' ? (
-              <div className="dim small">{t('ctx.perToken')}</div>
+              u.spent ? (
+                <>
+                  <div
+                    className="ctx-val"
+                    title={t('ctx.spentTip')}
+                  >
+                    {spentText(u.spent).month}
+                  </div>
+                  <div className="dim small">{spentText(u.spent).foot}</div>
+                </>
+              ) : (
+                <div className="dim small">{t('ctx.perToken')}</div>
+              )
             ) : (
               <>
                 {stripWindows(u).map((w) => (
@@ -396,9 +414,11 @@ export function Usage({
     ) : !u ? (
       t('common.loading')
     ) : AGENT_TRAITS[a].usage === 'key' && !u.credits ? (
-      t('usage.byProvider') // a key agent's reading is its credits; none is no plan, not a failure
+      // a key agent's reading is its credits; none is no plan, not a failure
+      [u.spent && spentText(u.spent).line, t('usage.byProvider')].filter(Boolean).join(' · ')
     ) : perToken ? (
       <>
+        {u.spent && `${spentText(u.spent).line} · `}
         {t('usage.perToken')} {consoleOf(a)}
       </>
     ) : (
@@ -505,6 +525,7 @@ export function AccountCard({
       {u
         && (a?.kind === 'apiKey' ? (
           <p className="dim">
+            {u.spent && `${spentText(u.spent).line} · `}
             {t('usage.perToken')} {consoleOf(e.agent)}
           </p>
         ) : (
