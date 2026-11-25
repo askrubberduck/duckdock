@@ -127,6 +127,23 @@ test('claude: a compaction is a notice as it starts, once; a retried request is 
       error: 'overloaded',
     }),
   ).toEqual([{ type: 'notice', kind: 'retry', text: 'overloaded', n: 2, of: 10 }])
+  // SDKModelRefusalFallbackMessage, SDKInformationalMessage: a turn moved to another model, a warning line
+  const fallback = {
+    subtype: 'model_refusal_fallback',
+    trigger: 'refusal',
+    direction: 'retry',
+    original_model: 'claude-opus-5-5',
+    fallback_model: 'claude-sonnet-5',
+    request_id: null,
+    content: 'Switched to Sonnet for this response',
+  }
+  expect(sys(fallback)).toEqual([
+    { type: 'notice', kind: 'reroute', model: 'claude-sonnet-5', text: 'Switched to Sonnet for this response' },
+  ])
+  expect(sys({ subtype: 'informational', content: 'Stop hook blocked', level: 'warning' })).toEqual([
+    { type: 'notice', kind: 'warning', text: 'Stop hook blocked' },
+  ])
+  expect(sys({ subtype: 'informational', content: 'x', level: 'info' })).toEqual([])
 })
 
 // Recorded (claude-agent-sdk, includePartialMessages): a turn, /compact, a turn, then a later turn's prompt_suggestion.
@@ -198,6 +215,7 @@ test("claude: a subagent's text, forwarded, is an assistant_text under its Agent
 // the call's result comes at once, the chat's turn ends, then the sub-agent works and ends.
 test("opencode: a subagent call's session goes under the call, its runs a background task of the chat", async () => {
   const st = newState('ses_2')
+  st.busy = true // hostd's send
   const evs = (await lines('opencode-v2-subagent.jsonl')).flatMap((e) => mapOpencodeEvent(e, st))
   const call = evs.find((e) => e.type === 'tool_call')
   if (call?.type !== 'tool_call') throw new Error('no call')
@@ -221,6 +239,7 @@ test("opencode: a subagent call's session goes under the call, its runs a backgr
     'tool_result sub',
     'assistant_text sub',
     'task completed true',
+    'turn_started', // its end wakes the chat's agent
   ])
   expect(evs.filter((e) => e.type === 'delta' && e.parent === call.id).length).toBeGreaterThan(0)
   const task = evs.find((e) => e.type === 'task')
@@ -232,6 +251,49 @@ test("opencode: a subagent call's session goes under the call, its runs a backgr
   expect(run('session.execution.interrupted')).toMatchObject([
     { task: { status: 'stopped', endedAt: expect.any(Number) } },
   ])
+})
+
+// Recorded (opencode 2.3.2): a foreground shell, then one its call moves to the background (status running): a task
+// with its output file till the shell exits, whose end wakes the agent in a turn hostd did not prompt.
+test('opencode: a background shell is a task till it exits, and the turn its end starts opens', async () => {
+  const st = newState('ses_ded34bef3ffeNA6RBMUxZEgO0V')
+  st.busy = true // hostd's send
+  const evs = (await lines('opencode-v2-bgshell.jsonl')).flatMap((e) => mapOpencodeEvent(e, st))
+  const shown = evs.flatMap((e) =>
+    e.type === 'task'
+      ? [`task ${e.task.status}`]
+      : e.type === 'turn_started' || e.type === 'turn_complete'
+        ? [e.type]
+        : [],
+  )
+  expect(shown).toEqual(['task running', 'turn_complete', 'task completed', 'turn_started', 'turn_complete'])
+  const calls = evs.filter((e) => e.type === 'tool_call')
+  expect(evs.find((e) => e.type === 'task')).toEqual({
+    type: 'task',
+    task: {
+      id: 'sh_212cba151001LGMdRTD0aOyc1x',
+      kind: 'bash',
+      description: 'for i in 1 2 3; do echo bg$i; sleep 3; done',
+      command: 'for i in 1 2 3; do echo bg$i; sleep 3; done',
+      tool: calls[1]?.type === 'tool_call' ? calls[1].id : '',
+      status: 'running',
+      startedAt: expect.any(Number),
+    },
+    outputFile: '/home/u/.local/share/opencode/shell/global/sh_212cba151001LGMdRTD0aOyc1x.out',
+  })
+  expect(st.shells?.size).toBe(0) // both exited
+  // a request sent again; a stopped shell (stopTask) ends its task as stopped
+  expect(
+    mapOpencodeEvent(
+      { type: 'session.retry.scheduled', data: { sessionID: st.sid, attempt: 2, error: { message: 'overloaded' } } },
+      st,
+    ),
+  ).toEqual([{ type: 'notice', kind: 'retry', text: 'overloaded', n: 2 }])
+  st.shells!.set('sh_x', { task: { id: 'sh_x', kind: 'bash', description: '', status: 'running', startedAt: 1 } })
+  expect(mapOpencodeEvent({ type: 'shell.exited', data: { id: 'sh_x', status: 'killed' } }, st)).toMatchObject([
+    { task: { status: 'stopped' } },
+  ])
+  expect(mapOpencodeEvent({ type: 'shell.exited', data: { id: 'sh_other', status: 'killed' } }, st)).toEqual([])
 })
 
 test('claude SDK messages -> events', async () => {
@@ -1164,6 +1226,10 @@ test('codex: a retry, a warning and a moved turn are notices; a final error wait
   expect(mapCodexNotification('deprecationNotice', { summary: 'old flag' })).toEqual([
     { type: 'notice', kind: 'warning', text: 'old flag' },
   ])
+  // GuardianWarningNotification (codex 0.171 schema)
+  expect(mapCodexNotification('guardianWarning', { threadId: 't', message: 'risky' })).toEqual([
+    { type: 'notice', kind: 'warning', text: 'risky' },
+  ])
   expect(mapCodexNotification('warning', { message: 'slow' })).toEqual([
     { type: 'notice', kind: 'warning', text: 'slow' },
   ])
@@ -1231,6 +1297,7 @@ const recorded = async (name: string) => {
     evs.find((e) => e.type === 'session.execution.started')!.data.sessionID,
     opencodeLimits((await fixture('opencode-v2-models.json')).data),
   )
+  st.busy = true // hostd's send
   return evs.flatMap((e) => mapOpencodeEvent(e, st))
 }
 const T = 'turn_complete' as const

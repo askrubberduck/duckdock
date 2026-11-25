@@ -46,6 +46,7 @@ import {
   type TokenCounts,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { shownCommand } from '../shell-words.ts'
 import { type AgentImport, type Found, type Step } from './import.ts'
 import { fieldContent, fieldQuestion, type Field } from './questions.ts'
 import { todosOf } from './todos.ts'
@@ -172,6 +173,9 @@ interface OpencodeState {
   agentIn?: Map<string, Record<string, unknown> | null | undefined> // subagent call id -> its input (description, agent)
   // sub-agents by their session: a subagent call's (a background one: it runs past the call's result and the turn)
   subs?: Map<string, { call: string; st: OpencodeState; task: BgTask }>
+  // the chat's and its sub-agents' shells by id, till they exit: its command and output file, and its task once its
+  // call moved it to the background
+  shells?: Map<string, { command?: string | null; file?: string | null; task?: BgTask }>
 }
 // A prompt near the model's input limit (often MCP tool definitions) compacts, continues and compacts again forever.
 export const COMPACTION_LOOP = 'opencode: compaction loop (prompt too large for the model; check MCP servers)'
@@ -247,14 +251,25 @@ function diffOf(
 function eventOf(ev: unknown, st: OpencodeState): OcEvent | null {
   const p = ocPeek.safeParse(ev).data,
     own = sessionOf(p)
-  return p && OC_EVENTS.has(p.type) && typeof own === 'string' && ours(st, own)
-    ? parse(ocEvent, ev, 'opencode event')
-    : null
+  // a shell's end names no session: one of ours is known by its id
+  const mine =
+    (typeof own === 'string' && ours(st, own))
+    || (p?.type === 'shell.exited' && typeof p.data?.id === 'string' && !!st.shells?.has(p.data.id))
+  return p && OC_EVENTS.has(p.type) && mine ? parse(ocEvent, ev, 'opencode event') : null
 }
 const sessionOf = (p?: {
   type?: unknown
-  data?: { sessionID?: unknown; form?: { sessionID?: unknown } | null } | null
-}) => (p?.type === 'form.created' ? p.data?.form?.sessionID : p?.data?.sessionID)
+  data?: {
+    sessionID?: unknown
+    form?: { sessionID?: unknown } | null
+    info?: { metadata?: { sessionID?: unknown } | null } | null
+  } | null
+}) =>
+  p?.type === 'form.created'
+    ? p.data?.form?.sessionID
+    : p?.type === 'shell.created'
+      ? p.data?.info?.metadata?.sessionID
+      : p?.data?.sessionID
 // the chat's session, or one of its sub-agents'
 const ours = (st: OpencodeState, sid: string) => sid === st.sid || !!st.subs?.has(sid)
 export function mapOpencodeEvent(ev: unknown, st: OpencodeState): AdapterEvent[] {
@@ -271,7 +286,7 @@ const SUB: ReadonlySet<AdapterEvent['type']> = new Set([
 ])
 function mapped(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
   const sub = st.subs?.get(sessionOf(ev) as string)
-  if (!sub || sessionOf(ev) === st.sid) return mapEvent(ev, st)
+  if (!sub || sessionOf(ev) === st.sid || ev.type === 'shell.created') return mapEvent(ev, st) // the chat's shells
   const run = (status: BgTask['status']) => {
     const { endedAt: _, ...t } = sub.task
     sub.task = status === 'running' ? { ...t, status } : { ...t, status, endedAt: Date.now() }
@@ -315,9 +330,12 @@ function subOf(st: OpencodeState, call: string, metadata?: Record<string, unknow
 function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
   const { type, data: d } = ev
   switch (type) {
-    case 'session.execution.started':
+    // one hostd did not prompt (a background shell's or sub-agent's end wakes the agent) opens a turn
+    case 'session.execution.started': {
+      const opened = !st.busy
       st.busy = true
-      return []
+      return opened ? [{ type: 'turn_started' }] : []
+    }
     case 'session.step.started':
       if (d.model) st.model = ocModelId(d.model)
       return []
@@ -354,9 +372,27 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
         todos = st.todos?.get(d.id),
         input = st.inputs?.get(d.id)
       ;(st.todos?.delete(d.id), st.inputs?.delete(d.id))
+      // a shell call that returns with its shell running: moved to the background, a task till the shell exits
+      const id = String(d.metadata?.shellID),
+        shell = d.metadata?.status === 'running' ? st.shells?.get(id) : undefined
+      const bg: AdapterEvent[] = []
+      if (shell && !shell.task) {
+        const command = shell.command ?? ''
+        shell.task = {
+          id,
+          kind: 'bash',
+          description: shownCommand(command),
+          ...(command && { command }),
+          tool: d.id,
+          status: 'running',
+          startedAt: Date.now(),
+        }
+        bg.push({ type: 'task', task: { ...shell.task }, ...(shell.file && { outputFile: shell.file }) })
+      }
       const diff = input && !isError ? capDiff(diffOf(st.tools.get(d.id) ?? '', input, d.metadata)) : {}
       return [
         ...sub,
+        ...bg,
         { type: 'tool_result', id: d.id, output: toolText(d.content), isError, ...diff },
         ...(todos && !isError ? todosOf(todos) : []),
       ]
@@ -397,6 +433,18 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       if (ev.id && !once(st, `end:${ev.id}`)) return []
       spent(st, d, d.model ? ocModelId(d.model) : st.model)
       return []
+    case 'shell.created':
+      ;(st.shells ??= new Map()).set(d.info.id, { command: d.info.command, file: d.info.file })
+      return []
+    case 'shell.exited': {
+      const task = st.shells?.get(d.id)?.task
+      st.shells?.delete(d.id)
+      if (!task) return []
+      const status = d.status === 'killed' ? 'stopped' : d.status === 'exited' && !d.exit ? 'completed' : 'failed'
+      return [{ type: 'task', task: { ...task, status, endedAt: Date.now() } }]
+    }
+    case 'session.retry.scheduled':
+      return [{ type: 'notice', kind: 'retry', text: d.error?.message ?? '', ...(d.attempt && { n: d.attempt }) }]
     case 'session.renamed': // its own title for the session (opencode names it after the first prompt), or a rename
       return d.title ? [{ type: 'title', title: d.title }] : []
     case 'session.compaction.started': {
@@ -782,10 +830,37 @@ async function start(opts: AdapterStart): Promise<Adapter> {
         ...(always && { always }),
       }) // whole: hostd fits it (fitAsk)
     }
+    if (ev.type === 'session.tool.progress' && typeof ev.data.metadata?.shellID === 'string')
+      void tail(ev.data.metadata.shellID, ev.data.id)
     for (const e of mapped(ev, st)) {
       opts.emit(e)
       if (e.type === 'error' && e.message === COMPACTION_LOOP)
         api('POST', `/api/session/${st.sid}/interrupt`).catch(fail)
+    }
+  }
+
+  // A shell's output as it writes it, read from serve while the shell runs (no event carries it), as its call's output;
+  // a background one's too, after its call's result. ponytail: one read a second a shell; a push, if serve gains one.
+  const tailing = new Set<string>()
+  async function tail(shell: string, call: string) {
+    if (tailing.has(shell)) return
+    tailing.add(shell)
+    let cursor = 0
+    try {
+      while (!stopped && !gone && st.shells?.has(shell)) {
+        await Bun.sleep(1000)
+        const o = parse(
+          OC.shellOutput,
+          await api('GET', `/api/shell/${shell}/output?${srv.loc}&cursor=${cursor}`),
+          'opencode shell output',
+        ).data
+        if (o.output && st.shells?.has(shell)) opts.emit({ type: 'output', id: call, chunk: o.output })
+        cursor = o.cursor
+      }
+    } catch {
+      // gone (removed, serve stopped): its result or task end says the rest
+    } finally {
+      tailing.delete(shell)
     }
   }
 
@@ -952,7 +1027,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       if (st.busy) await api('POST', `/api/session/${st.sid}/interrupt`)
     },
     // A sub-agent's background task (its session): its interrupted run ends the task as stopped.
+    // A background shell: serve kills and removes it (its output file too); its exit ends the task as stopped.
     async stopTask(id) {
+      if (st.shells?.get(id)?.task) return void (await api('DELETE', `/api/shell/${id}?${srv.loc}`))
       const sub = st.subs?.get(id)
       if (!sub) throw new Error(`opencode: no sub-agent ${id}`)
       if (sub.task.status === 'running') await api('POST', `/api/session/${id}/interrupt`)

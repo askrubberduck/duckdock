@@ -99,7 +99,8 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
     const text = params.error.additionalDetails || (at ? '' : params.error.message)
     return [{ type: 'notice', kind: 'retry', text, ...(at && { n: +at, of: +of! }) }]
   }
-  if (method === 'warning') return [{ type: 'notice', kind: 'warning', text: params.message }]
+  if (method === 'warning' || method === 'guardianWarning')
+    return [{ type: 'notice', kind: 'warning', text: params.message }]
   if (method === 'configWarning' || method === 'deprecationNotice') {
     const where = method === 'configWarning' && params.path ? `${params.path}: ` : ''
     const text = `${where}${params.summary}${params.details ? ` (${params.details})` : ''}`

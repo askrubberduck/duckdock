@@ -211,6 +211,11 @@ export function mapClaudeMessage(
   }
   if (m.type === 'system' && m.subtype === 'api_retry')
     out.push({ type: 'notice', kind: 'retry', text: m.error, n: m.attempt, of: m.max_retries })
+  // A refusal the CLI answers on another model (its safeguards' fallback), and a line it shows as a warning.
+  if (m.type === 'system' && m.subtype === 'model_refusal_fallback')
+    out.push({ type: 'notice', kind: 'reroute', model: m.fallback_model, text: m.content })
+  if (m.type === 'system' && m.subtype === 'informational' && m.level === 'warning')
+    out.push({ type: 'notice', kind: 'warning', text: m.content })
   if (!cost.inTurn && ((m.type === 'assistant' && !m.parent_tool_use_id) || m.type === 'result')) {
     cost.inTurn = true
     out.push({ type: 'turn_started' })
