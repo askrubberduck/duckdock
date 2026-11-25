@@ -1,16 +1,7 @@
-import {
-  BREW_PATH,
-  type Hidden,
-  installCmd,
-  type Installable,
-  installResult,
-  quiet,
-  updateCmd,
-} from '../install-cmd.ts'
-// A client's side of installs (the commands are install-cmd.ts): a terminal run's argv and its result, duckdock's own
-// update on the app's machine, and what a login or logout left.
-import type { ToolStatus } from '../protocol.ts'
-import { homeEnv, loginAuth, type LoginKind } from './native.ts'
+import { BREW_PATH, type Hidden, quiet } from '../install-cmd.ts'
+// A client's side of installs (the commands are install-cmd.ts): duckdock's own update on the app's machine, and what
+// a login or logout left.
+import { loginAuth, type LoginKind } from './native.ts'
 import type { Client } from './types.ts'
 
 // duckdock's own update (SelfUpdate.brew), on the app's machine. The tap fetched first: brew's own auto-update can
@@ -24,36 +15,6 @@ export const upgradeCmd = (brew: 'cask' | 'formula', { hidden }: Hidden = {}) =>
     ],
     hidden,
   )
-
-// The install's or update's argv, null where there is no update. floorplan installs into the claude home its chats
-// get (homeEnv, as a login), where hostd looks for it.
-export async function installArgv(
-  client: Pick<Client, 'call'>,
-  host: string,
-  t: Installable,
-  up?: { via?: ToolStatus['via'] },
-  how: Hidden = {},
-): Promise<string[] | null> {
-  if (up) return updateCmd(t, up.via, how)
-  if (t !== 'floorplan') return installCmd(t, how)
-  const hs = await client.call(host, 'settings.get', {}).catch(() => null)
-  return [...homeEnv('claude', hs?.host), ...installCmd(t, how)]
-}
-
-// After a terminal run: hostd re-reads its login-shell PATH (refresh), then says whether the tool is there now
-// (installResult, as hostd's own runs).
-export async function installDone(
-  client: Pick<Client, 'call'>,
-  host: string,
-  tool: Installable,
-  code: number,
-  update = false,
-): Promise<'ok' | 'missing' | 'fail' | 'lost'> {
-  if (code === -1) return 'lost'
-  const st = await client.call(host, 'host.status', { refresh: true }).catch(() => null)
-  const r = installResult(!!st?.tools[tool], code, update)
-  return r === 'failed' ? 'fail' : r
-}
 
 // Signed in or not, null when unknown: one provider (target) by its saved credential in a fresh agent.providers, else
 // the agent's login in host.status.

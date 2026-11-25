@@ -1629,6 +1629,8 @@ export async function startServer(
     'vault.keep': vault.keep,
     'kit.log': kits.log,
     'tool.install': ops['tool.install'],
+    'tool.terminal': ops['tool.terminal'],
+    'tool.terminalDone': ops['tool.terminalDone'],
     'host.ops': ops['host.ops'],
     'host.opLog': ops['host.opLog'],
     'host.opDrop': ops['host.opDrop'],

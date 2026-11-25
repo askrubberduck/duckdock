@@ -3,8 +3,8 @@
 import type { RefObject, Dispatch, SetStateAction } from 'react'
 
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
-import { installArgv, installDone, loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
-import { install as hidden, selfUpgrade } from '../../client/installs.ts'
+import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
+import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
 import { loginArgv, loginName, logoutArgv, nativeCmd, type LoginKind } from '../../client/native.ts'
 import { pagerCmd } from '../../client/steps.ts'
 import { key, loadUpdates, notify, notifyAct, type Key } from '../../client/store.ts'
@@ -164,57 +164,54 @@ export function tabActs(deps: TabDeps) {
   // A missing tool installed, or one updated (up: the way it was installed), hidden on the host (client/installs.ts):
   // its button spins meanwhile. Done: the host's status read again. Failed: its toast shows the log
   // (the installLog overlay), or the terminal tab (installTerm) where sudo can ask.
-  const acts = (done: () => unknown, term: (argv?: string[]) => unknown) => ({
+  const acts = (done: () => unknown, term: () => unknown) => ({
     done,
     log: (k: string) => deps.setOverlay({ k: 'installLog', key: k }),
-    term: (argv?: string[]) => void run(Promise.resolve(term(argv))),
+    term: () => void run(Promise.resolve(term())),
   })
   function install(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back = host) {
     const a = acts(
       () => loadStatus(deps.call, host, true),
-      (argv) => installTerm(host, tool, up, back, argv),
+      () => installTerm(host, tool, up, back),
     )
     void run(hidden(deps.client, host, tool, up, a))
   }
-  // The old way, in a terminal tab (sudo and installer prompts work there). Then hostd re-reads its login PATH and
-  // says whether the tool is there; a failed run keeps its tab, which says why. After an update, hostd checks for
-  // updates again. back: the host Settings was on (its Agents page lists every host), opened again there; else the
-  // tool's own. given: hostd's argv for a run stopped at sudo's password.
-  async function installTerm(
-    host: string,
-    tool: Installable,
-    up?: { via?: ToolStatus['via'] },
-    back = host,
-    given?: string[],
-  ) {
-    const argv = given ?? (await installArgv(deps.client, host, tool, up)),
-      k = up ? 'update' : 'install'
-    if (!argv) return
-    deps.setOverlay(null)
-    const id = openTab({
-      k: null,
+  // The old way, in a terminal tab (sudo and installer prompts work there), at the head of the host's queue (terminal).
+  // Then hostd says whether the tool is there; a failed run keeps its tab, which says why. A closed tab kills its run,
+  // and its exit (serve's pty.exit) ends the op.
+  // back: the host Settings was on (its Agents page lists every host), opened again there; else the tool's own.
+  async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back = host) {
+    const k = up ? 'update' : 'install'
+    let id = -1
+    const { r, code } = await terminal(
+      deps.client,
       host,
-      title: [`tab.${k}`, { tool, host }],
-      argv,
-      onExit: (code) =>
-        run(
-          (async () => {
-            if (!deps.tabsRef.current.some((x) => x.id === id)) return
-            const r = await installDone(deps.client, host, tool, code, !!up)
-            if (r !== 'ok')
-              return (
-                patchTab(id, { retry: () => (closeTab(id), installTerm(host, tool, up, back)) }),
-                notify(t(`${k}.${r}`, { tool, host, code }), 'error')
-              )
-            ok(t(`${k}.ok`, { tool, host }))
-            if (up) void loadUpdates(deps.client, host, true) // before the page below asks: hostd hands it this check
-            closeTab(id)
-            deps.settings(isAgent(tool) ? 'agents' : 'host', {
-              host: isAgent(tool) ? back : host,
-              ...(isAgent(tool) ? { agent: tool } : { sec: 'tools' }),
-            })
-          })(),
-        ),
+      tool,
+      !!up,
+      (argv) =>
+        new Promise<number>((exit) => {
+          deps.setOverlay(null)
+          id = openTab({
+            k: null,
+            host,
+            title: [`tab.${k}`, { tool, host }],
+            argv,
+            onExit: exit,
+          })
+        }),
+    )
+    if (!deps.tabsRef.current.some((x) => x.id === id)) return
+    if (r !== 'ok')
+      return (
+        patchTab(id, { retry: () => (closeTab(id), installTerm(host, tool, up, back)) }),
+        notify(t(`${k}.${r}`, { tool, host, code }), 'error')
+      )
+    ok(t(`${k}.ok`, { tool, host }))
+    if (up) void loadUpdates(deps.client, host, true) // before the page below asks: hostd hands it this check
+    closeTab(id)
+    deps.settings(isAgent(tool) ? 'agents' : 'host', {
+      host: isAgent(tool) ? back : host,
+      ...(isAgent(tool) ? { agent: tool } : { sec: 'tools' }),
     })
   }
   // A newer duckdock by brew, hidden on this machine (local): the update toast shows it run (client/installs.ts SELF).

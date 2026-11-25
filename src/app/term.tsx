@@ -111,7 +111,7 @@ export function Term({
     }
     client.openPty(host, argv, term.cols, term.rows, onData, onPtyExit, relay).then(
       (p) => (disposed ? p.close() : (pty.current = p)),
-      (e) => onPtyExit((term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)),
+      (e) => onPtyExit((disposed || term.write(`\x1b[31m${e?.message ?? e}\x1b[0m\r\n`), -1)), // a closed tab's exit too
     )
     const copy = () => {
       if (!navigator.clipboard) document.execCommand('copy') // xterm's copy listener fills it

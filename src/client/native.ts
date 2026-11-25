@@ -59,7 +59,7 @@ export function logoutArgv(a: LoginKind, s: HostSettings | null | undefined, exe
 }
 export const canLogout = (a: LoginKind) => !!LOGOUT_ARGS[a]
 // `env VAR=home`, the agent's home-dir override from the host's settings, or nothing.
-export function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
+function homeEnv(a: AgentKind, s: HostSettings | null | undefined): string[] {
   const v = AGENT_TRAITS[a].homeEnv,
     home = { ...s?.env, ...s?.agents?.[a]?.env }[v]
   return home && !home.includes('${secret:') ? ['env', `${v}=${home}`] : []
