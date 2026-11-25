@@ -27,7 +27,8 @@ export function Accounts({ client, close }: { client: Client; close: () => void 
   const [rs, setRs] = useState<Record<string, Reading>>({})
   const gets = useRef(new Map<string, (refresh?: boolean) => void>())
   const hosts = client.hosts()
-  const readings = Object.values(rs)
+  const on = new Set(hosts.filter((h) => h.connected).map((h) => h.name))
+  const readings = Object.values(rs).filter((r) => on.has(r.host)) // an offline host's kept reading: not its spend
   const entries = accountsOf(readings.filter(shown))
   const offline = hosts.filter((h) => !h.connected).map((h) => h.name)
   const none = readings.filter((r) => r.u && !shown(r))

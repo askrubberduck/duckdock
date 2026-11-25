@@ -525,7 +525,7 @@ export function AccountCard({
       {u
         && (a?.kind === 'apiKey' ? (
           <p className="dim">
-            {u.spent && `${spentText(u.spent).line} · `}
+            {e.spent && `${spentText(e.spent).line} · `}
             {t('usage.perToken')} {consoleOf(e.agent)}
           </p>
         ) : (

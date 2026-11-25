@@ -28,7 +28,7 @@ export function accountsItems(
   const rs = on.flatMap((h) => AGENTS.map((agent) => ({ host: h.name, agent, u: usage[`${h.name}/${agent}`] ?? null })))
   const shown = rs.filter((r) => r.u && (r.u.account?.id || r.u.windows.length || r.u.credits))
   const off = hosts.filter((h) => !h.connected).map((h) => h.name)
-  const rows = accountsOf(shown).flatMap(({ key, agent, u, hosts: hs }) => {
+  const rows = accountsOf(shown).flatMap(({ key, agent, u, hosts: hs, spent }) => {
     const a = u!.account
     const who = a?.name ?? a?.email ?? agent
     // The human's next charge date, on every connected host; "" drops it (the estimate again).
@@ -62,7 +62,7 @@ export function accountsItems(
       ...(a?.billing?.estimated ? [line(t('accounts.estimate'), C.warn, '  ')] : []),
       line(t('accounts.hosts', { hosts: hs.join(', ') }), C.dim, '  '),
       ...(a?.kind === 'apiKey'
-        ? [...(u?.spent ? [line(spentText(u.spent).line, C.text, '  ')] : []), line(t('usage.perToken'), C.dim, '  ')]
+        ? [...(spent ? [line(spentText(spent).line, C.text, '  ')] : []), line(t('usage.perToken'), C.dim, '  ')]
         : limitRows(u!, now, '  ')),
       ...charge,
     ]
