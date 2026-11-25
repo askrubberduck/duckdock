@@ -893,7 +893,8 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
       return out
     },
     // With the host env (its credentials); errors redacted like target()'s. The folder is made first (its leading
-    // ones too, kept: another call may share them), so a failed clone removes only that folder.
+    // ones too, kept: another call may share them), so a failed clone removes only that folder. A github.com URL git
+    // cannot clone (a host with no ssh key or known_hosts entry for GitHub) goes through gh's login next.
     async projectClone(p: Params<'project.clone'>) {
       if (!p.path) throw new Error('path is required')
       const abs = absPath(p.path)
@@ -908,14 +909,20 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
             env: { ...h.env, GIT_TERMINAL_PROMPT: '0' },
             timeoutMs: 10 * 60_000,
           })
-          if (r.code !== 0)
-            throw new Error(
-              r.stderr.trim()
-                ? r.stderr
-                : r.code === null
-                  ? 'git clone: no answer within 10 min'
-                  : `git clone: exit ${r.code}`,
-            )
+          if (r.code !== 0) {
+            const why = r.stderr.trim()
+              ? r.stderr
+              : r.code === null
+                ? 'git clone: no answer within 10 min'
+                : `git clone: exit ${r.code}`
+            const gh = /^github\.com\/([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(originKey(p.url) ?? '')?.[1]
+            if (!gh) throw new Error(why)
+            rmSync(abs, { recursive: true, force: true })
+            mkdirOne(abs, p.path)
+            await repoClone(h.env, gh, abs).catch((e: Error) => {
+              throw new Error(`${why.trimEnd()}\n${e.message}`)
+            })
+          }
         }
       } catch (e) {
         rmSync(abs, { recursive: true, force: true })
