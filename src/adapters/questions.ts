@@ -27,33 +27,55 @@ function choices(p: Prop): [string, unknown][] | null {
   return null
 }
 
-// message: the elicitation's own words, before the first question's. No properties: one question to accept with.
-export function schemaQuestions(schema: unknown, message: string): Question[] {
-  const qs = propsOf(schema).map(([k, p]): Question => {
+// A form's field (an MCP schema's property, an opencode form's field) as a question, and an answer as its value.
+export type Field = {
+  key: string
+  title?: string
+  description?: string
+  options: { label: string; description?: string }[]
+  multi: boolean
+  custom: boolean
+  value: (answer: string) => unknown
+}
+export const fieldQuestion = (f: Field): Question => ({
+  ...(f.title && { header: f.title }),
+  text: f.description ?? f.title ?? f.key,
+  options: f.options.map((o) => ({ label: o.label, ...(o.description && { description: o.description }) })),
+  ...(f.multi && { multi: true }),
+  ...(f.custom && { custom: true }),
+})
+// The answers (the fields' order) as the form's content, by field key; an unanswered field is left out.
+export const fieldContent = (fs: Field[], answers: string[][]): Record<string, unknown> =>
+  Object.fromEntries(
+    fs.flatMap((f, i) => {
+      const a = answers[i] ?? []
+      if (!a.length) return []
+      return [[f.key, f.multi ? a.map((s) => f.value(s)) : f.value(a[0]!)]]
+    }),
+  )
+
+const fieldsOf = (schema: unknown) =>
+  propsOf(schema).map(([k, p]): Field => {
     const c = choices(p)
     return {
-      ...(p.title && { header: p.title }),
-      text: p.description ?? p.title ?? k,
+      key: k,
+      title: p.title,
+      description: p.description,
       options: (c ?? []).map(([label]) => ({ label })),
-      ...(p.type === 'array' && { multi: true }),
-      ...(!c && { custom: true }),
+      multi: p.type === 'array',
+      custom: !c,
+      value: (s) =>
+        c ? (c.find(([l]) => l === s)?.[1] ?? s) : p.type === 'number' || p.type === 'integer' ? Number(s) : s,
     }
   })
+
+// message: the elicitation's own words, before the first question's. No properties: one question to accept with.
+export function schemaQuestions(schema: unknown, message: string): Question[] {
+  const qs = fieldsOf(schema).map(fieldQuestion)
   if (!qs.length) return [{ text: message, options: [{ label: 'Accept' }] }]
   qs[0]!.text = message ? `${message}\n\n${qs[0]!.text}` : qs[0]!.text
   return qs
 }
 
 // The answers (schemaQuestions' order) as the form's content; an unanswered property is left out.
-export function schemaContent(schema: unknown, answers: string[][]): Record<string, unknown> {
-  return Object.fromEntries(
-    propsOf(schema).flatMap(([k, p], i) => {
-      const a = answers[i] ?? []
-      if (!a.length) return []
-      const c = choices(p),
-        value = (s: string) =>
-          c ? (c.find(([l]) => l === s)?.[1] ?? s) : p.type === 'number' || p.type === 'integer' ? Number(s) : s
-      return [[k, p.type === 'array' ? a.map(value) : value(a[0]!)]]
-    }),
-  )
-}
+export const schemaContent = (schema: unknown, answers: string[][]) => fieldContent(fieldsOf(schema), answers)
