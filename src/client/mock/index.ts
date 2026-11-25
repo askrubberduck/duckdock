@@ -24,7 +24,9 @@ import { mockLimits, seedHosts, type Step } from './seed.ts'
 import { createSessions } from './sessions.ts'
 import { createWorkspaces } from './workspaces.ts'
 
-export type Handlers = { [M in Method]: (host: string, p: Params<M>) => Result<M> }
+// A handler answers at once, but tool.terminal's waits, as hostd's does, for its op to start.
+type Answer<M extends Method> = M extends 'tool.terminal' ? Promise<Result<M>> : Result<M>
+export type Handlers = { [M in Method]: (host: string, p: Params<M>) => Answer<M> }
 // What the mock's modules share: the hosts and their lookups, the updates and a call of any handler (Deps), then each
 // module's helpers for the others (Ctx), built once below.
 export type Deps = {
@@ -33,8 +35,8 @@ export type Deps = {
   ws(host: string, id: string): Workspace
   proj(host: string, id: string): Project
   emit(u: ClientUpdate): void
-  call<M extends Method>(host: string, m: M, p: Params<M>): Result<M> // a host's own call of a handler: no once
-  wire<M extends Method>(host: string, m: M, p: Params<M>): Result<M> // a call from off the host (client, hub): once
+  call<M extends Method>(host: string, m: M, p: Params<M>): Answer<M> // a host's own call of a handler: no once
+  wire<M extends Method>(host: string, m: M, p: Params<M>): Answer<M> // a call from off the host (client, hub): once
 }
 export type Ctx = Deps & {
   // sessions.ts: the chats' events, their scripted turns and timers.

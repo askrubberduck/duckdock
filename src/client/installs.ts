@@ -191,9 +191,9 @@ export async function terminal(
   up: boolean,
   run: (argv: string[]) => Promise<number>,
 ) {
-  const { argv } = await c.call(host, 'tool.terminal', { tool, ...(up && { up: true }) })
+  const { run: id, argv } = await c.call(host, 'tool.terminal', { tool, ...(up && { up: true }) })
   const code = await run(argv).catch(() => -1)
-  const { state } = await c.call(host, 'tool.terminalDone', { tool, code })
+  const { state } = await c.call(host, 'tool.terminalDone', { tool, run: id, code })
   return { r: code === -1 ? 'lost' : state === 'failed' ? 'fail' : state, code } as const
 }
 

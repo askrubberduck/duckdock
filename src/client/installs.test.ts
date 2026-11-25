@@ -115,7 +115,7 @@ test('a terminal run goes before a queued install and holds it till its exit rea
   let exit = (_: number) => {}
   const got: string[][] = []
   const term = terminal(c, 'server-1', 'tmux', false, (argv) => (got.push(argv), new Promise((r) => (exit = r))))
-  while (!got.length) await Bun.sleep(1) // its op queued at the head (the mock answers at once)
+  while (!installOf('server-1/tmux')?.queued) await Bun.sleep(1)
   ends[0]!(0)
   while (!installOf('server-1/tmux')?.terminal) await Bun.sleep(1)
   expect(installOf('server-1/gh')?.queued).toBe(true)

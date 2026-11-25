@@ -46,7 +46,6 @@ export function tabActs(deps: TabDeps) {
     openTab({ k: null, ws: v.ws && key(v.host, v.ws), host: v.host, title: ['view.cmd', { name: v.name }], view: v })
   }
   function closeTab(id: number) {
-    deps.tabsRef.current.find((x) => x.id === id)?.onClose?.()
     deps.setTabs((ts) => ts.filter((t) => t.id !== id))
     deps.setView((v) => (v === `t${id}` ? 'chat' : v)) // functional: login's onExit holds an old closure
   }
@@ -178,7 +177,8 @@ export function tabActs(deps: TabDeps) {
     void run(hidden(deps.client, host, tool, up, a))
   }
   // The old way, in a terminal tab (sudo and installer prompts work there), at the head of the host's queue (terminal).
-  // Then hostd says whether the tool is there; a failed run keeps its tab, which says why; a closed tab ends the run.
+  // Then hostd says whether the tool is there; a failed run keeps its tab, which says why. A closed tab kills its run,
+  // and its exit (serve's pty.exit) ends the op.
   // back: the host Settings was on (its Agents page lists every host), opened again there; else the tool's own.
   async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, back = host) {
     const k = up ? 'update' : 'install'
@@ -197,7 +197,6 @@ export function tabActs(deps: TabDeps) {
             title: [`tab.${k}`, { tool, host }],
             argv,
             onExit: exit,
-            onClose: () => exit(-1),
           })
         }),
     )
@@ -296,7 +295,6 @@ type TabBase = {
   title: Msg
   note?: Msg
   onExit?: (code: number) => void
-  onClose?: () => void
   retry?: () => void
 }
 // A terminal's command, or a view's page instead.

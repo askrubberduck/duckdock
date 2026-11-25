@@ -890,7 +890,7 @@ export const PARAMS = {
   'kit.log': P({ name: kitName }),
   'tool.install': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),
   'tool.terminal': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),
-  'tool.terminalDone': P({ tool: oneOf(INSTALLABLE), code: int }),
+  'tool.terminalDone': P({ tool: oneOf(INSTALLABLE), run: int, code: int }),
   'host.ops': P({}),
   'host.opLog': P({ key: str }),
   'host.opDrop': P({ key: str }),

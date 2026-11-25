@@ -17,7 +17,7 @@ import {
   trustState,
 } from '../../hostd/settings.ts'
 import { installCmd, type Installable, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
-import { AGENTS, agentOn, KIT_LOG, OP_DONE, TRACKER_SECRETS } from '../../protocol.ts'
+import { AGENTS, agentOn, KIT_LOG, OP_DONE, TERMINAL_MS, TRACKER_SECRETS } from '../../protocol.ts'
 import type {
   AgentKind,
   AgentUsage,
@@ -159,7 +159,8 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       busy.delete(host)
     })()
   }
-  const terms = new Map<string, { up: boolean; end: (code: number) => void }>() // a terminal run's, by host/tool
+  const terms = new Map<string, { run: number; up: boolean; end: (code: number) => void }>() // by host/tool
+  let termRuns = 0
   // A new op of tool, queued; set: its change to the clients; argv: the hidden one, or the terminal's.
   function newOp(host: string, p: { tool: Installable; up?: boolean }) {
     const m = opsOf(host)
@@ -435,34 +436,37 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       enqueue(host, run)
       return { key: p.tool }
     },
-    // Its handlers answer at once: the terminal's argv comes before its op starts, at the queue's head. A done that
-    // comes first ends the op as it starts.
     'tool.terminal': (host, p) => {
       const was = opsOf(host).get(p.tool)
       if (was && !OP_DONE.has(was.op.state)) throw new Error(`${p.tool} is still ${was.op.state}`)
-      const { set, argv } = newOp(host, p)
-      const a = argv(false)
-      if (!a) {
-        set({ state: 'failed', code: -1 })
-        throw new Error(`duckdock: ${p.tool} has no update the way it was installed`)
-      }
-      let code: number | undefined, end: ((c: number) => void) | undefined
-      terms.set(`${host}/${p.tool}`, { up: !!p.up, end: (c) => (end ? end(c) : (code = c)) })
-      enqueue(
-        host,
-        async () => {
-          set({ state: 'terminal' })
-          const c = code ?? (await new Promise<number>((r) => (end = r)))
-          set({ state: installResult(!!api['host.status'](host).tools[p.tool], c, !!p.up), code: c })
-        },
-        true,
+      const { set, argv } = newOp(host, p),
+        k = `${host}/${p.tool}`
+      return new Promise((res, rej) =>
+        enqueue(
+          host,
+          async () => {
+            set({ state: 'terminal' })
+            const a = argv(false)
+            if (!a) {
+              rej(new Error(`duckdock: ${p.tool} has no update the way it was installed`))
+              return set({ state: 'failed', code: -1 })
+            }
+            const code = await new Promise<number>((end) => {
+              const run = ++termRuns,
+                timer = setTimeout(() => (terms.delete(k), end(-1)), TERMINAL_MS)
+              terms.set(k, { run, up: !!p.up, end: (c) => (clearTimeout(timer), end(c)) })
+              res({ key: p.tool, run, argv: a })
+            })
+            set({ state: installResult(!!api['host.status'](host).tools[p.tool], code, !!p.up), code })
+          },
+          true,
+        ),
       )
-      return { key: p.tool, argv: a }
     },
     'tool.terminalDone': (host, p) => {
       const k = `${host}/${p.tool}`,
         w = terms.get(k)
-      if (!w) throw new Error(`${p.tool} has no terminal run`)
+      if (w?.run !== p.run) throw new Error(`${p.tool} has no terminal run ${p.run}`)
       terms.delete(k)
       if (p.code === 0) putOf(host).add(p.tool)
       const state = installResult(!!api['host.status'](host).tools[p.tool], p.code, w.up)

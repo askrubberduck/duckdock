@@ -67,19 +67,27 @@ test('a terminal run goes after the running op and before the queued ones, and h
   expect(argv[2]?.startsWith('exec </dev/null')).toBe(false) // the terminal's argv, not the hidden one
   expect([r.state('git'), r.state('gh'), r.runs.length]).toEqual(['terminal', 'queued', 1])
   r.present.add('git')
-  expect(await r.ops['tool.terminalDone']({ tool: 'git', code: 0 })).toEqual({ state: 'ok' })
+  const { run } = await term
+  expect(await r.ops['tool.terminalDone']({ tool: 'git', run, code: 0 })).toEqual({ state: 'ok' })
   await r.until(() => r.runs.length === 2)
   expect([r.state('git'), r.state('gh')]).toEqual(['ok', 'running'])
 })
 
 test('a terminal run with no done fails after its bound, and the queue goes on', async () => {
   const r = rig(20)
-  await r.ops['tool.terminal']({ tool: 'git' })
+  const a = await r.ops['tool.terminal']({ tool: 'git' })
   r.ops['tool.install']({ tool: 'gh' })
   await r.until(() => r.runs.length)
   expect([r.state('git'), r.state('gh')]).toEqual(['failed', 'running'])
   expect(r.ops['host.opLog']({ key: 'git' }).text).toContain('no end of the terminal run')
-  await expect(r.ops['tool.terminalDone']({ tool: 'git', code: 0 })).rejects.toThrow('git has no terminal run')
+  // a second run of the tool: the first one's late done ends it not
+  r.runs[0]!.end(0)
+  const { run } = await r.ops['tool.terminal']({ tool: 'git' })
+  await expect(r.ops['tool.terminalDone']({ tool: 'git', run: a.run, code: 0 })).rejects.toThrow(
+    `git has no terminal run ${a.run}`,
+  )
+  expect(r.state('git')).toBe('terminal')
+  await r.ops['tool.terminalDone']({ tool: 'git', run, code: 0 })
 })
 
 test('the same key twice returns one op, run once; a finished one is dropped, a running one is not', async () => {

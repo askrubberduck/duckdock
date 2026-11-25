@@ -5,7 +5,7 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { installCmd, installResult, type Installable, SUDO_EXIT, updateCmd } from '../install-cmd.ts'
-import { type HostOp, KIT_LOG, OP_DONE, type Params, type ToolStatus } from '../protocol.ts'
+import { type HostOp, KIT_LOG, OP_DONE, type Params, TERMINAL_MS, type ToolStatus } from '../protocol.ts'
 import { redactStream } from './redact.ts'
 
 const BREW = ['/opt/homebrew/bin', '/usr/local/bin', '/home/linuxbrew/.linuxbrew/bin']
@@ -164,21 +164,23 @@ export function createHostOps(o: {
     return code === SUDO_EXIT ? { state: 'password', code } : result(t, up, code)
   }
 
-  // A terminal run waits for its tool.terminalDone, at most termMs: past it the op fails and the queue goes on.
+  // A terminal run waits for its tool.terminalDone, at most termMs: past it the op fails and the queue goes on. run:
+  // its id, so a late done of an expired run ends no later one of the tool.
   // ponytail: a client gone mid-way holds the queue that long; tie it to the connection if it bites.
-  const terms = new Map<Installable, { up: boolean; end: (e: End) => void }>()
-  const termMs = o.termMs ?? INSTALL_MS
+  const terms = new Map<Installable, { run: number; up: boolean; timer: Timer; end: (e: End) => void }>()
+  const termMs = o.termMs ?? TERMINAL_MS
+  let runs = 0
   function terminal(p: Params<'tool.terminal'>) {
     const was = ops.get(p.tool)
     if (was && !OP_DONE.has(was.op.state)) throw new Error(`${p.tool} is still ${was.op.state}`)
     const up = !!p.up
-    return new Promise<{ key: string; argv: string[] }>((res, rej) => {
+    return new Promise<{ key: string; run: number; argv: string[] }>((res, rej) => {
       const op = queue(
         { key: p.tool, kind: up ? 'update' : 'install', tool: p.tool },
         async (say) => {
           const argv = await argvOf(p.tool, up).then(
             (a) => a.term,
-            (e: Error) => (rej(e), null),
+            (e: Error) => (rej(e), Promise.reject(e)),
           )
           if (!argv) return (rej(new Error(none(p.tool))), say(`${none(p.tool)}\n`), { state: 'failed', code: -1 })
           say(`$ ${argv.join(' ')} (in the human's terminal)\n`)
@@ -188,8 +190,9 @@ export function createHostOps(o: {
               say(`no end of the terminal run in ${termMs / 60_000} min\n`)
               end({ state: 'failed', code: -1 })
             }, termMs)
-            terms.set(p.tool, { up, end: (e) => (clearTimeout(timer), end(e)) })
-            res({ key: op.key, argv })
+            const run = ++runs
+            terms.set(p.tool, { run, up, timer, end })
+            res({ key: op.key, run, argv })
           })
         },
         undefined,
@@ -210,8 +213,9 @@ export function createHostOps(o: {
     'tool.terminal': terminal,
     'tool.terminalDone': async (p: Params<'tool.terminalDone'>) => {
       const w = terms.get(p.tool)
-      if (!w) throw new Error(`${p.tool} has no terminal run`)
+      if (w?.run !== p.run) throw new Error(`${p.tool} has no terminal run ${p.run}`)
       terms.delete(p.tool)
+      clearTimeout(w.timer) // before the awaits: a late bound would end the op twice
       const end = await result(p.tool, w.up, p.code).catch(() => ({ state: 'failed' as const, code: p.code }))
       w.end(end)
       return { state: end.state }
