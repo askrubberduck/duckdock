@@ -103,6 +103,8 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
   // wip 2: ENG-2 starts beside ENG-1, the three proposals hold no place
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
   await reach('ENG-2', 'working')
+  // working comes before its chat starts: wait for that chat, then a tick in which the proposals start none
+  await until(async () => (await list()).items.find((i) => i.key === 'ENG-2')?.session, 10_000, "ENG-2's chat")
   await aTick()
   expect((await list()).items.map((i) => `${i.key} ${i.state}`).sort()).toEqual([
     'ENG-1 working',
