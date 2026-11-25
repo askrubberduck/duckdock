@@ -60,6 +60,20 @@ test("a deny sees codex's zsh -lc, a wrapper's flag values, a path, a continued 
   expect(at(rules, "./zsh -c 'rm a'")).toBe('deny')
 })
 
+test("a comment ends at its line's end: a quote in it hides no command after it", () => {
+  const rules = [R('allow', 'ls'), R('deny', 'printf')]
+  expect(at(rules, "ls # '\nprintf X # '")).toBe('deny')
+  expect(at(rules, 'ls # rm -rf ~')).toBe('allow')
+  expect(at(rules, 'ls a#b')).toBe('allow')
+  expect(at(rules, 'ls 2>&1#; printf X')).toBe('deny') // sh: 1# is the redirection's word
+  expect(at(rules, 'ls\v#; printf X')).toBe('deny') // sh: \v is no blank
+  expect(at(rules, 'ls\\\n# ; printf X')).toBe('deny') // a continued line: ls# is one word
+  expect(at(rules, 'ls 2>&1\\\n#; printf X')).toBe('deny') // continued after a redirection: 1# is one word
+  expect(at(rules, 'ls \\\n# ; printf X')).toBe('allow') // continued after a blank: a comment
+  expect(at(rules, 'sh -c "ls \\#; printf X"')).toBe('deny') // in "…" the \ stays: the inner sh reads \#
+  expect(at(rules, 'sh -c "ls\\\n#; printf X"')).toBe('deny') // in "…" a continuation goes: ls#
+})
+
 test('an unsafe line allows nothing: expansion, substitution, a redirection to a file', () => {
   const rules = [R('allow', 'ls'), R('allow', 'echo')]
   expect(at(rules, 'ls $(rm -rf ~)')).toBeUndefined()

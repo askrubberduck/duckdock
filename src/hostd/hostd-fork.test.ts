@@ -3,7 +3,7 @@ import { afterEach, expect, test } from 'bun:test'
 import { fakeForks, fakeSends } from '../adapters/fake.ts'
 import type { Session, SessionEvent } from '../protocol.ts'
 import { FORKED_EARLIER } from './handoff.ts'
-import { chat, cleanup, client, repo, start, temp, waitStatus } from './hostd-harness.ts'
+import { chat, cleanup, client, manual, repo, start, temp, until, waitStatus } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
@@ -105,5 +105,25 @@ test('a native fork is decided once: a slash command first forks, the next messa
   ])
   expect(fakeForks.calls).toHaveLength(1) // no second fork
   expect((await c.call<Session[]>('session.list')).find((x) => x.id === f.id)!.agentSessionId).toBe(forked!) // it resumes
+  c.close()
+})
+
+test("a fork's permission set after session.commands started its agent: that agent stops, the next start takes the new one", async () => {
+  const m = manual()
+  const c = await client((await start(await temp(), m.factory)).path)
+  const s = await chat(c, await temp(), 'folder', { permission: 'bypass' })
+  await c.call('session.send', { session: s.id, text: 'go' })
+  await until(() => m.seen.starts.length > 0, 5000, 'the agent')
+  m.emit({ type: 'turn_complete' })
+  await waitStatus(c, s.id, 'idle')
+  const last = (await c.call<Session[]>('session.list')).find((x) => x.id === s.id)!.lastSeq
+  const f = await c.call<Session>('session.fork', { session: s.id, seq: last })
+  await c.call('session.commands', { session: f.id })
+  expect(m.seen.starts.at(-1)).toMatchObject({ permission: 'bypass' })
+  const n = m.seen.starts.length
+  await c.call('session.configure', { session: f.id, agent: 'claude', permission: 'ask' })
+  await c.call('session.send', { session: f.id, text: 'go on' })
+  await until(() => m.seen.starts.length > n, 5000, 'a new start')
+  expect(m.seen.starts.at(-1)).toMatchObject({ permission: 'ask' })
   c.close()
 })

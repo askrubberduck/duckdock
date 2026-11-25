@@ -19,7 +19,7 @@ export const LAYOUTS = ['chats', 'workspaces'] as const
 export type ProjectLayout = (typeof LAYOUTS)[number]
 export const layoutOf = (git: boolean, set?: ProjectLayout): ProjectLayout => set ?? (git ? 'workspaces' : 'chats')
 // A chat's permission. auto: it asks as ask does, and hostd answers first: the rules, then the host's reviewer
-// (reviewVerdict), then the human. An adapter runs an auto chat as ask (AgentPermission).
+// (reviewVerdict) on what the rules leave unmatched, then the human. A rule's ask goes to the human. An adapter runs an auto chat as ask (AgentPermission).
 export const PERMISSIONS = ['bypass', 'ask', 'auto'] as const
 export type PermissionMode = (typeof PERMISSIONS)[number]
 export type AgentPermission = Exclude<PermissionMode, 'auto'>

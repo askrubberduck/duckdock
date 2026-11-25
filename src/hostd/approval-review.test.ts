@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 import type { SessionEvent } from '../protocol.ts'
 import { stopOf } from '../protocol.ts'
@@ -54,4 +57,15 @@ test("the reviewer's deadline aborts its model call under way", async () => {
   )
   expect(r).toEqual({ failed: 'timeout' })
   expect(seen?.aborted).toBe(true)
+})
+
+test('an instruction file over the cut is left out whole, never cut: a split secret would pass redact', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'review-'))
+  writeFileSync(join(dir, 'AGENTS.md'), `${'x'.repeat(7990)}TOKEN=sk-abcdefghijklmnop`)
+  writeFileSync(join(dir, 'CLAUDE.md'), 'be brief')
+  const st = reviewState([], dir, 'Bash', { command: 'ls' })!
+  expect(st).toContain('AGENTS.md too large: left out')
+  expect(st).not.toContain('xxxx')
+  expect(st).toContain('be brief')
+  rmSync(dir, { recursive: true })
 })

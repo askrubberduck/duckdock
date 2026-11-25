@@ -9,11 +9,13 @@ afterEach(cleanup)
 
 // risk: the level per command in the call, "0".."3"; asked: P(the human asked for it).
 const RATE: Record<string, [string, number]> = { ls: ['0', 0.1], rm: ['3', 0.1], push: ['2', 0.1], slow: ['2', 0.1] }
-let slow = Promise.withResolvers<void>()
+let slow = Promise.withResolvers<void>(),
+  reviews = 0
 const real = globalThis.fetch
 beforeAll(() => {
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
     if (!String(url).startsWith('http://review.test/')) return real(url, init)
+    reviews++
     const call = /<data label="the call">\n([^\n]*)/.exec(JSON.parse(String(init!.body)).state)![1]!
     const cmd = /"command":"(\w+)/.exec(call)![1]!
     if (cmd === 'slow') await slow.promise
@@ -96,5 +98,31 @@ test("a review the turn's end overtook goes nowhere: no ask on an idle chat", as
   const es = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
   expect(es.some((e) => e.type === 'approval_request')).toBe(false)
   expect((await c.call<Session[]>('session.list')).find((x) => x.id === s.id)?.status).toBe('idle')
+  c.close()
+})
+
+test("a rule's ask in an auto chat goes to the human: the reviewer gets no call", async () => {
+  const home = await temp(),
+    m = manual(),
+    c = await client((await start(home, m.factory)).path)
+  await c.call('secret.set', { name: 'TYPESAFE_API_KEY', value: 'dk-test-key-1' })
+  await c.call('settings.setHost', {
+    patch: {
+      typesafe: { url: 'http://review.test/v1' },
+      permissions: {
+        review: { model: { agent: 'typesafe' } },
+        rules: { push: { decision: 'ask', prefix: [['push']] } },
+      },
+    },
+  })
+  const s = await chat(c, await temp(), 'folder', { permission: 'auto' })
+  await c.call('session.send', { session: s.id, text: 'go' })
+  await until(() => m.seen.starts.length > 0, 5000, 'the agent')
+  reviews = 0
+  m.emit({ type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'push origin main' } })
+  const a = (await waitStatus(c, s.id, 'needs-approval')).approval
+  expect(a).toMatchObject({ id: 'a' })
+  expect(a).not.toHaveProperty('review')
+  expect(reviews).toBe(0)
   c.close()
 })

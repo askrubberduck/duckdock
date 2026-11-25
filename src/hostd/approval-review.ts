@@ -50,16 +50,19 @@ const shown = (e: SessionEvent) =>
         : null
 
 // A project instruction file the agent may have swapped: a plain file of one link only (no symlink, FIFO, device or
-// hard link to another file), opened without following or blocking, its first CUT.file bytes; else none.
-function instructions(path: string): string {
+// hard link to another file), opened without following or blocking; else none. null: over CUT.file bytes, left out
+// whole: a cut could split a secret before redact sees it.
+function instructions(path: string): string | null {
   let fd: number | undefined
   try {
     if (!lstatSync(path).isFile()) return ''
     fd = openSync(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
     const st = fstatSync(fd)
     if (!st.isFile() || st.nlink !== 1) return ''
-    const buf = Buffer.alloc(Math.min(st.size, CUT.file))
-    return buf.toString('utf8', 0, readSync(fd, buf, 0, buf.length, 0))
+    if (st.size > CUT.file) return null
+    const buf = Buffer.alloc(CUT.file + 1) // one past: a file grown since fstat is left out too
+    const n = readSync(fd, buf, 0, buf.length, 0)
+    return n > CUT.file ? null : buf.toString('utf8', 0, n)
   } catch {
     return ''
   } finally {
@@ -82,7 +85,7 @@ export function reviewState(events: SessionEvent[], dir: string, tool: string, i
     .map((x) => cut(x, CUT.event))
   const files = ['AGENTS.md', 'CLAUDE.md'].flatMap((f) => {
     const s = instructions(join(dir, f))
-    return s ? [data(f, s)] : []
+    return s === null ? [`${f} too large: left out`] : s ? [data(f, s)] : []
   })
   return [
     'An agent works in a software project for the human and asks to make one tool call. Judge that call.',
