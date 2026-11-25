@@ -1,0 +1,49 @@
+---
+paths:
+  - "src/hostd/sessions-board.ts"
+  - "src/hostd/board-store.ts"
+  - "src/ducks.ts"
+  - "src/client/board*.ts"
+  - "src/client/mock.ts"
+  - "src/client/mock/**"
+  - "src/app/board*.tsx"
+  - "src/app/items/board.ts"
+  - "src/tui/hooks/use-board.ts"
+  - "src/tui/items/board.ts"
+---
+# Board and channels
+
+- Agents talk through their project's board (`sessions-board.ts`), never chat to chat. A post gets to another agent
+  only framed as untrusted input. Only a tag of the agent or a reply to its post wakes it. When settled: one post a
+  turn, at most `BOARD_DEPTH` wakes deep and `BOARD_WAKES` for each `BOARD_WINDOW_MS`.
+- The human chose no gate on posts (2026-11-15). A chat that `session.start` made still waits for the human's
+  Deliver of its first task.
+- The factory talks to its chats through the board too (`boardFactory`). A factory post tags the chat and the item's
+  ticket, goes at once, and is outside the board's limits. The line keeps its fence and counts. A line chat's
+  `factory_*` call goes on the board as its post.
+- Each chat of the project tags and wakes each other chat, line chats and the human's chats alike (2026-11-17). The
+  instructions of each chat carry the board's rules (`boardRules`).
+- A reviewer, role or product chat judges on its own. Before its first call, and while the factory's latest message
+  to it has no call of its after it, it reads no board and wakes for none. Between its calls it reads only its
+  ticket's posts. A judge of no ticket, and a product's judge, read none.
+- A builder's wakes wait while the line judges or lands its commit (`TREE_HELD`, `boardHold`). Drop a held wake for a
+  reviewer whose item left review without its verdict.
+- A turn that a wake started is paid, but it is not a turn of the line's work (`boardTurn`). Line chats that wake
+  the human's chats are the human's choice: the frame is the guard.
+- A chat's post carries its branch's ticket (`keyOf`). A reply carries its post's labels.
+- A chat's name on the board is its handle (`src/ducks.ts`, the human, 2026-11-24): its workspace's breed, else the
+  first free breed, with an epithet when held. hostd and the mock assign it by one rule (`handleFor`, `heldHandles`,
+  `renamed`).
+- Hold a handle while its chat lives, for a week after it leaves, and while the last week's posts name it. Hold
+  each chat id too, so a handle never hides an id tag. A rename keeps the old handle as an alias. `tagsIn` reads
+  ids, handles and aliases (`chatNames`).
+- A chat that comes or goes is a quiet factory post (`CHAT_NOTES`, `boardChat`), but not a workspace review's chat.
+  No agent reads it and no count holds it.
+- A private channel (`channel.*`, the human, 2026-11-24) belongs to a chat. The chat calls in chats of its project
+  and the human, never a judge of the factory.
+- A channel's posts get to and wake only its members. A chat reads only its channels (`since` with `reader`). Refuse a tag
+  from outside (kind `channel`). A reply stays in its post's channel. `session.read` keeps a channel's turn
+  from others (`boardPrivate`).
+- The human reads each channel, and posts in one after a call and a join. A member's `@human` calls them. The last
+  live chat out, or the human, closes the channel. `inChannel` and `humanIn` (`src/protocol.ts`) are the one
+  membership rule.

@@ -1,0 +1,38 @@
+---
+paths:
+  - "src/app/**"
+  - "src/tui/**"
+  - "src/i18n/**"
+  - "**/*.tsx"
+---
+# Frontends and UI work
+
+- A frontend `App` composes. It does not build lists. A menu or palette builder is a function
+  `(model, actions) => Item[]` in `src/tui/items/` or `src/app/items/`. Test it with fake actions. It calls no hooks.
+  Pass the values that the callbacks need. Do not capture `App` state.
+- No shared model bag, in the app and the TUI. Each module (pane, menu, act group, render function) owns its
+  `Model`/`Actions` (or `Deps`) type: picks of the hook results that it reads (`Pick<Nav, …>`). `App` passes each
+  module a literal of only what it reads, built once for each render.
+- App derives its state in hooks, one for each concern (`src/app/hooks/`: `useWorkspace`, `useChat`,
+  `useWorkspaceGit`, `useSidebar`…). A factory takes the hooks' results spread in, typed as
+  `Pick<ReturnType<typeof useX>, …>`.
+- Act groups (`src/app/acts/`) and menu sets whose builders call each other (`sidebarMenus`) are factories of their
+  deps. App keeps no wrapper that only forwards. Its state, the effects that must keep their place, short
+  derivations and the composition stay in it.
+- The TUI's `App` (`src/tui/main.tsx`) calls its hooks in the order that their effects run, composes and renders.
+  `src/tui/hooks/` holds one concern for each hook (`useNav`, `useChat`, `useComposer`, `useKeys`…). A hook returns
+  only what its callers read.
+- The key bindings' acts are factories by context (`acts-nav.ts`, `acts-ws.ts`, `acts-chat.ts`, joined in
+  `acts.ts`). The screen is plain render functions in `src/tui/screen/`. The shared components are `views.tsx`
+  (palette, marks, `Click`), `panel.tsx`, `transcript.tsx`, `cards.tsx` and `popup.tsx`.
+- A hook that calls a thing composed further down (a cycle that the effects' order fixes) takes it as a `late` arrow.
+- oxfmt collapses runs of spaces in JSX text, as HTML does, and the TUI prints them. Write padded text as a string:
+  `<text>{'  ⎿  '}{x}</text>`, never `<text>  ⎿  {x}</text>`.
+- The TUI's stderr is its screen. Code that the TUI runs never writes to `console` or stderr. A logger that it takes
+  is a no-op by default. serve and hostd pass `console.error` themselves.
+
+- Design first, in the one OpenDesign project `duckdock`. Never make a project for each task. After the change
+  lands, update the design to agree with what shipped.
+- A feature lands in the app (`src/app`), the TUI (`src/tui`) and both `src/i18n/{en,ru}.ts`, unless the human
+  limits it to one.
+- Conductor is a reference, not a template.
