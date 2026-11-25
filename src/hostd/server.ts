@@ -440,6 +440,7 @@ async function hostInfo(busy: HostInfo['busy']): Promise<HostInfo> {
     pid: process.pid,
     busy,
     home: process.env.HOME || homedir(),
+    ...(process.getuid?.() === 0 && { root: true as const }),
   }
 }
 

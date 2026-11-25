@@ -148,7 +148,7 @@ agent('sshKeys: a key in the real ssh-agent is marked without its .pub: plain, p
 })
 
 test("check: aborted, the running step's ssh is killed and no later step runs", () => {
-  const s = stub(`*" true") echo $$ >${dir}/connect.pid; exec sleep 30 ;;`)
+  const s = stub(`*" id -u") echo $$ >${dir}/connect.pid; exec sleep 30 ;;`)
   const [ok, out, ms] = inBun(
     `const s = [], ac = new AbortController(), t0 = Date.now(); setTimeout(() => ac.abort(), 500); const ok = await d.check({ raw: "Host draft\\n  HostName h" }, (x) => s.push(x), ac.signal); console.log(JSON.stringify([ok, s, Date.now() - t0]))`,
     s.env,

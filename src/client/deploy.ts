@@ -200,7 +200,7 @@ export const setSshHost = (alias: string, raw: string) =>
   })
 
 export type Step = 'resolve' | 'connect' | 'platform' | 'hostd'
-// ok detail: resolve "user@host:port[ via jump]", platform `uname -sm`, hostd its version ("" = not there: deploy puts it).
+// ok detail: resolve "user@host:port[ via jump]", connect the login's uid (`id -u`; "0": root, rootLogin), platform `uname -sm`, hostd its version ("" = not there: deploy puts it).
 // fail: why is ssh's last stderr line, detail all of it; key: an unknown host key's fingerprint (scanKey), for trustKey.
 export type CheckStep = {
   step: Step
@@ -233,7 +233,7 @@ export async function check(
         'connect',
         async () => {
           try {
-            return await sh([...ssh(config), alias, 'true'], 30_000, false, signal)
+            return await sh([...ssh(config), alias, 'id', '-u'], 30_000, false, signal)
           } catch (e) {
             const k =
               UNKNOWN_KEY.test((e as { detail?: string }).detail ?? '') && (await scanKey(alias, config, signal))

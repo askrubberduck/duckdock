@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 
 import { installed, toInstall } from '../../client/installs.ts'
 import { type ProcView } from '../../client/procs.ts'
+import { rootBlocked } from '../../client/rules-edit.ts'
 import { hubOf, msg, loadUpdates, state } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import {
@@ -60,6 +61,8 @@ export function useHostInfo(m: HostInfoModel) {
   const [style, setStyle] = useState<{ host: string; own?: Style; eff: Style } | null>(null)
   // its history row: the host's own retentionDays (none: RETENTION_DAYS)
   const [keep, setKeep] = useState<{ host: string; own: HostSettings['retentionDays'] } | null>(null)
+  // its root row: the agents a root hostd would not start in bypass (rootBlocked)
+  const [blocked, setBlocked] = useState<{ host: string; agents: AgentKind[] } | null>(null)
   // The host popup's hub and MCP rows: its own servers, the app's beside them, the incomplete ones
   // (SettingsView.mcpMissing), a hub's members, a member's hub's servers; the list shown,
   // the hub action armed (a first ⏎ shows what it does, a second one does it).
@@ -138,6 +141,7 @@ export function useHostInfo(m: HostInfoModel) {
         on
         && (setStyle({ host: sysHost, own: v.host.style, eff: v.effective.style ?? 'askrubberduck' }),
         setKeep({ host: sysHost, own: v.host.retentionDays }),
+        setBlocked({ host: sysHost, agents: rootBlocked(v.host) }),
         put({ own: v.host.mcp ?? {}, app: v.app?.mcp ?? {}, missing: v.mcpMissing ?? {} })),
       () => {},
     )
@@ -170,6 +174,8 @@ export function useHostInfo(m: HostInfoModel) {
     setStyle,
     keep,
     setKeep,
+    blocked,
+    setBlocked,
     signin,
     loadSignin,
     mcp,

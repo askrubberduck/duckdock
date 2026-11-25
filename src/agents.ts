@@ -39,6 +39,8 @@ export interface AgentTraits {
   hostLogin: boolean
   // Only its v2 works: a v1 is reinstalled.
   needsV2: boolean
+  // Its CLI refuses bypass as root unless this env var is "1" (rootBlocked); null: bypass runs as root.
+  rootBypass: string | null
   // Its API key, the other sign-in beside its CLI login: the env var its chats read it from and the host secret behind
   // it (${secret:…}); null: no such key (providers': a key per provider).
   key: { env: string; secret: string } | null
@@ -65,6 +67,7 @@ export const AGENT_TRAITS = {
     deviceLogin: false,
     hostLogin: false,
     needsV2: false,
+    rootBypass: 'IS_SANDBOX',
     key: { env: 'ANTHROPIC_API_KEY', secret: 'CLAUDE_API_KEY' },
     kit: { env: 'CLAUDE_CONFIG_DIR', dir: '.claude', skills: 'skills', agents: 'agents', commands: 'commands' },
   },
@@ -85,6 +88,7 @@ export const AGENT_TRAITS = {
     deviceLogin: true,
     hostLogin: true,
     needsV2: false,
+    rootBypass: null,
     key: { env: 'CODEX_API_KEY', secret: 'CODEX_API_KEY' }, // codex's own: a host's OPENAI_API_KEY for other tools moves no chat
     // Its user skills are $HOME/.agents/skills, whatever CODEX_HOME says (learn.chatgpt.com/docs/build-skills).
     kit: { env: null, dir: '.agents', skills: 'skills' },
@@ -107,6 +111,7 @@ export const AGENT_TRAITS = {
     deviceLogin: false,
     hostLogin: false,
     needsV2: true,
+    rootBypass: null,
     key: null,
     // opencode.ai/docs: skills, agents and commands under its config dir (the singular names are legacy).
     kit: {
@@ -137,6 +142,7 @@ export const AGENT_TRAITS = {
     deviceLogin: false,
     hostLogin: false,
     needsV2: false,
+    rootBypass: null,
     key: null,
     kit: null,
   },

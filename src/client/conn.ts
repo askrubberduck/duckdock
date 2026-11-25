@@ -573,6 +573,7 @@ export function createClient(
         const v = verdict(info!.version)
         state.version = info!.version
         state.home = info!.home
+        state.root = info!.root
         if (!treesNoted) state.trees = info!.trees
         state.hub = info!.hub?.map((m) => m.name)
         state.member = info!.member

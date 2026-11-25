@@ -517,6 +517,8 @@ export function App({ deps }: { deps: AppDeps }) {
     style: host.style,
     setKeep: host.setKeep,
     keep: host.keep,
+    blocked: host.blocked,
+    setBlocked: host.setBlocked,
     sys: host.sys,
     mcp: host.mcp,
     mcpOpen: host.mcpOpen,
