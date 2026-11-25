@@ -1248,7 +1248,10 @@ export function createWorkspaces(cx: Deps, mods: () => Ctx) {
             if (op) throw new Error(`a ${op} is under way in ${w.dir}; finish or abort it first`)
             if (!(await checkedOut(dir)))
               throw new Error(`workspace ${w.name} has a detached HEAD; check out a branch first`)
-            await netGit(dir, ['pull', '--no-edit']).catch(async (e) => {
+            // A host without pull.rebase refuses a diverged branch: a merge then (it keeps a pushed branch pushable);
+            // a host that sets pull.rebase keeps its way
+            const how = (await tryGit(dir, ['config', '--get', 'pull.rebase'])) ? [] : ['--no-rebase']
+            await netGit(dir, ['pull', ...how, '--no-edit']).catch(async (e) => {
               if (!(await gitOp(dir))) throw e // a conflict stops it mid merge/rebase: the status shows it
             })
           }
