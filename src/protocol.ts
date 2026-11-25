@@ -3121,7 +3121,7 @@ export interface Methods {
   // and the run's id. The op holds the queue till terminalDone gives that run's exit (or for TERMINAL_MS at most):
   // hostd reads its PATH again and the tool (installResult), checks updates again after an update, and ends the op.
   'tool.install': [ParamsOf['tool.install'], { key: string }]
-  'tool.terminal': [ParamsOf['tool.terminal'], { key: string; run: number; argv: string[] }]
+  'tool.terminal': [ParamsOf['tool.terminal'], { key: string; run: string; argv: string[] }]
   'tool.terminalDone': [ParamsOf['tool.terminalDone'], { state: 'ok' | 'missing' | 'failed' }]
   'host.ops': [ParamsOf['host.ops'], HostOp[]]
   'host.opLog': [ParamsOf['host.opLog'], { text: string }]

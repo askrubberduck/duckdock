@@ -164,16 +164,15 @@ export function createHostOps(o: {
   }
 
   // A terminal run waits for its tool.terminalDone, at most termMs: past it the op fails and the queue goes on. run:
-  // its id, so a late done of an expired run ends no later one of the tool.
+  // its random id, so a late done of an expired run (or one from before a restart) ends no later one of the tool.
   // ponytail: a client gone mid-way holds the queue that long; tie it to the connection if it bites.
-  const terms = new Map<Installable, { run: number; up: boolean; timer: Timer; end: (e: End) => void }>()
+  const terms = new Map<Installable, { run: string; up: boolean; timer: Timer; end: (e: End) => void }>()
   const termMs = o.termMs ?? TERMINAL_MS
-  let runs = 0
   function terminal(p: Params<'tool.terminal'>) {
     const was = ops.get(p.tool)
     if (was && !OP_DONE.has(was.op.state)) throw new Error(`${p.tool} is still ${was.op.state}`)
     const up = !!p.up
-    return new Promise<{ key: string; run: number; argv: string[] }>((res, rej) => {
+    return new Promise<{ key: string; run: string; argv: string[] }>((res, rej) => {
       const op = queue(
         { key: p.tool, kind: up ? 'update' : 'install', tool: p.tool },
         async (say) => {
@@ -189,7 +188,7 @@ export function createHostOps(o: {
               say(`no end of the terminal run in ${termMs / 60_000} min\n`)
               end({ state: 'failed', code: -1 })
             }, termMs)
-            const run = ++runs
+            const run = crypto.randomUUID()
             terms.set(p.tool, { run, up, timer, end })
             res({ key: op.key, run, argv })
           })

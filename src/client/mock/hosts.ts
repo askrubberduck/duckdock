@@ -162,8 +162,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       busy.delete(host)
     })()
   }
-  const terms = new Map<string, { run: number; up: boolean; end: (code: number) => void }>() // by host/tool
-  let termRuns = 0
+  const terms = new Map<string, { run: string; up: boolean; end: (code: number) => void }>() // by host/tool
   // A new op of tool, queued; set: its change to the clients; argv: the hidden one, or the terminal's.
   function newOp(host: string, p: { tool: Installable; up?: boolean }) {
     const m = opsOf(host)
@@ -455,7 +454,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
               return set({ state: 'failed', code: -1 })
             }
             const code = await new Promise<number>((end) => {
-              const run = ++termRuns,
+              const run = crypto.randomUUID(),
                 timer = setTimeout(() => (terms.delete(k), end(-1)), TERMINAL_MS)
               terms.set(k, { run, up: !!p.up, end: (c) => (clearTimeout(timer), end(c)) })
               res({ key: p.tool, run, argv: a })
