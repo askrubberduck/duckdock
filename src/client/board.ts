@@ -406,7 +406,7 @@ function hold(ps: readonly Post[]) {
   for (const p of ps) held.set(p.id, p)
 }
 
-// A chat's board_post call as its bubble (DD-171): its text, the tags hostd makes of it (tagsIn over the chats of the
+// A chat's feed_post call as its bubble (DD-171): its text, the tags hostd makes of it (tagsIn over the chats of the
 // chat's project), whether it replies, and to: the post it answers, from the wakes the chat got (boardSeen), else one
 // this client holds.
 type Said = { author: PostAuthor; body: string }
@@ -423,7 +423,7 @@ export function boardSayOf(
   seen: ReadonlyMap<PostId, Said>,
 ): BoardSay | undefined {
   const o = (c.input && typeof c.input === 'object' ? c.input : {}) as { text?: unknown; parent?: unknown }
-  if (bareToolName(c.name) !== 'board_post' || typeof o.text !== 'string') return undefined
+  if (bareToolName(c.name) !== 'feed_post' || typeof o.text !== 'string') return undefined
   const parent = typeof o.parent === 'string' && o.parent ? o.parent : undefined,
     p = parent ? held.get(parent) : undefined,
     to = (parent && seen.get(parent)) || (p && { author: p.author, body: p.text })
@@ -437,7 +437,7 @@ const projectChats = (id: SessionId) => {
 // A bubble's quote of the post it answers: its first line.
 export const quoteOf = (to: Said) => t('say.on', { text: firstLine(to.body) })
 
-// A run of board posts between this chat and one other (DD-178): this chat's board_post calls (to that chat: a reply
+// A run of board posts between this chat and one other (DD-178): this chat's feed_post calls (to that chat: a reply
 // to its post, else a post tagging it alone) and the wakes that chat's posts gave it, in a row: any other message this
 // chat got (the human's, another chat's, a wake by another author) or a post to another chat ends it; a failed post is
 // none and ends nothing. Its texts to the human are no part of it. Folded from THREAD_MIN; every member's event seq (a

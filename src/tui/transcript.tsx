@@ -96,7 +96,7 @@ export const chatNear = (near: string, id: string) =>
 // step: an Agent call's latest progress event. ans: a plan's answer (its block folds; no ⎿ line of its own); qa: a
 // question's answers, shown under each question. fold: a todos event before the last one (steps.ts lastTodos).
 // reply: a factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card.
-// said: a board_post's bubble (boardSayOf). run: a run of board posts with one chat (boardRuns), one line at its last
+// said: a feed_post's bubble (boardSayOf). run: a run of board posts with one chat (boardRuns), one line at its last
 // member (placeRuns), the last's event its e; thread: its members, not top nodes.
 export interface Node {
   run?: BoardRun

@@ -1020,14 +1020,14 @@ export type Disputed = { criterion: string; verdict: 'keep' | 'drop' }
 export const createdKeys = (text: string) =>
   new Map([...text.matchAll(/^(.+?): ([A-Z][A-Z0-9]*-\d+) \S+$/gm)].map((m) => [m[1]!, m[2]!]))
 // The MCP server's tools that only read; the others write (comment, move, create, link, edit) and need the chat's approval.
-// board_post counts as one: the human chose an ungated board (2026-11-15); its post reaches another agent only framed as
+// feed_post counts as one: the human chose an ungated board (2026-11-15); its post reaches another agent only framed as
 // untrusted input. session_start, factory_enqueue and review_request are not: the chat's user approves each.
 export const MCP_READ_TOOLS = [
   'ticket_get',
   'ticket_search',
   'session_list',
-  'board_post',
-  'board_read',
+  'feed_post',
+  'feed_read',
   'channel_create',
   'channel_invite',
   'channel_leave',
@@ -1058,7 +1058,7 @@ export const chatNames = (chats: readonly Pick<Session, 'id' | 'handle' | 'alias
   new Map<string, SessionId>(
     chats.flatMap((s) => [s.id, ...(s.handle ? [s.handle] : []), ...(s.aliases ?? [])].map((n) => [n, s.id] as const)),
   )
-// A post's tags as hostd reads them (sessions-board.ts), and the clients of a chat's board_post (tools.ts): @<name> of
+// A post's tags as hostd reads them (sessions-board.ts), and the clients of a chat's feed_post (tools.ts): @<name> of
 // one of chats (chatNames: an id, a handle, a former one), @human, #KEY (upper-cased); each once, in text order.
 export function tagsIn(text: string, chats: ReadonlyMap<string, SessionId>): PostTag[] {
   const out: PostTag[] = [],
@@ -1140,7 +1140,7 @@ export type FactoryNote =
   | 'notice'
   | 'hatch' // a chat of the project came: its handle and title, quiet
   | 'gone' // a chat left (archived or removed), quiet
-// A chat's coming and going: the human's feed shows them; an agent's board_read leaves them out (its list of chats has it).
+// A chat's coming and going: the human's feed shows them; an agent's feed_read leaves them out (its list of chats has it).
 export const CHAT_NOTES: readonly FactoryNote[] = ['hatch', 'gone']
 // What a client shows of a factory message (a factory post's body, UserOrigin's): its text without the prefix all have.
 export const factoryBody = (text: string) => text.replace(/^duckdock factory: /, '')

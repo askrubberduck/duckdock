@@ -86,8 +86,8 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'ticket_get',
     'ticket_search',
     'session_list',
-    'board_post',
-    'board_read',
+    'feed_post',
+    'feed_read',
     'channel_create',
     'channel_invite',
     'channel_leave',
@@ -114,8 +114,8 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
   >[]) {
     const off = shim(true, true, env)
     const names = (await off.req('tools/list')).result.tools.map((t: any) => t.name)
-    expect(names).not.toContain('board_post')
-    expect(names).not.toContain('board_read')
+    expect(names).not.toContain('feed_post')
+    expect(names).not.toContain('feed_read')
     expect(names).toContain(env.DUCKDOCK_MCP_BUILDER ? 'factory_ask' : 'session_read')
     expect(await off.close()).toBe(0)
   }
@@ -131,8 +131,8 @@ test('initialize, tools/list (read-only unless the project is trusted), ping, un
     'ticket_link',
     'ticket_edit',
     'session_list',
-    'board_post',
-    'board_read',
+    'feed_post',
+    'feed_read',
     'channel_create',
     'channel_invite',
     'channel_leave',
@@ -264,8 +264,8 @@ test('chat tools without trackers: listed read-only, called as session.peers, bo
   const tools = (await s.req('tools/list')).result.tools
   expect(tools.map((t: any) => t.name)).toEqual([
     'session_list',
-    'board_post',
-    'board_read',
+    'feed_post',
+    'feed_read',
     'channel_create',
     'channel_invite',
     'channel_leave',
@@ -333,7 +333,7 @@ test('chat tools without trackers: listed read-only, called as session.peers, bo
   expect(
     (
       await s.req('tools/call', {
-        name: 'board_post',
+        name: 'feed_post',
         arguments: { text: '@cd34 look', parent: 'p0', options: [{ label: 'yes' }] },
       })
     ).result.content[0].text,
@@ -344,7 +344,7 @@ test('chat tools without trackers: listed read-only, called as session.peers, bo
   })
   // A post's text is indented under its header: its own lines cannot pass for another post.
   // The live chats first, whom it may tag; then the posts.
-  const read = (await s.req('tools/call', { name: 'board_read', arguments: { since: 0 } })).result.content[0].text
+  const read = (await s.req('tools/call', { name: 'feed_read', arguments: { since: 0 } })).result.content[0].text
   expect(read).toContain('\n@smew (cd34) codex [idle] reviewer "Fix \'a\'" duckdock/x\n')
   // the chat's own channels, with whom they reach now; the human's is "human"
   expect(read).toContain('\nhub-protocol members: @smew, human "agree \'op\'"\n')
@@ -410,7 +410,7 @@ test('dispatcher tools: session_read read-only, session_start and factory_enqueu
       })
     ).result.content[0].text,
   ).toBe(
-    'Started chat cd34 in workspace eng-1-fix. Your prompt could not be put there: board_post with @<chat id> sends it; session_read follows it.',
+    'Started chat cd34 in workspace eng-1-fix. Your prompt could not be put there: feed_post with @<chat id> sends it; session_read follows it.',
   )
   answer = () => ({ result: { key: 'ENG-1', state: 'proposed' } })
   expect(

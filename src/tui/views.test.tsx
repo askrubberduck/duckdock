@@ -1018,7 +1018,7 @@ const fromEvents: AgentEvent[] = [
   },
   {
     type: 'user',
-    text: 'Post on the project board by chat "Other" …\n\n<duckdock-message from="Other" post="p1">\n@s FYI orgPeople\n</duckdock-message>',
+    text: 'Post on the project feed by chat "Other" …\n\n<duckdock-message from="Other" post="p1">\n@s FYI orgPeople\n</duckdock-message>',
     origin: {
       kind: 'board',
       post: 'p1',
@@ -1058,7 +1058,7 @@ test('from: a factory task, a failing rework, a board post tagging the chat, a t
   expect(rows.some((l) => l.startsWith('┃ ⚡ factory · task ENG-1'))).toBe(true)
   expect(rows).toContain('┃ do the task below.')
   expect(rows.some((l) => l.startsWith('┃ ⚡ factory · back to work ENG-1'))).toBe(true)
-  expect(rows.some((l) => l.startsWith('┃ # board · Other tagged you'))).toBe(true)
+  expect(rows.some((l) => l.startsWith('┃ # feed · Other tagged you'))).toBe(true)
   expect(rows).toContain('┃ @s FYI orgPeople')
   expect(rows.some((l) => l.startsWith('⚡ factory · reminded: no answer yet: no answer yet'))).toBe(true) // one row
   expect(rows.some((l) => l.startsWith('┃ ✉ task from chat Release · main'))).toBe(true)
@@ -1123,21 +1123,21 @@ test('a delivered message: its From alone once its agent took it (no message row
 test('from: a board post by the human or the factory tagging this chat: one phrase, no sender', async () => {
   const board = (author: { kind: 'human' } | { kind: 'factory' }, post: string): AgentEvent => ({
     type: 'user',
-    text: 'Post on the project board …',
+    text: 'Post on the project feed …',
     origin: { kind: 'board', post, why: 'tag', author, body: '@s wait' },
   })
   const { f, s } = await frame([board({ kind: 'human' }, 'p1'), board({ kind: 'factory' }, 'p2')])
   s.renderer.destroy()
   const rows = f.split('\n')
-  expect(rows.some((l) => l.startsWith('┃ # board · you tagged this chat'))).toBe(true)
-  expect(rows.some((l) => l.startsWith('┃ # board · the factory tagged this chat'))).toBe(true)
+  expect(rows.some((l) => l.startsWith('┃ # feed · you tagged this chat'))).toBe(true)
+  expect(rows.some((l) => l.startsWith('┃ # feed · the factory tagged this chat'))).toBe(true)
 })
 
 test('duckdock calls read as acts: a board reply under its post, effects and reads as verb rows; no MCP row (DD-171)', async () => {
   const { f, s } = await frame([
     {
       type: 'user',
-      text: 'Post on the project board by chat "Other" …',
+      text: 'Post on the project feed by chat "Other" …',
       origin: {
         kind: 'board',
         post: 'p1',
@@ -1148,7 +1148,7 @@ test('duckdock calls read as acts: a board reply under its post, effects and rea
     },
     { type: 'tool_call', id: 'g', name: 'mcp__duckdock__ticket_get', input: { key: 'WKS-97' } },
     { type: 'tool_result', id: 'g', output: 'WKS-97: Schema', isError: false },
-    { type: 'tool_call', id: 'p', name: 'mcp__duckdock__board_post', input: { text: 'Yes, take it', parent: 'p1' } },
+    { type: 'tool_call', id: 'p', name: 'mcp__duckdock__feed_post', input: { text: 'Yes, take it', parent: 'p1' } },
     { type: 'tool_result', id: 'p', output: 'Posted 3a42793f-94bd.', isError: false },
     {
       type: 'tool_call',
@@ -1161,7 +1161,7 @@ test('duckdock calls read as acts: a board reply under its post, effects and rea
     { type: 'tool_result', id: 'm', output: 'Comment posted.', isError: false },
   ])
   s.renderer.destroy()
-  expect(f).toContain('↗ # reply on the board · Other')
+  expect(f).toContain('↗ # reply on the feed · Other')
   expect(f).toContain('⎿  re: “Is the schema free?”')
   expect(f).toContain('Yes, take it')
   expect(f).not.toContain('Posted')
@@ -1408,7 +1408,7 @@ test("a plan's three outcomes in the transcript: approved, handed off naming the
 // human outside; open, the posts as they show alone; two stay as they are.
 const wake = (post: string, body: string): AgentEvent => ({
   type: 'user',
-  text: `Post on the project board by chat "Other" … ${body}`,
+  text: `Post on the project feed by chat "Other" … ${body}`,
   origin: { kind: 'board', post, author: { kind: 'chat', id: asSessionId('o'), title: 'Other' }, why: 'reply', body },
 })
 const THREAD: AgentEvent[] = [
@@ -1417,7 +1417,7 @@ const THREAD: AgentEvent[] = [
   {
     type: 'tool_call',
     id: 'a',
-    name: 'mcp__duckdock__board_post',
+    name: 'mcp__duckdock__feed_post',
     input: { text: 'Ours do not overlap', parent: 'p1' },
   },
   { type: 'tool_result', id: 'a', output: 'Posted x.', isError: false },
@@ -1433,7 +1433,7 @@ test('a run of three board posts with one chat folds into one line; open, its po
   const { f, s } = await frame(THREAD, false, 150)
   s.renderer.destroy()
   expect(f).toContain(
-    `▸ # board · thread with Other · 3 posts · last: “Accepted, stage 1 started” ${fmtTime(1000)}–${fmtTime(7000)}`,
+    `▸ # feed · thread with Other · 3 posts · last: “Accepted, stage 1 started” ${fmtTime(1000)}–${fmtTime(7000)}`,
   )
   // the two texts to the human: entries of their own after it (markdown fills in after the first frame)
   expect(f.match(/^●$/gm)).toHaveLength(2)
@@ -1443,8 +1443,8 @@ test('a run of three board posts with one chat folds into one line; open, its po
   expect(f.indexOf('thread with')).toBeLessThan(f.indexOf('turn 2 done'))
   const o = await frame(THREAD, true, 110)
   o.s.renderer.destroy()
-  expect(o.f).toContain('▾ # board · thread with Other')
-  expect(o.f).toContain('↗ # reply on the board · Other')
+  expect(o.f).toContain('▾ # feed · thread with Other')
+  expect(o.f).toContain('↗ # reply on the feed · Other')
   expect(o.f).toContain('Ours do not overlap')
 })
 
@@ -1452,6 +1452,6 @@ test('two board posts with one chat stay unfolded; a message of the human ends a
   const { f, s } = await frame([...THREAD.slice(0, 6), { type: 'user', text: 'go on' }, ...THREAD.slice(6)], false, 110)
   s.renderer.destroy()
   expect(f).not.toContain('thread with')
-  expect(f).toContain('↗ # reply on the board · Other')
+  expect(f).toContain('↗ # reply on the feed · Other')
   expect(f).toContain('Ours do not overlap')
 })

@@ -35,7 +35,7 @@ const framed = (fromTitle: string, workspace: string, text: string, why?: 'task'
   + `<duckdock-message from="${attr(fromTitle)}" workspace="${attr(workspace)}">\n${unfence(text)}\n</duckdock-message>`
 
 // session.read's result for a turn of a channel the reader is not in.
-const PRIVATE_TURN = "(a turn in a private channel of the board: its text is its members' alone)"
+const PRIVATE_TURN = "(a turn in a private channel of the feed: its text is its members' alone)"
 
 // Chats reading chats: session.peers, read and start, and the start task's deliver.
 export function createPeers(cx: Deps, mods: () => Ctx) {

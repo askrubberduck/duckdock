@@ -607,7 +607,7 @@ export const PARAMS = {
   'channel.create': P({
     ...rid,
     ...token,
-    name: channelName.describe('Letters, digits and -, up to 40: its name for board_post channel'),
+    name: channelName.describe('Letters, digits and -, up to 40: its name for feed_post channel'),
     purpose: chars(0, 300).describe('What the channel is for, one line, up to 300 characters'),
     members: z
       .array(chars(1, 60), { error: 'a list of chat names or ids, or "human"' })

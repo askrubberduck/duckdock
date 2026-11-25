@@ -441,7 +441,7 @@ test("attention: title counts waiting and unread chats; the bell rings on an off
   expect(attention(m({}), m({ b: 'input' })).ring).toBe(true) // a new chat already waiting
   // the boards' posts tagging the human: counted in the title; more of them ring, the first look does not
   expect(attention(m({}), m({}), undefined, 0, { was: 1, now: 2 })).toEqual({
-    title: `${VER} · board 2`,
+    title: `${VER} · feed 2`,
     ring: true,
     working: 0,
   })
