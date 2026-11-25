@@ -34,6 +34,8 @@ type ActsModel = Pick<Nav, 'also' | 'at' | 'ctx' | 'cur' | 'setPop'>
     | 'style'
     | 'keep'
     | 'setKeep'
+    | 'feed'
+    | 'setFeed'
     | 'blocked'
     | 'setBlocked'
     | 'sys'
@@ -84,6 +86,8 @@ export function acts(m: ActsModel) {
     setStyle,
     setKeep,
     keep,
+    feed,
+    setFeed,
     blocked,
     setBlocked,
     st,
@@ -197,6 +201,7 @@ export function acts(m: ActsModel) {
         sys,
         style,
         keep,
+        feed: readLabs().includes('board') ? feed : null,
         blocked,
         missing,
         signin,
@@ -218,6 +223,7 @@ export function acts(m: ActsModel) {
         signing,
         setStyle,
         setKeep,
+        setFeed,
         setBlocked,
         openFacSettings,
         setHub,

@@ -10,6 +10,7 @@ import { locale, t } from '../i18n/index.ts'
 import type { Installable } from '../install-cmd.ts'
 import { RETENTION_DAYS, STYLES, type DockSettings, type HostSystem, type ToolStatus } from '../protocol.ts'
 import { checkState, CheckList, cmdOf, formErrors, formOf, HostForm, useCheck } from './hostform.tsx'
+import { lab } from './models.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { chip } from './settings-host-factory.tsx'
 import {
@@ -356,7 +357,8 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
   const { hs, err, setHost } = useHostSettings(client, h)
   const planS = useSave(),
     streamS = useSave(),
-    styleS = useSave()
+    styleS = useSave(),
+    feedS = useSave()
   const all = t('settings.asAllHosts')
   return (
     <fieldset
@@ -420,6 +422,24 @@ export function HostDefaults({ client, h }: { client: Client; h: HostState }) {
         />
       </Row>
       <Err e={styleS.err} />
+      <Row
+        id="host-feed"
+        title={t('settings.feed')}
+        desc={t(lab('board') ? 'settings.host.feedHint' : 'settings.host.feedLabsOff')}
+        mark={<Mark s={feedS} />}
+      >
+        <Seg
+          name="host-feed"
+          label={t('settings.feed')}
+          value={hs?.feed === false ? 'off' : 'on'}
+          onChange={(v) => feedS.go(() => setHost({ feed: v === 'on' ? null : false }))}
+          options={[
+            { value: 'on', label: t('tui.on'), disabled: !lab('board') },
+            { value: 'off', label: t('tui.off'), disabled: !lab('board') },
+          ]}
+        />
+      </Row>
+      <Err e={feedS.err} />
     </fieldset>
   )
 }

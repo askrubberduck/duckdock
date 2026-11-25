@@ -334,6 +334,32 @@ test("the mock's board refuses an unknown project, as hostd does", async () => {
   })
 })
 
+test("the mock's feed levels follow hostd's rule: feedOff names the widest, a tag of one out of it is refused", async () => {
+  const c = createMockClient()
+  const h = c.hosts().find((h) => h.connected && h.sessions.some((s) => !s.archivedAt && !s.workspace.archivedAt))!
+  const s = h.sessions.find((s) => !s.archivedAt && !s.workspace.archivedAt)!
+  const off = () =>
+    c
+      .hosts()
+      .find((x) => x.name === h.name)!
+      .sessions.find((x) => x.id === s.id)!.feedOff
+  const project = s.workspace.projectId
+  await c.call(h.name, 'board.off', { session: s.id, off: true })
+  expect(off()).toBe('chat')
+  await expect(c.call(h.name, 'board.say', { project, text: `@${s.handle} look` })).rejects.toThrow(
+    `@${s.handle} is out of the feed (off for it): untag it`,
+  )
+  await c.call(h.name, 'board.workspaceOff', { id: s.workspace.id, off: true })
+  expect(off()).toBe('workspace')
+  await c.call(h.name, 'settings.setHost', { patch: { feed: false } })
+  await c.call(h.name, 'settings.setLocal', { project, patch: { feed: true } })
+  expect(off()).toBe('host') // a project's on does not lift its host's off
+  await c.call(h.name, 'settings.setHost', { patch: { feed: null } })
+  await c.call(h.name, 'board.workspaceOff', { id: s.workspace.id, off: false })
+  await c.call(h.name, 'board.off', { session: s.id, off: false })
+  expect(off()).toBeUndefined()
+})
+
 test("the mock's app layer: the client's dock.json on every host, merged under the host as hostd's", async () => {
   const c = createMockClient(() => ({ branchPrefix: 'app/', factory: { maxTurns: 7 } }))
   const p1 = asProjectId('p1')

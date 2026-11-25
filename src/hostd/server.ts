@@ -1514,6 +1514,8 @@ export async function startServer(
     'board.list': sessions.boardList,
     'board.hide': sessions.boardHide,
     'board.mute': sessions.boardMute,
+    'board.off': sessions.boardOff,
+    'board.workspaceOff': sessions.boardWorkspaceOff,
     'board.seen': sessions.boardSeen,
     'session.start': (p) =>
       sessions.start(

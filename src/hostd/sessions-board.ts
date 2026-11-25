@@ -22,7 +22,10 @@ import {
   chatNames,
   type Channel,
   type ChannelId,
+  feedOffBy,
   HostError,
+  outOfFeed,
+  liveIn,
   humanIn,
   inChannel,
   tagsIn,
@@ -90,13 +93,27 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   settings.board.on = () => {
     for (const id of queued.keys()) void drain(id) // the wakes queued while off
   }
+  // The Labs, the host's or a project's feed moved: its chats' Session.feedOff with it.
+  settings.board.moved = (project) => {
+    for (const s of db.list()) if (!project || s.workspace.projectId === project) broadcast('session', s)
+  }
+  // The one rule of who is in the feed (Session.feedOff): the widest level that turned it off, absent while in it.
+  const feedOff = (s: Session) =>
+    feedOffBy(
+      { labs: settings.boardOn(), host: settings.hostFeed(), project: settings.projectFeed(s.workspace.projectId) },
+      s,
+    )
+  // Out of the feed by its host, project, workspace or itself: not tagged, woken or read. The Labs' off is every chat's
+  // at once: a tag waits for the Labs' on (settings.board.on), as before the levels.
+  const outBy = (s: Session) => ((o) => (o === 'labs' ? undefined : o))(feedOff(s))
+
   // Project.boardYou may have changed: settings.observe broadcasts the project if it did.
   const youChanged = (project: ProjectId) => {
     const p = db.project(project)
     if (p) settings.observe(p)
   }
-  // A chat its project's board may tag: live, outside an archived workspace.
-  const chatsOf = (project: ProjectId) => db.list().filter((s) => taggable(s, project))
+  // A chat its project's board may tag: live, outside an archived workspace, in the feed.
+  const chatsOf = (project: ProjectId) => db.list().filter((s) => taggable(s, project) && !outBy(s))
   const queued = new Map<SessionId, PostId[]>() // chat -> posts waiting for it to settle
   const sending = new Set<SessionId>() // chat -> a wake's send under way: a second drain waits for it
   // chat -> agents' wakes in the window its first began (at): a limit's counter, swept by its ttl alone, never by a max.
@@ -184,7 +201,10 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   // One post per wake, once the chat is settled; the next waits for it to settle again (boardSettled).
   async function drain(id: SessionId) {
     const s = db.get(id)
-    if (!s || !settled(s.status) || shelved(s) || sending.has(id) || !settings.boardOn()) return // off: queued till on (settings.board.on)
+    if (!s || !settled(s.status) || shelved(s) || sending.has(id)) return
+    const o = feedOff(s)
+    if (o === 'labs') return // queued till on (settings.board.on)
+    if (o) return void dropFor(id) // out of the feed: what waited for it never goes, nor floods it once back
     const word = lineSays(id)
     // Held till its verdict or answer (its own); a reviewer briefed and since retired never gives one.
     if (judging(id)) return void (word === 'retired' && store.lastPut(id) && retire(id))
@@ -218,6 +238,10 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     }
     counted(id, next)
     broadcast('post', store.woke(next.id, id)!)
+  }
+  const dropFor = (id: SessionId) => {
+    for (const p of queued.get(id) ?? []) store.drop(p, id)
+    queued.delete(id)
   }
   // A judge that will not call again: what waited for it is dropped for good, its posters told in the log.
   function retire(id: SessionId) {
@@ -272,8 +296,9 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
   const memberOf = (project: ProjectId, who: string): SessionId | 'human' => {
     const n = who.replace(/^@/, '')
     if (n === 'human') return 'human'
-    const id = chatNames(chatsOf(project)).get(n)
+    const id = chatNames(db.list().filter((s) => liveIn(s, project))).get(n)
     if (!id) throw new Error(`no live chat @${n} in this project`)
+    untagged([id])
     if (judge(id)) throw new HostError('channel', `@${n} judges for the factory: it is called into no channel`)
     return id
   }
@@ -343,11 +368,13 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const author: PostAuthor = me ? chatAuthor(me) : { kind: 'human' }
     const secrets = me ? mods().liveSecrets(me.id) : undefined
     const red = redact(text, secrets)
-    const chats = chatNames(chatsOf(project).filter((s) => s.id !== me?.id))
+    // every live chat's name: a tag of one out of the feed is refused, never dropped unsaid
+    const chats = chatNames(db.list().filter((s) => liveIn(s, project) && s.id !== me?.id))
     // A reply is about its post's tickets too: a judge reading its ticket's posts sees the replies to its own. A chat's
     // post is about its branch's ticket (a line chat's item, a dd-N branch's), first.
     const own = me ? keyOf(me.workspace.branch) : undefined
     const said = tagsIn(red, chats)
+    untagged(said.flatMap((t) => (t.kind === 'chat' ? [t.ref] : [])))
     const tags = [
         ...(own ? [{ kind: 'ticket' as const, ref: own }] : []),
         ...said.filter((t) => t.kind !== 'ticket' || t.ref !== own),
@@ -385,14 +412,25 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     return sent
   }
 
+  // A chat out of the feed calls none of its tools (its agent started before it went out: it restarts, retrust).
+  const off = (me: Session) => {
+    const o = feedOff(me)
+    if (o) throw new Error(o === 'labs' ? 'the feed is off (Labs)' : `the feed is off for this chat (by its ${o})`)
+    return me
+  }
+  // Tags of chats out of the feed: refused, as the post would wake none of them.
+  const untagged = (ids: SessionId[]) => {
+    const out = ids.flatMap((id) => {
+      const s = db.get(id),
+        off = s && outBy(s)
+      return off ? [{ name: nameOf(id), off }] : []
+    })
+    if (out.length) throw new Error(outOfFeed(out))
+  }
   // A chat that reads the board: a judge only between its calls (its first look its own: the human's decision,
   // 2026-11-17), and a workspace review's chat never.
-  const off = () => {
-    if (!settings.boardOn()) throw new Error('the feed is off (Labs)')
-  }
   const reader = (token: unknown) => {
-    off()
-    const id = mods().caller(token),
+    const id = off(must(mods().caller(token))).id,
       o = db.sessionOpts(id)
     if (o.reviewOf && !o.factory) throw new Error("a review's chat reads no feed")
     if (judging(id)) throw new Error('this chat reads the feed only after its verdict or answer: give it first')
@@ -509,8 +547,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       }
     },
     boardPost(p: Params<'board.post'>): Post {
-      off()
-      const me = must(mods().caller(p.token)) // a line's chat too
+      const me = off(must(mods().caller(p.token))) // a line's chat too
       const ch = p.channel === undefined ? undefined : named(me.workspace.projectId, p.channel).id
       return write(me.workspace.projectId, me, p.text, p.parent, p.options, ch)
     },
@@ -549,8 +586,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     // A chat's private channel: made with the chats (and the human) it calls in, who get its opening post (a tag each,
     // the board's limits). A judge of the factory makes none and is called into none: it judges on its own.
     channelCreate(p: Params<'channel.create'>): Channel {
-      off()
-      const me = must(mods().caller(p.token)),
+      const me = off(must(mods().caller(p.token))),
         project = me.workspace.projectId
       if (judge(me.id)) throw new HostError('channel', 'a judge of the factory makes no channel: it judges on its own')
       if (store.channelNamed(project, p.name)) throw new HostError('channel', `channel ${p.name} is open already`)
@@ -565,8 +601,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       return store.channel(c.id)!
     },
     channelInvite(p: Params<'channel.invite'>): Channel {
-      off()
-      const me = must(mods().caller(p.token)),
+      const me = off(must(mods().caller(p.token))),
         c = mine(me, p.channel),
         id = memberOf(me.workspace.projectId, p.who)
       if (inChannel(c, id)) return c
@@ -579,8 +614,7 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     },
     // Out of a channel; the last live chat out archives it.
     channelLeave(p: Params<'channel.leave'>): Channel {
-      off()
-      const me = must(mods().caller(p.token))
+      const me = off(must(mods().caller(p.token)))
       return out(mine(me, p.channel).id, me.id)
     },
     channelList(p: Params<'channel.list'>): Channel[] {
@@ -628,6 +662,27 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       broadcast('session', must(p.session))
       return {}
     },
+    // board.off and board.workspaceOff: a chat, or a workspace's chats, out of the feed or back. Their running agents
+    // restart at their next send, with the feed's tools and rules or without (sessions-turns.ts retrust).
+    boardOff(p: Params<'board.off'>): {} {
+      must(p.session)
+      db.setFeedOff(p.session, p.off)
+      moved([p.session])
+      return {}
+    },
+    boardWorkspaceOff(p: Params<'board.workspaceOff'>): {} {
+      mods().mustWs(p.id)
+      db.setWsFeedOff(p.id, p.off)
+      mods().wsChanged(p.id)
+      moved(
+        mods()
+          .chatsIn(p.id)
+          .map((s) => s.id),
+      )
+      return {}
+    },
+    // The factory's (a rework's hint): the chat out of the feed.
+    feedOffOf: (id: SessionId) => ((s) => !s || !!feedOff(s))(db.get(id)),
     boardSeen(p: Params<'board.seen'>): {} {
       if (!db.project(p.project)) throw new Error(`no project ${p.project}`)
       store.humanSeen(p.project)
@@ -635,16 +690,20 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
       return {}
     },
   }
-  // A workspace review's chat reads no board, nor any chat while the Labs' board is off: no rules for it.
+  const moved = (ids: SessionId[]) => {
+    for (const id of ids) broadcast('session', must(id))
+    settings.writes.after() // a held agent shows it will restart (Session.newSettings)
+  }
+  // A workspace review's chat reads no board, nor a chat out of the feed: no rules for it.
   const boardRules = (id: SessionId) => {
     const o = db.sessionOpts(id)
-    return !settings.boardOn() || (o.reviewOf && !o.factory) ? '' : judge(id) ? JUDGE_RULES : BOARD_RULES
+    return feedOff(must(id)) || (o.reviewOf && !o.factory) ? '' : judge(id) ? JUDGE_RULES : BOARD_RULES
   }
   // A chat of a project came or left: a quiet factory post naming it (its tag wakes nobody), while the board is on.
   // Best effort, as boardTool's.
   const boardChat = (s: Session, note: 'hatch' | 'gone') => {
     if (note === 'gone') for (const c of store.channelsOf(s.id)) out(c.id, s.id) // its channels without it
-    if (!settings.boardOn() || s.reviewOf) return // a workspace review's chat reads no board (boardRules)
+    if (feedOff(s) || s.reviewOf) return // a workspace review's chat reads no board (boardRules)
     try {
       const post = store.insert({
         project: s.workspace.projectId,
@@ -668,5 +727,5 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     const ch = p.channel ? store.channel(p.channel) : null
     return !!ch && !inChannel(ch, reader)
   }
-  return { api, boardSettled, boardRedrive, boardRules, boardChat, boardHandles, boardPrivate }
+  return { api, boardSettled, boardRedrive, boardRules, boardChat, boardHandles, boardPrivate, feedOff }
 }

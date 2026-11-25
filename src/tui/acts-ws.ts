@@ -1,3 +1,4 @@
+import { wsFeedOff } from '../client/board.ts'
 import { renameChat, renameValue } from '../client/ducks.ts'
 import { readDock, readLabs } from '../client/prefs.ts'
 import { dockHub, loadTickets, notify, wsLabel } from '../client/store.ts'
@@ -150,6 +151,20 @@ export function wsActs(m: WsActsModel) {
       const k = at?.w && ticketKey(at.w.branch)
       if (!k) return at?.w ? void notify(t('ticket.none')) : false
       void run(showTicket(k, at!.p.approvedOrigin ?? undefined, undefined, { host: at!.h.name, project: at!.p.id }))
+    },
+    // F: the row's chat, else its workspace, out of the feed or back (as the app's menus); a wider level's off is said.
+    feed: () => {
+      if (!at?.h.connected || !readLabs().includes('board')) return false
+      const chat = at.s && !at.s.archivedAt ? at.s : undefined
+      if (!chat && (!w || w.archivedAt)) return false
+      const off = chat ? chat.feedOff : wsFeedOff(at.h, w!),
+        own = chat ? 'chat' : 'workspace'
+      if (off && off !== own) return void notify(t('menu.feedOffBy', { why: t(`board.off.${off}`) }))
+      void run(
+        chat
+          ? call(at.h.name, 'board.off', { session: chat.id, off: !off })
+          : call(at.h.name, 'board.workspaceOff', { id: w!.id, off: !off }),
+      )
     },
     removeWs,
     restoreWs,

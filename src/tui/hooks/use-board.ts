@@ -26,7 +26,7 @@ import { readBoardMarks, readLabs, writeBoardMarks } from '../../client/prefs.ts
 import { notifyAct } from '../../client/store.ts'
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
-import { taggable, type Channel, type FactoryItem, type Post, type ProjectId } from '../../protocol.ts'
+import { liveIn, type Channel, type FactoryItem, type Post, type ProjectId } from '../../protocol.ts'
 import { boardOf, filterOf, sessionsOf, stepView, threadDoc, type BoardPop } from '../items/board.ts'
 import { type Item } from '../items/pop.ts'
 import { oneLine } from '../keys.ts'
@@ -61,7 +61,7 @@ export function useBoard(m: BoardModel) {
   const side = sideOf(
     posts,
     items,
-    host && project ? sessionsOf(host).filter((s) => taggable(s, project)) : [],
+    host && project ? sessionsOf(host).filter((s) => liveIn(s, project)) : [], // out of the feed ones dim
     mk,
     channels,
   )

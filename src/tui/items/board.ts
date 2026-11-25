@@ -70,8 +70,10 @@ export function viewsOf(side: Side): View[] {
     ...side.chats.map((c) => ({
       f: { k: 'chat' as const, id: c.id },
       glyph: c.handle ? '▟' : c.status === 'working' ? '●' : c.status === 'needs-approval' ? '!' : '○',
-      name: c.handle ? `${duckLabel(c.handle)} · ${c.title}` : `${c.id} ${c.title}`,
-      fg: C[`agent-${c.agent}`] ?? C.text,
+      name:
+        (c.handle ? `${duckLabel(c.handle)} · ${c.title}` : `${c.id} ${c.title}`)
+        + (c.feedOff ? `  ${t('board.outOf', { why: t(`board.off.${c.feedOff}`) })}` : ''),
+      fg: c.feedOff ? C.dim : (C[`agent-${c.agent}`] ?? C.text),
       n: c.unread,
     })),
     ...side.archived.map((c) => ({

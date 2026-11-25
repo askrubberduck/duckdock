@@ -23,10 +23,11 @@ export function boardSide(
   { pick, menu, setDoneOpen, setArchOpen }: SideActions,
 ) {
   const on = viewKey(f)
-  const row = (x: BoardFilter, glyph: ReactNode, name: string, n?: number, cls = '', badge = true) => (
+  const row = (x: BoardFilter, glyph: ReactNode, name: string, n?: number, cls = '', badge = true, title?: string) => (
     <button
       key={viewKey(x)}
       type="button"
+      title={title}
       className={`bd-it${viewKey(x) === on ? ' sel' : ''}${n && badge ? ' un' : ''}${cls}`}
       aria-current={viewKey(x) === on}
       onClick={() => pick(x)}
@@ -125,7 +126,9 @@ export function boardSide(
           />,
           `${c.handle ? duckLabel(c.handle) : c.id} · ${c.title}`,
           c.unread,
-          c.status === 'working' ? ' live' : c.status === 'needs-approval' ? ' wait' : '',
+          c.feedOff ? ' mute' : c.status === 'working' ? ' live' : c.status === 'needs-approval' ? ' wait' : '',
+          true,
+          c.feedOff && t('board.outOf', { why: t(`board.off.${c.feedOff}`) }),
         ),
       )}
     </nav>

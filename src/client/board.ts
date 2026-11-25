@@ -23,6 +23,9 @@ import {
   tagsIn,
   chatNames,
   bareToolName,
+  type FeedOff,
+  type Project,
+  type Workspace,
 } from '../protocol.ts'
 import { duckLabel } from './ducks.ts'
 import { titleOf } from './lane.ts'
@@ -337,7 +340,7 @@ export type BoardLabel = {
 export function sideOf(
   posts: readonly Post[],
   items: readonly FactoryItem[],
-  chats: readonly Pick<Session, 'id' | 'title' | 'status' | 'handle' | 'agent'>[],
+  chats: readonly Pick<Session, 'id' | 'title' | 'status' | 'handle' | 'agent' | 'feedOff'>[],
   m: BoardMarks,
   channels: readonly Channel[] = [],
 ) {
@@ -515,3 +518,14 @@ export function placeRuns<T, R>(
     }),
   )
 }
+
+// Who keeps a workspace's chats out of the feed, as its menu tells it: a wider level (one of its chats' feedOff, its
+// project's feed), else its own flag (Workspace.feedOff). A workspace with no chat shows no Labs' or host's off.
+export const wsFeedOff = (
+  h: { sessions: readonly Session[]; projects: readonly Pick<Project, 'id' | 'feed'>[] },
+  w: Pick<Workspace, 'id' | 'projectId' | 'feedOff'>,
+): FeedOff | undefined =>
+  h.sessions.find(
+    (s) => s.workspace.id === w.id && (s.feedOff === 'labs' || s.feedOff === 'host' || s.feedOff === 'project'),
+  )?.feedOff
+  ?? (h.projects.find((p) => p.id === w.projectId)?.feed === false ? 'project' : w.feedOff ? 'workspace' : undefined)

@@ -49,12 +49,14 @@ export type Ctx = Deps & {
   forget(id: string): void
   halt(id: string): void
   boardChat(host: string, s: Session, note: 'hatch' | 'gone'): void // hostd's quiet line when a chat comes or leaves
+  refeed(host: string): void // Session.feedOff again, after a level of the feed moved
   // factory.ts: the line's items.
   lineAsk(s: Session, id: string, input: unknown): void
   answered(session: string, ask: string): void
   onLine(session: string): boolean
   // hosts.ts: host settings and the agents' usage.
   hostOf(host: string): HostSettings | undefined
+  labsOn(host: string): boolean
   secretsOf(host: string): Map<string, { at: number; sha: string; from?: 'vault' }>
   liveUsage(host: string, agent: AgentKind): void
   // hub.ts: a member's claim ask before its put (hub-line.ts ask); refused, thrown.

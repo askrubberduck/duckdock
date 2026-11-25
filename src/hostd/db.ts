@@ -64,6 +64,7 @@ type WorkspaceCols = {
   moved_to: string | null
   created_at: number | null
   review: string | null
+  feed_off: number
 }
 type WorkspaceRow = WorkspaceCols & {
   owns_branch: number
@@ -90,13 +91,15 @@ type SessionRow = {
   renamed: number | null
   answers: string | null
   board_muted: number
+  feed_off: number
   chat_archived_at: number | null
   handle: string
   aliases: string
 }
 type SessionJoinRow = SessionRow
-  & Omit<WorkspaceCols, 'id' | 'name' | 'base_branch' | 'moved_from' | 'created_at'> & {
+  & Omit<WorkspaceCols, 'id' | 'name' | 'base_branch' | 'moved_from' | 'created_at' | 'feed_off'> & {
     ws_base_branch: string | null
+    ws_feed_off: number
     workspace_name: string
     ws_moved_from: string | null
     ws_created_at: number | null
@@ -161,7 +164,8 @@ export function openDb(home: string) {
       review TEXT,
       ticket_todos TEXT,
       base_branch TEXT,
-      created_at INTEGER
+      created_at INTEGER,
+      feed_off INTEGER NOT NULL DEFAULT 0
     )
   `,
   )
@@ -186,6 +190,7 @@ export function openDb(home: string) {
       renamed INTEGER,
       answers TEXT,
       board_muted INTEGER NOT NULL DEFAULT 0,
+      feed_off INTEGER NOT NULL DEFAULT 0,
       chat_archived_at INTEGER,
       events_floor INTEGER NOT NULL DEFAULT 0,
       events_cost REAL NOT NULL DEFAULT 0,
@@ -263,7 +268,7 @@ export function openDb(home: string) {
     SELECT
       s.*, w.repo_path, w.dir, w.mode, w.branch, w.base_branch AS ws_base_branch, w.project_id,
       w.name AS workspace_name, w.label, w.archived_at, w.moved_from AS ws_moved_from, w.moved_to,
-      w.created_at AS ws_created_at, w.review,
+      w.created_at AS ws_created_at, w.review, w.feed_off AS ws_feed_off,
       max(s.events_floor, (SELECT coalesce(max(seq), 0) FROM events e WHERE e.session_id = s.id)) AS last_seq,
       (${lastOf(REPLY, 'seq', true)}) AS reply_seq,
       (${lastOf(ACTIVITY, 'ts')}) AS active_at,
@@ -291,6 +296,7 @@ export function openDb(home: string) {
       ...(r.said != null && { said: saidOf(r.said) }),
       ...(pending > 0 && { pending }),
       ...(r.board_muted && { muted: true }),
+      ...(r.feed_off && { feedOff: 'chat' as const }), // its own; sessions-board.ts feedOff judges the wider levels
       ...(r.handle && { handle: r.handle }),
       ...(r.aliases !== '[]' && { aliases: JSON.parse(r.aliases) as string[] }),
       ...(r.chat_archived_at != null && { archivedAt: r.chat_archived_at }),
@@ -301,6 +307,7 @@ export function openDb(home: string) {
         base_branch: r.ws_base_branch,
         moved_from: r.ws_moved_from,
         created_at: r.ws_created_at,
+        feed_off: r.ws_feed_off,
       }),
       ...(o.model !== undefined && { model: o.model }),
       ...(o.effort !== undefined && { effort: o.effort }),
@@ -417,6 +424,9 @@ export function openDb(home: string) {
     // board.mute: its board posts wake nobody.
     setMuted: (id: SessionId, muted: boolean) =>
       db.query('UPDATE sessions SET board_muted = ? WHERE id = ?').run(muted ? 1 : 0, id),
+    // board.off: the chat out of the feed (Session.feedOff 'chat').
+    setFeedOff: (id: SessionId, off: boolean) =>
+      db.query('UPDATE sessions SET feed_off = ? WHERE id = ?').run(off ? 1 : 0, id),
     // The chat's secret answers (sessions-turns.ts Live.answers), redacted from its events across hostd restarts.
     answers: (id: SessionId) => {
       const a = db
@@ -640,6 +650,9 @@ export function openDb(home: string) {
         .run(branch, baseBranch, id),
     setLabel: (id: WorkspaceId, label: string) =>
       db.query('UPDATE workspaces SET label = ? WHERE id = ?').run(label, id),
+    // board.workspaceOff: its chats out of the feed (Workspace.feedOff).
+    setWsFeedOff: (id: WorkspaceId, off: boolean) =>
+      db.query('UPDATE workspaces SET feed_off = ? WHERE id = ?').run(off ? 1 : 0, id),
     setArchived: (id: WorkspaceId, at: number | null) =>
       db.query('UPDATE workspaces SET archived_at = ? WHERE id = ?').run(at, id),
     setMovedTo: (id: WorkspaceId, to: Workspace['movedTo'] | null) =>
@@ -805,4 +818,5 @@ const toWorkspace = (r: WorkspaceCols & Partial<WorkspaceRow>): Workspace => ({
   ...(r.moved_to && { movedTo: JSON.parse(r.moved_to) }),
   ...(r.diff && r.archived_at == null && { diff: JSON.parse(r.diff) }),
   ...(r.review && { review: JSON.parse(r.review) }),
+  ...(r.feed_off && { feedOff: true as const }),
 })

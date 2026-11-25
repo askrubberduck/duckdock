@@ -48,7 +48,7 @@ export const NO_CLIENT = 'no duckdock client with trackers connected'
 type Fetch = (url: string, init?: RequestInit) => Promise<Response>
 export function createTrackers<S>(o: {
   home: string
-  settings: Pick<Settings, 'trackers' | 'trusted' | 'boardOn'>
+  settings: Pick<Settings, 'trackers' | 'trusted'>
   session: (id: SessionId) => Session | null | undefined
   origin: (projectId: ProjectId) => string | null | undefined
   factory?: (session: SessionId) => boolean // a factory line's chat: bypass, no human approves its tool calls
@@ -153,7 +153,8 @@ export function createTrackers<S>(o: {
   return {
     // At an agent's start: its MCP server, with a fresh token for this chat. Ticket tools only when a call could be
     // served now (synced trackers, or a client offering); write: the project is trusted, so the write tools are listed.
-    spec(session: SessionId, write: boolean): NonNullable<AdapterStart['mcp']> {
+    // feed: the chat is in the feed (Session.feedOff absent): its feed_* tools
+    spec(session: SessionId, write: boolean, feed = false): NonNullable<AdapterStart['mcp']> {
       drop(session)
       const token = randomBytes(24).toString('hex')
       tokens.set(token, session)
@@ -173,7 +174,7 @@ export function createTrackers<S>(o: {
           ...(o.doc?.(session) && { DUCKDOCK_MCP_DOC: '1' }),
           ...(o.role?.(session) && { DUCKDOCK_MCP_ROLE: '1' }),
           ...(o.product?.(session) && { DUCKDOCK_MCP_PRODUCT: '1' }),
-          ...(o.settings.boardOn() && { DUCKDOCK_MCP_BOARD: '1' }),
+          ...(feed && { DUCKDOCK_MCP_BOARD: '1' }),
           ...(build && { DUCKDOCK_BUILD: build }),
         },
       }

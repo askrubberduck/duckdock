@@ -3,6 +3,7 @@
 // items they share.
 import type { Dispatch, SetStateAction } from 'react'
 
+import { wsFeedOff } from '../../client/board.ts'
 import {
   type ArchivedRow,
   type chatRows,
@@ -16,6 +17,7 @@ import { key, rows, state, removeWsText } from '../../client/store.ts'
 import type { HostState } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import {
+  type FeedOff,
   LAYOUTS,
   type Project,
   type ProjectLayout,
@@ -78,6 +80,8 @@ export type SidebarMenuDeps = Pick<WorkspaceState, 'wsRow'> & {
   curHost: string
   newChatIn: WorkspaceActs['newChatIn']
   setLayout: (h: string, p: Project, layout: ProjectLayout) => Promise<unknown>
+  // board.workspaceOff or board.off: a workspace's chats, or a chat, out of the feed or back
+  setFeed: (h: string, at: { id: Workspace['id'] } | { session: Session['id'] }, off: boolean) => Promise<unknown>
   pinnedChat: (k: string) => boolean
   pinChat: (k: string) => void
   remove: ChatActs['remove']
@@ -89,6 +93,15 @@ export type SidebarMenuDeps = Pick<WorkspaceState, 'wsRow'> & {
 export type ChatRow = ReturnType<typeof chatRows>[number]
 
 export function sidebarMenus(deps: SidebarMenuDeps) {
+  // The feed's toggle of a workspace or a chat; while a wider level keeps it out, a disabled line naming that level.
+  const feedItem = (h: HostState, off: FeedOff | undefined, own: 'workspace' | 'chat', set: (off: boolean) => void) =>
+    off && off !== own
+      ? { label: t('menu.feedOffBy', { why: t(`board.off.${off}`) }), disabled: true }
+      : {
+          label: t(off ? `menu.feedOn.${own}` : `menu.feedOff.${own}`),
+          disabled: !h.connected,
+          act: () => set(!off),
+        }
   const projectMenu = (h: HostState, p: Project): MenuItems => {
     const add = canAddWs(h, p) && h.connected
     return [
@@ -310,6 +323,9 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       { label: t('menu.copyPath'), hint: tilde(h.name, w.dir), act: () => copy(w.dir) },
       ...(w.branch ? [{ label: t('menu.copyBranch'), hint: w.branch, act: () => copy(w.branch!) }] : []),
       null,
+      ...(w.archivedAt
+        ? []
+        : [feedItem(h, wsFeedOff(h, w), 'workspace', (off) => void run(deps.setFeed(h.name, { id: w.id }, off)))]),
       ...placeItems(h, w),
       null,
       {
@@ -331,6 +347,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
     return [
       { label: t(deps.pinnedChat(k) ? 'menu.unpin' : 'menu.pin'), act: () => deps.pinChat(k) },
       { label: t('menu.rename'), disabled: !h.connected, act: () => deps.setRenaming(`c${k}`) },
+      feedItem(h, s.feedOff, 'chat', (off) => void run(deps.setFeed(h.name, { session: s.id }, off))),
       { label: t('cmd.archiveChat'), disabled: !h.connected, act: () => deps.archiveChat(h, s) },
       ...(folder
         ? []

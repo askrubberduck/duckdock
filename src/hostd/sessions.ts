@@ -1,5 +1,6 @@
 import { lifetime } from '../lifetime.ts'
 import type {
+  FeedOff,
   Adapter,
   AdapterEvent,
   AdapterFactory,
@@ -33,7 +34,7 @@ import { createWorkspaces } from './sessions-workspaces.ts'
 import type { Broadcast, Settings } from './settings.ts'
 
 type Mcp = {
-  spec(session: SessionId, write: boolean): AdapterStart['mcp']
+  spec(session: SessionId, write: boolean, feed?: boolean): AdapterStart['mcp'] // feed: the feed's tools
   drop(session: SessionId): void
   who(token: unknown): SessionId | undefined
   before?(session: SessionId, input: unknown, ask: string): Promise<TicketBefore | 'busy' | null>
@@ -165,6 +166,7 @@ export type Ctx = Deps & {
   handleIn(project: ProjectId, ws: string, want?: string): string
   rehome(id: SessionId): void
   boardRules(id: SessionId): string // sessions-turns.ts: the board's part of every chat's instructions
+  feedOff(s: Session): FeedOff | undefined // sessions-turns.ts: Session.feedOff, and an agent's restart when it moves
 }
 
 // usage: a running agent's rate-limit update; not logged, the server merges it into agent.usage.
