@@ -9,7 +9,6 @@ import {
   type Att,
   attsDrop,
   attsPut,
-  finderMatches,
   copiedRefs,
   lru,
   pastedFiles,
@@ -38,14 +37,6 @@ test('a copied draft selection takes only its attachments and renumbers their ta
   expect(replaceAttachmentTags(text, atts, ['[Image #2]', '[Image #3]'])).toBe(
     '[Image #2] then [Image #3], again [Image #2], typed [File #9]',
   )
-})
-
-test('Finder metadata must describe the paste event before it can provide extra files', () => {
-  const names = ['first.png', 'second.png']
-  expect(finderMatches('ordinary text', [], names)).toBe(false)
-  expect(finderMatches('old.png', [new File([], 'old.png')], names)).toBe(false)
-  expect(finderMatches('first.png\nsecond.png', [], names)).toBe(true)
-  expect(finderMatches('', [new File([], 'first.png')], names)).toBe(true)
 })
 
 test('an attachment finishing after a chat switch reserves tags in its original draft', async () => {

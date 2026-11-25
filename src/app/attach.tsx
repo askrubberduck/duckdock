@@ -6,7 +6,7 @@ import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'rea
 import type { ClipboardFiles } from '../client-schema.ts'
 import type { LocalAtt } from '../client/clip-files.ts'
 import { newId } from '../client/journal.ts'
-import { bigPaste, type MsgSeg, msgSegs } from '../client/quotes.ts'
+import { bigPaste, finderMatches, type MsgSeg, msgSegs } from '../client/quotes.ts'
 import { imgExt, kb, notify } from '../client/store.ts'
 import { freeN, kept, replaceAttachmentTags, type Seg, segments, tag } from '../client/tags.ts'
 import { t } from '../i18n/index.ts'
@@ -135,15 +135,6 @@ export const pastedFiles = (d: DataTransfer) => {
   return fs.length ? fs : [...d.items].flatMap((i) => (i.kind === 'file' ? (i.getAsFile() ?? []) : []))
 }
 
-// WKWebView can expose the Finder names as text or only some of the files.
-export function finderMatches(text: string, files: File[], names: string[]) {
-  return (
-    names.length > 0
-    && (names.join('\r') === text.replace(/\r\n|\n/g, '\r')
-      || (files.length > 0 && files.every((file) => names.includes(file.name))))
-  )
-}
-
 // The chat k's attachments, those its text still tags (atts); add reads files and puts their tags at the cursor, or
 // at the draft's end with no composer. Files dragged over the window go to k (over: one is above it); none while k
 // is undefined (no chat, or not the chat view).
@@ -219,7 +210,7 @@ export function useAttachments(
       e.clipboardData.setData(DRAFT_COPY, marker)
     }
   }
-  // WebKit can omit files from a Finder paste. Prefer the complete list from AppKit.
+  // WebKit can omit files from a Finder paste, or give only their names as text. Prefer the complete list from AppKit.
   const onPaste = (e: React.ClipboardEvent, big?: (s: string) => void) => {
     if (!k) return
     const fs = pastedFiles(e.clipboardData)
