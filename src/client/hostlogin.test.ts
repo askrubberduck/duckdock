@@ -53,7 +53,8 @@ const ssh = sh(
 // Browser stand-in, as Chromium: a start on a profile whose SingletonLock names a live process hands its URL to it
 // ("fwd <pid> <url>" in launches) and exits; otherwise it takes the lock ("start <pid> <proxy> <url> <its
 // Preferences>"). It records its argv, plays the user finishing the login (the callback reaches the CLI), then stays
-// up until killed; on TERM, term first.
+// up until killed; on TERM, term first. TERM is trapped before its start line and its browser.pid (written whole): a
+// test waits for either.
 const chromish = (name: string, term = '') =>
   fake(
     sh(
@@ -63,10 +64,10 @@ for a; do case $a in --user-data-dir=*) d=\${a#*=};; --proxy-server=*) px=\${a#*
 for u; do :; done
 o=$(readlink "$d/SingletonLock" 2>/dev/null); o=\${o##*-}
 if [ -n "$o" ] && kill -0 "$o" 2>/dev/null; then echo "fwd $o $u" >> "${dir}/launches"; exit 0; fi
+trap 'kill $! 2>/dev/null; ${term} exit 0' TERM
 ln -sf "$(hostname)-$$" "$d/SingletonLock"; touch "$d/Local State"
 echo "start $$ $px $u $(cat "$d/Default/Preferences" 2>/dev/null)" >> "${dir}/launches"
-echo $$ > "${dir}/browser.pid"
-trap 'kill $! 2>/dev/null; ${term} exit 0' TERM
+echo $$ > "${dir}/browser.pid.new"; mv "${dir}/browser.pid.new" "${dir}/browser.pid"
 curl -s "$u" > /dev/null
 sleep 60 & wait`,
     ),
@@ -525,7 +526,7 @@ test('TUI: a login whose stdout never closes still returns once it exits', async
 }, 15000)
 
 test('a client exiting mid-login ends it: ssh, browser and profile', async () => {
-  rmSync(join(dir, 'browser.args'), { force: true })
+  for (const f of ['browser.args', 'browser.pid']) rmSync(join(dir, f), { force: true })
   const t0 = Date.now()
   const login = interactiveLogin(
     'box',
@@ -533,8 +534,7 @@ test('a client exiting mid-login ends it: ssh, browser and profile', async () =>
     () => {},
     browser,
   )
-  await until(() => has('browser.pid') && has('browser.args'), 5000, 'the browser')
-  await Bun.sleep(200)
+  await until(() => has('browser.pid'), 5000, 'the browser')
   const profile = lines('browser.args')[0]!.replace('--user-data-dir=', '')
   await endLogins()
   expect(await login).not.toBe(0)
@@ -750,11 +750,10 @@ test('close is final: an Open after Done launches nothing', async () => {
 }, 15000)
 
 test('endLogins waits for a close already in progress', async () => {
-  rmSync(join(dir, 'browser.args'), { force: true })
+  for (const f of ['browser.args', 'browser.pid']) rmSync(join(dir, f), { force: true })
   const q = await hostLogin('box', [], () => {}, slow)
   q.data(Buffer.from(OPEN('https://auth.example/z')))
-  await until(() => has('browser.args'), 5000, 'the browser')
-  await Bun.sleep(200)
+  await until(() => has('browser.pid'), 5000, 'the browser')
   const profile = lines('browser.args')[0]!.replace('--user-data-dir=', '')
   void q.close() // e.g. the login's Done, still awaiting the browser's death
   const t0 = Date.now()
@@ -789,10 +788,10 @@ test('an OSC start that never ends is dropped, not shown', async () => {
 })
 
 test('a login starting while endLogins runs is refused: no ssh, browser or profile of it outlives the client', async () => {
+  rmSync(join(dir, 'browser.pid'), { force: true })
   const a = hostLogin('box', [], () => {}, slow)
   a.data(Buffer.from(OPEN('https://auth.example/a')))
   await until(() => has('browser.pid'), 5000, 'the browser')
-  await Bun.sleep(200)
   for (const f of ['ssh.pid', 'b.pid', 'b.args']) rmSync(join(dir, f), { force: true })
   const browserB = fake(
     sh('browser-b', `printf '%s\\n' "$@" > "${dir}/b.args"\necho $$ > "${dir}/b.pid"\nexec sleep 30`),
@@ -917,14 +916,12 @@ test('links through the host: one tunnel of their own (ssh -N -D) and one browse
   const was = process.env.DUCKDOCK_SSH
   process.env.DUCKDOCK_SSH = tunnel
   try {
-    rmSync(join(dir, 'browser.args'), { force: true })
-    rmSync(join(dir, 'tunnels'), { force: true })
+    for (const f of ['browser.args', 'browser.pid', 'tunnels']) rmSync(join(dir, f), { force: true })
     await hostBrowse('box', 'http://127.0.0.1:1/page', browser)
     const ta = lines('tunnel.args'),
       port = ta[ta.indexOf('-D') + 1]!.slice(10)
     expect(ta.slice(-6)).toEqual(['-N', '-D', `127.0.0.1:${port}`, '-o', 'ExitOnForwardFailure=yes', 'box'])
-    await until(() => has('browser.args'), 5000, 'the browser')
-    await Bun.sleep(100)
+    await until(() => has('browser.pid'), 5000, 'the browser')
     const ba = lines('browser.args'),
       profile = ba[0]!.replace('--user-data-dir=', '')
     expect(ba).toContain(`--proxy-server=socks5://127.0.0.1:${port}`)
