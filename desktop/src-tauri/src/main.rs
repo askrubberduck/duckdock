@@ -1,12 +1,13 @@
 // Thin shell: starts the bundled `duckdock serve` (Contents/MacOS/duckdock), hands its endpoint to the
 // webview, and stops it on exit. If this process dies (even kill -9) serve sees stdin EOF and exits.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use std::borrow::Cow;
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
-use tauri::{webview::PageLoadEvent, Manager, RunEvent};
+use tauri::{webview::PageLoadEvent, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
 mod notes;
 
@@ -90,12 +91,40 @@ fn stop(child: &mut Child) {
     let _ = child.wait();
 }
 
+// About: the name, by askrubberduck, then the version. The native panel puts nothing between the name and the version,
+// so it is a window of our own, served by the ddabout protocol.
+fn about(app: &tauri::AppHandle) {
+    if let Some(w) = app.get_webview_window("about") { let _ = w.set_focus(); return; }
+    let url = WebviewUrl::CustomProtocol("ddabout://localhost/".parse().unwrap());
+    let _ = WebviewWindowBuilder::new(app, "about", url)
+        .title("")
+        .inner_size(285.0, 190.0)
+        .resizable(false)
+        .minimizable(false)
+        .maximizable(false)
+        .center()
+        .build();
+}
+
 fn main() {
     tauri::Builder::default()
+        .register_uri_scheme_protocol("ddabout", |ctx, req| {
+            let (mime, body): (&str, Cow<'static, [u8]>) = if req.uri().path() == "/icon.png" {
+                ("image/png", include_bytes!("../icons/128x128@2x.png").as_slice().into())
+            } else {
+                let (v, c) = (ctx.app_handle().package_info().version.to_string(), env!("DD_COMMIT"));
+                let v = if c.is_empty() { format!("Version {v}") } else { format!("Version {v} ({c})") };
+                ("text/html", include_str!("about.html").replace("{{version}}", &v).into_bytes().into())
+            };
+            tauri::http::Response::builder().header("Content-Type", mime).body(body).unwrap()
+        })
         .setup(|app| {
-            // The default menu with Check for Updates… after About: the page runs its check (window.ddMenu, main.tsx).
+            // The default menu, its About ours, with Check for Updates… after it: the page runs its check (window.ddMenu,
+            // main.tsx).
             let menu = Menu::default(app.handle())?;
             if let Some(MenuItemKind::Submenu(m)) = menu.items()?.into_iter().next() {
+                m.remove_at(0)?;
+                m.insert(&MenuItem::with_id(app, "about", "About duckdock", true, None::<&str>)?, 0)?;
                 m.insert(&MenuItem::with_id(app, "check-update", "Check for Updates…", true, None::<&str>)?, 1)?;
             }
             app.set_menu(menu)?;
@@ -140,7 +169,7 @@ fn main() {
         })
         .on_page_load(|webview, payload| {
             // a failed start shows its reason instead of a UI waiting forever
-            if payload.event() != PageLoadEvent::Finished { return; }
+            if payload.event() != PageLoadEvent::Finished || webview.label() != "main" { return; }
             notes::loaded(webview);
             // with the unsent draft (src/app/drafts.ts KEY) below it, to copy
             if let Some(Err(e)) = webview.try_state::<Endpoint>().map(|s| s.0.lock().unwrap().clone()) {
@@ -149,6 +178,7 @@ fn main() {
             }
         })
         .on_menu_event(|app, e| {
+            if e.id() == "about" { about(app); }
             if e.id() == "check-update" {
                 if let Some(w) = app.get_webview_window("main") { let _ = w.eval("window.ddMenu?.('check-update')"); }
             }
