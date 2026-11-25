@@ -276,7 +276,8 @@ Conductor-like TUI for running Claude Code / Codex sessions on own SSH hosts. Bu
   an item sync drops) is read from the journal (`factory.list`'s `log`), not from the item.
 - A test that fails under `bun run test:all` and passes alone, twice, is a load flake: say so in the PR.
   Do not fix it in an unrelated change. Known: `tui-misc`
-  (watchdog), `hosts-lock`, `hostd-factory-gate`, `serve.test` (a failed deploy), `app-board` (DD-231). When you suspect
+  (watchdog), `hosts-lock`, `serve.test` (a failed deploy), `app-board` (DD-231), `hub.test` (two members of one
+  origin: ENG-1 working times out). When you suspect
   your change, run the file alone on your branch and on `main` in turns, five times each, and
   compare the failure rates.
 - Agents that work in parallel get disjoint files. Merge their work one at a time, and rebase each
