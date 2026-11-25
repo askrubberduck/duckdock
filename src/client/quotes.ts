@@ -68,6 +68,14 @@ const PASTE_LINES = 10,
   PASTE_CHARS = 1000
 const lineCount = (s: string) => s.split('\n').length
 export const bigPaste = (s: string) => lineCount(s) > PASTE_LINES || s.length > PASTE_CHARS
+// A paste is the copied Finder files (names): its text is their names, a line each, or its files are some of them.
+export function finderMatches(text: string, files: { name: string }[], names: string[]) {
+  return (
+    names.length > 0
+    && (names.join('\r') === text.replace(/\r\n|\n/g, '\r')
+      || (files.length > 0 && files.every((file) => names.includes(file.name))))
+  )
+}
 export type Pasted = { n: number; text: string }
 export const pasteTag = (p: Pasted) => `[Pasted text #${p.n} +${lineCount(p.text)} lines]`
 export const freePaste = (n: number, text: string) => {

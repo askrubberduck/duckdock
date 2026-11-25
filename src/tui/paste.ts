@@ -1,7 +1,7 @@
 import { type PasteEvent, stripAnsiSequences, decodePasteBytes } from '@opentui/core'
 
 import { clipAtts } from '../client/clip-files.ts'
-import { bigPaste } from '../client/quotes.ts'
+import { bigPaste, finderMatches } from '../client/quotes.ts'
 import { notify, selectedRow } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { clipText } from './clip.ts'
@@ -71,7 +71,8 @@ export function pasteActs(m: PasteActsModel) {
     const free = !popRef.current && !filter?.typing // the composer's, focused or not
     if (free && attachPath(text)) return true // dragged files' paths, the composer focused or no input
     if (boardPaste(text) || addPaste(text)) return true
-    // a terminal pastes a Finder copy as its names, or nothing for a picture: the clipboard's files go instead
+    // a terminal pastes a Finder copy as its names, \r between, or nothing for a picture: the clipboard's files go
+    // instead. A multiline paste is text: it skips the clipboard read.
     if (
       free
       && focusRef.current === 'composer'
@@ -83,7 +84,7 @@ export function pasteActs(m: PasteActsModel) {
       void run(
         clipAtts().then(({ atts, why, names }) => {
           // the clipboard's own files, as the terminal named them (or nothing: a picture); else the text as pasted
-          if (k && atts.length && (!text.trim() || names.join('\r') === text || names.join(' ') === text)) {
+          if (k && atts.length && (!text.trim() || finderMatches(text, [], names))) {
             if (why) notify(`✕ ${why}`)
             return atts.forEach((a) => attach(k, a))
           }

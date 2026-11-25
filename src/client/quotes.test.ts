@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test'
 import {
   bigPaste,
   expandQuotes,
+  finderMatches,
   freePaste,
   freeQuote,
   msgSegs,
@@ -62,4 +63,15 @@ test('segments read a big fenced block back as the paste, quotes in it stay its 
   expect(msgSegs(sent)).toEqual(['a', { quote: 'q' }, 'b', { paste: p.text }, 'c'])
   expect(msgSegs('```\nshort\n```')).toEqual(['```\nshort\n```'])
   expect(msgSegs(`\`\`\`\n${log}`)).toEqual([`\`\`\`\n${log}`]) // unclosed
+})
+
+test('a paste is the Finder files only when its text names them all, a line each, or its files are some of them', () => {
+  const names = ['first.png', 'second.png']
+  expect(finderMatches('ordinary text', [], names)).toBe(false)
+  expect(finderMatches('first.png second.png', [], names)).toBe(false)
+  expect(finderMatches('old.png', [{ name: 'old.png' }], names)).toBe(false)
+  expect(finderMatches('first.png\nsecond.png', [], names)).toBe(true)
+  expect(finderMatches('first.png\rsecond.png', [], names)).toBe(true)
+  expect(finderMatches('', [{ name: 'first.png' }], names)).toBe(true)
+  expect(finderMatches('', [], [])).toBe(false)
 })
