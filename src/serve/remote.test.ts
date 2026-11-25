@@ -175,8 +175,7 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   await until(() => c.frames.some((f) => f.type === 'hosts'))
   const call = (method: string, params: object) => c.rpc({ op: 'call', host: 'local', method, params })
   const refused = async (m: Frame) => expect((await c.rpc(m)).error).toStartWith('refused:')
-  const passes = async (method: string, params: object) =>
-    expect((await call(method, params)).error ?? '').not.toStartWith('refused:')
+  const passes = async (method: string, params: object) => expect((await call(method, params)).error).toBeUndefined()
   expect((await call('project.list', {})).result.length).toBeGreaterThan(0)
   // A secret's value never reaches a device; no terminal.
   await refused({ op: 'call', host: 'local', method: 'vault.get', params: { id: 'x' } })
@@ -201,10 +200,14 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   await refused({ op: 'editor.open', host: 'local', dir: '/tmp' })
   // A dock client's role: the hub's.
   await refused({ op: 'call', host: 'local', method: 'hub.answer', params: {} })
-  // What the app does passes: the board, a chat's model, a folder workspace, a raised permission.
-  await passes('board.read', {})
-  await passes('session.configure', { session: 's1', model: 'opus' })
-  await passes('workspace.create', { project: 'p1', mode: 'folder' })
+  await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: 'server-1' } }) // a hub move's
+  await passes('kit.pending', { from: null }) // the Kits page's fresh start
+  // What the app does passes: the board, a chat's model, a new worktree, a raised permission.
+  await passes('board.list', { project: 'p1' })
+  const hosts = c.frames.find((f) => f.type === 'hosts')!.hosts as HostState[]
+  const chat = hosts[0]!.sessions.find((x) => x.agent === 'claude' && !x.archivedAt)!
+  await passes('session.configure', { session: chat.id, model: 'opus' })
+  await passes('workspace.create', { project: 'p1', mode: 'worktree' })
   await passes('session.create', { workspace: 'l001', agent: 'claude', permission: 'bypass' })
   expect(
     (await c.rpc({ op: 'call', host: 'local', method: `x${'y'.repeat(5000)}`, params: {} })).error,

@@ -51,6 +51,7 @@ import {
   empty,
   type Rows,
 } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { AgentGlyph, Chev, Icon } from './ui/icons.tsx'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
@@ -785,6 +786,8 @@ function FileRow({
     >
       {!st ? null : !file ? (
         <span className="dim">{t('agents.noFile')}</span>
+      ) : isRemote ? ( // the Mac's editor
+        <span className="mono dim">{file}</span>
       ) : (
         <span className="split">
           <button onClick={() => openFile(file)}>

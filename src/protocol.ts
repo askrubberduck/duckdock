@@ -3382,10 +3382,12 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'vault.drop',
   'library.export',
   'library.import',
+  'kit.pending', // remote.ts lets {from: null} through: the Kits page's fresh start
   'archive.write',
   'archive.restore',
   'archive.restoreTo',
   'archive.clean',
+  'archive.now',
   'settings.dock',
   'settings.labs',
   'pong',

@@ -107,6 +107,7 @@ export function tabActs(deps: TabDeps) {
     if (isAgent(kind) && AGENT_TRAITS[kind].hostLogin)
       return deps.setOverlay({ k: 'signin', host, agent: kind, device })
     deps.setOverlay(null)
+    if (isRemote) return notify(t('devices.refused', { what: `${loginName(kind)} login` }), 'error') // a terminal tab
     const [st, hs] = await Promise.all([
       deps.call(host, 'host.status', {}).catch(() => null),
       kind === 'gh' ? null : deps.call(host, 'settings.get', {}).catch(() => null),
@@ -138,6 +139,7 @@ export function tabActs(deps: TabDeps) {
   // Its CLI's logout in a terminal tab (opencode and gh pick the account there). A failed one keeps its tab.
   async function logout(host: string, kind: LoginKind, target?: string) {
     deps.setOverlay(null)
+    if (isRemote) return notify(t('devices.refused', { what: `${loginName(kind)} logout` }), 'error') // a terminal tab
     const [st, hs] = await Promise.all([
       deps.call(host, 'host.status', {}).catch(() => null),
       kind === 'gh' ? null : deps.call(host, 'settings.get', {}).catch(() => null),
