@@ -173,8 +173,8 @@ interface OpencodeState {
   agentIn?: Map<string, Record<string, unknown> | null | undefined> // subagent call id -> its input (description, agent)
   // sub-agents by their session: a subagent call's (a background one: it runs past the call's result and the turn)
   subs?: Map<string, { call: string; st: OpencodeState; task: BgTask }>
-  // the chat's and its sub-agents' shells by id, till they exit: its command and output file, and its task once its
-  // call moved it to the background
+  // the chat's own shells by id (a sub-agent's are not tracked), till they exit: its command and output file, and its
+  // task once its call moved it to the background
   shells?: Map<string, { command?: string | null; file?: string | null; task?: BgTask }>
 }
 // A prompt near the model's input limit (often MCP tool definitions) compacts, continues and compacts again forever.
@@ -251,10 +251,13 @@ function diffOf(
 function eventOf(ev: unknown, st: OpencodeState): OcEvent | null {
   const p = ocPeek.safeParse(ev).data,
     own = sessionOf(p)
-  // a shell's end names no session: one of ours is known by its id
+  // the chat's own shells alone; a shell's end names no session: one of the chat's is known by its id
   const mine =
-    (typeof own === 'string' && ours(st, own))
-    || (p?.type === 'shell.exited' && typeof p.data?.id === 'string' && !!st.shells?.has(p.data.id))
+    p?.type === 'shell.created'
+      ? own === st.sid
+      : p?.type === 'shell.exited'
+        ? typeof p.data?.id === 'string' && !!st.shells?.has(p.data.id)
+        : typeof own === 'string' && ours(st, own)
   return p && OC_EVENTS.has(p.type) && mine ? parse(ocEvent, ev, 'opencode event') : null
 }
 const sessionOf = (p?: {
@@ -286,7 +289,7 @@ const SUB: ReadonlySet<AdapterEvent['type']> = new Set([
 ])
 function mapped(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
   const sub = st.subs?.get(sessionOf(ev) as string)
-  if (!sub || sessionOf(ev) === st.sid || ev.type === 'shell.created') return mapEvent(ev, st) // the chat's shells
+  if (!sub || sessionOf(ev) === st.sid) return mapEvent(ev, st)
   const run = (status: BgTask['status']) => {
     const { endedAt: _, ...t } = sub.task
     sub.task = status === 'running' ? { ...t, status } : { ...t, status, endedAt: Date.now() }
@@ -373,10 +376,10 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
         input = st.inputs?.get(d.id)
       ;(st.todos?.delete(d.id), st.inputs?.delete(d.id))
       // a shell call that returns with its shell running: moved to the background, a task till the shell exits
-      const id = String(d.metadata?.shellID),
-        shell = d.metadata?.status === 'running' ? st.shells?.get(id) : undefined
+      const id = d.metadata?.shellID,
+        shell = d.metadata?.status === 'running' && typeof id === 'string' ? st.shells?.get(id) : undefined
       const bg: AdapterEvent[] = []
-      if (shell && !shell.task) {
+      if (typeof id === 'string' && shell && !shell.task) {
         const command = shell.command ?? ''
         shell.task = {
           id,
@@ -830,8 +833,10 @@ async function start(opts: AdapterStart): Promise<Adapter> {
         ...(always && { always }),
       }) // whole: hostd fits it (fitAsk)
     }
-    if (ev.type === 'session.tool.progress' && typeof ev.data.metadata?.shellID === 'string')
-      void tail(ev.data.metadata.shellID, ev.data.id)
+    if (ev.type === 'session.tool.progress') {
+      const shell = ev.data.metadata?.shellID
+      if (typeof shell === 'string' && st.shells?.has(shell)) void tail(shell, ev.data.id)
+    }
     for (const e of mapped(ev, st)) {
       opts.emit(e)
       if (e.type === 'error' && e.message === COMPACTION_LOOP)
@@ -841,27 +846,40 @@ async function start(opts: AdapterStart): Promise<Adapter> {
 
   // A shell's output as it writes it, read from serve while the shell runs (no event carries it), as its call's output;
   // a background one's too, after its call's result. ponytail: one read a second a shell; a push, if serve gains one.
+  // A failed read is tried again, 5 in a row end the tail; a shell serve no longer has (404) was removed: its task
+  // stops (a foreground one's result says the rest).
   const tailing = new Set<string>()
   async function tail(shell: string, call: string) {
     if (tailing.has(shell)) return
     tailing.add(shell)
-    let cursor = 0
+    let cursor = 0,
+      failed = 0
     try {
-      while (!stopped && !gone && st.shells?.has(shell)) {
+      while (!stopped && !gone && st.shells?.has(shell) && failed < 5) {
         await Bun.sleep(1000)
-        const o = parse(
-          OC.shellOutput,
-          await api('GET', `/api/shell/${shell}/output?${srv.loc}&cursor=${cursor}`),
-          'opencode shell output',
-        ).data
-        if (o.output && st.shells?.has(shell)) opts.emit({ type: 'output', id: call, chunk: o.output })
-        cursor = o.cursor
+        try {
+          const o = parse(
+            OC.shellOutput,
+            await api('GET', `/api/shell/${shell}/output?${srv.loc}&cursor=${cursor}`),
+            'opencode shell output',
+          ).data
+          if (o.output && st.shells?.has(shell)) opts.emit({ type: 'output', id: call, chunk: o.output })
+          cursor = o.cursor
+          failed = 0
+        } catch (e) {
+          if (/: 404 /.test((e as Error).message)) return shellStopped(shell)
+          failed++
+        }
       }
-    } catch {
-      // gone (removed, serve stopped): its result or task end says the rest
     } finally {
       tailing.delete(shell)
     }
+  }
+  // A shell removed (stopTask's, or gone from serve): its task ends as stopped; its exit after is no one's.
+  function shellStopped(shell: string) {
+    const task = st.shells?.get(shell)?.task
+    st.shells?.delete(shell)
+    if (task) opts.emit({ type: 'task', task: { ...task, status: 'stopped', endedAt: Date.now() } })
   }
 
   let gone = false
@@ -1027,9 +1045,9 @@ async function start(opts: AdapterStart): Promise<Adapter> {
       if (st.busy) await api('POST', `/api/session/${st.sid}/interrupt`)
     },
     // A sub-agent's background task (its session): its interrupted run ends the task as stopped.
-    // A background shell: serve kills and removes it (its output file too); its exit ends the task as stopped.
+    // A background shell: serve kills and removes it (its output file too), and its task ends as stopped.
     async stopTask(id) {
-      if (st.shells?.get(id)?.task) return void (await api('DELETE', `/api/shell/${id}?${srv.loc}`))
+      if (st.shells?.get(id)?.task) return (await api('DELETE', `/api/shell/${id}?${srv.loc}`), shellStopped(id))
       const sub = st.subs?.get(id)
       if (!sub) throw new Error(`opencode: no sub-agent ${id}`)
       if (sub.task.status === 'running') await api('POST', `/api/session/${id}/interrupt`)
