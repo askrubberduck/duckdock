@@ -62,6 +62,19 @@ test('project.clone: owner/repo by gh, a URL by git; a failed one removes its fo
   c.close()
 })
 
+test('project.clone: a github.com URL git cannot clone goes through gh; both failing say both', async () => {
+  const { c, dir } = await rig()
+  await c.call('settings.setHost', { patch: { env: { GIT_SSH_COMMAND: 'false' } } }) // no ssh to GitHub
+  const p = await c.call<Project>('project.clone', { url: 'git@github.com:me/app.git', path: join(dir, 'app') })
+  expect(p).toMatchObject({ git: true })
+  expect(ghCalls()).toEqual([`repo clone me/app ${join(dir, 'app')}`])
+  ghFile('clone-fail', 'fatal: gh refused')
+  const e = await fails(c.call('project.clone', { url: 'git@github.com:me/gone.git', path: join(dir, 'gone') }))
+  expect(e.message).toMatch(/Could not read from remote repository[\s\S]*gh refused/)
+  expect(existsSync(join(dir, 'gone'))).toBe(false)
+  c.close()
+})
+
 test('project.create: one empty commit on main and a project; refuses ../x, a path there and no git identity', async () => {
   const { c, dir } = await rig()
   const r = await c.call<Result<'project.create'>>('project.create', { name: 'fresh', parent: dir })
