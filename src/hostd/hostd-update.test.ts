@@ -33,7 +33,7 @@ async function oldHostd(home: string, build = 'dev-old', env: Record<string, str
     env: { ...process.env, DUCKDOCK_HOME: home, DUCKDOCK_BUILD: build, ...env },
     stderr: 'ignore',
   })
-  for (let i = 0; i < 100 && !existsSync(join(home, 'hostd.sock')); i++) await Bun.sleep(50)
+  await until(() => existsSync(join(home, 'hostd.sock')), 10_000, 'the old hostd')
   return p
 }
 // createClient(["local"]) on home; stops it and the hostd it ends up on.

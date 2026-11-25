@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test'
 
-import type { SessionEvent } from '../protocol.ts'
+import type { AdapterFactory, SessionEvent } from '../protocol.ts'
 import { transcript } from './handoff.ts'
 import { cleanup, temp, start, client, waitStatus, chat, types, manual, until } from './hostd-harness.ts'
 import { idleLimits } from './sessions-turns.ts'
@@ -119,7 +119,12 @@ test("a secret answer stays redacted after the agent's idle stop and resume", as
   Object.assign(idleLimits, { idleMs: 100, sweepMs: 20 })
   try {
     const m = manual()
-    const c = await client((await start(await temp(), m.factory)).path)
+    let stops = 0
+    const f: AdapterFactory = async (o) => {
+      const a = await m.factory(o)
+      return { ...a, stop: async () => (stops++, a.stop()) }
+    }
+    const c = await client((await start(await temp(), f)).path)
     const s = await chat(c, await temp(), 'folder')
     await c.call('session.send', { session: s.id, text: 'hi' })
     m.emit({ type: 'question', id: 'q1', questions: [{ text: 'pin?', options: [], custom: true, secret: true }] })
@@ -127,7 +132,7 @@ test("a secret answer stays redacted after the agent's idle stop and resume", as
     await c.call('session.answer', { session: s.id, id: 'q1', answers: [['4821-7753']] })
     m.emit({ type: 'turn_complete' })
     await waitStatus(c, s.id, 'idle')
-    await Bun.sleep(300) // the idle stop
+    await until(() => stops === 1, 5000, 'the idle stop')
     await c.call('session.send', { session: s.id, text: 'again' })
     expect(m.seen.starts.length).toBe(2) // a new adapter, resumed
     m.emit({ type: 'assistant_text', text: 'your pin was 4821-7753' })
