@@ -22,8 +22,8 @@ paths:
 - hostd moves on from some states by itself (a reason that a tick clears, an item that a sync drops). Read such a
   state from the journal (`factory.list`'s `log`), not from the item.
 - A test that fails under `bun run test:all` and passes alone two times is a load flake. Say so in the PR. Do not fix
-  it in an unrelated change. Known flakes: `tui-misc` (watchdog), `hosts-lock`, `serve.test` (a failed deploy),
-  `app-board` (DD-231), `hub.test` (two members of one origin: ENG-1 working times out).
+  it in an unrelated change. Known flakes: `tui-misc` (watchdog), `hosts-lock`, `serve.test` (a failed deploy, DD-231),
+  `hub.test` (two members of one origin: ENG-1 working times out).
 - If you think that your change causes a flake, run the file alone on your branch and on `main` in turns. Do it five
   times each, and compare the failure rates.
 - **Caution:** stop only a test run that you started, by its PID. Never `pkill` or `killall` a shared pattern such
