@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from '
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { until } from '../test-hostd.ts'
 import { exitOf, killRunning, loginPath, procLimits, procStats, runFile, running, settle } from './proc.ts'
 
 const saved = { ...procLimits }
@@ -52,23 +53,21 @@ test('runFile: output, stdin and exit code; the cap kills the whole process grou
       return false
     }
   }
-  for (let i = 0; i < 100 && alive(); i++) await Bun.sleep(20)
-  expect(alive()).toBe(false)
+  await until(() => !alive(), 5000, 'the capped group to die')
 })
 
 test('killRunning: every runFile group in flight dies', async () => {
+  procLimits.pollMs = 20
+  procLimits.watchMs = 20
   const before = new Set(running)
   const r = runFile(['sh', '-c', 'sleep 30'], {})
-  let pid: number | undefined
-  for (let i = 0; i < 100 && pid === undefined; i++) {
-    pid = [...running].find((p) => !before.has(p))
-    if (pid === undefined) await Bun.sleep(10)
-  }
-  expect(pid).toBeDefined()
+  const pid = await until(() => [...running].find((p) => !before.has(p)), 5000, 'runFile to spawn')
   killRunning()
   expect((await r).code).toBeNull()
-  expect(running.has(pid!)).toBe(false)
-  expect(() => process.kill(-pid!, 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }))
+  expect(running.has(pid)).toBe(false)
+  // The group's end by exitOf's rule: kill(-pid, 0) still finds a zombie, and under load Bun loses sh's exit event
+  // and leaves it unreaped.
+  expect(await exitOf({ pid, exited: new Promise(() => {}) }, true)).toBeNull()
 })
 
 test('exitOf: the exit code, or null once a poll finds the child (a zombie too, or its whole group) gone without its event', async () => {
