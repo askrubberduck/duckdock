@@ -379,7 +379,7 @@ export const chatBody = (
                   key={pending.id}
                   ask={pending}
                   approve={answer}
-                  plan={planAct}
+                  plan={{ act: planAct, hosts: forkAt(cur).hosts }}
                   waiting={waiting.length ? { n: waiting.length, jump: nextWaiting } : undefined}
                   stopped={cur?.session.autoStop}
                 />

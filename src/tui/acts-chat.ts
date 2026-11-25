@@ -1,5 +1,3 @@
-import { copyHosts } from '../client/look.ts'
-import { copyChat } from '../client/move.ts'
 import { withReply } from '../client/quotes.ts'
 import { pagerCmd } from '../client/steps.ts'
 import {
@@ -16,7 +14,7 @@ import {
 import { type Client } from '../client/types.ts'
 import { liveEvents } from '../hostd/handoff.ts'
 import { t } from '../i18n/index.ts'
-import { canSubchat, midTurn, type BgTask, type ProjectId } from '../protocol.ts'
+import { canSubchat, midTurn, type BgTask } from '../protocol.ts'
 import { editText } from './editor.ts'
 import { type Away } from './hooks/use-away.ts'
 import { type Chat } from './hooks/use-chat.ts'
@@ -24,6 +22,7 @@ import { type Composer } from './hooks/use-composer.ts'
 import { type Nav } from './hooks/use-nav.ts'
 import { type Prompts } from './hooks/use-prompts.ts'
 import { type Running } from './hooks/use-running.ts'
+import { copyAt, hostPick } from './host-pick.ts'
 import { type TurnsHow } from './items/pop.ts'
 import { subsItems } from './items/subs.ts'
 import { neighbour } from './keys.ts'
@@ -91,43 +90,16 @@ export function chatActs(m: ChatActsModel) {
       }).then(() => notify(t('review.running'))),
     ),
     true)
-  // The open chat up to seq copied to another host (move.ts copyChat, in this process), picked by number as a move's;
-  // a host that cannot take it is listed with why, and no number.
+  // The open chat up to seq copied to another host (host-pick.ts).
   const copyTo = (seq: number) => {
     if (!cur) return
     const from = cur.host.name,
       s = cur.session
-    const { why, hosts } = copyHosts(state.hosts, from, s.workspace)
-    if (why) return void notify(`✕ ${why}`)
-    const shown = hosts.slice(0, 9)
-    const go = (to: string, project: ProjectId) =>
-      run(
-        copyChat(call, from, to, { workspace: s.workspace.id, session: s.id, seq, project }, (l) => notify(l)).then(
-          (x) => {
-            notify(
-              [
-                t('fork.hostDone', { host: to }),
-                ...(x.missingSecrets.length
-                  ? [t('move.secretsShort', { host: to, names: x.missingSecrets.join(', ') })]
-                  : []),
-                ...(x.envDropped.length ? [t('move.envDropped', { names: x.envDropped.join(', ') })] : []),
-              ].join(' · '),
-            )
-            pickChat(key(to, x.session.id))
-          },
-        ),
-      )
-    setPop({
-      k: 'choose',
-      at: Date.now(),
-      text: t('fork.hostTo', {
-        hosts: shown.map((h, i) => (h.project ? `${i + 1} ${h.name}` : `${h.name} (${h.why})`)).join('  '),
-      }),
-      hint: t('tui.moveKeys'),
-      opts: Object.fromEntries(
-        shown.flatMap((h, i) => (h.project ? [[String(i + 1), () => go(h.name, h.project!)]] : [])),
-      ),
-    })
+    const p = hostPick(from, s, (to, project) =>
+      run(copyAt(call, notify, from, s, seq, to, project).then((x) => pickChat(key(to, x.id)))),
+    )
+    if (typeof p === 'string') notify(`✕ ${p}`)
+    else setPop(p)
   }
   // hostd takes the chat's oldest waiting message: it may be older than the loaded events.
   const resolveMsg = (deliver: boolean) => {

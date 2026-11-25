@@ -644,7 +644,7 @@ test("a plan's approval is a message, not JSON; its strip has approve, deny and 
     createElement(ApprovalStrip, {
       ask: { ...ask, session: asSessionId('s'), seq: 1, ts: 0 },
       approve: () => {},
-      plan: () => {},
+      plan: { act: () => {}, hosts: () => ({ hosts: [] }) },
     }),
   )
   expect(html).toContain('Approve the plan?')

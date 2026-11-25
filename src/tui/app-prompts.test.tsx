@@ -174,7 +174,7 @@ test('a plan is its markdown, not JSON; 2 denies it, 3 then c hands it to a new 
   await h.until('the plan prompt again', (s) => s.includes('3 Hand off'))
   h.later(400)
   await h.keys('3')
-  await h.until('chat or workspace', (s) => s.includes('Hand the plan off to a new chat (c) or a new workspace (w)?'))
+  await h.until('chat, workspace or host', (s) => s.includes('c chat  w workspace  h host'))
   h.later(400)
   await h.keys('c')
   // the new chat starts with the plan's mirror, folded, not a "Continued from" row

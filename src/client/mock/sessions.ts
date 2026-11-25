@@ -1111,6 +1111,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
             p.session,
             p.decision,
             H(host).sessions.find((x) => x.id === p.to),
+            p.host,
           )
         )
           throw new HostError('stale', `session ${p.to} is no chat this plan was handed off to`)
@@ -1124,7 +1125,7 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           type: 'approval_resolved',
           id: p.id,
           decision: allow ? 'allow' : 'deny',
-          ...(p.to && { to: p.to }),
+          ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
           ...(message && { message }),
         })
         const text = allow ? [implementPlan(plan), message].filter(Boolean).join('\n\n') : message
@@ -1133,7 +1134,13 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
         return {}
       }
       if (p.to) {
-        push(host, p.session, { type: 'approval_resolved', id: p.id, decision: p.decision, to: p.to })
+        push(host, p.session, {
+          type: 'approval_resolved',
+          id: p.id,
+          decision: p.decision,
+          to: p.to,
+          ...(p.host && { host: p.host }),
+        })
         push(host, p.session, { type: 'status', status: 'working' })
         return cx.call(host, 'session.interrupt', { session: p.session })
       }

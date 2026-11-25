@@ -20,6 +20,8 @@ import type { RuleDecision } from '../rules.ts'
 import type { PermissionRule } from '../settings-schema.ts'
 import { DiffLines, AskCard, HostDown, SaveRule } from './chat-cards.tsx'
 import type { Ev, Tool } from './chat-turns.ts'
+import type { ForkAt } from './chat.tsx'
+import { handoffMenu } from './items/turn.tsx'
 import { imeKey } from './keys.ts'
 import { touch } from './phone.tsx'
 import { useSave } from './settings-kit.tsx'
@@ -208,8 +210,9 @@ function AlwaysForm({
   )
 }
 
-// The strip's answers to a plan: each sends the composer's text with it; Hand off picks a new chat or workspace.
-function PlanButtons({ plan }: { plan: (a: PlanAct) => void }) {
+// The strip's answers to a plan: each sends the composer's text with it; Hand off picks a new chat, a workspace or
+// another host (handoffMenu, as the turn's ⋯).
+function PlanButtons({ plan, hosts }: { plan: (a: PlanAct) => void; hosts: ForkAt['hosts'] }) {
   const off = useContext(HostDown)
   return (
     <div className="actions">
@@ -232,7 +235,7 @@ function PlanButtons({ plan }: { plan: (a: PlanAct) => void }) {
       <MenuButton
         className="ghost sm"
         disabled={off}
-        items={() => (['toChat', 'toWorkspace'] as const).map((a) => ({ label: t(`ap.${a}`), act: () => plan(a) }))}
+        items={() => handoffMenu(plan, hosts)}
       >
         {t('ap.handoff')}
         <Icon
@@ -274,7 +277,7 @@ export function ApprovalStrip({
 }: {
   ask: Ask
   approve: Approve
-  plan?: (a: PlanAct) => void
+  plan?: { act: (a: PlanAct) => void; hosts: ForkAt['hosts'] } // hosts: the chat's other hosts, for its hand-off
   waiting?: { n: number; jump: () => void }
   stopped?: 'row' | 'window' // Session.autoStop
 }) {
@@ -295,7 +298,10 @@ export function ApprovalStrip({
       }
       foot={
         isPlan ? (
-          <PlanButtons plan={plan} />
+          <PlanButtons
+            plan={plan.act}
+            hosts={plan.hosts}
+          />
         ) : (
           <AskButtons
             key={ask.id}

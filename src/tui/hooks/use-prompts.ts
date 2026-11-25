@@ -17,6 +17,7 @@ import { toolLabel, planOf, type PlanAct, answerPlan } from '../../client/tools.
 import { type Client } from '../../client/types.ts'
 import { t } from '../../i18n/index.ts'
 import { bareToolName, type ApprovalDecision, type Question } from '../../protocol.ts'
+import { copyAt, hostPick } from '../host-pick.ts'
 import { editRule } from '../items/permissions.ts'
 import { type Pop } from '../items/pop.ts'
 import { askDetail, CONFIRM_DELAY, latin } from '../keys.ts'
@@ -149,14 +150,18 @@ export function usePrompts(m: PromptsModel) {
     const r = selectedRow()
     if (focusRef.current !== 'composer' || popRef.current || r?.key !== p.key || pendingApproval(r.key)?.id !== p.id)
       return true
-    const plan = planOf(pendingApproval(r.key))
-    if (plan !== undefined) {
+    const ask = pendingApproval(r.key),
+      plan = planOf(ask)
+    if (ask && plan !== undefined) {
+      const seq = ask.seq
       // A failed hand-off leaves the approval waiting: the prompt answers again.
       const act = (a: PlanAct) => (
         (p.done = true),
         run(
-          answerPlan(call, r.host.name, r.session, p.id, plan, a, '').then(
-            (s) => s && pickChat(key(r.host.name, s.id)),
+          answerPlan(call, r.host.name, r.session, p.id, plan, a, '', {}, (to, project) =>
+            copyAt(call, notify, r.host.name, r.session, seq, to, project),
+          ).then(
+            (x) => x && pickChat(key(x.host, x.s.id)),
             (e) => ((p.done = false), Promise.reject(e)),
           ),
         )
@@ -168,7 +173,14 @@ export function usePrompts(m: PromptsModel) {
           at: Date.now(),
           text: t('tui.handoffAsk'),
           hint: t('tui.handoffKeys'),
-          opts: { c: () => act('toChat'), w: () => act('toWorkspace') },
+          opts: {
+            c: () => act('toChat'),
+            w: () => act('toWorkspace'),
+            h: () => {
+              const h = hostPick(r.host.name, r.session, (host, project) => act({ host, project }))
+              return typeof h === 'string' ? notify(`✕ ${h}`) : setPop(h)
+            },
+          },
         }),
         true
       )
