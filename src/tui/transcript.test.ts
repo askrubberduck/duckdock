@@ -6,7 +6,7 @@ import { tree } from './transcript.tsx'
 
 test('the transcript leaves out a todo call and its result, unless it failed; earlier lists fold; ToolSearch never shows', () => {
   const es: AgentEvent[] = [
-    { type: 'tool_call', id: 'ts', name: 'ToolSearch', input: { query: 'select:mcp__duckdock__board_post' } },
+    { type: 'tool_call', id: 'ts', name: 'ToolSearch', input: { query: 'select:mcp__duckdock__feed_post' } },
     { type: 'tool_result', id: 'ts', output: '{"type":"tool_reference"}', isError: false },
     { type: 'tool_call', id: 'a', name: 'TodoWrite', input: {} },
     { type: 'tool_result', id: 'a', output: 'ok', isError: false },

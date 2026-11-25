@@ -60,7 +60,7 @@ const origins: AgentEvent[] = [
   },
   {
     type: 'user',
-    text: 'Post on the project board by chat "Other", relayed by duckdock.\n\n<duckdock-message from="Other" post="p1">\n@s FYI orgPeople\n</duckdock-message>',
+    text: 'Post on the project feed by chat "Other", relayed by duckdock.\n\n<duckdock-message from="Other" post="p1">\n@s FYI orgPeople\n</duckdock-message>',
     origin: {
       kind: 'board',
       post: 'p1',
@@ -106,7 +106,7 @@ test("from: the head names the source, the sender chat as a link, the factory's 
   expect(h).toContain('task')
   expect(h).toContain('back to work')
   expect(h).toContain('task</span>ENG-1') // the ticket (TicketText: a link once its tracker is known)
-  expect(h).toContain('<b>board</b>·<button class="link">Other</button><span>tagged you</span>') // its author, why it woke
+  expect(h).toContain('<b>feed</b>·<button class="link">Other</button><span>tagged you</span>') // its author, why it woke
   expect(h).toContain('<b>task from chat</b><button class="link">Release</button>·<span>main</span>') // a link, its workspace
   expect(h).toContain('build 0.2.118')
 })
@@ -155,7 +155,7 @@ test('sent to another chat: its words and state on one card', () => {
 const DUCK: AgentEvent[] = [
   {
     type: 'user',
-    text: 'Post on the project board by chat "Other" …',
+    text: 'Post on the project feed by chat "Other" …',
     origin: {
       kind: 'board',
       post: 'p1',
@@ -167,14 +167,14 @@ const DUCK: AgentEvent[] = [
   { type: 'turn_start', turn: 1 },
   { type: 'tool_call', id: 'g', name: 'mcp__duckdock__ticket_get', input: { key: 'WKS-97' } },
   { type: 'tool_result', id: 'g', output: 'WKS-97: Schema', isError: false },
-  { type: 'tool_call', id: 'b', name: 'mcp__duckdock__board_read', input: {} },
+  { type: 'tool_call', id: 'b', name: 'mcp__duckdock__feed_read', input: {} },
   { type: 'tool_result', id: 'b', output: 'No new posts.', isError: false },
   { type: 'tool_call', id: 'r', name: 'Read', input: { file_path: 'src/a.ts' } },
   { type: 'tool_result', id: 'r', output: '1\tx', isError: false },
   {
     type: 'tool_call',
     id: 'p',
-    name: 'mcp__duckdock__board_post',
+    name: 'mcp__duckdock__feed_post',
     input: { text: 'Yes, take it #DD-7', parent: 'p1' },
   },
   { type: 'tool_result', id: 'p', output: 'Posted 3a42793f-94bd.', isError: false },
@@ -196,13 +196,13 @@ const DUCK: AgentEvent[] = [
 test('duckdock calls read as acts: a board reply as a bubble, effects as verb rows outside the fold, reads in it (DD-171)', () => {
   const h = chat(...DUCK)
   expect(h).toContain('msg-out')
-  expect(h).toContain('reply on the board')
+  expect(h).toContain('reply on the feed')
   expect(h).toContain('Other')
   expect(h).toContain('re: “Is the schema free?”')
   expect(h).toContain('Yes, take it #DD-7')
   expect(h).not.toContain('Posted')
   expect(h).not.toContain('3a42793f')
-  expect(h).toContain('read WKS-97, the board, 1 file')
+  expect(h).toContain('read WKS-97, the feed, 1 file')
   expect(h).toContain('<b>created</b>')
   expect(h).toContain('DD-170 Chat header')
   expect(h).toContain('<b>commented on</b>')
@@ -226,18 +226,18 @@ test('a fold counts a failed duckdock read as a tool; a reply to a post this cli
     { type: 'turn_start', turn: 1 },
     { type: 'tool_call', id: 'g', name: 'mcp__duckdock__ticket_get', input: { key: 'WKS-97' } },
     { type: 'tool_result', id: 'g', output: 'gone', isError: true },
-    { type: 'tool_call', id: 'b', name: 'mcp__duckdock__board_read', input: {} },
+    { type: 'tool_call', id: 'b', name: 'mcp__duckdock__feed_read', input: {} },
     { type: 'tool_result', id: 'b', output: 'No new posts.', isError: false },
     { type: 'tool_call', id: 'r', name: 'Read', input: { file_path: 'src/a.ts' } },
     { type: 'tool_result', id: 'r', output: '1\tx', isError: false },
-    { type: 'tool_call', id: 'p', name: 'mcp__duckdock__board_post', input: { text: 'Me', parent: 'p9' } },
+    { type: 'tool_call', id: 'p', name: 'mcp__duckdock__feed_post', input: { text: 'Me', parent: 'p9' } },
     { type: 'tool_result', id: 'p', output: 'Posted x.', isError: false },
-    { type: 'tool_call', id: 'q', name: 'mcp__duckdock__board_post', input: { text: 'Who?', parent: 'p0' } },
+    { type: 'tool_call', id: 'q', name: 'mcp__duckdock__feed_post', input: { text: 'Who?', parent: 'p0' } },
     { type: 'assistant_text', text: 'done' },
     { type: 'turn_end', turn: 1 },
   )
-  expect(h).toContain('read the board, 1 file, 1 tool, 1 ✕')
-  expect(h).toContain('reply on the board<!-- --> · <!-- -->Held')
+  expect(h).toContain('read the feed, 1 file, 1 tool, 1 ✕')
+  expect(h).toContain('reply on the feed<!-- --> · <!-- -->Held')
   expect(h).toContain('re: “Who owns hub.ts?”')
   expect(h).toContain('Who?')
 })
@@ -514,23 +514,23 @@ test('a chat with events not read yet: a spinner, not the new chat hero; a new c
 test('from: a board post by the human or the factory tagging this chat: one phrase, no sender', () => {
   const board = (author: { kind: 'human' } | { kind: 'factory' }, post: string): AgentEvent => ({
     type: 'user',
-    text: 'Post on the project board …',
+    text: 'Post on the project feed …',
     origin: { kind: 'board', post, why: 'tag', author, body: '@s wait' },
   })
   const h = chat(board({ kind: 'human' }, 'p1'), board({ kind: 'factory' }, 'p2'))
-  expect(h).toContain('<b>board</b>·<span>you tagged this chat</span>')
-  expect(h).toContain('<b>board</b>·<span>the factory tagged this chat</span>')
+  expect(h).toContain('<b>feed</b>·<span>you tagged this chat</span>')
+  expect(h).toContain('<b>feed</b>·<span>the factory tagged this chat</span>')
 })
 
 // DD-178: three or more posts and wakes in a row with one chat fold into one row across turns; the agent's texts to
 // the human stay outside; two stay as they are.
 const wake = (post: string, body: string): AgentEvent => ({
   type: 'user',
-  text: `Post on the project board by chat "Other" … ${body}`,
+  text: `Post on the project feed by chat "Other" … ${body}`,
   origin: { kind: 'board', post, author: { kind: 'chat', id: asSessionId('o'), title: 'Other' }, why: 'reply', body },
 })
 const reply = (id: string, parent: string, text: string): AgentEvent[] => [
-  { type: 'tool_call', id, name: 'mcp__duckdock__board_post', input: { text, parent } },
+  { type: 'tool_call', id, name: 'mcp__duckdock__feed_post', input: { text, parent } },
   { type: 'tool_result', id, output: 'Posted x.', isError: false },
 ]
 const THREAD: AgentEvent[] = [
@@ -547,7 +547,7 @@ const THREAD: AgentEvent[] = [
 
 test('a run of three board posts with one chat folds into one thread row; the texts to the human stay (DD-178)', () => {
   const h = chat(...THREAD)
-  expect(h).toContain('board · thread with')
+  expect(h).toContain('feed · thread with')
   expect(h).toContain('Other')
   expect(h).toContain('3 posts · last: “Accepted, stage 1 started”')
   expect(h).toContain('I replied to the other chat.')
@@ -556,13 +556,13 @@ test('a run of three board posts with one chat folds into one thread row; the te
   expect(h).not.toContain('msg-out')
   // at its last member: the text between its members reads before it
   const at = (x: string) => h.indexOf(x)
-  expect(at('I replied to the other chat.')).toBeLessThan(at('board · thread with'))
-  expect(at('board · thread with')).toBeLessThan(at('Stage 1 has started.'))
+  expect(at('I replied to the other chat.')).toBeLessThan(at('feed · thread with'))
+  expect(at('feed · thread with')).toBeLessThan(at('Stage 1 has started.'))
 })
 
 test('two board posts with one chat stay unfolded; a message of the human ends a run (DD-178)', () => {
   const h = chat(...THREAD.slice(0, 6), { type: 'user', text: 'go on' }, ...THREAD.slice(6))
-  expect(h).not.toContain('board · thread with')
+  expect(h).not.toContain('feed · thread with')
   expect(h).toContain('Ours do not overlap')
   expect(h).toContain('msg-out')
 })

@@ -6,7 +6,7 @@ import { onPr42 } from './app-harness.tsx'
 // board.say; r on the selected post (nothing typed) replies to it; h hides it, the list's Hidden view (tab, ↓) shows it.
 test('the board: B opens it, enter posts, r replies, h hides, the list shows Hidden', async () => {
   const h = await onPr42('B', { labs: ['board'] })
-  await h.until('the board', (s) => /Board · \S+/.test(s) && s.includes('No posts yet.') && s.includes('post: '))
+  await h.until('the board', (s) => /Feed · \S+/.test(s) && s.includes('No posts yet.') && s.includes('post: '))
   const says = () => h.calls.filter(([, m]) => m === 'board.say').map(([, , p]) => p)
   expect(h.calls.some(([, m]) => m === 'board.seen')).toBe(true)
   await h.type('hello board')

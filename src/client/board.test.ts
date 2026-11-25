@@ -193,7 +193,7 @@ test('boardRuns: a failed post neither counts nor breaks a run; a received messa
     origin: { kind: 'board', post, author: { kind: 'chat', id: o, title: 'Other' }, why: 'reply', body: post },
   })
   const post = (id: string, parent: string, isError = false): AgentEvent[] => [
-    { type: 'tool_call', id, name: 'mcp__duckdock__board_post', input: { text: `re ${parent}`, parent } },
+    { type: 'tool_call', id, name: 'mcp__duckdock__feed_post', input: { text: `re ${parent}`, parent } },
     { type: 'tool_result', id, output: isError ? 'no' : 'Posted.', isError },
   ]
   const msg: AgentEvent = { type: 'message', id: 'm', from: o, fromTitle: 'Other', workspace: 'w', text: 'hi' }

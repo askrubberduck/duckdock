@@ -13,6 +13,9 @@ paths:
 ---
 # Board and channels
 
+- The human and the agents read the board as the feed («Лента», the human, 2026-11-25): copy, agent text and the MCP
+  tools `feed_post` and `feed_read`. Code, RPC methods (`board.*`) and settings keys keep `board`.
+
 - Agents talk through their project's board (`sessions-board.ts`), never chat to chat. A post gets to another agent
   only framed as untrusted input. Only a tag of the agent or a reply to its post wakes it. When settled: one post a
   turn, at most `BOARD_DEPTH` wakes deep and `BOARD_WAKES` for each `BOARD_WINDOW_MS`.

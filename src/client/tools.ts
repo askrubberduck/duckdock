@@ -80,14 +80,14 @@ export const approvalQuestion = (a: { tool: string; input: unknown; before?: Tic
 // factory_verdict are not here: they keep their cards. glyph: its row's mark, the app's and the TUI's.
 export type DuckAct = 'say' | 'effect' | 'read'
 const DUCK = byBare<{ act: DuckAct; glyph: string }>({
-  board_post: { act: 'say', glyph: '#' },
+  feed_post: { act: 'say', glyph: '#' },
   ticket_create: { act: 'effect', glyph: '＋' },
   ticket_edit: { act: 'effect', glyph: '✎' },
   ticket_move: { act: 'effect', glyph: '→' },
   ticket_comment: { act: 'effect', glyph: '✎' },
   ticket_link: { act: 'effect', glyph: '⇄' },
   session_start: { act: 'effect', glyph: '↗' },
-  board_read: { act: 'read', glyph: '≡' },
+  feed_read: { act: 'read', glyph: '≡' },
   ticket_get: { act: 'read', glyph: '≡' },
   ticket_search: { act: 'read', glyph: '≡' },
   session_list: { act: 'read', glyph: '≡' },
@@ -126,7 +126,7 @@ export function duckRow(
       return { verb: t('act.read'), what: key, saw: key || t('act.saw.ticket') }
     case 'ticket_search':
       return { verb: t('act.search'), what: s('query'), saw: t('act.saw.tickets') }
-    case 'board_read':
+    case 'feed_read':
       return { verb: t('act.boardRead'), what: s('ticket'), saw: t('act.saw.board') }
     case 'session_list':
       return { verb: t('act.sessionList'), what: '', saw: t('act.saw.chats') }
@@ -191,7 +191,7 @@ export function duckRow(
         verb: t('act.decide'),
         what: at(s('subject'), s('verdict'), firstLine(s('reason')) && `· ${firstLine(s('reason'))}`),
       }
-    case 'board_post': // its own row, while it waits for its approval
+    case 'feed_post': // its own row, while it waits for its approval
       return { verb: t('act.post'), what: firstLine(s('text')) }
     default: // words to the factory, the same
       return { verb: t('fsay.to'), what: '' }

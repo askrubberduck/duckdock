@@ -23,7 +23,7 @@ export type Ev<T extends SessionEvent['type']> = Extract<SessionEvent, { type: T
 // approvals have their own id and stay a row of their own.
 // sub: an Agent call's subagent steps (events whose parent is its id); step: its latest progress event. reply: a
 // factory_ask's answer, the line's next message to the builder (lineReplyOf), shown on its card, not as a bubble.
-// said: a board_post's bubble (boardSayOf).
+// said: a feed_post's bubble (boardSayOf).
 // A row has its call or its approval (codex's, or one before its call).
 export type Tool = {
   k: 'tool'

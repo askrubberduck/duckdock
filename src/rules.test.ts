@@ -88,11 +88,11 @@ test('an unsafe line allows nothing: expansion, substitution, a redirection to a
 
 test("a tool rule names a tool, by either agent's name for an MCP tool", () => {
   const rules: PermissionRule[] = [
-    { decision: 'allow', tool: 'duckdock.board_post' },
+    { decision: 'allow', tool: 'duckdock.feed_post' },
     { decision: 'deny', tool: 'Write' },
   ]
-  expect(decide(rules, 'mcp__duckdock__board_post', {})?.decision).toBe('allow')
-  expect(decide(rules, 'duckdock.board_post', {})?.decision).toBe('allow')
+  expect(decide(rules, 'mcp__duckdock__feed_post', {})?.decision).toBe('allow')
+  expect(decide(rules, 'duckdock.feed_post', {})?.decision).toBe('allow')
   expect(decide(rules, 'Write', { file_path: '/a' })?.decision).toBe('deny')
   expect(decide(rules, 'Edit', {})).toBeUndefined()
 })

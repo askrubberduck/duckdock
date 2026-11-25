@@ -145,7 +145,7 @@ test('a fold says what was done, commands with their result, and keeps its lines
   const turn = groupTurns(
     evs(
       { type: 'turn_start', turn: 1 },
-      { type: 'tool_call', id: 'ts', name: 'ToolSearch', input: { query: 'select:mcp__duckdock__board_post' } },
+      { type: 'tool_call', id: 'ts', name: 'ToolSearch', input: { query: 'select:mcp__duckdock__feed_post' } },
       { type: 'tool_result', id: 'ts', output: '{"type":"tool_reference"}', isError: false },
       call('r1', 'Read'),
       res('r1'),

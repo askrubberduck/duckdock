@@ -467,7 +467,7 @@ function ShellRow({ i }: { i: Extract<Item, { k: 'shell' }> }) {
   )
 }
 
-// A chat's board_post, as its own words (DD-171): to the board, or a reply naming the post's author (a link to that
+// A chat's feed_post, as its own words (DD-171): to the board, or a reply naming the post's author (a link to that
 // chat) and quoting it; its tags; the text. A failed one stays its tool row.
 function BoardSayRow({ p, ts, link }: { p: BoardSay; ts: number; link?: Link }) {
   const a = p.to?.author,
