@@ -1094,7 +1094,7 @@ export const codex: AdapterFactory = async (opts) => {
     const r = parse(
       CX.thread,
       opts.resume
-        ? await call('thread/resume', { threadId: opts.resume, ...settings }).catch((e: Error) =>
+        ? await call('thread/resume', { threadId: opts.resume, excludeTurns: true, ...settings }).catch((e: Error) =>
             Promise.reject(Object.assign(e, { resume: true })),
           )
         : await call('thread/start', { ...settings, cwd: opts.cwd }),
