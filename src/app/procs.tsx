@@ -192,6 +192,7 @@ function Procs({ h, call, close }: { h: HostState; call: Client['call']; close: 
                 <span
                   className={`procs-name ${r.depth === 0 && view === 'chats' ? 'grp' : ''}`}
                   style={{ '--d': r.depth } as CSSProperties}
+                  title={r.label}
                 >
                   {r.kids ? (
                     <button
@@ -201,10 +202,10 @@ function Procs({ h, call, close }: { h: HostState; call: Client['call']; close: 
                       onClick={(e) => (e.stopPropagation(), fold(r.key))}
                     >
                       <Chev />
-                      {r.label}
+                      <span className="procs-label">{r.label}</span>
                     </button>
                   ) : (
-                    <span className="leaf">{r.label}</span>
+                    <span className="leaf procs-label">{r.label}</span>
                   )}
                 </span>
               </td>
