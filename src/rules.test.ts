@@ -60,6 +60,13 @@ test("a deny sees codex's zsh -lc, a wrapper's flag values, a path, a continued 
   expect(at(rules, "./zsh -c 'rm a'")).toBe('deny')
 })
 
+test("a comment ends at its line's end: a quote in it hides no command after it", () => {
+  const rules = [R('allow', 'ls'), R('deny', 'printf')]
+  expect(at(rules, "ls # '\nprintf X # '")).toBe('deny')
+  expect(at(rules, 'ls # rm -rf ~')).toBe('allow')
+  expect(at(rules, 'ls a#b')).toBe('allow')
+})
+
 test('an unsafe line allows nothing: expansion, substitution, a redirection to a file', () => {
   const rules = [R('allow', 'ls'), R('allow', 'echo')]
   expect(at(rules, 'ls $(rm -rf ~)')).toBeUndefined()

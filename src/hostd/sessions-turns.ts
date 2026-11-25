@@ -737,9 +737,10 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         const why = `denied by the human's rule "${rule}"${v.rule.why ? `: ${v.rule.why}` : ''}`
         return void l.adapter?.then((a) => a.approve(e.id, d, d === 'deny' ? why : undefined))
       }
-      // An auto chat's reviewer answers what the rules left (approval-review.ts); the ask stays out of the log till it
-      // does, then its allow or deny goes there with the call, its ask (or none in time) on to the human.
-      const gate = ours && !e.review ? reviewerOf(id, l) : undefined
+      // An auto chat's reviewer answers what no rule matched (approval-review.ts): a rule's ask is the human's. The ask
+      // stays out of the log till it does, then its allow or deny goes there with the call, its ask (or none in time)
+      // on to the human.
+      const gate = ours && !e.review && !v ? reviewerOf(id, l) : undefined
       if (gate) return void reviewAsk(id, l, e, gate).catch(() => {}) // hostd stopping: the db gone
     }
     if (e.type === 'question') {
@@ -1501,6 +1502,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return n
     }
     if (p.agent && !to && p.permission) {
+      open()
+      await stopAdapter(s.id, 'idle') // one session.commands started runs with the old permission
       const n = open()
       db.setAgent(s.id, n.agent, p.permission, n.title) // the agent as it is: its permission alone
     }

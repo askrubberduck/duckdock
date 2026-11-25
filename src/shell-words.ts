@@ -5,7 +5,7 @@ export function words(s: string): string[] | null {
   return c && (c.parts[0] ?? [])
 }
 
-// A command line as its commands: split at ; && || | & and newlines. unsafe: what a list of plain words cannot stand
+// A command line as its commands: split at ; && || | & and newlines; a # comment runs to its line's end. unsafe: what a list of plain words cannot stand
 // for: $ expansion, `…`, ( ) { }, a redirection other than 2>&1 or >/dev/null. A rule allows no unsafe line
 // (rules.ts); its words are still read, so a deny still sees them.
 export const commands = (s: string) => scan(s, true)
@@ -27,6 +27,7 @@ function scan(s: string, ops: boolean): { parts: string[][]; unsafe: boolean } |
       if (ops && c === '\n') cut()
       else end()
     } else if (c === "'" || c === '"') ((q = c), (w ??= ''))
+    else if (ops && c === '#' && w === null) while (i + 1 < s.length && s[i + 1] !== '\n') i++ // a comment, as sh's
     else if (c === '\\' && s[i + 1] === '\n') i++ // a line continued: nothing
     else if (c === '\\' && i + 1 < s.length) w = (w ?? '') + s[++i]
     else if (ops && (c === ';' || c === '|' || c === '&')) (cut(), s[i + 1] === c && i++)
