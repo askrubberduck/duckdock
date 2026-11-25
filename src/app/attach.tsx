@@ -3,6 +3,7 @@
 // through session.image and session.file). An attachment stands in the text as its tag (client/tags.ts).
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 
+import type { ClipboardFiles } from '../client-schema.ts'
 import type { LocalAtt } from '../client/clip-files.ts'
 import { newId } from '../client/journal.ts'
 import { bigPaste, type MsgSeg, msgSegs } from '../client/quotes.ts'
@@ -134,6 +135,15 @@ export const pastedFiles = (d: DataTransfer) => {
   return fs.length ? fs : [...d.items].flatMap((i) => (i.kind === 'file' ? (i.getAsFile() ?? []) : []))
 }
 
+// WKWebView can expose the Finder names as text or only some of the files.
+export function finderMatches(text: string, files: File[], names: string[]) {
+  return (
+    names.length > 0
+    && (names.join('\r') === text.replace(/\r\n|\n/g, '\r')
+      || (files.length > 0 && files.every((file) => names.includes(file.name))))
+  )
+}
+
 // The chat k's attachments, those its text still tags (atts); add reads files and puts their tags at the cursor, or
 // at the draft's end with no composer. Files dragged over the window go to k (over: one is above it); none while k
 // is undefined (no chat, or not the chat view).
@@ -142,7 +152,7 @@ export function useAttachments(
   text: string,
   input: RefObject<TextBox | null>,
   append: (k: string, s: string) => void,
-  clip?: (names: string[]) => Promise<{ atts: LocalAtt[]; why: string }>,
+  clip?: (selection: ClipboardFiles) => Promise<{ atts: LocalAtt[]; why: string }>,
 ) {
   const [all, setAll] = useState<AttsByChat>(new Map())
   const mine = (k && all.get(k)) || []
@@ -158,12 +168,12 @@ export function useAttachments(
   }
   // to: the chat they were added in, even if another is open once they are read. wrap: the text that carries their
   // new tags, else the tags alone.
-  function place(to: string | undefined, out: Att[], wrap?: (tags: string[]) => string) {
+  function place(to: string | undefined, out: Att[], wrap?: (tags: string[]) => string, source = '') {
     if (!to || !out.length) return
     const same = now.current.k === to
     let n = Math.max(0, ...(now.current.all.get(to) ?? []).map((a) => a.n))
-    const text = same ? now.current.text : ''
-    const placed = out.map((a) => ({ ...a, n: (n = freeN(n + 1, text)) }))
+    const reserved = (same ? now.current.text : '') + source
+    const placed = out.map((a) => ({ ...a, n: (n = freeN(n + 1, reserved)) }))
     setAll((m) => attsPut(m, to, placed))
     insert(to, wrap ? wrap(placed.map(tag)) : placed.map(tag).join(' ') + ' ')
   }
@@ -196,22 +206,19 @@ export function useAttachments(
     const marker = newId()
     copied = { marker, text, atts }
     e.preventDefault()
-    e.clipboardData.setData('text/plain', text)
-    e.clipboardData.setData(DRAFT_COPY, marker)
-    const native = macClipboard
-    if (!native) return
-    // WebKit commits the event's text after the handler returns. Publish the images after that write.
-    setTimeout(() => {
-      void native
+    if (macClipboard) {
+      // WebKit writes a canceled copy event only when its DataTransfer has data.
+      void macClipboard
         .write(
           text,
           marker,
           atts.flatMap((a) => (a.mime ? [[a.mime, a.data]] : [])),
         )
-        .catch((err) => {
-          notify(String(err), 'error')
-        })
-    }, 0)
+        .catch((err) => notify(String(err), 'error'))
+    } else {
+      e.clipboardData.setData('text/plain', text)
+      e.clipboardData.setData(DRAFT_COPY, marker)
+    }
   }
   // WebKit can omit files from a Finder paste. Prefer the complete list from AppKit.
   const onPaste = (e: React.ClipboardEvent, big?: (s: string) => void) => {
@@ -222,12 +229,12 @@ export function useAttachments(
     const to = k
     const copy = copied
     e.preventDefault()
-    const finish = async (token: string | null, names: string[]) => {
-      if (copy && 'marker' in copy && copy.marker === token) {
-        return place(to, copy.atts, (tags) => replaceAttachmentTags(copy.text, copy.atts, tags))
+    const finish = async (token: string | null, selection?: ClipboardFiles) => {
+      if (copy && 'marker' in copy && copy.marker === token && copy.text === s) {
+        return place(to, copy.atts, (tags) => replaceAttachmentTags(s, copy.atts, tags), s)
       }
-      if (clip && names.length) {
-        const result = await clip(names).catch(() => null)
+      if (clip && selection) {
+        const result = await clip(selection).catch(() => null)
         if (result?.why) notify(result.why)
         if (result?.atts.length) return place(to, result.atts.map(fromLocal))
         if (result?.why) return
@@ -236,7 +243,7 @@ export function useAttachments(
       const again = s && copy && 's' in copy && copy.s === s ? copiedRefs(copy) : null
       if (again?.refs.length) {
         try {
-          return place(to, await reread(again.c, again.refs), again.wrap)
+          return place(to, await reread(again.c, again.refs), again.wrap, s)
         } catch (err) {
           notify((err as Error).message, 'error')
           return void insert(to, s)
@@ -246,15 +253,16 @@ export function useAttachments(
       if (big && to && now.current.k === to && bigPaste(normalized)) return big(normalized)
       if (s) insert(to, s)
     }
-    if (marker) void finish(marker, [])
+    if (marker) void finish(marker)
     else if (macClipboard)
       void macClipboard.read().then(
-        ([token, names]) => finish(token, names),
-        () => finish(null, []),
+        ([token, names, change]) => finish(token, finderMatches(s, fs, names) ? { names, change } : undefined),
+        () => finish(null),
       )
     else {
-      const names = !fs.length && s && s.length <= 4096 && !s.includes('\n') && !bigPaste(s) ? s.split('\r') : []
-      void finish(null, names)
+      const selection =
+        !fs.length && s && s.length <= 4096 && !s.includes('\n') && !bigPaste(s) ? { names: s.split('\r') } : undefined
+      void finish(null, selection)
     }
   }
   return {

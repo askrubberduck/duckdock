@@ -1,3 +1,4 @@
+import type { ClipboardFiles } from '../client-schema.ts'
 import type { CheckStep, SshKey } from '../client/deploy.ts'
 import type { Op, StateMsg } from '../client/journal.ts'
 import type { Slot } from '../client/models.ts'
@@ -115,7 +116,7 @@ export type ToServe =
   // relay: an agent login whose URLs are asked about (openAsk; client/hostlogin.ts), a remote one going through the
   // host; argv is the bare login command. hidden: an install with no terminal (Client.hidden), its output as pty.data.
   // A webview can get only names on a Finder paste. Read local files only when those names still match.
-  | { id: number; op: 'clip.files'; names: string[] }
+  | ({ id: number; op: 'clip.files' } & ClipboardFiles)
   // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
   // custom: template split on whitespace into argv (no shell); {dir}, {file} (dir/file, else dir) and
   // {host} are substituted inside each word.

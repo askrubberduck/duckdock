@@ -12,10 +12,11 @@ mod mac {
         ns_string!("dev.duckdock.draft")
     }
 
-    pub fn kind() -> (Option<String>, Vec<String>) {
+    pub fn kind() -> (Option<String>, Vec<String>, isize) {
         let board = NSPasteboard::generalPasteboard();
+        let change = board.changeCount();
         let Some(types) = board.types() else {
-            return (None, Vec::new());
+            return (None, Vec::new(), change);
         };
         let marker_type = marker_type();
         let marker = if types.containsObject(marker_type) {
@@ -39,10 +40,16 @@ mod mac {
                 }
             }
         }
-        (marker, names)
+        if board.changeCount() == change {
+            (marker, names, change)
+        } else {
+            (None, Vec::new(), change)
+        }
     }
 
     pub fn write(text: &str, marker: &str, images: Vec<(String, String)>) -> Result<(), String> {
+        let board = NSPasteboard::generalPasteboard();
+        let change = board.changeCount();
         let item = NSPasteboardItem::new();
         if !item.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString })
             || !item.setString_forType(&NSString::from_str(marker), marker_type())
@@ -70,7 +77,9 @@ mod mac {
             }
             items.push(ProtocolObject::from_retained(item));
         }
-        let board = NSPasteboard::generalPasteboard();
+        if board.changeCount() != change {
+            return Ok(());
+        }
         board.clearContents();
         board
             .writeObjects(&NSArray::from_retained_slice(&items))
@@ -80,11 +89,11 @@ mod mac {
 }
 
 #[tauri::command]
-pub fn clipboard_kind() -> (Option<String>, Vec<String>) {
+pub fn clipboard_kind() -> (Option<String>, Vec<String>, isize) {
     #[cfg(target_os = "macos")]
     return mac::kind();
     #[cfg(not(target_os = "macos"))]
-    (None, Vec::new())
+    (None, Vec::new(), 0)
 }
 
 #[tauri::command]

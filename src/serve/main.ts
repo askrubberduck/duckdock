@@ -3,7 +3,7 @@ import { posix } from 'node:path'
 
 import type { ServerWebSocket, Subprocess } from 'bun'
 
-import { loadout } from '../client-schema.ts'
+import { clipboardFiles, loadout } from '../client-schema.ts'
 import { archiveRunner } from '../client/archive-run.ts'
 import { clipAtts } from '../client/clip-files.ts'
 import { terminalArgv } from '../client/conn.ts'
@@ -461,9 +461,7 @@ export async function main() {
         return { pty: id }
       }
       case 'clip.files':
-        if (!Array.isArray(m.names) || !m.names.length || m.names.some((n) => typeof n !== 'string' || !n))
-          throw new Error('invalid clipboard names')
-        return clipAtts(m.names)
+        return clipAtts(parse(clipboardFiles, m, 'clip.files'))
       case 'editor.open':
         known(client, m.host)
         return openEditor(m.host, m.dir, m.file, m.editor, m.template)
