@@ -47,6 +47,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import { type AgentImport, type Found, type Step } from './import.ts'
+import { fieldContent, fieldQuestion, type Field } from './questions.ts'
 import { todosOf } from './todos.ts'
 import { addTokens, ocTokens, zeroTokens } from './turn-usage.ts'
 
@@ -77,32 +78,26 @@ const YES_NO: NonNullable<OcFormField['options']> = [
   { value: 'true', label: 'Yes' },
   { value: 'false', label: 'No' },
 ]
-export const formQuestions = (f: { fields: OcFormField[] }): Question[] =>
-  shown(f).map((x) => {
+const fieldsOf = (f: { fields: OcFormField[] }) =>
+  shown(f).map((x): Field => {
     const options = x.type === 'boolean' ? YES_NO : (x.options ?? [])
     return {
-      ...(x.title && { header: x.title }),
-      text: x.description ?? x.title ?? x.key,
-      options: options.map((o) => ({ label: o.label, ...(o.description && { description: o.description }) })),
-      ...(x.type === 'multiselect' && { multi: true }),
-      ...((x.custom || !options.length) && { custom: true }),
-    }
-  })
-export function formAnswer(f: { fields: OcFormField[] }, answers: string[][]): Record<string, unknown> {
-  return Object.fromEntries(
-    shown(f).flatMap((x, i) => {
-      const a = answers[i] ?? []
-      if (!a.length) return []
-      const v = (s: string) =>
+      key: x.key,
+      title: x.title,
+      description: x.description,
+      options,
+      multi: x.type === 'multiselect',
+      custom: !!x.custom || !options.length,
+      value: (s) =>
         x.type === 'boolean'
           ? s === 'Yes'
           : x.type === 'number' || x.type === 'integer'
             ? Number(s)
-            : (x.options?.find((o) => o.label === s)?.value ?? s)
-      return [[x.key, x.type === 'multiselect' ? a.map(v) : v(a[0]!)]]
-    }),
-  )
-}
+            : (x.options?.find((o) => o.label === s)?.value ?? s),
+    }
+  })
+export const formQuestions = (f: { fields: OcFormField[] }): Question[] => fieldsOf(f).map(fieldQuestion)
+export const formAnswer = (f: { fields: OcFormField[] }, answers: string[][]) => fieldContent(fieldsOf(f), answers)
 // duckdock's MCP server as a config layer (OPENCODE_CONFIG_CONTENT, merged over the user's config files), added to
 // one the env already has; one that is not a JSON object is left alone, without it.
 export function opencodeEnv(
