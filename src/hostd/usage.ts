@@ -200,7 +200,7 @@ export function recordUsage(db: Database, u: UsageInsert): void {
       t.out,
       t.cacheRead,
       t.cacheWrite,
-      m.costUsd ?? priceOf(m.model, t, m.long),
+      m.costUsd ?? priceOf(m.model, t, m.long, m),
       priced ? 1 : 0,
       u.source,
       u.assumed ? 1 : 0,
