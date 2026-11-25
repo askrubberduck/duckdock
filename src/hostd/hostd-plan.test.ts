@@ -99,6 +99,18 @@ test('a Codex plan can be revised or handed off while its source stays in plan m
   expect(source.plan).toBe(true)
   expect(source.approval).toBeUndefined()
   expect(m.seen.sends).toEqual(['plan it', 'smaller steps'])
+
+  // To a copy on another host, which this one cannot see: only a deny hands it off, and the plan names it.
+  await c.call('session.send', { session: s.id, text: 'again' })
+  m.emit({ type: 'turn_complete', proposal: { id: 'p3', text: '1. Go.' } })
+  await waitStatus(c, s.id, 'needs-approval')
+  await expect(
+    c.call('session.approve', { session: s.id, id: 'p3', decision: 'allow', to: 'far1', host: 'b' }),
+  ).rejects.toMatchObject({ kind: 'stale' })
+  await c.call('session.approve', { session: s.id, id: 'p3', decision: 'deny', to: 'far1', host: 'b' })
+  await waitStatus(c, s.id, 'idle')
+  const events = await c.call<SessionEvent[]>('session.events', { session: s.id, since: 0 })
+  expect(events.findLast((e) => e.type === 'approval_resolved')).toMatchObject({ to: 'far1', host: 'b' })
   c.close()
 })
 

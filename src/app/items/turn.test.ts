@@ -5,7 +5,7 @@ import type { HostState } from '../../client/types.ts'
 import { asProjectId, asWorkspaceId } from '../../ids.ts'
 import type { Project, Workspace } from '../../protocol.ts'
 import type { ForkAt } from '../chat.tsx'
-import { turnMenu } from './turn.tsx'
+import { handoffMenu, turnMenu } from './turn.tsx'
 
 const fake = (hosts: ReturnType<ForkAt['hosts']>, calls: unknown[]): ForkAt => ({
   at: (how, at) => void calls.push([how, at]),
@@ -91,4 +91,18 @@ test('turn menu: the host submenu says why a host cannot take the copy', () => {
     'The project has no origin to find it on another host',
   )
   expect(off([hosts[0]!]).hint).toBe('No other host')
+})
+
+// A plan's Hand off is the turn's places: a new chat, a workspace, another host by its project there.
+test("plan's hand-off menu: a chat, a workspace or another host", () => {
+  const acts: unknown[] = []
+  const items = handoffMenu(
+    (a) => void acts.push(a),
+    () => ({ hosts: [{ name: 'b', project: asProjectId('p') }] }),
+  ).filter((x) => x !== null)
+  expect(items.map((x) => x.label)).toEqual(['New chat', 'New workspace', 'On another host'])
+  items[0]!.act!()
+  items[1]!.act!()
+  items[2]!.sub![0]!.act!()
+  expect(acts).toEqual(['toChat', 'toWorkspace', { host: 'b', project: 'p' }])
 })

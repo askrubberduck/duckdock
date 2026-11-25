@@ -479,6 +479,8 @@ export const PARAMS = {
     message: upTo(MAX_SEND).optional(),
     // A plan's hand-off to that chat: the turn stops; the message goes to the agent alone, no user message.
     to: sessionId.optional(),
+    // to's host, when the chat is a copy on another host (client/tools.ts answerPlan): hostd does not see it
+    host: filled.optional(),
   }),
   // The handler checks them against the questions.
   'session.answer': P({

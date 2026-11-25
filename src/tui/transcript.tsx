@@ -51,8 +51,10 @@ import {
   isAgentTool,
   kb,
   type liveBlocks,
+  key,
   noticeLine,
   report,
+  sessionOf,
   shownEvents,
   state,
   summary,
@@ -1262,7 +1264,8 @@ export const Entry = memo(
           // a block with an accent rule; answered, its head alone (▸) until opened
           const d = n.ans?.decision,
             to = n.ans?.to,
-            runs = to && chatNear(e.session, to),
+            far = n.ans?.host, // a copy on that host
+            runs = to && (far ? sessionOf(key(far, to)) : chatNear(e.session, to)),
             shut = !!d && !open
           return (
             <box
@@ -1286,6 +1289,7 @@ export const Entry = memo(
                 >
                   {'  '}
                   {t('ap.planRunBy')} <span fg={C.accentText}>{(runs && runs.title) || to}</span>
+                  {far && ` · ${far}`}
                   {runs && ` · ${t(`status.${runs.status}`)}`}
                 </text>
               )}

@@ -439,7 +439,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       type: 'approval_resolved',
       id: p.id,
       decision: allow ? 'allow' : 'deny',
-      ...(p.to && { to: p.to }),
+      ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
       ...(message && { message }),
     })
     const told = allow ? [implementPlan(plan), message].filter(Boolean).join('\n\n') : message
@@ -515,7 +515,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         type: 'approval_resolved',
         id: p.id,
         decision: allow ? 'allow' : 'deny',
-        ...(p.to && { to: p.to }),
+        ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
         ...(plan !== undefined && !p.to && p.message && { message: p.message }),
       },
       text,
@@ -2023,7 +2023,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         p.to
         && (planOf(ask.ev) === undefined
           || removingSessions.has(p.to)
-          || !handOffOk(p.session, p.decision, db.get(p.to) ?? undefined))
+          || !handOffOk(p.session, p.decision, db.get(p.to) ?? undefined, p.host))
       )
         throw new HostError('stale', `session ${p.to} is no chat this plan was handed off to`)
       if (ask.ev.tool === CODEX_PLAN) return answerProposal(p, l, ask.ev)
@@ -2038,7 +2038,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         type: 'approval_resolved',
         id: p.id,
         decision,
-        ...(p.to && { to: p.to }),
+        ...(p.to && { to: p.to, ...(p.host && { host: p.host }) }),
         ...(reason && { message: said }),
       })
       mcp?.decided?.(p.session, p.id, decision === 'allow')

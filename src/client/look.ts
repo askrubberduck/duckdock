@@ -436,6 +436,14 @@ export function copyHosts(
   }
 }
 
+// A copy's outcome (move.ts copyChat), both frontends' notice: where it landed, the secrets and env refs it lost.
+export const copiedLine = (to: string, x: { missingSecrets: string[]; envDropped: string[] }) =>
+  [
+    t('fork.hostDone', { host: to }),
+    ...(x.missingSecrets.length ? [t('move.secretsShort', { host: to, names: x.missingSecrets.join(', ') })] : []),
+    ...(x.envDropped.length ? [t('move.envDropped', { names: x.envDropped.join(', ') })] : []),
+  ].join(' · ')
+
 // A message from another chat, as its card heads it: a subchat's returned answer (session.return), else its sender.
 export const msgHead = (e: { fromTitle: string; workspace: string; returned?: true }) =>
   e.returned ? t('msg.returned', { title: e.fromTitle }) : t('msg.from', { title: e.fromTitle, workspace: e.workspace })

@@ -53,12 +53,14 @@ export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) =>
   return typeof plan === 'string' && plan ? plan : undefined
 }
 // session.approve's to, a plan's hand-off (hostd and the mock): a deny, to a live chat that this chat's hand-off made
-// (session.create from), never itself; else kind stale. A plan's hand-off is made only while its plan waits.
+// (session.create from), never itself; else kind stale. A plan's hand-off is made only while its plan waits. host: to is
+// a copy on another host, which this one cannot see: the deny alone.
 export const handOffOk = (
   src: SessionId,
   decision: ApprovalDecision,
   to?: { id: SessionId; handoffFrom?: SessionId; archivedAt?: number },
-) => decision === 'deny' && !!to && to.id !== src && to.handoffFrom === src && !to.archivedAt
+  host?: string,
+) => decision === 'deny' && (!!host || (!!to && to.id !== src && to.handoffFrom === src && !to.archivedAt))
 // What an approved plan's implementer is told: a hand-off's new chat, and the planning chat itself once hostd restarted
 // (its agent resumed, hostd/sessions-turns.ts deadApprove).
 export const implementPlan = (plan: string) => `Implement this plan:\n\n${plan}`
@@ -377,7 +379,8 @@ export type AgentEvent =
       before?: TicketBefore
       review?: AskReview // hostd's: the reviewer of an auto chat left it to the human
     }
-  // A plan's answer (session.approve of an ExitPlanMode ask): to, the chat it was handed off to, which runs it; message,
+  // A plan's answer (session.approve of an ExitPlanMode ask): to, the chat it was handed off to, which runs it (host: on
+  // that host, a copy of this chat); message,
   // the human's words with it (a deny's reason, an approval's note), shown on the plan and not as a user message of their own.
   // by: who answered when not the human: 'rule', the rule named by rule (rules.ts ruleText), message its why;
   // 'reviewer', an auto chat's reviewer, risk its rating and message its why.
@@ -386,6 +389,7 @@ export type AgentEvent =
       id: string
       decision: ApprovalDecision
       to?: SessionId
+      host?: string
       message?: string
       by?: 'rule' | 'reviewer'
       rule?: string
@@ -2603,7 +2607,8 @@ export interface Methods {
   // Also stops the chat's running shells (SIGTERM to their groups, SIGKILL after 5 s).
   'session.interrupt': [ParamsOf['session.interrupt'], {}]
   // message: the user's words with the answer, to the agent with it (claude) and appended to the chat as a user event; a
-  // plan's on its approval_resolved instead. to: a plan handed off to that chat (an existing one): the turn stops.
+  // plan's on its approval_resolved instead. to: a plan handed off to that chat (an existing one): the turn stops; host:
+  // to's host, a copy of this chat there.
   'session.approve': [ParamsOf['session.approve'], {}]
   // Answers a pending question event: one array per question (labels among its options, or typed text when custom;
   // one at most unless multi); null declines. Refused when not pending or not fitting the questions.

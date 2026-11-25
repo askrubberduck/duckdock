@@ -4,7 +4,7 @@ import type { Dispatch, SetStateAction, RefObject } from 'react'
 
 import { AGENT_TRAITS } from '../../agents.ts'
 import { uploaded } from '../../client/attach.ts'
-import { copyHosts } from '../../client/look.ts'
+import { copiedLine, copyHosts } from '../../client/look.ts'
 import { withReply } from '../../client/quotes.ts'
 import { key, notify, recall, rows, type Key, waitingAfter, state } from '../../client/store.ts'
 import { answerPlan, type PlanAct } from '../../client/tools.ts'
@@ -14,6 +14,7 @@ import { t } from '../../i18n/index.ts'
 import {
   type ApprovalDecision,
   type PermissionMode,
+  type ProjectId,
   type Session,
   canSubchat,
   midTurn,
@@ -135,7 +136,9 @@ export function chatActs(deps: ChatDeps) {
   const planAct = (a: PlanAct) => {
     if (!deps.cur || !deps.pending || deps.thePlan === undefined || !deps.cur.host.connected || deps.sending.current)
       return
-    const host = deps.cur.host.name,
+    const r = deps.cur,
+      seq = deps.pending.seq,
+      host = r.host.name,
       unquote = deps.quotes.clear,
       clear = deps.att.clear
     sent(
@@ -148,7 +151,8 @@ export function chatActs(deps: ChatDeps) {
         a,
         deps.quotes.out(deps.text).trim(),
         a === 'deny' ? sendable(deps.att.atts) : {},
-      ).then((s) => (unquote(), a === 'deny' && clear(), s && deps.pickChat(host, s))),
+        (to, project) => copyAt(r, seq, to, project),
+      ).then((x) => (unquote(), a === 'deny' && clear(), x && deps.pickChat(x.host, x.s))),
     )
   }
   function remove(r = deps.cur) {
@@ -180,6 +184,13 @@ export function chatActs(deps: ChatDeps) {
       deps.setRemoteBusy((s) => (s.delete(r.key), new Set(s))),
     )
   }
+  // r up to seq copied to another host's project; progress as a move's, in toasts: the copy as it lands.
+  const copyAt = (r: Row, seq: number, to: string, project: ProjectId) =>
+    deps
+      .copyChat(r.host.name, to, { workspace: r.session.workspace.id, session: r.session.id, seq, project }, (l) =>
+        notify(l),
+      )
+      .then((x) => (ok(copiedLine(to, x)), x.session))
   const forkAt = (r: Row): ForkAt => ({
     at: (how, seq) =>
       how === 'review'
@@ -207,26 +218,7 @@ export function chatActs(deps: ChatDeps) {
       back: (seq: number) => void run(deps.call(r.host.name, 'session.return', { session: r.session.id, seq })),
     }),
     hosts: () => copyHosts(state.hosts, r.host.name, r.session.workspace),
-    // Progress as a move's, in toasts; the copy opens once it lands.
-    copy: (seq, to, project) =>
-      void run(
-        deps
-          .copyChat(r.host.name, to, { workspace: r.session.workspace.id, session: r.session.id, seq, project }, (l) =>
-            notify(l),
-          )
-          .then((x) => {
-            ok(
-              [
-                t('fork.hostDone', { host: to }),
-                ...(x.missingSecrets.length
-                  ? [t('move.secretsShort', { host: to, names: x.missingSecrets.join(', ') })]
-                  : []),
-                ...(x.envDropped.length ? [t('move.envDropped', { names: x.envDropped.join(', ') })] : []),
-              ].join(' · '),
-            )
-            deps.pickChat(to, x.session)
-          }),
-      ),
+    copy: (seq, to, project) => void run(copyAt(r, seq, to, project).then((s) => deps.pickChat(to, s))),
   })
   // The chat's newest live event; events not loaded yet are read first.
   const lastLive = (r: Row) =>

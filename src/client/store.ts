@@ -110,7 +110,7 @@ export function rows(): { host: HostState; session: Session; key: Key }[] {
   )
 }
 export const selectedRow = () => rows().find((r) => r.key === state.selected)
-const sessionOf = (k: Key) => {
+export const sessionOf = (k: Key) => {
   const i = k.lastIndexOf('/')
   return state.hosts.find((h) => h.name === k.slice(0, i))?.sessions.find((s) => s.id === k.slice(i + 1))
 }

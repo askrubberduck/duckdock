@@ -320,7 +320,14 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
     seq: 1,
     ts: 0,
   } as const
-  const strip = () => html(createElement(ApprovalStrip, { ask: plan, approve: () => {}, plan: () => {} }))
+  const strip = () =>
+    html(
+      createElement(ApprovalStrip, {
+        ask: plan,
+        approve: () => {},
+        plan: { act: () => {}, hosts: () => ({ hosts: [] }) },
+      }),
+    )
   ;(width(390), asRemote(true))
   for (const b of [t('ap.approve'), t('ap.deny'), t('ap.handoff')]) expect(strip()).toContain(b)
   const bash = html(

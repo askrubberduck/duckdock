@@ -49,6 +49,43 @@ test('a plan hand-off starts the new chat from the source, then denies it to tha
   expect(planOf({ tool: 'ExitPlanMode', input: { plan: 'x' }, hidden: 9 })).toBeUndefined()
 })
 
+// The copy on host b runs the plan out of plan mode; the source's deny names it and its host, so hostd takes no chat of
+// its own for it.
+test('a plan hand-off to another host implements it in the copy there, then denies the source to it', async () => {
+  const calls: [string, string, any][] = []
+  const call = (async (h: string, m: string, p: any) => (calls.push([h, m, p]), {})) as any
+  const s = { id: 's1' } as unknown as Session
+  const copy = { id: 's9', plan: true } as unknown as Session
+  const r = await answerPlan(
+    call,
+    'a',
+    s,
+    'q',
+    '1. do it',
+    { host: 'b', project: 'p2' as any },
+    'use sqlite',
+    {},
+    (h, p) => (h === 'b' && p === 'p2' ? Promise.resolve(copy) : Promise.reject(new Error('wrong place'))),
+  )
+  expect(r).toEqual({ host: 'b', s: copy })
+  expect(calls).toEqual([
+    ['b', 'session.configure', { session: 's9', plan: false }],
+    ['b', 'session.send', { session: 's9', text: 'Implement this plan:\n\n1. do it\n\nuse sqlite' }],
+    [
+      'a',
+      'session.approve',
+      {
+        session: 's1',
+        id: 'q',
+        decision: 'deny',
+        message: 'The plan was handed off to another chat to implement; stop here.',
+        to: 's9',
+        host: 'b',
+      },
+    ],
+  ])
+})
+
 test("a plan answer's text is the user's message: approve sends it after, deny carries it (hostd shows it on the plan)", async () => {
   const calls: [string, any][] = []
   const call = (async (_h: string, m: string, p: any) => (calls.push([m, p]), {})) as any

@@ -40,7 +40,9 @@ import {
   liveBlocks,
   noticeLine,
   outputOf,
+  key,
   report,
+  sessionOf,
   summary,
   taskRuns,
   type Key,
@@ -1213,7 +1215,10 @@ function ItemBody({
       const plan = planItem(i)
       if (plan) {
         const to = i.ans?.to,
-          l = to && link?.(to)
+          far = i.ans?.host, // a copy on that host: its row there, no link
+          there = far && to ? sessionOf(key(far, to)) : undefined,
+          l: ReturnType<Link> | undefined | '' =
+            to && (far ? { title: `${there ? there.title : to} · ${far}`, status: there?.status } : link?.(to))
         return (
           <div className={`plan-block${i.decision === 'deny' && !to ? ' denied' : ''}`}>
             <details open={!i.decision}>

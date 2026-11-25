@@ -12,6 +12,7 @@ import {
   type FactoryItem,
   type FactoryWrite,
   type FileDiff,
+  type ProjectId,
   type Hunk,
   type Session,
   type SessionEvent,
@@ -614,12 +615,14 @@ export const handedTo = (es: readonly SessionEvent[]) =>
 // from" row.
 export const planMirror = (es: readonly SessionEvent[], from?: SessionId) =>
   !!from && es.some((e) => e.type === 'user' && e.planFrom === from)
-export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace'
+// A hand-off to another host: to that host's project of this one's origin (look.ts copyHosts).
+export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace' | { host: string; project: ProjectId }
 // A plan's answer with the user's text ("": none). approve, then the text as the next message; deny with it as the
 // reason (a message sent while the plan waits is such a deny: planning goes on), its attachments (atts) the next
 // message, uploaded first so a failed upload leaves the plan waiting; a hand-off starts a chat implementing
-// the plan, here or in a worktree of this one's tree, linked from this one, the text its own next message, then
-// denies and stops this one (to: the agent alone reads why): that chat.
+// the plan, here, in a worktree of this one's tree, or in a copy of this chat on another host, linked from this one,
+// the text its own next message, then denies and stops this one (to: the agent alone reads why): that chat and its host.
+// copy: this chat up to its plan copied to another host's project (move.ts copyChat), the copy as it lands.
 export async function answerPlan(
   call: Client['call'],
   host: string,
@@ -629,9 +632,18 @@ export async function answerPlan(
   act: PlanAct,
   text: string,
   atts: Parameters<typeof uploaded>[2] = {},
-): Promise<Session | undefined> {
-  const answer = (decision: ApprovalDecision, message: string, to?: SessionId) =>
-    call(host, 'session.approve', { session: s.id, id, decision, ...(message && { message }), ...(to && { to }) })
+  copy?: (host: string, project: ProjectId) => Promise<Session>,
+): Promise<{ host: string; s: Session } | undefined> {
+  const answer = (decision: ApprovalDecision, message: string, to?: SessionId, at?: string) =>
+    call(host, 'session.approve', {
+      session: s.id,
+      id,
+      decision,
+      ...(message && { message }),
+      ...(to && { to }),
+      ...(at && { host: at }),
+    })
+  const handed = 'The plan was handed off to another chat to implement; stop here.'
   if (act === 'approve')
     return void (await answer('allow', ''), text && (await call(host, 'session.send', { session: s.id, text })))
   if (act === 'deny') {
@@ -640,6 +652,17 @@ export async function answerPlan(
     if (up.images || up.files)
       await call(host, 'session.send', { session: s.id, text: 'Attachments for my comment on the plan.', ...up })
     return
+  }
+  if (typeof act === 'object') {
+    if (!copy) throw new Error('no copy to another host here')
+    const to = await copy(act.host, act.project)
+    if (to.plan) await call(act.host, 'session.configure', { session: to.id, plan: false })
+    await call(act.host, 'session.send', {
+      session: to.id,
+      text: [implementPlan(plan), text].filter(Boolean).join('\n\n'),
+    })
+    await answer('deny', handed, to.id, act.host)
+    return { host: act.host, s: to }
   }
   const ws =
     act === 'toChat'
@@ -663,6 +686,6 @@ export async function answerPlan(
     from: s.id,
   })
   if (text) await call(host, 'session.send', { session: to.id, text })
-  await answer('deny', 'The plan was handed off to another chat to implement; stop here.', to.id)
-  return to
+  await answer('deny', handed, to.id)
+  return { host, s: to }
 }
