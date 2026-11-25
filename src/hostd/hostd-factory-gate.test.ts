@@ -104,8 +104,7 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
   await c.call('factory.enqueue', { project: p.id, key: 'ENG-2' })
   await reach('ENG-2', 'working')
   // working comes before its chat starts: wait for that chat, then a tick in which the proposals start none
-  const chats = () => c.call<Session[]>('session.list')
-  await until(async () => (await chats()).length === 2, 10_000, "ENG-2's chat")
+  await until(async () => (await list()).items.find((i) => i.key === 'ENG-2')?.session, 10_000, "ENG-2's chat")
   await aTick()
   expect((await list()).items.map((i) => `${i.key} ${i.state}`).sort()).toEqual([
     'ENG-1 working',
@@ -114,7 +113,7 @@ test("a builder's proposals wait in the gate: no wip place, no chat; a fourth fr
     'FP-2 proposed',
     'FP-3 proposed',
   ]) // created in one ms: no order
-  expect(await chats()).toHaveLength(2)
+  expect(await c.call<Session[]>('session.list')).toHaveLength(2)
   // a chat off the line
   const w = await c.call<Workspace>('workspace.create', { project: p.id, mode: 'worktree', name: 'side' })
   const side = await c.call<Session>('session.create', { workspace: w.id, agent: 'claude', permission: 'bypass' })
