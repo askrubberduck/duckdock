@@ -8,7 +8,6 @@ import { t } from '../../i18n/index.ts'
 import { asProjectId } from '../../ids.ts'
 import { projectsOf } from '../factory-parts.tsx'
 import { setLinks } from '../models.tsx'
-import { asRemote } from '../tauri.ts'
 import type { MenuItems } from '../ui/menu.tsx'
 import { chatMenu, type ChatMenuActions } from './chat.tsx'
 import { chipMenu, lineMenu, type LineMenuActions } from './factory.ts'
@@ -30,7 +29,6 @@ test("a chat tab's menu: pin follows the chat's pin, rename and remove run their
     setRenaming: (v) => void did.push(['setRenaming', v]),
     pinnedChat: () => true,
     pinChat: (k) => void did.push(['pinChat', k]),
-    call: mock.call,
     pickChat: (host) => void did.push(['pickChat', host]),
     busy: () => false,
     continueWith: (x) => void did.push(['continueWith', x]),
@@ -146,7 +144,7 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
     ],
     setModel: (x, k, m) => void did.push(['model', x.name, k, m]),
   }
-  const items = lineMenu({ projects: [p], form: true, remote: false }, acts)
+  const items = lineMenu({ projects: [p], form: true }, acts)
   expect(labels(items)).toEqual([
     t('factory.putOnGate'),
     t('factory.haltAll'),
@@ -172,12 +170,6 @@ test("the Factory's menu: its acts by their keys, then a submenu a project", asy
   watch.sub![0]!.act!()
   press(sub, t('factory.settings'))
   expect(did).toEqual([['form'], ['halt', ['demo'], true], ['model', 'demo', 'watch', null], ['setUp', 'local', 'p1']])
-  // a paired device: the models shown, not picked; no settings
-  const remote = lineMenu({ projects: [p], form: false, remote: true }, acts).at(-1)!.sub!
-  expect([
-    remote.find((x) => x?.label === t('factory.watchModel'))!.disabled,
-    labels(remote).includes(t('factory.settings')),
-  ]).toEqual([true, false])
 })
 
 test("a backlog chip's menu: last in the queue of each project of its tracker", async () => {
@@ -277,7 +269,7 @@ test("the chats layout: the project's menu starts with New chat, its Layout writ
     ['archiveChat', h, s],
     ['archiveWs', h, w],
   ])
-  // an archived chat's row: restore, or remove it for good; a paired device may not remove a chat
+  // an archived chat's row: restore, or remove it for good
   did.length = 0
   const arch = sidebarMenus(deps).archivedChatMenu({ h, p, w, s, at: 1 })
   expect(labels(arch)).toEqual([t('side.restore'), null, t('cmd.removeChat')])
@@ -287,12 +279,6 @@ test("the chats layout: the project's menu starts with New chat, its Layout writ
     ['restoreChat', h, s],
     ['remove', { host: h, session: s, key: row.key }],
   ])
-  asRemote(true)
-  try {
-    expect(labels(sidebarMenus(deps).archivedChatMenu({ h, p, w, s, at: 1 }))).toEqual([t('side.restore')])
-  } finally {
-    asRemote(false)
-  }
   // a chat in the project's folder: the chat's items only
   expect(labels(sidebarMenus(deps).chatRowMenu({ ...row, folder: true }))).toEqual([
     t('menu.pin'),

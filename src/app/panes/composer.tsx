@@ -22,7 +22,6 @@ import { PermChip, planKey, run, type Client, type Overlay, type Row, type PlanP
 import { ModelMenu, type Slot } from '../models.tsx'
 import { prefs } from '../prefs.ts'
 import { RunningStrip } from '../running.tsx'
-import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { ContextChip } from '../usage.tsx'
 export type AgentMissingModel = {
@@ -92,7 +91,6 @@ export const agentMissing = (
     >
       <span className="grow">{t('chat.agentMissing', { agent: sendAgent, host: wsRow.host.name })}</span>
       {installable(sendAgent)
-        && !isRemote
         && (installing(installKey(wsRow.host.name, sendAgent)) ? (
           <button disabled>
             <span
@@ -107,14 +105,12 @@ export const agentMissing = (
         ) : (
           <button onClick={() => install(wsRow.host.name, sendAgent)}>{t('install.button')}</button>
         ))}
-      {!isRemote && (
-        <button
-          className="link"
-          onClick={() => settings('agents', { host: wsRow.host.name, agent: sendAgent })}
-        >
-          {t('chat.agentSettings')}
-        </button>
-      )}
+      <button
+        className="link"
+        onClick={() => settings('agents', { host: wsRow.host.name, agent: sendAgent })}
+      >
+        {t('chat.agentSettings')}
+      </button>
     </div>
   )
 
@@ -130,11 +126,8 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
       placeholder={t(phone ? 'chat.whatToDoPhone' : 'chat.whatToDo', { name: wsLabel(wsRow!.ws) })}
       mode={AGENT_TRAITS[agent].plan && newPlan ? 'plan' : undefined}
       // the first chat ever: say once what the default means and where it changes
-      // a device keeps the project's plan default (serve --remote refuses plan: false): off drops its own pick only
-      plan={
-        AGENT_TRAITS[agent].plan ? { on: newPlan, set: (on) => setPlan(on ? 'on' : isRemote ? '' : 'off') } : undefined
-      }
-      onKey={(e) => AGENT_TRAITS[agent].plan && planKey(e, () => setPlan(newPlan ? (isRemote ? '' : 'off') : 'on'))}
+      plan={AGENT_TRAITS[agent].plan ? { on: newPlan, set: (on) => setPlan(on ? 'on' : 'off') } : undefined}
+      onKey={(e) => AGENT_TRAITS[agent].plan && planKey(e, () => setPlan(newPlan ? 'off' : 'on'))}
       note={
         (perm || defPerm) === 'auto' && reviewer === false ? (
           <div className="small bypass-note">{t('chat.autoNoReviewer')}</div>
@@ -145,47 +138,42 @@ export const composerOf = (m: ComposerPaneModel, a: ComposerPaneActions) => {
       }
       chips={
         <>
-          {!isRemote && (
-            <PermChip
-              value={perm}
-              set={setPerm}
-              def={defPerm}
-              reviewer={reviewer}
-              prefix={t('common.permission')}
-            />
-          )}
+          <PermChip
+            value={perm}
+            set={setPerm}
+            def={defPerm}
+            reviewer={reviewer}
+            prefix={t('common.permission')}
+          />
           <span className="dim small hint">{t(cur ? 'chat.composeHintBack' : 'chat.composeHint')}</span>
         </>
       }
-      // a paired device: the project's agent, model and permission, no agent options (serve --remote refuses them)
       model={
-        isRemote ? undefined : (
-          <>
-            <ModelMenu
-              call={call}
-              host={wsRow!.host.name}
-              project={project?.id}
-              value={pickSel}
-              set={setSel}
-              editLoadout={() => settings('models')}
-              options={pickOpts}
-              setOption={(id, v) => {
-                const { [id]: _, ...rest } = pickOpts
-                setNewOpts({ key: optsKey, v: v === null ? rest : { ...rest, [id]: v } })
-              }}
-              openAgent={(a) => settings('agents', { host: wsRow!.host.name, agent: a })}
-            />
-            <ContextChip
-              client={client}
-              host={wsRow!.host.name}
-              agent={pickSel.agent}
-              open={overlay?.k === 'usage'}
-              setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
-              keyHint={kbd('u')!}
-              details={() => settings('agents', { host: wsRow!.host.name, agent: pickSel.agent })}
-            />
-          </>
-        )
+        <>
+          <ModelMenu
+            call={call}
+            host={wsRow!.host.name}
+            project={project?.id}
+            value={pickSel}
+            set={setSel}
+            editLoadout={() => settings('models')}
+            options={pickOpts}
+            setOption={(id, v) => {
+              const { [id]: _, ...rest } = pickOpts
+              setNewOpts({ key: optsKey, v: v === null ? rest : { ...rest, [id]: v } })
+            }}
+            openAgent={(a) => settings('agents', { host: wsRow!.host.name, agent: a })}
+          />
+          <ContextChip
+            client={client}
+            host={wsRow!.host.name}
+            agent={pickSel.agent}
+            open={overlay?.k === 'usage'}
+            setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
+            keyHint={kbd('u')!}
+            details={() => settings('agents', { host: wsRow!.host.name, agent: pickSel.agent })}
+          />
+        </>
       }
     />
   ) : cur ? (
@@ -221,9 +209,7 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
                 : t('chat.placeholder')
       }
       mode={bang ? 'shell' : cur.session.plan ? 'plan' : undefined}
-      plan={
-        AGENT_TRAITS[cur.session.agent].plan ? { on: !!cur.session.plan, set: chatPlan, lock: isRemote } : undefined
-      }
+      plan={AGENT_TRAITS[cur.session.agent].plan ? { on: !!cur.session.plan, set: chatPlan } : undefined}
       strip={
         <>
           {cur.session.newSettings && <div className="banner warn">{t('chat.newSettings')}</div>}
@@ -242,55 +228,49 @@ function ChatComposer({ m, a, row }: { m: ComposerPaneModel; a: ComposerPaneActi
         const hint = cur.session.suggestion
         if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.metaKey && !e.ctrlKey && hint && !composer.text)
           return (e.preventDefault(), composer.setText(hint), true)
-        if (
-          AGENT_TRAITS[cur.session.agent].plan
-          && planKey(e, () => (isRemote && cur.session.plan) || chatPlan(!cur.session.plan))
-        )
-          return true
+        if (AGENT_TRAITS[cur.session.agent].plan && planKey(e, () => chatPlan(!cur.session.plan))) return true
         histKey(e)
       }}
       chips={<>{bang && <span className="small hint shell-hint">{t('shell.mode')}</span>}</>}
       model={
-        isRemote ? undefined : (
-          <>
-            <ModelMenu
-              call={call}
-              host={cur.host.name}
-              project={project?.id}
-              fixed={cur.session.agent}
-              value={chatSel(cur)}
-              set={(m) => switchModel(cur, m)}
-              locked={cur.session.agentOpen ? undefined : t('models.agentLocked')}
-              editLoadout={() => settings('models')}
-              openAgent={(a) => settings('agents', { host: cur.host.name, agent: a })}
-              note={noted === cur.key ? t('models.nextTurn') : undefined}
-              options={cur.session.options}
-              setOption={(id, v) =>
-                run(
-                  call(cur.host.name, 'session.configure', { session: cur.session.id, options: { [id]: v } }).then(() =>
-                    setNoted(cur.key),
-                  ),
-                )
-              }
-            />
-            <ContextChip
-              client={client}
-              host={cur.host.name}
-              agent={cur.session.agent}
-              session={cur.session}
-              cost={prefs().showCost ? cost : undefined}
-              used={used}
-              report={() => setOverlay({ k: 'report' })}
-              open={overlay?.k === 'usage'}
-              setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
-              keyHint={kbd('u')!}
-              compact={
-                busy(cur) ? undefined : () => run(call(cur.host.name, 'session.compact', { session: cur.session.id }))
-              }
-              details={() => settings('agents', { host: cur.host.name, agent: cur.session.agent })}
-            />
-          </>
-        )
+        <>
+          <ModelMenu
+            call={call}
+            host={cur.host.name}
+            project={project?.id}
+            fixed={cur.session.agent}
+            value={chatSel(cur)}
+            set={(m) => switchModel(cur, m)}
+            locked={cur.session.agentOpen ? undefined : t('models.agentLocked')}
+            editLoadout={() => settings('models')}
+            openAgent={(a) => settings('agents', { host: cur.host.name, agent: a })}
+            note={noted === cur.key ? t('models.nextTurn') : undefined}
+            options={cur.session.options}
+            setOption={(id, v) =>
+              run(
+                call(cur.host.name, 'session.configure', { session: cur.session.id, options: { [id]: v } }).then(() =>
+                  setNoted(cur.key),
+                ),
+              )
+            }
+          />
+          <ContextChip
+            client={client}
+            host={cur.host.name}
+            agent={cur.session.agent}
+            session={cur.session}
+            cost={prefs().showCost ? cost : undefined}
+            used={used}
+            report={() => setOverlay({ k: 'report' })}
+            open={overlay?.k === 'usage'}
+            setOpen={(o) => setOverlay(o ? { k: 'usage' } : null)}
+            keyHint={kbd('u')!}
+            compact={
+              busy(cur) ? undefined : () => run(call(cur.host.name, 'session.compact', { session: cur.session.id }))
+            }
+            details={() => settings('agents', { host: cur.host.name, agent: cur.session.agent })}
+          />
+        </>
       }
       stop={
         canInterrupt(cur.key, cur.session.status)

@@ -2,10 +2,10 @@
 // (remote-cli.ts's LaunchAgent: hostd/peer.ts sees the user, not one of its own), listening on 127.0.0.1 only, on
 // the prefs' port, fronted by `tailscale serve` (TLS, tailnet members only, Tailscale-User-Login set by it).
 // A socket needs both that login, as recorded when the device paired, and the device's token (devices.ts), from the
-// one page origin; then it may do REMOTE_OPS / REMOTE_METHODS only. Every socket of a device is served; a revoked
+// one page origin; then it may do all but REMOTE_DENIED_OPS / REMOTE_DENIED. Every socket of a device is served; a revoked
 // device's are closed, as is one with no pong for ALIVE.deadMs.
-// Intended: a phone may accept, merge and sign off a release (factory.accept, pr.merge, factory.release_signoff), never
-// change the factory's rules: settings.get only, no settings.set*, settings.trust or devices.*.
+// Intended: a phone is a control panel, as the app (the human, 2026-11-25): it pairs no device, touches nothing of the
+// Mac's own, takes no dock client's role, reads no secret value and opens no terminal.
 // Trust limits, accepted (docs/remote.md): on this machine Tailscale-User-Login and Origin prove nothing, since any
 // local process can reach 127.0.0.1 and send both. A process of this user, an agent included, can write remote.db
 // (devices.ts) and act as a paired device: the same limit hostd/peer.ts admits. Another local user can likewise burn
@@ -20,13 +20,15 @@ import type { ServerWebSocket } from 'bun'
 import icon180 from '../../assets/icon-180.png' with { type: 'file' }
 import icon192 from '../../assets/icon-192.png' with { type: 'file' }
 import icon512 from '../../assets/icon-512.png' with { type: 'file' }
+import { loadout as loadoutSchema } from '../client-schema.ts'
 import { delta } from '../client/journal.ts'
-import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks } from '../client/prefs.ts'
+import { copyChat, moveWorkspace } from '../client/move.ts'
+import { PREFS, readRemote, readTrackers, watchLoadout, writeLinks, writeLoadout } from '../client/prefs.ts'
 import { openState, type Snapshot } from '../client/state.ts'
-import { planOf } from '../client/tools.ts'
 import { lifetime } from '../lifetime.ts'
-import { ALIVE, type AgentKind, type Method, REMOTE_METHODS, VERSION } from '../protocol.ts'
-import { patchTrackers, trackersView, type TrackersPatch } from '../tickets.ts'
+import { ALIVE, type Method, REMOTE_DENIED, VERSION } from '../protocol.ts'
+import { parse, tracker } from '../settings-schema.ts'
+import { patchTrackers, trackersView } from '../tickets.ts'
 import { node, openDevices, proxies, whyNotServed } from './devices.ts'
 import {
   applyState,
@@ -43,48 +45,18 @@ import {
 import { needsNow, PUSH_HOSTS, pusher, sendPush, SW, vapidKeys } from './push.ts'
 import { BUILT, nodeWhy } from './remote-cli.ts'
 import { cliAsync, sock, startNode, stateOf, tailscaledFor } from './tsnode.ts'
-import { errorFrame, type FromServe, PROTOCOL, Refused, refusal, REMOTE_OPS, REVOKED, type ToServe } from './wire.ts'
+import {
+  errorFrame,
+  type FromServe,
+  PROTOCOL,
+  Refused,
+  refusal,
+  REMOTE_DENIED_OPS,
+  REVOKED,
+  type ToServe,
+} from './wire.ts'
 
-// The app's own session.create keys; no env. options: outputStyle only (claude's `agent` picks a definition that can
-// carry its own permissionMode).
-const CREATE_KEYS = [
-  'workspace',
-  'agent',
-  'permission',
-  'prompt',
-  'images',
-  'model',
-  'effort',
-  'fast',
-  'plan',
-  'options',
-  'from',
-]
 const refused = (what: string) => new Refused(what)
-type Obj = Record<string, unknown>
-const obj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
-const only = (v: Obj, keys: string[]) => Object.keys(v).every((k) => keys.includes(k))
-// settings.setHost from a device: the usage report's account names only ({accounts: {key: {name} | null}}); hostd
-// checks the names.
-const namesOnly = (p: unknown) =>
-  obj(p)
-  && only(p, ['accounts'])
-  && obj(p.accounts)
-  && Object.values(p.accounts).every((v) => v === null || (obj(v) && only(v, ['name'])))
-// trackers.set from a device: the Work board's scope switch, a mapped repo's map as it is but for its scope.
-const bare = (m: Obj) =>
-  JSON.stringify(
-    Object.entries(m)
-      .filter(([k, v]) => k !== 'scope' && v !== undefined)
-      .sort(([a], [b]) => (a < b ? -1 : 1)),
-  )
-const scopeOnly = (repos: Obj, p: unknown): p is TrackersPatch =>
-  obj(p)
-  && only(p, ['repos'])
-  && obj(p.repos)
-  && Object.entries(p.repos).every(
-    ([k, v]) => obj(v) && Object.hasOwn(repos, k) && obj(repos[k]) && bare(v) === bare(repos[k] as Obj),
-  )
 
 // The built web app: the binary's embedded pack (scripts/app-pack.ts), else dist/app on disk (from source).
 async function appFiles(): Promise<Map<string, Uint8Array>> {
@@ -218,7 +190,7 @@ export async function main() {
   life.add(watchLoadout(() => each(loadout)))
 
   // A device gets the drafts (shared: one started on the Mac is finished on the phone), the seen marks and the shelf;
-  // not the lost list (nor state.lost: off REMOTE_OPS).
+  // not the lost list (nor state.lost: REMOTE_DENIED_OPS).
   const mine = (s: Snapshot): Snapshot => ({ dbId: s.dbId, seen: s.seen, drafts: s.drafts, shelf: s.shelf, lost: [] })
   const stateTo = (ws: Sock, s: Snapshot) => {
     const was = sent.get(ws),
@@ -266,107 +238,54 @@ export async function main() {
     { unref: true },
   )
 
-  // A chat's rights are the project's: none above its default, as the host resolves it (sessions.ts); ask < auto < bypass.
-  async function raises(host: string, p: { workspace?: unknown; agent?: unknown; permission?: unknown }) {
-    if (p.permission === undefined || p.permission === 'ask') return false
-    const rank = (x: unknown) => ['ask', 'auto', 'bypass'].indexOf(x as string)
-    if (rank(p.permission) < 0) return true
-    const w = (await client.call(host, 'workspace.list', {})).find((x) => x.id === p.workspace)
-    if (!w) return true
-    const proj = (await client.call(host, 'project.list', {})).find((x) => x.id === w.projectId)
-    const def =
-      proj?.trustMode === 'unsafe'
-        ? 'ask'
-        : ((await client.call(host, 'settings.get', {})).host.agents?.[p.agent as AgentKind]?.defaultPermission
-          ?? 'bypass')
-    return rank(p.permission) > rank(def)
-  }
-
   async function handle(m: Extract<ToServe, { id: number }>, ws: Sock): Promise<unknown> {
-    if (!REMOTE_OPS.includes(m.op)) throw refused(m.op)
+    if (REMOTE_DENIED_OPS.has(m.op)) throw refused(m.op)
+    const log = (text: string) => send(ws, { type: 'log', text })
     switch (m.op) {
-      case 'call': {
-        const p = (m.params ?? {}) as Record<string, unknown>
-        if (!REMOTE_METHODS.includes(m.method as Method)) throw refused(String(m.method))
-        if (m.method === 'workspace.git' && !['fetch', 'pull', 'push'].includes(p.op as string))
-          throw refused(`workspace.git ${p.op}`)
-        if (m.method === 'settings.setHost' && !namesOnly(p.patch))
-          throw refused("settings.setHost other than accounts' names")
-        // plan mode on only: a chat's model, permission or options, or plan off, would raise its rights
-        if (
-          m.method === 'session.configure'
-          && (Object.keys(p).some((k) => k !== 'session' && k !== 'plan') || p.plan !== true)
-        )
-          throw refused('session.configure other than plan on')
-        // a plan's hand-off to a new worktree of the chat's tree; no other new workspace
-        if (
-          m.method === 'workspace.create'
-          && !(only(p, ['project', 'mode', 'from']) && p.mode === 'worktree' && p.from)
-        )
-          throw refused('workspace.create other than a worktree from a workspace')
+      case 'call':
+        if (REMOTE_DENIED.has(m.method as Method)) throw refused(String(m.method))
         known(client, m.host)
-        const projectOf = async (w: unknown) =>
-          (await client.call(m.host, 'workspace.list', {})).find((x) => x.id === w)?.projectId
-        if (m.method === 'workspace.create' && (await projectOf(p.from)) !== p.project)
-          throw refused('workspace.create from a workspace of another project')
-        if (m.method === 'session.create') {
-          // env, options and the rest could raise an agent's rights another way (GIT_CONFIG_*, NODE_OPTIONS, a base URL,
-          // an option carrying its own permission mode).
-          const extra = Object.keys(p).find((k) => !CREATE_KEYS.includes(k))
-          if (extra) throw refused(`session.create with ${extra.slice(0, 64)}`)
-          const o = p.options
-          if (
-            o !== undefined
-            && (typeof o !== 'object'
-              || o === null
-              || Array.isArray(o)
-              || Object.keys(o).some((k) => k !== 'outputStyle'))
-          )
-            throw refused('session.create with options other than outputStyle')
-          // plan: true only; false or null would drop the project's plan-mode default (the app sends none from a device).
-          // from: a plan's hand-off only, from a chat whose plan waits for approval into its own project. It is as that
-          // approval: plan off goes with it.
-          if (p.from !== undefined) {
-            const src = client
-              .hosts()
-              .find((h) => h.name === m.host)
-              ?.sessions.find((s) => s.id === p.from)
-            if (
-              !src
-              || planOf(src.approval) === undefined
-              || (await projectOf(p.workspace)) !== src.workspace.projectId
-            )
-              throw refused('session.create from a chat whose plan does not wait')
-          }
-          if (p.plan !== undefined && p.plan !== true && !(p.plan === false && p.from !== undefined))
-            throw refused(`session.create with plan ${String(p.plan).slice(0, 64)}`)
-          if (await raises(m.host, p))
-            throw refused(`session.create with permission ${String(p.permission).slice(0, 64)} here`)
-        }
-        return client.call(m.host, m.method as Method, p as never)
-      }
+        return client.call(m.host, m.method as Method, m.params as never)
       case 'host.reconnect':
         known(client, m.alias)
         await client.addHost(m.alias)
         return {}
+      case 'workspace.move':
+        known(client, m.from)
+        known(client, m.to)
+        return moveWorkspace(
+          (h, method, p) => client.call(h, method, p),
+          m.from,
+          m.to,
+          { workspace: m.workspace, project: m.project, chats: m.chats, onDiverged: m.onDiverged },
+          log,
+        )
+      case 'chat.copy':
+        known(client, m.from)
+        known(client, m.to)
+        return copyChat(
+          (h, method, p) => client.call(h, method, p),
+          m.from,
+          m.to,
+          { workspace: m.workspace, session: m.session, seq: m.seq, project: m.project },
+          log,
+        )
+      case 'loadout.set':
+        if (!loadoutSchema.safeParse(m.loadout).success) throw new Error('invalid loadout')
+        writeLoadout(m.loadout)
+        return {}
       case 'trackers.get':
         return trackersView(readTrackers(undefined, false, console.error))
-      case 'trackers.set': {
-        const c = readTrackers(undefined, true, console.error)
-        if (!scopeOnly(c.repos ?? {}, m.patch)) throw refused("trackers.set other than a mapped repo's scope")
-        return saveTrackers(patchTrackers(c, { repos: m.patch.repos }), client, tickets)
-      }
-      case 'links.set': {
-        // Where links open and through which browser; labs are the Mac's (Settings › Labs).
-        const extra = Object.keys(m).find(
-          (k) => !['id', 'op', 'openLinks', 'hostBrowser', 'browserProfile'].includes(k),
-        )
-        if (extra) throw refused(`links.set with ${extra.slice(0, 64)}`)
+      case 'trackers.set':
+        return saveTrackers(patchTrackers(readTrackers(undefined, true, console.error), m.patch ?? {}), client, tickets)
+      case 'trackers.test':
+        return tickets.test(parse(tracker, m.tracker, 'tracker'))
+      case 'links.set':
+        if (m.labs !== undefined) throw refused('links.set labs') // the Mac's Labs (settings.labs)
         checkLinks(m)
         writeLinks({ openLinks: m.openLinks, hostBrowser: m.hostBrowser, browserProfile: m.browserProfile })
         each(loadout)
         return {}
-      }
       case 'tickets.list':
       case 'ticket.view':
       case 'ticket.statuses':

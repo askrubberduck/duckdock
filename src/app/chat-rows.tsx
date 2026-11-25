@@ -66,7 +66,7 @@ import type { ForkAt } from './chat.tsx'
 import { useSlice } from './hooks/use-slice.ts'
 import { turnMenu } from './items/turn.tsx'
 import { Markdown, TicketText } from './markdown.tsx'
-import { copy, isRemote } from './tauri.ts'
+import { copy } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 import { Fold, IconButton, Stat } from './ui/ui.tsx'
@@ -824,7 +824,7 @@ function ReviewCard({ v, link }: { v: Review; link?: Link }) {
           </button>{' '}
           {f.text}
           {f.state !== 'open' && <span> · {findingNote(f)}</span>}
-          {f.state === 'open' && act && !isRemote && asking !== f.id && (
+          {f.state === 'open' && act && asking !== f.id && (
             <>
               {' '}
               <button

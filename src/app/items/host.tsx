@@ -57,7 +57,8 @@ export const hostMenu = (h: HostState, { client, setOverlay, addProject, setting
   { label: t('menu.addProjectHere'), disabled: !h.connected, act: () => addProject(h.name) },
   { label: t('menu.hostSettings'), act: () => settings('host', { host: h.name }) },
   { label: t('menu.agents'), act: () => settings('agents', { host: h.name }) },
-  ...(h.name === 'local'
+  // a paired device: no browser through a host (url.open), no host turned off or removed (the Mac's hosts)
+  ...(h.name === 'local' || isRemote
     ? []
     : [
         {
@@ -66,33 +67,37 @@ export const hostMenu = (h: HostState, { client, setOverlay, addProject, setting
           act: () => run(client.openUrl(undefined, { host: h.name })),
         },
       ]),
-  null,
-  h.name === 'local'
-    ? {
-        label: t('side.disableLocal'),
-        danger: true,
-        act: () =>
-          setOverlay({
-            k: 'confirm',
-            text: t('confirm.disableLocal'),
-            label: t('settings.hosts.disable'),
-            act: () => run(client.enableHost(h.name, false)),
-          }),
-      }
-    : { label: t('side.disableHost'), act: () => run(client.enableHost(h.name, false)) },
-  ...(h.name === 'local'
+  ...(isRemote
     ? []
     : [
-        {
-          label: t('side.removeHost'),
-          danger: true,
-          act: () =>
-            setOverlay({
-              k: 'confirm',
-              text: t('confirm.removeHost', { name: h.name }),
-              act: () => client.removeHost(h.name),
-            }),
-        },
+        null,
+        h.name === 'local'
+          ? {
+              label: t('side.disableLocal'),
+              danger: true,
+              act: () =>
+                setOverlay({
+                  k: 'confirm',
+                  text: t('confirm.disableLocal'),
+                  label: t('settings.hosts.disable'),
+                  act: () => run(client.enableHost(h.name, false)),
+                }),
+            }
+          : { label: t('side.disableHost'), act: () => run(client.enableHost(h.name, false)) },
+        ...(h.name === 'local'
+          ? []
+          : [
+              {
+                label: t('side.removeHost'),
+                danger: true,
+                act: () =>
+                  setOverlay({
+                    k: 'confirm',
+                    text: t('confirm.removeHost', { name: h.name }),
+                    act: () => client.removeHost(h.name),
+                  }),
+              },
+            ]),
       ]),
 ]
 // The switcher: a row per host (picking one switches), the current host's menu, Add host.
@@ -133,13 +138,9 @@ export const switcherItems = (
       ),
     }
   }),
-  ...(isRemote
-    ? []
-    : [
-        null,
-        ...(curH ? [{ label: t('side.hostActions', { host: curHost }), sub: hostMenu(curH, acts) }] : []),
-        { label: t('cmd.addHost'), glyph: <Icon name="plus" />, act: addHost },
-      ]),
+  null,
+  ...(curH ? [{ label: t('side.hostActions', { host: curHost }), sub: hostMenu(curH, acts) }] : []),
+  ...(isRemote ? [] : [{ label: t('cmd.addHost'), glyph: <Icon name="plus" />, act: addHost }]), // the Mac's hosts
 ]
 // The status bar's summary: every host › project › workspace with its most urgent chat's mark. A host switches there
 // (a down one's Reconnect), a project opens, a workspace opens that chat (none: the workspace).

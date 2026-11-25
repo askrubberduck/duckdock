@@ -18,7 +18,6 @@ import { LaneSide, type Lane } from '../lane.tsx'
 import type { MenuOn, ShowChanges } from '../main.tsx'
 import { run, type Client, type Row, type Overlay } from '../modals.tsx'
 import { Panel, type PanelTab } from '../panel.tsx'
-import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import type { MenuItems } from '../ui/menu.tsx'
 import { Boundary, IconButton } from '../ui/ui.tsx'
@@ -187,7 +186,7 @@ export const sidePane = (
               pr={{
                 list: prList,
                 others: wsRow.host.workspaces.filter((w) => w.projectId === wsRow.ws.projectId),
-                switchTo: isRemote ? undefined : (x) => run(switchPr(wsRow.host, wsRow.ws, x)),
+                switchTo: (x) => run(switchPr(wsRow.host, wsRow.ws, x)),
                 jump: (w) => pickWs(wsRow.host.name, w.id),
                 archive: () => archiveWs(wsRow.host, wsRow.ws),
                 fix:

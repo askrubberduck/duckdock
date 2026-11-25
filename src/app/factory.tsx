@@ -63,7 +63,6 @@ import { chipMenu, lineMenu } from './items/factory.ts'
 import { keyOf, letter } from './keys.ts'
 import type { Client } from './modals.tsx'
 import { loadout } from './models.tsx'
-import { isRemote } from './tauri.ts'
 import { Menu, Popover, type Anchor, type MenuItems } from './ui/menu.tsx'
 import { IconButton } from './ui/ui.tsx'
 
@@ -595,7 +594,7 @@ export function Factory({
     act(Promise.all(ps.map((p) => client.call(p.host, 'factory.halt', { project: p.id, on }))))
   const lineItems = () =>
     lineMenu(
-      { projects: every, form, remote: isRemote },
+      { projects: every, form },
       {
         toggleForm: () => setForm((f) => !f),
         halt,
@@ -860,14 +859,12 @@ export function Factory({
         // items on the line, but hostd applies no factory settings for the project (an untrusted or broken file)
         <div className="fac-empty">
           <p>{t('factory.unset', { names: unset.map((p) => p.name).join(', ') })}</p>
-          {!isRemote && (
-            <button
-              className="sm"
-              onClick={() => setUp(unset[0]!.host, unset[0]!.id)}
-            >
-              {t('factory.settings')}
-            </button>
-          )}
+          <button
+            className="sm"
+            onClick={() => setUp(unset[0]!.host, unset[0]!.id)}
+          >
+            {t('factory.settings')}
+          </button>
         </div>
       )}
       {none ? (
@@ -875,14 +872,12 @@ export function Factory({
         <div className="fac-empty">
           <b>{t('factory.empty')}</b>
           <p className="dim">{t('factory.emptyHow')}</p>
-          {!isRemote && (
-            <button
-              className="sm"
-              onClick={() => setUp(up[0]!)}
-            >
-              {t('factory.settings')}
-            </button>
-          )}
+          <button
+            className="sm"
+            onClick={() => setUp(up[0]!)}
+          >
+            {t('factory.settings')}
+          </button>
         </div>
       ) : fv === 'floor' ? (
         floor({
@@ -978,7 +973,7 @@ export function Factory({
           title: `${t('factory.met.title')} · ${proj ? (projects[0]?.name ?? '') : t('factory.projects.all')}`,
           pc: proj && projects[0] ? pc.get(projects[0]) : undefined,
           checks: Object.fromEntries(shown.map(([h, r]) => [h, r.items.find((i) => i.state === 'claimed')?.key])),
-          settings: isRemote ? undefined : () => (settingsOf ? setUp(settingsOf.host, settingsOf.id) : setUp(up[0]!)),
+          settings: () => (settingsOf ? setUp(settingsOf.host, settingsOf.id) : setUp(up[0]!)),
           close: () => setMet(false),
         })}
       {ctx && (

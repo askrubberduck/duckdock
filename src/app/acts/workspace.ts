@@ -4,7 +4,6 @@ import type { Dispatch, SetStateAction } from 'react'
 
 import type { Op } from '../../client/journal.ts'
 import { reopen } from '../../client/last.ts'
-import { liveWss } from '../../client/new-ws.ts'
 import { prOf } from '../../client/prs.ts'
 import { addToHost, landing, type Group, type UserGroup, type Place } from '../../client/sidebar.ts'
 import {
@@ -30,7 +29,6 @@ import { parent, run, type WsParams, type Overlay, type Client } from '../modals
 import { ok, undoable } from '../notices.ts'
 import { prefs, setPrefs } from '../prefs.ts'
 import { shelf, shelfOp } from '../shared.ts'
-import { isRemote } from '../tauri.ts'
 import type { Anchor, MenuItems } from '../ui/menu.tsx'
 
 // What workspaceActs reads from App.
@@ -191,28 +189,13 @@ export function workspaceActs(deps: WorkspaceDeps) {
     deps.resetComposer()
     deps.toChat()
   }
-  // New workspace: its dialog (branch, ticket, PR, name). A paired device has no dialog (commands.tsx REMOTE_OFF):
-  // it creates one at once.
-  const newWsIn = (host: string, p: Project) =>
-    isRemote ? createNow(host, p) : deps.setOverlay({ k: 'workspace', host, project: p })
-  // At once: a worktree (or the folder workspace) named by its id, then the composer.
-  const createNow = (host: string, p: Project) =>
-    run(
-      deps
-        .call(host, 'workspace.create', { project: p.id, mode: p.git ? 'worktree' : 'folder' })
-        .then(
-          (w) => (ok(t('toast.wsCreated', { name: wsLabel(w) })), pickWs(host, w.id), deps.flashWs(key(host, w.id))),
-        ),
-    )
+  // New workspace: its dialog (branch, ticket, PR, name).
+  const newWsIn = (host: string, p: Project) => deps.setOverlay({ k: 'workspace', host, project: p })
   // New chat in a project of the chats layout: a git one's dialog (where it runs, new-chat.tsx); outside git, the
   // composer at once in the project's folder workspace (made if it has none).
-  // A paired device makes no workspace (serve's remote.ts): there only a folder workspace that exists.
   const newChatIn = (host: string, p: Project) => {
     if (p.git) return deps.setOverlay({ k: 'chat', host, project: p })
-    const compose = (w: Workspace) => (pickWs(host, w.id), deps.setCompose(true))
-    if (!isRemote) return run(folderWs(deps.call, host, p.id).then(compose))
-    const w = liveWss(host, p).find((x) => x.mode === 'folder')
-    return w ? compose(w) : notify(t('newChat.remoteNone'), 'error')
+    return run(folderWs(deps.call, host, p.id).then((w) => (pickWs(host, w.id), deps.setCompose(true))))
   }
   const removeProject = (h: HostState, p: Project) => {
     const wss = h.workspaces.filter((w) => w.projectId === p.id)

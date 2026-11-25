@@ -133,7 +133,7 @@ export function Side({
       />
       {head}
       {panel}
-      {!isRemote && <Dock {...dock} />}
+      <Dock {...dock} />
     </aside>
   )
 }
@@ -180,11 +180,13 @@ export function Dock({ client, d, host, ws, tick, acts }: DockProps) {
               {t('tab.shell', { id: x.n })}
             </Tab>
           ))}
-          <IconButton
-            icon="plus"
-            label={t('dock.newTerm')}
-            onClick={() => (setPrefs({ dockMin: false }), d.add())}
-          />
+          {!isRemote && ( // no terminal on a paired device
+            <IconButton
+              icon="plus"
+              label={t('dock.newTerm')}
+              onClick={() => (setPrefs({ dockMin: false }), d.add())}
+            />
+          )}
         </Tabs>
         {acts && <div className="acts">{acts}</div>}
       </div>

@@ -22,7 +22,6 @@ import type { Row, Client } from '../modals.tsx'
 import { PrBadge } from '../panel.tsx'
 import { TrustIcon } from '../settings-project.tsx'
 import { MarkGlyph, Rename } from '../side.tsx'
-import { isRemote } from '../tauri.ts'
 import { Icon } from '../ui/icons.tsx'
 import { MenuButton, type MenuItems } from '../ui/menu.tsx'
 import { IconButton, Stat, Tab, Tabs } from '../ui/ui.tsx'
@@ -144,7 +143,7 @@ export const mainBar = (
               {project && (
                 <TrustIcon
                   p={project}
-                  open={isRemote ? undefined : () => projectSettings(wsRow.host.name, project)}
+                  open={() => projectSettings(wsRow.host.name, project)}
                 />
               )}
               <span className="tt">
@@ -239,13 +238,7 @@ export const mainBar = (
                 key={c.key}
                 on={on}
                 // a checker's passing tab (store.ts tabbed) closes back to the chat it checks; it stays, its verdict there
-                close={
-                  ofS
-                    ? () => pickChat(c.host.name, ofS)
-                    : c.host.connected && !pin && !isRemote
-                      ? () => remove(c)
-                      : undefined
-                }
+                close={ofS ? () => pickChat(c.host.name, ofS) : c.host.connected && !pin ? () => remove(c) : undefined}
                 closeLabel={t(ofS ? 'tab.close' : 'cmd.removeChat')}
                 extra={
                   <MenuButton
@@ -280,7 +273,6 @@ export const mainBar = (
                   c.host.connected
                   && !ofS
                   && !pin
-                  && !isRemote
                   && (e.key === 'Delete' || e.key === 'Backspace')
                   && (e.preventDefault(), remove(c))
                 }
@@ -328,7 +320,7 @@ export const mainBar = (
           </button>
         )}
         {/* the chats layout's: under its project's chats in the sidebar */}
-        {wsRow && !isRemote && !chatsView && (
+        {wsRow && !chatsView && (
           <ChatHistory
             key={wsKey}
             call={call}

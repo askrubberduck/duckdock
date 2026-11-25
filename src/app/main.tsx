@@ -498,7 +498,7 @@ function App({ client }: { client: Client }) {
   // Its lab turned off elsewhere (the TUI, another window): the open Factory closes, the page under it returns.
   const facLab = lab('factory')
   // Views (the "views" lab): a workspace's from its menu and the palette; their builds' ends as toasts. Not on a
-  // paired device: no view.*.
+  // paired device: a view is a port forwarded to the Mac (url.forward).
   const viewsOn = lab('views') && !isRemote
   const viewFailed = (host: string, name: string, key: string, log: string) =>
     notifyAct(t('view.toastFailed', { name, key, line: lastLine(log) }), 'error', t('view.log'), () =>
@@ -856,7 +856,6 @@ function App({ client }: { client: Client }) {
     setRenaming,
     pinnedChat,
     pinChat,
-    call,
     pickChat,
     busy,
     continueWith,

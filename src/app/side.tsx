@@ -51,7 +51,6 @@ import { prefs, setPrefs } from './prefs.ts'
 import { ProcsButton } from './procs.tsx'
 import { TrustIcon } from './settings-project.tsx'
 import { shelf } from './shared.ts'
-import { isRemote } from './tauri.ts'
 import { Chev, Icon } from './ui/icons.tsx'
 import { type Anchor, MenuButton, type MenuItems, Popover } from './ui/menu.tsx'
 import { IconButton, Resizer, Stat } from './ui/ui.tsx'
@@ -718,13 +717,11 @@ export function Sidebar({
             onClick={() => newWsIn(here.h.name, here.p)}
           />
         ) : (
-          !isRemote && (
-            <IconButton
-              icon="plus"
-              label={`${t('side.addProjectTip')} (${kbd('O')})`}
-              onClick={() => addProject()}
-            />
-          )
+          <IconButton
+            icon="plus"
+            label={`${t('side.addProjectTip')} (${kbd('O')})`}
+            onClick={() => addProject()}
+          />
         )}
       </div>
       <div
@@ -935,14 +932,12 @@ export function Sidebar({
         )}
         <div className="sec-h">
           {t('side.projects')}
-          {!isRemote && (
-            <IconButton
-              icon="plus"
-              className="reveal"
-              label={`${t('side.addProjectTip')} (${kbd('O')})`}
-              onClick={() => addProject()}
-            />
-          )}
+          <IconButton
+            icon="plus"
+            className="reveal"
+            label={`${t('side.addProjectTip')} (${kbd('O')})`}
+            onClick={() => addProject()}
+          />
         </div>
         {side.map((g) => {
           const live = projWss(g),
@@ -964,14 +959,13 @@ export function Sidebar({
           // the project file waiting for approval: the one trust state the sidebar shows
           const ask = g.on.find((x) => x.p.trustColor === 'yellow')
           // the chats layout's history: its folder workspace's, on the first connected host that has one
-          const folder =
-            !chats || isRemote
-              ? undefined
-              : g.on.flatMap(({ h, p }) =>
-                  h.connected
-                    ? h.workspaces.filter((w) => w.projectId === p.id && w.mode === 'folder').map((w) => ({ h, w }))
-                    : [],
-                )[0]
+          const folder = !chats
+            ? undefined
+            : g.on.flatMap(({ h, p }) =>
+                h.connected
+                  ? h.workspaces.filter((w) => w.projectId === p.id && w.mode === 'folder').map((w) => ({ h, w }))
+                  : [],
+              )[0]
           return (
             <div
               key={g.key}
@@ -1023,7 +1017,7 @@ export function Sidebar({
                 {ask && (
                   <TrustIcon
                     p={ask.p}
-                    open={isRemote ? undefined : () => projectSettings(ask.h.name, ask.p)}
+                    open={() => projectSettings(ask.h.name, ask.p)}
                   />
                 )}
                 <span className="grow" />

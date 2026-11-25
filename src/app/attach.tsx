@@ -249,7 +249,6 @@ export function AddMenu({ add, plan }: { add: (fs: Iterable<File>) => unknown; p
                 ),
                 kbd: '⇧Tab',
                 checked: plan.on,
-                disabled: plan.lock && plan.on,
                 act: () => plan.set(!plan.on),
               }
             : null,

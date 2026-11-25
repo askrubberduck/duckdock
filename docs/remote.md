@@ -7,10 +7,18 @@ paired with (the `Tailscale-User-Login` header that `tailscale serve` sets) and 
 
 ## What a paired device may do
 
-A phone may watch and drive sessions and workspaces, and in the factory it may accept or reject a
-ticket's work (`factory.accept`), merge a PR (`pr.merge`) and sign off a release
-(`factory.release_signoff`). This is intended. It cannot change the factory's rules: settings,
-trust, host and project configuration are not reachable from it, nor pairing or revoking devices.
+A phone is a control panel, as the app is. It may drive chats, workspaces and the factory, read and
+post on the board, change settings and trust, manage kits and projects, run scripts, install tools and
+restart a host. The panel refuses only four kinds of calls (`REMOTE_DENIED` in `src/protocol.ts`,
+`REMOTE_DENIED_OPS` in `src/serve/wire.ts`):
+
+- **Pairing.** A device pairs or revokes no device and does not turn the remote panel off or move it.
+- **The Mac itself.** Its clipboard, editor, browser and port forwards, its dock file (the app layer
+  of settings), its host list and ssh config, its archive folder and its own update.
+- **The dock client's roles.** The hub, the MCP and tracker relays, kit sync's routes, the archive's
+  pulls and restores, and the keepalive belong to the Mac's client, not to a device.
+- **The security line.** A device never reads a secret's value (`vault.get`, a host's archived
+  `state.db`) and opens no terminal (`session.shell`, `pty.*`).
 
 ## What it does not protect against
 
@@ -22,8 +30,8 @@ limits, accepted rather than closed:
   and send any login and any `Origin`.
 - **A process of your user can act as a paired device.** `remote.db` (beside the prefs, mode 0600)
   holds the devices and their token hashes. Any process running as you, an agent included, can write a
-  row there with a token of its own, then connect as that device and call everything a phone may,
-  merge and release sign-off included. This is the same limit hostd states for its own socket
+  row there with a token of its own, then connect as that device and call everything a phone may:
+  settings, trust, merges and release sign-off included. This is the same limit hostd states for its own socket
   (`src/hostd/peer.ts`): a same-user process that detaches from hostd is no longer recognized as an
   agent. Only a separate OS user, or a sandbox, for agents closes it.
 - **Another local user can burn a pending pairing code.** Each code allows one attempt, right or

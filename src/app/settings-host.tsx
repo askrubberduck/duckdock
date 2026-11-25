@@ -33,6 +33,7 @@ import {
   useStatus,
   type WsClient,
 } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { Icon } from './ui/icons.tsx'
 import { List, ListRow } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
@@ -483,29 +484,30 @@ export function AdvancedPage({
           />
         )}
       </Sec>
-      {host !== 'local' && (
-        <Sec
-          id="browser"
-          title={t('settings.app.hostBrowser')}
-          head={
-            <>
-              <span className="grow" />
-              <Mark s={bs} />
-            </>
-          }
-        >
-          <Err e={bs.err} />
-          <div className="danger-row">
-            <span className="grow dim small">{t('settings.adv.browserNote')}</span>
-            <button
-              disabled={!h.connected || bs.busy}
-              onClick={() => void bs.go(browse)}
-            >
-              {t('menu.hostBrowser')}
-            </button>
-          </div>
-        </Sec>
-      )}
+      {host !== 'local'
+        && !isRemote && ( // a browser on the Mac
+          <Sec
+            id="browser"
+            title={t('settings.app.hostBrowser')}
+            head={
+              <>
+                <span className="grow" />
+                <Mark s={bs} />
+              </>
+            }
+          >
+            <Err e={bs.err} />
+            <div className="danger-row">
+              <span className="grow dim small">{t('settings.adv.browserNote')}</span>
+              <button
+                disabled={!h.connected || bs.busy}
+                onClick={() => void bs.go(browse)}
+              >
+                {t('menu.hostBrowser')}
+              </button>
+            </div>
+          </Sec>
+        )}
       <Sec
         id="shell"
         title={t('settings.adv.shell')}
@@ -609,40 +611,44 @@ export function AdvancedPage({
           </List>
         )}
       </Sec>
-      <Sec
-        id="danger"
-        title={t('settings.danger')}
-        className="danger-zone"
-      >
-        <div className="danger-row">
-          <span className="grow">{t(host === 'local' ? 'settings.disableLocalNote' : 'settings.disableHostNote')}</span>
-          <button
-            className="danger"
-            onClick={() => (host === 'local' ? setAsk('disable') : disable())}
-          >
-            {t('settings.hosts.disable')}
-          </button>
-        </div>
-        {host !== 'local' && (
+      {!isRemote && ( // the Mac's hosts: none turned off or removed from a paired device
+        <Sec
+          id="danger"
+          title={t('settings.danger')}
+          className="danger-zone"
+        >
           <div className="danger-row">
-            <span className="grow">{t('settings.removeHostNote')}</span>
+            <span className="grow">
+              {t(host === 'local' ? 'settings.disableLocalNote' : 'settings.disableHostNote')}
+            </span>
             <button
               className="danger"
-              onClick={() => setAsk('remove')}
+              onClick={() => (host === 'local' ? setAsk('disable') : disable())}
             >
-              {t('settings.hosts.remove')}
+              {t('settings.hosts.disable')}
             </button>
           </div>
-        )}
-        {ask && (
-          <ConfirmDialog
-            text={ask === 'remove' ? t('confirm.removeHost', { name: host }) : t('confirm.disableLocal')}
-            label={ask === 'remove' ? undefined : t('settings.hosts.disable')}
-            act={ask === 'remove' ? remove : disable}
-            close={() => setAsk(null)}
-          />
-        )}
-      </Sec>
+          {host !== 'local' && (
+            <div className="danger-row">
+              <span className="grow">{t('settings.removeHostNote')}</span>
+              <button
+                className="danger"
+                onClick={() => setAsk('remove')}
+              >
+                {t('settings.hosts.remove')}
+              </button>
+            </div>
+          )}
+          {ask && (
+            <ConfirmDialog
+              text={ask === 'remove' ? t('confirm.removeHost', { name: host }) : t('confirm.disableLocal')}
+              label={ask === 'remove' ? undefined : t('settings.hosts.disable')}
+              act={ask === 'remove' ? remove : disable}
+              close={() => setAsk(null)}
+            />
+          )}
+        </Sec>
+      )}
     </>
   )
 }

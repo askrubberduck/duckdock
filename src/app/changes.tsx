@@ -115,8 +115,7 @@ export function useChanges({
   ]
   const choose = (v: string) => (setSel(null), setPick(v))
   // Only a branch view's rows, while they are the diff now picked (not a previous workspace's or base's).
-  const revertable = (f: ChangedFile) =>
-    !isRemote && canRevert && branchView && res?.for === asked && !!res.at && !!f.revertable
+  const revertable = (f: ChangedFile) => canRevert && branchView && res?.for === asked && !!res.at && !!f.revertable
   const revert = (f: ChangedFile) => {
     const r = res!
     confirm(t('diff.revertConfirm', { path: f.path }), t('diff.revert'), async () => {
@@ -317,9 +316,7 @@ export const fileItems = ({
   ...(isRemote ? [] : [{ label: t('diff.openIn'), disabled: deleted, sub: editors }]), // the Mac's editor
   { label: t('menu.copyPath'), act: () => copy(abs) },
   { label: t('diff.copyRelPath'), act: () => copy(path) },
-  ...(discard && !isRemote
-    ? [null, { label: t('diff.discard'), danger: true, disabled: !discard.on, act: discard.run }]
-    : []),
+  ...(discard ? [null, { label: t('diff.discard'), danger: true, disabled: !discard.on, act: discard.run }] : []),
 ]
 
 // A line comment as it goes into the chat's draft: the file and lines (a deletion's are the old file's), then the text

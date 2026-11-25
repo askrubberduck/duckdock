@@ -6,7 +6,7 @@ import { t } from '../i18n/index.ts'
 import { asProjectId, asWorkspaceId } from '../ids.ts'
 import type { Project, PullRequest, Workspace } from '../protocol.ts'
 import type { Ticket } from '../tickets-shared.ts'
-import { chatParams, chatPlace, nextDraft, wheres } from './new-chat.tsx'
+import { chatParams, chatPlace, nextDraft } from './new-chat.tsx'
 
 const p = { id: asProjectId('p'), name: 'dd', git: true } as Project
 const w = { id: asWorkspaceId('w1'), mode: 'worktree' } as Workspace
@@ -62,11 +62,4 @@ test("a second ticket picked replaces the first's draft; a prompt the human edit
   for (const k of ['DD-1', 'DD-2']) ((prompt = nextDraft(prompt, last, d(k))), (last = d(k)))
   expect(chatParams('local', p, { agent: 'claude', model: '' }, {}, prompt).prompt).toBe(d('DD-2'))
   expect(nextDraft(`${d('DD-1')} and tests`, d('DD-1'), d('DD-2'))).toBe(`${d('DD-1')} and tests`)
-})
-
-test('a paired device is offered only places that exist: no new workspace, the folder only once made', () => {
-  expect(wheres(false, false, false)).toEqual(['folder', 'ws', 'new'])
-  expect(wheres(true, true, true)).toEqual(['folder', 'ws'])
-  expect(wheres(true, false, true)).toEqual(['ws'])
-  expect(wheres(true, false, false)).toEqual([])
 })

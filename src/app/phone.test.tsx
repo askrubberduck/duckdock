@@ -12,7 +12,7 @@ import { asSessionId } from '../ids.ts'
 import { fileItems } from './changes.tsx'
 import { ApprovalStrip, QuestionCard } from './chat-composer.tsx'
 import { Omitted } from './chat-rows.tsx'
-import { Dock, Side } from './dock.tsx'
+import { Side } from './dock.tsx'
 import { all, mount } from './factory-harness.tsx'
 import { useDrawers } from './hooks/use-drawers.ts'
 import { useLinkAsks } from './hooks/use-link-asks.ts'
@@ -23,10 +23,8 @@ import { board, host, html, text, noDock, width } from './phone-harness.tsx'
 import { cut, type CutEvent, focusOnOpen, isPhone, KB0, kbNext, type KbEvent, phoneDoc, PhoneTabs } from './phone.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { Settings } from './settings.tsx'
-import { Sidebar } from './side.tsx'
 import { asRemote } from './tauri.ts'
 import { ctrled } from './term.tsx'
-import type { MenuItems } from './ui/menu.tsx'
 import { TicketActs } from './work-ticket.tsx'
 
 afterEach(() => (width(1280), asRemote(false)))
@@ -154,78 +152,7 @@ test('the ticket page at 390 px on a paired phone: comment, move to a tracker st
   w.done()
 })
 
-test('the factory at 390 px on a paired phone: no line settings, no set up, no evaluate again; Halt all stays', async () => {
-  const mock = createMockClient()
-  state.hosts = mock.hosts()
-  const client = { tickets: mockTickets(), call: mock.call } as never
-  // Line settings: in each project's submenu of the Line's menu
-  const gear = async (m: Awaited<ReturnType<typeof mount>>) => {
-    const items: MenuItems = await m.lineMenu()
-    return items.flatMap((x) => x?.sub ?? []).filter((x) => x?.label === t('factory.settings')).length
-  }
-  const desk = await mount(client)
-  expect(await gear(desk)).toBeGreaterThan(0)
-  desk.done()
-  ;(width(390), asRemote(true))
-  const m = await mount(client)
-  expect(await gear(m)).toBe(0)
-  const out = html(m.v.el)
-  for (const k of ['factory.settings', 'factory.evalAgain'] as const) expect(out).not.toContain(`>${t(k)}<`)
-  expect((await m.lineMenu()).map((x) => x?.label)).toContain(t('factory.haltAll'))
-  m.done()
-})
-
-test("chats at 390 px on a paired phone: the sidebar adds no project; its chat's right column has no dock (terminals, scripts)", async () => {
-  width(390)
-  const a = new Proxy(
-    {
-      wsAt: () => [],
-      factory: { on: false, fv: 'floor', n: { needs: 0, gate: 0 }, open() {} },
-      work: { n: 0, on: false, open() {} },
-      report: { on: false, open() {} },
-    } as any,
-    { get: (o, k) => o[k] ?? (() => undefined) },
-  )
-  const side = () =>
-    Sidebar({
-      behind: false,
-      curHost: 'local',
-      otherN: 0,
-      needs: [],
-      others: [],
-      connecting: false,
-      pinned: [],
-      ugs: [],
-      isLive: () => true,
-      side: [],
-      wsKey: null,
-      projSel: null,
-      flash: null,
-      renaming: null,
-      card: null,
-      a,
-    } as any)
-  const addProject = (el: ReactNode) =>
-    all(el).filter((e) => typeof e.props.label === 'string' && e.props.label.startsWith(t('side.addProjectTip'))).length
-  const d = await host(side)
-  expect(addProject(d.el())).toBeGreaterThan(0)
-  d.done()
-  asRemote(true)
-  const r = await host(side)
-  expect(addProject(r.el())).toBe(0)
-  r.done()
-
-  const ws = createMockClient().hosts()[0]!.workspaces[0]!
-  const docks = (remote: boolean) => (
-    asRemote(remote),
-    all(Side({ client: {} as never, d: {} as never, host: 'local', ws, tick: 0, panel: <div>panel</div> })).filter(
-      (e) => e.type === Dock,
-    ).length
-  )
-  expect([docks(false), docks(true)]).toEqual([1, 0])
-})
-
-test("settings on a paired phone: its own pages only; no host's (ssh, secrets, trust, agents) and no Add host", async () => {
+test("settings on a paired phone: every page but the Mac's and the hub's, no Add host", async () => {
   const mock = createMockClient()
   state.hosts = mock.hosts()
   const settings = () =>
@@ -250,19 +177,12 @@ test("settings on a paired phone: its own pages only; no host's (ssh, secrets, t
   expect(nav(d.el())).toContain(t('cmd.addHost'))
   d.done()
   ;(width(390), asRemote(true))
-  const off = await host(settings)
-  expect(nav(off.el())).not.toContain(t('settings.page.env')) // its vault alone: only with the vault lab
-  off.done()
-  setLinks({ labs: ['vault'] })
   const r = await host(settings)
-  expect(nav(r.el())).toEqual([
-    t('settings.page.general'),
-    t('settings.page.appearance'),
-    t('settings.page.notifications'),
-    t('settings.page.env'), // its vault part alone, read only
-    t('settings.page.kits') + t('settings.beta'), // read only there
-  ])
-  expect(text(all(r.el()).find((e) => e.type === 'h2')!.props.children)).toBe(t('settings.page.general')) // a host page asked for: General
+  const pages = nav(r.el())
+  expect(pages).not.toContain(t('cmd.addHost'))
+  for (const k of ['editor', 'hub', 'archive'] as const) expect(pages).not.toContain(t(`settings.page.${k}`))
+  expect(pages).toContain(t('settings.page.agents'))
+  expect(text(all(r.el()).find((e) => e.type === 'h2')!.props.children)).toBe(t('settings.page.agents')) // a host's page opens
   r.done()
   setLinks({ labs: [] })
   const ap = await host(() =>
@@ -435,7 +355,7 @@ test("a chat's approval, plan and question at 390 px on a paired phone: their an
   for (const x of ['Which build?', 'debug', 'release']) expect(q).toContain(x)
 })
 
-test("a paired device: an event's part not shown says so, with no open (session.dump, a terminal); a file has no editor or discard", () => {
+test("a paired device: an event's part not shown says so, with no open (session.dump, a terminal); a file has no editor", () => {
   const e = {
     type: 'assistant_text',
     text: 'x',
@@ -460,6 +380,7 @@ test("a paired device: an event's part not shown says so, with no open (session.
     t('diff.view'),
     t('menu.copyPath'),
     t('diff.copyRelPath'),
+    t('diff.discard'),
   ])
 })
 

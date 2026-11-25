@@ -99,7 +99,7 @@ export function paletteItems(
   const found = find(q),
     now = Date.now()
   return [
-    ...(!isRemote && (q.startsWith('/') || q.startsWith('~'))
+    ...(q.startsWith('/') || q.startsWith('~')
       ? [
           {
             id: 'addAt',
@@ -164,7 +164,7 @@ export function paletteItems(
             const w = h.workspaces.find(
               (w) => w.projectId === p.id && !w.archivedAt && prOf([x], w.branch, w.createdAt),
             )
-            const sw = !w && !isRemote && wsRow?.host.name === h.name && curStack?.includes(x) // workspace.switch: not from a paired device
+            const sw = !w && wsRow?.host.name === h.name && curStack?.includes(x)
             return {
               id: `pr${h.name}/${p.id}#${x.number}`,
               group: t('pal.prs'),
@@ -205,21 +205,16 @@ export function paletteItems(
                 },
               ]
             : []),
-          ...(isRemote
-            ? []
-            : [
-                {
-                  id: `ps${h.name}/${p.id}`,
-                  label: t('pal.projectSettings', { name: p.name }),
-                  hint: h.name,
-                  run: () => projectSettings(h.name, p),
-                },
-              ]),
+          {
+            id: `ps${h.name}/${p.id}`,
+            label: t('pal.projectSettings', { name: p.name }),
+            hint: h.name,
+            run: () => projectSettings(h.name, p),
+          },
         ])
         .map((x) => ({ ...x, group: t('pal.projects'), keywords: h.name })),
     ),
-    // a paired device: no hosts' actions (projects, settings, logins: a terminal)
-    ...(isRemote ? [] : state.hosts).flatMap((h) =>
+    ...state.hosts.flatMap((h) =>
       [
         ...(h.connected
           ? [{ id: `ap${h.name}`, label: t('pal.addProjectOn', { host: h.name }), run: () => addProject(h.name) }]
@@ -229,10 +224,11 @@ export function paletteItems(
           label: t('pal.hostSettings', { host: h.name }),
           run: () => settings('host', { host: h.name }),
         },
-        ...(h.connected && h.name !== 'local'
+        // a paired device: no browser through a host, no login in a terminal
+        ...(h.connected && h.name !== 'local' && !isRemote
           ? [{ id: `hb${h.name}`, label: t('pal.hostBrowser', { host: h.name }), run: () => hostBrowser(h.name) }]
           : []),
-        ...(h.connected
+        ...(h.connected && !isRemote
           ? loginsOf(h).map(({ a, device }) => ({
               id: `${device ? 'ld' : 'li'}${h.name}${a}`,
               label: device

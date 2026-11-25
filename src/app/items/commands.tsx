@@ -361,26 +361,8 @@ export const commandItems = (
     { id: 'effort', key: '?', label: t('cmd.cycleEffort'), run: cycleEffort, off: !wsRow || (!composing && !cur) },
   ])
 
-// On a paired device (serve --remote, REMOTE_METHODS) what it may not do is never offered: terminals and the agent's own
-// CLI, hosts and projects, installs, removal, the editor, forks, handoffs, review, model and plan switches.
-const REMOTE_OFF = new Set([
-  'hosts',
-  'addProject',
-  'editor',
-  'native',
-  'shell',
-  'run',
-  'review',
-  'dock',
-  'remove',
-  'remote',
-  'import',
-  'addHost',
-  'handoff',
-  'fork',
-  'plan',
-  'effort',
-  'labs',
-])
+// On a paired device (serve --remote, REMOTE_DENIED) what it may not do is never offered: a terminal and the agent's own
+// CLI in one, the Mac's editor, hosts and Labs.
+const REMOTE_OFF = new Set(['editor', 'native', 'shell', 'addHost', 'labs'])
 
 const remoteCut = (cs: Cmd[]) => (isRemote ? cs.map((c) => (REMOTE_OFF.has(c.id) ? { ...c, off: true } : c)) : cs)

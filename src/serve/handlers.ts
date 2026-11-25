@@ -1,5 +1,5 @@
 // What serve (main.ts) and serve --remote (remote.ts) answer alike. Each side runs its own checks (remote.ts's
-// REMOTE_OPS, scopeOnly; main.ts's labs) before calling in here.
+// REMOTE_DENIED_OPS, REMOTE_DENIED; main.ts's labs) before calling in here.
 import type { ServerWebSocket } from 'bun'
 
 import { createClient } from '../client/conn.ts'

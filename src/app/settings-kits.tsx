@@ -19,17 +19,15 @@ import { ConfirmDialog, Empty } from './ui/ui.tsx'
 
 const short = (v: string) => v.slice(0, 4)
 
-// term: a kit tool's install in a terminal there (none on a phone: it neither approves nor installs).
+// term: a kit tool's install in a terminal there (none on a phone: no terminal there).
 export function KitsPage({
   client,
   toHub,
   term,
-  readOnly: ro = false,
 }: {
   client: Pick<WsClient, 'call' | 'on'>
   toHub: () => void
   term?: (host: string, kit: string, tool: string, argv: string[]) => void
-  readOnly?: boolean // a phone: it reads, it changes nothing (serve --remote refuses the rest)
 }) {
   const [ask, setAsk] = useState<string | null>(null) // the kit whose approval is open
   const [log, setLog] = useState<{ host: string; name: string } | null>(null)
@@ -117,7 +115,7 @@ export function KitsPage({
           role="status"
         >
           <span className="grow">{t('kits.pending', { from: lib.pending, to: src })}</span>
-          {!ro && <button onClick={() => setFresh(true)}>{t('kits.fresh', { host: src })}</button>}
+          <button onClick={() => setFresh(true)}>{t('kits.fresh', { host: src })}</button>
         </div>
       )}
       <Sec
@@ -126,15 +124,13 @@ export function KitsPage({
         head={
           <>
             <span className="grow" />
-            {!ro && <button onClick={() => file.current?.click()}>{t('kits.import')}</button>}
-            {!ro && (
-              <button
-                className="primary"
-                onClick={() => setMaking(true)}
-              >
-                {t('kits.new')}
-              </button>
-            )}
+            <button onClick={() => file.current?.click()}>{t('kits.import')}</button>
+            <button
+              className="primary"
+              onClick={() => setMaking(true)}
+            >
+              {t('kits.new')}
+            </button>
             <input
               ref={file}
               type="file"
@@ -209,7 +205,7 @@ export function KitsPage({
                     </span>,
                   ]}
                   action={
-                    ro ? undefined : row.state === 'approve' ? (
+                    row.state === 'approve' ? (
                       <button
                         className="sm"
                         onClick={() => setAsk(k.name)}
@@ -228,10 +224,7 @@ export function KitsPage({
                   body={
                     <>
                       {row.state === 'approve' && (
-                        <div className="banner warn">
-                          {t('kits.waits', { name: k.name, v: short(k.version) })}
-                          {ro && ` ${t('kits.approveElsewhere')}`}
-                        </div>
+                        <div className="banner warn">{t('kits.waits', { name: k.name, v: short(k.version) })}</div>
                       )}
                       {k.description && <p className="dim small">{k.description}</p>}
                       <div className="kit-parts">
@@ -252,27 +245,25 @@ export function KitsPage({
                       {!!k.exec && <p className="dim small">{t('kits.execHint')}</p>}
                       <div className="ls-acts">
                         <b>{t('kits.col.hosts')}</b>
-                        {!ro && (
-                          <Seg
-                            name={`kit-hosts-${k.name}`}
-                            value={k.hosts === null ? 'none' : k.hosts === 'all' ? 'all' : 'some'}
-                            onChange={(v) =>
-                              void assign(
-                                k.name,
-                                v === 'all'
-                                  ? 'all'
-                                  : v === 'none'
-                                    ? null
-                                    : state.hosts.filter((h) => kitOn(k.hosts, h.name)).map((h) => h.name),
-                              )
-                            }
-                            options={[
-                              { value: 'all', label: t('kits.all') },
-                              { value: 'some', label: t('kits.some') },
-                              { value: 'none', label: t('kits.nowhere') },
-                            ]}
-                          />
-                        )}
+                        <Seg
+                          name={`kit-hosts-${k.name}`}
+                          value={k.hosts === null ? 'none' : k.hosts === 'all' ? 'all' : 'some'}
+                          onChange={(v) =>
+                            void assign(
+                              k.name,
+                              v === 'all'
+                                ? 'all'
+                                : v === 'none'
+                                  ? null
+                                  : state.hosts.filter((h) => kitOn(k.hosts, h.name)).map((h) => h.name),
+                            )
+                          }
+                          options={[
+                            { value: 'all', label: t('kits.all') },
+                            { value: 'some', label: t('kits.some') },
+                            { value: 'none', label: t('kits.nowhere') },
+                          ]}
+                        />
                       </div>
                       <List
                         label={t('kits.col.hosts')}
@@ -293,7 +284,7 @@ export function KitsPage({
                           const on = kitOn(k.hosts, h.name)
                           // An off-line host reads off line, the kit there or not (kitRow still counts it as not here).
                           const shown: typeof l = h.connected ? l : { k: 'off' }
-                          const pick = Array.isArray(k.hosts) && !ro
+                          const pick = Array.isArray(k.hosts)
                           // The slot, first match: a password, a failed run, a conflict, else placing it here.
                           const action =
                             l.k === 'password' && term && mine ? (
@@ -306,7 +297,7 @@ export function KitsPage({
                               >
                                 {t('install.openTerm')}
                               </button>
-                            ) : !ro && (l.k === 'failed' || l.k === 'unknown') ? (
+                            ) : l.k === 'failed' || l.k === 'unknown' ? (
                               <button
                                 className="sm"
                                 onClick={() =>
@@ -319,7 +310,7 @@ export function KitsPage({
                               >
                                 {t('kits.rerun')}
                               </button>
-                            ) : !ro && l.k === 'conflicts' ? (
+                            ) : l.k === 'conflicts' ? (
                               <button
                                 className="sm"
                                 onClick={() => setHostOpen((o) => ({ ...o, [k.name]: h.name }))}
@@ -334,8 +325,8 @@ export function KitsPage({
                                 {t('kits.place', { host: h.name })}
                               </button>
                             ) : undefined
-                          const conflicts = ro ? [] : (mine?.conflicts ?? [])
-                          const logs = !ro && !!mine && (!!mine.tools.length || !!mine.script)
+                          const conflicts = mine?.conflicts ?? []
+                          const logs = !!mine && (!!mine.tools.length || !!mine.script)
                           const skipped = !!mine?.skipped.length
                           const body = (!!conflicts.length || logs || skipped || (pick && on)) && (
                             <>
@@ -419,23 +410,19 @@ export function KitsPage({
                         })}
                       </List>
                       <p className="dim small">{t('kits.hostsHint')}</p>
-                      {!ro && (
-                        <div className="ls-acts">
-                          {!k.missing && <button onClick={() => setEditing(k)}>{t('kits.edit')}</button>}
-                          {!k.missing && (
-                            <button onClick={() => void s.go(() => exportKit(client, src, k))}>
-                              {t('kits.export')}
-                            </button>
-                          )}
-                          <span className="grow" />
-                          <button
-                            className="danger"
-                            onClick={() => setDrop(k.name)}
-                          >
-                            {t('kits.removeGo')}
-                          </button>
-                        </div>
-                      )}
+                      <div className="ls-acts">
+                        {!k.missing && <button onClick={() => setEditing(k)}>{t('kits.edit')}</button>}
+                        {!k.missing && (
+                          <button onClick={() => void s.go(() => exportKit(client, src, k))}>{t('kits.export')}</button>
+                        )}
+                        <span className="grow" />
+                        <button
+                          className="danger"
+                          onClick={() => setDrop(k.name)}
+                        >
+                          {t('kits.removeGo')}
+                        </button>
+                      </div>
                     </>
                   }
                 />
