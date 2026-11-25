@@ -36,6 +36,7 @@ import { notifyError, state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import {
   MAX_MESSAGE,
+  liveIn,
   taggable,
   type Channel,
   type FactoryItem,
@@ -165,7 +166,8 @@ export function Board({
   useEffect(() => setTag(viewTag(f)), [viewKey(f)])
 
   const h = state.hosts.find((x) => x.name === host)
-  const chats = h?.sessions.filter((s) => taggable(s, project)) ?? [] // the chats hostd tags
+  const chats = h?.sessions.filter((s) => liveIn(s, project)) ?? [] // the list's, out of the feed ones greyed
+  const feedOff = h?.projects.find((p) => p.id === project)?.feed === false
   const chat = (id: string) => h?.sessions.find((s) => s.id === id)
   const projName = h?.projects.find((p) => p.id === project)?.name ?? project
   const feedThreads = threads(posts, f, marks.muted)
@@ -178,7 +180,12 @@ export function Board({
     void run(client.call(host, m, { project, channel: c.id }).then((n) => setChannels((cs) => withChannel(cs, n))))
   const joinCh = (c: Channel) => chMethod('channel.join', c)
   const [closing, setClosing] = useState(false) // Close channel asked once: the second click closes
-  const comp = complete(text, caret, chats, tickets)
+  const comp = complete(
+    text,
+    caret,
+    chats.filter((s) => taggable(s, project)), // the chats hostd tags
+    tickets,
+  )
 
   useLayoutEffect(() => {
     const el = feed.current
@@ -554,6 +561,17 @@ export function Board({
             </div>
           ) : (
             <div className="bd-compose">
+              {feedOff && (
+                <div className="bd-re">
+                  {t('board.projectOff')}
+                  <button
+                    className="link"
+                    onClick={() => void run(client.call(host, 'settings.setLocal', { project, patch: { feed: true } }))}
+                  >
+                    {t('board.turnOn')}
+                  </button>
+                </div>
+              )}
               {reply && (
                 <div className="bd-re">
                   <Icon

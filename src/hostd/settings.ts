@@ -383,7 +383,7 @@ export const effective = (
   app: DockSettings = {},
   repo?: ProjectSettings,
 ): EffectiveSettings => {
-  const { factory: _, ...h } = host
+  const { factory: _, feed: _f, ...h } = host // the host's feed is its own, never a project's (Session.feedOff)
   const { factory: appFactory, mcp: _m, repos: _r, ...a } = app // the app's mcp: the host's servers (createSettings mcp)
   const { factory: own, ...e } = [repo, project, local].reduce<EffectiveSettings>(
     (x, l) => merge(x, l ?? {}),
@@ -432,6 +432,7 @@ const SOURCED = [
   'style',
   'layout',
   'views',
+  'feed',
 ] as const
 type Sourced = Pick<ProjectSettings, (typeof SOURCED)[number]>
 export const layersFrom = (
@@ -449,7 +450,7 @@ export const layersFrom = (
   }
   const layers: [SettingsLayer, Sourced | null | undefined][] = [
     ['app', app],
-    ['host', { ...host, factory: hostFactory(host) }],
+    ['host', { ...host, factory: hostFactory(host), feed: undefined }], // the host's feed is its own (Session.feedOff)
     ['repo', repo],
     ['file', project],
     ['local', local],
@@ -731,6 +732,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   })
   // Last trustColor, views and origin each project was shown with; any re-read that changes them notifies every client.
   const colors = new Map<string, string>()
+  const feedOff = new Set<ProjectId>() // projects whose feed observe last saw off
   // By project (the app groups projects across hosts by it): its git config, found once, and the origin read when that
   // config last changed (a set-url renames a new one in), so each call costs a stat. A change shows when something next
   // calls view() (settings.get, the relay's and trackers' approvedOrigin); none is polled. Not watched: a config that
@@ -781,8 +783,9 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const usesRepo = (p: ProjectRow, mode: TrustMode, state: Trust['state'], isMoved: () => unknown) =>
     repoApplies(mode, state, !!db.settings(`repo:${p.id}`).on) && !isMoved()
   // Project.boardYou: sessions-board.ts sets it once the board's tables exist; till then none.
-  // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued.
-  const board = { you: (_: ProjectId) => 0, on: () => {} }
+  // on: the Labs' board turned on (settings.labs); sessions-board.ts sends the wakes it queued. moved: the Labs', the
+  // host's or a project's (absent: every chat's) feed moved; sessions-board.ts sends its chats again (Session.feedOff).
+  const board = { you: (_: ProjectId) => 0, on: () => {}, moved: (_?: ProjectId) => {} }
   // The kits' instructions on this host (hostd/kits.ts sets it once made): every chat's after the style and prompt.
   // The vault's values on its own host (hostd/vault.ts sets it): redacted as the host's own.
   const vault = { values: (): Record<string, string> => ({}), strays: (): [string, string][] => [] }
@@ -922,6 +925,7 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       ...(f.remote !== DEFAULT_REMOTE && { remote: f.remote }),
       layout,
       ...(eff.subchats && { subchats: true as const }),
+      ...(eff.feed === false && { feed: false as const }),
       ...(views.length && { views }),
       ...(you && { boardYou: you }),
     }
@@ -932,9 +936,12 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
   const observe = (p: ProjectRow, s = snap(p.id)): Project => {
     s.observed = true
     const v = viewOf(p, s)
-    const seen = `${v.trustColor} ${v.views ?? ''} ${v.boardYou ?? 0} ${v.origin} ${v.approvedOrigin} ${v.layout} ${!!v.subchats}`
+    const seen = `${v.trustColor} ${v.views ?? ''} ${v.boardYou ?? 0} ${v.origin} ${v.approvedOrigin} ${v.layout} ${!!v.subchats} ${v.feed ?? ''}`
     if (colors.has(p.id) && colors.get(p.id) !== seen) broadcast('project', v)
+    if (colors.has(p.id) && feedOff.has(p.id) !== (v.feed === false)) board.moved(p.id) // its chats' Session.feedOff
     colors.set(p.id, seen)
+    if (v.feed === false) feedOff.add(p.id)
+    else feedOff.delete(p.id)
     return v
   }
   const look = (s: Snap) => (s.observed || observe(s.p, s), s)
@@ -1037,6 +1044,16 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
     agentOn: (a: AgentKind) => agentOn(host(), a), // the host layer alone: cheap enough for a tick
     // The Labs' board, as the client sent it (settings.labs): off, no chat sees the board.
     boardOn: () => db.settings('labs').board === true,
+    hostFeed: () => host().feed !== false, // HostSettings.feed: off, every chat of this host is out of the feed
+    // Project.feed, as viewOf reads it; settings that do not read now (a broken file) leave it on, as envMoved does
+    projectFeed: (projectId: ProjectId) => {
+      try {
+        const l = layers(projectId)
+        return effective(l.host, l.gated, l.local, l.app, l.repo).feed !== false
+      } catch {
+        return true
+      }
+    },
     secrets, // the one store of this host's secrets.json (the vault's host)
     writes,
     secretSet: (p: Params<'secret.set'>) => (secrets.set(p), wrote(), {}),
@@ -1093,14 +1110,17 @@ export function createSettings(db: Db, home: string, broadcast: Broadcast) {
       }
     },
     setHost(p: Params<'settings.setHost'>) {
+      const was = host().feed !== false
       const v = checkHost(merge(host(), p.patch))
       put('host', v)
+      if ((v.feed !== false) !== was) board.moved()
       return v
     },
     setLabs(p: Params<'settings.labs'>) {
       const was = db.settings('labs').board === true
       put('labs', { board: p.board })
       if (p.board && !was) board.on()
+      if (p.board !== was) board.moved()
       return {}
     },
     // The client's whole dock.json; parsed at the RPC's door (params-schema.ts), a repo's as a local layer is.

@@ -98,6 +98,7 @@ interface Live {
   answers?: Record<string, string> // secret answers given in this chat: kept in secrets across adapter restarts
   trusted?: boolean // the project's trust the adapter was started with (its own settings, hooks and plugins loaded)
   envKey?: string // the settings its env came from, as envKeyOf hashed them at its start
+  inFeed?: boolean // the chat was in the feed at its start: its feed tools and rules (feedMoved)
   stale?: boolean // Session.newSettings: they moved since its start; a turn or background tasks hold its restart
   account?: Promise<Account> // whose account the adapter runs on, resolved from its env at start
   started?: number // the current turn's start
@@ -211,8 +212,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // Again with today's secrets, as session.events gives them.
     const approval = open.find((e) => e.type === 'approval_request'),
       question = open.find((e) => e.type === 'question')
+    const { feedOff: _, ...row } = s,
+      feedOff = mods().feedOff(s)
     return {
-      ...s,
+      ...row,
+      ...(feedOff && { feedOff }),
       ...(ts?.size && { tasks: [...ts.values()].map((x) => x.task) }),
       ...(bg && { bg }),
       ...(restartCuts(l) && { restartCuts: true as const }),
@@ -973,6 +977,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       l.secrets = secretsNow(l, secrets) // before the factory runs: its errors are redacted too
       l.trusted = start.trusted
       l.envKey = envKeyOf(start)
+      const inFeed = (l.inFeed = !mods().feedOff(s))
       // The env the agent process gets (the adapters spread hostd's own under it).
       const acc = (l.account = resolveAccount(s.agent, { ...process.env, ...start.env } as Record<string, string>))
       acc.then(
@@ -981,7 +986,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       )
       const agentPid = (pid: number) => void (l.gen === gen && (l.pid ??= pid)) // the first: a later child is not the agent
       const o = db.sessionOpts(s.id)
-      const server = mcp?.spec(s.id, start.trusted)
+      const server = mcp?.spec(s.id, start.trusted, inFeed)
       const servers = server && mcp?.servers?.(s.id, server)
       return factory(s.agent)({
         ...(server && { mcp: server }),
@@ -1053,6 +1058,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       return false
     }
   }
+  // The chat went out of the feed or came back since this agent's start: its tools and rules are as they were.
+  const feedMoved = (s: Session, l: Live) => l.inFeed !== undefined && l.inFeed === !!mods().feedOff(s)
   // The project's trust moved since this agent's start. Settings that do not read now (kind settings) move nothing, as
   // envMoved: the agent keeps running with its trust.
   const trustMoved = (s: Session, l: Live) => {
@@ -1067,7 +1074,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   settings.writes.after = () => {
     for (const [id, l] of lives) {
       const s = l.adapter && db.get(id)
-      if (s) setStale(id, l, (midTurn(s.status) || !!bgCount(l)) && envMoved(s, l))
+      if (s) setStale(id, l, (midTurn(s.status) || !!bgCount(l)) && (envMoved(s, l) || feedMoved(s, l)))
     }
   }
   // A chat's secrets as its agent starts: those it starts with and its secret answers, and each value an earlier start
@@ -1102,7 +1109,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const l = lives.get(s.id)
     if (!l?.adapter) return
     const trust = trustMoved(s, l),
-      env = !trust && envMoved(s, l)
+      env = !trust && (envMoved(s, l) || feedMoved(s, l))
     if (midTurn(s.status)) return setStale(s.id, l, env)
     if (!trust && !env && !l.restart) return void ((l.retrustSaid = false), setStale(s.id, l, false)) // changed back
     if (bgCount(l)) {
@@ -1138,7 +1145,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     const p = l?.adapter
     if (!l || !p) return
     const n = bgCount(l)
-    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = l.envKey = l.pid = undefined
+    l.adapter = l.instance = l.gen = l.bgLive = l.restart = l.agentId = l.envKey = l.inFeed = l.pid = undefined
     l.stale = false
     callsEnd(l)
     mcp?.drop(id)

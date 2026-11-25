@@ -46,7 +46,6 @@ function unit(
         if (o.trusted instanceof Error) throw o.trusted
         return o.trusted ?? true
       },
-      boardOn: () => true,
     },
     session: (id) =>
       id === 's1' ? session(o.branch === undefined ? 'duckdock/eng-7-fix' : o.branch, 'p1', o.todos) : null,

@@ -235,6 +235,7 @@ const TERMS: Record<PageK | 'connection' | 'advanced', () => string[]> = {
     t('settings.plan'),
     t('settings.stream'),
     t('settings.style'),
+    t('settings.feed'),
   ],
 }
 // A repo's sub-pages' search terms beyond their titles.
@@ -270,6 +271,7 @@ const SUB_TERMS: Record<Sub, () => string[]> = {
     t('settings.plan'),
     t('settings.style'),
     t('settings.sec.views'),
+    t('settings.feed'),
     t('settings.project.effective'),
     'files copy gitignored views plan style',
   ],

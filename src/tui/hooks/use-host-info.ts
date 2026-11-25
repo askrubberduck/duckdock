@@ -59,6 +59,8 @@ export function useHostInfo(m: HostInfoModel) {
   const [missing, setMissing] = useState<{ host: string; tools: string[]; st: Result<'host.status'> } | null>(null) // the host popup's install and update rows
   // the host popup's writing style row: the host's own (none: as on every host) and the one its chats get
   const [style, setStyle] = useState<{ host: string; own?: Style; eff: Style } | null>(null)
+  // its feed row: the host's own feed off (HostSettings.feed false)
+  const [feed, setFeed] = useState<{ host: string; off: boolean } | null>(null)
   // its history row: the host's own retentionDays (none: RETENTION_DAYS)
   const [keep, setKeep] = useState<{ host: string; own: HostSettings['retentionDays'] } | null>(null)
   // its root row: the agents a root hostd would not start in bypass (rootBlocked)
@@ -141,6 +143,7 @@ export function useHostInfo(m: HostInfoModel) {
         on
         && (setStyle({ host: sysHost, own: v.host.style, eff: v.effective.style ?? 'askrubberduck' }),
         setKeep({ host: sysHost, own: v.host.retentionDays }),
+        setFeed({ host: sysHost, off: v.host.feed === false }),
         setBlocked({ host: sysHost, agents: rootBlocked(v.host) }),
         put({ own: v.host.mcp ?? {}, app: v.app?.mcp ?? {}, missing: v.mcpMissing ?? {} })),
       () => {},
@@ -174,6 +177,8 @@ export function useHostInfo(m: HostInfoModel) {
     setStyle,
     keep,
     setKeep,
+    feed,
+    setFeed,
     blocked,
     setBlocked,
     signin,

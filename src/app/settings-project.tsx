@@ -94,7 +94,7 @@ export const SUBS = {
   actions: ['prompt'],
   factory: ['factory-line', 'factory-classes', 'factory-queue', 'factory-decide', 'factory-pool', 'factory-roles'],
   hosts: ['trust', 'workspaces', 'danger'],
-  misc: ['layout', 'subchats', 'files', 'plan', 'style', 'views'],
+  misc: ['layout', 'subchats', 'feed', 'files', 'plan', 'style', 'views'],
 } as const
 export type Sub = keyof typeof SUBS
 // Factory only with its lab on.
@@ -111,7 +111,7 @@ const SUB_KEYS: Partial<Record<Sub, (keyof ProjectSettings)[]>> = {
   scripts: ['scripts'],
   actions: ['prompt'],
   factory: [...FACTORY_SETTINGS],
-  misc: ['layout', 'subchats', 'files', 'plan', 'style', 'views'],
+  misc: ['layout', 'subchats', 'feed', 'files', 'plan', 'style', 'views'],
 }
 
 const TRUST = { none: '', trusted: 'ok', changed: 'err', untrusted: 'warn' } as const
@@ -134,6 +134,7 @@ export function LocalForm({
   note = t('settings.project.localNote'),
   git = false,
   branches,
+  hostFeedOff = false,
 }: {
   sub: Sub
   cur: ProjectSettings
@@ -149,6 +150,7 @@ export function LocalForm({
   note?: string
   git?: boolean // the copy is a git repository: the layout's default (layoutOf)
   branches?: string[] // the project remote's branches (project.branches), the base branch's choices
+  hostFeedOff?: boolean // the Labs' or the host's feed is off: no project turns it on (Session.feedOff)
 }) {
   const [env, setEnv] = useState(rowsOf(cur.env))
   const [f, setF] = useState({
@@ -182,6 +184,7 @@ export function LocalForm({
   const [style, setStyle] = useState<'' | Style>(cur.style ?? '')
   const [layout, setLayout] = useState<'' | ProjectLayout>(cur.layout ?? '')
   const [subchats, setSubchats] = useState(cur.subchats === undefined ? '' : cur.subchats ? 'on' : 'off')
+  const [feed, setFeed] = useState(tri(cur.feed))
   const chatsLayout = (layout || eff.layout || layoutOf(git)) === 'chats' // subchats nest only in the chats layout
   const [run, setRun] = useState(
     Object.entries(cur.scripts?.run ?? {}).map(([name, r]) => ({
@@ -225,6 +228,7 @@ export function LocalForm({
     ...(style && { style }),
     ...(layout && { layout }),
     ...(subchats && { subchats: subchats === 'on' }),
+    ...(feed && { feed: feed === 'on' }),
     views: viewsNext(views),
     // the host's Factory page writes these: kept as they are
     factory: cur.factory,
@@ -512,6 +516,23 @@ export function LocalForm({
                 { value: '', label: t('settings.project.inherit') },
                 { value: 'on', label: t('tui.on'), disabled: !chatsLayout },
                 { value: 'off', label: t('tui.off'), disabled: !chatsLayout },
+              ]}
+            />
+          </Row>
+          <Row
+            id="feed"
+            title={t('settings.feed')}
+            desc={t(hostFeedOff ? 'settings.project.feedHostOff' : 'settings.project.feedHint')}
+            mark={src('feed')}
+          >
+            <Seg
+              name="feed"
+              value={feed}
+              onChange={setFeed}
+              options={[
+                { value: '', label: t('settings.project.inherit'), disabled: hostFeedOff },
+                { value: 'on', label: t('tui.on'), disabled: hostFeedOff },
+                { value: 'off', label: t('tui.off'), disabled: hostFeedOff },
               ]}
             />
           </Row>
@@ -955,6 +976,7 @@ export function ProjectPage({
             toEnv={toEnv}
             discard={() => setGen(gen + 1)}
             effective={v.effective}
+            hostFeedOff={!lab('board') || v.host.feed === false}
             toMisc={toMisc}
             git={p.git}
             branches={br?.remote}

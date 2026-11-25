@@ -17,7 +17,7 @@ import {
 } from '../../hostd/handoff.ts'
 import { checkImages } from '../../hostd/images.ts'
 import { asChannelId, asSessionId } from '../../ids.ts'
-import { canSubchat, humanIn } from '../../protocol.ts'
+import { canSubchat, chatNames, feedOffBy, humanIn, liveIn, outOfFeed, tagsIn } from '../../protocol.ts'
 import {
   ACTIVITY,
   BOARD_PAGE,
@@ -134,9 +134,25 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
   }
   const handleOf = (host: string, w: Session['workspace']) => handleFor(w.name, heldIn(host, w.projectId))
   for (const h of hosts) for (const s of h.sessions) s.handle ??= handleOf(h.name, s.workspace) // the seed's chats too
-  // hostd's boardChat: a quiet factory post when a chat comes or leaves (not a subchat)
+  // Session.feedOff by hostd's rule (feedOffBy), again after a level moved: its chat's own flag kept here.
+  const chatsOff = new Set<string>()
+  const refeed = (host: string) => {
+    const h = H(host),
+      on = { labs: mods().labsOn(host), host: mods().hostOf(host)?.feed !== false }
+    for (const s of h.sessions) {
+      const p = h.projects.find((x) => x.id === s.workspace.projectId)
+      const off = feedOffBy(
+        { ...on, project: p?.feed !== false },
+        { workspace: s.workspace, ...(chatsOff.has(s.id) && { feedOff: 'chat' as const }) },
+      )
+      if (off) s.feedOff = off
+      else delete s.feedOff
+    }
+    emit({ type: 'hosts', host })
+  }
+  // hostd's boardChat: a quiet factory post when a chat comes or leaves (not a subchat), while it is in the feed
   const boardChat = (host: string, s: Session, note: 'hatch' | 'gone') => {
-    if (s.parent || s.reviewOf) return
+    if (s.parent || s.reviewOf || s.feedOff) return
     if (note === 'gone')
       for (const c of channels.get(host) ?? [])
         for (const m of c.members) if (m.member === s.id && m.left === undefined) m.left = Date.now() // out of its channels
@@ -885,6 +901,13 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
           'channel',
           `post ${parent.id} is ${parent.channel ? 'in another channel' : 'not in this channel'}`,
         )
+      // hostd's: a tag of a chat out of the feed is refused (the Labs' off waits for its on)
+      const live = H(host).sessions.filter((s) => liveIn(s, p.project))
+      const out = tagsIn(p.text, chatNames(live)).flatMap((t) => {
+        const s = t.kind === 'chat' ? live.find((x) => x.id === t.ref) : undefined
+        return s?.feedOff && s.feedOff !== 'labs' ? [{ name: `@${s.handle ?? s.id}`, off: s.feedOff }] : []
+      })
+      if (out.length) throw new Error(outOfFeed(out))
       const post: Post = {
         id: crypto.randomUUID(),
         project: p.project,
@@ -951,6 +974,21 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
       if (p.muted) s.muted = true
       else delete s.muted
       emit(row(host, s))
+      return {}
+    },
+    'board.off': (host, p) => {
+      find(host, p.session)
+      if (p.off) chatsOff.add(p.session)
+      else chatsOff.delete(p.session)
+      refeed(host)
+      return {}
+    },
+    'board.workspaceOff': (host, p) => {
+      const w = H(host).workspaces.find((x) => x.id === p.id)
+      if (!w) throw new Error(`no workspace ${p.id}`)
+      if (p.off) w.feedOff = true
+      else delete w.feedOff
+      refeed(host) // its chats share its object
       return {}
     },
     'board.seen': (host, p) => (known(host, p.project), {}), // the mock's posts are the human's: none tags @human
@@ -1292,5 +1330,6 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     forget: (id: string) => void log.delete(id),
     halt: (id: string) => timers.get(id)?.forEach(clearTimeout),
     boardChat,
+    refeed,
   }
 }

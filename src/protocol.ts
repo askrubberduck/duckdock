@@ -38,11 +38,39 @@ export const atWork = (s: Pick<Session, 'status' | 'bg' | 'restartCuts'>) =>
 // wake, peer or Remote Control till restored.
 export const shelved = (s: { archivedAt?: number; workspace: { archivedAt?: number } }) =>
   !!s.archivedAt || !!s.workspace.archivedAt
-// A chat a board post of project may tag (hostd's tags, the app's @ completion): a live one of the project.
-export const taggable = (
+// Who turned the feed off for a chat (Session.feedOff), the widest first: the Labs (every host), its host's settings
+// (HostSettings.feed, over any project's), its project's (ProjectSettings.feed), its workspace, the chat itself.
+export type FeedOff = 'labs' | 'host' | 'project' | 'workspace' | 'chat'
+// The one rule, hostd's and the mock's: on, the Labs', the host's and the project's feed; s, a chat with its own flag
+// (feedOff 'chat', as stored) and its workspace's.
+export const feedOffBy = (
+  on: { labs: boolean; host: boolean; project: boolean },
+  s: { feedOff?: FeedOff; workspace: { feedOff?: true } },
+): FeedOff | undefined =>
+  !on.labs
+    ? 'labs'
+    : !on.host
+      ? 'host'
+      : !on.project
+        ? 'project'
+        : s.workspace.feedOff
+          ? 'workspace'
+          : s.feedOff === 'chat'
+            ? 'chat'
+            : undefined
+// A post's tags of chats out of the feed, refused (hostd's and the mock's text): name, the chat's @handle or id.
+export const outOfFeed = (out: { name: string; off: FeedOff }[]) =>
+  `${out.map((x) => `${x.name} is out of the feed (${x.off === 'host' ? 'off on this host' : x.off === 'chat' ? 'off for it' : `off for its ${x.off}`})`).join('; ')}: untag it`
+// A live chat of the project: the feed's chat list shows it, greyed while its feed is off.
+export const liveIn = (
   s: { archivedAt?: number; workspace: { projectId: ProjectId; archivedAt?: number } },
   project: ProjectId,
 ) => s.workspace.projectId === project && !shelved(s)
+// A chat a board post of project may tag (hostd's tags, the app's @ completion): a live one of the project in its feed.
+export const taggable = (
+  s: { archivedAt?: number; feedOff?: FeedOff; workspace: { projectId: ProjectId; archivedAt?: number } },
+  project: ProjectId,
+) => liveIn(s, project) && !s.feedOff
 export const CODEX_PLAN = 'CodexPlan'
 // A plan cut for transport (hidden) cannot be implemented from this ask.
 export const planOf = (a?: { tool: string; input: unknown; hidden?: number }) => {
@@ -592,6 +620,9 @@ export interface Session {
   fast?: boolean // fast mode, where the model has one (ModelInfo.fast)
   options?: Record<string, string> // AgentOption id -> value id; an absent one: the agent's default
   muted?: boolean // board.mute: its board posts wake nobody
+  // Derived by hostd: out of the feed, and who turned it off (FeedOff); absent: in it. Off: no feed tools or rules, no
+  // wakes, a tag of it refused.
+  feedOff?: FeedOff
   // Its name on the board (ducks.ts handleFor), tagged @handle; aliases: its former handles, tagged still. Absent: a chat
   // a build before handles made, tagged by its id alone.
   handle?: string
@@ -786,6 +817,7 @@ export interface Project {
   layout: ProjectLayout // hostd's layoutOf of the gated layers' layout, as views; a change is sent as a project notification
   views?: string[] // its views' names (ProjectSettings.views), as the gated layers give them; absent: none
   subchats?: true // ProjectSettings.subchats as the gated layers give it: a chats layout nests subchats under their parent
+  feed?: false // ProjectSettings.feed as the gated layers give it: its chats are out of the feed
   boardYou?: number // board posts tagging @human since the human last opened the board (board.seen); absent: none
   rank?: number // its place among the host's projects as the human dragged them (project.order); absent: after those, by creation
 }
@@ -815,6 +847,7 @@ export interface Workspace {
   setup?: SetupState // absent: no setup script ran (folder workspace, none set, or project file not trusted)
   createdAt?: number // hostd's clock (ms); a merged PR on its branch before this is an earlier workspace's. Absent: older rows and hostds.
   archivedAt?: number // workspace.archive: worktree deleted, branch and chats kept, no port; workspace.restore undoes it
+  feedOff?: true // board.workspaceOff: its chats are out of the feed
   movedFrom?: { host: string; workspace: WorkspaceId } // created by workspace.import; host: the client's name for it
   movedTo?: { host: string; workspace: WorkspaceId } // archived by a move to there; workspace.restore drops it
   running?: number // run scripts going now (hostd's memory, not setup or teardown); absent: none
@@ -2806,6 +2839,8 @@ export interface Methods {
   'board.list': [ParamsOf['board.list'], Post[]]
   'board.hide': [ParamsOf['board.hide'], {}]
   'board.mute': [ParamsOf['board.mute'], {}]
+  'board.off': [ParamsOf['board.off'], {}]
+  'board.workspaceOff': [ParamsOf['board.workspaceOff'], {}]
   // The human opened the project's board: Project.boardYou drops to none.
   'board.seen': [ParamsOf['board.seen'], {}]
   // The dispatcher's tools (session_start, session_read, factory_enqueue), token as session.peers', refused to a line's

@@ -79,6 +79,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     ],
   ])
   const approved = new Map<string, string>() // project -> approved hash
+  const labs = new Map<string, boolean>() // host -> the Labs' feed as the client sent it
   const hashOf = (id: string) => {
     const f = files.get(id)
     return f ? Bun.hash(`${f.source}\0${f.text}`).toString(16) : null
@@ -95,7 +96,10 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       x.layout = layoutOf(x.git, eff.layout)
       if (eff.subchats) x.subchats = true
       else delete x.subchats
+      if (eff.feed === false) x.feed = false
+      else delete x.feed
     }
+    mods().refeed(host) // Project.feed moved its chats' Session.feedOff
     emit({ type: 'hosts', host }) // every project of the host
   }
   const recolor = (host: string, p: Project) => {
@@ -544,9 +548,10 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     'settings.setHost': (host, p) => {
       const v = checkHost(merge(hostSettings.get(host) ?? {}, p.patch))
       hostSettings.set(host, v)
+      mods().refeed(host) // HostSettings.feed
       return v
     },
-    'settings.labs': () => ({}), // the mock runs no agent chat: nothing to hide
+    'settings.labs': (host, p) => (labs.set(host, p.board), mods().refeed(host), {}),
     'settings.dock': (host, p) => {
       const d = parse(dockSettings, p.dock, 'dock') // server.ts dispatch's parse
       dock.set(host, d)
@@ -641,6 +646,7 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   return {
     api,
     hostOf: (host: string) => hostSettings.get(host),
+    labsOn: (host: string) => labs.get(host) ?? true, // the client's Labs feed (settings.labs); the mock's own: on
     secretsOf, // the vault's host side (kits.ts vault.state)
     // a running chat's rate-limit update
     liveUsage: (host: string, agent: AgentKind) => {

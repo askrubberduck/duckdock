@@ -436,6 +436,7 @@ export const hostSettings = table({
     TABLE,
   ),
   plan: bool, // new chats start in plan mode (AGENT_TRAITS plan); default true
+  feed: bool, // false: this host's chats are out of the feed, whatever a project says (Session.feedOff 'host'); default true
   stream: bool, // chats show the agent's text as it writes it (Notifications.live); default false
   style, // the writing style before the prompt (STYLES); default "askrubberduck"
   // Under every project's own [factory] (file, local), merged key by key; its on (FactorySettings) turns the line on everywhere.
@@ -589,6 +590,7 @@ export const projectSettings = table({
   style, // over the host's style
   layout: oneOf(LAYOUTS), // Project.layout: the sidebar lists its chats or its workspaces; unset, by git (layoutOf)
   subchats: bool, // Project.subchats: a chats layout lists a chat's subchats under it; unset, off
+  feed: bool, // Project.feed: false, its chats are out of the feed (Session.feedOff 'project'); unset, on
   // The factory line (factory.*): absent, nothing can be enqueued. From the project file while trusted (an agent
   // editing its limits stops the line), or local settings (outside the repo). wip: items working, claimed, reviewing or waiting for the human at once in this project, its ceiling under the host's shared wip (a draft PR or a delivered document frees its place); maxTurns, maxUsd and
   // stallTurns (turns in a row that change no file) send an item to waiting-human; retries: defects (no commits,

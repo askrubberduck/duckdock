@@ -588,6 +588,49 @@ test("the Labs' board off: a chat gets no rules or board tools, cannot post or r
   expect(wakes()).toHaveLength(1)
 })
 
+test('each level puts a chat out of the feed and back: feedOff names the widest, a tag of it is refused', async () => {
+  const { c, p, a, b, post } = await rig()
+  const off = async () => (await c.call<Session[]>('session.list')).find((s) => s.id === b.id)!.feedOff
+  await c.call('board.off', { session: b.id, off: true })
+  expect(await off()).toBe('chat')
+  await expect(post(a.token, `@${b.handle} look`)).rejects.toThrow(
+    `@${b.handle} is out of the feed (off for it): untag it`,
+  )
+  await expect(c.call('board.say', { project: p.id, text: `@${b.handle} look` })).rejects.toThrow('out of the feed')
+  await c.call('board.workspaceOff', { id: b.workspace.id, off: true })
+  expect(await off()).toBe('workspace')
+  await c.call('board.off', { session: b.id, off: false })
+  expect(await off()).toBe('workspace') // its workspace keeps it out
+  await c.call('board.workspaceOff', { id: b.workspace.id, off: false })
+  expect(await off()).toBeUndefined()
+  await c.call('settings.setLocal', { project: p.id, patch: { feed: false } })
+  expect(await off()).toBe('project')
+  await c.call('settings.setHost', { patch: { feed: false } })
+  expect(await off()).toBe('host')
+  await c.call('settings.setLocal', { project: p.id, patch: { feed: true } })
+  expect(await off()).toBe('host') // a project's on does not lift its host's off
+  await c.call('settings.setHost', { patch: { feed: true } })
+  expect(await off()).toBeUndefined()
+  await post(a.token, `@${b.handle} look`)
+  await until(async () => wakes().length > 0 || null)
+})
+
+test('a chat out of the feed: its post refused, its waiting wake dropped, no tools or rules once its agent restarts', async () => {
+  const { c, a, b, post, starts, busy, allow } = await rig({ b: 'ask' })
+  const ask = await busy(b.id)
+  await post(a.token, `@${b.handle} look`) // waits for b to settle
+  await c.call('board.off', { session: b.id, off: true })
+  await expect(post(b.token, 'hi')).rejects.toThrow('the feed is off for this chat (by its chat)')
+  await allow(b.id, ask)
+  await waitStatus(c, b.id, 'idle')
+  const n = starts.length
+  await c.call('session.send', { session: b.id, text: 'next' })
+  await until(async () => starts.length > n || null) // its agent restarted without the feed
+  expect(starts.at(-1)!.instructions ?? '').not.toContain('duckdock feed:')
+  expect(starts.at(-1)!.mcp!.env.DUCKDOCK_MCP_BOARD).toBeUndefined()
+  expect(wakes()).toEqual([])
+})
+
 test("a turn a post this host lacks woke (a chat moved or copied here) reads as private: it may be a channel's", async () => {
   const { c, a, b, home, post } = await rig()
   const p = await post(b.token, `@${a.handle} look`)

@@ -71,7 +71,7 @@ import { commandItems } from './items/commands.tsx'
 import { fileMenus } from './items/files.tsx'
 import { summaryItems, switcherItems } from './items/host.tsx'
 import { canAddWs } from './items/palette.tsx'
-import { addable, sidebarMenus } from './items/sidebar.tsx'
+import { addable, sidebarMenus, type SidebarMenuDeps } from './items/sidebar.tsx'
 import { subchatMenu } from './items/subchats.tsx'
 import { imeKey } from './keys.ts'
 import { links } from './markdown.tsx'
@@ -747,6 +747,8 @@ function App({ client }: { client: Client }) {
   const setTrust = (h: string, p: Project, mode: TrustMode) => call(h, 'project.setTrust', { project: p.id, mode })
   const setLayout = (h: string, p: Project, layout: ProjectLayout) =>
     call(h, 'settings.setLocal', { project: p.id, patch: { layout } })
+  const setFeed = (...[h, at, off]: Parameters<SidebarMenuDeps['setFeed']>) =>
+    'session' in at ? call(h, 'board.off', { ...at, off }) : call(h, 'board.workspaceOff', { ...at, off })
   const chatKeys = new Set(chats.map((c) => c.key))
   const wsTabs = tabs.filter((t) => (t.ws ? t.ws === wsKey : !t.k || chatKeys.has(t.k)))
   const activeTab = wsTabs.find((t) => view === `t${t.id}`)
@@ -845,6 +847,7 @@ function App({ client }: { client: Client }) {
     curHost,
     newChatIn,
     setLayout,
+    setFeed,
     pinnedChat,
     pinChat,
     remove,

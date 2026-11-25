@@ -362,6 +362,7 @@ export function hostItems(
     sys,
     style,
     keep,
+    feed,
     blocked,
     missing,
     signin,
@@ -373,7 +374,7 @@ export function hostItems(
     procs,
   }: { host: string; lab?: boolean; procs?: Procs } & Pick<Ver, 'update'>
     & Pick<HostInfo, 'sys' | 'style' | 'keep' | 'missing' | 'signin' | 'mcp' | 'mcpOpen' | 'hubArm'>
-    & Partial<Pick<HostInfo, 'blocked'>>,
+    & Partial<Pick<HostInfo, 'blocked' | 'feed'>>,
   {
     call,
     run,
@@ -385,6 +386,7 @@ export function hostItems(
     signing,
     setStyle,
     setKeep,
+    setFeed,
     setBlocked,
     openFacSettings,
     setHub,
@@ -401,6 +403,7 @@ export function hostItems(
     run: Run
     setStyle: HostInfo['setStyle']
     setKeep: HostInfo['setKeep']
+    setFeed?: HostInfo['setFeed']
     setBlocked?: HostInfo['setBlocked']
     setHub: (hub: string | null) => Promise<unknown>
   } & Pick<Away, 'login' | 'logout' | 'install' | 'signing'>
@@ -464,6 +467,22 @@ export function hostItems(
                 ),
               )
             },
+          },
+        ]
+      : []),
+    // the host's own feed (the Labs' on): off, every chat of the host is out of it, whatever a project says
+    ...(feed?.host === host && setFeed
+      ? [
+          {
+            left: `${t('settings.feed')}: ${t(feed.off ? 'tui.off' : 'tui.on')}`,
+            right: '↻',
+            keep: true,
+            run: () =>
+              void run(
+                call(host, 'settings.setHost', { patch: { feed: feed.off ? null : false } }).then(() =>
+                  setFeed({ host, off: !feed.off }),
+                ),
+              ),
           },
         ]
       : []),

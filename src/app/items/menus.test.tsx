@@ -89,6 +89,7 @@ test("a project group's menu on one host is its project's, with add-to-host and 
     curHost: h.name,
     newChatIn: rec('newChatIn'),
     setLayout: run('setLayout'),
+    setFeed: run('setFeed'),
     pinnedChat: () => false,
     pinChat: rec('pinChat'),
     remove: rec('remove'),
@@ -256,19 +257,28 @@ test("the chats layout: the project's menu starts with New chat, its Layout writ
   expect(labels(chat)).toEqual([
     t('menu.pin'),
     t('menu.rename'),
+    t('menu.feedOff.chat'),
     t('cmd.archiveChat'),
     null,
     ...(w.branch ? [t('menu.copyBranch')] : []),
     t('cmd.archive'),
   ])
   press(chat, t('menu.pin'))
+  press(chat, t('menu.feedOff.chat'))
   press(chat, t('cmd.archiveChat'))
   press(chat, t('cmd.archive'))
   expect(did).toEqual([
     ['pinChat', row.key],
+    ['setFeed', h.name, { session: s.id }, true],
     ['archiveChat', h, s],
     ['archiveWs', h, w],
   ])
+  // out of the feed: by itself, its toggle turns it on; by its workspace, the line names that level and acts on nothing
+  const own = sidebarMenus(deps).chatRowMenu({ ...row, s: { ...s, feedOff: 'chat' } })
+  expect(labels(own)).toContain(t('menu.feedOn.chat'))
+  const wider = sidebarMenus(deps).chatRowMenu({ ...row, s: { ...s, feedOff: 'workspace' } })
+  const by = wider.find((x) => x?.label === t('menu.feedOffBy', { why: t('board.off.workspace') }))
+  expect(by?.disabled).toBe(true)
   // an archived chat's row: restore, or remove it for good
   did.length = 0
   const arch = sidebarMenus(deps).archivedChatMenu({ h, p, w, s, at: 1 })
@@ -283,6 +293,7 @@ test("the chats layout: the project's menu starts with New chat, its Layout writ
   expect(labels(sidebarMenus(deps).chatRowMenu({ ...row, folder: true }))).toEqual([
     t('menu.pin'),
     t('menu.rename'),
+    t('menu.feedOff.chat'),
     t('cmd.archiveChat'),
   ])
 })
