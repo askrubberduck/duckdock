@@ -18,7 +18,8 @@ restart a host. The panel refuses only four kinds of calls (`REMOTE_DENIED` in `
 - **The dock client's roles.** The hub, the MCP and tracker relays, kit sync's routes, the archive's
   pulls and restores, and the keepalive belong to the Mac's client, not to a device.
 - **The security line.** A device never reads a secret's value (`vault.get`, a host's archived
-  `state.db`) and opens no terminal (`session.shell`, `pty.*`).
+  `state.db`) and opens no terminal (`session.shell`, `pty.*`). A kit's own files are your content, not
+  stored secrets: a phone reads them as the app does (the human, 2026-11-25).
 
 ## What it does not protect against
 
