@@ -20,6 +20,7 @@ import {
   type UserOrigin,
 } from '../protocol.ts'
 import { TRACKER_NAME } from '../tickets-shared.ts'
+import { uploaded } from './attach.ts'
 import { rows, summary } from './store.ts'
 import type { Client } from './types.ts'
 
@@ -615,7 +616,8 @@ export const planMirror = (es: readonly SessionEvent[], from?: SessionId) =>
   !!from && es.some((e) => e.type === 'user' && e.planFrom === from)
 export type PlanAct = 'approve' | 'deny' | 'toChat' | 'toWorkspace'
 // A plan's answer with the user's text ("": none). approve, then the text as the next message; deny with it as the
-// reason (a message sent while the plan waits is such a deny: planning goes on); a hand-off starts a chat implementing
+// reason (a message sent while the plan waits is such a deny: planning goes on), its attachments (atts) the next
+// message, uploaded first so a failed upload leaves the plan waiting; a hand-off starts a chat implementing
 // the plan, here or in a worktree of this one's tree, linked from this one, the text its own next message, then
 // denies and stops this one (to: the agent alone reads why): that chat.
 export async function answerPlan(
@@ -626,12 +628,19 @@ export async function answerPlan(
   plan: string,
   act: PlanAct,
   text: string,
+  atts: Parameters<typeof uploaded>[2] = {},
 ): Promise<Session | undefined> {
   const answer = (decision: ApprovalDecision, message: string, to?: SessionId) =>
     call(host, 'session.approve', { session: s.id, id, decision, ...(message && { message }), ...(to && { to }) })
   if (act === 'approve')
     return void (await answer('allow', ''), text && (await call(host, 'session.send', { session: s.id, text })))
-  if (act === 'deny') return void (await answer('deny', text))
+  if (act === 'deny') {
+    const up = await uploaded(call, host, atts)
+    await answer('deny', text)
+    if (up.images || up.files)
+      await call(host, 'session.send', { session: s.id, text: 'Attachments for my comment on the plan.', ...up })
+    return
+  }
   const ws =
     act === 'toChat'
       ? s.workspace.id

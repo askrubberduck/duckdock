@@ -5,7 +5,7 @@ import { chatActs, type ChatDeps } from './chat.ts'
 
 // A message sent while a plan waits is a comment on it: the plan is denied with the text, never approved, and the
 // agent keeps planning; images cannot go with it.
-test('a send while a plan waits denies it with the text; with images it sends nothing; !shell runs', async () => {
+test('a send while a plan waits denies it with the text; its images follow the deny; !shell runs', async () => {
   const calls: [string, unknown][] = []
   const deps = (atts: unknown[], text = 'why sqlite?') =>
     ({
@@ -15,19 +15,20 @@ test('a send while a plan waits denies it with the text; with images it sends no
       thePlan: '1. do it',
       text,
       bang: text.startsWith('!'),
-      att: { atts },
+      att: { atts, clear() {} },
       quotes: { out: (x: string) => x, clear() {} },
       sending: { current: false },
       setDraft: () => {},
-      call: async (_h: string, m: string, p: unknown) => (calls.push([m, p]), {}),
+      call: async (_h: string, m: string, p: unknown) => (calls.push([m, p]), m === 'blob.write' ? { token: 't' } : {}),
     }) as unknown as ChatDeps
   chatActs(deps([])).send()
   await Bun.sleep(0)
   expect(calls).toEqual([['session.approve', { session: 's1', id: 'pl1', decision: 'deny', message: 'why sqlite?' }]])
   calls.length = 0
-  chatActs(deps([{ mime: 'image/png', data: 'x' }])).send()
-  await Bun.sleep(0)
-  expect(calls).toEqual([])
+  chatActs(deps([{ mime: 'image/png', data: 'AAAA' }])).send()
+  while (calls.length < 3) await Bun.sleep(1)
+  expect(calls.map(([m]) => m)).toEqual(['blob.write', 'session.approve', 'session.send'])
+  calls.length = 0
   chatActs(deps([], '!ls')).send() // a shell command runs as ever
   await Bun.sleep(0)
   expect(calls).toEqual([['session.shell', { session: 's1', command: 'ls' }]])

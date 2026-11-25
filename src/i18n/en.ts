@@ -376,7 +376,6 @@ export const en = {
   'ap.toChat': 'New chat',
   'ap.toWorkspace': 'New workspace',
   'ap.planHint': 'y approve · n deny · Enter sends a comment, planning goes on',
-  'ap.planNoImages': 'A comment on a plan takes no images',
   'ap.planApproved': 'approved',
   'ap.planDenied': 'denied',
   'ap.planHanded': 'handed off',

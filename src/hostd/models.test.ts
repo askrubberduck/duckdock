@@ -346,6 +346,20 @@ test('agent.usage: cached 60 s per agent, refresh re-asks, one run in flight, fa
   h.close()
 })
 
+test('agent.usage: credits with nothing to show (balance 0, nothing used, no limit) come back as none', async () => {
+  let balance = '0'
+  const h = await hostd(fakeModels, undefined, fake, async (o) => ({
+    ...(await fakeUsage(o)),
+    credits: { balance, unlimited: false, source: 'codex' as const },
+  }))
+  expect((await h.call<AgentUsage>('agent.usage', { agent: 'codex' })).credits).toBeUndefined()
+  balance = '5'
+  expect((await h.call<AgentUsage>('agent.usage', { agent: 'codex', refresh: true })).credits).toMatchObject({
+    balance: '5',
+  })
+  h.close()
+})
+
 test("agent.usage: the login's id, name and plan facts win over the adapter's plan", async () => {
   const { claudeStatus, claudeProfile } = accountProbe
   accountProbe.claudeStatus = async () => ({

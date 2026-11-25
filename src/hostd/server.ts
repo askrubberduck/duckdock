@@ -918,6 +918,14 @@ export async function startServer(
   // agent.usage: per agent (the host's account), from the user's home with the host layers' env.
   const usageCache = ttlCache<AgentUsage>(Infinity, 50) // by agent; a stale one still carries a live update (peek)
   const usageRuns = new Map<AgentKind, Promise<AgentUsage>>()
+  // Credits with nothing to show: no balance, nothing used, no limit. A reading carries none then.
+  const blank = (c: NonNullable<AgentUsage['credits']>) =>
+    !c.unlimited && !Number(c.balance ?? 0) && !c.used && !c.limit
+  const shown = (u: AgentUsage): AgentUsage => {
+    if (!u.credits || !blank(u.credits)) return u
+    const { credits: _, ...rest } = u
+    return rest
+  }
   function agentUsage(p: Params<'agent.usage'>): AgentUsage | Promise<AgentUsage> {
     const hit = usageCache.peek(p.agent) // live by fetchedAt, against today's limits
     if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return hit
@@ -932,7 +940,7 @@ export async function startServer(
         )
         .then(async (u: Omit<AgentUsage, 'fetchedAt'>) => withAccount(u, await who))
         .then((u) => {
-          const r = { ...u, fetchedAt: Date.now() }
+          const r = shown({ ...u, fetchedAt: Date.now() })
           usageCache.set(p.agent, r)
           return r
         })
@@ -1004,13 +1012,13 @@ export async function startServer(
       ...e.windows.map((x) => ({ ...x, usedPercent: known(x) })),
     ]
     const { error: _, ...rest } = old
-    const usage: AgentUsage = {
+    const usage = shown({
       ...rest,
       windows,
-      ...(e.credits && { credits: e.credits }),
+      ...(e.credits && { credits: e.credits }), // blank ones replace the old too, then go
       fetchedAt: Date.now(),
       live: true,
-    }
+    })
     usageCache.set(agent, usage)
     broadcast('usage', { agent, usage })
   }

@@ -379,7 +379,6 @@ export const ru: Record<keyof typeof en, string> = {
   'ap.toChat': 'Новый чат',
   'ap.toWorkspace': 'Новый воркспейс',
   'ap.planHint': 'y одобрить · n отклонить · Enter отправит комментарий, планирование продолжится',
-  'ap.planNoImages': 'Комментарий к плану без картинок',
   'ap.planApproved': 'одобрен',
   'ap.planDenied': 'отклонён',
   'ap.planHanded': 'передан',
