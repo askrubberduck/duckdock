@@ -9,7 +9,6 @@ import {
   codexNotification,
   codexRequest,
   codexResult as CX,
-  jsonRpc,
   type CodexAccount,
   type CodexItem,
   type CodexModel,
@@ -20,7 +19,7 @@ import {
   type CodexUsage,
 } from '../external-schema.ts'
 import { longContext } from '../hostd/prices.ts'
-import { exitOf, killGroup, lines } from '../hostd/proc.ts'
+import { exitOf, killGroup } from '../hostd/proc.ts'
 import {
   type AdapterEvent,
   type AdapterFactory,
@@ -46,6 +45,7 @@ import { parse } from '../settings-schema.ts'
 import { shownCommand } from '../shell-words.ts'
 import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
+import { rpcLines } from './rpc.ts'
 import { todosOf } from './todos.ts'
 import { addTokens, zeroTokens } from './turn-usage.ts'
 
@@ -568,40 +568,10 @@ async function appServer(
     detached: !!o.spawned, // its own group, so a reap after a hostd crash takes what it ran too
   })
   const gone = o.spawned?.(p.pid)
-  const write = (m: unknown) => {
-    void p.stdin.write(JSON.stringify(m) + '\n')
-    void p.stdin.flush()
-  }
-  let nextId = 0
   let ended = false
-  const calls = new Map<number, { ok: (r: unknown) => void; fail: (e: Error) => void }>()
-  const call = (method: string, params: unknown) =>
-    new Promise<unknown>((ok, fail) => {
-      const id = ++nextId
-      calls.set(id, { ok, fail })
-      write({ id, method, params })
-    })
-  void (async () => {
-    for await (const line of lines(p.stdout)) {
-      if (!line.trim()) continue
-      try {
-        const m = parse(jsonRpc, JSON.parse(line), 'codex message')
-        if (m.method && m.id != null)
-          on.request
-            ? on.request(m.id, m.method, m.params)
-            : write({ id: m.id, error: { code: -32601, message: `duckdock: unsupported request ${m.method}` } })
-        else if (m.method) on.notification?.(m.method, m.params)
-        else {
-          const c = typeof m.id === 'number' ? calls.get(m.id) : undefined // ours are numbers
-          if (typeof m.id === 'number') calls.delete(m.id)
-          if (m.error) c?.fail(new Error(m.error.message ?? ''))
-          else c?.ok(m.result)
-        }
-      } catch (e) {
-        on.bad?.(e as Error) // one bad line must not end the reader
-      }
-    }
-  })().finally(end)
+  const { request, notification, bad } = on
+  const { write, call, fail, read } = rpcLines(p, { label: 'codex', request, notification, bad })
+  void read.finally(end)
   void exitOf(p)
     .then(() => Bun.sleep(1000))
     .then(end) // stdout's EOF can be lost; it has had a second to drain
@@ -609,7 +579,7 @@ async function appServer(
     if (ended) return
     ended = true
     gone?.()
-    for (const c of calls.values()) c.fail(new Error('codex app-server exited'))
+    fail('codex app-server exited')
     on.exit?.()
   }
   try {
