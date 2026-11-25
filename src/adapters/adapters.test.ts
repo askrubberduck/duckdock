@@ -1104,7 +1104,39 @@ test('codex: a terminal it polls, or its turn leaves running, is a background ta
     { type: 'tool_result', id: 'call_e', output: 'Exit code 143\n', isError: true },
   ])
   expect(log[3]).toMatchObject({
-    task: { kind: 'bash', description: dev, command: dev, tool: 'call_d', startedAt: expect.any(Number) },
+    task: { kind: 'bash', description: 'bun dev', command: dev, tool: 'call_d', startedAt: expect.any(Number) },
+  }) // its description the line its shell runs, its command whole
+})
+
+// codex 0.171 kills no terminal on an interrupt (unified exec outlives the turn): the interrupted turn leaves it a task,
+// and thread/backgroundTerminals/terminate stops it, its item/completed then ending the task as stopped.
+test('codex: stopTask kills a background terminal; its end reads stopped', async () => {
+  const { a, log, done } = await fakeCodex({}, { FAKE_CODEX_TURN: 'codex-bg-run.jsonl' })
+  void a.send('hi')
+  await done
+  expect(log).toContainEqual(
+    expect.objectContaining({ type: 'task', task: expect.objectContaining({ id: 'call_s', status: 'running' }) }),
+  )
+  await a.stopTask!('call_s')
+  await until(() => log.some((e) => e.type === 'tool_result'))
+  await expect(a.stopTask!('call_s')).rejects.toThrow('no running task')
+  await a.stop()
+  expect(log.slice(-2)).toEqual([
+    expect.objectContaining({ type: 'task', task: expect.objectContaining({ id: 'call_s', status: 'stopped' }) }),
+    { type: 'tool_result', id: 'call_s', output: 'Exit code 143\n', isError: true },
+  ])
+})
+
+// The main thread's close takes its terminals with it, and codex says nothing more of them: their tasks end there.
+test("codex: the thread's close ends its background terminals' tasks", async () => {
+  const { a, log, done } = await fakeCodex({}, { FAKE_CODEX_TURN: 'codex-bg-close.jsonl' })
+  void a.send('hi')
+  await done
+  await until(() => log.at(-1)?.type === 'task')
+  await a.stop()
+  expect(log.at(-1)).toMatchObject({
+    type: 'task',
+    task: { id: 'call_s', status: 'stopped', endedAt: expect.any(Number) },
   })
 })
 
@@ -3307,7 +3339,8 @@ test("antigravity: a running call's content is its output as it grows; its end i
   ])
   expect(up('in_progress')).toEqual([]) // no content: nothing new
   expect(up('in_progress', 'a\nb\n')).toEqual([{ type: 'output', id: 'r', chunk: 'b\n' }])
-  expect(up('in_progress', 'c\n')).toEqual([{ type: 'output', id: 'r', chunk: 'c\n' }]) // replaced: all of it
+  expect(up('in_progress', 'c\n')).toEqual([]) // rewritten: hostd only appends, so nothing goes
+  expect(up('in_progress', 'c\nd\n')).toEqual([{ type: 'output', id: 'r', chunk: 'd\n' }]) // gains of the rewrite
   expect(up('completed', 'c\nd\n')).toEqual([{ type: 'tool_result', id: 'r', output: 'c\nd\n', isError: false }])
 })
 

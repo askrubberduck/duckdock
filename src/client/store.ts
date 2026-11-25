@@ -115,6 +115,11 @@ const sessionOf = (k: Key) => {
   return state.hosts.find((h) => h.name === k.slice(0, i))?.sessions.find((s) => s.id === k.slice(i + 1))
 }
 
+// A call a running background task of its chat carries on (BgTask.tool): a codex terminal, a codex sub-agent's spawn.
+// It runs past its turn (callRuns) and keeps its output tail.
+export const taskRuns = (k: Key, id: string) =>
+  !!sessionOf(k)?.tasks?.some((x) => x.status === 'running' && x.tool === id)
+
 // Selecting a chat reads its events (connect's opened), once; it does not mark it seen. see(k) does, called by the
 // client while k's transcript is on screen (not behind a panel or in a hidden window). Live replies to the chat last
 // passed to see() count as seen as they arrive, until another chat is selected or see(null).
@@ -608,11 +613,16 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
     const e = capped(raw)
     if (!insert(arr, e)) continue
     if (e.type === 'tool_result' || e.type === 'shell_end') state.outputs.delete(`${k}#${e.id}`)
-    // the turn's end ends its calls (an interrupted one gets no result), as hostd's callsEnd; ! shells run on
-    if (e.type === 'turn_end')
+    // A turn's end ends its calls (an interrupted one gets no result), as hostd's callsEnd: those whose latest
+    // tool_call is before it (an older page's turn_end ends none of today's; a codex id may come again). ! shells and
+    // calls a background task carries on run on.
+    if (e.type === 'turn_end' && [...state.outputs.keys()].some((o) => o.startsWith(`${k}#`))) {
+      const last = new Map<string, number>()
+      arr.forEach((x, i) => x.type === 'tool_call' && last.set(`${k}#${x.id}`, i))
+      const at = arr.indexOf(e)
       for (const o of state.outputs.keys())
-        if (o.startsWith(`${k}#`) && !arr.some((x) => x.type === 'shell' && `${k}#${x.id}` === o))
-          state.outputs.delete(o)
+        if ((last.get(o) ?? at) < at && !taskRuns(k, o.slice(k.length + 1))) state.outputs.delete(o)
+    }
     if ((e.type === 'tool_call' && e.id === state.pending.get(k)?.id) || e.type === 'turn_end') state.pending.delete(k)
     if (e.type === 'turn_end' || e.type === 'turn_start') state.live.delete(k) // a start: what a gone process left
     else if (e.type === 'assistant_text' || e.type === 'thinking' || e.type === 'tool_result' || e.type === 'tool_call')
@@ -1052,7 +1062,7 @@ export function connect(client: Client, seen?: SeenStore) {
     if (u.type === 'output') {
       const k = key(u.host, u.session)
       if (!subscribed.has(k)) return // another client's, as an event's
-      // its end came first, or its turn's: no tail to show (newest first, as a codex id may come again in a later process)
+      // its end came first, or its turn's (unless a background task carries it on): no tail to show (newest first, as a codex id may come again in a later process)
       const evs = state.events.get(k) ?? [],
         at = evs.findLastIndex(
           (e) =>
@@ -1062,7 +1072,8 @@ export function connect(client: Client, seen?: SeenStore) {
         ),
         last = evs[at]
       if (last?.type === 'tool_result' || last?.type === 'shell_end') return
-      if (last?.type === 'tool_call' && evs.some((e, i) => i > at && e.type === 'turn_end')) return
+      if (last?.type === 'tool_call' && !taskRuns(k, u.id) && evs.some((e, i) => i > at && e.type === 'turn_end'))
+        return
       return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, '')), bump(`chat:${k}`))
     }
     if (u.type === 'live') {

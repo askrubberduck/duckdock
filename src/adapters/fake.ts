@@ -133,6 +133,18 @@ export const fake: AdapterFactory = async ({
       await new Promise((r) => setTimeout(r, 400))
       emit({ type: 'tool_result', id: `${id}o`, output: `one\n${t}\n`, isError: false })
     }
+    // "!bgout <text>": a Bash call a background task carries on past the turn (a codex terminal): its output "started" in
+    // the turn, text 300 ms after its end; it runs until stopTask
+    if (text.startsWith('!bgout ')) {
+      const call = `${id}b`
+      emit({ type: 'tool_call', id: call, name: 'Bash', input: { command: 'npm run dev' } })
+      emit({
+        type: 'task',
+        task: { id: call, kind: 'bash', description: 'dev', tool: call, status: 'running', startedAt: 1 },
+      })
+      emit({ type: 'output', id: call, chunk: 'started\n' })
+      setTimeout(() => emit({ type: 'output', id: call, chunk: `${text.slice(7)}\n` }), 300)
+    }
     // "!stream <text>": the answer as it is written (text split 300 ms apart, no newline), then its text 400 ms later
     if (text.startsWith('!stream ')) {
       const t = text.slice(8),

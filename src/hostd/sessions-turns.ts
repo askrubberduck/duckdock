@@ -132,6 +132,7 @@ export const titling = {
 }
 interface Out {
   buf: string
+  cut?: boolean // buf lost its start
   take: (d: string) => void
   timer?: ReturnType<typeof setTimeout>
 }
@@ -309,7 +310,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         () => settings.secretLines({ ...secrets, ...l.secrets }),
         (d) => {
           // l.secrets: as it grows (a secret answer)
-          x.buf = (x.buf + d).slice(-2 * OUTPUT_TAIL)
+          const b = x.buf + d
+          x.cut ||= b.length > 2 * OUTPUT_TAIL
+          x.buf = b.slice(-2 * OUTPUT_TAIL)
           x.timer ??= setTimeout(() => {
             x.timer = undefined
             if (lives.get(id) === l && outs.get(run) === x)
@@ -380,9 +383,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (!end || (end.id ? k === end.id : (!end.kind || x.kind === end.kind) && x.parent === end.parent))
         (clearTimeout(x.timer), l.texts!.delete(k), (l.textsDone ??= new Set()).add(k))
   }
-  // The agent's calls end with its turn or its process (one interrupted gets no result); shells run on.
+  // The agent's calls end with its turn or its process (one interrupted gets no result); shells run on, and so does a
+  // call a running background task carries on (BgTask.tool: a codex terminal), its output session.taskOutput's.
+  const bgCall = (l: Live, run: string) =>
+    [...(l.tasks?.values() ?? [])].some((x) => x.task.status === 'running' && x.task.tool === run)
   const callsEnd = (l: Live) => {
-    for (const run of l.outs?.keys() ?? []) if (!l.shells?.has(run)) outEnd(l, run)
+    for (const run of l.outs?.keys() ?? []) if (!l.shells?.has(run) && !bgCall(l, run)) outEnd(l, run)
     textsEnd(l)
     l.textsDone = undefined
   }
@@ -1939,7 +1945,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const l = lives.get(p.session)
       const x = l?.tasks?.get(p.task)
       if (!x) throw new Error(`no task ${p.task} in session ${p.session}`)
-      if (!x.out) return { text: '', truncated: false }
+      if (!x.out) {
+        // no file: its call's output as it streamed (liveOut), redacted, while the task runs (a codex terminal)
+        const o = x.task.tool ? l?.outs?.get(x.task.tool) : undefined
+        return { text: o?.buf ?? '', truncated: !!o?.cut }
+      }
       // The path is the agent's: never duckdock's own files, also not through a link or a parent swapped for one.
       const own = new Error(`task ${p.task} output is one of duckdock's own files`)
       let fd: number, real: string

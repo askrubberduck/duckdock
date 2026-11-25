@@ -8,7 +8,7 @@ import { quoteTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
 import { strip } from '../../client/running.ts'
 import { nowStep, openTodos } from '../../client/steps.ts'
-import { state, outputOf, turnSince, imgExt, kb, asksHuman, key, liveBlocks } from '../../client/store.ts'
+import { state, outputOf, turnSince, imgExt, kb, asksHuman, key, liveBlocks, taskRuns } from '../../client/store.ts'
 import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
@@ -223,6 +223,7 @@ export function transcriptView(m: TranscriptViewModel) {
                           : undefined
                       }
                       turn={n.e.seq > liveFrom}
+                      bg={!!cur && n.e.type === 'tool_call' && taskRuns(cur.key, n.e.id)}
                       sub={subLive(n)}
                       ask={n.e === lineCall ? cur?.session.asking : undefined}
                       go={(id) => cur && tabTo(key(cur.host.name, id))}

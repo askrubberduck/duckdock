@@ -2631,7 +2631,8 @@ export interface Methods {
   // as text in a file on the host (its tmp, wiped at hostd start) for a pager there: the bytes never leave the host.
   'session.dump': [ParamsOf['session.dump'], { path: string }]
   // The last 16 KB of a Session.tasks entry's output, read on the host from the file the agent reported for that
-  // task (never a path from the caller); empty until it reported one. Secrets redacted.
+  // task (never a path from the caller); with no file, the tail its call streamed (a codex terminal's, at most
+  // 2 × OUTPUT_TAIL), kept while the task runs; else empty. Secrets redacted.
   'session.taskOutput': [ParamsOf['session.taskOutput'], { text: string; truncated: boolean }]
   // Stops one running background task; its end arrives as a Session.tasks update.
   'session.stopTask': [ParamsOf['session.stopTask'], {}]

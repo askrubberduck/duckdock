@@ -4,7 +4,8 @@
 // request is appended to. FAKE_CODEX_THREADS: a json file of threads by id, which thread/read answers (turns only when
 // asked for); any other id is not found. thread/name/set echoes thread/name/updated. skills/list lists a user, a repo and
 // a disabled skill; review/start replays the turn as turn/start does. Each thread/start makes th-<n>, th-1 first;
-// turn/interrupt ends the turn (turn/completed, interrupted).
+// turn/interrupt ends the turn (turn/completed, interrupted). thread/backgroundTerminals/terminate kills a terminal the
+// turn started: its item/completed, failed with exit code 143.
 import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -33,6 +34,12 @@ for await (const line of console) {
   if (m.method === "thread/read") {
     const t = threads[m.params.threadId];
     console.log(JSON.stringify(t ? { id: m.id, result: { thread: { ...t, turns: m.params.includeTurns ? t.turns : [] } } } : { id: m.id, error: { code: -32600, message: `no rollout found for thread id ${m.params.threadId}` } }));
+    continue;
+  }
+  if (m.method === "thread/backgroundTerminals/terminate") {
+    const it = turn.map((l) => JSON.parse(l).params?.item).find((x) => x?.processId === m.params.processId);
+    console.log(JSON.stringify({ id: m.id, result: { terminated: !!it } }));
+    if (it) console.log(JSON.stringify({ method: "item/completed", params: { threadId: m.params.threadId, turnId: "tu-1", item: { ...it, status: "failed", exitCode: 143 } } }));
     continue;
   }
   const page = m.method === "model/list" && pages[m.params.cursor ? pages.findIndex((p) => p.nextCursor === m.params.cursor) + 1 : 0];

@@ -443,6 +443,7 @@ export const codexResult = {
     collaborationMode: obj({ mode: s.nullish() }).nullish(),
   }),
   turn: obj({ turn: id }), // turn/start and review/start
+  terminated: obj({ terminated: b }), // thread/backgroundTerminals/terminate
   skills: obj({
     data: list(
       obj({

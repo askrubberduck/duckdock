@@ -8,9 +8,10 @@ import { createMockClient } from '../client/mock.ts'
 import { foldCaption } from '../client/steps.ts'
 import { fmtDuration, state } from '../client/store.ts'
 import { askChanges, ticketEditOf } from '../client/tools.ts'
+import type { HostState } from '../client/types.ts'
 import { setLang } from '../i18n/index.ts'
 import { asSessionId, asWorkspaceId } from '../ids.ts'
-import { CODEX_PLAN, type AgentEvent, type SessionEvent } from '../protocol.ts'
+import { CODEX_PLAN, type AgentEvent, type BgTask, type SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { OpenEvent, Deliver, GroupRow, ItemView, Omitted } from './chat-rows.tsx'
@@ -1028,6 +1029,57 @@ test('a running command: its age and live lines, named by its row alone; ended, 
     expect(done).toContain('<span class="run-end ok">✓ 1.0s</span>')
   } finally {
     state.outputs.clear()
+  }
+})
+
+// A codex sub-agent's spawn and a codex terminal end after their turn: a running background task (BgTask.tool) keeps
+// them running, with their age and output, not "interrupted".
+test('a call a running background task carries on runs past its turn', () => {
+  const html = () =>
+    renderToString(
+      createElement(Chat, {
+        k: 'h/s',
+        agent: 'codex',
+        status: 'idle',
+        ws: 'w',
+        dir: '/w',
+        approve: () => {},
+        changes: () => {},
+        link: () => ({ title: '' }),
+        image: () => new Promise<never>(() => {}),
+        events: evs(
+          { type: 'user', text: 'go' },
+          { type: 'turn_start', turn: 1 },
+          { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'look' }, kind: 'agent' },
+          { type: 'tool_call', id: 't', name: 'Bash', input: { command: 'npm run dev' } },
+          { type: 'turn_end', turn: 1 },
+        ),
+      }),
+    )
+  const task = (id: string, kind: BgTask['kind']): BgTask => ({
+    id,
+    kind,
+    description: id,
+    tool: id,
+    status: 'running',
+    startedAt: 1,
+  })
+  state.outputs.set('h/s#t', 'listening on 3000\n')
+  try {
+    expect(html()).not.toContain('listening on 3000') // no task: the turn's end ended them
+    expect(html()).toContain('interrupted')
+    state.hosts = [
+      {
+        name: 'h',
+        sessions: [{ id: asSessionId('s'), tasks: [task('a', 'agent'), task('t', 'bash')] }],
+      } as unknown as HostState,
+    ]
+    const on = html()
+    expect(on).toContain('<pre class="log live">listening on 3000</pre>')
+    expect(on).not.toContain('interrupted')
+  } finally {
+    state.outputs.clear()
+    state.hosts = []
   }
 })
 

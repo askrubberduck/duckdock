@@ -577,6 +577,7 @@ export const Entry = memo(
     toggle,
     live,
     turn,
+    bg,
     sub,
     ask,
     go,
@@ -591,6 +592,7 @@ export const Entry = memo(
     toggle?: (seq: number) => void
     live?: string
     turn?: boolean // its turn is the chat's live one (callRuns)
+    bg?: boolean // a running background task carries its call on (store.ts taskRuns): it runs past its turn
     sub?: LiveBlock[] // an Agent call's: its sub-agent's blocks still being written
     ask?: Session['asking']
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
@@ -958,7 +960,7 @@ export const Entry = memo(
       case 'tool_call': {
         const r = n.res,
           arg = toolArg(e.name, e.input),
-          runs = callRuns(r, !!turn)
+          runs = callRuns(r, !!turn, false, bg)
         const agent = n.kids.length > 0 || isAgentTool(e.name),
           calls = n.kids.flatMap((k) => (k.e.type === 'tool_call' ? [k.e] : []))
         const now = agentNow(n.step, calls.at(-1)),
@@ -1086,7 +1088,7 @@ export const Entry = memo(
                       key={k.e.seq}
                       n={k}
                       pending={false}
-                      turn={turn}
+                      turn={turn || bg} // a sub-agent still running: its steps are live
                       open
                       syntax={syntax}
                       width={width - 2}
@@ -1613,6 +1615,7 @@ export const Entry = memo(
     && a.width === b.width
     && a.live === b.live
     && a.turn === b.turn
+    && a.bg === b.bg
     && a.opens === b.opens
     && a.ctxOpen === b.ctxOpen,
 )

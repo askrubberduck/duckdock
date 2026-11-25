@@ -43,6 +43,7 @@ import {
   type UsageWindow,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { shownCommand } from '../shell-words.ts'
 import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { todosOf } from './todos.ts'
@@ -872,22 +873,29 @@ export const codex: AdapterFactory = async (opts) => {
   const started = new Set<string>()
   // A unified exec terminal (a commandExecution with a processId) the agent polls, or that its turn leaves running, is a
   // background task till its item/completed, which codex sends when it exits (in a later turn, or between turns).
-  // terms: its start time, from item/started; bgs: those in the background, by item id.
+  // terms: its start time, from item/started; bgs: those in the background, by item id, with the terminal's processId
+  // (stopTask) and whether a stop ended it.
   const terms = new Map<string, number>()
-  const bgs = new Map<string, BgTask>()
+  const bgs = new Map<string, { task: BgTask; pid: string; stopped?: boolean }>()
   const toBg = (it: CodexItem | undefined) => {
     if (it?.type !== 'commandExecution' || !it.processId || bgs.has(it.id)) return
     const task: BgTask = {
       id: it.id,
       kind: 'bash',
-      description: it.command,
+      description: shownCommand(it.command),
       command: it.command,
       tool: it.id,
       status: 'running',
       startedAt: terms.get(it.id) ?? Date.now(),
     }
-    bgs.set(it.id, task)
+    bgs.set(it.id, { task, pid: it.processId })
     opts.emit({ type: 'task', task })
+  }
+  // Each still running ends (the main thread closed: codex kills its terminals and says nothing more of them).
+  const bgsEnd = () => {
+    for (const x of bgs.values())
+      opts.emit({ type: 'task', task: { ...x.task, status: 'stopped', endedAt: Date.now() } })
+    bgs.clear()
   }
   // Sub-agents run threads of their own on this app-server; only ours makes this chat's turns. A spawned one's items
   // go under its spawn call, and it is a background task of the chat while a turn of its runs; its first turn's last
@@ -962,6 +970,7 @@ export const codex: AdapterFactory = async (opts) => {
     if (other && (method === 'turn/completed' || method === 'thread/closed')) others.delete(other)
     if (threadId && typeof params.threadId === 'string' && params.threadId !== threadId)
       return onSub(params.threadId, n)
+    if (method === 'thread/closed') bgsEnd()
     const it = method === 'item/completed' || method === 'item/started' ? params.item : undefined
     const th = method === 'thread/started' ? params.thread : undefined,
       name = th && th.id !== threadId && (th.agentNickname || th.agentRole)
@@ -995,8 +1004,8 @@ export const codex: AdapterFactory = async (opts) => {
       if (method === 'item/started') terms.set(it.id, Date.now())
       const bg = method === 'item/completed' && bgs.get(it.id)
       if (bg) {
-        const ok = it.status === 'completed' && !it.exitCode
-        opts.emit({ type: 'task', task: { ...bg, status: ok ? 'completed' : 'failed', endedAt: Date.now() } })
+        const status = bg.stopped ? 'stopped' : it.status === 'completed' && !it.exitCode ? 'completed' : 'failed'
+        opts.emit({ type: 'task', task: { ...bg.task, status, endedAt: Date.now() } })
         bgs.delete(it.id)
       }
       if (method === 'item/completed') terms.delete(it.id)
@@ -1212,6 +1221,22 @@ export const codex: AdapterFactory = async (opts) => {
             ),
           ),
       )
+    },
+    // A background terminal: codex kills it (thread/backgroundTerminals/terminate), and its item/completed ends the task;
+    // a sub-agent: its running turn is interrupted.
+    async stopTask(id: string) {
+      const bg = bgs.get(id),
+        sub = others.get(id)
+      if (bg) {
+        const r = parse(
+          CX.terminated,
+          await call('thread/backgroundTerminals/terminate', { threadId, processId: bg.pid }),
+          'codex thread/backgroundTerminals/terminate',
+        )
+        if (!r.terminated) throw new Error(`codex: background terminal ${id} did not stop`)
+        bg.stopped = true
+      } else if (sub) await call('turn/interrupt', { threadId: id, turnId: sub })
+      else throw new Error(`codex: no running task ${id}`)
     },
     async interrupt() {
       for (const id of [...asked.keys()]) adapter.answer(id, null)

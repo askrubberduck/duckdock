@@ -42,6 +42,7 @@ import {
   outputOf,
   report,
   summary,
+  taskRuns,
   type Key,
 } from '../client/store.ts'
 import { disputeState, type FactorySay, planHead, readLines } from '../client/tools.ts'
@@ -230,7 +231,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
     uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
   const out = r ? report(r.output).trim() : '',
     dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
-  const runs = callRuns(r, running)
+  const runs = callRuns(r, running, false, !!k && taskRuns(k, x.id))
   return (
     <details
       className={`tool${r?.isError ? ' bad' : ''}`}
@@ -294,7 +295,7 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
     )
   const bad = s.isError || x.decision === 'deny' || x.decision === 'never'
   const asking = !x.call && !!x.ask && !x.decision
-  const spin = callRuns(x.result, running, asking)
+  const spin = callRuns(x.result, running, asking, !!k && taskRuns(k, x.id))
   const out = x.result?.output ?? ''
   const [first, ...rest] = out.split('\n')
   const ch = s.change

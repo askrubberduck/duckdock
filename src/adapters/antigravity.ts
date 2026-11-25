@@ -128,13 +128,13 @@ export function mapAgyUpdate(params: unknown, st: AgyState): AdapterEvent[] {
   const output = (u.content ?? [])
     .flatMap((x) => (x.type === 'content' && x.content?.text ? [x.content.text] : []))
     .join('\n')
-  // A running call's content so far (ACP's update replaces it whole) goes as its output: what it gained, else all of it.
+  // A running call's content so far (ACP's update replaces it whole) goes as its output: what it gained. Content that
+  // does not extend what went (a rewrite) sends nothing, as output only appends; later gains follow it.
   if (u.status !== 'completed' && u.status !== 'failed') {
     const was = st.tools.get(id)!
-    if (output && output !== was) {
-      out.push({ type: 'output', id, chunk: output.startsWith(was) ? output.slice(was.length) : output })
-      st.tools.set(id, output)
-    }
+    if (output.length > was.length && output.startsWith(was))
+      out.push({ type: 'output', id, chunk: output.slice(was.length) })
+    if (output) st.tools.set(id, output)
     return out
   }
   st.tools.delete(id)

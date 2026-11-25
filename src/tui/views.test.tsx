@@ -154,6 +154,7 @@ async function frame(
   pending = false,
   turn?: boolean,
   live?: string,
+  bg?: boolean,
 ) {
   const nodes = tree(
     es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
@@ -174,6 +175,7 @@ async function frame(
             toggle={toggle}
             turn={turn}
             live={live}
+            bg={bg}
           />
         ))}
       </box>
@@ -207,6 +209,12 @@ test('a call without its result runs only in the live turn', async () => {
   expect(cut).not.toContain('building')
   expect(cut).not.toContain(t('ev.running'))
   expect(cut).toContain(t('chat.interrupted'))
+  // a running background task carries them on past their turn (a codex terminal, a codex sub-agent's spawn)
+  const bg = (await frame(es, false, 70, undefined, false, false, 'building', true)).f
+  expect(bg).toMatch(/make\s+\S \d/)
+  expect(bg).toContain('building')
+  expect(bg).toContain(t('ev.running'))
+  expect(bg).not.toContain(t('chat.interrupted'))
 })
 
 test("a turn's footer (DD-169): the model short and only when it changes, the cost in cents", async () => {
