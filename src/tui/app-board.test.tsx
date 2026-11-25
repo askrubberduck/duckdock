@@ -6,13 +6,14 @@ import { onPr42 } from './app-harness.tsx'
 // board.say; r on the selected post (nothing typed) replies to it; h hides it, the list's Hidden view (tab, ↓) shows it.
 test('the board: B opens it, enter posts, r replies, h hides, the list shows Hidden', async () => {
   const h = await onPr42('B', { labs: ['board'] })
-  await h.until('the board', (s) => /Feed · \S+/.test(s) && s.includes('No posts yet.') && s.includes('post: '))
+  // its posts loaded: the mock seeds this project's board, and board.list answers after the first frame
+  await h.until('the board', (s) => /Feed · \S+/.test(s) && s.includes('Option 2 breaks') && s.includes('post: '))
   const says = () => h.calls.filter(([, m]) => m === 'board.say').map(([, , p]) => p)
   expect(h.calls.some(([, m]) => m === 'board.seen')).toBe(true)
-  await h.type('hello board')
+  await h.type('posting here') // no empty-prompt key (1-9, r, h, x, m) first: the board has posts to act on
   await h.keys('Enter')
-  await h.until('the post', (s) => /\d\d:\d\d You/.test(s) && s.includes('hello board') && !s.includes('No posts yet.'))
-  expect(says()).toEqual([expect.objectContaining({ text: 'hello board' })])
+  await h.until('the post', (s) => /\d\d:\d\d You/.test(s) && s.includes('posting here'))
+  expect(says()).toEqual([expect.objectContaining({ text: 'posting here' })])
   expect(says()[0]).not.toHaveProperty('parent')
   await h.keys('r')
   await h.until('replying', (s) => /replying to You · \d\d:\d\d/.test(s))
@@ -22,9 +23,9 @@ test('the board: B opens it, enter posts, r replies, h hides, the list shows Hid
   const first = (await h.idle(), says())
   expect(first[1]).toMatchObject({ text: 'a reply', parent: expect.any(String) })
   await h.keys('h') // the newest, the reply, selected
-  await h.until('hidden', (s) => !s.includes('a reply') && s.includes('hello board'))
+  await h.until('hidden', (s) => !s.includes('a reply') && s.includes('posting here'))
   await h.keys('Tab', ...Array(12).fill('Down')) // the list of views, down to Hidden, its last
-  await h.until('the hidden view', (s) => s.includes('a reply') && !s.includes('hello board'))
+  await h.until('the hidden view', (s) => s.includes('a reply') && !s.includes('posting here'))
 })
 
 test('a paste goes to the board prompt, its lines as one line, and posts with enter', async () => {
