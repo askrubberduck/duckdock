@@ -14,30 +14,33 @@ function scan(s: string, ops: boolean): { parts: string[][]; unsafe: boolean } |
   const parts: string[][] = [[]]
   let w: string | null = null,
     q = '',
-    unsafe = false
+    unsafe = false,
+    gap = true // a token starts here, as in sh: at the start, after a blank or an operator (a # then comments)
   const end = () => void (w !== null && (parts.at(-1)!.push(w), (w = null)))
   const cut = () => (end(), parts.at(-1)!.length && parts.push([]))
   for (let i = 0; i < s.length; i++) {
-    const c = s[i]!
+    const c = s[i]!,
+      at: boolean = gap
+    gap = false
     if (q) {
       if (c === q) q = ''
       else if (c === '\\' && q === '"' && i + 1 < s.length) w = (w ?? '') + s[++i]
       else ((unsafe ||= ops && q === '"' && (c === '$' || c === '`')), (w = (w ?? '') + c))
     } else if (/\s/.test(c)) {
+      gap = ' \t\n'.includes(c) // sh's blanks; another space (\v) ends our word, not sh's
       if (ops && c === '\n') cut()
       else end()
     } else if (c === "'" || c === '"') ((q = c), (w ??= ''))
-    else if (ops && c === '#' && w === null && (i === 0 || ' \t\n;&|'.includes(s[i - 1]!)))
-      while (i + 1 < s.length && s[i + 1] !== '\n') i++ // a comment, as sh's: # after a blank or an operator
-    else if (c === '\\' && s[i + 1] === '\n') i++ // a line continued: nothing
+    else if (ops && c === '#' && at) while (i + 1 < s.length && s[i + 1] !== '\n') i++ // a comment, as sh's
+    else if (c === '\\' && s[i + 1] === '\n') ((gap = at), i++) // a line continued: nothing
     else if (c === '\\' && i + 1 < s.length) w = (w ?? '') + s[++i]
-    else if (ops && (c === ';' || c === '|' || c === '&')) (cut(), s[i + 1] === c && i++)
+    else if (ops && (c === ';' || c === '|' || c === '&')) ((gap = true), cut(), s[i + 1] === c && i++)
     else if (ops && (c === '>' || c === '<')) {
       // 2>&1, >/dev/null: no file written; the fd's digit goes with them
       const m =
         c === '>' && (w === null || /^\d$/.test(w)) ? /^>(?:&\d|\s*\/dev\/null(?![^\s;&|]))/.exec(s.slice(i)) : null
       if (m) ((w = null), (i += m[0].length - 1))
-      else ((unsafe = true), end())
+      else ((unsafe = true), (gap = true), end())
     } else ((unsafe ||= ops && '$`(){}'.includes(c)), (w = (w ?? '') + c))
   }
   if (q) return null
