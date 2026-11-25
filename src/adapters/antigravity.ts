@@ -1,6 +1,6 @@
 import { capDiff, content, hunk } from '../diff.ts'
-import { AGY_UPDATES, agyPeek, agyResult, agyUpdateParams, jsonRpc, type AgyUpdate } from '../external-schema.ts'
-import { exitOf, killGroup, lines } from '../hostd/proc.ts'
+import { AGY_UPDATES, agyPeek, agyResult, agyUpdateParams, type AgyUpdate } from '../external-schema.ts'
+import { exitOf, killGroup } from '../hostd/proc.ts'
 import {
   kindOf,
   MCP_READ_TOOLS,
@@ -14,6 +14,7 @@ import {
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
 import type { AgentImport } from './import.ts'
+import { rpcLines } from './rpc.ts'
 import { todosOf } from './todos.ts'
 
 // Google Antigravity's CLI (agy) over ACP (`agy acp`, JSON-RPC on stdio): one process and one session per chat, a
@@ -189,22 +190,11 @@ export const antigravity: AdapterFactory = async (opts) => {
     const dec = new TextDecoder()
     for await (const c of p.stderr) errTail = (errTail + dec.decode(c, { stream: true })).slice(-2000)
   })()
-  const write = (m: object) => {
-    void p.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...m }) + '\n')
-    void Promise.resolve(p.stdin.flush()).catch(() => {}) // agy gone: its exit says so
-  }
-  let nextId = 0,
-    ended: string | null = null, // why agy is gone
+  let ended: string | null = null, // why agy is gone
     stopped = false,
     up = false // the session is ours: an exit from here on is an exit event
-  const calls = new Map<number, { ok: (r: unknown) => void; fail: (e: Error) => void }>()
   const call = (method: string, params: unknown) =>
-    new Promise<unknown>((ok, fail) => {
-      if (ended) return fail(new Error(ended))
-      const id = ++nextId
-      calls.set(id, { ok, fail: (e) => fail(new Error(`agy ${method}: ${e.message}`)) })
-      write({ id, method, params })
-    })
+    ended ? Promise.reject(new Error(ended)) : rpc.call(method, params)
 
   const st = newAgyState(agyServers(opts).map((s) => s.name))
   let sessionId = opts.resume ?? ''
@@ -268,38 +258,27 @@ export const antigravity: AdapterFactory = async (opts) => {
     opts.emit({ type: 'approval_request', id: aid, tool, input: r.toolCall.rawInput ?? {} })
   }
 
-  const read = (async () => {
-    for await (const line of lines(p.stdout)) {
-      if (!line.trim()) continue
-      let raw: unknown
+  const rpc = rpcLines(p, {
+    label: 'agy',
+    jsonrpc: '2.0',
+    quiet: true, // agy gone: its exit says so
+    chatter: true, // not a message: agy's own chatter
+    error: (method, m) => new Error(`agy ${method}: ${m ?? 'failed'}`),
+    request: (id, method, params) => {
+      if (method !== 'session/request_permission') return false
       try {
-        raw = JSON.parse(line)
-      } catch {
-        continue // not a message: agy's own chatter
-      }
-      try {
-        const m = parse(jsonRpc, raw, 'agy message')
-        if (m.method && m.id != null) {
-          if (m.method === 'session/request_permission')
-            try {
-              onPermission(m.id, m.params)
-            } catch (e) {
-              opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
-              write({ id: m.id, result: { outcome: { outcome: 'cancelled' } } })
-            }
-          else write({ id: m.id, error: { code: -32601, message: `duckdock: unsupported request ${m.method}` } })
-        } else if (m.method === 'session/update') onUpdate(m.params)
-        else if (typeof m.id === 'number' && !m.method) {
-          const c = calls.get(m.id)
-          calls.delete(m.id)
-          if (m.error) c?.fail(new Error(m.error.message ?? 'failed'))
-          else c?.ok(m.result)
-        }
+        onPermission(id, params)
       } catch (e) {
         opts.emit({ type: 'error', message: `antigravity: ${(e as Error).message}` })
+        write({ id, result: { outcome: { outcome: 'cancelled' } } })
       }
-    }
-  })()
+    },
+    notification: (method, params) => {
+      if (method === 'session/update') onUpdate(params)
+    },
+    bad: (e) => opts.emit({ type: 'error', message: `antigravity: ${e.message}` }),
+  })
+  const { write, read } = rpc
   // its last messages first: the exit may land before the reader's last lines (a grandchild holding stdout open
   // waits a second at most)
   void exitOf(p).then(async (code) => {
@@ -307,8 +286,7 @@ export const antigravity: AdapterFactory = async (opts) => {
     gone?.()
     const why = errTail.trim().split('\n').at(-1)
     ended = `agy exited${code === null ? '' : ` with ${code}`}${why ? `: ${why}` : ''}`
-    for (const c of calls.values()) c.fail(new Error(ended))
-    calls.clear()
+    rpc.fail(ended)
     if (!up || stopped) return
     for (const e of flushAgy(st)) opts.emit(e) // what it said before it went
     opts.emit({ type: 'exit', message: ended })
