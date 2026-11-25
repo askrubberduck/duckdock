@@ -1,0 +1,4 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
+{"method":"item/started","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"commandExecution","id":"call_s","command":"/bin/zsh -lc 'bun dev'","commandActions":[],"cwd":"/tmp/x","processId":"2001","source":"unifiedExecStartup","status":"inProgress","aggregatedOutput":null,"exitCode":null,"durationMs":null}}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"interrupted","error":null}}}
+{"method":"thread/closed","params":{"threadId":"th-1"}}

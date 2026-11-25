@@ -132,6 +132,7 @@ export const titling = {
 }
 interface Out {
   buf: string
+  cut?: boolean // buf lost its start
   take: (d: string) => void
   timer?: ReturnType<typeof setTimeout>
 }
@@ -141,8 +142,8 @@ const OUTPUT_MS = 250
 // last LIVE_CAP characters) at its first and then every LIVE_FULL_MS.
 const LIVE_MS = 100,
   LIVE_FULL_MS = 2000
-// end: the characters the block has had, redacted; sent: those gone out, at fullAt last whole.
-type LiveBlock = Out & { kind: LiveKind; parent?: string; end: number; sent: number; fullAt: number }
+// end: the characters the block has had, redacted; sent: those gone out, at fullAt last whole. send: what goes now.
+type LiveBlock = Out & { kind: LiveKind; parent?: string; end: number; sent: number; fullAt: number; send: () => void }
 const FORK_MS = 30_000 // a native fork that hangs (an app-server that never answers) takes the transcript
 // What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
 export function outputTail(text: string) {
@@ -309,7 +310,9 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         () => settings.secretLines({ ...secrets, ...l.secrets }),
         (d) => {
           // l.secrets: as it grows (a secret answer)
-          x.buf = (x.buf + d).slice(-2 * OUTPUT_TAIL)
+          const b = x.buf + d
+          x.cut ||= b.length > 2 * OUTPUT_TAIL
+          x.buf = b.slice(-2 * OUTPUT_TAIL)
           x.timer ??= setTimeout(() => {
             x.timer = undefined
             if (lives.get(id) === l && outs.get(run) === x)
@@ -334,9 +337,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     let o = texts.get(e.id)
     if (!o && l.textsDone?.has(e.id)) return
     if (!o) {
-      const x: LiveBlock = { kind: e.kind, parent: e.parent, buf: '', take: () => {}, end: 0, sent: 0, fullAt: 0 }
+      const x: LiveBlock = {
+        kind: e.kind,
+        parent: e.parent,
+        buf: '',
+        take: () => {},
+        send: () => {},
+        end: 0,
+        sent: 0,
+        fullAt: 0,
+      }
       const p = x.parent && { parent: x.parent }
-      const send = () => {
+      x.send = () => {
         x.timer = undefined
         if (lives.get(id) !== l || texts.get(e.id) !== x) return
         const now = Date.now()
@@ -357,7 +369,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         (d) => {
           x.buf = (x.buf + d).slice(-2 * LIVE_CAP)
           x.end += d.length
-          x.timer ??= setTimeout(send, LIVE_MS)
+          x.timer ??= setTimeout(x.send, LIVE_MS)
         },
         1, // the line still being written goes too
       )
@@ -371,9 +383,12 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       if (!end || (end.id ? k === end.id : (!end.kind || x.kind === end.kind) && x.parent === end.parent))
         (clearTimeout(x.timer), l.texts!.delete(k), (l.textsDone ??= new Set()).add(k))
   }
-  // The agent's calls end with its turn or its process (one interrupted gets no result); shells run on.
+  // The agent's calls end with its turn or its process (one interrupted gets no result); shells run on, and so does a
+  // call a running background task carries on (BgTask.tool: a codex terminal), its output session.taskOutput's.
+  const bgCall = (l: Live, run: string) =>
+    [...(l.tasks?.values() ?? [])].some((x) => x.task.status === 'running' && x.task.tool === run)
   const callsEnd = (l: Live) => {
-    for (const run of l.outs?.keys() ?? []) if (!l.shells?.has(run)) outEnd(l, run)
+    for (const run of l.outs?.keys() ?? []) if (!l.shells?.has(run) && !bgCall(l, run)) outEnd(l, run)
     textsEnd(l)
     l.textsDone = undefined
   }
@@ -1930,7 +1945,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
       const l = lives.get(p.session)
       const x = l?.tasks?.get(p.task)
       if (!x) throw new Error(`no task ${p.task} in session ${p.session}`)
-      if (!x.out) return { text: '', truncated: false }
+      if (!x.out) {
+        // no file: its call's output as it streamed (liveOut), redacted, while the task runs (a codex terminal)
+        const o = x.task.tool ? l?.outs?.get(x.task.tool) : undefined
+        return { text: o?.buf ?? '', truncated: !!o?.cut }
+      }
       // The path is the agent's: never duckdock's own files, also not through a link or a parent swapped for one.
       const own = new Error(`task ${p.task} output is one of duckdock's own files`)
       let fd: number, real: string
@@ -2227,6 +2246,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // one, or one with background tasks, at a later send; see retrust).
     trustChanged(project: ProjectId) {
       for (const s of db.list()) if (s.workspace.projectId === project) void retrust(s)
+    },
+    // A client subscribed to the chat (session.events): its open blocks go whole, past the reply, not at the next
+    // LIVE_FULL_MS. Till then it drops their gains (store.ts): it joined mid-block.
+    liveAgain(id: SessionId) {
+      for (const x of lives.get(id)?.texts?.values() ?? []) ((x.fullAt = 0), (x.timer ??= setTimeout(x.send, LIVE_MS)))
     },
     // This hostd's latest turn start of a chat (the usage scan's, for a turn running now).
     turnStarted: (id: SessionId) => lives.get(id)?.started,

@@ -1368,7 +1368,10 @@ export async function startServer(
         n = 0
       while (i > 0 && (n += Buffer.byteLength(JSON.stringify(evs[i - 1])) + 1) <= eventBytes()) i--
       const backlog = evs.slice(Math.min(i, Math.max(evs.length - 1, 0)))
-      if (p.before === undefined) s.data.subs.add(p.session) // same tick as the read: no gap, no duplicate
+      // same tick as the read: no gap, no duplicate; a new subscriber gets the chat's open live blocks whole (liveAgain),
+      // not a catch-up read again
+      if (p.before === undefined && !s.data.subs.has(p.session))
+        (s.data.subs.add(p.session), sessions.liveAgain(p.session))
       return backlog
     },
     'session.dump': (p) => {

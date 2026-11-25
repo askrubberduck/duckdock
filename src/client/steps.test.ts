@@ -60,7 +60,7 @@ test('recorded claude turn: a command, then thinking; a result whose call is not
 
 test("recorded codex turn: commands (one failing) and an added file's lines", async () => {
   expect(steps(codex(await lines('codex-turn.jsonl'))).map(row)).toEqual([
-    ['shell', 'Bash', "/bin/zsh -lc 'touch a.txt'", false, '', '', 1000],
+    ['shell', 'Bash', 'touch a.txt', false, '', '', 1000], // its shell's line, the wrapper cut
     ['shell', 'Bash', 'false', true, 'Exit code 1', '', 1000],
     ['edit', 'Write', '/tmp/x/b.txt:1', false, '', '+1 -0', 1000],
   ])
@@ -280,19 +280,18 @@ test("a command's end, exit code, live lines; the working line's step is the lat
     ev({ type: 'tool_result', id: 'a', output: '', isError: false }, 3),
   ]
   expect(nowStep(evs)).toBeUndefined()
+  // a running call or ! shell: its row names it, the working line not
   expect(
-    nowStep([...evs, ev({ type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'npm test\n--watch' } }, 4)]),
-  ).toEqual({ text: 'npm test', at: 4000 })
-  expect(
-    nowStep([...evs, ev({ type: 'tool_call', id: 'c', name: 'Read', input: { file_path: 'src/y.ts' } }, 4)])?.text,
-  ).toBe('Read src/y.ts')
-  expect(nowStep([...evs, ev({ type: 'shell', id: 'd', command: 'ls' }, 4)])).toEqual({ text: 'ls', at: 4000 })
+    nowStep([...evs, ev({ type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'npm test' } }, 4)]),
+  ).toEqual({
+    carded: true,
+  })
+  expect(nowStep([...evs, ev({ type: 'shell', id: 'd', command: 'ls' }, 4)])).toEqual({ carded: true })
   expect(nowStep(evs, { name: 'edit', at: 5000 })).toEqual({ text: '⠋ edit', at: 5000 }) // a call still being written
   // ToolSearch is no step: neither written nor running
-  const b = ev({ type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'npm test' } }, 4)
   const ts = ev({ type: 'tool_call', id: 't', name: 'ToolSearch', input: { query: 'select:x' } }, 5)
-  expect(nowStep([...evs, b, ts])?.text).toBe('npm test')
-  expect(nowStep([...evs, b], { name: 'ToolSearch', at: 6000 })?.text).toBe('npm test')
+  expect(nowStep([...evs, ts])).toBeUndefined()
+  expect(nowStep(evs, { name: 'ToolSearch', at: 6000 })).toBeUndefined()
 })
 
 test("an Agent call's report its sub-agent's last text already says shows once", () => {

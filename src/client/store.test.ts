@@ -554,6 +554,48 @@ test('a live block grows by what it gained at its end; one past a gap waits for 
   expect(text()).toBe('ing on and on.')
 })
 
+// An interrupted turn ends without its calls' results: their tails go with it, a late one too; a ! shell's stays.
+test("a turn's end drops its calls' output tails, not a running ! shell's", async () => {
+  const { client, push, emit } = fake('ot', { l: [] })
+  connect(client)
+  await Bun.sleep(10)
+  const tail = (id: string) => push({ type: 'output', host: 'ot', session: asSessionId('l'), id, tail: 'x' })
+  emit('l', { type: 'turn_start', turn: 1 }, 1)
+  emit('l', { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'make' } }, 2)
+  emit('l', { type: 'shell', id: 'sh', command: 'sleep 9' }, 3)
+  ;(tail('c'), tail('sh'))
+  expect([state.outputs.has('ot/l#c'), state.outputs.has('ot/l#sh')]).toEqual([true, true])
+  emit('l', { type: 'turn_end', turn: 1 }, 4)
+  tail('c') // late, past its turn's end
+  expect([state.outputs.has('ot/l#c'), state.outputs.has('ot/l#sh')]).toEqual([false, true])
+  // an older turn's end (a page loaded back) ends no call of a later turn
+  emit('l', { type: 'turn_start', turn: 3 }, 8)
+  emit('l', { type: 'tool_call', id: 'd', name: 'Bash', input: { command: 'make' } }, 9)
+  tail('d')
+  emit('l', { type: 'turn_end', turn: 2 }, 7)
+  expect(state.outputs.has('ot/l#d')).toBe(true)
+})
+
+// A codex terminal runs on past its turn as a background task (BgTask.tool): its tail stays at the turn's end, and a
+// later one still shows, until its result.
+test('a call a running background task carries on keeps its output tail past its turn', async () => {
+  const { client, push, emit, sessions } = fake('ob', { l: [] })
+  connect(client)
+  await Bun.sleep(10)
+  const tail = (t: string) => push({ type: 'output', host: 'ob', session: asSessionId('l'), id: 'c', tail: t })
+  sessions[0]!.tasks = [{ id: 'c', kind: 'bash', description: 'dev', tool: 'c', status: 'running', startedAt: 1 }]
+  push({ type: 'hosts' })
+  emit('l', { type: 'turn_start', turn: 1 }, 1)
+  emit('l', { type: 'tool_call', id: 'c', name: 'Bash', input: { command: 'npm run dev' } }, 2)
+  tail('a')
+  emit('l', { type: 'turn_end', turn: 1 }, 3)
+  expect(state.outputs.get('ob/l#c')).toBe('a')
+  tail('a\nb') // past its turn's end
+  expect(state.outputs.get('ob/l#c')).toBe('a\nb')
+  emit('l', { type: 'tool_result', id: 'c', output: 'a\nb', isError: false }, 4)
+  expect(state.outputs.has('ob/l#c')).toBe(false)
+})
+
 test("a sub-agent's live block keeps its parent; its own text or its call's result drops it, the main thread's text does not", async () => {
   const { client, push, emit } = fake('lp', { l: [] })
   connect(client)
@@ -940,6 +982,10 @@ test("a turn's retries show as one line, its latest; a warning and a moved turn 
     glyph: '!',
     text: 'config.toml: old key',
   })
+  expect(noticeLine({ type: 'notice', kind: 'compact', text: '' })).toEqual({
+    glyph: '⇣',
+    text: 'Compacting the context',
+  }) // never a bare !
 })
 
 // DD-228: a subchat returns its own finished answer: not a copied one, a subagent's, one rewound away or one mid-turn.

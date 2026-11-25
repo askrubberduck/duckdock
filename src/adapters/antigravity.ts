@@ -19,12 +19,13 @@ import { todosOf } from './todos.ts'
 // Google Antigravity's CLI (agy) over ACP (`agy acp`, JSON-RPC on stdio): one process and one session per chat, a
 // session/prompt per turn. session/new and session/resume take the chat's MCP servers and its project prompt.
 
-// text, thought: the running message's streamed chunks; tools: calls shown, by id; servers: the MCP servers we gave.
+// text, thought: the running message's streamed chunks; tools: calls shown, by id, with the output sent of each;
+// servers: the MCP servers we gave.
 export const newAgyState = (servers: string[] = []) => ({
   text: '',
   thought: '',
   block: 0, // the streamed blocks' number: a flush ends them, the next chunk starts the next
-  tools: new Set<string>(),
+  tools: new Map<string, string>(),
   servers,
 })
 type AgyState = ReturnType<typeof newAgyState>
@@ -113,7 +114,7 @@ export function mapAgyUpdate(params: unknown, st: AgyState): AdapterEvent[] {
     id = u.toolCallId,
     name = nameOf(u, st)
   if (!st.tools.has(id)) {
-    st.tools.add(id)
+    st.tools.set(id, '')
     const locations = u.locations?.map((l) => ({ path: l.path, ...(l.line != null && { line: l.line }) })) ?? []
     out.push({
       type: 'tool_call',
@@ -124,11 +125,19 @@ export function mapAgyUpdate(params: unknown, st: AgyState): AdapterEvent[] {
       ...(locations.length && { locations }),
     })
   }
-  if (u.status !== 'completed' && u.status !== 'failed') return out
-  st.tools.delete(id)
   const output = (u.content ?? [])
     .flatMap((x) => (x.type === 'content' && x.content?.text ? [x.content.text] : []))
     .join('\n')
+  // A running call's content so far (ACP's update replaces it whole) goes as its output: what it gained. Content that
+  // does not extend what went (a rewrite) sends nothing, as output only appends; later gains follow it.
+  if (u.status !== 'completed' && u.status !== 'failed') {
+    const was = st.tools.get(id)!
+    if (output.length > was.length && output.startsWith(was))
+      out.push({ type: 'output', id, chunk: output.slice(was.length) })
+    if (output) st.tools.set(id, output)
+    return out
+  }
+  st.tools.delete(id)
   const isError = u.status === 'failed'
   return [...out, { type: 'tool_result', id, output, isError, ...(!isError && capDiff(diffOf(u))) }]
 }

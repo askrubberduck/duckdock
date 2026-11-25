@@ -404,9 +404,11 @@ function mapEvent(ev: OcEvent, st: OpencodeState): AdapterEvent[] {
       return []
     case 'session.renamed': // its own title for the session (opencode names it after the first prompt), or a rename
       return d.title ? [{ type: 'title', title: d.title }] : []
-    case 'session.compaction.started':
-      if (d.reason === 'manual') return []
-      return ++st.compactions === 3 ? [{ type: 'error', message: COMPACTION_LOOP }] : []
+    case 'session.compaction.started': {
+      const said: AdapterEvent = { type: 'notice', kind: 'compact', text: '' }
+      if (d.reason === 'manual') return [said]
+      return ++st.compactions === 3 ? [said, { type: 'error', message: COMPACTION_LOOP }] : [said]
+    }
     case 'session.execution.succeeded':
     case 'session.execution.failed':
     case 'session.execution.interrupted': {

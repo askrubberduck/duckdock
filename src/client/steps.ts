@@ -157,7 +157,7 @@ export const agentWho = (input: unknown) => {
 export const withWho = (who: string | undefined, text: string) => (who ? `${who} · ${text}` : text)
 
 // A running subagent's latest step, as its Agent row shows it (Claude Code's "⎿ Read(src/x.ts)").
-export const stepLine = (c: CallLike) => {
+const stepLine = (c: CallLike) => {
   const s = stepOf(c)
   return s.preview ? `${s.title} ${s.preview}` : s.title
 }
@@ -189,8 +189,7 @@ export const thinkStep = (text: string): Step => ({
 })
 
 // A command's duration as its row says it: tenths under 10 s ("3.2s"), else fmtDuration's.
-export const runFor = (ms: number) =>
-  ms < 10_000 ? t('dur.s', { s: (Math.max(0, ms) / 1000).toFixed(1) }) : fmtDuration(ms)
+const runFor = (ms: number) => (ms < 10_000 ? t('dur.s', { s: (Math.max(0, ms) / 1000).toFixed(1) }) : fmtDuration(ms))
 // A command's end: "✓ 3.2s", "✕ exit 1 · 41s"; code null: killed; undefined: a failure without one ("✕ 41s").
 export const runEnd = (ms: number, ok: boolean, code?: number | null) =>
   ok
@@ -201,29 +200,29 @@ export const exitCode = (out: string) => {
   const m = /\bexit(?:ed)?(?: with)? code:? (\d+)/i.exec(out)
   return m ? +m[1]! : undefined
 }
+// A call still running: no result yet, in the chat's live turn (live: mid-turn, the latest turn) or carried on by a
+// running background task (bg: store.ts taskRuns), and no approval still unanswered. A turn_end without the result (an
+// interrupt) ends any other. The app's and the TUI's rows: spinner, age, output.
+export const callRuns = (result: unknown, live: boolean, asking = false, bg = false) =>
+  !result && (live || bg) && !asking
 // The last n lines of a running command's output (store.ts outputOf), trailing blank ones dropped.
 export const liveLines = (tail: string, n: number) => tail.replace(/\s+$/, '').split('\n').slice(-n)
 
-// The running turn's current step, for the working line in place of its verb: the latest call or ! shell still without
-// an end since the turn began, as one line ("npm test", "Update src/x.ts"); at: when it began (hostd's clock). pending:
-// a call the agent is still writing (store.ts state.pending), newer than any: "⠋ name".
+// The running turn's current step, for the working line: a call the agent is still writing (store.ts state.pending):
+// "⠋ name", at: when it began; carded: a call or ! shell of this turn still running, whose own row names it, so the
+// working line names none (a second copy of the row) and shows no tip.
 export function nowStep(
   evs: SessionEvent[],
   pending?: { name: string; at: number },
-): { text: string; at: number } | undefined {
+): { text: string; at: number; carded?: never } | { carded: true } | undefined {
   if (pending && !hiddenTool(pending.name)) return { text: `⠋ ${pending.name}`, at: pending.at }
   const ended = new Set<string>()
   for (let i = evs.length - 1; i >= 0; i--) {
     const e = evs[i]!
     if (e.type === 'turn_start') return
     if (e.type === 'tool_result' || e.type === 'shell_end') ended.add(e.id)
-    else if (e.type === 'shell' && !ended.has(e.id)) return { text: oneLine(e.command), at: e.ts }
-    else if (e.type === 'tool_call' && !e.parent && !ended.has(e.id) && kindIn(e) !== 'todo' && !hiddenTool(e.name)) {
-      const s = stepOf(e)
-      return {
-        text: s.kind === 'shell' && s.preview ? s.preview : s.preview ? `${s.title} ${s.preview}` : s.title,
-        at: e.ts,
-      }
-    }
+    else if (e.type === 'shell' && !ended.has(e.id)) return { carded: true }
+    else if (e.type === 'tool_call' && !e.parent && !ended.has(e.id) && kindIn(e) !== 'todo' && !hiddenTool(e.name))
+      return { carded: true }
   }
 }

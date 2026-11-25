@@ -292,12 +292,6 @@ export function groupTurns(events: SessionEvent[]): Turn[] {
 
 // Always shown: user messages, errors, a pending approval, the turn's last text and, while it runs, its
 // last tool. What lies between folds into a group once it holds ≥3 tools.
-// A tool or ! shell of an unfinished turn still running (not one waiting for approval).
-export const runningTool = (turn?: Turn) =>
-  !!turn
-  && !turn.end
-  && turn.items.some((i) => (i.k === 'tool' && !i.result && !(i.ask && !i.decision)) || (i.k === 'shell' && !i.end))
-
 export const planItem = (i: Item) =>
   i.k === 'tool' ? planOf(i.ask ?? (i.call && { tool: i.call.name, input: i.call.input })) : undefined
 
@@ -343,7 +337,7 @@ export function collapse(turn: Turn, cuts: number[] = []): (Item | Group)[] {
     || !!lineAsk(i)
     || !!verdictCall(i)
     || (i.k === 'tool' && /^(effect|say)$/.test(duckActOf(toolName(i)) ?? '')) // duckdock's: never folded
-    || (i.k === 'tool' && !!i.ask && !i.decision && !turn.end)
+    || (i.k === 'tool' && !i.result && !turn.end) // still running (codex keeps one while later ones end): in view
   const out: (Item | Group)[] = []
   let run: Item[] = []
   const flush = () => {

@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import { join } from 'node:path'
 
-import { nowStep, stepOf } from '../client/steps.ts'
+import { stepOf } from '../client/steps.ts'
 import { applyPatch, capDiff, hunk, lineOf, unified } from '../diff.ts'
 import type { AdapterEvent, SessionEvent } from '../protocol.ts'
 import { mapClaudeMessage } from './claude.ts'
@@ -61,15 +61,27 @@ test("codex: a fileChange's update, add and delete, each its own file", async ()
     ],
   })
   expect(rows(es)).toEqual([['edit', 'Update', '/tmp/proj/a.txt:3, /tmp/proj/b.txt:1, /tmp/proj/c.txt:1', '+3 -2']])
-  // while it runs, the working line names its files
-  const call = es.find((e) => e.type === 'tool_call')!
-  expect(
-    nowStep(
-      [{ type: 'turn_start', turn: 1 }, call].map(
-        (e, i) => ({ ...e, session: 's', seq: i + 1, ts: i }) as SessionEvent,
-      ),
-    )?.text,
-  ).toBe('Edit /tmp/proj/a.txt, /tmp/proj/b.txt, /tmp/proj/c.txt')
+})
+
+test('codex: a command shows the line its shell runs; a web search shows as a row', () => {
+  const started = new Set<string>()
+  const cmd = {
+    type: 'commandExecution',
+    id: 'c',
+    command: "/bin/zsh -lc 'bun run test > /tmp/x'",
+    status: 'inProgress',
+  }
+  const ws = (query: string) => ({ item: { type: 'webSearch', id: 'w', query } })
+  const es = [
+    ...mapCodexNotification('item/started', { item: cmd }, started),
+    ...mapCodexNotification('item/started', ws(''), started),
+    ...mapCodexNotification('item/completed', ws('bun docs'), started),
+  ]
+  expect(rows(es)).toEqual([
+    ['shell', 'Bash', 'bun run test > /tmp/x', ''],
+    ['web', 'WebSearch', '', ''],
+  ])
+  expect(es.find((e) => e.type === 'tool_result')).toMatchObject({ id: 'w', output: 'bun docs' })
 })
 
 test('codex: two updated files keep their own diffs and lines, on the wire and in the row', () => {

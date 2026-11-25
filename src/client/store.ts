@@ -25,6 +25,7 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
+import { shownCommand } from '../shell-words.ts'
 import { keyOf, prefixOf, ticketPrefixes, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
@@ -114,6 +115,11 @@ const sessionOf = (k: Key) => {
   return state.hosts.find((h) => h.name === k.slice(0, i))?.sessions.find((s) => s.id === k.slice(i + 1))
 }
 
+// A call a running background task of its chat carries on (BgTask.tool): a codex terminal, a codex sub-agent's spawn.
+// It runs past its turn (callRuns) and keeps its output tail.
+export const taskRuns = (k: Key, id: string) =>
+  !!sessionOf(k)?.tasks?.some((x) => x.status === 'running' && x.tool === id)
+
 // Selecting a chat reads its events (connect's opened), once; it does not mark it seen. see(k) does, called by the
 // client while k's transcript is on screen (not behind a panel or in a hidden window). Live replies to the chat last
 // passed to see() count as seen as they arrive, until another chat is selected or see(null).
@@ -154,6 +160,7 @@ export function noticeLine(e: Extract<AgentEvent, { type: 'notice' }>): { glyph:
   if (e.kind === 'retry')
     return { glyph: '↻', text: `${e.n ? t('ev.retryOf', { n: e.n, of: e.of ?? '?' }) : t('ev.retry')}${why}` }
   if (e.kind === 'reroute') return { glyph: '⇄', text: `${t('ev.reroute', { model: e.model ?? '?' })}${why}` }
+  if (e.kind === 'compact') return { glyph: '⇣', text: `${t('ev.compact')}${why}` }
   return { glyph: '!', text: e.text }
 }
 // The events a transcript shows: a turn's retries as one line, its latest.
@@ -184,7 +191,7 @@ export function summary(input: unknown): string {
       ?? o.url
       ?? o.description
       ?? Object.values(o).find((x) => typeof x === 'string')
-    if (typeof v === 'string') return v.split('\n')[0]!.slice(0, 60)
+    if (typeof v === 'string') return (v === o.command ? shownCommand(v) : v).split('\n')[0]!.slice(0, 60)
   }
   return ''
 }
@@ -345,6 +352,10 @@ export const received = new Map<string, number>()
 const forget = (k: Key) => {
   for (const r of received.keys()) if (r.startsWith(`${k}#`)) received.delete(r)
 }
+// A turn's start for its timer (app and TUI): hostd's clock may differ from ours, so when this UI got its turn_start,
+// else its ts capped at now; or: with no turn_start loaded.
+export const turnSince = (k: Key, start: { seq: number; ts: number } | undefined, or = Date.now()) =>
+  (start && received.get(`${k}#${start.seq}`)) ?? Math.min(Date.now(), start?.ts ?? or)
 
 // A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq (Session.replySeq), or a message
 // waiting for the user (Session.pending), seen or not. bg: background tasks run (a dev server, an agent) after the turn
@@ -602,6 +613,16 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
     const e = capped(raw)
     if (!insert(arr, e)) continue
     if (e.type === 'tool_result' || e.type === 'shell_end') state.outputs.delete(`${k}#${e.id}`)
+    // A turn's end ends its calls (an interrupted one gets no result), as hostd's callsEnd: those whose latest
+    // tool_call is before it (an older page's turn_end ends none of today's; a codex id may come again). ! shells and
+    // calls a background task carries on run on.
+    if (e.type === 'turn_end' && [...state.outputs.keys()].some((o) => o.startsWith(`${k}#`))) {
+      const last = new Map<string, number>()
+      arr.forEach((x, i) => x.type === 'tool_call' && last.set(`${k}#${x.id}`, i))
+      const at = arr.indexOf(e)
+      for (const o of state.outputs.keys())
+        if ((last.get(o) ?? at) < at && !taskRuns(k, o.slice(k.length + 1))) state.outputs.delete(o)
+    }
     if ((e.type === 'tool_call' && e.id === state.pending.get(k)?.id) || e.type === 'turn_end') state.pending.delete(k)
     if (e.type === 'turn_end' || e.type === 'turn_start') state.live.delete(k) // a start: what a gone process left
     else if (e.type === 'assistant_text' || e.type === 'thinking' || e.type === 'tool_result' || e.type === 'tool_call')
@@ -1040,20 +1061,24 @@ export function connect(client: Client, seen?: SeenStore) {
     }
     if (u.type === 'output') {
       const k = key(u.host, u.session)
-      // its end came first: no tail to show (newest first, as a codex id may come again in a later process)
-      const last = state.events
-        .get(k)
-        ?.findLast(
+      if (!subscribed.has(k)) return // another client's, as an event's
+      // its end came first, or its turn's (unless a background task carries it on): no tail to show (newest first, as a codex id may come again in a later process)
+      const evs = state.events.get(k) ?? [],
+        at = evs.findLastIndex(
           (e) =>
             'id' in e
             && e.id === u.id
             && (e.type === 'tool_call' || e.type === 'shell' || e.type === 'tool_result' || e.type === 'shell_end'),
-        )
+        ),
+        last = evs[at]
       if (last?.type === 'tool_result' || last?.type === 'shell_end') return
+      if (last?.type === 'tool_call' && !taskRuns(k, u.id) && evs.some((e, i) => i > at && e.type === 'turn_end'))
+        return
       return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, '')), bump(`chat:${k}`))
     }
     if (u.type === 'live') {
       const k = key(u.host, u.session)
+      if (!subscribed.has(k)) return // another client's, as an event's
       const blocks = state.live.get(k) ?? state.live.set(k, new Map()).get(k)!
       const x = blocks.get(u.id)
       const end = u.at + u.chunk.length

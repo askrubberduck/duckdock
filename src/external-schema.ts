@@ -278,7 +278,17 @@ const codexItem = z.discriminatedUnion(
     item('agentMessage', { text: s }),
     item('plan', { text: s }),
     item('reasoning', { summary: list(s), content: list(s) }),
-    item('commandExecution', { command: s, status: s, exitCode: n.nullish(), aggregatedOutput: s.nullish() }),
+    // processId: a unified exec terminal's; source unifiedExecInteraction: a poll of one (0.171 polls by
+    // item/commandExecution/terminalInteraction instead). One still running when its turn ends runs on in the
+    // background; its item/completed comes when it exits.
+    item('commandExecution', {
+      command: s,
+      status: s,
+      exitCode: n.nullish(),
+      aggregatedOutput: s.nullish(),
+      processId: s.nullish(),
+      source: s.nullish(),
+    }),
     item('fileChange', { status: s, changes: list(obj({ path: s, kind: z.unknown().optional(), diff: s })) }),
     item('mcpToolCall', {
       server: s,
@@ -296,6 +306,17 @@ const codexItem = z.discriminatedUnion(
       agentsStates: z.record(z.string(), obj({ message: s.nullish(), status: s.nullish() }).nullish()),
     }),
     item('exitedReviewMode', { review: s }), // review/start's findings, as text
+    item('webSearch', { query: s.nullish() }),
+    item('contextCompaction', {}),
+    item('sleep', { durationMs: n }), // the clock.sleep tool
+    item('dynamicToolCall', {
+      tool: s,
+      namespace: s.nullish(),
+      status: s,
+      arguments: z.unknown().optional(),
+      contentItems: list(obj({ type: s, text: s.nullish() })).nullish(),
+      success: b.nullish(),
+    }),
   ],
   { error: 'a known item' },
 )
@@ -319,6 +340,8 @@ export const codexNotification = z.discriminatedUnion('method', [
     tokenUsage: obj({ modelContextWindow: n.nullable(), last: breakdown, total: breakdown }),
   }),
   note('item/commandExecution/outputDelta', { itemId: s, delta: s.nullish() }),
+  note('item/commandExecution/terminalInteraction', { itemId: s, processId: s, stdin: s }), // a write or poll ('')
+  note('item/mcpToolCall/progress', { itemId: s, message: s }),
   note('item/agentMessage/delta', { itemId: s, delta: s }),
   note('item/plan/delta', { itemId: s, delta: s }), // plan mode's proposed plan as it is written
   note('item/reasoning/summaryTextDelta', { itemId: s, delta: s, summaryIndex: n }),
@@ -420,6 +443,7 @@ export const codexResult = {
     collaborationMode: obj({ mode: s.nullish() }).nullish(),
   }),
   turn: obj({ turn: id }), // turn/start and review/start
+  terminated: obj({ terminated: b }), // thread/backgroundTerminals/terminate
   skills: obj({
     data: list(
       obj({

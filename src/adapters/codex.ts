@@ -43,6 +43,7 @@ import {
   type UsageWindow,
 } from '../protocol.ts'
 import { parse } from '../settings-schema.ts'
+import { shownCommand } from '../shell-words.ts'
 import { isStep, type AgentImport, type Found, type Step } from './import.ts'
 import { schemaContent, schemaQuestions } from './questions.ts'
 import { todosOf } from './todos.ts'
@@ -135,6 +136,9 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
   }
   if (method === 'item/commandExecution/outputDelta')
     return params.delta ? [{ type: 'output', id: params.itemId, chunk: params.delta }] : []
+  // an MCP server's progress message: the running call's output, a line each
+  if (method === 'item/mcpToolCall/progress')
+    return params.message ? [{ type: 'output', id: params.itemId, chunk: `${params.message}\n` }] : []
   if (method === 'turn/plan/updated') return todosOf(params.plan)
   if (method === 'thread/name/updated') return params.threadName ? [{ type: 'title', title: params.threadName }] : []
   if (method === 'turn/completed') {
@@ -150,6 +154,14 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
   // a start (a missed notification) brings both.
   if (method !== 'item/started' && method !== 'item/completed') return []
   const it = params.item
+  // A compaction shows as it starts: the turn says nothing till it ends.
+  if (it.type === 'contextCompaction') {
+    const said = started.has(it.id)
+    if (method === 'item/started') started.add(it.id)
+    else started.delete(it.id)
+    return said ? [] : [{ type: 'notice', kind: 'compact', text: '' }] // a completion without its start: an import's
+  }
+  if (it.type === 'commandExecution' && it.source === 'unifiedExecInteraction') return [] // a poll: its terminal's row has it
   if (method === 'item/completed' && (it.type === 'agentMessage' || it.type === 'plan'))
     return [{ type: 'assistant_text', text: it.text }] // plan: plan mode's proposed plan
   if (method === 'item/completed' && it.type === 'exitedReviewMode')
@@ -181,7 +193,19 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
                 input: it.tool === 'spawnAgent' ? { description: it.prompt ?? '' } : { agents: it.receiverThreadIds },
                 kind: 'agent',
               }
-            : null
+            : it.type === 'webSearch'
+              ? { type: 'tool_call', id: it.id, name: 'WebSearch', input: { query: it.query ?? '' }, kind: 'web' }
+              : it.type === 'sleep'
+                ? { type: 'tool_call', id: it.id, name: 'Sleep', input: { durationMs: it.durationMs }, kind: 'tool' }
+                : it.type === 'dynamicToolCall'
+                  ? {
+                      type: 'tool_call',
+                      id: it.id,
+                      name: it.namespace ? `${it.namespace}.${it.tool}` : it.tool,
+                      input: it.arguments,
+                      kind: 'tool',
+                    }
+                  : null
   if (!call) return []
   if (method === 'item/started') return started.has(it.id) ? [] : (started.add(it.id), [call])
   // A spawned agent's call ends with that agent's turn, not here.
@@ -213,7 +237,18 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
                   .join('\n'),
                 isError: it.status !== 'completed',
               }
-            : null
+            : it.type === 'webSearch'
+              ? { type: 'tool_result', id: it.id, output: it.query ?? '', isError: false } // started has no query yet
+              : it.type === 'sleep'
+                ? { type: 'tool_result', id: it.id, output: '', isError: false }
+                : it.type === 'dynamicToolCall'
+                  ? {
+                      type: 'tool_result',
+                      id: it.id,
+                      output: (it.contentItems ?? []).flatMap((c) => (c.text ? [c.text] : [])).join('\n'),
+                      isError: it.status !== 'completed' || it.success === false,
+                    }
+                  : null
   return started.delete(it.id) ? [result!] : [call, result!]
 }
 
@@ -836,6 +871,32 @@ export const codex: AdapterFactory = async (opts) => {
   let proposal: { id: string; text: string } | undefined
   const items = new Map<string, CodexItem>() // the running turn's started items, for approvals naming one
   const started = new Set<string>()
+  // A unified exec terminal (a commandExecution with a processId) the agent polls, or that its turn leaves running, is a
+  // background task till its item/completed, which codex sends when it exits (in a later turn, or between turns).
+  // terms: its start time, from item/started; bgs: those in the background, by item id, with the terminal's processId
+  // (stopTask) and whether a stop ended it.
+  const terms = new Map<string, number>()
+  const bgs = new Map<string, { task: BgTask; pid: string; stopped?: boolean }>()
+  const toBg = (it: CodexItem | undefined) => {
+    if (it?.type !== 'commandExecution' || !it.processId || bgs.has(it.id)) return
+    const task: BgTask = {
+      id: it.id,
+      kind: 'bash',
+      description: shownCommand(it.command),
+      command: it.command,
+      tool: it.id,
+      status: 'running',
+      startedAt: terms.get(it.id) ?? Date.now(),
+    }
+    bgs.set(it.id, { task, pid: it.processId })
+    opts.emit({ type: 'task', task })
+  }
+  // Each still running ends (the main thread closed: codex kills its terminals and says nothing more of them).
+  const bgsEnd = () => {
+    for (const x of bgs.values())
+      opts.emit({ type: 'task', task: { ...x.task, status: 'stopped', endedAt: Date.now() } })
+    bgs.clear()
+  }
   // Sub-agents run threads of their own on this app-server; only ours makes this chat's turns. A spawned one's items
   // go under its spawn call, and it is a background task of the chat while a turn of its runs; its first turn's last
   // message is the call's result. Kept once done, without that turn's payloads, until its thread closes: the parent
@@ -909,6 +970,7 @@ export const codex: AdapterFactory = async (opts) => {
     if (other && (method === 'turn/completed' || method === 'thread/closed')) others.delete(other)
     if (threadId && typeof params.threadId === 'string' && params.threadId !== threadId)
       return onSub(params.threadId, n)
+    if (method === 'thread/closed') bgsEnd()
     const it = method === 'item/completed' || method === 'item/started' ? params.item : undefined
     const th = method === 'thread/started' ? params.thread : undefined,
       name = th && th.id !== threadId && (th.agentNickname || th.agentRole)
@@ -938,6 +1000,17 @@ export const codex: AdapterFactory = async (opts) => {
     }
     if (method === 'item/started') items.set(params.item.id, params.item)
     if (method === 'item/completed') items.delete(params.item.id)
+    if (it?.type === 'commandExecution' && it.processId) {
+      if (method === 'item/started') terms.set(it.id, Date.now())
+      const bg = method === 'item/completed' && bgs.get(it.id)
+      if (bg) {
+        const status = bg.stopped ? 'stopped' : it.status === 'completed' && !it.exitCode ? 'completed' : 'failed'
+        opts.emit({ type: 'task', task: { ...bg.task, status, endedAt: Date.now() } })
+        bgs.delete(it.id)
+      }
+      if (method === 'item/completed') terms.delete(it.id)
+    }
+    if (method === 'item/commandExecution/terminalInteraction') toBg(items.get(params.itemId))
     if (method === 'item/completed' && it?.type === 'plan' && planned && !opts.readOnly && it.text.trim()) {
       if (proposal) opts.emit({ type: 'assistant_text', text: proposal.text })
       proposal = { id: it.id, text: it.text }
@@ -981,8 +1054,10 @@ export const codex: AdapterFactory = async (opts) => {
       turn = null
       model = sent ?? model
       sent = routed = undefined
+      for (const x of items.values()) toBg(x)
       items.clear()
       started.clear()
+      for (const x of bgs.keys()) started.add(x) // its completion is its result alone
     }
     for (const e of mapNote(n, started)) {
       opts.emit(
@@ -1146,6 +1221,22 @@ export const codex: AdapterFactory = async (opts) => {
             ),
           ),
       )
+    },
+    // A background terminal: codex kills it (thread/backgroundTerminals/terminate), and its item/completed ends the task;
+    // a sub-agent: its running turn is interrupted.
+    async stopTask(id: string) {
+      const bg = bgs.get(id),
+        sub = others.get(id)
+      if (bg) {
+        const r = parse(
+          CX.terminated,
+          await call('thread/backgroundTerminals/terminate', { threadId, processId: bg.pid }),
+          'codex thread/backgroundTerminals/terminate',
+        )
+        if (!r.terminated) throw new Error(`codex: background terminal ${id} did not stop`)
+        bg.stopped = true
+      } else if (sub) await call('turn/interrupt', { threadId: id, turnId: sub })
+      else throw new Error(`codex: no running task ${id}`)
     },
     async interrupt() {
       for (const id of [...asked.keys()]) adapter.answer(id, null)

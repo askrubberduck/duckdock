@@ -1,0 +1,10 @@
+{"method":"turn/started","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"inProgress","error":null}}}
+{"method":"item/started","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"commandExecution","id":"call_d","command":"/bin/zsh -lc 'bun dev'","commandActions":[],"cwd":"/tmp/x","processId":"1001","source":"unifiedExecStartup","status":"inProgress","aggregatedOutput":null,"exitCode":null,"durationMs":null}}}
+{"method":"item/commandExecution/outputDelta","params":{"threadId":"th-1","turnId":"tu-1","itemId":"call_d","delta":"listening on :3000\n"}}
+{"method":"item/commandExecution/terminalInteraction","params":{"threadId":"th-1","turnId":"tu-1","itemId":"call_d","processId":"1001","stdin":""}}
+{"method":"item/started","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"commandExecution","id":"call_e","command":"/bin/zsh -lc 'tail -f log'","commandActions":[],"cwd":"/tmp/x","processId":"1002","source":"unifiedExecStartup","status":"inProgress","aggregatedOutput":null,"exitCode":null,"durationMs":null}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"agentMessage","id":"m1","text":"the server runs"}}}
+{"method":"turn/completed","params":{"threadId":"th-1","turn":{"id":"tu-1","items":[],"status":"completed","error":null}}}
+{"method":"item/commandExecution/outputDelta","params":{"threadId":"th-1","turnId":"tu-1","itemId":"call_d","delta":"GET / 200\n"}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"commandExecution","id":"call_d","command":"/bin/zsh -lc 'bun dev'","commandActions":[],"cwd":"/tmp/x","processId":"1001","source":"unifiedExecStartup","status":"completed","aggregatedOutput":"listening on :3000\nGET / 200\n","exitCode":0,"durationMs":61000}}}
+{"method":"item/completed","params":{"threadId":"th-1","turnId":"tu-1","item":{"type":"commandExecution","id":"call_e","command":"/bin/zsh -lc 'tail -f log'","commandActions":[],"cwd":"/tmp/x","processId":"1002","source":"unifiedExecStartup","status":"failed","aggregatedOutput":"","exitCode":143,"durationMs":62000}}}

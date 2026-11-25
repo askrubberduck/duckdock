@@ -14,7 +14,7 @@ import {
   pendingApproval,
   notify,
   pinned,
-  received,
+  turnSince,
   release,
   forkSeqOf,
   see,
@@ -51,7 +51,7 @@ import {
   Elapsed,
   since,
 } from './chat-rows.tsx'
-import { type Turn, duration, groupTurns, collapse, foldThreads, runningTool, fromOf, tsOf } from './chat-turns.ts'
+import { type Turn, duration, groupTurns, collapse, foldThreads, fromOf, tsOf } from './chat-turns.ts'
 import { turnMenu } from './items/turn.tsx'
 import { prefs } from './prefs.ts'
 import { type QuoteActs, SelPop } from './sel-pop.tsx'
@@ -263,8 +263,6 @@ export function Chat({
   }, [cleared.events, cleared.events.length, cutKey])
   const busy = midTurn(status)
   const forkSeq = fork?.back ? forkSeqOf(events) : 0
-  // One spinner at a time: while a tool of the live turn runs, its row spins and the working line only counts.
-  const toolRuns = busy && runningTool(turns.at(-1)?.turn)
   const older = useRef<{ h: number; first: number } | null>(null) // scrollHeight and first seq while older events load
 
   useLayoutEffect(() => {
@@ -337,12 +335,10 @@ export function Chat({
       n.has(seq) ? n.delete(seq) : n.add(seq)
       return n
     })
-  // hostd's clock may differ from ours: count from when this UI got the turn_start, else from its ts (capped at now)
   const start = events.findLast((e) => e.type === 'turn_start')
   const src = from && !planMirror(events, from) ? link(from) : undefined // a plan's hand-off: its mirror block links it
-  const lastStart =
-    (start && received.get(`${k}#${start.seq}`))
-    ?? Math.min(Date.now(), start?.ts ?? turns.at(-1)?.turn.start ?? Date.now())
+  const lastStart = turnSince(k, start, turns.at(-1)?.turn.start)
+  // carded: a call of the turn runs; one spinner at a time, its row's: the working line only counts
   const step = status === 'working' ? nowStep(cleared.events, state.pending.get(k)) : undefined
   const last = lineCall(events)
 
@@ -512,8 +508,8 @@ export function Chat({
                 ))}
               {busy && !loading && (
                 <div className="working">
-                  {status !== 'working' ? <b className="mk-bang">!</b> : !toolRuns && <span className="spin" />}
-                  {step ? (
+                  {status !== 'working' ? <b className="mk-bang">!</b> : !step?.carded && <span className="spin" />}
+                  {step && !step.carded ? (
                     <>
                       <span
                         className="cursor working-step"
@@ -538,7 +534,7 @@ export function Chat({
                       <Elapsed from={status === 'working' ? lastStart : since(pendingApproval(k)?.ts ?? lastStart)} />
                     </>
                   )}
-                  {status === 'working' && tipsOn(prefs().tips) && (
+                  {status === 'working' && !step && tipsOn(prefs().tips) && (
                     <div className="working-tip">
                       ⎿ {t('work.tip')}: {pick('work.tipsApp', start?.turn)}
                     </div>

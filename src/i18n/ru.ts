@@ -73,6 +73,7 @@ export const ru: Record<keyof typeof en, string> = {
   'ev.failed': 'ошибка',
   'ev.retry': 'Повтор запроса',
   'ev.retryOf': 'Повтор запроса {n}/{of}',
+  'ev.compact': 'Сжатие контекста',
   'ev.reroute': 'Ход переведён на {model}',
   'tool.updated': 'Обновлён {path}: {adds}, {dels}',
   'tool.adds': '{n} добавление|{n} добавления|{n} добавлений',

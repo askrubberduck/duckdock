@@ -80,3 +80,56 @@ test("live: the answer as it is written goes to the chat's subscribers alone, wh
   other.close()
   c.close()
 })
+
+// A client that subscribes mid-block drops its gains till a whole one: hostd sends it the open block whole at once,
+// not at the next LIVE_FULL_MS, so its text does not freeze.
+test('live: a late subscriber gets the open block whole', async () => {
+  const { path } = await start(await temp())
+  const c = await client(path)
+  await c.call('settings.setHost', { patch: { stream: true } })
+  const s = await chat(c, await temp(), 'folder')
+  await c.call('session.events', { session: s.id, since: 0 })
+  const late = await client(path)
+  await c.call('session.send', { session: s.id, text: '!stream the quick brown fox jumps over the lazy dog again' })
+  await until(() => c.notes.some((n) => n.method === 'live')) // the block is open, its second half 300 ms away
+  await late.call('session.events', { session: s.id, since: 0 })
+  await waitStatus(c, s.id, 'idle')
+  const lives = late.notes.filter((n) => n.method === 'live').map((n) => n.params)
+  expect(lives[0]).toMatchObject({ at: 0, full: true })
+  late.close()
+  c.close()
+})
+
+// A catch-up read of a chat already subscribed sends no open block whole again: only a new subscriber needs it.
+test('live: a catch-up read by a subscriber sends no block whole again', async () => {
+  const { path } = await start(await temp())
+  const c = await client(path)
+  await c.call('settings.setHost', { patch: { stream: true } })
+  const s = await chat(c, await temp(), 'folder')
+  await c.call('session.events', { session: s.id, since: 0 })
+  await c.call('session.send', { session: s.id, text: '!stream the quick brown fox jumps over the lazy dog again' })
+  await until(() => c.notes.some((n) => n.method === 'live'))
+  await c.call('session.events', { session: s.id, since: 0 }) // a reconnect's catch-up
+  await waitStatus(c, s.id, 'idle')
+  expect(c.notes.filter((n) => n.method === 'live' && n.params.full).length).toBe(1) // the first alone
+  c.close()
+})
+
+// A call a running background task carries on (a codex terminal) keeps its output past its turn: it streams on to the
+// chat's subscribers, and session.taskOutput reads it, the task having no output file.
+test("output: a background task's call streams past its turn; taskOutput reads its tail", async () => {
+  const { path } = await start(await temp())
+  const c = await client(path)
+  const s = await chat(c, await temp(), 'folder')
+  await c.call('session.events', { session: s.id, since: 0 })
+  await c.call('session.send', { session: s.id, text: '!bgout listening on 3000' })
+  await waitStatus(c, s.id, 'idle')
+  const call = c.events(s.id).find((e): e is Extract<SessionEvent, { type: 'tool_call' }> => e.type === 'tool_call')!
+  await until(() => outs(c, s.id).some((o) => o.id === call.id && o.tail.includes('3000')))
+  expect(outs(c, s.id).at(-1)!.tail).toBe('started\nlistening on 3000') // what the turn had too
+  expect(await c.call('session.taskOutput', { session: s.id, task: call.id })).toEqual({
+    text: 'started\nlistening on 3000\n',
+    truncated: false,
+  })
+  c.close()
+})

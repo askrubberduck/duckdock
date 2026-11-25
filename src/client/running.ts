@@ -78,7 +78,7 @@ export function runningOf(
 
 // The details (TUI /tasks, the app's popover): the chat's background tasks, ended ones too, then the rest of what runs
 // (agents in the turn, scripts) as the strip has them. id: where a click on a strip line lands (detailId).
-export interface Detail {
+interface Detail {
   id: string
   task?: BgTask
   line?: RunLine

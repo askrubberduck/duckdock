@@ -26,6 +26,7 @@ import { msgSegs } from '../client/quotes.ts'
 import { answeredBy } from '../client/rules-edit.ts'
 import {
   agentNow,
+  callRuns,
   agentUses,
   saidBySub,
   agentWho,
@@ -564,7 +565,8 @@ const KIND: Record<StepKind, string> = {
 // in full and subagent steps nested, else first lines and a count.
 // width: the transcript's, for the one-line tool headers. A step is one row until open: its kind, title, preview and,
 // at the right, an edit's +/- or a failure's line; a click on it (toggle) opens that one alone.
-// live: a running shell's or call's output so far. ask: the chat's open factory_ask (Session.asking), on its call.
+// live: a running shell's or call's output so far; turn: the entry is in the chat's live turn. ask: the chat's open
+// factory_ask (Session.asking), on its call.
 export const Entry = memo(
   function Entry({
     n,
@@ -574,6 +576,8 @@ export const Entry = memo(
     width,
     toggle,
     live,
+    turn,
+    bg,
     sub,
     ask,
     go,
@@ -587,6 +591,8 @@ export const Entry = memo(
     width: number
     toggle?: (seq: number) => void
     live?: string
+    turn?: boolean // its turn is the chat's live one (callRuns)
+    bg?: boolean // a running background task carries its call on (store.ts taskRuns): it runs past its turn
     sub?: LiveBlock[] // an Agent call's: its sub-agent's blocks still being written
     ask?: Session['asking']
     go?: (id: SessionId) => void // opens a chat of this host (a received message's sender)
@@ -953,7 +959,8 @@ export const Entry = memo(
       }
       case 'tool_call': {
         const r = n.res,
-          arg = toolArg(e.name, e.input)
+          arg = toolArg(e.name, e.input),
+          runs = callRuns(r, !!turn, false, bg)
         const agent = n.kids.length > 0 || isAgentTool(e.name),
           calls = n.kids.flatMap((k) => (k.e.type === 'tool_call' ? [k.e] : []))
         const now = agentNow(n.step, calls.at(-1)),
@@ -971,7 +978,7 @@ export const Entry = memo(
                 ? ` +${ch.add} −${ch.del}`
                 : e.name === 'Read' && r
                   ? ` ${tn('tool.read', readLines(r.output))}`
-                  : shell && !r
+                  : shell && runs
                     ? ' ⠋ 0:00:00'
                     : '')
           const rw = Math.min(right.length, Math.floor(width / 3)),
@@ -998,7 +1005,7 @@ export const Entry = memo(
                 >
                   <TicketText s={cut(`  ${s.preview}`, Math.max(0, width - 2 - title.length - rw))} />
                 </text>
-                {shell && !r ? (
+                {runs ? (
                   <RunAge from={e.ts} />
                 ) : (
                   right && (
@@ -1019,7 +1026,7 @@ export const Entry = memo(
                   )
                 )}
               </Click>
-              {!r && <Live tail={live} />}
+              {runs && <Live tail={live} />}
             </box>
           )
         }
@@ -1065,10 +1072,10 @@ export const Entry = memo(
                     code={exitCode(r.output)}
                   />
                 ) : (
-                  <RunAge from={e.ts} />
+                  runs && <RunAge from={e.ts} />
                 ))}
             </Click>
-            {!r && <Live tail={live} />}
+            {runs && <Live tail={live} />}
             {agent
               && (open ? (
                 <box
@@ -1081,6 +1088,7 @@ export const Entry = memo(
                       key={k.e.seq}
                       n={k}
                       pending={false}
+                      turn={turn || bg} // a sub-agent still running: its steps are live
                       open
                       syntax={syntax}
                       width={width - 2}
@@ -1093,7 +1101,7 @@ export const Entry = memo(
                   wrapMode="none"
                 >
                   {cut(
-                    `  ⎿  ${tn('count.toolUses', uses)} · ${t(!r ? 'ev.running' : r.isError ? 'ev.failed' : 'ev.done')}${!r && now ? ` · ${now}` : ''}`,
+                    `  ⎿  ${tn('count.toolUses', uses)} · ${t(runs ? 'ev.running' : !r ? 'chat.interrupted' : r.isError ? 'ev.failed' : 'ev.done')}${runs && now ? ` · ${now}` : ''}`,
                     width,
                   )}
                 </text>
@@ -1606,6 +1614,8 @@ export const Entry = memo(
     && a.syntax === b.syntax
     && a.width === b.width
     && a.live === b.live
+    && a.turn === b.turn
+    && a.bg === b.bg
     && a.opens === b.opens
     && a.ctxOpen === b.ctxOpen,
 )
@@ -1662,6 +1672,7 @@ export function Working({
   useTick(true)
   const [tip] = useState(() => tips ?? readTips())
   const now = Date.now()
+  const named = step && !step.carded ? step : undefined // a running call's own row names it
   const verbs = t('work.verbs').split('\n'),
     list = t('work.tipsTui').split('\n')
   return (
@@ -1674,11 +1685,12 @@ export function Working({
         fg={C.text}
         wrapMode="none"
       >
-        <span fg={C.dim}>{RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span>{' '}
-        {step ? cut(step.text, width - 16) : verbs[turn % verbs.length]}…{' '}
-        <span fg={C.dim}>({fmtDuration(now - Math.min(now, step?.at ?? from))})</span>
+        {/* one spinner at a time: a running call's row has its own */}
+        <span fg={C.dim}>{step?.carded ? ' ' : RIPPLE[Math.floor(now / 120) % RIPPLE.length]}</span>{' '}
+        {named ? cut(named.text, width - 16) : verbs[turn % verbs.length]}…{' '}
+        <span fg={C.dim}>({fmtDuration(now - Math.min(now, named?.at ?? from))})</span>
       </text>
-      {tip && (
+      {tip && !step && (
         <text fg={C.dim}>
           {'  ⎿  '}
           {t('work.tip')}: {list[turn % list.length]}
