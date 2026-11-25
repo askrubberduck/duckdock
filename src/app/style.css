@@ -10046,6 +10046,26 @@ details.more[open] summary::after {
   border: 0;
   cursor: pointer;
 }
+/* the row's hover is the only one: no button overlay (ui.css) */
+.procs :is(th button, .fold):is(:hover, :active) {
+  background-image: none;
+}
+.procs .fold {
+  flex: 1;
+  justify-content: flex-start;
+  min-height: 0;
+}
+.procs .fold .chev {
+  flex: none;
+}
+.procs-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
 .procs th.num {
   text-align: right;
 }
