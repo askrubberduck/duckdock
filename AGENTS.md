@@ -17,24 +17,20 @@ Run the tests of the zone that you edited, not the full set:
 
 - `bun run test` runs all tests but the TUI's tmux tests (`tuiHarness`). `bun run test:slow` runs those.
   `bun run test:all` runs both.
-- `bun run test` runs files in parallel on half the cores. A worker on each core makes timing tests flaky.
-- The two patterns in `package.json` select tests by name. A new `tuiHarness` test is `src/tui/tui-*.test.ts`. No other
-  test has this name.
+- `package.json` selects tmux tests by name. Name a new `tuiHarness` test `src/tui/tui-*.test.ts`, and no other test.
 - A PR runs the tests of its zones. Run one `bun run test:all` only before a release.
 - CI (`check.yml`) runs `test:ui` and `test:core` on Ubuntu. hostd and TUI tests run only locally.
 - `test`, `test:slow`, `test:all`, `test:tui`, `test:hostd` and `test:core` go through `scripts/test.sh`. It takes a
-  machine lock (`flock`, else macOS `lockf`) and waits for the run that holds it. Each run starts hostds, tmux and git
-  by the hundred.
+  machine lock (`flock`, else macOS `lockf`) and waits for the run that holds it.
 - **Caution:** run heavy tests only through these scripts. A bare `bun test --parallel` ignores the lock.
 - Before you finish, run `bun run check` (oxfmt, type-aware oxlint, tsc). `bun run fix` formats and applies safe
-  fixes. Claude Code runs both on each edited file through `.claude/settings.json`.
+  fixes.
 - `bun run dist` builds all targets. It needs the OpenTUI native package of each platform:
   install with `bun install --os='*' --cpu='*'`.
 
 ### Tests
 
-- The wall time is the sum of the files' times over the workers. So cut the cost of each test. Share its setup
-  through the harnesses: `src/tui/app-harness.tsx` and `src/tui/tui-harness.ts` for the TUI,
+- Cut the cost of each test: the wall time is the sum of all files. Share setup through the harnesses: `src/tui/app-harness.tsx` and `src/tui/tui-harness.ts` for the TUI,
   `src/hostd/hostd-harness.ts` for hostd.
 - Test what the App shows or does in-process with `app-harness.tsx` (`src/tui/app-*.test.tsx`). Use tmux only for the
   real terminal: exit code, tty modes, suspend, watchdog, SIGHUP.
@@ -161,7 +157,7 @@ Run the tests of the zone that you edited, not the full set:
 - Per-agent facts live in `AGENT_TRAITS` (`src/agents.ts`, zod- and node-free: hostd and the clients read it), in the
   agent's adapter module, or in a per-agent table in the module that owns the operation. Never in an
   `agent === '…'` branch.
-- A new agent is an entry in: `AGENTS` (`src/protocol.ts`), `AGENT_TRAITS`, the five tables of
+- A new agent is an entry in: `AGENTS` (`src/protocol.ts`), `AGENT_TRAITS`, each table of
   `src/adapters/index.ts`, `importers` (`src/adapters/import.ts`, with its module's `importer`), `RESOLVE`
   (`src/hostd/accounts.ts`), `AGENT_INSTALL` (`src/install-cmd.ts`), `AGENT_LATEST` (`src/hostd/updates.ts`),
   `LOGIN_ARGS` (`src/client/native.ts`) and, with transcripts, the scanner in `src/hostd/usage-scan.ts`.
@@ -290,8 +286,9 @@ hostd's factory and sessions are context modules that a root composes:
 - A frontend `App` composes. It does not build lists. A menu or palette builder is a function
   `(model, actions) => Item[]` in `src/tui/items/` or `src/app/items/`. Test it with fake actions. It calls no hooks.
   Pass the values that the callbacks need. Do not capture `App` state.
-- No shared model bag. Each module (pane, menu, act group, render function) owns its `Model`/`Actions` (or `Deps`)
-  type. `App` passes each module a literal of only what it reads, built once for each render.
+- No shared model bag, in the app and the TUI. Each module (pane, menu, act group, render function) owns its
+  `Model`/`Actions` (or `Deps`) type: picks of the hook results that it reads (`Pick<Nav, …>`). `App` passes each
+  module a literal of only what it reads, built once for each render.
 - App derives its state in hooks, one for each concern (`src/app/hooks/`: `useWorkspace`, `useChat`,
   `useWorkspaceGit`, `useSidebar`…). A factory takes the hooks' results spread in, typed as
   `Pick<ReturnType<typeof useX>, …>`.
@@ -304,8 +301,6 @@ hostd's factory and sessions are context modules that a root composes:
 - The key bindings' acts are factories by context (`acts-nav.ts`, `acts-ws.ts`, `acts-chat.ts`, joined in
   `acts.ts`). The screen is plain render functions in `src/tui/screen/`. The shared components are `views.tsx`
   (palette, marks, `Click`), `panel.tsx`, `transcript.tsx`, `cards.tsx` and `popup.tsx`.
-- In the TUI, each module also owns its `Model` type, picks of the hook results that it reads (`Pick<Nav, …>`). `App`
-  passes it literals of only those (a builder: model and actions).
 - A hook that calls a thing composed further down (a cycle that the effects' order fixes) takes it as a `late` arrow.
 
 ## Refactors and merges
@@ -344,7 +339,6 @@ hostd's factory and sessions are context modules that a root composes:
   - A full rework of an important area (the factory line, the board, the chat layout). A polish of it is not one.
 - A behaviour change outside these cases takes no `!`. Its body says `Behaviour change: <what>`, with the human's
   decision.
-- The release commit is `chore(release): X.Y.Z`. `scripts/release.sh` writes it.
 - The PR title is the subject. The squash makes the PR body the commit body. The body tells what the diff cannot
   show: the intent, the constraints, what stays as is and why. Then come `Tests: <command> <pass> pass, <fail> fail`,
   the CI state as it is, and for UI work the design line. Do not tell the edits or list the files.
