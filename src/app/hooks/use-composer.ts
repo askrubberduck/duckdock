@@ -5,6 +5,7 @@ import type { TextBox } from '../chip-text.tsx'
 import { putDraft, useDrafts } from '../drafts.ts'
 import type { Client } from '../modals.tsx'
 import { useQuotes } from '../quote.tsx'
+import { drafts as currentDrafts } from '../shared.ts'
 import { isRemote } from '../tauri.ts'
 
 // One composer's text: the draft of draftFor, its attachments and quotes, and whether it runs as a shell command.
@@ -29,7 +30,7 @@ export function useComposer({
   const setText = (v: string | ((was: string) => string)) => setDraft(draftFor, v)
   const att = useAttachments(
     attachTo,
-    text,
+    (k) => currentDrafts().get(k) ?? '',
     input,
     (k, s) => setDraft(k, (was) => was + s),
     isRemote ? undefined : (selection) => client.clipFiles(selection),

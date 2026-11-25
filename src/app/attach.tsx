@@ -149,17 +149,17 @@ export function finderMatches(text: string, files: File[], names: string[]) {
 // is undefined (no chat, or not the chat view).
 export function useAttachments(
   k: string | undefined,
-  text: string,
+  readDraft: (key: string) => string,
   input: RefObject<TextBox | null>,
   append: (k: string, s: string) => void,
   clip?: (selection: ClipboardFiles) => Promise<{ atts: LocalAtt[]; why: string }>,
 ) {
   const [all, setAll] = useState<AttsByChat>(new Map())
   const mine = (k && all.get(k)) || []
-  const atts = kept(text, mine)
+  const atts = kept(k ? readDraft(k) : '', mine)
   const [over, setOver] = useState(false)
-  const now = useRef({ k, text, all })
-  now.current = { k, text, all }
+  const now = useRef({ k, all })
+  now.current = { k, all }
   // Files read, each put at the cursor as its tag.
   const add = async (files: Iterable<File>, to = now.current.k) => {
     const { out, why } = await readAttachments(files)
@@ -170,9 +170,8 @@ export function useAttachments(
   // new tags, else the tags alone.
   function place(to: string | undefined, out: Att[], wrap?: (tags: string[]) => string, source = '') {
     if (!to || !out.length) return
-    const same = now.current.k === to
     let n = Math.max(0, ...(now.current.all.get(to) ?? []).map((a) => a.n))
-    const reserved = (same ? now.current.text : '') + source
+    const reserved = readDraft(to) + source
     const placed = out.map((a) => ({ ...a, n: (n = freeN(n + 1, reserved)) }))
     setAll((m) => attsPut(m, to, placed))
     insert(to, wrap ? wrap(placed.map(tag)) : placed.map(tag).join(' ') + ' ')

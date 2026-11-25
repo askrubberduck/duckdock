@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test'
 
+import { testRender } from '@opentui/react/test-utils'
+import { act, createElement, useState } from 'react'
+
 import { kept, replaceAttachmentTags } from '../client/tags.ts'
 import { cleanFileName, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
 import {
@@ -14,6 +17,7 @@ import {
   reread,
   sendable,
   shared,
+  useAttachments,
 } from './attach.tsx'
 
 test('a copied draft selection takes only its attachments and renumbers their tags in one pass', () => {
@@ -42,6 +46,56 @@ test('Finder metadata must describe the paste event before it can provide extra 
   expect(finderMatches('old.png', [new File([], 'old.png')], names)).toBe(false)
   expect(finderMatches('first.png\nsecond.png', [], names)).toBe(true)
   expect(finderMatches('', [new File([], 'first.png')], names)).toBe(true)
+})
+
+test('an attachment finishing after a chat switch reserves tags in its original draft', async () => {
+  const drafts = new Map([['first', 'literal [Image #1] ']])
+  const bytes = Promise.withResolvers<ArrayBuffer>()
+  class DelayedImage extends File {
+    override arrayBuffer() {
+      return bytes.promise
+    }
+  }
+  const calls: {
+    add?: ReturnType<typeof useAttachments>['add']
+    switchChat?: (key: string) => void
+  } = {}
+  function Probe() {
+    const [key, setKey] = useState('first')
+    const att = useAttachments(
+      key,
+      (k) => drafts.get(k) ?? '',
+      { current: null },
+      (k, text) => {
+        drafts.set(k, (drafts.get(k) ?? '') + text)
+      },
+    )
+    calls.add = att.add
+    calls.switchChat = setKey
+    return createElement('text')
+  }
+  const windowProperty = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: new EventTarget() })
+  try {
+    const view = await act(() => testRender(createElement(Probe), { width: 20, height: 2 }))
+    try {
+      const add = calls.add!([new DelayedImage(['x'], 'image.png', { type: 'image/png' })])
+      await act(() => calls.switchChat!('second'))
+      await act(async () => {
+        // Change the saved draft without another render.
+        drafts.set('first', 'literal [Image #1] [Image #2] ')
+        bytes.resolve(Uint8Array.of(1).buffer)
+        await add
+      })
+      expect(drafts.get('first')).toBe('literal [Image #1] [Image #2] [Image #3] ')
+      expect(drafts.has('second')).toBe(false)
+    } finally {
+      await act(() => view.renderer.destroy())
+    }
+  } finally {
+    if (windowProperty) Object.defineProperty(globalThis, 'window', windowProperty)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
 })
 
 test('pending attachments are per chat: adding and sending in one leaves the others alone', () => {
