@@ -16,6 +16,7 @@ import { type Changes, ChangesList, type Confirm } from './changes.tsx'
 import { links, Markdown } from './markdown.tsx'
 import { prefs } from './prefs.ts'
 import { Err, useLoad } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { type MenuItems, Seg } from './ui/menu.tsx'
 import { Empty, IconButton, Stat, Tab, Tabs } from './ui/ui.tsx'
@@ -187,13 +188,15 @@ function Files({
               ]}
             />
           )}
-          <button
-            className="sm"
-            title={t('panel.openTip')}
-            onClick={() => editor(path)}
-          >
-            {t('panel.open')}
-          </button>
+          {!isRemote && ( // the Mac's editor
+            <button
+              className="sm"
+              title={t('panel.openTip')}
+              onClick={() => editor(path)}
+            >
+              {t('panel.open')}
+            </button>
+          )}
         </div>
         {!file ? (
           <Empty>{t('common.loading')}</Empty>

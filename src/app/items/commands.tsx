@@ -362,7 +362,7 @@ export const commandItems = (
   ])
 
 // On a paired device (serve --remote, REMOTE_DENIED) what it may not do is never offered: a terminal and the agent's own
-// CLI in one, the Mac's editor, hosts and Labs.
-const REMOTE_OFF = new Set(['editor', 'native', 'shell', 'addHost', 'labs'])
+// CLI in one, the Mac's editor, hosts, Labs and its own update.
+const REMOTE_OFF = new Set(['editor', 'native', 'shell', 'addHost', 'labs', 'checkUpdate'])
 
 const remoteCut = (cs: Cmd[]) => (isRemote ? cs.map((c) => (REMOTE_OFF.has(c.id) ? { ...c, off: true } : c)) : cs)

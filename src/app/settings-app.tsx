@@ -136,6 +136,7 @@ export function GeneralPage({
             </span>
             <button
               className="sm"
+              hidden={isRemote} // the Mac's own update (selfUpdate.check)
               onClick={() =>
                 void checkUpdate().then(
                   (u) =>
