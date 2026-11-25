@@ -27,7 +27,8 @@ function scan(s: string, ops: boolean): { parts: string[][]; unsafe: boolean } |
       if (ops && c === '\n') cut()
       else end()
     } else if (c === "'" || c === '"') ((q = c), (w ??= ''))
-    else if (ops && c === '#' && w === null) while (i + 1 < s.length && s[i + 1] !== '\n') i++ // a comment, as sh's
+    else if (ops && c === '#' && w === null && (i === 0 || ' \t\n;&|'.includes(s[i - 1]!)))
+      while (i + 1 < s.length && s[i + 1] !== '\n') i++ // a comment, as sh's: # after a blank or an operator
     else if (c === '\\' && s[i + 1] === '\n') i++ // a line continued: nothing
     else if (c === '\\' && i + 1 < s.length) w = (w ?? '') + s[++i]
     else if (ops && (c === ';' || c === '|' || c === '&')) (cut(), s[i + 1] === c && i++)

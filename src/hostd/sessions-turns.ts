@@ -943,7 +943,8 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
   }
 
   // quiet: a failed start is recorded only if a turn began meanwhile (session.commands starts one unasked).
-  function adapterFor(s: Session, quiet = false): Promise<Adapter> {
+  function adapterFor(was: Session, quiet = false): Promise<Adapter> {
+    const s = must(was.id) // the row as it is now: a configure may have changed its agent or permission since
     mods().liveWs(liveSession(s.id).workspace.id)
     const l = live(s.id)
     l.last = Date.now()

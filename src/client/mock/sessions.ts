@@ -603,7 +603,8 @@ export function createSessions(cx: Deps, mods: () => Ctx, { wb }: Seed) {
     const steps: Step[] = []
     let review: AskReview | undefined,
       r = reviews.get(s.id) ?? [] // as push will count them once they land
-    for (let k = 0; s.permission === 'auto' && model && !s.autoStop && !stopOf(r); k++) {
+    // as hostd: the reviewer takes only what no rule matched, a rule's ask is the human's
+    for (let k = 0; !v && s.permission === 'auto' && model && !s.autoStop && !stopOf(r); k++) {
       const risk: Risk = /\brm\b/.test(command) ? 'critical' : /\bpush\b/.test(command) ? 'high' : 'low'
       const word = risk === 'critical' ? 'rm' : risk === 'high' ? 'push' : command.split(/\s+/)[0]!
       const asked = (log.get(s.id) ?? []).some(

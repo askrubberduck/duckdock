@@ -65,6 +65,9 @@ test("a comment ends at its line's end: a quote in it hides no command after it"
   expect(at(rules, "ls # '\nprintf X # '")).toBe('deny')
   expect(at(rules, 'ls # rm -rf ~')).toBe('allow')
   expect(at(rules, 'ls a#b')).toBe('allow')
+  expect(at(rules, 'ls 2>&1#; printf X')).toBe('deny') // sh: 1# is the redirection's word
+  expect(at(rules, 'ls\v#; printf X')).toBe('deny') // sh: \v is no blank
+  expect(at(rules, 'ls\\\n# ; printf X')).toBe('deny') // a continued line: ls# is one word
 })
 
 test('an unsafe line allows nothing: expansion, substitution, a redirection to a file', () => {
