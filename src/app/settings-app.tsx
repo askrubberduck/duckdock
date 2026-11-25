@@ -134,24 +134,25 @@ export function GeneralPage({
             <span>
               <b>duckdock</b> <span className="mono dim">{l.version ?? '…'}</span>
             </span>
-            <button
-              className="sm"
-              hidden={isRemote} // the Mac's own update (selfUpdate.check)
-              onClick={() =>
-                void checkUpdate().then(
-                  (u) =>
-                    notify(
-                      u
-                        ? t('sbar.updateTip', { version: u.latest })
-                        : t('selfUpdate.none', { version: l.version ?? '' }),
-                      u ? 'info' : 'ok',
-                    ),
-                  (e) => notifyError(e),
-                )
-              }
-            >
-              {t('cmd.checkUpdate')}
-            </button>
+            {!isRemote && ( // the Mac's own update (selfUpdate.check)
+              <button
+                className="sm"
+                onClick={() =>
+                  void checkUpdate().then(
+                    (u) =>
+                      notify(
+                        u
+                          ? t('sbar.updateTip', { version: u.latest })
+                          : t('selfUpdate.none', { version: l.version ?? '' }),
+                        u ? 'info' : 'ok',
+                      ),
+                    (e) => notifyError(e),
+                  )
+                }
+              >
+                {t('cmd.checkUpdate')}
+              </button>
+            )}
             <button
               className="link"
               onClick={() => links.open(REPO, 'local')}

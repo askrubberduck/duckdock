@@ -202,6 +202,7 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   await refused({ op: 'call', host: 'local', method: 'hub.answer', params: {} })
   await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: 'server-1' } }) // a hub move's
   await passes('kit.pending', { from: null }) // the Kits page's fresh start
+  await refused({ op: 'call', host: 'local', method: 'secret.set', params: { name: 'X', value: 'v', from: 'vault' } })
   // What the app does passes: the board, a chat's model, a new worktree, a raised permission.
   await passes('board.list', { project: 'p1' })
   const hosts = c.frames.find((f) => f.type === 'hosts')!.hosts as HostState[]

@@ -3357,7 +3357,8 @@ export const ONCE_MS = 30 * 86_400_000
 // untouched chat's events go after it (hostd/server.ts).
 export const RETENTION_DAYS: number | 'off' = 'off'
 // What a paired device (`duckdock serve --remote`, a phone over the tailnet) may not call; serve refuses it before hostd
-// sees it (the human, 2026-11-25: the phone is a control panel, as the app). Its serve ops: REMOTE_DENIED_OPS (wire.ts).
+// sees it (the human, 2026-11-25: the phone is a control panel, as the app). Its serve ops: REMOTE_DENIED_OPS (wire.ts);
+// a route that shares a method with the app's own call (kit sync's): remote.ts's routed.
 export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   // The dock client's own roles: the hub, the MCP and tracker relays, kit sync's routes (the Mac's kitSyncClient), the
   // archive's pulls and restores (the Mac's or the hub's runner), the dock's layer and labs, the keepalive.
@@ -3382,7 +3383,6 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'vault.drop',
   'library.export',
   'library.import',
-  'kit.pending', // remote.ts lets {from: null} through: the Kits page's fresh start
   'archive.write',
   'archive.restore',
   'archive.restoreTo',

@@ -57,8 +57,14 @@ import {
 } from './wire.ts'
 
 const refused = (what: string) => new Refused(what)
-// kit.pending's fresh start (the library given up); any other from is a hub move's route.
-const freshStart = (p: unknown) => JSON.stringify(p) === '{"from":null}'
+// Kit sync's routes on a method the app calls too: kit.pending with a source (a hub move's; the app's fresh start sends
+// null), a secret placed or taken off from the vault.
+const routed = (method: string, p: unknown) => {
+  const from = (p as { from?: unknown } | null)?.from
+  return method === 'kit.pending'
+    ? from !== null
+    : (method === 'secret.set' || method === 'secret.delete') && from === 'vault'
+}
 
 // The built web app: the binary's embedded pack (scripts/app-pack.ts), else dist/app on disk (from source).
 async function appFiles(): Promise<Map<string, Uint8Array>> {
@@ -245,8 +251,7 @@ export async function main() {
     const log = (text: string) => send(ws, { type: 'log', text })
     switch (m.op) {
       case 'call':
-        if (REMOTE_DENIED.has(m.method as Method) && !(m.method === 'kit.pending' && freshStart(m.params)))
-          throw refused(String(m.method))
+        if (REMOTE_DENIED.has(m.method as Method) || routed(m.method, m.params)) throw refused(String(m.method))
         known(client, m.host)
         return client.call(m.host, m.method as Method, m.params as never)
       case 'host.reconnect':
