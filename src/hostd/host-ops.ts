@@ -97,7 +97,6 @@ export function createHostOps(o: {
   async function pump() {
     if (busy) return
     busy = true
-    null // a run starts after its queue() returned, as it did on a promise chain
     for (let x; (x = pending.shift());) await x.f()
     busy = false
   }

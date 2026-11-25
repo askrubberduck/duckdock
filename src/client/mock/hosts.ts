@@ -154,8 +154,11 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
     void (async () => {
       if (busy.has(host)) return
       busy.add(host)
-      null
-      for (let x; (x = q.shift());) await x.f().catch(() => {})
+      // a run starts after its handler returned, as hostd's
+      for (let x; (x = q.shift());)
+        await Promise.resolve()
+          .then(x.f)
+          .catch(() => {})
       busy.delete(host)
     })()
   }
