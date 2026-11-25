@@ -7,14 +7,13 @@ const g = globalThis as {
   location?: { protocol: string }
 }
 export const tauri = g.__TAURI_INTERNALS__
-export const macClipboard =
-  tauri && globalThis.navigator?.platform?.startsWith('Mac')
-    ? {
-        read: () => tauri.invoke<[marker: string | null, names: string[], change: number]>('clipboard_kind'),
-        write: (text: string, marker: string, images: [mime: string, data: string][]) =>
-          tauri.invoke('clipboard_write', { text, marker, images }),
-      }
-    : undefined
+export const macClipboard = tauri
+  ? {
+      read: () => tauri.invoke<[marker: string | null, names: string[], change: number]>('clipboard_kind'),
+      write: (text: string, marker: string, images: [mime: string, data: string][]) =>
+        tauri.invoke('clipboard_write', { text, marker, images }),
+    }
+  : undefined
 // Served by serve --remote to a paired device (https over the tailnet); the webview and dev pages are not. Read at
 // render time (a live binding): phone.test renders the remote surface by asRemote.
 export let isRemote = !tauri && g.location?.protocol === 'https:'

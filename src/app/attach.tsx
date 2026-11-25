@@ -229,7 +229,7 @@ export function useAttachments(
     const copy = copied
     e.preventDefault()
     const finish = async (token: string | null, selection?: ClipboardFiles) => {
-      if (copy && 'marker' in copy && copy.marker === token && copy.text === s) {
+      if (copy && 'marker' in copy && copy.marker === token) {
         return place(to, copy.atts, (tags) => replaceAttachmentTags(s, copy.atts, tags), s)
       }
       if (clip && selection) {
