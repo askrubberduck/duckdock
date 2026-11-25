@@ -675,6 +675,9 @@ export interface TurnUsage {
   model: string
   tokens: TokenCounts
   long?: TokenCounts // the part of tokens from requests over the model's long-context threshold (prices.ts)
+  cache1h?: number // the part of tokens.cacheWrite written with the 1-hour TTL (claude)
+  long1h?: number // the part of cache1h in long's requests
+  webSearches?: number // claude's server-side web searches
   costUsd?: number
 } // costUsd: the agent's own (opencode)
 // A usage row's maker: an agent, or TypeSafe (the factory's decide and watch calls, never a chat).

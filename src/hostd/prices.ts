@@ -72,16 +72,26 @@ export function longContext(model: string, req: TokenCounts): boolean {
 const cost = (t: TokenCounts, p: Tier) =>
   t.in * p.in + t.out * p.out + t.cacheRead * p.cacheRead + t.cacheWrite * p.cacheWrite
 
-// t: a turn's tokens; long: the part of them from requests over the long-context threshold (TurnUsage.long).
-export function priceOf(model: string, t: TokenCounts, long?: TokenCounts): number | null {
+// Anthropic: a 1-hour cache write costs 2× input (cacheWrite holds the 5-minute 1.25×); a web search $10 per 1000.
+// long1h: the 1-hour writes of long-context requests, at the long tier.
+type Extras = { cache1h?: number; long1h?: number; webSearches?: number }
+const surcharge = (p: Tier) => 2 * p.in - p.cacheWrite
+const extra = (model: string, p: Price, x: Extras) =>
+  ((x.cache1h ?? 0) - (x.long1h ?? 0)) * surcharge(p)
+  + (x.long1h ?? 0) * surcharge(p.long ?? p)
+  + (model.startsWith('claude-') ? (x.webSearches ?? 0) * 10_000 : 0)
+
+// t: a turn's tokens; long: the part of them from requests over the long-context threshold (TurnUsage.long);
+// x: its claude extras (TurnUsage.cache1h, long1h, webSearches).
+export function priceOf(model: string, t: TokenCounts, long?: TokenCounts, x: Extras = {}): number | null {
   const p = priceFor(model)
   if (!p) return null
-  if (!long || !p.long) return cost(t, p) / 1e6
+  if (!long || !p.long) return (cost(t, p) + extra(model, p, x)) / 1e6
   const rest = {
     in: t.in - long.in,
     out: t.out - long.out,
     cacheRead: t.cacheRead - long.cacheRead,
     cacheWrite: t.cacheWrite - long.cacheWrite,
   }
-  return (cost(rest, p) + cost(long, p.long)) / 1e6
+  return (cost(rest, p) + cost(long, p.long) + extra(model, p, x)) / 1e6
 }

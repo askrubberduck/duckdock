@@ -724,6 +724,8 @@ const claudeUsage = obj({
   output_tokens: n.nullish(),
   cache_read_input_tokens: n.nullish(),
   cache_creation_input_tokens: n.nullish(),
+  cache_creation: obj({ ephemeral_1h_input_tokens: n.nullish() }).nullish(),
+  server_tool_use: obj({ web_search_requests: n.nullish() }).nullish(),
 })
 export type ClaudeUsage = z.infer<typeof claudeUsage>
 export const claudeLine = obj({

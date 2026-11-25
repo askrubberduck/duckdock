@@ -68,3 +68,18 @@ test('every Claude model and every codex fixture model has a price', () => {
   expect(codex.length).toBeGreaterThan(0)
   for (const id of [...claude, ...codex]) expect(typeof priceOf(id, t(1000, 1000))).toBe('number')
 })
+
+test('a 1-hour cache write costs more than a 5-minute one; a claude web search adds $0.01', () => {
+  // Opus 5.5: 5-minute writes $5 per million (1.25× input), 1-hour ones $8 (2×).
+  expect(priceOf('claude-opus-5-5', t(0, 0, 0, 1_000_000), undefined, { cache1h: 1_000_000 })).toBeCloseTo(8)
+  expect(priceOf('claude-opus-5-5', t(0, 0), undefined, { webSearches: 3 })).toBeCloseTo(0.03)
+})
+
+test("a long request's 1-hour cache writes pay the long tier's 2× input", () => {
+  // Haiku 5.5 over 100K: input $0.50, so 1-hour writes $1 per million (the base tier's would be $0.20).
+  const by = new Map<string, TurnUsage>()
+  addRequest(by, 'claude-haiku-5-5', t(0, 0, 0, 200_000), { cache1h: 200_000 })
+  const u = by.get('claude-haiku-5-5')!
+  expect(u.long1h).toBe(200_000)
+  expect(priceOf('claude-haiku-5-5', u.tokens, u.long, u)).toBeCloseTo(0.2, 10)
+})

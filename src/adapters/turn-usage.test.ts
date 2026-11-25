@@ -28,6 +28,25 @@ test('one message repeated per content block counts once; models apart; take res
   expect(a.take()).toEqual([])
 })
 
+test('claude: 1-hour cache writes and web searches reach the usage', () => {
+  const a = claudeAcc()
+  const m = msg('m1', 'claude-opus-5-5', 1, 1, 0, 50)
+  a.add({
+    ...m,
+    message: {
+      ...m.message,
+      usage: {
+        ...m.message.usage,
+        cache_creation: { ephemeral_1h_input_tokens: 40 },
+        server_tool_use: { web_search_requests: 2 },
+      },
+    },
+  })
+  expect(a.take()).toEqual([
+    { model: 'claude-opus-5-5', tokens: { in: 1, out: 1, cacheRead: 0, cacheWrite: 50 }, cache1h: 40, webSearches: 2 },
+  ])
+})
+
 test("claude's turn_complete carries the turn's usage, subagent messages included", () => {
   const cost: any = { total: 0, inTurn: true }
   mapClaudeMessage({ ...msg('m1', 'claude-opus-5-5', 1, 2), parent_tool_use_id: null } as any, cost)
