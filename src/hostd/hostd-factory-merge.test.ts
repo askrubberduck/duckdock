@@ -10,7 +10,7 @@ import { aTick, cleanup, commit, fakeGh, line, until } from './hostd-harness.ts'
 
 afterEach(cleanup)
 
-const { ghCalls, ghReset, prIs, apiIs } = fakeGh()
+const { ghCalls, ghViews, ghReset, prIs, apiIs } = fakeGh()
 const URL = 'https://github.com/o/r/pull/7'
 const GREEN = [{ name: 'ci', status: 'COMPLETED', conclusion: 'SUCCESS' }]
 
@@ -41,7 +41,13 @@ async function atPr(merge: object | null, more: object = {}, pass = true) {
   const waits = (fact: string) =>
     until(() => (status().includes(`Merge: waits for ${fact}`) ? status() : null), 10_000, `waits for ${fact}`)
   const merges = () => ghCalls().filter((x) => x.startsWith('pr ready') || x.startsWith('pr merge'))
-  return { ...l, db, sha, view, status, waits, merges }
+  // Wait out a PR poll that read the rows before a test's edit: serial lets one gh view of ENG-1 run at a time, so its
+  // second from now comes from a poll begun after the edit. Before view(), no poll can merge.
+  const fresh = async () => {
+    const n = ghViews(URL)
+    await until(() => (ghViews(URL) >= n + 2 ? true : null), 10_000, 'a poll after the edit')
+  }
+  return { ...l, db, sha, view, status, waits, merges, fresh }
 }
 
 test('no [factory.merge]: a PR with every fact met stays a draft, never merged', async () => {
@@ -147,13 +153,14 @@ test("a merge wait journals a note once its code changes: not once a poll, nor o
 }, 30_000)
 
 test("DD-131: a project's PRs merge one at a time, in factory.list's mergeQueue order", async () => {
-  const { c, p, view, merges, sha, db, item } = await atPr({})
+  const { c, p, view, merges, sha, db, item, fresh } = await atPr({})
   // A second PR before it: ENG-0 ranks first; its M1 never met, it holds ENG-1
   db.run('CREATE TEMP TABLE t AS SELECT * FROM factory_items')
   db.run("UPDATE t SET key = 'ENG-0', rank = 0, reason = 'https://github.com/o/r/pull/8', why = ?", [
     JSON.stringify({ code: 'pr', args: { url: 'https://github.com/o/r/pull/8', n: '8' } }),
   ])
   db.run('INSERT INTO factory_items SELECT * FROM t')
+  await fresh()
   view()
   const wait = 'waits for ENG-0 (merge queue)'
   await until(async () => ((await item('ENG-1')).mergeWhy?.args.key === 'ENG-0' ? true : null), 10_000, wait)
@@ -180,10 +187,11 @@ test("signoff always: waits for the human's accept on its sha (M6); admin merges
 }, 30_000)
 
 test("a protected path: merged only with the human's accept on that sha (M5), which a resolve to pr records", async () => {
-  const { c, p, view, waits, merges, reach, db, sha } = await atPr({}, { protected: ['f*.txt'] })
+  const { c, p, view, waits, merges, reach, db, sha, fresh } = await atPr({}, { protected: ['f*.txt'] })
   await c.call('factory.resolve', { project: p.id, key: 'ENG-1', to: 'pr' })
   await reach('ENG-1', 'pr')
   db.query('UPDATE factory_items SET signed = NULL').run() // as if accepted on another sha
+  await fresh()
   view()
   await waits(`M5 (protected paths changed: f1.txt: the human's accept on ${sha.slice(0, 12)})`)
   expect(merges()).toEqual([])
