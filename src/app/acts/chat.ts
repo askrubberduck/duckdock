@@ -136,7 +136,8 @@ export function chatActs(deps: ChatDeps) {
     if (!deps.cur || !deps.pending || deps.thePlan === undefined || !deps.cur.host.connected || deps.sending.current)
       return
     const host = deps.cur.host.name,
-      unquote = deps.quotes.clear
+      unquote = deps.quotes.clear,
+      clear = deps.att.clear
     sent(
       answerPlan(
         deps.call,
@@ -146,7 +147,8 @@ export function chatActs(deps: ChatDeps) {
         deps.thePlan,
         a,
         deps.quotes.out(deps.text).trim(),
-      ).then((s) => (unquote(), s && deps.pickChat(host, s))),
+        a === 'deny' ? sendable(deps.att.atts) : {},
+      ).then((s) => (unquote(), a === 'deny' && clear(), s && deps.pickChat(host, s))),
     )
   }
   function remove(r = deps.cur) {
@@ -326,8 +328,7 @@ export function chatActs(deps: ChatDeps) {
       )
     } else if (deps.cur && deps.thePlan !== undefined && !deps.bang && !deps.text.trim().startsWith('/')) {
       // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only Approve approves.
-      if (deps.att.atts.length) notify(t('ap.planNoImages'), 'error')
-      else planAct('deny')
+      planAct('deny')
     } else if (deps.cur && deps.text.trim() === '/compact')
       sent(deps.call(deps.cur.host.name, 'session.compact', { session: deps.cur.session.id }))
     else if (deps.cur && deps.bang)

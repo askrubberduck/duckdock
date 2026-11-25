@@ -56,7 +56,7 @@ import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Chip, MenuButton, Seg, type MenuItems } from './ui/menu.tsx'
 import { ConfirmDialog, Switch, Tab, Tabs } from './ui/ui.tsx'
 import { Version } from './ui/version.tsx'
-import { Usage, useUsage, MiniUsage } from './usage.tsx'
+import { Usage, useUsage } from './usage.tsx'
 
 // An agent's sign-in (one table, no agent branch): two cards, its CLI login first, then an API key (the env the agent
 // reads and the hostd secret behind it) or none, and why; or, with no cards, providers from the agent's catalog
@@ -763,20 +763,6 @@ export function HostsTable({
   )
 }
 
-// An agent's tab label: its usage as cached or as it arrives live (the open tab's body asks for it).
-function TabLabel({ client, host, a }: { client: Client; host: string; a: AgentKind }) {
-  const [u] = useUsage(client, host, a, false)
-  return (
-    <>
-      <AgentGlyph
-        agent={a}
-        size={14}
-      />{' '}
-      {a} <MiniUsage u={u} />
-    </>
-  )
-}
-
 // An agent's settings-file row: open it in an editor; "no file" once the host's status says there is none.
 function FileRow({
   st,
@@ -1072,11 +1058,13 @@ export function AgentsPage({
             onClick={() => setAgent(x)}
           >
             {isAgent(x) ? (
-              <TabLabel
-                client={client}
-                host={open ?? host}
-                a={x}
-              />
+              <>
+                <AgentGlyph
+                  agent={x}
+                  size={14}
+                />{' '}
+                {x}
+              </>
             ) : x === 'gh' ? (
               'GitHub'
             ) : (

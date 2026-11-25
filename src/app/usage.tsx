@@ -586,7 +586,7 @@ function ChargeInput({ value, saved, done }: { value: string; saved: boolean; do
 }
 
 // The row's usage: its fullest plan window.
-export function MiniUsage({ u }: { u: AgentUsage | null }) {
+function MiniUsage({ u }: { u: AgentUsage | null }) {
   const w = u?.windows.reduce<UsageWindow | null>(
     (x, y) => ((y.usedPercent ?? -1) > (x?.usedPercent ?? -1) ? y : x),
     null,

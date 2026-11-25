@@ -279,13 +279,21 @@ export function useComposer(m: ComposerModel) {
     // A plan waiting: the text is a comment on it (a deny with it), planning goes on; only y approves.
     const ask = pendingApproval(k),
       plan = planOf(ask)
+    // A message's attachments as uploaded takes them.
+    const out = {
+      images: imgs.flatMap((x) =>
+        x.mime ? [{ mime: x.mime, data: x.data, n: x.n, ...(x.name && { name: x.name }) }] : [],
+      ),
+      files: imgs.flatMap((x) => (x.mime ? [] : [{ name: x.name, data: x.data, n: x.n }])),
+    }
     if (ask && plan !== undefined && !value.trim().startsWith('/')) {
-      if (imgs.length) return void notify(`✕ ${t('ap.planNoImages')}`)
       if (answering.current.has(k)) return
       answering.current.add(k)
+      const had = attsRef.current.get(k)
       return void run(
-        answerPlan(call, cur.host.name, cur.session, ask.id, plan, 'deny', quotesOut(quoted, value).trim())
+        answerPlan(call, cur.host.name, cur.session, ask.id, plan, 'deny', quotesOut(quoted, value).trim(), out)
           .then(() => {
+            if (had?.length && attsRef.current.get(k) === had) setAtts(k, []) // none added meanwhile
             if (drafts.current.get(k) !== value) return // typed on meanwhile
             drafts.current.delete(k)
             setQuotes(k, { added: [] })
@@ -301,12 +309,7 @@ export function useComposer(m: ComposerModel) {
     if (quoted) setQuotes(k, { added: [] })
     // Refused: the text and its images come back, unless the chat got a new draft meanwhile.
     void run(
-      uploaded(call, cur.host.name, {
-        images: imgs.flatMap((x) =>
-          x.mime ? [{ mime: x.mime, data: x.data, n: x.n, ...(x.name && { name: x.name }) }] : [],
-        ),
-        files: imgs.flatMap((x) => (x.mime ? [] : [{ name: x.name, data: x.data, n: x.n }])),
-      })
+      uploaded(call, cur.host.name, out)
         .then((up) =>
           call(cur.host.name, 'session.send', { session: cur.session.id, text: quotesOut(quoted, value), ...up }),
         )
