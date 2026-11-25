@@ -52,8 +52,9 @@ async function rig(perm: { a?: string; b?: string } = {}) {
     const done = await waitStatus(c, s.id, 'idle')
     return { ...done, token: starts.find((o) => o.cwd === ws.dir)!.mcp!.env.DUCKDOCK_MCP_TOKEN! }
   }
-  const a = await chat(p, perm.a),
-    b = await chat(p, perm.b),
+  // Named: a random breed could take a handle a test claims (teal in 'handles').
+  const a = await chat(p, perm.a, 'calm-mallard'),
+    b = await chat(p, perm.b, 'calm-pintail'),
     x = await chat(q, 'bypass', undefined, 'folder')
   fakeSends.length = 0
   // Its turn after now waits on an approval: send text, return that ask's id.
