@@ -5,6 +5,15 @@ export function words(s: string): string[] | null {
   return c && (c.parts[0] ?? [])
 }
 
+export const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'fish'])
+// A command as a chat shows it: a shell's -c line (/bin/zsh -lc '…', codex's every command) as the line it runs.
+export function shownCommand(cmd: string): string {
+  const ws = words(cmd)
+  return ws?.length === 3 && SHELLS.has(ws[0]!.slice(ws[0]!.lastIndexOf('/') + 1)) && /^-[a-z]*c[a-z]*$/.test(ws[1]!)
+    ? ws[2]!
+    : cmd
+}
+
 // A command line as its commands: split at ; && || | & and newlines; a # comment runs to its line's end. unsafe: what a list of plain words cannot stand
 // for: $ expansion, `…`, ( ) { }, a redirection other than 2>&1 or >/dev/null. A rule allows no unsafe line
 // (rules.ts); its words are still read, so a deny still sees them.

@@ -19,6 +19,7 @@ import {
 import { answeredBy } from '../client/rules-edit.ts'
 import {
   agentNow,
+  callRuns,
   agentUses,
   saidBySub,
   agentWho,
@@ -229,13 +230,14 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
     uses = agentUses(sub.filter((i) => i.k === 'tool').length, x.step)
   const out = r ? report(r.output).trim() : '',
     dup = !r?.isError && saidBySub(sub.findLast((i) => i.k === 'text')?.e.text, out) // an error shows always
+  const runs = callRuns(r, running)
   return (
     <details
       className={`tool${r?.isError ? ' bad' : ''}`}
       data-tool={x.id}
     >
       <summary>
-        {!r && running ? (
+        {runs ? (
           <span
             className="spin"
             title={t('chat.running')}
@@ -249,8 +251,9 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
           <TicketText s={summary(x.call?.input)} />
         </span>
         <span className="hint">
-          {tn('count.toolUses', uses)} · {t(!r ? 'ev.running' : r.isError ? 'ev.failed' : 'ev.done')}
-          {!r && now && ` · ${now}`}
+          {tn('count.toolUses', uses)} ·{' '}
+          {t(runs ? 'ev.running' : !r ? 'chat.interrupted' : r.isError ? 'ev.failed' : 'ev.done')}
+          {runs && now && ` · ${now}`}
           {out && ` · ${out.split('\n')[0]!.replace(/^#+\s*/, '')}`}
         </span>
       </summary>
@@ -262,7 +265,7 @@ function AgentRow({ x, running }: { x: Tool; running: boolean }) {
             running={running}
           />
         ))}
-        {!r && running && k && x.call && (
+        {runs && k && x.call && (
           <LiveRows
             k={k}
             parent={x.call.id}
@@ -291,14 +294,14 @@ function ToolRow({ x, running }: { x: Tool; running: boolean }) {
     )
   const bad = s.isError || x.decision === 'deny' || x.decision === 'never'
   const asking = !x.call && !!x.ask && !x.decision
-  const spin = !x.result && running && !asking
+  const spin = callRuns(x.result, running, asking)
   const out = x.result?.output ?? ''
   const [first, ...rest] = out.split('\n')
   const ch = s.change
   const read = s.kind === 'read' && !!x.result && !bad
   const cmd = str((input as { command?: unknown } | null)?.command)
   const shell = s.kind === 'shell',
-    live = liveOf(k, x.id, x.call?.ts, spin && shell)
+    live = liveOf(k, x.id, x.call?.ts, spin) // every running call: its age; a command: its output too
   return (
     <>
       <details

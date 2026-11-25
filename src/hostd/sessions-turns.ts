@@ -141,8 +141,8 @@ const OUTPUT_MS = 250
 // last LIVE_CAP characters) at its first and then every LIVE_FULL_MS.
 const LIVE_MS = 100,
   LIVE_FULL_MS = 2000
-// end: the characters the block has had, redacted; sent: those gone out, at fullAt last whole.
-type LiveBlock = Out & { kind: LiveKind; parent?: string; end: number; sent: number; fullAt: number }
+// end: the characters the block has had, redacted; sent: those gone out, at fullAt last whole. send: what goes now.
+type LiveBlock = Out & { kind: LiveKind; parent?: string; end: number; sent: number; fullAt: number; send: () => void }
 const FORK_MS = 30_000 // a native fork that hangs (an app-server that never answers) takes the transcript
 // What Notifications.output carries of a command's output: its last lines, a line redrawn by \r as it shows last.
 export function outputTail(text: string) {
@@ -334,9 +334,18 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     let o = texts.get(e.id)
     if (!o && l.textsDone?.has(e.id)) return
     if (!o) {
-      const x: LiveBlock = { kind: e.kind, parent: e.parent, buf: '', take: () => {}, end: 0, sent: 0, fullAt: 0 }
+      const x: LiveBlock = {
+        kind: e.kind,
+        parent: e.parent,
+        buf: '',
+        take: () => {},
+        send: () => {},
+        end: 0,
+        sent: 0,
+        fullAt: 0,
+      }
       const p = x.parent && { parent: x.parent }
-      const send = () => {
+      x.send = () => {
         x.timer = undefined
         if (lives.get(id) !== l || texts.get(e.id) !== x) return
         const now = Date.now()
@@ -357,7 +366,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
         (d) => {
           x.buf = (x.buf + d).slice(-2 * LIVE_CAP)
           x.end += d.length
-          x.timer ??= setTimeout(send, LIVE_MS)
+          x.timer ??= setTimeout(x.send, LIVE_MS)
         },
         1, // the line still being written goes too
       )
@@ -2227,6 +2236,11 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     // one, or one with background tasks, at a later send; see retrust).
     trustChanged(project: ProjectId) {
       for (const s of db.list()) if (s.workspace.projectId === project) void retrust(s)
+    },
+    // A client subscribed to the chat (session.events): its open blocks go whole, past the reply, not at the next
+    // LIVE_FULL_MS. Till then it drops their gains (store.ts): it joined mid-block.
+    liveAgain(id: SessionId) {
+      for (const x of lives.get(id)?.texts?.values() ?? []) ((x.fullAt = 0), (x.timer ??= setTimeout(x.send, LIVE_MS)))
     },
     // This hostd's latest turn start of a chat (the usage scan's, for a turn running now).
     turnStarted: (id: SessionId) => lives.get(id)?.started,

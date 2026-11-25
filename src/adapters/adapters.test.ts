@@ -109,6 +109,26 @@ test("claude: the main thread's text and thinking as they are written are deltas
   )
 })
 
+// Shapes from the SDK's SDKStatusMessage and SDKAPIRetryMessage.
+test('claude: a compaction is a notice as it starts, once; a retried request is a retry notice', () => {
+  const cost = { total: 0 }
+  const sys = (m: object) => mapClaudeMessage({ type: 'system', uuid: 'u', session_id: 's', ...m } as never, cost)
+  expect(sys({ subtype: 'status', status: 'compacting' })).toEqual([{ type: 'notice', kind: 'compact', text: '' }])
+  expect(sys({ subtype: 'status', status: 'compacting', permissionMode: 'default' })).toEqual([])
+  expect(sys({ subtype: 'status', status: null, compact_result: 'success' })).toEqual([])
+  expect(sys({ subtype: 'status', status: 'compacting' })).toHaveLength(1) // the next compaction
+  expect(
+    sys({
+      subtype: 'api_retry',
+      attempt: 2,
+      max_retries: 10,
+      retry_delay_ms: 1200,
+      error_status: 529,
+      error: 'overloaded',
+    }),
+  ).toEqual([{ type: 'notice', kind: 'retry', text: 'overloaded', n: 2, of: 10 }])
+})
+
 // Recorded (claude-agent-sdk, includePartialMessages): a turn, /compact, a turn, then a later turn's prompt_suggestion.
 // The compaction's summary and the suggestion are side calls: neither streams, so no delta goes out beside a turn's.
 test('claude: a compaction and a prompt suggestion stream nothing; only the turns their text', async () => {
@@ -899,7 +919,7 @@ test('an agent event not of its shape throws naming the field; one duckdock does
   expect(() => mapCodexNotification('turn/completed', { turn: {} })).toThrow(
     'turn/completed.params.turn.status must be a string',
   )
-  expect(mapCodexNotification('item/completed', { item: { type: 'webSearch', id: 'w' } })).toEqual([])
+  expect(mapCodexNotification('item/completed', { item: { type: 'imageGeneration', id: 'w' } })).toEqual([])
   expect(
     mapCodexNotification('item/completed', { item: { type: 'exitedReviewMode', id: 'r', review: 'LGTM' } }),
   ).toEqual([{ type: 'assistant_text', text: 'LGTM' }]) // review/start's findings
@@ -1028,6 +1048,64 @@ test("codex: a running command's output delta is its call's output", () => {
       delta: '',
     }),
   ).toEqual([])
+})
+
+// Shapes from `codex app-server generate-json-schema` (0.171.0).
+test("codex: a compaction is a notice as it starts; sleep and a dynamic tool are calls; an MCP call's progress is its output; a terminal's poll makes no row", () => {
+  const started = new Set<string>()
+  const note = (method: string, params: object) =>
+    mapCodexNotification(method, { threadId: 'th-1', ...params }, started)
+  const compaction = { item: { type: 'contextCompaction', id: 'k1' } }
+  expect(note('item/started', compaction)).toEqual([{ type: 'notice', kind: 'compact', text: '' }])
+  expect(note('item/completed', compaction)).toEqual([]) // said once
+  expect(note('item/completed', { item: { type: 'sleep', id: 's1', durationMs: 30000 } })).toEqual([
+    { type: 'tool_call', id: 's1', name: 'Sleep', input: { durationMs: 30000 }, kind: 'tool' },
+    { type: 'tool_result', id: 's1', output: '', isError: false },
+  ])
+  const dyn = { type: 'dynamicToolCall', id: 'd1', namespace: 'app', tool: 'lookup', arguments: { q: 'x' } }
+  expect(note('item/started', { item: { ...dyn, status: 'inProgress', contentItems: null, success: null } })).toEqual([
+    { type: 'tool_call', id: 'd1', name: 'app.lookup', input: { q: 'x' }, kind: 'tool' },
+  ])
+  const content = [
+    { type: 'inputText', text: 'found' },
+    { type: 'inputImage', imageUrl: 'data:' },
+  ]
+  expect(
+    note('item/completed', { item: { ...dyn, status: 'completed', contentItems: content, success: false } }),
+  ).toEqual([{ type: 'tool_result', id: 'd1', output: 'found', isError: true }])
+  expect(note('item/mcpToolCall/progress', { turnId: 'u', itemId: 'm1', message: 'indexing 3/9' })).toEqual([
+    { type: 'output', id: 'm1', chunk: 'indexing 3/9\n' },
+  ])
+  const poll = { type: 'commandExecution', id: 'p1', command: '', commandActions: [], cwd: '/x', status: 'completed' }
+  expect(note('item/completed', { item: { ...poll, processId: '7', source: 'unifiedExecInteraction' } })).toEqual([])
+})
+
+test('codex: a terminal it polls, or its turn leaves running, is a background task till it exits, its result then', async () => {
+  const { a, log, done } = await fakeCodex({}, { FAKE_CODEX_TURN: 'codex-bg.jsonl' })
+  void a.send('hi')
+  await done
+  await until(() => log.filter((e) => e.type === 'tool_result').length === 2)
+  await a.stop()
+  const dev = "/bin/zsh -lc 'bun dev'",
+    tail = "/bin/zsh -lc 'tail -f log'"
+  expect(log).toEqual([
+    { type: 'turn_started' },
+    { type: 'tool_call', id: 'call_d', name: 'Bash', input: { command: dev }, kind: 'shell' },
+    { type: 'output', id: 'call_d', chunk: 'listening on :3000\n' },
+    expect.objectContaining({ type: 'task', task: expect.objectContaining({ id: 'call_d', status: 'running' }) }), // its poll
+    { type: 'tool_call', id: 'call_e', name: 'Bash', input: { command: tail }, kind: 'shell' },
+    { type: 'assistant_text', text: 'the server runs' },
+    expect.objectContaining({ type: 'task', task: expect.objectContaining({ id: 'call_e', status: 'running' }) }), // its turn's end
+    { type: 'turn_complete', native: { resume: 'th-1', at: 'tu-1' } },
+    { type: 'output', id: 'call_d', chunk: 'GET / 200\n' },
+    expect.objectContaining({ type: 'task', task: expect.objectContaining({ id: 'call_d', status: 'completed' }) }),
+    { type: 'tool_result', id: 'call_d', output: 'listening on :3000\nGET / 200\n', isError: false }, // no second call
+    expect.objectContaining({ type: 'task', task: expect.objectContaining({ id: 'call_e', status: 'failed' }) }),
+    { type: 'tool_result', id: 'call_e', output: 'Exit code 143\n', isError: true },
+  ])
+  expect(log[3]).toMatchObject({
+    task: { kind: 'bash', description: dev, command: dev, tool: 'call_d', startedAt: expect.any(Number) },
+  })
 })
 
 test('codex: a retry, a warning and a moved turn are notices; a final error waits for its turn', () => {
@@ -1191,7 +1269,10 @@ test('opencode v2 events -> events: a turn, a mid-turn steer, a failing command,
     { type: 'error', message: 'opencode: Model unavailable: nope/nothing' },
     { type: T, costUsd: 0 },
   ])
-  expect(await recorded('compact')).toEqual([{ ...spent(575, 121, 5248), native: undefined }]) // a manual compaction is a turn of its own, its summary billed; no message to fork after
+  expect(await recorded('compact')).toEqual([
+    { type: 'notice', kind: 'compact', text: '' },
+    { ...spent(575, 121, 5248), native: undefined },
+  ]) // a manual compaction is a turn of its own, its summary billed; no message to fork after
   expect(await recorded('command')).toEqual([
     { type: 'title', title: expect.any(String) },
     {
@@ -1893,6 +1974,7 @@ test('opencode compact: its own execution ends the turn', async () => {
   const { log, reqs } = await fakeOpencode('bypass', '/compact')
   const model = 'opencode/big-pickle' // the summary's own call is billed
   expect(log).toEqual([
+    { type: 'notice', kind: 'compact', text: '' },
     {
       type: 'turn_complete',
       costUsd: 0,
@@ -1907,7 +1989,9 @@ test('opencode interrupts a compaction loop and closes the turn', async () => {
   const { log, reqs } = await fakeOpencode('bypass', 'loop') // 5 automatic compactions are sent; the 3rd trips it
   expect(log).toEqual([
     { type: 'error', message: expect.stringContaining('opencode: JSON Parse error') }, // the stream survives it
+    ...Array(3).fill({ type: 'notice', kind: 'compact', text: '' }),
     { type: 'error', message: COMPACTION_LOOP },
+    ...Array(2).fill({ type: 'notice', kind: 'compact', text: '' }), // the fake sends all 5
     { type: 'turn_complete', costUsd: 0 },
   ])
   expect(reqs.some((r) => r.path.endsWith('/interrupt'))).toBe(true)
@@ -3197,6 +3281,34 @@ test('antigravity ACP updates -> events: streamed text whole, an MCP call under 
     )
   expect(chunk('\n')).toEqual([])
   expect(chunk('ok')).toMatchObject([{ type: 'delta', kind: 'text', chunk: '\nok' }])
+})
+
+// ACP's tool_call_update: its content replaces the call's content whole.
+test("antigravity: a running call's content is its output as it grows; its end is its result", () => {
+  const st = newAgyState()
+  const up = (status: string, text?: string) =>
+    mapAgyUpdate(
+      {
+        sessionId: 's',
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'r',
+          name: 'run_command',
+          status,
+          rawInput: {},
+          ...(text !== undefined && { content: [{ type: 'content', content: { type: 'text', text } }] }),
+        },
+      },
+      st,
+    )
+  expect(up('in_progress', 'a\n')).toMatchObject([
+    { type: 'tool_call', id: 'r' },
+    { type: 'output', id: 'r', chunk: 'a\n' },
+  ])
+  expect(up('in_progress')).toEqual([]) // no content: nothing new
+  expect(up('in_progress', 'a\nb\n')).toEqual([{ type: 'output', id: 'r', chunk: 'b\n' }])
+  expect(up('in_progress', 'c\n')).toEqual([{ type: 'output', id: 'r', chunk: 'c\n' }]) // replaced: all of it
+  expect(up('completed', 'c\nd\n')).toEqual([{ type: 'tool_result', id: 'r', output: 'c\nd\n', isError: false }])
 })
 
 test("antigravity MCP names: the longest server that fits is the tool's", () => {

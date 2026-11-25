@@ -23,7 +23,7 @@ export const layoutOf = (git: boolean, set?: ProjectLayout): ProjectLayout => se
 export const PERMISSIONS = ['bypass', 'ask', 'auto'] as const
 export type PermissionMode = (typeof PERMISSIONS)[number]
 export type AgentPermission = Exclude<PermissionMode, 'auto'>
-export type NoticeKind = 'retry' | 'warning' | 'reroute'
+export type NoticeKind = 'retry' | 'warning' | 'reroute' | 'compact'
 export type LiveKind = 'text' | 'thinking'
 export type SessionStatus = 'working' | 'needs-approval' | 'idle' | 'error' | 'released'
 // A turn runs (waiting on an approval included); settled: none runs and the chat is not released.
@@ -410,8 +410,8 @@ export type AgentEvent =
   | { type: 'status'; status: SessionStatus }
   | { type: 'error'; message: string }
   // What the agent says on the side, the chat going on: a request it sends again (n of `of`; text: why), a warning (its
-  // config's, a deprecation), a turn it moved to another model (model; text: why). Clients show the latest retry of a
-  // turn only (client/store.ts shownEvents).
+  // config's, a deprecation), a turn it moved to another model (model; text: why), a compaction of its context it
+  // began. Clients show the latest retry of a turn only (client/store.ts shownEvents).
   | { type: 'notice'; kind: NoticeKind; text: string; n?: number; of?: number; model?: string }
   | { type: 'handoff'; to: SessionId; agent: AgentKind } // this chat was continued in session `to` (a fork, a plan's hand-off)
   | { type: 'branch_switch'; from: string | null; to: string } // workspace.switch; from: null when HEAD was detached
@@ -3565,7 +3565,8 @@ export type AdapterEvent =
       proposal?: { id: string; text: string }
       native?: NativeAt
     }
-  // A running tool call's output as it comes, raw (codex's commandExecution); hostd sends it on as Notifications.output.
+  // A running tool call's output as it comes, raw (codex's commandExecution, its MCP calls' progress); hostd sends it on
+  // as Notifications.output.
   | { type: 'output'; id: string; chunk: string }
   // The agent's text or thinking as it writes it, raw: id names the block it grows (its completed assistant_text or
   // thinking replaces it); hostd sends the block so far on as Notifications.live and stores none of it. parent: a

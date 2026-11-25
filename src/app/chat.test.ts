@@ -14,7 +14,7 @@ import { CODEX_PLAN, type AgentEvent, type SessionEvent } from '../protocol.ts'
 import { until } from '../test-hostd.ts'
 import { ApprovalStrip } from './chat-composer.tsx'
 import { OpenEvent, Deliver, GroupRow, ItemView, Omitted } from './chat-rows.tsx'
-import { clock, collapse, duration, groupTurns, retryOf, retrySend, runningTool, type Tool } from './chat-turns.ts'
+import { clock, collapse, duration, groupTurns, retryOf, retrySend, type Tool } from './chat-turns.ts'
 import { Chat } from './chat.tsx'
 
 afterEach(() => setLang('en'))
@@ -119,6 +119,14 @@ test('collapse: ≥3 tools fold, the last text stays, a running turn keeps its l
   expect(r[1]).toMatchObject({ id: '4' })
   expect(r[1]!.k === 'tool' && r[1]!.result).toBe(undefined)
 
+  // a call still running while later ones end (codex) stays out of the fold
+  const long = collapse(
+    groupTurns(
+      evs({ type: 'turn_start', turn: 1 }, call('1'), ...['2', '3', '4', '5'].flatMap((id) => [call(id), res(id)])),
+    )[0]!,
+  )
+  expect(long.map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['1', 'group', '5'])
+
   const asking = groupTurns(
     evs(
       { type: 'turn_start', turn: 1 },
@@ -129,7 +137,7 @@ test('collapse: ≥3 tools fold, the last text stays, a running turn keeps its l
       call('5'),
     ),
   )[0]!
-  expect(collapse(asking).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['group', 'q', '5'])
+  expect(collapse(asking).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['1', '2', '3', 'q', '5']) // running calls stay in view
 })
 
 test('a fold says what was done, commands with their result, and keeps its lines; ToolSearch shows nowhere and counts in no fold', () => {
@@ -243,7 +251,7 @@ test('two pending approvals both stay cards', () => {
       { type: 'approval_request', id: 'p2', tool: 'Edit', input: {} },
     ),
   )
-  expect(collapse(turn!).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['group', 'p1', 'p2'])
+  expect(collapse(turn!).map((x) => (x.k === 'tool' ? x.id : x.k))).toEqual(['1', '2', '3', 'p1', 'p2'])
 })
 
 test('a turn without turn_end is cut by the next turn_start; its trailing user message moves on', () => {
@@ -939,20 +947,6 @@ test('/clear: what came before the last cleared marker folds behind one line; a 
   expect(html(evs(...before))).toContain('old ask') // no clear: nothing folds
 })
 
-test('one spinner: the working line spins only while no tool of the live turn runs', () => {
-  const start: AgentEvent = { type: 'turn_start', turn: 1 }
-  expect(runningTool(groupTurns(evs(start, call('a')))[0])).toBe(true)
-  expect(runningTool(groupTurns(evs(start, call('a'), res('a')))[0])).toBe(false)
-  expect(runningTool(groupTurns(evs(start, call('a'), { type: 'turn_end', turn: 1 }))[0])).toBe(false)
-  expect(
-    runningTool(
-      groupTurns(
-        evs(start, { type: 'approval_request', id: 'a', tool: 'Bash', input: { command: 'rm' } }, call('a')),
-      )[0],
-    ),
-  ).toBe(false)
-})
-
 test('held messages: only the one y / n answer shows the keys', () => {
   const msg = (id: string): AgentEvent => ({
     type: 'message',
@@ -984,7 +978,7 @@ test('held messages: only the one y / n answer shows the keys', () => {
   expect(html.indexOf('<kbd>y</kbd>')).toBeGreaterThan(html.indexOf('>m2<'))
 })
 
-test('a running command: its age and live lines, the working line naming it; ended, its duration and exit code', () => {
+test('a running command: its age and live lines, named by its row alone; ended, its duration and exit code', () => {
   const html = (events: SessionEvent[], status: 'working' | 'idle') =>
     renderToString(
       createElement(Chat, {
@@ -1014,8 +1008,9 @@ test('a running command: its age and live lines, the working line naming it; end
     )
     expect(run).toContain('<pre class="log live">PASS a.test\nPASS b.test</pre>')
     expect(run).toContain('<pre class="log live">building</pre>')
-    expect(run).toMatch(/<span class="cursor working-step" title="npm test">npm test…<\/span>/)
-    expect(run).not.toContain('the duck is')
+    // the row names the running command; the working line does not repeat it, nor shows a tip
+    expect(run).not.toContain('working-step')
+    expect(run).not.toContain('working-tip')
     const done = html(
       evs(
         { type: 'shell', id: 'sh', command: 'make' },

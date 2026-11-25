@@ -80,3 +80,22 @@ test("live: the answer as it is written goes to the chat's subscribers alone, wh
   other.close()
   c.close()
 })
+
+// A client that subscribes mid-block drops its gains till a whole one: hostd sends it the open block whole at once,
+// not at the next LIVE_FULL_MS, so its text does not freeze.
+test('live: a late subscriber gets the open block whole', async () => {
+  const { path } = await start(await temp())
+  const c = await client(path)
+  await c.call('settings.setHost', { patch: { stream: true } })
+  const s = await chat(c, await temp(), 'folder')
+  await c.call('session.events', { session: s.id, since: 0 })
+  const late = await client(path)
+  await c.call('session.send', { session: s.id, text: '!stream the quick brown fox jumps over the lazy dog again' })
+  await until(() => c.notes.some((n) => n.method === 'live')) // the block is open, its second half 300 ms away
+  await late.call('session.events', { session: s.id, since: 0 })
+  await waitStatus(c, s.id, 'idle')
+  const lives = late.notes.filter((n) => n.method === 'live').map((n) => n.params)
+  expect(lives[0]).toMatchObject({ at: 0, full: true })
+  late.close()
+  c.close()
+})

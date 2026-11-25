@@ -145,6 +145,7 @@ export function mapClaudeMessage(
     sent?: number
     window?: number
     compacted?: boolean
+    compacting?: boolean // the CLI's last status said compacting
     bg?: Set<string>
     tasks?: Map<string, string>
     runs?: Map<string, Run>
@@ -203,6 +204,13 @@ export function mapClaudeMessage(
     cost.at = m.uuid
   if (m.type === 'system' && m.subtype === 'compact_boundary')
     ((cost.used = m.compact_metadata.post_tokens), (cost.compacted = true))
+  // A compaction as it starts (the CLI says compacting till it ends), and a request it sends again.
+  if (m.type === 'system' && m.subtype === 'status') {
+    if (m.status === 'compacting' && !cost.compacting) out.push({ type: 'notice', kind: 'compact', text: '' })
+    cost.compacting = m.status === 'compacting'
+  }
+  if (m.type === 'system' && m.subtype === 'api_retry')
+    out.push({ type: 'notice', kind: 'retry', text: m.error, n: m.attempt, of: m.max_retries })
   if (!cost.inTurn && ((m.type === 'assistant' && !m.parent_tool_use_id) || m.type === 'result')) {
     cost.inTurn = true
     out.push({ type: 'turn_started' })

@@ -6,12 +6,14 @@ import { join } from 'node:path'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 
+import { state } from '../client/store.ts'
 import type { SessionEvent } from '../protocol.ts'
 import { Chat } from './chat.tsx'
 
 // DD-179: the working line's step shared `.step` with the host checklist, whose grid cut it to a few letters. Its class
 // is its own: the one rule that styles it is its own.
 test("the working line's step has a class no other rule styles", () => {
+  state.pending.set('h/s', { id: 'c', name: 'утка', at: 1000 }) // a call still being written: the line names it
   const h = renderToString(
     createElement(Chat, {
       k: 'h/s',
@@ -23,13 +25,13 @@ test("the working line's step has a class no other rule styles", () => {
       changes: () => {},
       link: () => ({ title: '' }),
       image: () => new Promise<never>(() => {}),
-      events: [
-        { type: 'turn_start', turn: 1 },
-        { type: 'shell', id: 'c', command: 'утка чистит перья' },
-      ].map((e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent),
+      events: [{ type: 'turn_start', turn: 1 }].map(
+        (e, i) => ({ ...e, session: 's', seq: i + 1, ts: 1000 * (i + 1) }) as SessionEvent,
+      ),
     }),
   )
-  const cls = /<span class="([^"]*)" title="утка чистит перья"/.exec(h)?.[1]?.split(' ')
+  state.pending.delete('h/s')
+  const cls = /<span class="([^"]*)" title="⠋ утка"/.exec(h)?.[1]?.split(' ')
   expect(cls).toContain('cursor')
   const own = cls!.filter((c) => c !== 'cursor')
   const css = readFileSync(join(import.meta.dir, 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')

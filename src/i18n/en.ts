@@ -73,6 +73,7 @@ export const en = {
   'ev.failed': 'failed',
   'ev.retry': 'Retrying the request',
   'ev.retryOf': 'Retrying the request {n}/{of}',
+  'ev.compact': 'Compacting the context',
   'ev.reroute': 'The turn moved to {model}',
   'tool.updated': 'Updated {path} with {adds} and {dels}',
   'tool.adds': '{n} addition|{n} additions',

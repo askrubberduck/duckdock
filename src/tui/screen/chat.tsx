@@ -8,7 +8,7 @@ import { quoteTag } from '../../client/quotes.ts'
 import { reviewText } from '../../client/rules-edit.ts'
 import { strip } from '../../client/running.ts'
 import { nowStep, openTodos } from '../../client/steps.ts'
-import { state, outputOf, received, imgExt, kb, asksHuman, key, liveBlocks } from '../../client/store.ts'
+import { state, outputOf, turnSince, imgExt, kb, asksHuman, key, liveBlocks } from '../../client/store.ts'
 import { tag } from '../../client/tags.ts'
 import { needText } from '../../client/ticket-lane.ts'
 import { TicketsSeen } from '../../client/ticket-links.ts'
@@ -111,7 +111,8 @@ export function transcriptView(m: TranscriptViewModel) {
   const line = cur && kindLine(cur.session, cur.host.sessions, lane)
   const effort = [cur?.session.effort, cur?.session.fast && t('models.fast')].filter(Boolean).join(' · ')
   const lineCall = cur?.session.asking && evs && lineCallOf(evs) // its open factory_ask
-  const turnRuns = !!cur && midTurn(cur.session.status)
+  const turnRuns = !!cur && midTurn(cur.session.status),
+    liveFrom = turnRuns && started ? started.seq : Infinity // the live turn's entries: past its turn_start
   // an Agent call's sub-agent blocks still being written; none: undefined, so its memo'd row stays as it is
   const subLive = (n: Node) => {
     const b = cur && turnRuns && n.e.type === 'tool_call' && !n.res ? liveBlocks(cur.key, n.e.id) : []
@@ -221,6 +222,7 @@ export function transcriptView(m: TranscriptViewModel) {
                           ? outputOf(cur.key, n.e.id)
                           : undefined
                       }
+                      turn={n.e.seq > liveFrom}
                       sub={subLive(n)}
                       ask={n.e === lineCall ? cur?.session.asking : undefined}
                       go={(id) => cur && tabTo(key(cur.host.name, id))}
@@ -265,7 +267,7 @@ export function transcriptView(m: TranscriptViewModel) {
         )}
         {cur?.session.status === 'working' && started && (
           <Working
-            from={received.get(`${cur.key}#${started.seq}`) ?? Math.min(Date.now(), started.ts)}
+            from={turnSince(cur.key, started)}
             turn={started.turn}
             step={evs && nowStep(evs, state.pending.get(cur.key))}
             width={mainW - 5}

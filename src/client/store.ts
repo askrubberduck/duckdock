@@ -25,6 +25,7 @@ import {
   type WorkspaceId,
   type ProjectId,
 } from '../protocol.ts'
+import { shownCommand } from '../shell-words.ts'
 import { keyOf, prefixOf, ticketPrefixes, type RepoMap, type Ticket, type TicketList } from '../tickets-shared.ts'
 import type { Client, ClientUpdate, HostState } from './types.ts'
 
@@ -154,6 +155,7 @@ export function noticeLine(e: Extract<AgentEvent, { type: 'notice' }>): { glyph:
   if (e.kind === 'retry')
     return { glyph: '↻', text: `${e.n ? t('ev.retryOf', { n: e.n, of: e.of ?? '?' }) : t('ev.retry')}${why}` }
   if (e.kind === 'reroute') return { glyph: '⇄', text: `${t('ev.reroute', { model: e.model ?? '?' })}${why}` }
+  if (e.kind === 'compact') return { glyph: '⇣', text: `${t('ev.compact')}${why}` }
   return { glyph: '!', text: e.text }
 }
 // The events a transcript shows: a turn's retries as one line, its latest.
@@ -184,7 +186,7 @@ export function summary(input: unknown): string {
       ?? o.url
       ?? o.description
       ?? Object.values(o).find((x) => typeof x === 'string')
-    if (typeof v === 'string') return v.split('\n')[0]!.slice(0, 60)
+    if (typeof v === 'string') return (v === o.command ? shownCommand(v) : v).split('\n')[0]!.slice(0, 60)
   }
   return ''
 }
@@ -345,6 +347,10 @@ export const received = new Map<string, number>()
 const forget = (k: Key) => {
   for (const r of received.keys()) if (r.startsWith(`${k}#`)) received.delete(r)
 }
+// A turn's start for its timer (app and TUI): hostd's clock may differ from ours, so when this UI got its turn_start,
+// else its ts capped at now; or: with no turn_start loaded.
+export const turnSince = (k: Key, start: { seq: number; ts: number } | undefined, or = Date.now()) =>
+  (start && received.get(`${k}#${start.seq}`)) ?? Math.min(Date.now(), start?.ts ?? or)
 
 // A chat's mark, most urgent first (TUI and app). unread: a reply after the seen seq (Session.replySeq), or a message
 // waiting for the user (Session.pending), seen or not. bg: background tasks run (a dev server, an agent) after the turn
@@ -602,6 +608,11 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
     const e = capped(raw)
     if (!insert(arr, e)) continue
     if (e.type === 'tool_result' || e.type === 'shell_end') state.outputs.delete(`${k}#${e.id}`)
+    // the turn's end ends its calls (an interrupted one gets no result), as hostd's callsEnd; ! shells run on
+    if (e.type === 'turn_end')
+      for (const o of state.outputs.keys())
+        if (o.startsWith(`${k}#`) && !arr.some((x) => x.type === 'shell' && `${k}#${x.id}` === o))
+          state.outputs.delete(o)
     if ((e.type === 'tool_call' && e.id === state.pending.get(k)?.id) || e.type === 'turn_end') state.pending.delete(k)
     if (e.type === 'turn_end' || e.type === 'turn_start') state.live.delete(k) // a start: what a gone process left
     else if (e.type === 'assistant_text' || e.type === 'thinking' || e.type === 'tool_result' || e.type === 'tool_call')
@@ -1040,20 +1051,23 @@ export function connect(client: Client, seen?: SeenStore) {
     }
     if (u.type === 'output') {
       const k = key(u.host, u.session)
-      // its end came first: no tail to show (newest first, as a codex id may come again in a later process)
-      const last = state.events
-        .get(k)
-        ?.findLast(
+      if (!subscribed.has(k)) return // another client's, as an event's
+      // its end came first, or its turn's: no tail to show (newest first, as a codex id may come again in a later process)
+      const evs = state.events.get(k) ?? [],
+        at = evs.findLastIndex(
           (e) =>
             'id' in e
             && e.id === u.id
             && (e.type === 'tool_call' || e.type === 'shell' || e.type === 'tool_result' || e.type === 'shell_end'),
-        )
+        ),
+        last = evs[at]
       if (last?.type === 'tool_result' || last?.type === 'shell_end') return
+      if (last?.type === 'tool_call' && evs.some((e, i) => i > at && e.type === 'turn_end')) return
       return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, '')), bump(`chat:${k}`))
     }
     if (u.type === 'live') {
       const k = key(u.host, u.session)
+      if (!subscribed.has(k)) return // another client's, as an event's
       const blocks = state.live.get(k) ?? state.live.set(k, new Map()).get(k)!
       const x = blocks.get(u.id)
       const end = u.at + u.chunk.length

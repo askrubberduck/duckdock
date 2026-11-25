@@ -146,7 +146,15 @@ test('codex approval extras: a rename shows both paths, a network ask its URL', 
   expect(net).toContain('Network access to https://example.com')
 })
 
-async function frame(es: AgentEvent[], open = false, width = 70, toggle?: (seq: number) => void, pending = false) {
+async function frame(
+  es: AgentEvent[],
+  open = false,
+  width = 70,
+  toggle?: (seq: number) => void,
+  pending = false,
+  turn?: boolean,
+  live?: string,
+) {
   const nodes = tree(
     es.map((e, i): SessionEvent => ({ ...e, session: asSessionId('x'), seq: i + 1, ts: (i + 1) * 1000 })),
   )
@@ -164,6 +172,8 @@ async function frame(es: AgentEvent[], open = false, width = 70, toggle?: (seq: 
             syntax={st}
             width={width}
             toggle={toggle}
+            turn={turn}
+            live={live}
           />
         ))}
       </box>
@@ -181,6 +191,23 @@ async function frame(es: AgentEvent[], open = false, width = 70, toggle?: (seq: 
     .join('\n')
   return { f, s }
 }
+
+// An interrupted turn ends without its calls' results: they stop ticking, show no output tail and run no more.
+test('a call without its result runs only in the live turn', async () => {
+  const es: AgentEvent[] = [
+    { type: 'tool_call', id: 'b', name: 'Bash', input: { command: 'make' } },
+    { type: 'tool_call', id: 'a', name: 'Agent', input: { description: 'look' } },
+  ]
+  const on = (await frame(es, false, 70, undefined, false, true, 'building')).f
+  expect(on).toMatch(/make\s+\S \d/)
+  expect(on).toContain('building')
+  expect(on).toContain(t('ev.running'))
+  const cut = (await frame(es, false, 70, undefined, false, false, 'building')).f
+  expect(cut).not.toMatch(/make\s+\S \d/)
+  expect(cut).not.toContain('building')
+  expect(cut).not.toContain(t('ev.running'))
+  expect(cut).toContain(t('chat.interrupted'))
+})
 
 test("a turn's footer (DD-169): the model short and only when it changes, the cost in cents", async () => {
   const turn = (n: number, model: string, costUsd: number): AgentEvent[] => [

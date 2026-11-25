@@ -3,7 +3,7 @@
 // ponytail: a convenience, not a sandbox. A deny sees through ; && | sh -c sudo env /bin/…, not through scripts, aliases
 // or $(…): those fall to the human unless a tool rule (Bash) allows every line.
 import type { PermissionRule } from './settings-schema.ts'
-import { commands, words } from './shell-words.ts'
+import { commands, SHELLS, words } from './shell-words.ts'
 
 // A repo file's allow rule is dropped with this (hostd/settings.ts checkProject, SettingsView.warning); clients count by it.
 export const REPO_ALLOW = "a repo's file may only ask or deny"
@@ -30,7 +30,6 @@ const WRAP: Record<string, string[]> = {
   xargs: ['-I', '-L', '-n', '-P', '-s', '-d', '-E'],
   timeout: ['-s', '-k'],
 }
-const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'fish'])
 // The human's account can write /usr/local/bin and /opt/homebrew/bin: a shell there is as trusted as git there.
 const SYSTEM_BIN = /^\/(usr\/(local\/)?)?bin\/\w+$|^\/opt\/homebrew\/bin\/\w+$/
 const base = (w: string) => w.slice(w.lastIndexOf('/') + 1) // /bin/rm is rm
