@@ -289,7 +289,10 @@ const codexItem = z.discriminatedUnion(
       processId: s.nullish(),
       source: s.nullish(),
     }),
-    item('fileChange', { status: s, changes: list(obj({ path: s, kind: z.unknown().optional(), diff: s })) }),
+    item('fileChange', {
+      status: s,
+      changes: list(obj({ path: s, kind: z.union([s, obj({ type: s, move_path: s.nullish() })]).nullish(), diff: s })),
+    }),
     item('mcpToolCall', {
       server: s,
       tool: s,

@@ -65,10 +65,10 @@ const requestOf = (method: string, params: unknown): CodexRequest | null =>
 
 // A fileChange's changes, file by file: an update's diff (codex's hunks, no headers) under the path it moved to, an
 // added or deleted file's content (codex sends it, not a diff) as its one hunk. The output lists the files.
-function changesDiff(cs: { path: string; kind?: unknown; diff: string }[]) {
+function changesDiff(cs: Item<'fileChange'>['changes']) {
   const files = cs.map((c): FileDiff => {
-    const k = typeof c.kind === 'string' ? c.kind : (c.kind as { type?: string } | null)?.type
-    const path = (c.kind as { move_path?: string | null } | null)?.move_path || c.path
+    const k = typeof c.kind === 'string' ? c.kind : c.kind?.type
+    const path = (typeof c.kind === 'object' && c.kind?.move_path) || c.path
     if (k === 'add' || k === 'delete')
       return { path, ...(k === 'add' && { write: true }), hunks: content(c.diff, k === 'add' ? '+' : '-') }
     return { path, hunks: unified(c.diff, path).flatMap((f) => f.hunks) }
@@ -170,87 +170,98 @@ function mapNote(n: CodexNotification, started: Set<string>): AdapterEvent[] {
     const text = (it.summary.length ? it.summary : it.content).join('\n\n').trim()
     return text ? [{ type: 'thinking', text }] : []
   }
-  const call: AdapterEvent | null =
-    it.type === 'commandExecution'
-      ? { type: 'tool_call', id: it.id, name: 'Bash', input: { command: it.command }, kind: 'shell' }
-      : it.type === 'fileChange'
-        ? {
-            type: 'tool_call',
-            id: it.id,
-            name: 'Edit',
-            input: { changes: it.changes.map((c) => ({ path: c.path, kind: c.kind })) },
-            kind: 'edit',
-            locations: it.changes.map((c) => ({ path: c.path })),
-          }
-        : it.type === 'mcpToolCall'
-          ? { type: 'tool_call', id: it.id, name: `${it.server}.${it.tool}`, input: it.arguments, kind: 'mcp' }
-          : // A sub-agent's spawn shows as an Agent call (its steps nest under it, see codex()); wait and the rest as agent steps too.
-            it.type === 'collabAgentToolCall'
-            ? {
-                type: 'tool_call',
-                id: it.id,
-                name: it.tool === 'spawnAgent' ? 'Agent' : it.tool,
-                input: it.tool === 'spawnAgent' ? { description: it.prompt ?? '' } : { agents: it.receiverThreadIds },
-                kind: 'agent',
-              }
-            : it.type === 'webSearch'
-              ? { type: 'tool_call', id: it.id, name: 'WebSearch', input: { query: it.query ?? '' }, kind: 'web' }
-              : it.type === 'sleep'
-                ? { type: 'tool_call', id: it.id, name: 'Sleep', input: { durationMs: it.durationMs }, kind: 'tool' }
-                : it.type === 'dynamicToolCall'
-                  ? {
-                      type: 'tool_call',
-                      id: it.id,
-                      name: it.namespace ? `${it.namespace}.${it.tool}` : it.tool,
-                      input: it.arguments,
-                      kind: 'tool',
-                    }
-                  : null
-  if (!call) return []
+  const tool = toolOf(it.type)
+  if (!tool) return []
+  const call = tool.call(it)
   if (method === 'item/started') return started.has(it.id) ? [] : (started.add(it.id), [call])
   // A spawned agent's call ends with that agent's turn, not here.
   if (it.type === 'collabAgentToolCall' && it.tool === 'spawnAgent' && it.status === 'completed')
     return started.delete(it.id) ? [] : [call]
-  const result: AdapterEvent | null =
-    it.type === 'commandExecution'
-      ? {
-          type: 'tool_result',
-          id: it.id,
-          output: `${it.exitCode ? `Exit code ${it.exitCode}\n` : ''}${it.aggregatedOutput ?? ''}`,
-          isError: it.status !== 'completed' || (it.exitCode ?? 0) !== 0,
-        }
-      : it.type === 'fileChange'
-        ? { type: 'tool_result', id: it.id, ...changesDiff(it.changes), isError: it.status !== 'completed' }
-        : it.type === 'mcpToolCall'
-          ? {
-              type: 'tool_result',
-              id: it.id,
-              output: JSON.stringify(it.error ?? it.result),
-              isError: it.status !== 'completed',
-            }
-          : it.type === 'collabAgentToolCall'
-            ? {
-                type: 'tool_result',
-                id: it.id,
-                output: Object.values(it.agentsStates)
-                  .map((a) => a?.message ?? a?.status)
-                  .join('\n'),
-                isError: it.status !== 'completed',
-              }
-            : it.type === 'webSearch'
-              ? { type: 'tool_result', id: it.id, output: it.query ?? '', isError: false } // started has no query yet
-              : it.type === 'sleep'
-                ? { type: 'tool_result', id: it.id, output: '', isError: false }
-                : it.type === 'dynamicToolCall'
-                  ? {
-                      type: 'tool_result',
-                      id: it.id,
-                      output: (it.contentItems ?? []).flatMap((c) => (c.text ? [c.text] : [])).join('\n'),
-                      isError: it.status !== 'completed' || it.success === false,
-                    }
-                  : null
-  return started.delete(it.id) ? [result!] : [call, result!]
+  const result = tool.result(it)
+  return started.delete(it.id) ? [result] : [call, result]
 }
+
+// A tool item's row: its call, and the result its completion brings.
+type Item<K extends CodexItem['type']> = Extract<CodexItem, { type: K }>
+type Tool<K extends CodexItem['type']> = { call(it: Item<K>): AdapterEvent; result(it: Item<K>): AdapterEvent }
+const TOOLS: { [K in CodexItem['type']]?: Tool<K> } = {
+  commandExecution: {
+    call: (it) => ({ type: 'tool_call', id: it.id, name: 'Bash', input: { command: it.command }, kind: 'shell' }),
+    result: (it) => ({
+      type: 'tool_result',
+      id: it.id,
+      output: `${it.exitCode ? `Exit code ${it.exitCode}\n` : ''}${it.aggregatedOutput ?? ''}`,
+      isError: it.status !== 'completed' || (it.exitCode ?? 0) !== 0,
+    }),
+  },
+  fileChange: {
+    call: (it) => ({
+      type: 'tool_call',
+      id: it.id,
+      name: 'Edit',
+      input: { changes: it.changes.map((c) => ({ path: c.path, kind: c.kind })) },
+      kind: 'edit',
+      locations: it.changes.map((c) => ({ path: c.path })),
+    }),
+    result: (it) => ({
+      type: 'tool_result',
+      id: it.id,
+      ...changesDiff(it.changes),
+      isError: it.status !== 'completed',
+    }),
+  },
+  mcpToolCall: {
+    call: (it) => ({ type: 'tool_call', id: it.id, name: `${it.server}.${it.tool}`, input: it.arguments, kind: 'mcp' }),
+    result: (it) => ({
+      type: 'tool_result',
+      id: it.id,
+      output: JSON.stringify(it.error ?? it.result),
+      isError: it.status !== 'completed',
+    }),
+  },
+  // A sub-agent's spawn shows as an Agent call (its steps nest under it, see codex()); wait and the rest as agent steps too.
+  collabAgentToolCall: {
+    call: (it) => ({
+      type: 'tool_call',
+      id: it.id,
+      name: it.tool === 'spawnAgent' ? 'Agent' : it.tool,
+      input: it.tool === 'spawnAgent' ? { description: it.prompt ?? '' } : { agents: it.receiverThreadIds },
+      kind: 'agent',
+    }),
+    result: (it) => ({
+      type: 'tool_result',
+      id: it.id,
+      output: Object.values(it.agentsStates)
+        .map((a) => a?.message ?? a?.status)
+        .join('\n'),
+      isError: it.status !== 'completed',
+    }),
+  },
+  webSearch: {
+    call: (it) => ({ type: 'tool_call', id: it.id, name: 'WebSearch', input: { query: it.query ?? '' }, kind: 'web' }),
+    result: (it) => ({ type: 'tool_result', id: it.id, output: it.query ?? '', isError: false }), // started has no query yet
+  },
+  sleep: {
+    call: (it) => ({ type: 'tool_call', id: it.id, name: 'Sleep', input: { durationMs: it.durationMs }, kind: 'tool' }),
+    result: (it) => ({ type: 'tool_result', id: it.id, output: '', isError: false }),
+  },
+  dynamicToolCall: {
+    call: (it) => ({
+      type: 'tool_call',
+      id: it.id,
+      name: it.namespace ? `${it.namespace}.${it.tool}` : it.tool,
+      input: it.arguments,
+      kind: 'tool',
+    }),
+    result: (it) => ({
+      type: 'tool_result',
+      id: it.id,
+      output: (it.contentItems ?? []).flatMap((c) => (c.text ? [c.text] : [])).join('\n'),
+      isError: it.status !== 'completed' || it.success === false,
+    }),
+  },
+}
+const toolOf = <K extends CodexItem['type']>(type: K): Tool<K> | undefined => TOOLS[type]
 
 const KEY_PROVIDER = {
   model_provider: 'duckdock',
@@ -439,7 +450,7 @@ const REVIEW: SlashCommand = {
   description: 'Review the uncommitted changes, the branch against a base, a commit, or by your instructions',
   argumentHint: '[base-branch | commit-sha | instructions]',
 }
-export const codexCommands = (ks: Skill[]): SlashCommand[] => [
+const codexCommands = (ks: Skill[]): SlashCommand[] => [
   REVIEW,
   ...ks.map((k) => ({ name: k.name, description: k.description })),
 ]
