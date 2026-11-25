@@ -661,9 +661,11 @@ export function createBoard(cx: Deps, mods: () => Ctx) {
     }
   }
   const boardHandles = (project: ProjectId, since: number, notBy?: SessionId) => store.handles(project, since, notBy)
+  // A post this host lacks (a chat moved or copied here) may be a channel's: private.
   const boardPrivate = (post: PostId, reader: SessionId) => {
-    const p = store.get(post),
-      ch = p?.channel ? store.channel(p.channel) : null
+    const p = store.get(post)
+    if (!p) return true
+    const ch = p.channel ? store.channel(p.channel) : null
     return !!ch && !inChannel(ch, reader)
   }
   return { api, boardSettled, boardRedrive, boardRules, boardChat, boardHandles, boardPrivate }
