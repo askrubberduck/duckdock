@@ -24,7 +24,9 @@ function scan(s: string, ops: boolean): { parts: string[][]; unsafe: boolean } |
     gap = false
     if (q) {
       if (c === q) q = ''
-      else if (c === '\\' && q === '"' && i + 1 < s.length) w = (w ?? '') + s[++i]
+      // in "…" a backslash escapes only $ ` " \ and a newline (that one goes with it), as in sh; else it stays
+      else if (c === '\\' && q === '"' && i + 1 < s.length && '$`"\\\n'.includes(s[i + 1]!))
+        w = (w ?? '') + (s[++i] === '\n' ? '' : s[i])
       else ((unsafe ||= ops && q === '"' && (c === '$' || c === '`')), (w = (w ?? '') + c))
     } else if (/\s/.test(c)) {
       gap = ' \t\n'.includes(c) // sh's blanks; another space (\v) ends our word, not sh's
