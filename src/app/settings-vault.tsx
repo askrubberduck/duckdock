@@ -9,11 +9,12 @@ import { state } from '../client/store.ts'
 import { t } from '../i18n/index.ts'
 import { type KitHosts, type Result, VAULT_FILE, type VaultEntry, type VaultHostState } from '../protocol.ts'
 import { Err, Sec, useSave, type WsClient } from './settings-kit.tsx'
+import { isRemote } from './tauri.ts'
 import { List, ListRow, ListStatus } from './ui/list.tsx'
 import { Seg } from './ui/menu.tsx'
 import { ConfirmDialog, Empty } from './ui/ui.tsx'
 
-export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' | 'on'>; readOnly?: boolean }) {
+export function VaultPage({ client }: { client: Pick<WsClient, 'call' | 'on'> }) {
   const src = kitSource() ?? ''
   const [v, setV] = useState<Result<'vault.list'> | null>(null)
   const [err, setErr] = useState('')
@@ -155,7 +156,7 @@ export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' 
                     <span key="hosts">{e.hosts === null ? '—' : t('kits.all')}</span>,
                   ]}
                   action={
-                    !readOnly && row.state === 'conflict' ? (
+                    row.state === 'conflict' ? (
                       <button
                         className="sm"
                         onClick={() => setOpen(e.id)}
@@ -171,10 +172,10 @@ export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' 
                         <Seg
                           name={`vault-hosts-${e.id}`}
                           value={e.hosts === null ? 'none' : 'all'}
-                          onChange={(x) => !readOnly && void assign(e, x === 'all' ? 'all' : null)}
+                          onChange={(x) => void assign(e, x === 'all' ? 'all' : null)}
                           options={[
-                            { value: 'all', label: t('kits.all'), disabled: readOnly },
-                            { value: 'none', label: t('kits.nowhere'), disabled: readOnly },
+                            { value: 'all', label: t('kits.all') },
+                            { value: 'none', label: t('kits.nowhere') },
                           ]}
                         />
                       </div>
@@ -186,7 +187,7 @@ export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' 
                               <dt className="mono">{h.name}</dt>
                               <dd data-host={h.name}>
                                 <span className={`badge ${vaultRole(l)}`}>{vaultWord(l)}</span>
-                                {!readOnly && l.k === 'conflict' && (
+                                {l.k === 'conflict' && (
                                   <span data-conflict={`${e.name}@${h.name}`}>
                                     {' '}
                                     <span className="small">{t('vault.own', { host: h.name, name: e.name })}</span>{' '}
@@ -196,29 +197,29 @@ export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' 
                                     >
                                       {t('vault.keep', { host: h.name })}
                                     </button>{' '}
-                                    <button
-                                      className="sm primary"
-                                      onClick={() => void take(e, h.name)}
-                                    >
-                                      {t('vault.take', { host: h.name })}
-                                    </button>
+                                    {!isRemote && ( // the vault's value: never read on a paired device
+                                      <button
+                                        className="sm primary"
+                                        onClick={() => void take(e, h.name)}
+                                      >
+                                        {t('vault.take', { host: h.name })}
+                                      </button>
+                                    )}
                                   </span>
                                 )}
                               </dd>
                             </Fragment>
                           ))}
                       </dl>
-                      {!readOnly && (
-                        <div className="ls-acts">
-                          <span className="grow" />
-                          <button
-                            className="danger"
-                            onClick={() => setDrop(e)}
-                          >
-                            {t('vault.deleteGo')}
-                          </button>
-                        </div>
-                      )}
+                      <div className="ls-acts">
+                        <span className="grow" />
+                        <button
+                          className="danger"
+                          onClick={() => setDrop(e)}
+                        >
+                          {t('vault.deleteGo')}
+                        </button>
+                      </div>
                     </>
                   }
                 />
@@ -227,92 +228,90 @@ export function VaultPage({ client, readOnly }: { client: Pick<WsClient, 'call' 
           </List>
         )}
       </Sec>
-      {!readOnly && (
-        <Sec
-          id="vault-add"
-          title={t('vault.add')}
-          head={
-            <>
-              <span className="grow" />
-              <Seg
-                name="vault-kind"
-                value={kind}
-                onChange={setKind}
-                options={[
-                  { value: 'secret', label: t('vault.secret') },
-                  { value: 'file', label: t('vault.fileKind') },
-                ]}
-              />
-            </>
-          }
-        >
-          <div className="secret-add">
-            {kind === 'file' && (
-              <>
-                <button onClick={() => pick.current?.click()}>{t('vault.pick')}</button>
-                <input
-                  ref={pick}
-                  type="file"
-                  hidden
-                  aria-label={t('vault.pick')}
-                  onChange={async (ev) => {
-                    const f = ev.target.files?.[0]
-                    ev.target.value = ''
-                    if (!f) return
-                    if (f.size > VAULT_FILE) return void s.go(() => Promise.reject(new Error(t('vault.tooBig'))))
-                    setFile({ name: f.name, size: f.size, data: new Uint8Array(await f.arrayBuffer()).toBase64() })
-                    if (!name) setName(`~/${f.name}`)
-                  }}
-                />
-                {file && <span className="mono dim">{`${file.name} · ${file.size} B`}</span>}
-              </>
-            )}
-            <input
-              className="mono"
-              value={name}
-              placeholder={kind === 'secret' ? t('vault.namePh') : '~/.netrc'}
-              aria-label={kind === 'secret' ? t('vault.name') : t('vault.path')}
-              onChange={(ev) => setName(ev.target.value)}
-            />
-            {kind === 'secret' ? (
-              <input
-                type="password"
-                value={value}
-                placeholder={t('vault.value')}
-                aria-label={t('vault.value')}
-                onChange={(ev) => setValue(ev.target.value)}
-              />
-            ) : (
-              <Seg
-                name="vault-mode"
-                value={mode === 0o600 ? '600' : '644'}
-                onChange={(x) => setMode(x === '600' ? 0o600 : 0o644)}
-                options={[
-                  { value: '600', label: '0600' },
-                  { value: '644', label: '0644' },
-                ]}
-              />
-            )}
+      <Sec
+        id="vault-add"
+        title={t('vault.add')}
+        head={
+          <>
+            <span className="grow" />
             <Seg
-              name="vault-to"
-              value={hosts}
-              onChange={setHosts}
+              name="vault-kind"
+              value={kind}
+              onChange={setKind}
               options={[
-                { value: 'all', label: t('vault.toAll') },
-                { value: 'none', label: t('kits.nowhere') },
+                { value: 'secret', label: t('vault.secret') },
+                { value: 'file', label: t('vault.fileKind') },
               ]}
             />
-            <button
-              className="primary"
-              disabled={!name.trim() || (kind === 'secret' ? !value : !file)}
-              onClick={() => void add()}
-            >
-              {t('vault.addGo')}
-            </button>
-          </div>
-          <p className="dim small">{kind === 'secret' ? t('vault.secretHint') : t('vault.fileHint')}</p>
-        </Sec>
-      )}
+          </>
+        }
+      >
+        <div className="secret-add">
+          {kind === 'file' && (
+            <>
+              <button onClick={() => pick.current?.click()}>{t('vault.pick')}</button>
+              <input
+                ref={pick}
+                type="file"
+                hidden
+                aria-label={t('vault.pick')}
+                onChange={async (ev) => {
+                  const f = ev.target.files?.[0]
+                  ev.target.value = ''
+                  if (!f) return
+                  if (f.size > VAULT_FILE) return void s.go(() => Promise.reject(new Error(t('vault.tooBig'))))
+                  setFile({ name: f.name, size: f.size, data: new Uint8Array(await f.arrayBuffer()).toBase64() })
+                  if (!name) setName(`~/${f.name}`)
+                }}
+              />
+              {file && <span className="mono dim">{`${file.name} · ${file.size} B`}</span>}
+            </>
+          )}
+          <input
+            className="mono"
+            value={name}
+            placeholder={kind === 'secret' ? t('vault.namePh') : '~/.netrc'}
+            aria-label={kind === 'secret' ? t('vault.name') : t('vault.path')}
+            onChange={(ev) => setName(ev.target.value)}
+          />
+          {kind === 'secret' ? (
+            <input
+              type="password"
+              value={value}
+              placeholder={t('vault.value')}
+              aria-label={t('vault.value')}
+              onChange={(ev) => setValue(ev.target.value)}
+            />
+          ) : (
+            <Seg
+              name="vault-mode"
+              value={mode === 0o600 ? '600' : '644'}
+              onChange={(x) => setMode(x === '600' ? 0o600 : 0o644)}
+              options={[
+                { value: '600', label: '0600' },
+                { value: '644', label: '0644' },
+              ]}
+            />
+          )}
+          <Seg
+            name="vault-to"
+            value={hosts}
+            onChange={setHosts}
+            options={[
+              { value: 'all', label: t('vault.toAll') },
+              { value: 'none', label: t('kits.nowhere') },
+            ]}
+          />
+          <button
+            className="primary"
+            disabled={!name.trim() || (kind === 'secret' ? !value : !file)}
+            onClick={() => void add()}
+          >
+            {t('vault.addGo')}
+          </button>
+        </div>
+        <p className="dim small">{kind === 'secret' ? t('vault.secretHint') : t('vault.fileHint')}</p>
+      </Sec>
       <p className="dim small">{t('vault.logins')}</p>
       {drop && (
         <ConfirmDialog

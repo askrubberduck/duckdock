@@ -11,7 +11,6 @@ import { QuestionCard } from './chat-composer.tsx'
 import { lessonActs } from './factory-lessons.tsx'
 import { ItemVerdict, pct, ViewButtons, type FactoryProject } from './factory-parts.tsx'
 import type { Client } from './modals.tsx'
-import { isRemote } from './tauri.ts'
 
 // A Needs you entry: why it is here, where, and its body.
 export type NeedEntry = {
@@ -64,14 +63,12 @@ export const inboxOf = (
     }),
     body: () => (
       <div className="fac-acts">
-        {!isRemote && (
-          <button
-            className="sm primary"
-            onClick={prim(() => act(client.call(p.host, 'factory.watch_eval', { project: p.id })))}
-          >
-            {t('factory.evalAgain')}
-          </button>
-        )}
+        <button
+          className="sm primary"
+          onClick={prim(() => act(client.call(p.host, 'factory.watch_eval', { project: p.id })))}
+        >
+          {t('factory.evalAgain')}
+        </button>
       </div>
     ),
   })),

@@ -340,7 +340,7 @@ export const chatBody = (
                                 changes={(n) => showChanges(undefined, beside ? undefined : n)} // Changes lists the open chat's turns, not a subchat's
                                 link={chatLink}
                                 from={cur.session.handoffFrom}
-                                fork={isRemote ? undefined : forkAt(cur)}
+                                fork={forkAt(cur)}
                                 retry={retry || undefined}
                                 image={(id) => call(cur.host.name, 'session.image', { session: cur.session.id, id })}
                                 file={(id) =>
@@ -433,7 +433,7 @@ export const chatBody = (
           ) : (
             <p className="dim">{t('chat.pick')}</p>
           )}
-          {!bare && !isRemote && (
+          {!bare && (
             <div className="actions">
               {noHosts ? (
                 <button
@@ -452,10 +452,10 @@ export const chatBody = (
                   {t('empty.addOn', { host: curHost })} <kbd>{kbd('O')}</kbd>
                 </button>
               )}
-              <button onClick={addHost}>{t('cmd.addHost')}</button>
+              {!isRemote && <button onClick={addHost}>{t('cmd.addHost')}</button>}
             </div>
           )}
-          {noProjects && localSt && !isRemote && !AGENTS.some((a) => localSt.tools[a]) && (
+          {noProjects && localSt && !AGENTS.some((a) => localSt.tools[a]) && (
             <p className="dim agents-none">
               {t('empty.noAgents')}{' '}
               <button

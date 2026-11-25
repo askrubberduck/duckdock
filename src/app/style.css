@@ -8178,7 +8178,7 @@ html:is(.phone, .tablet) .ws-acts > :not(:last-child) {
   display: none;
 }
 html:is(.phone, .tablet) .reveal {
-  visibility: visible;
+  visibility: inherit; /* shown, but not out of a closed drawer */
 }
 /* Work: the chips pick the one column shown; a card is a full-width row */
 html.phone .work .board {

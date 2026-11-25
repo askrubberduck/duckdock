@@ -6,7 +6,6 @@ import { afterEach, expect, test } from 'bun:test'
 import { renderToStaticMarkup } from 'react-dom/server'
 
 import { chatRows, groupLayout, groups, groupWss, quiet, type Group } from '../client/sidebar.ts'
-import { state } from '../client/store.ts'
 import type { HostState } from '../client/types.ts'
 import { t, tn } from '../i18n/index.ts'
 import { asProjectId, asSessionId, asWorkspaceId } from '../ids.ts'
@@ -15,7 +14,6 @@ import { workspaceActs, type WorkspaceDeps } from './acts/workspace.ts'
 import { setLinks } from './models.tsx'
 import { prefs, setPrefs } from './prefs.ts'
 import { Sidebar, type SideActions } from './side.tsx'
-import { asRemote } from './tauri.ts'
 
 afterEach(() => setPrefs({ projOpen: undefined, archOpen: undefined }))
 
@@ -153,28 +151,6 @@ test('the archive: one folded section after every project, its rows with their p
   expect(arch()).toContain('<span class="arch-p">web</span>')
   expect(arch()).toContain('esm build')
   expect(arch()).toContain('<span class="arch-p">lib</span>')
-})
-
-test('New workspace opens its dialog; a paired device, which has none, creates one at once', () => {
-  const did: unknown[][] = []
-  const deps = new Proxy(
-    {
-      setOverlay: (o: unknown) => did.push(['overlay', o]),
-      call: (...a: unknown[]) => (did.push(['call', ...a]), new Promise(() => {})),
-    } as Record<string, unknown>,
-    { get: (o, k: string) => (k in o ? o[k] : () => {}) },
-  ) as unknown as WorkspaceDeps
-  const { newWsIn } = workspaceActs(deps)
-  void newWsIn('local', web)
-  expect(did).toEqual([['overlay', { k: 'workspace', host: 'local', project: web }]])
-  did.length = 0
-  asRemote(true)
-  try {
-    void newWsIn('local', web)
-  } finally {
-    asRemote(false)
-  }
-  expect(did).toEqual([['call', 'local', 'workspace.create', { project: web.id, mode: 'worktree' }]])
 })
 
 // The chats layout (Project.layout): a project's rows are its chats, its workspace a branch label (none in its folder).
@@ -324,36 +300,6 @@ test("New chat: a git project asks where (its dialog); outside git it opens the 
     ['wsSel', 'local/f-notes'],
     ['compose', true],
   ])
-})
-
-test('New chat outside git on a paired device: only a folder workspace that exists, never made there', () => {
-  const did: unknown[][] = []
-  const deps = new Proxy(
-    {
-      setCompose: (v: unknown) => did.push(['compose', v]),
-      setWsSel: (k: unknown) => did.push(['wsSel', k]),
-      lastChat: { current: new Map() },
-      call: async (...a: unknown[]) => did.push(['call', ...a]),
-    } as Record<string, unknown>,
-    { get: (o, k: string) => (k in o ? o[k] : () => {}) },
-  ) as unknown as WorkspaceDeps
-  const was = state.hosts
-  asRemote(true)
-  try {
-    state.hosts = [hc]
-    void workspaceActs(deps).newChatIn('local', notes)
-    expect(did).toEqual([
-      ['wsSel', 'local/f-notes'],
-      ['compose', true],
-    ])
-    did.length = 0
-    state.hosts = [{ ...hc, workspaces: hc.workspaces.filter((w) => w !== fNotes) }]
-    void workspaceActs(deps).newChatIn('local', notes)
-    expect(did).toEqual([])
-  } finally {
-    asRemote(false)
-    state.hosts = was
-  }
 })
 
 test('DD-165: the Factory row shows its Needs you count, the Factory screen open or closed', () => {

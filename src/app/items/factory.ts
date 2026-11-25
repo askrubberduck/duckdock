@@ -11,7 +11,6 @@ export type ModelKind = 'watch' | 'decide'
 export type LineMenuModel = {
   projects: FactoryProject[]
   form: boolean // the enqueue form open under the bar
-  remote: boolean // a paired device: no settings written, the models shown, not picked
 }
 export type LineMenuActions = {
   toggleForm: () => void
@@ -32,7 +31,7 @@ const watchNotes = (p: FactoryProject) => [
 ]
 
 export const lineMenu = (
-  { projects, form, remote }: LineMenuModel,
+  { projects, form }: LineMenuModel,
   { toggleForm, halt, resumeAuto, setUp, models, setModel }: LineMenuActions,
 ): MenuItems => {
   const running = projects.filter((p) => !p.halted),
@@ -44,9 +43,7 @@ export const lineMenu = (
     return {
       label: t(k === 'watch' ? 'factory.watchModel' : 'factory.decideModel'),
       hint: [opts.find(is)?.label, ...(k === 'watch' ? watchNotes(p) : [])].filter(Boolean).join(' · '),
-      ...(remote
-        ? { disabled: true }
-        : { sub: opts.map((o) => ({ label: o.label, checked: is(o), act: () => setModel(p, k, o.value) })) }),
+      sub: opts.map((o) => ({ label: o.label, checked: is(o), act: () => setModel(p, k, o.value) })),
     }
   }
   return [
@@ -64,7 +61,8 @@ export const lineMenu = (
             : { label: t('factory.halt'), act: () => halt([p], true) },
           ...(p.paused ? [{ label: t('factory.resumeAuto'), act: () => resumeAuto(p) }] : []),
           ...(p.config ? [model(p, 'watch'), model(p, 'decide')] : [{ label: t('factory.notSetUp'), disabled: true }]),
-          ...(remote ? [] : [null, { label: t('factory.settings'), act: () => setUp(p.host, p.id) }]),
+          null,
+          { label: t('factory.settings'), act: () => setUp(p.host, p.id) },
         ],
       }
     }),

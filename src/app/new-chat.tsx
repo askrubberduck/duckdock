@@ -12,7 +12,6 @@ import { kbd } from './keys.ts'
 import type { OpenSettings } from './main.tsx'
 import type { Client } from './modals.tsx'
 import { fastOf, loadout, ModelMenu, type Slot, useAvailability } from './models.tsx'
-import { isRemote } from './tauri.ts'
 import { PickList, Seg } from './ui/menu.tsx'
 import { Dialog } from './ui/ui.tsx'
 import { pickParams, SourceList, SourceSeg, useSources, type SourcePick, type Src } from './ws-source.tsx'
@@ -37,10 +36,8 @@ export function chatPlace(
       ? { k: 'workspace', id: x.w.id }
       : { k: 'create', params: { mode: 'worktree', ...pickParams(x) } }
 }
-// The places the dialog offers: a paired device makes no workspace (serve's remote.ts refuses workspace.create but a
-// plan's hand-off), so only the folder workspace if it exists, and the existing ones; ws: any to pick.
-export const wheres = (remote: boolean, folder: boolean, ws: boolean): Where[] =>
-  remote ? [...(folder ? (['folder'] as const) : []), ...(ws ? (['ws'] as const) : [])] : ['folder', 'ws', 'new']
+// The places the dialog offers.
+const WHERES: readonly Where[] = ['folder', 'ws', 'new']
 // A ticket's draft as the first message while the prompt is empty or still the last draft filled (last); once edited,
 // the human's text stays.
 export const nextDraft = (prompt: string, last: string, draft: string) =>
@@ -81,8 +78,7 @@ export function NewChat({
 }) {
   const folder = liveWss(host, p).find((w) => w.mode === 'folder')
   const wss = liveWss(host, p).filter((w) => w.mode !== 'folder')
-  const offered = wheres(isRemote, !!folder, wss.length > 0)
-  const [where, setWhere] = useState<Where>(offered[0] ?? 'folder')
+  const [where, setWhere] = useState<Where>('folder')
   const [ws, setWs] = useState<WorkspaceId | null>(null)
   const [picked, setPicked] = useState<SourcePick | null>(null)
   const [name, setName] = useState('')
@@ -98,9 +94,7 @@ export function NewChat({
   const m: Slot = sel ?? loadout().find((x) => !why(x)) ?? { agent: 'claude', model: '' } // as the composer's
   const chats = (id: WorkspaceId) =>
     state.hosts.find((h) => h.name === host)?.sessions.filter((x) => x.workspace.id === id).length ?? 0
-  const place = !offered.includes(where)
-    ? null
-    : chatPlace(where, { ws, src: s.src, picked, name: name.trim(), branch: branch.trim() })
+  const place = chatPlace(where, { ws, src: s.src, picked, name: name.trim(), branch: branch.trim() })
   const go = () => {
     if (busy || !place) return
     setBusy(true)
@@ -132,16 +126,14 @@ export function NewChat({
           name="where"
           value={where}
           onChange={setWhere}
-          options={offered.map((v) => ({
+          options={WHERES.map((v) => ({
             value: v,
             label: t(v === 'folder' ? 'newChat.folder' : v === 'ws' ? 'newChat.ws' : 'newChat.newWs'),
             disabled: v === 'ws' && !wss.length,
           }))}
         />
       </div>
-      {!offered.length ? (
-        <div className="dim small">{t('newChat.remoteNone')}</div>
-      ) : where === 'folder' ? (
+      {where === 'folder' ? (
         <div className="dim small">
           {[folder?.dir ?? p.path, folder?.branch, t('newChat.folderNote')].filter(Boolean).join(' · ')}
         </div>
@@ -204,25 +196,23 @@ export function NewChat({
           )}
         </>
       )}
-      {!isRemote && (
-        <div className="frow">
-          {t('common.agent')}
-          <ModelMenu
-            call={client.call}
-            host={host}
-            project={p.id}
-            value={m}
-            set={(x) => (setSel(x), setOpts({}))}
-            editLoadout={() => settings('models')}
-            options={opts}
-            setOption={(id, v) => {
-              const { [id]: _, ...rest } = opts
-              setOpts(v === null ? rest : { ...rest, [id]: v })
-            }}
-            openAgent={(a) => settings('agents', { host, agent: a })}
-          />
-        </div>
-      )}
+      <div className="frow">
+        {t('common.agent')}
+        <ModelMenu
+          call={client.call}
+          host={host}
+          project={p.id}
+          value={m}
+          set={(x) => (setSel(x), setOpts({}))}
+          editLoadout={() => settings('models')}
+          options={opts}
+          setOption={(id, v) => {
+            const { [id]: _, ...rest } = opts
+            setOpts(v === null ? rest : { ...rest, [id]: v })
+          }}
+          openAgent={(a) => settings('agents', { host, agent: a })}
+        />
+      </div>
       <textarea
         rows={4}
         autoFocus

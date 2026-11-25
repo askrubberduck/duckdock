@@ -169,17 +169,17 @@ test('GET /pair: the node, the login asking, whether it may pair, whether its to
   expect(devices.list().some((d) => d.id === device)).toBe(false)
 })
 
-test('allowlist: hostd methods and serve ops off it are refused, rights never raised', async () => {
+test('denylist: one refusal per reason, the rest passes as from the app', async () => {
   const { token } = await paired()
   const c = await connect(token)
   await until(() => c.frames.some((f) => f.type === 'hosts'))
+  const call = (method: string, params: object) => c.rpc({ op: 'call', host: 'local', method, params })
   const refused = async (m: Frame) => expect((await c.rpc(m)).error).toStartWith('refused:')
-  expect(
-    (await c.rpc({ op: 'call', host: 'local', method: 'project.list', params: {} })).result.length,
-  ).toBeGreaterThan(0)
-  await refused({ op: 'call', host: 'local', method: 'host.shutdown', params: {} })
+  const passes = async (method: string, params: object) => expect((await call(method, params)).error).toBeUndefined()
+  expect((await call('project.list', {})).result.length).toBeGreaterThan(0)
+  // A secret's value never reaches a device; no terminal.
+  await refused({ op: 'call', host: 'local', method: 'vault.get', params: { id: 'x' } })
   await refused({ op: 'call', host: 'local', method: 'session.shell', params: {} })
-  await refused({ op: 'call', host: 'local', method: 'board.read', params: {} }) // an agent's
   await refused({ op: 'pty.open', host: 'local', argv: ['sh'], cols: 80, rows: 24 })
   // Terminal frames carry no id: each answered with a refusal frame, journaled.
   for (const m of [
@@ -192,172 +192,32 @@ test('allowlist: hostd methods and serve ops off it are refused, rights never ra
     expect(f.error).toStartWith('refused:')
     expect(devices.actions(1)[0]!.op).toBe(m.op)
   }
-  await refused({ op: 'host.add', alias: 'x' })
-  await refused({ op: 'trackers.set', patch: {} })
-  await refused({ op: 'url.open', url: 'https://example.com' })
-  await refused({ op: 'dock.get' }) // the app layer's file is the Mac's settings forms'
-  // Pairing and revoking are the Mac's (Settings › Devices): a device can neither mint a code nor list or revoke devices.
+  // Pairing is the Mac's: a device mints no code.
   const before = devices.list().length
   await refused({ op: 'devices.pair', name: 'evil' })
-  await refused({ op: 'devices.list' })
-  await refused({ op: 'devices.revoke', device: devices.list()[0]!.id })
-  await refused({ op: 'remote.status' }) // nor turn remote access off
-  await refused({ op: 'remote.set', on: false })
   expect(devices.list().length).toBe(before)
-  await refused({ op: 'call', host: 'local', method: 'session.configure', params: { session: 's1', model: 'opus' } })
-  // Plan mode on only: off, or with anything else, would raise the chat's rights.
-  await refused({ op: 'call', host: 'local', method: 'session.configure', params: { session: 's1', plan: false } })
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'session.configure',
-    params: { session: 's1', plan: true, permission: 'bypass' },
-  })
+  // The Mac itself: its editor.
+  await refused({ op: 'editor.open', host: 'local', dir: '/tmp' })
+  // A dock client's role: the hub's.
+  await refused({ op: 'call', host: 'local', method: 'hub.answer', params: {} })
+  await refused({ op: 'call', host: 'local', method: 'kit.pending', params: { from: 'server-1' } }) // a hub move's
+  await passes('kit.pending', { from: null }) // the Kits page's fresh start
+  await refused({ op: 'call', host: 'local', method: 'secret.set', params: { name: 'X', value: 'v', from: 'vault' } })
+  // What the app does passes: the board, a chat's model, a new worktree, a raised permission.
+  await passes('board.list', { project: 'p1' })
+  const hosts = c.frames.find((f) => f.type === 'hosts')!.hosts as HostState[]
+  const chat = hosts[0]!.sessions.find((x) => x.agent === 'claude' && !x.archivedAt)!
+  await passes('session.configure', { session: chat.id, model: 'opus' })
+  await passes('workspace.create', { project: 'p1', mode: 'worktree' })
+  await passes('session.create', { workspace: 'l001', agent: 'claude', permission: 'bypass' })
   expect(
-    (await c.rpc({ op: 'call', host: 'local', method: 'session.configure', params: { session: 's1', plan: true } }))
-      .error ?? '',
+    (await c.rpc({ op: 'call', host: 'local', method: `x${'y'.repeat(5000)}`, params: {} })).error,
   ).not.toStartWith('refused:')
-  await refused({ op: 'call', host: 'local', method: 'workspace.git', params: { id: 'a3f9', op: 'abort' } })
-  await refused({ op: 'call', host: 'local', method: 'tracker.sync', params: {} })
-  // Rights raised another way than permission: env, options, anything the app does not send.
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'session.create',
-    params: { workspace: 'a3f9', agent: 'claude', env: { NODE_OPTIONS: '--require /tmp/x.js' } },
-  })
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'session.create',
-    params: { workspace: 'a3f9', agent: 'claude', options: { agent: 'x' } },
-  })
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'session.create',
-    params: { workspace: 'a3f9', agent: 'claude', options: { outputStyle: 'x', agent: 'y' } },
-  })
-  expect(
-    (
-      await c.rpc({
-        op: 'call',
-        host: 'local',
-        method: 'session.create',
-        params: { workspace: 'a3f9', agent: 'claude', options: { outputStyle: 'Explanatory' } },
-      })
-    ).error ?? '',
-  ).not.toStartWith('refused:')
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'session.create',
-    params: { workspace: 'a3f9', agent: 'claude', handoffFrom: 's1' },
-  })
-  // A project's plan-mode default kept: a device may turn plan on, never off (false) nor back to unset (null).
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'session.create',
-    params: { workspace: 'a3f9', agent: 'claude', plan: false },
-  })
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'session.create',
-    params: { workspace: 'a3f9', agent: 'claude', plan: null },
-  })
-  expect(
-    (
-      await c.rpc({
-        op: 'call',
-        host: 'local',
-        method: 'session.create',
-        params: { workspace: 'a3f9', agent: 'claude', plan: true },
-      })
-    ).error ?? '',
-  ).not.toStartWith('refused:')
-  // A plan's hand-off is as its approval: plan off goes from a chat whose plan waits, else not; a new workspace only
-  // as a worktree of the chat's.
-  const call = (method: string, params: object) => c.rpc({ op: 'call', host: 'local', method, params })
-  const src = (await call('session.create', { workspace: 'a3f9', agent: 'claude', plan: true })).result
-  const off = () => call('session.create', { workspace: 'a3f9', agent: 'claude', plan: false, from: src.id })
-  expect((await off()).error).toStartWith('refused:') // no plan waits yet
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'session.create',
-    params: { workspace: 'a3f9', agent: 'claude', from: 's1' },
-  })
-  await call('session.send', { session: src.id, text: 'plan the retry' })
-  let handed: { error?: string } = { error: 'refused:' }
-  for (let i = 0; i < 50 && handed.error?.startsWith('refused:'); i++) (await Bun.sleep(100), (handed = await off()))
-  expect(handed.error ?? '').not.toStartWith('refused:')
-  await refused({ op: 'call', host: 'local', method: 'workspace.create', params: { project: 'p1', mode: 'folder' } })
-  await refused({ op: 'call', host: 'local', method: 'workspace.create', params: { project: 'p1', mode: 'worktree' } })
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'workspace.create',
-    params: { project: 'p2', mode: 'worktree', from: 'a3f9' },
-  }) // a3f9 is p1's
-  expect(
-    (await call('workspace.create', { project: 'p1', mode: 'worktree', from: 'a3f9' })).error ?? '',
-  ).not.toStartWith('refused:')
-  // A message's attachments go through blobs, from a device too.
-  for (const method of ['blob.write', 'blob.read'])
-    expect((await call(method, { token: 'x', offset: 0, data: '' })).error ?? '').not.toStartWith('refused:')
-  expect((await c.rpc({ op: 'call', host: 'local', method: `x${'y'.repeat(5000)}`, params: {} })).error).toStartWith(
-    'refused:',
-  )
   expect(devices.actions(1)[0]!.op.length).toBe(64) // a long name is cut in the journal
-  // legacy (l001) is unsafe: its chats default to ask, so bypass is a raise; demo (a3f9) defaults to bypass.
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'session.create',
-    params: { workspace: 'l001', agent: 'claude', permission: 'bypass' },
-  })
-  expect(
-    (
-      await c.rpc({
-        op: 'call',
-        host: 'local',
-        method: 'session.create',
-        params: { workspace: 'l001', agent: 'claude', permission: 'ask' },
-      })
-    ).result.permission,
-  ).toBe('ask')
-  expect(
-    (
-      await c.rpc({
-        op: 'call',
-        host: 'local',
-        method: 'session.create',
-        params: { workspace: 'l001', agent: 'claude' },
-      })
-    ).result.permission,
-  ).toBe('ask')
-  expect(
-    (
-      await c.rpc({
-        op: 'call',
-        host: 'local',
-        method: 'session.create',
-        params: { workspace: 'a3f9', agent: 'claude', permission: 'bypass' },
-      })
-    ).result.permission,
-  ).toBe('bypass')
-  expect((await c.rpc({ op: 'trackers.get' })).error).toBeUndefined()
   // Journal: every action, refused ones marked, no message text.
-  await c.rpc({
-    op: 'call',
-    host: 'local',
-    method: 'session.send',
-    params: { session: 'nope', text: 'very secret prompt' },
-  })
+  await call('session.send', { session: 'nope', text: 'very secret prompt' })
   const log = devices.actions(100)
-  expect(log.some((a) => a.op === 'host.shutdown' && a.refused)).toBe(true)
+  expect(log.some((a) => a.op === 'vault.get' && a.refused)).toBe(true)
   expect(log.some((a) => a.op === 'project.list' && !a.refused)).toBe(true)
   expect(JSON.stringify(log)).not.toContain('very secret')
 })
@@ -386,7 +246,7 @@ test('a device gets the hosts once, then a turn as row frames', async () => {
   c.ws.close()
 })
 
-test('tickets from a paired device: comment, move, create, params checked and journaled by key and status; no tracker config or credential change', async () => {
+test('tickets from a paired device: comment, move, create, params checked and journaled by key and status; no tracker relay', async () => {
   const { token, device } = await paired('ticket-phone')
   const c = await connect(token)
   const ok = async (m: Frame) => {
@@ -412,11 +272,7 @@ test('tickets from a paired device: comment, move, create, params checked and jo
     { op: 'ticket.create', title: 'x', body: '', parent: 'nope' },
   ])
     expect((await c.rpc(m)).error).toBeTruthy()
-  // tracker config and credentials stay the Mac's
-  await c
-    .rpc({ op: 'trackers.set', patch: { linear: { apiKey: 'lin_evil' } } })
-    .then((r) => expect(r.error).toStartWith('refused:'))
-  await c.rpc({ op: 'trackers.test', tracker: 'linear' }).then((r) => expect(r.error).toStartWith('refused:'))
+  // the tracker relay is the Mac's client's
   for (const method of ['tracker.sync', 'tracker.offer', 'tracker.call', 'tracker.answer'])
     expect((await c.rpc({ op: 'call', host: 'local', method, params: {} })).error).toStartWith('refused:')
   const log = devices.actions(100, device).map((a) => ({ op: a.op, params: JSON.parse(a.params) })) // the latest first: findLast, the first of each
@@ -556,7 +412,7 @@ test('push: the service worker served; a device subscribes to a push service onl
   expect(devices.subs().some((s) => s.device === device)).toBe(false)
 })
 
-test("DD-63: each phone control's method works, narrowed; what opens on the Mac or a host is refused", async () => {
+test("DD-63: each phone control's method works; what opens on the Mac is refused", async () => {
   const { token } = await paired('controls')
   const c = await connect(token)
   await until(() => c.frames.some((f) => f.type === 'hosts'))
@@ -571,32 +427,12 @@ test("DD-63: each phone control's method works, narrowed; what opens on the Mac 
   ).toContain('FAIL')
   expect((await call('factory.reviews', { project: 'p1', key: 'ENG-160' })).result.length).toBeGreaterThan(0)
   expect(Array.isArray((await call('usage.byBranch', {})).result)).toBe(true)
-  // Account rename: names only, never the rest of the host's settings
   expect(
     (await call('settings.setHost', { patch: { accounts: { 'claude:a1': { name: 'Work' } } } })).result.accounts[
       'claude:a1'
     ].name,
   ).toBe('Work')
-  await ok({
-    op: 'call',
-    host: 'local',
-    method: 'settings.setHost',
-    params: { patch: { accounts: { 'claude:a1': null } } },
-  })
-  await refused({ op: 'call', host: 'local', method: 'settings.setHost', params: { patch: { env: { X: '1' } } } })
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'settings.setHost',
-    params: { patch: { accounts: { 'claude:a1': { name: 'x' } }, shell: '/tmp/x' } },
-  })
-  await refused({
-    op: 'call',
-    host: 'local',
-    method: 'settings.setHost',
-    params: { patch: { accounts: { 'claude:a1': { name: 'x', env: {} } } } },
-  })
-  // Work board's scope: a mapped repo's scope only; no credential, no new or other map
+  // Trackers: the scope switch saves; the view sent back carries no credential
   const map = { tracker: 'jira', jql: 'project = ENG' }
   writeFileSync(
     join(conf, 'trackers.json'),
@@ -608,23 +444,13 @@ test("DD-63: each phone control's method works, narrowed; what opens on the Mac 
   const set = await c.rpc({ op: 'trackers.set', patch: { repos: { 'github.com/me/demo': { ...map, scope: 'all' } } } })
   expect(set.result.repos['github.com/me/demo']).toEqual({ ...map, scope: 'all' })
   expect(JSON.stringify(set.result)).not.toContain('SECRET')
-  await ok({ op: 'trackers.set', patch: { repos: { 'github.com/me/demo': map } } }) // back to the default
-  await refused({ op: 'trackers.set', patch: { jira: { token: 'evil' } } })
-  await refused({ op: 'trackers.set', patch: { agents: 'sync' } })
-  await refused({ op: 'trackers.set', patch: { repos: { 'github.com/me/demo': { ...map, jql: 'project = OTHER' } } } })
-  await refused({ op: 'trackers.set', patch: { repos: { 'github.com/me/demo': null } } })
-  await refused({ op: 'trackers.set', patch: { repos: { 'github.com/me/new': { tracker: 'jira', scope: 'all' } } } })
-  await refused({ op: 'trackers.set', patch: { repos: JSON.parse('{"__proto__": {"scope": "all"}}') } }) // an own key, as the wire carries it
-  expect(JSON.parse(readFileSync(join(conf, 'trackers.json'), 'utf8')).jira.token).toBe('SECRET')
-  // Link options: where links open and the host browser's profile; no labs
+  // Link options: where links open and the host browser's profile; Labs are the Mac's
   await ok({ op: 'links.set', openLinks: 'system', browserProfile: 'once' })
   await until(() =>
     c.frames.some((f) => f.type === 'loadout' && f.openLinks === 'system' && f.browserProfile === 'once'),
   )
   expect((await c.rpc({ op: 'links.set', openLinks: 'nope' })).error).toBe('invalid openLinks')
   await refused({ op: 'links.set', labs: ['remote'] })
-  // What opens on the Mac or a host: hidden in the app, refused here
-  await refused({ op: 'editor.open', host: 'local', dir: '/tmp' })
   await refused({ op: 'url.open', url: 'https://example.com', host: 'server-1' })
 })
 

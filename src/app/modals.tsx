@@ -199,19 +199,10 @@ export const usePlanDefault = (
     [host, project],
   )[0]
 export type PlanPick = '' | 'on' | 'off'
-// on, set and lock: a device turns plan mode on, never off (serve --remote refuses it)
-export type PlanToggle = { on: boolean; set: (on: boolean) => void; lock?: boolean }
-// Shown while plan mode is on (the + menu or ⇧Tab turns it on); a click turns it off, unless locked.
-export const PlanBadge = ({ on, set, lock }: PlanToggle) =>
-  !on ? null : lock ? (
-    <span className="chip on">
-      <Icon
-        name="listChecks"
-        size={12}
-      />{' '}
-      {t('chat.planMode')}
-    </span>
-  ) : (
+export type PlanToggle = { on: boolean; set: (on: boolean) => void }
+// Shown while plan mode is on (the + menu or ⇧Tab turns it on); a click turns it off.
+export const PlanBadge = ({ on, set }: PlanToggle) =>
+  !on ? null : (
     <button
       className="chip on"
       title={t('chat.planOff')}

@@ -98,53 +98,45 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
         : []),
       { label: t('menu.newWs'), kbd: kbd('N'), disabled: !add, act: () => deps.newWsIn(h.name, p) },
       null,
-      // what the sidebar lists under it, this copy's own setting (settings.setLocal); a paired device has no settings
-      ...(isRemote
-        ? []
-        : [
-            {
-              label: t('menu.layout'),
-              disabled: !h.connected,
-              sub: LAYOUTS.map((l) => ({
-                label: t(`layout.${l}`),
-                checked: p.layout === l,
-                act: () => void run(deps.setLayout(h.name, p, l)),
-              })),
-            },
-            null,
-          ]),
-      ...(isRemote ? [] : [{ label: t('menu.openEditor'), act: () => deps.openEditor(h.name, p.path) }]),
+      // what the sidebar lists under it, this copy's own setting (settings.setLocal)
+      {
+        label: t('menu.layout'),
+        disabled: !h.connected,
+        sub: LAYOUTS.map((l) => ({
+          label: t(`layout.${l}`),
+          checked: p.layout === l,
+          act: () => void run(deps.setLayout(h.name, p, l)),
+        })),
+      },
+      null,
+      ...(isRemote ? [] : [{ label: t('menu.openEditor'), act: () => deps.openEditor(h.name, p.path) }]), // the Mac's
       { label: t('menu.copyPath'), hint: p.path, act: () => copy(`${h.name}:${p.path}`) },
       ...(lab('board')
         ? [{ label: t('board.title'), act: () => deps.setOverlay({ k: 'board', host: h.name, project: p.id }) }]
         : []),
-      ...(isRemote
-        ? []
-        : [
-            null,
-            {
-              label: t('menu.trust'),
-              disabled: !h.connected,
-              sub: (['ask', 'trusted', 'unsafe'] as const).map((m) => ({
-                label: t(`trust.mode.${m}`),
-                checked: p.trustMode === m,
-                // trusted applies later edits unseen: confirm it like the TUI does
-                act: () =>
-                  m === 'trusted'
-                    ? deps.setOverlay({
-                        k: 'confirm',
-                        text: t('confirm.trusted', { name: p.name }),
-                        label: t('trust.mode.trusted'),
-                        danger: false,
-                        act: () => deps.setTrust(h.name, p, m),
-                      })
-                    : run(deps.setTrust(h.name, p, m)),
-              })),
-            },
-            { label: t('menu.projectSettings'), act: () => deps.projectSettings(h.name, p) },
-            null,
-            { label: t('side.removeProject'), danger: true, act: () => deps.removeProject(h, p) },
-          ]),
+      null,
+      {
+        label: t('menu.trust'),
+        disabled: !h.connected,
+        sub: (['ask', 'trusted', 'unsafe'] as const).map((m) => ({
+          label: t(`trust.mode.${m}`),
+          checked: p.trustMode === m,
+          // trusted applies later edits unseen: confirm it like the TUI does
+          act: () =>
+            m === 'trusted'
+              ? deps.setOverlay({
+                  k: 'confirm',
+                  text: t('confirm.trusted', { name: p.name }),
+                  label: t('trust.mode.trusted'),
+                  danger: false,
+                  act: () => deps.setTrust(h.name, p, m),
+                })
+              : run(deps.setTrust(h.name, p, m)),
+        })),
+      },
+      { label: t('menu.projectSettings'), act: () => deps.projectSettings(h.name, p) },
+      null,
+      { label: t('side.removeProject'), danger: true, act: () => deps.removeProject(h, p) },
     ]
   }
   const groupMenu = (g: Group): MenuItems => {
@@ -152,12 +144,12 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       missing = state.hosts.filter((h) => h.connected && !on.some((x) => x.h.name === h.name))
     const add = {
       label: t('side.addToHost'),
-      disabled: isRemote || !missing.length,
+      disabled: !missing.length,
       sub: missing.map((h) => ({ label: h.name, act: () => deps.addTo(g, h.name) })),
     }
     const rename = {
       label: t('menu.rename'),
-      disabled: isRemote || !g.on.some((x) => x.h.connected),
+      disabled: !g.on.some((x) => x.h.connected),
       act: () => deps.setRenaming(`p${g.key}`),
     }
     if (g.on.length === 1) {
@@ -180,24 +172,18 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
       add,
       rename,
       // settings and remove per host up here too, not only in the host's submenu
-      ...(isRemote
-        ? []
-        : g.on.map(({ h, p }) => ({
-            label: t('menu.projectSettingsOn', { host: onName(g, h, p) }),
-            act: () => deps.projectSettings(h.name, p),
-          }))),
+      ...g.on.map(({ h, p }) => ({
+        label: t('menu.projectSettingsOn', { host: onName(g, h, p) }),
+        act: () => deps.projectSettings(h.name, p),
+      })),
       null,
       ...g.on.map(({ h, p }) => ({ label: onName(g, h, p), sub: projectMenu(h, p) })),
-      ...(isRemote
-        ? []
-        : [
-            null,
-            ...g.on.map(({ h, p }) => ({
-              label: t('side.removeProjectFrom', { host: onName(g, h, p) }),
-              danger: true,
-              act: () => deps.removeProject(h, p),
-            })),
-          ]),
+      null,
+      ...g.on.map(({ h, p }) => ({
+        label: t('side.removeProjectFrom', { host: onName(g, h, p) }),
+        danger: true,
+        act: () => deps.removeProject(h, p),
+      })),
     ]
   }
   const shelfItems = (k: string): MenuItems => {
@@ -245,7 +231,7 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
     const to = state.hosts.filter((x) => x.connected && x.name !== h.name)
     return [
       ...(w.archivedAt ? [] : shelfItems(key(h.name, w.id))),
-      ...(w.mode === 'worktree' && !w.archivedAt && to.length && !isRemote
+      ...(w.mode === 'worktree' && !w.archivedAt && to.length
         ? [
             {
               label: t('move.menu'),
@@ -267,20 +253,6 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
   const wsMenu = (h: HostState, w: HostState['workspaces'][number]): MenuItems => {
     const ss = rows().filter((r) => r.host.name === h.name && r.session.workspace.id === w.id)
     // the sidebar row's and the header's (by the crumb): one list, frequent first, Remove last
-    if (isRemote)
-      return [
-        {
-          label: t('cmd.newChat'),
-          disabled: !h.connected,
-          act: () => (deps.pickWs(h.name, w.id), deps.setCompose(true)),
-        },
-        { label: t('menu.showChanges'), act: () => (deps.pickWs(h.name, w.id), deps.showChanges()) },
-        null,
-        { label: t('menu.rename'), disabled: !h.connected, act: () => deps.setRenaming(`w${key(h.name, w.id)}`) },
-        ...(w.branch ? [{ label: t('menu.copyBranch'), hint: w.branch, act: () => copy(w.branch!) }] : []),
-        null,
-        ...placeItems(h, w),
-      ]
     return [
       {
         label: t('cmd.newChat'),
@@ -288,19 +260,24 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
         disabled: !h.connected,
         act: () => (deps.pickWs(h.name, w.id), deps.setCompose(true)),
       },
-      {
-        label: t('cmd.shell'),
-        kbd: kbd('t'),
-        disabled: !h.connected,
-        act: () => (deps.pickWs(h.name, w.id), deps.dock.add({ host: h.name, id: w.id, dir: w.dir })),
-      },
-      {
-        label: t('bar.openIn', { editor: EDITORS[prefs().editor]() }),
-        kbd: kbd('e'),
-        act: () => deps.openEditor(h.name, w.dir),
-      },
-      { label: t('menu.openWith'), sub: deps.editorItems(h.name, w.dir).slice(0, 3) },
-      ...(w.port !== undefined
+      // a paired device: no terminal, no editor or port on the Mac
+      ...(isRemote
+        ? []
+        : [
+            {
+              label: t('cmd.shell'),
+              kbd: kbd('t'),
+              disabled: !h.connected,
+              act: () => (deps.pickWs(h.name, w.id), deps.dock.add({ host: h.name, id: w.id, dir: w.dir })),
+            },
+            {
+              label: t('bar.openIn', { editor: EDITORS[prefs().editor]() }),
+              kbd: kbd('e'),
+              act: () => deps.openEditor(h.name, w.dir),
+            },
+            { label: t('menu.openWith'), sub: deps.editorItems(h.name, w.dir).slice(0, 3) },
+          ]),
+      ...(w.port !== undefined && !isRemote
         ? [
             {
               label: t('menu.openPort', { port: w.port }),
@@ -370,18 +347,13 @@ export function sidebarMenus(deps: SidebarMenuDeps) {
   // An archived chat's row (the Archived section): restore it, or remove it for good.
   const archivedChatMenu = ({ h, s }: ArchivedRow & { s: Session }): MenuItems => [
     { label: t('side.restore'), disabled: !h.connected, act: () => deps.restoreChat(h, s) },
-    // a paired device may not remove a chat (REMOTE_METHODS)
-    ...(isRemote
-      ? []
-      : [
-          null,
-          {
-            label: t('cmd.removeChat'),
-            danger: true,
-            disabled: !h.connected,
-            act: () => deps.remove({ host: h, session: s, key: key(h.name, s.id) }),
-          },
-        ]),
+    null,
+    {
+      label: t('cmd.removeChat'),
+      danger: true,
+      disabled: !h.connected,
+      act: () => deps.remove({ host: h, session: s, key: key(h.name, s.id) }),
+    },
   ]
   const hostPick = (g: Group, go: (h: HostState, p: Project) => void): MenuItems => hostPickItems(g, go, deps.wsRow)
   return { groupMenu, userGroupMenu, wsMenu, chatRowMenu, archivedChatMenu }

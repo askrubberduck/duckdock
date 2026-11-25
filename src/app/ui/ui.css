@@ -237,7 +237,7 @@ button.ghost[aria-haspopup="menu"][aria-expanded="true"] {
 }
 @media (hover: none) {
   .reveal {
-    visibility: visible;
+    visibility: inherit;
   }
 }
 

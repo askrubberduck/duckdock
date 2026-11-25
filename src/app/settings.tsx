@@ -55,17 +55,18 @@ const APP_LAYER: readonly Page['k'][] = ['factory']
 // Per-host pages in layout A: no host picker, every host a row (HostRows); APP_ROWS' app-layer form above them.
 const HOST_ROWS: readonly Page['k'][] = ['env', 'permissions', 'mcp', 'git']
 const APP_ROWS: readonly Page['k'][] = ['mcp', 'git']
-// Devices only with the "remote" lab on, Factory with the "factory" one, MCP Relay with the "mcp" one. A paired phone keeps the pages of its own: serve
-// --remote refuses what the rest write (the loadout, trackers, devices, every host's settings: secrets, trust, ssh).
-// Its Environment is the vault alone: only with the "vault" lab on.
-const REMOTE_PAGES: readonly PageK[] = ['general', 'appearance', 'notifications', 'kits', 'env']
+// Devices only with the "remote" lab on, Factory with the "factory" one, MCP Relay with the "mcp" one. A paired phone has
+// every page but the Mac's own (its editor, archive, devices) and the hub's (serve --remote's REMOTE_DENIED); no form of
+// the app layer (dock.json is the Mac's file).
+const REMOTE_OFF: readonly PageK[] = ['editor', 'hub', 'archive', 'devices']
 // A page of a host's (per host, or its models): none while every host is off.
 const shown = (ks: readonly PageK[]) =>
   ks.filter(
     (k) =>
-      (isRemote
-        ? REMOTE_PAGES.includes(k) && (k !== 'env' || lab('vault'))
-        : (k !== 'devices' || lab('remote')) && (k !== 'factory' || lab('factory')) && (k !== 'mcp' || lab('mcp')))
+      !(isRemote && REMOTE_OFF.includes(k))
+      && (k !== 'devices' || lab('remote'))
+      && (k !== 'factory' || lab('factory'))
+      && (k !== 'mcp' || lab('mcp'))
       && (!!state.hosts.length || (k !== 'models' && !PER_HOST.includes(k))),
   )
 // The deep-link vocabulary main.tsx uses: a page, a host's, or a project's ("host/projectId", its repo's page on that
@@ -309,7 +310,7 @@ export function Settings({
     return state.hosts.some((h) => h.name === want) ? want! : (state.hosts[0]?.name ?? '') // '': none (all off)
   })
   const [page, setPage] = useState<Page>(() => {
-    if (isRemote && !shown(REMOTE_PAGES).includes(init.tab as PageK)) return { k: 'general' }
+    if (isRemote && REMOTE_OFF.includes(init.tab as PageK)) return { k: 'general' }
     if (init.tab !== 'project') return { k: init.tab }
     const g = repoRows().find((x) => x.on.some((o) => key(o.h.name, o.p.id) === pk))
     return g
@@ -379,11 +380,11 @@ export function Settings({
   })
 
   const h = state.hosts.find((x) => x.name === host)
-  const repos = isRemote ? [] : repoRows()
+  const repos = repoRows()
   const repo = page.k === 'repo' ? repos.find((g) => g.key === page.key) : undefined
   const proj = page.k === 'repo' ? repo?.on.find((o) => o.h.name === host && o.p.id === page.id)?.p : undefined
   const cur = currentHost(state.hosts, undefined, prefs().host)?.name ?? 'local' // the app's, as main.tsx's
-  const perHost = !isRemote && page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
+  const perHost = page.k !== 'repo' && page.k !== 'host' && PER_HOST.includes(page.k)
   // The app layer's save: the layer saved; a host its push missed, a notice (it reads the old layer till its next connect).
   const saveDock = dockFile.save
   const appLayer = perHost && dock && APP_LAYER.includes(page.k) && !isRemote ? saveDock : undefined
@@ -416,7 +417,7 @@ export function Settings({
     ...shown([...PERSONAL, ...DOCK, ...MORE])
       .filter((k) => !PER_HOST.includes(k))
       .map((k) => ({ page: { k } as Page, host, path: pageTitle(k), terms: TERMS[k]().join(' ') })),
-    ...(isRemote ? [] : state.hosts).flatMap((x) => [
+    ...state.hosts.flatMap((x) => [
       ...AGENTS.map((a) => ({
         page: { k: 'agents' } as Page,
         host: x.name,
@@ -519,26 +520,23 @@ export function Settings({
       ),
     ]
   // A per-host page's host, in its head: switching keeps the page.
-  const picker = perHost
-    && !isRemote
-    && !HOST_ROWS.includes(page.k)
-    && (page.k !== 'agents' || agent === 'typesafe') && (
-      <select
-        aria-label={t('common.host')}
-        value={appLayer ? '' : host}
-        onChange={(e) => (e.target.value ? (setDock(false), go(page, e.target.value)) : setDock(true))}
-      >
-        {APP_LAYER.includes(page.k) && <option value="">{t('settings.allHosts')}</option>}
-        {state.hosts.map((x) => (
-          <option
-            key={x.name}
-            value={x.name}
-          >
-            {x.connected ? x.name : `${x.name} · ${t('settings.nav.offline')}`}
-          </option>
-        ))}
-      </select>
-    )
+  const picker = perHost && !HOST_ROWS.includes(page.k) && (page.k !== 'agents' || agent === 'typesafe') && (
+    <select
+      aria-label={t('common.host')}
+      value={appLayer ? '' : host}
+      onChange={(e) => (e.target.value ? (setDock(false), go(page, e.target.value)) : setDock(true))}
+    >
+      {APP_LAYER.includes(page.k) && !isRemote && <option value="">{t('settings.allHosts')}</option>}
+      {state.hosts.map((x) => (
+        <option
+          key={x.name}
+          value={x.name}
+        >
+          {x.connected ? x.name : `${x.name} · ${t('settings.nav.offline')}`}
+        </option>
+      ))}
+    </select>
+  )
   const title =
     page.k === 'repo' ? (
       repo
@@ -664,8 +662,8 @@ export function Settings({
                   )
                 : []),
             ])}
-            {!isRemote && <div className="nav-group">{t('settings.group.hosts')}</div>}
-            {(isRemote ? [] : state.hosts).map((x) => {
+            <div className="nav-group">{t('settings.group.hosts')}</div>
+            {state.hosts.map((x) => {
               const l = hostLook(x)
               return navBtn(
                 `h/${x.name}`,
@@ -689,6 +687,7 @@ export function Settings({
                 ' nav-host',
               )
             })}
+            {/* the Mac's hosts: none turned on or removed from a phone */}
             {(isRemote ? [] : offHosts()).map((x) => (
               <div
                 key={`off/${x}`}
@@ -822,7 +821,6 @@ export function Settings({
               <KitsPage
                 client={client}
                 term={isRemote ? undefined : kitTerm}
-                readOnly={isRemote}
                 toHub={() => go({ k: 'hub' })}
               />
             )}
@@ -859,7 +857,8 @@ export function Settings({
                 <div className="dim">{t('settings.gone')}</div>
               ) : page.k === 'host' ? (
                 <>
-                  {host !== 'local' && (
+                  {/* the Mac's ssh config: none on a phone */}
+                  {host !== 'local' && !isRemote && (
                     <Sec
                       key={`c/${host}`}
                       id="connection"
@@ -908,7 +907,7 @@ export function Settings({
                 </>
               ) : HOST_ROWS.includes(page.k) ? (
                 <>
-                  {APP_ROWS.includes(page.k) && (
+                  {APP_ROWS.includes(page.k) && !isRemote && (
                     <fieldset
                       className="host-page"
                       disabled={bad}
@@ -1015,20 +1014,15 @@ export function Settings({
                       removed={() => setPage({ k: 'general' })}
                       toEnv={() => go({ k: 'env' })}
                       toMisc={() => go({ ...page, sub: 'misc' })}
-                      dock={saveDock}
+                      dock={isRemote ? undefined : saveDock}
                       layer={layer}
                       locked={bad}
                     />
                   )}
                 </fieldset>
               ))}
-            {/* the vault: Environment's last part, all its hosts' (a phone: this part alone, read only) */}
-            {page.k === 'env' && lab('vault') && (
-              <VaultPage
-                client={client}
-                readOnly={isRemote}
-              />
-            )}
+            {/* the vault: Environment's last part, all its hosts' */}
+            {page.k === 'env' && lab('vault') && <VaultPage client={client} />}
           </div>
           <div
             className="settings-foot"

@@ -17,8 +17,8 @@ export type SshAlias = { alias: string; own: boolean; added: boolean } & Partial
 export type SshHost = { raw: string; own: boolean; bin?: string }
 export type { SshKey }
 
-// `serve --remote` (remote.ts): a paired device's socket takes only these ops, and call only REMOTE_METHODS
-// (protocol.ts); anything else is answered {id, error: "refused: …"}, and a frame without an id {type: "refused", op, error}.
+// `serve --remote` (remote.ts): a paired device's socket refuses REMOTE_DENIED_OPS, and a call of REMOTE_DENIED
+// (protocol.ts): answered {id, error: "refused: …"}, and a frame without an id {type: "refused", op, error}.
 // serve --remote's socket: the device token rides in Sec-WebSocket-Protocol ("duckdock, <token>": a browser can set no
 // header); a revoked device's socket is closed with REVOKED, and ws.ts stops there.
 export const PROTOCOL = 'duckdock'
@@ -42,27 +42,44 @@ export const REVOKED = { code: 4003, reason: 'this device was revoked' }
 // devices.pair's answer: the code (shown once), when it expires, and this node's tailnet origin and owner (devices.ts node).
 export type Issued = { code: string; expires: number; origin?: string; login?: string }
 
-// trackers.set and links.set narrowed there: a mapped repo's scope only; where links open, no labs. Never editor.open or
-// url.open or url.(un)forward: those open something on the Mac or a host, and the app offers neither on a paired device.
-export const REMOTE_OPS: readonly ToServe['op'][] = [
-  'call',
-  'tickets.list',
-  'ticket.view',
-  'ticket.statuses',
-  'ticket.comment',
-  'ticket.move',
-  'ticket.create',
-  'ticket.edit',
-  'ticket.link',
-  'trackers.get',
-  'trackers.set',
-  'links.set',
-  'state.apply',
-  'host.reconnect',
-  'push.key',
-  'push.subscribe',
-  'push.unsubscribe',
-]
+// serve ops a paired device may not send (remote.ts): devices and the remote panel (it pairs none); what is the Mac's own:
+// its clipboard, editor, browser and forwards, its dock file, hosts, ssh config, archive dir, self update, the lost list;
+// the dock's hub; a terminal. Opening one more means a case in remote.ts too.
+export const REMOTE_DENIED_OPS: ReadonlySet<ToServe['op']> = new Set<ToServe['op']>([
+  'devices.pair',
+  'devices.list',
+  'devices.revoke',
+  'remote.status',
+  'remote.set',
+  'remote.move',
+  'clip.files',
+  'editor.open',
+  'url.open',
+  'url.forward',
+  'url.unforward',
+  'dock.get',
+  'dock.set',
+  'host.add',
+  'host.rm',
+  'host.enable',
+  'ssh.aliases',
+  'ssh.host.get',
+  'ssh.host.set',
+  'ssh.host.check',
+  'ssh.host.check.cancel',
+  'ssh.host.trust',
+  'ssh.keys',
+  'archive.now',
+  'archive.restore',
+  'selfUpdate.check',
+  'state.lost',
+  'hub.check',
+  'hub.set',
+  'pty.open',
+  'pty.input',
+  'pty.resize',
+  'pty.close',
+])
 
 export type ToServe =
   | { id: number; op: 'call'; host: string; method: string; params: unknown }
@@ -98,7 +115,7 @@ export type ToServe =
   // relay: an agent login whose URLs are asked about (openAsk; client/hostlogin.ts), a remote one going through the
   // host; argv is the bare login command. hidden: an install with no terminal (Client.hidden), its output as pty.data.
   // The files copied on this machine (a Finder copy), else its clipboard picture: a webview's paste carries no Finder
-  // file. Result {atts, why} (client/clip-files.ts). Never REMOTE_OPS: a device reads no clipboard of the Mac.
+  // file. Result {atts, why} (client/clip-files.ts). Denied to a device: it reads no clipboard of the Mac.
   | { id: number; op: 'clip.files' }
   // Opens dir (or dir/file) in an editor on this machine; remote hosts over ssh. Result {argv, fallback}.
   // custom: template split on whitespace into argv (no shell); {dir}, {file} (dir/file, else dir) and
@@ -126,14 +143,14 @@ export type ToServe =
   // The tap asked now (client/self-update.ts). Result SelfUpdate | null, sent to every page as the loadout's update too.
   | { id: number; op: 'selfUpdate.check' }
   // A merge patch into dock.json (client/prefs.ts), the app layer: checked whole once merged, then sent to every
-  // connected host (settings.dock). Result {dock, failed}: the layer saved, the hosts whose push failed. Never REMOTE_OPS.
+  // connected host (settings.dock). Result {dock, failed}: the layer saved, the hosts whose push failed. Denied to a device.
   // ifEmpty: a host's copy taken back (client/dock-take.ts), refused once the file has settings.
   | { id: number; op: 'dock.set'; patch: unknown; ifEmpty?: boolean }
   // dock.json as the settings forms show it (prefs.ts dockRead), sent again as a dock message on every change of the file.
-  // Never REMOTE_OPS.
+  // Denied to a device.
   | { id: number; op: 'dock.get' }
   // A host's archive run now (client/archive-run.ts), on serve's disk; answered once it ends. Its status comes as archive
-  // messages. Never REMOTE_OPS.
+  // messages. Denied to a device.
   | { id: number; op: 'archive.now'; host: string }
   // from's archive restored onto to (archive-run.ts restore): answered once to's hostd took it and restarts.
   | { id: number; op: 'archive.restore'; from: string; to: string }
@@ -150,12 +167,12 @@ export type ToServe =
   // id, {text} (null: dismissed).
   | { id: number; op: 'state.apply'; by: string; from: number; ops: Op[] }
   | { id: number; op: 'state.lost'; lost: number }
-  // serve --remote's paired devices (devices.ts), on serve's machine; never REMOTE_OPS: a device pairs or revokes none.
+  // serve --remote's paired devices (devices.ts), on serve's machine; denied to a device: a device pairs or revokes none.
   // pair: a new code, replacing any pending one (Issued); list: Device[]; revoke: {}, its sockets close within 250 ms.
   | { id: number; op: 'devices.pair'; name: string }
   | { id: number; op: 'devices.list' }
   | { id: number; op: 'devices.revoke'; device: string }
-  // The dock's hub (client/hub.ts), over serve's ssh; never REMOTE_OPS. check: whether each other host can be a member of
+  // The dock's hub (client/hub.ts), over serve's ssh; denied to a device. check: whether each other host can be a member of
   // hub, {members: {name, ok, why?}[]}; set: hub (null: none), {} once set up, else an error naming the members left out.
   | { id: number; op: 'hub.check'; hub: string }
   | { id: number; op: 'hub.set'; hub: string | null }
