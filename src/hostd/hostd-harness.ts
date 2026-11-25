@@ -504,6 +504,13 @@ export function fakeGh() {
               && !(l.startsWith('api graphql') && l.includes('reviews(first:50)')),
           )
       : [] // the PR poll's reads (pr view, pr list, prReviews), timing-dependent; M4's prOpenReview counts
+  // The PR poll's pr view calls of one URL so far (not landedOf's): a test counts them to wait out a poll in flight.
+  const ghViews = (url: string) =>
+    existsSync(join(bin, 'calls'))
+      ? readFileSync(join(bin, 'calls'), 'utf8')
+          .split('\n')
+          .filter((l) => l.startsWith(`pr view ${url} --json state,mergeCommit,`)).length
+      : 0
   const prIs = (v: object | null) =>
     v ? writeFileSync(join(bin, 'view'), JSON.stringify(v)) : rmSync(join(bin, 'view'), { force: true })
   const landedIs = (v: object[] | null, head?: string) => {
@@ -544,6 +551,7 @@ export function fakeGh() {
   })
   return {
     ghCalls,
+    ghViews,
     prIs,
     landedIs,
     ghFails,
