@@ -1,4 +1,6 @@
+import { Database } from 'bun:sqlite'
 import { afterEach, expect, test } from 'bun:test'
+import { join } from 'node:path'
 
 import { fake, fakeSends } from '../adapters/fake.ts'
 import { asSessionId } from '../ids.ts'
@@ -584,4 +586,17 @@ test("the Labs' board off: a chat gets no rules or board tools, cannot post or r
   await c.call('session.send', { session: b.id, text: 'next' }) // another settle: the wake is not sent again
   await waitStatus(c, b.id, 'idle')
   expect(wakes()).toHaveLength(1)
+})
+
+test("a turn a post this host lacks woke (a chat moved or copied here) reads as private: it may be a channel's", async () => {
+  const { c, a, b, home, post } = await rig()
+  const p = await post(b.token, `@${a.handle} look`)
+  await until(async () => wakes().length > 0 || null)
+  await waitStatus(c, a.id, 'idle')
+  const read = () => c.call<{ result: string | null }>('session.read', { token: b.token, session: a.id })
+  expect((await read()).result).toContain('look')
+  const db = new Database(join(home, 'state.db'))
+  db.run('DELETE FROM posts WHERE id = ?', [p.id])
+  db.close()
+  expect((await read()).result).toContain('private channel')
 })
