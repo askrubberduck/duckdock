@@ -592,8 +592,35 @@ test('a call a running background task carries on keeps its output tail past its
   expect(state.outputs.get('ob/l#c')).toBe('a')
   tail('a\nb') // past its turn's end
   expect(state.outputs.get('ob/l#c')).toBe('a\nb')
+  sessions[0]!.tasks[0]!.status = 'completed' // codex ends the task, then sends the result
+  push({ type: 'hosts' })
   emit('l', { type: 'tool_result', id: 'c', output: 'a\nb', isError: false }, 4)
   expect(state.outputs.has('ob/l#c')).toBe(false)
+})
+
+// opencode's background shell: its call's result comes at once, the task runs on, its output streams under the call.
+test("a call's result keeps its tail, and a later one shows, while a background task carries the call on", async () => {
+  const { client, push, emit, sessions } = fake('os', { l: [] })
+  connect(client)
+  await Bun.sleep(10)
+  const tail = (t: string) => push({ type: 'output', host: 'os', session: asSessionId('l'), id: 'c', tail: t })
+  sessions[0]!.tasks = [{ id: 'sh', kind: 'bash', description: 'dev', tool: 'c', status: 'running', startedAt: 1 }]
+  push({ type: 'hosts' })
+  emit('l', { type: 'turn_start', turn: 1 }, 1)
+  emit('l', { type: 'tool_call', id: 'c', name: 'shell', input: { command: 'npm run dev' } }, 2)
+  tail('a')
+  emit('l', { type: 'tool_result', id: 'c', output: 'moved to the background', isError: false }, 3)
+  expect(state.outputs.get('os/l#c')).toBe('a')
+  emit('l', { type: 'turn_end', turn: 1 }, 4)
+  tail('a\nb')
+  expect(state.outputs.get('os/l#c')).toBe('a\nb')
+  sessions[0]!.tasks[0]!.status = 'completed'
+  push({ type: 'hosts' })
+  tail('a\nb\nc') // its task ended: no tail
+  expect(state.outputs.get('os/l#c')).toBe('a\nb')
+  emit('l', { type: 'turn_start', turn: 2 }, 5)
+  emit('l', { type: 'turn_end', turn: 2 }, 6) // the turn its end woke: the tail goes
+  expect(state.outputs.has('os/l#c')).toBe(false)
 })
 
 test("a sub-agent's live block keeps its parent; its own text or its call's result drops it, the main thread's text does not", async () => {

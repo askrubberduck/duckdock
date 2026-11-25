@@ -790,7 +790,7 @@ export function createTurns(cx: Deps, mods: () => Ctx) {
     if (e.type === 'notice' && e.kind === 'retry')
       for (const [k, x] of l.texts ?? []) (clearTimeout(x.timer), l.texts!.delete(k))
     if (e.type === 'pending') return broadcast('pending', { session: id, id: e.id, name: e.name })
-    if (e.type === 'tool_result') outEnd(l, e.id)
+    if (e.type === 'tool_result' && !bgCall(l, e.id)) outEnd(l, e.id) // a background task's call streams on
     const cuts = restartCuts(l)
     if (e.type === 'tool_result') l.calls?.delete(e.id)
     if (e.type === 'tool_call') (l.calls ??= new Set()).add(e.id)

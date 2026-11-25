@@ -355,6 +355,7 @@ export const codexNotification = z.discriminatedUnion('method', [
   // A request codex sends again (willRetry; a failed turn's own error comes with turn/completed), and its warnings.
   note('error', { error: obj({ message: s, additionalDetails: s.nullish() }), willRetry: b.nullish() }),
   note('warning', { message: s }),
+  note('guardianWarning', { message: s }), // its auto-review's warning to the human
   note('configWarning', { summary: s, details: s.nullish(), path: s.nullish() }),
   note('deprecationNotice', { summary: s, details: s.nullish() }),
   note('turn/started', { turn: id }),
@@ -568,6 +569,14 @@ export const ocEvent = z.discriminatedUnion('type', [
   ocEv('session.execution.succeeded', {}),
   ocEv('session.execution.failed', { error: ocFailure }),
   ocEv('session.execution.interrupted', {}),
+  // a model request it sends again: attempt counts from 1, error says why
+  ocEv('session.retry.scheduled', { attempt: n.nullish(), error: ocFailure }),
+  // a shell the agent's shell tool runs (whose session: its metadata's); its end names it alone (status: exited,
+  // timeout, killed)
+  ocEv('shell.created', {
+    info: obj({ id: s, command: s.nullish(), file: s.nullish(), metadata: obj({ sessionID: s.nullish() }).nullish() }),
+  }),
+  ocEv('shell.exited', { id: s, exit: n.nullish(), status: s.nullish() }),
   ocEv('form.created', { form: obj({ id: s, sessionID: s.nullish(), fields: list(ocFormField) }) }),
   ocEv('permission.asked', {
     id: s,
@@ -587,6 +596,7 @@ export const ocPeek = obj({
     sessionID: z.unknown().optional(),
     id: z.unknown().optional(),
     form: obj({ id: z.unknown().optional(), sessionID: z.unknown().optional() }).nullish(),
+    info: obj({ metadata: obj({ sessionID: z.unknown().optional() }).nullish() }).nullish(),
   }).nullish(),
 })
 
@@ -637,6 +647,8 @@ export const oc = {
   agents: obj({ data: list(ocAgent).nullish() }),
   commands: obj({ data: list(ocCommand) }),
   created: obj({ data: obj({ id: s }) }),
+  // GET /api/shell/:id/output?cursor=: what the shell wrote from that byte on, and the cursor after it
+  shellOutput: obj({ data: obj({ output: s, cursor: n }) }),
   // null: an empty answer
   session: obj({
     data: obj({ title: s.nullish(), location: obj({ directory: s.nullish() }).nullish() }).nullish(),

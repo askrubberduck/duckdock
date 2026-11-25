@@ -612,7 +612,8 @@ function append(k: Key, evs: SessionEvent[], live: boolean) {
   for (const raw of evs) {
     const e = capped(raw)
     if (!insert(arr, e)) continue
-    if (e.type === 'tool_result' || e.type === 'shell_end') state.outputs.delete(`${k}#${e.id}`)
+    // a call a background task carries on keeps its tail past its result (opencode's background shell)
+    if ((e.type === 'tool_result' && !taskRuns(k, e.id)) || e.type === 'shell_end') state.outputs.delete(`${k}#${e.id}`)
     // A turn's end ends its calls (an interrupted one gets no result), as hostd's callsEnd: those whose latest
     // tool_call is before it (an older page's turn_end ends none of today's; a codex id may come again). ! shells and
     // calls a background task carries on run on.
@@ -1062,7 +1063,8 @@ export function connect(client: Client, seen?: SeenStore) {
     if (u.type === 'output') {
       const k = key(u.host, u.session)
       if (!subscribed.has(k)) return // another client's, as an event's
-      // its end came first, or its turn's (unless a background task carries it on): no tail to show (newest first, as a codex id may come again in a later process)
+      // its end came first, or its turn's, unless a background task carries it on: no tail to show (newest first, as a
+      // codex id may come again in a later process)
       const evs = state.events.get(k) ?? [],
         at = evs.findLastIndex(
           (e) =>
@@ -1071,7 +1073,7 @@ export function connect(client: Client, seen?: SeenStore) {
             && (e.type === 'tool_call' || e.type === 'shell' || e.type === 'tool_result' || e.type === 'shell_end'),
         ),
         last = evs[at]
-      if (last?.type === 'tool_result' || last?.type === 'shell_end') return
+      if ((last?.type === 'tool_result' && !taskRuns(k, u.id)) || last?.type === 'shell_end') return
       if (last?.type === 'tool_call' && !taskRuns(k, u.id) && evs.some((e, i) => i > at && e.type === 'turn_end'))
         return
       return void (state.outputs.set(`${k}#${u.id}`, u.tail.replace(ANSI, '')), bump(`chat:${k}`))
