@@ -34,8 +34,7 @@ test('workspace.git pull retried with its rid after the remote moved does not pu
 })
 
 test('workspace.git: publish, push, fetch and pull against the upstream; a conflicting pull is shown and aborted', async () => {
-  const { src, origin } = await moveRig()
-  await git(src, ['config', 'pull.rebase', 'false'])
+  const { src, origin } = await moveRig() // no pull.rebase: the pull says how it joins a diverged branch
   const server = await start(await temp())
   const c = await client(server.path)
   const s = await chat(c, src, 'worktree')
