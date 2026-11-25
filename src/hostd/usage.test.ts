@@ -2,7 +2,7 @@ import { Database } from 'bun:sqlite'
 import { expect, test } from 'bun:test'
 
 import { totals } from '../client/usage.ts'
-import { periodOf, recordUsage, settlePending, usageReport, usageTables } from './usage.ts'
+import { periodOf, recordUsage, settlePending, spentOf, usageReport, usageTables } from './usage.ts'
 
 const db = () => {
   const d = new Database(':memory:')
@@ -284,4 +284,37 @@ test('startup settling leaves pending rows when the account does not resolve', a
   expect(acct()).toBe('pending')
   await settlePending(d, async () => acc)
   expect(acct()).toBe('a@x')
+})
+
+test("a key's spend sums its own rows of 30 days and of 24 hours; a row with no price marks it", () => {
+  const d = db()
+  const now = at('2026-11-25T12:00:00Z'),
+    key = { id: 'k1', agent: 'claude' as const, kind: 'apiKey' as const }
+  const row = (
+    agentSession: string,
+    ts: number,
+    usage: { model: string; tokens: ReturnType<typeof T> }[],
+    a: typeof key | typeof acc = key,
+  ) =>
+    recordUsage(d, {
+      agent: 'claude',
+      agentSession,
+      turn: 1,
+      ts,
+      sessionId: null,
+      project: proj,
+      account: a,
+      assumed: false,
+      source: 'live',
+      usage,
+    })
+  const priced = (usd: number) => [{ model: 'claude-opus-5-5', tokens: T(0, 0), costUsd: usd }]
+  row('old', now - 31 * 86_400_000, priced(100)) // older than 30 days
+  row('week', now - 7 * 86_400_000, priced(3))
+  row('today', now - 3_600_000, priced(1.5))
+  row('other', now - 3_600_000, priced(50), acc) // another account's
+  row('future', now + 3_600_000, priced(50)) // a clock ahead: not spent yet
+  expect(spentOf(d, 'claude', 'k1', now)).toEqual({ day: 1.5, month: 4.5, unpriced: false })
+  row('nameless', now - 3_600_000, [{ model: 'no-such-model', tokens: T(10, 1) }])
+  expect(spentOf(d, 'claude', 'k1', now).unpriced).toBe(true)
 })

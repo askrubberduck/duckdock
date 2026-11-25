@@ -12,6 +12,7 @@ import {
   type Session,
   type UsageWindow,
 } from '../protocol.ts'
+import { usd } from './look.ts'
 
 // One loadout slot: a model of one agent with its effort and fast mode, picked together.
 export type { Slot }
@@ -161,6 +162,15 @@ export function creditsText(c: NonNullable<AgentUsage['credits']>) {
     used: money(c.used ?? 0, c.currency ?? 'USD'),
     limit: c.limit != null ? money(c.limit, c.currency ?? 'USD') : '—',
   })
+}
+// An API key's spend (AgentUsage.spent): the 30 days' sum, the strip's foot under it, and the one-line form.
+export function spentText(s: NonNullable<AgentUsage['spent']>) {
+  const tail = s.unpriced ? ` · ${t('report.unpriced')}` : ''
+  return {
+    month: usd(s.month),
+    foot: `${t('ctx.spent30')} · ${t('ctx.spent24', { n: usd(s.day) })}${tail}`,
+    line: t('usage.spent', { n: usd(s.month) }) + tail,
+  }
 }
 
 // An agent's or a gate's config as words: "claude opus high fast", "TypeSafe (<model>)" (typesafe: the host's model,

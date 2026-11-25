@@ -3,6 +3,7 @@ import type { Database, SQLQueryBindings } from 'bun:sqlite' // type only: the a
 import { zeroTokens } from '../adapters/turn-usage.ts'
 import type {
   Account,
+  AgentUsage,
   AgentKind,
   ProjectId,
   Result,
@@ -401,4 +402,25 @@ export function usageByBranch(db: Database, p: { from?: number; to?: number }): 
     `)
     .all(p.from ?? 0, p.to ?? Number.MAX_SAFE_INTEGER)
     .map((r) => ({ ...r, estimated: !!r.estimated, unpriced: !!r.unpriced }))
+}
+
+const DAY_MS = 86_400_000
+// An account's USD over the last 24 h and 30 days, rolling (AgentUsage.spent); unpriced: a row of the 30 days has
+// no cost.
+export function spentOf(
+  db: Database,
+  agent: UsageAgent,
+  account: string,
+  now: number,
+): NonNullable<AgentUsage['spent']> {
+  const r = db
+    .query<{ day: number; month: number; unpriced: number }, Bind>(`
+      SELECT
+        coalesce(sum(CASE WHEN ts >= ? THEN cost_usd END), 0) AS day, coalesce(sum(cost_usd), 0) AS month,
+        coalesce(max(cost_usd IS NULL), 0) AS unpriced
+      FROM usage
+      WHERE agent = ? AND account = ? AND ts >= ? AND ts <= ?
+    `)
+    .get(now - DAY_MS, agent, account, now - 30 * DAY_MS, now)!
+  return { day: r.day, month: r.month, unpriced: !!r.unpriced }
 }

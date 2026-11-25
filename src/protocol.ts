@@ -2335,6 +2335,9 @@ export interface AgentUsage {
     unlimited?: boolean
     source: 'codex' | 'claude extra usage' | 'openrouter'
   }
+  // An API key's USD on this host from hostd's usage rows, over the last 24 h and 30 days (rolling: hostd does not
+  // know the client's tz); unpriced: a row of the 30 days has no cost.
+  spent?: { day: number; month: number; unpriced: boolean }
   fetchedAt: number
   live?: boolean // the last update came from a running chat's event
   error?: string // secrets redacted

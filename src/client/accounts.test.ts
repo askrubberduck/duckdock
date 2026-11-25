@@ -25,3 +25,17 @@ test('one entry per account over hosts: the freshest reading, every host; no id 
   ])
   expect(es[0]!.u!.windows[0]!.usedPercent).toBe(20)
 })
+
+test("a key's spend adds up over its hosts, the freshest reading does not replace it", () => {
+  const key = (fetchedAt: number, day: number, month: number, unpriced = false): AgentUsage => ({
+    account: { id: 'k', kind: 'apiKey' },
+    windows: [],
+    spent: { day, month, unpriced },
+    fetchedAt,
+  })
+  const [e] = accountsOf([
+    { host: 'a', agent: 'claude', u: key(1, 1, 10) },
+    { host: 'b', agent: 'claude', u: key(2, 2, 20, true) },
+  ])
+  expect(e!.spent).toEqual({ day: 3, month: 30, unpriced: true })
+})

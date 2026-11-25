@@ -13,19 +13,25 @@ export interface AccountEntry {
   agent: AgentKind
   u: AgentUsage | null // the freshest reading
   hosts: string[] // every host whose login is this account
+  spent?: AgentUsage['spent'] // an API key's spend summed over its hosts (each host counts its own turns)
 }
 
-// One entry per agent:id; the freshest reading wins. A reading without an id (no login, an error, loading) stays its
-// host's own. Sorted by agent, then by name or email.
+type Spent = NonNullable<AgentUsage['spent']>
+const addSpent = (a: Spent | undefined, b: Spent | undefined): Spent | undefined =>
+  a && b ? { day: a.day + b.day, month: a.month + b.month, unpriced: a.unpriced || b.unpriced } : (a ?? b)
+
+// One entry per agent:id; the freshest reading wins, the spend adds up. A reading without an id (no login, an error,
+// loading) stays its host's own. Sorted by agent, then by name or email.
 export function accountsOf(rs: Reading[]): AccountEntry[] {
   const by = new Map<string, AccountEntry>()
   for (const r of rs) {
     const id = r.u?.account?.id
     const key = id ? `${r.agent}:${id}` : `${r.host}/${r.agent}`
     const e = by.get(key)
-    if (!e) by.set(key, { key, agent: r.agent, u: r.u, hosts: [r.host] })
+    if (!e) by.set(key, { key, agent: r.agent, u: r.u, hosts: [r.host], spent: r.u?.spent })
     else {
       e.hosts.push(r.host)
+      e.spent = addSpent(e.spent, r.u?.spent)
       if (r.u && (!e.u || r.u.fetchedAt > e.u.fetchedAt)) e.u = r.u
     }
   }

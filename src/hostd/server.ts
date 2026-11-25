@@ -106,7 +106,7 @@ import { hostSystem } from './system.ts'
 import { createTrackers } from './trackers.ts'
 import { toolUpdates, viaOf } from './updates.ts'
 import { createScanner } from './usage-scan.ts'
-import { settlePending, usageByBranch, usageReport } from './usage.ts'
+import { settlePending, spentOf, usageByBranch, usageReport } from './usage.ts'
 import { createVault } from './vault.ts'
 import { createViews } from './views.ts'
 
@@ -927,9 +927,12 @@ export async function startServer(
     const { credits: _, ...rest } = u
     return rest
   }
+  // An API key's spend, read fresh each time: never in usageCache.
+  const withSpent = (agent: AgentKind, u: AgentUsage): AgentUsage =>
+    u.account?.kind === 'apiKey' && u.account.id ? { ...u, spent: spentOf(db.raw, agent, u.account.id, Date.now()) } : u
   function agentUsage(p: Params<'agent.usage'>): AgentUsage | Promise<AgentUsage> {
     const hit = usageCache.peek(p.agent) // live by fetchedAt, against today's limits
-    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return hit
+    if (hit && !p.refresh && Date.now() - hit.fetchedAt < limits.usageTtl) return withSpent(p.agent, hit)
     let run = usageRuns.get(p.agent)
     if (!run) {
       const { env, binary, secrets } = settings.listEnv(p.agent)
@@ -948,7 +951,7 @@ export async function startServer(
         .finally(() => usageRuns.delete(p.agent))
       usageRuns.set(p.agent, run)
     }
-    return run
+    return run.then((u) => withSpent(p.agent, u))
   }
   // agent.login: a sign-in this host runs, with the host layers' env (the home its chats use). Its end goes to every
   // client; a good one reads the agent's usage again. Given up after LOGIN_MS; a stop ends those still open.
@@ -1021,7 +1024,7 @@ export async function startServer(
       live: true,
     })
     usageCache.set(agent, usage)
-    broadcast('usage', { agent, usage })
+    broadcast('usage', { agent, usage: withSpent(agent, usage) })
   }
 
   // pr.list: per project, gh run with the host env (GH_TOKEN may be a secret). One listing per project at a time.
