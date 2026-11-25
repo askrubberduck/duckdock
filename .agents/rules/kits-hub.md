@@ -1,0 +1,32 @@
+---
+paths:
+  - "src/kit*.ts"
+  - "src/hostd/kits.ts"
+  - "src/hostd/vault.ts"
+  - "src/hostd/hub*.ts"
+  - "src/client/hub*.ts"
+  - "src/client/kit-*.ts"
+---
+# Hub and kits
+
+- A hub move is a new epoch (`moveHub`, `src/client/hub.ts`). A member takes a join, a hub's enqueue, release or
+  answer only from the connection of the join that it took, in its epoch (`hub-member.ts`). An older epoch gets kind
+  `hub`.
+- A member with a hub puts a tracker key only with the hub's claim (`hub.ask`), from each path. The hub
+  (`hub-line.ts`) decides an origin's claims only when the origin is active in its epoch. `claimFor`
+  (`hub-policy.ts`) is the grant rule for hostd and the mock.
+- Kits (`src/kit.ts`, `src/kit-schema.ts`) and the vault (`src/hostd/vault.ts`) live on the kits' source: `kitSource`
+  (`src/client/kit-look.ts`), the hub if there is one, else `local`.
+- One owner for each route. The hub's hostd places on itself and its members (`src/hostd/hub.ts`). The Mac's
+  `kitSyncClient` places on the rest. A member takes `kit.apply`, `kit.drop`, `vault.put`, `vault.drop` and a secret
+  from vault only from its hub.
+- Only `src/hostd/kits.ts` writes a kit's file, one owner for each path. Release a file that the kit found and never
+  wrote. Never remove it.
+- What a version can run is its `exec` (`execOf`). For install.sh, MCP or frontmatter hooks it is the whole version.
+  For tools alone it is their hash. Only `kit.approve` approves one, never a pack, capture, import or edit.
+- `kit.edit` builds a version from the one that the editor showed (`editKit`, `src/kit.ts`). Refuse it when a
+  newer version is there.
+- `src/client/kit-edit.ts` owns the editor's draft, its parts as listed and its save. The app's and the TUI's editors
+  render it.
+- A library marked `pending` (a hub's move) places, drops and takes nothing until its copy lands.
+- The vault and its files do not go into the archive (`hidden`, by device and inode).

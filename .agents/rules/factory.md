@@ -1,0 +1,18 @@
+---
+paths:
+  - "src/hostd/factory*.ts"
+  - "src/hostd/scripts.ts"
+  - "src/client/lane*.ts"
+---
+# Factory
+
+- Factory persistence lives in `src/hostd/factory-store.ts` (`createFactoryStore`). It owns the schema, the row
+  types, the decoders and each query, named by what it means (`itemsIn`, `setItem`, `reholdAll`). The factory
+  modules hold no SQL and no table names. They keep the decisions and the `raw.transaction` boundaries. `move()`
+  stays in `factory.ts`.
+- A factory decision that needs no I/O is a pure function in `src/hostd/factory-policy.ts`. It takes `now` and its
+  other inputs as parameters, never calls `Date.now()` itself, and returns the decision. The closure does the
+  effects. Test the policy in `factory-policy.test.ts`, without a hostd.
+- A command that the factory runs (a check, a test) is a list of the project's `[scripts.run]` names. `runNamed`
+  (`src/hostd/scripts.ts`) runs it, with `[scripts.setup]` first in a fresh checkout. Never a shell string in
+  `[factory]`.

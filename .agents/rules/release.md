@@ -1,3 +1,10 @@
+---
+paths:
+  - "release/**"
+  - "scripts/release.sh"
+  - "scripts/brew-release.sh"
+  - ".github/workflows/brew.yml"
+---
 # Release
 
 ## Run it

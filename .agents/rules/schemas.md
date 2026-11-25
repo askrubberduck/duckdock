@@ -1,0 +1,13 @@
+---
+paths:
+  - "src/*-schema.ts"
+  - "src/mcp.ts"
+  - "src/hostd/server.ts"
+---
+# Schemas, RPC and MCP
+
+- A new RPC method gets a params schema in `PARAMS` (`src/params-schema.ts`). The `server.ts` dispatch parses it
+  before the handler. The method's `Methods` entry is `ParamsOf` of it.
+- A new MCP tool's input is a zod schema (its method's params or a pick of `trackerArgs`). It makes the tool's
+  `inputSchema` (`z.toJSONSchema`) and parses its arguments. A field that agents see needs a real zod type (`typed`,
+  not `rule`). If not, the field drops out of the JSON Schema.
