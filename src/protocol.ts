@@ -3395,8 +3395,10 @@ export const REMOTE_DENIED: ReadonlySet<Method> = new Set<Method>([
   'vault.get',
   'archive.list',
   'archive.read',
-  // No terminal on a device.
+  // No terminal on a device: a shell, nor a tool's install held for one (its queue would wait for no terminal).
   'session.shell',
+  'tool.terminal',
+  'tool.terminalDone',
 ])
 export type Params<M extends Method> = Methods[M][0]
 export type Result<M extends Method> = Methods[M][1]
