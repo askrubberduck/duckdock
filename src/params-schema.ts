@@ -889,6 +889,8 @@ export const PARAMS = {
   'vault.keep': P({ kind: oneOf(['secret', 'file']), name: str, seen: z.union([hex64, z.literal('')]) }),
   'kit.log': P({ name: kitName }),
   'tool.install': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),
+  'tool.terminal': P({ tool: oneOf(INSTALLABLE), up: bool.optional() }),
+  'tool.terminalDone': P({ tool: oneOf(INSTALLABLE), code: int }),
   'host.ops': P({}),
   'host.opLog': P({ key: str }),
   'host.opDrop': P({ key: str }),

@@ -5,7 +5,7 @@ import type { HostOp } from '../protocol.ts'
 import { createHostOps } from './host-ops.ts'
 
 // A host's queue with a fake exec: each run waits for its end(code); present: the tools found after a run.
-function rig() {
+function rig(termMs?: number) {
   const runs: { argv: string[]; end: (code: number | null) => void }[] = []
   const seen: HostOp[][] = []
   const present = new Set<string>()
@@ -17,6 +17,7 @@ function rig() {
     reload: async () => {},
     updated: async () => {},
     exec: (argv) => new Promise((end) => runs.push({ argv, end })),
+    termMs,
   })
   const state = (key: string) => ops['host.ops']().find((o) => o.key === key)?.state
   const until = async (f: () => unknown) => {
@@ -51,8 +52,34 @@ test('a failed first op still starts the second; exit 0 without the tool is miss
   r.runs[2]!.end(SUDO_EXIT)
   await r.until(() => r.state('git') === 'password')
   expect([r.state('graphify'), r.state('gh')]).toEqual(['failed', 'missing'])
-  const git = r.ops['host.ops']().find((o) => o.key === 'git')!
-  expect([git.code, git.term?.[2]?.startsWith('exec </dev/null')]).toEqual([SUDO_EXIT, false]) // the terminal's argv
+  expect(r.ops['host.ops']().find((o) => o.key === 'git')!.code).toBe(SUDO_EXIT)
+})
+
+test('a terminal run goes after the running op and before the queued ones, and holds the queue till its done', async () => {
+  const r = rig()
+  r.ops['tool.install']({ tool: 'graphify' })
+  r.ops['tool.install']({ tool: 'gh' })
+  await r.until(() => r.runs.length)
+  const term = r.ops['tool.terminal']({ tool: 'git' })
+  expect([r.state('graphify'), r.state('git'), r.state('gh')]).toEqual(['running', 'queued', 'queued'])
+  r.runs[0]!.end(0)
+  const { argv } = await term
+  expect(argv[2]?.startsWith('exec </dev/null')).toBe(false) // the terminal's argv, not the hidden one
+  expect([r.state('git'), r.state('gh'), r.runs.length]).toEqual(['terminal', 'queued', 1])
+  r.present.add('git')
+  expect(await r.ops['tool.terminalDone']({ tool: 'git', code: 0 })).toEqual({ state: 'ok' })
+  await r.until(() => r.runs.length === 2)
+  expect([r.state('git'), r.state('gh')]).toEqual(['ok', 'running'])
+})
+
+test('a terminal run with no done fails after its bound, and the queue goes on', async () => {
+  const r = rig(20)
+  await r.ops['tool.terminal']({ tool: 'git' })
+  r.ops['tool.install']({ tool: 'gh' })
+  await r.until(() => r.runs.length)
+  expect([r.state('git'), r.state('gh')]).toEqual(['failed', 'running'])
+  expect(r.ops['host.opLog']({ key: 'git' }).text).toContain('no end of the terminal run')
+  await expect(r.ops['tool.terminalDone']({ tool: 'git', code: 0 })).rejects.toThrow('git has no terminal run')
 })
 
 test('the same key twice returns one op, run once; a finished one is dropped, a running one is not', async () => {

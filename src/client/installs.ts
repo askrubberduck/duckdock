@@ -10,10 +10,11 @@ import { ANSI, changed, loadUpdates, msg, notify, notifyAct, state } from './sto
 import type { Client } from './types.ts'
 
 // The frontend's steps: done after a success (a retry's too), a failed run's log shown (by its key), or the old way,
-// in a terminal (the app's tab, the TUI suspended): argv, hostd's for one stopped at sudo's password.
-export type Acts = { done: () => unknown; log: (key: string) => void; term: (argv?: string[]) => void }
+// in a terminal (the app's tab, the TUI suspended; its run: terminal below).
+export type Acts = { done: () => unknown; log: (key: string) => void; term: () => void }
 // code: set once it failed; sudo: it stopped at sudo's password (SUDO_EXIT); queued: it waits behind another op of
-// its host. retry runs it hidden again, term the old way.
+// its host; terminal: it runs in the human's terminal, holding its host's queue. retry runs it hidden again, term the
+// old way.
 export type Install = {
   host: string
   tool: Installable | 'duckdock'
@@ -24,6 +25,7 @@ export type Install = {
   sudo?: boolean
   error?: string // a failed run's message, its toast's text
   queued: boolean
+  terminal: boolean
   retry: () => Promise<boolean>
   term: () => void
   show: () => void // its log view
@@ -62,9 +64,10 @@ export function installOf(key: string): Install | undefined {
     log: logs.get(key) ?? '',
     ...(OP_DONE.has(op.state) && { code: op.code ?? -1, sudo: op.state === 'password', error }),
     queued: op.state === 'queued',
+    terminal: op.state === 'terminal',
     retry: () =>
       client ? install(client, host, tool, op.kind === 'update' ? {} : undefined, a) : Promise.resolve(false),
-    term: () => void (!installing(key) && (dropInstall(key), a.term(op.term))),
+    term: () => void (!installing(key) && (dropInstall(key), a.term())),
     show: () => a.log(key),
   }
 }
@@ -81,8 +84,9 @@ export const logText = (s: string) =>
     .trimEnd()
 
 // An op's end, once: ok, its toast, the update check's answer (hostd ran it again), the asker's done; else its log
-// read, then its toast: the log's, or at sudo's password the terminal's (another frontend's op: no button).
-async function ended(c: Pick<Client, 'call'>, key: string, host: string, op: HostOp, tool: Installable) {
+// read, then its toast: the log's, or at sudo's password the terminal's (another frontend's op: no button). A terminal
+// run's end: no toast, its frontend tells it (terminal).
+async function ended(c: Pick<Client, 'call'>, key: string, host: string, op: HostOp, tool: Installable, term: boolean) {
   const a = acts.get(key),
     k = op.kind === 'update' ? 'update' : 'install'
   const ws = waits.get(key) ?? []
@@ -90,6 +94,7 @@ async function ended(c: Pick<Client, 'call'>, key: string, host: string, op: Hos
   if (op.state === 'ok') {
     doneAt.set(key, Date.now())
     done.set(host, installed(host) + 1)
+    if (term) return ws.forEach((w) => w(true))
     notify(t(`${k}.ok`, { tool, host }), 'ok')
     if (op.kind === 'update') await loadUpdates(c, host)
     await a?.done()
@@ -102,7 +107,7 @@ async function ended(c: Pick<Client, 'call'>, key: string, host: string, op: Hos
   logs.set(key, log.slice(-LOG_MAX))
   changed()
   const x = installOf(key)
-  if (!x?.error) return ws.forEach((w) => w(false)) // dropped meanwhile
+  if (!x?.error || term) return ws.forEach((w) => w(false)) // dropped meanwhile, or a terminal run's
   const act = x.sudo ? x.term : x.show
   if (a) notifyAct(x.error, 'error', t(x.sudo ? 'install.openTerm' : 'install.showLog'), act)
   else notify(x.error, 'error')
@@ -122,7 +127,8 @@ function take(c: Pick<Client, 'call'>, host: string, list: HostOp[]) {
     ops.set(key, { host, op })
     moved = true
     if (was?.state !== op.state && !OP_DONE.has(op.state)) logs.delete(key)
-    if (was && !OP_DONE.has(was.state) && OP_DONE.has(op.state)) void ended(c, key, host, op, tool)
+    if (was && !OP_DONE.has(was.state) && OP_DONE.has(op.state))
+      void ended(c, key, host, op, tool, was.state === 'terminal')
   }
   for (const [key, x] of ops) if (x.host === host && !now.has(key)) (ops.delete(key), logs.delete(key), (moved = true))
   if (moved) changed()
@@ -175,13 +181,35 @@ export async function install(
   return end
 }
 
+// An install or update in the human's terminal (run: the app's tab, the TUI suspended; its exit, -1 when it did not
+// run), at the head of its host's queue: the queue waits for it (tool.terminal), and hostd says what it left
+// (tool.terminalDone). lost: the terminal did not run.
+export async function terminal(
+  c: Pick<Client, 'call'>,
+  host: string,
+  tool: Installable,
+  up: boolean,
+  run: (argv: string[]) => Promise<number>,
+) {
+  const { argv } = await c.call(host, 'tool.terminal', { tool, ...(up && { up: true }) })
+  const code = await run(argv).catch(() => -1)
+  const { state } = await c.call(host, 'tool.terminalDone', { tool, code })
+  return { r: code === -1 ? 'lost' : state === 'failed' ? 'fail' : state, code } as const
+}
+
 // duckdock's own, run here: its output kept; resolves to its exit code (-1: the run failed, its error in the log). Its
 // terminal run drops it first; not while a retry runs.
-async function go(x: Omit<Install, 'log' | 'term' | 'queued'>, argv: string[], c: Pick<Client, 'hidden'>, a: Acts) {
+async function go(
+  x: Omit<Install, 'log' | 'term' | 'queued' | 'terminal'>,
+  argv: string[],
+  c: Pick<Client, 'hidden'>,
+  a: Acts,
+) {
   const r: Install = {
     ...x,
     log: '',
     queued: false,
+    terminal: false,
     term: () => void (!installing(SELF) && (dropInstall(SELF), a.term())),
   }
   self.set(SELF, r)
@@ -202,7 +230,7 @@ export async function selfUpgrade(
   acts: Acts,
 ) {
   if (installing(SELF)) return false
-  const x: Omit<Install, 'log' | 'term' | 'queued'> = {
+  const x: Omit<Install, 'log' | 'term' | 'queued' | 'terminal'> = {
     host: 'local',
     tool: 'duckdock',
     up: true,

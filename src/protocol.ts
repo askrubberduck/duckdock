@@ -3116,23 +3116,29 @@ export interface Methods {
   // itself), hidden; its key is the tool's, and one queued or running is returned, never run twice. ops: those queued
   // or running and the last finished ones (in memory: a restart forgets them), oldest first. opLog: an op's output,
   // redacted, its last KIT_LOG bytes. opDrop: a finished op gone.
+  // terminal: the install or update in the human's terminal (sudo's password and installer prompts work there), queued
+  // at the head, after the op running now; it resolves once the op starts (state terminal), with the terminal's argv.
+  // The op holds the queue till terminalDone gives the run's exit (or for 30 min at most): hostd reads its PATH again
+  // and the tool (installResult), checks updates again after an update, and ends the op.
   'tool.install': [ParamsOf['tool.install'], { key: string }]
+  'tool.terminal': [ParamsOf['tool.terminal'], { key: string; argv: string[] }]
+  'tool.terminalDone': [ParamsOf['tool.terminalDone'], { state: 'ok' | 'missing' | 'failed' }]
   'host.ops': [ParamsOf['host.ops'], HostOp[]]
   'host.opLog': [ParamsOf['host.opLog'], { text: string }]
   'host.opDrop': [ParamsOf['host.opDrop'], {}]
 }
 export const KIT_LOG = 256 << 10
-// One op of a host's queue. password: a hidden run stopped at sudo's password (SUDO_EXIT), term: its argv for a
-// terminal. missing: it exited 0, and the tool is still not found. code: its exit, -1 when it could not start or was
-// killed. at: its last state change, hostd's clock.
+// One op of a host's queue. password: a hidden run stopped at sudo's password (SUDO_EXIT); the human's terminal run
+// is a new op (tool.terminal). terminal: that run, holding the queue till the human's terminal ends it. missing: it
+// exited 0, and the tool is still not found. code: its exit, -1 when it could not start or was killed. at: its last
+// state change, hostd's clock.
 export type HostOp = {
   key: string
   kind: 'install' | 'update' | 'kit'
   tool?: Tool
   kit?: string
-  state: 'queued' | 'running' | 'ok' | 'failed' | 'missing' | 'password'
+  state: 'queued' | 'running' | 'terminal' | 'ok' | 'failed' | 'missing' | 'password'
   code?: number
-  term?: string[]
   at: number
 }
 // An op past its run: hostd drops it on host.opDrop, a client toasts it once.

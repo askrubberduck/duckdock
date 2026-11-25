@@ -76,9 +76,9 @@ export async function exec(argv: string[], x: ExecOpts): Promise<number | null> 
 }
 
 // An op's end as its run says it.
-type End = Pick<HostOp, 'state' | 'code' | 'term'>
+type End = Pick<HostOp, 'state' | 'code'>
 // env: an install's env (floorplan's: the claude home its chats get); status: the tool as host.status finds it;
-// reload: hostd's login PATH read again; updated: the update check run again. exec: tests' fake.
+// reload: hostd's login PATH read again; updated: the update check run again. exec, termMs: tests' fake and bound.
 export function createHostOps(o: {
   changed: (ops: HostOp[]) => void
   lines: () => [string, string][]
@@ -87,25 +87,39 @@ export function createHostOps(o: {
   reload: () => Promise<void>
   updated: () => Promise<unknown>
   exec?: typeof exec
+  termMs?: number
 }) {
   const run = o.exec ?? exec
-  let chain: Promise<unknown> = Promise.resolve()
-  // One call at a time, in order: a failed one does not stop the next.
-  const serial = <T>(f: () => T | Promise<T>): Promise<T> => {
-    const r = chain.then(f)
-    chain = r.catch(() => {})
-    return r
+  // One run at a time, in order: a failed one does not stop the next. A front one (a terminal run) goes before every
+  // queued one but the front ones queued before it.
+  const pending: { f: () => Promise<void>; front: boolean }[] = []
+  let busy = false
+  async function pump() {
+    if (busy) return
+    busy = true
+    null // a run starts after its queue() returned, as it did on a promise chain
+    for (let x; (x = pending.shift());) await x.f()
+    busy = false
   }
+  const serial = <T>(f: () => T | Promise<T>, front = false): Promise<T> =>
+    new Promise<T>((res, rej) => {
+      const x = { f: () => Promise.resolve().then(f).then(res, rej), front }
+      const at = front ? pending.findIndex((y) => !y.front) : -1
+      pending.splice(at < 0 ? pending.length : at, 0, x)
+      void pump()
+    })
   // logOf: an op whose log another module keeps (a kit's, kit-run.ts).
   const ops = new Map<string, { op: HostOp; log: string; logOf?: () => string }>()
   const list = () => [...ops.values()].map((r) => ({ ...r.op }))
   const set = (op: HostOp, x: Partial<HostOp>) => (Object.assign(op, x, { at: Date.now() }), o.changed(list()))
 
   // An op after what the queue holds; its run's end is its state. One of the key still queued or running is returned.
+  // terminal: at the queue's head, its state terminal while it runs (the human's terminal has it).
   function queue(
     base: Pick<HostOp, 'key' | 'kind' | 'tool' | 'kit'>,
     go: (say: (s: string) => void) => Promise<End>,
     logOf?: () => string,
+    terminal = false,
   ) {
     const was = ops.get(base.key)
     if (was && !OP_DONE.has(was.op.state)) return was.op
@@ -117,30 +131,71 @@ export function createHostOps(o: {
     o.changed(list())
     const say = (s: string) => void (rec.log = (rec.log + s).slice(-KIT_LOG))
     void serial(async () => {
-      set(rec.op, { state: 'running' })
+      set(rec.op, { state: terminal ? 'terminal' : 'running' })
       const end = await go(say).catch((e: Error): End => (say(`${e.message}\n`), { state: 'failed', code: -1 }))
       set(rec.op, end)
-    })
+    }, terminal)
     return rec.op
   }
 
-  // The hidden argv; at sudo's password, the terminal's (with floorplan's env as `env K=V`). Then the tool looked for
-  // with a fresh PATH (installResult); after an update, the update check again before the op ends.
-  async function install(t: Installable, up: boolean, say: (s: string) => void): Promise<End> {
+  // The argv, hidden or the terminal's (floorplan's env as `env K=V`), null where there is no update.
+  async function argvOf(t: Installable, up: boolean) {
     const env = o.env(t)
     const via = up ? (await o.status(t))?.via : undefined
     const argv = (hidden: boolean) => (up ? updateCmd(t, via, { hidden }) : installCmd(t, { hidden }))
-    const hidden = argv(true)
-    if (!hidden) return (say(`duckdock: ${t} has no update the way it was installed\n`), { state: 'failed', code: -1 })
-    const code = (await run(hidden, { cwd: userHome(), env, ms: INSTALL_MS, say, lines: o.lines })) ?? -1
-    if (code === SUDO_EXIT) {
-      const pre = Object.entries(env).map(([k, v]) => `${k}=${v}`)
-      return { state: 'password', code, term: [...(pre.length ? ['env', ...pre] : []), ...argv(false)!] }
-    }
+    const pre = Object.entries(env).map(([k, v]) => `${k}=${v}`)
+    const term = argv(false)
+    return { env, hidden: argv(true), term: term && [...(pre.length ? ['env', ...pre] : []), ...term] }
+  }
+  // The tool looked for with a fresh PATH (installResult); after an update, the update check again before the op ends.
+  async function result(t: Installable, up: boolean, code: number) {
     await o.reload()
     const state = installResult(!!(await o.status(t)), code, up)
     if (up) await o.updated()
     return { state, code }
+  }
+  const none = (t: Installable) => `duckdock: ${t} has no update the way it was installed`
+
+  // The hidden argv; at sudo's password it ends as password: the human's terminal run (tool.terminal) is its own op.
+  async function install(t: Installable, up: boolean, say: (s: string) => void): Promise<End> {
+    const { env, hidden } = await argvOf(t, up)
+    if (!hidden) return (say(`${none(t)}\n`), { state: 'failed', code: -1 })
+    const code = (await run(hidden, { cwd: userHome(), env, ms: INSTALL_MS, say, lines: o.lines })) ?? -1
+    return code === SUDO_EXIT ? { state: 'password', code } : result(t, up, code)
+  }
+
+  // A terminal run waits for its tool.terminalDone, at most termMs: past it the op fails and the queue goes on.
+  // ponytail: a client gone mid-way holds the queue that long; tie it to the connection if it bites.
+  const terms = new Map<Installable, { up: boolean; end: (e: End) => void }>()
+  const termMs = o.termMs ?? INSTALL_MS
+  function terminal(p: Params<'tool.terminal'>) {
+    const was = ops.get(p.tool)
+    if (was && !OP_DONE.has(was.op.state)) throw new Error(`${p.tool} is still ${was.op.state}`)
+    const up = !!p.up
+    return new Promise<{ key: string; argv: string[] }>((res, rej) => {
+      const op = queue(
+        { key: p.tool, kind: up ? 'update' : 'install', tool: p.tool },
+        async (say) => {
+          const argv = await argvOf(p.tool, up).then(
+            (a) => a.term,
+            (e: Error) => (rej(e), null),
+          )
+          if (!argv) return (rej(new Error(none(p.tool))), say(`${none(p.tool)}\n`), { state: 'failed', code: -1 })
+          say(`$ ${argv.join(' ')} (in the human's terminal)\n`)
+          return new Promise<End>((end) => {
+            const timer = setTimeout(() => {
+              terms.delete(p.tool)
+              say(`no end of the terminal run in ${termMs / 60_000} min\n`)
+              end({ state: 'failed', code: -1 })
+            }, termMs)
+            terms.set(p.tool, { up, end: (e) => (clearTimeout(timer), end(e)) })
+            res({ key: op.key, argv })
+          })
+        },
+        undefined,
+        true,
+      )
+    })
   }
 
   return {
@@ -151,6 +206,16 @@ export function createHostOps(o: {
         install(p.tool, !!p.up, say),
       ).key,
     }),
+    // tool.terminal and tool.terminalDone, see protocol.ts.
+    'tool.terminal': terminal,
+    'tool.terminalDone': async (p: Params<'tool.terminalDone'>) => {
+      const w = terms.get(p.tool)
+      if (!w) throw new Error(`${p.tool} has no terminal run`)
+      terms.delete(p.tool)
+      const end = await result(p.tool, w.up, p.code).catch(() => ({ state: 'failed' as const, code: p.code }))
+      w.end(end)
+      return { state: end.state }
+    },
     'host.ops': () => list(),
     'host.opLog': (p: Params<'host.opLog'>) => {
       const r = ops.get(p.key)

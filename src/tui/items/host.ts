@@ -294,7 +294,9 @@ function installRow(
           'spin',
           v.run!.queued
             ? [` ${t('tui.queued', { tool })}`, C.dim]
-            : [` ${v.run!.up ? (v.next ?? '') : t('tui.installing', { tool })}`, C.ok],
+            : v.run!.terminal
+              ? [` ${t('tui.terminal', { tool })}`, C.dim]
+              : [` ${v.run!.up ? (v.next ?? '') : t('tui.installing', { tool })}`, C.ok],
         ],
       ],
     }

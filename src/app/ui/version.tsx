@@ -99,9 +99,11 @@ export function Version({
         && ring(
           v.run!.queued
             ? t('install.queued')
-            : v.run!.up
-              ? t('install.runTip', { ...w, from: v.current ?? '' })
-              : t('install.runInstallTip', w),
+            : v.run!.terminal
+              ? t('install.terminal')
+              : v.run!.up
+                ? t('install.runTip', { ...w, from: v.current ?? '' })
+                : t('install.runInstallTip', w),
           v.run!.up ? 'up' : 'down',
           v.run!.show,
           true,

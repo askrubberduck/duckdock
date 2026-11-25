@@ -4,8 +4,8 @@ import { useState } from 'react'
 import { AGENT_TRAITS, isAgent } from '../../agents.ts'
 import { accountLine, loginHow, signIn } from '../../client/agent-login.ts'
 import { findBrowser, type Ask as LoginAsk } from '../../client/hostlogin.ts'
-import { loginDone, logoutDone, installArgv, installDone, upgradeCmd } from '../../client/install.ts'
-import { install as hidden, selfUpgrade } from '../../client/installs.ts'
+import { loginDone, logoutDone, upgradeCmd } from '../../client/install.ts'
+import { install as hidden, selfUpgrade, terminal } from '../../client/installs.ts'
 import { nativeCmd, type LoginKind, loginArgv, loginName, logoutArgv } from '../../client/native.ts'
 import { readOpenLinks } from '../../client/prefs.ts'
 import { flushSeen, notify, loadUpdates } from '../../client/store.ts'
@@ -207,10 +207,10 @@ export function useAway(m: AwayModel) {
   // A row in the host popup per missing tool, and per newer version (up: the way it was installed): its install or
   // update hidden (client/installs.ts), its row spinning meanwhile; then hostd re-reads its login PATH and says whether
   // the tool is there. Failed: its toast and row open the log popup, or it runs the old way (installTerm).
-  const acts = (done: () => unknown, term: (argv?: string[]) => Promise<unknown>) => ({
+  const acts = (done: () => unknown, term: () => Promise<unknown>) => ({
     done,
     log: (k: string) => setPop({ k: 'log', key: k }),
-    term: (argv?: string[]) => void run(term(argv)),
+    term: () => void run(term()),
   })
   const install = (host: string, tool: Installable, up?: { via?: ToolStatus['via'] }): Promise<unknown> =>
     hidden(
@@ -220,18 +220,17 @@ export function useAway(m: AwayModel) {
       up,
       acts(
         () => {},
-        (argv) => installTerm(host, tool, up, argv),
+        () => installTerm(host, tool, up),
       ),
     )
-  // The same in this terminal (sudo prompts work), the TUI suspended. given: hostd's argv for a run stopped at sudo's
-  // password.
-  async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }, given?: string[]) {
-    const argv = given ?? (await installArgv(client, host, tool, up)),
-      k = up ? 'update' : 'install'
-    if (!argv) return
-    let code = -1
-    await suspended(async () => void (code = await client.interactive(host, argv)))
-    const r = await installDone(client, host, tool, code, !!up)
+  // The same in this terminal (sudo prompts work), the TUI suspended, at the head of the host's queue (terminal).
+  async function installTerm(host: string, tool: Installable, up?: { via?: ToolStatus['via'] }) {
+    const k = up ? 'update' : 'install'
+    const { r, code } = await terminal(client, host, tool, !!up, async (argv) => {
+      let code = -1
+      await suspended(async () => void (code = await client.interactive(host, argv)))
+      return code
+    })
     notify(r === 'ok' ? t(`${k}.ok`, { tool, host }) : `✕ ${t(`${k}.${r}`, { tool, host, code })}`)
     if (up) await loadUpdates(client, host, true)
   }

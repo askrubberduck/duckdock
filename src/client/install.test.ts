@@ -4,8 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import { INSTALLABLE, installCmd, SUDO_EXIT, updateCmd, type Installable } from '../install-cmd.ts'
-import type { HostStatus } from '../protocol.ts'
-import { installDone, upgradeCmd } from './install.ts'
+import { upgradeCmd } from './install.ts'
 
 // Each install command runs as the terminal tab runs it (sh -c on the "host"), with a PATH of stand-ins only: no real
 // curl, wget, sudo, package manager or brew is reachable (/opt/homebrew/bin and /usr/local/bin are checked below).
@@ -182,24 +181,6 @@ test.skipIf(existsSync('/home/linuxbrew/.linuxbrew/bin/brew'))(
     ])
   },
 )
-
-test('after the install tab: hostd re-reads its PATH (refresh), then whether the tool is there', async () => {
-  const asked: unknown[] = []
-  const client = (found: boolean) =>
-    ({
-      call: async (_h: string, _m: string, p: unknown) => (
-        asked.push(p),
-        { tools: { git: found ? { path: '/usr/bin/git', version: '2' } : null } } as unknown as HostStatus
-      ),
-    }) as never
-  expect(await installDone(client(true), 'box', 'git', 0)).toBe('ok')
-  expect(asked).toEqual([{ refresh: true }])
-  expect(await installDone(client(false), 'box', 'git', 0)).toBe('missing')
-  expect(await installDone(client(false), 'box', 'git', 100)).toBe('fail')
-  expect(await installDone(client(true), 'box', 'git', -1)).toBe('lost')
-  expect(await installDone(client(true), 'box', 'git', 1, true)).toBe('fail')
-  expect(await installDone(client(true), 'box', 'git', 0, true)).toBe('ok')
-})
 
 test('through a csh login shell, as ssh hands the quoted line to it, the command runs the same', () => {
   const h = host('csh', { 'apt-get': '', sudo: '' })

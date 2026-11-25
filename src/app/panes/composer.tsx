@@ -99,7 +99,10 @@ export const agentMissing = (
               className="spin"
               aria-hidden
             />{' '}
-            {t(installOf(installKey(wsRow.host.name, sendAgent))?.queued ? 'install.queued' : 'install.installing')}
+            {(() => {
+              const x = installOf(installKey(wsRow.host.name, sendAgent))
+              return t(x?.queued ? 'install.queued' : x?.terminal ? 'install.terminal' : 'install.installing')
+            })()}
           </button>
         ) : (
           <button onClick={() => install(wsRow.host.name, sendAgent)}>{t('install.button')}</button>

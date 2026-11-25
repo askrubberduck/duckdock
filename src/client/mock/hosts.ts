@@ -16,7 +16,7 @@ import {
   trustColor,
   trustState,
 } from '../../hostd/settings.ts'
-import { installCmd, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
+import { installCmd, type Installable, installResult, SUDO_EXIT, updateCmd } from '../../install-cmd.ts'
 import { AGENTS, agentOn, KIT_LOG, OP_DONE, TRACKER_SECRETS } from '../../protocol.ts'
 import type {
   AgentKind,
@@ -29,6 +29,7 @@ import type {
   ProjectSettings,
   SettingsSource,
   Tool,
+  ToolStatus,
   Trust,
 } from '../../protocol.ts'
 import { DEFAULT_REMOTE, HostError, hubJoins, hubLeaves, layoutOf, withCharge } from '../../protocol.ts'
@@ -143,7 +144,42 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
   const ops = new Map<string, Map<string, { op: HostOp; log: string }>>()
   const opsOf = (host: string) => ops.get(host) ?? ops.set(host, new Map()).get(host)!
   const opList = (host: string) => [...opsOf(host).values()].map((r) => ({ ...r.op }))
-  const chains = new Map<string, Promise<unknown>>()
+  // One run at a time a host; a front one (tool.terminal) before the queued ones, as hostd's.
+  const queues = new Map<string, { f: () => Promise<unknown>; front: boolean }[]>(),
+    busy = new Set<string>()
+  const enqueue = (host: string, f: () => Promise<unknown>, front = false) => {
+    const q = queues.get(host) ?? queues.set(host, []).get(host)!,
+      at = front ? q.findIndex((y) => !y.front) : -1
+    q.splice(at < 0 ? q.length : at, 0, { f, front })
+    void (async () => {
+      if (busy.has(host)) return
+      busy.add(host)
+      null
+      for (let x; (x = q.shift());) await x.f().catch(() => {})
+      busy.delete(host)
+    })()
+  }
+  const terms = new Map<string, { up: boolean; end: (code: number) => void }>() // a terminal run's, by host/tool
+  // A new op of tool, queued; set: its change to the clients; argv: the hidden one, or the terminal's.
+  function newOp(host: string, p: { tool: Installable; up?: boolean }) {
+    const m = opsOf(host)
+    m.delete(p.tool)
+    const op: HostOp = { key: p.tool, kind: p.up ? 'update' : 'install', tool: p.tool, state: 'queued', at: Date.now() }
+    const rec = { op, log: '' }
+    m.set(p.tool, rec)
+    const set = (x: Partial<HostOp>) => (
+      Object.assign(op, x, { at: Date.now() }),
+      emit({ type: 'hostOps', host, ops: opList(host) })
+    )
+    set({})
+    const via: ToolStatus['via'] = p.up ? api['host.status'](host).tools[p.tool]?.via : undefined
+    return {
+      set,
+      say: (s: string) => void (rec.log = (rec.log + s).slice(-KIT_LOG)),
+      argv: (hidden: boolean): string[] | null =>
+        p.up ? updateCmd(p.tool, via, { hidden }) : installCmd(p.tool, { hidden }),
+    }
+  }
   const put = new Map<string, Set<Tool>>()
   const putOf = (host: string) => put.get(host) ?? put.set(host, new Set()).get(host)!
 
@@ -387,35 +423,51 @@ export function createHosts(cx: Deps, mods: () => Ctx, { demo, app, notes, legac
       const m = opsOf(host),
         was = m.get(p.tool)
       if (was && !OP_DONE.has(was.op.state)) return { key: p.tool }
-      m.delete(p.tool)
-      const op: HostOp = {
-        key: p.tool,
-        kind: p.up ? 'update' : 'install',
-        tool: p.tool,
-        state: 'queued',
-        at: Date.now(),
-      }
-      const rec = { op, log: '' }
-      m.set(p.tool, rec)
-      const set = (x: Partial<HostOp>) => (
-        Object.assign(op, x, { at: Date.now() }),
-        emit({ type: 'hostOps', host, ops: opList(host) })
-      )
-      set({})
-      const say = (s: string) => void (rec.log = (rec.log + s).slice(-KIT_LOG))
-      const via = p.up ? api['host.status'](host).tools[p.tool]?.via : undefined
-      const argv = (hidden: boolean) => (p.up ? updateCmd(p.tool, via, { hidden }) : installCmd(p.tool, { hidden }))
+      const { set, say, argv } = newOp(host, p)
       const run = async () => {
         set({ state: 'running' })
         const a = argv(true)
         const code = a ? await mockInstall.run(host, a, say).catch((e: Error) => (say(`${e.message}\n`), -1)) : -1
-        if (code === SUDO_EXIT) return set({ state: 'password', code, term: argv(false)! })
+        if (code === SUDO_EXIT) return set({ state: 'password', code })
         if (code === 0) putOf(host).add(p.tool)
         set({ state: installResult(!!api['host.status'](host).tools[p.tool], code, !!p.up), code })
       }
-      const next = (chains.get(host) ?? Promise.resolve()).then(run)
-      chains.set(host, next)
+      enqueue(host, run)
       return { key: p.tool }
+    },
+    // Its handlers answer at once: the terminal's argv comes before its op starts, at the queue's head. A done that
+    // comes first ends the op as it starts.
+    'tool.terminal': (host, p) => {
+      const was = opsOf(host).get(p.tool)
+      if (was && !OP_DONE.has(was.op.state)) throw new Error(`${p.tool} is still ${was.op.state}`)
+      const { set, argv } = newOp(host, p)
+      const a = argv(false)
+      if (!a) {
+        set({ state: 'failed', code: -1 })
+        throw new Error(`duckdock: ${p.tool} has no update the way it was installed`)
+      }
+      let code: number | undefined, end: ((c: number) => void) | undefined
+      terms.set(`${host}/${p.tool}`, { up: !!p.up, end: (c) => (end ? end(c) : (code = c)) })
+      enqueue(
+        host,
+        async () => {
+          set({ state: 'terminal' })
+          const c = code ?? (await new Promise<number>((r) => (end = r)))
+          set({ state: installResult(!!api['host.status'](host).tools[p.tool], c, !!p.up), code: c })
+        },
+        true,
+      )
+      return { key: p.tool, argv: a }
+    },
+    'tool.terminalDone': (host, p) => {
+      const k = `${host}/${p.tool}`,
+        w = terms.get(k)
+      if (!w) throw new Error(`${p.tool} has no terminal run`)
+      terms.delete(k)
+      if (p.code === 0) putOf(host).add(p.tool)
+      const state = installResult(!!api['host.status'](host).tools[p.tool], p.code, w.up)
+      w.end(p.code)
+      return { state }
     },
     'host.ops': (host) => opList(host),
     'host.opLog': (host, p) => {
