@@ -101,10 +101,12 @@ async function clipPaths(): Promise<string[]> {
 // The clipboard's files (folders skipped), else its picture. why: what was left out and why; names: the copied
 // files' own names, all of them (a terminal or a webview pastes a Finder copy as those, \r between). The files first:
 // Finder puts the first one's icon on the clipboard too, as an image.
-export async function clipAtts(): Promise<{ atts: LocalAtt[]; why: string; names: string[] }> {
+export async function clipAtts(expected?: string[]): Promise<{ atts: LocalAtt[]; why: string; names: string[] }> {
   const all = await clipPaths(),
-    ps = all.filter((p) => statSync(p, { throwIfNoEntry: false })?.isFile()),
     names = all.map((p) => basename(p))
+  if (expected && (names.length !== expected.length || names.some((name, i) => name !== expected[i])))
+    return { atts: [], why: '', names: [] }
+  const ps = all.filter((p) => statSync(p, { throwIfNoEntry: false })?.isFile())
   if (ps.length) {
     let why = ''
     const atts = ps.flatMap((p) => {
@@ -116,6 +118,7 @@ export async function clipAtts(): Promise<{ atts: LocalAtt[]; why: string; names
     })
     return { atts, why, names }
   }
+  if (expected !== undefined) return { atts: [], why: '', names }
   if (process.platform === 'darwin') {
     // AppleScript prints the bytes as «data PNGf<hex>»; no PNG on the clipboard is an error.
     const r = await runFile(['osascript', '-e', 'the clipboard as «class PNGf»'], { timeoutMs: 10_000 }).catch(

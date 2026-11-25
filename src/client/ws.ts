@@ -298,9 +298,8 @@ export function createWsClient(
       ptys.set(pty, { onData: (b) => onData(dec.decode(b, { stream: true })), onExit: done.resolve })
       return done.promise
     },
-    // The Mac's copied files or clipboard picture (serve's clip.files).
-    clipFiles(): Promise<{ atts: LocalAtt[]; why: string; names: string[] }> {
-      return rpc({ op: 'clip.files' })
+    clipFiles(names: string[]): Promise<{ atts: LocalAtt[]; why: string }> {
+      return rpc({ op: 'clip.files', names })
     },
     openEditor(
       host: string,

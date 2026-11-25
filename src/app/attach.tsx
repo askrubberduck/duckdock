@@ -4,9 +4,10 @@
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 
 import type { LocalAtt } from '../client/clip-files.ts'
+import { newId } from '../client/journal.ts'
 import { bigPaste, type MsgSeg, msgSegs } from '../client/quotes.ts'
 import { imgExt, kb, notify } from '../client/store.ts'
-import { freeN, kept, type Seg, segments, tag } from '../client/tags.ts'
+import { freeN, kept, replaceAttachmentTags, type Seg, segments, tag } from '../client/tags.ts'
 import { t } from '../i18n/index.ts'
 import {
   cleanFileName,
@@ -20,6 +21,7 @@ import {
 import type { TextBox } from './chip-text.tsx'
 import type { PlanToggle } from './modals.tsx'
 import { PasteChip, QuoteChip } from './quote.tsx'
+import { macClipboard } from './tauri.ts'
 import { Icon, type IconName } from './ui/icons.tsx'
 import { MenuButton } from './ui/menu.tsx'
 
@@ -95,10 +97,13 @@ async function asJpeg(f: File): Promise<File | null> {
 // A file the Mac read (serve's clip.files) as the composer holds it.
 const fromLocal = (a: LocalAtt): Att =>
   a.mime ? { ...a, name: a.name ?? 'image.png', n: 0, url: `data:${a.mime};base64,${a.data}` } : { ...a, n: 0 }
+const DRAFT_COPY = 'application/x-duckdock-draft'
+type DraftCopy = { marker: string; text: string; atts: Att[] }
+
 // The user message last copied here (its button, or a selection in it): the text as copied and the files it tags. The
 // clipboard holds the text alone; a paste of that same text attaches the files again.
 type Copied = { s: string; images?: ImageRef[]; files?: FileRef[]; f: LoadImage; file?: LoadFile }
-let copied: Copied | null = null
+let copied: Copied | DraftCopy | null = null
 export const remember = (c: Copied) => void (copied = c)
 type Ref = Exclude<Seg, string>
 // The refs the copied text tags, once each in order; wrap puts their new tags where the old ones stand.
@@ -137,7 +142,7 @@ export function useAttachments(
   text: string,
   input: RefObject<TextBox | null>,
   append: (k: string, s: string) => void,
-  clip?: () => Promise<{ atts: LocalAtt[]; why: string; names: string[] }>, // the Mac's copied files (clip.files)
+  clip?: (names: string[]) => Promise<{ atts: LocalAtt[]; why: string }>,
 ) {
   const [all, setAll] = useState<AttsByChat>(new Map())
   const mine = (k && all.get(k)) || []
@@ -146,8 +151,7 @@ export function useAttachments(
   const now = useRef({ k, text, all })
   now.current = { k, text, all }
   // Files read, each put at the cursor as its tag.
-  const add = async (files: Iterable<File>) => {
-    const to = now.current.k
+  const add = async (files: Iterable<File>, to = now.current.k) => {
     const { out, why } = await readAttachments(files)
     if (why) notify(why)
     place(to, out)
@@ -186,39 +190,77 @@ export function useAttachments(
       for (const [n, f] of Object.entries(on)) window.removeEventListener(n, f as EventListener)
     }
   }, [k])
-  // ⌘V: files and images on the clipboard are attached; text pastes as text. A Finder copy gives a webview its names
-  // as text alone (one a line, \r between): with clip, the Mac's files of those names are attached instead. The text
-  // of the message last copied here attaches that message's files again (copied).
-  // big: takes a long paste (bigPaste) as a chip instead.
-  const onPaste = (e: React.ClipboardEvent, big?: (s: string) => void) => {
-    const fs = pastedFiles(e.clipboardData)
-    if (fs.length) return (e.preventDefault(), void add(fs))
-    const s = e.clipboardData.getData('text/plain')
-    const to = k
-    // the text as typed, in the chat it was pasted in, if the files are not those it names
-    const asText = () => insert(to, s)
-    const again = s && copied?.s === s ? copiedRefs(copied) : null
-    if (again?.refs.length) {
-      e.preventDefault()
-      return void reread(again.c, again.refs).then(
-        (atts) => place(to, atts, again.wrap),
-        (err: Error) => (notify(err.message, 'error'), asText()),
-      )
-    }
-    // a Finder copy's names stand between \r, no \n: those are files, never a paste
-    if (big && to && (s.includes('\n') || !s.includes('\r')) && bigPaste(s.replaceAll('\r\n', '\n')))
-      return (e.preventDefault(), big(s.replaceAll('\r\n', '\n')))
-    if (!clip || !s || s.includes('\n') || s.length > 4096) return
+  const onCopy = (e: React.ClipboardEvent, text: string) => {
+    const atts = kept(text, mine)
+    if (!atts.length) return
+    const marker = newId()
+    copied = { marker, text, atts }
     e.preventDefault()
-    void clip().then(({ atts, why, names }) => {
-      if (!names.length || names.join('\r') !== s) return asText()
-      if (why) notify(why)
-      place(to, atts.map(fromLocal))
-    }, asText)
+    e.clipboardData.setData('text/plain', text)
+    e.clipboardData.setData(DRAFT_COPY, marker)
+    const native = macClipboard
+    if (!native) return
+    // WebKit commits the event's text after the handler returns. Publish the images after that write.
+    setTimeout(() => {
+      void native
+        .write(
+          text,
+          marker,
+          atts.flatMap((a) => (a.mime ? [[a.mime, a.data]] : [])),
+        )
+        .catch((err) => {
+          notify(String(err), 'error')
+        })
+    }, 0)
+  }
+  // WebKit can omit files from a Finder paste. Prefer the complete list from AppKit.
+  const onPaste = (e: React.ClipboardEvent, big?: (s: string) => void) => {
+    if (!k) return
+    const fs = pastedFiles(e.clipboardData)
+    const s = e.clipboardData.getData('text/plain')
+    const marker = e.clipboardData.getData(DRAFT_COPY)
+    const to = k
+    const copy = copied
+    e.preventDefault()
+    const finish = async (token: string | null, names: string[]) => {
+      if (copy && 'marker' in copy && copy.marker === token) {
+        return place(to, copy.atts, (tags) => replaceAttachmentTags(copy.text, copy.atts, tags))
+      }
+      if (clip && names.length) {
+        const result = await clip(names).catch(() => null)
+        if (result?.why) notify(result.why)
+        if (result?.atts.length) return place(to, result.atts.map(fromLocal))
+        if (result?.why) return
+      }
+      if (fs.length) return add(fs, to)
+      const again = s && copy && 's' in copy && copy.s === s ? copiedRefs(copy) : null
+      if (again?.refs.length) {
+        try {
+          return place(to, await reread(again.c, again.refs), again.wrap)
+        } catch (err) {
+          notify((err as Error).message, 'error')
+          return void insert(to, s)
+        }
+      }
+      const normalized = s.replaceAll('\r\n', '\n')
+      if (big && to && now.current.k === to && bigPaste(normalized)) return big(normalized)
+      if (s) insert(to, s)
+    }
+    if (marker) void finish(marker, [])
+    else if (macClipboard)
+      void macClipboard.read().then(
+        ([token, names]) => finish(token, names),
+        () => finish(null, []),
+      )
+    else {
+      const names = !fs.length && s && s.length <= 4096 && !s.includes('\n') && !bigPaste(s) ? s.split('\r') : []
+      void finish(null, names)
+    }
   }
   return {
     atts,
     add,
+    onCopy,
     onPaste,
     over,
     byTag: (s: string) => mine.find((a) => tag(a) === s),

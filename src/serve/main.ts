@@ -461,7 +461,9 @@ export async function main() {
         return { pty: id }
       }
       case 'clip.files':
-        return clipAtts()
+        if (!Array.isArray(m.names) || !m.names.length || m.names.some((n) => typeof n !== 'string' || !n))
+          throw new Error('invalid clipboard names')
+        return clipAtts(m.names)
       case 'editor.open':
         known(client, m.host)
         return openEditor(m.host, m.dir, m.file, m.editor, m.template)

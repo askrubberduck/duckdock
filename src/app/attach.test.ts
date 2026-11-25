@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 
+import { kept, replaceAttachmentTags } from '../client/tags.ts'
 import { cleanFileName, fileNameOk, MAX_FILE_BYTES } from '../protocol.ts'
 import {
   type Att,
@@ -13,6 +14,26 @@ import {
   sendable,
   shared,
 } from './attach.tsx'
+
+test('a copied draft selection takes only its attachments and renumbers their tags in one pass', () => {
+  const picture = (n: number, data: string): Att => ({
+    n,
+    data,
+    name: 'image.png',
+    bytes: 3,
+    mime: 'image/png',
+    url: '',
+  })
+  const first = picture(1, 'AQID'),
+    second = picture(2, 'BAUG'),
+    third = picture(3, 'BwgJ')
+  const text = '[Image #1] then [Image #2], again [Image #1], typed [File #9]'
+  const atts = kept(text, [third, second, first])
+  expect(atts.map((a) => a.data)).toEqual(['AQID', 'BAUG'])
+  expect(replaceAttachmentTags(text, atts, ['[Image #2]', '[Image #3]'])).toBe(
+    '[Image #2] then [Image #3], again [Image #2], typed [File #9]',
+  )
+})
 
 test('pending attachments are per chat: adding and sending in one leaves the others alone', () => {
   const img = (name: string): Att => ({ mime: 'image/png', data: '', name, bytes: 1, url: '', n: 1 })

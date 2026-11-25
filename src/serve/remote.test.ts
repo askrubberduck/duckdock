@@ -196,7 +196,7 @@ test('denylist: one refusal per reason, the rest passes as from the app', async 
   const before = devices.list().length
   await refused({ op: 'devices.pair', name: 'evil' })
   expect(devices.list().length).toBe(before)
-  // The Mac itself: its editor.
+  await refused({ op: 'clip.files', names: ['example.png'] })
   await refused({ op: 'editor.open', host: 'local', dir: '/tmp' })
   // A dock client's role: the hub's.
   await refused({ op: 'call', host: 'local', method: 'hub.answer', params: {} })

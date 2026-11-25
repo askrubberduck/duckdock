@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::{webview::PageLoadEvent, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
 
+mod clipboard;
 mod notes;
 
 const STARTUP: Duration = Duration::from_secs(15);
@@ -183,7 +184,9 @@ fn main() {
                 if let Some(w) = app.get_webview_window("main") { let _ = w.eval("window.ddMenu?.('check-update')"); }
             }
         })
-        .invoke_handler(tauri::generate_handler![endpoint, notify, badge, relaunch])
+        .invoke_handler(tauri::generate_handler![
+            endpoint, notify, badge, relaunch, clipboard::clipboard_kind, clipboard::clipboard_write
+        ])
         .build(tauri::generate_context!())
         .expect("tauri build")
         .run(|app, ev| {

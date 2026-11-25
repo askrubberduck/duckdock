@@ -32,7 +32,7 @@ export function useComposer({
     text,
     input,
     (k, s) => setDraft(k, (was) => was + s),
-    isRemote ? undefined : () => client.clipFiles(),
+    isRemote ? undefined : (names) => client.clipFiles(names),
   )
   const quotes = useQuotes(draftFor, text, input, (k, s) => setDraft(k, (was) => was + s))
   const bang = !isRemote && /^!\S/.test(text) // runs as session.shell (never from a paired device)

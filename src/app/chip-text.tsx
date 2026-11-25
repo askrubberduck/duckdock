@@ -47,6 +47,7 @@ export function ChipText({
   rows,
   className,
   onKeyDown,
+  onCopy,
   onPaste,
   onSelect,
 }: {
@@ -59,6 +60,7 @@ export function ChipText({
   rows: number
   className?: string
   onKeyDown?: (e: React.KeyboardEvent<TextBox>) => void
+  onCopy?: (e: React.ClipboardEvent, text: string) => void
   onPaste?: (e: React.ClipboardEvent<TextBox>) => void
   onSelect?: (e: React.SyntheticEvent<TextBox>) => void
 }) {
@@ -203,6 +205,22 @@ export function ChipText({
           if (ev.defaultPrevented) return
           ev.preventDefault() // text only, never the page's markup
           el.current?.insert(ev.clipboardData.getData('text/plain'))
+        }}
+        onCopy={(ev) => {
+          const s = getSelection()
+          if (!onCopy || !s?.rangeCount || s.isCollapsed) return
+          const field = ev.currentTarget
+          const r = s.getRangeAt(0).cloneRange()
+          if (!field.contains(r.commonAncestorContainer)) return
+          const start = (
+            r.startContainer instanceof Element ? r.startContainer : r.startContainer.parentElement
+          )?.closest('.att-chip-at')
+          const end = (r.endContainer instanceof Element ? r.endContainer : r.endContainer.parentElement)?.closest(
+            '.att-chip-at',
+          )
+          if (start?.parentElement === field) r.setStartBefore(start)
+          if (end?.parentElement === field) r.setEndAfter(end)
+          onCopy(ev, read(r.cloneContents()))
         }}
         onSelect={(ev) => {
           if (el.current) caret.current = selection(el.current)[1]
